@@ -1634,7 +1634,12 @@ function App() {
                     onOpenMarkdownLink={(path, href) => {
                       void handleMarkdownLinkClick({ ...activeTab, path }, href);
                     }}
-                    onOpenTaskArtifact={(fileName) => void openTaskArtifactForTask(selectedTask ?? (activeTab.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.task ?? null : null)!, fileName)}
+                    onOpenTaskArtifact={(fileName) => {
+                      const cockpitTask = activeTab.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.task ?? null : null;
+                      if (cockpitTask) {
+                        void openTaskArtifactForTask(cockpitTask, fileName);
+                      }
+                    }}
                   />
                 ) : activeTab.isImage ? (
                   <div className="image-preview-surface">
@@ -2769,84 +2774,14 @@ function MarkdownPreviewPane({
   );
 
   if (structuredChecklist?.hasStructuredSurface) {
-    const overviewEntries = buildChecklistOverview(structuredChecklist);
-
     return (
-      <div className="markdown-preview checklist-structured-preview">
-        {overviewEntries ? (
-          <ChecklistOverviewBar entries={overviewEntries} />
-        ) : structuredChecklist.intro.trim() ? (
-          <section className="checklist-panel checklist-markdown-panel">
-            <div className="checklist-panel-title">Overview</div>
-            <MarkdownContent tab={tab} content={structuredChecklist.intro} onOpenMarkdownLink={onOpenMarkdownLink} />
-          </section>
-        ) : null}
-
-        {structuredChecklist.whatsLeft.length > 0 ? (
-          <section className="checklist-panel checklist-resume-panel collapsible-resume-panel">
-            <button type="button" className="checklist-collapse-toggle" onClick={onToggleWhatsLeft}>
-              <span className="checklist-collapse-toggle-main">
-                <span className="checklist-panel-eyebrow">Resume</span>
-                <span className="checklist-panel-title">What&apos;s left</span>
-              </span>
-              <span className="checklist-collapse-toggle-meta">
-                <ChecklistSummaryBadge items={structuredChecklist.whatsLeft} />
-                <span className="checklist-collapse-chevron" aria-hidden="true">{isWhatsLeftExpanded ? "▾" : "▸"}</span>
-              </span>
-            </button>
-            {isWhatsLeftExpanded ? <ChecklistItemTree items={structuredChecklist.whatsLeft} prioritizeIncomplete /> : null}
-          </section>
-        ) : null}
-
-        {structuredChecklist.phases.length > 0 ? (
-          <section className="checklist-panel">
-            <div className="checklist-panel-header">
-              <div>
-                <div className="checklist-panel-eyebrow">Execution</div>
-                <div className="checklist-panel-title">Phases</div>
-              </div>
-              <ChecklistSummaryBadge items={structuredChecklist.phases} />
-            </div>
-            <div className="phase-list">
-              {prioritizeIncompleteItems(structuredChecklist.phases).map((phase, index) => (
-                <ChecklistPhaseCard key={`${phase.text}-${index}`} item={phase} index={index} />
-              ))}
-            </div>
-          </section>
-        ) : null}
-
-        {structuredChecklist.outputs.length > 0 ? (
-          <section className="checklist-panel">
-            <div className="checklist-panel-header">
-              <div>
-                <div className="checklist-panel-eyebrow">Deliverables</div>
-                <div className="checklist-panel-title">Outputs</div>
-              </div>
-              <ChecklistSummaryBadge items={structuredChecklist.outputs} />
-            </div>
-            <ChecklistItemTree items={structuredChecklist.outputs} compact prioritizeIncomplete />
-          </section>
-        ) : null}
-
-        {structuredChecklist.narrativeSections
-          .filter((section) => {
-            if (!overviewEntries) {
-              return true;
-            }
-            const normalizedHeading = normalizeChecklistHeading(section.heading);
-            return normalizedHeading !== "status" && !normalizedHeading.startsWith("status:");
-          })
-          .map((section) => (
-            <section key={section.heading} className="checklist-panel checklist-markdown-panel">
-              <div className="checklist-panel-title">{section.heading}</div>
-              <MarkdownContent
-                tab={tab}
-                content={section.body}
-                onOpenMarkdownLink={onOpenMarkdownLink}
-              />
-            </section>
-          ))}
-      </div>
+      <ChecklistStructuredPane
+        tab={tab}
+        document={structuredChecklist}
+        isWhatsLeftExpanded={isWhatsLeftExpanded}
+        onToggleWhatsLeft={onToggleWhatsLeft}
+        onOpenMarkdownLink={onOpenMarkdownLink}
+      />
     );
   }
 
@@ -2857,6 +2792,96 @@ function MarkdownPreviewPane({
   return (
     <div className="markdown-preview">
       <MarkdownContent tab={tab} content={tab.content} onOpenMarkdownLink={onOpenMarkdownLink} />
+    </div>
+  );
+}
+
+function ChecklistStructuredPane({
+  tab,
+  document,
+  isWhatsLeftExpanded,
+  onToggleWhatsLeft,
+  onOpenMarkdownLink,
+}: {
+  tab: OpenTab;
+  document: ParsedChecklistDocument;
+  isWhatsLeftExpanded: boolean;
+  onToggleWhatsLeft: () => void;
+  onOpenMarkdownLink: (href: string | undefined) => void;
+}) {
+  const overviewEntries = buildChecklistOverview(document);
+
+  return (
+    <div className="markdown-preview checklist-structured-preview">
+      {overviewEntries ? (
+        <ChecklistOverviewBar entries={overviewEntries} />
+      ) : document.intro.trim() ? (
+        <section className="checklist-panel checklist-markdown-panel">
+          <div className="checklist-panel-title">Overview</div>
+          <MarkdownContent tab={tab} content={document.intro} onOpenMarkdownLink={onOpenMarkdownLink} />
+        </section>
+      ) : null}
+
+      {document.whatsLeft.length > 0 ? (
+        <section className="checklist-panel checklist-resume-panel collapsible-resume-panel">
+          <button type="button" className="checklist-collapse-toggle" onClick={onToggleWhatsLeft}>
+            <span className="checklist-collapse-toggle-main">
+              <span className="checklist-panel-eyebrow">Resume</span>
+              <span className="checklist-panel-title">What&apos;s left</span>
+            </span>
+            <span className="checklist-collapse-toggle-meta">
+              <ChecklistSummaryBadge items={document.whatsLeft} />
+              <span className="checklist-collapse-chevron" aria-hidden="true">{isWhatsLeftExpanded ? "▾" : "▸"}</span>
+            </span>
+          </button>
+          {isWhatsLeftExpanded ? <ChecklistItemTree items={document.whatsLeft} prioritizeIncomplete /> : null}
+        </section>
+      ) : null}
+
+      {document.phases.length > 0 ? (
+        <section className="checklist-panel">
+          <div className="checklist-panel-header">
+            <div>
+              <div className="checklist-panel-eyebrow">Execution</div>
+              <div className="checklist-panel-title">Phases</div>
+            </div>
+            <ChecklistSummaryBadge items={document.phases} />
+          </div>
+          <div className="phase-list">
+            {prioritizeIncompleteItems(document.phases).map((phase, index) => (
+              <ChecklistPhaseCard key={`${phase.text}-${index}`} item={phase} index={index} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {document.outputs.length > 0 ? (
+        <section className="checklist-panel">
+          <div className="checklist-panel-header">
+            <div>
+              <div className="checklist-panel-eyebrow">Deliverables</div>
+              <div className="checklist-panel-title">Outputs</div>
+            </div>
+            <ChecklistSummaryBadge items={document.outputs} />
+          </div>
+          <ChecklistItemTree items={document.outputs} compact prioritizeIncomplete />
+        </section>
+      ) : null}
+
+      {document.narrativeSections
+        .filter((section) => {
+          if (!overviewEntries) {
+            return true;
+          }
+          const normalizedHeading = normalizeChecklistHeading(section.heading);
+          return normalizedHeading !== "status" && !normalizedHeading.startsWith("status:");
+        })
+        .map((section) => (
+          <section key={section.heading} className="checklist-panel checklist-markdown-panel">
+            <div className="checklist-panel-title">{section.heading}</div>
+            <MarkdownContent tab={tab} content={section.body} onOpenMarkdownLink={onOpenMarkdownLink} />
+          </section>
+        ))}
     </div>
   );
 }
@@ -2965,6 +2990,116 @@ function ChecklistItemTree({
         );
       })}
     </ul>
+  );
+}
+
+function TaskCockpitPane({
+  task,
+  checklistPath,
+  checklistContent,
+  tracePath,
+  traceContent,
+  isWhatsLeftExpanded,
+  onToggleWhatsLeft,
+  onOpenMarkdownLink,
+  onOpenTaskArtifact,
+}: {
+  task: TaskSummary | null;
+  checklistPath: string;
+  checklistContent: string;
+  tracePath: string | null;
+  traceContent: string | null;
+  isWhatsLeftExpanded: boolean;
+  onToggleWhatsLeft: () => void;
+  onOpenMarkdownLink: (path: string, href: string | undefined) => void;
+  onOpenTaskArtifact: (fileName: string) => void;
+}) {
+  const checklistTab: OpenTab = {
+    id: `task-cockpit-checklist:${checklistPath}`,
+    path: checklistPath,
+    name: "checklist.md",
+    content: checklistContent,
+    savedContent: checklistContent,
+    isDirty: false,
+    language: "markdown",
+    isMarkdown: true,
+    isImage: false,
+    imageUrl: null,
+    source: "task-cockpit",
+    isReadOnly: true,
+  };
+  const traceTab: OpenTab | null = tracePath
+    ? {
+        id: `task-cockpit-trace:${tracePath}`,
+        path: tracePath,
+        name: "trace.md",
+        content: traceContent ?? "",
+        savedContent: traceContent ?? "",
+        isDirty: false,
+        language: "markdown",
+        isMarkdown: true,
+        isImage: false,
+        imageUrl: null,
+        source: "task-cockpit",
+        isReadOnly: true,
+      }
+    : null;
+  const structuredChecklist = parseChecklistDocument(checklistContent);
+  const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
+
+  return (
+    <div className="task-cockpit-surface">
+      <section className="task-cockpit-header">
+        <div className="task-cockpit-title-block">
+          <div className="task-cockpit-eyebrow">Selected task cockpit</div>
+          <div className="task-cockpit-title">{task ? `${task.id} — ${task.slug}` : "Task cockpit"}</div>
+        </div>
+        <div className="task-cockpit-actions">
+          {task ? <TaskStatusSummary task={task} /> : null}
+          <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("checklist.md")}>☑ Checklist</button>
+          <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("plan.md")} disabled={!task?.latestVersion}>📝 Plan</button>
+          <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("trace.md")} disabled={!task?.latestVersion}>🕘 Trace</button>
+        </div>
+      </section>
+
+      <div className="task-cockpit-grid">
+        <section className="task-cockpit-column">
+          <div className="task-cockpit-column-header">
+            <div className="checklist-panel-eyebrow">State</div>
+            <div className="checklist-panel-title">Checklist</div>
+          </div>
+          {structuredChecklist.hasStructuredSurface ? (
+            <ChecklistStructuredPane
+              tab={checklistTab}
+              document={structuredChecklist}
+              isWhatsLeftExpanded={isWhatsLeftExpanded}
+              onToggleWhatsLeft={onToggleWhatsLeft}
+              onOpenMarkdownLink={(href) => onOpenMarkdownLink(checklistPath, href)}
+            />
+          ) : (
+            <div className="markdown-preview">
+              <MarkdownContent tab={checklistTab} content={checklistContent} onOpenMarkdownLink={(href) => onOpenMarkdownLink(checklistPath, href)} />
+            </div>
+          )}
+        </section>
+
+        <section className="task-cockpit-column">
+          <div className="task-cockpit-column-header">
+            <div className="checklist-panel-eyebrow">History</div>
+            <div className="checklist-panel-title">Trace</div>
+          </div>
+          {traceTab && structuredTrace?.hasStructuredSurface ? (
+            <TracePreviewPane tab={traceTab} document={structuredTrace} onOpenMarkdownLink={(href) => onOpenMarkdownLink(tracePath!, href)} />
+          ) : traceTab ? (
+            <div className="markdown-preview">
+              <MarkdownContent tab={traceTab} content={traceContent ?? ""} onOpenMarkdownLink={(href) => onOpenMarkdownLink(tracePath!, href)} />
+            </div>
+          ) : (
+            <EmptyState title="Trace unavailable" body="This task has no readable trace artifact yet." />
+          )}
+        </section>
+      </div>
+    </div>
   );
 }
 
