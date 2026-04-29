@@ -59,7 +59,7 @@ type FileSearchResult = {
   relativePath: string;
 };
 
-type OpenSource = "project" | "task-artifact";
+type OpenSource = "project" | "task-artifact" | "task-cockpit";
 
 type ProjectTreeNode = {
   id: string;
@@ -129,6 +129,11 @@ type OpenTab = {
   imageUrl: string | null;
   source: OpenSource;
   isReadOnly: boolean;
+  cockpitTaskPath?: string;
+  cockpitChecklistPath?: string;
+  cockpitChecklistContent?: string;
+  cockpitTracePath?: string | null;
+  cockpitTraceContent?: string | null;
 };
 
 type CreateEntryRequest = {
@@ -862,6 +867,68 @@ function App() {
     await openTaskArtifactForTask(selectedTask, fileName);
   }
 
+  async function openTaskCockpitForTask(task: TaskSummary) {
+    const tabId = buildTabId(task.path, "task-cockpit");
+    const existingTab = openTabs.find((tab) => tab.id === tabId);
+    if (existingTab) {
+      setActiveTabId(tabId);
+      setMarkdownMode("preview");
+      return;
+    }
+
+    if (openingTabIdsRef.current.has(tabId)) {
+      setActiveTabId(tabId);
+      return;
+    }
+
+    openingTabIdsRef.current.add(tabId);
+
+    try {
+      const checklistPath = joinPath(task.path, "checklist.md");
+      const checklistContent = await invoke<string>("read_workspace_file", { path: checklistPath });
+      const tracePath = task.latestVersion ? joinPath(joinPath(task.path, task.latestVersion), "trace.md") : null;
+      const traceContent = tracePath ? await invoke<string>("read_workspace_file", { path: tracePath }).catch(() => null) : null;
+
+      const tab: OpenTab = {
+        id: tabId,
+        path: task.path,
+        name: `${task.id} cockpit`,
+        content: "",
+        savedContent: "",
+        isDirty: false,
+        language: "markdown",
+        isMarkdown: true,
+        isImage: false,
+        imageUrl: null,
+        source: "task-cockpit",
+        isReadOnly: true,
+        cockpitTaskPath: task.path,
+        cockpitChecklistPath: checklistPath,
+        cockpitChecklistContent: checklistContent,
+        cockpitTracePath: tracePath,
+        cockpitTraceContent: traceContent,
+      };
+
+      setOpenTabs((current) => (current.some((item) => item.id === tabId) ? current : [...current, tab]));
+      setActiveTabId(tabId);
+      setMarkdownMode("preview");
+      setWorkspaceError(null);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setWorkspaceError(`Failed to open cockpit for ${task.id}: ${message}`);
+    } finally {
+      openingTabIdsRef.current.delete(tabId);
+    }
+  }
+
+  async function openTaskCockpit() {
+    if (!selectedTask) {
+      return;
+    }
+
+    await openTaskCockpitForTask(selectedTask);
+  }
+
   async function handleMarkdownLinkClick(tab: OpenTab, href: string | undefined) {
     if (!href) {
       return;
@@ -895,6 +962,11 @@ function App() {
   async function refreshTouchedFiles(filePaths: string[]) {
     const touchedSet = new Set(filePaths);
     const touchedOpenTabs = openTabs.filter((tab) => touchedSet.has(tab.path));
+    const touchedCockpitTabs = openTabs.filter(
+      (tab) =>
+        tab.source === "task-cockpit" &&
+        ((tab.cockpitChecklistPath && touchedSet.has(tab.cockpitChecklistPath)) || (tab.cockpitTracePath && touchedSet.has(tab.cockpitTracePath))),
+    );
 
     const refreshed = await Promise.all(
       touchedOpenTabs.map(async (tab) => {
@@ -923,11 +995,32 @@ function App() {
       }),
     );
 
-    if (refreshed.length === 0) {
+    const refreshedCockpits = await Promise.all(
+      touchedCockpitTabs.map(async (tab) => {
+        try {
+          const checklistContent = tab.cockpitChecklistPath
+            ? await invoke<string>("read_workspace_file", { path: tab.cockpitChecklistPath })
+            : tab.cockpitChecklistContent ?? "";
+          const traceContent = tab.cockpitTracePath
+            ? await invoke<string>("read_workspace_file", { path: tab.cockpitTracePath }).catch(() => null)
+            : null;
+
+          return {
+            ...tab,
+            cockpitChecklistContent: checklistContent,
+            cockpitTraceContent: traceContent,
+          };
+        } catch {
+          return tab;
+        }
+      }),
+    );
+
+    if (refreshed.length === 0 && refreshedCockpits.length === 0) {
       return;
     }
 
-    const refreshedById = new Map(refreshed.map((tab) => [tab.id, tab]));
+    const refreshedById = new Map([...refreshed, ...refreshedCockpits].map((tab) => [tab.id, tab]));
     setOpenTabs((current) => current.map((tab) => refreshedById.get(tab.id) ?? tab));
   }
 
@@ -1197,6 +1290,7 @@ function App() {
                     </div>
                     <TaskStatusSummary task={selectedTask} />
                     <div className="artifact-actions compact-actions">
+                      <button className="secondary-button compact-button" onClick={() => void openTaskCockpit()}>🧭 Cockpit</button>
                       <button className="secondary-button compact-button" onClick={() => void openTaskArtifact("checklist.md")}>☑ Checklist</button>
                       <button className="secondary-button compact-button" onClick={() => void openTaskArtifact("plan.md")} disabled={!selectedTask.latestVersion}>📝 Plan</button>
                       <button className="secondary-button compact-button" onClick={() => void openTaskArtifact("trace.md")} disabled={!selectedTask.latestVersion}>🕘 Trace</button>
@@ -2619,6 +2713,18 @@ type ParsedChecklistDocument = {
   hasStructuredSurface: boolean;
 };
 
+type ParsedTraceEntry = {
+  heading: string;
+  body: string;
+  sourceIndex: number;
+};
+
+type ParsedTraceDocument = {
+  intro: string;
+  entries: ParsedTraceEntry[];
+  hasStructuredSurface: boolean;
+};
+
 function EmptyState({ title, body }: EmptyStateProps) {
   return (
     <div className="empty-state">
@@ -2643,92 +2749,100 @@ function MarkdownPreviewPane({
     () => (isChecklistPath(tab.path) ? parseChecklistDocument(tab.content) : null),
     [tab.path, tab.content],
   );
+  const structuredTrace = useMemo(
+    () => (isTracePath(tab.path) ? parseTraceDocument(tab.content) : null),
+    [tab.path, tab.content],
+  );
 
-  if (!structuredChecklist?.hasStructuredSurface) {
+  if (structuredChecklist?.hasStructuredSurface) {
+    const overviewEntries = buildChecklistOverview(structuredChecklist);
+
     return (
-      <div className="markdown-preview">
-        <MarkdownContent tab={tab} content={tab.content} onOpenMarkdownLink={onOpenMarkdownLink} />
+      <div className="markdown-preview checklist-structured-preview">
+        {overviewEntries ? (
+          <ChecklistOverviewBar entries={overviewEntries} />
+        ) : structuredChecklist.intro.trim() ? (
+          <section className="checklist-panel checklist-markdown-panel">
+            <div className="checklist-panel-title">Overview</div>
+            <MarkdownContent tab={tab} content={structuredChecklist.intro} onOpenMarkdownLink={onOpenMarkdownLink} />
+          </section>
+        ) : null}
+
+        {structuredChecklist.whatsLeft.length > 0 ? (
+          <section className="checklist-panel checklist-resume-panel collapsible-resume-panel">
+            <button type="button" className="checklist-collapse-toggle" onClick={onToggleWhatsLeft}>
+              <span className="checklist-collapse-toggle-main">
+                <span className="checklist-panel-eyebrow">Resume</span>
+                <span className="checklist-panel-title">What&apos;s left</span>
+              </span>
+              <span className="checklist-collapse-toggle-meta">
+                <ChecklistSummaryBadge items={structuredChecklist.whatsLeft} />
+                <span className="checklist-collapse-chevron" aria-hidden="true">{isWhatsLeftExpanded ? "▾" : "▸"}</span>
+              </span>
+            </button>
+            {isWhatsLeftExpanded ? <ChecklistItemTree items={structuredChecklist.whatsLeft} prioritizeIncomplete /> : null}
+          </section>
+        ) : null}
+
+        {structuredChecklist.phases.length > 0 ? (
+          <section className="checklist-panel">
+            <div className="checklist-panel-header">
+              <div>
+                <div className="checklist-panel-eyebrow">Execution</div>
+                <div className="checklist-panel-title">Phases</div>
+              </div>
+              <ChecklistSummaryBadge items={structuredChecklist.phases} />
+            </div>
+            <div className="phase-list">
+              {prioritizeIncompleteItems(structuredChecklist.phases).map((phase, index) => (
+                <ChecklistPhaseCard key={`${phase.text}-${index}`} item={phase} index={index} />
+              ))}
+            </div>
+          </section>
+        ) : null}
+
+        {structuredChecklist.outputs.length > 0 ? (
+          <section className="checklist-panel">
+            <div className="checklist-panel-header">
+              <div>
+                <div className="checklist-panel-eyebrow">Deliverables</div>
+                <div className="checklist-panel-title">Outputs</div>
+              </div>
+              <ChecklistSummaryBadge items={structuredChecklist.outputs} />
+            </div>
+            <ChecklistItemTree items={structuredChecklist.outputs} compact prioritizeIncomplete />
+          </section>
+        ) : null}
+
+        {structuredChecklist.narrativeSections
+          .filter((section) => {
+            if (!overviewEntries) {
+              return true;
+            }
+            const normalizedHeading = normalizeChecklistHeading(section.heading);
+            return normalizedHeading !== "status" && !normalizedHeading.startsWith("status:");
+          })
+          .map((section) => (
+            <section key={section.heading} className="checklist-panel checklist-markdown-panel">
+              <div className="checklist-panel-title">{section.heading}</div>
+              <MarkdownContent
+                tab={tab}
+                content={section.body}
+                onOpenMarkdownLink={onOpenMarkdownLink}
+              />
+            </section>
+          ))}
       </div>
     );
   }
 
-  const overviewEntries = buildChecklistOverview(structuredChecklist);
+  if (structuredTrace?.hasStructuredSurface) {
+    return <TracePreviewPane tab={tab} document={structuredTrace} onOpenMarkdownLink={onOpenMarkdownLink} />;
+  }
 
   return (
-    <div className="markdown-preview checklist-structured-preview">
-      {overviewEntries ? (
-        <ChecklistOverviewBar entries={overviewEntries} />
-      ) : structuredChecklist.intro.trim() ? (
-        <section className="checklist-panel checklist-markdown-panel">
-          <div className="checklist-panel-title">Overview</div>
-          <MarkdownContent tab={tab} content={structuredChecklist.intro} onOpenMarkdownLink={onOpenMarkdownLink} />
-        </section>
-      ) : null}
-
-      {structuredChecklist.whatsLeft.length > 0 ? (
-        <section className="checklist-panel checklist-resume-panel collapsible-resume-panel">
-          <button type="button" className="checklist-collapse-toggle" onClick={onToggleWhatsLeft}>
-            <span className="checklist-collapse-toggle-main">
-              <span className="checklist-panel-eyebrow">Resume</span>
-              <span className="checklist-panel-title">What&apos;s left</span>
-            </span>
-            <span className="checklist-collapse-toggle-meta">
-              <ChecklistSummaryBadge items={structuredChecklist.whatsLeft} />
-              <span className="checklist-collapse-chevron" aria-hidden="true">{isWhatsLeftExpanded ? "▾" : "▸"}</span>
-            </span>
-          </button>
-          {isWhatsLeftExpanded ? <ChecklistItemTree items={structuredChecklist.whatsLeft} prioritizeIncomplete /> : null}
-        </section>
-      ) : null}
-
-      {structuredChecklist.phases.length > 0 ? (
-        <section className="checklist-panel">
-          <div className="checklist-panel-header">
-            <div>
-              <div className="checklist-panel-eyebrow">Execution</div>
-              <div className="checklist-panel-title">Phases</div>
-            </div>
-            <ChecklistSummaryBadge items={structuredChecklist.phases} />
-          </div>
-          <div className="phase-list">
-            {prioritizeIncompleteItems(structuredChecklist.phases).map((phase, index) => (
-              <ChecklistPhaseCard key={`${phase.text}-${index}`} item={phase} index={index} />
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      {structuredChecklist.outputs.length > 0 ? (
-        <section className="checklist-panel">
-          <div className="checklist-panel-header">
-            <div>
-              <div className="checklist-panel-eyebrow">Deliverables</div>
-              <div className="checklist-panel-title">Outputs</div>
-            </div>
-            <ChecklistSummaryBadge items={structuredChecklist.outputs} />
-          </div>
-          <ChecklistItemTree items={structuredChecklist.outputs} compact prioritizeIncomplete />
-        </section>
-      ) : null}
-
-      {structuredChecklist.narrativeSections
-        .filter((section) => {
-          if (!overviewEntries) {
-            return true;
-          }
-          const normalizedHeading = normalizeChecklistHeading(section.heading);
-          return normalizedHeading !== "status" && !normalizedHeading.startsWith("status:");
-        })
-        .map((section) => (
-          <section key={section.heading} className="checklist-panel checklist-markdown-panel">
-            <div className="checklist-panel-title">{section.heading}</div>
-            <MarkdownContent
-              tab={tab}
-              content={section.body}
-              onOpenMarkdownLink={onOpenMarkdownLink}
-            />
-          </section>
-        ))}
+    <div className="markdown-preview">
+      <MarkdownContent tab={tab} content={tab.content} onOpenMarkdownLink={onOpenMarkdownLink} />
     </div>
   );
 }
@@ -2837,6 +2951,79 @@ function ChecklistItemTree({
         );
       })}
     </ul>
+  );
+}
+
+function TracePreviewPane({
+  tab,
+  document,
+  onOpenMarkdownLink,
+}: {
+  tab: OpenTab;
+  document: ParsedTraceDocument;
+  onOpenMarkdownLink: (href: string | undefined) => void;
+}) {
+  const entries = useMemo(() => buildNewestFirstTraceEntries(document.entries), [document.entries]);
+
+  return (
+    <div className="markdown-preview trace-structured-preview">
+      <section className="trace-overview-bar">
+        <span className="checklist-overview-chip">
+          <span className="checklist-overview-label">Trace</span>
+          <span className="checklist-overview-value">Newest first</span>
+        </span>
+        <span className="checklist-overview-chip">
+          <span className="checklist-overview-label">Entries</span>
+          <span className="checklist-overview-value">{entries.length}</span>
+        </span>
+      </section>
+
+      {document.intro.trim() ? (
+        <section className="checklist-panel checklist-markdown-panel">
+          <div className="checklist-panel-title">Overview</div>
+          <MarkdownContent tab={tab} content={document.intro} onOpenMarkdownLink={onOpenMarkdownLink} />
+        </section>
+      ) : null}
+
+      <section className="trace-entry-list">
+        {entries.map((entry, index) => (
+          <TraceEntryCard
+            key={`${entry.heading}-${index}`}
+            tab={tab}
+            entry={entry}
+            isLatest={index === 0}
+            onOpenMarkdownLink={onOpenMarkdownLink}
+          />
+        ))}
+      </section>
+    </div>
+  );
+}
+
+function TraceEntryCard({
+  tab,
+  entry,
+  isLatest,
+  onOpenMarkdownLink,
+}: {
+  tab: OpenTab;
+  entry: ParsedTraceEntry;
+  isLatest: boolean;
+  onOpenMarkdownLink: (href: string | undefined) => void;
+}) {
+  const parsedHeading = parseTraceEntryHeading(entry.heading);
+
+  return (
+    <article className="trace-entry-card">
+      <div className="trace-entry-header">
+        <div>
+          <div className="trace-entry-eyebrow">{isLatest ? "Latest entry" : "Trace entry"}</div>
+          {parsedHeading.timestamp ? <div className="trace-entry-timestamp">{parsedHeading.timestamp}</div> : null}
+          <div className="trace-entry-title">{parsedHeading.note}</div>
+        </div>
+      </div>
+      {entry.body.trim() ? <MarkdownContent tab={tab} content={entry.body} onOpenMarkdownLink={onOpenMarkdownLink} /> : null}
+    </article>
   );
 }
 
@@ -3079,8 +3266,123 @@ function prioritizeIncompleteItems(items: ParsedChecklistItem[]) {
   return [...incomplete, ...complete];
 }
 
+function parseTraceDocument(content: string): ParsedTraceDocument {
+  const lines = content.replace(/\r\n/g, "\n").split("\n");
+  const entries: ParsedTraceEntry[] = [];
+  const introLines: string[] = [];
+  let currentHeading: string | null = null;
+  let currentBody: string[] = [];
+
+  const flushEntry = () => {
+    if (currentHeading !== null) {
+      entries.push({
+        heading: currentHeading,
+        body: currentBody.join("\n").trim(),
+        sourceIndex: entries.length,
+      });
+    }
+  };
+
+  for (const line of lines) {
+    const heading = extractTraceEntryHeading(line);
+    if (heading) {
+      flushEntry();
+      currentHeading = heading;
+      currentBody = [];
+      continue;
+    }
+
+    if (currentHeading === null) {
+      introLines.push(line);
+    } else {
+      currentBody.push(line);
+    }
+  }
+
+  flushEntry();
+
+  return {
+    intro: sanitizeTraceIntro(introLines.join("\n")),
+    entries,
+    hasStructuredSurface: entries.length > 0,
+  };
+}
+
+function extractTraceEntryHeading(line: string) {
+  const headingMatch = line.match(/^#{2,6}\s+(.+)$/);
+  if (!headingMatch) {
+    return null;
+  }
+
+  const heading = headingMatch[1].trim();
+  return isLikelyTraceEntryHeading(heading) ? heading : null;
+}
+
+function isLikelyTraceEntryHeading(heading: string) {
+  return /^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?\s+—\s+.+$/.test(heading);
+}
+
+function sanitizeTraceIntro(intro: string) {
+  return intro
+    .split("\n")
+    .filter((line) => {
+      const trimmed = line.trim();
+      return trimmed.length > 0 && !trimmed.startsWith("←") && !trimmed.startsWith("# Trace —");
+    })
+    .join("\n")
+    .trim();
+}
+
+function parseTraceEntryHeading(heading: string) {
+  const match = heading.match(/^(\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?)\s+—\s+(.+)$/);
+  if (!match) {
+    return {
+      timestamp: null,
+      note: heading,
+    };
+  }
+
+  return {
+    timestamp: match[1],
+    note: match[2],
+  };
+}
+
+function buildNewestFirstTraceEntries(entries: ParsedTraceEntry[]) {
+  return [...entries].sort((left, right) => {
+    const leftTimestamp = normalizeTraceTimestamp(parseTraceEntryHeading(left.heading).timestamp);
+    const rightTimestamp = normalizeTraceTimestamp(parseTraceEntryHeading(right.heading).timestamp);
+
+    if (leftTimestamp && rightTimestamp && leftTimestamp !== rightTimestamp) {
+      return rightTimestamp.localeCompare(leftTimestamp);
+    }
+
+    if (leftTimestamp && !rightTimestamp) {
+      return -1;
+    }
+
+    if (!leftTimestamp && rightTimestamp) {
+      return 1;
+    }
+
+    return right.sourceIndex - left.sourceIndex;
+  });
+}
+
+function normalizeTraceTimestamp(timestamp: string | null) {
+  if (!timestamp) {
+    return null;
+  }
+
+  return timestamp.length === 10 ? `${timestamp} 00:00` : timestamp;
+}
+
 function isChecklistPath(path: string) {
   return path.toLowerCase().endsWith("/checklist.md") || path.toLowerCase() === "checklist.md";
+}
+
+function isTracePath(path: string) {
+  return path.toLowerCase().endsWith("/trace.md") || path.toLowerCase() === "trace.md";
 }
 
 function inferLanguage(path: string) {
