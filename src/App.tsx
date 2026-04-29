@@ -1622,7 +1622,21 @@ function App() {
                   isLoadingDiff={isLoadingDiff}
                 />
               ) : activeTab ? (
-                activeTab.isImage ? (
+                activeTab.source === "task-cockpit" ? (
+                  <TaskCockpitPane
+                    task={activeTab.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.task ?? null : null}
+                    checklistPath={activeTab.cockpitChecklistPath ?? joinPath(activeTab.path, "checklist.md")}
+                    checklistContent={activeTab.cockpitChecklistContent ?? ""}
+                    tracePath={activeTab.cockpitTracePath ?? null}
+                    traceContent={activeTab.cockpitTraceContent ?? null}
+                    isWhatsLeftExpanded={isWhatsLeftExpanded}
+                    onToggleWhatsLeft={() => setIsWhatsLeftExpanded((current) => !current)}
+                    onOpenMarkdownLink={(path, href) => {
+                      void handleMarkdownLinkClick({ ...activeTab, path }, href);
+                    }}
+                    onOpenTaskArtifact={(fileName) => void openTaskArtifactForTask(selectedTask ?? (activeTab.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.task ?? null : null)!, fileName)}
+                  />
+                ) : activeTab.isImage ? (
                   <div className="image-preview-surface">
                     {activeTab.imageUrl ? (
                       <img className="image-preview" src={activeTab.imageUrl} alt={activeTab.name} />
