@@ -6,6 +6,7 @@ import { type TreeApi } from "react-arborist";
 import "@xterm/xterm/css/xterm.css";
 import "./App.css";
 import type {
+  AgentStatus,
   CreateEntryRequest,
   DeleteEntryRequest,
   EpicSummary,
