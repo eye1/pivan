@@ -679,7 +679,6 @@ export function Sidebar({
   }
 
   return (
-    <>
     <aside className="left-sidebar panel">
       <div className="panel-header">
         <div className="tab-strip">
