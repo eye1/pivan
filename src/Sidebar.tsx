@@ -870,5 +870,6 @@ export function Sidebar({
         </div>
       </div>
     </aside>
+    <CopyToast message={copyToast} onClear={() => setCopyToast(null)} />
   );
 }
