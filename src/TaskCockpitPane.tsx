@@ -415,7 +415,6 @@ export function TaskCockpitPane({
   onShowDiff,
   isActivityExpanded,
   onToggleActivityExpanded,
-  onCopyTaskCommand,
 }: {
   task: TaskSummary | null;
   epic: import("./types").EpicSummary | null;
