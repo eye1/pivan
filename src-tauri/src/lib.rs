@@ -107,6 +107,12 @@ struct GitRepoStatus {
 }
 
 #[derive(Clone, Deserialize, Serialize)]
+struct BridgeDiffPayload {
+    before: String,
+    after: String,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct HarnessGuiEvent {
     version: u8,
@@ -118,6 +124,7 @@ struct HarnessGuiEvent {
     harness_session_id: Option<String>,
     harness_session_label: Option<String>,
     gui_terminal_session_id: Option<String>,
+    diff_payload: Option<BridgeDiffPayload>,
 }
 
 #[derive(Clone, Serialize)]
