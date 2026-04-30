@@ -785,15 +785,17 @@ function App() {
     }
 
     if (route === "file-editing") {
+      const sid = eventSessionId!;
       if (event.primaryPath) {
-        setSessionActivity((current) => applyFileEditingActivity(current, eventSessionId!, event.primaryPath));
+        setSessionActivity((current) => applyFileEditingActivity(current, sid, event.primaryPath));
       }
       return;
     }
 
     if (route === "file-edited") {
+      const sid = eventSessionId!;
       const now = Date.now();
-      setSessionActivity((current) => applyFileEditedActivity(current, eventSessionId!, event.filePaths, now));
+      setSessionActivity((current) => applyFileEditedActivity(current, sid, event.filePaths, now));
       return;
     }
 
