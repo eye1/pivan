@@ -314,8 +314,10 @@ export function TerminalPanel({
                     title={liveSessionId === session.id ? `${formatTerminalSessionLabel(session.id)} · live source` : formatTerminalSessionLabel(session.id)}
                   >
                     <span className="terminal-tab-main">
-                      <span className="terminal-tab-status-dot" aria-hidden="true" />
-                      <span className="terminal-tab-label">{formatTerminalSessionLabel(session.id)}</span>
+                      <span className="terminal-tab-label">
+                        <span className="terminal-tab-status-dot" aria-hidden="true" />
+                        {formatTerminalSessionLabel(session.id)}
+                      </span>
                       <span className="terminal-tab-meta-row">
                         {liveSessionId === session.id ? <span className="terminal-live-badge">Live</span> : null}
                       </span>
