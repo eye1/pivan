@@ -480,6 +480,15 @@ export function TaskBucket({
           );
         })}
       </ul>
+      {contextMenu ? (
+        <TaskContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          command={contextMenu.command}
+          onCopy={() => onCopyTaskCommand(contextMenu.command)}
+          onClose={() => setContextMenu(null)}
+        />
+      ) : null}
     </li>
   );
 }
