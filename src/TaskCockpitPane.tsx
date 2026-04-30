@@ -412,6 +412,7 @@ export function TaskCockpitPane({
   editingNowPath,
   touchedFiles,
   onRevealFile,
+  onShowDiff,
   isActivityExpanded,
   onToggleActivityExpanded,
   onCopyTaskCommand,
@@ -428,8 +429,9 @@ export function TaskCockpitPane({
   onOpenTaskArtifact: (fileName: string) => void;
   workspaceRoot: string | null;
   editingNowPath: string | null;
-  touchedFiles: { path: string; ts: number }[];
+  touchedFiles: TouchedFile[];
   onRevealFile: (path: string) => void;
+  onShowDiff: (file: TouchedFile) => void;
   isActivityExpanded: boolean;
   onToggleActivityExpanded: () => void;
   onCopyTaskCommand?: () => void;
