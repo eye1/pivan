@@ -117,6 +117,20 @@ export function EditorArea({
   onRevealFile: (filePath: string) => void;
   handlers: EditorHandlers;
 }) {
+  const [copyToast, setCopyToast] = useState<string | null>(null);
+
+  const handleCopyTaskCommand = (() => {
+    if (!activeTab?.cockpitTaskPath || !workspace) return undefined;
+    const resolved = findTaskForPath(workspace, activeTab.cockpitTaskPath);
+    if (!resolved?.task || !resolved?.epic) return undefined;
+    const { task, epic } = resolved;
+    return () => {
+      const cmd = `/rh-task ${epic.id}/${task.id}`;
+      navigator.clipboard.writeText(cmd).catch(() => {});
+      setCopyToast(`Copied: ${cmd}`);
+    };
+  })();
+
   return (
     <section className="panel editor-panel">
       <div className="panel-header editor-tabs">
