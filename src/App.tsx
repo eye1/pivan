@@ -667,7 +667,7 @@ function App() {
       return;
     }
 
-    const rememberedTaskPath = rememberedTaskPathOverride ?? terminalSessionTaskPaths[sessionId] ?? null;
+    const rememberedTaskPath = rememberedTaskPathOverride !== undefined ? rememberedTaskPathOverride : (terminalSessionTaskPaths[sessionId] ?? null);
     if (!rememberedTaskPath) {
       setSelectedTaskPath(null);
       setBrowsedTaskPath(null);
