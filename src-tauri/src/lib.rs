@@ -1278,7 +1278,8 @@ pub fn run() {
             create_terminal_session,
             terminal_write,
             resize_terminal_session,
-            close_terminal_session
+            close_terminal_session,
+            record_window_diag
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
