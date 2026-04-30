@@ -301,7 +301,7 @@ export function EditorArea({
                 <li><strong>Tasks</strong> expose the working state instead of hiding it behind tool magic.</li>
                 <li><strong>Files</strong> keep the workspace direct and editable.</li>
                 <li><strong>Terminal</strong> is the operating surface for <code>/rh-task</code>, <code>/rh-checkpoint</code>, and the harness flow.</li>
-                <li><strong>Live cockpit</strong> is the main live-follow surface for the active terminal session, showing the task state when one is known.</li>
+                <li><strong>Cockpit</strong> is the main live-follow surface for the active terminal session, showing the task state when one is known.</li>
               </ul>
               <div className="artifact-actions compact-actions welcome-actions">
                 <button className="text-link-button" onClick={() => void handlers.onOpenFile("README.md", "project")}>Open README.md</button>
