@@ -854,6 +854,7 @@ export function Sidebar({
                 epics={groupedEpics.ongoing}
                 selectedEpicId={selectedEpicId}
                 selectedTaskPath={highlightedTaskPath}
+                currentUser={currentUser}
                 hideCompletedTasks={hideDone}
                 onToggleEpic={handlers.onToggleEpic}
                 onOpenTask={handlers.onOpenTask}
@@ -866,6 +867,7 @@ export function Sidebar({
                 epics={groupedEpics.activeInitiatives}
                 selectedEpicId={selectedEpicId}
                 selectedTaskPath={highlightedTaskPath}
+                currentUser={currentUser}
                 hideCompletedTasks={hideDone}
                 onToggleEpic={handlers.onToggleEpic}
                 onOpenTask={handlers.onOpenTask}
@@ -878,6 +880,7 @@ export function Sidebar({
                 epics={groupedEpics.completedInitiatives}
                 selectedEpicId={selectedEpicId}
                 selectedTaskPath={highlightedTaskPath}
+                currentUser={currentUser}
                 hideCompletedTasks={hideDone}
                 onToggleEpic={handlers.onToggleEpic}
                 onOpenTask={handlers.onOpenTask}
