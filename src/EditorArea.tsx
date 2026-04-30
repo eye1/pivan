@@ -201,6 +201,10 @@ export function EditorArea({
                 }
                 handlers.onOpenTaskArtifact(cockpitTask, fileName);
               }}
+              workspaceRoot={workspace?.root ?? null}
+              editingNowPath={editingNowPath}
+              touchedFiles={touchedFiles}
+              onRevealFile={onRevealFile}
             />
           ) : activeTab.isImage ? (
             <div className="image-preview-surface">
