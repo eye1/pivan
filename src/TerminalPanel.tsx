@@ -20,6 +20,7 @@ export function TerminalPanel({
   followHarness,
   activeSessionId,
   liveSessionId,
+  sessionStatuses,
   setFollowHarness,
   setActiveSessionId,
   setLiveSessionId,
@@ -34,6 +35,7 @@ export function TerminalPanel({
   followHarness: boolean;
   activeSessionId: number | null;
   liveSessionId: number | null;
+  sessionStatuses: Map<number, AgentStatus>;
   setFollowHarness: React.Dispatch<React.SetStateAction<boolean>>;
   setActiveSessionId: React.Dispatch<React.SetStateAction<number | null>>;
   setLiveSessionId: React.Dispatch<React.SetStateAction<number | null>>;
