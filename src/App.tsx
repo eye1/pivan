@@ -878,10 +878,7 @@ function App() {
     onDeleteEntry: (parentPath, targetPath, kind) => setDeleteEntryRequest({ parentPath, targetPath, kind }),
     onRefreshWorkspaceSummary: () => void refreshWorkspaceSummary(),
     onRefreshProjectTree: () => void refreshProjectTree(),
-    onToggleCockpit: () => {
-      if (isLiveCockpitOpen) { closeTab(LIVE_COCKPIT_TAB_ID); return; }
-      void openTaskCockpit();
-    },
+    onToggleCockpit: () => void openTaskCockpit(),
   };
 
   const editorHandlers: EditorHandlers = {
