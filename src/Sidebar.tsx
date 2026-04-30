@@ -374,6 +374,8 @@ export function TaskBucket({
               <button
                 className={isSelected ? "tree-button active task-button" : "tree-button task-button"}
                 onClick={() => onOpenTask(task)}
+                onDoubleClick={(e) => { e.stopPropagation(); onCopyTaskCommand(`/rh-task ${epicId}/${task.id}`); }}
+                title="Double-click to copy /rh-task command"
               >
                 <span className="task-button-main">
                   <span>
