@@ -1058,6 +1058,12 @@ function App() {
                 delete next[sessionId];
                 return next;
               });
+              setSessionActivity((current) => {
+                if (!(sessionId in current)) return current;
+                const next = { ...current };
+                delete next[sessionId];
+                return next;
+              });
             }}
           />
         </section>
