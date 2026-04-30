@@ -438,7 +438,7 @@ function App() {
       });
       setBrowsedTaskPath((current) => {
         if (current && findTaskForPath(summary, current)) return current;
-        return resolveInitialTaskSelection(summary).browsedTaskPath;
+        return null;
       });
       return summary;
     } catch (error) {
