@@ -227,6 +227,7 @@ export function EditorArea({
               onRevealFile={onRevealFile}
               isActivityExpanded={isActivityExpanded}
               onToggleActivityExpanded={() => setIsActivityExpanded((v) => !v)}
+              onCopyTaskCommand={handleCopyTaskCommand}
             />
           ) : activeTab.isImage ? (
             <div className="image-preview-surface">
