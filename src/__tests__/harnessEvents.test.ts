@@ -116,6 +116,38 @@ describe("resolveHarnessEventRoute — live-task-event guard", () => {
 });
 
 // ---------------------------------------------------------------------------
+// resolveHarnessEventRoute — agent-status events (T027)
+// Agent-status events bypass this router (handled before calling it in
+// handleHarnessEvent), so they must not accidentally match session-ended /
+// file-editing / file-edited. They should reach live-task-event or skip.
+// ---------------------------------------------------------------------------
+
+describe("resolveHarnessEventRoute — agent-status events not misrouted", () => {
+  const AGENT_STATUS_TYPES = ["agent-busy", "agent-idle", "agent-retrying", "agent-awaiting-input"] as const;
+
+  it("agent-status events do not route as session-ended", () => {
+    for (const eventType of AGENT_STATUS_TYPES) {
+      const event = makeEvent({ eventType, guiTerminalSessionId: String(LIVE) });
+      expect(resolveHarnessEventRoute(event, LIVE, LIVE, true)).not.toBe("session-ended");
+    }
+  });
+
+  it("agent-status events from live session route as live-task-event", () => {
+    for (const eventType of AGENT_STATUS_TYPES) {
+      const event = makeEvent({ eventType, guiTerminalSessionId: String(LIVE) });
+      expect(resolveHarnessEventRoute(event, LIVE, LIVE, true)).toBe("live-task-event");
+    }
+  });
+
+  it("agent-status events from background session are skipped by router", () => {
+    for (const eventType of AGENT_STATUS_TYPES) {
+      const event = makeEvent({ eventType, guiTerminalSessionId: String(BG) });
+      expect(resolveHarnessEventRoute(event, BG, LIVE, true)).toBe("skip");
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // applyFileEditingActivity
 // ---------------------------------------------------------------------------
 
