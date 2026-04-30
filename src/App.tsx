@@ -38,6 +38,7 @@ import {
   buildTabId,
   clamp,
   computeEpicProgressPercent,
+  filterVisibleTasks,
   findTaskForPath,
   inferLanguage,
   isCompletedEpic,
