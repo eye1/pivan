@@ -287,6 +287,39 @@ code {
   opacity: 1;
 }
 
+.task-context-menu {
+  background: var(--bg-panel, #2b2d30);
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  z-index: 9999;
+  min-width: 200px;
+  overflow: hidden;
+}
+
+.task-context-menu-item {
+  display: block;
+  width: 100%;
+  padding: 7px 12px;
+  background: none;
+  border: none;
+  color: var(--text-main);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.task-context-menu-item:hover {
+  background: var(--bg-hover, rgba(255,255,255,0.07));
+}
+
+.task-context-menu-cmd {
+  font-family: var(--font-mono, monospace);
+  opacity: 0.75;
+  margin-left: 6px;
+}
+
 .copy-toast {
   position: fixed;
   bottom: 20px;
