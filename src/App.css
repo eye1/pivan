@@ -536,6 +536,33 @@ code {
   opacity: 0.55;
 }
 
+.cockpit-launch-btn {
+  padding: 4px 8px;
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: 1px solid var(--accent-deep);
+  border-radius: 8px;
+  color: var(--accent-strong);
+  cursor: pointer;
+  transition: 140ms ease;
+  margin-left: 2px;
+}
+
+.cockpit-launch-btn:hover {
+  background: var(--accent-muted);
+  border-color: var(--accent);
+}
+
+.cockpit-launch-btn.open {
+  background: var(--accent-muted);
+  border-color: var(--accent);
+  color: var(--accent-strong);
+  box-shadow: 0 0 0 1px var(--accent-deep);
+}
+
 .closable-tab {
   display: inline-flex;
   align-items: center;
