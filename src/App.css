@@ -1038,6 +1038,80 @@ code {
   font-size: 11px;
 }
 
+.agent-activity-diff-btn {
+  flex-shrink: 0;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.agent-activity-diff-btn:hover {
+  color: var(--text-main);
+  border-color: var(--border-main);
+}
+
+.agent-diff-viewer {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.agent-diff-edit-tabs {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  overflow: hidden;
+}
+
+.agent-diff-edit-tab {
+  padding: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.agent-diff-edit-tab:hover {
+  color: var(--text-main);
+}
+
+.agent-diff-edit-tab.active {
+  border-color: var(--border-subtle);
+  color: var(--text-main);
+  background: var(--bg-panel);
+}
+
+.agent-diff-edit-tab.total {
+  margin-left: auto;
+}
+
+.agent-diff-overflow {
+  padding: 2px 6px;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.agent-diff-overflow:hover {
+  color: var(--text-main);
+}
+
 .task-cockpit-grid {
   flex: 1;
   min-height: 0;
