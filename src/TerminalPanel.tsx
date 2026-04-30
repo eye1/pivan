@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
-import type { TerminalSessionInfo, TerminalOutputEvent, TerminalExitEvent } from "./types";
+import type { AgentStatus, TerminalSessionInfo, TerminalOutputEvent, TerminalExitEvent } from "./types";
 import { formatTerminalSessionLabel, resolveTerminalCwd } from "./parsers";
 
 export type TerminalHandlers = {
