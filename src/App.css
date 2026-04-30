@@ -713,6 +713,19 @@ code {
   text-decoration: underline;
 }
 
+.task-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.task-lock-indicator {
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0.7;
+  flex-shrink: 0;
+}
+
 .epic-button {
   position: relative;
   padding-top: 8px;
