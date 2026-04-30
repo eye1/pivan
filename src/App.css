@@ -852,6 +852,103 @@ code {
   gap: 8px;
 }
 
+.agent-activity-strip {
+  border: 1px solid #393b40;
+  border-radius: 8px;
+  background: #26282c;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.agent-activity-primary-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-activity-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+}
+
+@keyframes agent-dot-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
+
+.agent-activity-dot.pulsing {
+  animation: agent-dot-pulse 1.2s ease-in-out infinite;
+}
+
+.agent-activity-idle {
+  color: var(--text-dim);
+  font-style: italic;
+}
+
+.agent-activity-file-link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--text-secondary, #a0a4ad);
+  font-family: monospace;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+  max-width: 480px;
+}
+
+.agent-activity-file-link:hover {
+  color: var(--text-heading);
+  text-decoration: underline;
+}
+
+.agent-activity-count-badge {
+  flex-shrink: 0;
+  margin-left: auto;
+  background: none;
+  border: 1px solid #393b40;
+  border-radius: 4px;
+  padding: 1px 6px;
+  color: var(--text-dim);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.agent-activity-count-badge:hover {
+  border-color: #5a5d65;
+  color: var(--text-secondary, #a0a4ad);
+}
+
+.agent-activity-file-list {
+  list-style: none;
+  margin: 4px 0 0 15px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.agent-activity-file-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.agent-activity-timestamp {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
 .task-cockpit-grid {
   flex: 1;
   min-height: 0;
