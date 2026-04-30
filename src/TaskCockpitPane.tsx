@@ -500,6 +500,7 @@ export function TaskCockpitPane({
         editingNowPath={editingNowPath}
         touchedFiles={touchedFiles}
         onRevealFile={onRevealFile}
+        onShowDiff={onShowDiff}
         expanded={isActivityExpanded}
         onToggleExpanded={onToggleActivityExpanded}
       />
