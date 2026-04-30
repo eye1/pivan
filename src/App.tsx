@@ -110,7 +110,7 @@ function App() {
 
   const groupedEpics = useMemo(() => {
     const epics = workspace?.epics ?? [];
-    const visibleTaskCount = (epic: EpicSummary) => epic.tasks.filter((t) => !hideDone || !isCompletedEpic({ ...epic, tasks: [t] })).length;
+    const visibleTaskCount = (epic: EpicSummary) => filterVisibleTasks(epic.tasks, hideDone).length;
 
     const ongoing = [...epics.filter(isOngoingEpic)]
       .filter((epic) => !hideDone || visibleTaskCount(epic) > 0)
