@@ -158,9 +158,9 @@ describe("applyFileEditingActivity", () => {
   });
 
   it("preserves existing touchedFiles", () => {
-    const prev: SessionActivity = { [LIVE]: { editingNowPath: null, touchedFiles: [{ path: "/a.ts", ts: 1 }] } };
+    const prev: SessionActivity = { [LIVE]: { editingNowPath: null, touchedFiles: [{ path: "/a.ts", ts: 1, edits: [] }] } };
     const result = applyFileEditingActivity(prev, LIVE, "/b.ts");
-    expect(result[LIVE]!.touchedFiles).toEqual([{ path: "/a.ts", ts: 1 }]);
+    expect(result[LIVE]!.touchedFiles).toEqual([{ path: "/a.ts", ts: 1, edits: [] }]);
   });
 
   it("creates new session entry with empty touchedFiles", () => {
