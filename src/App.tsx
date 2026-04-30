@@ -94,13 +94,6 @@ type HarnessGuiEvent = {
   guiTerminalSessionId?: string | null;
 };
 
-type HarnessSessionCandidate = {
-  id: string;
-  label: string;
-  lastNote: string | null;
-  lastSeenAt: number;
-};
-
 type TerminalSessionInfo = {
   id: number;
   cwd: string;
@@ -156,6 +149,7 @@ const TERMINAL_HEIGHT_STORAGE_KEY = "repohub-gui.terminal-height";
 const FOLLOW_HARNESS_STORAGE_KEY = "repohub-gui.follow-harness";
 const WINDOW_BOUNDS_STORAGE_KEY = "repohub-gui.window-bounds";
 const HIDE_DONE_STORAGE_KEY = "repohub-gui.hide-done";
+const LIVE_COCKPIT_TAB_ID = "task-cockpit:live";
 
 function App() {
   const [workspace, setWorkspace] = useState<WorkspaceSummary | null>(null);
@@ -174,8 +168,9 @@ function App() {
   const [selectedDiffPath, setSelectedDiffPath] = useState<string | null>(null);
   const [markdownDiff, setMarkdownDiff] = useState<{ original: string; modified: string } | null>(null);
   const [followHarness, setFollowHarness] = useState<boolean>(() => readStoredBoolean(FOLLOW_HARNESS_STORAGE_KEY, true));
-  const [recentHarnessSessions, setRecentHarnessSessions] = useState<HarnessSessionCandidate[]>([]);
   const [activeTerminalSessionId, setActiveTerminalSessionId] = useState<number | null>(null);
+  const [liveTerminalSessionId, setLiveTerminalSessionId] = useState<number | null>(null);
+  const [terminalSessionTaskPaths, setTerminalSessionTaskPaths] = useState<Record<number, string | null>>({});
   const [isLoadingGitStatus, setIsLoadingGitStatus] = useState(false);
   const [isLoadingDiff, setIsLoadingDiff] = useState(false);
   const [markdownDiffNotice, setMarkdownDiffNotice] = useState<string | null>(null);
@@ -192,7 +187,6 @@ function App() {
   const workspaceLayoutRef = useRef<HTMLElement | null>(null);
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
   const fileSearchInputRef = useRef<HTMLInputElement | null>(null);
-  const recentHarnessSessionsRef = useRef<HarnessSessionCandidate[]>([]);
   const openingTabIdsRef = useRef<Set<string>>(new Set());
   const autosaveTimeoutsRef = useRef<Record<string, number>>({});
   const lastWorkspaceRefreshAtRef = useRef<number>(0);
@@ -200,6 +194,10 @@ function App() {
   const activeTab = useMemo(
     () => openTabs.find((tab) => tab.id === activeTabId) ?? null,
     [openTabs, activeTabId],
+  );
+  const isLiveCockpitOpen = useMemo(
+    () => openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID),
+    [openTabs],
   );
 
   const groupedEpics = useMemo(() => {
@@ -435,10 +433,6 @@ function App() {
   }, [isFileSearchVisible]);
 
   useEffect(() => {
-    recentHarnessSessionsRef.current = recentHarnessSessions;
-  }, [recentHarnessSessions]);
-
-  useEffect(() => {
     const unlistenPromise = listen<HarnessGuiEvent>("harness-activity", (event) => {
       void handleHarnessEvent(event.payload);
     });
@@ -446,7 +440,7 @@ function App() {
     return () => {
       void unlistenPromise.then((unlisten) => unlisten());
     };
-  }, [workspace, followHarness, openTabs, activeTerminalSessionId]);
+  }, [workspace, followHarness, openTabs, activeTabId, activeTerminalSessionId, liveTerminalSessionId, terminalSessionTaskPaths]);
 
   async function scanWorkspaceSummary() {
     return invoke<WorkspaceSummary>("scan_current_workspace");
@@ -777,10 +771,6 @@ function App() {
     projectTreeRef.current?.select(taskPath, { focus: false });
   }
 
-  async function revealTaskInProjectBrowser() {
-    await revealTaskPathInProjectBrowser(selectedTaskPath);
-  }
-
   async function openFile(path: string, source: OpenSource = "project") {
     const isImage = isImagePath(path);
     const isTextLike = isTextPreviewPath(path);
@@ -828,7 +818,7 @@ function App() {
         isImage,
         imageUrl: isImage ? await invoke<string>("read_workspace_asset_data_url", { path }) : null,
         source,
-        isReadOnly: isImage || source === "task-artifact",
+        isReadOnly: isImage,
       };
 
       setOpenTabs((current) => (current.some((item) => item.id === tabId) ? current : [...current, tab]));
@@ -859,40 +849,28 @@ function App() {
     await openFile(joinPath(joinPath(task.path, versionFolder), fileName), "task-artifact");
   }
 
-  async function openTaskArtifact(fileName: string) {
-    if (!selectedTask) {
-      return;
-    }
-
-    await openTaskArtifactForTask(selectedTask, fileName);
-  }
-
-  async function openTaskCockpitForTask(task: TaskSummary) {
-    const tabId = buildTabId(task.path, "task-cockpit");
+  async function openTaskCockpitForTask(task: TaskSummary | null, shouldActivate = true) {
+    const tabId = LIVE_COCKPIT_TAB_ID;
     const existingTab = openTabs.find((tab) => tab.id === tabId);
-    if (existingTab) {
-      setActiveTabId(tabId);
-      setMarkdownMode("preview");
-      return;
-    }
-
     if (openingTabIdsRef.current.has(tabId)) {
-      setActiveTabId(tabId);
+      if (shouldActivate) {
+        setActiveTabId(tabId);
+      }
       return;
     }
 
     openingTabIdsRef.current.add(tabId);
 
     try {
-      const checklistPath = joinPath(task.path, "checklist.md");
-      const checklistContent = await invoke<string>("read_workspace_file", { path: checklistPath });
-      const tracePath = task.latestVersion ? joinPath(joinPath(task.path, task.latestVersion), "trace.md") : null;
+      const checklistPath = task ? joinPath(task.path, "checklist.md") : null;
+      const checklistContent = checklistPath ? await invoke<string>("read_workspace_file", { path: checklistPath }).catch(() => "") : "";
+      const tracePath = task?.latestVersion ? joinPath(joinPath(task.path, task.latestVersion), "trace.md") : null;
       const traceContent = tracePath ? await invoke<string>("read_workspace_file", { path: tracePath }).catch(() => null) : null;
 
       const tab: OpenTab = {
         id: tabId,
-        path: task.path,
-        name: `${task.id} cockpit`,
+        path: task?.path ?? LIVE_COCKPIT_TAB_ID,
+        name: "Live cockpit",
         content: "",
         savedContent: "",
         isDirty: false,
@@ -902,31 +880,94 @@ function App() {
         imageUrl: null,
         source: "task-cockpit",
         isReadOnly: true,
-        cockpitTaskPath: task.path,
-        cockpitChecklistPath: checklistPath,
+        cockpitTaskPath: task?.path ?? undefined,
+        cockpitChecklistPath: checklistPath ?? undefined,
         cockpitChecklistContent: checklistContent,
         cockpitTracePath: tracePath,
         cockpitTraceContent: traceContent,
       };
 
-      setOpenTabs((current) => (current.some((item) => item.id === tabId) ? current : [...current, tab]));
-      setActiveTabId(tabId);
+      setOpenTabs((current) => {
+        const next = current.filter((item) => item.id !== tabId);
+        return [...next, tab];
+      });
+      if (shouldActivate || existingTab) {
+        setActiveTabId(tabId);
+      }
       setMarkdownMode("preview");
       setWorkspaceError(null);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      setWorkspaceError(`Failed to open cockpit for ${task.id}: ${message}`);
+      setWorkspaceError(`Failed to open live cockpit${task ? ` for ${task.id}` : ""}: ${message}`);
     } finally {
       openingTabIdsRef.current.delete(tabId);
     }
   }
 
   async function openTaskCockpit() {
-    if (!selectedTask) {
+    await openTaskCockpitForTask(selectedTask, true);
+  }
+
+  async function syncTaskSelectionForTerminalSession(
+    sessionId: number | null,
+    workspaceSnapshot?: WorkspaceSummary | null,
+    rememberedTaskPathOverride?: string | null,
+  ) {
+    if (sessionId === null) {
+      setSelectedTaskPath(null);
+      setBrowsedTaskPath(null);
+      if (openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID)) {
+        await openTaskCockpitForTask(null, activeTabId === LIVE_COCKPIT_TAB_ID);
+      }
       return;
     }
 
-    await openTaskCockpitForTask(selectedTask);
+    const rememberedTaskPath = rememberedTaskPathOverride ?? terminalSessionTaskPaths[sessionId] ?? null;
+    if (!rememberedTaskPath) {
+      setSelectedTaskPath(null);
+      setBrowsedTaskPath(null);
+      if (openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID)) {
+        await openTaskCockpitForTask(null, activeTabId === LIVE_COCKPIT_TAB_ID);
+      }
+      return;
+    }
+
+    let nextWorkspace = workspaceSnapshot ?? workspace;
+    if (!nextWorkspace) {
+      nextWorkspace = await refreshWorkspaceSummary();
+      if (!nextWorkspace) {
+        return;
+      }
+    }
+
+    const taskMatch = findTaskForPath(nextWorkspace, rememberedTaskPath);
+    if (!taskMatch) {
+      setSelectedTaskPath(null);
+      setBrowsedTaskPath(null);
+      return;
+    }
+
+    setSelectedEpicId(taskMatch.epic.id);
+    setSelectedTaskPath(taskMatch.task.path);
+    setBrowsedTaskPath(taskMatch.task.path);
+    setSidebarView("tasks");
+
+    if (openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID)) {
+      await openTaskCockpitForTask(taskMatch.task, activeTabId === LIVE_COCKPIT_TAB_ID);
+    }
+  }
+
+  async function rememberTerminalSessionTask(sessionId: number, taskPath: string | null, workspaceSnapshot?: WorkspaceSummary | null) {
+    setTerminalSessionTaskPaths((current) => {
+      if (current[sessionId] === taskPath) {
+        return current;
+      }
+      return { ...current, [sessionId]: taskPath };
+    });
+
+    if (liveTerminalSessionId === sessionId) {
+      await syncTaskSelectionForTerminalSession(sessionId, workspaceSnapshot, taskPath);
+    }
   }
 
   async function handleMarkdownLinkClick(tab: OpenTab, href: string | undefined) {
@@ -1025,20 +1066,11 @@ function App() {
   }
 
   async function handleHarnessEvent(event: HarnessGuiEvent) {
-    const note = event.note ?? `${event.eventType} · ${event.filePaths.length} file(s)`;
-    const wasKnownSession = event.harnessSessionId
-      ? recentHarnessSessionsRef.current.some((session) => session.id === event.harnessSessionId)
-      : false;
-
-    if (event.harnessSessionId) {
-      setRecentHarnessSessions((current) => upsertHarnessSessionCandidate(current, event.harnessSessionId!, event.harnessSessionLabel, note));
-    }
-
-    if (!followHarness || activeTerminalSessionId === null) {
+    if (!followHarness || liveTerminalSessionId === null) {
       return;
     }
 
-    if (event.guiTerminalSessionId !== String(activeTerminalSessionId)) {
+    if (event.guiTerminalSessionId !== String(liveTerminalSessionId)) {
       return;
     }
 
@@ -1054,39 +1086,32 @@ function App() {
       }
     }
 
-    let checklistPath: string | null = null;
+    let taskMatch: ReturnType<typeof findTaskForPath> | null = null;
     if (event.taskPath) {
-      let taskMatch = findTaskForPath(workspaceSnapshot, event.taskPath);
+      taskMatch = findTaskForPath(workspaceSnapshot, event.taskPath);
       if (!taskMatch) {
         workspaceSnapshot = await refreshWorkspaceSummary();
         if (workspaceSnapshot) {
           taskMatch = findTaskForPath(workspaceSnapshot, event.taskPath);
         }
       }
-
-      if (taskMatch) {
-        setSelectedEpicId(taskMatch.epic.id);
-        setSelectedTaskPath(taskMatch.task.path);
-        setBrowsedTaskPath(taskMatch.task.path);
-        setSidebarView("tasks");
-        checklistPath = `${taskMatch.task.path}/checklist.md`;
-      }
     }
 
-    if (!wasKnownSession && checklistPath) {
-      await openHarnessContextFile(checklistPath);
+    if (event.taskPath) {
+      await rememberTerminalSessionTask(liveTerminalSessionId, taskMatch?.task.path ?? event.taskPath, workspaceSnapshot);
+    }
+
+    if (event.eventType === "task-activated") {
+      await openTaskCockpitForTask(taskMatch?.task ?? null, true);
       return;
     }
 
-    const primaryPath = event.primaryPath ?? event.filePaths[0] ?? null;
-    if (primaryPath) {
-      await openHarnessContextFile(primaryPath);
-    }
-  }
+    const activeCockpitTaskPath = openTabs.find((tab) => tab.id === activeTabId && tab.source === "task-cockpit")?.cockpitTaskPath ?? null;
+    const shouldPreferCockpitRefresh = Boolean(taskMatch?.task.path && activeCockpitTaskPath === taskMatch.task.path);
 
-  async function openHarnessContextFile(path: string) {
-    const source = resolveHarnessOpenSource(workspace, path);
-    await openFile(path, source);
+    if (shouldPreferCockpitRefresh) {
+      return;
+    }
   }
 
   async function loadGitStatus(path: string) {
@@ -1271,41 +1296,22 @@ function App() {
               >
                 Diff
               </button>
+              <button
+                className={isLiveCockpitOpen ? "tab active" : "tab"}
+                onClick={() => {
+                  if (isLiveCockpitOpen) {
+                    closeTab(LIVE_COCKPIT_TAB_ID);
+                    return;
+                  }
+                  void openTaskCockpit();
+                }}
+              >
+                Cockpit
+              </button>
             </div>
           </div>
 
           <div className="panel-body sidebar-body">
-            <div className="sidebar-current-task">
-              <div className="task-card selected-task-card compact-current-task-card">
-                <div className="compact-task-title harness-controls-row compact-current-task-header">
-                  <div className="section-title no-margin">Current task</div>
-                </div>
-                {selectedTask ? (
-                  <>
-                    <div className="task-title compact-task-title compact-current-task-title">
-                      <span>
-                        {selectedTask.id} — {selectedTask.slug}
-                      </span>
-                      <span className="tree-meta">{selectedTask.latestVersion ?? "no version"}</span>
-                    </div>
-                    <TaskStatusSummary task={selectedTask} />
-                    <div className="artifact-actions compact-actions">
-                      <button className="secondary-button compact-button" onClick={() => void openTaskCockpit()}>🧭 Cockpit</button>
-                      <button className="secondary-button compact-button" onClick={() => void openTaskArtifact("checklist.md")}>☑ Checklist</button>
-                      <button className="secondary-button compact-button" onClick={() => void openTaskArtifact("plan.md")} disabled={!selectedTask.latestVersion}>📝 Plan</button>
-                      <button className="secondary-button compact-button" onClick={() => void openTaskArtifact("trace.md")} disabled={!selectedTask.latestVersion}>🕘 Trace</button>
-                      <button className="secondary-button compact-button" onClick={() => void revealTaskInProjectBrowser()}>📁 Reveal</button>
-                    </div>
-                  </>
-                ) : (
-                  <EmptyState
-                    title="No task selected"
-                    body="Current task is assigned by the live CLI session."
-                  />
-                )}
-              </div>
-            </div>
-
             <div className="sidebar-scroll-section">
             {sidebarView === "project" ? (
               workspace ? (
@@ -1571,15 +1577,12 @@ function App() {
                           className={activeTabId === tab.id ? "tab active closable-tab" : "tab closable-tab"}
                           onClick={() => {
                             setActiveTabId(tab.id);
-                            if (tab.isMarkdown && tab.isReadOnly) {
+                            if (tab.source === "task-cockpit") {
                               setMarkdownMode("preview");
                             }
                           }}
                         >
-                          <span>
-                            {tab.name}
-                            {tab.isReadOnly ? " · view" : ""}
-                          </span>
+                          <span>{tab.name}</span>
                           <span
                             className="close-x"
                             onClick={(event) => {
@@ -1596,7 +1599,7 @@ function App() {
                     )}
                   </div>
 
-                  {activeTab?.isMarkdown ? (
+                  {activeTab?.isMarkdown && activeTab.source !== "task-cockpit" ? (
                     <div className="tab-strip">
                       {(activeTab.isReadOnly ? (["preview"] as MarkdownMode[]) : (["source", "preview", "split"] as MarkdownMode[])).map((mode) => (
                         <button
@@ -1625,7 +1628,7 @@ function App() {
                 activeTab.source === "task-cockpit" ? (
                   <TaskCockpitPane
                     task={activeTab.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.task ?? null : null}
-                    checklistPath={activeTab.cockpitChecklistPath ?? joinPath(activeTab.path, "checklist.md")}
+                    checklistPath={activeTab.cockpitChecklistPath ?? null}
                     checklistContent={activeTab.cockpitChecklistContent ?? ""}
                     tracePath={activeTab.cockpitTracePath ?? null}
                     traceContent={activeTab.cockpitTraceContent ?? null}
@@ -1636,9 +1639,14 @@ function App() {
                     }}
                     onOpenTaskArtifact={(fileName) => {
                       const cockpitTask = activeTab.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.task ?? null : null;
-                      if (cockpitTask) {
-                        void openTaskArtifactForTask(cockpitTask, fileName);
+                      if (!cockpitTask) {
+                        return;
                       }
+                      if (fileName === "reveal") {
+                        void revealTaskPathInProjectBrowser(cockpitTask.path);
+                        return;
+                      }
+                      void openTaskArtifactForTask(cockpitTask, fileName);
                     }}
                   />
                 ) : activeTab.isImage ? (
@@ -1729,7 +1737,7 @@ function App() {
                       <li><strong>Tasks</strong> expose the working state instead of hiding it behind tool magic.</li>
                       <li><strong>Files</strong> keep the workspace direct and editable.</li>
                       <li><strong>Terminal</strong> is the operating surface for <code>/rh-task</code>, <code>/rh-checkpoint</code>, and the harness flow.</li>
-                      <li><strong>Current task</strong> comes from the live CLI session, so anyone can pick up mid-job without ambiguity.</li>
+                      <li><strong>Live cockpit</strong> is the main live-follow surface for the active terminal session, showing the task state when one is known.</li>
                     </ul>
                     <div className="artifact-actions compact-actions welcome-actions">
                       <button className="text-link-button" onClick={() => void openFile("README.md", "project")}>Open README.md</button>
@@ -1758,8 +1766,29 @@ function App() {
             terminalHeight={terminalHeight}
             followHarness={followHarness}
             activeSessionId={activeTerminalSessionId}
+            liveSessionId={liveTerminalSessionId}
             setFollowHarness={setFollowHarness}
             setActiveSessionId={setActiveTerminalSessionId}
+            setLiveSessionId={setLiveTerminalSessionId}
+            onSessionCreated={(sessionId) => {
+              setTerminalSessionTaskPaths((current) => ({
+                ...current,
+                [sessionId]: null,
+              }));
+            }}
+            onSessionSelected={(sessionId) => {
+              void syncTaskSelectionForTerminalSession(sessionId);
+            }}
+            onSessionClosed={(sessionId) => {
+              setTerminalSessionTaskPaths((current) => {
+                if (!(sessionId in current)) {
+                  return current;
+                }
+                const next = { ...current };
+                delete next[sessionId];
+                return next;
+              });
+            }}
           />
         </section>
       </main>
@@ -2360,15 +2389,14 @@ function TaskBucket({
   );
 }
 
-function TaskStatusSummary({ task }: { task: TaskSummary }) {
-  const toneClass = statusToneClass(task.statusText);
+function TaskStatusCockpitMeta({ task }: { task: TaskSummary }) {
+  const progressLabel = `${task.progressPercent ?? 0}%`;
 
   return (
-    <div className="task-status-summary">
-      <div className="task-status-row">
-        <span className={`task-status-badge ${toneClass}`}>{compactStatus(task.statusText)}</span>
-      </div>
-      <TaskProgressBar task={task} />
+    <div className="task-status-cockpit-meta">
+      <TaskStatusBadge task={task} />
+      <TaskProgressBar task={task} progressText={progressLabel} />
+      <span className="tree-meta">{progressLabel}</span>
     </div>
   );
 }
@@ -2380,8 +2408,13 @@ function TerminalPanel({
   terminalHeight,
   followHarness,
   activeSessionId,
+  liveSessionId,
   setFollowHarness,
   setActiveSessionId,
+  setLiveSessionId,
+  onSessionCreated,
+  onSessionSelected,
+  onSessionClosed,
 }: {
   workspaceRoot: string | null;
   activeFilePath: string | null;
@@ -2389,8 +2422,13 @@ function TerminalPanel({
   terminalHeight: number;
   followHarness: boolean;
   activeSessionId: number | null;
+  liveSessionId: number | null;
   setFollowHarness: React.Dispatch<React.SetStateAction<boolean>>;
   setActiveSessionId: React.Dispatch<React.SetStateAction<number | null>>;
+  setLiveSessionId: React.Dispatch<React.SetStateAction<number | null>>;
+  onSessionCreated: (sessionId: number) => void;
+  onSessionSelected: (sessionId: number | null) => void;
+  onSessionClosed: (sessionId: number) => void;
 }) {
   const [sessions, setSessions] = useState<TerminalSessionInfo[]>([]);
   const containerRefs = useRef<Record<number, HTMLDivElement | null>>({});
@@ -2592,15 +2630,27 @@ function TerminalPanel({
     });
     setSessions((current) => [...current, session]);
     setActiveSessionId(session.id);
+    setLiveSessionId(session.id);
+    onSessionCreated(session.id);
+    onSessionSelected(session.id);
   }
 
   async function closeSession(sessionId: number) {
     await invoke("close_terminal_session", { sessionId });
     closeHandlerRefs.current[sessionId]?.();
+    onSessionClosed(sessionId);
     setSessions((current) => {
       const next = current.filter((session) => session.id !== sessionId);
+      const fallbackSessionId = next[next.length - 1]?.id ?? null;
+      const shouldReselect = activeSessionId === sessionId || liveSessionId === sessionId;
       if (activeSessionId === sessionId) {
-        setActiveSessionId(next[next.length - 1]?.id ?? null);
+        setActiveSessionId(fallbackSessionId);
+      }
+      if (liveSessionId === sessionId) {
+        setLiveSessionId(fallbackSessionId);
+      }
+      if (shouldReselect) {
+        onSessionSelected(fallbackSessionId);
       }
       return next;
     });
@@ -2613,8 +2663,8 @@ function TerminalPanel({
           <button
             className={followHarness ? "secondary-button compact-button active-toggle" : "secondary-button compact-button"}
             onClick={() => setFollowHarness((current) => !current)}
-            disabled={sessions.length === 0 || activeSessionId === null}
-            title={activeSessionId === null ? "Select a terminal tab to enable live updates" : `Live updates ${followHarness ? "on" : "off"} for selected terminal tab`}
+            disabled={sessions.length === 0 || liveSessionId === null}
+            title={liveSessionId === null ? "Choose a live terminal session to enable live updates" : `Live updates ${followHarness ? "on" : "off"} for selected live session`}
           >
             {followHarness ? "Live on" : "Live off"}
           </button>
@@ -2640,14 +2690,20 @@ function TerminalPanel({
                 <button
                   key={session.id}
                   className={activeSessionId === session.id ? "tree-button terminal-tab-button active" : "tree-button terminal-tab-button"}
-                  onClick={() => setActiveSessionId(session.id)}
+                  onClick={() => {
+                    setActiveSessionId(session.id);
+                    setLiveSessionId(session.id);
+                    onSessionSelected(session.id);
+                  }}
                   role="tab"
                   aria-selected={activeSessionId === session.id}
-                  title={followHarness && activeSessionId === session.id ? `${formatTerminalSessionLabel(session.id)} · live source` : formatTerminalSessionLabel(session.id)}
+                  title={liveSessionId === session.id ? `${formatTerminalSessionLabel(session.id)} · live source` : formatTerminalSessionLabel(session.id)}
                 >
                   <span className="terminal-tab-main">
                     <span className="terminal-tab-label">{formatTerminalSessionLabel(session.id)}</span>
-                    {followHarness && activeSessionId === session.id ? <span className="terminal-live-badge">Live</span> : null}
+                    <span className="terminal-tab-meta-row">
+                      {liveSessionId === session.id ? <span className="terminal-live-badge">Live</span> : null}
+                    </span>
                   </span>
                   <span
                     className="close-x"
@@ -2781,6 +2837,7 @@ function MarkdownPreviewPane({
         isWhatsLeftExpanded={isWhatsLeftExpanded}
         onToggleWhatsLeft={onToggleWhatsLeft}
         onOpenMarkdownLink={onOpenMarkdownLink}
+        mode="natural"
       />
     );
   }
@@ -2802,28 +2859,33 @@ function ChecklistStructuredPane({
   isWhatsLeftExpanded,
   onToggleWhatsLeft,
   onOpenMarkdownLink,
+  mode = "natural",
 }: {
   tab: OpenTab;
   document: ParsedChecklistDocument;
   isWhatsLeftExpanded: boolean;
   onToggleWhatsLeft: () => void;
   onOpenMarkdownLink: (href: string | undefined) => void;
+  mode?: "natural" | "cockpit";
 }) {
-  const overviewEntries = buildChecklistOverview(document);
+  const introSection = document.intro.trim() ? (
+    <section key="__intro" className="checklist-panel checklist-markdown-panel">
+      <div className="checklist-panel-title">Overview</div>
+      <MarkdownContent tab={tab} content={document.intro} onOpenMarkdownLink={onOpenMarkdownLink} />
+    </section>
+  ) : null;
 
-  return (
-    <div className="markdown-preview checklist-structured-preview">
-      {overviewEntries ? (
-        <ChecklistOverviewBar entries={overviewEntries} />
-      ) : document.intro.trim() ? (
-        <section className="checklist-panel checklist-markdown-panel">
-          <div className="checklist-panel-title">Overview</div>
-          <MarkdownContent tab={tab} content={document.intro} onOpenMarkdownLink={onOpenMarkdownLink} />
-        </section>
-      ) : null}
+  const firstStructuredSectionIndex = document.sections.findIndex((section) => {
+    const normalizedHeading = normalizeChecklistHeading(section.heading);
+    return normalizedHeading.includes("what's left") || normalizedHeading.includes("whats left") || normalizedHeading === "phases" || normalizedHeading === "outputs";
+  });
 
-      {document.whatsLeft.length > 0 ? (
-        <section className="checklist-panel checklist-resume-panel collapsible-resume-panel">
+  const renderSection = (section: ParsedChecklistSection) => {
+    const normalizedHeading = normalizeChecklistHeading(section.heading);
+
+    if ((normalizedHeading.includes("what's left") || normalizedHeading.includes("whats left")) && document.whatsLeft.length > 0) {
+      return (
+        <section key={section.heading} className="checklist-panel checklist-resume-panel collapsible-resume-panel">
           <button type="button" className="checklist-collapse-toggle" onClick={onToggleWhatsLeft}>
             <span className="checklist-collapse-toggle-main">
               <span className="checklist-panel-eyebrow">Resume</span>
@@ -2836,10 +2898,12 @@ function ChecklistStructuredPane({
           </button>
           {isWhatsLeftExpanded ? <ChecklistItemTree items={document.whatsLeft} prioritizeIncomplete /> : null}
         </section>
-      ) : null}
+      );
+    }
 
-      {document.phases.length > 0 ? (
-        <section className="checklist-panel">
+    if (normalizedHeading === "phases" && document.phases.length > 0) {
+      return (
+        <section key={section.heading} className="checklist-panel">
           <div className="checklist-panel-header">
             <div>
               <div className="checklist-panel-eyebrow">Execution</div>
@@ -2853,10 +2917,12 @@ function ChecklistStructuredPane({
             ))}
           </div>
         </section>
-      ) : null}
+      );
+    }
 
-      {document.outputs.length > 0 ? (
-        <section className="checklist-panel">
+    if (normalizedHeading === "outputs" && document.outputs.length > 0) {
+      return (
+        <section key={section.heading} className="checklist-panel">
           <div className="checklist-panel-header">
             <div>
               <div className="checklist-panel-eyebrow">Deliverables</div>
@@ -2866,22 +2932,31 @@ function ChecklistStructuredPane({
           </div>
           <ChecklistItemTree items={document.outputs} compact prioritizeIncomplete />
         </section>
-      ) : null}
+      );
+    }
 
-      {document.narrativeSections
-        .filter((section) => {
-          if (!overviewEntries) {
-            return true;
-          }
-          const normalizedHeading = normalizeChecklistHeading(section.heading);
-          return normalizedHeading !== "status" && !normalizedHeading.startsWith("status:");
-        })
-        .map((section) => (
-          <section key={section.heading} className="checklist-panel checklist-markdown-panel">
-            <div className="checklist-panel-title">{section.heading}</div>
-            <MarkdownContent tab={tab} content={section.body} onOpenMarkdownLink={onOpenMarkdownLink} />
-          </section>
-        ))}
+    return (
+      <section key={section.heading} className="checklist-panel checklist-markdown-panel">
+        <div className="checklist-panel-title">{section.heading}</div>
+        <MarkdownContent tab={tab} content={section.body} onOpenMarkdownLink={onOpenMarkdownLink} />
+      </section>
+    );
+  };
+
+  const deferredTopBlock =
+    mode === "cockpit" && firstStructuredSectionIndex >= 0
+      ? [introSection, ...document.sections.slice(0, firstStructuredSectionIndex).map(renderSection)].filter(Boolean)
+      : [];
+  const mainSections =
+    mode === "cockpit" && firstStructuredSectionIndex >= 0
+      ? document.sections.slice(firstStructuredSectionIndex)
+      : document.sections;
+
+  return (
+    <div className="markdown-preview checklist-structured-preview">
+      {mode === "natural" ? introSection : null}
+      {mainSections.map(renderSection)}
+      {mode === "cockpit" ? deferredTopBlock : null}
     </div>
   );
 }
@@ -2915,23 +2990,6 @@ function MarkdownContent({
     >
       {content}
     </ReactMarkdown>
-  );
-}
-
-function ChecklistOverviewBar({
-  entries,
-}: {
-  entries: Array<{ label: string; value: string }>;
-}) {
-  return (
-    <section className="checklist-overview-bar">
-      {entries.map((entry, index) => (
-        <span key={`${entry.label}-${index}`} className="checklist-overview-chip">
-          {entry.label ? <span className="checklist-overview-label">{entry.label}</span> : null}
-          <span className="checklist-overview-value">{entry.value}</span>
-        </span>
-      ))}
-    </section>
   );
 }
 
@@ -3005,7 +3063,7 @@ function TaskCockpitPane({
   onOpenTaskArtifact,
 }: {
   task: TaskSummary | null;
-  checklistPath: string;
+  checklistPath: string | null;
   checklistContent: string;
   tracePath: string | null;
   traceContent: string | null;
@@ -3014,20 +3072,22 @@ function TaskCockpitPane({
   onOpenMarkdownLink: (path: string, href: string | undefined) => void;
   onOpenTaskArtifact: (fileName: string) => void;
 }) {
-  const checklistTab: OpenTab = {
-    id: `task-cockpit-checklist:${checklistPath}`,
-    path: checklistPath,
-    name: "checklist.md",
-    content: checklistContent,
-    savedContent: checklistContent,
-    isDirty: false,
-    language: "markdown",
-    isMarkdown: true,
-    isImage: false,
-    imageUrl: null,
-    source: "task-cockpit",
-    isReadOnly: true,
-  };
+  const checklistTab: OpenTab | null = checklistPath
+    ? {
+        id: `task-cockpit-checklist:${checklistPath}`,
+        path: checklistPath,
+        name: "checklist.md",
+        content: checklistContent,
+        savedContent: checklistContent,
+        isDirty: false,
+        language: "markdown",
+        isMarkdown: true,
+        isImage: false,
+        imageUrl: null,
+        source: "task-cockpit",
+        isReadOnly: true,
+      }
+    : null;
   const traceTab: OpenTab | null = tracePath
     ? {
         id: `task-cockpit-trace:${tracePath}`,
@@ -3044,21 +3104,22 @@ function TaskCockpitPane({
         isReadOnly: true,
       }
     : null;
-  const structuredChecklist = parseChecklistDocument(checklistContent);
+  const structuredChecklist = checklistTab ? parseChecklistDocument(checklistContent) : null;
   const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
 
   return (
     <div className="task-cockpit-surface">
       <section className="task-cockpit-header">
         <div className="task-cockpit-title-block">
-          <div className="task-cockpit-eyebrow">Selected task cockpit</div>
-          <div className="task-cockpit-title">{task ? `${task.id} — ${task.slug}` : "Task cockpit"}</div>
+          <div className="task-cockpit-eyebrow">Live task cockpit</div>
+          <div className="task-cockpit-title">{task ? `${task.id} — ${task.slug}` : "No live task"}</div>
         </div>
         <div className="task-cockpit-actions">
-          {task ? <TaskStatusSummary task={task} /> : null}
-          <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("checklist.md")}>☑ Checklist</button>
+          {task ? <TaskStatusCockpitMeta task={task} /> : null}
+          <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("checklist.md")} disabled={!task}>☑ Checklist</button>
           <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("plan.md")} disabled={!task?.latestVersion}>📝 Plan</button>
           <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("trace.md")} disabled={!task?.latestVersion}>🕘 Trace</button>
+          <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("reveal")} disabled={!task}>📁 Reveal</button>
         </div>
       </section>
 
@@ -3068,17 +3129,20 @@ function TaskCockpitPane({
             <div className="checklist-panel-eyebrow">State</div>
             <div className="checklist-panel-title">Checklist</div>
           </div>
-          {structuredChecklist.hasStructuredSurface ? (
+          {!task || !checklistTab || !structuredChecklist ? (
+            <EmptyState title="No live task" body="Select or activate a task in the live terminal session to populate the cockpit." />
+          ) : structuredChecklist.hasStructuredSurface ? (
             <ChecklistStructuredPane
               tab={checklistTab}
               document={structuredChecklist}
               isWhatsLeftExpanded={isWhatsLeftExpanded}
               onToggleWhatsLeft={onToggleWhatsLeft}
-              onOpenMarkdownLink={(href) => onOpenMarkdownLink(checklistPath, href)}
+              onOpenMarkdownLink={(href) => onOpenMarkdownLink(checklistTab.path, href)}
+              mode="cockpit"
             />
           ) : (
             <div className="markdown-preview">
-              <MarkdownContent tab={checklistTab} content={checklistContent} onOpenMarkdownLink={(href) => onOpenMarkdownLink(checklistPath, href)} />
+              <MarkdownContent tab={checklistTab} content={checklistContent} onOpenMarkdownLink={(href) => onOpenMarkdownLink(checklistTab.path, href)} />
             </div>
           )}
         </section>
@@ -3088,7 +3152,9 @@ function TaskCockpitPane({
             <div className="checklist-panel-eyebrow">History</div>
             <div className="checklist-panel-title">Trace</div>
           </div>
-          {traceTab && structuredTrace?.hasStructuredSurface ? (
+          {!task ? (
+            <EmptyState title="No live trace" body="Trace history appears here once the live session is working on a task." />
+          ) : traceTab && structuredTrace?.hasStructuredSurface ? (
             <TracePreviewPane tab={traceTab} document={structuredTrace} onOpenMarkdownLink={(href) => onOpenMarkdownLink(tracePath!, href)} />
           ) : traceTab ? (
             <div className="markdown-preview">
@@ -3352,53 +3418,6 @@ function summarizeChecklistItems(items: ParsedChecklistItem[]) {
 
   items.forEach(visit);
   return { total, checked };
-}
-
-function buildChecklistOverview(document: ParsedChecklistDocument) {
-  const lines = [
-    ...document.intro.split("\n"),
-    ...document.sections.flatMap((section) => {
-      const normalizedHeading = normalizeChecklistHeading(section.heading);
-      const headingEntries = normalizedHeading.startsWith("status:") || normalizedHeading === "status"
-        ? [section.heading]
-        : [];
-      const bodyEntries = section.body.split("\n");
-      return [...headingEntries, ...bodyEntries];
-    }),
-  ]
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .filter((line) => !line.startsWith("←") && !line.startsWith("→") && !line.startsWith("#"));
-
-  const entries = lines
-    .filter((line) => !/^(?:[-*+]\s+\[[ xX]\]|[-*+]\s|\d+[.)]\s)/.test(line))
-    .map((line) => {
-      const boldLabelMatch = line.match(/^\*\*(.+?):\*\*\s*(.+)$/);
-      if (boldLabelMatch) {
-        return {
-          label: boldLabelMatch[1].trim(),
-          value: boldLabelMatch[2].trim(),
-        };
-      }
-
-      const plainLabelMatch = line.match(/^([^:]{2,30}):\s+(.+)$/);
-      if (plainLabelMatch) {
-        return {
-          label: plainLabelMatch[1].trim(),
-          value: plainLabelMatch[2].trim(),
-        };
-      }
-
-      return null;
-    })
-    .filter((entry): entry is { label: string; value: string } => entry !== null && entry.value.length > 0)
-    .filter((entry) => {
-      const normalizedLabel = entry.label.toLowerCase();
-      return normalizedLabel === "status" || normalizedLabel === "epic" || normalizedLabel === "progress";
-    })
-    .slice(0, 3);
-
-  return entries.length > 0 ? entries : null;
 }
 
 function isChecklistItemComplete(item: ParsedChecklistItem): boolean {
@@ -3909,68 +3928,6 @@ function findTaskForPath(summary: WorkspaceSummary, taskPath: string) {
   }
 
   return null;
-}
-
-function resolveHarnessOpenSource(workspace: WorkspaceSummary | null, path: string): OpenSource {
-  if (!workspace) {
-    return "project";
-  }
-
-  for (const epic of workspace.epics) {
-    for (const task of epic.tasks) {
-      const latestVersion = task.latestVersion ? joinPath(task.path, task.latestVersion) : null;
-      const isTaskArtifact =
-        path === joinPath(task.path, "checklist.md") ||
-        (latestVersion !== null &&
-          (path === joinPath(latestVersion, "plan.md") || path === joinPath(latestVersion, "trace.md")));
-
-      if (isTaskArtifact) {
-        return "task-artifact";
-      }
-    }
-  }
-
-  return "project";
-}
-
-function upsertHarnessSessionCandidate(
-  sessions: HarnessSessionCandidate[],
-  id: string,
-  label: string | null,
-  note: string | null,
-) {
-  const normalizedLabel = formatHarnessSessionLabel(id, label);
-  const nextSession: HarnessSessionCandidate = {
-    id,
-    label: normalizedLabel,
-    lastNote: note,
-    lastSeenAt: Date.now(),
-  };
-  const filtered = sessions.filter((session) => session.id !== id);
-  return [nextSession, ...filtered].slice(0, 6);
-}
-
-function formatHarnessSessionLabel(id: string, label: string | null) {
-  const raw = (label && label.trim().length > 0 ? label.trim() : id).replace(/\\/g, "/");
-  const segments = raw.split("/").filter(Boolean);
-  const base = segments[segments.length - 1] ?? raw;
-  const withoutExtension = base.replace(/\.jsonl$/i, "");
-  const timestampMatch = withoutExtension.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2})-(\d{2})-(\d{2})(?:-\d+)?Z?_/);
-
-  if (timestampMatch) {
-    const [, , month, day, hour, minute] = timestampMatch;
-    return `pi ${month}-${day} ${hour}:${minute}`;
-  }
-
-  if (withoutExtension.startsWith("pi:pid:")) {
-    return `pi ${withoutExtension.slice("pi:pid:".length)}`;
-  }
-
-  if (withoutExtension.startsWith("claude:")) {
-    return withoutExtension.replace(/^claude:/, "Claude ");
-  }
-
-  return withoutExtension.length > 32 ? `${withoutExtension.slice(0, 29)}…` : withoutExtension;
 }
 
 function readStoredBoolean(key: string, fallback: boolean) {
