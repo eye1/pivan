@@ -1718,11 +1718,6 @@ code {
   min-width: 0;
 }
 
-.terminal-tab-main > .terminal-tab-label {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-}
 
 .terminal-tab-label {
   font-size: 10px;
