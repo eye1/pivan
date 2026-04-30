@@ -419,6 +419,7 @@ export function compactStatus(statusText: string | null) {
   if (statusText.startsWith("🟡")) return "Active";
   if (statusText.startsWith("🔴")) return "Todo";
   if (statusText.startsWith("🔵")) return "Proposed";
+  if (statusText.startsWith("❌")) return "Cancelled";
   return statusText;
 }
 
