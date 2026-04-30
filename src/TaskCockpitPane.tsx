@@ -461,8 +461,10 @@ export function TaskCockpitPane({
           <div className="task-cockpit-eyebrow">
             Live task cockpit{epic ? <span className="task-cockpit-epic-chip">{epic.id}</span> : null}
           </div>
-          <div className="task-cockpit-title">{task ? `${task.id} — ${task.slug}` : "No live task"}</div>
-          {task ? <TaskStatusCockpitMeta task={task} /> : null}
+          <div className="task-cockpit-title-row">
+            <div className="task-cockpit-title">{task ? `${task.id} — ${task.slug}` : "No live task"}</div>
+            {task ? <TaskStatusCockpitMeta task={task} /> : null}
+          </div>
         </div>
         <div className="task-cockpit-actions">
           <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("checklist.md")} disabled={!task}>☑ Checklist</button>
