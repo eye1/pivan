@@ -330,14 +330,16 @@ export function AgentActivityStrip({
   editingNowPath,
   touchedFiles,
   onRevealFile,
+  expanded,
+  onToggleExpanded,
 }: {
   workspaceRoot: string | null;
   editingNowPath: string | null;
   touchedFiles: { path: string; ts: number }[];
   onRevealFile: (path: string) => void;
+  expanded: boolean;
+  onToggleExpanded: () => void;
 }) {
-  const [expanded, setExpanded] = useState(false);
-
   if (!editingNowPath && touchedFiles.length === 0) return null;
 
   const rel = (p: string) =>
