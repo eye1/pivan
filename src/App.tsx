@@ -966,6 +966,7 @@ function App() {
             sidebarView={sidebarView}
             setSidebarView={setSidebarView}
             isLiveCockpitOpen={isLiveCockpitOpen}
+            currentUser={currentUser}
             workspaceRoot={workspace?.root ?? null}
             groupedEpics={groupedEpics}
             selectedEpicId={selectedEpicId}
