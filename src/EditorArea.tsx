@@ -6,6 +6,104 @@ import { CopyToast, EmptyState } from "./components";
 import { TaskCockpitPane, MarkdownPreviewPane } from "./TaskCockpitPane";
 
 // ---------------------------------------------------------------------------
+// AgentDiffViewer
+// ---------------------------------------------------------------------------
+
+const DIFF_WINDOW_SIZE = 5;
+
+function relativeTime(ts: number): string {
+  const secs = Math.floor((Date.now() - ts) / 1000);
+  if (secs < 5) return "just now";
+  if (secs < 60) return `${secs}s ago`;
+  const mins = Math.floor(secs / 60);
+  if (mins < 60) return `${mins}m ago`;
+  return `${Math.floor(mins / 60)}h ago`;
+}
+
+export function AgentDiffViewer({
+  tab,
+  onSelectEdit,
+  onShiftWindow,
+}: {
+  tab: OpenTab;
+  onSelectEdit: (idx: number | "total") => void;
+  onShiftWindow: (delta: number) => void;
+}) {
+  const edits: EditRecord[] = tab.agentDiffEdits ?? [];
+  const selectedEditIndex = tab.agentDiffSelectedIndex ?? edits.length - 1;
+  const windowStart = tab.agentDiffWindowStart ?? Math.max(0, edits.length - DIFF_WINDOW_SIZE);
+  const windowEnd = Math.min(windowStart + DIFF_WINDOW_SIZE, edits.length);
+  const visibleEdits = edits.slice(windowStart, windowEnd);
+  const olderCount = windowStart;
+  const newerCount = edits.length - windowEnd;
+
+  const original =
+    selectedEditIndex === "total"
+      ? (edits[0]?.before ?? "")
+      : (edits[selectedEditIndex as number]?.before ?? "");
+  const modified =
+    selectedEditIndex === "total"
+      ? (edits[edits.length - 1]?.after ?? "")
+      : (edits[selectedEditIndex as number]?.after ?? "");
+
+  return (
+    <div className="agent-diff-viewer">
+      <div className="agent-diff-edit-tabs">
+        {olderCount > 0 && (
+          <button className="agent-diff-overflow" onClick={() => onShiftWindow(-DIFF_WINDOW_SIZE)}>
+            ◄ +{olderCount} older
+          </button>
+        )}
+        {visibleEdits.map((e, i) => {
+          const absIdx = windowStart + i;
+          return (
+            <button
+              key={absIdx}
+              className={`agent-diff-edit-tab${selectedEditIndex === absIdx ? " active" : ""}`}
+              onClick={() => onSelectEdit(absIdx)}
+            >
+              edit {absIdx + 1} · {relativeTime(e.ts)}
+            </button>
+          );
+        })}
+        {newerCount > 0 && (
+          <button className="agent-diff-overflow" onClick={() => onShiftWindow(DIFF_WINDOW_SIZE)}>
+            +{newerCount} newer ►
+          </button>
+        )}
+        {edits.length > 1 && (
+          <button
+            className={`agent-diff-edit-tab total${selectedEditIndex === "total" ? " active" : ""}`}
+            onClick={() => onSelectEdit("total")}
+          >
+            ∑ total
+          </button>
+        )}
+      </div>
+      <div className="editor-pane diff-editor-pane">
+        <DiffEditor
+          height="100%"
+          original={original}
+          modified={modified}
+          language={inferLanguage(tab.path)}
+          theme="vs-dark"
+          options={{
+            readOnly: true,
+            renderSideBySide: true,
+            minimap: { enabled: false },
+            scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6, useShadows: false },
+            overviewRulerLanes: 0,
+            hideCursorInOverviewRuler: true,
+            fontSize: 13,
+            automaticLayout: true,
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // DiffViewerPane
 // ---------------------------------------------------------------------------
 
