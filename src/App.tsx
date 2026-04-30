@@ -1005,10 +1005,7 @@ function App() {
             setLiveSessionId={setLiveTerminalSessionId}
             onSessionCreated={(sessionId) => {
               setTerminalSessionTaskPaths((current) => ({ ...current, [sessionId]: null }));
-              if (liveTerminalSessionId === null) {
-                setSelectedTaskPath(null);
-                setBrowsedTaskPath(null);
-              }
+              void syncTaskSelectionForTerminalSession(sessionId, null, null);
             }}
             onSessionSelected={(sessionId) => void syncTaskSelectionForTerminalSession(sessionId)}
             onSessionClosed={(sessionId) => {
