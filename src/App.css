@@ -831,10 +831,24 @@ code {
 }
 
 .task-cockpit-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 10px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-dim);
+}
+
+.task-cockpit-epic-chip {
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  color: var(--text-dim);
+  background: #32353b;
+  border: 1px solid #44474e;
+  border-radius: 3px;
+  padding: 0 4px;
+  line-height: 14px;
 }
 
 .task-cockpit-title {
@@ -842,6 +856,10 @@ code {
   font-size: 16px;
   font-weight: 600;
   color: var(--text-heading);
+}
+
+.task-status-cockpit-meta {
+  margin-top: 6px;
 }
 
 .task-cockpit-actions {
