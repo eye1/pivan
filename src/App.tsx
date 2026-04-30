@@ -1003,6 +1003,9 @@ function App() {
             diffNotice={markdownDiffNotice}
             isLoadingDiff={isLoadingDiff}
             workspace={workspace}
+            editingNowPath={editingNowPath}
+            touchedFiles={touchedFiles}
+            onRevealFile={(filePath) => void revealFileInProjectBrowser(filePath)}
             handlers={editorHandlers}
           />
         </div>
