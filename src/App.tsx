@@ -402,10 +402,9 @@ function App() {
       setExpandedPaths([]);
       setOpenTabs([]);
       setActiveTabId(null);
-      const { epicId, browsedTaskPath: initialBrowsed } = resolveInitialTaskSelection(summary);
-      setSelectedEpicId(epicId);
+      setSelectedEpicId(null);
       setSelectedTaskPath(null);
-      setBrowsedTaskPath(initialBrowsed);
+      setBrowsedTaskPath(null);
       await ensureDirectoryLoaded(summary.root);
     } catch (error) {
       setWorkspaceError(error instanceof Error ? error.message : String(error));
