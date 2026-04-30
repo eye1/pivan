@@ -51,6 +51,7 @@ import {
   resolveMarkdownPath,
 } from "./parsers";
 import { resolveRememberedTaskPath } from "./sessionSelection";
+import { applyFileEditedActivity, applyFileEditingActivity, resolveHarnessEventRoute } from "./harnessEvents";
 import { Sidebar, type SidebarHandlers } from "./Sidebar";
 import { EditorArea, type EditorHandlers } from "./EditorArea";
 import { TerminalPanel } from "./TerminalPanel";
