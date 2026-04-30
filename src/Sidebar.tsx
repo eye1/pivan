@@ -448,6 +448,7 @@ export function EpicTaskGroup({
   onOpenTask,
   onOpenTaskArtifact,
   onRevealTask,
+  onCopyTaskCommand,
 }: {
   title: string;
   epics: EpicSummary[];
@@ -459,6 +460,7 @@ export function EpicTaskGroup({
   onOpenTask: (task: TaskSummary) => void;
   onOpenTaskArtifact: (task: TaskSummary, fileName: string) => void;
   onRevealTask: (taskPath: string) => void;
+  onCopyTaskCommand: (command: string) => void;
 }) {
   if (epics.length === 0) {
     return null;
