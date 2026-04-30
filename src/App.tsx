@@ -983,7 +983,6 @@ function App() {
             sidebarView={sidebarView}
             setSidebarView={setSidebarView}
             isLiveCockpitOpen={isLiveCockpitOpen}
-            isCockpitTabActive={activeTabId === LIVE_COCKPIT_TAB_ID}
             workspaceRoot={workspace?.root ?? null}
             groupedEpics={groupedEpics}
             selectedEpicId={selectedEpicId}
