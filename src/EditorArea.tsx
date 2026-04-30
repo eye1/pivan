@@ -211,8 +211,10 @@ export function EditorArea({
   isLoadingDiff: boolean;
   workspace: WorkspaceSummary | null;
   editingNowPath: string | null;
-  touchedFiles: { path: string; ts: number }[];
+  touchedFiles: TouchedFile[];
   onRevealFile: (filePath: string) => void;
+  onShowDiff: (file: TouchedFile) => void;
+  onUpdateAgentDiffTab: (tabId: string, patch: Partial<Pick<OpenTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) => void;
   handlers: EditorHandlers;
 }) {
   const [copyToast, setCopyToast] = useState<string | null>(null);
