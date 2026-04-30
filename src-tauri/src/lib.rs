@@ -163,6 +163,17 @@ struct HarnessBridgeState {
 }
 
 #[tauri::command]
+fn get_git_user_name() -> String {
+    Command::new("git")
+        .args(["config", "user.name"])
+        .output()
+        .ok()
+        .filter(|output| output.status.success())
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
 fn scan_current_workspace() -> Result<WorkspaceSummary, String> {
     let root_path = current_workspace_root()?;
     scan_workspace(root_path)
