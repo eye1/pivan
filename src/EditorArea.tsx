@@ -109,7 +109,7 @@ export function EditorArea({
   return (
     <section className="panel editor-panel">
       <div className="panel-header editor-tabs">
-        {sidebarView === "diff" ? null : (
+        {sidebarView === "diff" && activeTab?.source !== "task-cockpit" ? null : (
           <>
             <div className="tab-strip grow">
               {openTabs.length > 0 ? (
