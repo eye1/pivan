@@ -787,6 +787,7 @@ export function Sidebar({
                 onOpenTask={handlers.onOpenTask}
                 onOpenTaskArtifact={handlers.onOpenTaskArtifact}
                 onRevealTask={handlers.onRevealTask}
+                onCopyTaskCommand={handleCopyTaskCommand}
               />
               <EpicTaskGroup
                 title="Initiatives"
@@ -798,6 +799,7 @@ export function Sidebar({
                 onOpenTask={handlers.onOpenTask}
                 onOpenTaskArtifact={handlers.onOpenTaskArtifact}
                 onRevealTask={handlers.onRevealTask}
+                onCopyTaskCommand={handleCopyTaskCommand}
               />
               <EpicTaskGroup
                 title="Completed initiatives"
@@ -809,6 +811,7 @@ export function Sidebar({
                 onOpenTask={handlers.onOpenTask}
                 onOpenTaskArtifact={handlers.onOpenTaskArtifact}
                 onRevealTask={handlers.onRevealTask}
+                onCopyTaskCommand={handleCopyTaskCommand}
               />
             </section>
           ) : sidebarView === "diff" ? (
