@@ -386,6 +386,7 @@ export function AgentActivityStrip({
 
 export function TaskCockpitPane({
   task,
+  epic,
   checklistPath,
   checklistContent,
   tracePath,
@@ -402,6 +403,7 @@ export function TaskCockpitPane({
   onToggleActivityExpanded,
 }: {
   task: TaskSummary | null;
+  epic: import("./types").EpicSummary | null;
   checklistPath: string | null;
   checklistContent: string;
   tracePath: string | null;
