@@ -167,7 +167,6 @@ function App() {
   // ---------------------------------------------------------------------------
 
   useEffect(() => {
-    void restoreWindowBounds();
     void loadWorkspaceFromCurrentDirectory();
   }, []);
 
