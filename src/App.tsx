@@ -874,7 +874,7 @@ function App() {
     }
 
     if (event.taskPath) {
-      await rememberTerminalSessionTask(liveTerminalSessionId, taskMatch?.task.path ?? event.taskPath, workspaceSnapshot);
+      await rememberTerminalSessionTask(liveTerminalSessionId, taskMatch?.task.path ?? event.taskPath, workspaceSnapshot, event.eventType === "task-activated");
     }
 
     if (event.eventType === "task-activated") {
