@@ -577,7 +577,6 @@ export function Sidebar({
   sidebarView: SidebarView;
   setSidebarView: React.Dispatch<React.SetStateAction<SidebarView>>;
   isLiveCockpitOpen: boolean;
-  isCockpitTabActive: boolean;
   workspaceRoot: string | null;
   groupedEpics: { ongoing: EpicSummary[]; activeInitiatives: EpicSummary[]; completedInitiatives: EpicSummary[] };
   selectedEpicId: string | null;
