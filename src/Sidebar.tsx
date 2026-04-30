@@ -8,7 +8,7 @@ import {
   findProjectTreeNode,
   groupTasksByStatus,
 } from "./parsers";
-import { EmptyState, TaskProgressBar, TaskStatusBadge } from "./components";
+import { CopyToast, EmptyState, TaskProgressBar, TaskStatusBadge } from "./components";
 
 // ---------------------------------------------------------------------------
 // FileSearchResults
