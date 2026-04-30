@@ -68,14 +68,20 @@ export function ChecklistItemTree({
   );
 }
 
+function extractPhaseLabel(text: string): string | null {
+  const match = text.match(/^\*{0,2}Phase\s+([^\s*—–-]+)/i);
+  return match?.[1] ?? null;
+}
+
 export function ChecklistPhaseCard({ item, index }: { item: ParsedChecklistItem; index: number }) {
   const progress = summarizeChecklistItems(item.children.length > 0 ? item.children : [item]);
   const isDone = progress.total > 0 && progress.checked === progress.total;
+  const phaseLabel = extractPhaseLabel(item.text) ?? (item.sourceIndex !== undefined ? String(item.sourceIndex + 1) : String(index + 1));
   return (
     <div className={isDone ? "phase-card done" : "phase-card"}>
       <div className="phase-card-header">
         <div>
-          <div className="phase-index">Phase {item.sourceIndex !== undefined ? item.sourceIndex + 1 : index + 1}</div>
+          <div className="phase-index">Phase {phaseLabel}</div>
           <div className="phase-title">{item.text}</div>
         </div>
         <div className="phase-progress-meta">
