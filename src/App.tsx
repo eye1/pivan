@@ -787,6 +787,25 @@ function App() {
     }
   }
 
+  async function refreshActiveTab() {
+    if (!activeTab) return;
+    if (activeTab.source === "task-cockpit") {
+      const cockpitTask = activeTab.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.task ?? null : null;
+      await openTaskCockpitForTask(cockpitTask, true);
+      await refreshWorkspaceSummary();
+      return;
+    }
+    if (activeTab.isReadOnly && activeTab.isMarkdown) {
+      try {
+        const content = await invoke<string>("read_workspace_file", { path: activeTab.path });
+        setOpenTabs((current) => current.map((tab) => tab.id === activeTab.id ? { ...tab, content, savedContent: content } : tab));
+        setWorkspaceError(null);
+      } catch (error) {
+        setWorkspaceError(`Failed to refresh ${activeTab.path}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+  }
+
   async function refreshTouchedFiles(filePaths: string[]) {
     const touchedSet = new Set(filePaths);
     const touchedOpenTabs = openTabs.filter((tab) => touchedSet.has(tab.path));
