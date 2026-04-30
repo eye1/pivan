@@ -228,7 +228,7 @@ describe("applyFileEditedActivity", () => {
   });
 
   it("caps touchedFiles at 50 entries", () => {
-    const existing = Array.from({ length: 50 }, (_, i) => ({ path: `/old-${i}.ts`, ts: i }));
+    const existing = Array.from({ length: 50 }, (_, i) => ({ path: `/old-${i}.ts`, ts: i, edits: [] as import("../types").EditRecord[] }));
     const prev: SessionActivity = { [LIVE]: { editingNowPath: null, touchedFiles: existing } };
     const result = applyFileEditedActivity(prev, LIVE, ["/new.ts"], TS);
     expect(result[LIVE]!.touchedFiles).toHaveLength(50);
