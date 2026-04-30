@@ -570,6 +570,7 @@ export function EpicTaskGroup({
                     title="Todo"
                     tasks={groupedTasks.todo}
                     epicId={epic.id}
+                    currentUser={currentUser}
                     selectedTaskPath={selectedTaskPath}
                     onOpenTask={onOpenTask}
                     onOpenTaskArtifact={onOpenTaskArtifact}
@@ -580,6 +581,7 @@ export function EpicTaskGroup({
                     title="Active"
                     tasks={groupedTasks.active}
                     epicId={epic.id}
+                    currentUser={currentUser}
                     selectedTaskPath={selectedTaskPath}
                     onOpenTask={onOpenTask}
                     onOpenTaskArtifact={onOpenTaskArtifact}
@@ -591,6 +593,7 @@ export function EpicTaskGroup({
                       title="Done"
                       tasks={groupedTasks.done}
                       epicId={epic.id}
+                      currentUser={currentUser}
                       selectedTaskPath={selectedTaskPath}
                       onOpenTask={onOpenTask}
                       onOpenTaskArtifact={onOpenTaskArtifact}
