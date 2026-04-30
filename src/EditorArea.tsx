@@ -154,7 +154,7 @@ export function EditorArea({
                 ))}
               </div>
             ) : null}
-            {(activeTab?.source === "task-artifact" || activeTab?.source === "task-cockpit") ? (
+            {(activeTab?.isMarkdown || activeTab?.source === "task-cockpit") ? (
               <div className="tab-strip">
                 <button className="tab" onClick={handlers.onRefreshTab} title="Refresh content">↺</button>
               </div>
