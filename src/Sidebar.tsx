@@ -617,6 +617,12 @@ export function Sidebar({
   handlers: SidebarHandlers;
 }) {
   const hasWorkspace = workspaceRoot !== null;
+  const [copyToast, setCopyToast] = useState<string | null>(null);
+
+  function handleCopyTaskCommand(command: string) {
+    navigator.clipboard.writeText(command).catch(() => {});
+    setCopyToast(`Copied: ${command}`);
+  }
 
   return (
     <aside className="left-sidebar panel">
