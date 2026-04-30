@@ -324,7 +324,11 @@ function App() {
   async function loadWorkspaceFromCurrentDirectory() {
     setWorkspaceError(null);
     try {
-      const summary = await scanWorkspaceSummary();
+      const [summary, gitUser] = await Promise.all([
+        scanWorkspaceSummary(),
+        invoke<string>("get_git_user_name").catch(() => ""),
+      ]);
+      setCurrentUser(gitUser);
       setWorkspace(summary);
       setDirectoryEntries({});
       setExpandedPaths([]);
