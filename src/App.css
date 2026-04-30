@@ -859,10 +859,6 @@ code {
   color: var(--text-heading);
 }
 
-.task-status-cockpit-meta {
-  margin-top: 6px;
-}
-
 .task-cockpit-actions {
   display: flex;
   align-items: center;
