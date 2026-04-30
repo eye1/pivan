@@ -68,6 +68,7 @@ export type EditorHandlers = {
   onOpenTaskArtifact: (task: TaskSummary, fileName: string) => void;
   onRevealTask: (taskPath: string) => void;
   onOpenFile: (fileName: string, source: "project") => Promise<void>;
+  onRefreshTab: () => void;
 };
 
 // ---------------------------------------------------------------------------
