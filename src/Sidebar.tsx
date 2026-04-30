@@ -626,20 +626,20 @@ export function Sidebar({
           >
             Diff
           </button>
-          <button
-            className={isLiveCockpitOpen ? "cockpit-launch-btn open" : "cockpit-launch-btn"}
-            onClick={handlers.onToggleCockpit}
-            title="Open live cockpit"
-            aria-label="Open live cockpit"
-          >
-            <svg viewBox="0 0 14 14" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
-              <circle cx="7" cy="7" r="5.5" />
-              <path d="M7 7 l2.0-2.4" />
-              <circle cx="7" cy="7" r="1.1" fill="currentColor" stroke="none" />
-            </svg>
-            Cockpit
-          </button>
         </div>
+        <button
+          className={isLiveCockpitOpen ? "cockpit-launch-btn open" : "cockpit-launch-btn"}
+          onClick={handlers.onToggleCockpit}
+          title="Open live cockpit"
+          aria-label="Open live cockpit"
+        >
+          <svg viewBox="0 0 14 14" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
+            <circle cx="7" cy="7" r="5.5" />
+            <path d="M7 7 l2.0-2.4" />
+            <circle cx="7" cy="7" r="1.1" fill="currentColor" stroke="none" />
+          </svg>
+          Cockpit
+        </button>
       </div>
 
       <div className="panel-body sidebar-body">
