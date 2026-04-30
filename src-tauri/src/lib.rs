@@ -751,13 +751,7 @@ fn start_harness_bridge(
                         } else {
                             match serde_json::from_str::<HarnessGuiEvent>(&body) {
                                 Ok(event) => {
-                                    let allowed = is_allowed_harness_event(&app, &event);
-                                    eprintln!("[harness-bridge] type={} guiSession={:?} taskPath={:?} allowed={}",
-                                        event.event_type,
-                                        event.gui_terminal_session_id,
-                                        event.task_path,
-                                        allowed);
-                                    if !allowed {
+                                    if !is_allowed_harness_event(&app, &event) {
                                         plain_response(StatusCode(202), "ignored")
                                     } else {
                                         let _ = app.emit("harness-activity", event);
