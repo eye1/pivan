@@ -481,9 +481,6 @@ export function TaskCockpitPane({
           <div className="task-cockpit-title-row">
             <div
             className="task-cockpit-title"
-            onDoubleClick={onCopyTaskCommand}
-            title={onCopyTaskCommand && task ? "Double-click to copy /rh-task command" : undefined}
-            style={onCopyTaskCommand && task ? { cursor: "pointer" } : undefined}
           >
             {task ? `${task.id} — ${task.slug}` : "No live task"}
           </div>
