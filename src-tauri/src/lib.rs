@@ -1107,6 +1107,7 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
         } else {
             (None, None, None)
         };
+        let lock = read_task_lock(&task_path.join(".lock"));
 
         tasks.push(TaskSummary {
             id,
@@ -1117,6 +1118,7 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
             status_text,
             progress_text,
             progress_percent,
+            lock,
         });
     }
 
