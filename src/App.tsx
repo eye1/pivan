@@ -227,22 +227,22 @@ function App() {
       }
     };
 
-    const schedulePersist = () => {
+    const schedulePersist = (reason: string) => {
       if (resizeTimeout !== null) window.clearTimeout(resizeTimeout);
-      resizeTimeout = window.setTimeout(() => void persistBounds(), 60);
+      resizeTimeout = window.setTimeout(() => void persistBounds(reason), 60);
     };
 
     const setup = async () => {
       const [unlistenMoved, unlistenResized] = await Promise.all([
-        appWindow.onMoved(() => schedulePersist()),
-        appWindow.onResized(() => schedulePersist()),
+        appWindow.onMoved(() => schedulePersist("onMoved")),
+        appWindow.onResized(() => schedulePersist("onResized")),
       ]);
-      persistInterval = window.setInterval(() => void persistBounds(), 800);
+      persistInterval = window.setInterval(() => void persistBounds("interval"), 800);
       return () => {
         isDisposed = true;
         if (resizeTimeout !== null) window.clearTimeout(resizeTimeout);
         if (persistInterval !== null) window.clearInterval(persistInterval);
-        void persistBounds();
+        void persistBounds("teardown");
         unlistenMoved();
         unlistenResized();
       };
