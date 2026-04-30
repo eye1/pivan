@@ -89,6 +89,9 @@ export function EditorArea({
   diffNotice,
   isLoadingDiff,
   workspace,
+  editingNowPath,
+  touchedFiles,
+  onRevealFile,
   handlers,
 }: {
   sidebarView: SidebarView;
@@ -104,6 +107,9 @@ export function EditorArea({
   diffNotice: string | null;
   isLoadingDiff: boolean;
   workspace: WorkspaceSummary | null;
+  editingNowPath: string | null;
+  touchedFiles: { path: string; ts: number }[];
+  onRevealFile: (filePath: string) => void;
   handlers: EditorHandlers;
 }) {
   return (
