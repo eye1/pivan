@@ -917,6 +917,7 @@ function App() {
     onOpenTaskArtifact: (task, fileName) => void openTaskArtifactForTask(task, fileName),
     onRevealTask: (taskPath) => void revealTaskPathInProjectBrowser(taskPath),
     onOpenFile: (fileName, source) => openFile(fileName, source),
+    onRefreshTab: () => void refreshActiveTab(),
   };
 
   // ---------------------------------------------------------------------------
