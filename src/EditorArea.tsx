@@ -102,6 +102,8 @@ export function EditorArea({
   setMarkdownMode: React.Dispatch<React.SetStateAction<MarkdownMode>>;
   isWhatsLeftExpanded: boolean;
   setIsWhatsLeftExpanded: React.Dispatch<React.SetStateAction<boolean>>;
+  isActivityExpanded: boolean;
+  setIsActivityExpanded: React.Dispatch<React.SetStateAction<boolean>>;
   selectedDiffPath: string | null;
   diffContent: { original: string; modified: string } | null;
   diffNotice: string | null;
