@@ -336,13 +336,15 @@ export function AgentActivityStrip({
   editingNowPath,
   touchedFiles,
   onRevealFile,
+  onShowDiff,
   expanded,
   onToggleExpanded,
 }: {
   workspaceRoot: string | null;
   editingNowPath: string | null;
-  touchedFiles: { path: string; ts: number }[];
+  touchedFiles: TouchedFile[];
   onRevealFile: (path: string) => void;
+  onShowDiff: (file: TouchedFile) => void;
   expanded: boolean;
   onToggleExpanded: () => void;
 }) {
@@ -378,6 +380,11 @@ export function AgentActivityStrip({
                 {rel(f.path)}
               </button>
               <span className="agent-activity-timestamp">{relativeTime(f.ts)}</span>
+              {f.edits.length > 0 && (
+                <button className="agent-activity-diff-btn" onClick={() => onShowDiff(f)}>
+                  {f.edits.length} {f.edits.length === 1 ? "edit" : "edits"} ↗
+                </button>
+              )}
             </li>
           ))}
         </ul>
