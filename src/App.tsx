@@ -89,6 +89,7 @@ function App() {
   const [fileSearchResults, setFileSearchResults] = useState<FileSearchResult[]>([]);
   const [isSearchingFiles, setIsSearchingFiles] = useState(false);
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
+  const [isActivityExpanded, setIsActivityExpanded] = useState(false);
   const [sessionActivity, setSessionActivity] = useState<
     Record<number, { editingNowPath: string | null; touchedFiles: { path: string; ts: number }[] }>
   >({});
