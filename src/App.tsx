@@ -618,7 +618,7 @@ function App() {
       const tracePath = task?.latestVersion ? joinPath(joinPath(task.path, task.latestVersion), "trace.md") : null;
       const traceContent = tracePath ? await invoke<string>("read_workspace_file", { path: tracePath }).catch(() => null) : null;
       const tab: OpenTab = {
-        id: tabId, path: task?.path ?? LIVE_COCKPIT_TAB_ID, name: "Live cockpit",
+        id: tabId, path: task?.path ?? LIVE_COCKPIT_TAB_ID, name: "Cockpit",
         content: "", savedContent: "", isDirty: false, language: "markdown",
         isMarkdown: true, isImage: false, imageUrl: null, source: "task-cockpit", isReadOnly: true,
         cockpitTaskPath: task?.path ?? undefined,
