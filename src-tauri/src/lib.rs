@@ -649,25 +649,6 @@ fn collect_git_changes(
     Ok(files)
 }
 
-// [T010-wb-diag] temporary diagnostic sink for window-restore investigation.
-// Remove together with the JS [T010-wb:*] logs after Phase 1 closes.
-#[tauri::command]
-fn record_window_diag(line: String) -> Result<(), String> {
-    use std::time::{SystemTime, UNIX_EPOCH};
-    let now_ms = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis())
-        .unwrap_or(0);
-    let mut file = OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open("/tmp/window-diag.log")
-        .map_err(|err| format!("open /tmp/window-diag.log: {}", err))?;
-    writeln!(file, "{} {}", now_ms, line)
-        .map_err(|err| format!("write /tmp/window-diag.log: {}", err))?;
-    Ok(())
-}
-
 fn run_git<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<String, String> {
     let output = Command::new("git")
         .arg("-C")
