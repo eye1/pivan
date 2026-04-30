@@ -628,7 +628,6 @@ export function Sidebar({
   sidebarView,
   setSidebarView,
   isLiveCockpitOpen,
-  currentUser,
   workspaceRoot,
   groupedEpics,
   selectedEpicId,
