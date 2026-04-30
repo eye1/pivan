@@ -80,6 +80,23 @@ export type HarnessEventType =
   | "agent-retrying"
   | "agent-awaiting-input";
 
+export type BridgeDiffPayload = {
+  before: string;
+  after: string;
+};
+
+export type EditRecord = {
+  ts: number;
+  before: string;
+  after: string;
+};
+
+export type TouchedFile = {
+  path: string;
+  ts: number;
+  edits: EditRecord[];
+};
+
 export type HarnessGuiEvent = {
   version: number;
   eventType: HarnessEventType | (string & {});
@@ -90,6 +107,7 @@ export type HarnessGuiEvent = {
   harnessSessionId: string | null;
   harnessSessionLabel: string | null;
   guiTerminalSessionId?: string | null;
+  diffPayload?: BridgeDiffPayload;
 };
 
 export type TerminalSessionInfo = {
