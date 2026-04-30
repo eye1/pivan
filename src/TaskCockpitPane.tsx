@@ -471,6 +471,8 @@ export function TaskCockpitPane({
         editingNowPath={editingNowPath}
         touchedFiles={touchedFiles}
         onRevealFile={onRevealFile}
+        expanded={activityExpanded}
+        onToggleExpanded={() => setActivityExpanded((v) => !v)}
       />
 
       <div className="task-cockpit-grid">
