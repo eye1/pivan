@@ -904,8 +904,10 @@ function App() {
     }
 
     if (event.eventType === "task-activated") {
-      setEditingNowPath(null);
-      setTouchedFiles([]);
+      setSessionActivity((current) => ({
+        ...current,
+        [liveTerminalSessionId]: { editingNowPath: null, touchedFiles: [] },
+      }));
       await openTaskCockpitForTask(taskMatch?.task ?? null, true);
       return;
     }
