@@ -427,8 +427,17 @@ export function TaskBucket({
                 }}
               >
                 <span className="task-button-main">
-                  <span>
+                  <span className="task-title-row">
                     {task.id} — {task.slug}
+                    {task.lock && task.lock.owner !== currentUser ? (
+                      <span
+                        className="task-lock-indicator"
+                        title={`Locked by ${task.lock.owner} since ${new Date(task.lock.started).toLocaleString()}`}
+                        aria-label={`Locked by ${task.lock.owner}`}
+                      >
+                        🔒
+                      </span>
+                    ) : null}
                   </span>
                   <TaskStatusBadge task={task} />
                 </span>
