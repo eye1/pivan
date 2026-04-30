@@ -1020,6 +1020,12 @@ function App() {
                 delete next[sessionId];
                 return next;
               });
+              setSessionStatuses((current) => {
+                if (!current.has(sessionId)) return current;
+                const next = new Map(current);
+                next.delete(sessionId);
+                return next;
+              });
             }}
           />
         </section>
