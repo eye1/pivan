@@ -143,6 +143,11 @@ export type OpenTab = {
   cockpitChecklistContent?: string;
   cockpitTracePath?: string | null;
   cockpitTraceContent?: string | null;
+  // agent-diff tabs
+  tabType?: "file" | "agent-diff";
+  agentDiffEdits?: EditRecord[];
+  agentDiffSelectedIndex?: number | "total";
+  agentDiffWindowStart?: number;
 };
 
 export type CreateEntryRequest = {
