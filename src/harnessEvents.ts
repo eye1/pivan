@@ -1,8 +1,8 @@
-import type { HarnessGuiEvent } from "./types";
+import type { BridgeDiffPayload, EditRecord, HarnessGuiEvent, TouchedFile } from "./types";
 
 export type SessionActivity = Record<
   number,
-  { editingNowPath: string | null; touchedFiles: { path: string; ts: number }[] }
+  { editingNowPath: string | null; touchedFiles: TouchedFile[] }
 >;
 
 export type HarnessEventRoute =
