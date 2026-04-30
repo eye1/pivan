@@ -886,6 +886,8 @@ function App() {
     }
 
     if (event.eventType === "task-activated") {
+      setEditingNowPath(null);
+      setTouchedFiles([]);
       await openTaskCockpitForTask(taskMatch?.task ?? null, true);
       return;
     }
