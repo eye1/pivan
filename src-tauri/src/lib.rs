@@ -1206,7 +1206,25 @@ fn find_latest_version_name(task_path: &Path) -> Result<Option<String>, String> 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .menu(|app| tauri::menu::Menu::new(app))
+        .menu(|app| {
+            let menu = tauri::menu::Menu::new(app)?;
+            #[cfg(target_os = "macos")]
+            {
+                let app_submenu = tauri::menu::SubmenuBuilder::new(app, &app.package_info().name)
+                    .about(None)
+                    .separator()
+                    .services()
+                    .separator()
+                    .hide()
+                    .hide_others()
+                    .show_all()
+                    .separator()
+                    .quit()
+                    .build()?;
+                menu.append(&app_submenu)?;
+            }
+            Ok(menu)
+        })
         .manage(TerminalState::default())
         .manage(HarnessBridgeState {
             status: Mutex::new(None),
