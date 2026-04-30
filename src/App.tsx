@@ -770,12 +770,33 @@ function App() {
 
   async function handleHarnessEvent(event: HarnessGuiEvent) {
     const eventSessionId = event.guiTerminalSessionId ? parseInt(event.guiTerminalSessionId, 10) : null;
+    const hasEventSession = eventSessionId !== null && !isNaN(eventSessionId);
+
+    if (hasEventSession) {
+      const sid = eventSessionId!;
+      switch (event.eventType) {
+        case "agent-busy":
+          setSessionStatuses((current) => new Map(current).set(sid, "busy"));
+          return;
+        case "agent-idle":
+          setSessionStatuses((current) => new Map(current).set(sid, "idle"));
+          return;
+        case "agent-retrying":
+          setSessionStatuses((current) => new Map(current).set(sid, "retrying"));
+          return;
+        case "agent-awaiting-input":
+          setSessionStatuses((current) => new Map(current).set(sid, "awaiting-input"));
+          return;
+      }
+    }
+
     const route = resolveHarnessEventRoute(event, eventSessionId, liveTerminalSessionId, followHarness);
 
     if (route === "skip") return;
 
     if (route === "session-ended") {
       const sid = eventSessionId!;
+      setSessionStatuses((current) => { const next = new Map(current); next.delete(sid); return next; });
       await rememberTerminalSessionTask(sid, null, null, sid === liveTerminalSessionId);
       setSessionActivity((current) => {
         if (!(sid in current)) return current;
