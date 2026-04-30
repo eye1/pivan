@@ -298,36 +298,40 @@ export function TerminalPanel({
         ) : (
           <div className="terminal-layout">
             <div className="terminal-tab-list" role="tablist" aria-label="Terminal sessions">
-              {sessions.map((session) => (
-                <button
-                  key={session.id}
-                  className={activeSessionId === session.id ? "tree-button terminal-tab-button active" : "tree-button terminal-tab-button"}
-                  onClick={() => {
-                    setActiveSessionId(session.id);
-                    setLiveSessionId(session.id);
-                    onSessionSelected(session.id);
-                  }}
-                  role="tab"
-                  aria-selected={activeSessionId === session.id}
-                  title={liveSessionId === session.id ? `${formatTerminalSessionLabel(session.id)} · live source` : formatTerminalSessionLabel(session.id)}
-                >
-                  <span className="terminal-tab-main">
-                    <span className="terminal-tab-label">{formatTerminalSessionLabel(session.id)}</span>
-                    <span className="terminal-tab-meta-row">
-                      {liveSessionId === session.id ? <span className="terminal-live-badge">Live</span> : null}
-                    </span>
-                  </span>
-                  <span
-                    className="close-x"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void closeSession(session.id);
+              {sessions.map((session) => {
+                const status = sessionStatuses.get(session.id) ?? "unknown";
+                return (
+                  <button
+                    key={session.id}
+                    className={`tree-button terminal-tab-button terminal-tab-status-${status}${activeSessionId === session.id ? " active" : ""}`}
+                    onClick={() => {
+                      setActiveSessionId(session.id);
+                      setLiveSessionId(session.id);
+                      onSessionSelected(session.id);
                     }}
+                    role="tab"
+                    aria-selected={activeSessionId === session.id}
+                    title={liveSessionId === session.id ? `${formatTerminalSessionLabel(session.id)} · live source` : formatTerminalSessionLabel(session.id)}
                   >
-                    ×
-                  </span>
-                </button>
-              ))}
+                    <span className="terminal-tab-main">
+                      <span className="terminal-tab-status-dot" aria-hidden="true" />
+                      <span className="terminal-tab-label">{formatTerminalSessionLabel(session.id)}</span>
+                      <span className="terminal-tab-meta-row">
+                        {liveSessionId === session.id ? <span className="terminal-live-badge">Live</span> : null}
+                      </span>
+                    </span>
+                    <span
+                      className="close-x"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void closeSession(session.id);
+                      }}
+                    >
+                      ×
+                    </span>
+                  </button>
+                );
+              })}
             </div>
             <div className="terminal-session-stack">
               {sessions.map((session) => (
