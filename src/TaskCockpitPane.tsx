@@ -462,6 +462,13 @@ export function TaskCockpitPane({
         </div>
       </section>
 
+      <AgentActivityStrip
+        workspaceRoot={workspaceRoot}
+        editingNowPath={editingNowPath}
+        touchedFiles={touchedFiles}
+        onRevealFile={onRevealFile}
+      />
+
       <div className="task-cockpit-grid">
         <section className="task-cockpit-column">
           <div className="task-cockpit-column-header">
