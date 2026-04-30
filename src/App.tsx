@@ -1016,6 +1016,8 @@ function App() {
             editingNowPath={liveTerminalSessionId !== null ? (sessionActivity[liveTerminalSessionId]?.editingNowPath ?? null) : null}
             touchedFiles={liveTerminalSessionId !== null ? (sessionActivity[liveTerminalSessionId]?.touchedFiles ?? []) : []}
             onRevealFile={(filePath) => void revealFileInProjectBrowser(filePath)}
+            onShowDiff={openAgentDiffTab}
+            onUpdateAgentDiffTab={updateAgentDiffTab}
             handlers={editorHandlers}
           />
         </div>
