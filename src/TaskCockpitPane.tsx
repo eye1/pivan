@@ -470,7 +470,14 @@ export function TaskCockpitPane({
             Live task cockpit{epic ? <span className="task-cockpit-epic-chip">{epic.id}</span> : null}
           </div>
           <div className="task-cockpit-title-row">
-            <div className="task-cockpit-title">{task ? `${task.id} — ${task.slug}` : "No live task"}</div>
+            <div
+            className="task-cockpit-title"
+            onDoubleClick={onCopyTaskCommand}
+            title={onCopyTaskCommand && task ? "Double-click to copy /rh-task command" : undefined}
+            style={onCopyTaskCommand && task ? { cursor: "pointer" } : undefined}
+          >
+            {task ? `${task.id} — ${task.slug}` : "No live task"}
+          </div>
             {task ? <TaskStatusCockpitMeta task={task} /> : null}
           </div>
         </div>
