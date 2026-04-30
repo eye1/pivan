@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { OpenTab, ParsedChecklistDocument, ParsedChecklistItem, ParsedTraceDocument, ParsedTraceEntry, TaskSummary } from "./types";
+import type { OpenTab, ParsedChecklistDocument, ParsedChecklistItem, ParsedTraceDocument, ParsedTraceEntry, TaskSummary, TouchedFile } from "./types";
 import {
   buildNewestFirstTraceEntries,
   isChecklistPath,
