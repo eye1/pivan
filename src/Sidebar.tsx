@@ -283,6 +283,15 @@ export function ProjectTreePanel({
           }}>
             New .txt file
           </button>
+          <button className="project-context-menu-item" onClick={() => {
+            const rel = contextMenu.targetPath.startsWith(rootPath + "/")
+              ? contextMenu.targetPath.slice(rootPath.length + 1)
+              : contextMenu.targetPath;
+            void navigator.clipboard.writeText(rel);
+            setContextMenu(null);
+          }}>
+            Copy file path
+          </button>
           {contextMenu.targetPath !== rootPath ? (
             <button className="project-context-menu-item danger-menu-item" onClick={() => {
               onDeleteEntry(contextMenu.deleteParentPath, contextMenu.targetPath, contextMenu.targetKind);
