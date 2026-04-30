@@ -1206,6 +1206,7 @@ fn find_latest_version_name(task_path: &Path) -> Result<Option<String>, String> 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .menu(|app| tauri::menu::Menu::new(app))
         .manage(TerminalState::default())
         .manage(HarnessBridgeState {
             status: Mutex::new(None),
