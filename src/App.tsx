@@ -402,6 +402,8 @@ function App() {
       setExpandedPaths([]);
       setOpenTabs([]);
       setActiveTabId(null);
+      localStorage.removeItem("repohub-gui.selected-epic-id");
+      localStorage.removeItem("repohub-gui.selected-task-path");
       setSelectedEpicId(null);
       setSelectedTaskPath(null);
       setBrowsedTaskPath(null);
