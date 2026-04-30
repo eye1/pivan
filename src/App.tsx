@@ -27,7 +27,6 @@ import {
   SIDEBAR_VIEW_STORAGE_KEY,
   SIDEBAR_WIDTH_STORAGE_KEY,
   TERMINAL_HEIGHT_STORAGE_KEY,
-  WINDOW_BOUNDS_STORAGE_KEY,
 } from "./types";
 import {
   buildAncestorPaths,
