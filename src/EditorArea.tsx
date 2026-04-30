@@ -1,7 +1,8 @@
+import { useState } from "react";
 import Editor, { DiffEditor } from "@monaco-editor/react";
 import type { MarkdownMode, OpenTab, SidebarView, TaskSummary, WorkspaceSummary } from "./types";
 import { findTaskForPath, inferLanguage } from "./parsers";
-import { EmptyState } from "./components";
+import { CopyToast, EmptyState } from "./components";
 import { TaskCockpitPane, MarkdownPreviewPane } from "./TaskCockpitPane";
 
 // ---------------------------------------------------------------------------
