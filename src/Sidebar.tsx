@@ -342,17 +342,21 @@ export function DiffFileListItem({
 export function TaskBucket({
   title,
   tasks,
+  epicId,
   selectedTaskPath,
   onOpenTask,
   onOpenTaskArtifact,
   onRevealTask,
+  onCopyTaskCommand,
 }: {
   title: string;
   tasks: TaskSummary[];
+  epicId: string;
   selectedTaskPath: string | null;
   onOpenTask: (task: TaskSummary) => void;
   onOpenTaskArtifact: (task: TaskSummary, fileName: string) => void;
   onRevealTask: (taskPath: string) => void;
+  onCopyTaskCommand: (command: string) => void;
 }) {
   if (tasks.length === 0) {
     return null;
