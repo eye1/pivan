@@ -164,7 +164,7 @@ export function EditorArea({
       </div>
 
       <div className="panel-body editor-surface">
-        {sidebarView === "diff" ? (
+        {sidebarView === "diff" && activeTab?.source !== "task-cockpit" ? (
           <DiffViewerPane
             selectedDiffPath={selectedDiffPath}
             diffContent={diffContent}
