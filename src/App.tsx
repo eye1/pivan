@@ -805,8 +805,8 @@ function App() {
       return;
     }
 
-    if (liveTerminalSessionId === null) { console.log("[harness] dropped: liveTerminalSessionId is null"); return; }
-    if (event.guiTerminalSessionId !== String(liveTerminalSessionId)) { console.log("[harness] dropped: session mismatch", event.guiTerminalSessionId, "!==", String(liveTerminalSessionId)); return; }
+    if (liveTerminalSessionId === null) return;
+    if (event.guiTerminalSessionId !== String(liveTerminalSessionId)) return;
 
     let workspaceSnapshot = workspace;
 
