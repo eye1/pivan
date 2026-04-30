@@ -620,7 +620,7 @@ export function Sidebar({
             Diff
           </button>
           <button
-            className={isLiveCockpitOpen ? "tab active" : "tab"}
+            className={isCockpitTabActive ? "tab active" : "tab"}
             onClick={handlers.onToggleCockpit}
           >
             Cockpit
