@@ -901,7 +901,7 @@ code {
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
-  max-width: 480px;
+  flex: 1;
 }
 
 .agent-activity-file-link:hover {
