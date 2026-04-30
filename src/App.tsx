@@ -60,6 +60,7 @@ import { TerminalPanel } from "./TerminalPanel";
 function App() {
   const [workspace, setWorkspace] = useState<WorkspaceSummary | null>(null);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const [currentUser, setCurrentUser] = useState<string>("");
   const [sidebarView, setSidebarView] = useState<SidebarView>(() => readStoredSidebarView());
   const [selectedEpicId, setSelectedEpicId] = useState<string | null>(null);
   const [selectedTaskPath, setSelectedTaskPath] = useState<string | null>(null);
