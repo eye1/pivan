@@ -340,17 +340,63 @@ function App() {
   async function restoreWindowBounds() {
     try {
       const stored = localStorage.getItem(WINDOW_BOUNDS_STORAGE_KEY);
+      // eslint-disable-next-line no-console
+      console.log("[T010-wb:restore:read]", { stored, mountedAt: performance.now() });
       if (!stored) return;
       const bounds = JSON.parse(stored) as { x: number; y: number; width: number; height: number; isMaximized: boolean; isFullscreen: boolean };
       const appWindow = getCurrentWindow();
-      if (bounds.isMaximized) { await appWindow.maximize(); return; }
-      if (bounds.isFullscreen) { await appWindow.setFullscreen(true); return; }
-      await Promise.all([
-        appWindow.setPosition(new PhysicalPosition(bounds.x, bounds.y)),
-        appWindow.setSize(new PhysicalSize(bounds.width, bounds.height)),
+      const before = await Promise.all([
+        appWindow.isMaximized(),
+        appWindow.isFullscreen(),
+        appWindow.outerSize(),
+        appWindow.outerPosition(),
       ]);
-    } catch {
-      // non-fatal
+      // eslint-disable-next-line no-console
+      console.log("[T010-wb:restore:before]", {
+        isMaximized: before[0],
+        isFullscreen: before[1],
+        size: { w: before[2].width, h: before[2].height },
+        pos: { x: before[3].x, y: before[3].y },
+      });
+      if (bounds.isMaximized) {
+        await appWindow.maximize();
+        // eslint-disable-next-line no-console
+        console.log("[T010-wb:restore:apply]", "maximize");
+      } else if (bounds.isFullscreen) {
+        await appWindow.setFullscreen(true);
+        // eslint-disable-next-line no-console
+        console.log("[T010-wb:restore:apply]", "setFullscreen");
+      } else {
+        await Promise.all([
+          appWindow.setPosition(new PhysicalPosition(bounds.x, bounds.y)),
+          appWindow.setSize(new PhysicalSize(bounds.width, bounds.height)),
+        ]);
+        // eslint-disable-next-line no-console
+        console.log("[T010-wb:restore:apply]", "setPosition+setSize", bounds);
+      }
+      // Sample again 250ms after apply to see what actually stuck.
+      window.setTimeout(async () => {
+        try {
+          const after = await Promise.all([
+            appWindow.isMaximized(),
+            appWindow.isFullscreen(),
+            appWindow.outerSize(),
+            appWindow.outerPosition(),
+          ]);
+          // eslint-disable-next-line no-console
+          console.log("[T010-wb:restore:after-250ms]", {
+            isMaximized: after[0],
+            isFullscreen: after[1],
+            size: { w: after[2].width, h: after[2].height },
+            pos: { x: after[3].x, y: after[3].y },
+          });
+        } catch {
+          // non-fatal
+        }
+      }, 250);
+    } catch (err) {
+      // eslint-disable-next-line no-console
+      console.warn("[T010-wb:restore:error]", err);
     }
   }
 
