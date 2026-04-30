@@ -161,8 +161,6 @@ export type ParsedTraceDocument = {
 };
 
 export const SIDEBAR_VIEW_STORAGE_KEY = "repohub-gui.sidebar-view";
-export const SELECTED_EPIC_STORAGE_KEY = "repohub-gui.selected-epic-id";
-export const SELECTED_TASK_STORAGE_KEY = "repohub-gui.selected-task-path";
 export const SIDEBAR_WIDTH_STORAGE_KEY = "repohub-gui.sidebar-width";
 export const TERMINAL_HEIGHT_STORAGE_KEY = "repohub-gui.terminal-height";
 export const FOLLOW_HARNESS_STORAGE_KEY = "repohub-gui.follow-harness";
