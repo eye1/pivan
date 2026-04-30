@@ -105,6 +105,7 @@ export function parseChecklistItems(content: string): ParsedChecklistItem[] {
       }
 
       if (stack.length === 0) {
+        item.sourceIndex = root.length;
         root.push(item);
       } else {
         stack[stack.length - 1]!.item.children.push(item);
