@@ -201,21 +201,29 @@ function App() {
     let resizeTimeout: number | null = null;
     let persistInterval: number | null = null;
 
-    const persistBounds = async () => {
+    let lastPersistedSerialized: string | null = null;
+    const persistBounds = async (reason: string) => {
       if (isDisposed) return;
       try {
-        const [isMaximized, isFullscreen, position, size] = await Promise.all([
+        const [isMaximized, isFullscreen, position, size, scaleFactor] = await Promise.all([
           appWindow.isMaximized(),
           appWindow.isFullscreen(),
           appWindow.outerPosition(),
           appWindow.outerSize(),
+          appWindow.scaleFactor(),
         ]);
-        localStorage.setItem(
-          WINDOW_BOUNDS_STORAGE_KEY,
-          JSON.stringify({ x: position.x, y: position.y, width: size.width, height: size.height, isMaximized, isFullscreen }),
-        );
-      } catch {
-        // non-fatal
+        const payload = { x: position.x, y: position.y, width: size.width, height: size.height, isMaximized, isFullscreen };
+        const serialized = JSON.stringify(payload);
+        localStorage.setItem(WINDOW_BOUNDS_STORAGE_KEY, serialized);
+        if (serialized !== lastPersistedSerialized) {
+          lastPersistedSerialized = serialized;
+          // [T010-wb-diag] capture log — remove after Phase 1 diagnosis
+          // eslint-disable-next-line no-console
+          console.log("[T010-wb:persist]", reason, { ...payload, scaleFactor, screen: { availW: window.screen.availWidth, availH: window.screen.availHeight, w: window.screen.width, h: window.screen.height } });
+        }
+      } catch (err) {
+        // eslint-disable-next-line no-console
+        console.warn("[T010-wb:persist:error]", reason, err);
       }
     };
 
