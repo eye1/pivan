@@ -359,7 +359,7 @@ export function AgentActivityStrip({
           <span className="agent-activity-idle">idle</span>
         )}
         {touchedFiles.length > 0 && (
-          <button className="agent-activity-count-badge" onClick={() => setExpanded((v) => !v)}>
+          <button className="agent-activity-count-badge" onClick={onToggleExpanded}>
             +{touchedFiles.length} touched {expanded ? "▾" : "▸"}
           </button>
         )}
