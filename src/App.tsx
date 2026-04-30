@@ -773,11 +773,12 @@ function App() {
     if (route === "skip") return;
 
     if (route === "session-ended") {
-      await rememberTerminalSessionTask(eventSessionId!, null, null, eventSessionId === liveTerminalSessionId);
+      const sid = eventSessionId!;
+      await rememberTerminalSessionTask(sid, null, null, sid === liveTerminalSessionId);
       setSessionActivity((current) => {
-        if (!(eventSessionId! in current)) return current;
+        if (!(sid in current)) return current;
         const next = { ...current };
-        delete next[eventSessionId!];
+        delete next[sid];
         return next;
       });
       return;
