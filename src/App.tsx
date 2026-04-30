@@ -1015,6 +1015,8 @@ function App() {
             setMarkdownMode={setMarkdownMode}
             isWhatsLeftExpanded={isWhatsLeftExpanded}
             setIsWhatsLeftExpanded={setIsWhatsLeftExpanded}
+            isActivityExpanded={isActivityExpanded}
+            setIsActivityExpanded={setIsActivityExpanded}
             selectedDiffPath={selectedDiffPath}
             diffContent={markdownDiff}
             diffNotice={markdownDiffNotice}
