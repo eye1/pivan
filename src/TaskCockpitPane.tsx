@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react"; // useState used in TaskCockpitPane
+import { useMemo, useState } from "react";
 import type { OpenTab, ParsedChecklistDocument, ParsedChecklistItem, ParsedTraceDocument, ParsedTraceEntry, TaskSummary } from "./types";
 import {
   buildNewestFirstTraceEntries,
