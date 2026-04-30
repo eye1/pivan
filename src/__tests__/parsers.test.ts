@@ -205,7 +205,7 @@ More work.
 // ---------------------------------------------------------------------------
 
 function makeTask(statusText: string): TaskSummary {
-  return { id: "t", slug: "t", path: "/p", hasChecklist: false, latestVersion: null, statusText, progressText: null, progressPercent: null };
+  return { id: "t", slug: "t", path: "/p", hasChecklist: false, latestVersion: null, statusText, progressText: null, progressPercent: null, lock: null };
 }
 
 describe("isDoneTask", () => {
