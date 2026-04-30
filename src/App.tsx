@@ -467,10 +467,10 @@ function App() {
     setExpandedPaths((current) => [...current, path]);
   }
 
-  async function revealTaskPathInProjectBrowser(taskPath: string | null) {
-    if (!workspace || !taskPath) return;
+  async function revealFileInProjectBrowser(filePath: string) {
+    if (!workspace) return;
     setSidebarView("project");
-    const ancestorPaths = buildAncestorPaths(workspace.root, taskPath);
+    const ancestorPaths = buildAncestorPaths(workspace.root, filePath);
     for (const ancestorPath of ancestorPaths) {
       await ensureDirectoryLoaded(ancestorPath);
     }
@@ -480,7 +480,11 @@ function App() {
       return [...next];
     });
     ancestorPaths.slice(1, -1).forEach((path) => { projectTreeRef.current?.open(path); });
-    projectTreeRef.current?.select(taskPath, { focus: false });
+    projectTreeRef.current?.select(filePath, { focus: false });
+  }
+
+  async function revealTaskPathInProjectBrowser(taskPath: string | null) {
+    if (taskPath) await revealFileInProjectBrowser(taskPath);
   }
 
   function createDirectoryInProjectTree(parentPath: string) {
