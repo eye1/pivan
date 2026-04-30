@@ -185,6 +185,7 @@ export function EditorArea({
           activeTab.source === "task-cockpit" ? (
             <TaskCockpitPane
               task={activeTab.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.task ?? null : null}
+              epic={activeTab.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.epic ?? null : null}
               checklistPath={activeTab.cockpitChecklistPath ?? null}
               checklistContent={activeTab.cockpitChecklistContent ?? ""}
               tracePath={activeTab.cockpitTracePath ?? null}
