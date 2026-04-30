@@ -410,7 +410,7 @@ export function isActiveTask(task: TaskSummary) {
 
 export function isDoneTask(task: TaskSummary) {
   const status = task.statusText?.toLowerCase() ?? "";
-  return status.startsWith("✅") || status.includes("done") || status.startsWith("❌") || status.includes("cancelled");
+  return status.startsWith("✅") || status.startsWith("❌") || status.includes("cancelled");
 }
 
 export function compactStatus(statusText: string | null) {
