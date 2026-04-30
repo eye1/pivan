@@ -734,11 +734,18 @@ code {
   gap: 8px;
 }
 
+.task-cockpit-title-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 2px;
+  flex-wrap: wrap;
+}
+
 .task-status-cockpit-meta {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-top: 6px;
 }
 
 .task-status-row {
