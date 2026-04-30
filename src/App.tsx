@@ -770,10 +770,7 @@ function App() {
     const eventSessionId = event.guiTerminalSessionId ? parseInt(event.guiTerminalSessionId, 10) : null;
 
     if (event.eventType === "session-ended" && eventSessionId !== null && !isNaN(eventSessionId)) {
-      // Do NOT clear the remembered task path here. The Stop hook fires on every Claude turn-end,
-      // not just on actual CLI process exit, so session-ended is not a reliable signal for real
-      // session termination. Task clearing happens via onSessionClosed (terminal tab closed) or
-      // onSessionSelected (user switches to a different live terminal).
+      await rememberTerminalSessionTask(eventSessionId, null, null, eventSessionId === liveTerminalSessionId);
       setSessionActivity((current) => {
         if (!(eventSessionId in current)) return current;
         const next = { ...current };
