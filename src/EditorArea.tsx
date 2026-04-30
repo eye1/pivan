@@ -1,6 +1,6 @@
 import Editor, { DiffEditor } from "@monaco-editor/react";
 import type { EditRecord, MarkdownMode, OpenTab, SidebarView, TaskSummary, TouchedFile, WorkspaceSummary } from "./types";
-import { inferLanguage } from "./parsers";
+import { findTaskForPath, inferLanguage } from "./parsers";
 import { EmptyState } from "./components";
 import { TaskCockpitPane, MarkdownPreviewPane } from "./TaskCockpitPane";
 
