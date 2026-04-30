@@ -89,6 +89,8 @@ function App() {
   const [fileSearchResults, setFileSearchResults] = useState<FileSearchResult[]>([]);
   const [isSearchingFiles, setIsSearchingFiles] = useState(false);
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
+  const [editingNowPath, setEditingNowPath] = useState<string | null>(null);
+  const [touchedFiles, setTouchedFiles] = useState<{ path: string; ts: number }[]>([]);
   const workspaceLayoutRef = useRef<HTMLElement | null>(null);
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
   const fileSearchInputRef = useRef<HTMLInputElement | null>(null);
