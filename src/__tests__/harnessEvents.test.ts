@@ -189,12 +189,12 @@ describe("applyFileEditedActivity", () => {
 
   it("adds new paths to touchedFiles", () => {
     const result = applyFileEditedActivity({}, LIVE, ["/a.ts"], TS);
-    expect(result[LIVE]!.touchedFiles).toEqual([{ path: "/a.ts", ts: TS }]);
+    expect(result[LIVE]!.touchedFiles).toEqual([{ path: "/a.ts", ts: TS, edits: [] }]);
   });
 
   it("deduplicates — incoming replaces existing entry for same path", () => {
     const prev: SessionActivity = {
-      [LIVE]: { editingNowPath: null, touchedFiles: [{ path: "/a.ts", ts: 500 }] },
+      [LIVE]: { editingNowPath: null, touchedFiles: [{ path: "/a.ts", ts: 500, edits: [] }] },
     };
     const result = applyFileEditedActivity(prev, LIVE, ["/a.ts"], TS);
     const paths = result[LIVE]!.touchedFiles;
