@@ -823,14 +823,16 @@ function App() {
       }
     }
 
+    const liveSid = liveTerminalSessionId!;
+
     if (event.taskPath) {
-      await rememberTerminalSessionTask(liveTerminalSessionId, taskMatch?.task.path ?? event.taskPath, workspaceSnapshot, event.eventType === "task-activated");
+      await rememberTerminalSessionTask(liveSid, taskMatch?.task.path ?? event.taskPath, workspaceSnapshot, event.eventType === "task-activated");
     }
 
     if (event.eventType === "task-activated") {
       setSessionActivity((current) => ({
         ...current,
-        [liveTerminalSessionId]: { editingNowPath: null, touchedFiles: [] },
+        [liveSid]: { editingNowPath: null, touchedFiles: [] },
       }));
       await openTaskCockpitForTask(taskMatch?.task ?? null, true);
       return;
