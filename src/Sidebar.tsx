@@ -509,6 +509,7 @@ export function EpicTaskGroup({
   epics,
   selectedEpicId,
   selectedTaskPath,
+  currentUser,
   hideCompletedTasks,
   headerActions,
   onToggleEpic,
@@ -521,6 +522,7 @@ export function EpicTaskGroup({
   epics: EpicSummary[];
   selectedEpicId: string | null;
   selectedTaskPath: string | null;
+  currentUser: string;
   hideCompletedTasks: boolean;
   headerActions?: React.ReactNode;
   onToggleEpic: (epicId: string) => void;
