@@ -1,70 +1,14 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { Tree, type NodeApi, type TreeApi } from "react-arborist";
 import type { EpicSummary, FileSearchResult, GitChangedFile, OpenSource, ProjectTreeNode, SidebarView, TaskSummary } from "./types";
-import { LIVE_COCKPIT_TAB_ID } from "./types";
-import { dirnamePath, filterVisibleTasks } from "./parsers";
+import {
+  computeEpicProgressPercent,
+  dirnamePath,
+  filterVisibleTasks,
+  findProjectTreeNode,
+  groupTasksByStatus,
+} from "./parsers";
 import { EmptyState, TaskProgressBar, TaskStatusBadge } from "./components";
-
-// ---------------------------------------------------------------------------
-// Local pure helpers
-// ---------------------------------------------------------------------------
-
-function isTodoTask(task: TaskSummary) {
-  const status = task.statusText?.toLowerCase() ?? "";
-  return !status || status.startsWith("🔴") || status.startsWith("🔵") || status.includes("todo") || status.includes("proposed");
-}
-
-function isActiveTask(task: TaskSummary) {
-  const status = task.statusText?.toLowerCase() ?? "";
-  return status.startsWith("🟡") || status.includes("in progress") || status.includes("active") || status.includes("blocked");
-}
-
-function isDoneTask(task: TaskSummary) {
-  const status = task.statusText?.toLowerCase() ?? "";
-  return status.startsWith("✅") || status.includes("done") || status.startsWith("❌") || status.includes("cancelled");
-}
-
-function groupTasksByStatus(tasks: TaskSummary[]) {
-  return {
-    todo: tasks.filter(isTodoTask),
-    active: tasks.filter(isActiveTask),
-    done: tasks.filter(isDoneTask),
-  };
-}
-
-function normalizeTaskProgressPercent(task: TaskSummary) {
-  if (typeof task.progressPercent === "number") {
-    return task.progressPercent;
-  }
-  if (isDoneTask(task)) {
-    return 100;
-  }
-  if (isActiveTask(task)) {
-    return 50;
-  }
-  return 0;
-}
-
-function computeEpicProgressPercent(tasks: TaskSummary[]) {
-  if (tasks.length === 0) {
-    return 0;
-  }
-  const total = tasks.reduce((sum, task) => sum + normalizeTaskProgressPercent(task), 0);
-  return Math.round(total / tasks.length);
-}
-
-function findProjectTreeNode(data: ProjectTreeNode[], id: string): ProjectTreeNode | null {
-  for (const node of data) {
-    if (node.id === id) {
-      return node;
-    }
-    const childMatch = findProjectTreeNode(node.children, id);
-    if (childMatch) {
-      return childMatch;
-    }
-  }
-  return null;
-}
 
 // ---------------------------------------------------------------------------
 // FileSearchResults
