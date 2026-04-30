@@ -182,12 +182,12 @@ export function ChecklistStructuredPane({
   };
 
   const deferredTopBlock =
-    mode === "cockpit" && firstStructuredSectionIndex >= 0
-      ? [introSection, ...document.sections.slice(0, firstStructuredSectionIndex).map(renderSection)].filter(Boolean)
+    mode === "cockpit"
+      ? [introSection, ...document.sections.filter((s) => !isStructuredSection(s)).map(renderSection)].filter(Boolean)
       : [];
   const mainSections =
-    mode === "cockpit" && firstStructuredSectionIndex >= 0
-      ? document.sections.slice(firstStructuredSectionIndex)
+    mode === "cockpit"
+      ? document.sections.filter(isStructuredSection)
       : document.sections;
 
   return (
