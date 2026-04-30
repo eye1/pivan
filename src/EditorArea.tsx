@@ -192,6 +192,8 @@ export function EditorArea({
   editingNowPath,
   touchedFiles,
   onRevealFile,
+  onShowDiff,
+  onUpdateAgentDiffTab,
   handlers,
 }: {
   sidebarView: SidebarView;
