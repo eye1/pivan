@@ -818,7 +818,7 @@ function App() {
     if (route === "file-edited") {
       const sid = eventSessionId!;
       const now = Date.now();
-      setSessionActivity((current) => applyFileEditedActivity(current, sid, event.filePaths, now));
+      setSessionActivity((current) => applyFileEditedActivity(current, sid, event.filePaths, now, event.diffPayload));
       return;
     }
 
