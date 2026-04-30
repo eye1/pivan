@@ -287,6 +287,21 @@ code {
   opacity: 1;
 }
 
+.copy-toast {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  background: rgba(43, 45, 48, 0.97);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  padding: 8px 14px;
+  color: var(--text-main);
+  font-size: 12px;
+  font-family: var(--font-mono, monospace);
+  z-index: 9999;
+  pointer-events: none;
+}
+
 .workspace-layout {
   --sidebar-width: 320px;
   --terminal-height: 260px;
