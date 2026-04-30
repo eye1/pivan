@@ -315,6 +315,70 @@ export function MarkdownPreviewPane({
 }
 
 // ---------------------------------------------------------------------------
+// AgentActivityStrip
+// ---------------------------------------------------------------------------
+
+function relativeTime(ts: number): string {
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 10) return "just now";
+  if (s < 60) return `${s}s ago`;
+  return `${Math.floor(s / 60)}m ago`;
+}
+
+export function AgentActivityStrip({
+  workspaceRoot,
+  editingNowPath,
+  touchedFiles,
+  onRevealFile,
+}: {
+  workspaceRoot: string | null;
+  editingNowPath: string | null;
+  touchedFiles: { path: string; ts: number }[];
+  onRevealFile: (path: string) => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+
+  if (!editingNowPath && touchedFiles.length === 0) return null;
+
+  const rel = (p: string) =>
+    workspaceRoot && p.startsWith(workspaceRoot + "/") ? p.slice(workspaceRoot.length + 1) : p;
+
+  return (
+    <div className="agent-activity-strip">
+      <div className="agent-activity-primary-row">
+        {editingNowPath ? (
+          <>
+            <span className="agent-activity-dot pulsing" />
+            <button className="agent-activity-file-link" onClick={() => onRevealFile(editingNowPath)}>
+              {rel(editingNowPath)}
+            </button>
+          </>
+        ) : (
+          <span className="agent-activity-idle">idle</span>
+        )}
+        {touchedFiles.length > 0 && (
+          <button className="agent-activity-count-badge" onClick={() => setExpanded((v) => !v)}>
+            +{touchedFiles.length} touched {expanded ? "▾" : "▸"}
+          </button>
+        )}
+      </div>
+      {expanded && (
+        <ul className="agent-activity-file-list">
+          {touchedFiles.slice(0, 6).map((f) => (
+            <li key={f.path}>
+              <button className="agent-activity-file-link" onClick={() => onRevealFile(f.path)}>
+                {rel(f.path)}
+              </button>
+              <span className="agent-activity-timestamp">{relativeTime(f.ts)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // TaskCockpitPane — the main live cockpit surface
 // ---------------------------------------------------------------------------
 
@@ -328,6 +392,10 @@ export function TaskCockpitPane({
   onToggleWhatsLeft,
   onOpenMarkdownLink,
   onOpenTaskArtifact,
+  workspaceRoot,
+  editingNowPath,
+  touchedFiles,
+  onRevealFile,
 }: {
   task: TaskSummary | null;
   checklistPath: string | null;
@@ -338,6 +406,10 @@ export function TaskCockpitPane({
   onToggleWhatsLeft: () => void;
   onOpenMarkdownLink: (path: string, href: string | undefined) => void;
   onOpenTaskArtifact: (fileName: string) => void;
+  workspaceRoot: string | null;
+  editingNowPath: string | null;
+  touchedFiles: { path: string; ts: number }[];
+  onRevealFile: (path: string) => void;
 }) {
   const checklistTab: OpenTab | null = checklistPath
     ? {
