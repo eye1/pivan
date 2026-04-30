@@ -75,7 +75,7 @@ export function ChecklistPhaseCard({ item, index }: { item: ParsedChecklistItem;
     <div className={isDone ? "phase-card done" : "phase-card"}>
       <div className="phase-card-header">
         <div>
-          <div className="phase-index">Phase {index + 1}</div>
+          <div className="phase-index">Phase {item.sourceIndex !== undefined ? item.sourceIndex + 1 : index + 1}</div>
           <div className="phase-title">{item.text}</div>
         </div>
         <div className="phase-progress-meta">
