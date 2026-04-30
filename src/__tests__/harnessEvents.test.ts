@@ -204,7 +204,7 @@ describe("applyFileEditedActivity", () => {
 
   it("incoming paths appear before older entries (recency order)", () => {
     const prev: SessionActivity = {
-      [LIVE]: { editingNowPath: null, touchedFiles: [{ path: "/old.ts", ts: 100 }] },
+      [LIVE]: { editingNowPath: null, touchedFiles: [{ path: "/old.ts", ts: 100, edits: [] }] },
     };
     const result = applyFileEditedActivity(prev, LIVE, ["/new.ts"], TS);
     expect(result[LIVE]!.touchedFiles[0]!.path).toBe("/new.ts");
