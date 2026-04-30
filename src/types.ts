@@ -165,6 +165,5 @@ export const SIDEBAR_VIEW_STORAGE_KEY = "repohub-gui.sidebar-view";
 export const SIDEBAR_WIDTH_STORAGE_KEY = "repohub-gui.sidebar-width";
 export const TERMINAL_HEIGHT_STORAGE_KEY = "repohub-gui.terminal-height";
 export const FOLLOW_HARNESS_STORAGE_KEY = "repohub-gui.follow-harness";
-export const WINDOW_BOUNDS_STORAGE_KEY = "repohub-gui.window-bounds";
 export const HIDE_DONE_STORAGE_KEY = "repohub-gui.hide-done";
 export const LIVE_COCKPIT_TAB_ID = "task-cockpit:live";
