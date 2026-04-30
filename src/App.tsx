@@ -1019,8 +1019,8 @@ function App() {
             diffNotice={markdownDiffNotice}
             isLoadingDiff={isLoadingDiff}
             workspace={workspace}
-            editingNowPath={editingNowPath}
-            touchedFiles={touchedFiles}
+            editingNowPath={liveTerminalSessionId !== null ? (sessionActivity[liveTerminalSessionId]?.editingNowPath ?? null) : null}
+            touchedFiles={liveTerminalSessionId !== null ? (sessionActivity[liveTerminalSessionId]?.touchedFiles ?? []) : []}
             onRevealFile={(filePath) => void revealFileInProjectBrowser(filePath)}
             handlers={editorHandlers}
           />
