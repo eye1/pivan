@@ -344,8 +344,8 @@ function App() {
       if (bounds.isMaximized) { await appWindow.maximize(); return; }
       if (bounds.isFullscreen) { await appWindow.setFullscreen(true); return; }
       await Promise.all([
-        appWindow.setPosition({ type: "Physical", x: bounds.x, y: bounds.y }),
-        appWindow.setSize({ type: "Physical", width: bounds.width, height: bounds.height }),
+        appWindow.setPosition(new PhysicalPosition(bounds.x, bounds.y)),
+        appWindow.setSize(new PhysicalSize(bounds.width, bounds.height)),
       ]);
     } catch {
       // non-fatal
