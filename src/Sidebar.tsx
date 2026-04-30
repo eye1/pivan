@@ -386,6 +386,7 @@ export function TaskBucket({
   title,
   tasks,
   epicId,
+  currentUser,
   selectedTaskPath,
   onOpenTask,
   onOpenTaskArtifact,
@@ -395,6 +396,7 @@ export function TaskBucket({
   title: string;
   tasks: TaskSummary[];
   epicId: string;
+  currentUser: string;
   selectedTaskPath: string | null;
   onOpenTask: (task: TaskSummary) => void;
   onOpenTaskArtifact: (task: TaskSummary, fileName: string) => void;
