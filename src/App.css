@@ -261,6 +261,30 @@ code {
   color: #fecaca;
   border-color: #7f1d1d;
   background: rgba(69, 10, 10, 0.85);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.error-banner-message {
+  flex: 1;
+  min-width: 0;
+}
+
+.error-banner-dismiss {
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  color: #fecaca;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.7;
+  padding: 0 2px;
+}
+
+.error-banner-dismiss:hover {
+  opacity: 1;
 }
 
 .workspace-layout {
