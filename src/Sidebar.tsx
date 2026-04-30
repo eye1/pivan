@@ -401,6 +401,8 @@ export function TaskBucket({
   onRevealTask: (taskPath: string) => void;
   onCopyTaskCommand: (command: string) => void;
 }) {
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; command: string } | null>(null);
+
   if (tasks.length === 0) {
     return null;
   }
@@ -417,8 +419,10 @@ export function TaskBucket({
               <button
                 className={isSelected ? "tree-button active task-button" : "tree-button task-button"}
                 onClick={() => onOpenTask(task)}
-                onDoubleClick={(e) => { e.stopPropagation(); onCopyTaskCommand(`/rh-task ${epicId}/${task.id}`); }}
-                title="Double-click to copy /rh-task command"
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setContextMenu({ x: e.clientX, y: e.clientY, command: `/rh-task ${epicId}/${task.id}` });
+                }}
               >
                 <span className="task-button-main">
                   <span>
