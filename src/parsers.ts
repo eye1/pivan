@@ -528,20 +528,3 @@ export function readStoredHideDone(): boolean {
   return readStoredBoolean(HIDE_DONE_STORAGE_KEY, false);
 }
 
-export function resolveInitialTaskSelection(summary: WorkspaceSummary) {
-  const storedTaskPath = localStorage.getItem(SELECTED_TASK_STORAGE_KEY);
-
-  const epicFromTask = storedTaskPath
-    ? summary.epics.find((epic) => epic.tasks.some((task) => task.path === storedTaskPath)) ?? null
-    : null;
-
-  if (epicFromTask) {
-    return { epicId: epicFromTask.id, browsedTaskPath: storedTaskPath };
-  }
-
-  return { epicId: null, browsedTaskPath: null };
-}
-
-export function readStoredEpicId(): string | null {
-  return localStorage.getItem(SELECTED_EPIC_STORAGE_KEY);
-}
