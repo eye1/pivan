@@ -361,7 +361,7 @@ fn list_git_changes(path: Option<String>) -> Result<Option<GitRepoStatus>, Strin
 #[tauri::command]
 fn read_git_head_file(path: String) -> Result<Option<String>, String> {
     let workspace_root = current_workspace_root()?;
-    let file_path = ensure_workspace_path(&workspace_root, &path)?;
+    let file_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
     let repo_root = match resolve_git_root(&file_path)? {
         Some(repo_root) => repo_root,
         None => return Ok(None),
