@@ -286,14 +286,6 @@ function App() {
   }, [workspace, followHarness, openTabs, activeTabId, activeTerminalSessionId, liveTerminalSessionId, terminalSessionTaskPaths]);
 
   useEffect(() => { localStorage.setItem(SIDEBAR_VIEW_STORAGE_KEY, sidebarView); }, [sidebarView]);
-  useEffect(() => {
-    if (selectedEpicId) localStorage.setItem(SELECTED_EPIC_STORAGE_KEY, selectedEpicId);
-    else localStorage.removeItem(SELECTED_EPIC_STORAGE_KEY);
-  }, [selectedEpicId]);
-  useEffect(() => {
-    if (selectedTaskPath) localStorage.setItem(SELECTED_TASK_STORAGE_KEY, selectedTaskPath);
-    else localStorage.removeItem(SELECTED_TASK_STORAGE_KEY);
-  }, [selectedTaskPath]);
   useEffect(() => { localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(sidebarWidth)); }, [sidebarWidth]);
   useEffect(() => { localStorage.setItem(TERMINAL_HEIGHT_STORAGE_KEY, String(terminalHeight)); }, [terminalHeight]);
   useEffect(() => { localStorage.setItem(FOLLOW_HARNESS_STORAGE_KEY, String(followHarness)); }, [followHarness]);
