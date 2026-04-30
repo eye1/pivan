@@ -841,6 +841,22 @@ function App() {
     if (!followHarness || liveTerminalSessionId === null) return;
     if (event.guiTerminalSessionId !== String(liveTerminalSessionId)) return;
 
+    if (event.eventType === "file-editing") {
+      if (event.primaryPath) setEditingNowPath(event.primaryPath);
+      return;
+    }
+
+    if (event.eventType === "file-edited") {
+      setEditingNowPath((current) => (event.filePaths.includes(current ?? "") ? null : current));
+      const now = Date.now();
+      setTouchedFiles((current) => {
+        const incoming = event.filePaths.map((p) => ({ path: p, ts: now }));
+        const merged = [...incoming, ...current.filter((f) => !event.filePaths.includes(f.path))];
+        return merged.slice(0, 50);
+      });
+      return;
+    }
+
     let workspaceSnapshot = workspace;
 
     if (event.filePaths.length > 0) {
