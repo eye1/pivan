@@ -48,6 +48,13 @@ struct EpicSummary {
     tasks: Vec<TaskSummary>,
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct LockInfo {
+    owner: String,
+    started: String,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct TaskSummary {
@@ -59,6 +66,7 @@ struct TaskSummary {
     status_text: Option<String>,
     progress_text: Option<String>,
     progress_percent: Option<u8>,
+    lock: Option<LockInfo>,
 }
 
 #[derive(Serialize)]
