@@ -1,0 +1,260 @@
+import { describe, it, expect } from "vitest";
+import {
+  parseChecklistItems,
+  parseChecklistDocument,
+  prioritizeIncompleteItems,
+  isChecklistItemComplete,
+  summarizeChecklistItems,
+  parseTraceDocument,
+  isDoneTask,
+  isActiveTask,
+  isTodoTask,
+} from "../parsers";
+import type { TaskSummary } from "../types";
+
+// ---------------------------------------------------------------------------
+// parseChecklistItems
+// ---------------------------------------------------------------------------
+
+describe("parseChecklistItems", () => {
+  it("parses checked and unchecked items", () => {
+    const items = parseChecklistItems("- [x] Done\n- [ ] Todo");
+    expect(items).toHaveLength(2);
+    expect(items[0]!.checked).toBe(true);
+    expect(items[0]!.text).toBe("Done");
+    expect(items[1]!.checked).toBe(false);
+    expect(items[1]!.text).toBe("Todo");
+  });
+
+  it("assigns sourceIndex based on original position", () => {
+    const items = parseChecklistItems("- [x] Phase 1\n- [ ] Phase 2\n- [x] Phase 3");
+    expect(items[0]!.sourceIndex).toBe(0);
+    expect(items[1]!.sourceIndex).toBe(1);
+    expect(items[2]!.sourceIndex).toBe(2);
+  });
+
+  it("sourceIndex survives reordering by prioritizeIncompleteItems", () => {
+    // Phase 1 done, Phase 2 incomplete, Phase 3 done
+    // After reorder: Phase 2 (incomplete) first, then Phase 1, Phase 3
+    const items = parseChecklistItems("- [x] Phase 1\n- [ ] Phase 2\n- [x] Phase 3");
+    const reordered = prioritizeIncompleteItems(items);
+    expect(reordered[0]!.text).toBe("Phase 2");
+    expect(reordered[0]!.sourceIndex).toBe(1); // still original index 1
+    expect(reordered[1]!.sourceIndex).toBe(0); // Phase 1 still index 0
+    expect(reordered[2]!.sourceIndex).toBe(2); // Phase 3 still index 2
+  });
+
+  it("parses nested children", () => {
+    const items = parseChecklistItems("- [ ] Parent\n  - [x] Child");
+    expect(items).toHaveLength(1);
+    expect(items[0]!.children).toHaveLength(1);
+    expect(items[0]!.children[0]!.checked).toBe(true);
+    expect(items[0]!.children[0]!.sourceIndex).toBeUndefined(); // only root items get sourceIndex
+  });
+
+  it("handles uppercase X as checked", () => {
+    const items = parseChecklistItems("- [X] Done uppercase");
+    expect(items[0]!.checked).toBe(true);
+  });
+
+  it("treats plain bullets (no checkbox) as null checked", () => {
+    const items = parseChecklistItems("- Just a bullet point");
+    expect(items[0]!.checked).toBeNull();
+  });
+
+  it("returns empty array for empty content", () => {
+    expect(parseChecklistItems("")).toHaveLength(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// isChecklistItemComplete / summarizeChecklistItems
+// ---------------------------------------------------------------------------
+
+describe("isChecklistItemComplete", () => {
+  it("leaf checked → complete", () => {
+    const [item] = parseChecklistItems("- [x] Done");
+    expect(isChecklistItemComplete(item!)).toBe(true);
+  });
+
+  it("leaf unchecked → incomplete", () => {
+    const [item] = parseChecklistItems("- [ ] Todo");
+    expect(isChecklistItemComplete(item!)).toBe(false);
+  });
+
+  it("parent complete only when all children checked", () => {
+    const [item] = parseChecklistItems("- [ ] Parent\n  - [x] Child 1\n  - [x] Child 2");
+    expect(isChecklistItemComplete(item!)).toBe(true);
+  });
+
+  it("parent incomplete when any child unchecked", () => {
+    const [item] = parseChecklistItems("- [ ] Parent\n  - [x] Child 1\n  - [ ] Child 2");
+    expect(isChecklistItemComplete(item!)).toBe(false);
+  });
+});
+
+describe("summarizeChecklistItems", () => {
+  it("counts only leaf checkbox items", () => {
+    // Parent has children — leaf children are counted, not the parent
+    const items = parseChecklistItems("- [ ] Parent\n  - [x] Child 1\n  - [ ] Child 2");
+    const { total, checked } = summarizeChecklistItems(items);
+    expect(total).toBe(2);
+    expect(checked).toBe(1);
+  });
+
+  it("ignores plain bullets (null checked)", () => {
+    const items = parseChecklistItems("- Just a bullet\n- [x] Actual checkbox");
+    const { total, checked } = summarizeChecklistItems(items);
+    expect(total).toBe(1);
+    expect(checked).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// parseChecklistDocument — section routing
+// ---------------------------------------------------------------------------
+
+describe("parseChecklistDocument", () => {
+  const doc = `## Status: 🟡 In progress
+
+## What's left
+
+- [ ] Phase 1
+
+## Phases
+
+- [x] Phase A
+- [ ] Phase B
+
+## Outputs
+
+- [ ] output.md
+`;
+
+  it("routes items to whatsLeft, phases, outputs", () => {
+    const parsed = parseChecklistDocument(doc);
+    expect(parsed.whatsLeft).toHaveLength(1);
+    expect(parsed.phases).toHaveLength(2);
+    expect(parsed.outputs).toHaveLength(1);
+    expect(parsed.hasStructuredSurface).toBe(true);
+  });
+
+  it("returns empty arrays for missing sections", () => {
+    const parsed = parseChecklistDocument("## Status: 🟡 In progress\n\nNo structured sections here.");
+    expect(parsed.whatsLeft).toHaveLength(0);
+    expect(parsed.phases).toHaveLength(0);
+    expect(parsed.outputs).toHaveLength(0);
+    expect(parsed.hasStructuredSurface).toBe(false);
+  });
+
+  it("captures narrative sections separately", () => {
+    const parsed = parseChecklistDocument(doc);
+    const headings = parsed.narrativeSections.map((s) => s.heading);
+    expect(headings).toContain("Status: 🟡 In progress");
+    expect(headings).not.toContain("Phases");
+    expect(headings).not.toContain("What's left");
+    expect(headings).not.toContain("Outputs");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// parseTraceDocument
+// ---------------------------------------------------------------------------
+
+describe("parseTraceDocument", () => {
+  const traceContent = `← [checklist](../checklist.md)
+
+# Trace
+
+### 2026-04-30 14:00 — First entry
+
+Some work done here.
+
+### 2026-04-30 15:00 — Second entry
+
+More work.
+`;
+
+  it("parses trace entries in order", () => {
+    const doc = parseTraceDocument(traceContent);
+    expect(doc.entries).toHaveLength(2);
+    expect(doc.entries[0]!.heading).toContain("First entry");
+    expect(doc.entries[1]!.heading).toContain("Second entry");
+  });
+
+  it("assigns sourceIndex to each entry", () => {
+    const doc = parseTraceDocument(traceContent);
+    expect(doc.entries[0]!.sourceIndex).toBe(0);
+    expect(doc.entries[1]!.sourceIndex).toBe(1);
+  });
+
+  it("marks hasStructuredSurface true when entries exist", () => {
+    const doc = parseTraceDocument(traceContent);
+    expect(doc.hasStructuredSurface).toBe(true);
+  });
+
+  it("returns empty entries for content with no headings", () => {
+    const doc = parseTraceDocument("Just plain text, no trace headings.");
+    expect(doc.entries).toHaveLength(0);
+    expect(doc.hasStructuredSurface).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// isDoneTask / isActiveTask / isTodoTask — regression for T024 false-positive
+// ---------------------------------------------------------------------------
+
+function makeTask(statusText: string): TaskSummary {
+  return { id: "t", path: "/p", name: "T", statusText, progressPercent: null, epicId: "e" };
+}
+
+describe("isDoneTask", () => {
+  it("✅ prefix → done", () => {
+    expect(isDoneTask(makeTask("✅ Done — accepted"))).toBe(true);
+  });
+
+  it("❌ prefix → done", () => {
+    expect(isDoneTask(makeTask("❌ Cancelled"))).toBe(true);
+  });
+
+  it("'cancelled' substring → done", () => {
+    expect(isDoneTask(makeTask("Task cancelled"))).toBe(true);
+  });
+
+  it("🟡 with 'done' in description body is NOT done (T005 regression)", () => {
+    // This was the actual bug: "🟡 In progress — import/export done; ..."
+    expect(isDoneTask(makeTask("🟡 In progress — import/export done; awaiting review"))).toBe(false);
+  });
+
+  it("plain 'done' substring is NOT done (removed loose heuristic)", () => {
+    expect(isDoneTask(makeTask("Phase 2 done, phase 3 pending"))).toBe(false);
+  });
+});
+
+describe("isActiveTask", () => {
+  it("🟡 prefix → active", () => {
+    expect(isActiveTask(makeTask("🟡 In progress"))).toBe(true);
+  });
+
+  it("'blocked' in status → active", () => {
+    expect(isActiveTask(makeTask("🟡 Phase 4 blocked — ⛔ E0001/T008"))).toBe(true);
+  });
+
+  it("✅ done task is not active", () => {
+    expect(isActiveTask(makeTask("✅ Done"))).toBe(false);
+  });
+});
+
+describe("isTodoTask", () => {
+  it("🔴 prefix → todo", () => {
+    expect(isTodoTask(makeTask("🔴 Not started"))).toBe(true);
+  });
+
+  it("🔵 prefix → todo (proposed)", () => {
+    expect(isTodoTask(makeTask("🔵 Proposed"))).toBe(true);
+  });
+
+  it("✅ done is not todo", () => {
+    expect(isTodoTask(makeTask("✅ Done"))).toBe(false);
+  });
+});
