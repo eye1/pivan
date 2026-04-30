@@ -154,6 +154,11 @@ export function EditorArea({
                 ))}
               </div>
             ) : null}
+            {((activeTab?.isReadOnly && activeTab.isMarkdown) || activeTab?.source === "task-cockpit") ? (
+              <div className="tab-strip">
+                <button className="tab" onClick={handlers.onRefreshTab} title="Refresh content">↺</button>
+              </div>
+            ) : null}
           </>
         )}
       </div>
