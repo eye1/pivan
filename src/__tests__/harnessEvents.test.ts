@@ -243,7 +243,7 @@ describe("applyFileEditedActivity", () => {
 
   it("does not affect other sessions", () => {
     const prev: SessionActivity = {
-      [BG]: { editingNowPath: "/bg.ts", touchedFiles: [{ path: "/bg.ts", ts: 1 }] },
+      [BG]: { editingNowPath: "/bg.ts", touchedFiles: [{ path: "/bg.ts", ts: 1, edits: [] }] },
     };
     const result = applyFileEditedActivity(prev, LIVE, ["/live.ts"], TS);
     expect(result[BG]!.editingNowPath).toBe("/bg.ts");
