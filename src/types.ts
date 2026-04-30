@@ -131,6 +131,7 @@ export type ParsedChecklistItem = {
   text: string;
   checked: boolean | null;
   children: ParsedChecklistItem[];
+  sourceIndex?: number;
 };
 
 export type ParsedChecklistSection = {
