@@ -50,7 +50,6 @@ import {
   readStoredBoolean,
   readStoredNumber,
   readStoredSidebarView,
-  resolveInitialTaskSelection,
   resolveMarkdownPath,
 } from "./parsers";
 import { Sidebar, type SidebarHandlers } from "./Sidebar";
