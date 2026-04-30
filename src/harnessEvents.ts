@@ -51,13 +51,25 @@ export function applyFileEditedActivity(
   sessionId: number,
   filePaths: string[],
   now: number,
+  diffPayload?: BridgeDiffPayload,
 ): SessionActivity {
   const prev = current[sessionId] ?? { editingNowPath: null, touchedFiles: [] };
   const nextEditing = filePaths.includes(prev.editingNowPath ?? "") ? null : prev.editingNowPath;
-  const incoming = filePaths.map((p) => ({ path: p, ts: now }));
+
+  const incoming: TouchedFile[] = filePaths.map((p) => {
+    const existing = prev.touchedFiles.find((f) => f.path === p);
+    const prevEdits: EditRecord[] = existing?.edits ?? [];
+    // Only the single-path case carries a diffPayload
+    const newEdit: EditRecord[] =
+      diffPayload && filePaths.length === 1 ? [{ ts: now, before: diffPayload.before, after: diffPayload.after }] : [];
+    const edits = [...prevEdits, ...newEdit].slice(-20);
+    return { path: p, ts: now, edits };
+  });
+
   const merged = [
     ...incoming,
     ...prev.touchedFiles.filter((f) => !filePaths.includes(f.path)),
   ].slice(0, 50);
+
   return { ...current, [sessionId]: { editingNowPath: nextEditing, touchedFiles: merged } };
 }
