@@ -968,7 +968,12 @@ function App() {
 
   return (
     <div className="app-shell">
-      {workspaceError ? <div className="error-banner">{workspaceError}</div> : null}
+      {workspaceError ? (
+        <div className="error-banner">
+          <span className="error-banner-message">{workspaceError}</span>
+          <button type="button" className="error-banner-dismiss" onClick={() => setWorkspaceError(null)}>×</button>
+        </div>
+      ) : null}
 
       <main
         ref={workspaceLayoutRef}
