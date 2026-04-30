@@ -12,7 +12,6 @@ import type {
   EpicSummary,
   FileSearchResult,
   FileTreeEntry,
-  GitChangedFile,
   GitRepoStatus,
   HarnessGuiEvent,
   MarkdownMode,
