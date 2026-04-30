@@ -765,6 +765,7 @@ function App() {
   }
 
   async function handleHarnessEvent(event: HarnessGuiEvent) {
+    console.log("[harness]", event.eventType, "guiSession:", event.guiTerminalSessionId, "liveSession:", liveTerminalSessionId, "taskPath:", event.taskPath);
     if (!followHarness) return;
 
     const eventSessionId = event.guiTerminalSessionId ? parseInt(event.guiTerminalSessionId, 10) : null;
