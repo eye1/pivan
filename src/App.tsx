@@ -768,6 +768,44 @@ function App() {
     setOpenTabs((current) => current.map((tab) => refreshedById.get(tab.id) ?? tab));
   }
 
+  function openAgentDiffTab(file: import("./types").TouchedFile) {
+    const label = "Δ " + file.path.split("/").pop();
+    setOpenTabs((current) => {
+      const idx = current.findIndex((t) => t.tabType === "agent-diff" && t.path === file.path);
+      if (idx !== -1) {
+        const updated = current.map((t, i) =>
+          i === idx ? { ...t, agentDiffEdits: file.edits, name: label } : t,
+        );
+        setActiveTabId(current[idx].id);
+        return updated;
+      }
+      const tab: OpenTab = {
+        id: crypto.randomUUID(),
+        path: file.path,
+        name: label,
+        content: "",
+        savedContent: "",
+        isDirty: false,
+        language: "",
+        isMarkdown: false,
+        isImage: false,
+        imageUrl: null,
+        source: "project",
+        isReadOnly: true,
+        tabType: "agent-diff",
+        agentDiffEdits: file.edits,
+        agentDiffSelectedIndex: file.edits.length - 1,
+        agentDiffWindowStart: Math.max(0, file.edits.length - 5),
+      };
+      setActiveTabId(tab.id);
+      return [...current, tab];
+    });
+  }
+
+  function updateAgentDiffTab(tabId: string, patch: Partial<Pick<OpenTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) {
+    setOpenTabs((current) => current.map((t) => t.id === tabId ? { ...t, ...patch } : t));
+  }
+
   async function handleHarnessEvent(event: HarnessGuiEvent) {
     const eventSessionId = event.guiTerminalSessionId ? parseInt(event.guiTerminalSessionId, 10) : null;
     const hasEventSession = eventSessionId !== null && !isNaN(eventSessionId);
