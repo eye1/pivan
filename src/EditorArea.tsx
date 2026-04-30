@@ -325,9 +325,21 @@ export function EditorArea({
               editingNowPath={editingNowPath}
               touchedFiles={touchedFiles}
               onRevealFile={onRevealFile}
+              onShowDiff={onShowDiff}
               isActivityExpanded={isActivityExpanded}
               onToggleActivityExpanded={() => setIsActivityExpanded((v) => !v)}
               onCopyTaskCommand={handleCopyTaskCommand}
+            />
+          ) : activeTab.tabType === "agent-diff" ? (
+            <AgentDiffViewer
+              tab={activeTab}
+              onSelectEdit={(idx) => onUpdateAgentDiffTab(activeTab.id, { agentDiffSelectedIndex: idx })}
+              onShiftWindow={(delta) => {
+                const edits = activeTab.agentDiffEdits ?? [];
+                const current = activeTab.agentDiffWindowStart ?? Math.max(0, edits.length - DIFF_WINDOW_SIZE);
+                const next = Math.max(0, Math.min(edits.length - DIFF_WINDOW_SIZE, current + delta));
+                onUpdateAgentDiffTab(activeTab.id, { agentDiffWindowStart: next });
+              }}
             />
           ) : activeTab.isImage ? (
             <div className="image-preview-surface">
