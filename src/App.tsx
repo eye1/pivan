@@ -999,6 +999,7 @@ function App() {
             followHarness={followHarness}
             activeSessionId={activeTerminalSessionId}
             liveSessionId={liveTerminalSessionId}
+            sessionStatuses={sessionStatuses}
             setFollowHarness={setFollowHarness}
             setActiveSessionId={setActiveTerminalSessionId}
             setLiveSessionId={setLiveTerminalSessionId}
