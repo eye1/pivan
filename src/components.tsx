@@ -79,12 +79,13 @@ export function MarkdownContent({
 // ---------------------------------------------------------------------------
 
 export function CopyToast({ message, onClear }: { message: string | null; onClear: () => void }) {
-  const stableOnClear = useCallback(onClear, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const onClearRef = useRef(onClear);
+  onClearRef.current = onClear;
   useEffect(() => {
     if (!message) return;
-    const id = window.setTimeout(stableOnClear, 2000);
+    const id = window.setTimeout(() => onClearRef.current(), 2000);
     return () => window.clearTimeout(id);
-  }, [message, stableOnClear]);
+  }, [message]);
   if (!message) return null;
   return <div className="copy-toast">{message}</div>;
 }
