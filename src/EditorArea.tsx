@@ -84,6 +84,8 @@ export function EditorArea({
   setMarkdownMode,
   isWhatsLeftExpanded,
   setIsWhatsLeftExpanded,
+  isActivityExpanded,
+  setIsActivityExpanded,
   selectedDiffPath,
   diffContent,
   diffNotice,
