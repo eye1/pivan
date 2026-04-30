@@ -243,7 +243,6 @@ export function TerminalPanel({
     setActiveSessionId(session.id);
     setLiveSessionId(session.id);
     onSessionCreated(session.id);
-    onSessionSelected(session.id);
   }
 
   async function closeSession(sessionId: number) {
