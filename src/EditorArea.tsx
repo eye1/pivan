@@ -314,7 +314,6 @@ export function EditorArea({
               onShowDiff={onShowDiff}
               isActivityExpanded={isActivityExpanded}
               onToggleActivityExpanded={() => setIsActivityExpanded((v) => !v)}
-              onCopyTaskCommand={handleCopyTaskCommand}
             />
           ) : activeTab.tabType === "agent-diff" ? (
             <AgentDiffViewer
