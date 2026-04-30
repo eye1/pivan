@@ -398,6 +398,8 @@ export function TaskCockpitPane({
   editingNowPath,
   touchedFiles,
   onRevealFile,
+  isActivityExpanded,
+  onToggleActivityExpanded,
 }: {
   task: TaskSummary | null;
   checklistPath: string | null;
