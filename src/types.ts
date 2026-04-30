@@ -68,9 +68,21 @@ export type GitRepoStatus = {
   files: GitChangedFile[];
 };
 
+export type AgentStatus = "busy" | "idle" | "retrying" | "awaiting-input" | "unknown";
+
+export type HarnessEventType =
+  | "session-ended"
+  | "file-editing"
+  | "file-edited"
+  | "task-activated"
+  | "agent-busy"
+  | "agent-idle"
+  | "agent-retrying"
+  | "agent-awaiting-input";
+
 export type HarnessGuiEvent = {
   version: number;
-  eventType: string;
+  eventType: HarnessEventType | (string & {});
   taskPath: string | null;
   filePaths: string[];
   primaryPath: string | null;
