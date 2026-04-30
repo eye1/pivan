@@ -1748,6 +1748,41 @@ code {
 }
 
 
+@keyframes status-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.terminal-tab-status-dot {
+  display: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.terminal-tab-status-busy .terminal-tab-status-dot {
+  display: inline-block;
+  background: var(--accent, #3574f0);
+  animation: status-pulse 1.4s ease-in-out infinite;
+}
+
+.terminal-tab-status-idle .terminal-tab-status-dot {
+  display: inline-block;
+  background: #5a5d63;
+}
+
+.terminal-tab-status-retrying .terminal-tab-status-dot {
+  display: inline-block;
+  background: #f2c55c;
+  animation: status-pulse 0.8s ease-in-out infinite;
+}
+
+.terminal-tab-status-awaiting-input .terminal-tab-status-dot {
+  display: inline-block;
+  background: #60c0b5;
+}
+
 .terminal-session-stack {
   min-height: 0;
   display: flex;
