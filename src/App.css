@@ -1772,8 +1772,7 @@ code {
 }
 
 .terminal-tab-status-idle .terminal-tab-status-dot {
-  display: inline-block;
-  background: #5a5d63;
+  display: none;
 }
 
 .terminal-tab-status-retrying .terminal-tab-status-dot {
