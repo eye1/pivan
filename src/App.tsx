@@ -472,7 +472,7 @@ function App() {
     if (!workspace) return;
     setSidebarView("project");
     const ancestorPaths = buildAncestorPaths(workspace.root, filePath);
-    for (const ancestorPath of ancestorPaths) {
+    for (const ancestorPath of ancestorPaths.slice(0, -1)) {
       await ensureDirectoryLoaded(ancestorPath);
     }
     setExpandedPaths((current) => {
