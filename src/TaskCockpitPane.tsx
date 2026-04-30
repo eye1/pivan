@@ -113,10 +113,10 @@ export function ChecklistStructuredPane({
     </section>
   ) : null;
 
-  const firstStructuredSectionIndex = document.sections.findIndex((section) => {
+  const isStructuredSection = (section: { heading: string; body: string }) => {
     const h = normalizeChecklistHeading(section.heading);
     return h.includes("what's left") || h.includes("whats left") || h === "phases" || h === "outputs";
-  });
+  };
 
   const renderSection = (section: { heading: string; body: string }) => {
     const h = normalizeChecklistHeading(section.heading);
