@@ -777,12 +777,12 @@ function App() {
     }
   }
 
-  async function rememberTerminalSessionTask(sessionId: number, taskPath: string | null, workspaceSnapshot?: WorkspaceSummary | null) {
+  async function rememberTerminalSessionTask(sessionId: number, taskPath: string | null, workspaceSnapshot?: WorkspaceSummary | null, syncSelection = true) {
     setTerminalSessionTaskPaths((current) => {
       if (current[sessionId] === taskPath) return current;
       return { ...current, [sessionId]: taskPath };
     });
-    if (liveTerminalSessionId === sessionId) {
+    if (syncSelection && liveTerminalSessionId === sessionId) {
       await syncTaskSelectionForTerminalSession(sessionId, workspaceSnapshot, taskPath);
     }
   }
