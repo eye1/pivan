@@ -828,9 +828,17 @@ function App() {
   async function handleHarnessEvent(event: HarnessGuiEvent) {
     if (!followHarness || liveTerminalSessionId === null) return;
     if (event.guiTerminalSessionId !== String(liveTerminalSessionId)) return;
-    if (event.filePaths.length > 0) await refreshTouchedFiles(event.filePaths);
 
     let workspaceSnapshot = workspace;
+
+    if (event.filePaths.length > 0) {
+      await refreshTouchedFiles(event.filePaths);
+      const cockpitTab = openTabs.find((tab) => tab.id === LIVE_COCKPIT_TAB_ID);
+      if (cockpitTab?.cockpitChecklistPath && event.filePaths.includes(cockpitTab.cockpitChecklistPath)) {
+        const refreshed = await refreshWorkspaceSummary();
+        if (refreshed) workspaceSnapshot = refreshed;
+      }
+    }
     if (!workspaceSnapshot) {
       workspaceSnapshot = await refreshWorkspaceSummary();
       if (!workspaceSnapshot) return;
