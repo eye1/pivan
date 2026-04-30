@@ -413,6 +413,8 @@ export function TaskCockpitPane({
   touchedFiles: { path: string; ts: number }[];
   onRevealFile: (path: string) => void;
 }) {
+  const [activityExpanded, setActivityExpanded] = useState(false);
+
   const checklistTab: OpenTab | null = checklistPath
     ? {
         id: `task-cockpit-checklist:${checklistPath}`,
