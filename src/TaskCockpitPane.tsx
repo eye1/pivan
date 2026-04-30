@@ -433,7 +433,6 @@ export function TaskCockpitPane({
   onShowDiff: (file: TouchedFile) => void;
   isActivityExpanded: boolean;
   onToggleActivityExpanded: () => void;
-  onCopyTaskCommand?: () => void;
 }) {
   const checklistTab: OpenTab | null = checklistPath
     ? {
