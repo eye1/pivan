@@ -1222,6 +1222,18 @@ pub fn run() {
                     .quit()
                     .build()?;
                 menu.append(&app_submenu)?;
+
+                let edit_submenu = tauri::menu::SubmenuBuilder::new(app, "Edit")
+                    .cut()
+                    .copy()
+                    .paste()
+                    .separator()
+                    .select_all()
+                    .separator()
+                    .undo()
+                    .redo()
+                    .build()?;
+                menu.append(&edit_submenu)?;
             }
             Ok(menu)
         })
