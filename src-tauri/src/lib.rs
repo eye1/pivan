@@ -1163,6 +1163,11 @@ fn split_prefixed_name(name: &str, delimiter: char) -> (String, String) {
     }
 }
 
+fn read_task_lock(lock_path: &Path) -> Option<LockInfo> {
+    let content = fs::read_to_string(lock_path).ok()?;
+    serde_json::from_str::<LockInfo>(&content).ok()
+}
+
 fn read_task_status(checklist_path: &Path) -> (Option<String>, Option<String>, Option<u8>) {
     let content = match fs::read_to_string(checklist_path) {
         Ok(content) => content,
