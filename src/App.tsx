@@ -218,12 +218,15 @@ function App() {
         if (serialized !== lastPersistedSerialized) {
           lastPersistedSerialized = serialized;
           // [T010-wb-diag] capture log — remove after Phase 1 diagnosis
+          const diagLine = `[T010-wb:persist] ${reason} ${JSON.stringify({ ...payload, scaleFactor, screen: { availW: window.screen.availWidth, availH: window.screen.availHeight, w: window.screen.width, h: window.screen.height } })}`;
           // eslint-disable-next-line no-console
-          console.log("[T010-wb:persist]", reason, { ...payload, scaleFactor, screen: { availW: window.screen.availWidth, availH: window.screen.availHeight, w: window.screen.width, h: window.screen.height } });
+          console.log(diagLine);
+          void invoke("record_window_diag", { line: diagLine }).catch(() => {});
         }
       } catch (err) {
         // eslint-disable-next-line no-console
         console.warn("[T010-wb:persist:error]", reason, err);
+        void invoke("record_window_diag", { line: `[T010-wb:persist:error] ${reason} ${String(err)}` }).catch(() => {});
       }
     };
 
