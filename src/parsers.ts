@@ -13,8 +13,6 @@ import type {
 } from "./types";
 import {
   HIDE_DONE_STORAGE_KEY,
-  SELECTED_EPIC_STORAGE_KEY,
-  SELECTED_TASK_STORAGE_KEY,
   SIDEBAR_VIEW_STORAGE_KEY,
 } from "./types";
 
