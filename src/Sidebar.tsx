@@ -427,7 +427,7 @@ export function TaskBucket({
                 <span className="task-button-main">
                   <span className="task-title-row">
                     {task.id} — {task.slug}
-                    {task.lock && task.lock.owner !== currentUser ? (
+                    {task.lock ? (
                       <span
                         className="task-lock-indicator"
                         title={`Locked by ${task.lock.owner} since ${new Date(task.lock.started).toLocaleString()}`}
