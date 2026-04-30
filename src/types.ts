@@ -15,6 +15,11 @@ export type EpicSummary = {
   tasks: TaskSummary[];
 };
 
+export type LockInfo = {
+  owner: string;
+  started: string;
+};
+
 export type TaskSummary = {
   id: string;
   slug: string;
@@ -24,6 +29,7 @@ export type TaskSummary = {
   statusText: string | null;
   progressText: string | null;
   progressPercent: number | null;
+  lock: LockInfo | null;
 };
 
 export type RepoSummary = {
