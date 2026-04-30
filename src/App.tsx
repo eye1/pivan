@@ -767,48 +767,34 @@ function App() {
   }
 
   async function handleHarnessEvent(event: HarnessGuiEvent) {
-    if (!followHarness) return;
-
     const eventSessionId = event.guiTerminalSessionId ? parseInt(event.guiTerminalSessionId, 10) : null;
+    const route = resolveHarnessEventRoute(event, eventSessionId, liveTerminalSessionId, followHarness);
 
-    if (event.eventType === "session-ended" && eventSessionId !== null && !isNaN(eventSessionId)) {
-      await rememberTerminalSessionTask(eventSessionId, null, null, eventSessionId === liveTerminalSessionId);
+    if (route === "skip") return;
+
+    if (route === "session-ended") {
+      await rememberTerminalSessionTask(eventSessionId!, null, null, eventSessionId === liveTerminalSessionId);
       setSessionActivity((current) => {
-        if (!(eventSessionId in current)) return current;
+        if (!(eventSessionId! in current)) return current;
         const next = { ...current };
-        delete next[eventSessionId];
+        delete next[eventSessionId!];
         return next;
       });
       return;
     }
 
-    if (event.eventType === "file-editing" && eventSessionId !== null && !isNaN(eventSessionId)) {
+    if (route === "file-editing") {
       if (event.primaryPath) {
-        setSessionActivity((current) => ({
-          ...current,
-          [eventSessionId]: {
-            editingNowPath: event.primaryPath,
-            touchedFiles: current[eventSessionId]?.touchedFiles ?? [],
-          },
-        }));
+        setSessionActivity((current) => applyFileEditingActivity(current, eventSessionId!, event.primaryPath));
       }
       return;
     }
 
-    if (event.eventType === "file-edited" && eventSessionId !== null && !isNaN(eventSessionId)) {
+    if (route === "file-edited") {
       const now = Date.now();
-      setSessionActivity((current) => {
-        const prev = current[eventSessionId] ?? { editingNowPath: null, touchedFiles: [] };
-        const nextEditing = event.filePaths.includes(prev.editingNowPath ?? "") ? null : prev.editingNowPath;
-        const incoming = event.filePaths.map((p) => ({ path: p, ts: now }));
-        const merged = [...incoming, ...prev.touchedFiles.filter((f) => !event.filePaths.includes(f.path))].slice(0, 50);
-        return { ...current, [eventSessionId]: { editingNowPath: nextEditing, touchedFiles: merged } };
-      });
+      setSessionActivity((current) => applyFileEditedActivity(current, eventSessionId!, event.filePaths, now));
       return;
     }
-
-    if (liveTerminalSessionId === null) return;
-    if (event.guiTerminalSessionId !== String(liveTerminalSessionId)) return;
 
     let workspaceSnapshot = workspace;
 
