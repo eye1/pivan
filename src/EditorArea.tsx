@@ -424,7 +424,6 @@ export function EditorArea({
           </div>
         )}
       </div>
-      <CopyToast message={copyToast} onClear={() => setCopyToast(null)} />
     </section>
   );
 }
