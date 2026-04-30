@@ -418,7 +418,7 @@ function App() {
       setWorkspace(summary);
       setSelectedEpicId((current) => {
         if (current && summary.epics.some((epic) => epic.id === current)) return current;
-        return resolveInitialTaskSelection(summary).epicId;
+        return null;
       });
       setSelectedTaskPath((current) => {
         if (current && findTaskForPath(summary, current)) return current;
