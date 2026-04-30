@@ -1,0 +1,227 @@
+import { describe, it, expect } from "vitest";
+import {
+  resolveHarnessEventRoute,
+  applyFileEditingActivity,
+  applyFileEditedActivity,
+  type SessionActivity,
+} from "../harnessEvents";
+import type { HarnessGuiEvent } from "../types";
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+function makeEvent(overrides: Partial<HarnessGuiEvent> = {}): HarnessGuiEvent {
+  return {
+    version: 1,
+    eventType: "files-updated",
+    taskPath: null,
+    filePaths: [],
+    primaryPath: null,
+    note: null,
+    harnessSessionId: null,
+    harnessSessionLabel: null,
+    guiTerminalSessionId: null,
+    ...overrides,
+  };
+}
+
+const LIVE = 1;
+const BG = 2;
+
+// ---------------------------------------------------------------------------
+// resolveHarnessEventRoute
+// ---------------------------------------------------------------------------
+
+describe("resolveHarnessEventRoute — followHarness gate", () => {
+  it("returns skip when followHarness is false, regardless of event type", () => {
+    for (const eventType of ["session-ended", "file-editing", "file-edited", "task-activated", "files-updated"]) {
+      const event = makeEvent({ eventType, guiTerminalSessionId: String(LIVE) });
+      expect(resolveHarnessEventRoute(event, LIVE, LIVE, false)).toBe("skip");
+    }
+  });
+});
+
+describe("resolveHarnessEventRoute — session-ended", () => {
+  it("routes session-ended with valid sessionId", () => {
+    const event = makeEvent({ eventType: "session-ended", guiTerminalSessionId: String(LIVE) });
+    expect(resolveHarnessEventRoute(event, LIVE, LIVE, true)).toBe("session-ended");
+  });
+
+  it("routes session-ended for background session too", () => {
+    const event = makeEvent({ eventType: "session-ended", guiTerminalSessionId: String(BG) });
+    expect(resolveHarnessEventRoute(event, BG, LIVE, true)).toBe("session-ended");
+  });
+
+  it("skips session-ended with no sessionId (falls through live guard — no live session)", () => {
+    const event = makeEvent({ eventType: "session-ended", guiTerminalSessionId: null });
+    expect(resolveHarnessEventRoute(event, null, null, true)).toBe("skip");
+  });
+});
+
+describe("resolveHarnessEventRoute — file-editing", () => {
+  it("routes file-editing with valid sessionId", () => {
+    const event = makeEvent({ eventType: "file-editing", guiTerminalSessionId: String(LIVE) });
+    expect(resolveHarnessEventRoute(event, LIVE, LIVE, true)).toBe("file-editing");
+  });
+
+  it("routes file-editing for background session", () => {
+    const event = makeEvent({ eventType: "file-editing", guiTerminalSessionId: String(BG) });
+    expect(resolveHarnessEventRoute(event, BG, LIVE, true)).toBe("file-editing");
+  });
+
+  it("skips file-editing with no sessionId when no live terminal", () => {
+    const event = makeEvent({ eventType: "file-editing", guiTerminalSessionId: null });
+    expect(resolveHarnessEventRoute(event, null, null, true)).toBe("skip");
+  });
+});
+
+describe("resolveHarnessEventRoute — file-edited", () => {
+  it("routes file-edited with valid sessionId", () => {
+    const event = makeEvent({ eventType: "file-edited", guiTerminalSessionId: String(LIVE) });
+    expect(resolveHarnessEventRoute(event, LIVE, LIVE, true)).toBe("file-edited");
+  });
+
+  it("routes file-edited for background session", () => {
+    const event = makeEvent({ eventType: "file-edited", guiTerminalSessionId: String(BG) });
+    expect(resolveHarnessEventRoute(event, BG, LIVE, true)).toBe("file-edited");
+  });
+});
+
+describe("resolveHarnessEventRoute — live-task-event guard", () => {
+  it("skips when no live terminal session", () => {
+    const event = makeEvent({ eventType: "task-activated", guiTerminalSessionId: String(LIVE) });
+    expect(resolveHarnessEventRoute(event, LIVE, null, true)).toBe("skip");
+  });
+
+  it("skips when event session differs from live session", () => {
+    const event = makeEvent({ eventType: "task-activated", guiTerminalSessionId: String(BG) });
+    expect(resolveHarnessEventRoute(event, BG, LIVE, true)).toBe("skip");
+  });
+
+  it("routes task-activated when session matches live", () => {
+    const event = makeEvent({ eventType: "task-activated", guiTerminalSessionId: String(LIVE) });
+    expect(resolveHarnessEventRoute(event, LIVE, LIVE, true)).toBe("live-task-event");
+  });
+
+  it("routes files-updated when session matches live", () => {
+    const event = makeEvent({ eventType: "files-updated", guiTerminalSessionId: String(LIVE) });
+    expect(resolveHarnessEventRoute(event, LIVE, LIVE, true)).toBe("live-task-event");
+  });
+
+  it("skips files-updated from background session", () => {
+    const event = makeEvent({ eventType: "files-updated", guiTerminalSessionId: String(BG) });
+    expect(resolveHarnessEventRoute(event, BG, LIVE, true)).toBe("skip");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// applyFileEditingActivity
+// ---------------------------------------------------------------------------
+
+describe("applyFileEditingActivity", () => {
+  it("sets editingNowPath for session", () => {
+    const result = applyFileEditingActivity({}, LIVE, "/src/App.tsx");
+    expect(result[LIVE]!.editingNowPath).toBe("/src/App.tsx");
+  });
+
+  it("preserves existing touchedFiles", () => {
+    const prev: SessionActivity = { [LIVE]: { editingNowPath: null, touchedFiles: [{ path: "/a.ts", ts: 1 }] } };
+    const result = applyFileEditingActivity(prev, LIVE, "/b.ts");
+    expect(result[LIVE]!.touchedFiles).toEqual([{ path: "/a.ts", ts: 1 }]);
+  });
+
+  it("creates new session entry with empty touchedFiles", () => {
+    const result = applyFileEditingActivity({}, LIVE, "/new.ts");
+    expect(result[LIVE]!.touchedFiles).toEqual([]);
+  });
+
+  it("does not affect other sessions", () => {
+    const prev: SessionActivity = { [BG]: { editingNowPath: "/bg.ts", touchedFiles: [] } };
+    const result = applyFileEditingActivity(prev, LIVE, "/live.ts");
+    expect(result[BG]!.editingNowPath).toBe("/bg.ts");
+  });
+
+  it("accepts null primaryPath", () => {
+    const result = applyFileEditingActivity({}, LIVE, null);
+    expect(result[LIVE]!.editingNowPath).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// applyFileEditedActivity
+// ---------------------------------------------------------------------------
+
+describe("applyFileEditedActivity", () => {
+  const TS = 1000;
+
+  it("adds new paths to touchedFiles", () => {
+    const result = applyFileEditedActivity({}, LIVE, ["/a.ts"], TS);
+    expect(result[LIVE]!.touchedFiles).toEqual([{ path: "/a.ts", ts: TS }]);
+  });
+
+  it("deduplicates — incoming replaces existing entry for same path", () => {
+    const prev: SessionActivity = {
+      [LIVE]: { editingNowPath: null, touchedFiles: [{ path: "/a.ts", ts: 500 }] },
+    };
+    const result = applyFileEditedActivity(prev, LIVE, ["/a.ts"], TS);
+    const paths = result[LIVE]!.touchedFiles;
+    expect(paths.filter((f) => f.path === "/a.ts")).toHaveLength(1);
+    expect(paths.find((f) => f.path === "/a.ts")!.ts).toBe(TS);
+  });
+
+  it("incoming paths appear before older entries (recency order)", () => {
+    const prev: SessionActivity = {
+      [LIVE]: { editingNowPath: null, touchedFiles: [{ path: "/old.ts", ts: 100 }] },
+    };
+    const result = applyFileEditedActivity(prev, LIVE, ["/new.ts"], TS);
+    expect(result[LIVE]!.touchedFiles[0]!.path).toBe("/new.ts");
+    expect(result[LIVE]!.touchedFiles[1]!.path).toBe("/old.ts");
+  });
+
+  it("clears editingNowPath when edited path matches it", () => {
+    const prev: SessionActivity = {
+      [LIVE]: { editingNowPath: "/a.ts", touchedFiles: [] },
+    };
+    const result = applyFileEditedActivity(prev, LIVE, ["/a.ts"], TS);
+    expect(result[LIVE]!.editingNowPath).toBeNull();
+  });
+
+  it("preserves editingNowPath when edited path does not match", () => {
+    const prev: SessionActivity = {
+      [LIVE]: { editingNowPath: "/other.ts", touchedFiles: [] },
+    };
+    const result = applyFileEditedActivity(prev, LIVE, ["/a.ts"], TS);
+    expect(result[LIVE]!.editingNowPath).toBe("/other.ts");
+  });
+
+  it("caps touchedFiles at 50 entries", () => {
+    const existing = Array.from({ length: 50 }, (_, i) => ({ path: `/old-${i}.ts`, ts: i }));
+    const prev: SessionActivity = { [LIVE]: { editingNowPath: null, touchedFiles: existing } };
+    const result = applyFileEditedActivity(prev, LIVE, ["/new.ts"], TS);
+    expect(result[LIVE]!.touchedFiles).toHaveLength(50);
+    expect(result[LIVE]!.touchedFiles[0]!.path).toBe("/new.ts");
+  });
+
+  it("creates new session entry if session not in map", () => {
+    const result = applyFileEditedActivity({}, LIVE, ["/a.ts"], TS);
+    expect(result[LIVE]).toBeDefined();
+    expect(result[LIVE]!.touchedFiles).toHaveLength(1);
+  });
+
+  it("does not affect other sessions", () => {
+    const prev: SessionActivity = {
+      [BG]: { editingNowPath: "/bg.ts", touchedFiles: [{ path: "/bg.ts", ts: 1 }] },
+    };
+    const result = applyFileEditedActivity(prev, LIVE, ["/live.ts"], TS);
+    expect(result[BG]!.editingNowPath).toBe("/bg.ts");
+    expect(result[BG]!.touchedFiles).toHaveLength(1);
+  });
+
+  it("handles multiple filePaths in one event", () => {
+    const result = applyFileEditedActivity({}, LIVE, ["/a.ts", "/b.ts"], TS);
+    const paths = result[LIVE]!.touchedFiles.map((f) => f.path);
+    expect(paths).toContain("/a.ts");
+    expect(paths).toContain("/b.ts");
+  });
+});
