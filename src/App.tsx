@@ -795,7 +795,7 @@ function App() {
       await refreshWorkspaceSummary();
       return;
     }
-    if (activeTab.isReadOnly && activeTab.isMarkdown) {
+    if (activeTab.source === "task-artifact") {
       try {
         const content = await invoke<string>("read_workspace_file", { path: activeTab.path });
         setOpenTabs((current) => current.map((tab) => tab.id === activeTab.id ? { ...tab, content, savedContent: content } : tab));
