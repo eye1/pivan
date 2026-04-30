@@ -94,6 +94,7 @@ function App() {
   const [sessionActivity, setSessionActivity] = useState<
     Record<number, { editingNowPath: string | null; touchedFiles: { path: string; ts: number }[] }>
   >({});
+  const [sessionStatuses, setSessionStatuses] = useState<Map<number, AgentStatus>>(new Map());
   const workspaceLayoutRef = useRef<HTMLElement | null>(null);
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
   const fileSearchInputRef = useRef<HTMLInputElement | null>(null);
