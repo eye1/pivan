@@ -91,9 +91,7 @@ function App() {
   const [isSearchingFiles, setIsSearchingFiles] = useState(false);
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
   const [isActivityExpanded, setIsActivityExpanded] = useState(false);
-  const [sessionActivity, setSessionActivity] = useState<
-    Record<number, { editingNowPath: string | null; touchedFiles: { path: string; ts: number }[] }>
-  >({});
+  const [sessionActivity, setSessionActivity] = useState<SessionActivity>({});
   const [sessionStatuses, setSessionStatuses] = useState<Map<number, AgentStatus>>(new Map());
   const workspaceLayoutRef = useRef<HTMLElement | null>(null);
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
