@@ -848,6 +848,17 @@ function App() {
 
     const eventSessionId = event.guiTerminalSessionId ? parseInt(event.guiTerminalSessionId, 10) : null;
 
+    if (event.eventType === "session-ended" && eventSessionId !== null && !isNaN(eventSessionId)) {
+      await rememberTerminalSessionTask(eventSessionId, null, null, eventSessionId === liveTerminalSessionId);
+      setSessionActivity((current) => {
+        if (!(eventSessionId in current)) return current;
+        const next = { ...current };
+        delete next[eventSessionId];
+        return next;
+      });
+      return;
+    }
+
     if (event.eventType === "file-editing" && eventSessionId !== null && !isNaN(eventSessionId)) {
       if (event.primaryPath) {
         setSessionActivity((current) => ({
