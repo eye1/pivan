@@ -843,24 +843,37 @@ function App() {
   }
 
   async function handleHarnessEvent(event: HarnessGuiEvent) {
-    if (!followHarness || liveTerminalSessionId === null) return;
-    if (event.guiTerminalSessionId !== String(liveTerminalSessionId)) return;
+    if (!followHarness) return;
 
-    if (event.eventType === "file-editing") {
-      if (event.primaryPath) setEditingNowPath(event.primaryPath);
+    const eventSessionId = event.guiTerminalSessionId ? parseInt(event.guiTerminalSessionId, 10) : null;
+
+    if (event.eventType === "file-editing" && eventSessionId !== null && !isNaN(eventSessionId)) {
+      if (event.primaryPath) {
+        setSessionActivity((current) => ({
+          ...current,
+          [eventSessionId]: {
+            editingNowPath: event.primaryPath,
+            touchedFiles: current[eventSessionId]?.touchedFiles ?? [],
+          },
+        }));
+      }
       return;
     }
 
-    if (event.eventType === "file-edited") {
-      setEditingNowPath((current) => (event.filePaths.includes(current ?? "") ? null : current));
+    if (event.eventType === "file-edited" && eventSessionId !== null && !isNaN(eventSessionId)) {
       const now = Date.now();
-      setTouchedFiles((current) => {
+      setSessionActivity((current) => {
+        const prev = current[eventSessionId] ?? { editingNowPath: null, touchedFiles: [] };
+        const nextEditing = event.filePaths.includes(prev.editingNowPath ?? "") ? null : prev.editingNowPath;
         const incoming = event.filePaths.map((p) => ({ path: p, ts: now }));
-        const merged = [...incoming, ...current.filter((f) => !event.filePaths.includes(f.path))];
-        return merged.slice(0, 50);
+        const merged = [...incoming, ...prev.touchedFiles.filter((f) => !event.filePaths.includes(f.path))].slice(0, 50);
+        return { ...current, [eventSessionId]: { editingNowPath: nextEditing, touchedFiles: merged } };
       });
       return;
     }
+
+    if (liveTerminalSessionId === null) return;
+    if (event.guiTerminalSessionId !== String(liveTerminalSessionId)) return;
 
     let workspaceSnapshot = workspace;
 
