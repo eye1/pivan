@@ -50,6 +50,7 @@ export function TerminalPanel({
   const lastTerminalSizeRefs = useRef<Record<number, { cols: number; rows: number }>>({});
   const fitTimeoutRefs = useRef<Record<number, number[]>>({});
   const postSyncCleanupTimeoutRefs = useRef<Record<number, number[]>>({});
+  const resizeObserverRefs = useRef<Record<number, ResizeObserver>>({});
   const closeHandlerRefs = useRef<Record<number, () => void>>({});
   const sessionsRef = useRef<TerminalSessionInfo[]>([]);
 
