@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { OpenTab, TaskSummary } from "./types";
-import { compactStatus, isExternalUrl, resolveMarkdownAssetUrl, statusToneClass } from "./parsers";
+import { compactStatus, isExternalUrl, resolveMarkdownPath, statusToneClass } from "./parsers";
 
 // ---------------------------------------------------------------------------
 // EmptyState
