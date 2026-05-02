@@ -77,6 +77,8 @@ export function TerminalPanel({
       const terminal = terminalRefs.current[event.payload.sessionId];
       if (terminal) {
         terminal.write(event.payload.data);
+        // xterm.js DECRQM end-sync-mode byte match — triggers post-burst re-render cleanup.
+        // Fragile: if the byte sequence splits across chunks the match misses. No better hook available.
         if (event.payload.data.includes("[?2026l")) {
           schedulePostSyncCleanup(event.payload.sessionId);
         }
