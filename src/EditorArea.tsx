@@ -285,8 +285,8 @@ export function EditorArea({
         ) : activeTab ? (
           activeTab.source === "task-cockpit" ? (
             <TaskCockpitPane
-              task={activeTab.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.task ?? null : null}
-              epic={activeTab.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.epic ?? null : null}
+              task={cockpitTaskEntry?.task ?? null}
+              epic={cockpitTaskEntry?.epic ?? null}
               checklistPath={activeTab.cockpitChecklistPath ?? null}
               checklistContent={activeTab.cockpitChecklistContent ?? ""}
               tracePath={activeTab.cockpitTracePath ?? null}
@@ -297,7 +297,7 @@ export function EditorArea({
                 handlers.onMarkdownLinkClick({ ...activeTab, path }, href);
               }}
               onOpenTaskArtifact={(fileName) => {
-                const cockpitTask = activeTab.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.task ?? null : null;
+                const cockpitTask = cockpitTaskEntry?.task ?? null;
                 if (!cockpitTask) {
                   return;
                 }
