@@ -99,7 +99,7 @@ export function WorkspaceMarkdownImage({
   src: string | undefined;
   alt: string | undefined;
 }) {
-  const resolvedSrc = useMemo(() => resolveMarkdownAssetUrl(baseFilePath, src), [baseFilePath, src]);
+  const resolvedSrc = useMemo(() => resolveMarkdownPath(baseFilePath, src), [baseFilePath, src]);
   const [assetUrl, setAssetUrl] = useState<string | null>(null);
 
   useEffect(() => {
