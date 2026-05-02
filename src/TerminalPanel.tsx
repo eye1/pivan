@@ -112,6 +112,8 @@ export function TerminalPanel({
       return;
     }
 
+    // Direct DOM style + xterm internals: xterm.js doesn't fill its container on resize.
+    // Computes exact cell height from private render internals to force correct layout.
     const cellHeight = (terminal as Terminal & { _core?: { _renderService?: { dimensions?: { css?: { cell?: { height?: number } } } } } })._core?._renderService?.dimensions?.css?.cell?.height ?? 0;
     if (cellHeight > 0) {
       const usedHeight = Math.round(nextSize.rows * cellHeight);
