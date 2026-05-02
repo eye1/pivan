@@ -13,6 +13,8 @@ use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tiny_http::{Header, Method, Response, Server, StatusCode};
 
+const MAX_FILE_SIZE: u64 = 50 * 1024 * 1024; // 50 MB — guard against reading huge binaries over IPC
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct FileTreeEntry {
