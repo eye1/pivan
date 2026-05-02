@@ -55,6 +55,8 @@ export function TerminalPanel({
 
   function schedulePostSyncCleanup(sessionId: number) {
     postSyncCleanupTimeoutRefs.current[sessionId]?.forEach((timeoutId) => window.clearTimeout(timeoutId));
+    // Double-refresh at 40ms/120ms: xterm.js doesn't reliably re-render after sync-mode end;
+    // staggered timeouts clear post-burst display artifacts.
     postSyncCleanupTimeoutRefs.current[sessionId] = [40, 120].map((delay) =>
       window.setTimeout(() => {
         const terminal = terminalRefs.current[sessionId];
@@ -64,7 +66,7 @@ export function TerminalPanel({
 
         terminal.refresh(0, Math.max(0, terminal.rows - 1));
         if (delay === 120) {
-          fitSession(sessionId, false, "sync-output-end");
+          fitSession(sessionId, false);
         }
       }, delay),
     );
