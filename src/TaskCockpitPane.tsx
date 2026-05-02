@@ -327,12 +327,13 @@ export function MarkdownPreviewPane({
 // AgentActivityStrip
 // ---------------------------------------------------------------------------
 
+const INLINE_DIFF_WINDOW = 5;
+
 export function AgentActivityStrip({
   workspaceRoot,
   editingNowPath,
   touchedFiles,
   onRevealFile,
-  onShowDiff,
   expanded,
   onToggleExpanded,
 }: {
@@ -340,10 +341,22 @@ export function AgentActivityStrip({
   editingNowPath: string | null;
   touchedFiles: TouchedFile[];
   onRevealFile: (path: string) => void;
-  onShowDiff: (file: TouchedFile) => void;
   expanded: boolean;
   onToggleExpanded: () => void;
 }) {
+  const [activeDiffPath, setActiveDiffPath] = useState<string | null>(null);
+  const [selectedEditIdx, setSelectedEditIdx] = useState<number | "total">(0);
+  const [windowStart, setWindowStart] = useState(0);
+
+  const activeDiffFile = touchedFiles.find((f) => f.path === activeDiffPath) ?? null;
+
+  function handleDiffClick(f: TouchedFile) {
+    if (activeDiffPath === f.path) { setActiveDiffPath(null); return; }
+    setActiveDiffPath(f.path);
+    setSelectedEditIdx(f.edits.length - 1);
+    setWindowStart(Math.max(0, f.edits.length - INLINE_DIFF_WINDOW));
+  }
+
   if (!editingNowPath && touchedFiles.length === 0) return null;
 
   const rel = (p: string) => workspaceRelativePath(p, workspaceRoot);
@@ -376,14 +389,83 @@ export function AgentActivityStrip({
               </button>
               <span className="agent-activity-timestamp">{relativeTime(f.ts)}</span>
               {f.edits.length > 0 && (
-                <button className="agent-activity-diff-btn" onClick={() => onShowDiff(f)}>
-                  {f.edits.length} {f.edits.length === 1 ? "edit" : "edits"} ↗
+                <button
+                  className={`agent-activity-diff-btn${activeDiffPath === f.path ? " active" : ""}`}
+                  onClick={() => handleDiffClick(f)}
+                >
+                  {f.edits.length} {f.edits.length === 1 ? "edit" : "edits"} {activeDiffPath === f.path ? "▾" : "↗"}
                 </button>
               )}
             </li>
           ))}
         </ul>
       )}
+      {activeDiffFile && (() => {
+        const edits: EditRecord[] = activeDiffFile.edits;
+        const windowEnd = Math.min(windowStart + INLINE_DIFF_WINDOW, edits.length);
+        const visibleEdits = edits.slice(windowStart, windowEnd);
+        const olderCount = windowStart;
+        const newerCount = edits.length - windowEnd;
+        const original = selectedEditIdx === "total" ? (edits[0]?.before ?? "") : (edits[selectedEditIdx as number]?.before ?? "");
+        const modified = selectedEditIdx === "total" ? (edits[edits.length - 1]?.after ?? "") : (edits[selectedEditIdx as number]?.after ?? "");
+        return (
+          <div className="cockpit-inline-diff">
+            <div className="cockpit-inline-diff-header">
+              <div className="agent-diff-edit-tabs">
+                {olderCount > 0 && (
+                  <button className="agent-diff-overflow" onClick={() => setWindowStart(Math.max(0, windowStart - INLINE_DIFF_WINDOW))}>
+                    ◄ +{olderCount} older
+                  </button>
+                )}
+                {visibleEdits.map((e, i) => {
+                  const absIdx = windowStart + i;
+                  return (
+                    <button
+                      key={absIdx}
+                      className={`agent-diff-edit-tab${selectedEditIdx === absIdx ? " active" : ""}`}
+                      onClick={() => setSelectedEditIdx(absIdx)}
+                    >
+                      edit {absIdx + 1} · {relativeTime(e.ts)}
+                    </button>
+                  );
+                })}
+                {newerCount > 0 && (
+                  <button className="agent-diff-overflow" onClick={() => setWindowStart(Math.min(edits.length - INLINE_DIFF_WINDOW, windowStart + INLINE_DIFF_WINDOW))}>
+                    +{newerCount} newer ►
+                  </button>
+                )}
+                {edits.length > 1 && (
+                  <button
+                    className={`agent-diff-edit-tab total${selectedEditIdx === "total" ? " active" : ""}`}
+                    onClick={() => setSelectedEditIdx("total")}
+                  >
+                    ∑ total
+                  </button>
+                )}
+              </div>
+              <button className="cockpit-inline-diff-close" onClick={() => setActiveDiffPath(null)}>×</button>
+            </div>
+            <DiffEditor
+              height="220px"
+              original={original}
+              modified={modified}
+              language={inferLanguage(activeDiffFile.path)}
+              theme="vs-dark"
+              options={{
+                readOnly: true,
+                renderSideBySide: false,
+                hideUnchangedRegions: { enabled: true },
+                minimap: { enabled: false },
+                scrollbar: { verticalScrollbarSize: 4, horizontalScrollbarSize: 4, useShadows: false },
+                overviewRulerLanes: 0,
+                hideCursorInOverviewRuler: true,
+                fontSize: 12,
+                automaticLayout: true,
+              }}
+            />
+          </div>
+        );
+      })()}
     </div>
   );
 }
