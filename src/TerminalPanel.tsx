@@ -140,13 +140,15 @@ export function TerminalPanel({
     }
   }
 
-  function scheduleFitSession(sessionId: number, shouldFocus = false, reason = "unknown") {
+  function scheduleFitSession(sessionId: number, shouldFocus = false) {
     fitTimeoutRefs.current[sessionId]?.forEach((timeoutId) => window.clearTimeout(timeoutId));
 
+    // Four-step cascade: xterm.js sizing stabilises at unpredictable times after mount/resize;
+    // a single timeout is not reliable. Keep until an xterm.js upgrade makes one-shot viable.
     const delays = [0, 40, 120, 240];
     fitTimeoutRefs.current[sessionId] = delays.map((delay) =>
       window.setTimeout(() => {
-        fitSession(sessionId, shouldFocus, `${reason}:${delay}ms`);
+        fitSession(sessionId, shouldFocus);
       }, delay),
     );
   }
