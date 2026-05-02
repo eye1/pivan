@@ -489,7 +489,6 @@ export function TaskCockpitPane({
   editingNowPath,
   touchedFiles,
   onRevealFile,
-  onShowDiff,
   isActivityExpanded,
   onToggleActivityExpanded,
 }: {
