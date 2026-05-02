@@ -212,6 +212,11 @@ export function EditorArea({
   onUpdateAgentDiffTab: (tabId: string, patch: Partial<Pick<OpenTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) => void;
   handlers: EditorHandlers;
 }) {
+  const cockpitTaskEntry = useMemo(
+    () => (activeTab?.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath) ?? null : null),
+    [activeTab?.cockpitTaskPath, workspace],
+  );
+
   return (
     <section className="panel editor-panel">
       <div className="panel-header editor-tabs">
