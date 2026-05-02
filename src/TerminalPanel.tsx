@@ -220,7 +220,7 @@ export function TerminalPanel({
     }
 
     const fitActive = () => {
-      scheduleFitSession(activeSessionId, true, "active-session/window-resize/terminal-height");
+      scheduleFitSession(activeSessionId, true);
     };
 
     fitActive();
