@@ -341,9 +341,6 @@ export function resolveMarkdownPath(baseFilePath: string, target: string | null 
   return normalizePath(joinPath(dirnamePath(baseFilePath), pathWithoutQuery));
 }
 
-export function resolveMarkdownAssetUrl(baseFilePath: string, target: string | null | undefined) {
-  return resolveMarkdownPath(baseFilePath, target);
-}
 
 export function normalizeNewFileName(name: string | null | undefined, extension: "md" | "txt") {
   const trimmed = name?.trim();
