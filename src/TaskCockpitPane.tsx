@@ -325,13 +325,6 @@ export function MarkdownPreviewPane({
 // AgentActivityStrip
 // ---------------------------------------------------------------------------
 
-function relativeTime(ts: number): string {
-  const s = Math.floor((Date.now() - ts) / 1000);
-  if (s < 10) return "just now";
-  if (s < 60) return `${s}s ago`;
-  return `${Math.floor(s / 60)}m ago`;
-}
-
 export function AgentActivityStrip({
   workspaceRoot,
   editingNowPath,
