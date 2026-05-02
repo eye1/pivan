@@ -506,7 +506,6 @@ export function TaskCockpitPane({
   editingNowPath: string | null;
   touchedFiles: TouchedFile[];
   onRevealFile: (path: string) => void;
-  onShowDiff: (file: TouchedFile) => void;
   isActivityExpanded: boolean;
   onToggleActivityExpanded: () => void;
 }) {
