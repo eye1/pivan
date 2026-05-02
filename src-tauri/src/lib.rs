@@ -1290,6 +1290,13 @@ pub fn run() {
             *current = Some(status);
             Ok(())
         })
+        .on_window_event(|_window, event| {
+            if let tauri::WindowEvent::Destroyed = event {
+                if let Ok(root) = current_workspace_root() {
+                    let _ = fs::remove_file(root.join(".repohub-gui-bridge.json"));
+                }
+            }
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
