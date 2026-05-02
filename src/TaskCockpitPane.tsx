@@ -1,7 +1,9 @@
-import { useMemo } from "react";
-import type { OpenTab, ParsedChecklistDocument, ParsedChecklistItem, ParsedTraceDocument, ParsedTraceEntry, TaskSummary, TouchedFile } from "./types";
+import { useMemo, useState } from "react";
+import { DiffEditor } from "@monaco-editor/react";
+import type { EditRecord, OpenTab, ParsedChecklistDocument, ParsedChecklistItem, ParsedTraceDocument, ParsedTraceEntry, TaskSummary, TouchedFile } from "./types";
 import {
   buildNewestFirstTraceEntries,
+  inferLanguage,
   isChecklistPath,
   isTracePath,
   normalizeChecklistHeading,
