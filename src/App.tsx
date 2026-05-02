@@ -901,9 +901,6 @@ function App() {
       await openTaskCockpitForTask(taskMatch?.task ?? null, true);
       return;
     }
-
-    const activeCockpitTaskPath = openTabs.find((tab) => tab.id === activeTabId && tab.source === "task-cockpit")?.cockpitTaskPath ?? null;
-    if (taskMatch?.task.path && activeCockpitTaskPath === taskMatch.task.path) return;
   }
 
   // ---------------------------------------------------------------------------
