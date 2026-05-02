@@ -99,6 +99,7 @@ function App() {
   const openingTabIdsRef = useRef<Set<string>>(new Set());
   const autosaveTimeoutsRef = useRef<Record<string, number>>({});
   const lastWorkspaceRefreshAtRef = useRef<number>(0);
+  const harnessEventHandlerRef = useRef<(event: HarnessGuiEvent) => Promise<void>>(async () => {});
 
   const activeTab = useMemo(
     () => openTabs.find((tab) => tab.id === activeTabId) ?? null,
