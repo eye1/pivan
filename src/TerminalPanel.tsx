@@ -199,11 +199,17 @@ export function TerminalPanel({
       terminalRefs.current[session.id] = terminal;
       fitAddonRefs.current[session.id] = fitAddon;
 
+      const ro = new ResizeObserver(() => scheduleFitSession(session.id));
+      ro.observe(container);
+      resizeObserverRefs.current[session.id] = ro;
+
       closeHandlerRefs.current[session.id] = () => {
         fitTimeoutRefs.current[session.id]?.forEach((timeoutId) => window.clearTimeout(timeoutId));
         postSyncCleanupTimeoutRefs.current[session.id]?.forEach((timeoutId) => window.clearTimeout(timeoutId));
+        resizeObserverRefs.current[session.id]?.disconnect();
         delete fitTimeoutRefs.current[session.id];
         delete postSyncCleanupTimeoutRefs.current[session.id];
+        delete resizeObserverRefs.current[session.id];
         delete lastTerminalSizeRefs.current[session.id];
         terminal.dispose();
         delete terminalRefs.current[session.id];
