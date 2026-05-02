@@ -96,7 +96,7 @@ export function TerminalPanel({
     };
   }, []);
 
-  function fitSession(sessionId: number, shouldFocus = false, _reason = "unknown") {
+  function fitSession(sessionId: number, shouldFocus = false) {
     const fitAddon = fitAddonRefs.current[sessionId];
     const terminal = terminalRefs.current[sessionId];
     const container = containerRefs.current[sessionId];
