@@ -210,7 +210,7 @@ export function TerminalPanel({
         delete closeHandlerRefs.current[session.id];
       };
 
-      scheduleFitSession(session.id, true, "mount");
+      scheduleFitSession(session.id, true);
     });
   }, [sessions]);
 
