@@ -9,6 +9,7 @@ import {
   groupTasksByStatus,
 } from "./parsers";
 import { EmptyState, TaskProgressBar, TaskStatusBadge } from "./components";
+import { workspaceRelativePath } from "./utils";
 
 // ---------------------------------------------------------------------------
 // FileSearchResults
