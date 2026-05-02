@@ -83,6 +83,7 @@ export function AgentDiffViewer({
           options={{
             readOnly: true,
             renderSideBySide: true,
+            hideUnchangedRegions: { enabled: true },
             minimap: { enabled: false },
             scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6, useShadows: false },
             overviewRulerLanes: 0,
