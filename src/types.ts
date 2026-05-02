@@ -207,4 +207,25 @@ export const SIDEBAR_WIDTH_STORAGE_KEY = "repohub-gui.sidebar-width";
 export const TERMINAL_HEIGHT_STORAGE_KEY = "repohub-gui.terminal-height";
 export const FOLLOW_HARNESS_STORAGE_KEY = "repohub-gui.follow-harness";
 export const HIDE_DONE_STORAGE_KEY = "repohub-gui.hide-done";
-export const LIVE_COCKPIT_TAB_ID = "task-cockpit:live";
+export type CockpitTurn = {
+  turnId: string;                       // generated client-side at agent-buff
+  guiTerminalSessionId: number;
+  startedTs: number;
+  endedTs: number | null;
+  status: "in_progress" | "complete";
+  promptPreview: string | null;         // optional: see Phase 2
+  files: Record<string, CockpitTurnFile>;
+};
+
+export type CockpitTurnFile = {
+  path: string;
+  firstEditTs: number;
+  lastEditTs: number;
+  edits: EditRecord[];                  // oldest → newest, capped 20 (matches T020)
+};
+
+export type SessionActivity = {
+  editingNowPath: string | null;
+  currentTurnId: string | null;         // null when agent idle
+  turns: CockpitTurn[];                 // newest first
+};
