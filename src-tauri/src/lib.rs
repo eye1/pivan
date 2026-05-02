@@ -299,6 +299,10 @@ fn write_workspace_file(path: String, content: String) -> Result<(), String> {
         return Err(format!("Not a file: {}", file_path.display()));
     }
 
+    if content.len() as u64 > MAX_FILE_SIZE {
+        return Err(format!("Content too large to write ({} MB)", content.len() / 1024 / 1024));
+    }
+
     fs::write(&file_path, content)
         .map_err(|err| format!("Failed to write {}: {}", file_path.display(), err))
 }
