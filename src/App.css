@@ -1158,6 +1158,46 @@ code {
   color: var(--text-main);
 }
 
+.agent-activity-diff-btn.active {
+  border-color: var(--border-main);
+  color: var(--text-main);
+}
+
+.cockpit-inline-diff {
+  margin-top: 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.cockpit-inline-diff-header {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+}
+
+.cockpit-inline-diff-header .agent-diff-edit-tabs {
+  flex: 1;
+  border-bottom: none;
+  padding: 3px 6px;
+}
+
+.cockpit-inline-diff-close {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 14px;
+  cursor: pointer;
+  line-height: 1;
+}
+
+.cockpit-inline-diff-close:hover {
+  color: var(--text-main);
+}
+
 .task-cockpit-grid {
   flex: 1;
   min-height: 0;
