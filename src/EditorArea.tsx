@@ -208,7 +208,6 @@ export function EditorArea({
   editingNowPath: string | null;
   touchedFiles: TouchedFile[];
   onRevealFile: (filePath: string) => void;
-  onShowDiff: (file: TouchedFile) => void;
   onUpdateAgentDiffTab: (tabId: string, patch: Partial<Pick<OpenTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) => void;
   handlers: EditorHandlers;
 }) {
