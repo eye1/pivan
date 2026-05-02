@@ -234,6 +234,11 @@ fn read_workspace_asset_data_url(path: String) -> Result<String, String> {
         return Err(format!("Not a file: {}", file_path.display()));
     }
 
+    let size = file_path.metadata().map(|m| m.len()).unwrap_or(0);
+    if size > MAX_FILE_SIZE {
+        return Err(format!("File too large to open ({} MB)", size / 1024 / 1024));
+    }
+
     let bytes = fs::read(&file_path)
         .map_err(|err| format!("Failed to read {}: {}", file_path.display(), err))?;
     let mime_type = infer_asset_mime_type(&file_path);
