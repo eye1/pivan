@@ -1001,7 +1001,7 @@ fn collect_workspace_file_search_results(
 fn should_skip_search_directory(name: &str) -> bool {
     matches!(
         name,
-        ".git" | "node_modules" | "target" | "dist" | ".next" | ".turbo" | "coverage"
+        ".git" | "node_modules" | "repos" | "target" | "dist" | ".next" | ".turbo" | "coverage"
     )
 }
 
