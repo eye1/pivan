@@ -227,12 +227,16 @@ function App() {
     fileSearchInputRef.current?.focus();
   }, [isFileSearchVisible]);
 
+  // Keep ref current so the stable listener always calls the latest closure (avoids re-subscribing
+  // on every openTabs/activeTabId change, which caused a brief event-drop window on each keystroke).
+  harnessEventHandlerRef.current = handleHarnessEvent;
+
   useEffect(() => {
     const unlistenPromise = listen<HarnessGuiEvent>("harness-activity", (event) => {
-      void handleHarnessEvent(event.payload);
+      void harnessEventHandlerRef.current(event.payload);
     });
     return () => { void unlistenPromise.then((unlisten) => unlisten()); };
-  }, [workspace, followHarness, openTabs, activeTabId, activeTerminalSessionId, liveTerminalSessionId, terminalSessionTaskPaths]);
+  }, []); // stable — harnessEventHandlerRef.current is always current
 
   useEffect(() => { localStorage.setItem(SIDEBAR_VIEW_STORAGE_KEY, sidebarView); }, [sidebarView]);
   useEffect(() => { localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(sidebarWidth)); }, [sidebarWidth]);
