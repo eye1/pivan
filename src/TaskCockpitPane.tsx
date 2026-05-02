@@ -12,6 +12,7 @@ import {
   summarizeChecklistItems,
 } from "./parsers";
 import { EmptyState, MarkdownContent, TaskProgressBar, TaskStatusBadge } from "./components";
+import { relativeTime, workspaceRelativePath } from "./utils";
 
 // ---------------------------------------------------------------------------
 // TaskStatusCockpitMeta
