@@ -344,8 +344,7 @@ export function AgentActivityStrip({
 }) {
   if (!editingNowPath && touchedFiles.length === 0) return null;
 
-  const rel = (p: string) =>
-    workspaceRoot && p.startsWith(workspaceRoot + "/") ? p.slice(workspaceRoot.length + 1) : p;
+  const rel = (p: string) => workspaceRelativePath(p, workspaceRoot);
 
   return (
     <div className="agent-activity-strip">
