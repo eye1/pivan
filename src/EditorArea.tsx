@@ -310,7 +310,6 @@ export function EditorArea({
               editingNowPath={editingNowPath}
               touchedFiles={touchedFiles}
               onRevealFile={onRevealFile}
-              onShowDiff={onShowDiff}
               isActivityExpanded={isActivityExpanded}
               onToggleActivityExpanded={() => setIsActivityExpanded((v) => !v)}
             />
