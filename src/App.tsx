@@ -801,6 +801,11 @@ function App() {
           return;
         case "agent-idle":
           setSessionStatuses((current) => new Map(current).set(sid, "idle"));
+          // Agent finished — any stuck editingNowPath from a missed file-edited event is stale.
+          setSessionActivity((current) => {
+            if (!current[sid]?.editingNowPath) return current;
+            return { ...current, [sid]: { ...current[sid], editingNowPath: null } };
+          });
           return;
         case "agent-retrying":
           setSessionStatuses((current) => new Map(current).set(sid, "retrying"));
