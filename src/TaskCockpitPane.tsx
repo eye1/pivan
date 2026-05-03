@@ -350,6 +350,16 @@ export function AgentActivityStrip({
 
   const activeDiffFile = touchedFiles.find((f) => f.path === activeDiffPath) ?? null;
 
+  const prevEditsLengthRef = useRef<number>(activeDiffFile?.edits.length ?? 0);
+  useEffect(() => {
+    const newLength = activeDiffFile?.edits.length ?? 0;
+    if (activeDiffFile && newLength > prevEditsLengthRef.current) {
+      setSelectedEditIdx(newLength - 1);
+      setWindowStart(Math.max(0, newLength - INLINE_DIFF_WINDOW));
+    }
+    prevEditsLengthRef.current = newLength;
+  }, [activeDiffFile?.edits.length]);
+
   function handleDiffClick(f: TouchedFile) {
     if (activeDiffPath === f.path) { setActiveDiffPath(null); return; }
     setActiveDiffPath(f.path);
