@@ -327,6 +327,58 @@ export function MarkdownPreviewPane({
 // ---------------------------------------------------------------------------
 
 const INLINE_DIFF_WINDOW = 5;
+const MINI_DIFF_CONTEXT = 3;
+
+type DiffLine = { type: "context" | "removed" | "added"; text: string };
+
+function computeMiniDiffLines(before: string, after: string): DiffLine[] {
+  const a = before === "" ? [] : before.split("\n");
+  const b = after === "" ? [] : after.split("\n");
+
+  // Find common prefix length
+  let pre = 0;
+  while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre++;
+
+  // Find common suffix length (not overlapping prefix)
+  let suf = 0;
+  while (suf < a.length - pre && suf < b.length - pre && a[a.length - 1 - suf] === b[b.length - 1 - suf]) suf++;
+
+  const lines: DiffLine[] = [];
+
+  // Context before the change
+  const ctxStart = Math.max(0, pre - MINI_DIFF_CONTEXT);
+  for (let i = ctxStart; i < pre; i++) lines.push({ type: "context", text: a[i] });
+
+  // Removed lines
+  for (let i = pre; i < a.length - suf; i++) lines.push({ type: "removed", text: a[i] });
+
+  // Added lines
+  for (let i = pre; i < b.length - suf; i++) lines.push({ type: "added", text: b[i] });
+
+  // Context after the change (from b — these lines exist in the result)
+  const ctxAfterStart = b.length - suf;
+  const ctxAfterEnd = Math.min(b.length, ctxAfterStart + MINI_DIFF_CONTEXT);
+  for (let i = ctxAfterStart; i < ctxAfterEnd; i++) lines.push({ type: "context", text: b[i] });
+
+  return lines;
+}
+
+function MiniDiff({ before, after }: { before: string; after: string }) {
+  const lines = computeMiniDiffLines(before, after);
+  if (lines.length === 0) return <div className="mini-diff-empty">no changes</div>;
+  return (
+    <pre className="mini-diff">
+      {lines.map((line, idx) => (
+        <div key={idx} className={`mini-diff-line mini-diff-${line.type}`}>
+          <span className="mini-diff-gutter">
+            {line.type === "removed" ? "−" : line.type === "added" ? "+" : " "}
+          </span>
+          {line.text}
+        </div>
+      ))}
+    </pre>
+  );
+}
 
 export function AgentActivityStrip({
   workspaceRoot,
