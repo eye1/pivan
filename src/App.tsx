@@ -232,10 +232,24 @@ function App() {
   harnessEventHandlerRef.current = handleHarnessEvent;
 
   useEffect(() => {
-    const unlistenPromise = listen<HarnessGuiEvent>("harness-activity", (event) => {
+    // Track cancelled flag so that if React StrictMode runs the cleanup before the promise
+    // resolves, the listener is immediately unregistered when it does resolve — preventing
+    // a second live listener from accumulating and doubling every harness event.
+    let cancelled = false;
+    let unlistenFn: (() => void) | null = null;
+    listen<HarnessGuiEvent>("harness-activity", (event) => {
       void harnessEventHandlerRef.current(event.payload);
+    }).then((unlisten) => {
+      if (cancelled) {
+        unlisten();
+      } else {
+        unlistenFn = unlisten;
+      }
     });
-    return () => { void unlistenPromise.then((unlisten) => unlisten()); };
+    return () => {
+      cancelled = true;
+      unlistenFn?.();
+    };
   }, []); // stable — harnessEventHandlerRef.current is always current
 
   useEffect(() => { localStorage.setItem(SIDEBAR_VIEW_STORAGE_KEY, sidebarView); }, [sidebarView]);
