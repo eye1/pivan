@@ -507,7 +507,32 @@ export function AgentActivityStrip({
               </div>
               <button className="cockpit-inline-diff-close" onClick={() => setActiveDiffPath(null)}>×</button>
             </div>
-            <MiniDiff before={original} after={modified} />
+            <DiffEditor
+              height="220px"
+              original={original}
+              modified={modified}
+              language={inferLanguage(activeDiffFile.path)}
+              theme="vs-dark"
+              onMount={(editor) => {
+                editor.onDidUpdateDiff(() => {
+                  const changes = editor.getLineChanges();
+                  if (changes && changes.length > 0) {
+                    editor.getModifiedEditor().revealLineInCenter(changes[0].modifiedStartLineNumber || 1);
+                  }
+                });
+              }}
+              options={{
+                readOnly: true,
+                renderSideBySide: false,
+                hideUnchangedRegions: { enabled: true },
+                minimap: { enabled: false },
+                scrollbar: { verticalScrollbarSize: 4, horizontalScrollbarSize: 4, useShadows: false },
+                overviewRulerLanes: 0,
+                hideCursorInOverviewRuler: true,
+                fontSize: 12,
+                automaticLayout: true,
+              }}
+            />
           </div>
         );
       })()}
