@@ -3,6 +3,7 @@ import { DiffEditor } from "@monaco-editor/react";
 import type { EditRecord, OpenTab, ParsedChecklistDocument, ParsedChecklistItem, ParsedTraceDocument, ParsedTraceEntry, TaskSummary, TouchedFile } from "./types";
 import {
   buildNewestFirstTraceEntries,
+  inferLanguage,
   isChecklistPath,
   isTracePath,
   normalizeChecklistHeading,
