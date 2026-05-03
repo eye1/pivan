@@ -4,7 +4,6 @@ import { type TreeApi } from "react-arborist";
 import "@xterm/xterm/css/xterm.css";
 import "./App.css";
 import type {
-  AgentStatus,
   CreateEntryRequest,
   DeleteEntryRequest,
   EpicSummary,
@@ -12,7 +11,6 @@ import type {
   OpenTab,
   ProjectTreeNode,
   TaskSummary,
-  WorkspaceSummary,
 } from "./types";
 import { LIVE_COCKPIT_TAB_ID } from "./types";
 import {
@@ -682,8 +680,8 @@ function App() {
             diffNotice={markdownDiffNotice}
             isLoadingDiff={isLoadingDiff}
             workspace={workspace}
-            editingNowPath={liveTerminalSessionId !== null ? (sessionActivity[liveTerminalSessionId]?.editingNowPath ?? null) : null}
-            touchedFiles={liveTerminalSessionId !== null ? (sessionActivity[liveTerminalSessionId]?.touchedFiles ?? []) : []}
+            editingNowPath={editingNowPath}
+            touchedFiles={touchedFiles}
             onRevealFile={(filePath) => void revealFileInProjectBrowser(filePath)}
             onUpdateAgentDiffTab={updateAgentDiffTab}
             handlers={editorHandlers}

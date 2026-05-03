@@ -1,22 +1,21 @@
 mod git_ops;
+mod harness_bridge;
 mod task_metadata;
+mod terminal_ops;
 
 use base64::Engine;
-use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 use std::env;
 use std::fs::{self, OpenOptions};
-use std::io::{Read, Write};
-use std::net::TcpListener;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter, Manager, State};
-use tiny_http::{Header, Method, Response, Server, StatusCode};
+use std::sync::Mutex;
+use tauri::{AppHandle, Manager, State};
 
+use harness_bridge::{start_harness_bridge, HarnessBridgeState, HarnessBridgeStatus};
 use task_metadata::{find_latest_version_name, read_task_status};
+use terminal_ops::{TerminalSessionInfo, TerminalState};
 
 const MAX_FILE_SIZE: u64 = 50 * 1024 * 1024; // 50 MB — guard against reading huge binaries over IPC
 
@@ -86,27 +85,6 @@ struct RepoSummary {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct TerminalSessionInfo {
-    id: u32,
-    cwd: String,
-    shell: String,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TerminalOutputEvent {
-    session_id: u32,
-    data: String,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct TerminalExitEvent {
-    session_id: u32,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 struct GitChangedFile {
     path: String,
     repo_relative_path: String,
@@ -121,53 +99,6 @@ struct GitRepoStatus {
     files: Vec<GitChangedFile>,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
-struct BridgeDiffPayload {
-    before: String,
-    after: String,
-}
-
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct HarnessGuiEvent {
-    version: u8,
-    event_type: String,
-    task_path: Option<String>,
-    file_paths: Vec<String>,
-    primary_path: Option<String>,
-    note: Option<String>,
-    harness_session_id: Option<String>,
-    harness_session_label: Option<String>,
-    gui_terminal_session_id: Option<String>,
-    diff_payload: Option<BridgeDiffPayload>,
-}
-
-#[derive(Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct HarnessBridgeStatus {
-    port: u16,
-    url: String,
-    version: u8,
-}
-
-struct TerminalSession {
-    id: u32,
-    cwd: String,
-    shell: String,
-    master: Box<dyn MasterPty + Send>,
-    writer: Arc<Mutex<Box<dyn Write + Send>>>,
-    child: Box<dyn Child + Send>,
-}
-
-#[derive(Default)]
-struct TerminalState {
-    next_id: AtomicU32,
-    sessions: Mutex<HashMap<u32, TerminalSession>>,
-}
-
-struct HarnessBridgeState {
-    status: Mutex<Option<HarnessBridgeStatus>>,
-}
 
 #[tauri::command]
 fn scan_current_workspace() -> Result<WorkspaceSummary, String> {
@@ -386,11 +317,7 @@ fn read_git_head_file(path: String) -> Result<Option<String>, String> {
 fn get_harness_bridge_status(
     state: State<HarnessBridgeState>,
 ) -> Result<Option<HarnessBridgeStatus>, String> {
-    state
-        .status
-        .lock()
-        .map_err(|_| "Failed to lock harness bridge state".to_string())
-        .map(|status| status.clone())
+    harness_bridge::get_harness_bridge_status(state)
 }
 
 #[tauri::command]
@@ -399,95 +326,7 @@ fn create_terminal_session(
     app: AppHandle,
     state: State<TerminalState>,
 ) -> Result<TerminalSessionInfo, String> {
-    let workspace_root = current_workspace_root()?;
-    let cwd_path = match cwd {
-        Some(path) => ensure_workspace_path(&workspace_root, &path)?,
-        None => workspace_root,
-    };
-
-    let shell = env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
-    let session_id = state.next_id.fetch_add(1, Ordering::Relaxed) + 1;
-    let pty_system = native_pty_system();
-    let pair = pty_system
-        .openpty(PtySize {
-            rows: 24,
-            cols: 100,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .map_err(|err| format!("Failed to create PTY: {err}"))?;
-
-    let mut command = CommandBuilder::new(shell.clone());
-    command.cwd(cwd_path.clone());
-    command.env("TERM", "xterm-256color");
-    command.env("RH_GUI_TERMINAL_SESSION_ID", session_id.to_string());
-
-    let child = pair
-        .slave
-        .spawn_command(command)
-        .map_err(|err| format!("Failed to spawn shell: {err}"))?;
-
-    let writer = pair
-        .master
-        .take_writer()
-        .map_err(|err| format!("Failed to open terminal writer: {err}"))?;
-    let mut reader = pair
-        .master
-        .try_clone_reader()
-        .map_err(|err| format!("Failed to open terminal reader: {err}"))?;
-
-    let writer = Arc::new(Mutex::new(writer));
-    let info = TerminalSessionInfo {
-        id: session_id,
-        cwd: cwd_path.display().to_string(),
-        shell: shell.clone(),
-    };
-
-    std::thread::spawn(move || {
-        let mut buffer = [0u8; 8192];
-        let mut pending_utf8 = Vec::new();
-        loop {
-            match reader.read(&mut buffer) {
-                Ok(0) => {
-                    if !pending_utf8.is_empty() {
-                        let data = String::from_utf8_lossy(&pending_utf8).to_string();
-                        let _ = app.emit("terminal-output", TerminalOutputEvent { session_id, data });
-                        pending_utf8.clear();
-                    }
-                    let _ = app.emit("terminal-exit", TerminalExitEvent { session_id });
-                    break;
-                }
-                Ok(count) => {
-                    let (data, remainder) = decode_terminal_utf8(&pending_utf8, &buffer[..count]);
-                    pending_utf8 = remainder;
-                    if !data.is_empty() {
-                        let _ = app.emit("terminal-output", TerminalOutputEvent { session_id, data });
-                    }
-                }
-                Err(_) => {
-                    let _ = app.emit("terminal-exit", TerminalExitEvent { session_id });
-                    break;
-                }
-            }
-        }
-    });
-
-    let session = TerminalSession {
-        id: session_id,
-        cwd: info.cwd.clone(),
-        shell,
-        master: pair.master,
-        writer,
-        child,
-    };
-
-    state
-        .sessions
-        .lock()
-        .map_err(|_| "Failed to lock terminal sessions".to_string())?
-        .insert(session_id, session);
-
-    Ok(info)
+    terminal_ops::create_terminal_session(cwd, app, state)
 }
 
 #[tauri::command]
@@ -496,24 +335,7 @@ fn terminal_write(
     data: String,
     state: State<TerminalState>,
 ) -> Result<(), String> {
-    let sessions = state
-        .sessions
-        .lock()
-        .map_err(|_| "Failed to lock terminal sessions".to_string())?;
-    let session = sessions
-        .get(&session_id)
-        .ok_or_else(|| format!("Unknown terminal session: {session_id}"))?;
-
-    let mut writer = session
-        .writer
-        .lock()
-        .map_err(|_| format!("Failed to lock terminal writer: {session_id}"))?;
-    writer
-        .write_all(data.as_bytes())
-        .map_err(|err| format!("Failed to write to terminal {session_id}: {err}"))?;
-    writer
-        .flush()
-        .map_err(|err| format!("Failed to flush terminal {session_id}: {err}"))
+    terminal_ops::terminal_write(session_id, data, state)
 }
 
 #[tauri::command]
@@ -523,172 +345,15 @@ fn resize_terminal_session(
     rows: u16,
     state: State<TerminalState>,
 ) -> Result<(), String> {
-    let sessions = state
-        .sessions
-        .lock()
-        .map_err(|_| "Failed to lock terminal sessions".to_string())?;
-    let session = sessions
-        .get(&session_id)
-        .ok_or_else(|| format!("Unknown terminal session: {session_id}"))?;
-
-    session
-        .master
-        .resize(PtySize {
-            rows,
-            cols,
-            pixel_width: 0,
-            pixel_height: 0,
-        })
-        .map_err(|err| format!("Failed to resize terminal {session_id}: {err}"))
+    terminal_ops::resize_terminal_session(session_id, cols, rows, state)
 }
 
 #[tauri::command]
 fn close_terminal_session(session_id: u32, state: State<TerminalState>) -> Result<(), String> {
-    let mut sessions = state
-        .sessions
-        .lock()
-        .map_err(|_| "Failed to lock terminal sessions".to_string())?;
-    let mut session = sessions
-        .remove(&session_id)
-        .ok_or_else(|| format!("Unknown terminal session: {session_id}"))?;
-
-    session
-        .child
-        .kill()
-        .map_err(|err| format!("Failed to close terminal {session_id}: {err}"))
+    terminal_ops::close_terminal_session(session_id, state)
 }
 
-fn decode_terminal_utf8(pending: &[u8], chunk: &[u8]) -> (String, Vec<u8>) {
-    let mut combined = Vec::with_capacity(pending.len() + chunk.len());
-    combined.extend_from_slice(pending);
-    combined.extend_from_slice(chunk);
-
-    match std::str::from_utf8(&combined) {
-        Ok(valid) => (valid.to_string(), Vec::new()),
-        Err(err) => {
-            let valid_up_to = err.valid_up_to();
-            let valid = String::from_utf8_lossy(&combined[..valid_up_to]).to_string();
-
-            match err.error_len() {
-                Some(_error_len) => {
-                    let lossily_decoded = String::from_utf8_lossy(&combined).to_string();
-                    (lossily_decoded, Vec::new())
-                }
-                None => (valid, combined[valid_up_to..].to_vec()),
-            }
-        }
-    }
-}
-
-fn start_harness_bridge(
-    app: AppHandle,
-    workspace_root: PathBuf,
-) -> Result<HarnessBridgeStatus, String> {
-    const PORT_CANDIDATES: [u16; 5] = [47831, 47832, 47833, 47834, 47835];
-
-    for port in PORT_CANDIDATES {
-        let listener = match TcpListener::bind(("127.0.0.1", port)) {
-            Ok(listener) => listener,
-            Err(_) => continue,
-        };
-
-        let server = Server::from_listener(listener, None)
-            .map_err(|err| format!("Failed to start harness bridge server: {}", err))?;
-        let status = HarnessBridgeStatus {
-            port,
-            url: format!("http://127.0.0.1:{}", port),
-            version: 1,
-        };
-
-        write_harness_bridge_file(&workspace_root, &status)?;
-
-        let status_for_thread = status.clone();
-
-        std::thread::spawn(move || {
-            for mut request in server.incoming_requests() {
-                let response = match (request.method(), request.url()) {
-                    (&Method::Get, "/health") => json_response(&status_for_thread),
-                    (&Method::Post, "/api/harness/event") => {
-                        let mut body = String::new();
-                        if request.as_reader().read_to_string(&mut body).is_err() {
-                            plain_response(StatusCode(400), "Failed to read request body")
-                        } else {
-                            match serde_json::from_str::<HarnessGuiEvent>(&body) {
-                                Ok(event) => {
-                                    if !is_allowed_harness_event(&app, &event) {
-                                        plain_response(StatusCode(202), "ignored")
-                                    } else {
-                                        let _ = app.emit("harness-activity", event);
-                                        plain_response(StatusCode(202), "accepted")
-                                    }
-                                }
-                                Err(err) => plain_response(
-                                    StatusCode(400),
-                                    &format!("Invalid harness event payload: {}", err),
-                                ),
-                            }
-                        }
-                    }
-                    _ => plain_response(StatusCode(404), "not found"),
-                };
-
-                let _ = request.respond(response);
-            }
-        });
-
-        return Ok(status);
-    }
-
-    Err("Failed to bind localhost harness bridge on any candidate port".to_string())
-}
-
-fn is_allowed_harness_event(app: &AppHandle, event: &HarnessGuiEvent) -> bool {
-    let Some(gui_terminal_session_id) = event.gui_terminal_session_id.as_deref() else {
-        return false;
-    };
-
-    let Ok(session_id) = gui_terminal_session_id.parse::<u32>() else {
-        return false;
-    };
-
-    let terminal_state = app.state::<TerminalState>();
-    let Ok(sessions) = terminal_state.sessions.lock() else {
-        return false;
-    };
-
-    sessions.contains_key(&session_id)
-}
-
-fn write_harness_bridge_file(
-    workspace_root: &Path,
-    status: &HarnessBridgeStatus,
-) -> Result<(), String> {
-    let bridge_path = workspace_root.join(".repohub-gui-bridge.json");
-    let content = serde_json::to_string_pretty(status)
-        .map_err(|err| format!("Failed to serialize bridge status: {}", err))?;
-    fs::write(&bridge_path, content).map_err(|err| {
-        format!(
-            "Failed to write bridge file {}: {}",
-            bridge_path.display(),
-            err
-        )
-    })
-}
-
-fn json_response<T: Serialize>(value: &T) -> Response<std::io::Cursor<Vec<u8>>> {
-    let body = serde_json::to_vec(value).unwrap_or_else(|_| b"{}".to_vec());
-    let mut response = Response::from_data(body);
-    if let Ok(header) = Header::from_bytes(&b"Content-Type"[..], &b"application/json"[..]) {
-        response = response.with_header(header);
-    }
-    response
-}
-
-fn plain_response(status: StatusCode, message: &str) -> Response<std::io::Cursor<Vec<u8>>> {
-    Response::from_string(message.to_string()).with_status_code(status)
-}
-
-fn current_workspace_root() -> Result<PathBuf, String> {
+pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
     let current_dir =
         env::current_dir().map_err(|err| format!("Failed to read current directory: {}", err))?;
     resolve_workspace_root(&current_dir)
@@ -716,7 +381,7 @@ fn scan_workspace(root_path: PathBuf) -> Result<WorkspaceSummary, String> {
     })
 }
 
-fn ensure_workspace_path(workspace_root: &Path, requested_path: &str) -> Result<PathBuf, String> {
+pub(crate) fn ensure_workspace_path(workspace_root: &Path, requested_path: &str) -> Result<PathBuf, String> {
     let normalized = normalize_workspace_candidate(workspace_root, requested_path);
 
     let canonical = normalized

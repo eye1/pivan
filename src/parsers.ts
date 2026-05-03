@@ -11,10 +11,7 @@ import type {
   TaskSummary,
   WorkspaceSummary,
 } from "./types";
-import {
-  HIDE_DONE_STORAGE_KEY,
-  SIDEBAR_VIEW_STORAGE_KEY,
-} from "./types";
+import { SIDEBAR_VIEW_STORAGE_KEY } from "./types";
 
 // ---------------------------------------------------------------------------
 // Checklist parsing
@@ -521,9 +518,5 @@ export function readStoredNumber(key: string, fallback: number) {
 export function readStoredSidebarView(): SidebarView {
   const stored = localStorage.getItem(SIDEBAR_VIEW_STORAGE_KEY);
   return stored === "project" || stored === "tasks" || stored === "diff" ? stored : "tasks";
-}
-
-export function readStoredHideDone(): boolean {
-  return readStoredBoolean(HIDE_DONE_STORAGE_KEY, false);
 }
 
