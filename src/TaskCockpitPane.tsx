@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { DiffEditor } from "@monaco-editor/react";
 import type { EditRecord, OpenTab, ParsedChecklistDocument, ParsedChecklistItem, ParsedTraceDocument, ParsedTraceEntry, TaskSummary, TouchedFile } from "./types";
 import {
