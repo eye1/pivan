@@ -1,0 +1,286 @@
+import { useEffect, useRef, useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { applyFileEditedActivity, applyFileEditingActivity, resolveHarnessEventRoute, type SessionActivity } from "../harnessEvents";
+import { findTaskForPath } from "../parsers";
+import { resolveRememberedTaskPath } from "../sessionSelection";
+import { LIVE_COCKPIT_TAB_ID, type AgentStatus, type HarnessGuiEvent, type OpenTab, type TaskSummary, type WorkspaceSummary } from "../types";
+import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../services/workspace";
+
+type UseTerminalHarnessParams = {
+  followHarness: boolean;
+  workspace: WorkspaceSummary | null;
+  openTabs: OpenTab[];
+  activeTabId: string | null;
+  refreshWorkspaceSummary: () => Promise<WorkspaceSummary | null>;
+  openTaskCockpitForTask: (task: TaskSummary | null, shouldActivate?: boolean) => Promise<void>;
+  setSelectedEpicId: React.Dispatch<React.SetStateAction<string | null>>;
+  setSelectedTaskPath: React.Dispatch<React.SetStateAction<string | null>>;
+  setBrowsedTaskPath: React.Dispatch<React.SetStateAction<string | null>>;
+  setSidebarView: React.Dispatch<React.SetStateAction<"project" | "tasks" | "diff">>;
+  setOpenTabs: React.Dispatch<React.SetStateAction<OpenTab[]>>;
+};
+
+export function useTerminalHarness({
+  followHarness,
+  workspace,
+  openTabs,
+  activeTabId,
+  refreshWorkspaceSummary,
+  openTaskCockpitForTask,
+  setSelectedEpicId,
+  setSelectedTaskPath,
+  setBrowsedTaskPath,
+  setSidebarView,
+  setOpenTabs,
+}: UseTerminalHarnessParams) {
+  const [activeTerminalSessionId, setActiveTerminalSessionId] = useState<number | null>(null);
+  const [liveTerminalSessionId, setLiveTerminalSessionId] = useState<number | null>(null);
+  const [terminalSessionTaskPaths, setTerminalSessionTaskPaths] = useState<Record<number, string | null>>({});
+  const [sessionActivity, setSessionActivity] = useState<SessionActivity>({});
+  const [sessionStatuses, setSessionStatuses] = useState<Map<number, AgentStatus>>(new Map());
+  const harnessEventHandlerRef = useRef<(event: HarnessGuiEvent) => Promise<void>>(async () => {});
+
+  async function syncTaskSelectionForTerminalSession(
+    sessionId: number | null,
+    workspaceSnapshot?: WorkspaceSummary | null,
+    rememberedTaskPathOverride?: string | null,
+  ) {
+    if (sessionId === null) {
+      setSelectedTaskPath(null);
+      setBrowsedTaskPath(null);
+      if (openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID)) {
+        await openTaskCockpitForTask(null, activeTabId === LIVE_COCKPIT_TAB_ID);
+      }
+      return;
+    }
+
+    const rememberedTaskPath = resolveRememberedTaskPath(rememberedTaskPathOverride, terminalSessionTaskPaths, sessionId);
+    if (!rememberedTaskPath) {
+      setSelectedTaskPath(null);
+      setBrowsedTaskPath(null);
+      if (openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID)) {
+        await openTaskCockpitForTask(null, activeTabId === LIVE_COCKPIT_TAB_ID);
+      }
+      return;
+    }
+
+    let nextWorkspace = workspaceSnapshot ?? workspace;
+    if (!nextWorkspace) {
+      nextWorkspace = await refreshWorkspaceSummary();
+      if (!nextWorkspace) return;
+    }
+
+    const taskMatch = findTaskForPath(nextWorkspace, rememberedTaskPath);
+    if (!taskMatch) {
+      setSelectedTaskPath(null);
+      setBrowsedTaskPath(null);
+      return;
+    }
+
+    setSelectedEpicId(taskMatch.epic.id);
+    setSelectedTaskPath(taskMatch.task.path);
+    setBrowsedTaskPath(taskMatch.task.path);
+    setSidebarView("tasks");
+
+    if (openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID)) {
+      await openTaskCockpitForTask(taskMatch.task, activeTabId === LIVE_COCKPIT_TAB_ID);
+    }
+  }
+
+  async function rememberTerminalSessionTask(
+    sessionId: number,
+    taskPath: string | null,
+    workspaceSnapshot?: WorkspaceSummary | null,
+    syncSelection = true,
+  ) {
+    setTerminalSessionTaskPaths((current) => {
+      if (current[sessionId] === taskPath) return current;
+      return { ...current, [sessionId]: taskPath };
+    });
+    if (syncSelection && liveTerminalSessionId === sessionId) {
+      await syncTaskSelectionForTerminalSession(sessionId, workspaceSnapshot, taskPath);
+    }
+  }
+
+  async function refreshTouchedFiles(filePaths: string[]) {
+    const touchedSet = new Set(filePaths);
+    const touchedOpenTabs = openTabs.filter((tab) => touchedSet.has(tab.path));
+    const touchedCockpitTabs = openTabs.filter(
+      (tab) =>
+        tab.source === "task-cockpit" &&
+        ((tab.cockpitChecklistPath && touchedSet.has(tab.cockpitChecklistPath)) || (tab.cockpitTracePath && touchedSet.has(tab.cockpitTracePath))),
+    );
+
+    const refreshed = await Promise.all(
+      touchedOpenTabs.map(async (tab) => {
+        if (tab.isImage) return { ...tab, imageUrl: await readWorkspaceAssetDataUrl(tab.path) };
+        if (!tab.isReadOnly && tab.isDirty) return tab;
+        try {
+          const content = await readWorkspaceFile(tab.path);
+          return { ...tab, content, savedContent: content, isDirty: false };
+        } catch {
+          return tab;
+        }
+      }),
+    );
+
+    const refreshedCockpits = await Promise.all(
+      touchedCockpitTabs.map(async (tab) => {
+        try {
+          const checklistContent = tab.cockpitChecklistPath
+            ? await readWorkspaceFile(tab.cockpitChecklistPath)
+            : tab.cockpitChecklistContent ?? "";
+          const traceContent = tab.cockpitTracePath ? await readWorkspaceFile(tab.cockpitTracePath).catch(() => null) : null;
+          return { ...tab, cockpitChecklistContent: checklistContent, cockpitTraceContent: traceContent };
+        } catch {
+          return tab;
+        }
+      }),
+    );
+
+    if (refreshed.length === 0 && refreshedCockpits.length === 0) return;
+    const refreshedById = new Map([...refreshed, ...refreshedCockpits].map((tab) => [tab.id, tab]));
+    setOpenTabs((current) => current.map((tab) => refreshedById.get(tab.id) ?? tab));
+  }
+
+  async function handleHarnessEvent(event: HarnessGuiEvent) {
+    const eventSessionId = event.guiTerminalSessionId ? parseInt(event.guiTerminalSessionId, 10) : null;
+    const hasEventSession = eventSessionId !== null && !isNaN(eventSessionId);
+
+    if (hasEventSession) {
+      const sid = eventSessionId!;
+      switch (event.eventType) {
+        case "agent-busy":
+          setSessionStatuses((current) => new Map(current).set(sid, "busy"));
+          return;
+        case "agent-idle":
+          setSessionStatuses((current) => new Map(current).set(sid, "idle"));
+          setSessionActivity((current) => {
+            if (!current[sid]?.editingNowPath) return current;
+            return { ...current, [sid]: { ...current[sid], editingNowPath: null } };
+          });
+          return;
+        case "agent-retrying":
+          setSessionStatuses((current) => new Map(current).set(sid, "retrying"));
+          return;
+        case "agent-awaiting-input":
+          setSessionStatuses((current) => new Map(current).set(sid, "awaiting-input"));
+          return;
+      }
+    }
+
+    const route = resolveHarnessEventRoute(event, eventSessionId, liveTerminalSessionId, followHarness);
+    if (route === "skip") return;
+
+    if (route === "session-ended") {
+      const sid = eventSessionId!;
+      setSessionStatuses((current) => {
+        const next = new Map(current);
+        next.delete(sid);
+        return next;
+      });
+      await rememberTerminalSessionTask(sid, null, null, sid === liveTerminalSessionId);
+      setSessionActivity((current) => {
+        if (!(sid in current)) return current;
+        const next = { ...current };
+        delete next[sid];
+        return next;
+      });
+      return;
+    }
+
+    if (route === "file-editing") {
+      const sid = eventSessionId!;
+      if (event.primaryPath) {
+        setSessionActivity((current) => applyFileEditingActivity(current, sid, event.primaryPath));
+      }
+      return;
+    }
+
+    if (route === "file-edited") {
+      const sid = eventSessionId!;
+      const now = Date.now();
+      setSessionActivity((current) => applyFileEditedActivity(current, sid, event.filePaths, now, event.diffPayload));
+      return;
+    }
+
+    let workspaceSnapshot = workspace;
+
+    if (event.filePaths.length > 0) {
+      await refreshTouchedFiles(event.filePaths);
+      const cockpitTab = openTabs.find((tab) => tab.id === LIVE_COCKPIT_TAB_ID);
+      if (cockpitTab?.cockpitChecklistPath && event.filePaths.includes(cockpitTab.cockpitChecklistPath)) {
+        const refreshed = await refreshWorkspaceSummary();
+        if (refreshed) workspaceSnapshot = refreshed;
+      }
+    }
+    if (!workspaceSnapshot) {
+      workspaceSnapshot = await refreshWorkspaceSummary();
+      if (!workspaceSnapshot) return;
+    }
+
+    let taskMatch: ReturnType<typeof findTaskForPath> | null = null;
+    if (event.taskPath) {
+      taskMatch = findTaskForPath(workspaceSnapshot, event.taskPath);
+      if (!taskMatch) {
+        workspaceSnapshot = await refreshWorkspaceSummary();
+        if (workspaceSnapshot) taskMatch = findTaskForPath(workspaceSnapshot, event.taskPath);
+      }
+    }
+
+    const liveSid = liveTerminalSessionId!;
+
+    if (event.taskPath) {
+      await rememberTerminalSessionTask(liveSid, taskMatch?.task.path ?? event.taskPath, workspaceSnapshot, event.eventType === "task-activated");
+    }
+
+    if (event.eventType === "task-activated") {
+      setSessionActivity((current) => ({
+        ...current,
+        [liveSid]: { editingNowPath: null, touchedFiles: [] },
+      }));
+      await openTaskCockpitForTask(taskMatch?.task ?? null, true);
+    }
+  }
+
+  harnessEventHandlerRef.current = handleHarnessEvent;
+
+  useEffect(() => {
+    let cancelled = false;
+    let unlistenFn: (() => void) | null = null;
+
+    listen<HarnessGuiEvent>("harness-activity", (event) => {
+      void harnessEventHandlerRef.current(event.payload);
+    }).then((unlisten) => {
+      if (cancelled) {
+        unlisten();
+      } else {
+        unlistenFn = unlisten;
+      }
+    });
+
+    return () => {
+      cancelled = true;
+      unlistenFn?.();
+    };
+  }, []);
+
+  const editingNowPath = liveTerminalSessionId !== null ? (sessionActivity[liveTerminalSessionId]?.editingNowPath ?? null) : null;
+  const touchedFiles = liveTerminalSessionId !== null ? (sessionActivity[liveTerminalSessionId]?.touchedFiles ?? []) : [];
+
+  return {
+    activeTerminalSessionId,
+    setActiveTerminalSessionId,
+    liveTerminalSessionId,
+    setLiveTerminalSessionId,
+    sessionStatuses,
+    terminalSessionTaskPaths,
+    setTerminalSessionTaskPaths,
+    sessionActivity,
+    setSessionActivity,
+    setSessionStatuses,
+    editingNowPath,
+    touchedFiles,
+    syncTaskSelectionForTerminalSession,
+  };
+}

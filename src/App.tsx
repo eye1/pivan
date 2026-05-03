@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
-import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { type TreeApi } from "react-arborist";
 import "@xterm/xterm/css/xterm.css";
@@ -9,7 +8,6 @@ import type {
   CreateEntryRequest,
   DeleteEntryRequest,
   EpicSummary,
-  HarnessGuiEvent,
   MarkdownMode,
   OpenTab,
   ProjectTreeNode,
@@ -35,8 +33,6 @@ import {
   normalizeNewFileName,
   resolveMarkdownPath,
 } from "./parsers";
-import { resolveRememberedTaskPath } from "./sessionSelection";
-import { applyFileEditedActivity, applyFileEditingActivity, resolveHarnessEventRoute, type SessionActivity } from "./harnessEvents";
 import { Sidebar, type SidebarHandlers } from "./Sidebar";
 import { EditorArea, type EditorHandlers } from "./EditorArea";
 import { TerminalPanel } from "./TerminalPanel";
@@ -44,6 +40,7 @@ import { useUiPreferences } from "./hooks/useUiPreferences";
 import { useFileSearch } from "./hooks/useFileSearch";
 import { useWorkspaceTree } from "./hooks/useWorkspaceTree";
 import { useGitDiff } from "./hooks/useGitDiff";
+import { useTerminalHarness } from "./hooks/useTerminalHarness";
 import {
   createWorkspaceDirectory,
   createWorkspaceFile,
@@ -74,22 +71,16 @@ function App() {
   const [openTabs, setOpenTabs] = useState<OpenTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [markdownMode, setMarkdownMode] = useState<MarkdownMode>("split");
-  const [activeTerminalSessionId, setActiveTerminalSessionId] = useState<number | null>(null);
-  const [liveTerminalSessionId, setLiveTerminalSessionId] = useState<number | null>(null);
-  const [terminalSessionTaskPaths, setTerminalSessionTaskPaths] = useState<Record<number, string | null>>({});
   const [createEntryRequest, setCreateEntryRequest] = useState<CreateEntryRequest | null>(null);
   const [deleteEntryRequest, setDeleteEntryRequest] = useState<DeleteEntryRequest | null>(null);
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
   const [isActivityExpanded, setIsActivityExpanded] = useState(false);
-  const [sessionActivity, setSessionActivity] = useState<SessionActivity>({});
-  const [sessionStatuses, setSessionStatuses] = useState<Map<number, AgentStatus>>(new Map());
   const workspaceLayoutRef = useRef<HTMLElement | null>(null);
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
   const fileSearchInputRef = useRef<HTMLInputElement | null>(null);
   const openingTabIdsRef = useRef<Set<string>>(new Set());
   const autosaveTimeoutsRef = useRef<Record<string, number>>({});
   const lastWorkspaceRefreshAtRef = useRef<number>(0);
-  const harnessEventHandlerRef = useRef<(event: HarnessGuiEvent) => Promise<void>>(async () => {});
 
   const {
     workspace,
@@ -146,6 +137,33 @@ function App() {
     () => openTabs.find((tab) => tab.id === activeTabId) ?? null,
     [openTabs, activeTabId],
   );
+
+  const {
+    activeTerminalSessionId,
+    setActiveTerminalSessionId,
+    liveTerminalSessionId,
+    setLiveTerminalSessionId,
+    sessionStatuses,
+    setTerminalSessionTaskPaths,
+    setSessionActivity,
+    setSessionStatuses,
+    editingNowPath,
+    touchedFiles,
+    syncTaskSelectionForTerminalSession,
+  } = useTerminalHarness({
+    followHarness,
+    workspace,
+    openTabs,
+    activeTabId,
+    refreshWorkspaceSummary,
+    openTaskCockpitForTask,
+    setSelectedEpicId,
+    setSelectedTaskPath,
+    setBrowsedTaskPath,
+    setSidebarView,
+    setOpenTabs,
+  });
+
   const isLiveCockpitOpen = useMemo(
     () => openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID),
     [openTabs],
@@ -247,31 +265,6 @@ function App() {
     if (!isFileSearchVisible) return;
     fileSearchInputRef.current?.focus();
   }, [isFileSearchVisible]);
-
-  // Keep ref current so the stable listener always calls the latest closure (avoids re-subscribing
-  // on every openTabs/activeTabId change, which caused a brief event-drop window on each keystroke).
-  harnessEventHandlerRef.current = handleHarnessEvent;
-
-  useEffect(() => {
-    // Track cancelled flag so that if React StrictMode runs the cleanup before the promise
-    // resolves, the listener is immediately unregistered when it does resolve — preventing
-    // a second live listener from accumulating and doubling every harness event.
-    let cancelled = false;
-    let unlistenFn: (() => void) | null = null;
-    listen<HarnessGuiEvent>("harness-activity", (event) => {
-      void harnessEventHandlerRef.current(event.payload);
-    }).then((unlisten) => {
-      if (cancelled) {
-        unlisten();
-      } else {
-        unlistenFn = unlisten;
-      }
-    });
-    return () => {
-      cancelled = true;
-      unlistenFn?.();
-    };
-  }, []); // stable — harnessEventHandlerRef.current is always current
 
   useEffect(() => {
     const liveTabIds = new Set(openTabs.map((tab) => tab.id));
@@ -556,59 +549,6 @@ function App() {
   // Harness bridge + terminal session sync
   // ---------------------------------------------------------------------------
 
-  async function syncTaskSelectionForTerminalSession(
-    sessionId: number | null,
-    workspaceSnapshot?: WorkspaceSummary | null,
-    rememberedTaskPathOverride?: string | null,
-  ) {
-    if (sessionId === null) {
-      setSelectedTaskPath(null);
-      setBrowsedTaskPath(null);
-      if (openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID)) {
-        await openTaskCockpitForTask(null, activeTabId === LIVE_COCKPIT_TAB_ID);
-      }
-      return;
-    }
-
-    const rememberedTaskPath = resolveRememberedTaskPath(rememberedTaskPathOverride, terminalSessionTaskPaths, sessionId);
-    if (!rememberedTaskPath) {
-      setSelectedTaskPath(null);
-      setBrowsedTaskPath(null);
-      if (openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID)) {
-        await openTaskCockpitForTask(null, activeTabId === LIVE_COCKPIT_TAB_ID);
-      }
-      return;
-    }
-
-    let nextWorkspace = workspaceSnapshot ?? workspace;
-    if (!nextWorkspace) {
-      nextWorkspace = await refreshWorkspaceSummary();
-      if (!nextWorkspace) return;
-    }
-
-    const taskMatch = findTaskForPath(nextWorkspace, rememberedTaskPath);
-    if (!taskMatch) { setSelectedTaskPath(null); setBrowsedTaskPath(null); return; }
-
-    setSelectedEpicId(taskMatch.epic.id);
-    setSelectedTaskPath(taskMatch.task.path);
-    setBrowsedTaskPath(taskMatch.task.path);
-    setSidebarView("tasks");
-
-    if (openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID)) {
-      await openTaskCockpitForTask(taskMatch.task, activeTabId === LIVE_COCKPIT_TAB_ID);
-    }
-  }
-
-  async function rememberTerminalSessionTask(sessionId: number, taskPath: string | null, workspaceSnapshot?: WorkspaceSummary | null, syncSelection = true) {
-    setTerminalSessionTaskPaths((current) => {
-      if (current[sessionId] === taskPath) return current;
-      return { ...current, [sessionId]: taskPath };
-    });
-    if (syncSelection && liveTerminalSessionId === sessionId) {
-      await syncTaskSelectionForTerminalSession(sessionId, workspaceSnapshot, taskPath);
-    }
-  }
-
   async function refreshActiveTab() {
     if (!activeTab) return;
     if (activeTab.source === "task-cockpit") {
@@ -628,146 +568,8 @@ function App() {
     }
   }
 
-  async function refreshTouchedFiles(filePaths: string[]) {
-    const touchedSet = new Set(filePaths);
-    const touchedOpenTabs = openTabs.filter((tab) => touchedSet.has(tab.path));
-    const touchedCockpitTabs = openTabs.filter(
-      (tab) =>
-        tab.source === "task-cockpit" &&
-        ((tab.cockpitChecklistPath && touchedSet.has(tab.cockpitChecklistPath)) || (tab.cockpitTracePath && touchedSet.has(tab.cockpitTracePath))),
-    );
-
-    const refreshed = await Promise.all(
-      touchedOpenTabs.map(async (tab) => {
-        if (tab.isImage) return { ...tab, imageUrl: await readWorkspaceAssetDataUrl(tab.path) };
-        if (!tab.isReadOnly && tab.isDirty) return tab;
-        try {
-          const content = await readWorkspaceFile(tab.path);
-          return { ...tab, content, savedContent: content, isDirty: false };
-        } catch { return tab; }
-      }),
-    );
-
-    const refreshedCockpits = await Promise.all(
-      touchedCockpitTabs.map(async (tab) => {
-        try {
-          const checklistContent = tab.cockpitChecklistPath
-            ? await readWorkspaceFile(tab.cockpitChecklistPath)
-            : tab.cockpitChecklistContent ?? "";
-          const traceContent = tab.cockpitTracePath
-            ? await readWorkspaceFile(tab.cockpitTracePath).catch(() => null)
-            : null;
-          return { ...tab, cockpitChecklistContent: checklistContent, cockpitTraceContent: traceContent };
-        } catch { return tab; }
-      }),
-    );
-
-    if (refreshed.length === 0 && refreshedCockpits.length === 0) return;
-    const refreshedById = new Map([...refreshed, ...refreshedCockpits].map((tab) => [tab.id, tab]));
-    setOpenTabs((current) => current.map((tab) => refreshedById.get(tab.id) ?? tab));
-  }
-
   function updateAgentDiffTab(tabId: string, patch: Partial<Pick<OpenTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) {
     setOpenTabs((current) => current.map((t) => t.id === tabId ? { ...t, ...patch } : t));
-  }
-
-  async function handleHarnessEvent(event: HarnessGuiEvent) {
-    const eventSessionId = event.guiTerminalSessionId ? parseInt(event.guiTerminalSessionId, 10) : null;
-    const hasEventSession = eventSessionId !== null && !isNaN(eventSessionId);
-
-    if (hasEventSession) {
-      const sid = eventSessionId!;
-      switch (event.eventType) {
-        case "agent-busy":
-          setSessionStatuses((current) => new Map(current).set(sid, "busy"));
-          return;
-        case "agent-idle":
-          setSessionStatuses((current) => new Map(current).set(sid, "idle"));
-          // Agent finished — any stuck editingNowPath from a missed file-edited event is stale.
-          setSessionActivity((current) => {
-            if (!current[sid]?.editingNowPath) return current;
-            return { ...current, [sid]: { ...current[sid], editingNowPath: null } };
-          });
-          return;
-        case "agent-retrying":
-          setSessionStatuses((current) => new Map(current).set(sid, "retrying"));
-          return;
-        case "agent-awaiting-input":
-          setSessionStatuses((current) => new Map(current).set(sid, "awaiting-input"));
-          return;
-      }
-    }
-
-    const route = resolveHarnessEventRoute(event, eventSessionId, liveTerminalSessionId, followHarness);
-
-    if (route === "skip") return;
-
-    if (route === "session-ended") {
-      const sid = eventSessionId!;
-      setSessionStatuses((current) => { const next = new Map(current); next.delete(sid); return next; });
-      await rememberTerminalSessionTask(sid, null, null, sid === liveTerminalSessionId);
-      setSessionActivity((current) => {
-        if (!(sid in current)) return current;
-        const next = { ...current };
-        delete next[sid];
-        return next;
-      });
-      return;
-    }
-
-    if (route === "file-editing") {
-      const sid = eventSessionId!;
-      if (event.primaryPath) {
-        setSessionActivity((current) => applyFileEditingActivity(current, sid, event.primaryPath));
-      }
-      return;
-    }
-
-    if (route === "file-edited") {
-      const sid = eventSessionId!;
-      const now = Date.now();
-      setSessionActivity((current) => applyFileEditedActivity(current, sid, event.filePaths, now, event.diffPayload));
-      return;
-    }
-
-    let workspaceSnapshot = workspace;
-
-    if (event.filePaths.length > 0) {
-      await refreshTouchedFiles(event.filePaths);
-      const cockpitTab = openTabs.find((tab) => tab.id === LIVE_COCKPIT_TAB_ID);
-      if (cockpitTab?.cockpitChecklistPath && event.filePaths.includes(cockpitTab.cockpitChecklistPath)) {
-        const refreshed = await refreshWorkspaceSummary();
-        if (refreshed) workspaceSnapshot = refreshed;
-      }
-    }
-    if (!workspaceSnapshot) {
-      workspaceSnapshot = await refreshWorkspaceSummary();
-      if (!workspaceSnapshot) return;
-    }
-
-    let taskMatch: ReturnType<typeof findTaskForPath> | null = null;
-    if (event.taskPath) {
-      taskMatch = findTaskForPath(workspaceSnapshot, event.taskPath);
-      if (!taskMatch) {
-        workspaceSnapshot = await refreshWorkspaceSummary();
-        if (workspaceSnapshot) taskMatch = findTaskForPath(workspaceSnapshot, event.taskPath);
-      }
-    }
-
-    const liveSid = liveTerminalSessionId!;
-
-    if (event.taskPath) {
-      await rememberTerminalSessionTask(liveSid, taskMatch?.task.path ?? event.taskPath, workspaceSnapshot, event.eventType === "task-activated");
-    }
-
-    if (event.eventType === "task-activated") {
-      setSessionActivity((current) => ({
-        ...current,
-        [liveSid]: { editingNowPath: null, touchedFiles: [] },
-      }));
-      await openTaskCockpitForTask(taskMatch?.task ?? null, true);
-      return;
-    }
   }
 
   // ---------------------------------------------------------------------------
