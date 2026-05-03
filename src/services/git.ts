@@ -1,0 +1,10 @@
+import { invoke } from "@tauri-apps/api/core";
+import type { GitRepoStatus } from "../types";
+
+export function listGitChanges(path: string) {
+  return invoke<GitRepoStatus | null>("list_git_changes", { path });
+}
+
+export function readGitHeadFile(path: string) {
+  return invoke<string | null>("read_git_head_file", { path });
+}

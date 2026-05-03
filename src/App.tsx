@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { type TreeApi } from "react-arborist";
@@ -10,27 +9,15 @@ import type {
   CreateEntryRequest,
   DeleteEntryRequest,
   EpicSummary,
-  FileSearchResult,
-  FileTreeEntry,
-  GitRepoStatus,
   HarnessGuiEvent,
   MarkdownMode,
   OpenTab,
   ProjectTreeNode,
-  SidebarView,
   TaskSummary,
   WorkspaceSummary,
 } from "./types";
+import { LIVE_COCKPIT_TAB_ID } from "./types";
 import {
-  FOLLOW_HARNESS_STORAGE_KEY,
-  HIDE_DONE_STORAGE_KEY,
-  LIVE_COCKPIT_TAB_ID,
-  SIDEBAR_VIEW_STORAGE_KEY,
-  SIDEBAR_WIDTH_STORAGE_KEY,
-  TERMINAL_HEIGHT_STORAGE_KEY,
-} from "./types";
-import {
-  buildAncestorPaths,
   buildProjectTree,
   buildTabId,
   clamp,
@@ -46,9 +33,6 @@ import {
   isTextPreviewPath,
   joinPath,
   normalizeNewFileName,
-  readStoredBoolean,
-  readStoredNumber,
-  readStoredSidebarView,
   resolveMarkdownPath,
 } from "./parsers";
 import { resolveRememberedTaskPath } from "./sessionSelection";
@@ -56,39 +40,45 @@ import { applyFileEditedActivity, applyFileEditingActivity, resolveHarnessEventR
 import { Sidebar, type SidebarHandlers } from "./Sidebar";
 import { EditorArea, type EditorHandlers } from "./EditorArea";
 import { TerminalPanel } from "./TerminalPanel";
+import { useUiPreferences } from "./hooks/useUiPreferences";
+import { useFileSearch } from "./hooks/useFileSearch";
+import { useWorkspaceTree } from "./hooks/useWorkspaceTree";
+import { useGitDiff } from "./hooks/useGitDiff";
+import {
+  createWorkspaceDirectory,
+  createWorkspaceFile,
+  deleteWorkspaceEntry,
+  openWorkspacePathInDefaultApp,
+  readWorkspaceAssetDataUrl,
+  readWorkspaceFile,
+  writeWorkspaceFile,
+} from "./services/workspace";
 
 function App() {
-  const [workspace, setWorkspace] = useState<WorkspaceSummary | null>(null);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
-  const [sidebarView, setSidebarView] = useState<SidebarView>(() => readStoredSidebarView());
+  const {
+    sidebarView,
+    setSidebarView,
+    sidebarWidth,
+    setSidebarWidth,
+    terminalHeight,
+    setTerminalHeight,
+    followHarness,
+    setFollowHarness,
+    hideDone,
+    setHideDone,
+  } = useUiPreferences();
   const [selectedEpicId, setSelectedEpicId] = useState<string | null>(null);
   const [selectedTaskPath, setSelectedTaskPath] = useState<string | null>(null);
   const [browsedTaskPath, setBrowsedTaskPath] = useState<string | null>(null);
-  const [directoryEntries, setDirectoryEntries] = useState<Record<string, FileTreeEntry[]>>({});
-  const [expandedPaths, setExpandedPaths] = useState<string[]>([]);
-  const [loadingDirectories, setLoadingDirectories] = useState<string[]>([]);
   const [openTabs, setOpenTabs] = useState<OpenTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
   const [markdownMode, setMarkdownMode] = useState<MarkdownMode>("split");
-  const [gitStatus, setGitStatus] = useState<GitRepoStatus | null>(null);
-  const [selectedDiffPath, setSelectedDiffPath] = useState<string | null>(null);
-  const [markdownDiff, setMarkdownDiff] = useState<{ original: string; modified: string } | null>(null);
-  const [followHarness, setFollowHarness] = useState<boolean>(() => readStoredBoolean(FOLLOW_HARNESS_STORAGE_KEY, true));
   const [activeTerminalSessionId, setActiveTerminalSessionId] = useState<number | null>(null);
   const [liveTerminalSessionId, setLiveTerminalSessionId] = useState<number | null>(null);
   const [terminalSessionTaskPaths, setTerminalSessionTaskPaths] = useState<Record<number, string | null>>({});
-  const [isLoadingGitStatus, setIsLoadingGitStatus] = useState(false);
-  const [isLoadingDiff, setIsLoadingDiff] = useState(false);
-  const [markdownDiffNotice, setMarkdownDiffNotice] = useState<string | null>(null);
-  const [hideDone, setHideDone] = useState<boolean>(() => readStoredBoolean(HIDE_DONE_STORAGE_KEY, false));
-  const [sidebarWidth, setSidebarWidth] = useState<number>(() => readStoredNumber(SIDEBAR_WIDTH_STORAGE_KEY, 320));
-  const [terminalHeight, setTerminalHeight] = useState<number>(() => readStoredNumber(TERMINAL_HEIGHT_STORAGE_KEY, 260));
   const [createEntryRequest, setCreateEntryRequest] = useState<CreateEntryRequest | null>(null);
   const [deleteEntryRequest, setDeleteEntryRequest] = useState<DeleteEntryRequest | null>(null);
-  const [isFileSearchVisible, setIsFileSearchVisible] = useState(false);
-  const [fileSearchQuery, setFileSearchQuery] = useState("");
-  const [fileSearchResults, setFileSearchResults] = useState<FileSearchResult[]>([]);
-  const [isSearchingFiles, setIsSearchingFiles] = useState(false);
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
   const [isActivityExpanded, setIsActivityExpanded] = useState(false);
   const [sessionActivity, setSessionActivity] = useState<SessionActivity>({});
@@ -100,6 +90,57 @@ function App() {
   const autosaveTimeoutsRef = useRef<Record<string, number>>({});
   const lastWorkspaceRefreshAtRef = useRef<number>(0);
   const harnessEventHandlerRef = useRef<(event: HarnessGuiEvent) => Promise<void>>(async () => {});
+
+  const {
+    workspace,
+    directoryEntries,
+    expandedPaths,
+    setExpandedPaths,
+    loadingDirectories,
+    loadWorkspaceFromCurrentDirectory,
+    refreshWorkspaceSummary,
+    ensureDirectoryLoaded,
+    refreshProjectTree,
+    toggleDirectory,
+    revealFileInProjectBrowser,
+    revealTaskPathInProjectBrowser,
+  } = useWorkspaceTree({
+    projectTreeRef,
+    setSidebarView,
+    setWorkspaceError,
+    setSelectedEpicId,
+    setSelectedTaskPath,
+    setBrowsedTaskPath,
+  });
+
+  const {
+    isFileSearchVisible,
+    setIsFileSearchVisible,
+    fileSearchQuery,
+    setFileSearchQuery,
+    fileSearchResults,
+    isSearchingFiles,
+  } = useFileSearch({
+    enabled: Boolean(workspace) && sidebarView === "project",
+    onError: setWorkspaceError,
+  });
+
+  const {
+    gitStatus,
+    selectedDiffPath,
+    setSelectedDiffPath,
+    markdownDiff,
+    setMarkdownDiff,
+    isLoadingGitStatus,
+    isLoadingDiff,
+    markdownDiffNotice,
+    setMarkdownDiffNotice,
+    loadGitStatus,
+    loadDiff,
+  } = useGitDiff({
+    openTabs,
+    setWorkspaceError,
+  });
 
   const activeTab = useMemo(
     () => openTabs.find((tab) => tab.id === activeTabId) ?? null,
@@ -168,7 +209,7 @@ function App() {
   // ---------------------------------------------------------------------------
 
   useEffect(() => {
-    void loadWorkspaceFromCurrentDirectory();
+    void loadWorkspaceFromCurrentDirectory(setOpenTabs, setActiveTabId);
   }, []);
 
   useEffect(() => {
@@ -203,26 +244,6 @@ function App() {
   useEffect(() => { setIsWhatsLeftExpanded(false); }, [activeTabId]);
 
   useEffect(() => {
-    const query = fileSearchQuery.trim();
-    if (!workspace || sidebarView !== "project" || !isFileSearchVisible || !query) {
-      setFileSearchResults([]);
-      setIsSearchingFiles(false);
-      return;
-    }
-
-    let cancelled = false;
-    const timeoutId = window.setTimeout(() => {
-      setIsSearchingFiles(true);
-      void invoke<FileSearchResult[]>("search_workspace_files", { query, limit: 120 })
-        .then((results) => { if (!cancelled) { setFileSearchResults(results); setWorkspaceError(null); } })
-        .catch((error) => { if (!cancelled) { setWorkspaceError(`Failed to search files: ${error instanceof Error ? error.message : String(error)}`); setFileSearchResults([]); } })
-        .finally(() => { if (!cancelled) setIsSearchingFiles(false); });
-    }, 160);
-
-    return () => { cancelled = true; window.clearTimeout(timeoutId); };
-  }, [workspace, sidebarView, isFileSearchVisible, fileSearchQuery]);
-
-  useEffect(() => {
     if (!isFileSearchVisible) return;
     fileSearchInputRef.current?.focus();
   }, [isFileSearchVisible]);
@@ -251,12 +272,6 @@ function App() {
       unlistenFn?.();
     };
   }, []); // stable — harnessEventHandlerRef.current is always current
-
-  useEffect(() => { localStorage.setItem(SIDEBAR_VIEW_STORAGE_KEY, sidebarView); }, [sidebarView]);
-  useEffect(() => { localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(sidebarWidth)); }, [sidebarWidth]);
-  useEffect(() => { localStorage.setItem(TERMINAL_HEIGHT_STORAGE_KEY, String(terminalHeight)); }, [terminalHeight]);
-  useEffect(() => { localStorage.setItem(FOLLOW_HARNESS_STORAGE_KEY, String(followHarness)); }, [followHarness]);
-  useEffect(() => { localStorage.setItem(HIDE_DONE_STORAGE_KEY, String(hideDone)); }, [hideDone]);
 
   useEffect(() => {
     const liveTabIds = new Set(openTabs.map((tab) => tab.id));
@@ -335,102 +350,6 @@ function App() {
   // Workspace + file tree
   // ---------------------------------------------------------------------------
 
-  async function scanWorkspaceSummary() {
-    return invoke<WorkspaceSummary>("scan_current_workspace");
-  }
-
-  async function loadWorkspaceFromCurrentDirectory() {
-    setWorkspaceError(null);
-    try {
-      const summary = await scanWorkspaceSummary();
-      setWorkspace(summary);
-      setDirectoryEntries({});
-      setExpandedPaths([]);
-      setOpenTabs([]);
-      setActiveTabId(null);
-      localStorage.removeItem("repohub-gui.selected-epic-id");
-      localStorage.removeItem("repohub-gui.selected-task-path");
-      setSelectedEpicId(null);
-      setSelectedTaskPath(null);
-      setBrowsedTaskPath(null);
-      await ensureDirectoryLoaded(summary.root);
-    } catch (error) {
-      setWorkspaceError(error instanceof Error ? error.message : String(error));
-    }
-  }
-
-  async function refreshWorkspaceSummary() {
-    setWorkspaceError(null);
-    try {
-      const summary = await scanWorkspaceSummary();
-      setWorkspace(summary);
-      setSelectedEpicId((current) => {
-        if (current && summary.epics.some((epic) => epic.id === current)) return current;
-        return null;
-      });
-      setSelectedTaskPath((current) => {
-        if (current && findTaskForPath(summary, current)) return current;
-        return null;
-      });
-      setBrowsedTaskPath((current) => {
-        if (current && findTaskForPath(summary, current)) return current;
-        return null;
-      });
-      return summary;
-    } catch (error) {
-      setWorkspaceError(error instanceof Error ? error.message : String(error));
-      return null;
-    }
-  }
-
-  async function ensureDirectoryLoaded(path: string, forceRefresh = false) {
-    if (!forceRefresh && (directoryEntries[path] || loadingDirectories.includes(path))) return;
-    setLoadingDirectories((current) => [...current, path]);
-    try {
-      const entries = await invoke<FileTreeEntry[]>("read_workspace_directory", { path });
-      setDirectoryEntries((current) => ({ ...current, [path]: entries }));
-    } catch (error) {
-      setWorkspaceError(`Failed to read directory ${path}: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      setLoadingDirectories((current) => current.filter((item) => item !== path));
-    }
-  }
-
-  async function refreshProjectTree() {
-    if (!workspace) return;
-    const refreshPaths = [workspace.root, ...expandedPaths.filter((path) => path !== workspace.root)];
-    for (const path of refreshPaths) {
-      await ensureDirectoryLoaded(path, true);
-    }
-  }
-
-  async function toggleDirectory(path: string) {
-    const isExpanded = expandedPaths.includes(path);
-    if (isExpanded) { setExpandedPaths((current) => current.filter((item) => item !== path)); return; }
-    await ensureDirectoryLoaded(path);
-    setExpandedPaths((current) => [...current, path]);
-  }
-
-  async function revealFileInProjectBrowser(filePath: string) {
-    if (!workspace) return;
-    setSidebarView("project");
-    const ancestorPaths = buildAncestorPaths(workspace.root, filePath);
-    for (const ancestorPath of ancestorPaths.slice(0, -1)) {
-      await ensureDirectoryLoaded(ancestorPath);
-    }
-    setExpandedPaths((current) => {
-      const next = new Set(current);
-      ancestorPaths.slice(1).forEach((path) => next.add(path));
-      return [...next];
-    });
-    ancestorPaths.slice(1, -1).forEach((path) => { projectTreeRef.current?.open(path); });
-    projectTreeRef.current?.select(filePath, { focus: false });
-  }
-
-  async function revealTaskPathInProjectBrowser(taskPath: string | null) {
-    if (taskPath) await revealFileInProjectBrowser(taskPath);
-  }
-
   function createDirectoryInProjectTree(parentPath: string) {
     setCreateEntryRequest({ parentPath, kind: "directory", value: "" });
   }
@@ -446,7 +365,7 @@ function App() {
     if (!trimmedValue) { setWorkspaceError(`Please enter a ${kind === "directory" ? "folder" : `.${kind} file`} name.`); return; }
     try {
       if (kind === "directory") {
-        const createdPath = await invoke<string>("create_workspace_directory", { parentPath, name: trimmedValue });
+        const createdPath = await createWorkspaceDirectory(parentPath, trimmedValue);
         await ensureDirectoryLoaded(parentPath, true);
         setExpandedPaths((current) => (current.includes(parentPath) ? current : [...current, parentPath]));
         projectTreeRef.current?.open(parentPath);
@@ -454,7 +373,7 @@ function App() {
       } else {
         const normalizedName = normalizeNewFileName(trimmedValue, kind);
         if (!normalizedName) { setWorkspaceError(`Please enter a .${kind} file name.`); return; }
-        const createdPath = await invoke<string>("create_workspace_file", { parentPath, name: normalizedName, content: "" });
+        const createdPath = await createWorkspaceFile(parentPath, normalizedName, "");
         await ensureDirectoryLoaded(parentPath, true);
         setExpandedPaths((current) => (current.includes(parentPath) ? current : [...current, parentPath]));
         projectTreeRef.current?.open(parentPath);
@@ -475,7 +394,7 @@ function App() {
     if (!deleteEntryRequest) return;
     const { parentPath, targetPath, kind } = deleteEntryRequest;
     try {
-      await invoke("delete_workspace_entry", { path: targetPath });
+      await deleteWorkspaceEntry(targetPath);
       await ensureDirectoryLoaded(parentPath, true);
       setOpenTabs((current) => {
         const nextTabs = current.filter((tab) => tab.path !== targetPath && !tab.path.startsWith(`${targetPath}/`));
@@ -503,7 +422,7 @@ function App() {
     const isTextLike = isTextPreviewPath(path);
     if (!isImage && !isTextLike) {
       try {
-        await invoke("open_workspace_path_in_default_app", { path });
+        await openWorkspacePathInDefaultApp(path);
         setWorkspaceError(null);
       } catch (error) {
         setWorkspaceError(`Failed to open file ${path}: ${error instanceof Error ? error.message : String(error)}`);
@@ -522,13 +441,13 @@ function App() {
     openingTabIdsRef.current.add(tabId);
 
     try {
-      const content = isImage ? "" : await invoke<string>("read_workspace_file", { path });
+      const content = isImage ? "" : await readWorkspaceFile(path);
       const name = path.split("/").pop() ?? path;
       const tab: OpenTab = {
         id: tabId, path, name, content, savedContent: content, isDirty: false,
         language: inferLanguage(path),
         isMarkdown: path.toLowerCase().endsWith(".md"),
-        isImage, imageUrl: isImage ? await invoke<string>("read_workspace_asset_data_url", { path }) : null,
+        isImage, imageUrl: isImage ? await readWorkspaceAssetDataUrl(path) : null,
         source, isReadOnly: isImage,
       };
       setOpenTabs((current) => (current.some((item) => item.id === tabId) ? current : [...current, tab]));
@@ -556,9 +475,9 @@ function App() {
     openingTabIdsRef.current.add(tabId);
     try {
       const checklistPath = task ? joinPath(task.path, "checklist.md") : null;
-      const checklistContent = checklistPath ? await invoke<string>("read_workspace_file", { path: checklistPath }).catch(() => "") : "";
+      const checklistContent = checklistPath ? await readWorkspaceFile(checklistPath).catch(() => "") : "";
       const tracePath = task?.latestVersion ? joinPath(joinPath(task.path, task.latestVersion), "trace.md") : null;
-      const traceContent = tracePath ? await invoke<string>("read_workspace_file", { path: tracePath }).catch(() => null) : null;
+      const traceContent = tracePath ? await readWorkspaceFile(tracePath).catch(() => null) : null;
       const tab: OpenTab = {
         id: tabId, path: task?.path ?? LIVE_COCKPIT_TAB_ID, name: "Cockpit",
         content: "", savedContent: "", isDirty: false, language: "markdown",
@@ -617,7 +536,7 @@ function App() {
 
   async function saveTabContent(tabId: string, path: string, content: string) {
     try {
-      await invoke("write_workspace_file", { path, content });
+      await writeWorkspaceFile(path, content);
       setOpenTabs((current) =>
         current.map((tab) =>
           tab.id === tabId ? { ...tab, savedContent: content, isDirty: tab.content !== content } : tab,
@@ -632,43 +551,6 @@ function App() {
   // ---------------------------------------------------------------------------
   // Git / diff
   // ---------------------------------------------------------------------------
-
-  async function loadGitStatus(path: string) {
-    setIsLoadingGitStatus(true);
-    try {
-      const nextStatus = await invoke<GitRepoStatus | null>("list_git_changes", { path });
-      setGitStatus(nextStatus);
-      setSelectedDiffPath((current) => {
-        if (current && nextStatus?.files.some((file) => file.path === current)) return current;
-        return nextStatus?.files[0]?.path ?? null;
-      });
-      setWorkspaceError(null);
-    } catch (error) {
-      setWorkspaceError(`Failed to inspect git changes: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      setIsLoadingGitStatus(false);
-    }
-  }
-
-  async function loadDiff(path: string) {
-    setIsLoadingDiff(true);
-    try {
-      const original = (await invoke<string | null>("read_git_head_file", { path })) ?? "";
-      const openProjectTab = openTabs.find((tab) => tab.path === path && tab.source === "project");
-      let modified = openProjectTab?.savedContent ?? "";
-      if (!openProjectTab) {
-        try { modified = await invoke<string>("read_workspace_file", { path }); } catch { modified = ""; }
-      }
-      const isDirty = openProjectTab?.isDirty ?? false;
-      setMarkdownDiff({ original, modified });
-      setMarkdownDiffNotice(isDirty ? "Unsaved editor changes are not included in this diff yet." : null);
-      setWorkspaceError(null);
-    } catch (error) {
-      setWorkspaceError(`Failed to load diff for ${path}: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      setIsLoadingDiff(false);
-    }
-  }
 
   // ---------------------------------------------------------------------------
   // Harness bridge + terminal session sync
@@ -737,7 +619,7 @@ function App() {
     }
     if (activeTab.isMarkdown) {
       try {
-        const content = await invoke<string>("read_workspace_file", { path: activeTab.path });
+        const content = await readWorkspaceFile(activeTab.path);
         setOpenTabs((current) => current.map((tab) => tab.id === activeTab.id ? { ...tab, content, savedContent: content } : tab));
         setWorkspaceError(null);
       } catch (error) {
@@ -757,10 +639,10 @@ function App() {
 
     const refreshed = await Promise.all(
       touchedOpenTabs.map(async (tab) => {
-        if (tab.isImage) return { ...tab, imageUrl: await invoke<string>("read_workspace_asset_data_url", { path: tab.path }) };
+        if (tab.isImage) return { ...tab, imageUrl: await readWorkspaceAssetDataUrl(tab.path) };
         if (!tab.isReadOnly && tab.isDirty) return tab;
         try {
-          const content = await invoke<string>("read_workspace_file", { path: tab.path });
+          const content = await readWorkspaceFile(tab.path);
           return { ...tab, content, savedContent: content, isDirty: false };
         } catch { return tab; }
       }),
@@ -770,10 +652,10 @@ function App() {
       touchedCockpitTabs.map(async (tab) => {
         try {
           const checklistContent = tab.cockpitChecklistPath
-            ? await invoke<string>("read_workspace_file", { path: tab.cockpitChecklistPath })
+            ? await readWorkspaceFile(tab.cockpitChecklistPath)
             : tab.cockpitChecklistContent ?? "";
           const traceContent = tab.cockpitTracePath
-            ? await invoke<string>("read_workspace_file", { path: tab.cockpitTracePath }).catch(() => null)
+            ? await readWorkspaceFile(tab.cockpitTracePath).catch(() => null)
             : null;
           return { ...tab, cockpitChecklistContent: checklistContent, cockpitTraceContent: traceContent };
         } catch { return tab; }

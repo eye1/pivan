@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { OpenTab, TaskSummary } from "./types";
 import { compactStatus, isExternalUrl, resolveMarkdownPath, statusToneClass } from "./parsers";
+import { readWorkspaceAssetDataUrl } from "./services/workspace";
 
 // ---------------------------------------------------------------------------
 // EmptyState
@@ -115,7 +115,7 @@ export function WorkspaceMarkdownImage({
       return;
     }
 
-    void invoke<string>("read_workspace_asset_data_url", { path: resolvedSrc })
+    void readWorkspaceAssetDataUrl(resolvedSrc)
       .then((url) => { if (!cancelled) setAssetUrl(url); })
       .catch(() => { if (!cancelled) setAssetUrl(null); });
 

@@ -1,3 +1,6 @@
+mod git_ops;
+mod task_metadata;
+
 use base64::Engine;
 use portable_pty::{native_pty_system, Child, CommandBuilder, MasterPty, PtySize};
 use serde::{Deserialize, Serialize};
@@ -12,6 +15,8 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tiny_http::{Header, Method, Response, Server, StatusCode};
+
+use task_metadata::{find_latest_version_name, read_task_status};
 
 const MAX_FILE_SIZE: u64 = 50 * 1024 * 1024; // 50 MB — guard against reading huge binaries over IPC
 
@@ -369,65 +374,12 @@ fn delete_workspace_entry(path: String) -> Result<(), String> {
 
 #[tauri::command]
 fn list_git_changes(path: Option<String>) -> Result<Option<GitRepoStatus>, String> {
-    let workspace_root = current_workspace_root()?;
-    let candidate = resolve_git_context_path(&workspace_root, path.as_deref())?;
-    let Some(repo_root) = resolve_git_root(&candidate)? else {
-        return Ok(None);
-    };
-
-    let branch = run_git(&repo_root, ["rev-parse", "--abbrev-ref", "HEAD"])
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty());
-
-    let files = collect_git_changes(&repo_root, None)?;
-
-    Ok(Some(GitRepoStatus {
-        repo_root: repo_root.display().to_string(),
-        branch,
-        files,
-    }))
+    git_ops::list_git_changes(path)
 }
 
 #[tauri::command]
 fn read_git_head_file(path: String) -> Result<Option<String>, String> {
-    let workspace_root = current_workspace_root()?;
-    let file_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
-    let repo_root = match resolve_git_root(&file_path)? {
-        Some(repo_root) => repo_root,
-        None => return Ok(None),
-    };
-
-    let relative_path = file_path
-        .strip_prefix(&repo_root)
-        .map_err(|err| {
-            format!(
-                "Failed to resolve repo-relative path {}: {}",
-                file_path.display(),
-                err
-            )
-        })?
-        .to_string_lossy()
-        .to_string();
-
-    let spec = format!("HEAD:{}", relative_path);
-    match Command::new("git")
-        .arg("-C")
-        .arg(&repo_root)
-        .arg("show")
-        .arg(&spec)
-        .output()
-    {
-        Ok(output) if output.status.success() => {
-            Ok(Some(String::from_utf8_lossy(&output.stdout).to_string()))
-        }
-        Ok(_) => Ok(None),
-        Err(err) => Err(format!(
-            "Failed to read git content for {}: {}",
-            file_path.display(),
-            err
-        )),
-    }
+    git_ops::read_git_head_file(path)
 }
 
 #[tauri::command]
@@ -626,125 +578,6 @@ fn decode_terminal_utf8(pending: &[u8], chunk: &[u8]) -> (String, Vec<u8>) {
             }
         }
     }
-}
-
-fn resolve_git_context_path(workspace_root: &Path, path: Option<&str>) -> Result<PathBuf, String> {
-    match path {
-        Some(path) => ensure_workspace_path(workspace_root, path),
-        None => Ok(workspace_root.to_path_buf()),
-    }
-}
-
-fn resolve_git_root(path: &Path) -> Result<Option<PathBuf>, String> {
-    let working_dir = if path.is_dir() {
-        path.to_path_buf()
-    } else {
-        path.parent().unwrap_or(path).to_path_buf()
-    };
-
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(&working_dir)
-        .arg("rev-parse")
-        .arg("--show-toplevel")
-        .output()
-        .map_err(|err| format!("Failed to run git for {}: {}", working_dir.display(), err))?;
-
-    if !output.status.success() {
-        return Ok(None);
-    }
-
-    let repo_root = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if repo_root.is_empty() {
-        return Ok(None);
-    }
-
-    Ok(Some(PathBuf::from(repo_root)))
-}
-
-fn collect_git_changes(
-    repo_root: &Path,
-    display_prefix: Option<&str>,
-) -> Result<Vec<GitChangedFile>, String> {
-    let status_output = run_git(
-        repo_root,
-        ["status", "--porcelain=v1", "--untracked-files=all"],
-    )?;
-
-    let mut files = Vec::new();
-
-    for line in status_output.lines() {
-        files.extend(parse_git_status_line(repo_root, line, display_prefix)?);
-    }
-
-    Ok(files)
-}
-
-fn run_git<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<String, String> {
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(repo_root)
-        .args(args)
-        .output()
-        .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))?;
-
-    if !output.status.success() {
-        return Err(format!(
-            "Git command failed in {}: {}",
-            repo_root.display(),
-            String::from_utf8_lossy(&output.stderr).trim()
-        ));
-    }
-
-    Ok(String::from_utf8_lossy(&output.stdout).to_string())
-}
-
-fn parse_git_status_line(
-    repo_root: &Path,
-    line: &str,
-    display_prefix: Option<&str>,
-) -> Result<Vec<GitChangedFile>, String> {
-    if line.len() < 4 {
-        return Ok(Vec::new());
-    }
-
-    let status = line[..2].trim().to_string();
-    let raw_path = line[3..].trim();
-    let repo_relative_path = raw_path
-        .split(" -> ")
-        .last()
-        .unwrap_or(raw_path)
-        .trim_end_matches('/')
-        .to_string();
-    let full_path = repo_root.join(&repo_relative_path);
-
-    if status == "??" && full_path.is_dir() {
-        if let Some(nested_repo_root) = resolve_git_root(&full_path)? {
-            if nested_repo_root != repo_root {
-                let nested_prefix = match display_prefix {
-                    Some(prefix) if !prefix.is_empty() => {
-                        format!("{prefix}/{}", repo_relative_path)
-                    }
-                    _ => repo_relative_path.clone(),
-                };
-                let nested_files = collect_git_changes(&nested_repo_root, Some(&nested_prefix))?;
-                if !nested_files.is_empty() {
-                    return Ok(nested_files);
-                }
-            }
-        }
-    }
-
-    let display_path = match display_prefix {
-        Some(prefix) if !prefix.is_empty() => format!("{prefix}/{}", repo_relative_path),
-        _ => repo_relative_path,
-    };
-
-    Ok(vec![GitChangedFile {
-        path: full_path.display().to_string(),
-        repo_relative_path: display_path,
-        status,
-    }])
 }
 
 fn start_harness_bridge(
@@ -1173,28 +1006,6 @@ fn read_task_lock(lock_path: &Path) -> Option<LockInfo> {
     serde_json::from_str::<LockInfo>(&content).ok()
 }
 
-fn read_task_status(checklist_path: &Path) -> (Option<String>, Option<String>, Option<u8>) {
-    let content = match fs::read_to_string(checklist_path) {
-        Ok(content) => content,
-        Err(_) => return (None, None, None),
-    };
-
-    let status_text = content.lines().find_map(|line| {
-        line.strip_prefix("**Status:** ")
-            .or_else(|| line.strip_prefix("## Status: "))
-            .map(|value| value.trim().to_string())
-    });
-
-    let progress_text = content.lines().find_map(|line| {
-        line.strip_prefix("**Progress:** ")
-            .map(|value| value.trim().to_string())
-    });
-
-    let progress_percent = progress_text.as_deref().and_then(parse_progress_percent);
-
-    (status_text, progress_text, progress_percent)
-}
-
 fn validate_new_entry_name(name: &str) -> Result<&str, String> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
@@ -1208,37 +1019,6 @@ fn validate_new_entry_name(name: &str) -> Result<&str, String> {
     }
 
     Ok(trimmed)
-}
-
-fn parse_progress_percent(progress_text: &str) -> Option<u8> {
-    parse_first_number(progress_text)
-}
-
-fn parse_first_number(text: &str) -> Option<u8> {
-    let digits = text
-        .split(|ch: char| !ch.is_ascii_digit())
-        .find(|part| !part.is_empty())?;
-
-    digits.parse::<u8>().ok()
-}
-
-fn find_latest_version_name(task_path: &Path) -> Result<Option<String>, String> {
-    let mut versions = read_sorted_dirs(task_path)?
-        .into_iter()
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if name.starts_with('v') {
-                let version_number = name.trim_start_matches('v').parse::<u32>().ok()?;
-                Some((version_number, name))
-            } else {
-                None
-            }
-        })
-        .collect::<Vec<_>>();
-
-    versions.sort_by_key(|(version, _)| *version);
-
-    Ok(versions.pop().map(|(_, name)| name))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]

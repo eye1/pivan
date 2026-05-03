@@ -1,0 +1,171 @@
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::{
+    current_workspace_root, ensure_workspace_path, ensure_workspace_path_allow_missing,
+    GitChangedFile, GitRepoStatus,
+};
+
+pub fn list_git_changes(path: Option<String>) -> Result<Option<GitRepoStatus>, String> {
+    let workspace_root = current_workspace_root()?;
+    let candidate = resolve_git_context_path(&workspace_root, path.as_deref())?;
+    let Some(repo_root) = resolve_git_root(&candidate)? else {
+        return Ok(None);
+    };
+
+    let branch = run_git(&repo_root, ["rev-parse", "--abbrev-ref", "HEAD"])
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty());
+
+    let files = collect_git_changes(&repo_root, None)?;
+
+    Ok(Some(GitRepoStatus {
+        repo_root: repo_root.display().to_string(),
+        branch,
+        files,
+    }))
+}
+
+pub fn read_git_head_file(path: String) -> Result<Option<String>, String> {
+    let workspace_root = current_workspace_root()?;
+    let file_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
+    let repo_root = match resolve_git_root(&file_path)? {
+        Some(repo_root) => repo_root,
+        None => return Ok(None),
+    };
+
+    let relative_path = file_path
+        .strip_prefix(&repo_root)
+        .map_err(|err| format!("Failed to resolve repo-relative path {}: {}", file_path.display(), err))?
+        .to_string_lossy()
+        .to_string();
+
+    let spec = format!("HEAD:{}", relative_path);
+    match Command::new("git")
+        .arg("-C")
+        .arg(&repo_root)
+        .arg("show")
+        .arg(&spec)
+        .output()
+    {
+        Ok(output) if output.status.success() => {
+            Ok(Some(String::from_utf8_lossy(&output.stdout).to_string()))
+        }
+        Ok(_) => Ok(None),
+        Err(err) => Err(format!(
+            "Failed to read git content for {}: {}",
+            file_path.display(),
+            err
+        )),
+    }
+}
+
+fn resolve_git_context_path(workspace_root: &Path, path: Option<&str>) -> Result<PathBuf, String> {
+    match path {
+        Some(path) => ensure_workspace_path(workspace_root, path),
+        None => Ok(workspace_root.to_path_buf()),
+    }
+}
+
+fn resolve_git_root(path: &Path) -> Result<Option<PathBuf>, String> {
+    let working_dir = if path.is_dir() {
+        path.to_path_buf()
+    } else {
+        path.parent().unwrap_or(path).to_path_buf()
+    };
+
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(&working_dir)
+        .arg("rev-parse")
+        .arg("--show-toplevel")
+        .output()
+        .map_err(|err| format!("Failed to run git for {}: {}", working_dir.display(), err))?;
+
+    if !output.status.success() {
+        return Ok(None);
+    }
+
+    let repo_root = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if repo_root.is_empty() {
+        return Ok(None);
+    }
+
+    Ok(Some(PathBuf::from(repo_root)))
+}
+
+fn collect_git_changes(repo_root: &Path, display_prefix: Option<&str>) -> Result<Vec<GitChangedFile>, String> {
+    let status_output = run_git(repo_root, ["status", "--porcelain=v1", "--untracked-files=all"])?;
+
+    let mut files = Vec::new();
+    for line in status_output.lines() {
+        files.extend(parse_git_status_line(repo_root, line, display_prefix)?);
+    }
+    Ok(files)
+}
+
+fn run_git<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<String, String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(repo_root)
+        .args(args)
+        .output()
+        .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))?;
+
+    if !output.status.success() {
+        return Err(format!(
+            "Git command failed in {}: {}",
+            repo_root.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+
+    Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
+
+fn parse_git_status_line(
+    repo_root: &Path,
+    line: &str,
+    display_prefix: Option<&str>,
+) -> Result<Vec<GitChangedFile>, String> {
+    if line.len() < 4 {
+        return Ok(Vec::new());
+    }
+
+    let status = line[..2].trim().to_string();
+    let raw_path = line[3..].trim();
+    let repo_relative_path = raw_path
+        .split(" -> ")
+        .last()
+        .unwrap_or(raw_path)
+        .trim_end_matches('/')
+        .to_string();
+    let full_path = repo_root.join(&repo_relative_path);
+
+    if status == "??" && full_path.is_dir() {
+        if let Some(nested_repo_root) = resolve_git_root(&full_path)? {
+            if nested_repo_root != repo_root {
+                let nested_prefix = match display_prefix {
+                    Some(prefix) if !prefix.is_empty() => format!("{prefix}/{}", repo_relative_path),
+                    _ => repo_relative_path.clone(),
+                };
+                let nested_files = collect_git_changes(&nested_repo_root, Some(&nested_prefix))?;
+                if !nested_files.is_empty() {
+                    return Ok(nested_files);
+                }
+            }
+        }
+    }
+
+    let display_path = match display_prefix {
+        Some(prefix) if !prefix.is_empty() => format!("{prefix}/{}", repo_relative_path),
+        _ => repo_relative_path,
+    };
+
+    Ok(vec![GitChangedFile {
+        path: full_path.display().to_string(),
+        repo_relative_path: display_path,
+        status,
+    }])
+}

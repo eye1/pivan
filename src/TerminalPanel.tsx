@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import type { AgentStatus, TerminalSessionInfo, TerminalOutputEvent, TerminalExitEvent } from "./types";
 import { formatTerminalSessionLabel, resolveTerminalCwd } from "./parsers";
+import { closeTerminalSession, createTerminalSession, resizeTerminalSession, terminalWrite } from "./services/terminal";
 
 export type TerminalHandlers = {
   onSessionCreated: (sessionId: number) => void;
@@ -129,11 +129,7 @@ export function TerminalPanel({
     const previousSize = lastTerminalSizeRefs.current[sessionId];
     if (!previousSize || previousSize.cols !== nextSize.cols || previousSize.rows !== nextSize.rows) {
       lastTerminalSizeRefs.current[sessionId] = nextSize;
-      void invoke("resize_terminal_session", {
-        sessionId,
-        cols: terminal.cols,
-        rows: terminal.rows,
-      });
+      void resizeTerminalSession(sessionId, terminal.cols, terminal.rows);
     }
 
     if (shouldFocus && activeSessionId === sessionId) {
@@ -193,7 +189,7 @@ export function TerminalPanel({
       terminal.loadAddon(fitAddon);
       terminal.open(container);
       terminal.onData((data) => {
-        void invoke("terminal_write", { sessionId: session.id, data });
+        void terminalWrite(session.id, data);
       });
 
       terminalRefs.current[session.id] = terminal;
@@ -242,7 +238,7 @@ export function TerminalPanel({
   useEffect(() => {
     return () => {
       sessionsRef.current.forEach((session) => {
-        void invoke("close_terminal_session", { sessionId: session.id });
+        void closeTerminalSession(session.id);
         closeHandlerRefs.current[session.id]?.();
       });
     };
@@ -253,9 +249,7 @@ export function TerminalPanel({
       return;
     }
 
-    const session = await invoke<TerminalSessionInfo>("create_terminal_session", {
-      cwd: cwd ?? workspaceRoot,
-    });
+    const session = await createTerminalSession(cwd ?? workspaceRoot);
     setSessions((current) => [...current, session]);
     setActiveSessionId(session.id);
     setLiveSessionId(session.id);
@@ -263,7 +257,7 @@ export function TerminalPanel({
   }
 
   async function closeSession(sessionId: number) {
-    await invoke("close_terminal_session", { sessionId });
+    await closeTerminalSession(sessionId);
     closeHandlerRefs.current[sessionId]?.();
     onSessionClosed(sessionId);
     setSessions((current) => {
