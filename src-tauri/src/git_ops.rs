@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use crate::{
+use crate::{GitChangedFile, GitRepoStatus};
+use crate::workspace_ops::{
     current_workspace_root, ensure_workspace_path, ensure_workspace_path_allow_missing,
-    GitChangedFile, GitRepoStatus,
 };
 
 pub fn list_git_changes(path: Option<String>) -> Result<Option<GitRepoStatus>, String> {

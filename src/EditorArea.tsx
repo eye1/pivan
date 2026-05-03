@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import Editor, { DiffEditor } from "@monaco-editor/react";
-import type { EditRecord, MarkdownMode, OpenTab, SidebarView, TaskSummary, TouchedFile, WorkspaceSummary } from "./types";
+import type { CockpitDiffSelection, CockpitTurn, EditRecord, MarkdownMode, OpenTab, SidebarView, TaskSummary, WorkspaceSummary } from "./types";
 import { findTaskForPath, inferLanguage } from "./parsers";
 import { EmptyState } from "./components";
 import { TaskCockpitPane, MarkdownPreviewPane } from "./TaskCockpitPane";
@@ -177,16 +177,23 @@ export function EditorArea({
   setMarkdownMode,
   isWhatsLeftExpanded,
   setIsWhatsLeftExpanded,
-  isActivityExpanded,
-  setIsActivityExpanded,
+  isCockpitRailExpanded,
+  setIsCockpitRailExpanded,
+  activeCockpitRailPanel,
+  setActiveCockpitRailPanel,
   selectedDiffPath,
   diffContent,
   diffNotice,
   isLoadingDiff,
   workspace,
   editingNowPath,
-  touchedFiles,
+  turns,
+  liveDiffEnabled,
+  onToggleLiveDiff,
+  cockpitDiffSelection,
+  onSetCockpitDiffSelection,
   onRevealFile,
+  onOpenAgentDiffTab,
   onUpdateAgentDiffTab,
   handlers,
 }: {
@@ -198,16 +205,23 @@ export function EditorArea({
   setMarkdownMode: React.Dispatch<React.SetStateAction<MarkdownMode>>;
   isWhatsLeftExpanded: boolean;
   setIsWhatsLeftExpanded: React.Dispatch<React.SetStateAction<boolean>>;
-  isActivityExpanded: boolean;
-  setIsActivityExpanded: React.Dispatch<React.SetStateAction<boolean>>;
+  isCockpitRailExpanded: boolean;
+  setIsCockpitRailExpanded: React.Dispatch<React.SetStateAction<boolean>>;
+  activeCockpitRailPanel: "checklist" | "trace";
+  setActiveCockpitRailPanel: React.Dispatch<React.SetStateAction<"checklist" | "trace">>;
   selectedDiffPath: string | null;
   diffContent: { original: string; modified: string } | null;
   diffNotice: string | null;
   isLoadingDiff: boolean;
   workspace: WorkspaceSummary | null;
   editingNowPath: string | null;
-  touchedFiles: TouchedFile[];
+  turns: CockpitTurn[];
+  liveDiffEnabled: boolean;
+  onToggleLiveDiff: () => void;
+  cockpitDiffSelection: CockpitDiffSelection | null;
+  onSetCockpitDiffSelection: (selection: CockpitDiffSelection | null) => void;
   onRevealFile: (filePath: string) => void;
+  onOpenAgentDiffTab: (path: string, edits: EditRecord[]) => void;
   onUpdateAgentDiffTab: (tabId: string, patch: Partial<Pick<OpenTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) => void;
   handlers: EditorHandlers;
 }) {
@@ -282,7 +296,18 @@ export function EditorArea({
             isLoadingDiff={isLoadingDiff}
           />
         ) : activeTab ? (
-          activeTab.source === "task-cockpit" ? (
+          activeTab.tabType === "agent-diff" ? (
+            <AgentDiffViewer
+              tab={activeTab}
+              onSelectEdit={(idx) => onUpdateAgentDiffTab(activeTab.id, { agentDiffSelectedIndex: idx })}
+              onShiftWindow={(delta) => {
+                const edits = activeTab.agentDiffEdits ?? [];
+                const current = activeTab.agentDiffWindowStart ?? Math.max(0, edits.length - DIFF_WINDOW_SIZE);
+                const next = Math.max(0, Math.min(edits.length - DIFF_WINDOW_SIZE, current + delta));
+                onUpdateAgentDiffTab(activeTab.id, { agentDiffWindowStart: next });
+              }}
+            />
+          ) : activeTab.source === "task-cockpit" ? (
             <TaskCockpitPane
               task={cockpitTaskEntry?.task ?? null}
               epic={cockpitTaskEntry?.epic ?? null}
@@ -308,20 +333,23 @@ export function EditorArea({
               }}
               workspaceRoot={workspace?.root ?? null}
               editingNowPath={editingNowPath}
-              touchedFiles={touchedFiles}
+              turns={turns}
+              liveDiffEnabled={liveDiffEnabled}
+              onToggleLiveDiff={onToggleLiveDiff}
+              cockpitDiffSelection={cockpitDiffSelection}
+              onSetCockpitDiffSelection={onSetCockpitDiffSelection}
               onRevealFile={onRevealFile}
-              isActivityExpanded={isActivityExpanded}
-              onToggleActivityExpanded={() => setIsActivityExpanded((v) => !v)}
-            />
-          ) : activeTab.tabType === "agent-diff" ? (
-            <AgentDiffViewer
-              tab={activeTab}
-              onSelectEdit={(idx) => onUpdateAgentDiffTab(activeTab.id, { agentDiffSelectedIndex: idx })}
-              onShiftWindow={(delta) => {
-                const edits = activeTab.agentDiffEdits ?? [];
-                const current = activeTab.agentDiffWindowStart ?? Math.max(0, edits.length - DIFF_WINDOW_SIZE);
-                const next = Math.max(0, Math.min(edits.length - DIFF_WINDOW_SIZE, current + delta));
-                onUpdateAgentDiffTab(activeTab.id, { agentDiffWindowStart: next });
+              onOpenAgentDiffTab={onOpenAgentDiffTab}
+              isCockpitRailExpanded={isCockpitRailExpanded}
+              activeCockpitRailPanel={activeCockpitRailPanel}
+              onToggleRailExpanded={() => setIsCockpitRailExpanded((current) => !current)}
+              onSelectChecklistPanel={() => {
+                setActiveCockpitRailPanel("checklist");
+                setIsCockpitRailExpanded(true);
+              }}
+              onSelectTracePanel={() => {
+                setActiveCockpitRailPanel("trace");
+                setIsCockpitRailExpanded(true);
               }}
             />
           ) : activeTab.isImage ? (

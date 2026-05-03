@@ -6,12 +6,6 @@ import type { AgentStatus, TerminalSessionInfo, TerminalOutputEvent, TerminalExi
 import { formatTerminalSessionLabel, resolveTerminalCwd } from "./parsers";
 import { closeTerminalSession, createTerminalSession, resizeTerminalSession, terminalWrite } from "./services/terminal";
 
-export type TerminalHandlers = {
-  onSessionCreated: (sessionId: number) => void;
-  onSessionSelected: (sessionId: number | null) => void;
-  onSessionClosed: (sessionId: number) => void;
-};
-
 export function TerminalPanel({
   workspaceRoot,
   activeFilePath,

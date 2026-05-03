@@ -1,35 +1,24 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { type TreeApi } from "react-arborist";
 import "@xterm/xterm/css/xterm.css";
 import "./App.css";
 import type {
+  CockpitDiffSelection,
   CreateEntryRequest,
   DeleteEntryRequest,
   EpicSummary,
-  MarkdownMode,
-  OpenTab,
   ProjectTreeNode,
-  TaskSummary,
 } from "./types";
-import { LIVE_COCKPIT_TAB_ID } from "./types";
 import {
   buildProjectTree,
-  buildTabId,
   clamp,
   computeEpicProgressPercent,
   filterVisibleTasks,
   findTaskForPath,
-  inferLanguage,
   isCompletedEpic,
-  isExternalUrl,
-  isImagePath,
   isNewGitStatus,
   isOngoingEpic,
-  isTextPreviewPath,
-  joinPath,
   normalizeNewFileName,
-  resolveMarkdownPath,
 } from "./parsers";
 import { Sidebar, type SidebarHandlers } from "./Sidebar";
 import { EditorArea, type EditorHandlers } from "./EditorArea";
@@ -38,15 +27,12 @@ import { useUiPreferences } from "./hooks/useUiPreferences";
 import { useFileSearch } from "./hooks/useFileSearch";
 import { useWorkspaceTree } from "./hooks/useWorkspaceTree";
 import { useGitDiff } from "./hooks/useGitDiff";
+import { useTabs } from "./hooks/useTabs";
 import { useTerminalHarness } from "./hooks/useTerminalHarness";
 import {
   createWorkspaceDirectory,
   createWorkspaceFile,
   deleteWorkspaceEntry,
-  openWorkspacePathInDefaultApp,
-  readWorkspaceAssetDataUrl,
-  readWorkspaceFile,
-  writeWorkspaceFile,
 } from "./services/workspace";
 
 function App() {
@@ -66,18 +52,16 @@ function App() {
   const [selectedEpicId, setSelectedEpicId] = useState<string | null>(null);
   const [selectedTaskPath, setSelectedTaskPath] = useState<string | null>(null);
   const [browsedTaskPath, setBrowsedTaskPath] = useState<string | null>(null);
-  const [openTabs, setOpenTabs] = useState<OpenTab[]>([]);
-  const [activeTabId, setActiveTabId] = useState<string | null>(null);
-  const [markdownMode, setMarkdownMode] = useState<MarkdownMode>("split");
   const [createEntryRequest, setCreateEntryRequest] = useState<CreateEntryRequest | null>(null);
   const [deleteEntryRequest, setDeleteEntryRequest] = useState<DeleteEntryRequest | null>(null);
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
-  const [isActivityExpanded, setIsActivityExpanded] = useState(false);
+  const [isCockpitRailExpanded, setIsCockpitRailExpanded] = useState(false);
+  const [activeCockpitRailPanel, setActiveCockpitRailPanel] = useState<"checklist" | "trace">("checklist");
+  const [cockpitDiffSelections, setCockpitDiffSelections] = useState<Record<number, CockpitDiffSelection | null>>({});
+  const [liveDiffEnabledBySession, setLiveDiffEnabledBySession] = useState<Record<number, boolean>>({});
   const workspaceLayoutRef = useRef<HTMLElement | null>(null);
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
   const fileSearchInputRef = useRef<HTMLInputElement | null>(null);
-  const openingTabIdsRef = useRef<Set<string>>(new Set());
-  const autosaveTimeoutsRef = useRef<Record<string, number>>({});
   const lastWorkspaceRefreshAtRef = useRef<number>(0);
 
   const {
@@ -114,6 +98,37 @@ function App() {
     onError: setWorkspaceError,
   });
 
+  const selectedTask = useMemo(
+    () => (workspace && selectedTaskPath ? findTaskForPath(workspace, selectedTaskPath)?.task ?? null : null),
+    [workspace, selectedTaskPath],
+  );
+
+  const {
+    openTabs,
+    setOpenTabs,
+    activeTabId,
+    setActiveTabId,
+    markdownMode,
+    setMarkdownMode,
+    activeTab,
+    isLiveCockpitOpen,
+    openTaskArtifactForTask,
+    openTaskCockpitForTask,
+    openTaskCockpit,
+    openFile,
+    closeTab,
+    handleMarkdownLinkClick,
+    handleEditorChange,
+    refreshActiveTab,
+    openAgentDiffTab,
+    updateAgentDiffTab,
+  } = useTabs({
+    workspace,
+    selectedTask,
+    refreshWorkspaceSummary,
+    setWorkspaceError,
+  });
+
   const {
     gitStatus,
     selectedDiffPath,
@@ -131,11 +146,6 @@ function App() {
     setWorkspaceError,
   });
 
-  const activeTab = useMemo(
-    () => openTabs.find((tab) => tab.id === activeTabId) ?? null,
-    [openTabs, activeTabId],
-  );
-
   const {
     activeTerminalSessionId,
     setActiveTerminalSessionId,
@@ -146,7 +156,7 @@ function App() {
     setSessionActivity,
     setSessionStatuses,
     editingNowPath,
-    touchedFiles,
+    turns,
     syncTaskSelectionForTerminalSession,
   } = useTerminalHarness({
     followHarness,
@@ -161,11 +171,6 @@ function App() {
     setSidebarView,
     setOpenTabs,
   });
-
-  const isLiveCockpitOpen = useMemo(
-    () => openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID),
-    [openTabs],
-  );
 
   const groupedEpics = useMemo(() => {
     const epics = workspace?.epics ?? [];
@@ -186,11 +191,6 @@ function App() {
       completedInitiatives: hideDone ? [] : completedInitiatives,
     };
   }, [workspace, hideDone]);
-
-  const selectedTask = useMemo(
-    () => (workspace && selectedTaskPath ? findTaskForPath(workspace, selectedTaskPath)?.task ?? null : null),
-    [workspace, selectedTaskPath],
-  );
 
   const highlightedTaskPath = browsedTaskPath ?? selectedTaskPath;
 
@@ -257,37 +257,16 @@ function App() {
     void loadGitStatus(gitContextPath);
   }, [workspace, gitContextPath]);
 
-  useEffect(() => { setIsWhatsLeftExpanded(false); }, [activeTabId]);
+  useEffect(() => {
+    setIsWhatsLeftExpanded(false);
+    setIsCockpitRailExpanded(false);
+    setActiveCockpitRailPanel("checklist");
+  }, [activeTabId]);
 
   useEffect(() => {
     if (!isFileSearchVisible) return;
     fileSearchInputRef.current?.focus();
   }, [isFileSearchVisible]);
-
-  useEffect(() => {
-    const liveTabIds = new Set(openTabs.map((tab) => tab.id));
-    Object.entries(autosaveTimeoutsRef.current).forEach(([tabId, timeoutId]) => {
-      if (!liveTabIds.has(tabId)) { window.clearTimeout(timeoutId); delete autosaveTimeoutsRef.current[tabId]; }
-    });
-    openTabs.forEach((tab) => {
-      if (tab.isReadOnly || tab.isImage || !tab.isDirty) {
-        if (autosaveTimeoutsRef.current[tab.id]) { window.clearTimeout(autosaveTimeoutsRef.current[tab.id]); delete autosaveTimeoutsRef.current[tab.id]; }
-        return;
-      }
-      if (autosaveTimeoutsRef.current[tab.id]) window.clearTimeout(autosaveTimeoutsRef.current[tab.id]);
-      autosaveTimeoutsRef.current[tab.id] = window.setTimeout(() => {
-        delete autosaveTimeoutsRef.current[tab.id];
-        void saveTabContent(tab.id, tab.path, tab.content);
-      }, 350);
-    });
-  }, [openTabs]);
-
-  useEffect(() => {
-    return () => {
-      Object.values(autosaveTimeoutsRef.current).forEach((timeoutId) => window.clearTimeout(timeoutId));
-      autosaveTimeoutsRef.current = {};
-    };
-  }, []);
 
   useEffect(() => {
     if (!selectedDiffPath) { setMarkdownDiff(null); setMarkdownDiffNotice(null); return; }
@@ -405,170 +384,12 @@ function App() {
   }
 
   // ---------------------------------------------------------------------------
-  // File / tab operations
-  // ---------------------------------------------------------------------------
-
-  async function openFile(path: string, source: "project" | "task-artifact" | "task-cockpit" = "project") {
-    const isImage = isImagePath(path);
-    const isTextLike = isTextPreviewPath(path);
-    if (!isImage && !isTextLike) {
-      try {
-        await openWorkspacePathInDefaultApp(path);
-        setWorkspaceError(null);
-      } catch (error) {
-        setWorkspaceError(`Failed to open file ${path}: ${error instanceof Error ? error.message : String(error)}`);
-      }
-      return;
-    }
-
-    const tabId = buildTabId(path, source);
-    const existingTab = openTabs.find((tab) => tab.id === tabId);
-    if (existingTab) {
-      setActiveTabId(tabId);
-      if (existingTab.isMarkdown && existingTab.isReadOnly) setMarkdownMode("preview");
-      return;
-    }
-    if (openingTabIdsRef.current.has(tabId)) { setActiveTabId(tabId); return; }
-    openingTabIdsRef.current.add(tabId);
-
-    try {
-      const content = isImage ? "" : await readWorkspaceFile(path);
-      const name = path.split("/").pop() ?? path;
-      const tab: OpenTab = {
-        id: tabId, path, name, content, savedContent: content, isDirty: false,
-        language: inferLanguage(path),
-        isMarkdown: path.toLowerCase().endsWith(".md"),
-        isImage, imageUrl: isImage ? await readWorkspaceAssetDataUrl(path) : null,
-        source, isReadOnly: isImage,
-      };
-      setOpenTabs((current) => (current.some((item) => item.id === tabId) ? current : [...current, tab]));
-      setActiveTabId(tabId);
-      setWorkspaceError(null);
-      if (tab.isMarkdown) setMarkdownMode("preview");
-    } catch (error) {
-      setWorkspaceError(`Failed to open file ${path}: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      openingTabIdsRef.current.delete(tabId);
-    }
-  }
-
-  async function openTaskArtifactForTask(task: TaskSummary, fileName: string) {
-    if (fileName === "checklist.md") { await openFile(joinPath(task.path, fileName), "task-artifact"); return; }
-    const versionFolder = task.latestVersion;
-    if (!versionFolder) return;
-    await openFile(joinPath(joinPath(task.path, versionFolder), fileName), "task-artifact");
-  }
-
-  async function openTaskCockpitForTask(task: TaskSummary | null, shouldActivate = true) {
-    const tabId = LIVE_COCKPIT_TAB_ID;
-    const existingTab = openTabs.find((tab) => tab.id === tabId);
-    if (openingTabIdsRef.current.has(tabId)) { if (shouldActivate) setActiveTabId(tabId); return; }
-    openingTabIdsRef.current.add(tabId);
-    try {
-      const checklistPath = task ? joinPath(task.path, "checklist.md") : null;
-      const checklistContent = checklistPath ? await readWorkspaceFile(checklistPath).catch(() => "") : "";
-      const tracePath = task?.latestVersion ? joinPath(joinPath(task.path, task.latestVersion), "trace.md") : null;
-      const traceContent = tracePath ? await readWorkspaceFile(tracePath).catch(() => null) : null;
-      const tab: OpenTab = {
-        id: tabId, path: task?.path ?? LIVE_COCKPIT_TAB_ID, name: "Cockpit",
-        content: "", savedContent: "", isDirty: false, language: "markdown",
-        isMarkdown: true, isImage: false, imageUrl: null, source: "task-cockpit", isReadOnly: true,
-        cockpitTaskPath: task?.path ?? undefined,
-        cockpitChecklistPath: checklistPath ?? undefined,
-        cockpitChecklistContent: checklistContent,
-        cockpitTracePath: tracePath,
-        cockpitTraceContent: traceContent,
-      };
-      setOpenTabs((current) => [...current.filter((item) => item.id !== tabId), tab]);
-      if (shouldActivate || existingTab) setActiveTabId(tabId);
-      setMarkdownMode("preview");
-      setWorkspaceError(null);
-    } catch (error) {
-      setWorkspaceError(`Failed to open live cockpit${task ? ` for ${task.id}` : ""}: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      openingTabIdsRef.current.delete(tabId);
-    }
-  }
-
-  async function openTaskCockpit() {
-    await openTaskCockpitForTask(selectedTask, true);
-  }
-
-  function closeTab(tabId: string) {
-    setOpenTabs((current) => {
-      const nextTabs = current.filter((tab) => tab.id !== tabId);
-      if (activeTabId === tabId) setActiveTabId(nextTabs[nextTabs.length - 1]?.id ?? null);
-      return nextTabs;
-    });
-  }
-
-  async function handleMarkdownLinkClick(tab: OpenTab, href: string | undefined) {
-    if (!href) return;
-    if (isExternalUrl(href)) {
-      try { await openUrl(href); setWorkspaceError(null); }
-      catch (error) { setWorkspaceError(`Failed to open URL ${href}: ${error instanceof Error ? error.message : String(error)}`); }
-      return;
-    }
-    const resolvedPath = resolveMarkdownPath(tab.path, href);
-    if (!resolvedPath || resolvedPath.startsWith("#")) return;
-    try { await openFile(resolvedPath, tab.source as "project" | "task-artifact" | "task-cockpit"); setWorkspaceError(null); }
-    catch (error) { setWorkspaceError(`Failed to open link ${href}: ${error instanceof Error ? error.message : String(error)}`); }
-  }
-
-  function handleEditorChange(value: string | undefined) {
-    if (!activeTab || activeTab.isReadOnly) return;
-    const nextContent = value ?? "";
-    setOpenTabs((current) =>
-      current.map((tab) =>
-        tab.id === activeTab.id ? { ...tab, content: nextContent, isDirty: nextContent !== tab.savedContent } : tab,
-      ),
-    );
-  }
-
-  async function saveTabContent(tabId: string, path: string, content: string) {
-    try {
-      await writeWorkspaceFile(path, content);
-      setOpenTabs((current) =>
-        current.map((tab) =>
-          tab.id === tabId ? { ...tab, savedContent: content, isDirty: tab.content !== content } : tab,
-        ),
-      );
-      setWorkspaceError(null);
-    } catch (error) {
-      setWorkspaceError(`Failed to save file ${path}: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
-
-  // ---------------------------------------------------------------------------
   // Git / diff
   // ---------------------------------------------------------------------------
 
   // ---------------------------------------------------------------------------
   // Harness bridge + terminal session sync
   // ---------------------------------------------------------------------------
-
-  async function refreshActiveTab() {
-    if (!activeTab) return;
-    if (activeTab.source === "task-cockpit") {
-      const cockpitTask = activeTab.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.task ?? null : null;
-      await openTaskCockpitForTask(cockpitTask, true);
-      await refreshWorkspaceSummary();
-      return;
-    }
-    if (activeTab.isMarkdown) {
-      try {
-        const content = await readWorkspaceFile(activeTab.path);
-        setOpenTabs((current) => current.map((tab) => tab.id === activeTab.id ? { ...tab, content, savedContent: content } : tab));
-        setWorkspaceError(null);
-      } catch (error) {
-        setWorkspaceError(`Failed to refresh ${activeTab.path}: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }
-  }
-
-  function updateAgentDiffTab(tabId: string, patch: Partial<Pick<OpenTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) {
-    setOpenTabs((current) => current.map((t) => t.id === tabId ? { ...t, ...patch } : t));
-  }
 
   // ---------------------------------------------------------------------------
   // Prop bundles
@@ -673,16 +494,37 @@ function App() {
             setMarkdownMode={setMarkdownMode}
             isWhatsLeftExpanded={isWhatsLeftExpanded}
             setIsWhatsLeftExpanded={setIsWhatsLeftExpanded}
-            isActivityExpanded={isActivityExpanded}
-            setIsActivityExpanded={setIsActivityExpanded}
+            isCockpitRailExpanded={isCockpitRailExpanded}
+            setIsCockpitRailExpanded={setIsCockpitRailExpanded}
+            activeCockpitRailPanel={activeCockpitRailPanel}
+            setActiveCockpitRailPanel={setActiveCockpitRailPanel}
             selectedDiffPath={selectedDiffPath}
             diffContent={markdownDiff}
             diffNotice={markdownDiffNotice}
             isLoadingDiff={isLoadingDiff}
             workspace={workspace}
             editingNowPath={editingNowPath}
-            touchedFiles={touchedFiles}
+            turns={turns}
+            liveDiffEnabled={liveTerminalSessionId !== null ? (liveDiffEnabledBySession[liveTerminalSessionId] ?? true) : true}
+            onToggleLiveDiff={() => {
+              if (liveTerminalSessionId === null) return;
+              setLiveDiffEnabledBySession((current) => ({
+                ...current,
+                [liveTerminalSessionId]: !(current[liveTerminalSessionId] ?? true),
+              }));
+            }}
+            cockpitDiffSelection={liveTerminalSessionId !== null ? (cockpitDiffSelections[liveTerminalSessionId] ?? null) : null}
+            onSetCockpitDiffSelection={(selection) => {
+              if (liveTerminalSessionId === null) {
+                return;
+              }
+              setCockpitDiffSelections((current) => ({
+                ...current,
+                [liveTerminalSessionId]: selection,
+              }));
+            }}
             onRevealFile={(filePath) => void revealFileInProjectBrowser(filePath)}
+            onOpenAgentDiffTab={openAgentDiffTab}
             onUpdateAgentDiffTab={updateAgentDiffTab}
             handlers={editorHandlers}
           />
@@ -722,6 +564,18 @@ function App() {
                 return next;
               });
               setSessionActivity((current) => {
+                if (!(sessionId in current)) return current;
+                const next = { ...current };
+                delete next[sessionId];
+                return next;
+              });
+              setCockpitDiffSelections((current) => {
+                if (!(sessionId in current)) return current;
+                const next = { ...current };
+                delete next[sessionId];
+                return next;
+              });
+              setLiveDiffEnabledBySession((current) => {
                 if (!(sessionId in current)) return current;
                 const next = { ...current };
                 delete next[sessionId];

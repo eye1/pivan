@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DiffEditor } from "@monaco-editor/react";
-import type { EditRecord, OpenTab, ParsedChecklistDocument, ParsedChecklistItem, ParsedTraceDocument, ParsedTraceEntry, TaskSummary, TouchedFile } from "./types";
+import type { CockpitDiffSelection, CockpitTurn, CockpitTurnFile, EditRecord, OpenTab, ParsedChecklistDocument, ParsedChecklistItem, ParsedTraceDocument, ParsedTraceEntry, TaskSummary } from "./types";
 import {
   buildNewestFirstTraceEntries,
   inferLanguage,
@@ -324,165 +324,198 @@ export function MarkdownPreviewPane({
 }
 
 // ---------------------------------------------------------------------------
-// AgentActivityStrip
+// Cockpit timeline + diff pane
 // ---------------------------------------------------------------------------
 
 const INLINE_DIFF_WINDOW = 5;
-export function AgentActivityStrip({
+
+function formatTurnClock(ts: number): string {
+  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
+function shouldShowPromptPreview(promptPreview: string | null): boolean {
+  if (!promptPreview) return false;
+  const normalized = promptPreview.trim().toLowerCase();
+  return normalized.length > 0 && normalized !== "agent started" && normalized !== "resuming after retry";
+}
+
+function getTurnFiles(turn: CockpitTurn): CockpitTurnFile[] {
+  return Object.values(turn.files).sort((left, right) => right.lastEditTs - left.lastEditTs);
+}
+
+function TurnTimeline({
+  turns,
+  selected,
   workspaceRoot,
-  editingNowPath,
-  touchedFiles,
+  onSelect,
   onRevealFile,
-  expanded,
-  onToggleExpanded,
+  onOpenAgentDiffTab,
 }: {
+  turns: CockpitTurn[];
+  selected: CockpitDiffSelection | null;
   workspaceRoot: string | null;
-  editingNowPath: string | null;
-  touchedFiles: TouchedFile[];
+  onSelect: (selection: CockpitDiffSelection) => void;
   onRevealFile: (path: string) => void;
-  expanded: boolean;
-  onToggleExpanded: () => void;
+  onOpenAgentDiffTab: (path: string, edits: EditRecord[]) => void;
 }) {
-  const [activeDiffPath, setActiveDiffPath] = useState<string | null>(null);
-  const [selectedEditIdx, setSelectedEditIdx] = useState<number | "total">(0);
-  const [windowStart, setWindowStart] = useState(0);
-
-  const activeDiffFile = touchedFiles.find((f) => f.path === activeDiffPath) ?? null;
-
-  const prevEditsLengthRef = useRef<number>(activeDiffFile?.edits.length ?? 0);
-  useEffect(() => {
-    const newLength = activeDiffFile?.edits.length ?? 0;
-    if (activeDiffFile && newLength > prevEditsLengthRef.current) {
-      setSelectedEditIdx(newLength - 1);
-      setWindowStart(Math.max(0, newLength - INLINE_DIFF_WINDOW));
-    }
-    prevEditsLengthRef.current = newLength;
-  }, [activeDiffFile?.edits.length]);
-
-  function handleDiffClick(f: TouchedFile) {
-    if (activeDiffPath === f.path) { setActiveDiffPath(null); return; }
-    setActiveDiffPath(f.path);
-    setSelectedEditIdx(f.edits.length - 1);
-    setWindowStart(Math.max(0, f.edits.length - INLINE_DIFF_WINDOW));
+  if (turns.length === 0) {
+    return <EmptyState title="No turns yet" body="Run the agent in this terminal session to populate reviewable turns." />;
   }
 
-  if (!editingNowPath && touchedFiles.length === 0) return null;
+  return (
+    <div className="task-cockpit-timeline-list">
+      {turns.map((turn, index) => {
+        const files = getTurnFiles(turn);
+        const displayTurnNumber = turns.length - index;
+        return (
+          <article key={turn.turnId} className="task-cockpit-turn-card">
+            <div className="task-cockpit-turn-header">
+              <div>
+                <div className="task-cockpit-turn-title">
+                  Turn {displayTurnNumber} · {formatTurnClock(turn.startedTs)}
+                </div>
+                <div className="task-cockpit-turn-meta">
+                  {turn.status === "in_progress" ? "In progress" : `Completed ${relativeTime(turn.endedTs ?? turn.startedTs)}`}
+                  {files.length > 0 ? ` · ${files.length} file${files.length === 1 ? "" : "s"}` : ""}
+                </div>
+              </div>
+              <span className={`task-cockpit-turn-status ${turn.status}`}>{turn.status === "in_progress" ? "live" : "done"}</span>
+            </div>
+            {shouldShowPromptPreview(turn.promptPreview) ? <div className="task-cockpit-turn-prompt">{turn.promptPreview}</div> : null}
+            <div className="task-cockpit-turn-files">
+              {files.length > 0 ? files.map((file) => {
+                const isSelected = selected?.turnId === turn.turnId && selected.path === file.path;
+                return (
+                  <div key={`${turn.turnId}:${file.path}`} className={`task-cockpit-turn-file${isSelected ? " selected" : ""}`}>
+                    <button className="task-cockpit-turn-file-main" onClick={() => onSelect({ turnId: turn.turnId, path: file.path })}>
+                      <span className="task-cockpit-turn-file-path">{workspaceRelativePath(file.path, workspaceRoot)}</span>
+                      <span className="task-cockpit-turn-file-meta">
+                        {file.edits.length > 0 ? `${file.edits.length} edit${file.edits.length === 1 ? "" : "s"}` : "touched"} · {relativeTime(file.lastEditTs)}
+                      </span>
+                    </button>
+                    <div className="task-cockpit-turn-file-actions">
+                      <button className="secondary-button compact-button icon-button" onClick={() => onRevealFile(file.path)} title="Reveal file">
+                        📁
+                      </button>
+                      {file.edits.length > 0 ? (
+                        <button
+                          className="secondary-button compact-button"
+                          onClick={() => onOpenAgentDiffTab(file.path, file.edits)}
+                          title="Open diff in a tab"
+                        >
+                          ↗
+                        </button>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              }) : <div className="task-cockpit-turn-empty">No file edits captured for this turn.</div>}
+            </div>
+          </article>
+        );
+      })}
+    </div>
+  );
+}
 
-  const rel = (p: string) => workspaceRelativePath(p, workspaceRoot);
+function CockpitDiffPane({
+  selection,
+  turns,
+}: {
+  selection: CockpitDiffSelection | null;
+  turns: CockpitTurn[];
+}) {
+  const selectedFile = useMemo(() => {
+    if (!selection) return null;
+    const turn = turns.find((candidate) => candidate.turnId === selection.turnId);
+    const file = turn?.files[selection.path];
+    return turn && file ? { turn, file } : null;
+  }, [selection, turns]);
+  const edits = selectedFile?.file.edits ?? [];
+  const [selectedEditIdx, setSelectedEditIdx] = useState<number | "total">(0);
+  const [windowStart, setWindowStart] = useState(0);
+  const prevEditKeyRef = useRef<string>("");
+
+  useEffect(() => {
+    const key = `${selection?.turnId ?? "none"}:${selection?.path ?? "none"}:${edits.length}`;
+    if (key === prevEditKeyRef.current) return;
+    prevEditKeyRef.current = key;
+    setSelectedEditIdx(edits.length > 1 ? edits.length - 1 : 0);
+    setWindowStart(Math.max(0, edits.length - INLINE_DIFF_WINDOW));
+  }, [selection?.path, selection?.turnId, edits.length]);
+
+  if (!selection || !selectedFile) {
+    return <EmptyState title="Pick a file" body="Select a file from a turn to inspect its diff here." />;
+  }
+
+  if (edits.length === 0) {
+    return <EmptyState title="No inline diff" body="This file was captured as touched, but no before/after diff payload is available for the selected turn." />;
+  }
+
+  const windowEnd = Math.min(windowStart + INLINE_DIFF_WINDOW, edits.length);
+  const visibleEdits = edits.slice(windowStart, windowEnd);
+  const olderCount = windowStart;
+  const newerCount = edits.length - windowEnd;
+  const original = selectedEditIdx === "total" ? (edits[0]?.before ?? "") : (edits[selectedEditIdx as number]?.before ?? "");
+  const modified = selectedEditIdx === "total" ? (edits[edits.length - 1]?.after ?? "") : (edits[selectedEditIdx as number]?.after ?? "");
 
   return (
-    <div className="agent-activity-strip">
-      <div className="agent-activity-primary-row">
-        {editingNowPath ? (
-          <>
-            <span className="agent-activity-dot pulsing" />
-            <button className="agent-activity-file-link" onClick={() => onRevealFile(editingNowPath)}>
-              {rel(editingNowPath)}
-            </button>
-          </>
-        ) : (
-          <span className="agent-activity-idle">idle</span>
-        )}
-        {touchedFiles.length > 0 && (
-          <button className="agent-activity-count-badge" onClick={onToggleExpanded}>
-            +{touchedFiles.length} touched {expanded ? "▾" : "▸"}
-          </button>
-        )}
+    <div className="task-cockpit-diff-pane">
+      <div className="task-cockpit-diff-meta">
+        <div>
+          <div className="task-cockpit-diff-title">{selectedFile.file.path.split("/").pop() ?? selectedFile.file.path}</div>
+          <div className="task-cockpit-diff-subtitle">{workspaceRelativePath(selectedFile.file.path, null)} · turn {formatTurnClock(selectedFile.turn.startedTs)}</div>
+        </div>
       </div>
-      {expanded && (
-        <ul className="agent-activity-file-list">
-          {touchedFiles.slice(0, 6).map((f) => (
-            <li key={f.path}>
-              <button className="agent-activity-file-link" onClick={() => onRevealFile(f.path)}>
-                {rel(f.path)}
-              </button>
-              <span className="agent-activity-timestamp">{relativeTime(f.ts)}</span>
-              {f.edits.length > 0 && (
-                <button
-                  className={`agent-activity-diff-btn${activeDiffPath === f.path ? " active" : ""}`}
-                  onClick={() => handleDiffClick(f)}
-                >
-                  {f.edits.length} {f.edits.length === 1 ? "edit" : "edits"} {activeDiffPath === f.path ? "▾" : "↗"}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {activeDiffFile && (() => {
-        const edits: EditRecord[] = activeDiffFile.edits;
-        const windowEnd = Math.min(windowStart + INLINE_DIFF_WINDOW, edits.length);
-        const visibleEdits = edits.slice(windowStart, windowEnd);
-        const olderCount = windowStart;
-        const newerCount = edits.length - windowEnd;
-        const original = selectedEditIdx === "total" ? (edits[0]?.before ?? "") : (edits[selectedEditIdx as number]?.before ?? "");
-        const modified = selectedEditIdx === "total" ? (edits[edits.length - 1]?.after ?? "") : (edits[selectedEditIdx as number]?.after ?? "");
-        return (
-          <div className="cockpit-inline-diff">
-            <div className="cockpit-inline-diff-header">
-              <div className="agent-diff-edit-tabs">
-                {olderCount > 0 && (
-                  <button className="agent-diff-overflow" onClick={() => setWindowStart(Math.max(0, windowStart - INLINE_DIFF_WINDOW))}>
-                    ◄ +{olderCount} older
-                  </button>
-                )}
-                {visibleEdits.map((e, i) => {
-                  const absIdx = windowStart + i;
-                  return (
-                    <button
-                      key={absIdx}
-                      className={`agent-diff-edit-tab${selectedEditIdx === absIdx ? " active" : ""}`}
-                      onClick={() => setSelectedEditIdx(absIdx)}
-                    >
-                      edit {absIdx + 1} · {relativeTime(e.ts)}
-                    </button>
-                  );
-                })}
-                {newerCount > 0 && (
-                  <button className="agent-diff-overflow" onClick={() => setWindowStart(Math.min(edits.length - INLINE_DIFF_WINDOW, windowStart + INLINE_DIFF_WINDOW))}>
-                    +{newerCount} newer ►
-                  </button>
-                )}
-                {edits.length > 1 && (
-                  <button
-                    className={`agent-diff-edit-tab total${selectedEditIdx === "total" ? " active" : ""}`}
-                    onClick={() => setSelectedEditIdx("total")}
-                  >
-                    ∑ total
-                  </button>
-                )}
-              </div>
-              <button className="cockpit-inline-diff-close" onClick={() => setActiveDiffPath(null)}>×</button>
-            </div>
-            <DiffEditor
-              height="220px"
-              original={original}
-              modified={modified}
-              language={inferLanguage(activeDiffFile.path)}
-              theme="vs-dark"
-              onMount={(editor) => {
-                editor.onDidUpdateDiff(() => {
-                  const changes = editor.getLineChanges();
-                  if (changes && changes.length > 0) {
-                    editor.getModifiedEditor().revealLineInCenter(changes[0].modifiedStartLineNumber || 1);
-                  }
-                });
-              }}
-              options={{
-                readOnly: true,
-                renderSideBySide: false,
-                hideUnchangedRegions: { enabled: true },
-                minimap: { enabled: false },
-                scrollbar: { verticalScrollbarSize: 4, horizontalScrollbarSize: 4, useShadows: false },
-                overviewRulerLanes: 0,
-                hideCursorInOverviewRuler: true,
-                fontSize: 12,
-                automaticLayout: true,
-              }}
-            />
-          </div>
-        );
-      })()}
+      <div className="agent-diff-edit-tabs">
+        {olderCount > 0 ? (
+          <button className="agent-diff-overflow" onClick={() => setWindowStart(Math.max(0, windowStart - INLINE_DIFF_WINDOW))}>
+            ◄ +{olderCount} older
+          </button>
+        ) : null}
+        {visibleEdits.map((edit, index) => {
+          const absoluteIndex = windowStart + index;
+          return (
+            <button
+              key={absoluteIndex}
+              className={`agent-diff-edit-tab${selectedEditIdx === absoluteIndex ? " active" : ""}`}
+              onClick={() => setSelectedEditIdx(absoluteIndex)}
+            >
+              edit {absoluteIndex + 1} · {relativeTime(edit.ts)}
+            </button>
+          );
+        })}
+        {newerCount > 0 ? (
+          <button className="agent-diff-overflow" onClick={() => setWindowStart(Math.min(Math.max(0, edits.length - INLINE_DIFF_WINDOW), windowStart + INLINE_DIFF_WINDOW))}>
+            +{newerCount} newer ►
+          </button>
+        ) : null}
+        {edits.length > 1 ? (
+          <button className={`agent-diff-edit-tab total${selectedEditIdx === "total" ? " active" : ""}`} onClick={() => setSelectedEditIdx("total")}>
+            ∑ total
+          </button>
+        ) : null}
+      </div>
+      <div className="editor-pane diff-editor-pane">
+        <DiffEditor
+          height="100%"
+          original={original}
+          modified={modified}
+          language={inferLanguage(selectedFile.file.path)}
+          theme="vs-dark"
+          options={{
+            readOnly: true,
+            renderSideBySide: false,
+            hideUnchangedRegions: { enabled: true },
+            minimap: { enabled: false },
+            scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6, useShadows: false },
+            overviewRulerLanes: 0,
+            hideCursorInOverviewRuler: true,
+            fontSize: 13,
+            automaticLayout: true,
+          }}
+        />
+      </div>
     </div>
   );
 }
@@ -504,10 +537,18 @@ export function TaskCockpitPane({
   onOpenTaskArtifact,
   workspaceRoot,
   editingNowPath,
-  touchedFiles,
+  turns,
+  liveDiffEnabled,
+  onToggleLiveDiff,
+  cockpitDiffSelection,
+  onSetCockpitDiffSelection,
   onRevealFile,
-  isActivityExpanded,
-  onToggleActivityExpanded,
+  onOpenAgentDiffTab,
+  isCockpitRailExpanded,
+  activeCockpitRailPanel,
+  onToggleRailExpanded,
+  onSelectChecklistPanel,
+  onSelectTracePanel,
 }: {
   task: TaskSummary | null;
   epic: import("./types").EpicSummary | null;
@@ -521,10 +562,18 @@ export function TaskCockpitPane({
   onOpenTaskArtifact: (fileName: string) => void;
   workspaceRoot: string | null;
   editingNowPath: string | null;
-  touchedFiles: TouchedFile[];
+  turns: CockpitTurn[];
+  liveDiffEnabled: boolean;
+  onToggleLiveDiff: () => void;
+  cockpitDiffSelection: CockpitDiffSelection | null;
+  onSetCockpitDiffSelection: (selection: CockpitDiffSelection | null) => void;
   onRevealFile: (path: string) => void;
-  isActivityExpanded: boolean;
-  onToggleActivityExpanded: () => void;
+  onOpenAgentDiffTab: (path: string, edits: EditRecord[]) => void;
+  isCockpitRailExpanded: boolean;
+  activeCockpitRailPanel: "checklist" | "trace";
+  onToggleRailExpanded: () => void;
+  onSelectChecklistPanel: () => void;
+  onSelectTracePanel: () => void;
 }) {
   const checklistTab: OpenTab | null = checklistPath
     ? {
@@ -560,24 +609,69 @@ export function TaskCockpitPane({
     : null;
   const structuredChecklist = checklistTab ? parseChecklistDocument(checklistContent) : null;
   const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
+  const lastAutoSelectedKeyRef = useRef<string | null>(null);
+  const previousLiveDiffEnabledRef = useRef<boolean>(liveDiffEnabled);
+
+  useEffect(() => {
+    const newestTurn = turns[0];
+    const firstFile = newestTurn ? getTurnFiles(newestTurn)[0] ?? null : null;
+    const newestKey = firstFile ? `${newestTurn!.turnId}:${firstFile.path}:${firstFile.lastEditTs}` : null;
+    const wasLiveDiffEnabled = previousLiveDiffEnabledRef.current;
+    previousLiveDiffEnabledRef.current = liveDiffEnabled;
+
+    if (!newestTurn) {
+      lastAutoSelectedKeyRef.current = null;
+      if (cockpitDiffSelection !== null) onSetCockpitDiffSelection(null);
+      return;
+    }
+
+    if (!firstFile) {
+      return;
+    }
+
+    if (liveDiffEnabled) {
+      const justEnabled = !wasLiveDiffEnabled;
+      const newestChanged = newestKey !== lastAutoSelectedKeyRef.current;
+      if (!justEnabled && !newestChanged) {
+        return;
+      }
+      lastAutoSelectedKeyRef.current = newestKey;
+      onSetCockpitDiffSelection({ turnId: newestTurn.turnId, path: firstFile.path });
+      return;
+    }
+
+    lastAutoSelectedKeyRef.current = newestKey;
+    const selectedTurn = cockpitDiffSelection ? turns.find((turn) => turn.turnId === cockpitDiffSelection.turnId) : null;
+    if (selectedTurn && selectedTurn.files[cockpitDiffSelection!.path]) {
+      return;
+    }
+    if (cockpitDiffSelection === null) {
+      onSetCockpitDiffSelection({ turnId: newestTurn.turnId, path: firstFile.path });
+    }
+  }, [turns, liveDiffEnabled, cockpitDiffSelection, onSetCockpitDiffSelection]);
 
   return (
     <div className="task-cockpit-surface">
       <section className="task-cockpit-header">
         <div className="task-cockpit-title-block">
-          <div className="task-cockpit-eyebrow">
-            Live task cockpit{epic ? <span className="task-cockpit-epic-chip">{epic.id}</span> : null}
-          </div>
           <div className="task-cockpit-title-row">
-            <div
-            className="task-cockpit-title"
-          >
-            {task ? `${task.id} — ${task.slug}` : "No live task"}
-          </div>
+            {epic ? <span className="task-cockpit-epic-chip">{epic.id}</span> : null}
+            <div className="task-cockpit-title">{task ? `${task.id} — ${task.slug}` : "No live task"}</div>
             {task ? <TaskStatusCockpitMeta task={task} /> : null}
           </div>
+          {editingNowPath ? (
+            <div className="task-cockpit-live-row">
+              <span className="agent-activity-dot pulsing" />
+              <button className="agent-activity-file-link" onClick={() => onRevealFile(editingNowPath)}>
+                {workspaceRelativePath(editingNowPath, workspaceRoot)}
+              </button>
+            </div>
+          ) : null}
         </div>
         <div className="task-cockpit-actions">
+          <button className={`secondary-button compact-button${liveDiffEnabled ? " active-toggle" : ""}`} onClick={onToggleLiveDiff} title={liveDiffEnabled ? "Live diff on" : "Live diff off"}>
+            <span className={liveDiffEnabled ? "live-diff-icon on" : "live-diff-icon off"}>●</span> Live diff
+          </button>
           <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("checklist.md")} disabled={!task}>☑ Checklist</button>
           <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("plan.md")} disabled={!task?.latestVersion}>📝 Plan</button>
           <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("trace.md")} disabled={!task?.latestVersion}>🕘 Trace</button>
@@ -585,55 +679,83 @@ export function TaskCockpitPane({
         </div>
       </section>
 
-      <AgentActivityStrip
-        workspaceRoot={workspaceRoot}
-        editingNowPath={editingNowPath}
-        touchedFiles={touchedFiles}
-        onRevealFile={onRevealFile}
-        expanded={isActivityExpanded}
-        onToggleExpanded={onToggleActivityExpanded}
-      />
-
-      <div className="task-cockpit-grid">
-        <section className="task-cockpit-column">
-          <div className="task-cockpit-column-header">
-            <div className="checklist-panel-eyebrow">State</div>
-            <div className="checklist-panel-title">Checklist</div>
-          </div>
-          {!task || !checklistTab || !structuredChecklist ? (
-            <EmptyState title="No live task" body="Select or activate a task in the live terminal session to populate the cockpit." />
-          ) : structuredChecklist.hasStructuredSurface ? (
-            <ChecklistStructuredPane
-              tab={checklistTab}
-              document={structuredChecklist}
-              isWhatsLeftExpanded={isWhatsLeftExpanded}
-              onToggleWhatsLeft={onToggleWhatsLeft}
-              onOpenMarkdownLink={(href) => onOpenMarkdownLink(checklistTab.path, href)}
-              mode="cockpit"
-            />
-          ) : (
-            <div className="markdown-preview">
-              <MarkdownContent tab={checklistTab} content={checklistContent} onOpenMarkdownLink={(href) => onOpenMarkdownLink(checklistTab.path, href)} />
-            </div>
-          )}
+      <div className={`task-cockpit-grid review-layout${isCockpitRailExpanded ? " checklist-open" : " checklist-closed"}`}>
+        <section className="task-cockpit-column task-cockpit-timeline-column">
+          <TurnTimeline
+            turns={turns}
+            selected={cockpitDiffSelection}
+            workspaceRoot={workspaceRoot}
+            onSelect={onSetCockpitDiffSelection}
+            onRevealFile={onRevealFile}
+            onOpenAgentDiffTab={onOpenAgentDiffTab}
+          />
         </section>
 
-        <section className="task-cockpit-column">
-          <div className="task-cockpit-column-header">
-            <div className="checklist-panel-eyebrow">History</div>
-            <div className="checklist-panel-title">Trace</div>
+        <section className="task-cockpit-column task-cockpit-diff-column">
+          <CockpitDiffPane selection={cockpitDiffSelection} turns={turns} />
+        </section>
+
+        <section className={`task-cockpit-column task-cockpit-rail-column${isCockpitRailExpanded ? " open" : " collapsed"}`}>
+          <div className="task-cockpit-rail-controls">
+            {isCockpitRailExpanded ? (
+              <div className="task-cockpit-rail-tabs">
+                <button
+                  type="button"
+                  className={`task-cockpit-rail-tab compact${activeCockpitRailPanel === "checklist" ? " active" : ""}`}
+                  onClick={onSelectChecklistPanel}
+                  title="Checklist"
+                >
+                  ☑
+                </button>
+                <button
+                  type="button"
+                  className={`task-cockpit-rail-tab compact${activeCockpitRailPanel === "trace" ? " active" : ""}`}
+                  onClick={onSelectTracePanel}
+                  title="Trace"
+                >
+                  🕘
+                </button>
+              </div>
+            ) : null}
+            <button type="button" className="task-cockpit-rail-toggle compact" onClick={onToggleRailExpanded} title={isCockpitRailExpanded ? "Hide side panel" : "Show side panel"}>
+              <span aria-hidden="true">{isCockpitRailExpanded ? "▾" : "▸"}</span>
+            </button>
           </div>
-          {!task ? (
-            <EmptyState title="No live trace" body="Trace history appears here once the live session is working on a task." />
-          ) : traceTab && structuredTrace?.hasStructuredSurface ? (
-            <TracePreviewPane tab={traceTab} document={structuredTrace} onOpenMarkdownLink={(href) => onOpenMarkdownLink(tracePath!, href)} />
-          ) : traceTab ? (
-            <div className="markdown-preview">
-              <MarkdownContent tab={traceTab} content={traceContent ?? ""} onOpenMarkdownLink={(href) => onOpenMarkdownLink(tracePath!, href)} />
-            </div>
-          ) : (
-            <EmptyState title="Trace unavailable" body="This task has no readable trace artifact yet." />
-          )}
+
+          {isCockpitRailExpanded && activeCockpitRailPanel === "checklist" ? (
+            !task || !checklistTab || !structuredChecklist ? (
+              <EmptyState title="No live task" body="Select or activate a task in the live terminal session to populate the cockpit." />
+            ) : structuredChecklist.hasStructuredSurface ? (
+              <ChecklistStructuredPane
+                tab={checklistTab}
+                document={structuredChecklist}
+                isWhatsLeftExpanded={isWhatsLeftExpanded}
+                onToggleWhatsLeft={onToggleWhatsLeft}
+                onOpenMarkdownLink={(href) => onOpenMarkdownLink(checklistTab.path, href)}
+                mode="cockpit"
+              />
+            ) : (
+              <div className="markdown-preview">
+                <MarkdownContent tab={checklistTab} content={checklistContent} onOpenMarkdownLink={(href) => onOpenMarkdownLink(checklistTab.path, href)} />
+              </div>
+            )
+          ) : null}
+
+          {isCockpitRailExpanded && activeCockpitRailPanel === "trace" ? (
+            <section className="task-cockpit-trace-drawer">
+              {!task ? (
+                <EmptyState title="No live trace" body="Trace history appears here once the live session is working on a task." />
+              ) : traceTab && structuredTrace?.hasStructuredSurface ? (
+                <TracePreviewPane tab={traceTab} document={structuredTrace} onOpenMarkdownLink={(href) => onOpenMarkdownLink(tracePath!, href)} />
+              ) : traceTab ? (
+                <div className="markdown-preview">
+                  <MarkdownContent tab={traceTab} content={traceContent ?? ""} onOpenMarkdownLink={(href) => onOpenMarkdownLink(tracePath!, href)} />
+                </div>
+              ) : (
+                <EmptyState title="Trace unavailable" body="This task has no readable trace artifact yet." />
+              )}
+            </section>
+          ) : null}
         </section>
       </div>
     </div>

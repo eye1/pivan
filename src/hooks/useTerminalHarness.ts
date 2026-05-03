@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { applyFileEditedActivity, applyFileEditingActivity, resolveHarnessEventRoute, type SessionActivity } from "../harnessEvents";
+import { resolveHarnessEventRoute } from "../harnessEvents";
 import { findTaskForPath } from "../parsers";
+import { applySessionActivityEvent, type SessionActivityBySession } from "../sessionActivity";
 import { resolveRememberedTaskPath } from "../sessionSelection";
 import { LIVE_COCKPIT_TAB_ID, type AgentStatus, type HarnessGuiEvent, type OpenTab, type TaskSummary, type WorkspaceSummary } from "../types";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../services/workspace";
@@ -36,7 +37,7 @@ export function useTerminalHarness({
   const [activeTerminalSessionId, setActiveTerminalSessionId] = useState<number | null>(null);
   const [liveTerminalSessionId, setLiveTerminalSessionId] = useState<number | null>(null);
   const [terminalSessionTaskPaths, setTerminalSessionTaskPaths] = useState<Record<number, string | null>>({});
-  const [sessionActivity, setSessionActivity] = useState<SessionActivity>({});
+  const [sessionActivity, setSessionActivity] = useState<SessionActivityBySession>({});
   const [sessionStatuses, setSessionStatuses] = useState<Map<number, AgentStatus>>(new Map());
   const harnessEventHandlerRef = useRef<(event: HarnessGuiEvent) => Promise<void>>(async () => {});
 
@@ -152,13 +153,15 @@ export function useTerminalHarness({
       switch (event.eventType) {
         case "agent-busy":
           setSessionStatuses((current) => new Map(current).set(sid, "busy"));
+          setSessionActivity((current) =>
+            applySessionActivityEvent(current, sid, { type: "agent-busy", now: Date.now(), note: event.note }),
+          );
           return;
         case "agent-idle":
           setSessionStatuses((current) => new Map(current).set(sid, "idle"));
-          setSessionActivity((current) => {
-            if (!current[sid]?.editingNowPath) return current;
-            return { ...current, [sid]: { ...current[sid], editingNowPath: null } };
-          });
+          setSessionActivity((current) =>
+            applySessionActivityEvent(current, sid, { type: "agent-idle", now: Date.now() }),
+          );
           return;
         case "agent-retrying":
           setSessionStatuses((current) => new Map(current).set(sid, "retrying"));
@@ -180,27 +183,22 @@ export function useTerminalHarness({
         return next;
       });
       await rememberTerminalSessionTask(sid, null, null, sid === liveTerminalSessionId);
-      setSessionActivity((current) => {
-        if (!(sid in current)) return current;
-        const next = { ...current };
-        delete next[sid];
-        return next;
-      });
+      setSessionActivity((current) => applySessionActivityEvent(current, sid, { type: "session-ended" }));
       return;
     }
 
     if (route === "file-editing") {
       const sid = eventSessionId!;
-      if (event.primaryPath) {
-        setSessionActivity((current) => applyFileEditingActivity(current, sid, event.primaryPath));
-      }
+      setSessionActivity((current) => applySessionActivityEvent(current, sid, { type: "file-editing", path: event.primaryPath }));
       return;
     }
 
     if (route === "file-edited") {
       const sid = eventSessionId!;
       const now = Date.now();
-      setSessionActivity((current) => applyFileEditedActivity(current, sid, event.filePaths, now, event.diffPayload));
+      setSessionActivity((current) =>
+        applySessionActivityEvent(current, sid, { type: "file-edited", filePaths: event.filePaths, now, diffPayload: event.diffPayload }),
+      );
       return;
     }
 
@@ -235,10 +233,7 @@ export function useTerminalHarness({
     }
 
     if (event.eventType === "task-activated") {
-      setSessionActivity((current) => ({
-        ...current,
-        [liveSid]: { editingNowPath: null, touchedFiles: [] },
-      }));
+      setSessionActivity((current) => applySessionActivityEvent(current, liveSid, { type: "task-activated" }));
       await openTaskCockpitForTask(taskMatch?.task ?? null, true);
     }
   }
@@ -265,8 +260,9 @@ export function useTerminalHarness({
     };
   }, []);
 
-  const editingNowPath = liveTerminalSessionId !== null ? (sessionActivity[liveTerminalSessionId]?.editingNowPath ?? null) : null;
-  const touchedFiles = liveTerminalSessionId !== null ? (sessionActivity[liveTerminalSessionId]?.touchedFiles ?? []) : [];
+  const currentSessionActivity = liveTerminalSessionId !== null ? (sessionActivity[liveTerminalSessionId] ?? null) : null;
+  const editingNowPath = currentSessionActivity?.editingNowPath ?? null;
+  const turns = currentSessionActivity?.turns ?? [];
 
   return {
     activeTerminalSessionId,
@@ -280,7 +276,7 @@ export function useTerminalHarness({
     setSessionActivity,
     setSessionStatuses,
     editingNowPath,
-    touchedFiles,
+    turns,
     syncTaskSelectionForTerminalSession,
   };
 }

@@ -97,6 +97,29 @@ export type EditRecord = {
   after: string;
 };
 
+export type CockpitTurnFile = {
+  path: string;
+  firstEditTs: number;
+  lastEditTs: number;
+  edits: EditRecord[];
+};
+
+export type CockpitTurn = {
+  turnId: string;
+  guiTerminalSessionId: number;
+  startedTs: number;
+  endedTs: number | null;
+  status: "in_progress" | "complete";
+  promptPreview: string | null;
+  files: Record<string, CockpitTurnFile>;
+};
+
+export type SessionActivity = {
+  editingNowPath: string | null;
+  currentTurnId: string | null;
+  turns: CockpitTurn[];
+};
+
 export type TouchedFile = {
   path: string;
   ts: number;
@@ -129,6 +152,11 @@ export type TerminalOutputEvent = {
 
 export type TerminalExitEvent = {
   sessionId: number;
+};
+
+export type CockpitDiffSelection = {
+  turnId: string;
+  path: string;
 };
 
 export type OpenTab = {

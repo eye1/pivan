@@ -7,7 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
 
-use crate::{current_workspace_root, ensure_workspace_path};
+use crate::workspace_ops::{current_workspace_root, ensure_workspace_path};
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
