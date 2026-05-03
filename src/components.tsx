@@ -74,22 +74,6 @@ export function MarkdownContent({
   );
 }
 
-// ---------------------------------------------------------------------------
-// CopyToast
-// ---------------------------------------------------------------------------
-
-export function CopyToast({ message, onClear }: { message: string | null; onClear: () => void }) {
-  const onClearRef = useRef(onClear);
-  onClearRef.current = onClear;
-  useEffect(() => {
-    if (!message) return;
-    const id = window.setTimeout(() => onClearRef.current(), 2000);
-    return () => window.clearTimeout(id);
-  }, [message]);
-  if (!message) return null;
-  return <div className="copy-toast">{message}</div>;
-}
-
 export function WorkspaceMarkdownImage({
   baseFilePath,
   src,
