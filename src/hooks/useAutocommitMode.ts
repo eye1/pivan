@@ -3,6 +3,9 @@ import { joinPath } from "../parsers";
 import { createWorkspaceFile, readWorkspaceFile, writeWorkspaceFile } from "../services/workspace";
 
 const SETTINGS_FILE = ".repohub-gui-settings.json";
+const DEFAULT_SETTINGS = {
+  autoCommitEnabled: true,
+};
 
 type RepoHubGuiSettings = {
   autoCommitEnabled?: boolean;
@@ -39,16 +42,19 @@ export function useAutocommitMode({
       return;
     }
 
+    const bootstrapContent = `${JSON.stringify(DEFAULT_SETTINGS, null, 2)}\n`;
+
     void readWorkspaceFile(settingsPath(workspaceRoot))
       .then((content) => {
         if (cancelled) return;
         const parsed = parseSettings(content);
-        setAutoCommitEnabled(parsed.autoCommitEnabled ?? true);
+        setAutoCommitEnabled(parsed.autoCommitEnabled ?? DEFAULT_SETTINGS.autoCommitEnabled);
         setIsLoaded(true);
       })
       .catch(() => {
         if (cancelled) return;
-        setAutoCommitEnabled(true);
+        void createWorkspaceFile(workspaceRoot, SETTINGS_FILE, bootstrapContent).catch(() => undefined);
+        setAutoCommitEnabled(DEFAULT_SETTINGS.autoCommitEnabled);
         setIsLoaded(true);
       });
 
@@ -61,7 +67,7 @@ export function useAutocommitMode({
     if (!workspaceRoot) return;
     const previousValue = autoCommitEnabled;
     const path = settingsPath(workspaceRoot);
-    const content = `${JSON.stringify({ autoCommitEnabled: nextValue }, null, 2)}\n`;
+    const content = `${JSON.stringify({ ...DEFAULT_SETTINGS, autoCommitEnabled: nextValue }, null, 2)}\n`;
     setAutoCommitEnabled(nextValue);
     try {
       await writeWorkspaceFile(path, content);

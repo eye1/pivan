@@ -13,14 +13,9 @@ export function TerminalPanel({
   activeFilePath,
   selectedTaskPath,
   terminalHeight,
-  followHarness,
-  autoCommitEnabled,
-  isAutoCommitModeLoaded,
   activeSessionId,
   liveSessionId,
   sessionStatuses,
-  setFollowHarness,
-  onToggleAutoCommit,
   setActiveSessionId,
   setLiveSessionId,
   onSessionCreated,
@@ -31,14 +26,9 @@ export function TerminalPanel({
   activeFilePath: string | null;
   selectedTaskPath: string | null;
   terminalHeight: number;
-  followHarness: boolean;
-  autoCommitEnabled: boolean;
-  isAutoCommitModeLoaded: boolean;
   activeSessionId: number | null;
   liveSessionId: number | null;
   sessionStatuses: Map<number, AgentStatus>;
-  setFollowHarness: React.Dispatch<React.SetStateAction<boolean>>;
-  onToggleAutoCommit: () => void;
   setActiveSessionId: React.Dispatch<React.SetStateAction<number | null>>;
   setLiveSessionId: React.Dispatch<React.SetStateAction<number | null>>;
   onSessionCreated: (sessionId: number) => void;
@@ -288,22 +278,6 @@ export function TerminalPanel({
     <>
       <div className="panel-header editor-tabs terminal-header compact-terminal-header">
         <div className="artifact-actions compact-actions terminal-toolbar-actions terminal-toolbar-left">
-          <button
-            className={followHarness ? "secondary-button compact-button active-toggle" : "secondary-button compact-button"}
-            onClick={() => setFollowHarness((current) => !current)}
-            disabled={sessions.length === 0 || liveSessionId === null}
-            title={liveSessionId === null ? "Choose a live terminal session to enable live updates" : `Live updates ${followHarness ? "on" : "off"} for selected live session`}
-          >
-            {followHarness ? "Live on" : "Live off"}
-          </button>
-          <button
-            className={autoCommitEnabled ? "secondary-button compact-button active-toggle" : "secondary-button compact-button"}
-            onClick={onToggleAutoCommit}
-            disabled={!workspaceRoot || !isAutoCommitModeLoaded}
-            title={autoCommitEnabled ? "Auto-commit on" : "Auto-commit off"}
-          >
-            {autoCommitEnabled ? "Auto-commit on" : "Auto-commit off"}
-          </button>
           <button
             className="secondary-button compact-button"
             onClick={() => void createSession(resolveTerminalCwd(workspaceRoot, activeFilePath, selectedTaskPath))}

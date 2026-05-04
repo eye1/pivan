@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { DiffEditor } from "@monaco-editor/react";
-import type { CockpitDiffSelection, CockpitTurn, CockpitTurnFile, EditRecord, OpenTab, ParsedChecklistDocument, ParsedChecklistItem, ParsedTraceDocument, ParsedTraceEntry, TaskSummary } from "./types";
+import type { AgentStatus, CockpitDiffSelection, CockpitTurn, CockpitTurnFile, EditRecord, OpenTab, ParsedChecklistDocument, ParsedChecklistItem, ParsedTraceDocument, ParsedTraceEntry, TaskSummary } from "./types";
 import {
   buildNewestFirstTraceEntries,
   inferLanguage,
@@ -560,7 +560,13 @@ export function TaskCockpitPane({
   workspaceRoot,
   editingNowPath,
   turns,
+  followHarness,
+  autoCommitEnabled,
+  liveAgentStatus,
+  liveDiffAvailable,
   liveDiffEnabled,
+  onToggleFollowHarness,
+  onToggleAutoCommit,
   onToggleLiveDiff,
   cockpitDiffSelection,
   onSetCockpitDiffSelection,
@@ -585,7 +591,13 @@ export function TaskCockpitPane({
   workspaceRoot: string | null;
   editingNowPath: string | null;
   turns: CockpitTurn[];
+  followHarness: boolean;
+  autoCommitEnabled: boolean;
+  liveAgentStatus: AgentStatus;
+  liveDiffAvailable: boolean;
   liveDiffEnabled: boolean;
+  onToggleFollowHarness: () => void;
+  onToggleAutoCommit: () => void;
   onToggleLiveDiff: () => void;
   cockpitDiffSelection: CockpitDiffSelection | null;
   onSetCockpitDiffSelection: (selection: CockpitDiffSelection | null) => void;
@@ -664,13 +676,14 @@ export function TaskCockpitPane({
     }
 
     lastAutoSelectedKeyRef.current = newestKey;
-    const selectedTurn = cockpitDiffSelection ? visibleTurns.find((turn) => turn.turnId === cockpitDiffSelection.turnId) : null;
-    if (selectedTurn && selectedTurn.files[cockpitDiffSelection!.path]) {
+    if (cockpitDiffSelection === null) {
       return;
     }
-    if (cockpitDiffSelection === null) {
-      onSetCockpitDiffSelection({ turnId: newestTurn.turnId, path: firstFile.path });
+    const selectedTurn = visibleTurns.find((turn) => turn.turnId === cockpitDiffSelection.turnId);
+    if (selectedTurn && selectedTurn.files[cockpitDiffSelection.path]) {
+      return;
     }
+    onSetCockpitDiffSelection(null);
   }, [visibleTurns, liveDiffEnabled, cockpitDiffSelection, onSetCockpitDiffSelection]);
 
   return (
@@ -692,9 +705,24 @@ export function TaskCockpitPane({
           ) : null}
         </div>
         <div className="task-cockpit-actions">
-          <button className={`secondary-button compact-button${liveDiffEnabled ? " active-toggle" : ""}`} onClick={onToggleLiveDiff} title={liveDiffEnabled ? "Live diff on" : "Live diff off"}>
-            <span className={liveDiffEnabled ? "live-diff-icon on" : "live-diff-icon off"}>●</span> Live diff
-          </button>
+          <div className="session-control-cluster">
+            <span className="session-control-cluster-label">Session</span>
+            <div className="session-control-cluster-buttons">
+              <button className={followHarness ? "secondary-button compact-button status-toggle-button active-toggle" : "secondary-button compact-button status-toggle-button off"} onClick={onToggleFollowHarness} title={followHarness ? "Follow session on" : "Follow session off"}>
+                <span className={followHarness ? "session-control-icon on" : "session-control-icon off"}>{followHarness ? "●" : "○"}</span>
+                Follow session
+              </button>
+              <button className={liveDiffEnabled ? "secondary-button compact-button status-toggle-button active-toggle" : "secondary-button compact-button status-toggle-button off"} onClick={onToggleLiveDiff} disabled={!liveDiffAvailable} title={!liveDiffAvailable ? "Select a live terminal session first" : liveDiffEnabled ? "Auto-follow diffs on" : "Auto-follow diffs off"}>
+                <span className={liveDiffEnabled ? "session-control-icon on" : "session-control-icon off"}>{liveDiffEnabled ? "●" : "○"}</span>
+                Auto-follow diffs
+              </button>
+              <button className={autoCommitEnabled ? "secondary-button compact-button status-toggle-button active-toggle" : "secondary-button compact-button status-toggle-button off"} onClick={onToggleAutoCommit} title={autoCommitEnabled ? "Auto-commit on" : "Auto-commit off"}>
+                <span className={autoCommitEnabled ? "session-control-icon on" : "session-control-icon off"}>{autoCommitEnabled ? "●" : "○"}</span>
+                Auto-commit
+              </button>
+              {liveAgentStatus === "awaiting-input" ? <span className="approval-needed-chip">Approval/input needed</span> : null}
+            </div>
+          </div>
           <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("checklist.md")} disabled={!task}>☑ Checklist</button>
           <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("plan.md")} disabled={!task?.latestVersion}>📝 Plan</button>
           <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("trace.md")} disabled={!task?.latestVersion}>🕘 Trace</button>

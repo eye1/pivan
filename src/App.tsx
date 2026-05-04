@@ -177,7 +177,6 @@ function App() {
 
   const {
     autoCommitEnabled,
-    isAutoCommitModeLoaded,
     setAutoCommitEnabled,
   } = useAutocommitMode({
     workspaceRoot: workspace?.root ?? null,
@@ -548,7 +547,13 @@ function App() {
             workspace={workspace}
             editingNowPath={editingNowPath}
             turns={turns}
-            liveDiffEnabled={liveTerminalSessionId !== null ? (liveDiffEnabledBySession[liveTerminalSessionId] ?? true) : true}
+            followHarness={followHarness}
+            autoCommitEnabled={autoCommitEnabled}
+            liveAgentStatus={liveTerminalSessionId !== null ? (sessionStatuses.get(liveTerminalSessionId) ?? "unknown") : "unknown"}
+            liveDiffAvailable={liveTerminalSessionId !== null}
+            liveDiffEnabled={liveTerminalSessionId !== null ? (liveDiffEnabledBySession[liveTerminalSessionId] ?? true) : false}
+            onToggleFollowHarness={() => setFollowHarness((current) => !current)}
+            onToggleAutoCommit={() => void setAutoCommitEnabled(!autoCommitEnabled)}
             onToggleLiveDiff={() => {
               if (liveTerminalSessionId === null) return;
               setLiveDiffEnabledBySession((current) => ({
@@ -587,14 +592,9 @@ function App() {
             activeFilePath={activeTab?.path ?? null}
             selectedTaskPath={selectedTaskPath}
             terminalHeight={terminalHeight}
-            followHarness={followHarness}
             activeSessionId={activeTerminalSessionId}
             liveSessionId={liveTerminalSessionId}
             sessionStatuses={sessionStatuses}
-            setFollowHarness={setFollowHarness}
-            autoCommitEnabled={autoCommitEnabled}
-            isAutoCommitModeLoaded={isAutoCommitModeLoaded}
-            onToggleAutoCommit={() => void setAutoCommitEnabled(!autoCommitEnabled)}
             setActiveSessionId={setActiveTerminalSessionId}
             setLiveSessionId={setLiveTerminalSessionId}
             onSessionCreated={(sessionId) => {

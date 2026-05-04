@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import Editor, { DiffEditor } from "@monaco-editor/react";
-import type { CockpitDiffSelection, CockpitTurn, EditRecord, MarkdownMode, OpenTab, SidebarView, TaskSummary, WorkspaceSummary } from "./types";
+import type { AgentStatus, CockpitDiffSelection, CockpitTurn, EditRecord, MarkdownMode, OpenTab, SidebarView, TaskSummary, WorkspaceSummary } from "./types";
 import { findTaskForPath, inferLanguage } from "./parsers";
 import { EmptyState } from "./components";
 import { TaskCockpitPane, MarkdownPreviewPane } from "./TaskCockpitPane";
@@ -189,7 +189,13 @@ export function EditorArea({
   workspace,
   editingNowPath,
   turns,
+  followHarness,
+  autoCommitEnabled,
+  liveAgentStatus,
+  liveDiffAvailable,
   liveDiffEnabled,
+  onToggleFollowHarness,
+  onToggleAutoCommit,
   onToggleLiveDiff,
   cockpitDiffSelection,
   onSetCockpitDiffSelection,
@@ -217,7 +223,13 @@ export function EditorArea({
   workspace: WorkspaceSummary | null;
   editingNowPath: string | null;
   turns: CockpitTurn[];
+  followHarness: boolean;
+  autoCommitEnabled: boolean;
+  liveAgentStatus: AgentStatus;
+  liveDiffAvailable: boolean;
   liveDiffEnabled: boolean;
+  onToggleFollowHarness: () => void;
+  onToggleAutoCommit: () => void;
   onToggleLiveDiff: () => void;
   cockpitDiffSelection: CockpitDiffSelection | null;
   onSetCockpitDiffSelection: (selection: CockpitDiffSelection | null) => void;
@@ -342,7 +354,13 @@ export function EditorArea({
               workspaceRoot={workspace?.root ?? null}
               editingNowPath={editingNowPath}
               turns={turns}
+              followHarness={followHarness}
+              autoCommitEnabled={autoCommitEnabled}
+              liveAgentStatus={liveAgentStatus}
+              liveDiffAvailable={liveDiffAvailable}
               liveDiffEnabled={liveDiffEnabled}
+              onToggleFollowHarness={onToggleFollowHarness}
+              onToggleAutoCommit={onToggleAutoCommit}
               onToggleLiveDiff={onToggleLiveDiff}
               cockpitDiffSelection={cockpitDiffSelection}
               onSetCockpitDiffSelection={onSetCockpitDiffSelection}
