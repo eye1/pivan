@@ -238,6 +238,8 @@ export function useTerminalHarness({
       setSessionActivity((current) => applySessionActivityEvent(current, liveSid, { type: "task-activated" }));
       await openTaskCockpitForTask(taskMatch?.task ?? null, true);
     }
+
+    onFileActivity?.();
   }
 
   harnessEventHandlerRef.current = handleHarnessEvent;
