@@ -1,4 +1,3 @@
-// test
 import { useEffect, useState } from "react";
 import { joinPath } from "../parsers";
 import { createWorkspaceFile, readWorkspaceFile, writeWorkspaceFile } from "../services/workspace";
