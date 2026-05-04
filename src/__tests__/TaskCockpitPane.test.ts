@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { getVisibleTurns } from "../TaskCockpitPane";
+import type { CockpitTurn } from "../types";
+
+function makeTurn(overrides: Partial<CockpitTurn> = {}): CockpitTurn {
+  return {
+    turnId: "turn-1",
+    guiTerminalSessionId: 1,
+    startedTs: 1000,
+    endedTs: 2000,
+    status: "complete",
+    promptPreview: null,
+    files: {},
+    ...overrides,
+  };
+}
+
+describe("getVisibleTurns", () => {
+  it("filters out turns whose files have no captured diffs", () => {
+    const hiddenTurn = makeTurn({
+      turnId: "turn-hidden",
+      files: {
+        "/src/no-diff.ts": {
+          path: "/src/no-diff.ts",
+          firstEditTs: 1000,
+          lastEditTs: 1001,
+          edits: [],
+        },
+      },
+    });
+    const visibleTurn = makeTurn({
+      turnId: "turn-visible",
+      files: {
+        "/src/with-diff.ts": {
+          path: "/src/with-diff.ts",
+          firstEditTs: 1002,
+          lastEditTs: 1003,
+          edits: [{ ts: 1003, before: "a", after: "b" }],
+        },
+      },
+    });
+
+    expect(getVisibleTurns([hiddenTurn, visibleTurn])).toEqual([visibleTurn]);
+  });
+
+  it("keeps turn order for reviewable turns", () => {
+    const newerVisibleTurn = makeTurn({
+      turnId: "turn-newer",
+      startedTs: 2000,
+      files: {
+        "/src/newer.ts": {
+          path: "/src/newer.ts",
+          firstEditTs: 2000,
+          lastEditTs: 2001,
+          edits: [{ ts: 2001, before: "x", after: "y" }],
+        },
+      },
+    });
+    const hiddenTurn = makeTurn({
+      turnId: "turn-hidden",
+      startedTs: 1500,
+      files: {
+        "/src/no-diff.ts": {
+          path: "/src/no-diff.ts",
+          firstEditTs: 1500,
+          lastEditTs: 1501,
+          edits: [],
+        },
+      },
+    });
+    const olderVisibleTurn = makeTurn({
+      turnId: "turn-older",
+      startedTs: 1000,
+      files: {
+        "/src/older.ts": {
+          path: "/src/older.ts",
+          firstEditTs: 1000,
+          lastEditTs: 1001,
+          edits: [{ ts: 1001, before: "m", after: "n" }],
+        },
+      },
+    });
+
+    expect(getVisibleTurns([newerVisibleTurn, hiddenTurn, olderVisibleTurn]).map((turn) => turn.turnId)).toEqual([
+      "turn-newer",
+      "turn-older",
+    ]);
+  });
+});

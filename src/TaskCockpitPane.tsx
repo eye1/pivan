@@ -343,6 +343,10 @@ function getTurnFiles(turn: CockpitTurn): CockpitTurnFile[] {
   return Object.values(turn.files).sort((left, right) => right.lastEditTs - left.lastEditTs);
 }
 
+export function getVisibleTurns(turns: CockpitTurn[]): CockpitTurn[] {
+  return turns.filter((turn) => getTurnFiles(turn).some((file) => file.edits.length > 0));
+}
+
 function TurnTimeline({
   turns,
   selected,
@@ -359,7 +363,7 @@ function TurnTimeline({
   onOpenAgentDiffTab: (path: string, edits: EditRecord[]) => void;
 }) {
   if (turns.length === 0) {
-    return <EmptyState title="No turns yet" body="Run the agent in this terminal session to populate reviewable turns." />;
+    return <EmptyState title="No reviewable turns yet" body="Run the agent in this terminal session until file diffs are captured to populate reviewable turns." />;
   }
 
   return (
@@ -609,11 +613,12 @@ export function TaskCockpitPane({
     : null;
   const structuredChecklist = checklistTab ? parseChecklistDocument(checklistContent) : null;
   const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
+  const visibleTurns = useMemo(() => getVisibleTurns(turns), [turns]);
   const lastAutoSelectedKeyRef = useRef<string | null>(null);
   const previousLiveDiffEnabledRef = useRef<boolean>(liveDiffEnabled);
 
   useEffect(() => {
-    const newestTurn = turns[0];
+    const newestTurn = visibleTurns[0];
     const firstFile = newestTurn ? getTurnFiles(newestTurn)[0] ?? null : null;
     const newestKey = firstFile ? `${newestTurn!.turnId}:${firstFile.path}:${firstFile.lastEditTs}` : null;
     const wasLiveDiffEnabled = previousLiveDiffEnabledRef.current;
@@ -641,14 +646,14 @@ export function TaskCockpitPane({
     }
 
     lastAutoSelectedKeyRef.current = newestKey;
-    const selectedTurn = cockpitDiffSelection ? turns.find((turn) => turn.turnId === cockpitDiffSelection.turnId) : null;
+    const selectedTurn = cockpitDiffSelection ? visibleTurns.find((turn) => turn.turnId === cockpitDiffSelection.turnId) : null;
     if (selectedTurn && selectedTurn.files[cockpitDiffSelection!.path]) {
       return;
     }
     if (cockpitDiffSelection === null) {
       onSetCockpitDiffSelection({ turnId: newestTurn.turnId, path: firstFile.path });
     }
-  }, [turns, liveDiffEnabled, cockpitDiffSelection, onSetCockpitDiffSelection]);
+  }, [visibleTurns, liveDiffEnabled, cockpitDiffSelection, onSetCockpitDiffSelection]);
 
   return (
     <div className="task-cockpit-surface">
@@ -682,7 +687,7 @@ export function TaskCockpitPane({
       <div className={`task-cockpit-grid review-layout${isCockpitRailExpanded ? " checklist-open" : " checklist-closed"}`}>
         <section className="task-cockpit-column task-cockpit-timeline-column">
           <TurnTimeline
-            turns={turns}
+            turns={visibleTurns}
             selected={cockpitDiffSelection}
             workspaceRoot={workspaceRoot}
             onSelect={onSetCockpitDiffSelection}
@@ -692,7 +697,7 @@ export function TaskCockpitPane({
         </section>
 
         <section className="task-cockpit-column task-cockpit-diff-column">
-          <CockpitDiffPane selection={cockpitDiffSelection} turns={turns} />
+          <CockpitDiffPane selection={cockpitDiffSelection} turns={visibleTurns} />
         </section>
 
         <section className={`task-cockpit-column task-cockpit-rail-column${isCockpitRailExpanded ? " open" : " collapsed"}`}>
