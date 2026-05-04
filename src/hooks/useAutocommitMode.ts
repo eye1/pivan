@@ -31,13 +31,12 @@ export function useAutocommitMode({
   workspaceRoot: string | null;
   onError: (message: string | null) => void;
 }) {
-  const [autoCommitEnabled, setAutoCommitEnabled] = useState(true);
+  const [autoCommitEnabled, setAutoCommitEnabled] = useState(false);
   const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     if (!workspaceRoot) {
-      setAutoCommitEnabled(true);
       setIsLoaded(false);
       return;
     }
