@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { type TreeApi } from "react-arborist";
 import type { EpicSummary, FileSearchResult, GitChangedFile, OpenSource, ProjectTreeNode, SidebarView, TaskSummary } from "./types";
+import { formatRhTaskCommand } from "./utils";
 import {
   computeEpicProgressPercent,
   filterVisibleTasks,
@@ -124,7 +125,7 @@ export function TaskBucket({
                 onClick={() => onOpenTask(task)}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  setContextMenu({ x: e.clientX, y: e.clientY, command: `/rh-task ${epicId}/${task.id}` });
+                  setContextMenu({ x: e.clientX, y: e.clientY, command: formatRhTaskCommand(epicId, task.id) });
                 }}
               >
                 <span className="task-button-main">

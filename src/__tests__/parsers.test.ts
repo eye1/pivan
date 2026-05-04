@@ -177,6 +177,35 @@ describe("parseChecklistDocument", () => {
     expect(headings).not.toContain("What's left");
     expect(headings).not.toContain("Outputs");
   });
+
+  it("preserves grouped phase headings in the E0008/T002-style regression example", () => {
+    const parsed = parseChecklistDocument(`## Phases
+
+### Phase 1 — investigation + seam confirmation
+
+- [x] Read both T001 artifacts fully before editing anything
+- [x] Inspect existing flag/mode usage in every target repo
+- [ ] Verify the km-user TOTP secret dependency/risk early
+
+### Phase 4 — Category A: split DB envs, minimal runtime seam
+
+- [ ] Implement km-logger fork DB target selection
+- [ ] Implement km-user fork DB target selection
+- [ ] Implement km-staking fork DB target selection
+
+### Phase 7 — operator review + follow-up fixes
+
+- [ ] Present the implementation summary and deviations from T001
+- [ ] Collect operator feedback
+- [ ] Apply final fixes if needed
+`);
+    expect(parsed.phases).toHaveLength(3);
+    expect(parsed.phases[0]!.kind).toBe("group");
+    expect(parsed.phases[0]!.text).toBe("Phase 1 — investigation + seam confirmation");
+    expect(parsed.phases[0]!.children).toHaveLength(3);
+    expect(parsed.phases[1]!.text).toContain("Category A");
+    expect(parsed.phases[2]!.text).toContain("operator review + follow-up fixes");
+  });
 });
 
 // ---------------------------------------------------------------------------
