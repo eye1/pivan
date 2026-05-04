@@ -19,6 +19,7 @@ type UseTerminalHarnessParams = {
   setBrowsedTaskPath: React.Dispatch<React.SetStateAction<string | null>>;
   setSidebarView: React.Dispatch<React.SetStateAction<"project" | "tasks" | "diff">>;
   setOpenTabs: React.Dispatch<React.SetStateAction<OpenTab[]>>;
+  onFileActivity?: () => void;
 };
 
 export function useTerminalHarness({
