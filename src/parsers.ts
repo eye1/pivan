@@ -58,9 +58,9 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
     (s) => s !== whatsLeftSection && s !== phasesSection && s !== outputsSection,
   );
 
-  const whatsLeft = parseChecklistItems(whatsLeftSection?.body ?? "");
-  const phases = parseChecklistItems(phasesSection?.body ?? "");
-  const outputs = parseChecklistItems(outputsSection?.body ?? "");
+  const whatsLeft = parseChecklistSectionItems(whatsLeftSection?.body ?? "");
+  const phases = parseChecklistSectionItems(phasesSection?.body ?? "");
+  const outputs = parseChecklistSectionItems(outputsSection?.body ?? "");
 
   return {
     intro: introLines.join("\n").trim(),
@@ -95,7 +95,7 @@ export function parseChecklistItems(content: string): ParsedChecklistItem[] {
       const indent = (checklistMatch?.[1] ?? bulletMatch?.[1] ?? "").length;
       const text = (checklistMatch?.[3] ?? bulletMatch?.[3] ?? "").trim();
       const checked = checklistMatch ? checklistMatch[2].toLowerCase() === "x" : null;
-      const item: ParsedChecklistItem = { text, checked, children: [] };
+      const item: ParsedChecklistItem = { text, checked, children: [], kind: "item" };
 
       while (stack.length > 0 && indent <= stack[stack.length - 1]!.indent) {
         stack.pop();
@@ -121,6 +121,57 @@ export function parseChecklistItems(content: string): ParsedChecklistItem[] {
   }
 
   return root;
+}
+
+function reindexRootChecklistItems(items: ParsedChecklistItem[]) {
+  return items.map((item, index) => ({ ...item, sourceIndex: index }));
+}
+
+export function parseChecklistSectionItems(content: string): ParsedChecklistItem[] {
+  const lines = content.split("\n");
+  const root: ParsedChecklistItem[] = [];
+  let freeformLines: string[] = [];
+  let currentGroupHeading: string | null = null;
+  let currentGroupLines: string[] = [];
+
+  const flushFreeform = () => {
+    if (freeformLines.length === 0) return;
+    root.push(...parseChecklistItems(freeformLines.join("\n")));
+    freeformLines = [];
+  };
+
+  const flushGroup = () => {
+    if (currentGroupHeading === null) return;
+    root.push({
+      text: currentGroupHeading,
+      checked: null,
+      children: parseChecklistItems(currentGroupLines.join("\n")),
+      kind: "group",
+    });
+    currentGroupHeading = null;
+    currentGroupLines = [];
+  };
+
+  for (const line of lines) {
+    const subheadingMatch = line.match(/^#{3,6}\s+(.+)$/);
+    if (subheadingMatch) {
+      flushFreeform();
+      flushGroup();
+      currentGroupHeading = subheadingMatch[1]!.trim();
+      continue;
+    }
+
+    if (currentGroupHeading !== null) {
+      currentGroupLines.push(line);
+    } else {
+      freeformLines.push(line);
+    }
+  }
+
+  flushFreeform();
+  flushGroup();
+
+  return reindexRootChecklistItems(root);
 }
 
 export function summarizeChecklistItems(items: ParsedChecklistItem[]) {

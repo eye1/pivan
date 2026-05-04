@@ -55,10 +55,11 @@ export function ChecklistItemTree({
     <ul className={compact ? "checklist-item-tree compact" : "checklist-item-tree"}>
       {renderedItems.map((item, index) => {
         const toneClass = item.checked === true ? "done" : item.checked === false ? "todo" : "neutral";
+        const marker = item.kind === "group" ? "▸" : item.checked === true ? "✓" : item.checked === false ? "•" : "—";
         return (
           <li key={`${item.text}-${index}`} className={item.checked === true ? "checklist-item done" : "checklist-item"}>
             <div className="checklist-item-row">
-              <span className={`checklist-check ${toneClass}`}>{item.checked === true ? "✓" : item.checked === false ? "•" : "—"}</span>
+              <span className={`checklist-check ${toneClass}`}>{marker}</span>
               <span className="checklist-item-text">{item.text}</span>
             </div>
             {item.children.length > 0 ? (
@@ -71,21 +72,26 @@ export function ChecklistItemTree({
   );
 }
 
-function extractPhaseLabel(text: string): string | null {
-  const match = text.match(/^\*{0,2}Phase\s+([^\s*—–-]+)/i);
-  return match?.[1] ?? null;
+function parsePhaseDisplay(text: string) {
+  const match = text.match(/^\*{0,2}Phase\s+([^\s*—–-]+)(?:\s*[—–-:]\s*(.+))?/i);
+  if (!match) return { label: null, title: text };
+  return {
+    label: match[1] ?? null,
+    title: match[2]?.trim() || text,
+  };
 }
 
 export function ChecklistPhaseCard({ item, index }: { item: ParsedChecklistItem; index: number }) {
   const progress = summarizeChecklistItems(item.children.length > 0 ? item.children : [item]);
   const isDone = progress.total > 0 && progress.checked === progress.total;
-  const phaseLabel = extractPhaseLabel(item.text) ?? (item.sourceIndex !== undefined ? String(item.sourceIndex + 1) : String(index + 1));
+  const phaseDisplay = parsePhaseDisplay(item.text);
+  const phaseLabel = phaseDisplay.label ?? (item.sourceIndex !== undefined ? String(item.sourceIndex + 1) : String(index + 1));
   return (
     <div className={isDone ? "phase-card done" : "phase-card"}>
       <div className="phase-card-header">
         <div>
           <div className="phase-index">Phase {phaseLabel}</div>
-          <div className="phase-title">{item.text}</div>
+          <div className="phase-title">{phaseDisplay.title}</div>
         </div>
         <div className="phase-progress-meta">
           <ChecklistSummaryBadge items={item.children.length > 0 ? item.children : [item]} />

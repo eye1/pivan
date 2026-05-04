@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   parseChecklistItems,
   parseChecklistDocument,
+  parseChecklistSectionItems,
   prioritizeIncompleteItems,
   isChecklistItemComplete,
   summarizeChecklistItems,
@@ -114,6 +115,19 @@ describe("summarizeChecklistItems", () => {
 // parseChecklistDocument — section routing
 // ---------------------------------------------------------------------------
 
+describe("parseChecklistSectionItems", () => {
+  it("groups checklist items under markdown subheadings", () => {
+    const items = parseChecklistSectionItems(`### Phase 1 — discovery\n\n- [x] Read docs\n- [ ] Record findings\n\n### Phase 2 — build\n\n- [ ] Ship fix`);
+    expect(items).toHaveLength(2);
+    expect(items[0]!.kind).toBe("group");
+    expect(items[0]!.text).toBe("Phase 1 — discovery");
+    expect(items[0]!.children).toHaveLength(2);
+    expect(items[1]!.text).toBe("Phase 2 — build");
+    expect(items[0]!.sourceIndex).toBe(0);
+    expect(items[1]!.sourceIndex).toBe(1);
+  });
+});
+
 describe("parseChecklistDocument", () => {
   const doc = `## Status: 🟡 In progress
 
@@ -123,8 +137,14 @@ describe("parseChecklistDocument", () => {
 
 ## Phases
 
-- [x] Phase A
-- [ ] Phase B
+### Phase 1 — discovery
+
+- [x] Read docs
+- [ ] Record findings
+
+### Phase 2 — build
+
+- [ ] Ship fix
 
 ## Outputs
 
@@ -135,6 +155,8 @@ describe("parseChecklistDocument", () => {
     const parsed = parseChecklistDocument(doc);
     expect(parsed.whatsLeft).toHaveLength(1);
     expect(parsed.phases).toHaveLength(2);
+    expect(parsed.phases[0]!.kind).toBe("group");
+    expect(parsed.phases[0]!.children).toHaveLength(2);
     expect(parsed.outputs).toHaveLength(1);
     expect(parsed.hasStructuredSurface).toBe(true);
   });

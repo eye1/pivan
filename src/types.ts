@@ -201,6 +201,7 @@ export type ParsedChecklistItem = {
   checked: boolean | null;
   children: ParsedChecklistItem[];
   sourceIndex?: number;
+  kind?: "item" | "group";
 };
 
 export type ParsedChecklistSection = {
