@@ -173,6 +173,11 @@ function App() {
     setBrowsedTaskPath,
     setSidebarView,
     setOpenTabs,
+    onFileActivity: () => {
+      const path = gitContextPath ?? workspace?.root ?? null;
+      if (path) void loadGitStatus(path);
+      if (selectedDiffPath) void loadDiff(selectedDiffPath);
+    },
   });
 
   const {
