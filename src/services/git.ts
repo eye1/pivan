@@ -9,6 +9,10 @@ export function readGitHeadFile(path: string) {
   return invoke<string | null>("read_git_head_file", { path });
 }
 
+export function gitDiffUnified(path: string, contextLines: number) {
+  return invoke<string | null>("git_diff_unified", { path, contextLines });
+}
+
 export function resolveGitHubUrl(path: string) {
   return invoke<string | null>("resolve_git_hub_url", { path });
 }

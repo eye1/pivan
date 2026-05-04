@@ -157,6 +157,11 @@ fn read_git_head_file(path: String) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
+fn git_diff_unified(path: String, context_lines: u32) -> Result<Option<String>, String> {
+    git_ops::git_diff_unified(path, context_lines)
+}
+
+#[tauri::command]
 fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
     git_ops::resolve_git_hub_url(path)
 }
@@ -273,6 +278,7 @@ pub fn run() {
             delete_workspace_entry,
             list_git_changes,
             read_git_head_file,
+            git_diff_unified,
             resolve_git_hub_url,
             get_harness_bridge_status,
             create_terminal_session,

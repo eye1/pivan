@@ -2183,6 +2183,41 @@ code {
   margin-bottom: 8px;
 }
 
+.diff-context-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.diff-context-btn {
+  background: transparent;
+  border: 1px solid rgba(255,255,255,0.15);
+  color: rgba(255,255,255,0.6);
+  border-radius: 3px;
+  width: 20px;
+  height: 20px;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.diff-context-btn:hover {
+  background: rgba(255,255,255,0.08);
+  color: rgba(255,255,255,0.9);
+}
+
+.diff-context-label {
+  font-size: 11px;
+  color: rgba(255,255,255,0.4);
+  min-width: 34px;
+  text-align: center;
+}
+
 .diff-editor-pane {
   flex: 1;
   min-height: 0;

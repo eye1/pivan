@@ -136,14 +136,16 @@ function App() {
     gitStatus,
     selectedDiffPath,
     setSelectedDiffPath,
-    markdownDiff,
-    setMarkdownDiff,
+    diffPatch,
+    setDiffPatch,
+    contextLines,
     isLoadingGitStatus,
     isLoadingDiff,
-    markdownDiffNotice,
-    setMarkdownDiffNotice,
+    diffNotice,
+    setDiffNotice,
     loadGitStatus,
     loadDiff,
+    changeContextLines,
   } = useGitDiff({
     openTabs,
     setWorkspaceError,
@@ -305,8 +307,8 @@ function App() {
       return;
     }
     if (!selectedDiffPath) {
-      setMarkdownDiff(null);
-      setMarkdownDiffNotice(null);
+      setDiffPatch(null);
+      setDiffNotice(null);
     }
   }, [activeTab?.tabType, activeTab?.path, selectedDiffPath, openTabs, gitStatus]);
 
@@ -546,9 +548,11 @@ function App() {
             activeCockpitRailPanel={activeCockpitRailPanel}
             setActiveCockpitRailPanel={setActiveCockpitRailPanel}
             selectedDiffPath={selectedDiffPath}
-            diffContent={markdownDiff}
-            diffNotice={markdownDiffNotice}
+            diffPatch={diffPatch}
+            diffNotice={diffNotice}
+            contextLines={contextLines}
             isLoadingDiff={isLoadingDiff}
+            onContextChange={changeContextLines}
             workspace={workspace}
             editingNowPath={editingNowPath}
             turns={turns}

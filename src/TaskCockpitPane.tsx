@@ -440,6 +440,18 @@ function TurnTimeline({
   );
 }
 
+export function cockpitDiffKey(turnId: string, editIdx: number | "total", path: string): string {
+  return `${turnId}:${String(editIdx)}:${path}`;
+}
+
+export function cockpitDiffModelPaths(turnId: string, editIdx: number | "total", path: string) {
+  const segment = `${turnId}/${String(editIdx)}/${path}`;
+  return {
+    originalModelPath: `cockpit-original://${segment}`,
+    modifiedModelPath: `cockpit-modified://${segment}`,
+  };
+}
+
 function CockpitDiffPane({
   selection,
   turns,
@@ -520,15 +532,17 @@ function CockpitDiffPane({
       </div>
       <div className="editor-pane diff-editor-pane">
         <DiffEditor
+          key={cockpitDiffKey(selection!.turnId, selectedEditIdx, selection!.path)}
           height="100%"
           original={original}
           modified={modified}
+          {...cockpitDiffModelPaths(selection!.turnId, selectedEditIdx, selection!.path)}
           language={inferLanguage(selectedFile.file.path)}
           theme="vs-dark"
           options={{
             readOnly: true,
             renderSideBySide: false,
-            hideUnchangedRegions: { enabled: true },
+            hideUnchangedRegions: { enabled: true, minimumLineCount: 1, contextLineCount: 3 },
             minimap: { enabled: false },
             scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6, useShadows: false },
             overviewRulerLanes: 0,

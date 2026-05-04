@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { GitRepoStatus, OpenTab } from "../types";
-import { listGitChanges, readGitHeadFile } from "../services/git";
-import { readWorkspaceFile } from "../services/workspace";
+import { listGitChanges, gitDiffUnified } from "../services/git";
+
+const DEFAULT_CONTEXT_LINES = 3;
 
 export function useGitDiff({
   openTabs,
@@ -12,10 +13,15 @@ export function useGitDiff({
 }) {
   const [gitStatus, setGitStatus] = useState<GitRepoStatus | null>(null);
   const [selectedDiffPath, setSelectedDiffPath] = useState<string | null>(null);
-  const [markdownDiff, setMarkdownDiff] = useState<{ original: string; modified: string } | null>(null);
+  const [diffPatch, setDiffPatch] = useState<string | null>(null);
+  const [contextLines, setContextLines] = useState(DEFAULT_CONTEXT_LINES);
   const [isLoadingGitStatus, setIsLoadingGitStatus] = useState(false);
   const [isLoadingDiff, setIsLoadingDiff] = useState(false);
-  const [markdownDiffNotice, setMarkdownDiffNotice] = useState<string | null>(null);
+  const [diffNotice, setDiffNotice] = useState<string | null>(null);
+
+  // Keep a ref to the latest selectedDiffPath so reloadDiff can use it
+  const selectedDiffPathRef = useRef<string | null>(null);
+  selectedDiffPathRef.current = selectedDiffPath;
 
   async function loadGitStatus(path: string) {
     setIsLoadingGitStatus(true);
@@ -34,22 +40,14 @@ export function useGitDiff({
     }
   }
 
-  async function loadDiff(path: string) {
+  async function loadDiff(path: string, ctxLines = contextLines) {
     setIsLoadingDiff(true);
     try {
-      const original = (await readGitHeadFile(path)) ?? "";
+      const patch = (await gitDiffUnified(path, ctxLines)) ?? "";
       const openProjectTab = openTabs.find((tab) => tab.path === path && tab.source === "project");
-      let modified = openProjectTab?.savedContent ?? "";
-      if (!openProjectTab) {
-        try {
-          modified = await readWorkspaceFile(path);
-        } catch {
-          modified = "";
-        }
-      }
       const isDirty = openProjectTab?.isDirty ?? false;
-      setMarkdownDiff({ original, modified });
-      setMarkdownDiffNotice(isDirty ? "Unsaved editor changes are not included in this diff yet." : null);
+      setDiffPatch(patch);
+      setDiffNotice(isDirty ? "Unsaved editor changes are not included in this diff yet." : null);
       setWorkspaceError(null);
     } catch (error) {
       setWorkspaceError(`Failed to load diff for ${path}: ${error instanceof Error ? error.message : String(error)}`);
@@ -58,17 +56,26 @@ export function useGitDiff({
     }
   }
 
+  async function changeContextLines(delta: number) {
+    const next = Math.max(0, contextLines + delta);
+    setContextLines(next);
+    const path = selectedDiffPathRef.current;
+    if (path) void loadDiff(path, next);
+  }
+
   return {
     gitStatus,
     selectedDiffPath,
     setSelectedDiffPath,
-    markdownDiff,
-    setMarkdownDiff,
+    diffPatch,
+    setDiffPatch,
+    contextLines,
     isLoadingGitStatus,
     isLoadingDiff,
-    markdownDiffNotice,
-    setMarkdownDiffNotice,
+    diffNotice,
+    setDiffNotice,
     loadGitStatus,
     loadDiff,
+    changeContextLines,
   };
 }
