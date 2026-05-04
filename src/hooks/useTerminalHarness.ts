@@ -34,6 +34,7 @@ export function useTerminalHarness({
   setBrowsedTaskPath,
   setSidebarView,
   setOpenTabs,
+  onFileActivity,
 }: UseTerminalHarnessParams) {
   const [activeTerminalSessionId, setActiveTerminalSessionId] = useState<number | null>(null);
   const [liveTerminalSessionId, setLiveTerminalSessionId] = useState<number | null>(null);
