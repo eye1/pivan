@@ -8,3 +8,7 @@ export function listGitChanges(path: string) {
 export function readGitHeadFile(path: string) {
   return invoke<string | null>("read_git_head_file", { path });
 }
+
+export function resolveGitHubUrl(path: string) {
+  return invoke<string | null>("resolve_git_hub_url", { path });
+}

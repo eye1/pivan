@@ -345,8 +345,20 @@ function shouldShowPromptPreview(promptPreview: string | null): boolean {
   return normalized.length > 0 && normalized !== "agent started" && normalized !== "resuming after retry";
 }
 
+export function isHarnessReviewPath(path: string): boolean {
+  return (
+    /\/epics\//.test(path) ||
+    /\/audits\//.test(path) ||
+    /\/reports\//.test(path) ||
+    /\/(CLAUDE|README|SETUP|MEMORY|repos)\.md$/.test(path) ||
+    /\/(INDEX|epic|checklist|plan|trace)\.md$/.test(path)
+  );
+}
+
 function getTurnFiles(turn: CockpitTurn): CockpitTurnFile[] {
-  return Object.values(turn.files).sort((left, right) => right.lastEditTs - left.lastEditTs);
+  return Object.values(turn.files)
+    .filter((file) => !isHarnessReviewPath(file.path))
+    .sort((left, right) => right.lastEditTs - left.lastEditTs);
 }
 
 export function getVisibleTurns(turns: CockpitTurn[]): CockpitTurn[] {
@@ -450,7 +462,7 @@ function CockpitDiffPane({
     const key = `${selection?.turnId ?? "none"}:${selection?.path ?? "none"}:${edits.length}`;
     if (key === prevEditKeyRef.current) return;
     prevEditKeyRef.current = key;
-    setSelectedEditIdx(edits.length > 1 ? edits.length - 1 : 0);
+    setSelectedEditIdx(edits.length > 1 ? "total" : 0);
     setWindowStart(Math.max(0, edits.length - INLINE_DIFF_WINDOW));
   }, [selection?.path, selection?.turnId, edits.length]);
 

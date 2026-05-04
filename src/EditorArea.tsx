@@ -130,6 +130,7 @@ export function DiffViewerPane({
           options={{
             readOnly: true,
             renderSideBySide: true,
+            hideUnchangedRegions: { enabled: true },
             minimap: { enabled: false },
             scrollbar: {
               verticalScrollbarSize: 6,
@@ -169,7 +170,7 @@ export type EditorHandlers = {
 // ---------------------------------------------------------------------------
 
 export function EditorArea({
-  sidebarView,
+  sidebarView: _sidebarView,
   openTabs,
   activeTabId,
   activeTab,
@@ -229,73 +230,73 @@ export function EditorArea({
     () => (activeTab?.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath) ?? null : null),
     [activeTab?.cockpitTaskPath, workspace],
   );
+  const orderedTabs = useMemo(() => {
+    const cockpitTabs = openTabs.filter((tab) => tab.id === "task-cockpit:live");
+    const otherTabs = openTabs.filter((tab) => tab.id !== "task-cockpit:live");
+    return [...cockpitTabs, ...otherTabs];
+  }, [openTabs]);
 
   return (
     <section className="panel editor-panel">
       <div className="panel-header editor-tabs">
-        {sidebarView === "diff" ? null : (
-          <>
-            <div className="tab-strip grow">
-              {openTabs.length > 0 ? (
-                openTabs.map((tab) => (
-                  <button
-                    key={tab.id}
-                    className={activeTabId === tab.id ? "tab active closable-tab" : "tab closable-tab"}
-                    onClick={() => {
-                      handlers.onSelectTab(tab.id);
-                      if (tab.source === "task-cockpit") {
-                        setMarkdownMode("preview");
-                      }
+        <>
+          <div className="tab-strip grow">
+            {orderedTabs.length > 0 ? (
+              orderedTabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  className={[
+                    activeTabId === tab.id ? "tab active closable-tab" : "tab closable-tab",
+                    tab.id === "task-cockpit:live" ? "cockpit-editor-tab" : "",
+                    tab.tabType === "git-diff" ? "diff-editor-tab" : "",
+                  ].filter(Boolean).join(" ")}
+                  onClick={() => {
+                    handlers.onSelectTab(tab.id);
+                    if (tab.source === "task-cockpit") {
+                      setMarkdownMode("preview");
+                    }
+                  }}
+                >
+                  <span>{tab.name}</span>
+                  <span
+                    className="close-x"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      handlers.onCloseTab(tab.id);
                     }}
                   >
-                    <span>{tab.name}</span>
-                    <span
-                      className="close-x"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        handlers.onCloseTab(tab.id);
-                      }}
-                    >
-                      ×
-                    </span>
-                  </button>
-                ))
-              ) : (
-                <div className="tab active">Welcome</div>
-              )}
-            </div>
+                    ×
+                  </span>
+                </button>
+              ))
+            ) : (
+              <div className="tab active">Welcome</div>
+            )}
+          </div>
 
-            {activeTab?.isMarkdown && activeTab.source !== "task-cockpit" ? (
-              <div className="tab-strip">
-                {(activeTab.isReadOnly ? (["preview"] as MarkdownMode[]) : (["source", "preview", "split"] as MarkdownMode[])).map((mode) => (
-                  <button
-                    key={mode}
-                    className={markdownMode === mode ? "tab active" : "tab"}
-                    onClick={() => setMarkdownMode(mode)}
-                  >
-                    {mode}
-                  </button>
-                ))}
-              </div>
-            ) : null}
-            {(activeTab?.isMarkdown || activeTab?.source === "task-cockpit") ? (
-              <div className="tab-strip">
-                <button className="tab" onClick={handlers.onRefreshTab} title="Refresh content">↺</button>
-              </div>
-            ) : null}
-          </>
-        )}
+          {activeTab?.isMarkdown && activeTab.source !== "task-cockpit" ? (
+            <div className="tab-strip">
+              {(activeTab.isReadOnly ? (["preview"] as MarkdownMode[]) : (["source", "preview", "split"] as MarkdownMode[])).map((mode) => (
+                <button
+                  key={mode}
+                  className={markdownMode === mode ? "tab active" : "tab"}
+                  onClick={() => setMarkdownMode(mode)}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+          ) : null}
+          {(activeTab?.isMarkdown || activeTab?.source === "task-cockpit" || activeTab?.tabType === "git-diff") ? (
+            <div className="tab-strip">
+              <button className="tab" onClick={handlers.onRefreshTab} title="Refresh content">↺</button>
+            </div>
+          ) : null}
+        </>
       </div>
 
       <div className="panel-body editor-surface">
-        {sidebarView === "diff" ? (
-          <DiffViewerPane
-            selectedDiffPath={selectedDiffPath}
-            diffContent={diffContent}
-            diffNotice={diffNotice}
-            isLoadingDiff={isLoadingDiff}
-          />
-        ) : activeTab ? (
+        {activeTab ? (
           activeTab.tabType === "agent-diff" ? (
             <AgentDiffViewer
               tab={activeTab}
@@ -306,6 +307,13 @@ export function EditorArea({
                 const next = Math.max(0, Math.min(edits.length - DIFF_WINDOW_SIZE, current + delta));
                 onUpdateAgentDiffTab(activeTab.id, { agentDiffWindowStart: next });
               }}
+            />
+          ) : activeTab.tabType === "git-diff" ? (
+            <DiffViewerPane
+              selectedDiffPath={selectedDiffPath}
+              diffContent={diffContent}
+              diffNotice={diffNotice}
+              isLoadingDiff={isLoadingDiff}
             />
           ) : activeTab.source === "task-cockpit" ? (
             <TaskCockpitPane

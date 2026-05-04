@@ -642,6 +642,20 @@ code {
   gap: 8px;
 }
 
+.cockpit-editor-tab {
+  border-color: #355f94;
+  background: linear-gradient(180deg, rgba(53, 95, 148, 0.32), rgba(40, 53, 74, 0.92));
+}
+
+.cockpit-editor-tab.active {
+  border-color: #5c8fca;
+  background: linear-gradient(180deg, rgba(74, 114, 173, 0.5), rgba(49, 65, 91, 0.98));
+}
+
+.diff-editor-tab {
+  border-color: #4f5645;
+}
+
 .close-x {
   color: var(--text-muted);
   font-weight: 700;
@@ -1545,6 +1559,12 @@ code {
 
 .phase-card.done {
   opacity: 0.76;
+}
+
+.phase-card.done .phase-title,
+.phase-card.done .checklist-item-text {
+  text-decoration: line-through;
+  text-decoration-color: rgba(240, 241, 242, 0.45);
 }
 
 .phase-card-header {

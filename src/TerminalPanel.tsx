@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
+import { WebLinksAddon } from "@xterm/addon-web-links";
 import type { AgentStatus, TerminalSessionInfo, TerminalOutputEvent, TerminalExitEvent } from "./types";
 import { formatTerminalSessionLabel, resolveTerminalCwd } from "./parsers";
 import { closeTerminalSession, createTerminalSession, resizeTerminalSession, terminalWrite } from "./services/terminal";
@@ -12,10 +14,13 @@ export function TerminalPanel({
   selectedTaskPath,
   terminalHeight,
   followHarness,
+  autoCommitEnabled,
+  isAutoCommitModeLoaded,
   activeSessionId,
   liveSessionId,
   sessionStatuses,
   setFollowHarness,
+  onToggleAutoCommit,
   setActiveSessionId,
   setLiveSessionId,
   onSessionCreated,
@@ -27,10 +32,13 @@ export function TerminalPanel({
   selectedTaskPath: string | null;
   terminalHeight: number;
   followHarness: boolean;
+  autoCommitEnabled: boolean;
+  isAutoCommitModeLoaded: boolean;
   activeSessionId: number | null;
   liveSessionId: number | null;
   sessionStatuses: Map<number, AgentStatus>;
   setFollowHarness: React.Dispatch<React.SetStateAction<boolean>>;
+  onToggleAutoCommit: () => void;
   setActiveSessionId: React.Dispatch<React.SetStateAction<number | null>>;
   setLiveSessionId: React.Dispatch<React.SetStateAction<number | null>>;
   onSessionCreated: (sessionId: number) => void;
@@ -180,7 +188,12 @@ export function TerminalPanel({
         },
       });
       const fitAddon = new FitAddon();
+      const webLinksAddon = new WebLinksAddon((event, uri) => {
+        event.preventDefault();
+        void openUrl(uri);
+      });
       terminal.loadAddon(fitAddon);
+      terminal.loadAddon(webLinksAddon);
       terminal.open(container);
       terminal.onData((data) => {
         void terminalWrite(session.id, data);
@@ -282,6 +295,14 @@ export function TerminalPanel({
             title={liveSessionId === null ? "Choose a live terminal session to enable live updates" : `Live updates ${followHarness ? "on" : "off"} for selected live session`}
           >
             {followHarness ? "Live on" : "Live off"}
+          </button>
+          <button
+            className={autoCommitEnabled ? "secondary-button compact-button active-toggle" : "secondary-button compact-button"}
+            onClick={onToggleAutoCommit}
+            disabled={!workspaceRoot || !isAutoCommitModeLoaded}
+            title={autoCommitEnabled ? "Auto-commit on" : "Auto-commit off"}
+          >
+            {autoCommitEnabled ? "Auto-commit on" : "Auto-commit off"}
           </button>
           <button
             className="secondary-button compact-button"

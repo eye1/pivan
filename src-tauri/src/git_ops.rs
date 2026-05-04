@@ -61,6 +61,59 @@ pub fn read_git_head_file(path: String) -> Result<Option<String>, String> {
     }
 }
 
+pub fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
+    let workspace_root = current_workspace_root()?;
+    let target_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
+    let repo_root = match resolve_git_root(&target_path)? {
+        Some(repo_root) => repo_root,
+        None => return Ok(None),
+    };
+
+    let remote = match run_git(&repo_root, ["remote", "get-url", "origin"]) {
+        Ok(value) => value,
+        Err(_) => return Ok(None),
+    };
+    let Some(base_url) = normalize_git_hub_remote(remote.trim()) else {
+        return Ok(None);
+    };
+
+    let branch = run_git(&repo_root, ["rev-parse", "--abbrev-ref", "HEAD"])
+        .ok()
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty() && value != "HEAD")
+        .unwrap_or_else(|| "main".to_string());
+
+    let relative_path = target_path
+        .strip_prefix(&repo_root)
+        .map_err(|err| format!("Failed to resolve repo-relative path {}: {}", target_path.display(), err))?
+        .to_string_lossy()
+        .replace('\\', "/");
+
+    if relative_path.is_empty() {
+        return Ok(Some(format!("{}/tree/{}", base_url, branch)));
+    }
+
+    let mode = if target_path.is_dir() { "tree" } else { "blob" };
+    Ok(Some(format!("{}/{}/{}/{}", base_url, mode, branch, relative_path)))
+}
+
+fn normalize_git_hub_remote(remote: &str) -> Option<String> {
+    let trimmed = remote.trim().trim_end_matches(".git");
+    if let Some(path) = trimmed.strip_prefix("git@github.com:") {
+        return Some(format!("https://github.com/{}", path));
+    }
+    if let Some(path) = trimmed.strip_prefix("ssh://git@github.com/") {
+        return Some(format!("https://github.com/{}", path));
+    }
+    if let Some(path) = trimmed.strip_prefix("https://github.com/") {
+        return Some(format!("https://github.com/{}", path));
+    }
+    if let Some(path) = trimmed.strip_prefix("http://github.com/") {
+        return Some(format!("https://github.com/{}", path));
+    }
+    None
+}
+
 fn resolve_git_context_path(workspace_root: &Path, path: Option<&str>) -> Result<PathBuf, String> {
     match path {
         Some(path) => ensure_workspace_path(workspace_root, path),

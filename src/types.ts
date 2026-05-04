@@ -51,7 +51,7 @@ export type FileSearchResult = {
   relativePath: string;
 };
 
-export type OpenSource = "project" | "task-artifact" | "task-cockpit";
+export type OpenSource = "project" | "task-artifact" | "task-cockpit" | "git-diff";
 
 export type ProjectTreeNode = {
   id: string;
@@ -177,8 +177,8 @@ export type OpenTab = {
   cockpitChecklistContent?: string;
   cockpitTracePath?: string | null;
   cockpitTraceContent?: string | null;
-  // agent-diff tabs
-  tabType?: "file" | "agent-diff";
+  // specialized tabs
+  tabType?: "file" | "agent-diff" | "git-diff";
   agentDiffEdits?: EditRecord[];
   agentDiffSelectedIndex?: number | "total";
   agentDiffWindowStart?: number;

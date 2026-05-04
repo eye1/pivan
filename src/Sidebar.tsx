@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { type TreeApi } from "react-arborist";
-import type { EpicSummary, FileSearchResult, GitChangedFile, OpenSource, ProjectTreeNode, SidebarView, TaskSummary } from "./types";
+import type { EpicSummary, FileSearchResult, GitChangedFile, ProjectTreeNode, SidebarView, TaskSummary } from "./types";
 import { formatRhTaskCommand } from "./utils";
 import {
   computeEpicProgressPercent,
@@ -17,18 +17,18 @@ import { FileSearchResults, ProjectTreePanel } from "./ProjectTreePanel";
 export function DiffFileListItem({
   file,
   selectedDiffPath,
-  onSelectDiffPath,
+  onOpenDiff,
 }: {
   file: GitChangedFile;
   selectedDiffPath: string | null;
-  onSelectDiffPath: (path: string | null) => void;
+  onOpenDiff: (file: GitChangedFile) => void;
 }) {
   return (
     <li>
       <button
         type="button"
         className={selectedDiffPath === file.path ? "tree-button active task-button diff-file-row" : "tree-button task-button diff-file-row"}
-        onClick={() => onSelectDiffPath(file.path)}
+        onClick={() => onOpenDiff(file)}
       >
         <span className="task-button-main">
           <span className="tree-node-label">{file.repoRelativePath}</span>
@@ -317,7 +317,7 @@ export type SidebarHandlers = {
   onOpenTask: (task: TaskSummary) => void;
   onOpenTaskArtifact: (task: TaskSummary, fileName: string) => void;
   onRevealTask: (taskPath: string) => void;
-  onOpenFile: (path: string, source: OpenSource) => Promise<void>;
+  onOpenFile: (path: string, source: "project" | "task-artifact" | "task-cockpit") => Promise<void>;
   onToggleDirectory: (path: string) => Promise<void>;
   onCreateDirectory: (parentPath: string) => void;
   onCreateMarkdownFile: (parentPath: string) => void;
@@ -325,6 +325,7 @@ export type SidebarHandlers = {
   onDeleteEntry: (parentPath: string, targetPath: string, kind: "file" | "directory") => void;
   onRefreshWorkspaceSummary: () => void;
   onRefreshProjectTree: () => void;
+  onOpenGitDiff: (path: string, label: string) => void;
   onToggleCockpit: () => void;
 };
 
@@ -342,7 +343,7 @@ export function Sidebar({
   isLoadingGitStatus,
   groupedGitFiles,
   selectedDiffPath,
-  setSelectedDiffPath,
+  setSelectedDiffPath: _setSelectedDiffPath,
   isFileSearchVisible,
   setIsFileSearchVisible,
   fileSearchQuery,
@@ -602,7 +603,7 @@ export function Sidebar({
                             key={file.path}
                             file={file}
                             selectedDiffPath={selectedDiffPath}
-                            onSelectDiffPath={setSelectedDiffPath}
+                            onOpenDiff={(diffFile) => handlers.onOpenGitDiff(diffFile.path, diffFile.repoRelativePath)}
                           />
                         ))}
                       </ul>
@@ -619,7 +620,7 @@ export function Sidebar({
                             key={file.path}
                             file={file}
                             selectedDiffPath={selectedDiffPath}
-                            onSelectDiffPath={setSelectedDiffPath}
+                            onOpenDiff={(diffFile) => handlers.onOpenGitDiff(diffFile.path, diffFile.repoRelativePath)}
                           />
                         ))}
                       </ul>

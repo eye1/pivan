@@ -231,11 +231,44 @@ export function useTabs({
     }
   }
 
+  async function refreshOpenCleanTabsFromDisk() {
+    const refreshableTabs = openTabs.filter((tab) => {
+      if (tab.tabType === "git-diff" || tab.source === "task-cockpit") return false;
+      if (!tab.isReadOnly && tab.isDirty) return false;
+      return tab.isImage || tab.source === "project" || tab.source === "task-artifact";
+    });
+    if (refreshableTabs.length === 0) return;
+
+    const refreshed = await Promise.all(
+      refreshableTabs.map(async (tab) => {
+        try {
+          if (tab.isImage) {
+            const imageUrl = await readWorkspaceAssetDataUrl(tab.path);
+            return imageUrl !== tab.imageUrl ? { ...tab, imageUrl } : tab;
+          }
+          const content = await readWorkspaceFile(tab.path);
+          return content !== tab.savedContent || content !== tab.content
+            ? { ...tab, content, savedContent: content, isDirty: false }
+            : tab;
+        } catch {
+          return tab;
+        }
+      }),
+    );
+
+    const refreshedById = new Map(refreshed.map((tab) => [tab.id, tab]));
+    setOpenTabs((current) => current.map((tab) => refreshedById.get(tab.id) ?? tab));
+  }
+
   async function refreshActiveTab() {
     if (!activeTab) return;
     if (activeTab.source === "task-cockpit") {
       const cockpitTask = activeTab.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.task ?? null : null;
       await openTaskCockpitForTask(cockpitTask, true);
+      await refreshWorkspaceSummary();
+      return;
+    }
+    if (activeTab.tabType === "git-diff") {
       await refreshWorkspaceSummary();
       return;
     }
@@ -248,6 +281,28 @@ export function useTabs({
         setWorkspaceError(`Failed to refresh ${activeTab.path}: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
+  }
+
+  function openGitDiffTab(path: string, label?: string) {
+    const tabId = buildTabId(path, "git-diff");
+    const name = label ?? `${path.split("/").pop() ?? path} diff`;
+    const nextTab: OpenTab = {
+      id: tabId,
+      path,
+      name,
+      content: "",
+      savedContent: "",
+      isDirty: false,
+      language: inferLanguage(path),
+      isMarkdown: false,
+      isImage: false,
+      imageUrl: null,
+      source: "git-diff",
+      isReadOnly: true,
+      tabType: "git-diff",
+    };
+    setOpenTabs((current) => [...current.filter((tab) => tab.id !== tabId), nextTab]);
+    setActiveTabId(tabId);
   }
 
   function openAgentDiffTab(path: string, edits: EditRecord[]) {
@@ -269,7 +324,7 @@ export function useTabs({
       isReadOnly: true,
       tabType: "agent-diff",
       agentDiffEdits: edits,
-      agentDiffSelectedIndex: edits.length > 1 ? edits.length - 1 : 0,
+      agentDiffSelectedIndex: edits.length > 1 ? "total" : 0,
       agentDiffWindowStart: Math.max(0, edits.length - 5),
     };
     setOpenTabs((current) => [...current.filter((tab) => tab.id !== tabId), nextTab]);
@@ -297,7 +352,9 @@ export function useTabs({
     closeTab,
     handleMarkdownLinkClick,
     handleEditorChange,
+    refreshOpenCleanTabsFromDisk,
     refreshActiveTab,
+    openGitDiffTab,
     openAgentDiffTab,
     updateAgentDiffTab,
   };

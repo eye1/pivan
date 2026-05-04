@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { Tree, type NodeApi, type TreeApi } from "react-arborist";
 import type { FileSearchResult, ProjectTreeNode } from "./types";
 import { dirnamePath, findProjectTreeNode } from "./parsers";
 import { EmptyState } from "./components";
+import { resolveGitHubUrl } from "./services/git";
 import { workspaceRelativePath } from "./utils";
 
 export function FileSearchResults({
@@ -275,6 +277,20 @@ export function ProjectTreePanel({
             setContextMenu(null);
           }}>
             Copy file path
+          </button>
+          <button className="project-context-menu-item" onClick={() => {
+            void resolveGitHubUrl(contextMenu.targetPath)
+              .then((url) => (url ? navigator.clipboard.writeText(url) : undefined))
+              .finally(() => setContextMenu(null));
+          }}>
+            Copy GitHub link
+          </button>
+          <button className="project-context-menu-item" onClick={() => {
+            void resolveGitHubUrl(contextMenu.targetPath)
+              .then((url) => (url ? openUrl(url) : undefined))
+              .finally(() => setContextMenu(null));
+          }}>
+            Open GitHub link
           </button>
           {contextMenu.targetPath !== rootPath ? (
             <button className="project-context-menu-item danger-menu-item" onClick={() => {

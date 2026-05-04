@@ -157,6 +157,11 @@ fn read_git_head_file(path: String) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
+fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
+    git_ops::resolve_git_hub_url(path)
+}
+
+#[tauri::command]
 fn get_harness_bridge_status(
     state: State<HarnessBridgeState>,
 ) -> Result<Option<HarnessBridgeStatus>, String> {
@@ -268,6 +273,7 @@ pub fn run() {
             delete_workspace_entry,
             list_git_changes,
             read_git_head_file,
+            resolve_git_hub_url,
             get_harness_bridge_status,
             create_terminal_session,
             terminal_write,

@@ -29,6 +29,7 @@ import { useWorkspaceTree } from "./hooks/useWorkspaceTree";
 import { useGitDiff } from "./hooks/useGitDiff";
 import { useTabs } from "./hooks/useTabs";
 import { useTerminalHarness } from "./hooks/useTerminalHarness";
+import { useAutocommitMode } from "./hooks/useAutocommitMode";
 import {
   createWorkspaceDirectory,
   createWorkspaceFile,
@@ -119,7 +120,9 @@ function App() {
     closeTab,
     handleMarkdownLinkClick,
     handleEditorChange,
+    refreshOpenCleanTabsFromDisk,
     refreshActiveTab,
+    openGitDiffTab,
     openAgentDiffTab,
     updateAgentDiffTab,
   } = useTabs({
@@ -170,6 +173,15 @@ function App() {
     setBrowsedTaskPath,
     setSidebarView,
     setOpenTabs,
+  });
+
+  const {
+    autoCommitEnabled,
+    isAutoCommitModeLoaded,
+    setAutoCommitEnabled,
+  } = useAutocommitMode({
+    workspaceRoot: workspace?.root ?? null,
+    onError: setWorkspaceError,
   });
 
   const groupedEpics = useMemo(() => {
@@ -258,6 +270,18 @@ function App() {
   }, [workspace, gitContextPath]);
 
   useEffect(() => {
+    if (!workspace) return;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== "visible") {
+        return;
+      }
+      void refreshProjectTree();
+      void refreshOpenCleanTabsFromDisk();
+    }, 3000);
+    return () => window.clearInterval(intervalId);
+  }, [workspace, refreshProjectTree, refreshOpenCleanTabsFromDisk]);
+
+  useEffect(() => {
     setIsWhatsLeftExpanded(false);
     setIsCockpitRailExpanded(false);
     setActiveCockpitRailPanel("checklist");
@@ -269,9 +293,18 @@ function App() {
   }, [isFileSearchVisible]);
 
   useEffect(() => {
-    if (!selectedDiffPath) { setMarkdownDiff(null); setMarkdownDiffNotice(null); return; }
-    void loadDiff(selectedDiffPath);
-  }, [selectedDiffPath, openTabs, gitStatus]);
+    if (activeTab?.tabType === "git-diff") {
+      if (selectedDiffPath !== activeTab.path) {
+        setSelectedDiffPath(activeTab.path);
+      }
+      void loadDiff(activeTab.path);
+      return;
+    }
+    if (!selectedDiffPath) {
+      setMarkdownDiff(null);
+      setMarkdownDiffNotice(null);
+    }
+  }, [activeTab?.tabType, activeTab?.path, selectedDiffPath, openTabs, gitStatus]);
 
   function withGlobalDrag(cursor: string, handleMove: (event: MouseEvent) => void, handleEnd?: () => void) {
     const previousCursor = document.body.style.cursor;
@@ -411,6 +444,10 @@ function App() {
     onDeleteEntry: (parentPath, targetPath, kind) => setDeleteEntryRequest({ parentPath, targetPath, kind }),
     onRefreshWorkspaceSummary: () => void refreshWorkspaceSummary(),
     onRefreshProjectTree: () => void refreshProjectTree(),
+    onOpenGitDiff: (path, label) => {
+      setSelectedDiffPath(path);
+      openGitDiffTab(path, label);
+    },
     onToggleCockpit: () => void openTaskCockpit(),
   };
 
@@ -422,7 +459,13 @@ function App() {
     onOpenTaskArtifact: (task, fileName) => void openTaskArtifactForTask(task, fileName),
     onRevealTask: (taskPath) => void revealTaskPathInProjectBrowser(taskPath),
     onOpenFile: (fileName, source) => openFile(fileName, source),
-    onRefreshTab: () => void refreshActiveTab(),
+    onRefreshTab: () => {
+      if (activeTab?.tabType === "git-diff") {
+        void loadDiff(activeTab.path);
+        return;
+      }
+      void refreshActiveTab();
+    },
   };
 
   // ---------------------------------------------------------------------------
@@ -549,6 +592,9 @@ function App() {
             liveSessionId={liveTerminalSessionId}
             sessionStatuses={sessionStatuses}
             setFollowHarness={setFollowHarness}
+            autoCommitEnabled={autoCommitEnabled}
+            isAutoCommitModeLoaded={isAutoCommitModeLoaded}
+            onToggleAutoCommit={() => void setAutoCommitEnabled(!autoCommitEnabled)}
             setActiveSessionId={setActiveTerminalSessionId}
             setLiveSessionId={setLiveTerminalSessionId}
             onSessionCreated={(sessionId) => {

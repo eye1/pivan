@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getVisibleTurns } from "../TaskCockpitPane";
+import { getVisibleTurns, isHarnessReviewPath } from "../TaskCockpitPane";
 import type { CockpitTurn } from "../types";
 
 function makeTurn(overrides: Partial<CockpitTurn> = {}): CockpitTurn {
@@ -41,6 +41,34 @@ describe("getVisibleTurns", () => {
     });
 
     expect(getVisibleTurns([hiddenTurn, visibleTurn])).toEqual([visibleTurn]);
+  });
+
+  it("filters harness/task-management files out of reviewable turns", () => {
+    const harnessTurn = makeTurn({
+      turnId: "turn-harness",
+      files: {
+        "/workspace/epics/E0007-repohub-gui/T038-remaining-known-fixes-batch/checklist.md": {
+          path: "/workspace/epics/E0007-repohub-gui/T038-remaining-known-fixes-batch/checklist.md",
+          firstEditTs: 1000,
+          lastEditTs: 1001,
+          edits: [{ ts: 1001, before: "a", after: "b" }],
+        },
+      },
+    });
+    const codeTurn = makeTurn({
+      turnId: "turn-code",
+      files: {
+        "/workspace/repohub-gui/src/App.tsx": {
+          path: "/workspace/repohub-gui/src/App.tsx",
+          firstEditTs: 1002,
+          lastEditTs: 1003,
+          edits: [{ ts: 1003, before: "x", after: "y" }],
+        },
+      },
+    });
+
+    expect(isHarnessReviewPath(harnessTurn.files["/workspace/epics/E0007-repohub-gui/T038-remaining-known-fixes-batch/checklist.md"]!.path)).toBe(true);
+    expect(getVisibleTurns([harnessTurn, codeTurn]).map((turn) => turn.turnId)).toEqual(["turn-code"]);
   });
 
   it("keeps turn order for reviewable turns", () => {
