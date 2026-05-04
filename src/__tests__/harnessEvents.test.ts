@@ -148,6 +148,68 @@ describe("resolveHarnessEventRoute — agent-status events not misrouted", () =>
 });
 
 // ---------------------------------------------------------------------------
+// Diff-refresh event routing (T039)
+//
+// onFileActivity is invoked at the end of the live-task-event branch in
+// handleHarnessEvent. These tests document which event types produce that
+// route (and thus trigger a diff refresh) vs which routes bypass it.
+// ---------------------------------------------------------------------------
+
+describe("resolveHarnessEventRoute — diff-refresh trigger events route to live-task-event", () => {
+  const diffRefreshEventTypes = [
+    "task-activated",
+    "files-updated",
+    "checkpoint-created",
+    "phase-updated",
+  ] as const;
+
+  for (const eventType of diffRefreshEventTypes) {
+    it(`${eventType} from live session routes to live-task-event`, () => {
+      const event = makeEvent({ eventType, guiTerminalSessionId: String(LIVE) });
+      expect(resolveHarnessEventRoute(event, LIVE, LIVE, true)).toBe("live-task-event");
+    });
+
+    it(`${eventType} from background session is skipped (onFileActivity does not fire)`, () => {
+      const event = makeEvent({ eventType, guiTerminalSessionId: String(BG) });
+      expect(resolveHarnessEventRoute(event, BG, LIVE, true)).toBe("skip");
+    });
+  }
+});
+
+describe("resolveHarnessEventRoute — early-return events do not reach live-task-event branch", () => {
+  // These events are routed to their own branches before reaching the
+  // live-task-event path, so onFileActivity is never called for them.
+
+  it("session-ended routes to session-ended, not live-task-event", () => {
+    const event = makeEvent({ eventType: "session-ended", guiTerminalSessionId: String(LIVE) });
+    expect(resolveHarnessEventRoute(event, LIVE, LIVE, true)).toBe("session-ended");
+  });
+
+  it("file-editing routes to file-editing, not live-task-event", () => {
+    const event = makeEvent({ eventType: "file-editing", guiTerminalSessionId: String(LIVE) });
+    expect(resolveHarnessEventRoute(event, LIVE, LIVE, true)).toBe("file-editing");
+  });
+
+  it("file-edited routes to file-edited, not live-task-event", () => {
+    const event = makeEvent({ eventType: "file-edited", guiTerminalSessionId: String(LIVE) });
+    expect(resolveHarnessEventRoute(event, LIVE, LIVE, true)).toBe("file-edited");
+  });
+
+  // Agent-status events (agent-busy, agent-idle, agent-retrying, agent-awaiting-input)
+  // are handled before resolveHarnessEventRoute is called in handleHarnessEvent,
+  // so they never invoke onFileActivity regardless of what the router returns.
+  // The router itself routes them to live-task-event if from the live session,
+  // confirming that the early-return guard in handleHarnessEvent is what prevents
+  // spurious diff refreshes on every agent heartbeat.
+  it("agent-status events from live session route to live-task-event in the router (but handleHarnessEvent returns early before calling it)", () => {
+    for (const eventType of ["agent-busy", "agent-idle", "agent-retrying", "agent-awaiting-input"] as const) {
+      const event = makeEvent({ eventType, guiTerminalSessionId: String(LIVE) });
+      expect(resolveHarnessEventRoute(event, LIVE, LIVE, true)).toBe("live-task-event");
+    }
+  });
+});
+
+// ---------------------------------------------------------------------------
 // applyFileEditingActivity
 // ---------------------------------------------------------------------------
 
