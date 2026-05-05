@@ -127,6 +127,46 @@ pub fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
     Ok(Some(format!("{}/{}/{}/{}", base_url, mode, branch, relative_path)))
 }
 
+pub fn commit_and_push_all(path: String, message: Option<String>) -> Result<String, String> {
+    let workspace_root = current_workspace_root()?;
+    let target_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
+    let repo_root = match resolve_git_root(&target_path)? {
+        Some(repo_root) => repo_root,
+        None => return Err("No git repository found for the current diff context.".to_string()),
+    };
+
+    let status_before = collect_git_changes(&repo_root, None)?;
+    if status_before.is_empty() {
+        return Ok("Nothing to commit — working tree already clean.".to_string());
+    }
+
+    run_git_command(&repo_root, ["add", "-A"])?;
+    run_git_command(
+        &repo_root,
+        [
+            "commit",
+            "-m",
+            message
+                .as_deref()
+                .unwrap_or("wip: commit all uncommitted files"),
+        ],
+    )?;
+    run_git_command(&repo_root, ["push"])?;
+
+    let short_hash = run_git(&repo_root, ["rev-parse", "--short", "HEAD"])?;
+    let subject = run_git(&repo_root, ["log", "-1", "--pretty=%s"])?;
+    let file_count = status_before.len();
+    let file_label = if file_count == 1 { "file" } else { "files" };
+
+    Ok(format!(
+        "Committed and pushed {} ({} {}). {}",
+        short_hash.trim(),
+        file_count,
+        file_label,
+        subject.trim()
+    ))
+}
+
 fn normalize_git_hub_remote(remote: &str) -> Option<String> {
     let trimmed = remote.trim().trim_end_matches(".git");
     if let Some(path) = trimmed.strip_prefix("git@github.com:") {
@@ -205,6 +245,26 @@ fn run_git<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<String, 
     }
 
     Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
+
+fn run_git_command<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<(), String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(repo_root)
+        .args(args)
+        .output()
+        .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if stderr.is_empty() {
+            format!("Git command failed in {}", repo_root.display())
+        } else {
+            format!("Git command failed in {}: {}", repo_root.display(), stderr)
+        });
+    }
+
+    Ok(())
 }
 
 fn parse_git_status_line(

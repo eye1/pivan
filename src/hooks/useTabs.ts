@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { buildTabId, findTaskForPath, inferLanguage, isExternalUrl, isImagePath, isTextPreviewPath, joinPath, resolveMarkdownPath } from "../parsers";
 import { LIVE_COCKPIT_TAB_ID, type EditRecord, type MarkdownMode, type OpenTab, type TaskSummary, type WorkspaceSummary } from "../types";
@@ -17,7 +17,7 @@ export function useTabs({
 }) {
   const [openTabs, setOpenTabs] = useState<OpenTab[]>([]);
   const [activeTabId, setActiveTabId] = useState<string | null>(null);
-  const [markdownMode, setMarkdownMode] = useState<MarkdownMode>("split");
+  const [markdownModes, setMarkdownModes] = useState<Record<string, MarkdownMode>>({});
   const openingTabIdsRef = useRef<Set<string>>(new Set());
   const autosaveTimeoutsRef = useRef<Record<string, number>>({});
 
@@ -30,6 +30,26 @@ export function useTabs({
     () => openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID),
     [openTabs],
   );
+
+  const markdownMode = useMemo(() => {
+    if (!activeTab) return "split" as MarkdownMode;
+    if (activeTab.isReadOnly || activeTab.source === "task-cockpit") return "preview" as MarkdownMode;
+    return markdownModes[activeTab.id] ?? "preview";
+  }, [activeTab, markdownModes]);
+
+  const setMarkdownMode: Dispatch<SetStateAction<MarkdownMode>> = (next) => {
+    if (!activeTabId || !activeTab || activeTab.isReadOnly || activeTab.source === "task-cockpit") {
+      return;
+    }
+    setMarkdownModes((current) => {
+      const previous = current[activeTabId] ?? "preview";
+      const resolved = typeof next === "function" ? next(previous) : next;
+      if (resolved === previous) {
+        return current;
+      }
+      return { ...current, [activeTabId]: resolved };
+    });
+  };
 
   useEffect(() => {
     const liveTabIds = new Set(openTabs.map((tab) => tab.id));
@@ -84,7 +104,6 @@ export function useTabs({
     const existingTab = openTabs.find((tab) => tab.id === tabId);
     if (existingTab) {
       setActiveTabId(tabId);
-      if (existingTab.isMarkdown && existingTab.isReadOnly) setMarkdownMode("preview");
       return;
     }
     if (openingTabIdsRef.current.has(tabId)) {
@@ -108,12 +127,11 @@ export function useTabs({
         isImage,
         imageUrl: isImage ? await readWorkspaceAssetDataUrl(path) : null,
         source,
-        isReadOnly: isImage,
+        isReadOnly: isImage || source === "task-artifact",
       };
       setOpenTabs((current) => (current.some((item) => item.id === tabId) ? current : [...current, tab]));
       setActiveTabId(tabId);
       setWorkspaceError(null);
-      if (tab.isMarkdown) setMarkdownMode("preview");
     } catch (error) {
       setWorkspaceError(`Failed to open file ${path}: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
@@ -165,7 +183,6 @@ export function useTabs({
       };
       setOpenTabs((current) => [...current.filter((item) => item.id !== tabId), tab]);
       if (shouldActivate || existingTab) setActiveTabId(tabId);
-      setMarkdownMode("preview");
       setWorkspaceError(null);
     } catch (error) {
       setWorkspaceError(`Failed to open live cockpit${task ? ` for ${task.id}` : ""}: ${error instanceof Error ? error.message : String(error)}`);
@@ -183,6 +200,14 @@ export function useTabs({
       const nextTabs = current.filter((tab) => tab.id !== tabId);
       if (activeTabId === tabId) setActiveTabId(nextTabs[nextTabs.length - 1]?.id ?? null);
       return nextTabs;
+    });
+    setMarkdownModes((current) => {
+      if (!(tabId in current)) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[tabId];
+      return next;
     });
   }
 
@@ -244,19 +269,24 @@ export function useTabs({
         try {
           if (tab.isImage) {
             const imageUrl = await readWorkspaceAssetDataUrl(tab.path);
-            return imageUrl !== tab.imageUrl ? { ...tab, imageUrl } : tab;
+            return imageUrl !== tab.imageUrl ? { ...tab, imageUrl } : null;
           }
           const content = await readWorkspaceFile(tab.path);
           return content !== tab.savedContent || content !== tab.content
             ? { ...tab, content, savedContent: content, isDirty: false }
-            : tab;
+            : null;
         } catch {
-          return tab;
+          return null;
         }
       }),
     );
 
-    const refreshedById = new Map(refreshed.map((tab) => [tab.id, tab]));
+    const changedTabs = refreshed.filter((tab): tab is OpenTab => tab !== null);
+    if (changedTabs.length === 0) {
+      return;
+    }
+
+    const refreshedById = new Map(changedTabs.map((tab) => [tab.id, tab]));
     setOpenTabs((current) => current.map((tab) => refreshedById.get(tab.id) ?? tab));
   }
 

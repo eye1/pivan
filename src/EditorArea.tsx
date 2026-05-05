@@ -290,9 +290,6 @@ export function EditorArea({
                   ].filter(Boolean).join(" ")}
                   onClick={() => {
                     handlers.onSelectTab(tab.id);
-                    if (tab.source === "task-cockpit") {
-                      setMarkdownMode("preview");
-                    }
                   }}
                 >
                   <span>{tab.name}</span>

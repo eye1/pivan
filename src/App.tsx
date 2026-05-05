@@ -30,6 +30,7 @@ import { useGitDiff } from "./hooks/useGitDiff";
 import { useTabs } from "./hooks/useTabs";
 import { useTerminalHarness } from "./hooks/useTerminalHarness";
 import { useAutocommitMode } from "./hooks/useAutocommitMode";
+import { commitAndPushAll } from "./services/git";
 import {
   createWorkspaceDirectory,
   createWorkspaceFile,
@@ -426,6 +427,26 @@ function App() {
   // Git / diff
   // ---------------------------------------------------------------------------
 
+  async function refreshGitStatus() {
+    if (!gitContextPath) {
+      return;
+    }
+    await loadGitStatus(gitContextPath);
+  }
+
+  async function commitAndPushAllChanges() {
+    const targetPath = gitContextPath ?? workspace?.root ?? null;
+    if (!targetPath) {
+      throw new Error("No git repo in context.");
+    }
+    const result = await commitAndPushAll(targetPath, "wip: commit all uncommitted files");
+    await loadGitStatus(targetPath);
+    if (selectedDiffPath) {
+      await loadDiff(selectedDiffPath);
+    }
+    return result;
+  }
+
   // ---------------------------------------------------------------------------
   // Harness bridge + terminal session sync
   // ---------------------------------------------------------------------------
@@ -442,6 +463,7 @@ function App() {
     onOpenTask: (task) => setBrowsedTaskPath(task.path),
     onOpenTaskArtifact: (task, fileName) => void openTaskArtifactForTask(task, fileName),
     onRevealTask: (taskPath) => void revealTaskPathInProjectBrowser(taskPath),
+    onRevealEpic: (epicPath) => void revealFileInProjectBrowser(epicPath),
     onOpenFile: (path, source) => openFile(path, source),
     onToggleDirectory: toggleDirectory,
     onCreateDirectory: createDirectoryInProjectTree,
@@ -450,6 +472,8 @@ function App() {
     onDeleteEntry: (parentPath, targetPath, kind) => setDeleteEntryRequest({ parentPath, targetPath, kind }),
     onRefreshWorkspaceSummary: () => void refreshWorkspaceSummary(),
     onRefreshProjectTree: () => void refreshProjectTree(),
+    onRefreshGitStatus: refreshGitStatus,
+    onCommitAndPushAll: commitAndPushAllChanges,
     onOpenGitDiff: (path, label) => {
       setSelectedDiffPath(path);
       openGitDiffTab(path, label);

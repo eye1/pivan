@@ -6,6 +6,10 @@ import {
   computeEpicProgressPercent,
   filterVisibleTasks,
   groupTasksByStatus,
+  isActiveTask,
+  isDoneTask,
+  isOngoingEpic,
+  joinPath,
 } from "./parsers";
 import { EmptyState, TaskProgressBar, TaskStatusBadge } from "./components";
 import { FileSearchResults, ProjectTreePanel } from "./ProjectTreePanel";
@@ -206,6 +210,34 @@ export function TaskBucket({
   );
 }
 
+function formatOngoingEpicCounts(tasks: TaskSummary[]) {
+  let done = 0;
+  let active = 0;
+  let proposed = 0;
+
+  tasks.forEach((task) => {
+    const status = task.statusText ?? "";
+    if (status.startsWith("❌")) {
+      return;
+    }
+    if (isDoneTask(task)) {
+      done += 1;
+      return;
+    }
+    if (isActiveTask(task)) {
+      active += 1;
+      return;
+    }
+    proposed += 1;
+  });
+
+  const parts = [`${done} done`, `${active} active`];
+  if (proposed > 0) {
+    parts.push(`${proposed} proposed`);
+  }
+  return parts.join(" · ");
+}
+
 export function EpicTaskGroup({
   title,
   epics,
@@ -217,6 +249,8 @@ export function EpicTaskGroup({
   onOpenTask,
   onOpenTaskArtifact,
   onRevealTask,
+  onRevealEpic,
+  onOpenFile,
   onCopyTaskCommand,
 }: {
   title: string;
@@ -229,6 +263,8 @@ export function EpicTaskGroup({
   onOpenTask: (task: TaskSummary) => void;
   onOpenTaskArtifact: (task: TaskSummary, fileName: string) => void;
   onRevealTask: (taskPath: string) => void;
+  onRevealEpic: (epicPath: string) => void;
+  onOpenFile: (path: string, source: "project" | "task-artifact" | "task-cockpit") => Promise<void>;
   onCopyTaskCommand: (command: string) => void;
 }) {
   if (epics.length === 0) {
@@ -246,6 +282,8 @@ export function EpicTaskGroup({
           const visibleTasks = filterVisibleTasks(epic.tasks, hideCompletedTasks);
           const groupedTasks = groupTasksByStatus(visibleTasks);
           const epicProgressPercent = computeEpicProgressPercent(epic.tasks);
+          const ongoingEpic = isOngoingEpic(epic);
+          const ongoingCountsLabel = formatOngoingEpicCounts(epic.tasks);
 
           return (
             <li key={epic.path}>
@@ -260,12 +298,31 @@ export function EpicTaskGroup({
                 </span>
                 <span className="task-button-meta epic-button-meta">
                   <span className="tree-meta">{visibleTasks.length} tasks</span>
-                  <TaskProgressBar percent={epicProgressPercent} progressText={`${epicProgressPercent}%`} />
-                  <span className="tree-meta epic-progress-label">{epicProgressPercent}%</span>
+                  {ongoingEpic ? (
+                    <span className="tree-meta epic-count-summary">{ongoingCountsLabel}</span>
+                  ) : (
+                    <>
+                      <TaskProgressBar percent={epicProgressPercent} progressText={`${epicProgressPercent}%`} />
+                      <span className="tree-meta epic-progress-label">{epicProgressPercent}%</span>
+                    </>
+                  )}
                 </span>
               </button>
               {selectedEpicId === epic.id ? (
                 <ul className="tree-list nested">
+                  <li>
+                    <div className="epic-inline-actions">
+                      <span className="task-inline-link" onClick={() => { void onOpenFile(joinPath(epic.path, "epic.md"), "task-artifact"); }}>
+                        📘 epic.md
+                      </span>
+                      <span className="task-inline-link" onClick={() => { void onOpenFile(joinPath(epic.path, "INDEX.md"), "task-artifact"); }}>
+                        🗂 INDEX.md
+                      </span>
+                      <span className="task-inline-link" onClick={() => { onRevealEpic(epic.path); }}>
+                        📁 Reveal
+                      </span>
+                    </div>
+                  </li>
                   <TaskBucket
                     title="Todo"
                     tasks={groupedTasks.todo}
@@ -317,6 +374,7 @@ export type SidebarHandlers = {
   onOpenTask: (task: TaskSummary) => void;
   onOpenTaskArtifact: (task: TaskSummary, fileName: string) => void;
   onRevealTask: (taskPath: string) => void;
+  onRevealEpic: (epicPath: string) => void;
   onOpenFile: (path: string, source: "project" | "task-artifact" | "task-cockpit") => Promise<void>;
   onToggleDirectory: (path: string) => Promise<void>;
   onCreateDirectory: (parentPath: string) => void;
@@ -325,6 +383,8 @@ export type SidebarHandlers = {
   onDeleteEntry: (parentPath: string, targetPath: string, kind: "file" | "directory") => void;
   onRefreshWorkspaceSummary: () => void;
   onRefreshProjectTree: () => void;
+  onRefreshGitStatus: () => Promise<void>;
+  onCommitAndPushAll: () => Promise<string>;
   onOpenGitDiff: (path: string, label: string) => void;
   onToggleCockpit: () => void;
 };
@@ -387,6 +447,28 @@ export function Sidebar({
   handlers: SidebarHandlers;
 }) {
   const hasWorkspace = workspaceRoot !== null;
+  const [isCommittingAll, setIsCommittingAll] = useState(false);
+  const [commitNotice, setCommitNotice] = useState<{ tone: "success" | "error" | "info"; message: string } | null>(null);
+  const commitNoticeTimeoutRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (commitNoticeTimeoutRef.current !== null) {
+        window.clearTimeout(commitNoticeTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  function showCommitNotice(tone: "success" | "error" | "info", message: string) {
+    if (commitNoticeTimeoutRef.current !== null) {
+      window.clearTimeout(commitNoticeTimeoutRef.current);
+    }
+    setCommitNotice({ tone, message });
+    commitNoticeTimeoutRef.current = window.setTimeout(() => {
+      setCommitNotice(null);
+      commitNoticeTimeoutRef.current = null;
+    }, 4000);
+  }
 
   function handleCopyTaskCommand(command: string) {
     navigator.clipboard.writeText(command).catch(() => {});
@@ -555,6 +637,8 @@ export function Sidebar({
                 onOpenTask={handlers.onOpenTask}
                 onOpenTaskArtifact={handlers.onOpenTaskArtifact}
                 onRevealTask={handlers.onRevealTask}
+                onRevealEpic={handlers.onRevealEpic}
+                onOpenFile={handlers.onOpenFile}
                 onCopyTaskCommand={handleCopyTaskCommand}
               />
               <EpicTaskGroup
@@ -567,6 +651,8 @@ export function Sidebar({
                 onOpenTask={handlers.onOpenTask}
                 onOpenTaskArtifact={handlers.onOpenTaskArtifact}
                 onRevealTask={handlers.onRevealTask}
+                onRevealEpic={handlers.onRevealEpic}
+                onOpenFile={handlers.onOpenFile}
                 onCopyTaskCommand={handleCopyTaskCommand}
               />
               <EpicTaskGroup
@@ -579,11 +665,50 @@ export function Sidebar({
                 onOpenTask={handlers.onOpenTask}
                 onOpenTaskArtifact={handlers.onOpenTaskArtifact}
                 onRevealTask={handlers.onRevealTask}
+                onRevealEpic={handlers.onRevealEpic}
+                onOpenFile={handlers.onOpenFile}
                 onCopyTaskCommand={handleCopyTaskCommand}
               />
             </section>
           ) : sidebarView === "diff" ? (
             <section className="task-surface">
+              <div className="section-title-row">
+                <div className="section-title no-margin">Diff</div>
+                <div className="task-filter-row diff-header-actions">
+                  <button
+                    className="secondary-button compact-button icon-button"
+                    onClick={() => void handlers.onRefreshGitStatus()}
+                    title="Refresh diff"
+                    aria-label="Refresh diff"
+                    disabled={isLoadingGitStatus}
+                  >
+                    {isLoadingGitStatus ? "…" : (
+                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M13 3.5v3h-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                        <path d="M12.4 6A5 5 0 1 0 13 9.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    )}
+                  </button>
+                  <button
+                    className="secondary-button compact-button diff-commit-button"
+                    onClick={() => {
+                      if (isCommittingAll) {
+                        return;
+                      }
+                      setIsCommittingAll(true);
+                      void handlers.onCommitAndPushAll()
+                        .then((message) => showCommitNotice("success", message))
+                        .catch((error) => showCommitNotice("error", error instanceof Error ? error.message : String(error)))
+                        .finally(() => setIsCommittingAll(false));
+                    }}
+                    disabled={isCommittingAll || !gitStatus || gitStatus.files.length === 0}
+                    title="Commit and push all changed files"
+                  >
+                    {isCommittingAll ? "Committing…" : "Commit & Push All"}
+                  </button>
+                </div>
+              </div>
+              {commitNotice ? <div className={`diff-status-note ${commitNotice.tone}`}>{commitNotice.message}</div> : null}
               {isLoadingGitStatus ? (
                 <EmptyState title="Loading git status" body="Inspecting changed files…" />
               ) : !gitStatus ? (

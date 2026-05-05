@@ -93,7 +93,7 @@ code {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 4px;
+  padding: 4px 4px 10px;
   overflow: hidden;
   background: #1e1f22;
 }
@@ -716,6 +716,14 @@ code {
   flex-wrap: wrap;
 }
 
+.epic-inline-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 0 4px 4px;
+}
+
 .task-inline-link {
   color: var(--text-soft);
   font-size: 11px;
@@ -780,6 +788,12 @@ code {
   min-width: 34px;
   text-align: right;
   color: var(--text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.epic-count-summary {
+  text-align: right;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1857,6 +1871,40 @@ code {
   flex-wrap: nowrap;
   gap: 4px;
   min-height: 24px;
+}
+
+.diff-header-actions {
+  gap: 6px;
+}
+
+.diff-commit-button {
+  min-width: 116px;
+}
+
+.diff-status-note {
+  margin: 0 0 4px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.diff-status-note.success {
+  color: var(--success-fg);
+  border-color: var(--success-border);
+  background: var(--success-bg);
+}
+
+.diff-status-note.error {
+  color: var(--danger-fg);
+  border-color: var(--danger-border);
+  background: var(--danger-bg);
+}
+
+.diff-status-note.info {
+  color: var(--text-soft);
+  background: rgba(78, 81, 87, 0.18);
 }
 
 .sidebar-search-input {

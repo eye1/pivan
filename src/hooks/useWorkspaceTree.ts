@@ -5,6 +5,21 @@ import { buildAncestorPaths, findTaskForPath } from "../parsers";
 import { readWorkspaceDirectory, scanCurrentWorkspace } from "../services/workspace";
 import type { TreeApi } from "react-arborist";
 
+function areDirectoryEntriesEqual(left: FileTreeEntry[] | undefined, right: FileTreeEntry[]) {
+  if (!left) return false;
+  if (left.length !== right.length) return false;
+  return left.every((entry, index) => {
+    const other = right[index];
+    return Boolean(
+      other
+      && entry.name === other.name
+      && entry.path === other.path
+      && entry.isDirectory === other.isDirectory
+      && entry.isFile === other.isFile
+    );
+  });
+}
+
 export function useWorkspaceTree({
   projectTreeRef,
   setSidebarView,
@@ -81,7 +96,12 @@ export function useWorkspaceTree({
     setLoadingDirectories((current) => [...current, path]);
     try {
       const entries = await readWorkspaceDirectory(path);
-      setDirectoryEntries((current) => ({ ...current, [path]: entries }));
+      setDirectoryEntries((current) => {
+        if (areDirectoryEntriesEqual(current[path], entries)) {
+          return current;
+        }
+        return { ...current, [path]: entries };
+      });
     } catch (error) {
       setWorkspaceError(`Failed to read directory ${path}: ${error instanceof Error ? error.message : String(error)}`);
     } finally {

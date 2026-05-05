@@ -167,6 +167,11 @@ fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
+fn commit_and_push_all(path: String, message: Option<String>) -> Result<String, String> {
+    git_ops::commit_and_push_all(path, message)
+}
+
+#[tauri::command]
 fn get_harness_bridge_status(
     state: State<HarnessBridgeState>,
 ) -> Result<Option<HarnessBridgeStatus>, String> {
@@ -280,6 +285,7 @@ pub fn run() {
             read_git_head_file,
             git_diff_unified,
             resolve_git_hub_url,
+            commit_and_push_all,
             get_harness_bridge_status,
             create_terminal_session,
             terminal_write,

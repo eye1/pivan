@@ -16,3 +16,7 @@ export function gitDiffUnified(path: string, contextLines: number) {
 export function resolveGitHubUrl(path: string) {
   return invoke<string | null>("resolve_git_hub_url", { path });
 }
+
+export function commitAndPushAll(path: string, message?: string) {
+  return invoke<string>("commit_and_push_all", { path, message });
+}
