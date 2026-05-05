@@ -459,15 +459,38 @@ export function Sidebar({
     };
   }, []);
 
-  function showCommitNotice(tone: "success" | "error" | "info", message: string) {
+  function showCommitNotice(tone: "success" | "error" | "info", message: string, autoClearMs = 4000) {
     if (commitNoticeTimeoutRef.current !== null) {
       window.clearTimeout(commitNoticeTimeoutRef.current);
+      commitNoticeTimeoutRef.current = null;
     }
     setCommitNotice({ tone, message });
+    if (autoClearMs <= 0) {
+      return;
+    }
     commitNoticeTimeoutRef.current = window.setTimeout(() => {
       setCommitNotice(null);
       commitNoticeTimeoutRef.current = null;
-    }, 4000);
+    }, autoClearMs);
+  }
+
+  async function handleCommitAndPushAll() {
+    if (isCommittingAll) {
+      return;
+    }
+    setIsCommittingAll(true);
+    showCommitNotice("info", "Running git add, commit, and push…", 0);
+    await new Promise<void>((resolve) => {
+      window.requestAnimationFrame(() => resolve());
+    });
+    try {
+      const message = await handlers.onCommitAndPushAll();
+      showCommitNotice("success", message);
+    } catch (error) {
+      showCommitNotice("error", error instanceof Error ? error.message : String(error));
+    } finally {
+      setIsCommittingAll(false);
+    }
   }
 
   function handleCopyTaskCommand(command: string) {
@@ -690,21 +713,16 @@ export function Sidebar({
                     )}
                   </button>
                   <button
-                    className="secondary-button compact-button diff-commit-button"
+                    className={isCommittingAll ? "secondary-button compact-button diff-commit-button in-progress" : "secondary-button compact-button diff-commit-button"}
                     onClick={() => {
-                      if (isCommittingAll) {
-                        return;
-                      }
-                      setIsCommittingAll(true);
-                      void handlers.onCommitAndPushAll()
-                        .then((message) => showCommitNotice("success", message))
-                        .catch((error) => showCommitNotice("error", error instanceof Error ? error.message : String(error)))
-                        .finally(() => setIsCommittingAll(false));
+                      void handleCommitAndPushAll();
                     }}
                     disabled={isCommittingAll || !gitStatus || gitStatus.files.length === 0}
                     title="Commit and push all changed files"
                   >
-                    {isCommittingAll ? "Committing…" : "Commit & Push All"}
+                    {isCommittingAll ? (
+                      <span className="diff-commit-button-label"><span className="button-spinner" aria-hidden="true" /> Committing…</span>
+                    ) : "Commit & Push All"}
                   </button>
                 </div>
               </div>
