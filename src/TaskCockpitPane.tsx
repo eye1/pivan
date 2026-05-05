@@ -737,7 +737,7 @@ export function TaskCockpitPane({
               {liveAgentStatus === "awaiting-input" ? <span className="approval-needed-chip">Approval/input needed</span> : null}
             </div>
           </div>
-          <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("checklist.md")} disabled={!task}>☑ Checklist</button>
+          <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("checklist.md")} disabled={!task}>📋 Checklist</button>
           <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("plan.md")} disabled={!task?.latestVersion}>📝 Plan</button>
           <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("trace.md")} disabled={!task?.latestVersion}>🕘 Trace</button>
           <button className="secondary-button compact-button" onClick={() => onOpenTaskArtifact("reveal")} disabled={!task}>📁 Reveal</button>
@@ -770,7 +770,7 @@ export function TaskCockpitPane({
                   onClick={onSelectChecklistPanel}
                   title="Checklist"
                 >
-                  ☑
+                  📋
                 </button>
                 <button
                   type="button"

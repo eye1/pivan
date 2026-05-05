@@ -137,16 +137,14 @@ function App() {
     gitStatus,
     selectedDiffPath,
     setSelectedDiffPath,
-    diffPatch,
-    setDiffPatch,
-    contextLines,
+    diffOriginalContent,
+    diffModifiedContent,
     isLoadingGitStatus,
     isLoadingDiff,
     diffNotice,
     setDiffNotice,
     loadGitStatus,
     loadDiff,
-    changeContextLines,
   } = useGitDiff({
     openTabs,
     setWorkspaceError,
@@ -308,7 +306,6 @@ function App() {
       return;
     }
     if (!selectedDiffPath) {
-      setDiffPatch(null);
       setDiffNotice(null);
     }
   }, [activeTab?.tabType, activeTab?.path, selectedDiffPath, openTabs, gitStatus]);
@@ -572,11 +569,10 @@ function App() {
             activeCockpitRailPanel={activeCockpitRailPanel}
             setActiveCockpitRailPanel={setActiveCockpitRailPanel}
             selectedDiffPath={selectedDiffPath}
-            diffPatch={diffPatch}
+            diffOriginalContent={diffOriginalContent}
+            diffModifiedContent={diffModifiedContent}
             diffNotice={diffNotice}
-            contextLines={contextLines}
             isLoadingDiff={isLoadingDiff}
-            onContextChange={changeContextLines}
             workspace={workspace}
             editingNowPath={editingNowPath}
             turns={turns}

@@ -24,6 +24,17 @@ export function agentDiffModelPaths(tabId: string, editIdx: number | "total") {
   };
 }
 
+export function gitDiffKey(path: string): string {
+  return `git-diff:${path}`;
+}
+
+export function gitDiffModelPaths(path: string) {
+  return {
+    originalModelPath: `git-diff-original://${path}`,
+    modifiedModelPath: `git-diff-modified://${path}`,
+  };
+}
+
 export function AgentDiffViewer({
   tab,
   onSelectEdit,
@@ -116,18 +127,16 @@ export function AgentDiffViewer({
 
 export function DiffViewerPane({
   selectedDiffPath,
-  diffPatch,
+  originalContent,
+  modifiedContent,
   diffNotice,
-  contextLines,
   isLoadingDiff,
-  onContextChange,
 }: {
   selectedDiffPath: string | null;
-  diffPatch: string | null;
+  originalContent: string | null;
+  modifiedContent: string | null;
   diffNotice: string | null;
-  contextLines: number;
   isLoadingDiff: boolean;
-  onContextChange: (delta: number) => void;
 }) {
   return isLoadingDiff ? (
     <EmptyState title="Loading diff" body="Preparing HEAD vs working-tree comparison…" />
@@ -135,36 +144,29 @@ export function DiffViewerPane({
     <div className="diff-viewer-pane">
       <div className="diff-meta-row">
         <span className="tree-meta">{selectedDiffPath}</span>
-        <span className="diff-context-controls">
-          <button className="diff-context-btn" onClick={() => onContextChange(-3)} title="Less context">−</button>
-          <span className="diff-context-label">{contextLines}L ctx</span>
-          <button className="diff-context-btn" onClick={() => onContextChange(3)} title="More context">+</button>
-        </span>
         {diffNotice ? <span className="muted-note">{diffNotice}</span> : null}
       </div>
       <div className="editor-pane diff-editor-pane">
-        {diffPatch ? (
-          <Editor
-            height="100%"
-            value={diffPatch}
-            language="diff"
-            theme="vs-dark"
-            options={{
-              readOnly: true,
-              minimap: { enabled: false },
-              scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6, useShadows: false },
-              overviewRulerLanes: 0,
-              fontSize: 13,
-              automaticLayout: true,
-              wordWrap: "off",
-              lineNumbers: "off",
-              folding: false,
-              renderLineHighlight: "none",
-            }}
-          />
-        ) : (
-          <EmptyState title="No changes" body="File matches HEAD — no diff to show." />
-        )}
+        <DiffEditor
+          key={gitDiffKey(selectedDiffPath)}
+          height="100%"
+          original={originalContent ?? ""}
+          modified={modifiedContent ?? ""}
+          {...gitDiffModelPaths(selectedDiffPath)}
+          language={inferLanguage(selectedDiffPath)}
+          theme="vs-dark"
+          options={{
+            readOnly: true,
+            renderSideBySide: true,
+            hideUnchangedRegions: { enabled: true },
+            minimap: { enabled: false },
+            scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6, useShadows: false },
+            overviewRulerLanes: 0,
+            hideCursorInOverviewRuler: true,
+            fontSize: 13,
+            automaticLayout: true,
+          }}
+        />
       </div>
     </div>
   ) : (
@@ -205,11 +207,10 @@ export function EditorArea({
   activeCockpitRailPanel,
   setActiveCockpitRailPanel,
   selectedDiffPath,
-  diffPatch,
+  diffOriginalContent,
+  diffModifiedContent,
   diffNotice,
-  contextLines,
   isLoadingDiff,
-  onContextChange,
   workspace,
   editingNowPath,
   turns,
@@ -241,11 +242,10 @@ export function EditorArea({
   activeCockpitRailPanel: "checklist" | "trace";
   setActiveCockpitRailPanel: React.Dispatch<React.SetStateAction<"checklist" | "trace">>;
   selectedDiffPath: string | null;
-  diffPatch: string | null;
+  diffOriginalContent: string | null;
+  diffModifiedContent: string | null;
   diffNotice: string | null;
-  contextLines: number;
   isLoadingDiff: boolean;
-  onContextChange: (delta: number) => void;
   workspace: WorkspaceSummary | null;
   editingNowPath: string | null;
   turns: CockpitTurn[];
@@ -346,11 +346,10 @@ export function EditorArea({
           ) : activeTab.tabType === "git-diff" ? (
             <DiffViewerPane
               selectedDiffPath={selectedDiffPath}
-              diffPatch={diffPatch}
+              originalContent={diffOriginalContent}
+              modifiedContent={diffModifiedContent}
               diffNotice={diffNotice}
-              contextLines={contextLines}
               isLoadingDiff={isLoadingDiff}
-              onContextChange={onContextChange}
             />
           ) : activeTab.source === "task-cockpit" ? (
             <TaskCockpitPane

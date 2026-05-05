@@ -127,7 +127,7 @@ export function useTabs({
         isImage,
         imageUrl: isImage ? await readWorkspaceAssetDataUrl(path) : null,
         source,
-        isReadOnly: isImage || source === "task-artifact",
+        isReadOnly: isImage,
       };
       setOpenTabs((current) => (current.some((item) => item.id === tabId) ? current : [...current, tab]));
       setActiveTabId(tabId);

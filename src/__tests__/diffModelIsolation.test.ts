@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { agentDiffKey, agentDiffModelPaths } from "../EditorArea";
+import { agentDiffKey, agentDiffModelPaths, gitDiffKey, gitDiffModelPaths } from "../EditorArea";
 import { cockpitDiffModelPaths } from "../TaskCockpitPane";
 
 // ---------------------------------------------------------------------------
@@ -84,5 +84,23 @@ describe("agent-diff and cockpit-diff model paths never collide", () => {
     const cockpitPaths = cockpitDiffModelPaths("turn-1", 0, "/src/App.tsx");
     expect(agentPaths.originalModelPath).not.toBe(cockpitPaths.originalModelPath);
     expect(agentPaths.modifiedModelPath).not.toBe(cockpitPaths.modifiedModelPath);
+  });
+});
+
+describe("git diff model paths", () => {
+  it("key is stable for the same path", () => {
+    expect(gitDiffKey("/src/App.tsx")).toBe(gitDiffKey("/src/App.tsx"));
+  });
+
+  it("model paths differ between original and modified", () => {
+    const paths = gitDiffModelPaths("/src/App.tsx");
+    expect(paths.originalModelPath).not.toBe(paths.modifiedModelPath);
+  });
+
+  it("model paths differ from cockpit diff paths", () => {
+    const gitPaths = gitDiffModelPaths("/src/App.tsx");
+    const cockpitPaths = cockpitDiffModelPaths("turn-1", 0, "/src/App.tsx");
+    expect(gitPaths.originalModelPath).not.toBe(cockpitPaths.originalModelPath);
+    expect(gitPaths.modifiedModelPath).not.toBe(cockpitPaths.modifiedModelPath);
   });
 });

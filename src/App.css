@@ -728,6 +728,8 @@ code {
   color: var(--text-soft);
   font-size: 11px;
   white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
 }
 
 .task-inline-link:hover {

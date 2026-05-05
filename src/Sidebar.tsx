@@ -161,7 +161,7 @@ export function TaskBucket({
                         onOpenTaskArtifact(task, "checklist.md");
                       }}
                     >
-                      ☑ Checklist
+                      📋 Checklist
                     </span>
                     <span
                       className="task-inline-link"
