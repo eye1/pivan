@@ -7,6 +7,7 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import type { AgentStatus, TerminalSessionInfo, TerminalOutputEvent, TerminalExitEvent } from "./types";
 import { formatTerminalSessionLabel, resolveTerminalCwd } from "./parsers";
 import { closeTerminalSession, createTerminalSession, resizeTerminalSession, terminalWrite } from "./services/terminal";
+import { encodeModifiedEnterSequence } from "./terminalKeyEncoding";
 
 export function TerminalPanel({
   workspaceRoot,
@@ -185,6 +186,21 @@ export function TerminalPanel({
       terminal.loadAddon(fitAddon);
       terminal.loadAddon(webLinksAddon);
       terminal.open(container);
+      terminal.attachCustomKeyEventHandler((event) => {
+        if (event.type !== "keydown") {
+          return true;
+        }
+
+        const sequence = encodeModifiedEnterSequence(event);
+        if (!sequence) {
+          return true;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+        void terminalWrite(session.id, sequence);
+        return false;
+      });
       terminal.onData((data) => {
         void terminalWrite(session.id, data);
       });
