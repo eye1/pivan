@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
+import { flushSync } from "react-dom";
 import { type TreeApi } from "react-arborist";
 import type { EpicSummary, FileSearchResult, GitChangedFile, ProjectTreeNode, SidebarView, TaskSummary } from "./types";
 import { formatRhTaskCommand } from "./utils";
@@ -478,11 +479,11 @@ export function Sidebar({
     if (isCommittingAll) {
       return;
     }
-    setIsCommittingAll(true);
-    showCommitNotice("info", "Running git add, commit, and push…", 0);
-    await new Promise<void>((resolve) => {
-      window.requestAnimationFrame(() => resolve());
+    flushSync(() => {
+      setIsCommittingAll(true);
+      showCommitNotice("info", "Running git add, commit, and push…", 0);
     });
+    await new Promise((resolve) => window.setTimeout(resolve, 60));
     try {
       const message = await handlers.onCommitAndPushAll();
       showCommitNotice("success", message);
