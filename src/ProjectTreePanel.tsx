@@ -141,7 +141,42 @@ export function ProjectTreePanel({
     deleteParentPath: string;
     targetPath: string;
     targetKind: "file" | "directory";
+    githubUrl: string | null;
+    isResolvingGitHubUrl: boolean;
   } | null>(null);
+  const gitHubUrlResolveTokenRef = useRef(0);
+
+  function openContextMenu(
+    menu: {
+      x: number;
+      y: number;
+      createParentPath: string;
+      deleteParentPath: string;
+      targetPath: string;
+      targetKind: "file" | "directory";
+    },
+  ) {
+    const resolveToken = gitHubUrlResolveTokenRef.current + 1;
+    gitHubUrlResolveTokenRef.current = resolveToken;
+    setContextMenu({ ...menu, githubUrl: null, isResolvingGitHubUrl: true });
+    void resolveGitHubUrl(menu.targetPath)
+      .then((githubUrl) => {
+        setContextMenu((current) => {
+          if (!current || gitHubUrlResolveTokenRef.current !== resolveToken || current.targetPath !== menu.targetPath) {
+            return current;
+          }
+          return { ...current, githubUrl: githubUrl ?? null, isResolvingGitHubUrl: false };
+        });
+      })
+      .catch(() => {
+        setContextMenu((current) => {
+          if (!current || gitHubUrlResolveTokenRef.current !== resolveToken || current.targetPath !== menu.targetPath) {
+            return current;
+          }
+          return { ...current, githubUrl: null, isResolvingGitHubUrl: false };
+        });
+      });
+  }
 
   useEffect(() => {
     const container = containerRef.current;
@@ -199,7 +234,7 @@ export function ProjectTreePanel({
       className="project-tree-panel"
       onContextMenu={(event) => {
         event.preventDefault();
-        setContextMenu({
+        openContextMenu({
           x: event.clientX,
           y: event.clientY,
           createParentPath: rootPath,
@@ -243,7 +278,7 @@ export function ProjectTreePanel({
             onOpenCreateMenu={(menu, event) => {
               event.preventDefault();
               event.stopPropagation();
-              setContextMenu({ x: event.clientX, y: event.clientY, ...menu });
+              openContextMenu({ x: event.clientX, y: event.clientY, ...menu });
             }}
           />
         )}
@@ -278,18 +313,30 @@ export function ProjectTreePanel({
           }}>
             Copy file path
           </button>
-          <button className="project-context-menu-item" onClick={() => {
-            void resolveGitHubUrl(contextMenu.targetPath)
-              .then((url) => (url ? navigator.clipboard.writeText(url) : undefined))
-              .finally(() => setContextMenu(null));
-          }}>
-            Copy GitHub link
+          <button
+            className="project-context-menu-item"
+            disabled={contextMenu.isResolvingGitHubUrl || !contextMenu.githubUrl}
+            onClick={() => {
+              if (!contextMenu.githubUrl) {
+                return;
+              }
+              void navigator.clipboard.writeText(contextMenu.githubUrl);
+              setContextMenu(null);
+            }}
+          >
+            {contextMenu.isResolvingGitHubUrl ? "Resolving GitHub link…" : "Copy GitHub link"}
           </button>
-          <button className="project-context-menu-item" onClick={() => {
-            void resolveGitHubUrl(contextMenu.targetPath)
-              .then((url) => (url ? openUrl(url) : undefined))
-              .finally(() => setContextMenu(null));
-          }}>
+          <button
+            className="project-context-menu-item"
+            disabled={contextMenu.isResolvingGitHubUrl || !contextMenu.githubUrl}
+            onClick={() => {
+              if (!contextMenu.githubUrl) {
+                return;
+              }
+              void openUrl(contextMenu.githubUrl);
+              setContextMenu(null);
+            }}
+          >
             Open GitHub link
           </button>
           {contextMenu.targetPath !== rootPath ? (

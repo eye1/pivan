@@ -507,6 +507,15 @@ code {
   background: var(--bg-surface);
 }
 
+.project-context-menu-item:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.project-context-menu-item:disabled:hover {
+  background: transparent;
+}
+
 .diff-file-groups {
   display: flex;
   flex-direction: column;
