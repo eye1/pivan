@@ -3,6 +3,12 @@ import Editor, { DiffEditor, type OnMount } from "@monaco-editor/react";
 import type { AgentStatus, CockpitDiffSelection, CockpitTurn, EditRecord, MarkdownMode, OpenTab, SidebarView, TaskSummary, WorkspaceSummary } from "./types";
 import { findTaskForPath, inferLanguage } from "./parsers";
 import { EmptyState } from "./components";
+import {
+  isMarkdownSplitMode,
+  resolveTabMarkdownMode,
+  shouldRenderMarkdownEditorPane,
+  shouldRenderMarkdownPreviewPane,
+} from "./markdownTabRender";
 import { TaskCockpitPane, MarkdownPreviewPane } from "./TaskCockpitPane";
 import { relativeTime } from "./utils";
 
@@ -410,9 +416,9 @@ export function EditorArea({
               : null;
             // Each markdown tab uses ITS OWN mode — never the active tab's global mode.
             // Otherwise switching between two markdown tabs with different modes
-            // unmounts/remounts every Editor (markdownMode !== "preview" toggles),
-            // destroying Monaco view state.
-            const tabMarkdownMode = markdownModes[tab.id] ?? "preview";
+            // unmounts/remounts every Editor when the global mode flag flips,
+            // destroying Monaco view state. See markdownTabRender.ts for the rules.
+            const tabMarkdownMode = resolveTabMarkdownMode(tab, markdownModes);
             return (
               <div key={tab.id} className={`tab-panel-inner ${isActive ? "is-active" : "is-inactive"}`}>
                 {tab.tabType === "agent-diff" ? (
@@ -492,8 +498,8 @@ export function EditorArea({
                     )}
                   </div>
                 ) : tab.isMarkdown ? (
-                  <div className={tabMarkdownMode === "split" ? "markdown-layout split" : "markdown-layout"}>
-                    {tabMarkdownMode !== "preview" ? (
+                  <div className={isMarkdownSplitMode(tabMarkdownMode) ? "markdown-layout split" : "markdown-layout"}>
+                    {shouldRenderMarkdownEditorPane(tabMarkdownMode) ? (
                       <div className="editor-pane markdown-pane">
                         <Editor
                           height="100%"
@@ -535,7 +541,7 @@ export function EditorArea({
                       </div>
                     ) : null}
 
-                    {tabMarkdownMode !== "source" ? (
+                    {shouldRenderMarkdownPreviewPane(tabMarkdownMode) ? (
                       <MarkdownPreviewPane
                         tab={tab}
                         isWhatsLeftExpanded={isWhatsLeftExpanded}
