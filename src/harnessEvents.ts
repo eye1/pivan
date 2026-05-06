@@ -26,6 +26,11 @@ export function resolveHarnessEventRoute(
   if (event.eventType === "file-editing" && hasSession) return "file-editing";
   if (event.eventType === "file-edited" && hasSession) return "file-edited";
 
+  // task-activated is routed for any active session — the agent announcing a task
+  // lock may come from a non-live session; the handler auto-promotes that session
+  // to live so subsequent events flow correctly.
+  if (event.eventType === "task-activated" && hasSession) return "live-task-event";
+
   if (liveTerminalSessionId === null) return "skip";
   if (event.guiTerminalSessionId !== String(liveTerminalSessionId)) return "skip";
 

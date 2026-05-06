@@ -219,6 +219,15 @@ export function useTerminalHarness({
       if (!workspaceSnapshot) return;
     }
 
+    // For task-activated: always refresh workspace so the cockpit gets current
+    // task metadata, and use the event session as the effective live session so
+    // the handler works even when the agent runs in a non-live terminal session.
+    const isTaskActivated = event.eventType === "task-activated";
+    if (isTaskActivated) {
+      const refreshed = await refreshWorkspaceSummary();
+      if (refreshed) workspaceSnapshot = refreshed;
+    }
+
     let taskMatch: ReturnType<typeof findTaskForPath> | null = null;
     if (event.taskPath) {
       taskMatch = findTaskForPath(workspaceSnapshot, event.taskPath);
@@ -228,14 +237,20 @@ export function useTerminalHarness({
       }
     }
 
-    const liveSid = liveTerminalSessionId!;
-
-    if (event.taskPath) {
-      await rememberTerminalSessionTask(liveSid, taskMatch?.task.path ?? event.taskPath, workspaceSnapshot, event.eventType === "task-activated");
+    // task-activated promotes the event's session to live so subsequent events
+    // (files-updated, etc.) continue to be routed to the right session.
+    const effectiveLiveSid =
+      isTaskActivated && eventSessionId !== null ? eventSessionId : liveTerminalSessionId!;
+    if (isTaskActivated && eventSessionId !== null && eventSessionId !== liveTerminalSessionId) {
+      setLiveTerminalSessionId(eventSessionId);
     }
 
-    if (event.eventType === "task-activated") {
-      setSessionActivity((current) => applySessionActivityEvent(current, liveSid, { type: "task-activated" }));
+    if (event.taskPath) {
+      await rememberTerminalSessionTask(effectiveLiveSid, taskMatch?.task.path ?? event.taskPath, workspaceSnapshot, isTaskActivated);
+    }
+
+    if (isTaskActivated) {
+      setSessionActivity((current) => applySessionActivityEvent(current, effectiveLiveSid, { type: "task-activated" }));
       await openTaskCockpitForTask(taskMatch?.task ?? null, true);
     }
 

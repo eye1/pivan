@@ -89,19 +89,26 @@ describe("resolveHarnessEventRoute — file-edited", () => {
 });
 
 describe("resolveHarnessEventRoute — live-task-event guard", () => {
-  it("skips when no live terminal session", () => {
-    const event = makeEvent({ eventType: "task-activated", guiTerminalSessionId: String(LIVE) });
-    expect(resolveHarnessEventRoute(event, LIVE, null, true)).toBe("skip");
-  });
-
-  it("skips when event session differs from live session", () => {
-    const event = makeEvent({ eventType: "task-activated", guiTerminalSessionId: String(BG) });
-    expect(resolveHarnessEventRoute(event, BG, LIVE, true)).toBe("skip");
-  });
-
-  it("routes task-activated when session matches live", () => {
+  // task-activated is special: it routes for any active session (not just live).
+  // The handler auto-promotes the event session to live on receipt.
+  it("routes task-activated from live session", () => {
     const event = makeEvent({ eventType: "task-activated", guiTerminalSessionId: String(LIVE) });
     expect(resolveHarnessEventRoute(event, LIVE, LIVE, true)).toBe("live-task-event");
+  });
+
+  it("routes task-activated from non-live session (auto-promotion)", () => {
+    const event = makeEvent({ eventType: "task-activated", guiTerminalSessionId: String(BG) });
+    expect(resolveHarnessEventRoute(event, BG, LIVE, true)).toBe("live-task-event");
+  });
+
+  it("routes task-activated when no live session is set yet", () => {
+    const event = makeEvent({ eventType: "task-activated", guiTerminalSessionId: String(LIVE) });
+    expect(resolveHarnessEventRoute(event, LIVE, null, true)).toBe("live-task-event");
+  });
+
+  it("skips task-activated without a valid session id", () => {
+    const event = makeEvent({ eventType: "task-activated", guiTerminalSessionId: null });
+    expect(resolveHarnessEventRoute(event, null, LIVE, true)).toBe("skip");
   });
 
   it("routes files-updated when session matches live", () => {
@@ -156,14 +163,24 @@ describe("resolveHarnessEventRoute — agent-status events not misrouted", () =>
 // ---------------------------------------------------------------------------
 
 describe("resolveHarnessEventRoute — diff-refresh trigger events route to live-task-event", () => {
-  const diffRefreshEventTypes = [
-    "task-activated",
+  // task-activated routes for any active session (special promotion logic)
+  it("task-activated from live session routes to live-task-event", () => {
+    const event = makeEvent({ eventType: "task-activated", guiTerminalSessionId: String(LIVE) });
+    expect(resolveHarnessEventRoute(event, LIVE, LIVE, true)).toBe("live-task-event");
+  });
+
+  it("task-activated from background session also routes to live-task-event (handler auto-promotes)", () => {
+    const event = makeEvent({ eventType: "task-activated", guiTerminalSessionId: String(BG) });
+    expect(resolveHarnessEventRoute(event, BG, LIVE, true)).toBe("live-task-event");
+  });
+
+  const otherDiffRefreshEventTypes = [
     "files-updated",
     "checkpoint-created",
     "phase-updated",
   ] as const;
 
-  for (const eventType of diffRefreshEventTypes) {
+  for (const eventType of otherDiffRefreshEventTypes) {
     it(`${eventType} from live session routes to live-task-event`, () => {
       const event = makeEvent({ eventType, guiTerminalSessionId: String(LIVE) });
       expect(resolveHarnessEventRoute(event, LIVE, LIVE, true)).toBe("live-task-event");
