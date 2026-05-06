@@ -61,36 +61,6 @@ pub fn read_git_head_file(path: String) -> Result<Option<String>, String> {
     }
 }
 
-pub fn git_diff_unified(path: String, context_lines: u32) -> Result<Option<String>, String> {
-    let workspace_root = current_workspace_root()?;
-    let file_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
-    let repo_root = match resolve_git_root(&file_path)? {
-        Some(repo_root) => repo_root,
-        None => return Ok(None),
-    };
-
-    let relative_path = file_path
-        .strip_prefix(&repo_root)
-        .map_err(|err| format!("Failed to resolve repo-relative path {}: {}", file_path.display(), err))?;
-
-    let context_flag = format!("-U{}", context_lines);
-    let output = Command::new("git")
-        .arg("-C")
-        .arg(&repo_root)
-        .arg("diff")
-        .arg("HEAD")
-        .arg(&context_flag)
-        .arg("--")
-        .arg(relative_path)
-        .output()
-        .map_err(|err| format!("Failed to run git diff for {}: {}", file_path.display(), err))?;
-
-    // git diff exits 0 (no diff) or 1 (has diff) — both are success for our purposes
-    // Only treat unexpected errors (exit 2+, or I/O errors) as failures
-    let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-    Ok(Some(stdout))
-}
-
 pub fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
     let workspace_root = current_workspace_root()?;
     let target_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;

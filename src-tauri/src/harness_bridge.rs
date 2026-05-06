@@ -3,7 +3,7 @@ use std::fs;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager};
 use tiny_http::{Header, Method, Response, Server, StatusCode};
 
 use crate::terminal_ops::{is_allowed_harness_event, TerminalState};
@@ -103,16 +103,6 @@ pub(crate) fn start_harness_bridge(
     }
 
     Err("Failed to bind localhost harness bridge on any candidate port".to_string())
-}
-
-pub(crate) fn get_harness_bridge_status(
-    state: State<HarnessBridgeState>,
-) -> Result<Option<HarnessBridgeStatus>, String> {
-    state
-        .status
-        .lock()
-        .map_err(|_| "Failed to lock harness bridge state".to_string())
-        .map(|status| status.clone())
 }
 
 fn write_harness_bridge_file(

@@ -9,7 +9,7 @@ use std::fs;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, State};
 
-use harness_bridge::{start_harness_bridge, HarnessBridgeState, HarnessBridgeStatus};
+use harness_bridge::{start_harness_bridge, HarnessBridgeState};
 use terminal_ops::{TerminalSessionInfo, TerminalState};
 use workspace_ops::current_workspace_root;
 
@@ -157,11 +157,6 @@ fn read_git_head_file(path: String) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-fn git_diff_unified(path: String, context_lines: u32) -> Result<Option<String>, String> {
-    git_ops::git_diff_unified(path, context_lines)
-}
-
-#[tauri::command]
 fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
     git_ops::resolve_git_hub_url(path)
 }
@@ -169,13 +164,6 @@ fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
 #[tauri::command]
 fn commit_and_push_all(path: String, message: Option<String>) -> Result<String, String> {
     git_ops::commit_and_push_all(path, message)
-}
-
-#[tauri::command]
-fn get_harness_bridge_status(
-    state: State<HarnessBridgeState>,
-) -> Result<Option<HarnessBridgeStatus>, String> {
-    harness_bridge::get_harness_bridge_status(state)
 }
 
 #[tauri::command]
@@ -283,10 +271,8 @@ pub fn run() {
             delete_workspace_entry,
             list_git_changes,
             read_git_head_file,
-            git_diff_unified,
             resolve_git_hub_url,
             commit_and_push_all,
-            get_harness_bridge_status,
             create_terminal_session,
             terminal_write,
             resize_terminal_session,

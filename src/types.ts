@@ -120,12 +120,6 @@ export type SessionActivity = {
   turns: CockpitTurn[];
 };
 
-export type TouchedFile = {
-  path: string;
-  ts: number;
-  edits: EditRecord[];
-};
-
 export type HarnessGuiEvent = {
   version: number;
   eventType: HarnessEventType | (string & {});
@@ -234,6 +228,6 @@ export type ParsedTraceDocument = {
 export const SIDEBAR_VIEW_STORAGE_KEY = "repohub-gui.sidebar-view";
 export const SIDEBAR_WIDTH_STORAGE_KEY = "repohub-gui.sidebar-width";
 export const TERMINAL_HEIGHT_STORAGE_KEY = "repohub-gui.terminal-height";
-export const FOLLOW_HARNESS_STORAGE_KEY = "repohub-gui.follow-harness";
+
 export const HIDE_DONE_STORAGE_KEY = "repohub-gui.hide-done";
 export const LIVE_COCKPIT_TAB_ID = "task-cockpit:live";

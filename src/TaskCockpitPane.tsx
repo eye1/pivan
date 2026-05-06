@@ -576,12 +576,10 @@ export function TaskCockpitPane({
   workspaceRoot,
   editingNowPath,
   turns,
-  followHarness,
   autoCommitEnabled,
   liveAgentStatus,
   liveDiffAvailable,
   liveDiffEnabled,
-  onToggleFollowHarness,
   onToggleAutoCommit,
   onToggleLiveDiff,
   cockpitDiffSelection,
@@ -607,12 +605,10 @@ export function TaskCockpitPane({
   workspaceRoot: string | null;
   editingNowPath: string | null;
   turns: CockpitTurn[];
-  followHarness: boolean;
   autoCommitEnabled: boolean;
   liveAgentStatus: AgentStatus;
   liveDiffAvailable: boolean;
   liveDiffEnabled: boolean;
-  onToggleFollowHarness: () => void;
   onToggleAutoCommit: () => void;
   onToggleLiveDiff: () => void;
   cockpitDiffSelection: CockpitDiffSelection | null;
@@ -724,10 +720,6 @@ export function TaskCockpitPane({
           <div className="session-control-cluster">
             <span className="session-control-cluster-label">Session</span>
             <div className="session-control-cluster-buttons">
-              <button className={followHarness ? "secondary-button compact-button status-toggle-button active-toggle" : "secondary-button compact-button status-toggle-button off"} onClick={onToggleFollowHarness} title={followHarness ? "Follow session on" : "Follow session off"}>
-                <span className={followHarness ? "session-control-icon on" : "session-control-icon off"}>{followHarness ? "●" : "○"}</span>
-                Follow session
-              </button>
               <button className={liveDiffEnabled ? "secondary-button compact-button status-toggle-button active-toggle" : "secondary-button compact-button status-toggle-button off"} onClick={onToggleLiveDiff} disabled={!liveDiffAvailable} title={!liveDiffAvailable ? "Select a live terminal session first" : liveDiffEnabled ? "Auto-follow diffs on" : "Auto-follow diffs off"}>
                 <span className={liveDiffEnabled ? "session-control-icon on" : "session-control-icon off"}>{liveDiffEnabled ? "●" : "○"}</span>
                 Auto-follow diffs

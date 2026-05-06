@@ -32,12 +32,10 @@ export function useAutocommitMode({
   onError: (message: string | null) => void;
 }) {
   const [autoCommitEnabled, setAutoCommitEnabled] = useState(false);
-  const [isLoaded, setIsLoaded] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
     if (!workspaceRoot) {
-      setIsLoaded(false);
       return;
     }
 
@@ -48,13 +46,11 @@ export function useAutocommitMode({
         if (cancelled) return;
         const parsed = parseSettings(content);
         setAutoCommitEnabled(parsed.autoCommitEnabled ?? DEFAULT_SETTINGS.autoCommitEnabled);
-        setIsLoaded(true);
       })
       .catch(() => {
         if (cancelled) return;
         void createWorkspaceFile(workspaceRoot, SETTINGS_FILE, bootstrapContent).catch(() => undefined);
         setAutoCommitEnabled(DEFAULT_SETTINGS.autoCommitEnabled);
-        setIsLoaded(true);
       });
 
     return () => {
@@ -84,7 +80,6 @@ export function useAutocommitMode({
 
   return {
     autoCommitEnabled,
-    isAutoCommitModeLoaded: isLoaded,
     setAutoCommitEnabled: persistAutoCommitEnabled,
   };
 }

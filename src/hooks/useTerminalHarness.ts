@@ -8,7 +8,6 @@ import { LIVE_COCKPIT_TAB_ID, type AgentStatus, type HarnessGuiEvent, type OpenT
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../services/workspace";
 
 type UseTerminalHarnessParams = {
-  followHarness: boolean;
   workspace: WorkspaceSummary | null;
   openTabs: OpenTab[];
   activeTabId: string | null;
@@ -23,7 +22,6 @@ type UseTerminalHarnessParams = {
 };
 
 export function useTerminalHarness({
-  followHarness,
   workspace,
   openTabs,
   activeTabId,
@@ -174,7 +172,7 @@ export function useTerminalHarness({
       }
     }
 
-    const route = resolveHarnessEventRoute(event, eventSessionId, liveTerminalSessionId, followHarness);
+    const route = resolveHarnessEventRoute(event, eventSessionId, liveTerminalSessionId);
     if (route === "skip") return;
 
     if (route === "session-ended") {

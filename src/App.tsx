@@ -46,8 +46,6 @@ function App() {
     setSidebarWidth,
     terminalHeight,
     setTerminalHeight,
-    followHarness,
-    setFollowHarness,
     hideDone,
     setHideDone,
   } = useUiPreferences();
@@ -164,7 +162,6 @@ function App() {
     turns,
     syncTaskSelectionForTerminalSession,
   } = useTerminalHarness({
-    followHarness,
     workspace,
     openTabs,
     activeTabId,
@@ -590,12 +587,10 @@ function App() {
             workspace={workspace}
             editingNowPath={editingNowPath}
             turns={turns}
-            followHarness={followHarness}
             autoCommitEnabled={autoCommitEnabled}
             liveAgentStatus={liveTerminalSessionId !== null ? (sessionStatuses.get(liveTerminalSessionId) ?? "unknown") : "unknown"}
             liveDiffAvailable={liveTerminalSessionId !== null}
             liveDiffEnabled={liveTerminalSessionId !== null ? (liveDiffEnabledBySession[liveTerminalSessionId] ?? true) : false}
-            onToggleFollowHarness={() => setFollowHarness((current) => !current)}
             onToggleAutoCommit={() => void setAutoCommitEnabled(!autoCommitEnabled)}
             onToggleLiveDiff={() => {
               if (liveTerminalSessionId === null) return;
