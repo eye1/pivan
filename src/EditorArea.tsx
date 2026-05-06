@@ -1,5 +1,5 @@
-import { useMemo } from "react";
-import Editor, { DiffEditor } from "@monaco-editor/react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import Editor, { DiffEditor, type OnMount } from "@monaco-editor/react";
 import type { AgentStatus, CockpitDiffSelection, CockpitTurn, EditRecord, MarkdownMode, OpenTab, SidebarView, TaskSummary, WorkspaceSummary } from "./types";
 import { findTaskForPath, inferLanguage } from "./parsers";
 import { EmptyState } from "./components";
@@ -199,6 +199,7 @@ export function EditorArea({
   activeTabId,
   activeTab,
   markdownMode,
+  markdownModes,
   setMarkdownMode,
   isWhatsLeftExpanded,
   setIsWhatsLeftExpanded,
@@ -234,6 +235,7 @@ export function EditorArea({
   activeTabId: string | null;
   activeTab: OpenTab | undefined;
   markdownMode: MarkdownMode;
+  markdownModes: Record<string, MarkdownMode>;
   setMarkdownMode: React.Dispatch<React.SetStateAction<MarkdownMode>>;
   isWhatsLeftExpanded: boolean;
   setIsWhatsLeftExpanded: React.Dispatch<React.SetStateAction<boolean>>;
@@ -264,10 +266,56 @@ export function EditorArea({
   onUpdateAgentDiffTab: (tabId: string, patch: Partial<Pick<OpenTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) => void;
   handlers: EditorHandlers;
 }) {
-  const cockpitTaskEntry = useMemo(
-    () => (activeTab?.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath) ?? null : null),
-    [activeTab?.cockpitTaskPath, workspace],
-  );
+  // Per-tab preview scroll ref — always points to the active markdown tab's preview div.
+  // Inactive tabs pass scrollRef={undefined} so React clears the ref when they're hidden.
+  const markdownPreviewRef = useRef<HTMLDivElement | null>(null);
+  // Stable ref to activeTabId — read inside editor scroll listeners without stale closures.
+  const activeTabIdRef = useRef<string | null>(activeTabId);
+  useEffect(() => { activeTabIdRef.current = activeTabId; }, [activeTabId]);
+
+  // Monaco view-state save/restore across tab switches.
+  //
+  // Monaco does NOT preserve view state (scroll/cursor/folding) when its container
+  // is hidden via display:none and shown again. We save/restore explicitly using the
+  // editor's saveViewState/restoreViewState API — this is the same API VS Code uses.
+  //
+  // Timing matters: we use useLayoutEffect so cleanup (which saves the OUTGOING tab's
+  // view state) runs synchronously after DOM mutations but BEFORE the browser paints
+  // and BEFORE Monaco's ResizeObserver fires on the newly visible editor. Otherwise
+  // Monaco may re-layout the leaving tab and reset its view state to 0 before we save.
+  //
+  // Restore happens after a double rAF in the new effect body — this gives Monaco
+  // two frames to do its own layout/reset on the newly visible editor before we
+  // forcibly restore the saved view state.
+  type MonacoEditor = Parameters<OnMount>[0];
+  type ViewState = ReturnType<MonacoEditor["saveViewState"]>;
+  const monacoEditorsRef = useRef<Map<string, MonacoEditor>>(new Map());
+  const monacoViewStatesRef = useRef<Map<string, ViewState>>(new Map());
+
+  useLayoutEffect(() => {
+    if (!activeTabId) return;
+    const tabIdAtRun = activeTabId;
+    const editorAtRun = monacoEditorsRef.current.get(tabIdAtRun);
+
+    let raf1: number | null = null;
+    if (editorAtRun) {
+      const saved = monacoViewStatesRef.current.get(tabIdAtRun);
+      raf1 = requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          if (saved) editorAtRun.restoreViewState(saved);
+        });
+      });
+    }
+
+    // ALWAYS register cleanup so save fires even if the editor mounted late.
+    return () => {
+      if (raf1 !== null) cancelAnimationFrame(raf1);
+      const editorAtCleanup = monacoEditorsRef.current.get(tabIdAtRun);
+      if (!editorAtCleanup) return;
+      const state = editorAtCleanup.saveViewState();
+      if (state) monacoViewStatesRef.current.set(tabIdAtRun, state);
+    };
+  }, [activeTabId]);
   const orderedTabs = useMemo(() => {
     const cockpitTabs = openTabs.filter((tab) => tab.id === "task-cockpit:live");
     const otherTabs = openTabs.filter((tab) => tab.id !== "task-cockpit:live");
@@ -331,151 +379,7 @@ export function EditorArea({
       </div>
 
       <div className="panel-body editor-surface">
-        {activeTab ? (
-          activeTab.tabType === "agent-diff" ? (
-            <AgentDiffViewer
-              tab={activeTab}
-              onSelectEdit={(idx) => onUpdateAgentDiffTab(activeTab.id, { agentDiffSelectedIndex: idx })}
-              onShiftWindow={(delta) => {
-                const edits = activeTab.agentDiffEdits ?? [];
-                const current = activeTab.agentDiffWindowStart ?? Math.max(0, edits.length - DIFF_WINDOW_SIZE);
-                const next = Math.max(0, Math.min(edits.length - DIFF_WINDOW_SIZE, current + delta));
-                onUpdateAgentDiffTab(activeTab.id, { agentDiffWindowStart: next });
-              }}
-            />
-          ) : activeTab.tabType === "git-diff" ? (
-            <DiffViewerPane
-              selectedDiffPath={selectedDiffPath}
-              originalContent={diffOriginalContent}
-              modifiedContent={diffModifiedContent}
-              diffNotice={diffNotice}
-              isLoadingDiff={isLoadingDiff}
-            />
-          ) : activeTab.source === "task-cockpit" ? (
-            <TaskCockpitPane
-              task={cockpitTaskEntry?.task ?? null}
-              epic={cockpitTaskEntry?.epic ?? null}
-              checklistPath={activeTab.cockpitChecklistPath ?? null}
-              checklistContent={activeTab.cockpitChecklistContent ?? ""}
-              tracePath={activeTab.cockpitTracePath ?? null}
-              traceContent={activeTab.cockpitTraceContent ?? null}
-              isWhatsLeftExpanded={isWhatsLeftExpanded}
-              onToggleWhatsLeft={() => setIsWhatsLeftExpanded((current) => !current)}
-              onOpenMarkdownLink={(path, href) => {
-                handlers.onMarkdownLinkClick({ ...activeTab, path }, href);
-              }}
-              onOpenTaskArtifact={(fileName) => {
-                const cockpitTask = cockpitTaskEntry?.task ?? null;
-                if (!cockpitTask) {
-                  return;
-                }
-                if (fileName === "reveal") {
-                  handlers.onRevealTask(cockpitTask.path);
-                  return;
-                }
-                handlers.onOpenTaskArtifact(cockpitTask, fileName);
-              }}
-              workspaceRoot={workspace?.root ?? null}
-              editingNowPath={editingNowPath}
-              turns={turns}
-              followHarness={followHarness}
-              autoCommitEnabled={autoCommitEnabled}
-              liveAgentStatus={liveAgentStatus}
-              liveDiffAvailable={liveDiffAvailable}
-              liveDiffEnabled={liveDiffEnabled}
-              onToggleFollowHarness={onToggleFollowHarness}
-              onToggleAutoCommit={onToggleAutoCommit}
-              onToggleLiveDiff={onToggleLiveDiff}
-              cockpitDiffSelection={cockpitDiffSelection}
-              onSetCockpitDiffSelection={onSetCockpitDiffSelection}
-              onRevealFile={onRevealFile}
-              onOpenAgentDiffTab={onOpenAgentDiffTab}
-              isCockpitRailExpanded={isCockpitRailExpanded}
-              activeCockpitRailPanel={activeCockpitRailPanel}
-              onToggleRailExpanded={() => setIsCockpitRailExpanded((current) => !current)}
-              onSelectChecklistPanel={() => {
-                setActiveCockpitRailPanel("checklist");
-                setIsCockpitRailExpanded(true);
-              }}
-              onSelectTracePanel={() => {
-                setActiveCockpitRailPanel("trace");
-                setIsCockpitRailExpanded(true);
-              }}
-            />
-          ) : activeTab.isImage ? (
-            <div className="image-preview-surface">
-              {activeTab.imageUrl ? (
-                <img className="image-preview" src={activeTab.imageUrl} alt={activeTab.name} />
-              ) : (
-                <EmptyState title="Image unavailable" body="The image preview could not be prepared." />
-              )}
-            </div>
-          ) : activeTab.isMarkdown ? (
-            <div className={markdownMode === "split" ? "markdown-layout split" : "markdown-layout"}>
-              {markdownMode !== "preview" ? (
-                <div className="editor-pane markdown-pane">
-                  <Editor
-                    height="100%"
-                    defaultLanguage={activeTab.language}
-                    language={activeTab.language}
-                    value={activeTab.content}
-                    theme="vs-dark"
-                    onChange={handlers.onEditorChange}
-                    options={{
-                      minimap: { enabled: false },
-                      scrollbar: {
-                        verticalScrollbarSize: 6,
-                        horizontalScrollbarSize: 6,
-                        useShadows: false,
-                      },
-                      overviewRulerLanes: 0,
-                      hideCursorInOverviewRuler: true,
-                      fontSize: 13,
-                      wordWrap: "on",
-                      automaticLayout: true,
-                      readOnly: activeTab.isReadOnly,
-                    }}
-                  />
-                </div>
-              ) : null}
-
-              {markdownMode !== "source" ? (
-                <MarkdownPreviewPane
-                  tab={activeTab}
-                  isWhatsLeftExpanded={isWhatsLeftExpanded}
-                  onToggleWhatsLeft={() => setIsWhatsLeftExpanded((current) => !current)}
-                  onOpenMarkdownLink={(href) => {
-                    handlers.onMarkdownLinkClick(activeTab, href);
-                  }}
-                />
-              ) : null}
-            </div>
-          ) : (
-            <div className="editor-pane">
-              <Editor
-                height="100%"
-                defaultLanguage={activeTab.language}
-                language={activeTab.language}
-                value={activeTab.content}
-                theme="vs-dark"
-                onChange={handlers.onEditorChange}
-                options={{
-                  minimap: { enabled: false },
-                  scrollbar: {
-                    verticalScrollbarSize: 6,
-                    horizontalScrollbarSize: 6,
-                    useShadows: false,
-                  },
-                  overviewRulerLanes: 0,
-                  hideCursorInOverviewRuler: true,
-                  fontSize: 13,
-                  automaticLayout: true,
-                  readOnly: activeTab.isReadOnly,
-                }}
-              />
-            </div>
-          )
-        ) : (
+        {openTabs.length === 0 ? (
           <div className="welcome-grid minimal-welcome">
             <div className="content-card welcome-hero-card minimal-welcome-card">
               <div className="hero-title">RepoHub GUI</div>
@@ -498,6 +402,180 @@ export function EditorArea({
               </div>
             </div>
           </div>
+        ) : (
+          orderedTabs.map((tab) => {
+            const isActive = tab.id === activeTabId;
+            const tabCockpitEntry = (tab.source === "task-cockpit" && workspace)
+              ? findTaskForPath(workspace, tab.cockpitTaskPath ?? "") ?? null
+              : null;
+            // Each markdown tab uses ITS OWN mode — never the active tab's global mode.
+            // Otherwise switching between two markdown tabs with different modes
+            // unmounts/remounts every Editor (markdownMode !== "preview" toggles),
+            // destroying Monaco view state.
+            const tabMarkdownMode = markdownModes[tab.id] ?? "preview";
+            return (
+              <div key={tab.id} className={`tab-panel-inner ${isActive ? "is-active" : "is-inactive"}`}>
+                {tab.tabType === "agent-diff" ? (
+                  <AgentDiffViewer
+                    tab={tab}
+                    onSelectEdit={(idx) => onUpdateAgentDiffTab(tab.id, { agentDiffSelectedIndex: idx })}
+                    onShiftWindow={(delta) => {
+                      const edits = tab.agentDiffEdits ?? [];
+                      const current = tab.agentDiffWindowStart ?? Math.max(0, edits.length - DIFF_WINDOW_SIZE);
+                      const next = Math.max(0, Math.min(edits.length - DIFF_WINDOW_SIZE, current + delta));
+                      onUpdateAgentDiffTab(tab.id, { agentDiffWindowStart: next });
+                    }}
+                  />
+                ) : tab.tabType === "git-diff" ? (
+                  <DiffViewerPane
+                    selectedDiffPath={selectedDiffPath}
+                    originalContent={diffOriginalContent}
+                    modifiedContent={diffModifiedContent}
+                    diffNotice={diffNotice}
+                    isLoadingDiff={isLoadingDiff}
+                  />
+                ) : tab.source === "task-cockpit" ? (
+                  <TaskCockpitPane
+                    task={tabCockpitEntry?.task ?? null}
+                    epic={tabCockpitEntry?.epic ?? null}
+                    checklistPath={tab.cockpitChecklistPath ?? null}
+                    checklistContent={tab.cockpitChecklistContent ?? ""}
+                    tracePath={tab.cockpitTracePath ?? null}
+                    traceContent={tab.cockpitTraceContent ?? null}
+                    isWhatsLeftExpanded={isWhatsLeftExpanded}
+                    onToggleWhatsLeft={() => setIsWhatsLeftExpanded((current) => !current)}
+                    onOpenMarkdownLink={(path, href) => {
+                      handlers.onMarkdownLinkClick({ ...tab, path }, href);
+                    }}
+                    onOpenTaskArtifact={(fileName) => {
+                      const cockpitTask = tabCockpitEntry?.task ?? null;
+                      if (!cockpitTask) return;
+                      if (fileName === "reveal") {
+                        handlers.onRevealTask(cockpitTask.path);
+                        return;
+                      }
+                      handlers.onOpenTaskArtifact(cockpitTask, fileName);
+                    }}
+                    workspaceRoot={workspace?.root ?? null}
+                    editingNowPath={editingNowPath}
+                    turns={turns}
+                    followHarness={followHarness}
+                    autoCommitEnabled={autoCommitEnabled}
+                    liveAgentStatus={liveAgentStatus}
+                    liveDiffAvailable={liveDiffAvailable}
+                    liveDiffEnabled={liveDiffEnabled}
+                    onToggleFollowHarness={onToggleFollowHarness}
+                    onToggleAutoCommit={onToggleAutoCommit}
+                    onToggleLiveDiff={onToggleLiveDiff}
+                    cockpitDiffSelection={cockpitDiffSelection}
+                    onSetCockpitDiffSelection={onSetCockpitDiffSelection}
+                    onRevealFile={onRevealFile}
+                    onOpenAgentDiffTab={onOpenAgentDiffTab}
+                    isCockpitRailExpanded={isCockpitRailExpanded}
+                    activeCockpitRailPanel={activeCockpitRailPanel}
+                    onToggleRailExpanded={() => setIsCockpitRailExpanded((current) => !current)}
+                    onSelectChecklistPanel={() => {
+                      setActiveCockpitRailPanel("checklist");
+                      setIsCockpitRailExpanded(true);
+                    }}
+                    onSelectTracePanel={() => {
+                      setActiveCockpitRailPanel("trace");
+                      setIsCockpitRailExpanded(true);
+                    }}
+                  />
+                ) : tab.isImage ? (
+                  <div className="image-preview-surface">
+                    {tab.imageUrl ? (
+                      <img className="image-preview" src={tab.imageUrl} alt={tab.name} />
+                    ) : (
+                      <EmptyState title="Image unavailable" body="The image preview could not be prepared." />
+                    )}
+                  </div>
+                ) : tab.isMarkdown ? (
+                  <div className={tabMarkdownMode === "split" ? "markdown-layout split" : "markdown-layout"}>
+                    {tabMarkdownMode !== "preview" ? (
+                      <div className="editor-pane markdown-pane">
+                        <Editor
+                          height="100%"
+                          defaultLanguage={tab.language}
+                          language={tab.language}
+                          value={tab.content}
+                          theme="vs-dark"
+                          onChange={handlers.onEditorChange}
+                          onMount={(editor) => {
+                            monacoEditorsRef.current.set(tab.id, editor);
+                            editor.onDidScrollChange(() => {
+                              if (activeTabIdRef.current !== tab.id) return;
+                              const previewEl = markdownPreviewRef.current;
+                              if (!previewEl) return;
+                              const scrollableHeight = previewEl.scrollHeight - previewEl.clientHeight;
+                              if (scrollableHeight <= 0) return;
+                              const totalEditorScrollable = editor.getScrollHeight() - editor.getLayoutInfo().height;
+                              if (totalEditorScrollable <= 0) return;
+                              const ratio = editor.getScrollTop() / totalEditorScrollable;
+                              previewEl.scrollTop = ratio * scrollableHeight;
+                            });
+                          }}
+                          options={{
+                            minimap: { enabled: false },
+                            scrollbar: {
+                              verticalScrollbarSize: 6,
+                              horizontalScrollbarSize: 6,
+                              useShadows: false,
+                            },
+                            overviewRulerLanes: 0,
+                            hideCursorInOverviewRuler: true,
+                            fontSize: 13,
+                            wordWrap: "on",
+                            automaticLayout: true,
+                            readOnly: tab.isReadOnly,
+                            scrollBeyondLastLine: false,
+                          }}
+                        />
+                      </div>
+                    ) : null}
+
+                    {tabMarkdownMode !== "source" ? (
+                      <MarkdownPreviewPane
+                        tab={tab}
+                        isWhatsLeftExpanded={isWhatsLeftExpanded}
+                        onToggleWhatsLeft={() => setIsWhatsLeftExpanded((current) => !current)}
+                        onOpenMarkdownLink={(href) => {
+                          handlers.onMarkdownLinkClick(tab, href);
+                        }}
+                        scrollRef={isActive ? markdownPreviewRef : undefined}
+                      />
+                    ) : null}
+                  </div>
+                ) : (
+                  <div className="editor-pane">
+                    <Editor
+                      height="100%"
+                      defaultLanguage={tab.language}
+                      language={tab.language}
+                      value={tab.content}
+                      theme="vs-dark"
+                      onChange={handlers.onEditorChange}
+                      onMount={(editor) => { monacoEditorsRef.current.set(tab.id, editor); }}
+                      options={{
+                        minimap: { enabled: false },
+                        scrollbar: {
+                          verticalScrollbarSize: 6,
+                          horizontalScrollbarSize: 6,
+                          useShadows: false,
+                        },
+                        overviewRulerLanes: 0,
+                        hideCursorInOverviewRuler: true,
+                        fontSize: 13,
+                        automaticLayout: true,
+                        readOnly: tab.isReadOnly,
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            );
+          })
         )}
       </div>
     </section>

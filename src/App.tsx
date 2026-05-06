@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { type TreeApi } from "react-arborist";
 import "@xterm/xterm/css/xterm.css";
 import "./App.css";
@@ -111,6 +111,7 @@ function App() {
     activeTabId,
     setActiveTabId,
     markdownMode,
+    markdownModes,
     setMarkdownMode,
     activeTab,
     isLiveCockpitOpen,
@@ -188,6 +189,18 @@ function App() {
     workspaceRoot: workspace?.root ?? null,
     onError: setWorkspaceError,
   });
+
+  // Stable callback — avoids firing TaskCockpitPane's auto-select useEffect on every App render.
+  // liveTerminalSessionId is the only dep; it changes at session switches, not on every render.
+  const handleSetCockpitDiffSelection = useCallback(
+    (selection: CockpitDiffSelection | null) => {
+      setCockpitDiffSelections((current) => {
+        if (liveTerminalSessionId === null) return current;
+        return { ...current, [liveTerminalSessionId]: selection };
+      });
+    },
+    [liveTerminalSessionId],
+  );
 
   const groupedEpics = useMemo(() => {
     const epics = workspace?.epics ?? [];
@@ -561,6 +574,7 @@ function App() {
             activeTabId={activeTabId}
             activeTab={activeTab ?? undefined}
             markdownMode={markdownMode}
+            markdownModes={markdownModes}
             setMarkdownMode={setMarkdownMode}
             isWhatsLeftExpanded={isWhatsLeftExpanded}
             setIsWhatsLeftExpanded={setIsWhatsLeftExpanded}
@@ -591,15 +605,7 @@ function App() {
               }));
             }}
             cockpitDiffSelection={liveTerminalSessionId !== null ? (cockpitDiffSelections[liveTerminalSessionId] ?? null) : null}
-            onSetCockpitDiffSelection={(selection) => {
-              if (liveTerminalSessionId === null) {
-                return;
-              }
-              setCockpitDiffSelections((current) => ({
-                ...current,
-                [liveTerminalSessionId]: selection,
-              }));
-            }}
+            onSetCockpitDiffSelection={handleSetCockpitDiffSelection}
             onRevealFile={(filePath) => void revealFileInProjectBrowser(filePath)}
             onOpenAgentDiffTab={openAgentDiffTab}
             onUpdateAgentDiffTab={updateAgentDiffTab}

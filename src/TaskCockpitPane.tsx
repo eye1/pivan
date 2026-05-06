@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { DiffEditor } from "@monaco-editor/react";
 import type { AgentStatus, CockpitDiffSelection, CockpitTurn, CockpitTurnFile, EditRecord, OpenTab, ParsedChecklistDocument, ParsedChecklistItem, ParsedTraceDocument, ParsedTraceEntry, TaskSummary } from "./types";
 import {
@@ -290,11 +290,13 @@ export function MarkdownPreviewPane({
   isWhatsLeftExpanded,
   onToggleWhatsLeft,
   onOpenMarkdownLink,
+  scrollRef,
 }: {
   tab: OpenTab;
   isWhatsLeftExpanded: boolean;
   onToggleWhatsLeft: () => void;
   onOpenMarkdownLink: (href: string | undefined) => void;
+  scrollRef?: RefObject<HTMLDivElement | null>;
 }) {
   const structuredChecklist = useMemo(
     () => (isChecklistPath(tab.path) ? parseChecklistDocument(tab.content) : null),
@@ -323,7 +325,7 @@ export function MarkdownPreviewPane({
   }
 
   return (
-    <div className="markdown-preview">
+    <div className="markdown-preview" ref={scrollRef}>
       <MarkdownContent tab={tab} content={tab.content} onOpenMarkdownLink={onOpenMarkdownLink} />
     </div>
   );

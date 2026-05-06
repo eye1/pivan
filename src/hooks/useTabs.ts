@@ -372,6 +372,7 @@ export function useTabs({
     activeTabId,
     setActiveTabId,
     markdownMode,
+    markdownModes,
     setMarkdownMode,
     activeTab,
     isLiveCockpitOpen,
