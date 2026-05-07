@@ -230,4 +230,6 @@ export const SIDEBAR_WIDTH_STORAGE_KEY = "repohub-gui.sidebar-width";
 export const TERMINAL_HEIGHT_STORAGE_KEY = "repohub-gui.terminal-height";
 
 export const HIDE_DONE_STORAGE_KEY = "repohub-gui.hide-done";
+export const COCKPIT_RAIL_EXPANDED_STORAGE_KEY = "repohub-gui.cockpit-rail-expanded";
+export const COCKPIT_RAIL_PANEL_STORAGE_KEY = "repohub-gui.cockpit-rail-panel";
 export const LIVE_COCKPIT_TAB_ID = "task-cockpit:live";

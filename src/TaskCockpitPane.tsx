@@ -5,12 +5,15 @@ import {
   buildNewestFirstTraceEntries,
   inferLanguage,
   isChecklistPath,
+  isPhaseHeading,
+  isSectionBodyComplete,
   isTracePath,
   normalizeChecklistHeading,
   parseChecklistDocument,
   parseTraceDocument,
   parseTraceEntryHeading,
   prioritizeIncompleteItems,
+  sortPhaseHeadingSections,
   summarizeChecklistItems,
 } from "./parsers";
 import { EmptyState, MarkdownContent, TaskProgressBar, TaskStatusBadge } from "./components";
@@ -188,6 +191,27 @@ export function ChecklistStructuredPane({
       );
     }
 
+    // Individual ## Phase N headings (e.g. T006 table-based format)
+    if (isPhaseHeading(section.heading)) {
+      const isDone = isSectionBodyComplete(section.body);
+      const phaseDisplay = parsePhaseDisplay(section.heading);
+      const phaseLabel = phaseDisplay.label ?? section.heading;
+      return (
+        <div key={section.heading} className={isDone ? "phase-card done" : "phase-card"}>
+          <div className="phase-card-header">
+            <div>
+              <div className="phase-index">Phase {phaseLabel}</div>
+              <div className="phase-title">{phaseDisplay.title}</div>
+            </div>
+            <span className="checklist-summary-badge">{isDone ? "Done" : "Active"}</span>
+          </div>
+          {section.body.trim() ? (
+            <MarkdownContent tab={tab} content={section.body} onOpenMarkdownLink={onOpenMarkdownLink} />
+          ) : null}
+        </div>
+      );
+    }
+
     return (
       <section key={section.heading} className="checklist-panel checklist-markdown-panel">
         <div className="checklist-panel-title">{section.heading}</div>
@@ -196,20 +220,23 @@ export function ChecklistStructuredPane({
     );
   };
 
-  const deferredTopBlock =
-    mode === "cockpit"
-      ? [introSection, ...document.sections.filter((s) => !isStructuredSection(s)).map(renderSection)].filter(Boolean)
-      : [];
   const mainSections =
     mode === "cockpit"
-      ? document.sections.filter(isStructuredSection)
+      ? (() => {
+          // Strip sections before the first structured section (Status, Goal …).
+          // Keep everything from the first structured section onward, including
+          // appendix sections that follow (Notes, Risks, …).
+          // Then sort any ## Phase N sections: incomplete first, complete last.
+          const firstStructuredIdx = document.sections.findIndex(isStructuredSection);
+          if (firstStructuredIdx === -1) return [];
+          return sortPhaseHeadingSections(document.sections.slice(firstStructuredIdx));
+        })()
       : document.sections;
 
   return (
     <div className="markdown-preview checklist-structured-preview">
       {mode === "natural" ? introSection : null}
       {mainSections.map(renderSection)}
-      {mode === "cockpit" ? deferredTopBlock : null}
     </div>
   );
 }

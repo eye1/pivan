@@ -296,6 +296,54 @@ export function normalizeTraceTimestamp(timestamp: string | null) {
 // Path & file helpers
 // ---------------------------------------------------------------------------
 
+// ---------------------------------------------------------------------------
+// Phase-heading detection + section-body completion (for ## Phase N headings)
+// ---------------------------------------------------------------------------
+
+/** True for headings like "Phase 0: …", "Phase 1 — …", "Phase 2 Title". */
+export function isPhaseHeading(heading: string): boolean {
+  return /^phase\s+\d/i.test(normalizeChecklistHeading(heading));
+}
+
+/**
+ * Determine whether a checklist section body is fully complete.
+ * Supports two formats:
+ *   1. Checkbox format  — parses items via parseChecklistSectionItems, checks all complete
+ *   2. Emoji/table format — heuristic: body has work items but no 🔴 incomplete marker
+ */
+export function isSectionBodyComplete(body: string): boolean {
+  const items = parseChecklistSectionItems(body);
+  if (items.length > 0) {
+    return items.every(isChecklistItemComplete);
+  }
+  // Heuristic for table/emoji format (✅ / 🔴 in cells)
+  const hasIncomplete = body.includes("\u{1F534}") || /[-*+]\s+\[ \]/.test(body);
+  const hasWorkItems = body.includes("\u2705") || body.includes("\u{1F534}") || /\[.?\]/.test(body);
+  return hasWorkItems && !hasIncomplete;
+}
+
+/**
+ * In cockpit mode, sort ## Phase N sections so incomplete phases come first
+ * and completed phases sink to the bottom.  Non-phase sections stay in place.
+ */
+export function sortPhaseHeadingSections(sections: ParsedChecklistSection[]): ParsedChecklistSection[] {
+  const phaseIndices = sections
+    .map((s, i) => (isPhaseHeading(s.heading) ? i : -1))
+    .filter((i) => i !== -1);
+  if (phaseIndices.length < 2) return sections; // nothing to reorder
+
+  const phaseSections = phaseIndices.map((i) => sections[i]!);
+  const incomplete = phaseSections.filter((s) => !isSectionBodyComplete(s.body));
+  const complete = phaseSections.filter((s) => isSectionBodyComplete(s.body));
+  const sorted = [...incomplete, ...complete];
+
+  const result = [...sections];
+  phaseIndices.forEach((originalIdx, j) => {
+    result[originalIdx] = sorted[j]!;
+  });
+  return result;
+}
+
 export function isChecklistPath(path: string) {
   return path.toLowerCase().endsWith("/checklist.md") || path.toLowerCase() === "checklist.md";
 }
@@ -569,5 +617,10 @@ export function readStoredNumber(key: string, fallback: number) {
 export function readStoredSidebarView(): SidebarView {
   const stored = localStorage.getItem(SIDEBAR_VIEW_STORAGE_KEY);
   return stored === "project" || stored === "tasks" || stored === "diff" ? stored : "tasks";
+}
+
+export function readStoredCockpitRailPanel(): "checklist" | "trace" {
+  const stored = localStorage.getItem("repohub-gui.cockpit-rail-panel");
+  return stored === "trace" ? "trace" : "checklist";
 }
 

@@ -1432,11 +1432,17 @@ code {
 }
 
 .task-cockpit-trace-drawer {
-  overflow: hidden;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   margin-top: 8px;
 }
 
 .task-cockpit-trace-drawer .markdown-preview {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   border-top: 1px solid #393b40;
   border-radius: 0;
 }

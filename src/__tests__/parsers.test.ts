@@ -10,6 +10,9 @@ import {
   isDoneTask,
   isActiveTask,
   isTodoTask,
+  isPhaseHeading,
+  isSectionBodyComplete,
+  sortPhaseHeadingSections,
 } from "../parsers";
 import type { TaskSummary } from "../types";
 
@@ -125,6 +128,69 @@ describe("parseChecklistSectionItems", () => {
     expect(items[1]!.text).toBe("Phase 2 — build");
     expect(items[0]!.sourceIndex).toBe(0);
     expect(items[1]!.sourceIndex).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Cockpit phase ordering — isChecklistItemComplete on group items +
+// prioritizeIncompleteItems correctly reorders phases
+// ---------------------------------------------------------------------------
+
+describe("isChecklistItemComplete — group items (cockpit phase ordering)", () => {
+  it("group with all children checked → complete", () => {
+    const [group] = parseChecklistSectionItems(`### Phase 1\n- [x] Step A\n- [x] Step B`);
+    expect(isChecklistItemComplete(group!)).toBe(true);
+  });
+
+  it("group with any child unchecked → incomplete", () => {
+    const [group] = parseChecklistSectionItems(`### Phase 1\n- [x] Step A\n- [ ] Step B`);
+    expect(isChecklistItemComplete(group!)).toBe(false);
+  });
+
+  it("group with no children → incomplete", () => {
+    const [group] = parseChecklistSectionItems(`### Phase 1`);
+    expect(isChecklistItemComplete(group!)).toBe(false);
+  });
+
+  it("flat phase item (checked parent, all children checked) → complete", () => {
+    const [item] = parseChecklistItems("- [x] **Phase 1 — done**\n  - [x] Step A\n  - [x] Step B");
+    expect(isChecklistItemComplete(item!)).toBe(true);
+  });
+
+  it("flat phase item (checked parent, some children unchecked) → incomplete", () => {
+    const [item] = parseChecklistItems("- [x] **Phase 1**\n  - [x] Step A\n  - [ ] Step B");
+    expect(isChecklistItemComplete(item!)).toBe(false);
+  });
+});
+
+describe("prioritizeIncompleteItems — cockpit phase ordering with group phases", () => {
+  it("complete group phases sort to bottom, incomplete to top", () => {
+    const phases = parseChecklistSectionItems(
+      `### Phase 1 — done\n- [x] Step A\n- [x] Step B\n\n### Phase 2 — active\n- [x] Step A\n- [ ] Step B\n\n### Phase 3 — todo\n- [ ] Step A`,
+    );
+    const sorted = prioritizeIncompleteItems(phases);
+    expect(sorted[0]!.text).toBe("Phase 2 — active");
+    expect(sorted[1]!.text).toBe("Phase 3 — todo");
+    expect(sorted[2]!.text).toBe("Phase 1 — done");
+  });
+
+  it("complete flat-style phases sort to bottom", () => {
+    const phases = parseChecklistSectionItems(
+      "- [x] **Phase 1 — done**\n  - [x] Step A\n  - [x] Step B\n- [ ] **Phase 2 — active**\n  - [x] Step A\n  - [ ] Step B\n- [ ] **Phase 3 — todo**\n  - [ ] Step A",
+    );
+    const sorted = prioritizeIncompleteItems(phases);
+    expect(sorted[0]!.text).toContain("Phase 2");
+    expect(sorted[1]!.text).toContain("Phase 3");
+    expect(sorted[2]!.text).toContain("Phase 1");
+  });
+
+  it("sourceIndex preserved after sort so phase labels remain correct", () => {
+    const phases = parseChecklistSectionItems(
+      `### Phase 1 — done\n- [x] Step A\n\n### Phase 2 — active\n- [ ] Step A`,
+    );
+    const sorted = prioritizeIncompleteItems(phases);
+    expect(sorted[0]!.sourceIndex).toBe(1);
+    expect(sorted[1]!.sourceIndex).toBe(0);
   });
 });
 
@@ -307,5 +373,86 @@ describe("isTodoTask", () => {
 
   it("✅ done is not todo", () => {
     expect(isTodoTask(makeTask("✅ Done"))).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// isPhaseHeading
+// ---------------------------------------------------------------------------
+
+describe("isPhaseHeading", () => {
+  it("matches 'Phase 0: Title'", () => expect(isPhaseHeading("Phase 0: Source preparation")).toBe(true));
+  it("matches 'Phase 1 — Title'", () => expect(isPhaseHeading("Phase 1 — Narration draft")).toBe(true));
+  it("matches 'Phase 2 Title'", () => expect(isPhaseHeading("Phase 2 PPTX generation")).toBe(true));
+  it("does not match '## Phases' (container heading)", () => expect(isPhaseHeading("Phases")).toBe(false));
+  it("does not match '## Goal'", () => expect(isPhaseHeading("Goal")).toBe(false));
+  it("does not match '## 👉 What's left'", () => expect(isPhaseHeading("👉 What's left")).toBe(false));
+});
+
+// ---------------------------------------------------------------------------
+// isSectionBodyComplete
+// ---------------------------------------------------------------------------
+
+describe("isSectionBodyComplete", () => {
+  const tableComplete = "| Step | Status |\n|---|---|\n| Write doc | ✅ |\n| Add sources | ✅ |";
+  const tableIncomplete = "| Step | Status |\n|---|---|\n| Write doc | ✅ |\n| Download | 🔴 |";
+  const checkboxComplete = "- [x] Step A\n- [x] Step B";
+  const checkboxIncomplete = "- [x] Step A\n- [ ] Step B";
+
+  it("table with all ✅ → complete", () => expect(isSectionBodyComplete(tableComplete)).toBe(true));
+  it("table with any 🔴 → incomplete", () => expect(isSectionBodyComplete(tableIncomplete)).toBe(false));
+  it("checkbox all checked → complete", () => expect(isSectionBodyComplete(checkboxComplete)).toBe(true));
+  it("checkbox with unchecked → incomplete", () => expect(isSectionBodyComplete(checkboxIncomplete)).toBe(false));
+  it("empty body → incomplete", () => expect(isSectionBodyComplete("")).toBe(false));
+});
+
+// ---------------------------------------------------------------------------
+// sortPhaseHeadingSections — cockpit sort for ## Phase N heading style
+// ---------------------------------------------------------------------------
+
+describe("sortPhaseHeadingSections", () => {
+  const makeSection = (heading: string, body: string) => ({ heading, body });
+
+  it("moves complete ## Phase N sections to bottom, incomplete to top", () => {
+    const sections = [
+      makeSection("👉 What's left", "- [ ] something"),
+      makeSection("Phase 0: done", "| S | ✅ |"),
+      makeSection("Phase 1: done", "| S | ✅ |"),
+      makeSection("Phase 2: active", "| S | ✅ |\n| T | 🔴 |"),
+      makeSection("Phase 3: todo", "| S | 🔴 |"),
+    ];
+    const sorted = sortPhaseHeadingSections(sections);
+    // Non-phase sections stay in place
+    expect(sorted[0]!.heading).toBe("👉 What's left");
+    // Phase slots 1-4: incomplete first (Phase 2, Phase 3), complete last (Phase 0, Phase 1)
+    expect(sorted[1]!.heading).toBe("Phase 2: active");
+    expect(sorted[2]!.heading).toBe("Phase 3: todo");
+    expect(sorted[3]!.heading).toBe("Phase 0: done");
+    expect(sorted[4]!.heading).toBe("Phase 1: done");
+  });
+
+  it("leaves non-phase sections in their original positions", () => {
+    const sections = [
+      makeSection("Background", "text"),
+      makeSection("Phase 0: done", "| S | ✅ |"),
+      makeSection("Notes", "appendix text"),
+      makeSection("Phase 1: todo", "| S | 🔴 |"),
+    ];
+    const sorted = sortPhaseHeadingSections(sections);
+    expect(sorted[0]!.heading).toBe("Background");
+    // Phase 1 (todo) swaps into slot 1, Phase 0 (done) into slot 3
+    expect(sorted[1]!.heading).toBe("Phase 1: todo");
+    expect(sorted[2]!.heading).toBe("Notes");
+    expect(sorted[3]!.heading).toBe("Phase 0: done");
+  });
+
+  it("returns unchanged when fewer than 2 phase sections", () => {
+    const sections = [
+      makeSection("Phase 0: done", "| S | ✅ |"),
+      makeSection("Notes", "text"),
+    ];
+    const sorted = sortPhaseHeadingSections(sections);
+    expect(sorted[0]!.heading).toBe("Phase 0: done");
+    expect(sorted[1]!.heading).toBe("Notes");
   });
 });

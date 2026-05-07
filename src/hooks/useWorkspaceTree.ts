@@ -91,9 +91,9 @@ export function useWorkspaceTree({
     }
   }
 
-  async function ensureDirectoryLoaded(path: string, forceRefresh = false) {
+  async function ensureDirectoryLoaded(path: string, forceRefresh = false, silent = false) {
     if (!forceRefresh && (directoryEntries[path] || loadingDirectories.includes(path))) return;
-    setLoadingDirectories((current) => [...current, path]);
+    if (!silent) setLoadingDirectories((current) => [...current, path]);
     try {
       const entries = await readWorkspaceDirectory(path);
       setDirectoryEntries((current) => {
@@ -105,15 +105,15 @@ export function useWorkspaceTree({
     } catch (error) {
       setWorkspaceError(`Failed to read directory ${path}: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
-      setLoadingDirectories((current) => current.filter((item) => item !== path));
+      if (!silent) setLoadingDirectories((current) => current.filter((item) => item !== path));
     }
   }
 
-  async function refreshProjectTree() {
+  async function refreshProjectTree(silent = false) {
     if (!workspace) return;
     const refreshPaths = [workspace.root, ...expandedPaths.filter((path) => path !== workspace.root)];
     for (const path of refreshPaths) {
-      await ensureDirectoryLoaded(path, true);
+      await ensureDirectoryLoaded(path, true, silent);
     }
   }
 

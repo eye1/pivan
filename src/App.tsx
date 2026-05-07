@@ -48,6 +48,10 @@ function App() {
     setTerminalHeight,
     hideDone,
     setHideDone,
+    isCockpitRailExpanded,
+    setIsCockpitRailExpanded,
+    activeCockpitRailPanel,
+    setActiveCockpitRailPanel,
   } = useUiPreferences();
   const [selectedEpicId, setSelectedEpicId] = useState<string | null>(null);
   const [selectedTaskPath, setSelectedTaskPath] = useState<string | null>(null);
@@ -55,8 +59,6 @@ function App() {
   const [createEntryRequest, setCreateEntryRequest] = useState<CreateEntryRequest | null>(null);
   const [deleteEntryRequest, setDeleteEntryRequest] = useState<DeleteEntryRequest | null>(null);
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
-  const [isCockpitRailExpanded, setIsCockpitRailExpanded] = useState(false);
-  const [activeCockpitRailPanel, setActiveCockpitRailPanel] = useState<"checklist" | "trace">("checklist");
   const [cockpitDiffSelections, setCockpitDiffSelections] = useState<Record<number, CockpitDiffSelection | null>>({});
   const [liveDiffEnabledBySession, setLiveDiffEnabledBySession] = useState<Record<number, boolean>>({});
   const workspaceLayoutRef = useRef<HTMLElement | null>(null);
@@ -290,7 +292,7 @@ function App() {
       if (document.visibilityState !== "visible") {
         return;
       }
-      void refreshProjectTree();
+      void refreshProjectTree(true); // silent=true: no loading indicators during background poll
       void refreshOpenCleanTabsFromDisk();
     }, 3000);
     return () => window.clearInterval(intervalId);
@@ -298,8 +300,6 @@ function App() {
 
   useEffect(() => {
     setIsWhatsLeftExpanded(false);
-    setIsCockpitRailExpanded(false);
-    setActiveCockpitRailPanel("checklist");
   }, [activeTabId]);
 
   useEffect(() => {
