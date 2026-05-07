@@ -30,6 +30,7 @@ import { useGitDiff } from "./hooks/useGitDiff";
 import { useTabs } from "./hooks/useTabs";
 import { useTerminalHarness } from "./hooks/useTerminalHarness";
 import { useAutocommitMode } from "./hooks/useAutocommitMode";
+import { useCockpitSessionState } from "./hooks/useCockpitSessionState";
 import { commitAndPushAll } from "./services/git";
 import {
   createWorkspaceDirectory,
@@ -59,8 +60,6 @@ function App() {
   const [createEntryRequest, setCreateEntryRequest] = useState<CreateEntryRequest | null>(null);
   const [deleteEntryRequest, setDeleteEntryRequest] = useState<DeleteEntryRequest | null>(null);
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
-  const [cockpitDiffSelections, setCockpitDiffSelections] = useState<Record<number, CockpitDiffSelection | null>>({});
-  const [liveDiffEnabledBySession, setLiveDiffEnabledBySession] = useState<Record<number, boolean>>({});
   const workspaceLayoutRef = useRef<HTMLElement | null>(null);
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
   const fileSearchInputRef = useRef<HTMLInputElement | null>(null);
@@ -189,17 +188,13 @@ function App() {
     onError: setWorkspaceError,
   });
 
-  // Stable callback — avoids firing TaskCockpitPane's auto-select useEffect on every App render.
-  // liveTerminalSessionId is the only dep; it changes at session switches, not on every render.
-  const handleSetCockpitDiffSelection = useCallback(
-    (selection: CockpitDiffSelection | null) => {
-      setCockpitDiffSelections((current) => {
-        if (liveTerminalSessionId === null) return current;
-        return { ...current, [liveTerminalSessionId]: selection };
-      });
-    },
-    [liveTerminalSessionId],
-  );
+  const {
+    cockpitDiffSelection,
+    liveDiffEnabled,
+    handleSetCockpitDiffSelection,
+    toggleLiveDiff,
+    cleanupSession: cleanupCockpitSession,
+  } = useCockpitSessionState(liveTerminalSessionId);
 
   const groupedEpics = useMemo(() => {
     const epics = workspace?.epics ?? [];
@@ -230,12 +225,12 @@ function App() {
   );
 
   const projectSelection = useMemo(() => {
-    const activeProjectTab = openTabs.find((tab) => tab.id === activeTabId && tab.source === "project");
+    const activeProjectTab = openTabs.find((tab) => tab.id === activeTabId && tab.kind === "project-file");
     return activeProjectTab?.path ?? null;
   }, [openTabs, activeTabId]);
 
   const gitContextPath = useMemo(() => {
-    if (activeTab?.source === "project") {
+    if (activeTab?.kind === "project-file") {
       return activeTab.path;
     }
     return workspace?.root ?? null;
@@ -308,7 +303,7 @@ function App() {
   }, [isFileSearchVisible]);
 
   useEffect(() => {
-    if (activeTab?.tabType === "git-diff") {
+    if (activeTab?.kind === "git-diff") {
       if (selectedDiffPath !== activeTab.path) {
         setSelectedDiffPath(activeTab.path);
       }
@@ -318,7 +313,7 @@ function App() {
     if (!selectedDiffPath) {
       setDiffNotice(null);
     }
-  }, [activeTab?.tabType, activeTab?.path, selectedDiffPath, openTabs, gitStatus]);
+  }, [activeTab?.kind, activeTab?.path, selectedDiffPath, openTabs, gitStatus]);
 
   function withGlobalDrag(cursor: string, handleMove: (event: MouseEvent) => void, handleEnd?: () => void) {
     const previousCursor = document.body.style.cursor;
@@ -497,7 +492,7 @@ function App() {
     onRevealTask: (taskPath) => void revealTaskPathInProjectBrowser(taskPath),
     onOpenFile: (fileName, source) => openFile(fileName, source),
     onRefreshTab: () => {
-      if (activeTab?.tabType === "git-diff") {
+      if (activeTab?.kind === "git-diff") {
         void loadDiff(activeTab.path);
         return;
       }

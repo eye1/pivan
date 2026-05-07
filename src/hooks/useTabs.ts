@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { buildTabId, findTaskForPath, inferLanguage, isExternalUrl, isImagePath, isTextPreviewPath, joinPath, resolveMarkdownPath } from "../parsers";
-import { LIVE_COCKPIT_TAB_ID, type EditRecord, type MarkdownMode, type OpenTab, type TaskSummary, type WorkspaceSummary } from "../types";
+import { initialWindowStart } from "../agentDiffWindow";
+import { LIVE_COCKPIT_TAB_ID, type AgentDiffTab, type EditRecord, type LiveCockpitTab, type MarkdownMode, type OpenTab, type TaskSummary, type WorkspaceSummary } from "../types";
 import { openWorkspacePathInDefaultApp, readWorkspaceAssetDataUrl, readWorkspaceFile, writeWorkspaceFile } from "../services/workspace";
 
 export function useTabs({
@@ -33,12 +34,12 @@ export function useTabs({
 
   const markdownMode = useMemo(() => {
     if (!activeTab) return "split" as MarkdownMode;
-    if (activeTab.isReadOnly || activeTab.source === "task-cockpit") return "preview" as MarkdownMode;
+    if (activeTab.isReadOnly || activeTab.kind === "live-cockpit" || activeTab.kind === "agent-diff") return "preview" as MarkdownMode;
     return markdownModes[activeTab.id] ?? "preview";
   }, [activeTab, markdownModes]);
 
   const setMarkdownMode: Dispatch<SetStateAction<MarkdownMode>> = (next) => {
-    if (!activeTabId || !activeTab || activeTab.isReadOnly || activeTab.source === "task-cockpit") {
+    if (!activeTabId || !activeTab || activeTab.isReadOnly || activeTab.kind === "live-cockpit" || activeTab.kind === "agent-diff") {
       return;
     }
     setMarkdownModes((current) => {
@@ -128,6 +129,7 @@ export function useTabs({
         imageUrl: isImage ? await readWorkspaceAssetDataUrl(path) : null,
         source,
         isReadOnly: isImage,
+        kind: source === "project" ? "project-file" : "task-artifact",
       };
       setOpenTabs((current) => (current.some((item) => item.id === tabId) ? current : [...current, tab]));
       setActiveTabId(tabId);
@@ -162,7 +164,7 @@ export function useTabs({
       const checklistContent = checklistPath ? await readWorkspaceFile(checklistPath).catch(() => "") : "";
       const tracePath = task?.latestVersion ? joinPath(joinPath(task.path, task.latestVersion), "trace.md") : null;
       const traceContent = tracePath ? await readWorkspaceFile(tracePath).catch(() => null) : null;
-      const tab: OpenTab = {
+      const tab: LiveCockpitTab = {
         id: tabId,
         path: task?.path ?? LIVE_COCKPIT_TAB_ID,
         name: "Cockpit",
@@ -175,6 +177,7 @@ export function useTabs({
         imageUrl: null,
         source: "task-cockpit",
         isReadOnly: true,
+        kind: "live-cockpit",
         cockpitTaskPath: task?.path ?? undefined,
         cockpitChecklistPath: checklistPath ?? undefined,
         cockpitChecklistContent: checklistContent,
@@ -225,7 +228,7 @@ export function useTabs({
     const resolvedPath = resolveMarkdownPath(tab.path, href);
     if (!resolvedPath || resolvedPath.startsWith("#")) return;
     try {
-      await openFile(resolvedPath, tab.source as "project" | "task-artifact" | "task-cockpit");
+      await openFile(resolvedPath, tab.kind === "project-file" ? "project" : "task-artifact");
       setWorkspaceError(null);
     } catch (error) {
       setWorkspaceError(`Failed to open link ${href}: ${error instanceof Error ? error.message : String(error)}`);
@@ -258,9 +261,9 @@ export function useTabs({
 
   async function refreshOpenCleanTabsFromDisk() {
     const refreshableTabs = openTabs.filter((tab) => {
-      if (tab.tabType === "git-diff" || tab.source === "task-cockpit") return false;
+      if (tab.kind === "git-diff" || tab.kind === "live-cockpit" || tab.kind === "agent-diff") return false;
       if (!tab.isReadOnly && tab.isDirty) return false;
-      return tab.isImage || tab.source === "project" || tab.source === "task-artifact";
+      return tab.isImage || tab.kind === "project-file" || tab.kind === "task-artifact";
     });
     if (refreshableTabs.length === 0) return;
 
@@ -292,13 +295,13 @@ export function useTabs({
 
   async function refreshActiveTab() {
     if (!activeTab) return;
-    if (activeTab.source === "task-cockpit") {
+    if (activeTab.kind === "live-cockpit") {
       const cockpitTask = activeTab.cockpitTaskPath && workspace ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.task ?? null : null;
       await openTaskCockpitForTask(cockpitTask, true);
       await refreshWorkspaceSummary();
       return;
     }
-    if (activeTab.tabType === "git-diff") {
+    if (activeTab.kind === "git-diff") {
       await refreshWorkspaceSummary();
       return;
     }
@@ -329,7 +332,7 @@ export function useTabs({
       imageUrl: null,
       source: "git-diff",
       isReadOnly: true,
-      tabType: "git-diff",
+      kind: "git-diff",
     };
     setOpenTabs((current) => [...current.filter((tab) => tab.id !== tabId), nextTab]);
     setActiveTabId(tabId);
@@ -339,7 +342,7 @@ export function useTabs({
     const tabId = `agent-diff:${path}`;
     const existingTab = openTabs.find((tab) => tab.id === tabId);
     const name = `${path.split("/").pop() ?? path} diff`;
-    const nextTab: OpenTab = {
+    const nextTab: AgentDiffTab = {
       id: tabId,
       path,
       name,
@@ -352,18 +355,20 @@ export function useTabs({
       imageUrl: null,
       source: "task-cockpit",
       isReadOnly: true,
-      tabType: "agent-diff",
+      kind: "agent-diff",
       agentDiffEdits: edits,
       agentDiffSelectedIndex: edits.length > 1 ? "total" : 0,
-      agentDiffWindowStart: Math.max(0, edits.length - 5),
+      agentDiffWindowStart: initialWindowStart(edits.length),
     };
     setOpenTabs((current) => [...current.filter((tab) => tab.id !== tabId), nextTab]);
     setActiveTabId(tabId);
     if (existingTab) setWorkspaceError(null);
   }
 
-  function updateAgentDiffTab(tabId: string, patch: Partial<Pick<OpenTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) {
-    setOpenTabs((current) => current.map((t) => t.id === tabId ? { ...t, ...patch } : t));
+  function updateAgentDiffTab(tabId: string, patch: Partial<Pick<AgentDiffTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) {
+    setOpenTabs((current) => current.map((t): OpenTab =>
+      t.id === tabId && t.kind === "agent-diff" ? { ...t, ...patch } : t
+    ));
   }
 
   return {

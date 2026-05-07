@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import Editor, { DiffEditor, type OnMount } from "@monaco-editor/react";
-import type { AgentStatus, CockpitDiffSelection, CockpitTurn, EditRecord, MarkdownMode, OpenTab, SidebarView, TaskSummary, WorkspaceSummary } from "./types";
+import type { AgentDiffTab, AgentStatus, CockpitDiffSelection, CockpitTurn, EditRecord, MarkdownMode, OpenTab, SidebarView, TaskSummary, WorkspaceSummary } from "./types";
 import { findTaskForPath, inferLanguage } from "./parsers";
 import { EmptyState } from "./components";
 import {
@@ -9,14 +9,18 @@ import {
   shouldRenderMarkdownEditorPane,
   shouldRenderMarkdownPreviewPane,
 } from "./markdownTabRender";
-import { TaskCockpitPane, MarkdownPreviewPane } from "./TaskCockpitPane";
+import { TaskCockpitPane } from "./TaskCockpitPane";
+import { MarkdownPreviewPane } from "./MarkdownPreviewPane";
 import { relativeTime } from "./utils";
 
 // ---------------------------------------------------------------------------
 // AgentDiffViewer
 // ---------------------------------------------------------------------------
 
-const DIFF_WINDOW_SIZE = 5;
+import { DIFF_EDIT_WINDOW_SIZE, computeEditWindow } from "./agentDiffWindow";
+
+// DIFF_WINDOW_SIZE kept as an alias for backward compat with tests that may import it from here
+const DIFF_WINDOW_SIZE = DIFF_EDIT_WINDOW_SIZE;
 
 export function agentDiffKey(tabId: string, editIdx: number | "total"): string {
   return `${tabId}:${String(editIdx)}`;
@@ -46,17 +50,14 @@ export function AgentDiffViewer({
   onSelectEdit,
   onShiftWindow,
 }: {
-  tab: OpenTab;
+  tab: AgentDiffTab;
   onSelectEdit: (idx: number | "total") => void;
   onShiftWindow: (delta: number) => void;
 }) {
-  const edits: EditRecord[] = tab.agentDiffEdits ?? [];
-  const selectedEditIndex = tab.agentDiffSelectedIndex ?? edits.length - 1;
-  const windowStart = tab.agentDiffWindowStart ?? Math.max(0, edits.length - DIFF_WINDOW_SIZE);
-  const windowEnd = Math.min(windowStart + DIFF_WINDOW_SIZE, edits.length);
-  const visibleEdits = edits.slice(windowStart, windowEnd);
-  const olderCount = windowStart;
-  const newerCount = edits.length - windowEnd;
+  const edits: EditRecord[] = tab.agentDiffEdits;
+  const selectedEditIndex = tab.agentDiffSelectedIndex;
+  const windowStart = tab.agentDiffWindowStart;
+  const { visibleEdits, olderCount, newerCount } = computeEditWindow(edits, windowStart);
 
   const original =
     selectedEditIndex === "total"
@@ -265,7 +266,7 @@ export function EditorArea({
   onSetCockpitDiffSelection: (selection: CockpitDiffSelection | null) => void;
   onRevealFile: (filePath: string) => void;
   onOpenAgentDiffTab: (path: string, edits: EditRecord[]) => void;
-  onUpdateAgentDiffTab: (tabId: string, patch: Partial<Pick<OpenTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) => void;
+  onUpdateAgentDiffTab: (tabId: string, patch: Partial<Pick<AgentDiffTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) => void;
   handlers: EditorHandlers;
 }) {
   // Per-tab preview scroll ref — always points to the active markdown tab's preview div.
@@ -336,7 +337,7 @@ export function EditorArea({
                   className={[
                     activeTabId === tab.id ? "tab active closable-tab" : "tab closable-tab",
                     tab.id === "task-cockpit:live" ? "cockpit-editor-tab" : "",
-                    tab.tabType === "git-diff" ? "diff-editor-tab" : "",
+                    tab.kind === "git-diff" ? "diff-editor-tab" : "",
                   ].filter(Boolean).join(" ")}
                   onClick={() => {
                     handlers.onSelectTab(tab.id);
@@ -359,7 +360,7 @@ export function EditorArea({
             )}
           </div>
 
-          {activeTab?.isMarkdown && activeTab.source !== "task-cockpit" ? (
+          {activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" ? (
             <div className="tab-strip">
               {(activeTab.isReadOnly ? (["preview"] as MarkdownMode[]) : (["source", "preview", "split"] as MarkdownMode[])).map((mode) => (
                 <button
@@ -372,7 +373,7 @@ export function EditorArea({
               ))}
             </div>
           ) : null}
-          {(activeTab?.isMarkdown || activeTab?.source === "task-cockpit" || activeTab?.tabType === "git-diff") ? (
+          {(activeTab?.isMarkdown || activeTab?.kind === "live-cockpit" || activeTab?.kind === "git-diff") ? (
             <div className="tab-strip">
               <button className="tab" onClick={handlers.onRefreshTab} title="Refresh content">↺</button>
             </div>
@@ -407,7 +408,7 @@ export function EditorArea({
         ) : (
           orderedTabs.map((tab) => {
             const isActive = tab.id === activeTabId;
-            const tabCockpitEntry = (tab.source === "task-cockpit" && workspace)
+            const tabCockpitEntry = (tab.kind === "live-cockpit" && workspace)
               ? findTaskForPath(workspace, tab.cockpitTaskPath ?? "") ?? null
               : null;
             // Each markdown tab uses ITS OWN mode — never the active tab's global mode.
@@ -417,18 +418,18 @@ export function EditorArea({
             const tabMarkdownMode = resolveTabMarkdownMode(tab, markdownModes);
             return (
               <div key={tab.id} className={`tab-panel-inner ${isActive ? "is-active" : "is-inactive"}`}>
-                {tab.tabType === "agent-diff" ? (
+                {tab.kind === "agent-diff" ? (
                   <AgentDiffViewer
                     tab={tab}
                     onSelectEdit={(idx) => onUpdateAgentDiffTab(tab.id, { agentDiffSelectedIndex: idx })}
                     onShiftWindow={(delta) => {
-                      const edits = tab.agentDiffEdits ?? [];
-                      const current = tab.agentDiffWindowStart ?? Math.max(0, edits.length - DIFF_WINDOW_SIZE);
+                      const edits = tab.agentDiffEdits;
+                      const current = tab.agentDiffWindowStart;
                       const next = Math.max(0, Math.min(edits.length - DIFF_WINDOW_SIZE, current + delta));
                       onUpdateAgentDiffTab(tab.id, { agentDiffWindowStart: next });
                     }}
                   />
-                ) : tab.tabType === "git-diff" ? (
+                ) : tab.kind === "git-diff" ? (
                   <DiffViewerPane
                     selectedDiffPath={selectedDiffPath}
                     originalContent={diffOriginalContent}
@@ -436,12 +437,12 @@ export function EditorArea({
                     diffNotice={diffNotice}
                     isLoadingDiff={isLoadingDiff}
                   />
-                ) : tab.source === "task-cockpit" ? (
+                ) : tab.kind === "live-cockpit" ? (
                   <TaskCockpitPane
                     task={tabCockpitEntry?.task ?? null}
                     epic={tabCockpitEntry?.epic ?? null}
                     checklistPath={tab.cockpitChecklistPath ?? null}
-                    checklistContent={tab.cockpitChecklistContent ?? ""}
+                    checklistContent={tab.cockpitChecklistContent}
                     tracePath={tab.cockpitTracePath ?? null}
                     traceContent={tab.cockpitTraceContent ?? null}
                     isWhatsLeftExpanded={isWhatsLeftExpanded}

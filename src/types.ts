@@ -51,6 +51,7 @@ export type FileSearchResult = {
   relativePath: string;
 };
 
+/** @deprecated Use the `kind` field on `OpenTab` variants instead. */
 export type OpenSource = "project" | "task-artifact" | "task-cockpit" | "git-diff";
 
 export type ProjectTreeNode = {
@@ -153,7 +154,16 @@ export type CockpitDiffSelection = {
   path: string;
 };
 
-export type OpenTab = {
+// ---------------------------------------------------------------------------
+// OpenTab — discriminated union
+//
+// Each tab variant has a `kind` field that is the reliable discriminant for
+// render branches. The `source` field is retained on BaseTab for backward
+// compat with callback signatures that thread it; prefer `kind` for all new
+// render/routing logic.
+// ---------------------------------------------------------------------------
+
+type BaseTab = {
   id: string;
   path: string;
   name: string;
@@ -166,17 +176,36 @@ export type OpenTab = {
   imageUrl: string | null;
   source: OpenSource;
   isReadOnly: boolean;
+};
+
+/** Normal workspace file opened from the project browser. Editable. */
+export type ProjectFileTab = BaseTab & { kind: "project-file" };
+
+/** Task artifact file (checklist, plan, trace) opened from the task explorer. Read-only. */
+export type TaskArtifactTab = BaseTab & { kind: "task-artifact" };
+
+/** Singleton live cockpit tab. Carries cockpit-specific content. */
+export type LiveCockpitTab = BaseTab & {
+  kind: "live-cockpit";
   cockpitTaskPath?: string;
   cockpitChecklistPath?: string;
-  cockpitChecklistContent?: string;
+  cockpitChecklistContent: string;
   cockpitTracePath?: string | null;
   cockpitTraceContent?: string | null;
-  // specialized tabs
-  tabType?: "file" | "agent-diff" | "git-diff";
-  agentDiffEdits?: EditRecord[];
-  agentDiffSelectedIndex?: number | "total";
-  agentDiffWindowStart?: number;
 };
+
+/** Git HEAD vs working-tree diff tab for a specific file. */
+export type GitDiffTab = BaseTab & { kind: "git-diff" };
+
+/** Per-file agent diff tab opened from the cockpit turn timeline. */
+export type AgentDiffTab = BaseTab & {
+  kind: "agent-diff";
+  agentDiffEdits: EditRecord[];
+  agentDiffSelectedIndex: number | "total";
+  agentDiffWindowStart: number;
+};
+
+export type OpenTab = ProjectFileTab | TaskArtifactTab | LiveCockpitTab | GitDiffTab | AgentDiffTab;
 
 export type CreateEntryRequest = {
   parentPath: string;

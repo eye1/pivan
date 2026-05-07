@@ -4,7 +4,7 @@ import { resolveHarnessEventRoute } from "../harnessEvents";
 import { findTaskForPath } from "../parsers";
 import { applySessionActivityEvent, type SessionActivityBySession } from "../sessionActivity";
 import { resolveRememberedTaskPath } from "../sessionSelection";
-import { LIVE_COCKPIT_TAB_ID, type AgentStatus, type HarnessGuiEvent, type OpenTab, type TaskSummary, type WorkspaceSummary } from "../types";
+import { LIVE_COCKPIT_TAB_ID, type AgentStatus, type HarnessGuiEvent, type LiveCockpitTab, type OpenTab, type TaskSummary, type WorkspaceSummary } from "../types";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../services/workspace";
 
 type UseTerminalHarnessParams = {
@@ -107,9 +107,10 @@ export function useTerminalHarness({
     const touchedSet = new Set(filePaths);
     const touchedOpenTabs = openTabs.filter((tab) => touchedSet.has(tab.path));
     const touchedCockpitTabs = openTabs.filter(
-      (tab) =>
-        tab.source === "task-cockpit" &&
-        ((tab.cockpitChecklistPath && touchedSet.has(tab.cockpitChecklistPath)) || (tab.cockpitTracePath && touchedSet.has(tab.cockpitTracePath))),
+      (tab): tab is LiveCockpitTab =>
+        tab.kind === "live-cockpit" &&
+        ((tab.cockpitChecklistPath != null && touchedSet.has(tab.cockpitChecklistPath)) ||
+          (tab.cockpitTracePath != null && touchedSet.has(tab.cockpitTracePath))),
     );
 
     const refreshed = await Promise.all(
@@ -206,7 +207,7 @@ export function useTerminalHarness({
 
     if (event.filePaths.length > 0) {
       await refreshTouchedFiles(event.filePaths);
-      const cockpitTab = openTabs.find((tab) => tab.id === LIVE_COCKPIT_TAB_ID);
+      const cockpitTab = openTabs.find((tab): tab is LiveCockpitTab => tab.id === LIVE_COCKPIT_TAB_ID && tab.kind === "live-cockpit");
       if (cockpitTab?.cockpitChecklistPath && event.filePaths.includes(cockpitTab.cockpitChecklistPath)) {
         const refreshed = await refreshWorkspaceSummary();
         if (refreshed) workspaceSnapshot = refreshed;

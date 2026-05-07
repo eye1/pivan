@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { getVisibleTurns, isHarnessReviewPath, cockpitDiffKey, cockpitDiffModelPaths } from "../TaskCockpitPane";
+import { getVisibleTurns, isHarnessReviewPath } from "../CockpitTurnTimeline";
+import { cockpitDiffKey, cockpitDiffModelPaths } from "../CockpitDiffPane";
 import type { CockpitTurn } from "../types";
 
 function makeTurn(overrides: Partial<CockpitTurn> = {}): CockpitTurn {

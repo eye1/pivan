@@ -1,0 +1,56 @@
+import { type RefObject, useMemo } from "react";
+import type { OpenTab } from "./types";
+import { isChecklistPath, isTracePath, parseChecklistDocument, parseTraceDocument } from "./parsers";
+import { ChecklistStructuredPane } from "./StructuredChecklistPane";
+import { TracePreviewPane } from "./StructuredTracePane";
+import { MarkdownContent } from "./components";
+
+// ---------------------------------------------------------------------------
+// MarkdownPreviewPane — used by EditorArea for normal .md file preview
+// ---------------------------------------------------------------------------
+
+export function MarkdownPreviewPane({
+  tab,
+  isWhatsLeftExpanded,
+  onToggleWhatsLeft,
+  onOpenMarkdownLink,
+  scrollRef,
+}: {
+  tab: OpenTab;
+  isWhatsLeftExpanded: boolean;
+  onToggleWhatsLeft: () => void;
+  onOpenMarkdownLink: (href: string | undefined) => void;
+  scrollRef?: RefObject<HTMLDivElement | null>;
+}) {
+  const structuredChecklist = useMemo(
+    () => (isChecklistPath(tab.path) ? parseChecklistDocument(tab.content) : null),
+    [tab.path, tab.content],
+  );
+  const structuredTrace = useMemo(
+    () => (isTracePath(tab.path) ? parseTraceDocument(tab.content) : null),
+    [tab.path, tab.content],
+  );
+
+  if (structuredChecklist?.hasStructuredSurface) {
+    return (
+      <ChecklistStructuredPane
+        tab={tab}
+        document={structuredChecklist}
+        isWhatsLeftExpanded={isWhatsLeftExpanded}
+        onToggleWhatsLeft={onToggleWhatsLeft}
+        onOpenMarkdownLink={onOpenMarkdownLink}
+        mode="natural"
+      />
+    );
+  }
+
+  if (structuredTrace?.hasStructuredSurface) {
+    return <TracePreviewPane tab={tab} document={structuredTrace} onOpenMarkdownLink={onOpenMarkdownLink} />;
+  }
+
+  return (
+    <div className="markdown-preview" ref={scrollRef}>
+      <MarkdownContent tab={tab} content={tab.content} onOpenMarkdownLink={onOpenMarkdownLink} />
+    </div>
+  );
+}

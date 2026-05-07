@@ -39,7 +39,7 @@ export function useGitDiff({
   async function loadDiff(path: string) {
     setIsLoadingDiff(true);
     try {
-      const openProjectTab = openTabs.find((tab) => tab.path === path && tab.source === "project");
+      const openProjectTab = openTabs.find((tab) => tab.path === path && tab.kind === "project-file");
       const isDirty = openProjectTab?.isDirty ?? false;
 
       const [headResult, workingResult] = await Promise.allSettled([
