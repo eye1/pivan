@@ -75,7 +75,7 @@ export type GitRepoStatus = {
   files: GitChangedFile[];
 };
 
-export type AgentStatus = "busy" | "idle" | "retrying" | "awaiting-input" | "unknown";
+export type AgentStatus = "busy" | "idle" | "awaiting-input" | "unknown";
 
 export type HarnessEventType =
   | "session-ended"
@@ -84,8 +84,11 @@ export type HarnessEventType =
   | "task-activated"
   | "agent-busy"
   | "agent-idle"
-  | "agent-retrying"
-  | "agent-awaiting-input";
+  | "agent-awaiting-input"
+  | "checkpoint-created"
+  | "session-updated"
+  | "files-updated"
+  | "phase-updated";
 
 export type BridgeDiffPayload = {
   before: string;
@@ -123,7 +126,7 @@ export type SessionActivity = {
 
 export type HarnessGuiEvent = {
   version: number;
-  eventType: HarnessEventType | (string & {});
+  eventType: HarnessEventType;
   taskPath: string | null;
   filePaths: string[];
   primaryPath: string | null;

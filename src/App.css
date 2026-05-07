@@ -2276,12 +2276,6 @@ code {
   display: none;
 }
 
-.terminal-tab-status-retrying .terminal-tab-status-dot {
-  display: inline-block;
-  background: #f2c55c;
-  animation: status-pulse 0.8s ease-in-out infinite;
-}
-
 .terminal-tab-status-awaiting-input .terminal-tab-status-dot {
   display: inline-block;
   background: #60c0b5;

@@ -1,13 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { Terminal } from "@xterm/xterm";
-import { FitAddon } from "@xterm/addon-fit";
-import { WebLinksAddon } from "@xterm/addon-web-links";
 import type { AgentStatus, TerminalSessionInfo, TerminalOutputEvent, TerminalExitEvent } from "./types";
 import { formatTerminalSessionLabel, resolveTerminalCwd } from "./parsers";
-import { closeTerminalSession, createTerminalSession, resizeTerminalSession, terminalWrite } from "./services/terminal";
-import { encodeModifiedEnterSequence } from "./terminalKeyEncoding";
+import { closeTerminalSession, createTerminalSession } from "./services/terminal";
+import { useXtermTerminal } from "./hooks/useXtermTerminal";
 
 export function TerminalPanel({
   workspaceRoot,
@@ -38,230 +34,74 @@ export function TerminalPanel({
 }) {
   const [sessions, setSessions] = useState<TerminalSessionInfo[]>([]);
   const containerRefs = useRef<Record<number, HTMLDivElement | null>>({});
-  const terminalRefs = useRef<Record<number, Terminal>>({});
-  const fitAddonRefs = useRef<Record<number, FitAddon>>({});
-  const lastTerminalSizeRefs = useRef<Record<number, { cols: number; rows: number }>>({});
-  const fitTimeoutRefs = useRef<Record<number, number[]>>({});
-  const postSyncCleanupTimeoutRefs = useRef<Record<number, number[]>>({});
-  const resizeObserverRefs = useRef<Record<number, ResizeObserver>>({});
-  const closeHandlerRefs = useRef<Record<number, () => void>>({});
   const sessionsRef = useRef<TerminalSessionInfo[]>([]);
 
-  function schedulePostSyncCleanup(sessionId: number) {
-    postSyncCleanupTimeoutRefs.current[sessionId]?.forEach((timeoutId) => window.clearTimeout(timeoutId));
-    // Double-refresh at 40ms/120ms: xterm.js doesn't reliably re-render after sync-mode end;
-    // staggered timeouts clear post-burst display artifacts.
-    postSyncCleanupTimeoutRefs.current[sessionId] = [40, 120].map((delay) =>
-      window.setTimeout(() => {
-        const terminal = terminalRefs.current[sessionId];
-        if (!terminal) {
-          return;
-        }
+  const { openTerminal, closeTerminal: closeXterm, writeOutput, refitTerminal, focusTerminal, disposeAll } = useXtermTerminal();
 
-        terminal.refresh(0, Math.max(0, terminal.rows - 1));
-        if (delay === 120) {
-          fitSession(sessionId, false);
-        }
-      }, delay),
-    );
-  }
+  // ---- terminal output listener (delegates to hook) ----
 
   useEffect(() => {
     const unlistenOutputPromise = listen<TerminalOutputEvent>("terminal-output", (event) => {
-      const terminal = terminalRefs.current[event.payload.sessionId];
-      if (terminal) {
-        terminal.write(event.payload.data);
-        // xterm.js DECRQM end-sync-mode byte match — triggers post-burst re-render cleanup.
-        // Fragile: if the byte sequence splits across chunks the match misses. No better hook available.
-        if (event.payload.data.includes("[?2026l")) {
-          schedulePostSyncCleanup(event.payload.sessionId);
-        }
-      }
+      writeOutput(event.payload.sessionId, event.payload.data);
     });
 
     const unlistenExitPromise = listen<TerminalExitEvent>("terminal-exit", (event) => {
-      const terminal = terminalRefs.current[event.payload.sessionId];
-      terminal?.writeln("\r\n[process exited]");
+      const container = containerRefs.current[event.payload.sessionId];
+      if (container) {
+        writeOutput(event.payload.sessionId, "\r\n[process exited]");
+      }
     });
 
     return () => {
       void unlistenOutputPromise.then((unlisten) => unlisten());
       void unlistenExitPromise.then((unlisten) => unlisten());
     };
-  }, []);
+  }, [writeOutput]);
 
-  function fitSession(sessionId: number, shouldFocus = false) {
-    const fitAddon = fitAddonRefs.current[sessionId];
-    const terminal = terminalRefs.current[sessionId];
-    const container = containerRefs.current[sessionId];
-    const xtermElement = terminal?.element as HTMLElement | undefined;
-    if (!fitAddon || !terminal || !container || !xtermElement || container.clientWidth === 0 || container.clientHeight === 0) {
-      return;
-    }
-
-    fitAddon.fit();
-
-    const nextSize = { cols: terminal.cols, rows: terminal.rows };
-    if (nextSize.cols <= 1 || nextSize.rows <= 1) {
-      return;
-    }
-
-    // Direct DOM style + xterm internals: xterm.js doesn't fill its container on resize.
-    // Computes exact cell height from private render internals to force correct layout.
-    const cellHeight = (terminal as Terminal & { _core?: { _renderService?: { dimensions?: { css?: { cell?: { height?: number } } } } } })._core?._renderService?.dimensions?.css?.cell?.height ?? 0;
-    if (cellHeight > 0) {
-      const usedHeight = Math.round(nextSize.rows * cellHeight);
-      xtermElement.style.position = "absolute";
-      xtermElement.style.left = "0";
-      xtermElement.style.right = "0";
-      xtermElement.style.bottom = "0";
-      xtermElement.style.height = `${usedHeight}px`;
-      xtermElement.style.width = "100%";
-    }
-
-    const previousSize = lastTerminalSizeRefs.current[sessionId];
-    if (!previousSize || previousSize.cols !== nextSize.cols || previousSize.rows !== nextSize.rows) {
-      lastTerminalSizeRefs.current[sessionId] = nextSize;
-      void resizeTerminalSession(sessionId, terminal.cols, terminal.rows);
-    }
-
-    if (shouldFocus && activeSessionId === sessionId) {
-      terminal.focus();
-    }
-  }
-
-  function scheduleFitSession(sessionId: number, shouldFocus = false) {
-    fitTimeoutRefs.current[sessionId]?.forEach((timeoutId) => window.clearTimeout(timeoutId));
-
-    // Four-step cascade: xterm.js sizing stabilises at unpredictable times after mount/resize;
-    // a single timeout is not reliable. Keep until an xterm.js upgrade makes one-shot viable.
-    const delays = [0, 40, 120, 240];
-    fitTimeoutRefs.current[sessionId] = delays.map((delay) =>
-      window.setTimeout(() => {
-        fitSession(sessionId, shouldFocus);
-      }, delay),
-    );
-  }
+  // ---- open terminal instances when sessions mount ----
 
   useEffect(() => {
     sessions.forEach((session) => {
       const container = containerRefs.current[session.id];
-      if (!container || terminalRefs.current[session.id]) {
-        return;
+      if (container) {
+        openTerminal(session.id, container);
       }
-
-      const terminal = new Terminal({
-        cursorBlink: true,
-        fontSize: 13,
-        customGlyphs: false,
-        theme: {
-          background: "#1e1f22",
-          foreground: "#ced0d6",
-          cursor: "#83acfc",
-          cursorAccent: "#1e1f22",
-          selectionBackground: "#2e436e",
-          black: "#1e1f22",
-          red: "#db5c5c",
-          green: "#89cc8e",
-          yellow: "#f2c55c",
-          blue: "#3574f0",
-          magenta: "#955ae0",
-          cyan: "#60c0b5",
-          white: "#ced0d6",
-          brightBlack: "#5a5d63",
-          brightRed: "#eb938d",
-          brightGreen: "#a0dba5",
-          brightYellow: "#f7de8b",
-          brightBlue: "#83acfc",
-          brightMagenta: "#b589ec",
-          brightCyan: "#9bddd6",
-          brightWhite: "#f0f1f2",
-        },
-      });
-      const fitAddon = new FitAddon();
-      const webLinksAddon = new WebLinksAddon((event, uri) => {
-        event.preventDefault();
-        void openUrl(uri);
-      });
-      terminal.loadAddon(fitAddon);
-      terminal.loadAddon(webLinksAddon);
-      terminal.open(container);
-      terminal.attachCustomKeyEventHandler((event) => {
-        if (event.type !== "keydown") {
-          return true;
-        }
-
-        const sequence = encodeModifiedEnterSequence(event);
-        if (!sequence) {
-          return true;
-        }
-
-        event.preventDefault();
-        event.stopPropagation();
-        void terminalWrite(session.id, sequence);
-        return false;
-      });
-      terminal.onData((data) => {
-        void terminalWrite(session.id, data);
-      });
-
-      terminalRefs.current[session.id] = terminal;
-      fitAddonRefs.current[session.id] = fitAddon;
-
-      const ro = new ResizeObserver(() => scheduleFitSession(session.id));
-      ro.observe(container);
-      resizeObserverRefs.current[session.id] = ro;
-
-      closeHandlerRefs.current[session.id] = () => {
-        fitTimeoutRefs.current[session.id]?.forEach((timeoutId) => window.clearTimeout(timeoutId));
-        postSyncCleanupTimeoutRefs.current[session.id]?.forEach((timeoutId) => window.clearTimeout(timeoutId));
-        resizeObserverRefs.current[session.id]?.disconnect();
-        delete fitTimeoutRefs.current[session.id];
-        delete postSyncCleanupTimeoutRefs.current[session.id];
-        delete resizeObserverRefs.current[session.id];
-        delete lastTerminalSizeRefs.current[session.id];
-        terminal.dispose();
-        delete terminalRefs.current[session.id];
-        delete fitAddonRefs.current[session.id];
-        delete closeHandlerRefs.current[session.id];
-      };
-
-      scheduleFitSession(session.id, true);
     });
-  }, [sessions]);
+  }, [sessions, openTerminal]);
+
+  // ---- refit active terminal on height/session change ----
 
   useEffect(() => {
-    if (!activeSessionId) {
-      return;
-    }
+    if (!activeSessionId) return;
 
-    const fitActive = () => {
-      scheduleFitSession(activeSessionId, true);
-    };
-
+    const fitActive = () => refitTerminal(activeSessionId);
     fitActive();
+    focusTerminal(activeSessionId);
     window.addEventListener("resize", fitActive);
     return () => window.removeEventListener("resize", fitActive);
-  }, [activeSessionId, sessions.length, terminalHeight]);
+  }, [activeSessionId, sessions.length, terminalHeight, refitTerminal, focusTerminal]);
+
+  // ---- keep sessionsRef in sync ----
 
   useEffect(() => {
     sessionsRef.current = sessions;
   }, [sessions]);
 
+  // ---- cleanup on unmount ----
+
   useEffect(() => {
     return () => {
       sessionsRef.current.forEach((session) => {
         void closeTerminalSession(session.id);
-        closeHandlerRefs.current[session.id]?.();
       });
+      disposeAll();
     };
-  }, []);
+  }, [disposeAll]);
+
+  // ---- session management ----
 
   async function createSession(cwd?: string | null) {
-    if (!workspaceRoot) {
-      return;
-    }
-
+    if (!workspaceRoot) return;
     const session = await createTerminalSession(cwd ?? workspaceRoot);
     setSessions((current) => [...current, session]);
     setActiveSessionId(session.id);
@@ -271,7 +111,7 @@ export function TerminalPanel({
 
   async function closeSession(sessionId: number) {
     await closeTerminalSession(sessionId);
-    closeHandlerRefs.current[sessionId]?.();
+    closeXterm(sessionId);
     onSessionClosed(sessionId);
     setSessions((current) => {
       const next = current.filter((session) => session.id !== sessionId);
@@ -289,6 +129,8 @@ export function TerminalPanel({
       return next;
     });
   }
+
+  // ---- render ----
 
   return (
     <>

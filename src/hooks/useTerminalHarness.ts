@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { resolveHarnessEventRoute } from "../harnessEvents";
+import { planHarnessEvent } from "../harnessEventPlanner";
 import { findTaskForPath } from "../parsers";
 import { applySessionActivityEvent, type SessionActivityBySession } from "../sessionActivity";
 import { resolveRememberedTaskPath } from "../sessionSelection";
@@ -146,37 +146,38 @@ export function useTerminalHarness({
   }
 
   async function handleHarnessEvent(event: HarnessGuiEvent) {
-    const eventSessionId = event.guiTerminalSessionId ? parseInt(event.guiTerminalSessionId, 10) : null;
-    const hasEventSession = eventSessionId !== null && !isNaN(eventSessionId);
+    const now = Date.now();
+    const plan = planHarnessEvent(event, liveTerminalSessionId);
 
-    if (hasEventSession) {
-      const sid = eventSessionId!;
-      switch (event.eventType) {
+    // Phase 1 — apply pre-route actions (agent status changes)
+    for (const action of plan.preRouteActions) {
+      const sid = action.sessionId;
+      switch (action.kind) {
         case "agent-busy":
           setSessionStatuses((current) => new Map(current).set(sid, "busy"));
           setSessionActivity((current) =>
-            applySessionActivityEvent(current, sid, { type: "agent-busy", now: Date.now(), note: event.note }),
+            applySessionActivityEvent(current, sid, { type: "agent-busy", now, note: action.note }),
           );
-          return;
+          break;
         case "agent-idle":
           setSessionStatuses((current) => new Map(current).set(sid, "idle"));
           setSessionActivity((current) =>
-            applySessionActivityEvent(current, sid, { type: "agent-idle", now: Date.now() }),
+            applySessionActivityEvent(current, sid, { type: "agent-idle", now }),
           );
-          return;
-        case "agent-retrying":
-          setSessionStatuses((current) => new Map(current).set(sid, "retrying"));
-          return;
+          break;
         case "agent-awaiting-input":
           setSessionStatuses((current) => new Map(current).set(sid, "awaiting-input"));
-          return;
+          break;
       }
     }
+    if (plan.preRouteActions.length > 0) return;
 
-    const route = resolveHarnessEventRoute(event, eventSessionId, liveTerminalSessionId);
-    if (route === "skip") return;
+    // Phase 2 — dispatch by route
+    const eventSessionId = plan.eventSessionId;
 
-    if (route === "session-ended") {
+    if (plan.route === "skip") return;
+
+    if (plan.route === "session-ended") {
       const sid = eventSessionId!;
       setSessionStatuses((current) => {
         const next = new Map(current);
@@ -188,21 +189,21 @@ export function useTerminalHarness({
       return;
     }
 
-    if (route === "file-editing") {
+    if (plan.route === "file-editing") {
       const sid = eventSessionId!;
       setSessionActivity((current) => applySessionActivityEvent(current, sid, { type: "file-editing", path: event.primaryPath }));
       return;
     }
 
-    if (route === "file-edited") {
+    if (plan.route === "file-edited") {
       const sid = eventSessionId!;
-      const now = Date.now();
       setSessionActivity((current) =>
         applySessionActivityEvent(current, sid, { type: "file-edited", filePaths: event.filePaths, now, diffPayload: event.diffPayload }),
       );
       return;
     }
 
+    // plan.route === "live-task-event"
     let workspaceSnapshot = workspace;
 
     if (event.filePaths.length > 0) {
@@ -218,9 +219,6 @@ export function useTerminalHarness({
       if (!workspaceSnapshot) return;
     }
 
-    // For task-activated: always refresh workspace so the cockpit gets current
-    // task metadata, and use the event session as the effective live session so
-    // the handler works even when the agent runs in a non-live terminal session.
     const isTaskActivated = event.eventType === "task-activated";
     if (isTaskActivated) {
       const refreshed = await refreshWorkspaceSummary();
@@ -236,8 +234,6 @@ export function useTerminalHarness({
       }
     }
 
-    // task-activated promotes the event's session to live so subsequent events
-    // (files-updated, etc.) continue to be routed to the right session.
     const effectiveLiveSid =
       isTaskActivated && eventSessionId !== null ? eventSessionId : liveTerminalSessionId!;
     if (isTaskActivated && eventSessionId !== null && eventSessionId !== liveTerminalSessionId) {

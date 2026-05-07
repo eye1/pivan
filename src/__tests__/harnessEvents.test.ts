@@ -118,7 +118,7 @@ describe("resolveHarnessEventRoute — live-task-event guard", () => {
 // ---------------------------------------------------------------------------
 
 describe("resolveHarnessEventRoute — agent-status events not misrouted", () => {
-  const AGENT_STATUS_TYPES = ["agent-busy", "agent-idle", "agent-retrying", "agent-awaiting-input"] as const;
+  const AGENT_STATUS_TYPES = ["agent-busy", "agent-idle", "agent-awaiting-input"] as const;
 
   it("agent-status events do not route as session-ended", () => {
     for (const eventType of AGENT_STATUS_TYPES) {
@@ -200,14 +200,14 @@ describe("resolveHarnessEventRoute — early-return events do not reach live-tas
     expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("file-edited");
   });
 
-  // Agent-status events (agent-busy, agent-idle, agent-retrying, agent-awaiting-input)
+  // Agent-status events (agent-busy, agent-idle, agent-awaiting-input)
   // are handled before resolveHarnessEventRoute is called in handleHarnessEvent,
   // so they never invoke onFileActivity regardless of what the router returns.
   // The router itself routes them to live-task-event if from the live session,
   // confirming that the early-return guard in handleHarnessEvent is what prevents
   // spurious diff refreshes on every agent heartbeat.
   it("agent-status events from live session route to live-task-event in the router (but handleHarnessEvent returns early before calling it)", () => {
-    for (const eventType of ["agent-busy", "agent-idle", "agent-retrying", "agent-awaiting-input"] as const) {
+    for (const eventType of ["agent-busy", "agent-idle", "agent-awaiting-input"] as const) {
       const event = makeEvent({ eventType, guiTerminalSessionId: String(LIVE) });
       expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("live-task-event");
     }
