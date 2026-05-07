@@ -316,9 +316,9 @@ export function useTabs({
     }
   }
 
-  function openGitDiffTab(path: string, label?: string) {
+  function openGitDiffTab(path: string) {
     const tabId = buildTabId(path, "git-diff");
-    const name = label ?? `${path.split("/").pop() ?? path} diff`;
+    const name = `${path.split("/").pop() ?? path} (diff)`;
     const nextTab: OpenTab = {
       id: tabId,
       path,

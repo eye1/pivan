@@ -28,3 +28,6 @@ portable-pty = "0.9"
 tiny_http = "0.12"
 base64 = "0.22"
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+

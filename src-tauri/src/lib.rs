@@ -1,5 +1,5 @@
 mod git_ops;
-mod harness_bridge;
+pub mod harness_bridge;
 mod task_metadata;
 mod terminal_ops;
 mod workspace_ops;

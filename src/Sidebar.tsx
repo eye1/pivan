@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { flushSync } from "react-dom";
+import { useRef, useEffect, useState, type RefObject } from "react";
 import { type TreeApi } from "react-arborist";
 import type { EpicSummary, FileSearchResult, GitChangedFile, ProjectTreeNode, SidebarView, TaskSummary } from "./types";
 import { formatRhTaskCommand } from "./utils";
@@ -14,6 +13,7 @@ import {
 } from "./parsers";
 import { EmptyState, TaskProgressBar, TaskStatusBadge } from "./components";
 import { FileSearchResults, ProjectTreePanel } from "./ProjectTreePanel";
+import { useCommitAndPushAction } from "./hooks/useCommitAndPushAction";
 
 // ---------------------------------------------------------------------------
 // DiffFileListItem
@@ -386,7 +386,7 @@ export type SidebarHandlers = {
   onRefreshProjectTree: () => void;
   onRefreshGitStatus: () => Promise<void>;
   onCommitAndPushAll: () => Promise<string>;
-  onOpenGitDiff: (path: string, label: string) => void;
+  onOpenGitDiff: (path: string) => void;
   onToggleCockpit: () => void;
 };
 
@@ -404,7 +404,6 @@ export function Sidebar({
   isLoadingGitStatus,
   groupedGitFiles,
   selectedDiffPath,
-  setSelectedDiffPath: _setSelectedDiffPath,
   isFileSearchVisible,
   setIsFileSearchVisible,
   fileSearchQuery,
@@ -432,7 +431,6 @@ export function Sidebar({
   isLoadingGitStatus: boolean;
   groupedGitFiles: { changed: GitChangedFile[]; added: GitChangedFile[] };
   selectedDiffPath: string | null;
-  setSelectedDiffPath: React.Dispatch<React.SetStateAction<string | null>>;
   isFileSearchVisible: boolean;
   setIsFileSearchVisible: React.Dispatch<React.SetStateAction<boolean>>;
   fileSearchQuery: string;
@@ -448,51 +446,10 @@ export function Sidebar({
   handlers: SidebarHandlers;
 }) {
   const hasWorkspace = workspaceRoot !== null;
-  const [isCommittingAll, setIsCommittingAll] = useState(false);
-  const [commitNotice, setCommitNotice] = useState<{ tone: "success" | "error" | "info"; message: string } | null>(null);
-  const commitNoticeTimeoutRef = useRef<number | null>(null);
 
-  useEffect(() => {
-    return () => {
-      if (commitNoticeTimeoutRef.current !== null) {
-        window.clearTimeout(commitNoticeTimeoutRef.current);
-      }
-    };
-  }, []);
-
-  function showCommitNotice(tone: "success" | "error" | "info", message: string, autoClearMs = 4000) {
-    if (commitNoticeTimeoutRef.current !== null) {
-      window.clearTimeout(commitNoticeTimeoutRef.current);
-      commitNoticeTimeoutRef.current = null;
-    }
-    setCommitNotice({ tone, message });
-    if (autoClearMs <= 0) {
-      return;
-    }
-    commitNoticeTimeoutRef.current = window.setTimeout(() => {
-      setCommitNotice(null);
-      commitNoticeTimeoutRef.current = null;
-    }, autoClearMs);
-  }
-
-  async function handleCommitAndPushAll() {
-    if (isCommittingAll) {
-      return;
-    }
-    flushSync(() => {
-      setIsCommittingAll(true);
-      showCommitNotice("info", "Running git add, commit, and push…", 0);
-    });
-    await new Promise((resolve) => window.setTimeout(resolve, 60));
-    try {
-      const message = await handlers.onCommitAndPushAll();
-      showCommitNotice("success", message);
-    } catch (error) {
-      showCommitNotice("error", error instanceof Error ? error.message : String(error));
-    } finally {
-      setIsCommittingAll(false);
-    }
-  }
+  const { isCommittingAll, commitNotice, handleCommitAndPushAll } = useCommitAndPushAction(
+    handlers.onCommitAndPushAll,
+  );
 
   function handleCopyTaskCommand(command: string) {
     navigator.clipboard.writeText(command).catch(() => {});
@@ -747,7 +704,7 @@ export function Sidebar({
                             key={file.path}
                             file={file}
                             selectedDiffPath={selectedDiffPath}
-                            onOpenDiff={(diffFile) => handlers.onOpenGitDiff(diffFile.path, diffFile.repoRelativePath)}
+                            onOpenDiff={(diffFile) => handlers.onOpenGitDiff(diffFile.path)}
                           />
                         ))}
                       </ul>
@@ -764,7 +721,7 @@ export function Sidebar({
                             key={file.path}
                             file={file}
                             selectedDiffPath={selectedDiffPath}
-                            onOpenDiff={(diffFile) => handlers.onOpenGitDiff(diffFile.path, diffFile.repoRelativePath)}
+                            onOpenDiff={(diffFile) => handlers.onOpenGitDiff(diffFile.path)}
                           />
                         ))}
                       </ul>

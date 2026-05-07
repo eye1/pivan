@@ -4,8 +4,8 @@ import { Tree, type NodeApi, type TreeApi } from "react-arborist";
 import type { FileSearchResult, ProjectTreeNode } from "./types";
 import { dirnamePath, findProjectTreeNode } from "./parsers";
 import { EmptyState } from "./components";
-import { resolveGitHubUrl } from "./services/git";
 import { workspaceRelativePath } from "./utils";
+import { useResolveGitHubUrl } from "./hooks/useResolveGitHubUrl";
 
 export function FileSearchResults({
   query,
@@ -144,7 +144,7 @@ export function ProjectTreePanel({
     githubUrl: string | null;
     isResolvingGitHubUrl: boolean;
   } | null>(null);
-  const gitHubUrlResolveTokenRef = useRef(0);
+  const { resolve: resolveGitHubUrlForPath } = useResolveGitHubUrl();
 
   function openContextMenu(
     menu: {
@@ -156,26 +156,15 @@ export function ProjectTreePanel({
       targetKind: "file" | "directory";
     },
   ) {
-    const resolveToken = gitHubUrlResolveTokenRef.current + 1;
-    gitHubUrlResolveTokenRef.current = resolveToken;
     setContextMenu({ ...menu, githubUrl: null, isResolvingGitHubUrl: true });
-    void resolveGitHubUrl(menu.targetPath)
-      .then((githubUrl) => {
-        setContextMenu((current) => {
-          if (!current || gitHubUrlResolveTokenRef.current !== resolveToken || current.targetPath !== menu.targetPath) {
-            return current;
-          }
-          return { ...current, githubUrl: githubUrl ?? null, isResolvingGitHubUrl: false };
-        });
-      })
-      .catch(() => {
-        setContextMenu((current) => {
-          if (!current || gitHubUrlResolveTokenRef.current !== resolveToken || current.targetPath !== menu.targetPath) {
-            return current;
-          }
-          return { ...current, githubUrl: null, isResolvingGitHubUrl: false };
-        });
+    void resolveGitHubUrlForPath(menu.targetPath).then((githubUrl) => {
+      setContextMenu((current) => {
+        if (!current || current.targetPath !== menu.targetPath) {
+          return current;
+        }
+        return { ...current, githubUrl: githubUrl ?? null, isResolvingGitHubUrl: false };
       });
+    });
   }
 
   useEffect(() => {

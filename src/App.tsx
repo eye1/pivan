@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { type TreeApi } from "react-arborist";
 import "@xterm/xterm/css/xterm.css";
 import "./App.css";
 import type {
-  CockpitDiffSelection,
   CreateEntryRequest,
   DeleteEntryRequest,
   EpicSummary,
@@ -476,9 +475,9 @@ function App() {
     onRefreshProjectTree: () => void refreshProjectTree(),
     onRefreshGitStatus: refreshGitStatus,
     onCommitAndPushAll: commitAndPushAllChanges,
-    onOpenGitDiff: (path, label) => {
+    onOpenGitDiff: (path) => {
       setSelectedDiffPath(path);
-      openGitDiffTab(path, label);
+      openGitDiffTab(path);
     },
     onToggleCockpit: () => void openTaskCockpit(),
   };
@@ -536,7 +535,6 @@ function App() {
             isLoadingGitStatus={isLoadingGitStatus}
             groupedGitFiles={groupedGitFiles}
             selectedDiffPath={selectedDiffPath}
-            setSelectedDiffPath={setSelectedDiffPath}
             isFileSearchVisible={isFileSearchVisible}
             setIsFileSearchVisible={setIsFileSearchVisible}
             fileSearchQuery={fileSearchQuery}
@@ -585,16 +583,10 @@ function App() {
             autoCommitEnabled={autoCommitEnabled}
             liveAgentStatus={liveTerminalSessionId !== null ? (sessionStatuses.get(liveTerminalSessionId) ?? "unknown") : "unknown"}
             liveDiffAvailable={liveTerminalSessionId !== null}
-            liveDiffEnabled={liveTerminalSessionId !== null ? (liveDiffEnabledBySession[liveTerminalSessionId] ?? true) : false}
+            liveDiffEnabled={liveDiffEnabled}
             onToggleAutoCommit={() => void setAutoCommitEnabled(!autoCommitEnabled)}
-            onToggleLiveDiff={() => {
-              if (liveTerminalSessionId === null) return;
-              setLiveDiffEnabledBySession((current) => ({
-                ...current,
-                [liveTerminalSessionId]: !(current[liveTerminalSessionId] ?? true),
-              }));
-            }}
-            cockpitDiffSelection={liveTerminalSessionId !== null ? (cockpitDiffSelections[liveTerminalSessionId] ?? null) : null}
+            onToggleLiveDiff={toggleLiveDiff}
+            cockpitDiffSelection={cockpitDiffSelection}
             onSetCockpitDiffSelection={handleSetCockpitDiffSelection}
             onRevealFile={(filePath) => void revealFileInProjectBrowser(filePath)}
             onOpenAgentDiffTab={openAgentDiffTab}
@@ -639,18 +631,7 @@ function App() {
                 delete next[sessionId];
                 return next;
               });
-              setCockpitDiffSelections((current) => {
-                if (!(sessionId in current)) return current;
-                const next = { ...current };
-                delete next[sessionId];
-                return next;
-              });
-              setLiveDiffEnabledBySession((current) => {
-                if (!(sessionId in current)) return current;
-                const next = { ...current };
-                delete next[sessionId];
-                return next;
-              });
+              cleanupCockpitSession(sessionId);
               setSessionStatuses((current) => {
                 if (!current.has(sessionId)) return current;
                 const next = new Map(current);

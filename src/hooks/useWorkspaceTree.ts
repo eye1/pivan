@@ -136,7 +136,7 @@ export function useWorkspaceTree({
     }
     setExpandedPaths((current) => {
       const next = new Set(current);
-      ancestorPaths.slice(1).forEach((path) => next.add(path));
+      ancestorPaths.slice(1, -1).forEach((path) => next.add(path));
       return [...next];
     });
     ancestorPaths.slice(1, -1).forEach((path) => {
