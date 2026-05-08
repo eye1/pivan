@@ -28,6 +28,7 @@ import { useAutocommitMode } from "./hooks/useAutocommitMode";
 import { useCockpitSessionState } from "./hooks/useCockpitSessionState";
 import { usePanelResize } from "./hooks/usePanelResize";
 import { useFileEntryActions } from "./hooks/useFileEntryActions";
+import { useSelectionState } from "./hooks/useSelectionState";
 import { commitAndPushAll } from "./services/git";
 
 function App() {
@@ -46,9 +47,14 @@ function App() {
     activeCockpitRailPanel,
     setActiveCockpitRailPanel,
   } = useUiPreferences();
-  const [selectedEpicId, setSelectedEpicId] = useState<string | null>(null);
-  const [selectedTaskPath, setSelectedTaskPath] = useState<string | null>(null);
-  const [browsedTaskPath, setBrowsedTaskPath] = useState<string | null>(null);
+  const {
+    selectedEpicId,
+    selectedTaskPath,
+    browsedTaskPath,
+    setSelectedEpicId,
+    setSelectedTaskPath,
+    setBrowsedTaskPath,
+  } = useSelectionState();
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
   const workspaceLayoutRef = useRef<HTMLElement | null>(null);
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);

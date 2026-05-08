@@ -222,6 +222,79 @@ pub(crate) fn is_allowed_harness_event(
     sessions.contains_key(&session_id)
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // -----------------------------------------------------------------------
+    // decode_terminal_utf8 — pure UTF-8 streaming decoder
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_decode_simple_ascii() {
+        let (data, remainder) = decode_terminal_utf8(b"", b"hello");
+        assert_eq!(data, "hello");
+        assert!(remainder.is_empty());
+    }
+
+    #[test]
+    fn test_decode_emoji() {
+        let (data, remainder) = decode_terminal_utf8(b"", "✅ Done".as_bytes());
+        assert_eq!(data, "✅ Done");
+        assert!(remainder.is_empty());
+    }
+
+    #[test]
+    fn test_decode_split_multibyte() {
+        // "✅" is E2 9C 85 in UTF-8. Split after first byte.
+        let emoji_bytes: &[u8] = &[0xE2, 0x9C, 0x85];
+        let (data, pending) = decode_terminal_utf8(b"", &emoji_bytes[..1]);
+        assert_eq!(data, "");
+        assert_eq!(pending, vec![0xE2]);
+        // Now feed the remaining bytes
+        let (data2, remainder2) = decode_terminal_utf8(&pending, &emoji_bytes[1..]);
+        assert_eq!(data2, "✅");
+        assert!(remainder2.is_empty());
+    }
+
+    #[test]
+    fn test_decode_pending_accumulation() {
+        let (data, pending) = decode_terminal_utf8(b"abc", b"def");
+        // Combined "abcdef" is valid ASCII
+        assert_eq!(data, "abcdef");
+        assert!(pending.is_empty());
+    }
+
+    #[test]
+    fn test_decode_mixed_ascii_utf8() {
+        let (data, remainder) = decode_terminal_utf8(b"", "pi ⚡ fast".as_bytes());
+        assert_eq!(data, "pi ⚡ fast");
+        assert!(remainder.is_empty());
+    }
+
+    #[test]
+    fn test_decode_newline() {
+        let (data, remainder) = decode_terminal_utf8(b"", b"line1\nline2\r\n");
+        assert_eq!(data, "line1\nline2\r\n");
+        assert!(remainder.is_empty());
+    }
+
+    #[test]
+    fn test_decode_empty_chunk() {
+        let (data, remainder) = decode_terminal_utf8(b"", b"");
+        assert_eq!(data, "");
+        assert!(remainder.is_empty());
+    }
+
+    #[test]
+    fn test_decode_pending_with_empty_chunk() {
+        let (data, pending) = decode_terminal_utf8(b"ab", b"cd");
+        assert_eq!(data, "abcd");
+        assert!(pending.is_empty());
+    }
+
+}
+
 fn decode_terminal_utf8(pending: &[u8], chunk: &[u8]) -> (String, Vec<u8>) {
     let mut combined = Vec::with_capacity(pending.len() + chunk.len());
     combined.extend_from_slice(pending);

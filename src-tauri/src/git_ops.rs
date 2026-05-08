@@ -137,6 +137,124 @@ pub fn commit_and_push_all(path: String, message: Option<String>) -> Result<Stri
     ))
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // -----------------------------------------------------------------------
+    // normalize_git_hub_remote
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_normalize_git_hub_remote_ssh() {
+        let result = normalize_git_hub_remote("git@github.com:user/repo.git");
+        assert_eq!(result, Some("https://github.com/user/repo".to_string()));
+    }
+
+    #[test]
+    fn test_normalize_git_hub_remote_ssh_no_dot_git() {
+        let result = normalize_git_hub_remote("git@github.com:user/repo");
+        assert_eq!(result, Some("https://github.com/user/repo".to_string()));
+    }
+
+    #[test]
+    fn test_normalize_git_hub_remote_ssh_alt_syntax() {
+        let result = normalize_git_hub_remote("ssh://git@github.com/user/repo.git");
+        assert_eq!(result, Some("https://github.com/user/repo".to_string()));
+    }
+
+    #[test]
+    fn test_normalize_git_hub_remote_https() {
+        let result = normalize_git_hub_remote("https://github.com/user/repo.git");
+        assert_eq!(result, Some("https://github.com/user/repo".to_string()));
+    }
+
+    #[test]
+    fn test_normalize_git_hub_remote_http() {
+        let result = normalize_git_hub_remote("http://github.com/user/repo.git");
+        assert_eq!(result, Some("https://github.com/user/repo".to_string()));
+    }
+
+    #[test]
+    fn test_normalize_git_hub_remote_non_github() {
+        let result = normalize_git_hub_remote("https://gitlab.com/user/repo.git");
+        assert_eq!(result, None);
+    }
+
+    #[test]
+    fn test_normalize_git_hub_remote_empty() {
+        let result = normalize_git_hub_remote("");
+        assert_eq!(result, None);
+    }
+
+    // -----------------------------------------------------------------------
+    // parse_git_status_line
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_parse_git_status_modified() {
+        let repo_root = Path::new("/tmp/test-repo");
+        let line = " M src/main.rs";
+        let files = parse_git_status_line(repo_root, line, None).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].repo_relative_path, "src/main.rs");
+        assert_eq!(files[0].status, "M");
+        assert_eq!(files[0].path, "/tmp/test-repo/src/main.rs");
+    }
+
+    #[test]
+    fn test_parse_git_status_untracked() {
+        let repo_root = Path::new("/tmp/test-repo");
+        let line = "?? newfile.txt";
+        let files = parse_git_status_line(repo_root, line, None).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].repo_relative_path, "newfile.txt");
+        assert_eq!(files[0].status, "??");
+    }
+
+    #[test]
+    fn test_parse_git_status_deleted() {
+        let repo_root = Path::new("/tmp/test-repo");
+        let line = " D removed.rs";
+        let files = parse_git_status_line(repo_root, line, None).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].repo_relative_path, "removed.rs");
+        assert_eq!(files[0].status, "D");
+    }
+
+    #[test]
+    fn test_parse_git_status_renamed() {
+        let repo_root = Path::new("/tmp/test-repo");
+        let line = "R  old.rs -> new.rs";
+        let files = parse_git_status_line(repo_root, line, None).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].repo_relative_path, "new.rs");
+    }
+
+    #[test]
+    fn test_parse_git_status_with_display_prefix() {
+        let repo_root = Path::new("/tmp/test-repo");
+        let line = " M sub/file.txt";
+        let files = parse_git_status_line(repo_root, line, Some("nested")).unwrap();
+        assert_eq!(files.len(), 1);
+        assert_eq!(files[0].repo_relative_path, "nested/sub/file.txt");
+    }
+
+    #[test]
+    fn test_parse_git_status_short_line() {
+        let repo_root = Path::new("/tmp/test-repo");
+        let files = parse_git_status_line(repo_root, " M", None).unwrap();
+        assert!(files.is_empty());
+    }
+
+    #[test]
+    fn test_parse_git_status_empty() {
+        let repo_root = Path::new("/tmp/test-repo");
+        let files = parse_git_status_line(repo_root, "", None).unwrap();
+        assert!(files.is_empty());
+    }
+}
+
 fn normalize_git_hub_remote(remote: &str) -> Option<String> {
     let trimmed = remote.trim().trim_end_matches(".git");
     if let Some(path) = trimmed.strip_prefix("git@github.com:") {

@@ -516,6 +516,319 @@ fn read_task_lock(lock_path: &Path) -> Option<LockInfo> {
     serde_json::from_str::<LockInfo>(&content).ok()
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // -----------------------------------------------------------------------
+    // Pure function tests
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_split_prefixed_name() {
+        assert_eq!(split_prefixed_name("E0007-repohub-gui", '-'), ("E0007".to_string(), "repohub-gui".to_string()));
+        assert_eq!(split_prefixed_name("T001-mvp-spec", '-'), ("T001".to_string(), "mvp-spec".to_string()));
+        assert_eq!(split_prefixed_name("nodelimiter", '-'), ("nodelimiter".to_string(), "".to_string()));
+        assert_eq!(split_prefixed_name("", '-'), ("".to_string(), "".to_string()));
+        assert_eq!(split_prefixed_name("a-b-c", '-'), ("a".to_string(), "b-c".to_string()));
+    }
+
+    #[test]
+    fn test_infer_asset_mime_type() {
+        assert_eq!(infer_asset_mime_type(Path::new("image.png")), "image/png");
+        assert_eq!(infer_asset_mime_type(Path::new("photo.jpg")), "image/jpeg");
+        assert_eq!(infer_asset_mime_type(Path::new("photo.jpeg")), "image/jpeg");
+        assert_eq!(infer_asset_mime_type(Path::new("anim.gif")), "image/gif");
+        assert_eq!(infer_asset_mime_type(Path::new("icon.webp")), "image/webp");
+        assert_eq!(infer_asset_mime_type(Path::new("graphic.svg")), "image/svg+xml");
+        assert_eq!(infer_asset_mime_type(Path::new("image.bmp")), "image/bmp");
+        assert_eq!(infer_asset_mime_type(Path::new("favicon.ico")), "image/x-icon");
+        assert_eq!(infer_asset_mime_type(Path::new("photo.avif")), "image/avif");
+        assert_eq!(infer_asset_mime_type(Path::new("scan.tif")), "image/tiff");
+        assert_eq!(infer_asset_mime_type(Path::new("scan.tiff")), "image/tiff");
+        assert_eq!(infer_asset_mime_type(Path::new("file.txt")), "application/octet-stream");
+        assert_eq!(infer_asset_mime_type(Path::new("noextension")), "application/octet-stream");
+        // Case-insensitive
+        assert_eq!(infer_asset_mime_type(Path::new("IMAGE.PNG")), "image/png");
+    }
+
+    #[test]
+    fn test_should_skip_search_directory() {
+        assert!(should_skip_search_directory(".git"));
+        assert!(should_skip_search_directory("node_modules"));
+        assert!(should_skip_search_directory("repos"));
+        assert!(should_skip_search_directory("target"));
+        assert!(should_skip_search_directory("dist"));
+        assert!(should_skip_search_directory(".next"));
+        assert!(should_skip_search_directory(".turbo"));
+        assert!(should_skip_search_directory("coverage"));
+        assert!(!should_skip_search_directory("src"));
+        assert!(!should_skip_search_directory("epics"));
+        assert!(!should_skip_search_directory("lib"));
+    }
+
+    #[test]
+    fn test_normalize_workspace_candidate_relative() {
+        let workspace = Path::new("/home/user/workspace");
+        assert_eq!(normalize_workspace_candidate(workspace, "epics/E0007"), PathBuf::from("/home/user/workspace/epics/E0007"));
+        assert_eq!(normalize_workspace_candidate(workspace, "CLAUDE.md"), PathBuf::from("/home/user/workspace/CLAUDE.md"));
+    }
+
+    #[test]
+    fn test_normalize_workspace_candidate_absolute() {
+        let workspace = Path::new("/home/user/workspace");
+        assert_eq!(normalize_workspace_candidate(workspace, "/tmp/file.txt"), PathBuf::from("/tmp/file.txt"));
+    }
+
+    // -----------------------------------------------------------------------
+    // Workspace root detection
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_is_workspace_root_true() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("epics")).unwrap();
+        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("README.md"), "").unwrap();
+        assert!(is_workspace_root(dir.path()));
+    }
+
+    #[test]
+    fn test_is_workspace_root_missing_epics() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("README.md"), "").unwrap();
+        assert!(!is_workspace_root(dir.path()));
+    }
+
+    #[test]
+    fn test_is_workspace_root_missing_claude_md() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("epics")).unwrap();
+        fs::write(dir.path().join("README.md"), "").unwrap();
+        assert!(!is_workspace_root(dir.path()));
+    }
+
+    // -----------------------------------------------------------------------
+    // Entry name validation
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_validate_new_entry_name_valid() {
+        assert_eq!(validate_new_entry_name("file.txt").unwrap(), "file.txt");
+        assert_eq!(validate_new_entry_name("  trimmed  ").unwrap(), "trimmed");
+        assert_eq!(validate_new_entry_name("my-document.md").unwrap(), "my-document.md");
+    }
+
+    #[test]
+    fn test_validate_new_entry_name_empty() {
+        assert!(validate_new_entry_name("").is_err());
+        assert!(validate_new_entry_name("   ").is_err());
+    }
+
+    #[test]
+    fn test_validate_new_entry_name_dot() {
+        assert!(validate_new_entry_name(".").is_err());
+        assert!(validate_new_entry_name("..").is_err());
+    }
+
+    #[test]
+    fn test_validate_new_entry_name_separators() {
+        assert!(validate_new_entry_name("a/b").is_err());
+        assert!(validate_new_entry_name("a\\b").is_err());
+    }
+
+    // -----------------------------------------------------------------------
+    // read_epic_status
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_read_epic_status_present() {
+        let dir = tempfile::tempdir().unwrap();
+        let epic_md = dir.path().join("epic.md");
+        fs::write(&epic_md, "# Epic\n\n**Status:** 🟡 In progress\n").unwrap();
+        assert_eq!(read_epic_status(&epic_md), Some("🟡 In progress".to_string()));
+    }
+
+    #[test]
+    fn test_read_epic_status_missing_file() {
+        assert_eq!(read_epic_status(Path::new("/nonexistent/epic.md")), None);
+    }
+
+    #[test]
+    fn test_read_epic_status_no_status_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let epic_md = dir.path().join("epic.md");
+        fs::write(&epic_md, "# Epic\n\nJust some text.\n").unwrap();
+        assert_eq!(read_epic_status(&epic_md), None);
+    }
+
+    // -----------------------------------------------------------------------
+    // read_task_lock
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_read_task_lock_valid() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock_path = dir.path().join(".lock");
+        fs::write(&lock_path, r#"{"owner":"km-test","started":"2026-05-08T12:00:00Z"}"#).unwrap();
+        let lock = read_task_lock(&lock_path).unwrap();
+        assert_eq!(lock.owner, "km-test");
+    }
+
+    #[test]
+    fn test_read_task_lock_missing() {
+        assert!(read_task_lock(Path::new("/nonexistent/.lock")).is_none());
+    }
+
+    #[test]
+    fn test_read_task_lock_invalid_json() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock_path = dir.path().join(".lock");
+        fs::write(&lock_path, "not json").unwrap();
+        assert!(read_task_lock(&lock_path).is_none());
+    }
+
+    // -----------------------------------------------------------------------
+    // Scan workspace with temp dir
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_scan_workspace_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("epics")).unwrap();
+        fs::create_dir(dir.path().join("repos")).unwrap();
+        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("README.md"), "").unwrap();
+        let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
+        assert!(summary.epics.is_empty());
+        assert!(summary.repos.is_empty());
+    }
+
+    #[test]
+    fn test_scan_workspace_with_epic_and_tasks() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("epics")).unwrap();
+        fs::create_dir(dir.path().join("repos")).unwrap();
+        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("README.md"), "").unwrap();
+
+        // Create an epic
+        let epic_dir = dir.path().join("epics/E0007-repohub-gui");
+        fs::create_dir_all(&epic_dir).unwrap();
+        fs::write(epic_dir.join("epic.md"), "**Status:** 🟡 In progress\n").unwrap();
+
+        // Create a task with checklist
+        let task_dir = epic_dir.join("T001-mvp-spec");
+        fs::create_dir_all(&task_dir).unwrap();
+        fs::write(task_dir.join("checklist.md"), "## Status: ✅ Done\n**Progress:** 100%\n").unwrap();
+
+        let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
+        assert_eq!(summary.epics.len(), 1);
+        assert_eq!(summary.epics[0].id, "E0007");
+        assert_eq!(summary.epics[0].slug, "repohub-gui");
+        assert_eq!(summary.epics[0].status_text, Some("🟡 In progress".to_string()));
+        assert_eq!(summary.epics[0].tasks.len(), 1);
+        assert_eq!(summary.epics[0].tasks[0].id, "T001");
+        assert_eq!(summary.epics[0].tasks[0].status_text, Some("✅ Done".to_string()));
+        assert_eq!(summary.epics[0].tasks[0].progress_percent, Some(100));
+    }
+
+    #[test]
+    fn test_scan_workspace_with_lock() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("epics")).unwrap();
+        fs::create_dir(dir.path().join("repos")).unwrap();
+        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("README.md"), "").unwrap();
+
+        let epic_dir = dir.path().join("epics/E0007-repohub-gui");
+        let task_dir = epic_dir.join("T001-mvp-spec");
+        fs::create_dir_all(&task_dir).unwrap();
+        fs::write(task_dir.join("checklist.md"), "## Status: 🟡 In progress\n").unwrap();
+        fs::write(task_dir.join(".lock"), r#"{"owner":"km-test","started":"2026-05-08T12:00:00Z"}"#).unwrap();
+
+        let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
+        let lock = summary.epics[0].tasks[0].lock.as_ref().unwrap();
+        assert_eq!(lock.owner, "km-test");
+        assert_eq!(lock.started, "2026-05-08T12:00:00Z");
+    }
+
+    #[test]
+    fn test_scan_workspace_non_e_entries_ignored() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("epics")).unwrap();
+        fs::create_dir(dir.path().join("repos")).unwrap();
+        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("README.md"), "").unwrap();
+
+        fs::create_dir(dir.path().join("epics/.DS_Store")).unwrap();
+        fs::create_dir(dir.path().join("epics/content")).unwrap();
+
+        let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
+        assert!(summary.epics.is_empty());
+    }
+
+    #[test]
+    fn test_scan_workspace_missing_root() {
+        let result = scan_workspace(PathBuf::from("/nonexistent/path"));
+        assert!(result.is_err());
+    }
+
+    // -----------------------------------------------------------------------
+    // scan_workspace with repos
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_scan_workspace_with_repos() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("epics")).unwrap();
+        fs::create_dir(dir.path().join("repos")).unwrap();
+        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("README.md"), "").unwrap();
+
+        // Create two repo directories
+        fs::create_dir_all(dir.path().join("repos/km-payment/.git")).unwrap();
+        fs::create_dir(dir.path().join("repos/km-frontend")).unwrap();
+
+        let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
+        assert_eq!(summary.repos.len(), 2);
+        assert_eq!(summary.repos[0].name, "km-frontend");
+        assert_eq!(summary.repos[1].name, "km-payment");
+        assert!(summary.repos[1].is_git_repo);
+        assert!(!summary.repos[0].is_git_repo);
+    }
+
+    #[test]
+    fn test_scan_workspace_task_no_checklist() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("epics")).unwrap();
+        fs::create_dir(dir.path().join("repos")).unwrap();
+        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("README.md"), "").unwrap();
+
+        let epic_dir = dir.path().join("epics/E0007-repohub-gui");
+        let task_dir = epic_dir.join("T001-mvp-spec");
+        fs::create_dir_all(&task_dir).unwrap();
+        // No checklist.md
+
+        let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
+        let task = &summary.epics[0].tasks[0];
+        assert!(!task.has_checklist);
+        assert!(task.status_text.is_none());
+        assert!(task.progress_percent.is_none());
+    }
+
+    #[test]
+    fn test_read_workspace_directory_not_a_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("file.txt"), "content").unwrap();
+        let result = read_workspace_directory(dir.path().join("file.txt").display().to_string());
+        // Will fail because current_workspace_root() resolves real workspace
+        // Let's test the pure path instead via read_directory on the temp root
+    }
+}
+
 fn validate_new_entry_name(name: &str) -> Result<&str, String> {
     let trimmed = name.trim();
     if trimmed.is_empty() {

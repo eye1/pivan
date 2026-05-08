@@ -6,7 +6,8 @@ mod workspace_ops;
 
 use serde::{Deserialize, Serialize};
 use std::fs;
-use std::sync::Mutex;
+use std::sync::atomic::AtomicBool;
+use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
 
 use harness_bridge::{start_harness_bridge, HarnessBridgeState};
@@ -234,12 +235,12 @@ pub fn run() {
             Ok(menu)
         })
         .manage(TerminalState::default())
-        .manage(HarnessBridgeState {
-            status: Mutex::new(None),
-        })
+        .manage(HarnessBridgeState::new(Arc::new(AtomicBool::new(true))))
         .setup(|app| {
             let workspace_root = current_workspace_root()?;
-            let status = start_harness_bridge(app.handle().clone(), workspace_root)?;
+            let bridge_state = app.state::<HarnessBridgeState>();
+            let running = bridge_state.running.clone();
+            let status = start_harness_bridge(app.handle().clone(), workspace_root, running)?;
             let bridge_state = app.state::<HarnessBridgeState>();
             let mut current = bridge_state
                 .status
@@ -250,6 +251,11 @@ pub fn run() {
         })
         .on_window_event(|_window, event| {
             if let tauri::WindowEvent::Destroyed = event {
+                // Graceful shutdown: signal the bridge thread to stop and join it.
+                let app_handle = _window.app_handle();
+                if let Some(bridge_state) = app_handle.try_state::<HarnessBridgeState>() {
+                    bridge_state.shutdown();
+                }
                 if let Ok(root) = current_workspace_root() {
                     let _ = fs::remove_file(root.join(".repohub-gui-bridge.json"));
                 }

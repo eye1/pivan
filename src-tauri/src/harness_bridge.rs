@@ -3,7 +3,10 @@ use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::{self, JoinHandle};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager};
 use tiny_http::{Header, Method, Response, Server, StatusCode};
 
@@ -30,7 +33,7 @@ pub(crate) struct HarnessGuiEvent {
     diff_payload: Option<BridgeDiffPayload>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HarnessBridgeStatus {
     pub(crate) port: u16,
@@ -38,15 +41,45 @@ pub(crate) struct HarnessBridgeStatus {
     pub(crate) version: u8,
 }
 
+/// Managed state for the harness bridge — exposed so the Tauri app can
+/// trigger graceful shutdown on window close.
 pub(crate) struct HarnessBridgeState {
     pub(crate) status: Mutex<Option<HarnessBridgeStatus>>,
+    /// Set to false to signal the bridge server thread to exit.
+    pub(crate) running: Arc<AtomicBool>,
+    /// JoinHandle for the bridge server thread — joined during shutdown.
+    thread_handle: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl HarnessBridgeState {
+    pub(crate) fn new(running: Arc<AtomicBool>) -> Self {
+        Self {
+            status: Mutex::new(None),
+            running,
+            thread_handle: Mutex::new(None),
+        }
+    }
+
+    /// Signal the bridge thread to stop and join it. Called from the window
+    /// destroy handler. Safe to call multiple times — subsequent calls no-op.
+    pub(crate) fn shutdown(&self) {
+        // Signal the thread to stop
+        self.running.store(false, Ordering::Relaxed);
+
+        // Join the thread
+        if let Ok(mut guard) = self.thread_handle.lock() {
+            if let Some(handle) = guard.take() {
+                let _ = handle.join();
+            }
+        }
+    }
 }
 
 pub(crate) fn start_harness_bridge(
     app: AppHandle,
     workspace_root: PathBuf,
+    running: Arc<AtomicBool>,
 ) -> Result<HarnessBridgeStatus, String> {
-    // Bind to port 0 — the OS assigns an available port, no conflicts.
     let listener = TcpListener::bind("127.0.0.1:0")
         .map_err(|err| format!("Failed to bind harness bridge: {}", err))?;
     let port = listener
@@ -62,47 +95,75 @@ pub(crate) fn start_harness_bridge(
         version: 1,
     };
 
-    // Atomic write: temp file first, then rename — avoids partial reads.
-    // Retry up to 3 times with 50ms backoff.
     write_harness_bridge_file_atomic(&workspace_root, &status)?;
 
     let status_for_thread = status.clone();
     let app_handle = app.clone();
+    let running_clone = running.clone();
 
-    std::thread::spawn(move || {
-        for mut request in server.incoming_requests() {
-            let response = match (request.method(), request.url()) {
-                (&Method::Get, "/health") => json_response(&status_for_thread),
-                (&Method::Post, "/api/harness/event") => {
-                    let mut body = String::new();
-                    if request.as_reader().read_to_string(&mut body).is_err() {
-                        plain_response(StatusCode(400), "Failed to read request body")
-                    } else {
-                        match serde_json::from_str::<HarnessGuiEvent>(&body) {
-                            Ok(event) => {
-                                let terminal_state = app_handle.state::<TerminalState>();
-                                if !is_allowed_harness_event(&terminal_state, event.gui_terminal_session_id.as_deref()) {
-                                    plain_response(StatusCode(202), "ignored")
-                                } else {
-                                    let _ = app_handle.emit("harness-activity", event);
-                                    plain_response(StatusCode(202), "accepted")
-                                }
-                            }
-                            Err(err) => plain_response(
-                                StatusCode(400),
-                                &format!("Invalid harness event payload: {}", err),
-                            ),
-                        }
-                    }
+    let handle = thread::spawn(move || {
+        // Poll with try_recv() so we can check the shutdown flag between
+        // requests. Sleep briefly when idle to avoid busy-waiting.
+        while running_clone.load(Ordering::Relaxed) {
+            match server.try_recv() {
+                Ok(Some(mut request)) => {
+                    let response = handle_request(&mut request, &status_for_thread, &app_handle);
+                    let _ = request.respond(response);
                 }
-                _ => plain_response(StatusCode(404), "not found"),
-            };
-
-            let _ = request.respond(response);
+                Ok(None) => {
+                    // No pending request — brief sleep to avoid spinning
+                    thread::sleep(Duration::from_millis(50));
+                }
+                Err(_) => {
+                    // Server error — exit the loop
+                    break;
+                }
+            }
         }
     });
 
+    // Store the join handle so we can join during shutdown
+    if let Ok(mut guard) = app.state::<HarnessBridgeState>().thread_handle.lock() {
+        *guard = Some(handle);
+    }
+
     Ok(status)
+}
+
+fn handle_request(
+    request: &mut tiny_http::Request,
+    status: &HarnessBridgeStatus,
+    app_handle: &AppHandle,
+) -> Response<std::io::Cursor<Vec<u8>>> {
+    match (request.method(), request.url()) {
+        (&Method::Get, "/health") => json_response(status),
+        (&Method::Post, "/api/harness/event") => {
+            let mut body = String::new();
+            if request.as_reader().read_to_string(&mut body).is_err() {
+                plain_response(StatusCode(400), "Failed to read request body")
+            } else {
+                match serde_json::from_str::<HarnessGuiEvent>(&body) {
+                    Ok(event) => {
+                        let terminal_state = app_handle.state::<TerminalState>();
+                        if !is_allowed_harness_event(
+                            &terminal_state,
+                            event.gui_terminal_session_id.as_deref(),
+                        ) {
+                            plain_response(StatusCode(202), "ignored")
+                        } else {
+                            let _ = app_handle.emit("harness-activity", event);
+                            plain_response(StatusCode(202), "accepted")
+                        }
+                    }
+                    Err(err) => plain_response(
+                        StatusCode(400),
+                        &format!("Invalid harness event payload: {}", err),
+                    ),
+                }
+            }
+        }
+        _ => plain_response(StatusCode(404), "not found"),
+    }
 }
 
 fn write_harness_bridge_file_atomic(
@@ -118,21 +179,16 @@ fn write_harness_bridge_file_atomic(
         if attempt > 0 {
             std::thread::sleep(std::time::Duration::from_millis(50));
         }
-        // Write to a temp file next to the target, then rename atomically.
         let tmp_path = bridge_path.with_extension("json.tmp");
         match (|| -> Result<(), String> {
-            let mut f = fs::File::create(&tmp_path).map_err(|err| {
-                format!("Failed to create temp bridge file: {}", err)
-            })?;
-            f.write_all(content.as_bytes()).map_err(|err| {
-                format!("Failed to write temp bridge file: {}", err)
-            })?;
-            f.sync_all().map_err(|err| {
-                format!("Failed to sync temp bridge file: {}", err)
-            })?;
-            fs::rename(&tmp_path, &bridge_path).map_err(|err| {
-                format!("Failed to rename bridge file: {}", err)
-            })?;
+            let mut f = fs::File::create(&tmp_path)
+                .map_err(|err| format!("Failed to create temp bridge file: {}", err))?;
+            f.write_all(content.as_bytes())
+                .map_err(|err| format!("Failed to write temp bridge file: {}", err))?;
+            f.sync_all()
+                .map_err(|err| format!("Failed to sync temp bridge file: {}", err))?;
+            fs::rename(&tmp_path, &bridge_path)
+                .map_err(|err| format!("Failed to rename bridge file: {}", err))?;
             Ok(())
         })() {
             Ok(()) => return Ok(()),
@@ -144,6 +200,129 @@ fn write_harness_bridge_file_atomic(
     }
 
     Err(last_err.unwrap_or_else(|| "Failed to write bridge file after 3 attempts".to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    // -----------------------------------------------------------------------
+    // json_response / plain_response
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_json_response_body() {
+        #[derive(Serialize)]
+        struct Status {
+            port: u16,
+            url: String,
+        }
+        let status = Status {
+            port: 8765,
+            url: "http://127.0.0.1:8765".to_string(),
+        };
+        let response = json_response(&status);
+        // tiny_http::Response<R> wraps a reader; decode from the cursor
+        let mut reader = response.into_reader();
+        let mut buf = Vec::new();
+        reader.read_to_end(&mut buf).unwrap();
+        let body: serde_json::Value = serde_json::from_slice(&buf).unwrap();
+        assert_eq!(body["port"], 8765);
+        assert_eq!(body["url"], "http://127.0.0.1:8765");
+    }
+
+    #[test]
+    fn test_json_response_content_type_header() {
+        let value = json!({"ok": true});
+        let response = json_response(&value);
+        let content_type = response.headers().iter().find(|h| h.field.equiv("Content-Type"));
+        assert!(content_type.is_some());
+        assert_eq!(content_type.unwrap().value.as_str(), "application/json");
+    }
+
+    #[test]
+    fn test_plain_response() {
+        let response = plain_response(StatusCode(202), "accepted");
+        assert_eq!(response.status_code(), StatusCode(202));
+        let mut reader = response.into_reader();
+        let mut body = String::new();
+        reader.read_to_string(&mut body).unwrap();
+        assert_eq!(body, "accepted");
+    }
+
+    #[test]
+    fn test_plain_response_not_found() {
+        let response = plain_response(StatusCode(404), "not found");
+        assert_eq!(response.status_code(), StatusCode(404));
+    }
+
+    // -----------------------------------------------------------------------
+    // HarnessBridgeStatus serialization
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_bridge_status_json_roundtrip() {
+        let status = HarnessBridgeStatus {
+            port: 12345,
+            url: "http://127.0.0.1:12345".to_string(),
+            version: 1,
+        };
+        let json = serde_json::to_string(&status).unwrap();
+        let parsed: HarnessBridgeStatus = serde_json::from_str(&json).unwrap();
+        assert_eq!(parsed.port, 12345);
+        assert_eq!(parsed.url, "http://127.0.0.1:12345");
+        assert_eq!(parsed.version, 1);
+    }
+
+    // -----------------------------------------------------------------------
+    // HarnessGuiEvent deserialization
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_harness_gui_event_minimal() {
+        let json = r#"{"version":1,"eventType":"task-activated","taskPath":null,"filePaths":[],"primaryPath":null,"note":null,"harnessSessionId":null,"harnessSessionLabel":null,"guiTerminalSessionId":null,"diffPayload":null}"#;
+        let event: HarnessGuiEvent = serde_json::from_str(json).unwrap();
+        assert_eq!(event.version, 1);
+        assert_eq!(event.event_type, "task-activated");
+        assert!(event.task_path.is_none());
+        assert!(event.file_paths.is_empty());
+    }
+
+    #[test]
+    fn test_harness_gui_event_with_diff() {
+        let json = r#"{"version":1,"eventType":"diff","taskPath":null,"filePaths":[],"primaryPath":"/file.ts","note":null,"harnessSessionId":null,"harnessSessionLabel":null,"guiTerminalSessionId":null,"diffPayload":{"before":"old","after":"new"}}"#;
+        let event: HarnessGuiEvent = serde_json::from_str(json).unwrap();
+        assert_eq!(event.event_type, "diff");
+        let diff = event.diff_payload.unwrap();
+        assert_eq!(diff.before, "old");
+        assert_eq!(diff.after, "new");
+    }
+
+    // -----------------------------------------------------------------------
+    // read_pid_from_lock
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_read_pid_from_lock_valid() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock_path = dir.path().join("test.lock");
+        std::fs::write(&lock_path, "12345\n").unwrap();
+        assert_eq!(read_pid_from_lock(&lock_path), Some(12345));
+    }
+
+    #[test]
+    fn test_read_pid_from_lock_missing() {
+        assert_eq!(read_pid_from_lock(Path::new("/nonexistent/pid.lock")), None);
+    }
+
+    #[test]
+    fn test_read_pid_from_lock_invalid() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock_path = dir.path().join("test.lock");
+        std::fs::write(&lock_path, "not-a-pid").unwrap();
+        assert_eq!(read_pid_from_lock(&lock_path), None);
+    }
 }
 
 fn json_response<T: Serialize>(value: &T) -> Response<std::io::Cursor<Vec<u8>>> {
@@ -163,9 +342,6 @@ fn plain_response(status: StatusCode, message: &str) -> Response<std::io::Cursor
 // Single-instance lock
 // ---------------------------------------------------------------------------
 
-/// Acquire a single-instance lock for the current user.
-/// Returns a guard that releases the lock on drop.
-/// Exits the process immediately if another instance is already running.
 pub fn acquire_single_instance_lock() -> SingleInstanceGuard {
     let lock_path = single_instance_lock_path();
 
@@ -198,7 +374,6 @@ pub fn acquire_single_instance_lock() -> SingleInstanceGuard {
     }
 }
 
-/// RAII guard that removes the single-instance lock file on drop.
 pub struct SingleInstanceGuard {
     path: PathBuf,
 }
