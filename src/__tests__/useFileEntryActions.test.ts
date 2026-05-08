@@ -109,10 +109,15 @@ describe("useFileEntryActions", () => {
 
     const { result } = renderHook_({ ensureDirectoryLoaded: ensureLoaded, setExpandedPaths, openFile });
     act(() => result.current.createDirectoryInProjectTree("/ws/src"));
+    // Set a non-empty name so validation passes
+    act(() => {
+      result.current.setCreateEntryRequest((prev) =>
+        prev ? { ...prev, value: "newdir" } : prev);
+    });
 
     await act(() => result.current.submitCreateEntryRequest());
 
-    expect(mockCreateWorkspaceDirectory).toHaveBeenCalledWith("/ws/src", "");
+    expect(mockCreateWorkspaceDirectory).toHaveBeenCalledWith("/ws/src", "newdir");
     expect(ensureLoaded).toHaveBeenCalledWith("/ws/src", true);
     expect(result.current.createEntryRequest).toBeNull(); // modal closed
   });
@@ -158,6 +163,11 @@ describe("useFileEntryActions", () => {
     const setWorkspaceError = vi.fn();
     const { result } = renderHook_({ setWorkspaceError });
     act(() => result.current.createDirectoryInProjectTree("/ws/src"));
+    // Provide a non-empty name so validation passes
+    act(() => {
+      result.current.setCreateEntryRequest((prev) =>
+        prev ? { ...prev, value: "newdir" } : prev);
+    });
 
     await act(() => result.current.submitCreateEntryRequest());
 
