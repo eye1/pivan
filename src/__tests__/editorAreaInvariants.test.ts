@@ -85,7 +85,12 @@ describe("EditorArea per-tab markdown mode (T042-v2 regression guard)", () => {
 
   it("useTabs.ts exposes markdownModes (the per-tab mode record) alongside markdownMode", () => {
     expect(useTabsSource).toMatch(/markdownModes,\s*$/m);
-    expect(useTabsSource).toMatch(/const \[markdownModes,\s*setMarkdownModes\]/);
+    // Extracted to useMarkdownModes.ts in T047 v2 — verify the sub-hook owns the state
+    const markdownModesSource = fs.readFileSync(
+      path.resolve(__dirname, "../hooks/useMarkdownModes.ts"),
+      "utf-8",
+    );
+    expect(markdownModesSource).toMatch(/const \[markdownModes,\s*setMarkdownModes\]/);
   });
 });
 

@@ -38,6 +38,9 @@ export function TerminalPanel({
 
   const { openTerminal, closeTerminal: closeXterm, writeOutput, refitTerminal, focusTerminal, disposeAll } = useXtermTerminal();
 
+  // Refs for calling closeSession from the terminal-exit listener (defined below)
+  const closeSessionRef = useRef<(sessionId: number) => Promise<void>>(async () => {});
+
   // ---- terminal output listener (delegates to hook) ----
 
   useEffect(() => {
@@ -46,10 +49,9 @@ export function TerminalPanel({
     });
 
     const unlistenExitPromise = listen<TerminalExitEvent>("terminal-exit", (event) => {
-      const container = containerRefs.current[event.payload.sessionId];
-      if (container) {
-        writeOutput(event.payload.sessionId, "\r\n[process exited]");
-      }
+      // Auto-close the session when the shell process exits so the user
+      // doesn't see a dead zombie tab with a blinking cursor.
+      void closeSessionRef.current(event.payload.sessionId);
     });
 
     return () => {
@@ -107,6 +109,7 @@ export function TerminalPanel({
     setActiveSessionId(session.id);
     setLiveSessionId(session.id);
     onSessionCreated(session.id);
+    onSessionSelected(session.id);
   }
 
   async function closeSession(sessionId: number) {
@@ -129,6 +132,8 @@ export function TerminalPanel({
       return next;
     });
   }
+
+  closeSessionRef.current = closeSession;
 
   // ---- render ----
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applySessionActivityEvent, reduceSessionActivity } from "../sessionActivity";
+import { applySessionActivityEvent, reduceSessionActivity } from "../harness/activity";
 import type { SessionActivity } from "../types";
 
 const SESSION_ID = 7;

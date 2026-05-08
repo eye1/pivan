@@ -17,7 +17,7 @@ import { relativeTime } from "./utils";
 // AgentDiffViewer
 // ---------------------------------------------------------------------------
 
-import { computeEditWindow } from "./agentDiffWindow";
+import { useEditWindow } from "./hooks/useEditWindow";
 export { agentDiffKey, agentDiffModelPaths, gitDiffKey, gitDiffModelPaths, DIFF_WINDOW_SIZE } from "./diffModelPaths";
 import { agentDiffKey, agentDiffModelPaths, gitDiffKey, gitDiffModelPaths, DIFF_WINDOW_SIZE } from "./diffModelPaths";
 
@@ -33,16 +33,11 @@ export function AgentDiffViewer({
   const edits: EditRecord[] = tab.agentDiffEdits;
   const selectedEditIndex = tab.agentDiffSelectedIndex;
   const windowStart = tab.agentDiffWindowStart;
-  const { visibleEdits, olderCount, newerCount } = computeEditWindow(edits, windowStart);
-
-  const original =
-    selectedEditIndex === "total"
-      ? (edits[0]?.before ?? "")
-      : (edits[selectedEditIndex as number]?.before ?? "");
-  const modified =
-    selectedEditIndex === "total"
-      ? (edits[edits.length - 1]?.after ?? "")
-      : (edits[selectedEditIndex as number]?.after ?? "");
+  const { visibleEdits, olderCount, newerCount, original, modified } = useEditWindow(
+    edits,
+    selectedEditIndex,
+    windowStart,
+  );
 
   return (
     <div className="agent-diff-viewer">

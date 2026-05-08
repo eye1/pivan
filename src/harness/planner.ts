@@ -1,5 +1,5 @@
-import type { HarnessGuiEvent } from "./types";
-import { resolveHarnessEventRoute, type HarnessEventRoute } from "./harnessEvents";
+import type { HarnessGuiEvent } from "../types";
+import { resolveHarnessEventRoute, type HarnessEventRoute } from "./events";
 
 // ---------------------------------------------------------------------------
 // Pure event planner — no side effects, no React state, fully testable.

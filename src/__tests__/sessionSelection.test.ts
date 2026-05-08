@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { resolveRememberedTaskPath } from "../sessionSelection";
+import { resolveRememberedTaskPath } from "../harness/selection";
 
 const MAP = { 1: "/epics/E0007/T024", 2: "/epics/E0007/T025" };
 

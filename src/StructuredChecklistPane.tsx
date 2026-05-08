@@ -227,7 +227,11 @@ export function ChecklistStructuredPane({
       ? (() => {
           const firstStructuredIdx = document.sections.findIndex(isStructuredSection);
           if (firstStructuredIdx === -1) return [];
-          return sortPhaseHeadingSections(document.sections.slice(firstStructuredIdx));
+          return sortPhaseHeadingSections(
+            document.sections
+              .slice(firstStructuredIdx)
+              .filter((s) => isStructuredSection(s) || isPhaseHeading(s.heading)),
+          );
         })()
       : document.sections;
 

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   resolveHarnessEventRoute,
-} from "../harnessEvents";
+} from "../harness/events";
 import type { HarnessGuiEvent } from "../types";
 
 // ---------------------------------------------------------------------------

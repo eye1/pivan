@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { planHarnessEvent } from "../harnessEventPlanner";
+import { planHarnessEvent } from "../harness/planner";
 import { findTaskForPath } from "../parsers";
-import { applySessionActivityEvent, type SessionActivityBySession } from "../sessionActivity";
-import { resolveRememberedTaskPath } from "../sessionSelection";
+import { applySessionActivityEvent, type SessionActivityBySession } from "../harness/activity";
+import { resolveRememberedTaskPath } from "../harness/selection";
 import { LIVE_COCKPIT_TAB_ID, type AgentStatus, type HarnessGuiEvent, type LiveCockpitTab, type OpenTab, type TaskSummary, type WorkspaceSummary } from "../types";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../services/workspace";
 

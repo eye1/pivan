@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { planHarnessEvent } from "../harnessEventPlanner";
+import { planHarnessEvent } from "../harness/planner";
 import type { HarnessGuiEvent } from "../types";
 
 // ---------------------------------------------------------------------------
