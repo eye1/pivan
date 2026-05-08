@@ -127,7 +127,6 @@ export function useTabs({
         isMarkdown: path.toLowerCase().endsWith(".md"),
         isImage,
         imageUrl: isImage ? await readWorkspaceAssetDataUrl(path) : null,
-        source,
         isReadOnly: isImage,
         kind: source === "project" ? "project-file" : "task-artifact",
       };
@@ -175,7 +174,6 @@ export function useTabs({
         isMarkdown: true,
         isImage: false,
         imageUrl: null,
-        source: "task-cockpit",
         isReadOnly: true,
         kind: "live-cockpit",
         cockpitTaskPath: task?.path ?? undefined,
@@ -330,7 +328,6 @@ export function useTabs({
       isMarkdown: false,
       isImage: false,
       imageUrl: null,
-      source: "git-diff",
       isReadOnly: true,
       kind: "git-diff",
     };
@@ -353,7 +350,6 @@ export function useTabs({
       isMarkdown: false,
       isImage: false,
       imageUrl: null,
-      source: "task-cockpit",
       isReadOnly: true,
       kind: "agent-diff",
       agentDiffEdits: edits,

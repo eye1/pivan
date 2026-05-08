@@ -83,7 +83,6 @@ export function TaskCockpitPane({
         isMarkdown: true,
         isImage: false,
         imageUrl: null,
-        source: "task-cockpit",
         isReadOnly: true,
         kind: "task-artifact",
       }
@@ -100,7 +99,6 @@ export function TaskCockpitPane({
         isMarkdown: true,
         isImage: false,
         imageUrl: null,
-        source: "task-cockpit",
         isReadOnly: true,
         kind: "task-artifact",
       }

@@ -51,8 +51,8 @@ export type FileSearchResult = {
   relativePath: string;
 };
 
-/** @deprecated Use the `kind` field on `OpenTab` variants instead. */
-export type OpenSource = "project" | "task-artifact" | "task-cockpit" | "git-diff";
+// Each tab variant has a `kind` field that is the reliable discriminant for
+// render branches.
 
 export type ProjectTreeNode = {
   id: string;
@@ -161,9 +161,7 @@ export type CockpitDiffSelection = {
 // OpenTab — discriminated union
 //
 // Each tab variant has a `kind` field that is the reliable discriminant for
-// render branches. The `source` field is retained on BaseTab for backward
-// compat with callback signatures that thread it; prefer `kind` for all new
-// render/routing logic.
+// render branches.
 // ---------------------------------------------------------------------------
 
 type BaseTab = {
@@ -177,7 +175,6 @@ type BaseTab = {
   isMarkdown: boolean;
   isImage: boolean;
   imageUrl: string | null;
-  source: OpenSource;
   isReadOnly: boolean;
 };
 

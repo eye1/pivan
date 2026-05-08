@@ -17,33 +17,9 @@ import { relativeTime } from "./utils";
 // AgentDiffViewer
 // ---------------------------------------------------------------------------
 
-import { DIFF_EDIT_WINDOW_SIZE, computeEditWindow } from "./agentDiffWindow";
-
-// DIFF_WINDOW_SIZE kept as an alias for backward compat with tests that may import it from here
-const DIFF_WINDOW_SIZE = DIFF_EDIT_WINDOW_SIZE;
-
-export function agentDiffKey(tabId: string, editIdx: number | "total"): string {
-  return `${tabId}:${String(editIdx)}`;
-}
-
-export function agentDiffModelPaths(tabId: string, editIdx: number | "total") {
-  const segment = `${tabId}/${String(editIdx)}`;
-  return {
-    originalModelPath: `agent-diff-original://${segment}`,
-    modifiedModelPath: `agent-diff-modified://${segment}`,
-  };
-}
-
-export function gitDiffKey(path: string): string {
-  return `git-diff:${path}`;
-}
-
-export function gitDiffModelPaths(path: string) {
-  return {
-    originalModelPath: `git-diff-original://${path}`,
-    modifiedModelPath: `git-diff-modified://${path}`,
-  };
-}
+import { computeEditWindow } from "./agentDiffWindow";
+export { agentDiffKey, agentDiffModelPaths, gitDiffKey, gitDiffModelPaths, DIFF_WINDOW_SIZE } from "./diffModelPaths";
+import { agentDiffKey, agentDiffModelPaths, gitDiffKey, gitDiffModelPaths, DIFF_WINDOW_SIZE } from "./diffModelPaths";
 
 export function AgentDiffViewer({
   tab,

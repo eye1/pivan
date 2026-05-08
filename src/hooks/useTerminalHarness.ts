@@ -204,29 +204,28 @@ export function useTerminalHarness({
     }
 
     // plan.route === "live-task-event"
-    let workspaceSnapshot = workspace;
+    let workspaceSnapshot: WorkspaceSummary | null = workspace;
 
     if (event.filePaths.length > 0) {
       await refreshTouchedFiles(event.filePaths);
-      const cockpitTab = openTabs.find((tab): tab is LiveCockpitTab => tab.id === LIVE_COCKPIT_TAB_ID && tab.kind === "live-cockpit");
-      if (cockpitTab?.cockpitChecklistPath && event.filePaths.includes(cockpitTab.cockpitChecklistPath)) {
-        const refreshed = await refreshWorkspaceSummary();
-        if (refreshed) workspaceSnapshot = refreshed;
-      }
-    }
-    if (!workspaceSnapshot) {
-      workspaceSnapshot = await refreshWorkspaceSummary();
-      if (!workspaceSnapshot) return;
     }
 
     const isTaskActivated = event.eventType === "task-activated";
-    if (isTaskActivated) {
-      const refreshed = await refreshWorkspaceSummary();
-      if (refreshed) workspaceSnapshot = refreshed;
+    const needsWorkspaceRefresh = isTaskActivated || !workspaceSnapshot;
+
+    if (needsWorkspaceRefresh) {
+      workspaceSnapshot = await refreshWorkspaceSummary();
+      if (!workspaceSnapshot) return;
+    } else {
+      const cockpitTab = openTabs.find((tab): tab is LiveCockpitTab => tab.id === LIVE_COCKPIT_TAB_ID && tab.kind === "live-cockpit");
+      if (cockpitTab?.cockpitChecklistPath && event.filePaths.includes(cockpitTab.cockpitChecklistPath)) {
+        workspaceSnapshot = await refreshWorkspaceSummary();
+        if (!workspaceSnapshot) return;
+      }
     }
 
     let taskMatch: ReturnType<typeof findTaskForPath> | null = null;
-    if (event.taskPath) {
+    if (event.taskPath && workspaceSnapshot) {
       taskMatch = findTaskForPath(workspaceSnapshot, event.taskPath);
       if (!taskMatch) {
         workspaceSnapshot = await refreshWorkspaceSummary();

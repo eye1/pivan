@@ -1,23 +1,19 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { type TreeApi } from "react-arborist";
 import "@xterm/xterm/css/xterm.css";
 import "./App.css";
 import type {
-  CreateEntryRequest,
-  DeleteEntryRequest,
   EpicSummary,
   ProjectTreeNode,
 } from "./types";
 import {
   buildProjectTree,
-  clamp,
   computeEpicProgressPercent,
   filterVisibleTasks,
   findTaskForPath,
   isCompletedEpic,
   isNewGitStatus,
   isOngoingEpic,
-  normalizeNewFileName,
 } from "./parsers";
 import { Sidebar, type SidebarHandlers } from "./Sidebar";
 import { EditorArea, type EditorHandlers } from "./EditorArea";
@@ -30,12 +26,9 @@ import { useTabs } from "./hooks/useTabs";
 import { useTerminalHarness } from "./hooks/useTerminalHarness";
 import { useAutocommitMode } from "./hooks/useAutocommitMode";
 import { useCockpitSessionState } from "./hooks/useCockpitSessionState";
+import { usePanelResize } from "./hooks/usePanelResize";
+import { useFileEntryActions } from "./hooks/useFileEntryActions";
 import { commitAndPushAll } from "./services/git";
-import {
-  createWorkspaceDirectory,
-  createWorkspaceFile,
-  deleteWorkspaceEntry,
-} from "./services/workspace";
 
 function App() {
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
@@ -56,8 +49,6 @@ function App() {
   const [selectedEpicId, setSelectedEpicId] = useState<string | null>(null);
   const [selectedTaskPath, setSelectedTaskPath] = useState<string | null>(null);
   const [browsedTaskPath, setBrowsedTaskPath] = useState<string | null>(null);
-  const [createEntryRequest, setCreateEntryRequest] = useState<CreateEntryRequest | null>(null);
-  const [deleteEntryRequest, setDeleteEntryRequest] = useState<DeleteEntryRequest | null>(null);
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
   const workspaceLayoutRef = useRef<HTMLElement | null>(null);
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
@@ -314,115 +305,36 @@ function App() {
     }
   }, [activeTab?.kind, activeTab?.path, selectedDiffPath, openTabs, gitStatus]);
 
-  function withGlobalDrag(cursor: string, handleMove: (event: MouseEvent) => void, handleEnd?: () => void) {
-    const previousCursor = document.body.style.cursor;
-    const previousUserSelect = document.body.style.userSelect;
-    document.body.style.cursor = cursor;
-    document.body.style.userSelect = "none";
-    const onMouseMove = (event: MouseEvent) => handleMove(event);
-    const onMouseUp = () => {
-      document.body.style.cursor = previousCursor;
-      document.body.style.userSelect = previousUserSelect;
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
-      handleEnd?.();
-    };
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onMouseUp);
-  }
+  const { startSidebarResize, startTerminalResize } = usePanelResize(
+    workspaceLayoutRef,
+    sidebarWidth,
+    setSidebarWidth,
+    terminalHeight,
+    setTerminalHeight,
+  );
 
-  function startSidebarResize(event: ReactMouseEvent<HTMLDivElement>) {
-    event.preventDefault();
-    const layout = workspaceLayoutRef.current;
-    if (!layout) return;
-    const layoutRect = layout.getBoundingClientRect();
-    const startX = event.clientX;
-    const startWidth = sidebarWidth;
-    const maxWidth = Math.max(280, Math.min(520, layoutRect.width - 360));
-    withGlobalDrag("col-resize", (moveEvent) => {
-      setSidebarWidth(clamp(startWidth + (moveEvent.clientX - startX), 240, maxWidth));
-    });
-  }
-
-  function startTerminalResize(event: ReactMouseEvent<HTMLDivElement>) {
-    event.preventDefault();
-    const layout = workspaceLayoutRef.current;
-    if (!layout) return;
-    const layoutRect = layout.getBoundingClientRect();
-    const startY = event.clientY;
-    const startHeight = terminalHeight;
-    const maxHeight = Math.max(220, Math.min(layoutRect.height - 220, Math.floor(layoutRect.height * 0.7)));
-    withGlobalDrag("row-resize", (moveEvent) => {
-      setTerminalHeight(clamp(startHeight - (moveEvent.clientY - startY), 180, maxHeight));
-    });
-  }
-
-  // ---------------------------------------------------------------------------
-  // Workspace + file tree
-  // ---------------------------------------------------------------------------
-
-  function createDirectoryInProjectTree(parentPath: string) {
-    setCreateEntryRequest({ parentPath, kind: "directory", value: "" });
-  }
-
-  function createFileInProjectTree(parentPath: string, extension: "md" | "txt") {
-    setCreateEntryRequest({ parentPath, kind: extension, value: extension === "md" ? "notes.md" : "notes.txt" });
-  }
-
-  async function submitCreateEntryRequest() {
-    if (!createEntryRequest) return;
-    const { parentPath, kind, value } = createEntryRequest;
-    const trimmedValue = value.trim();
-    if (!trimmedValue) { setWorkspaceError(`Please enter a ${kind === "directory" ? "folder" : `.${kind} file`} name.`); return; }
-    try {
-      if (kind === "directory") {
-        const createdPath = await createWorkspaceDirectory(parentPath, trimmedValue);
-        await ensureDirectoryLoaded(parentPath, true);
-        setExpandedPaths((current) => (current.includes(parentPath) ? current : [...current, parentPath]));
-        projectTreeRef.current?.open(parentPath);
-        projectTreeRef.current?.select(createdPath, { focus: false });
-      } else {
-        const normalizedName = normalizeNewFileName(trimmedValue, kind);
-        if (!normalizedName) { setWorkspaceError(`Please enter a .${kind} file name.`); return; }
-        const createdPath = await createWorkspaceFile(parentPath, normalizedName, "");
-        await ensureDirectoryLoaded(parentPath, true);
-        setExpandedPaths((current) => (current.includes(parentPath) ? current : [...current, parentPath]));
-        projectTreeRef.current?.open(parentPath);
-        await openFile(createdPath, "project");
-      }
-      setWorkspaceError(null);
-      setCreateEntryRequest(null);
-    } catch (error) {
-      setWorkspaceError(
-        kind === "directory"
-          ? `Failed to create folder in ${parentPath}: ${error instanceof Error ? error.message : String(error)}`
-          : `Failed to create .${kind} file in ${parentPath}: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-  }
-
-  async function submitDeleteEntryRequest() {
-    if (!deleteEntryRequest) return;
-    const { parentPath, targetPath, kind } = deleteEntryRequest;
-    try {
-      await deleteWorkspaceEntry(targetPath);
-      await ensureDirectoryLoaded(parentPath, true);
-      setOpenTabs((current) => {
-        const nextTabs = current.filter((tab) => tab.path !== targetPath && !tab.path.startsWith(`${targetPath}/`));
-        if (activeTabId && !nextTabs.some((tab) => tab.id === activeTabId)) {
-          setActiveTabId(nextTabs[nextTabs.length - 1]?.id ?? null);
-        }
-        return nextTabs;
-      });
-      if (selectedDiffPath === targetPath || (selectedDiffPath?.startsWith(`${targetPath}/`) ?? false)) {
-        setSelectedDiffPath(null);
-      }
-      setWorkspaceError(null);
-      setDeleteEntryRequest(null);
-    } catch (error) {
-      setWorkspaceError(`Failed to delete ${kind === "directory" ? "folder" : "file"} ${targetPath}: ${error instanceof Error ? error.message : String(error)}`);
-    }
-  }
+  const {
+    createEntryRequest,
+    setCreateEntryRequest,
+    deleteEntryRequest,
+    setDeleteEntryRequest,
+    createDirectoryInProjectTree,
+    createFileInProjectTree,
+    submitCreateEntryRequest,
+    submitDeleteEntryRequest,
+  } = useFileEntryActions({
+    workspaceError,
+    setWorkspaceError,
+    activeTabId,
+    setActiveTabId,
+    setOpenTabs,
+    selectedDiffPath,
+    setSelectedDiffPath,
+    ensureDirectoryLoaded,
+    setExpandedPaths,
+    projectTreeRef,
+    openFile,
+  });
 
   // ---------------------------------------------------------------------------
   // Git / diff
