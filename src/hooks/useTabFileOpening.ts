@@ -6,7 +6,7 @@ import {
   isTextPreviewPath,
   joinPath,
 } from "../parsers";
-import type { OpenTab, TaskSummary, WorkspaceSummary } from "../types";
+import type { OpenTab, TaskSummary } from "../types";
 import {
   openWorkspacePathInDefaultApp,
   readWorkspaceAssetDataUrl,

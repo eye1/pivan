@@ -38,34 +38,34 @@ describe("formatReviewMessage", () => {
   it("includes context with turn time and prompt preview", () => {
     const turn = makeTurn({ startedTs: 1000000, promptPreview: "Fix the bug" });
     const result = formatReviewMessage(turn, [], "/ws");
-    expect(result).toContain("Code review feedback");
-    expect(result).toContain('prompt: "Fix the bug"');
-    expect(result).toContain("Once changes are made, summarize what you did per comment.");
+    expect(result).toContain("code review feedback");
+    expect(result).toContain('"Fix the bug"');
   });
 
-  it("omits prompt preview when null", () => {
+  it("filters out 'agent started' as noise prompt", () => {
+    const turn = makeTurn({ promptPreview: "agent started" });
+    const result = formatReviewMessage(turn, [], "/ws");
+    expect(result).toContain("you changed some files");
+    expect(result).not.toContain("agent started");
+  });
+
+  it("falls back to generic context when prompt is null", () => {
     const turn = makeTurn({ promptPreview: null });
     const result = formatReviewMessage(turn, [], "/ws");
-    expect(result).toContain("turn started");
-    expect(result).not.toContain("prompt:");
+    expect(result).toContain("you changed some files");
+    expect(result).not.toContain("prompt");
   });
 
-  it("includes overall comment when present", () => {
+  it("includes overall body when passed as parameter", () => {
     const turn = makeTurn();
-    const comments = [
-      makeComment({ filePath: null, lineStart: null, lineEnd: null, body: "Looks great overall!" }),
-    ];
-    const result = formatReviewMessage(turn, comments, "/ws");
+    const result = formatReviewMessage(turn, [], "/ws", "Looks great overall!");
     expect(result).toContain("Overall:");
     expect(result).toContain("Looks great overall!");
   });
 
-  it("omits overall section when body is empty", () => {
+  it("omits overall section when overallBody is empty", () => {
     const turn = makeTurn();
-    const comments = [
-      makeComment({ filePath: null, lineStart: null, lineEnd: null, body: "   " }),
-    ];
-    const result = formatReviewMessage(turn, comments, "/ws");
+    const result = formatReviewMessage(turn, [], "/ws", "   ");
     expect(result).not.toContain("Overall:");
   });
 
@@ -94,35 +94,31 @@ describe("formatReviewMessage", () => {
     expect(earlierPos).toBeLessThan(laterPos);
   });
 
-  it("formats line-range comments with dash", () => {
-    const turn = makeTurn();
-    const comments = [
-      makeComment({ id: "1", filePath: "/ws/src/App.tsx", lineStart: 42, lineEnd: 50, body: "Range" }),
-    ];
-    const result = formatReviewMessage(turn, comments, "/ws");
-    expect(result).toContain("L42-50:");
-  });
-
-  it("formats single-line comments without dash", () => {
+  it("formats single-line L labels", () => {
     const turn = makeTurn();
     const comments = [
       makeComment({ id: "1", filePath: "/ws/src/App.tsx", lineStart: 42, lineEnd: 42, body: "Single" }),
     ];
     const result = formatReviewMessage(turn, comments, "/ws");
     expect(result).toContain("L42:");
-    expect(result).not.toContain("L42-42");
+  });
+
+  it("does not show range dashes (single-line only)", () => {
+    const turn = makeTurn();
+    const comments = [
+      makeComment({ id: "1", filePath: "/ws/src/App.tsx", lineStart: 42, lineEnd: 50, body: "Range" }),
+    ];
+    const result = formatReviewMessage(turn, comments, "/ws");
+    // Range not supported — only lineStart is shown
+    expect(result).toContain("L42:");
+    expect(result).not.toContain("L42-50");
   });
 
   it("handles overall-only (no inline comments)", () => {
     const turn = makeTurn();
-    const comments = [
-      makeComment({ filePath: null, lineStart: null, lineEnd: null, body: "All good!" }),
-    ];
-    const result = formatReviewMessage(turn, comments, "/ws");
+    const result = formatReviewMessage(turn, [], "/ws", "All good!");
     expect(result).toContain("Overall:");
     expect(result).toContain("All good!");
-    // Should still end with the footer
-    expect(result).toContain("Once changes are made");
   });
 
   it("uses workspace-relative paths", () => {
@@ -149,9 +145,8 @@ describe("formatReviewMessage", () => {
   it("handles empty comments array", () => {
     const turn = makeTurn();
     const result = formatReviewMessage(turn, [], "/ws");
-    expect(result).toContain("Code review feedback");
+    expect(result).toContain("code review feedback");
     expect(result).not.toContain("Overall:");
-    expect(result).toContain("Once changes are made");
   });
 
   it("ends with trailing newline", () => {
@@ -160,10 +155,10 @@ describe("formatReviewMessage", () => {
     expect(result.endsWith("\n")).toBe(true);
   });
 
-  it("handles turn without prompt preview", () => {
+  it("handles turn with empty prompt preview", () => {
     const turn = makeTurn({ promptPreview: "" });
     const result = formatReviewMessage(turn, [], "/ws");
-    expect(result).toContain("turn started");
-    expect(result).not.toContain("prompt:");
+    expect(result).toContain("you changed some files");
+    expect(result).not.toContain("agent started");
   });
 });

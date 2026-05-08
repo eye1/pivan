@@ -1,4 +1,4 @@
-import type { HarnessGuiEvent } from "./types";
+import type { HarnessGuiEvent } from "../types";
 
 export type HarnessEventRoute =
   | "skip"

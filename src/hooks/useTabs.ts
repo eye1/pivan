@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { buildTabId, findTaskForPath, inferLanguage, isExternalUrl, resolveMarkdownPath } from "../parsers";
 import { initialWindowStart } from "../agentDiffWindow";
-import { LIVE_COCKPIT_TAB_ID, type AgentDiffTab, type EditRecord, type OpenTab, type TaskSummary, type WorkspaceSummary } from "../types";
+import { type AgentDiffTab, type EditRecord, type OpenTab, type TaskSummary, type WorkspaceSummary } from "../types";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../services/workspace";
 import { useAutosave } from "./useAutosave";
 import { useCockpitLifecycle } from "./useCockpitLifecycle";
@@ -63,12 +63,6 @@ export function useTabs({
       const nextTabs = current.filter((tab) => tab.id !== tabId);
       if (activeTabId === tabId) setActiveTabId(nextTabs[nextTabs.length - 1]?.id ?? null);
       return nextTabs;
-    });
-    setMarkdownModes((current) => {
-      if (!(tabId in current)) return current;
-      const next = { ...current };
-      delete next[tabId];
-      return next;
     });
   }
 

@@ -142,7 +142,6 @@ function makeTurnWithEdits(editCount: number): CockpitTurn {
 describe("CockpitDiffPane component", () => {
   const noop = () => {};
   const defaultProps = {
-    comments: [] as any[],
     onAddComment: noop,
     onUpdateComment: noop,
     onDeleteComment: noop,

@@ -169,26 +169,38 @@ export function TaskCockpitPane({
     onSetCockpitDiffSelection(null);
   }, [visibleTurns, liveDiffEnabled, cockpitDiffSelection, onSetCockpitDiffSelection]);
 
-  // Submit review handler (Phase 5)
-  const handleSubmitReview = useCallback(async () => {
+  // Submit review handler — targets the turn's original terminal session
+  const handleSubmitReview = useCallback(async (overallBody: string) => {
     const turnId = cockpitDiffSelection?.turnId;
-    if (!turnId || liveTerminalSessionId === null) return;
+    if (!turnId) return;
 
     const turnComments = commentsForSelectedTurn(turnId);
-    if (turnComments.length === 0) return;
-
     const turn = turns.find((t) => t.turnId === turnId);
     if (!turn) return;
 
-    const formatted = formatReviewMessage(turn, turnComments, workspaceRoot ?? "");
+    // Target the session that generated the turn, not the currently focused one
+    const targetSessionId = turn.guiTerminalSessionId;
+    const formatted = formatReviewMessage(turn, turnComments, workspaceRoot ?? "", overallBody);
 
     try {
-      await terminalWrite(liveTerminalSessionId, formatted);
+      await terminalWrite(targetSessionId, formatted);
       onClearTurnComments(turnId);
     } catch {
       // submission error handled by caller
     }
-  }, [cockpitDiffSelection, liveTerminalSessionId, commentsForSelectedTurn, turns, workspaceRoot, onClearTurnComments]);
+  }, [cockpitDiffSelection, commentsForSelectedTurn, turns, workspaceRoot, onClearTurnComments]);
+
+  // Auto-open review panel when first comment is added (if not already open)
+  const prevCommentCountRef = useRef(0);
+  const commentCount = cockpitDiffSelection
+    ? commentsForSelectedTurn(cockpitDiffSelection.turnId).filter((c) => c.lineStart !== null).length
+    : 0;
+  useEffect(() => {
+    if (commentCount > prevCommentCountRef.current && commentCount > 0) {
+      onSelectReviewPanel?.();
+    }
+    prevCommentCountRef.current = commentCount;
+  }, [commentCount, onSelectReviewPanel]);
 
   return (
     <div className="task-cockpit-surface">
@@ -246,7 +258,6 @@ export function TaskCockpitPane({
           <CockpitDiffPane
             selection={cockpitDiffSelection}
             turns={visibleTurns}
-            comments={cockpitDiffSelection ? commentsForSelectedTurn(cockpitDiffSelection.turnId).filter(c => c.filePath === cockpitDiffSelection.path) : []}
             onAddComment={onAddComment}
             onUpdateComment={onUpdateComment}
             onDeleteComment={onDeleteComment}
@@ -328,11 +339,6 @@ export function TaskCockpitPane({
               comments={cockpitDiffSelection ? commentsForSelectedTurn(cockpitDiffSelection.turnId) : []}
               turns={visibleTurns}
               cockpitDiffSelection={cockpitDiffSelection}
-              onAddOverallComment={(body) => {
-                if (cockpitDiffSelection) {
-                  onAddComment({ turnId: cockpitDiffSelection.turnId, filePath: null, lineStart: null, lineEnd: null, body });
-                }
-              }}
               onUpdateComment={onUpdateComment}
               onDeleteComment={onDeleteComment}
               onSubmitReview={handleSubmitReview}

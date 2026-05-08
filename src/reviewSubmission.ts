@@ -3,28 +3,30 @@ import { workspaceRelativePath } from "./utils";
 
 // ---------------------------------------------------------------------------
 // Prompt formatter — T031 Phase 4
-//
-// Formats inline comments for a single turn into a cohesive review message
-// suitable for pasting into the active agent terminal.
 // ---------------------------------------------------------------------------
 
-interface FileGroup {
-  path: string;
-  comments: ReviewComment[];
+/** Prompts that are noise — don't include them in the review context. */
+const NOISE_PROMPTS = new Set([
+  "agent started",
+  "resuming after retry",
+]);
+
+function isNoisePrompt(prompt: string | null | undefined): boolean {
+  if (!prompt) return true;
+  const trimmed = prompt.trim();
+  if (trimmed.length === 0) return true;
+  return NOISE_PROMPTS.has(trimmed.toLowerCase());
 }
 
 export function formatReviewMessage(
   turn: CockpitTurn,
   comments: ReviewComment[],
   workspaceRoot: string,
+  overallBody?: string,
 ): string {
   const inlineComments = comments
     .filter((c) => c.lineStart !== null && c.filePath !== null)
     .sort((a, b) => (a.lineStart ?? 0) - (b.lineStart ?? 0));
-
-  const overallComment = comments.find(
-    (c) => c.lineStart === null && c.filePath === null,
-  );
 
   // Group by file
   const byFile = new Map<string, ReviewComment[]>();
@@ -34,7 +36,7 @@ export function formatReviewMessage(
     byFile.get(key)!.push(c);
   }
 
-  const fileGroups: FileGroup[] = [...byFile.entries()]
+  const fileGroups = [...byFile.entries()]
     .map(([path, fileComments]) => ({
       path,
       comments: fileComments.sort(
@@ -45,28 +47,29 @@ export function formatReviewMessage(
 
   const lines: string[] = [];
 
-  lines.push(
-    "Code review feedback. Please address the following comments and report back per item.",
-  );
-  lines.push("");
-
-  // Context
   const turnTime = new Date(turn.startedTs).toLocaleTimeString([], {
     hour: "2-digit",
     minute: "2-digit",
   });
+
+  // Context header
   const promptPreview = turn.promptPreview?.trim();
-  if (promptPreview) {
-    lines.push(`Context: turn started ${turnTime}, prompt: "${promptPreview}"`);
+  if (promptPreview && !isNoisePrompt(promptPreview)) {
+    lines.push(
+      `In your last turn (${turnTime}) you worked on: "${promptPreview}". Here is code review feedback:`,
+    );
   } else {
-    lines.push(`Context: turn started ${turnTime}`);
+    lines.push(
+      `In your last turn (${turnTime}) you changed some files. Here is code review feedback:`,
+    );
   }
   lines.push("");
 
   // Overall comment
-  if (overallComment && overallComment.body.trim()) {
+  const effectiveOverall = overallBody?.trim();
+  if (effectiveOverall) {
     lines.push("Overall:");
-    lines.push(overallComment.body.trim());
+    lines.push(effectiveOverall);
     lines.push("");
   }
 
@@ -75,11 +78,7 @@ export function formatReviewMessage(
     const relPath = workspaceRelativePath(group.path, workspaceRoot);
     lines.push(relPath);
     for (const c of group.comments) {
-      const lineLabel =
-        c.lineStart === c.lineEnd || !c.lineEnd
-          ? `L${c.lineStart}`
-          : `L${c.lineStart}-${c.lineEnd}`;
-      // Indent continuation lines for multi-line comment bodies
+      const lineLabel = `L${c.lineStart}`;
       const bodyLines = c.body.trim().split("\n");
       lines.push(`  ${lineLabel}: ${bodyLines[0]}`);
       for (let i = 1; i < bodyLines.length; i++) {
@@ -88,9 +87,6 @@ export function formatReviewMessage(
     }
     lines.push("");
   }
-
-  lines.push("Once changes are made, summarize what you did per comment.");
-  lines.push("");
 
   return lines.join("\n");
 }

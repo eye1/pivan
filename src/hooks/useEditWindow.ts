@@ -8,6 +8,10 @@ export interface EditWindowResult {
   newerCount: number;
   original: string;
   modified: string;
+  selectedEditIdx?: number | "total";
+  setSelectedEditIdx?: (v: number | "total") => void;
+  windowStart?: number;
+  setWindowStart?: (v: number) => void;
 }
 
 /**
@@ -56,7 +60,7 @@ export function useEditWindow(
       : (edits[selectedEditIdx as number]?.after ?? "");
 
   if (isExternal) {
-    return { visibleEdits, olderCount, newerCount, original, modified } as EditWindowResult;
+    return { visibleEdits, olderCount, newerCount, original, modified };
   }
 
   return {

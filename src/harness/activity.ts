@@ -1,4 +1,4 @@
-import type { BridgeDiffPayload, CockpitTurn, CockpitTurnFile, SessionActivity } from "./types";
+import type { BridgeDiffPayload, CockpitTurn, CockpitTurnFile, SessionActivity } from "../types";
 
 const EDIT_HISTORY_CAP = 20;
 
@@ -95,7 +95,7 @@ export function reduceSessionActivity(activity: SessionActivity, sessionId: numb
         ...activity,
         editingNowPath: null,
         currentTurnId: null,
-        turns: activity.turns.map((turn) =>
+        turns: activity.turns.map((turn: CockpitTurn) =>
           turn.turnId === activity.currentTurnId
             ? { ...turn, endedTs: event.now, status: "complete" }
             : turn,
