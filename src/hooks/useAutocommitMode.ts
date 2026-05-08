@@ -4,7 +4,7 @@ import { createWorkspaceFile, readWorkspaceFile, writeWorkspaceFile } from "../s
 
 const SETTINGS_FILE = ".repohub-gui-settings.json";
 const DEFAULT_SETTINGS = {
-  autoCommitEnabled: true,
+  autoCommitEnabled: false,
 };
 
 type RepoHubGuiSettings = {
@@ -39,8 +39,6 @@ export function useAutocommitMode({
       return;
     }
 
-    const bootstrapContent = `${JSON.stringify(DEFAULT_SETTINGS, null, 2)}\n`;
-
     void readWorkspaceFile(settingsPath(workspaceRoot))
       .then((content) => {
         if (cancelled) return;
@@ -49,7 +47,6 @@ export function useAutocommitMode({
       })
       .catch(() => {
         if (cancelled) return;
-        void createWorkspaceFile(workspaceRoot, SETTINGS_FILE, bootstrapContent).catch(() => undefined);
         setAutoCommitEnabled(DEFAULT_SETTINGS.autoCommitEnabled);
       });
 
