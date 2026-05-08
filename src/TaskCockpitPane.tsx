@@ -1,12 +1,15 @@
-import { useEffect, useMemo, useRef } from "react";
-import type { AgentStatus, CockpitDiffSelection, CockpitTurn, EditRecord, EpicSummary, OpenTab, TaskSummary } from "./types";
+import { useCallback, useEffect, useMemo, useRef } from "react";
+import type { AgentStatus, CockpitDiffSelection, CockpitTurn, EditRecord, EpicSummary, OpenTab, ReviewComment, TaskSummary } from "./types";
 import { parseChecklistDocument, parseTraceDocument } from "./parsers";
 import { EmptyState, MarkdownContent } from "./components";
 import { TaskStatusCockpitMeta, ChecklistStructuredPane } from "./StructuredChecklistPane";
 import { TracePreviewPane } from "./StructuredTracePane";
 import { CockpitTurnTimeline, getVisibleTurns, getTurnFiles } from "./CockpitTurnTimeline";
 import { CockpitDiffPane } from "./CockpitDiffPane";
+import { ReviewPanel } from "./ReviewPanel";
 import { workspaceRelativePath } from "./utils";
+import { terminalWrite } from "./services/terminal";
+import { formatReviewMessage } from "./reviewSubmission";
 
 // ---------------------------------------------------------------------------
 // TaskCockpitPane — main live cockpit surface
@@ -41,6 +44,15 @@ export function TaskCockpitPane({
   onToggleRailExpanded,
   onSelectChecklistPanel,
   onSelectTracePanel,
+  onSelectReviewPanel,
+  commentsForLiveSession: _commentsForLiveSession,
+  commentsForSelectedTurn,
+  cockpitDiffSelectionTurnId: _cockpitDiffSelectionTurnId,
+  liveTerminalSessionId,
+  onAddComment,
+  onUpdateComment,
+  onDeleteComment,
+  onClearTurnComments,
 }: {
   task: TaskSummary | null;
   epic: EpicSummary | null;
@@ -66,10 +78,19 @@ export function TaskCockpitPane({
   onRevealFile: (path: string) => void;
   onOpenAgentDiffTab: (path: string, edits: EditRecord[]) => void;
   isCockpitRailExpanded: boolean;
-  activeCockpitRailPanel: "checklist" | "trace";
+  activeCockpitRailPanel: "checklist" | "trace" | "review";
   onToggleRailExpanded: () => void;
   onSelectChecklistPanel: () => void;
   onSelectTracePanel: () => void;
+  onSelectReviewPanel: () => void;
+  commentsForLiveSession: ReviewComment[];
+  commentsForSelectedTurn: (turnId: string | null) => ReviewComment[];
+  cockpitDiffSelectionTurnId: string | null;
+  liveTerminalSessionId: number | null;
+  onAddComment: (params: { turnId: string; filePath: string | null; lineStart: number | null; lineEnd: number | null; body: string }) => void;
+  onUpdateComment: (id: string, body: string) => void;
+  onDeleteComment: (id: string) => void;
+  onClearTurnComments: (turnId: string) => void;
 }) {
   const checklistTab: OpenTab | null = checklistPath
     ? {
@@ -148,6 +169,27 @@ export function TaskCockpitPane({
     onSetCockpitDiffSelection(null);
   }, [visibleTurns, liveDiffEnabled, cockpitDiffSelection, onSetCockpitDiffSelection]);
 
+  // Submit review handler (Phase 5)
+  const handleSubmitReview = useCallback(async () => {
+    const turnId = cockpitDiffSelection?.turnId;
+    if (!turnId || liveTerminalSessionId === null) return;
+
+    const turnComments = commentsForSelectedTurn(turnId);
+    if (turnComments.length === 0) return;
+
+    const turn = turns.find((t) => t.turnId === turnId);
+    if (!turn) return;
+
+    const formatted = formatReviewMessage(turn, turnComments, workspaceRoot ?? "");
+
+    try {
+      await terminalWrite(liveTerminalSessionId, formatted);
+      onClearTurnComments(turnId);
+    } catch {
+      // submission error handled by caller
+    }
+  }, [cockpitDiffSelection, liveTerminalSessionId, commentsForSelectedTurn, turns, workspaceRoot, onClearTurnComments]);
+
   return (
     <div className="task-cockpit-surface">
       <section className="task-cockpit-header">
@@ -201,7 +243,14 @@ export function TaskCockpitPane({
         </section>
 
         <section className="task-cockpit-column task-cockpit-diff-column">
-          <CockpitDiffPane selection={cockpitDiffSelection} turns={visibleTurns} />
+          <CockpitDiffPane
+            selection={cockpitDiffSelection}
+            turns={visibleTurns}
+            comments={cockpitDiffSelection ? commentsForSelectedTurn(cockpitDiffSelection.turnId).filter(c => c.filePath === cockpitDiffSelection.path) : []}
+            onAddComment={onAddComment}
+            onUpdateComment={onUpdateComment}
+            onDeleteComment={onDeleteComment}
+          />
         </section>
 
         <section className={`task-cockpit-column task-cockpit-rail-column${isCockpitRailExpanded ? " open" : " collapsed"}`}>
@@ -223,6 +272,14 @@ export function TaskCockpitPane({
                   title="Trace"
                 >
                   🕘
+                </button>
+                <button
+                  type="button"
+                  className={`task-cockpit-rail-tab compact${activeCockpitRailPanel === "review" ? " active" : ""}`}
+                  onClick={onSelectReviewPanel}
+                  title="Review"
+                >
+                  💬
                 </button>
               </div>
             ) : null}
@@ -264,6 +321,28 @@ export function TaskCockpitPane({
                 <EmptyState title="Trace unavailable" body="This task has no readable trace artifact yet." />
               )}
             </section>
+          ) : null}
+
+          {isCockpitRailExpanded && activeCockpitRailPanel === "review" ? (
+            <ReviewPanel
+              comments={cockpitDiffSelection ? commentsForSelectedTurn(cockpitDiffSelection.turnId) : []}
+              turns={visibleTurns}
+              cockpitDiffSelection={cockpitDiffSelection}
+              onAddOverallComment={(body) => {
+                if (cockpitDiffSelection) {
+                  onAddComment({ turnId: cockpitDiffSelection.turnId, filePath: null, lineStart: null, lineEnd: null, body });
+                }
+              }}
+              onUpdateComment={onUpdateComment}
+              onDeleteComment={onDeleteComment}
+              onSubmitReview={handleSubmitReview}
+              onNavigateToComment={(filePath, _lineStart) => {
+                if (cockpitDiffSelection) {
+                  onSetCockpitDiffSelection({ turnId: cockpitDiffSelection.turnId, path: filePath });
+                }
+              }}
+              liveTerminalSessionId={liveTerminalSessionId}
+            />
           ) : null}
         </section>
       </div>

@@ -18,7 +18,7 @@ export function useUiPreferences() {
   const [isCockpitRailExpanded, setIsCockpitRailExpanded] = useState<boolean>(
     () => readStoredBoolean(COCKPIT_RAIL_EXPANDED_STORAGE_KEY, false),
   );
-  const [activeCockpitRailPanel, setActiveCockpitRailPanel] = useState<"checklist" | "trace">(
+  const [activeCockpitRailPanel, setActiveCockpitRailPanel] = useState<"checklist" | "trace" | "review">(
     () => readStoredCockpitRailPanel(),
   );
 

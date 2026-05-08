@@ -22,7 +22,8 @@ export function readStoredSidebarView(): SidebarView {
   return stored === "project" || stored === "tasks" || stored === "diff" ? stored : "tasks";
 }
 
-export function readStoredCockpitRailPanel(): "checklist" | "trace" {
+export function readStoredCockpitRailPanel(): "checklist" | "trace" | "review" {
   const stored = localStorage.getItem("repohub-gui.cockpit-rail-panel");
-  return stored === "trace" ? "trace" : "checklist";
+  if (stored === "trace" || stored === "review") return stored;
+  return "checklist";
 }

@@ -25,6 +25,7 @@ import { useGitDiff } from "./hooks/useGitDiff";
 import { useTabs } from "./hooks/useTabs";
 import { useTerminalHarness } from "./hooks/useTerminalHarness";
 import { useAutocommitMode } from "./hooks/useAutocommitMode";
+import { useReviewComments } from "./hooks/useReviewComments";
 import { useCockpitSessionState } from "./hooks/useCockpitSessionState";
 import { usePanelResize } from "./hooks/usePanelResize";
 import { useFileEntryActions } from "./hooks/useFileEntryActions";
@@ -191,6 +192,15 @@ function App() {
     toggleLiveDiff,
     cleanupSession: cleanupCockpitSession,
   } = useCockpitSessionState(liveTerminalSessionId);
+
+  const {
+    commentsForLiveSession,
+    commentsForSelectedTurn,
+    addCommentForSession,
+    updateCommentForSession,
+    deleteCommentForSession,
+    clearTurnCommentsForSession,
+  } = useReviewComments(liveTerminalSessionId, turns);
 
   const groupedEpics = useMemo(() => {
     const epics = workspace?.epics ?? [];
@@ -509,6 +519,13 @@ function App() {
             onRevealFile={(filePath) => void revealFileInProjectBrowser(filePath)}
             onOpenAgentDiffTab={openAgentDiffTab}
             onUpdateAgentDiffTab={updateAgentDiffTab}
+            commentsForLiveSession={commentsForLiveSession}
+            commentsForSelectedTurn={commentsForSelectedTurn}
+            addCommentForSession={addCommentForSession}
+            updateCommentForSession={updateCommentForSession}
+            deleteCommentForSession={deleteCommentForSession}
+            clearTurnCommentsForSession={clearTurnCommentsForSession}
+            liveTerminalSessionId={liveTerminalSessionId}
             handlers={editorHandlers}
           />
         </div>

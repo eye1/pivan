@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import Editor, { DiffEditor, type OnMount } from "@monaco-editor/react";
-import type { AgentDiffTab, AgentStatus, CockpitDiffSelection, CockpitTurn, EditRecord, MarkdownMode, OpenTab, SidebarView, TaskSummary, WorkspaceSummary } from "./types";
+import type { AgentDiffTab, AgentStatus, CockpitDiffSelection, CockpitTurn, EditRecord, MarkdownMode, OpenTab, ReviewComment, SidebarView, TaskSummary, WorkspaceSummary } from "./types";
 import { findTaskForPath, inferLanguage } from "./parsers";
 import { EmptyState } from "./components";
 import {
@@ -204,6 +204,13 @@ export function EditorArea({
   onRevealFile,
   onOpenAgentDiffTab,
   onUpdateAgentDiffTab,
+  commentsForLiveSession,
+  commentsForSelectedTurn,
+  addCommentForSession,
+  updateCommentForSession,
+  deleteCommentForSession,
+  clearTurnCommentsForSession,
+  liveTerminalSessionId,
   handlers,
 }: {
   sidebarView: SidebarView;
@@ -217,8 +224,8 @@ export function EditorArea({
   setIsWhatsLeftExpanded: React.Dispatch<React.SetStateAction<boolean>>;
   isCockpitRailExpanded: boolean;
   setIsCockpitRailExpanded: React.Dispatch<React.SetStateAction<boolean>>;
-  activeCockpitRailPanel: "checklist" | "trace";
-  setActiveCockpitRailPanel: React.Dispatch<React.SetStateAction<"checklist" | "trace">>;
+  activeCockpitRailPanel: "checklist" | "trace" | "review";
+  setActiveCockpitRailPanel: React.Dispatch<React.SetStateAction<"checklist" | "trace" | "review">>;
   selectedDiffPath: string | null;
   diffOriginalContent: string | null;
   diffModifiedContent: string | null;
@@ -238,6 +245,13 @@ export function EditorArea({
   onRevealFile: (filePath: string) => void;
   onOpenAgentDiffTab: (path: string, edits: EditRecord[]) => void;
   onUpdateAgentDiffTab: (tabId: string, patch: Partial<Pick<AgentDiffTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) => void;
+  commentsForLiveSession: ReviewComment[];
+  commentsForSelectedTurn: (turnId: string | null) => ReviewComment[];
+  addCommentForSession: (sessionId: number, params: { turnId: string; filePath: string | null; lineStart: number | null; lineEnd: number | null; body: string }) => void;
+  updateCommentForSession: (sessionId: number, id: string, body: string) => void;
+  deleteCommentForSession: (sessionId: number, id: string) => void;
+  clearTurnCommentsForSession: (sessionId: number, turnId: string) => void;
+  liveTerminalSessionId: number | null;
   handlers: EditorHandlers;
 }) {
   // Per-tab preview scroll ref — always points to the active markdown tab's preview div.
@@ -453,6 +467,26 @@ export function EditorArea({
                     onSelectTracePanel={() => {
                       setActiveCockpitRailPanel("trace");
                       setIsCockpitRailExpanded(true);
+                    }}
+                    onSelectReviewPanel={() => {
+                      setActiveCockpitRailPanel("review");
+                      setIsCockpitRailExpanded(true);
+                    }}
+                    commentsForLiveSession={commentsForLiveSession}
+                    commentsForSelectedTurn={commentsForSelectedTurn}
+                    cockpitDiffSelectionTurnId={cockpitDiffSelection?.turnId ?? null}
+                    liveTerminalSessionId={liveTerminalSessionId}
+                    onAddComment={(params) => {
+                      if (liveTerminalSessionId !== null) addCommentForSession(liveTerminalSessionId, params);
+                    }}
+                    onUpdateComment={(id, body) => {
+                      if (liveTerminalSessionId !== null) updateCommentForSession(liveTerminalSessionId, id, body);
+                    }}
+                    onDeleteComment={(id) => {
+                      if (liveTerminalSessionId !== null) deleteCommentForSession(liveTerminalSessionId, id);
+                    }}
+                    onClearTurnComments={(turnId) => {
+                      if (liveTerminalSessionId !== null) clearTurnCommentsForSession(liveTerminalSessionId, turnId);
                     }}
                   />
                 ) : tab.isImage ? (
