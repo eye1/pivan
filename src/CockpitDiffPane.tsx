@@ -6,22 +6,7 @@ import { relativeTime, workspaceRelativePath } from "./utils";
 import { EmptyState } from "./components";
 import { DIFF_EDIT_WINDOW_SIZE } from "./agentDiffWindow";
 import { useEditWindow } from "./hooks/useEditWindow";
-
-// ---------------------------------------------------------------------------
-// Diff model key + path helpers
-// ---------------------------------------------------------------------------
-
-export function cockpitDiffKey(turnId: string, editIdx: number | "total", path: string): string {
-  return `${turnId}:${String(editIdx)}:${path}`;
-}
-
-export function cockpitDiffModelPaths(turnId: string, editIdx: number | "total", path: string) {
-  const segment = `${turnId}/${String(editIdx)}/${path}`;
-  return {
-    originalModelPath: `cockpit-original://${segment}`,
-    modifiedModelPath: `cockpit-modified://${segment}`,
-  };
-}
+import { cockpitDiffKey, cockpitDiffModelPaths } from "./cockpitDiffModel";
 
 // ---------------------------------------------------------------------------
 // Inline comment composer (floating overlay, not a Monaco content widget)

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { agentDiffKey, agentDiffModelPaths, gitDiffKey, gitDiffModelPaths } from "../EditorArea";
-import { cockpitDiffModelPaths } from "../CockpitDiffPane";
+import { cockpitDiffModelPaths } from "../cockpitDiffModel";
 
 // ---------------------------------------------------------------------------
 // Monaco model isolation — regression guard (T039)

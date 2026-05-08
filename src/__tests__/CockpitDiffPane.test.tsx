@@ -3,8 +3,8 @@ import { render, screen } from "@testing-library/react";
 import {
   cockpitDiffKey,
   cockpitDiffModelPaths,
-  CockpitDiffPane,
-} from "../CockpitDiffPane";
+} from "../cockpitDiffModel";
+import { CockpitDiffPane } from "../CockpitDiffPane";
 import type { CockpitDiffSelection, CockpitTurn, EditRecord } from "../types";
 import { makeCockpitTurn, makeTurnFile, makeEditRecord } from "./factories";
 

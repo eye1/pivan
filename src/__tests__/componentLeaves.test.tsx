@@ -343,13 +343,13 @@ describe("CockpitTurnTimeline — pure functions", () => {
 
 describe("CockpitDiffPane — pure helpers", () => {
   it("cockpitDiffKey produces consistent key strings", async () => {
-    const { cockpitDiffKey } = await import("../CockpitDiffPane");
+    const { cockpitDiffKey } = await import("../cockpitDiffModel");
     expect(cockpitDiffKey("t1", 0, "/a.ts")).toBe("t1:0:/a.ts");
     expect(cockpitDiffKey("t1", "total", "/a.ts")).toBe("t1:total:/a.ts");
   });
 
   it("cockpitDiffModelPaths returns originalModelPath and modifiedModelPath", async () => {
-    const { cockpitDiffModelPaths } = await import("../CockpitDiffPane");
+    const { cockpitDiffModelPaths } = await import("../cockpitDiffModel");
     const result = cockpitDiffModelPaths("t1", 0, "/a.ts");
     expect(result.originalModelPath).toBeTruthy();
     expect(result.modifiedModelPath).toBeTruthy();
