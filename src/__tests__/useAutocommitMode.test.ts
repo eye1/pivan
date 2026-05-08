@@ -1,56 +1,135 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { renderHook, act } from "@testing-library/react";
+import { useAutocommitMode } from "../hooks/useAutocommitMode";
 
-// Test pure functions extracted from useAutocommitMode
-// (the hook itself requires Tauri workspace service calls)
+// ---------------------------------------------------------------------------
+// Mocks
+// ---------------------------------------------------------------------------
 
-const DEFAULT_SETTINGS = { autoCommitEnabled: true };
+const {
+  mockReadWorkspaceFile,
+  mockWriteWorkspaceFile,
+  mockCreateWorkspaceFile,
+} = vi.hoisted(() => ({
+  mockReadWorkspaceFile: vi.fn(),
+  mockWriteWorkspaceFile: vi.fn(),
+  mockCreateWorkspaceFile: vi.fn(),
+}));
 
-function settingsPath(workspaceRoot: string) {
-  return `${workspaceRoot}/.repohub-gui-settings.json`;
-}
+vi.mock("../services/workspace", () => ({
+  readWorkspaceFile: mockReadWorkspaceFile,
+  writeWorkspaceFile: mockWriteWorkspaceFile,
+  createWorkspaceFile: mockCreateWorkspaceFile,
+}));
 
-function parseSettings(content: string) {
-  try {
-    const parsed = JSON.parse(content);
-    return parsed && typeof parsed === "object" ? parsed as Record<string, unknown> : {};
-  } catch {
-    return {};
-  }
-}
+vi.mock("../parsers", () => ({
+  joinPath: vi.fn((root: string, file: string) => `${root}/${file}`),
+}));
 
-describe("useAutocommitMode (pure helpers)", () => {
-  describe("settingsPath", () => {
-    it("appends settings file to workspace root", () => {
-      expect(settingsPath("/ws")).toBe("/ws/.repohub-gui-settings.json");
-      expect(settingsPath("/ws/")).toBe("/ws//.repohub-gui-settings.json");
-    });
+// ---------------------------------------------------------------------------
+// useAutocommitMode
+// ---------------------------------------------------------------------------
+
+describe("useAutocommitMode", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
   });
 
-  describe("parseSettings", () => {
-    it("parses valid JSON settings", () => {
-      const parsed = parseSettings('{"autoCommitEnabled": false}');
-      expect(parsed).toEqual({ autoCommitEnabled: false });
-    });
+  it("reads existing settings and enables auto-commit by default", async () => {
+    mockReadWorkspaceFile.mockResolvedValueOnce('{"autoCommitEnabled":true}');
+    const { result } = renderHook(() =>
+      useAutocommitMode({ workspaceRoot: "/ws", onError: vi.fn() }),
+    );
+    // Wait for the useEffect to resolve
+    await act(() => Promise.resolve());
+    expect(result.current.autoCommitEnabled).toBe(true);
+  });
 
-    it("returns empty object for invalid JSON", () => {
-      expect(parseSettings("not json")).toEqual({});
-      expect(parseSettings("")).toEqual({});
-    });
+  it("reads disabled setting from file", async () => {
+    mockReadWorkspaceFile.mockResolvedValueOnce('{"autoCommitEnabled":false}');
+    const { result } = renderHook(() =>
+      useAutocommitMode({ workspaceRoot: "/ws", onError: vi.fn() }),
+    );
+    await act(() => Promise.resolve());
+    expect(result.current.autoCommitEnabled).toBe(false);
+  });
 
-    it("returns empty object for non-object JSON", () => {
-      expect(parseSettings("null")).toEqual({});
-      expect(parseSettings('"string"')).toEqual({});
-      expect(parseSettings("42")).toEqual({});
-    });
+  it("defaults to true when settings file is missing", async () => {
+    mockReadWorkspaceFile.mockRejectedValueOnce(new Error("ENOENT"));
+    mockCreateWorkspaceFile.mockResolvedValueOnce(undefined);
+    const { result } = renderHook(() =>
+      useAutocommitMode({ workspaceRoot: "/ws", onError: vi.fn() }),
+    );
+    await act(() => Promise.resolve());
+    expect(result.current.autoCommitEnabled).toBe(true);
+  });
 
-    it("returns empty object for missing autoCommitEnabled key", () => {
-      expect(parseSettings("{}")).toEqual({});
-    });
+  it("persistAutoCommitEnabled writes settings to file", async () => {
+    mockReadWorkspaceFile.mockResolvedValueOnce('{"autoCommitEnabled":true}');
+    mockWriteWorkspaceFile.mockResolvedValueOnce(undefined);
+    const onError = vi.fn();
+    const { result } = renderHook(() =>
+      useAutocommitMode({ workspaceRoot: "/ws", onError }),
+    );
+    await act(() => Promise.resolve());
 
-    it("fallback to DEFAULT_SETTINGS for missing key", () => {
-      const parsed = parseSettings('{"other": true}');
-      const autoCommitEnabled = parsed.autoCommitEnabled ?? DEFAULT_SETTINGS.autoCommitEnabled;
-      expect(autoCommitEnabled).toBe(true);
-    });
+    await act(() => result.current.setAutoCommitEnabled(false));
+
+    expect(result.current.autoCommitEnabled).toBe(false);
+    expect(mockWriteWorkspaceFile).toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledWith(null);
+  });
+
+  it("persist falls back to createWorkspaceFile on write failure", async () => {
+    mockReadWorkspaceFile.mockResolvedValueOnce('{"autoCommitEnabled":true}');
+    mockWriteWorkspaceFile.mockRejectedValueOnce(new Error("ENOENT"));
+    mockCreateWorkspaceFile.mockResolvedValueOnce(undefined);
+    const onError = vi.fn();
+    const { result } = renderHook(() =>
+      useAutocommitMode({ workspaceRoot: "/ws", onError }),
+    );
+    await act(() => Promise.resolve());
+
+    await act(() => result.current.setAutoCommitEnabled(false));
+
+    expect(mockCreateWorkspaceFile).toHaveBeenCalled();
+    expect(onError).toHaveBeenCalledWith(null);
+  });
+
+  it("persist reverts autoCommitEnabled and reports error on total failure", async () => {
+    mockReadWorkspaceFile.mockResolvedValueOnce('{"autoCommitEnabled":true}');
+    mockWriteWorkspaceFile.mockRejectedValueOnce(new Error("ENOENT"));
+    mockCreateWorkspaceFile.mockRejectedValueOnce(new Error("EPERM"));
+    const onError = vi.fn();
+    const { result } = renderHook(() =>
+      useAutocommitMode({ workspaceRoot: "/ws", onError }),
+    );
+    await act(() => Promise.resolve());
+
+    await act(() => result.current.setAutoCommitEnabled(false));
+
+    expect(result.current.autoCommitEnabled).toBe(true); // reverted
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining("EPERM"));
+  });
+
+  it("no-ops persist when workspaceRoot is null", async () => {
+    mockReadWorkspaceFile.mockResolvedValueOnce('{}');
+    const { result } = renderHook(() =>
+      useAutocommitMode({ workspaceRoot: null, onError: vi.fn() }),
+    );
+    await act(() => Promise.resolve());
+
+    await act(() => result.current.setAutoCommitEnabled(false));
+
+    expect(mockWriteWorkspaceFile).not.toHaveBeenCalled();
+  });
+
+  it("parses invalid JSON gracefully", async () => {
+    mockReadWorkspaceFile.mockResolvedValueOnce("not json");
+    const { result } = renderHook(() =>
+      useAutocommitMode({ workspaceRoot: "/ws", onError: vi.fn() }),
+    );
+    await act(() => Promise.resolve());
+    expect(result.current.autoCommitEnabled).toBe(true); // fallback default
   });
 });

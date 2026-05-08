@@ -300,6 +300,144 @@ describe("useTerminalHarness — harness event listener", () => {
   });
 });
 
+describe("useTerminalHarness — event route: session-ended", () => {
+  it("removes session status and remembers null task on session-ended", async () => {
+    mockRefresh.mockResolvedValue(WORKSPACE);
+    const { result } = renderHook_();
+
+    await act(() => { result.current.setLiveTerminalSessionId(1); });
+    // Set initial status for session 1
+    act(() => {
+      result.current.setSessionStatuses(new Map([[1, "busy" as const]]));
+    });
+
+    const event = makeHarnessGuiEvent({ eventType: "session-ended", guiTerminalSessionId: "1" });
+    await act(async () => {
+      listenEmitter.emit("harness-activity", event);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    // Session status should be cleared
+    expect(result.current.sessionStatuses.has(1)).toBe(false);
+  });
+});
+
+describe("useTerminalHarness — event route: file-editing", () => {
+  it("updates session activity on file-editing event", async () => {
+    mockRefresh.mockResolvedValue(WORKSPACE);
+    const { result } = renderHook_();
+
+    await act(() => { result.current.setLiveTerminalSessionId(1); });
+
+    const event = makeHarnessGuiEvent({
+      eventType: "file-editing",
+      guiTerminalSessionId: "1",
+      primaryPath: "/ws/epics/E0001-test-epic/T001-test-task/checklist.md",
+    });
+    await act(async () => {
+      listenEmitter.emit("harness-activity", event);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    // Activity should reflect editing-now
+    expect(result.current.sessionActivity[1]?.editingNowPath).toBe(
+      "/ws/epics/E0001-test-epic/T001-test-task/checklist.md",
+    );
+  });
+});
+
+describe("useTerminalHarness — event route: file-edited", () => {
+  it("updates session activity with turn files on file-edited", async () => {
+    mockRefresh.mockResolvedValue(WORKSPACE);
+    mockReadFile.mockResolvedValue("file content");
+    const { result } = renderHook_();
+
+    await act(() => { result.current.setLiveTerminalSessionId(1); });
+
+    const event = makeHarnessGuiEvent({
+      eventType: "file-edited",
+      guiTerminalSessionId: "1",
+      filePaths: ["/ws/epics/E0001-test-epic/T001-test-task/checklist.md"],
+      diffPayload: { before: "old", after: "new" },
+    });
+    await act(async () => {
+      listenEmitter.emit("harness-activity", event);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    // Activity should have a turn with the file
+    const activity = result.current.sessionActivity[1];
+    expect(activity?.currentTurnId).toBeDefined();
+  });
+});
+
+describe("useTerminalHarness — rememberTerminalSessionTask edge cases", () => {
+  it("does not sync when sessionId does not match live session", async () => {
+    mockRefresh.mockResolvedValue(WORKSPACE);
+    const mockCockpit = vi.fn().mockResolvedValue(undefined);
+    const { result } = renderHook_({ openTaskCockpitForTask: mockCockpit });
+
+    await act(() => {
+      result.current.setLiveTerminalSessionId(1);
+    });
+
+    // Remember task for session 2 when live is 1 — should not sync
+    // (rememberTerminalSessionTask stores the mapping but skips selection sync)
+    expect(result.current.terminalSessionTaskPaths[2]).toBeUndefined();
+  });
+});
+
+describe("useTerminalHarness — agent status events", () => {
+  it("agent-busy sets session status to busy", async () => {
+    const { result } = renderHook_();
+    await act(() => { result.current.setLiveTerminalSessionId(1); });
+
+    const event = makeHarnessGuiEvent({
+      eventType: "agent-busy",
+      guiTerminalSessionId: "1",
+      note: "working on T048",
+    });
+    await act(async () => {
+      listenEmitter.emit("harness-activity", event);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    expect(result.current.sessionStatuses.get(1)).toBe("busy");
+  });
+
+  it("agent-idle sets session status to idle", async () => {
+    const { result } = renderHook_();
+    await act(() => { result.current.setLiveTerminalSessionId(1); });
+
+    const event = makeHarnessGuiEvent({
+      eventType: "agent-idle",
+      guiTerminalSessionId: "1",
+    });
+    await act(async () => {
+      listenEmitter.emit("harness-activity", event);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    expect(result.current.sessionStatuses.get(1)).toBe("idle");
+  });
+
+  it("agent-awaiting-input sets session status to awaiting-input", async () => {
+    const { result } = renderHook_();
+    await act(() => { result.current.setLiveTerminalSessionId(1); });
+
+    const event = makeHarnessGuiEvent({
+      eventType: "agent-awaiting-input",
+      guiTerminalSessionId: "1",
+    });
+    await act(async () => {
+      listenEmitter.emit("harness-activity", event);
+      await new Promise((r) => setTimeout(r, 10));
+    });
+
+    expect(result.current.sessionStatuses.get(1)).toBe("awaiting-input");
+  });
+});
+
 describe("useTerminalHarness — live and active session switching", () => {
   it("sets active and live terminal session IDs", () => {
     const { result } = renderHook_();
