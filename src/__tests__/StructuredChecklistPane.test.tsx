@@ -7,7 +7,8 @@ import {
   ChecklistStructuredPane,
   TaskStatusCockpitMeta,
 } from "../StructuredChecklistPane";
-import type { OpenTab, ParsedChecklistDocument, ParsedChecklistItem, TaskSummary } from "../types";
+import type { ParsedChecklistDocument, ParsedChecklistItem } from "../types";
+import { makeTaskArtifactTab, makeTaskSummary } from "./factories";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -20,39 +21,6 @@ vi.mock("../services/workspace", () => ({
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function makeTab(overrides: Partial<OpenTab> = {}): OpenTab {
-  return {
-    id: "task-artifact:checklist",
-    path: "/ws/epics/E0007/T048/checklist.md",
-    name: "checklist.md",
-    content: "",
-    savedContent: "",
-    isDirty: false,
-    language: "markdown",
-    isMarkdown: true,
-    isImage: false,
-    imageUrl: null,
-    isReadOnly: true,
-    kind: "task-artifact",
-    ...overrides,
-  } as OpenTab;
-}
-
-function makeTask(overrides: Partial<TaskSummary> = {}): TaskSummary {
-  return {
-    id: "T048",
-    slug: "component-hook-and-rust-tests",
-    path: "/ws/epics/E0007/T048",
-    hasChecklist: true,
-    latestVersion: "v1",
-    statusText: "🟡 In progress",
-    progressText: "65%",
-    progressPercent: 65,
-    lock: null,
-    ...overrides,
-  };
-}
 
 function makeItem(text: string, checked: boolean | null = null, children: ParsedChecklistItem[] = []): ParsedChecklistItem {
   return { text, checked, children, kind: children.length > 0 ? "group" : "item" };
@@ -221,7 +189,7 @@ describe("ChecklistPhaseCard", () => {
 
 describe("ChecklistStructuredPane natural mode", () => {
   it("renders intro section", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const doc = makeDocument({ intro: "## Overview\n\nHello world." });
     const { container } = render(
       <ChecklistStructuredPane
@@ -238,7 +206,7 @@ describe("ChecklistStructuredPane natural mode", () => {
   });
 
   it("hides intro when empty", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const doc = makeDocument({ intro: "" });
     const { container } = render(
       <ChecklistStructuredPane
@@ -254,7 +222,7 @@ describe("ChecklistStructuredPane natural mode", () => {
   });
 
   it("renders What's left section", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const doc = makeDocument({
       sections: [{ heading: "## What's left", body: "" }],
       whatsLeft: [makeItem("Phase 3 — Rust tests", false)],
@@ -274,7 +242,7 @@ describe("ChecklistStructuredPane natural mode", () => {
   });
 
   it("collapses What's left when not expanded", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const doc = makeDocument({
       sections: [{ heading: "## What's left", body: "" }],
       whatsLeft: [makeItem("Task 1", false)],
@@ -294,7 +262,7 @@ describe("ChecklistStructuredPane natural mode", () => {
   });
 
   it("toggles What's left on button click", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const onToggle = vi.fn();
     const doc = makeDocument({
       sections: [{ heading: "## What's left", body: "" }],
@@ -317,7 +285,7 @@ describe("ChecklistStructuredPane natural mode", () => {
   });
 
   it("renders Phases section", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const doc = makeDocument({
       sections: [{ heading: "## Phases", body: "" }],
       phases: [makeItem("*Phase 1 — Hook tests*", true, [makeItem("done", true)])],
@@ -336,7 +304,7 @@ describe("ChecklistStructuredPane natural mode", () => {
   });
 
   it("renders §Phase N heading sections", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const doc = makeDocument({
       sections: [{ heading: "### Phase 1 — Hook tests", body: "Test details here." }],
     });
@@ -355,7 +323,7 @@ describe("ChecklistStructuredPane natural mode", () => {
   });
 
   it("renders Outputs section", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const doc = makeDocument({
       sections: [{ heading: "Outputs", body: "" }],
       outputs: [makeItem("Test files", false)],
@@ -380,7 +348,7 @@ describe("ChecklistStructuredPane natural mode", () => {
   });
 
   it("renders narrative sections as markdown", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const doc = makeDocument({
       sections: [
         { heading: "## Notes", body: "Some **bold** notes." },
@@ -410,7 +378,7 @@ describe("ChecklistStructuredPane natural mode", () => {
 
 describe("ChecklistStructuredPane cockpit mode", () => {
   it("excludes intro section", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const doc = makeDocument({
       intro: "## Overview\n\nShould be hidden.",
       sections: [
@@ -442,14 +410,14 @@ describe("ChecklistStructuredPane cockpit mode", () => {
 
 describe("TaskStatusCockpitMeta", () => {
   it("renders task status badge and progress", () => {
-    const task = makeTask({ statusText: "🟡 In progress", progressPercent: 65, progressText: "65%" });
+    const task = makeTaskSummary({ statusText: "🟡 In progress", progressPercent: 65, progressText: "65%" });
     const { container } = render(<TaskStatusCockpitMeta task={task} />);
     expect(container.querySelector(".task-status-cockpit-meta")).toBeDefined();
     expect(screen.getByText("65%")).toBeDefined();
   });
 
   it("handles null progress", () => {
-    const task = makeTask({ progressPercent: null, progressText: null });
+    const task = makeTaskSummary({ progressPercent: null, progressText: null });
     const { container } = render(<TaskStatusCockpitMeta task={task} />);
     expect(container.querySelector(".task-status-cockpit-meta")).toBeDefined();
     expect(screen.getByText("0%")).toBeDefined();

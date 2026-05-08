@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { TraceEntryCard, TracePreviewPane } from "../StructuredTracePane";
-import type { OpenTab, ParsedTraceDocument, ParsedTraceEntry } from "../types";
+import type { ParsedTraceDocument, ParsedTraceEntry } from "../types";
+import { makeTaskArtifactTab } from "./factories";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -14,24 +15,6 @@ vi.mock("../services/workspace", () => ({
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function makeTab(overrides: Partial<OpenTab> = {}): OpenTab {
-  return {
-    id: "task-artifact:trace",
-    path: "/ws/epics/E0007/T001/v1/trace.md",
-    name: "trace.md",
-    content: "",
-    savedContent: "",
-    isDirty: false,
-    language: "markdown",
-    isMarkdown: true,
-    isImage: false,
-    imageUrl: null,
-    isReadOnly: true,
-    kind: "task-artifact",
-    ...overrides,
-  } as OpenTab;
-}
 
 function makeEntry(overrides: Partial<ParsedTraceEntry> = {}): ParsedTraceEntry {
   return {
@@ -56,7 +39,7 @@ function makeDocument(entries: ParsedTraceEntry[]): ParsedTraceDocument {
 
 describe("TraceEntryCard", () => {
   it("renders entry heading as title", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const entry = makeEntry({ heading: "2026-05-08 14:35 — Phase 1 done" });
     const { container } = render(
       <TraceEntryCard
@@ -71,7 +54,7 @@ describe("TraceEntryCard", () => {
   });
 
   it("renders latest entry badge", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const entry = makeEntry();
     const { container } = render(
       <TraceEntryCard
@@ -86,7 +69,7 @@ describe("TraceEntryCard", () => {
   });
 
   it("renders non-latest entry badge", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const entry = makeEntry();
     const { container } = render(
       <TraceEntryCard
@@ -101,7 +84,7 @@ describe("TraceEntryCard", () => {
   });
 
   it("renders timestamp from heading", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const entry = makeEntry({ heading: "2026-05-08 14:51 — Phase 1 complete" });
     const { container } = render(
       <TraceEntryCard
@@ -116,7 +99,7 @@ describe("TraceEntryCard", () => {
   });
 
   it("renders body content as markdown", () => {
-    const tab = makeTab({ content: "**bold**" });
+    const tab = makeTaskArtifactTab({ content: "**bold**" });
     const entry = makeEntry({ body: "**bold**" });
     const { container } = render(
       <TraceEntryCard
@@ -130,7 +113,7 @@ describe("TraceEntryCard", () => {
   });
 
   it("skips rendering body when empty", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const entry = makeEntry({ body: "" });
     const { container } = render(
       <TraceEntryCard
@@ -145,7 +128,7 @@ describe("TraceEntryCard", () => {
   });
 
   it("handles heading without note separator", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const entry = makeEntry({ heading: "Plain heading without separator" });
     const { container } = render(
       <TraceEntryCard
@@ -166,7 +149,7 @@ describe("TraceEntryCard", () => {
 
 describe("TracePreviewPane", () => {
   it("renders empty state with zero entries", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const doc = makeDocument([]);
     const { container } = render(
       <TracePreviewPane tab={tab} document={doc} onOpenMarkdownLink={vi.fn()} />,
@@ -176,7 +159,7 @@ describe("TracePreviewPane", () => {
   });
 
   it("renders multiple entries newest-first", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const entries = [
       makeEntry({ heading: "2026-05-07 10:00 — First entry", sourceIndex: 0 }),
       makeEntry({ heading: "2026-05-08 14:35 — Second entry", sourceIndex: 1 }),
@@ -193,7 +176,7 @@ describe("TracePreviewPane", () => {
   });
 
   it("renders intro section when non-empty", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const doc = makeDocument([makeEntry()]);
     doc.intro = "## Trace\n\nSession log.";
     const { container } = render(
@@ -203,7 +186,7 @@ describe("TracePreviewPane", () => {
   });
 
   it("hides intro section when empty", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const doc = makeDocument([makeEntry()]);
     doc.intro = "";
     const { container } = render(
@@ -213,7 +196,7 @@ describe("TracePreviewPane", () => {
   });
 
   it("shows correct entry count", () => {
-    const tab = makeTab();
+    const tab = makeTaskArtifactTab();
     const doc = makeDocument([
       makeEntry({ sourceIndex: 0 }),
       makeEntry({ sourceIndex: 1 }),

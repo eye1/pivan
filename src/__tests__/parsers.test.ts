@@ -14,7 +14,7 @@ import {
   isSectionBodyComplete,
   sortPhaseHeadingSections,
 } from "../parsers";
-import type { TaskSummary } from "../types";
+import { makeTaskSummary } from "./factories";
 
 // ---------------------------------------------------------------------------
 // parseChecklistItems
@@ -321,58 +321,54 @@ More work.
 // isDoneTask / isActiveTask / isTodoTask — regression for T024 false-positive
 // ---------------------------------------------------------------------------
 
-function makeTask(statusText: string): TaskSummary {
-  return { id: "t", slug: "t", path: "/p", hasChecklist: false, latestVersion: null, statusText, progressText: null, progressPercent: null, lock: null };
-}
-
 describe("isDoneTask", () => {
   it("✅ prefix → done", () => {
-    expect(isDoneTask(makeTask("✅ Done — accepted"))).toBe(true);
+    expect(isDoneTask(makeTaskSummary({ statusText: "✅ Done — accepted" }))).toBe(true);
   });
 
   it("❌ prefix → done", () => {
-    expect(isDoneTask(makeTask("❌ Cancelled"))).toBe(true);
+    expect(isDoneTask(makeTaskSummary({ statusText: "❌ Cancelled" }))).toBe(true);
   });
 
   it("'cancelled' substring → done", () => {
-    expect(isDoneTask(makeTask("Task cancelled"))).toBe(true);
+    expect(isDoneTask(makeTaskSummary({ statusText: "Task cancelled" }))).toBe(true);
   });
 
   it("🟡 with 'done' in description body is NOT done (T005 regression)", () => {
     // This was the actual bug: "🟡 In progress — import/export done; ..."
-    expect(isDoneTask(makeTask("🟡 In progress — import/export done; awaiting review"))).toBe(false);
+    expect(isDoneTask(makeTaskSummary({ statusText: "🟡 In progress — import/export done; awaiting review" }))).toBe(false);
   });
 
   it("plain 'done' substring is NOT done (removed loose heuristic)", () => {
-    expect(isDoneTask(makeTask("Phase 2 done, phase 3 pending"))).toBe(false);
+    expect(isDoneTask(makeTaskSummary({ statusText: "Phase 2 done, phase 3 pending" }))).toBe(false);
   });
 });
 
 describe("isActiveTask", () => {
   it("🟡 prefix → active", () => {
-    expect(isActiveTask(makeTask("🟡 In progress"))).toBe(true);
+    expect(isActiveTask(makeTaskSummary({ statusText: "🟡 In progress" }))).toBe(true);
   });
 
   it("'blocked' in status → active", () => {
-    expect(isActiveTask(makeTask("🟡 Phase 4 blocked — ⛔ E0001/T008"))).toBe(true);
+    expect(isActiveTask(makeTaskSummary({ statusText: "🟡 Phase 4 blocked — ⛔ E0001/T008" }))).toBe(true);
   });
 
   it("✅ done task is not active", () => {
-    expect(isActiveTask(makeTask("✅ Done"))).toBe(false);
+    expect(isActiveTask(makeTaskSummary({ statusText: "✅ Done" }))).toBe(false);
   });
 });
 
 describe("isTodoTask", () => {
   it("🔴 prefix → todo", () => {
-    expect(isTodoTask(makeTask("🔴 Not started"))).toBe(true);
+    expect(isTodoTask(makeTaskSummary({ statusText: "🔴 Not started" }))).toBe(true);
   });
 
   it("🔵 prefix → todo (proposed)", () => {
-    expect(isTodoTask(makeTask("🔵 Proposed"))).toBe(true);
+    expect(isTodoTask(makeTaskSummary({ statusText: "🔵 Proposed" }))).toBe(true);
   });
 
   it("✅ done is not todo", () => {
-    expect(isTodoTask(makeTask("✅ Done"))).toBe(false);
+    expect(isTodoTask(makeTaskSummary({ statusText: "✅ Done" }))).toBe(false);
   });
 });
 

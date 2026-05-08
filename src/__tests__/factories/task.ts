@@ -1,0 +1,19 @@
+import type { TaskSummary } from "../../types";
+
+/**
+ * Canonical task summary factory. Neutral defaults — call sites should override.
+ */
+export function makeTaskSummary(overrides: Partial<TaskSummary> = {}): TaskSummary {
+  return {
+    id: "T001",
+    slug: "test-task",
+    path: "/ws/epics/E0001-test/T001-test",
+    hasChecklist: true,
+    latestVersion: "v1",
+    statusText: "🟡 In progress",
+    progressText: "50%",
+    progressPercent: 50,
+    lock: null,
+    ...overrides,
+  };
+}

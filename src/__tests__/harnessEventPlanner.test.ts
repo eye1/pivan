@@ -1,25 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { planHarnessEvent } from "../harness/planner";
-import type { HarnessGuiEvent } from "../types";
+import { makeHarnessGuiEvent } from "./factories";
 
 // ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-function makeEvent(overrides: Partial<HarnessGuiEvent> = {}): HarnessGuiEvent {
-  return {
-    version: 1,
-    eventType: "files-updated",
-    taskPath: null,
-    filePaths: [],
-    primaryPath: null,
-    note: null,
-    harnessSessionId: null,
-    harnessSessionLabel: null,
-    guiTerminalSessionId: null,
-    ...overrides,
-  };
-}
 
 const LIVE = 1;
 const BG = 2;
@@ -37,7 +20,7 @@ describe("planHarnessEvent — agent status events produce preRouteActions", () 
 
   for (const { eventType, expectedKind, note } of statusCases) {
     it(`${eventType} with valid sessionId → preRouteActions + route=skip`, () => {
-      const event = makeEvent({ eventType, guiTerminalSessionId: String(LIVE), note: note ?? null });
+      const event = makeHarnessGuiEvent({ eventType, guiTerminalSessionId: String(LIVE), note: note ?? null });
       const plan = planHarnessEvent(event, LIVE);
       expect(plan.preRouteActions).toHaveLength(1);
       expect(plan.preRouteActions[0].kind).toBe(expectedKind);
@@ -49,7 +32,7 @@ describe("planHarnessEvent — agent status events produce preRouteActions", () 
     });
 
     it(`${eventType} with invalid sessionId (NaN) → no preRouteActions, falls through to router`, () => {
-      const event = makeEvent({ eventType, guiTerminalSessionId: "nope" });
+      const event = makeHarnessGuiEvent({ eventType, guiTerminalSessionId: "nope" });
       const plan = planHarnessEvent(event, LIVE);
       expect(plan.preRouteActions).toHaveLength(0);
       // Falls through to router — with no session, it'll skip or route live-task-event
@@ -57,13 +40,13 @@ describe("planHarnessEvent — agent status events produce preRouteActions", () 
   }
 
   it("agent-busy with missing sessionId → no preRouteActions", () => {
-    const event = makeEvent({ eventType: "agent-busy", guiTerminalSessionId: null });
+    const event = makeHarnessGuiEvent({ eventType: "agent-busy", guiTerminalSessionId: null });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.preRouteActions).toHaveLength(0);
   });
 
   it("agent-idle with empty string sessionId → no preRouteActions", () => {
-    const event = makeEvent({ eventType: "agent-idle", guiTerminalSessionId: "" });
+    const event = makeHarnessGuiEvent({ eventType: "agent-idle", guiTerminalSessionId: "" });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.preRouteActions).toHaveLength(0);
   });
@@ -75,20 +58,20 @@ describe("planHarnessEvent — agent status events produce preRouteActions", () 
 
 describe("planHarnessEvent — session-ended", () => {
   it("routes session-ended from live session", () => {
-    const event = makeEvent({ eventType: "session-ended", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({ eventType: "session-ended", guiTerminalSessionId: String(LIVE) });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.preRouteActions).toHaveLength(0);
     expect(plan.route).toBe("session-ended");
   });
 
   it("routes session-ended from background session too", () => {
-    const event = makeEvent({ eventType: "session-ended", guiTerminalSessionId: String(BG) });
+    const event = makeHarnessGuiEvent({ eventType: "session-ended", guiTerminalSessionId: String(BG) });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("session-ended");
   });
 
   it("skips session-ended with no sessionId and no live session", () => {
-    const event = makeEvent({ eventType: "session-ended", guiTerminalSessionId: null });
+    const event = makeHarnessGuiEvent({ eventType: "session-ended", guiTerminalSessionId: null });
     const plan = planHarnessEvent(event, null);
     expect(plan.route).toBe("skip");
   });
@@ -100,13 +83,13 @@ describe("planHarnessEvent — session-ended", () => {
 
 describe("planHarnessEvent — file-editing", () => {
   it("routes file-editing from live session", () => {
-    const event = makeEvent({ eventType: "file-editing", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({ eventType: "file-editing", guiTerminalSessionId: String(LIVE) });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("file-editing");
   });
 
   it("routes file-editing from background session", () => {
-    const event = makeEvent({ eventType: "file-editing", guiTerminalSessionId: String(BG) });
+    const event = makeHarnessGuiEvent({ eventType: "file-editing", guiTerminalSessionId: String(BG) });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("file-editing");
   });
@@ -114,13 +97,13 @@ describe("planHarnessEvent — file-editing", () => {
 
 describe("planHarnessEvent — file-edited", () => {
   it("routes file-edited from live session", () => {
-    const event = makeEvent({ eventType: "file-edited", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({ eventType: "file-edited", guiTerminalSessionId: String(LIVE) });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("file-edited");
   });
 
   it("routes file-edited from background session", () => {
-    const event = makeEvent({ eventType: "file-edited", guiTerminalSessionId: String(BG) });
+    const event = makeHarnessGuiEvent({ eventType: "file-edited", guiTerminalSessionId: String(BG) });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("file-edited");
   });
@@ -132,25 +115,25 @@ describe("planHarnessEvent — file-edited", () => {
 
 describe("planHarnessEvent — task-activated", () => {
   it("routes task-activated from live session as live-task-event", () => {
-    const event = makeEvent({ eventType: "task-activated", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({ eventType: "task-activated", guiTerminalSessionId: String(LIVE) });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("live-task-event");
   });
 
   it("routes task-activated from background session as live-task-event (auto-promotion)", () => {
-    const event = makeEvent({ eventType: "task-activated", guiTerminalSessionId: String(BG) });
+    const event = makeHarnessGuiEvent({ eventType: "task-activated", guiTerminalSessionId: String(BG) });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("live-task-event");
   });
 
   it("routes task-activated when no live session is set", () => {
-    const event = makeEvent({ eventType: "task-activated", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({ eventType: "task-activated", guiTerminalSessionId: String(LIVE) });
     const plan = planHarnessEvent(event, null);
     expect(plan.route).toBe("live-task-event");
   });
 
   it("skips task-activated without a valid session id", () => {
-    const event = makeEvent({ eventType: "task-activated", guiTerminalSessionId: null });
+    const event = makeHarnessGuiEvent({ eventType: "task-activated", guiTerminalSessionId: null });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("skip");
   });
@@ -170,13 +153,13 @@ describe("planHarnessEvent — artifact events route to live-task-event (session
 
   for (const eventType of artifactEventTypes) {
     it(`${eventType} from live session → live-task-event`, () => {
-      const event = makeEvent({ eventType, guiTerminalSessionId: String(LIVE) });
+      const event = makeHarnessGuiEvent({ eventType, guiTerminalSessionId: String(LIVE) });
       const plan = planHarnessEvent(event, LIVE);
       expect(plan.route).toBe("live-task-event");
     });
 
     it(`${eventType} from background session → skip`, () => {
-      const event = makeEvent({ eventType, guiTerminalSessionId: String(BG) });
+      const event = makeHarnessGuiEvent({ eventType, guiTerminalSessionId: String(BG) });
       const plan = planHarnessEvent(event, LIVE);
       expect(plan.route).toBe("skip");
     });
@@ -189,19 +172,19 @@ describe("planHarnessEvent — artifact events route to live-task-event (session
 
 describe("planHarnessEvent — eventSessionId", () => {
   it("parses numeric sessionId", () => {
-    const event = makeEvent({ eventType: "files-updated", guiTerminalSessionId: "42" });
+    const event = makeHarnessGuiEvent({ eventType: "files-updated", guiTerminalSessionId: "42" });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.eventSessionId).toBe(42);
   });
 
   it("returns null for missing sessionId", () => {
-    const event = makeEvent({ eventType: "files-updated", guiTerminalSessionId: null });
+    const event = makeHarnessGuiEvent({ eventType: "files-updated", guiTerminalSessionId: null });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.eventSessionId).toBeNull();
   });
 
   it("returns null for non-numeric sessionId", () => {
-    const event = makeEvent({ eventType: "files-updated", guiTerminalSessionId: "abc" });
+    const event = makeHarnessGuiEvent({ eventType: "files-updated", guiTerminalSessionId: "abc" });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.eventSessionId).toBeNull();
   });
@@ -215,7 +198,7 @@ describe("planHarnessEvent — unknown event types fall through to live-task-eve
   it("unknown type from live session → live-task-event (router default)", () => {
     // TypeScript would reject unknown types at compile time now that (string & {})
     // is gone, but runtime could still receive them from Rust bridge.
-    const event = makeEvent({ eventType: "some-future-event" as any, guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({ eventType: "some-future-event" as any, guiTerminalSessionId: String(LIVE) });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("live-task-event");
     expect(plan.preRouteActions).toHaveLength(0);

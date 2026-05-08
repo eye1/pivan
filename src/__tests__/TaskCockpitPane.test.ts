@@ -1,24 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { getVisibleTurns, isHarnessReviewPath } from "../CockpitTurnTimeline";
 import { cockpitDiffKey, cockpitDiffModelPaths } from "../CockpitDiffPane";
-import type { CockpitTurn } from "../types";
-
-function makeTurn(overrides: Partial<CockpitTurn> = {}): CockpitTurn {
-  return {
-    turnId: "turn-1",
-    guiTerminalSessionId: 1,
-    startedTs: 1000,
-    endedTs: 2000,
-    status: "complete",
-    promptPreview: null,
-    files: {},
-    ...overrides,
-  };
-}
+import { makeCockpitTurn } from "./factories";
 
 describe("getVisibleTurns", () => {
   it("filters out turns whose files have no captured diffs", () => {
-    const hiddenTurn = makeTurn({
+    const hiddenTurn = makeCockpitTurn({
       turnId: "turn-hidden",
       files: {
         "/src/no-diff.ts": {
@@ -29,7 +16,7 @@ describe("getVisibleTurns", () => {
         },
       },
     });
-    const visibleTurn = makeTurn({
+    const visibleTurn = makeCockpitTurn({
       turnId: "turn-visible",
       files: {
         "/src/with-diff.ts": {
@@ -45,7 +32,7 @@ describe("getVisibleTurns", () => {
   });
 
   it("filters harness/task-management files out of reviewable turns", () => {
-    const harnessTurn = makeTurn({
+    const harnessTurn = makeCockpitTurn({
       turnId: "turn-harness",
       files: {
         "/workspace/epics/E0007-repohub-gui/T038-remaining-known-fixes-batch/checklist.md": {
@@ -56,7 +43,7 @@ describe("getVisibleTurns", () => {
         },
       },
     });
-    const codeTurn = makeTurn({
+    const codeTurn = makeCockpitTurn({
       turnId: "turn-code",
       files: {
         "/workspace/repohub-gui/src/App.tsx": {
@@ -73,7 +60,7 @@ describe("getVisibleTurns", () => {
   });
 
   it("keeps turn order for reviewable turns", () => {
-    const newerVisibleTurn = makeTurn({
+    const newerVisibleTurn = makeCockpitTurn({
       turnId: "turn-newer",
       startedTs: 2000,
       files: {
@@ -85,7 +72,7 @@ describe("getVisibleTurns", () => {
         },
       },
     });
-    const hiddenTurn = makeTurn({
+    const hiddenTurn = makeCockpitTurn({
       turnId: "turn-hidden",
       startedTs: 1500,
       files: {
@@ -97,7 +84,7 @@ describe("getVisibleTurns", () => {
         },
       },
     });
-    const olderVisibleTurn = makeTurn({
+    const olderVisibleTurn = makeCockpitTurn({
       turnId: "turn-older",
       startedTs: 1000,
       files: {

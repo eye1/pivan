@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useTerminalHarness } from "../hooks/useTerminalHarness";
-import type { HarnessGuiEvent, WorkspaceSummary, TaskSummary, OpenTab } from "../types";
+import type { HarnessGuiEvent, TaskSummary, OpenTab, WorkspaceSummary } from "../types";
+import { makeWorkspaceSummary, makeHarnessGuiEvent } from "./factories";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -51,35 +52,31 @@ vi.mock("../services/workspace", () => ({
 
 const TASK_PATH = "/ws/epics/E0001-test-epic/T001-test-task";
 
-function makeWorkspace(): WorkspaceSummary {
-  return {
-    root: "/ws",
-    epics: [
-      {
-        id: "E0001",
-        slug: "test-epic",
-        path: "/ws/epics/E0001-test-epic",
-        statusText: "In progress",
-        tasks: [
-          {
-            id: "T001",
-            slug: "test-task",
-            path: TASK_PATH,
-            hasChecklist: true,
-            latestVersion: "v1",
-            statusText: "In progress",
-            progressText: "60%",
-            progressPercent: 60,
-            lock: null,
-          },
-        ],
-      },
-    ],
-    repos: [],
-  };
-}
+const WORKSPACE = makeWorkspaceSummary({
+  epics: [
+    {
+      id: "E0001",
+      slug: "test-epic",
+      path: "/ws/epics/E0001-test-epic",
+      statusText: "In progress",
+      tasks: [
+        {
+          id: "T001",
+          slug: "test-task",
+          path: TASK_PATH,
+          hasChecklist: true,
+          latestVersion: "v1",
+          statusText: "In progress",
+          progressText: "60%",
+          progressPercent: 60,
+          lock: null,
+        },
+      ],
+    },
+  ],
+  repos: [],
+});
 
-const WORKSPACE = makeWorkspace();
 
 const mockRefresh = vi.fn<Promise<WorkspaceSummary | null>, []>();
 const mockOpenCockpit = vi.fn<Promise<void>, [TaskSummary | null, boolean?]>();
@@ -112,31 +109,25 @@ function renderHook_(params = defaultParams()) {
 }
 
 function makeTaskActivatedEvent(taskPath: string, sessionId = "1"): HarnessGuiEvent {
-  return {
-    version: 1,
+  return makeHarnessGuiEvent({
     eventType: "task-activated",
     taskPath,
     filePaths: [`${taskPath}/checklist.md`, `${taskPath}/v1/trace.md`],
     primaryPath: `${taskPath}/v1/trace.md`,
-    note: null,
     harnessSessionId: "/tmp/session.jsonl",
     harnessSessionLabel: "2026-05-08-session.jsonl",
     guiTerminalSessionId: sessionId,
-  };
+  });
 }
 
 function makeFileEditedEvent(paths: string[], sessionId = "1"): HarnessGuiEvent {
-  return {
-    version: 1,
+  return makeHarnessGuiEvent({
     eventType: "files-updated",
     taskPath: TASK_PATH,
     filePaths: paths,
     primaryPath: paths[0] ?? null,
-    note: null,
-    harnessSessionId: null,
-    harnessSessionLabel: null,
     guiTerminalSessionId: sessionId,
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -263,7 +254,7 @@ describe("useTerminalHarness — harness event listener", () => {
   });
 
   it("processes a task-activated event for the live session", async () => {
-    mockRefresh.mockResolvedValue(makeWorkspace());
+    mockRefresh.mockResolvedValue(WORKSPACE);
 
     const { result } = renderHook_();
 
@@ -286,7 +277,7 @@ describe("useTerminalHarness — harness event listener", () => {
   });
 
   it("ignores events from non-live sessions when session ID mismatches", async () => {
-    mockRefresh.mockResolvedValue(makeWorkspace());
+    mockRefresh.mockResolvedValue(WORKSPACE);
 
     const { result } = renderHook_();
 

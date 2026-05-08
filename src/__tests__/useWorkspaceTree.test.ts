@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useWorkspaceTree } from "../hooks/useWorkspaceTree";
+import { makeWorkspaceSummary } from "./factories";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -38,11 +39,8 @@ function renderHook_() {
   );
 }
 
-const WORKSPACE: ReturnType<typeof makeWorkspace> = null as never;
-
-function makeWorkspace() {
-  return {
-    root: "/ws",
+function makeTestWorkspace() {
+  return makeWorkspaceSummary({
     epics: [
       {
         id: "E0001",
@@ -65,7 +63,7 @@ function makeWorkspace() {
       },
     ],
     repos: [],
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -88,7 +86,7 @@ describe("useWorkspaceTree — initial state", () => {
 
 describe("useWorkspaceTree — loadWorkspaceFromCurrentDirectory", () => {
   it("loads workspace, resets state, and loads root directory", async () => {
-    const ws = makeWorkspace();
+    const ws = makeTestWorkspace();
     mockScan.mockResolvedValueOnce(ws);
     mockReadDir.mockResolvedValueOnce([
       { name: "src", path: "/ws/src", isDirectory: true, isFile: false },
@@ -133,7 +131,7 @@ describe("useWorkspaceTree — loadWorkspaceFromCurrentDirectory", () => {
 
 describe("useWorkspaceTree — refreshWorkspaceSummary", () => {
   it("returns updated summary and preserves valid selection state", async () => {
-    const ws = makeWorkspace();
+    const ws = makeTestWorkspace();
     mockScan.mockResolvedValueOnce(ws);
 
     const { result } = renderHook_();
@@ -272,7 +270,7 @@ describe("useWorkspaceTree — toggleDirectory", () => {
 
 describe("useWorkspaceTree — revealFileInProjectBrowser", () => {
   it("sets sidebar view to project and loads ancestor directories", async () => {
-    const ws = makeWorkspace();
+    const ws = makeTestWorkspace();
     mockScan.mockResolvedValueOnce(ws);
     mockReadDir.mockResolvedValue([{ name: "f.ts", path: "/ws/f.ts", isDirectory: false, isFile: true }]);
 

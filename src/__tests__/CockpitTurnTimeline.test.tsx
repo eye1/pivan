@@ -6,7 +6,7 @@ import {
   getVisibleTurns,
   CockpitTurnTimeline,
 } from "../CockpitTurnTimeline";
-import type { CockpitTurn, CockpitTurnFile } from "../types";
+import { makeCockpitTurn, makeTurnFile } from "./factories";
 
 // ---------------------------------------------------------------------------
 // isHarnessReviewPath
@@ -72,35 +72,9 @@ describe("isHarnessReviewPath", () => {
 // getTurnFiles / getVisibleTurns
 // ---------------------------------------------------------------------------
 
-function makeTurnFile(path: string, editCount: number): CockpitTurnFile {
-  return {
-    path,
-    firstEditTs: 1000,
-    lastEditTs: 2000,
-    edits: Array.from({ length: editCount }, (_, i) => ({
-      ts: 1000 + i * 100,
-      before: `before ${i}`,
-      after: `after ${i}`,
-    })),
-  };
-}
-
-function makeTurn(overrides: Partial<CockpitTurn> = {}): CockpitTurn {
-  return {
-    turnId: "turn-1",
-    guiTerminalSessionId: 42,
-    startedTs: 1000,
-    endedTs: 2000,
-    status: "complete",
-    promptPreview: null,
-    files: {},
-    ...overrides,
-  };
-}
-
 describe("getTurnFiles", () => {
   it("filters out harness paths", () => {
-    const turn = makeTurn({
+    const turn = makeCockpitTurn({
       files: {
         "src/App.tsx": makeTurnFile("/ws/repohub-gui/src/App.tsx", 1),
         "CLAUDE.md": makeTurnFile("/ws/CLAUDE.md", 3),
@@ -112,7 +86,7 @@ describe("getTurnFiles", () => {
   });
 
   it("sorts by lastEditTs descending", () => {
-    const turn = makeTurn({
+    const turn = makeCockpitTurn({
       files: {
         a: { ...makeTurnFile("/ws/a.ts", 1), lastEditTs: 1000 },
         b: { ...makeTurnFile("/ws/b.ts", 1), lastEditTs: 3000 },
@@ -126,7 +100,7 @@ describe("getTurnFiles", () => {
   });
 
   it("returns empty for all-harness turn", () => {
-    const turn = makeTurn({
+    const turn = makeCockpitTurn({
       files: {
         "CLAUDE.md": makeTurnFile("/ws/CLAUDE.md", 1),
         "epic.md": makeTurnFile("/ws/epics/E0007/epic.md", 1),
@@ -139,11 +113,11 @@ describe("getTurnFiles", () => {
 describe("getVisibleTurns", () => {
   it("filters turns with no reviewable files", () => {
     const turns = [
-      makeTurn({
+      makeCockpitTurn({
         turnId: "t1",
         files: { "CLAUDE.md": makeTurnFile("/ws/CLAUDE.md", 1) },
       }),
-      makeTurn({
+      makeCockpitTurn({
         turnId: "t2",
         files: { "src/foo.ts": makeTurnFile("/ws/src/foo.ts", 1) },
       }),
@@ -155,7 +129,7 @@ describe("getVisibleTurns", () => {
 
   it("filters turns where all files have zero diff edits", () => {
     const turns = [
-      makeTurn({
+      makeCockpitTurn({
         turnId: "t1",
         files: { "src/foo.ts": makeTurnFile("/ws/src/foo.ts", 0) },
       }),
@@ -166,7 +140,7 @@ describe("getVisibleTurns", () => {
 
   it("keeps turns with at least one file having diffs", () => {
     const turns = [
-      makeTurn({
+      makeCockpitTurn({
         turnId: "t1",
         files: {
           "src/a.ts": makeTurnFile("/ws/src/a.ts", 0),
@@ -201,7 +175,7 @@ describe("CockpitTurnTimeline", () => {
 
   it("renders turns with file count", () => {
     const turns = [
-      makeTurn({
+      makeCockpitTurn({
         turnId: "turn-1",
         files: {
           "src/App.tsx": makeTurnFile("/ws/src/App.tsx", 2),
@@ -226,9 +200,9 @@ describe("CockpitTurnTimeline", () => {
 
   it("renders multiple turns with correct numbering", () => {
     const turns = [
-      makeTurn({ turnId: "A" }),
-      makeTurn({ turnId: "B" }),
-      makeTurn({ turnId: "C" }),
+      makeCockpitTurn({ turnId: "A" }),
+      makeCockpitTurn({ turnId: "B" }),
+      makeCockpitTurn({ turnId: "C" }),
     ];
     const { container } = render(
       <CockpitTurnTimeline
@@ -249,7 +223,7 @@ describe("CockpitTurnTimeline", () => {
 
   it("renders prompt preview when meaningful", () => {
     const turns = [
-      makeTurn({
+      makeCockpitTurn({
         turnId: "turn-1",
         promptPreview: "Fix the bug in the parser",
         files: {
@@ -272,7 +246,7 @@ describe("CockpitTurnTimeline", () => {
 
   it("hides generic prompt previews", () => {
     const turns = [
-      makeTurn({
+      makeCockpitTurn({
         turnId: "turn-1",
         promptPreview: "Agent started",
         files: {
@@ -295,7 +269,7 @@ describe("CockpitTurnTimeline", () => {
 
   it("shows 'live' badge for in-progress turns", () => {
     const turns = [
-      makeTurn({
+      makeCockpitTurn({
         turnId: "live",
         status: "in_progress",
         files: {
@@ -318,7 +292,7 @@ describe("CockpitTurnTimeline", () => {
 
   it("shows 'done' badge for complete turns", () => {
     const turns = [
-      makeTurn({
+      makeCockpitTurn({
         turnId: "done",
         status: "complete",
         files: {
@@ -342,7 +316,7 @@ describe("CockpitTurnTimeline", () => {
 
   it("shows edit count per file", () => {
     const turns = [
-      makeTurn({
+      makeCockpitTurn({
         turnId: "turn-1",
         files: {
           "src/big.ts": makeTurnFile("/ws/src/big.ts", 5),
@@ -366,7 +340,7 @@ describe("CockpitTurnTimeline", () => {
   it("calls onSelect when a file is clicked", () => {
     const onSelect = vi.fn();
     const turns = [
-      makeTurn({
+      makeCockpitTurn({
         turnId: "turn-1",
         files: {
           "src/App.tsx": makeTurnFile("/ws/src/App.tsx", 1),
@@ -391,7 +365,7 @@ describe("CockpitTurnTimeline", () => {
 
   it("highlights selected file", () => {
     const turns = [
-      makeTurn({
+      makeCockpitTurn({
         turnId: "turn-1",
         files: {
           "src/App.tsx": makeTurnFile("/ws/src/App.tsx", 1),
@@ -415,7 +389,7 @@ describe("CockpitTurnTimeline", () => {
 
   it("shows 'touched' label for files with zero edits", () => {
     const turns = [
-      makeTurn({
+      makeCockpitTurn({
         turnId: "turn-1",
         files: {
           "src/foo.ts": makeTurnFile("/ws/src/foo.ts", 0),
@@ -438,7 +412,7 @@ describe("CockpitTurnTimeline", () => {
 
   it("renders reveal file buttons", () => {
     const turns = [
-      makeTurn({
+      makeCockpitTurn({
         turnId: "turn-1",
         files: {
           "src/foo.ts": makeTurnFile("/ws/src/foo.ts", 1),
