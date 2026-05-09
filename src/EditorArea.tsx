@@ -186,6 +186,8 @@ export function EditorArea({
   setIsCockpitRailExpanded,
   activeCockpitRailPanel,
   setActiveCockpitRailPanel,
+  cockpitRailWidth,
+  setCockpitRailWidth,
   selectedDiffPath,
   diffOriginalContent,
   diffModifiedContent,
@@ -229,6 +231,8 @@ export function EditorArea({
   setIsCockpitRailExpanded: React.Dispatch<React.SetStateAction<boolean>>;
   activeCockpitRailPanel: "checklist" | "trace" | "review";
   setActiveCockpitRailPanel: React.Dispatch<React.SetStateAction<"checklist" | "trace" | "review">>;
+  cockpitRailWidth: number;
+  setCockpitRailWidth: (value: number) => void;
   selectedDiffPath: string | null;
   diffOriginalContent: string | null;
   diffModifiedContent: string | null;
@@ -474,6 +478,8 @@ export function EditorArea({
                     onOpenAgentDiffTab={onOpenAgentDiffTab}
                     isCockpitRailExpanded={isCockpitRailExpanded}
                     activeCockpitRailPanel={activeCockpitRailPanel}
+                    cockpitRailWidth={cockpitRailWidth}
+                    setCockpitRailWidth={setCockpitRailWidth}
                     onToggleRailExpanded={() => setIsCockpitRailExpanded((current) => !current)}
                     onSelectChecklistPanel={() => {
                       setActiveCockpitRailPanel("checklist");

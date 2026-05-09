@@ -41,11 +41,12 @@ export function normalizeTaskProgressPercent(task: TaskSummary) {
 
 export function isTodoTask(task: TaskSummary) {
   const status = task.statusText?.toLowerCase() ?? "";
-  return !status || status.startsWith("🔴") || status.startsWith("🔵") || status.includes("todo") || status.includes("proposed");
+  return !status || status.startsWith("🔴") || status.startsWith("🔵") || status.includes("not started") || status.includes("todo") || status.includes("proposed");
 }
 
 export function isActiveTask(task: TaskSummary) {
   const status = task.statusText?.toLowerCase() ?? "";
+  if (status.includes("not started")) return false;
   return status.startsWith("🟡") || status.includes("in progress") || status.includes("active") || status.includes("blocked");
 }
 
@@ -57,6 +58,7 @@ export function isDoneTask(task: TaskSummary) {
 export function compactStatus(statusText: string | null) {
   if (!statusText) return "Unknown";
   if (statusText.startsWith("✅")) return "Done";
+  if (statusText.includes("Not started")) return "Not started";
   if (statusText.startsWith("🟡")) return "Active";
   if (statusText.startsWith("🔴")) return "Todo";
   if (statusText.startsWith("🔵")) return "Proposed";
@@ -67,6 +69,7 @@ export function compactStatus(statusText: string | null) {
 export function statusToneClass(statusText: string | null) {
   if (!statusText) return "neutral";
   if (statusText.startsWith("✅")) return "done";
+  if (statusText.includes("Not started")) return "todo";
   if (statusText.startsWith("🟡")) return "active";
   if (statusText.startsWith("🔴")) return "todo";
   if (statusText.startsWith("🔵")) return "proposed";

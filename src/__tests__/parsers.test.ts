@@ -10,6 +10,8 @@ import {
   isDoneTask,
   isActiveTask,
   isTodoTask,
+  compactStatus,
+  statusToneClass,
   isPhaseHeading,
   isSectionBodyComplete,
   sortPhaseHeadingSections,
@@ -356,6 +358,10 @@ describe("isActiveTask", () => {
   it("✅ done task is not active", () => {
     expect(isActiveTask(makeTaskSummary({ statusText: "✅ Done" }))).toBe(false);
   });
+
+  it("🟡 Not started is not active", () => {
+    expect(isActiveTask(makeTaskSummary({ statusText: "🟡 Not started" }))).toBe(false);
+  });
 });
 
 describe("isTodoTask", () => {
@@ -367,8 +373,44 @@ describe("isTodoTask", () => {
     expect(isTodoTask(makeTaskSummary({ statusText: "🔵 Proposed" }))).toBe(true);
   });
 
+  it("🟡 Not started → todo", () => {
+    expect(isTodoTask(makeTaskSummary({ statusText: "🟡 Not started" }))).toBe(true);
+  });
+
   it("✅ done is not todo", () => {
     expect(isTodoTask(makeTaskSummary({ statusText: "✅ Done" }))).toBe(false);
+  });
+});
+
+describe("compactStatus", () => {
+  it("🟡 Not started → 'Not started'", () => {
+    expect(compactStatus("🟡 Not started")).toBe("Not started");
+  });
+
+  it("🟡 In progress → 'Active'", () => {
+    expect(compactStatus("🟡 In progress")).toBe("Active");
+  });
+
+  it("✅ Done → 'Done'", () => {
+    expect(compactStatus("✅ Done")).toBe("Done");
+  });
+
+  it("null → 'Unknown'", () => {
+    expect(compactStatus(null)).toBe("Unknown");
+  });
+});
+
+describe("statusToneClass", () => {
+  it("🟡 Not started → 'todo'", () => {
+    expect(statusToneClass("🟡 Not started")).toBe("todo");
+  });
+
+  it("🟡 In progress → 'active'", () => {
+    expect(statusToneClass("🟡 In progress")).toBe("active");
+  });
+
+  it("✅ Done → 'done'", () => {
+    expect(statusToneClass("✅ Done")).toBe("done");
   });
 });
 

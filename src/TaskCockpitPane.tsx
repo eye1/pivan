@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { AgentStatus, CockpitDiffSelection, CockpitTurn, EditRecord, EpicSummary, OpenTab, ReviewComment, TaskSummary } from "./types";
-import { parseChecklistDocument, parseTraceDocument } from "./parsers";
+import { clamp, parseChecklistDocument, parseTraceDocument } from "./parsers";
 import { EmptyState, MarkdownContent } from "./components";
 import { TaskStatusCockpitMeta, ChecklistStructuredPane } from "./StructuredChecklistPane";
 import { TracePreviewPane } from "./StructuredTracePane";
@@ -51,6 +51,8 @@ export function TaskCockpitPane({
   setOverallForTurn,
   cockpitDiffSelectionTurnId: _cockpitDiffSelectionTurnId,
   liveTerminalSessionId,
+  cockpitRailWidth,
+  setCockpitRailWidth,
   onAddComment,
   onUpdateComment,
   onDeleteComment,
@@ -91,6 +93,8 @@ export function TaskCockpitPane({
   setOverallForTurn: (turnId: string | null, body: string) => void;
   cockpitDiffSelectionTurnId: string | null;
   liveTerminalSessionId: number | null;
+  cockpitRailWidth: number;
+  setCockpitRailWidth: (value: number) => void;
   onAddComment: (params: { turnId: string; filePath: string | null; lineStart: number | null; lineEnd: number | null; body: string }) => void;
   onUpdateComment: (id: string, body: string) => void;
   onDeleteComment: (id: string) => void;
@@ -206,6 +210,30 @@ export function TaskCockpitPane({
     prevCommentCountRef.current = commentCount;
   }, [commentCount, onSelectReviewPanel]);
 
+  // Rail panel drag resize
+  const railResizeRef = useRef<HTMLDivElement | null>(null);
+
+  function startRailResize(event: React.MouseEvent<HTMLDivElement>) {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = cockpitRailWidth;
+    const prevCursor = document.body.style.cursor;
+    const prevSelect = document.body.style.userSelect;
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+    const onMove = (e: MouseEvent) => {
+      setCockpitRailWidth(clamp(startWidth - (e.clientX - startX), 180, 600));
+    };
+    const onUp = () => {
+      document.body.style.cursor = prevCursor;
+      document.body.style.userSelect = prevSelect;
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+  }
+
   return (
     <div className="task-cockpit-surface">
       <section className="task-cockpit-header">
@@ -246,7 +274,10 @@ export function TaskCockpitPane({
         </div>
       </section>
 
-      <div className={`task-cockpit-grid review-layout${isCockpitRailExpanded ? " checklist-open" : " checklist-closed"}`}>
+      <div
+        className={`task-cockpit-grid review-layout${isCockpitRailExpanded ? " checklist-open" : " checklist-closed"}`}
+        style={{ ["--rail-width" as string]: `${cockpitRailWidth}px` }}
+      >
         <section className="task-cockpit-column task-cockpit-timeline-column">
           <CockpitTurnTimeline
             turns={visibleTurns}
@@ -268,39 +299,56 @@ export function TaskCockpitPane({
           />
         </section>
 
-        <section className={`task-cockpit-column task-cockpit-rail-column${isCockpitRailExpanded ? " open" : " collapsed"}`}>
+        {isCockpitRailExpanded ? (
+          <>
+            <div
+              className="cockpit-rail-resizer"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize side panel"
+              ref={railResizeRef}
+              onMouseDown={startRailResize}
+            >
+              <button
+                className="sidebar-collapse-btn"
+                onClick={(e) => { e.stopPropagation(); onToggleRailExpanded(); }}
+                title="Hide side panel"
+                aria-label="Hide side panel"
+              >
+                ▶
+              </button>
+            </div>
+
+            <section className="task-cockpit-column task-cockpit-rail-column open">
           <div className="task-cockpit-rail-controls">
             {isCockpitRailExpanded ? (
               <div className="task-cockpit-rail-tabs">
                 <button
                   type="button"
-                  className={`task-cockpit-rail-tab compact${activeCockpitRailPanel === "checklist" ? " active" : ""}`}
+                  className={`secondary-button compact-button${activeCockpitRailPanel === "checklist" ? " active-toggle" : ""}`}
                   onClick={onSelectChecklistPanel}
                   title="Checklist"
                 >
-                  📋
+                  📋 Checklist
                 </button>
                 <button
                   type="button"
-                  className={`task-cockpit-rail-tab compact${activeCockpitRailPanel === "trace" ? " active" : ""}`}
+                  className={`secondary-button compact-button${activeCockpitRailPanel === "trace" ? " active-toggle" : ""}`}
                   onClick={onSelectTracePanel}
                   title="Trace"
                 >
-                  🕘
+                  🕘 Trace
                 </button>
                 <button
                   type="button"
-                  className={`task-cockpit-rail-tab compact${activeCockpitRailPanel === "review" ? " active" : ""}`}
+                  className={`secondary-button compact-button${activeCockpitRailPanel === "review" ? " active-toggle" : ""}`}
                   onClick={onSelectReviewPanel}
                   title="Review"
                 >
-                  💬
+                  💬 Review
                 </button>
               </div>
             ) : null}
-            <button type="button" className="task-cockpit-rail-toggle compact" onClick={onToggleRailExpanded} title={isCockpitRailExpanded ? "Hide side panel" : "Show side panel"}>
-              <span aria-hidden="true">{isCockpitRailExpanded ? "▾" : "▸"}</span>
-            </button>
           </div>
 
           {isCockpitRailExpanded && activeCockpitRailPanel === "checklist" ? (
@@ -356,7 +404,18 @@ export function TaskCockpitPane({
               liveTerminalSessionId={liveTerminalSessionId}
             />
           ) : null}
-        </section>
+            </section>
+          </>
+        ) : (
+          <button
+            className="cockpit-rail-show-toggle"
+            onClick={onToggleRailExpanded}
+            title="Show side panel"
+            aria-label="Show side panel"
+          >
+            ◀
+          </button>
+        )}
       </div>
     </div>
   );

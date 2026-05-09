@@ -49,6 +49,25 @@ function App() {
     activeCockpitRailPanel,
     setActiveCockpitRailPanel,
   } = useUiPreferences();
+
+  const [sidebarHidden, setSidebarHidden] = useState<boolean>(() => {
+    const stored = localStorage.getItem("repohub-gui.sidebar-hidden");
+    return stored === "true";
+  });
+
+  useEffect(() => {
+    localStorage.setItem("repohub-gui.sidebar-hidden", String(sidebarHidden));
+  }, [sidebarHidden]);
+
+  const [cockpitRailWidth, setCockpitRailWidth] = useState<number>(() => {
+    const stored = Number(localStorage.getItem("repohub-gui.cockpit-rail-width"));
+    return Number.isFinite(stored) && stored > 0 ? stored : 280;
+  });
+
+  useEffect(() => {
+    localStorage.setItem("repohub-gui.cockpit-rail-width", String(cockpitRailWidth));
+  }, [cockpitRailWidth]);
+
   const {
     selectedEpicId,
     selectedTaskPath,
@@ -457,7 +476,7 @@ function App() {
           ["--terminal-height" as string]: `${terminalHeight}px`,
         }}
       >
-        <div className="top-layout">
+        <div className={`top-layout${sidebarHidden ? " sidebar-collapsed" : ""}`}>
           <Sidebar
             sidebarView={sidebarView}
             setSidebarView={setSidebarView}
@@ -494,7 +513,25 @@ function App() {
             role="separator"
             aria-orientation="vertical"
             aria-label="Resize sidebar"
-          />
+          >
+            <button
+              className="sidebar-collapse-btn"
+              onClick={(e) => { e.stopPropagation(); setSidebarHidden(true); }}
+              title="Hide sidebar"
+              aria-label="Hide sidebar"
+            >
+              ◀
+            </button>
+          </div>
+
+          <button
+            className="sidebar-show-toggle"
+            onClick={() => setSidebarHidden(false)}
+            title="Show sidebar"
+            aria-label="Show sidebar"
+          >
+            ▶
+          </button>
 
           <EditorArea
             sidebarView={sidebarView}
@@ -510,6 +547,8 @@ function App() {
             setIsCockpitRailExpanded={setIsCockpitRailExpanded}
             activeCockpitRailPanel={activeCockpitRailPanel}
             setActiveCockpitRailPanel={setActiveCockpitRailPanel}
+            cockpitRailWidth={cockpitRailWidth}
+            setCockpitRailWidth={setCockpitRailWidth}
             selectedDiffPath={selectedDiffPath}
             diffOriginalContent={diffOriginalContent}
             diffModifiedContent={diffModifiedContent}
