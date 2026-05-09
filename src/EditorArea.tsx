@@ -12,6 +12,7 @@ import {
 import { TaskCockpitPane } from "./TaskCockpitPane";
 import { MarkdownPreviewPane } from "./MarkdownPreviewPane";
 import { relativeTime } from "./utils";
+import { registerMonacoInjector } from "./dictationService";
 
 // ---------------------------------------------------------------------------
 // AgentDiffViewer
@@ -303,6 +304,16 @@ export function EditorArea({
       const state = editorAtCleanup.saveViewState();
       if (state) monacoViewStatesRef.current.set(tabIdAtRun, state);
     };
+  }, [activeTabId]);
+
+  // Register Monaco text injector for dictation
+  useEffect(() => {
+    return registerMonacoInjector((text: string) => {
+      const editor = monacoEditorsRef.current.get(activeTabId ?? "");
+      if (editor) {
+        editor.trigger("keyboard", "type", { text });
+      }
+    });
   }, [activeTabId]);
   const orderedTabs = useMemo(() => {
     const cockpitTabs = openTabs.filter((tab) => tab.id === "task-cockpit:live");

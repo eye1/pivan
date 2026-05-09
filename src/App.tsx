@@ -25,6 +25,7 @@ import { useGitDiff } from "./hooks/useGitDiff";
 import { useTabs } from "./hooks/useTabs";
 import { useTerminalHarness } from "./hooks/useTerminalHarness";
 import { useAutocommitMode } from "./hooks/useAutocommitMode";
+import { useDictation } from "./hooks/useDictation";
 import { useReviewComments } from "./hooks/useReviewComments";
 import { useCockpitSessionState } from "./hooks/useCockpitSessionState";
 import { usePanelResize } from "./hooks/usePanelResize";
@@ -184,6 +185,11 @@ function App() {
     workspaceRoot: workspace?.root ?? null,
     onError: setWorkspaceError,
   });
+
+  const {
+    dictationState,
+    toggleDictation,
+  } = useDictation();
 
   const {
     cockpitDiffSelection,
@@ -408,6 +414,7 @@ function App() {
       openGitDiffTab(path);
     },
     onToggleCockpit: () => void openTaskCockpit(),
+    onToggleDictation: toggleDictation,
   };
 
   const editorHandlers: EditorHandlers = {
@@ -453,6 +460,8 @@ function App() {
             sidebarView={sidebarView}
             setSidebarView={setSidebarView}
             isLiveCockpitOpen={isLiveCockpitOpen}
+            dictationState={dictationState}
+            isDictationListening={dictationState.kind === "listening"}
             workspaceRoot={workspace?.root ?? null}
             groupedEpics={groupedEpics}
             selectedEpicId={selectedEpicId}

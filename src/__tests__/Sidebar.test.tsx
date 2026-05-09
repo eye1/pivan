@@ -49,6 +49,7 @@ describe("Sidebar", () => {
       onCommitAndPushAll: vi.fn(),
       onOpenGitDiff: vi.fn(),
       onToggleCockpit: vi.fn(),
+      onToggleDictation: vi.fn(),
     };
   });
 
@@ -60,6 +61,8 @@ describe("Sidebar", () => {
     sidebarView: "tasks" as const,
     setSidebarView: vi.fn(),
     isLiveCockpitOpen: false,
+    dictationState: { kind: "idle" as const },
+    isDictationListening: false,
     workspaceRoot: "/workspace",
     groupedEpics: {
       ongoing: [],
@@ -129,5 +132,24 @@ describe("Sidebar", () => {
     const props = { ...baseProps(), workspaceRoot: null };
     render(<Sidebar {...props} />);
     expect(screen.getAllByTestId("empty-state").length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("renders Dictation button when idle", () => {
+    render(<Sidebar {...baseProps()} />);
+    const dictateElements = screen.getAllByText("Dictate");
+    expect(dictateElements.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("renders Dictation button as Stop when listening", () => {
+    render(<Sidebar {...baseProps()} isDictationListening={true} />);
+    const stopElements = screen.getAllByText("Stop");
+    expect(stopElements.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("calls onToggleDictation when Dictation button clicked", () => {
+    render(<Sidebar {...baseProps()} />);
+    const btn = screen.getByLabelText("Start dictation");
+    btn.click();
+    expect(handlers.onToggleDictation).toHaveBeenCalled();
   });
 });

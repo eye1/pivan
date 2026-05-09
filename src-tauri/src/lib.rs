@@ -1,3 +1,4 @@
+mod dictation;
 mod git_ops;
 pub mod harness_bridge;
 mod task_metadata;
@@ -8,11 +9,13 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use harness_bridge::{start_harness_bridge, HarnessBridgeState};
 use terminal_ops::{TerminalSessionInfo, TerminalState};
 use workspace_ops::current_workspace_root;
+
+pub type DictationState = std::sync::Mutex<dictation::DictationManager>;
 
 const MAX_FILE_SIZE: u64 = 50 * 1024 * 1024; // 50 MB — guard against reading huge binaries over IPC
 
@@ -200,6 +203,23 @@ fn close_terminal_session(session_id: u32, state: State<TerminalState>) -> Resul
     terminal_ops::close_terminal_session(session_id, state)
 }
 
+#[tauri::command]
+fn start_dictation(app: AppHandle, state: State<DictationState>) -> Result<(), String> {
+    let mut manager = state
+        .lock()
+        .map_err(|_| "Failed to lock dictation state")?;
+    dictation::start_dictation(&mut manager, app)
+}
+
+#[tauri::command]
+fn stop_dictation(state: State<DictationState>) -> Result<(), String> {
+    let mut manager = state
+        .lock()
+        .map_err(|_| "Failed to lock dictation state")?;
+    dictation::stop_dictation(&mut manager);
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -220,6 +240,10 @@ pub fn run() {
                     .build()?;
                 menu.append(&app_submenu)?;
 
+                let dictation_item = tauri::menu::MenuItemBuilder::with_id("toggle-dictation", "Start Dictation")
+                    .accelerator("CmdOrCtrl+Shift+D")
+                    .build(app)?;
+
                 let edit_submenu = tauri::menu::SubmenuBuilder::new(app, "Edit")
                     .cut()
                     .copy()
@@ -229,13 +253,21 @@ pub fn run() {
                     .separator()
                     .undo()
                     .redo()
+                    .separator()
+                    .item(&dictation_item)
                     .build()?;
                 menu.append(&edit_submenu)?;
             }
             Ok(menu)
         })
+        .on_menu_event(|app, event| {
+            if event.id() == "toggle-dictation" {
+                let _ = app.emit("toggle-dictation", ());
+            }
+        })
         .manage(TerminalState::default())
         .manage(HarnessBridgeState::new(Arc::new(AtomicBool::new(true))))
+        .manage(DictationState::default())
         .setup(|app| {
             let workspace_root = current_workspace_root()?;
             let bridge_state = app.state::<HarnessBridgeState>();
@@ -247,6 +279,11 @@ pub fn run() {
                 .lock()
                 .map_err(|_| "Failed to lock harness bridge state".to_string())?;
             *current = Some(status);
+
+            // Pre-load whisper model on a background thread
+            let dict_state = app.state::<DictationState>();
+            let mut dm = dict_state.lock().map_err(|_| "dictation lock")?;
+            dictation::preload_model(&mut dm);
             Ok(())
         })
         .on_window_event(|_window, event| {
@@ -282,7 +319,9 @@ pub fn run() {
             create_terminal_session,
             terminal_write,
             resize_terminal_session,
-            close_terminal_session
+            close_terminal_session,
+            start_dictation,
+            stop_dictation
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

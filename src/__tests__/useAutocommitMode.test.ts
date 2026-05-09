@@ -54,14 +54,13 @@ describe("useAutocommitMode", () => {
     expect(result.current.autoCommitEnabled).toBe(false);
   });
 
-  it("defaults to true when settings file is missing", async () => {
+  it("defaults to false when settings file is missing", async () => {
     mockReadWorkspaceFile.mockRejectedValueOnce(new Error("ENOENT"));
-    mockCreateWorkspaceFile.mockResolvedValueOnce(undefined);
     const { result } = renderHook(() =>
       useAutocommitMode({ workspaceRoot: "/ws", onError: vi.fn() }),
     );
     await act(() => Promise.resolve());
-    expect(result.current.autoCommitEnabled).toBe(true);
+    expect(result.current.autoCommitEnabled).toBe(false);
   });
 
   it("persistAutoCommitEnabled writes settings to file", async () => {
@@ -130,6 +129,6 @@ describe("useAutocommitMode", () => {
       useAutocommitMode({ workspaceRoot: "/ws", onError: vi.fn() }),
     );
     await act(() => Promise.resolve());
-    expect(result.current.autoCommitEnabled).toBe(true); // fallback default
+    expect(result.current.autoCommitEnabled).toBe(false); // fallback default
   });
 });

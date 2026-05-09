@@ -1,6 +1,7 @@
 import { type RefObject } from "react";
 import { type TreeApi } from "react-arborist";
 import type { EpicSummary, FileSearchResult, GitChangedFile, GitRepoStatus, ProjectTreeNode, SidebarView, TaskSummary } from "./types";
+import type { DictationState } from "./hooks/useDictation";
 import { EmptyState } from "./components";
 import { FileSearchResults, ProjectTreePanel } from "./ProjectTreePanel";
 import { useCommitAndPushAction } from "./hooks/useCommitAndPushAction";
@@ -29,12 +30,15 @@ export type SidebarHandlers = {
   onCommitAndPushAll: () => Promise<string>;
   onOpenGitDiff: (path: string) => void;
   onToggleCockpit: () => void;
+  onToggleDictation: () => void;
 };
 
 export function Sidebar({
   sidebarView,
   setSidebarView,
   isLiveCockpitOpen,
+  dictationState,
+  isDictationListening,
   workspaceRoot,
   groupedEpics,
   selectedEpicId,
@@ -62,6 +66,8 @@ export function Sidebar({
   sidebarView: SidebarView;
   setSidebarView: React.Dispatch<React.SetStateAction<SidebarView>>;
   isLiveCockpitOpen: boolean;
+  dictationState: DictationState;
+  isDictationListening: boolean;
   workspaceRoot: string | null;
   groupedEpics: { ongoing: EpicSummary[]; activeInitiatives: EpicSummary[]; completedInitiatives: EpicSummary[] };
   selectedEpicId: string | null;
@@ -119,6 +125,7 @@ export function Sidebar({
             Diff
           </button>
         </div>
+        <div className="sidebar-actions">
         <button
           className={isLiveCockpitOpen ? "cockpit-launch-btn open" : "cockpit-launch-btn"}
           onClick={handlers.onToggleCockpit}
@@ -132,6 +139,21 @@ export function Sidebar({
           </svg>
           Cockpit
         </button>
+        <button
+          className={isDictationListening ? "dictation-btn listening" : "dictation-btn"}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={handlers.onToggleDictation}
+          title={isDictationListening ? "Stop dictation (F5)" : "Start dictation (F5)"}
+          aria-label={isDictationListening ? "Stop dictation" : "Start dictation"}
+        >
+          <svg viewBox="0 0 14 14" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+            <rect x="4" y="1" width="3" height="7" rx="1.5" />
+            <rect x="7" y="4" width="3" height="7" rx="1.5" />
+            <path d="M2 7v1a5 5 0 0 0 10 0V7" />
+          </svg>
+          {isDictationListening ? "Stop" : "Dictate"}
+        </button>
+        </div>
       </div>
 
       <div className="panel-body sidebar-body">

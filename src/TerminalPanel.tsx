@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import type { AgentStatus, TerminalSessionInfo, TerminalOutputEvent, TerminalExitEvent } from "./types";
 import { formatTerminalSessionLabel, resolveTerminalCwd } from "./parsers";
-import { closeTerminalSession, createTerminalSession } from "./services/terminal";
+import { closeTerminalSession, createTerminalSession, terminalWrite } from "./services/terminal";
+import { registerTerminalInjector } from "./dictationService";
 import { useXtermTerminal } from "./hooks/useXtermTerminal";
 
 export function TerminalPanel({
@@ -40,6 +41,8 @@ export function TerminalPanel({
 
   // Refs for calling closeSession from the terminal-exit listener (defined below)
   const closeSessionRef = useRef<(sessionId: number) => Promise<void>>(async () => {});
+  const activeSessionIdRef = useRef<number | null>(activeSessionId);
+  useEffect(() => { activeSessionIdRef.current = activeSessionId; }, [activeSessionId]);
 
   // ---- terminal output listener (delegates to hook) ----
 
@@ -88,6 +91,17 @@ export function TerminalPanel({
   useEffect(() => {
     sessionsRef.current = sessions;
   }, [sessions]);
+
+  // ---- dictation terminal injector ----
+
+  useEffect(() => {
+    return registerTerminalInjector((text: string) => {
+      const sid = activeSessionIdRef.current;
+      if (sid !== null) {
+        void terminalWrite(sid, text);
+      }
+    });
+  }, []);
 
   // ---- cleanup on unmount ----
 
