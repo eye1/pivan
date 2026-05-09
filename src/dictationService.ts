@@ -4,6 +4,29 @@
 
 type TextInjector = (text: string) => void;
 
+// Cached native value setters for React-controlled input/textarea elements.
+// Direct assignment (el.value = x) on a React-controlled element may not
+// trigger React's onChange. Using the prototype setter + input event
+// ensures React's synthetic event system sees the change.
+let _nativeInputValueSetter: ((this: HTMLInputElement, value: string) => void) | null = null;
+let _nativeTextareaValueSetter: ((this: HTMLTextAreaElement, value: string) => void) | null = null;
+
+function getNativeInputValueSetter(): (this: HTMLInputElement, value: string) => void {
+  if (!_nativeInputValueSetter) {
+    const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value");
+    _nativeInputValueSetter = (desc?.set as (this: HTMLInputElement, value: string) => void) ?? (() => {});
+  }
+  return _nativeInputValueSetter!;
+}
+
+function getNativeTextareaValueSetter(): (this: HTMLTextAreaElement, value: string) => void {
+  if (!_nativeTextareaValueSetter) {
+    const desc = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value");
+    _nativeTextareaValueSetter = (desc?.set as (this: HTMLTextAreaElement, value: string) => void) ?? (() => {});
+  }
+  return _nativeTextareaValueSetter!;
+}
+
 let monacoInjector: TextInjector | null = null;
 let terminalInjector: TextInjector | null = null;
 
@@ -36,7 +59,16 @@ function injectIntoDomElement(text: string): boolean {
     const end = el.selectionEnd ?? 0;
     const before = el.value.slice(0, start);
     const after = el.value.slice(end);
-    el.value = before + text + after;
+    const newValue = before + text + after;
+
+    // Use the native prototype setter so React's controlled-component
+    // tracking fires onChange when the input event arrives.
+    if (el instanceof HTMLTextAreaElement) {
+      getNativeTextareaValueSetter().call(el, newValue);
+    } else {
+      getNativeInputValueSetter().call(el, newValue);
+    }
+
     const newPos = start + text.length;
     el.setSelectionRange(newPos, newPos);
     el.dispatchEvent(new Event("input", { bubbles: true }));

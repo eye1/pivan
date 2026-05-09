@@ -2236,12 +2236,43 @@ code {
   min-height: 0;
 }
 
+.terminal-tab-column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
 .terminal-tab-list {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  flex: 1;
   min-height: 0;
   overflow: auto;
+}
+
+.terminal-add-button {
+  flex-shrink: 0;
+  width: 100%;
+  padding: 3px 0;
+  margin-top: 4px;
+  background: transparent;
+  border: 1px dashed #393b40;
+  border-radius: 6px;
+  color: var(--text-muted);
+  font-size: 14px;
+  cursor: pointer;
+  transition: color 120ms, border-color 120ms;
+}
+
+.terminal-add-button:hover:not(:disabled) {
+  color: var(--text-main);
+  border-color: var(--text-muted);
+}
+
+.terminal-add-button:disabled {
+  opacity: 0.3;
+  cursor: default;
 }
 
 .terminal-tab-button {

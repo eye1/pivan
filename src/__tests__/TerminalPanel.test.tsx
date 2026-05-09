@@ -76,16 +76,16 @@ describe("TerminalPanel", () => {
 
   it("renders create terminal button", () => {
     render(<TerminalPanel {...defaultProps()} />);
-    const buttons = screen.getAllByText("＋ Terminal");
-    expect(buttons.length).toBeGreaterThanOrEqual(1);
+    // Compact "＋" button always in tab column
+    const button = screen.getByTitle("New terminal");
+    expect(button).toBeDefined();
+    expect(button.textContent).toBe("＋");
   });
 
   it("disables create terminal button when no workspace root", () => {
     render(<TerminalPanel {...defaultProps()} workspaceRoot={null} />);
-    const buttons = screen.getAllByText("＋ Terminal");
-    // At least one button should be disabled
-    const disabled = buttons.some((b) => (b as HTMLButtonElement).disabled);
-    expect(disabled).toBe(true);
+    const button = screen.getByTitle("New terminal");
+    expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("renders active session indicator class", () => {

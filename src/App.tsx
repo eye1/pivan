@@ -202,6 +202,8 @@ function App() {
   const {
     commentsForLiveSession,
     commentsForSelectedTurn,
+    overallForTurn,
+    setOverallForTurn,
     addCommentForSession,
     updateCommentForSession,
     deleteCommentForSession,
@@ -460,7 +462,6 @@ function App() {
             sidebarView={sidebarView}
             setSidebarView={setSidebarView}
             isLiveCockpitOpen={isLiveCockpitOpen}
-            dictationState={dictationState}
             isDictationListening={dictationState.kind === "listening"}
             workspaceRoot={workspace?.root ?? null}
             groupedEpics={groupedEpics}
@@ -530,6 +531,8 @@ function App() {
             onUpdateAgentDiffTab={updateAgentDiffTab}
             commentsForLiveSession={commentsForLiveSession}
             commentsForSelectedTurn={commentsForSelectedTurn}
+            overallForTurn={overallForTurn}
+            setOverallForTurn={setOverallForTurn}
             addCommentForSession={addCommentForSession}
             updateCommentForSession={updateCommentForSession}
             deleteCommentForSession={deleteCommentForSession}

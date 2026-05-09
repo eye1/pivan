@@ -152,26 +152,10 @@ export function TerminalPanel({
   // ---- render ----
 
   return (
-    <>
-      <div className="panel-header editor-tabs terminal-header compact-terminal-header">
-        <div className="artifact-actions compact-actions terminal-toolbar-actions terminal-toolbar-left">
-          <button
-            className="secondary-button compact-button"
-            onClick={() => void createSession(resolveTerminalCwd(workspaceRoot, activeFilePath, selectedTaskPath))}
-            disabled={!workspaceRoot}
-          >
-            ＋ Terminal
-          </button>
-        </div>
-      </div>
-      <div className="panel-body terminal-panel-body">
-        {sessions.length === 0 ? (
-          <div className="terminal-placeholder">
-            <div className="terminal-line prompt">$ no terminal session</div>
-            <div className="terminal-line">Create a terminal to run RepoHub commands inside the app.</div>
-          </div>
-        ) : (
-          <div className="terminal-layout">
+    <div className="panel-body terminal-panel-body">
+      <div className="terminal-layout">
+        <div className="terminal-tab-column">
+          {sessions.length > 0 ? (
             <div className="terminal-tab-list" role="tablist" aria-label="Terminal sessions">
               {sessions.map((session) => {
                 const status = sessionStatuses.get(session.id) ?? "unknown";
@@ -210,24 +194,39 @@ export function TerminalPanel({
                 );
               })}
             </div>
-            <div className="terminal-session-stack">
-              {sessions.map((session) => (
-                <div
-                  key={session.id}
-                  className={activeSessionId === session.id ? "terminal-session active" : "terminal-session hidden"}
-                >
-                  <div
-                    className="terminal-canvas"
-                    ref={(node) => {
-                      containerRefs.current[session.id] = node;
-                    }}
-                  />
-                </div>
-              ))}
+          ) : null}
+          <button
+            className="terminal-add-button"
+            onClick={() => void createSession(resolveTerminalCwd(workspaceRoot, activeFilePath, selectedTaskPath))}
+            disabled={!workspaceRoot}
+            title="New terminal"
+          >
+            ＋
+          </button>
+        </div>
+        <div className="terminal-session-stack">
+          {sessions.length === 0 ? (
+            <div className="terminal-placeholder">
+              <div className="terminal-line prompt">$ no terminal session</div>
+              <div className="terminal-line">Create a terminal to run RepoHub commands inside the app.</div>
             </div>
-          </div>
-        )}
+          ) : (
+            sessions.map((session) => (
+              <div
+                key={session.id}
+                className={activeSessionId === session.id ? "terminal-session active" : "terminal-session hidden"}
+              >
+                <div
+                  className="terminal-canvas"
+                  ref={(node) => {
+                    containerRefs.current[session.id] = node;
+                  }}
+                />
+              </div>
+            ))
+          )}
+        </div>
       </div>
-    </>
+    </div>
   );
 }

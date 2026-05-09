@@ -207,6 +207,8 @@ export function EditorArea({
   onUpdateAgentDiffTab,
   commentsForLiveSession,
   commentsForSelectedTurn,
+  overallForTurn,
+  setOverallForTurn,
   addCommentForSession,
   updateCommentForSession,
   deleteCommentForSession,
@@ -248,6 +250,8 @@ export function EditorArea({
   onUpdateAgentDiffTab: (tabId: string, patch: Partial<Pick<AgentDiffTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) => void;
   commentsForLiveSession: ReviewComment[];
   commentsForSelectedTurn: (turnId: string | null) => ReviewComment[];
+  overallForTurn: (turnId: string | null) => string;
+  setOverallForTurn: (turnId: string | null, body: string) => void;
   addCommentForSession: (sessionId: number, params: { turnId: string; filePath: string | null; lineStart: number | null; lineEnd: number | null; body: string }) => void;
   updateCommentForSession: (sessionId: number, id: string, body: string) => void;
   deleteCommentForSession: (sessionId: number, id: string) => void;
@@ -485,6 +489,8 @@ export function EditorArea({
                     }}
                     commentsForLiveSession={commentsForLiveSession}
                     commentsForSelectedTurn={commentsForSelectedTurn}
+                    overallForTurn={overallForTurn}
+                    setOverallForTurn={setOverallForTurn}
                     cockpitDiffSelectionTurnId={cockpitDiffSelection?.turnId ?? null}
                     liveTerminalSessionId={liveTerminalSessionId}
                     onAddComment={(params) => {

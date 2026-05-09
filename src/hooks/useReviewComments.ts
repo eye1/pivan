@@ -25,6 +25,9 @@ export function useReviewComments(
   const [reviewCommentsBySession, setReviewCommentsBySession] = useState<
     Record<number, ReviewComment[]>
   >({});
+  const [overallByTurnBySession, setOverallByTurnBySession] = useState<
+    Record<number, Record<string, string>>
+  >({});
 
   // Clear comments when the turn identity resets (new agent turn started —
   // old review data is stale).
@@ -39,6 +42,11 @@ export function useReviewComments(
           if (!existing || existing.length === 0) return current;
           return { ...current, [liveTerminalSessionId]: [] };
         });
+        setOverallByTurnBySession((current) => {
+          const existing = current[liveTerminalSessionId];
+          if (!existing || Object.keys(existing).length === 0) return current;
+          return { ...current, [liveTerminalSessionId]: {} };
+        });
       }
     }
     prevTurnIdRef.current = newestTurnId;
@@ -49,6 +57,32 @@ export function useReviewComments(
     liveTerminalSessionId !== null
       ? (reviewCommentsBySession[liveTerminalSessionId] ?? [])
       : [];
+
+  // Derived: overall body for a specific turn (survives component remounts)
+  const overallForTurn = useCallback(
+    (turnId: string | null): string => {
+      if (!turnId || liveTerminalSessionId === null) return "";
+      return overallByTurnBySession[liveTerminalSessionId]?.[turnId] ?? "";
+    },
+    [overallByTurnBySession, liveTerminalSessionId],
+  );
+
+  const setOverallForTurn = useCallback(
+    (turnId: string | null, body: string) => {
+      if (!turnId || liveTerminalSessionId === null) return;
+      setOverallByTurnBySession((current) => {
+        const sessionMap = current[liveTerminalSessionId] ?? {};
+        if (!body && !(turnId in sessionMap)) return current;
+        return {
+          ...current,
+          [liveTerminalSessionId]: body
+            ? { ...sessionMap, [turnId]: body }
+            : (() => { const { [turnId]: _, ...rest } = sessionMap; return rest; })(),
+        };
+      });
+    },
+    [liveTerminalSessionId],
+  );
 
   // Derived: comments scoped to the currently selected turn in the cockpit
   const commentsForSelectedTurn = useCallback(
@@ -101,6 +135,12 @@ export function useReviewComments(
       if (!existing) return current;
       return { ...current, [sessionId]: clearTurnComments(existing, turnId) };
     });
+    setOverallByTurnBySession((current) => {
+      const sessionMap = current[sessionId];
+      if (!sessionMap || !(turnId in sessionMap)) return current;
+      const { [turnId]: _, ...rest } = sessionMap;
+      return { ...current, [sessionId]: rest };
+    });
   }
 
   function clearAllCommentsForSession(sessionId: number) {
@@ -113,6 +153,8 @@ export function useReviewComments(
   return {
     commentsForLiveSession,
     commentsForSelectedTurn,
+    overallForTurn,
+    setOverallForTurn,
     addCommentForSession,
     updateCommentForSession,
     deleteCommentForSession,

@@ -1,7 +1,6 @@
 import { type RefObject } from "react";
 import { type TreeApi } from "react-arborist";
 import type { EpicSummary, FileSearchResult, GitChangedFile, GitRepoStatus, ProjectTreeNode, SidebarView, TaskSummary } from "./types";
-import type { DictationState } from "./hooks/useDictation";
 import { EmptyState } from "./components";
 import { FileSearchResults, ProjectTreePanel } from "./ProjectTreePanel";
 import { useCommitAndPushAction } from "./hooks/useCommitAndPushAction";
@@ -37,7 +36,6 @@ export function Sidebar({
   sidebarView,
   setSidebarView,
   isLiveCockpitOpen,
-  dictationState,
   isDictationListening,
   workspaceRoot,
   groupedEpics,
@@ -66,7 +64,6 @@ export function Sidebar({
   sidebarView: SidebarView;
   setSidebarView: React.Dispatch<React.SetStateAction<SidebarView>>;
   isLiveCockpitOpen: boolean;
-  dictationState: DictationState;
   isDictationListening: boolean;
   workspaceRoot: string | null;
   groupedEpics: { ongoing: EpicSummary[]; activeInitiatives: EpicSummary[]; completedInitiatives: EpicSummary[] };

@@ -47,6 +47,8 @@ export function TaskCockpitPane({
   onSelectReviewPanel,
   commentsForLiveSession: _commentsForLiveSession,
   commentsForSelectedTurn,
+  overallForTurn,
+  setOverallForTurn,
   cockpitDiffSelectionTurnId: _cockpitDiffSelectionTurnId,
   liveTerminalSessionId,
   onAddComment,
@@ -85,6 +87,8 @@ export function TaskCockpitPane({
   onSelectReviewPanel: () => void;
   commentsForLiveSession: ReviewComment[];
   commentsForSelectedTurn: (turnId: string | null) => ReviewComment[];
+  overallForTurn: (turnId: string | null) => string;
+  setOverallForTurn: (turnId: string | null, body: string) => void;
   cockpitDiffSelectionTurnId: string | null;
   liveTerminalSessionId: number | null;
   onAddComment: (params: { turnId: string; filePath: string | null; lineStart: number | null; lineEnd: number | null; body: string }) => void;
@@ -339,6 +343,8 @@ export function TaskCockpitPane({
               comments={cockpitDiffSelection ? commentsForSelectedTurn(cockpitDiffSelection.turnId) : []}
               turns={visibleTurns}
               cockpitDiffSelection={cockpitDiffSelection}
+              overallBody={overallForTurn(cockpitDiffSelection?.turnId ?? null)}
+              onSetOverallBody={(body) => setOverallForTurn(cockpitDiffSelection?.turnId ?? null, body)}
               onUpdateComment={onUpdateComment}
               onDeleteComment={onDeleteComment}
               onSubmitReview={handleSubmitReview}

@@ -10,6 +10,8 @@ export function ReviewPanel({
   comments,
   turns,
   cockpitDiffSelection,
+  overallBody,
+  onSetOverallBody,
   onUpdateComment,
   onDeleteComment,
   onSubmitReview,
@@ -19,13 +21,14 @@ export function ReviewPanel({
   comments: ReviewComment[];
   turns: CockpitTurn[];
   cockpitDiffSelection: CockpitDiffSelection | null;
+  overallBody: string;
+  onSetOverallBody: (body: string) => void;
   onUpdateComment: (id: string, body: string) => void;
   onDeleteComment: (id: string) => void;
   onSubmitReview: (overallBody: string) => void;
   onNavigateToComment: (filePath: string, lineStart: number) => void;
   liveTerminalSessionId: number | null;
 }) {
-  const [overallBody, setOverallBody] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState("");
 
@@ -68,7 +71,7 @@ export function ReviewPanel({
 
   function handleSubmit() {
     onSubmitReview(overallBody.trim());
-    setOverallBody("");
+    onSetOverallBody("");
   }
 
   return (
@@ -151,7 +154,7 @@ export function ReviewPanel({
             <textarea
               className="review-panel-overall-textarea"
               value={overallBody}
-              onChange={(e) => setOverallBody(e.target.value)}
+              onChange={(e) => onSetOverallBody(e.target.value)}
               placeholder="Overall review note for this turn..."
               rows={3}
             />
