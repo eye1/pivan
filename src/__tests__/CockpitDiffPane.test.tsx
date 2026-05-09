@@ -6,7 +6,7 @@ import {
 } from "../cockpitDiffModel";
 import { CockpitDiffPane } from "../CockpitDiffPane";
 import type { CockpitDiffSelection, CockpitTurn, EditRecord } from "../types";
-import { makeCockpitTurn, makeTurnFile, makeEditRecord } from "./factories";
+import { makeCockpitTurn, makeTurnFile } from "./factories";
 
 // ---------------------------------------------------------------------------
 // cockpitDiffKey
@@ -84,7 +84,6 @@ describe("cockpitDiffModelPaths", () => {
   });
 
   it("key matches model path dimensions", () => {
-    const key = cockpitDiffKey("turn-1", 2, "dir/file.ts");
     const paths = cockpitDiffModelPaths("turn-1", 2, "dir/file.ts");
     // Both original and modified paths contain the key's identifying segment
     const segment = "turn-1/2/dir/file.ts";

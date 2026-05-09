@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import {
   EmptyState,
@@ -6,7 +6,6 @@ import {
   TaskProgressBar,
   MarkdownContent,
 } from "../components";
-import type { OpenTab, TaskSummary } from "../types";
 import { makeTaskSummary, makeProjectFileTab } from "./factories";
 
 // ---------------------------------------------------------------------------

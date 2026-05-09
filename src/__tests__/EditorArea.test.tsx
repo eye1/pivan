@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { EditorArea } from "../EditorArea";
-import type { OpenTab, AgentStatus, CockpitDiffSelection, CockpitTurn, EditRecord, MarkdownMode, SidebarView, TaskSummary, WorkspaceSummary } from "../types";
-import { makeProjectFileTab, makeTaskArtifactTab } from "./factories";
+import type { OpenTab, AgentStatus, MarkdownMode, SidebarView } from "../types";
+import { makeProjectFileTab } from "./factories";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -52,8 +52,6 @@ vi.mock("../diffModelPaths", () => ({
 // ---------------------------------------------------------------------------
 
 const noop = () => {};
-const asyncNoop = async () => {};
-
 type EditorHandlers = Parameters<typeof EditorArea>[0]["handlers"];
 
 const defaultHandlers: EditorHandlers = {

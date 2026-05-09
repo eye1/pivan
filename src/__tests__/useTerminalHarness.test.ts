@@ -120,16 +120,6 @@ function makeTaskActivatedEvent(taskPath: string, sessionId = "1"): HarnessGuiEv
   });
 }
 
-function makeFileEditedEvent(paths: string[], sessionId = "1"): HarnessGuiEvent {
-  return makeHarnessGuiEvent({
-    eventType: "files-updated",
-    taskPath: TASK_PATH,
-    filePaths: paths,
-    primaryPath: paths[0] ?? null,
-    guiTerminalSessionId: sessionId,
-  });
-}
-
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -182,7 +172,7 @@ describe("useTerminalHarness — session → task mapping", () => {
   });
 
   it("high-level rememberTerminalSessionTask updates state and syncs for live session", async () => {
-    const { result, rerender } = renderHook_();
+    const { result } = renderHook_();
 
     // Set live session to 1
     await act(async () => {

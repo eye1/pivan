@@ -1,0 +1,150 @@
+import { describe, test, expect } from "vitest";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join, extname, resolve } from "node:path";
+
+const SRC_DIR = resolve(__dirname, "..");
+const APP_CSS_PATH = join(SRC_DIR, "App.css");
+
+/**
+ * Extract all distinct class names from a CSS string.
+ * Handles: .class, .class:hover, .class::after, .parent .child
+ * Strips pseudo-classes/elements and bracket attribute selectors.
+ */
+function extractClassNames(css: string): string[] {
+  const seen = new Set<string>();
+  // Match `.` followed by a CSS identifier
+  const classRegex = /\.([a-zA-Z_][\w-]*)/g;
+  let match;
+  while ((match = classRegex.exec(css)) !== null) {
+    seen.add(match[1]);
+  }
+  return [...seen].sort();
+}
+
+/** Find all .tsx and .ts files under a directory (recursive). */
+function collectTsFiles(dir: string): string[] {
+  const results: string[] = [];
+  for (const entry of readdirSync(dir)) {
+    const full = join(dir, entry);
+    if (entry.startsWith(".")) continue;
+    if (entry === "node_modules") continue;
+    const st = statSync(full);
+    if (st.isDirectory()) {
+      results.push(...collectTsFiles(full));
+    } else if (st.isFile()) {
+      const ext = extname(entry);
+      if (ext === ".tsx" || ext === ".ts") {
+        results.push(full);
+      }
+    }
+  }
+  return results;
+}
+
+/**
+ * Returns true if `className` appears as a word in the content.
+ * Uses a regex with start/end boundaries to avoid matching substrings.
+ */
+function classUsedInContent(className: string, content: string): boolean {
+  const regex = new RegExp(
+    `(?:className|class|(?:["'\\\`]))[^"'\`]*\\b${escapeRegex(className)}\\b`
+  );
+  return regex.test(content);
+}
+
+function escapeRegex(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/** Find all compound-selector parent classes in CSS: .parentA .childB, .parentA > .childB */
+function findCompoundParents(css: string): Map<string, Set<string>> {
+  // Maps parent class → set of child classes it scopes
+  const parents = new Map<string, Set<string>>();
+  const ruleRegex = /\{/g;
+  // For each rule block, find compound class selectors
+  const blockRegex = /([^{]+)\{/g;
+  let blockMatch;
+  while ((blockMatch = blockRegex.exec(css)) !== null) {
+    const selector = blockMatch[1].trim();
+    const classNames = [...selector.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map(
+      (m) => m[1]
+    );
+    if (classNames.length >= 2) {
+      // The first class(es) up to the last are parents, the last is the child
+      const child = classNames[classNames.length - 1];
+      for (let i = 0; i < classNames.length - 1; i++) {
+        const parent = classNames[i];
+        if (!parents.has(parent)) parents.set(parent, new Set());
+        parents.get(parent)!.add(child);
+      }
+    }
+  }
+  return parents;
+}
+
+describe("App.css dead-class detection", () => {
+  test("no unused CSS classes in App.css", () => {
+    const css = readFileSync(APP_CSS_PATH, "utf-8");
+
+    const allClasses = extractClassNames(css);
+    const tsFiles = collectTsFiles(SRC_DIR);
+
+    // Read all TS/TSX content into a combined search corpus
+    const fileContents = new Map<string, string>();
+    for (const f of tsFiles) {
+      fileContents.set(f, readFileSync(f, "utf-8"));
+    }
+
+    // Build compound-parent map
+    const compoundParents = findCompoundParents(css);
+
+    // Check each class
+    const unused: string[] = [];
+
+    for (const cls of allClasses) {
+      // Skip CSS custom properties (variables like --something)
+      if (cls.startsWith("--")) continue;
+
+      // Check direct usage: appears in any TSX/TS file
+      let found = false;
+      for (const [, content] of fileContents) {
+        if (classUsedInContent(cls, content)) {
+          found = true;
+          break;
+        }
+      }
+
+      // If not found directly, check compound-parent chain:
+      // a class is "used" if it's a compound parent of a used child
+      if (!found && compoundParents.has(cls)) {
+        const children = compoundParents.get(cls)!;
+        for (const child of children) {
+          for (const [, content] of fileContents) {
+            if (classUsedInContent(child, content)) {
+              found = true;
+              break;
+            }
+          }
+          if (found) break;
+        }
+      }
+
+      if (!found) {
+        unused.push(cls);
+      }
+    }
+
+    if (unused.length > 0) {
+      const report = [
+        `Found ${unused.length} unused CSS class(es) in App.css:`,
+        ...unused.map((c) => `  - .${c}`),
+        "",
+        "Remove them from App.css or add usage in a .tsx/.ts file.",
+      ].join("\n");
+      expect.fail(report);
+    } else {
+      expect(unused).toHaveLength(0);
+      expect(allClasses.length).toBeGreaterThan(150); // sanity: there are many used classes
+    }
+  });
+});

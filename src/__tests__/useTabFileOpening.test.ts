@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { useTabFileOpening } from "../hooks/useTabFileOpening";
 import { makeTaskSummary } from "./factories";
-import type { OpenTab, TaskSummary } from "../types";
+import type { OpenTab } from "../types";
 
 // ---------------------------------------------------------------------------
 // Mocks

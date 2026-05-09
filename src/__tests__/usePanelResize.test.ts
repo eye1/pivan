@@ -19,17 +19,6 @@ vi.mock("../parsers", () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-/** Simulate a mouse move + up sequence after a resize-start event */
-function simulateResize(
-  startEvent: Partial<React.MouseEvent<HTMLDivElement>>,
-  moveDelta: number,
-  moveHandler: (event: MouseEvent) => void,
-) {
-  const startClient = startEvent.clientX ?? startEvent.clientY ?? 0;
-  moveHandler(new MouseEvent("mousemove", { clientX: startClient + moveDelta, clientY: startClient + moveDelta } as any));
-  window.dispatchEvent(new MouseEvent("mouseup"));
-}
-
 // ---------------------------------------------------------------------------
 // usePanelResize
 // ---------------------------------------------------------------------------
@@ -124,8 +113,6 @@ describe("usePanelResize", () => {
 
   it("restores cursor and userSelect on mouseup", () => {
     const prevCursor = document.body.style.cursor;
-    const prevSelect = document.body.style.userSelect;
-
     const ref = { current: document.createElement("div") };
     vi.spyOn(ref.current, "getBoundingClientRect").mockReturnValue({
       left: 0, top: 0, width: 1200, height: 800,

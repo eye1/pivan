@@ -182,10 +182,6 @@ describe("reviewComments reducer", () => {
 
   describe("clearAllComments", () => {
     it("returns an empty array", () => {
-      const state = [
-        makeComment({ id: "rc-1" }),
-        makeComment({ id: "rc-2" }),
-      ];
       expect(clearAllComments()).toEqual([]);
     });
   });
