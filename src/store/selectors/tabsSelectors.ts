@@ -2,6 +2,7 @@ import { createSelector } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
 import type { OpenTab, LiveCockpitTab } from "../../types";
 import { LIVE_COCKPIT_TAB_ID } from "../../types";
+import { selectCockpitVisible } from "./uiPrefsSelectors";
 
 export const selectTabsById = (s: RootState) => s.tabs.byId;
 export const selectTabsOrder = (s: RootState) => s.tabs.order;
@@ -14,74 +15,60 @@ export const selectOpenTabs = createSelector(
 );
 
 // ---------------------------------------------------------------------------
+// T057 COCKPIT_MARKER_TAB — slim marker for the virtual cockpit tab.
+// No content fields (content comes from sessionsSlice via cockpitSelectors).
+// ---------------------------------------------------------------------------
 
-/**
- * Synthetic cockpit tab — derived from session + selection state.
- * Returns null when no cockpit should be visible (no selected task or
- * live session inactive).
- */
+const COCKPIT_MARKER_TAB: LiveCockpitTab = {
+  id: LIVE_COCKPIT_TAB_ID,
+  path: LIVE_COCKPIT_TAB_ID,
+  name: "Cockpit",
+  content: "",
+  savedContent: "",
+  isDirty: false,
+  language: "markdown",
+  isMarkdown: true,
+  isImage: false,
+  imageUrl: null,
+  isReadOnly: true,
+  kind: "live-cockpit" as const,
+};
+
+// ---------------------------------------------------------------------------
+// T057 — cockpit visibility is now a user-driven boolean (uiPrefsSlice).
+// Harness events never touch it. The marker tab has NO content fields —
+// content is read from sessionsSlice via cockpitSelectors.
+// ---------------------------------------------------------------------------
+
 export const selectLiveCockpitTab = createSelector(
-  [
-    (s: RootState) => s.harness.liveTerminalSessionId,
-    (s: RootState) => s.harness.sessionStatuses,
-    (s: RootState) => s.sessions.byId,
-  ],
-  (liveSid, sessionStatuses, sessionsById): LiveCockpitTab | null => {
-    if (liveSid === null) return null;
-    // Show cockpit if any session has an agent running (singleton panel
-    // persists across session switches) OR current session has a task.
-    const anyAgentRunning = Object.keys(sessionStatuses).length > 0;
-    const hasTask = (sessionsById[liveSid]?.taskPath ?? null) !== null;
-    if (!anyAgentRunning && !hasTask) return null;
-
-    const session = sessionsById[liveSid];
-    const taskPath = session?.taskPath ?? null;
-
-    return {
-      id: LIVE_COCKPIT_TAB_ID,
-      path: taskPath ?? LIVE_COCKPIT_TAB_ID,
-      name: "Cockpit",
-      content: "",
-      savedContent: "",
-      isDirty: false,
-      language: "markdown",
-      isMarkdown: true,
-      isImage: false,
-      imageUrl: null,
-      isReadOnly: true,
-      kind: "live-cockpit" as const,
-      cockpitTaskPath: taskPath ?? undefined,
-      cockpitChecklistPath: session?.cockpitChecklistPath ?? undefined,
-      cockpitChecklistContent: session?.cockpitChecklistContent ?? "",
-      cockpitTracePath: session?.cockpitTracePath ?? undefined,
-      cockpitTraceContent: session?.cockpitTraceContent ?? undefined,
-    };
-  },
+  [selectCockpitVisible],
+  (visible): LiveCockpitTab | null => (visible ? COCKPIT_MARKER_TAB : null),
 );
 
 /**
  * Visible tabs = physical tabs + optional virtual cockpit.
  * Cockpit always appends last so it doesn't shift physical tab order.
+ * Defensive: filters any stray physical live-cockpit tabs (none should exist post-T057).
  */
 export const selectVisibleTabs = createSelector(
   [selectOpenTabs, selectLiveCockpitTab],
-  (physicalTabs, cockpitTab) =>
-    cockpitTab ? [...physicalTabs, cockpitTab] : physicalTabs,
+  (physicalTabs, cockpitTab) => {
+    if (!cockpitTab) return physicalTabs;
+    const physical = physicalTabs.filter((t) => t.kind !== "live-cockpit");
+    return [...physical, cockpitTab];
+  },
 );
 
 /**
- * Whether a live cockpit is open — physical tab OR virtual cockpit.
+ * T057 — cockpit open state is just the visibility flag.
+ * No physical live-cockpit tabs exist in tabs.byId post-T057.
  */
-export const selectIsLiveCockpitOpen = createSelector(
-  [selectTabsById, selectLiveCockpitTab],
-  (byId, cockpitTab) =>
-    Object.values(byId).some((t) => t.kind === "live-cockpit") || cockpitTab !== null,
-);
+export const selectIsLiveCockpitOpen = selectCockpitVisible;
 
 /**
  * Active tab — resolves from physical tabs first, falls back to virtual
- * cockpit (T056). This supports tabActivated(LIVE_COCKPIT_TAB_ID) even
- * though the cockpit no longer lives in tabs.byId.
+ * cockpit (T056 → T057). This supports tabActivated(LIVE_COCKPIT_TAB_ID)
+ * even though the cockpit no longer lives in tabs.byId.
  */
 export const selectActiveTab = createSelector(
   [selectTabsById, selectActiveTabId, selectLiveCockpitTab],

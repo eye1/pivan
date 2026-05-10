@@ -168,7 +168,6 @@ vi.mock("../hooks/useTerminalHarness", () => ({
     setTerminalSessionTaskPaths: vi.fn(),
     editingNowPath: null,
     turns: [],
-    syncTaskSelectionForTerminalSession: vi.fn(),
   }),
 }));
 

@@ -43,6 +43,46 @@ export const selectVisibleTabs = createSelector(
 
 The cockpit doesn't live in `tabs.byId`. It's a synthetic tab appended by `selectVisibleTabs` when conditions are met. `session-ended` just clears the session status — the selector derives absence. Bugs #1 and #5 become structurally impossible.
 
+### A14 — Harness updates per-session data; user updates UI state. The two layers never cross. (T057)
+
+Harness events (`processHarnessEvent`) write **only** to per-session slices (`harnessSlice.sessionStatuses`, `sessionsSlice.cockpit*`, `sessionsSlice.taskPath`). They never dispatch into UI-state actions (`tabActivated`, `liveSessionChanged`, `taskOpened`, `selectionCleared`, `cockpitShown`, `cockpitHidden`).
+
+The user controls cockpit visibility (`uiPrefsSlice.cockpitVisible`), active tab (`tabsSlice.activeTabId`), live session (`harnessSlice.liveTerminalSessionId`), and sidebar selection (`selectionSlice.*`) — through direct UI gestures. Harness events write data in the background regardless of visibility; when the user opens the cockpit, selectors derive current state from `sessions.byId[liveSid]`.
+
+#### A14.1 — Slice-field-must-have-reader subrule
+
+Every slice field added or kept must have at least **one selector or component reader**. Orphaned fields that are set by reducers but never read are deleted before the task closes. This prevents orphan drift (lesson from T053 V3 `workspaceError`/`sidebarHidden` and T056 `cockpitContentReady`).
+
+#### A14 worked example: cockpit visibility (before → after T057)
+
+**Before T057** — harness events mutated UI state at multiple sites:
+- Pre-route: `dispatch(tabActivated(LIVE_COCKPIT_TAB_ID))` when agent started
+- Post-`task-activated`: `dispatch(tabActivated(LIVE_COCKPIT_TAB_ID))` to show cockpit
+- Post-`task-activated`: `dispatch(liveSessionChanged(eventSessionId))` cross-session jump
+- Post-`task-activated`: `dispatch(taskOpened(...))` sidebar follows harness
+
+Forgetting any of these caused visibility gaps (T056 smoke bugs #1-#7). The harness was orchestrating UI state.
+
+**After T057** — one boolean, no harness mutation:
+```ts
+// uiPrefsSlice — fully user-driven, persisted
+cockpitVisible: boolean  // default: false
+cockpitShown()  // user clicked cockpit button
+cockpitHidden() // user clicked cockpit close
+
+// tabsSelectors — visibility derived from user flag
+const COCKPIT_MARKER_TAB: LiveCockpitTab = { id: "task-cockpit:live", /* no content fields */ };
+export const selectLiveCockpitTab = createSelector(
+  [selectCockpitVisible],
+  (visible) => visible ? COCKPIT_MARKER_TAB : null,
+);
+
+// cockpitSelectors — content derived from sessionsSlice
+// (no tab-object field reads; no harness-can-mutate-this path)
+```
+
+`processHarnessEvent` dispatches zero UI-state actions. The harness writes per-session data into `sessionsSlice`; selectors derive cockpit content from `sessions.byId[liveSid]`. The user opens/closes via `cockpitVisible`. Two layers, never crossing.
+
 ### Surviving extraReducers (post-T056 inventory)
 
 | Slice | Listens to | Verdict |
@@ -69,7 +109,7 @@ Seven slices. One file per slice, single-responsibility.
 | `tabsSlice` | `openTabs`, `activeTabId`, per-tab `markdownMode` | `useTabs` (state portion) |
 | `gitSlice` | `gitStatus`, `selectedDiffPath`, `diffOriginalContent`, `diffModifiedContent`, loading/notice state | `useGitDiff` (state portion) |
 | `workspaceSlice` | `workspace`, `directoryEntries`, `expandedPaths`, `loadingDirectories` | `useWorkspaceTree` (state portion) |
-| `uiPrefsSlice` | `sidebarView`, `sidebarWidth`, `terminalHeight`, `hideDone`, `isCockpitRailExpanded`, `activeCockpitRailPanel`, `sidebarHidden`, `cockpitRailWidth`, `autoCommitEnabled`, `workspaceError` | `useUiPreferences`, `useAutocommitMode`, App.tsx local `useState` cells |
+| `uiPrefsSlice` | `sidebarView`, `sidebarWidth`, `terminalHeight`, `hideDone`, `isCockpitRailExpanded`, `activeCockpitRailPanel`, `sidebarHidden`, `cockpitRailWidth`, `cockpitVisible`, `autoCommitEnabled`, `workspaceError` | `useUiPreferences`, `useAutocommitMode`, App.tsx local `useState` cells |
 
 ---
 
@@ -86,6 +126,7 @@ Seven slices. One file per slice, single-responsibility.
 | `sidebarHidden` | `uiPrefs` | ✅ localStorage | Persisted across reload, cross-component (App layout + resizer) |
 | `cockpitRailWidth` | `uiPrefs` | ✅ localStorage | Persisted, cross-component (App + EditorArea layout) |
 | `autoCommitEnabled` | `uiPrefs` | ✅ filesystem | Persisted, cross-component (App + EditorArea) |
+| `cockpitVisible` | `uiPrefs` | ✅ localStorage | T057 — user-driven cockpit visibility. Harness events never touch it. Cross-component (App + EditorArea + selectors). |
 | `workspaceError` | `uiPrefs` | ❌ | Cross-component error banner + ~22 dispatch sites (thunks, hooks) |
 | `isCockpitRailExpanded` | `uiPrefs` | ❌ | Cross-component (App + EditorArea cockpit rail) |
 | `activeCockpitRailPanel` | `uiPrefs` | ❌ | Cross-component (App + EditorArea panel selection) |

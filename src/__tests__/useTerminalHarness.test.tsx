@@ -153,42 +153,6 @@ describe("useTerminalHarness — terminal session task paths", () => {
   });
 });
 
-describe("useTerminalHarness — syncTaskSelectionForTerminalSession", () => {
-  it("selects epic/task when session has remembered task", async () => {
-    mockScan.mockResolvedValue(WORKSPACE);
-    const { result, store } = renderHook_();
-
-    await act(async () => {
-      // Set remembered task path via sessionsSlice
-      store.dispatch({ type: "sessions/taskRemembered", payload: { sessionId: 1, taskPath: TASK_PATH } });
-    });
-
-    await act(async () => {
-      await result.current.syncTaskSelectionForTerminalSession(1);
-    });
-
-    expect(store.getState().selection.epicId).toBe("E0001");
-    expect(store.getState().selection.taskPath).toBe(TASK_PATH);
-    expect(store.getState().uiPrefs.sidebarView).toBe("tasks");
-  });
-
-  it("no-ops for null session (no explicit clear — selectors handle staleness T056 B2)", async () => {
-    const { result, store } = renderHook_();
-
-    // Set initial state
-    store.dispatch({ type: "selection/taskOpened", payload: { epicId: "E0001", taskPath: TASK_PATH } });
-    const before = store.getState().selection.taskPath;
-
-    await act(async () => {
-      await result.current.syncTaskSelectionForTerminalSession(null);
-    });
-
-    // T056 B2: no explicit selectionCleared — raw state preserved,
-    // but selectSelectedTaskPath validates against workspace at read time.
-    expect(store.getState().selection.taskPath).toBe(before);
-  });
-});
-
 describe("useTerminalHarness — editingNowPath and turns", () => {
   it("returns null editingNowPath when no live session", () => {
     const { result } = renderHook_();

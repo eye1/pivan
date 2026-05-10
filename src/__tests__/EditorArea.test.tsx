@@ -8,6 +8,8 @@ import { EditorArea } from "../EditorArea";
 import type { OpenTab, AgentStatus, MarkdownMode, SidebarView } from "../types";
 import { tabsSlice } from "../store/slices/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
+import { harnessSlice } from "../store/slices/harnessSlice";
+import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { makeProjectFileTab } from "./factories";
 
 // ---------------------------------------------------------------------------
@@ -16,7 +18,12 @@ import { makeProjectFileTab } from "./factories";
 
 function createTestStore() {
   return configureStore({
-    reducer: { tabs: tabsSlice.reducer, uiPrefs: uiPrefsSlice.reducer },
+    reducer: {
+      tabs: tabsSlice.reducer,
+      uiPrefs: uiPrefsSlice.reducer,
+      harness: harnessSlice.reducer,
+      sessions: sessionsSlice.reducer,
+    },
   });
 }
 

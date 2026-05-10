@@ -10,15 +10,12 @@ import { workspaceErrorSet, sidebarHiddenSet, cockpitRailWidthChanged } from "./
 import { selectCockpitDiffSelection, selectLiveDiffEnabled, selectCommentsForLiveSession } from "./store/selectors/sessionsSelectors";
 import { selectSelectedEpicId, selectSelectedTaskPath, selectBrowsedTaskPath, selectHighlightedTaskPath } from "./store/selectors/selectionSelectors";
 import { selectWorkspaceError, selectSidebarHidden, selectCockpitRailWidth } from "./store/selectors/uiPrefsSelectors";
-import { selectLiveCockpitTab } from "./store/selectors/tabsSelectors";
-import { tabClosed } from "./store/slices/tabsSlice";
-import { openStandbyCockpit } from "./store/thunks/tabsThunks";
+import { toggleCockpit } from "./store/thunks/tabsThunks";
 import type {
   CockpitDiffSelection,
   EpicSummary,
   ProjectTreeNode,
 } from "./types";
-import { LIVE_COCKPIT_TAB_ID } from "./types";
 import {
   buildProjectTree,
   computeEpicProgressPercent,
@@ -133,8 +130,6 @@ function App() {
     refreshWorkspaceSummary,
   });
 
-  const hasVirtualCockpit = useAppSelector(selectLiveCockpitTab) !== null;
-
   // V3.3 — useTerminalHarness is now parameterless (Tauri listener in harnessListener.ts)
   const {
     activeTerminalSessionId,
@@ -145,7 +140,6 @@ function App() {
     setTerminalSessionTaskPaths,
     editingNowPath,
     turns,
-    syncTaskSelectionForTerminalSession,
   } = useTerminalHarness();
 
   const {
@@ -467,18 +461,10 @@ function App() {
       openGitDiffTab(path);
     },
     onToggleCockpit: () => {
-      // T056 — hybrid: virtual cockpit during harness operation, physical
-      // standby when manually opened via button with no active session.
-      if (isLiveCockpitOpen) {
-        // Close: if physical (in tabs.byId), close it; otherwise activate last physical tab
-        dispatch(tabClosed(LIVE_COCKPIT_TAB_ID));
-      } else if (hasVirtualCockpit) {
-        // Virtual cockpit exists — activate it
-        setActiveTabId(LIVE_COCKPIT_TAB_ID);
-      } else {
-        // No session — open standby physical cockpit tab
-        dispatch(openStandbyCockpit());
-      }
+      // T057 — single user gesture: toggle cockpit visibility + focus.
+      // Cockpit is always virtual (selector-derived); thunk handles
+      // open+focus or close+fallback.
+      dispatch(toggleCockpit());
     },
     onToggleDictation: toggleDictation,
   };
@@ -645,7 +631,11 @@ function App() {
             onSessionCreated={(sessionId) => {
               setTerminalSessionTaskPaths((current) => ({ ...current, [sessionId]: null }));
             }}
-            onSessionSelected={(sessionId) => void syncTaskSelectionForTerminalSession(sessionId)}
+            onSessionSelected={(sessionId) => {
+              // T057 A14 strict separation: terminal click changes live session only.
+              // Sidebar and cockpit visibility are user-driven; no task sync here.
+              setLiveTerminalSessionId(sessionId);
+            }}
             onSessionClosed={(sessionId) => {
               setTerminalSessionTaskPaths((current) => {
                 if (!(sessionId in current)) return current;

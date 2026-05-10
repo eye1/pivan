@@ -1,27 +1,32 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
-import type { HarnessGuiEvent, WorkspaceSummary, LiveCockpitTab, TaskSummary } from "../../types";
+import type { HarnessGuiEvent, WorkspaceSummary } from "../../types";
 import type { HarnessEventPlan } from "../../harness/planner";
 import {
   agentBusy, agentIdle, agentAwaitingInput,
   fileEditing, fileEdited, taskActivated, sessionEnded,
-  liveSessionChanged,
 } from "../slices/harnessSlice";
 import { taskRemembered, cockpitContentLoaded } from "../slices/sessionsSlice";
-import { taskOpened } from "../slices/selectionSlice";
-import { tabsRefreshedFromDisk, tabActivated } from "../slices/tabsSlice";
-import { LIVE_COCKPIT_TAB_ID } from "../../types";
 import { findTaskForPath, joinPath } from "../../parsers";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../../services/workspace";
+import { tabsRefreshedFromDisk } from "../slices/tabsSlice";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
 
 // ---------------------------------------------------------------------------
-// processHarnessEvent — main harness event handler. T056 slimmed from
-// 253 LOC / 29 dispatches to ~80 LOC / ≤10 dispatches.
+// T057 processHarnessEvent — main harness event handler.
 //
-// Architecture (A13): one dispatch per logical event.
-// Cross-cutting invariants (cockpit lifetime, selection validity) are derived
-// by selectors, not maintained imperatively at N dispatch sites.
+// Architecture (A13 + A14):
+//   A13 — one dispatch per logical event; derivation over orchestration.
+//   A14 — harness updates per-session data; user updates UI state.
+//         The two layers never cross.
+//
+// Harness events NEVER dispatch: tabActivated, liveSessionChanged,
+// taskOpened, selectionCleared, cockpitShown, cockpitHidden.
+// Only per-session data mutations + file refresh.
+//
+// T057 stripped: pre-route tabActivated, post-task tabActivated,
+// cross-session liveSessionChanged, taskOpened sidebar sync.
+// Size gate: ≤ 95 LOC, ≤ 14 dispatches.
 // ---------------------------------------------------------------------------
 
 export const processHarnessEvent = createAsyncThunk<
@@ -41,16 +46,7 @@ export const processHarnessEvent = createAsyncThunk<
       dispatch(agentIdle({ sessionId: sid, now }));
     } else if (action.kind === "agent-awaiting-input") dispatch(agentAwaitingInput({ sessionId: sid }));
   }
-  if (plan.preRouteActions.length > 0) {
-    // T056 — when agent starts in a session, auto-activate the cockpit tab
-    // if it just became visible (sessionStatuses now exists).
-    const state = getState() as RootState;
-    const liveSid = state.harness.liveTerminalSessionId;
-    if (liveSid !== null && state.harness.sessionStatuses[liveSid]) {
-      dispatch(tabActivated(LIVE_COCKPIT_TAB_ID));
-    }
-    return;
-  }
+  if (plan.preRouteActions.length > 0) return;
 
   const eventSessionId = plan.eventSessionId;
 
@@ -61,15 +57,10 @@ export const processHarnessEvent = createAsyncThunk<
     const sid = eventSessionId!;
     dispatch(sessionEnded({ sessionId: sid }));
     dispatch(taskRemembered({ sessionId: sid, taskPath: null }));
-    // Clear cockpit content for this session
-    dispatch(cockpitContentLoaded({
-      sessionId: sid,
-      checklistPath: null,
-      checklistContent: "",
-      tracePath: null,
-      traceContent: null,
-    }));
-    // T056 B1 + B2: no tabClosed, no selectionCleared. Both derived.
+    // T057 — cockpit content clears naturally: taskPath=null → selectors return empty.
+    // No explicit cockpitContentLoaded dispatch needed.
+    // T056 B1 + B2 + T057: no tabClosed, no selectionCleared.
+    // Cockpit visibility is user-driven in uiPrefsSlice — not touched here.
     return;
   }
 
@@ -107,82 +98,36 @@ export const processHarnessEvent = createAsyncThunk<
   let taskMatch: ReturnType<typeof findTaskForPath> | null = null;
   if (event.taskPath && workspaceSnapshot) {
     taskMatch = findTaskForPath(workspaceSnapshot, event.taskPath);
-    if (!taskMatch) {
-      const retry = await dispatch(refreshWorkspaceSummary()).unwrap().catch(() => null);
-      workspaceSnapshot = retry;
-      if (workspaceSnapshot) taskMatch = findTaskForPath(workspaceSnapshot, event.taskPath);
-    }
   }
 
-  const effectiveLiveSid =
-    (isTaskActivated && eventSessionId !== null) ? eventSessionId! : liveTerminalSessionId!;
-
-  if (isTaskActivated && eventSessionId !== null && eventSessionId !== liveTerminalSessionId) {
-    dispatch(liveSessionChanged(eventSessionId));
-  }
+  // T057 — harness does NOT change liveTerminalSessionId.
+  // Use eventSessionId as target only when task-activated.
+  const targetSessionId = (isTaskActivated && eventSessionId !== null)
+    ? eventSessionId!
+    : liveTerminalSessionId!;
 
   if (event.taskPath) {
     dispatch(taskRemembered({
-      sessionId: effectiveLiveSid,
+      sessionId: targetSessionId,
       taskPath: taskMatch?.task.path ?? event.taskPath,
     }));
   }
 
-  // Sync sidebar selection inline (was syncTaskSelectionForThunk).
-  // No selectionCleared — selectors return null when stale (T056 B2).
-  if (taskMatch) {
-    dispatch(taskOpened({ epicId: taskMatch.epic.id, taskPath: taskMatch.task.path }));
-  }
-
   if (isTaskActivated) {
-    dispatch(taskActivated({ sessionId: effectiveLiveSid }));
-    await dispatch(loadCockpitContent({ sessionId: effectiveLiveSid })).unwrap().catch(() => {});
-    dispatch(tabActivated(LIVE_COCKPIT_TAB_ID));
+    dispatch(taskActivated({ sessionId: targetSessionId }));
+    await dispatch(loadCockpitContent({ sessionId: targetSessionId })).unwrap().catch(() => {});
+    // T057 — no tabActivated here. Cockpit visibility is user-driven.
   } else {
     await dispatch(refreshCockpitContentIfTouched({
-      sessionId: effectiveLiveSid,
+      sessionId: targetSessionId,
       filePaths: event.filePaths,
     })).unwrap().catch(() => {});
   }
 });
 
 // ---------------------------------------------------------------------------
-// syncTaskSelectionForTerminalSession — restore sidebar selection + cockpit
-// content when switching terminal tabs. T056 slimmed: no selectionCleared,
-// cockpit content loaded into sessionsSlice instead of tabs.byId.
-// ---------------------------------------------------------------------------
-
-export const syncTaskSelectionForTerminalSession = createAsyncThunk<
-  TaskSummary | null,
-  { sessionId: number | null }
->("harness/syncTaskSelection", async ({ sessionId }, { dispatch, getState }) => {
-  const state = getState() as RootState;
-  if (sessionId === null) return null;
-
-  const rememberedTaskPath = state.sessions.byId[sessionId]?.taskPath ?? null;
-  if (!rememberedTaskPath) return null;
-
-  let workspace = state.workspace.summary;
-  if (!workspace) {
-    const result = await dispatch(refreshWorkspaceSummary()).unwrap().catch(() => null);
-    workspace = result;
-    if (!workspace) return null;
-  }
-
-  const taskMatch = findTaskForPath(workspace, rememberedTaskPath);
-  if (!taskMatch || !taskMatch.task.latestVersion) return null;
-
-  dispatch(taskOpened({ epicId: taskMatch.epic.id, taskPath: taskMatch.task.path }));
-
-  await dispatch(loadCockpitContent({ sessionId })).unwrap().catch(() => {});
-  dispatch(tabActivated(LIVE_COCKPIT_TAB_ID));
-
-  return taskMatch.task;
-});
-
-// ---------------------------------------------------------------------------
 // loadCockpitContent — read checklist + trace from disk, store in sessionsSlice.
-// The virtual cockpit selector reads from sessionsSlice instead of tabs.byId.
+// The cockpit selectors derive content from sessionsSlice.
 // ---------------------------------------------------------------------------
 
 const loadCockpitContent = createAsyncThunk<
@@ -264,8 +209,7 @@ const refreshCockpitContentIfTouched = createAsyncThunk<
 
 // ---------------------------------------------------------------------------
 // refreshTouchedFiles — re-read files touched by a harness event from disk.
-// T056: cockpit content is now in sessionsSlice, not tabs.byId, so the
-// cockpit-specific path below is gone.
+// T057: cockpit content is in sessionsSlice only. No cockpit branch here.
 // ---------------------------------------------------------------------------
 
 const refreshTouchedFiles = createAsyncThunk<
@@ -276,12 +220,6 @@ const refreshTouchedFiles = createAsyncThunk<
   const openTabs = Object.values(state.tabs.byId);
   const touchedSet = new Set(filePaths);
   const touchedOpenTabs = openTabs.filter((tab) => touchedSet.has(tab.path));
-  const touchedCockpitTabs = openTabs.filter(
-    (tab): tab is LiveCockpitTab =>
-      tab.kind === "live-cockpit" &&
-      ((tab.cockpitChecklistPath != null && touchedSet.has(tab.cockpitChecklistPath)) ||
-        (tab.cockpitTracePath != null && touchedSet.has(tab.cockpitTracePath))),
-  );
 
   const refreshed = await Promise.all(
     touchedOpenTabs.map(async (tab) => {
@@ -294,19 +232,7 @@ const refreshTouchedFiles = createAsyncThunk<
     }),
   );
 
-  const refreshedCockpits = await Promise.all(
-    touchedCockpitTabs.map(async (tab) => {
-      try {
-        const checklistContent = tab.cockpitChecklistPath
-          ? await readWorkspaceFile(tab.cockpitChecklistPath)
-          : tab.cockpitChecklistContent ?? "";
-        const traceContent = tab.cockpitTracePath ? await readWorkspaceFile(tab.cockpitTracePath).catch(() => null) : null;
-        return { ...tab, cockpitChecklistContent: checklistContent, cockpitTraceContent: traceContent };
-      } catch { return tab; }
-    }),
-  );
-
-  if (refreshed.length > 0 || refreshedCockpits.length > 0) {
-    dispatch(tabsRefreshedFromDisk([...refreshed, ...refreshedCockpits]));
+  if (refreshed.length > 0) {
+    dispatch(tabsRefreshedFromDisk(refreshed));
   }
 });

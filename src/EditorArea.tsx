@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from "react";
-import { useAppDispatch } from "./store/hooks";
+import { useAppDispatch, useAppSelector } from "./store/hooks";
+import { selectCockpitTaskPath, selectCockpitChecklist, selectCockpitTrace } from "./store/selectors/cockpitSelectors";
 import { saveTabContent } from "./store/thunks/tabsThunks";
 import { tabMarkdownModeChanged, tabContentDirtied } from "./store/slices/tabsSlice";
 import Editor, { DiffEditor, type OnMount } from "@monaco-editor/react";
@@ -264,6 +265,15 @@ export function EditorArea({
 }) {
   const dispatch = useAppDispatch();
 
+  // T057 — cockpit content selectors (read from sessionsSlice, not tab fields)
+  const cockpitTaskPath = useAppSelector(selectCockpitTaskPath);
+  const cockpitChecklist = useAppSelector(selectCockpitChecklist);
+  const cockpitTrace = useAppSelector(selectCockpitTrace);
+  const cockpitEntry = useMemo(
+    () => (cockpitTaskPath && workspace ? findTaskForPath(workspace, cockpitTaskPath) ?? null : null),
+    [cockpitTaskPath, workspace],
+  );
+
   // ---- Local editor content state (A4: lives here, not in a sub-hook) ----
   const [localContent, setLocalContent] = useState(activeTab?.content ?? "");
   const autosaveTimerRef = useRef<number | null>(null);
@@ -453,9 +463,6 @@ export function EditorArea({
         ) : (
           orderedTabs.map((tab) => {
             const isActive = tab.id === activeTabId;
-            const tabCockpitEntry = (tab.kind === "live-cockpit" && workspace)
-              ? findTaskForPath(workspace, tab.cockpitTaskPath ?? "") ?? null
-              : null;
             // Each markdown tab uses ITS OWN mode — never the active tab's global mode.
             // Otherwise switching between two markdown tabs with different modes
             // unmounts/remounts every Editor when the global mode flag flips,
@@ -484,19 +491,19 @@ export function EditorArea({
                   />
                 ) : tab.kind === "live-cockpit" ? (
                   <TaskCockpitPane
-                    task={tabCockpitEntry?.task ?? null}
-                    epic={tabCockpitEntry?.epic ?? null}
-                    checklistPath={tab.cockpitChecklistPath ?? null}
-                    checklistContent={tab.cockpitChecklistContent}
-                    tracePath={tab.cockpitTracePath ?? null}
-                    traceContent={tab.cockpitTraceContent ?? null}
+                    task={cockpitEntry?.task ?? null}
+                    epic={cockpitEntry?.epic ?? null}
+                    checklistPath={cockpitChecklist.path}
+                    checklistContent={cockpitChecklist.content}
+                    tracePath={cockpitTrace.path}
+                    traceContent={cockpitTrace.content}
                     isWhatsLeftExpanded={isWhatsLeftExpanded}
                     onToggleWhatsLeft={() => setIsWhatsLeftExpanded((current) => !current)}
                     onOpenMarkdownLink={(path, href) => {
                       handlers.onMarkdownLinkClick({ ...tab, path }, href);
                     }}
                     onOpenTaskArtifact={(fileName) => {
-                      const cockpitTask = tabCockpitEntry?.task ?? null;
+                      const cockpitTask = cockpitEntry?.task ?? null;
                       if (!cockpitTask) return;
                       if (fileName === "reveal") {
                         handlers.onRevealTask(cockpitTask.path);

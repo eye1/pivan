@@ -199,14 +199,9 @@ export type ProjectFileTab = BaseTab & { kind: "project-file" };
 /** Task artifact file (checklist, plan, trace) opened from the task explorer. Read-only. */
 export type TaskArtifactTab = BaseTab & { kind: "task-artifact" };
 
-/** Singleton live cockpit tab. Carries cockpit-specific content. */
+/** Singleton live cockpit tab. Marker shape only — content is in sessionsSlice (T057). */
 export type LiveCockpitTab = BaseTab & {
   kind: "live-cockpit";
-  cockpitTaskPath?: string;
-  cockpitChecklistPath?: string;
-  cockpitChecklistContent: string;
-  cockpitTracePath?: string | null;
-  cockpitTraceContent?: string | null;
 };
 
 /** Git HEAD vs working-tree diff tab for a specific file. */

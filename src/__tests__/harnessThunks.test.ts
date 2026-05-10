@@ -8,6 +8,7 @@ import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { workspaceSlice, workspaceLoaded } from "../store/slices/workspaceSlice";
 import { processHarnessEvent } from "../store/thunks/harnessThunks";
 import { selectVisibleTabs } from "../store/selectors/tabsSelectors";
+import { selectCockpitTaskPath } from "../store/selectors/cockpitSelectors";
 import { makeWorkspaceSummary } from "./factories";
 import type { RootState } from "../store/store";
 import type { HarnessEventPlan } from "../harness/planner";
@@ -107,13 +108,16 @@ describe("harnessThunks — T056 regression (bugs #1, #5)", () => {
   });
 
   // -----------------------------------------------------------------------
-  // Bug #1: Cockpit disappears on session-ended — last agent ends,
-  // no session has status → gate hides cockpit. No tabClosed dispatch.
+  // T057 A14: cockpit visibility is user-driven — harness never touches it.
+  // Bug #1 reframed: session-ended clears per-session data, not visibility.
   // -----------------------------------------------------------------------
 
-  it("Bug #1 — cockpit disappears on session-ended without tabClosed dispatch", async () => {
+  it("T057 — session-ended clears session data but cockpit stays visible (A14)", async () => {
     const store = createStore();
     setupLiveSession(store, 1);
+
+    // User opens cockpit
+    store.dispatch({ type: "uiPrefs/cockpitShown" });
 
     await store.dispatch(processHarnessEvent({
       event: {
@@ -133,8 +137,9 @@ describe("harnessThunks — T056 regression (bugs #1, #5)", () => {
     let state = store.getState() as RootState;
     let visibleTabs = selectVisibleTabs(state);
     expect(visibleTabs.find((t) => t.kind === "live-cockpit")).toBeDefined();
+    expect(state.uiPrefs.cockpitVisible).toBe(true);
 
-    // End the ONLY session — no agent running anywhere
+    // End the ONLY session
     await store.dispatch(processHarnessEvent({
       event: {
         version: 1,
@@ -150,21 +155,27 @@ describe("harnessThunks — T056 regression (bugs #1, #5)", () => {
       plan: sessionEndedPlan(1),
     }));
 
-    // Cockpit hidden — last agent ended, no session has status
+    // T057 A14 — session-ended does NOT hide cockpit.
+    // Cockpit visibility is user-driven; harness never touches it.
     state = store.getState() as RootState;
     visibleTabs = selectVisibleTabs(state);
-    expect(visibleTabs.find((t) => t.kind === "live-cockpit")).toBeUndefined();
+    expect(visibleTabs.find((t) => t.kind === "live-cockpit")).toBeDefined();
+    expect(state.uiPrefs.cockpitVisible).toBe(true);
   });
 
   // -----------------------------------------------------------------------
-  // Bug #5: Cockpit auto-appears on terminal tab switch with remembered task
+  // T057 A14: cockpit content reflects live session; visibility is user-driven.
+  // Bug #5 reframed: content swaps on terminal tab switch, not visibility.
   // -----------------------------------------------------------------------
 
-  it("Bug #5 — cockpit appears for new session's task without openTaskCockpit dispatch", async () => {
+  it("T057 — cockpit content reflects live session (user visibility is separate)", async () => {
     const store = createStore();
 
     // Set up session 1 as active
     setupLiveSession(store, 1);
+
+    // User opens cockpit (A14: visibility is fully user-driven)
+    store.dispatch({ type: "uiPrefs/cockpitShown" });
 
     // Activate task T001 in session 1
     await store.dispatch(processHarnessEvent({
@@ -182,17 +193,16 @@ describe("harnessThunks — T056 regression (bugs #1, #5)", () => {
       plan: liveTaskEventPlan(1),
     }));
 
-    // Verify cockpit shows session 1's task
+    // Verify cockpit shows session 1's task (content in sessionsSlice, visibility user-set)
     let state = store.getState() as RootState;
     let visibleTabs = selectVisibleTabs(state);
     let cockpitTab = visibleTabs.find((t) => t.kind === "live-cockpit");
-    expect(cockpitTab?.cockpitTaskPath).toBe(TASK_PATH);
+    expect(cockpitTab).toBeDefined();
+    expect(selectCockpitTaskPath(state)).toBe(TASK_PATH);
 
     // Switch to session 2 (simulating terminal tab switch)
-    // Session 2 already has a remembered task from useTerminalHarness
     store.dispatch({ type: "sessions/taskRemembered", payload: { sessionId: 2, taskPath: TASK_PATH } });
     store.dispatch({ type: "harness/agentBusy", payload: { sessionId: 2, now: Date.now() } });
-    // Simulate loadCockpitContent completing (cockpitContentReady gates visibility)
     store.dispatch({ type: "sessions/cockpitContentLoaded", payload: {
       sessionId: 2,
       checklistPath: "/ws/epics/E0001-test-epic/T001-test-task/v1/checklist.md",
@@ -202,15 +212,12 @@ describe("harnessThunks — T056 regression (bugs #1, #5)", () => {
     } });
     store.dispatch({ type: "harness/liveSessionChanged", payload: 2 });
 
-    // Now verify — the selector should show cockpit because:
-    // selectedTaskPath (from session 1) still exists in workspace,
-    // AND liveTerminalSessionId is 2 with active status
+    // T057 — cockpit still visible (user-driven), content reflects new live session
     state = store.getState() as RootState;
     visibleTabs = selectVisibleTabs(state);
     cockpitTab = visibleTabs.find((t) => t.kind === "live-cockpit");
     expect(cockpitTab).toBeDefined();
-    // The cockpitTaskPath reflects the selected task
-    expect(cockpitTab?.cockpitTaskPath).toBe(TASK_PATH);
+    expect(selectCockpitTaskPath(state)).toBe(TASK_PATH);
   });
 
   // -----------------------------------------------------------------------

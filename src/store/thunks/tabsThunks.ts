@@ -22,7 +22,10 @@ import {
   tabContentSaved,
   tabsRefreshedFromDisk,
 } from "../slices/tabsSlice";
+import { cockpitShown, cockpitHidden } from "../slices/uiPrefsSlice";
 import { workspaceErrorSet } from "../slices/uiPrefsSlice";
+import { selectCockpitVisible } from "../selectors/uiPrefsSelectors";
+import { LIVE_COCKPIT_TAB_ID } from "../../types";
 
 // ---------------------------------------------------------------------------
 // openFile — open a workspace file as a new tab
@@ -103,36 +106,41 @@ export const openTaskArtifactForTask = createAsyncThunk<
 });
 
 // ---------------------------------------------------------------------------
-// openStandbyCockpit — minimal cockpit tab for manual open (button click).
-// No file IO — empty content. The virtual cockpit (selectLiveCockpitTab)
-// takes over with real content when a harness event fires via sessionsSlice.
-// T056 hybrid: virtual during normal operation, physical fallback for button.
+// T057 toggleCockpit — single user gesture: open AND focus, or close.
+// Collapses the old inline 3-way logic from App.tsx onToggleCockpit into
+// one thunk. Cockpit is always virtual (selector-derived); no physical tab.
 // ---------------------------------------------------------------------------
 
-import { LIVE_COCKPIT_TAB_ID } from "../../types";
-
-export const openStandbyCockpit = createAsyncThunk<
+export const toggleCockpit = createAsyncThunk<
   void,
   void
->("tabs/openStandbyCockpit", async (_unused, { dispatch }) => {
-  const tab: OpenTab = {
-    id: LIVE_COCKPIT_TAB_ID,
-    path: LIVE_COCKPIT_TAB_ID,
-    name: "Cockpit",
-    content: "",
-    savedContent: "",
-    isDirty: false,
-    language: "markdown",
-    isMarkdown: true,
-    isImage: false,
-    imageUrl: null,
-    isReadOnly: true,
-    kind: "live-cockpit",
-    cockpitChecklistContent: "",
-    cockpitTraceContent: null,
-  };
-  dispatch(tabOpened(tab));
+>("tabs/toggleCockpit", async (_unused, { dispatch, getState }) => {
+  const state = getState() as RootState;
+  const visible = selectCockpitVisible(state);
+  if (visible) {
+    dispatch(cockpitHidden());
+    // If cockpit was active tab, fall back to last physical tab (or null)
+    const activeId = state.tabs.activeTabId;
+    if (activeId === LIVE_COCKPIT_TAB_ID) {
+      const fallback = pickFallbackPhysicalTab(state);
+      dispatch(tabActivated(fallback));
+    }
+  } else {
+    dispatch(cockpitShown());
+    dispatch(tabActivated(LIVE_COCKPIT_TAB_ID)); // open AND focus = single user gesture
+  }
 });
+
+/** Pick the last physical tab in tabs.order, or null if none exist. */
+function pickFallbackPhysicalTab(state: RootState): string | null {
+  const order = state.tabs.order;
+  // Walk in reverse: last entry whose id is in tabs.byId (excludes virtual cockpit)
+  for (let i = order.length - 1; i >= 0; i--) {
+    const id = order[i];
+    if (id !== LIVE_COCKPIT_TAB_ID && state.tabs.byId[id]) return id;
+  }
+  return null;
+}
 
 // ---------------------------------------------------------------------------
 // saveTabContent — write file to disk and update savedContent in store
@@ -204,7 +212,7 @@ export const refreshActiveTab = createAsyncThunk<
   if (!activeTab) return;
 
   if (activeTab.kind === "live-cockpit") {
-    // T056 — cockpit is virtual (derived from sessionsSlice).
+    // T057 — cockpit is virtual (derived from sessionsSlice + cockpitVisible).
     // Content refresh is handled by harness event thunks.
     return;
   }

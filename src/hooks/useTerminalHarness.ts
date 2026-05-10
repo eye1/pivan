@@ -13,7 +13,6 @@ import {
   selectTurns,
 } from "../store/selectors/harnessSelectors";
 import { selectSessionsById } from "../store/selectors/sessionsSelectors";
-import { syncTaskSelectionForTerminalSession } from "../store/thunks/harnessThunks";
 
 // ---------------------------------------------------------------------------
 // useTerminalHarness — thin Redux facade.
@@ -45,13 +44,6 @@ export function useTerminalHarness() {
     [dispatch],
   );
 
-  const syncSelection = useCallback(
-    (sessionId: number | null) => {
-      void dispatch(syncTaskSelectionForTerminalSession({ sessionId }));
-    },
-    [dispatch],
-  );
-
   // setTerminalSessionTaskPaths — batch update session→task mappings.
   // Used by TerminalPanel for session lifecycle (created/closed).
   const setTerminalSessionTaskPaths = useCallback(
@@ -78,6 +70,5 @@ export function useTerminalHarness() {
     setTerminalSessionTaskPaths,
     editingNowPath,
     turns,
-    syncTaskSelectionForTerminalSession: syncSelection,
   };
 }
