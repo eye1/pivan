@@ -50,7 +50,7 @@ function defaultProps() {
     terminalHeight: 300,
     activeSessionId: null as number | null,
     liveSessionId: null as number | null,
-    sessionStatuses: new Map<number, "busy" | "idle" | "awaiting-input" | "unknown">(),
+    sessionStatuses: {} as Record<number, "busy" | "idle" | "awaiting-input" | "unknown">,
     setActiveSessionId: vi.fn(),
     setLiveSessionId: vi.fn(),
     onSessionCreated: vi.fn(),
@@ -113,9 +113,8 @@ describe("TerminalPanel", () => {
     expect(container.querySelector(".terminal-placeholder")).toBeDefined();
   });
 
-  it("handles session statuses map", () => {
-    const statuses = new Map<number, "busy" | "idle" | "awaiting-input" | "unknown">();
-    statuses.set(99, "busy");
+  it("handles session statuses record", () => {
+    const statuses: Record<number, "busy" | "idle" | "awaiting-input" | "unknown"> = { 99: "busy" };
     const { container } = render(
       <TerminalPanel {...defaultProps()} sessionStatuses={statuses} />,
     );

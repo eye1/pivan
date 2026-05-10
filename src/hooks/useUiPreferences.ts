@@ -1,46 +1,51 @@
-import { useEffect, useState } from "react";
+import { useCallback } from "react";
+import type { SidebarView } from "../types";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
-  COCKPIT_RAIL_EXPANDED_STORAGE_KEY,
-  COCKPIT_RAIL_PANEL_STORAGE_KEY,
-  HIDE_DONE_STORAGE_KEY,
-  SIDEBAR_VIEW_STORAGE_KEY,
-  SIDEBAR_WIDTH_STORAGE_KEY,
-  TERMINAL_HEIGHT_STORAGE_KEY,
-  type SidebarView,
-} from "../types";
-import { readStoredBoolean, readStoredCockpitRailPanel, readStoredNumber, readStoredSidebarView } from "../parsers";
+  sidebarViewChanged, sidebarWidthChanged, terminalHeightChanged,
+  hideDoneToggled, cockpitRailExpandedSet, cockpitRailPanelSet,
+} from "../store/slices/uiPrefsSlice";
+import type { RootState } from "../store/store";
 
 export function useUiPreferences() {
-  const [sidebarView, setSidebarView] = useState<SidebarView>(() => readStoredSidebarView());
-  const [sidebarWidth, setSidebarWidth] = useState<number>(() => readStoredNumber(SIDEBAR_WIDTH_STORAGE_KEY, 320));
-  const [terminalHeight, setTerminalHeight] = useState<number>(() => readStoredNumber(TERMINAL_HEIGHT_STORAGE_KEY, 260));
-  const [hideDone, setHideDone] = useState<boolean>(() => readStoredBoolean(HIDE_DONE_STORAGE_KEY, false));
-  const [isCockpitRailExpanded, setIsCockpitRailExpanded] = useState<boolean>(
-    () => readStoredBoolean(COCKPIT_RAIL_EXPANDED_STORAGE_KEY, false),
-  );
-  const [activeCockpitRailPanel, setActiveCockpitRailPanel] = useState<"checklist" | "trace" | "review">(
-    () => readStoredCockpitRailPanel(),
-  );
-
-  useEffect(() => { localStorage.setItem(SIDEBAR_VIEW_STORAGE_KEY, sidebarView); }, [sidebarView]);
-  useEffect(() => { localStorage.setItem(SIDEBAR_WIDTH_STORAGE_KEY, String(sidebarWidth)); }, [sidebarWidth]);
-  useEffect(() => { localStorage.setItem(TERMINAL_HEIGHT_STORAGE_KEY, String(terminalHeight)); }, [terminalHeight]);
-  useEffect(() => { localStorage.setItem(HIDE_DONE_STORAGE_KEY, String(hideDone)); }, [hideDone]);
-  useEffect(() => { localStorage.setItem(COCKPIT_RAIL_EXPANDED_STORAGE_KEY, String(isCockpitRailExpanded)); }, [isCockpitRailExpanded]);
-  useEffect(() => { localStorage.setItem(COCKPIT_RAIL_PANEL_STORAGE_KEY, activeCockpitRailPanel); }, [activeCockpitRailPanel]);
+  const dispatch = useAppDispatch();
+  const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
+  const sidebarWidth = useAppSelector((s: RootState) => s.uiPrefs.sidebarWidth);
+  const terminalHeight = useAppSelector((s: RootState) => s.uiPrefs.terminalHeight);
+  const hideDone = useAppSelector((s: RootState) => s.uiPrefs.hideDone);
+  const isCockpitRailExpanded = useAppSelector((s: RootState) => s.uiPrefs.isCockpitRailExpanded);
+  const activeCockpitRailPanel = useAppSelector((s: RootState) => s.uiPrefs.activeCockpitRailPanel);
 
   return {
     sidebarView,
-    setSidebarView,
+    setSidebarView: useCallback((v: SidebarView | ((prev: SidebarView) => SidebarView)) => {
+      const resolved = typeof v === "function" ? v(sidebarView) : v;
+      dispatch(sidebarViewChanged(resolved));
+    }, [dispatch, sidebarView]),
     sidebarWidth,
-    setSidebarWidth,
+    setSidebarWidth: useCallback((w: number | ((prev: number) => number)) => {
+      const resolved = typeof w === "function" ? w(sidebarWidth) : w;
+      dispatch(sidebarWidthChanged(resolved));
+    }, [dispatch, sidebarWidth]),
     terminalHeight,
-    setTerminalHeight,
+    setTerminalHeight: useCallback((h: number | ((prev: number) => number)) => {
+      const resolved = typeof h === "function" ? h(terminalHeight) : h;
+      dispatch(terminalHeightChanged(resolved));
+    }, [dispatch, terminalHeight]),
     hideDone,
-    setHideDone,
+    setHideDone: useCallback((v: boolean | ((prev: boolean) => boolean)) => {
+      if (typeof v === "function") v = (v as (prev: boolean) => boolean)(hideDone);
+      if (v !== hideDone) dispatch(hideDoneToggled());
+    }, [dispatch, hideDone]),
     isCockpitRailExpanded,
-    setIsCockpitRailExpanded,
+    setIsCockpitRailExpanded: useCallback((v: boolean | ((prev: boolean) => boolean)) => {
+      const resolved = typeof v === "function" ? v(isCockpitRailExpanded) : v;
+      dispatch(cockpitRailExpandedSet(resolved));
+    }, [dispatch, isCockpitRailExpanded]),
     activeCockpitRailPanel,
-    setActiveCockpitRailPanel,
+    setActiveCockpitRailPanel: useCallback((p: "checklist" | "trace" | "review" | ((prev: string) => string)) => {
+      const resolved = typeof p === "function" ? p(activeCockpitRailPanel) : p;
+      dispatch(cockpitRailPanelSet(resolved as "checklist" | "trace" | "review"));
+    }, [dispatch, activeCockpitRailPanel]),
   };
 }

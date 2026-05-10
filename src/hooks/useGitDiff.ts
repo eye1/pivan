@@ -1,7 +1,18 @@
-import { useState } from "react";
-import type { GitRepoStatus, OpenTab } from "../types";
+import { useCallback } from "react";
+import type { OpenTab } from "../types";
 import { listGitChanges, readGitHeadFile } from "../services/git";
 import { readWorkspaceFile } from "../services/workspace";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import {
+  gitLoadStarted, gitStatusLoaded, gitStatusLoadFailed,
+  gitDiffLoadStarted, gitDiffLoaded, gitDiffLoadFailed,
+  gitDiffPathSelected, gitDiffNoticeSet,
+} from "../store/slices/gitSlice";
+import {
+  selectGitStatus, selectSelectedDiffPath,
+  selectDiffOriginalContent, selectDiffModifiedContent,
+  selectIsLoadingGitStatus, selectIsLoadingDiff, selectDiffNotice,
+} from "../store/selectors/gitSelectors";
 
 export function useGitDiff({
   openTabs,
@@ -10,34 +21,29 @@ export function useGitDiff({
   openTabs: OpenTab[];
   setWorkspaceError: (message: string | null) => void;
 }) {
-  const [gitStatus, setGitStatus] = useState<GitRepoStatus | null>(null);
-  const [selectedDiffPath, setSelectedDiffPath] = useState<string | null>(null);
-  const [diffOriginalContent, setDiffOriginalContent] = useState<string | null>(null);
-  const [diffModifiedContent, setDiffModifiedContent] = useState<string | null>(null);
-  const [isLoadingGitStatus, setIsLoadingGitStatus] = useState(false);
-  const [isLoadingDiff, setIsLoadingDiff] = useState(false);
-  const [diffNotice, setDiffNotice] = useState<string | null>(null);
+  const dispatch = useAppDispatch();
+  const gitStatus = useAppSelector(selectGitStatus);
+  const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
+  const diffOriginalContent = useAppSelector(selectDiffOriginalContent);
+  const diffModifiedContent = useAppSelector(selectDiffModifiedContent);
+  const isLoadingGitStatus = useAppSelector(selectIsLoadingGitStatus);
+  const isLoadingDiff = useAppSelector(selectIsLoadingDiff);
+  const diffNotice = useAppSelector(selectDiffNotice);
 
-
-  async function loadGitStatus(path: string) {
-    setIsLoadingGitStatus(true);
+  const loadGitStatus = useCallback(async (path: string) => {
+    dispatch(gitLoadStarted());
     try {
       const nextStatus = await listGitChanges(path);
-      setGitStatus(nextStatus);
-      setSelectedDiffPath((current) => {
-        if (current && nextStatus?.files.some((file) => file.path === current)) return current;
-        return nextStatus?.files[0]?.path ?? null;
-      });
+      dispatch(gitStatusLoaded(nextStatus));
       setWorkspaceError(null);
     } catch (error) {
+      dispatch(gitStatusLoadFailed());
       setWorkspaceError(`Failed to inspect git changes: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      setIsLoadingGitStatus(false);
     }
-  }
+  }, [dispatch, setWorkspaceError]);
 
-  async function loadDiff(path: string) {
-    setIsLoadingDiff(true);
+  const loadDiff = useCallback(async (path: string) => {
+    dispatch(gitDiffLoadStarted(path));
     try {
       const openProjectTab = openTabs.find((tab) => tab.path === path && tab.kind === "project-file");
       const isDirty = openProjectTab?.isDirty ?? false;
@@ -53,38 +59,28 @@ export function useGitDiff({
         : (openProjectTab?.savedContent ?? "");
 
       const notices: string[] = [];
-      if (isDirty) {
-        notices.push("Unsaved editor changes are not included in this diff yet.");
-      }
-      if (headResult.status === "fulfilled" && headResult.value === null) {
-        notices.push("New file — no HEAD version yet.");
-      }
-      if (workingResult.status === "rejected") {
-        notices.push("File missing in working tree — showing deletion against HEAD.");
-      }
+      if (isDirty) notices.push("Unsaved editor changes are not included in this diff yet.");
+      if (headResult.status === "fulfilled" && headResult.value === null) notices.push("New file — no HEAD version yet.");
+      if (workingResult.status === "rejected") notices.push("File missing in working tree — showing deletion against HEAD.");
 
-      setDiffOriginalContent(original);
-      setDiffModifiedContent(modified);
-      setDiffNotice(notices.length > 0 ? notices.join(" ") : null);
+      dispatch(gitDiffLoaded({ path, original, modified }));
+      if (notices.length > 0) {
+        // Use diffLoadFailed for the notice path
+        dispatch(gitDiffLoadFailed(notices.join(" ")));
+      }
       setWorkspaceError(null);
     } catch (error) {
+      dispatch(gitDiffLoadFailed(`Failed to load diff for ${path}: ${error instanceof Error ? error.message : String(error)}`));
       setWorkspaceError(`Failed to load diff for ${path}: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      setIsLoadingDiff(false);
     }
-  }
+  }, [dispatch, openTabs, setWorkspaceError]);
 
   return {
-    gitStatus,
-    selectedDiffPath,
-    setSelectedDiffPath,
-    diffOriginalContent,
-    diffModifiedContent,
-    isLoadingGitStatus,
-    isLoadingDiff,
-    diffNotice,
-    setDiffNotice,
-    loadGitStatus,
-    loadDiff,
+    gitStatus, selectedDiffPath,
+    setSelectedDiffPath: (p: string | null) => dispatch(gitDiffPathSelected(p)),
+    diffOriginalContent, diffModifiedContent,
+    isLoadingGitStatus, isLoadingDiff,
+    diffNotice, setDiffNotice: (n: string | null) => dispatch(gitDiffNoticeSet(n)),
+    loadGitStatus, loadDiff,
   };
 }

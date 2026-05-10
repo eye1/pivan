@@ -1,27 +1,14 @@
-import { useEffect, useState } from "react";
+import { useCallback } from "react";
 import { joinPath } from "../parsers";
-import { createWorkspaceFile, readWorkspaceFile, writeWorkspaceFile } from "../services/workspace";
+import { createWorkspaceFile, writeWorkspaceFile } from "../services/workspace";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { autoCommitSet } from "../store/slices/uiPrefsSlice";
+import type { RootState } from "../store/store";
 
 const SETTINGS_FILE = ".repohub-gui-settings.json";
-const DEFAULT_SETTINGS = {
-  autoCommitEnabled: false,
-};
-
-type RepoHubGuiSettings = {
-  autoCommitEnabled?: boolean;
-};
 
 function settingsPath(workspaceRoot: string) {
   return joinPath(workspaceRoot, SETTINGS_FILE);
-}
-
-function parseSettings(content: string): RepoHubGuiSettings {
-  try {
-    const parsed = JSON.parse(content);
-    return parsed && typeof parsed === "object" ? parsed as RepoHubGuiSettings : {};
-  } catch {
-    return {};
-  }
 }
 
 export function useAutocommitMode({
@@ -31,36 +18,15 @@ export function useAutocommitMode({
   workspaceRoot: string | null;
   onError: (message: string | null) => void;
 }) {
-  const [autoCommitEnabled, setAutoCommitEnabled] = useState(false);
+  const dispatch = useAppDispatch();
+  const autoCommitEnabled = useAppSelector((s: RootState) => s.uiPrefs.autoCommitEnabled);
 
-  useEffect(() => {
-    let cancelled = false;
-    if (!workspaceRoot) {
-      return;
-    }
-
-    void readWorkspaceFile(settingsPath(workspaceRoot))
-      .then((content) => {
-        if (cancelled) return;
-        const parsed = parseSettings(content);
-        setAutoCommitEnabled(parsed.autoCommitEnabled ?? DEFAULT_SETTINGS.autoCommitEnabled);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setAutoCommitEnabled(DEFAULT_SETTINGS.autoCommitEnabled);
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [workspaceRoot]);
-
-  async function persistAutoCommitEnabled(nextValue: boolean) {
+  const persistAutoCommitEnabled = useCallback(async (nextValue: boolean) => {
     if (!workspaceRoot) return;
     const previousValue = autoCommitEnabled;
     const path = settingsPath(workspaceRoot);
-    const content = `${JSON.stringify({ ...DEFAULT_SETTINGS, autoCommitEnabled: nextValue }, null, 2)}\n`;
-    setAutoCommitEnabled(nextValue);
+    const content = `${JSON.stringify({ autoCommitEnabled: nextValue }, null, 2)}\n`;
+    dispatch(autoCommitSet(nextValue));
     try {
       await writeWorkspaceFile(path, content);
       onError(null);
@@ -69,11 +35,11 @@ export function useAutocommitMode({
         await createWorkspaceFile(workspaceRoot, SETTINGS_FILE, content);
         onError(null);
       } catch (error) {
-        setAutoCommitEnabled(previousValue);
+        dispatch(autoCommitSet(previousValue));
         onError(`Failed to persist auto-commit mode: ${error instanceof Error ? error.message : String(error)}`);
       }
     }
-  }
+  }, [dispatch, workspaceRoot, autoCommitEnabled, onError]);
 
   return {
     autoCommitEnabled,

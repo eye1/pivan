@@ -9,6 +9,63 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(() => Promise.resolve(() => {})),
 }));
 
+vi.mock("../store/hooks", () => ({
+  useAppDispatch: () => vi.fn(),
+  useAppSelector: vi.fn((selector: (state: unknown) => unknown) => {
+    return selector({
+      harness: { sessionStatuses: {}, sessionActivity: {}, activeTerminalSessionId: null, liveTerminalSessionId: null },
+      sessions: { byId: {} },
+      selection: { epicId: null, taskPath: null, browsedPath: null },
+    });
+  }),
+}));
+
+vi.mock("../store/slices/harnessSlice", () => ({
+  sessionEnded: vi.fn(() => ({ type: "harness/sessionEnded", payload: {} })),
+  agentBusy: vi.fn(() => ({ type: "harness/agentBusy", payload: {} })),
+  agentIdle: vi.fn(() => ({ type: "harness/agentIdle", payload: {} })),
+  agentAwaitingInput: vi.fn(() => ({ type: "harness/agentAwaitingInput", payload: {} })),
+  fileEditing: vi.fn(() => ({ type: "harness/fileEditing", payload: {} })),
+  fileEdited: vi.fn(() => ({ type: "harness/fileEdited", payload: {} })),
+  taskActivated: vi.fn(() => ({ type: "harness/taskActivated", payload: {} })),
+  activeSessionChanged: vi.fn(() => ({ type: "harness/activeSessionChanged", payload: {} })),
+  liveSessionChanged: vi.fn(() => ({ type: "harness/liveSessionChanged", payload: {} })),
+  harnessSlice: { reducer: (s: unknown) => s },
+}));
+
+vi.mock("../store/slices/sessionsSlice", () => ({
+  sessionEnded: vi.fn(() => ({ type: "sessions/sessionEnded", payload: {} })),
+  cockpitDiffSelected: vi.fn(() => ({ type: "sessions/cockpitDiffSelected", payload: {} })),
+  liveDiffToggled: vi.fn(() => ({ type: "sessions/liveDiffToggled", payload: {} })),
+  reviewCommentAdded: vi.fn(() => ({ type: "sessions/reviewCommentAdded", payload: {} })),
+  reviewCommentUpdated: vi.fn(() => ({ type: "sessions/reviewCommentUpdated", payload: {} })),
+  reviewCommentDeleted: vi.fn(() => ({ type: "sessions/reviewCommentDeleted", payload: {} })),
+  turnCommentsCleared: vi.fn(() => ({ type: "sessions/turnCommentsCleared", payload: {} })),
+  overallCommentSet: vi.fn(() => ({ type: "sessions/overallCommentSet", payload: {} })),
+  sessionsSlice: { reducer: (s: unknown) => s },
+}));
+
+vi.mock("../store/slices/selectionSlice", () => ({
+  epicToggled: vi.fn(() => ({ type: "selection/epicToggled", payload: {} })),
+  taskOpened: vi.fn(() => ({ type: "selection/taskOpened", payload: {} })),
+  taskBrowsed: vi.fn(() => ({ type: "selection/taskBrowsed", payload: {} })),
+  selectionCleared: vi.fn(() => ({ type: "selection/selectionCleared", payload: {} })),
+  selectionSlice: { reducer: (s: unknown) => s },
+}));
+
+vi.mock("../store/selectors/sessionsSelectors", () => ({
+  selectCockpitDiffSelection: () => null,
+  selectLiveDiffEnabled: () => false,
+  selectCommentsForLiveSession: () => [],
+}));
+
+vi.mock("../store/selectors/selectionSelectors", () => ({
+  selectSelectedEpicId: () => null,
+  selectSelectedTaskPath: () => null,
+  selectBrowsedTaskPath: () => null,
+  selectHighlightedTaskPath: () => null,
+}));
+
 vi.mock("../hooks/useUiPreferences", () => ({
   useUiPreferences: () => ({
     sidebarView: "tasks",
@@ -102,12 +159,9 @@ vi.mock("../hooks/useTerminalHarness", () => ({
     setActiveTerminalSessionId: vi.fn(),
     liveTerminalSessionId: null,
     setLiveTerminalSessionId: vi.fn(),
-    sessionStatuses: new Map(),
+    sessionStatuses: {},
     terminalSessionTaskPaths: {},
     setTerminalSessionTaskPaths: vi.fn(),
-    sessionActivity: {},
-    setSessionActivity: vi.fn(),
-    setSessionStatuses: vi.fn(),
     editingNowPath: null,
     turns: [],
     syncTaskSelectionForTerminalSession: vi.fn(),

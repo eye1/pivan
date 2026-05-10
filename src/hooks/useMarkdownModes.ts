@@ -1,5 +1,8 @@
-import { useState, useMemo, useCallback } from "react";
+import { useMemo, useCallback } from "react";
 import type { MarkdownMode, OpenTab } from "../types";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { tabMarkdownModeChanged } from "../store/slices/tabsSlice";
+import type { RootState } from "../store/store";
 
 export function useMarkdownModes({
   activeTabId,
@@ -8,7 +11,8 @@ export function useMarkdownModes({
   activeTabId: string | null;
   activeTab: OpenTab | null;
 }) {
-  const [markdownModes, setMarkdownModes] = useState<Record<string, MarkdownMode>>({});
+  const dispatch = useAppDispatch();
+  const markdownModes = useAppSelector((s: RootState) => s.tabs.markdownModeByTabId);
 
   const markdownMode: MarkdownMode = useMemo(() => {
     if (!activeTab) return "split";
@@ -32,14 +36,12 @@ export function useMarkdownModes({
       ) {
         return;
       }
-      setMarkdownModes((current) => {
-        const previous = current[activeTabId] ?? "preview";
-        const resolved = typeof next === "function" ? next(previous) : next;
-        if (resolved === previous) return current;
-        return { ...current, [activeTabId]: resolved };
-      });
+      const previous = markdownModes[activeTabId] ?? "preview";
+      const resolved = typeof next === "function" ? next(previous) : next;
+      if (resolved === previous) return;
+      dispatch(tabMarkdownModeChanged({ tabId: activeTabId, mode: resolved }));
     },
-    [activeTabId, activeTab],
+    [activeTabId, activeTab, markdownModes, dispatch],
   );
 
   return { markdownMode, markdownModes, setMarkdownMode };

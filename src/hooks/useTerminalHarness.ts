@@ -1,11 +1,37 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useMemo } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { planHarnessEvent } from "../harness/planner";
 import { findTaskForPath } from "../parsers";
-import { applySessionActivityEvent, type SessionActivityBySession } from "../harness/activity";
-import { resolveRememberedTaskPath } from "../harness/selection";
-import { LIVE_COCKPIT_TAB_ID, type AgentStatus, type HarnessGuiEvent, type LiveCockpitTab, type OpenTab, type TaskSummary, type WorkspaceSummary } from "../types";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../services/workspace";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import {
+  agentBusy,
+  agentIdle,
+  agentAwaitingInput,
+  fileEditing,
+  fileEdited,
+  taskActivated,
+  sessionEnded,
+  activeSessionChanged,
+  liveSessionChanged,
+} from "../store/slices/harnessSlice";
+import {
+  selectSessionStatuses,
+  selectActiveTerminalSessionId,
+  selectLiveTerminalSessionId,
+  selectEditingNowPath,
+  selectTurns,
+} from "../store/selectors/harnessSelectors";
+import { taskRemembered } from "../store/slices/sessionsSlice";
+import { selectSessionsById } from "../store/selectors/sessionsSelectors";
+import {
+  LIVE_COCKPIT_TAB_ID,
+  type HarnessGuiEvent,
+  type LiveCockpitTab,
+  type OpenTab,
+  type TaskSummary,
+  type WorkspaceSummary,
+} from "../types";
 
 type UseTerminalHarnessParams = {
   workspace: WorkspaceSummary | null;
@@ -21,6 +47,11 @@ type UseTerminalHarnessParams = {
   onFileActivity?: () => void;
 };
 
+/**
+ * Terminal harness hook — harness state lives in Redux (harnessSlice).
+ * Session-level side effects (workspace refresh, cockpit navigation, file
+ * refresh) still handled here until later phases migrate them into thunks.
+ */
 export function useTerminalHarness({
   workspace,
   openTabs,
@@ -34,13 +65,37 @@ export function useTerminalHarness({
   setOpenTabs,
   onFileActivity,
 }: UseTerminalHarnessParams) {
-  const [activeTerminalSessionId, setActiveTerminalSessionId] = useState<number | null>(null);
-  const [liveTerminalSessionId, setLiveTerminalSessionId] = useState<number | null>(null);
-  const [terminalSessionTaskPaths, setTerminalSessionTaskPaths] = useState<Record<number, string | null>>({});
-  const [sessionActivity, setSessionActivity] = useState<SessionActivityBySession>({});
-  const [sessionStatuses, setSessionStatuses] = useState<Map<number, AgentStatus>>(new Map());
+  const dispatch = useAppDispatch();
+
+  // ---- Redux state ----
+  const activeTerminalSessionId = useAppSelector(selectActiveTerminalSessionId);
+  const liveTerminalSessionId = useAppSelector(selectLiveTerminalSessionId);
+  const sessionStatuses = useAppSelector(selectSessionStatuses);
+  // Stabilize reference: TerminalPanel re-renders when status actually changes,
+  // not on every harness state update (e.g. workspace directory loads).
+  // Without this, frequent re-renders can trigger the xterm 0×0 container bug.
+  const stableSessionStatuses = useMemo(() => sessionStatuses, [
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    JSON.stringify(sessionStatuses),
+  ]);
+  const editingNowPath = useAppSelector(selectEditingNowPath);
+  const turns = useAppSelector(selectTurns);
+  const sessionsById = useAppSelector(selectSessionsById);
+
+  // ---- Refs to avoid stale closures in the Tauri listener (one-time subscription) ----
   const harnessEventHandlerRef = useRef<(event: HarnessGuiEvent) => Promise<void>>(async () => {});
 
+  // ---- Setters via dispatch ----
+  const setActiveSessionId = useCallback(
+    (sid: number | null) => dispatch(activeSessionChanged(sid)),
+    [dispatch],
+  );
+  const setLiveSessionId = useCallback(
+    (sid: number | null) => dispatch(liveSessionChanged(sid)),
+    [dispatch],
+  );
+
+  // ---- Task selection sync ----
   async function syncTaskSelectionForTerminalSession(
     sessionId: number | null,
     workspaceSnapshot?: WorkspaceSummary | null,
@@ -55,7 +110,9 @@ export function useTerminalHarness({
       return;
     }
 
-    const rememberedTaskPath = resolveRememberedTaskPath(rememberedTaskPathOverride, terminalSessionTaskPaths, sessionId);
+    const rememberedTaskPath = rememberedTaskPathOverride !== undefined
+      ? rememberedTaskPathOverride
+      : (sessionsById[sessionId]?.taskPath ?? null);
     if (!rememberedTaskPath) {
       setSelectedTaskPath(null);
       setBrowsedTaskPath(null);
@@ -94,10 +151,7 @@ export function useTerminalHarness({
     workspaceSnapshot?: WorkspaceSummary | null,
     syncSelection = true,
   ) {
-    setTerminalSessionTaskPaths((current) => {
-      if (current[sessionId] === taskPath) return current;
-      return { ...current, [sessionId]: taskPath };
-    });
+    dispatch(taskRemembered({ sessionId, taskPath }));
     if (syncSelection && liveTerminalSessionId === sessionId) {
       await syncTaskSelectionForTerminalSession(sessionId, workspaceSnapshot, taskPath);
     }
@@ -149,24 +203,18 @@ export function useTerminalHarness({
     const now = Date.now();
     const plan = planHarnessEvent(event, liveTerminalSessionId);
 
-    // Phase 1 — apply pre-route actions (agent status changes)
+    // Phase 1 — apply pre-route actions via Redux dispatch
     for (const action of plan.preRouteActions) {
       const sid = action.sessionId;
       switch (action.kind) {
         case "agent-busy":
-          setSessionStatuses((current) => new Map(current).set(sid, "busy"));
-          setSessionActivity((current) =>
-            applySessionActivityEvent(current, sid, { type: "agent-busy", now, note: action.note }),
-          );
+          dispatch(agentBusy({ sessionId: sid, now, note: action.note }));
           break;
         case "agent-idle":
-          setSessionStatuses((current) => new Map(current).set(sid, "idle"));
-          setSessionActivity((current) =>
-            applySessionActivityEvent(current, sid, { type: "agent-idle", now }),
-          );
+          dispatch(agentIdle({ sessionId: sid, now }));
           break;
         case "agent-awaiting-input":
-          setSessionStatuses((current) => new Map(current).set(sid, "awaiting-input"));
+          dispatch(agentAwaitingInput({ sessionId: sid }));
           break;
       }
     }
@@ -179,27 +227,20 @@ export function useTerminalHarness({
 
     if (plan.route === "session-ended") {
       const sid = eventSessionId!;
-      setSessionStatuses((current) => {
-        const next = new Map(current);
-        next.delete(sid);
-        return next;
-      });
+      dispatch(sessionEnded({ sessionId: sid }));
       await rememberTerminalSessionTask(sid, null, null, sid === liveTerminalSessionId);
-      setSessionActivity((current) => applySessionActivityEvent(current, sid, { type: "session-ended" }));
       return;
     }
 
     if (plan.route === "file-editing") {
       const sid = eventSessionId!;
-      setSessionActivity((current) => applySessionActivityEvent(current, sid, { type: "file-editing", path: event.primaryPath }));
+      dispatch(fileEditing({ sessionId: sid, path: event.primaryPath }));
       return;
     }
 
     if (plan.route === "file-edited") {
       const sid = eventSessionId!;
-      setSessionActivity((current) =>
-        applySessionActivityEvent(current, sid, { type: "file-edited", filePaths: event.filePaths, now, diffPayload: event.diffPayload }),
-      );
+      dispatch(fileEdited({ sessionId: sid, filePaths: event.filePaths, now, diffPayload: event.diffPayload }));
       return;
     }
 
@@ -217,7 +258,9 @@ export function useTerminalHarness({
       workspaceSnapshot = await refreshWorkspaceSummary();
       if (!workspaceSnapshot) return;
     } else {
-      const cockpitTab = openTabs.find((tab): tab is LiveCockpitTab => tab.id === LIVE_COCKPIT_TAB_ID && tab.kind === "live-cockpit");
+      const cockpitTab = openTabs.find(
+        (tab): tab is LiveCockpitTab => tab.id === LIVE_COCKPIT_TAB_ID && tab.kind === "live-cockpit",
+      );
       if (cockpitTab?.cockpitChecklistPath && event.filePaths.includes(cockpitTab.cockpitChecklistPath)) {
         workspaceSnapshot = await refreshWorkspaceSummary();
         if (!workspaceSnapshot) return;
@@ -233,10 +276,12 @@ export function useTerminalHarness({
       }
     }
 
+    const hasEventSession = eventSessionId !== null;
     const effectiveLiveSid =
-      isTaskActivated && eventSessionId !== null ? eventSessionId : liveTerminalSessionId!;
-    if (isTaskActivated && eventSessionId !== null && eventSessionId !== liveTerminalSessionId) {
-      setLiveTerminalSessionId(eventSessionId);
+      isTaskActivated && hasEventSession ? eventSessionId! : liveTerminalSessionId!;
+
+    if (isTaskActivated && hasEventSession && eventSessionId !== liveTerminalSessionId) {
+      setLiveSessionId(eventSessionId);
     }
 
     if (event.taskPath) {
@@ -244,7 +289,7 @@ export function useTerminalHarness({
     }
 
     if (isTaskActivated) {
-      setSessionActivity((current) => applySessionActivityEvent(current, effectiveLiveSid, { type: "task-activated" }));
+      dispatch(taskActivated({ sessionId: effectiveLiveSid }));
       await openTaskCockpitForTask(taskMatch?.task ?? null, true);
     }
 
@@ -253,6 +298,7 @@ export function useTerminalHarness({
 
   harnessEventHandlerRef.current = handleHarnessEvent;
 
+  // ---- Tauri event subscription (mount once, refresh handler via ref) ----
   useEffect(() => {
     let cancelled = false;
     let unlistenFn: (() => void) | null = null;
@@ -273,21 +319,23 @@ export function useTerminalHarness({
     };
   }, []);
 
-  const currentSessionActivity = liveTerminalSessionId !== null ? (sessionActivity[liveTerminalSessionId] ?? null) : null;
-  const editingNowPath = currentSessionActivity?.editingNowPath ?? null;
-  const turns = currentSessionActivity?.turns ?? [];
-
   return {
     activeTerminalSessionId,
-    setActiveTerminalSessionId,
+    setActiveTerminalSessionId: setActiveSessionId,
     liveTerminalSessionId,
-    setLiveTerminalSessionId,
-    sessionStatuses,
-    terminalSessionTaskPaths,
-    setTerminalSessionTaskPaths,
-    sessionActivity,
-    setSessionActivity,
-    setSessionStatuses,
+    setLiveTerminalSessionId: setLiveSessionId,
+    sessionStatuses: stableSessionStatuses,
+    terminalSessionTaskPaths: sessionsById,
+    setTerminalSessionTaskPaths: (paths: Record<number, string | null> | ((prev: Record<number, string | null>) => Record<number, string | null>)) => {
+      const currentState: Record<number, string | null> = {};
+      for (const [sid, s] of Object.entries(sessionsById)) {
+        currentState[Number(sid)] = s?.taskPath ?? null;
+      }
+      const resolved = typeof paths === "function" ? paths(currentState) : paths;
+      for (const [sid, tp] of Object.entries(resolved)) {
+        dispatch(taskRemembered({ sessionId: Number(sid), taskPath: tp }));
+      }
+    },
     editingNowPath,
     turns,
     syncTaskSelectionForTerminalSession,

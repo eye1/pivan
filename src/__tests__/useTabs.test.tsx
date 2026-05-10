@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { configureStore } from "@reduxjs/toolkit";
+import { tabsSlice } from "../store/slices/tabsSlice";
+import { harnessSlice } from "../store/slices/harnessSlice";
+import { sessionsSlice } from "../store/slices/sessionsSlice";
+import { selectionSlice } from "../store/slices/selectionSlice";
 import { useTabs } from "../hooks/useTabs";
 import type { TaskSummary, WorkspaceSummary } from "../types";
 
@@ -56,14 +62,31 @@ const MOCK_WORKSPACE: WorkspaceSummary = {
 
 const MOCK_TASK: TaskSummary = MOCK_WORKSPACE.epics[0].tasks[0];
 
+function createTestStore() {
+  return configureStore({
+    reducer: {
+      harness: harnessSlice.reducer,
+      sessions: sessionsSlice.reducer,
+      selection: selectionSlice.reducer,
+      tabs: tabsSlice.reducer,
+    },
+  });
+}
+
 function renderHook_(workspace?: WorkspaceSummary | null, task?: TaskSummary | null) {
-  return renderHook(() =>
-    useTabs({
-      workspace: workspace ?? MOCK_WORKSPACE,
-      selectedTask: task ?? MOCK_TASK,
-      refreshWorkspaceSummary: mockRefreshWorkspaceSummary,
-      setWorkspaceError: mockSetWorkspaceError,
-    }),
+  const store = createTestStore();
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <Provider store={store}>{children}</Provider>
+  );
+  return renderHook(
+    () =>
+      useTabs({
+        workspace: workspace ?? MOCK_WORKSPACE,
+        selectedTask: task ?? MOCK_TASK,
+        refreshWorkspaceSummary: mockRefreshWorkspaceSummary,
+        setWorkspaceError: mockSetWorkspaceError,
+      }),
+    { wrapper },
   );
 }
 

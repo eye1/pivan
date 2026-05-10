@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+import React from "react";
+import { Provider } from "react-redux";
+import { configureStore } from "@reduxjs/toolkit";
+import { workspaceSlice } from "../store/slices/workspaceSlice";
 import { useWorkspaceTree } from "../hooks/useWorkspaceTree";
 import { makeWorkspaceSummary } from "./factories";
 
@@ -27,15 +31,20 @@ const mockSetBrowsedTaskPath = vi.fn();
 const mockTreeRef = { current: null };
 
 function renderHook_() {
-  return renderHook(() =>
-    useWorkspaceTree({
-      projectTreeRef: mockTreeRef,
-      setSidebarView: mockSetSidebarView,
-      setWorkspaceError: mockSetWorkspaceError,
-      setSelectedEpicId: mockSetSelectedEpicId,
-      setSelectedTaskPath: mockSetSelectedTaskPath,
-      setBrowsedTaskPath: mockSetBrowsedTaskPath,
-    }),
+  const store = configureStore({ reducer: { workspace: workspaceSlice.reducer } });
+  const wrapper = ({ children }: { children: React.ReactNode }) =>
+    React.createElement(Provider, { store }, children);
+  return renderHook(
+    () =>
+      useWorkspaceTree({
+        projectTreeRef: mockTreeRef,
+        setSidebarView: mockSetSidebarView,
+        setWorkspaceError: mockSetWorkspaceError,
+        setSelectedEpicId: mockSetSelectedEpicId,
+        setSelectedTaskPath: mockSetSelectedTaskPath,
+        setBrowsedTaskPath: mockSetBrowsedTaskPath,
+      }),
+    { wrapper },
   );
 }
 

@@ -1,6 +1,7 @@
 mod dictation;
 mod git_ops;
 pub mod harness_bridge;
+mod state_log;
 mod task_metadata;
 mod terminal_ops;
 mod workspace_ops;
@@ -12,6 +13,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use harness_bridge::{start_harness_bridge, HarnessBridgeState};
+use state_log::append_state_log_line;
 use terminal_ops::{TerminalSessionInfo, TerminalState};
 use workspace_ops::current_workspace_root;
 
@@ -321,7 +323,8 @@ pub fn run() {
             resize_terminal_session,
             close_terminal_session,
             start_dictation,
-            stop_dictation
+            stop_dictation,
+            append_state_log_line
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

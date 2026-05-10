@@ -1,8 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { type TreeApi } from "react-arborist";
 import "@xterm/xterm/css/xterm.css";
 import "./App.css";
+import { useAppDispatch, useAppSelector } from "./store/hooks";
+import { sessionEnded } from "./store/slices/harnessSlice";
+import { sessionEnded as sessionsSessionEnded, cockpitDiffSelected, liveDiffToggled, reviewCommentAdded, reviewCommentUpdated, reviewCommentDeleted, turnCommentsCleared, overallCommentSet } from "./store/slices/sessionsSlice";
+import { epicToggled, taskOpened, taskBrowsed } from "./store/slices/selectionSlice";
+import { tabActivated } from "./store/slices/tabsSlice";
+import { selectCockpitDiffSelection, selectLiveDiffEnabled, selectCommentsForLiveSession } from "./store/selectors/sessionsSelectors";
+import { selectSelectedEpicId, selectSelectedTaskPath, selectBrowsedTaskPath, selectHighlightedTaskPath } from "./store/selectors/selectionSelectors";
 import type {
+  CockpitDiffSelection,
   EpicSummary,
   ProjectTreeNode,
 } from "./types";
@@ -26,14 +34,13 @@ import { useTabs } from "./hooks/useTabs";
 import { useTerminalHarness } from "./hooks/useTerminalHarness";
 import { useAutocommitMode } from "./hooks/useAutocommitMode";
 import { useDictation } from "./hooks/useDictation";
-import { useReviewComments } from "./hooks/useReviewComments";
-import { useCockpitSessionState } from "./hooks/useCockpitSessionState";
 import { usePanelResize } from "./hooks/usePanelResize";
 import { useFileEntryActions } from "./hooks/useFileEntryActions";
-import { useSelectionState } from "./hooks/useSelectionState";
+
 import { commitAndPushAll } from "./services/git";
 
 function App() {
+  const dispatch = useAppDispatch();
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const {
     sidebarView,
@@ -68,14 +75,41 @@ function App() {
     localStorage.setItem("repohub-gui.cockpit-rail-width", String(cockpitRailWidth));
   }, [cockpitRailWidth]);
 
-  const {
-    selectedEpicId,
-    selectedTaskPath,
-    browsedTaskPath,
-    setSelectedEpicId,
-    setSelectedTaskPath,
-    setBrowsedTaskPath,
-  } = useSelectionState();
+  // ---- Redux-backed selection state (was useSelectionState) ----
+  const selectedEpicId = useAppSelector(selectSelectedEpicId);
+  const selectedTaskPath = useAppSelector(selectSelectedTaskPath);
+  const browsedTaskPath = useAppSelector(selectBrowsedTaskPath);
+  // ---- Selection dispatch helpers (was useState setters) ----
+  const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
+  const setSelectedEpicId: React.Dispatch<React.SetStateAction<string | null>> = useCallback(
+    (epicId) => {
+      const val = typeof epicId === "function" ? epicId(null) : epicId;
+      if (val) dispatch(epicToggled(val));
+      else dispatch(epicToggled(""));
+    },
+    [dispatch],
+  );
+  const setSelectedTaskPath: React.Dispatch<React.SetStateAction<string | null>> = useCallback(
+    (taskPath) => {
+      const val = typeof taskPath === "function" ? taskPath(null) : taskPath;
+      dispatch(taskBrowsed(val));
+    },
+    [dispatch],
+  );
+  const setBrowsedTaskPath: React.Dispatch<React.SetStateAction<string | null>> = useCallback(
+    (path) => {
+      const val = typeof path === "function" ? path(null) : path;
+      dispatch(taskBrowsed(val));
+    },
+    [dispatch],
+  );
+  const setActiveTabIdDispatch: React.Dispatch<React.SetStateAction<string | null>> = useCallback(
+    (id) => {
+      const val = typeof id === "function" ? id(null) : id;
+      dispatch(tabActivated(val));
+    },
+    [dispatch],
+  );
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
   const workspaceLayoutRef = useRef<HTMLElement | null>(null);
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
@@ -174,8 +208,6 @@ function App() {
     setLiveTerminalSessionId,
     sessionStatuses,
     setTerminalSessionTaskPaths,
-    setSessionActivity,
-    setSessionStatuses,
     editingNowPath,
     turns,
     syncTaskSelectionForTerminalSession,
@@ -210,24 +242,82 @@ function App() {
     toggleDictation,
   } = useDictation();
 
-  const {
-    cockpitDiffSelection,
-    liveDiffEnabled,
-    handleSetCockpitDiffSelection,
-    toggleLiveDiff,
-    cleanupSession: cleanupCockpitSession,
-  } = useCockpitSessionState(liveTerminalSessionId);
+  // ---- Redux-backed cockpit session state (was useCockpitSessionState + useReviewComments) ----
+  const cockpitDiffSelection = useAppSelector(selectCockpitDiffSelection);
+  const liveDiffEnabled = useAppSelector(selectLiveDiffEnabled);
+  const commentsForLiveSession = useAppSelector(selectCommentsForLiveSession);
+  const overallByTurnForLiveSession = useAppSelector((s) => {
+    const sid = s.harness.liveTerminalSessionId;
+    if (sid === null) return {};
+    return s.sessions.byId[sid]?.overallByTurn ?? {};
+  });
 
-  const {
-    commentsForLiveSession,
-    commentsForSelectedTurn,
-    overallForTurn,
-    setOverallForTurn,
-    addCommentForSession,
-    updateCommentForSession,
-    deleteCommentForSession,
-    clearTurnCommentsForSession,
-  } = useReviewComments(liveTerminalSessionId, turns);
+  const handleSetCockpitDiffSelection = useCallback(
+    (selection: CockpitDiffSelection | null) => {
+      if (liveTerminalSessionId !== null) {
+        dispatch(cockpitDiffSelected({ sessionId: liveTerminalSessionId, selection }));
+      }
+    },
+    [dispatch, liveTerminalSessionId],
+  );
+
+  const toggleLiveDiff = useCallback(() => {
+    if (liveTerminalSessionId !== null) {
+      dispatch(liveDiffToggled(liveTerminalSessionId));
+    }
+  }, [dispatch, liveTerminalSessionId]);
+
+  const overallForTurn = useCallback(
+    (turnId: string | null): string => {
+      if (!turnId) return "";
+      return overallByTurnForLiveSession[turnId] ?? "";
+    },
+    [overallByTurnForLiveSession],
+  );
+  const setOverallForTurn = useCallback(
+    (turnId: string | null, body: string) => {
+      if (turnId && liveTerminalSessionId !== null) {
+        dispatch(overallCommentSet({ sessionId: liveTerminalSessionId, turnId, body }));
+      }
+    },
+    [dispatch, liveTerminalSessionId],
+  );
+
+  const addCommentForSession = useCallback(
+    (sessionId: number, params: { turnId: string; filePath: string | null; lineStart: number | null; lineEnd: number | null; body: string }) => {
+      dispatch(reviewCommentAdded({ sessionId, ...params }));
+    },
+    [dispatch],
+  );
+
+  const updateCommentForSession = useCallback(
+    (sessionId: number, id: string, body: string) => {
+      dispatch(reviewCommentUpdated({ sessionId, id, body }));
+    },
+    [dispatch],
+  );
+
+  const deleteCommentForSession = useCallback(
+    (sessionId: number, id: string) => {
+      dispatch(reviewCommentDeleted({ sessionId, id }));
+    },
+    [dispatch],
+  );
+
+  const clearTurnCommentsForSession = useCallback(
+    (sessionId: number, turnId: string) => {
+      dispatch(turnCommentsCleared({ sessionId, turnId }));
+    },
+    [dispatch],
+  );
+
+  const commentsForSelectedTurn = useCallback(
+    (turnId: string | null) => {
+      if (!turnId) return [];
+      return commentsForLiveSession.filter((c) => c.turnId === turnId);
+    },
+    [commentsForLiveSession],
+  );
 
   const groupedEpics = useMemo(() => {
     const epics = workspace?.epics ?? [];
@@ -248,8 +338,6 @@ function App() {
       completedInitiatives: hideDone ? [] : completedInitiatives,
     };
   }, [workspace, hideDone]);
-
-  const highlightedTaskPath = browsedTaskPath ?? selectedTaskPath;
 
   const rootEntries = workspace ? directoryEntries[workspace.root] ?? [] : [];
   const projectTreeData = useMemo(
@@ -413,10 +501,12 @@ function App() {
 
   const sidebarHandlers: SidebarHandlers = {
     onToggleEpic: (epicId) => {
-      if (selectedEpicId === epicId) { setSelectedEpicId(null); return; }
-      setSelectedEpicId(epicId);
+      dispatch(epicToggled(epicId));
     },
-    onOpenTask: (task) => setBrowsedTaskPath(task.path),
+    onOpenTask: (task) => {
+      const epic = workspace?.epics?.find((e) => e.tasks.some((t) => t.path === task.path));
+      dispatch(taskOpened({ epicId: epic?.id ?? "", taskPath: task.path }));
+    },
     onOpenTaskArtifact: (task, fileName) => void openTaskArtifactForTask(task, fileName),
     onRevealTask: (taskPath) => void revealTaskPathInProjectBrowser(taskPath),
     onRevealEpic: (epicPath) => void revealFileInProjectBrowser(epicPath),
@@ -558,7 +648,7 @@ function App() {
             editingNowPath={editingNowPath}
             turns={turns}
             autoCommitEnabled={autoCommitEnabled}
-            liveAgentStatus={liveTerminalSessionId !== null ? (sessionStatuses.get(liveTerminalSessionId) ?? "unknown") : "unknown"}
+            liveAgentStatus={liveTerminalSessionId !== null ? (sessionStatuses[liveTerminalSessionId] ?? "unknown") : "unknown"}
             liveDiffAvailable={liveTerminalSessionId !== null}
             liveDiffEnabled={liveDiffEnabled}
             onToggleAutoCommit={() => void setAutoCommitEnabled(!autoCommitEnabled)}
@@ -611,19 +701,8 @@ function App() {
                 delete next[sessionId];
                 return next;
               });
-              setSessionActivity((current) => {
-                if (!(sessionId in current)) return current;
-                const next = { ...current };
-                delete next[sessionId];
-                return next;
-              });
-              cleanupCockpitSession(sessionId);
-              setSessionStatuses((current) => {
-                if (!current.has(sessionId)) return current;
-                const next = new Map(current);
-                next.delete(sessionId);
-                return next;
-              });
+              dispatch(sessionsSessionEnded(sessionId));
+              dispatch(sessionEnded({ sessionId }));
             }}
           />
         </section>

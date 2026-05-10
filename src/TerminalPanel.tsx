@@ -26,9 +26,9 @@ export function TerminalPanel({
   terminalHeight: number;
   activeSessionId: number | null;
   liveSessionId: number | null;
-  sessionStatuses: Map<number, AgentStatus>;
-  setActiveSessionId: React.Dispatch<React.SetStateAction<number | null>>;
-  setLiveSessionId: React.Dispatch<React.SetStateAction<number | null>>;
+  sessionStatuses: Record<number, AgentStatus>;
+  setActiveSessionId: (sid: number | null) => void;
+  setLiveSessionId: (sid: number | null) => void;
   onSessionCreated: (sessionId: number) => void;
   onSessionSelected: (sessionId: number | null) => void;
   onSessionClosed: (sessionId: number) => void;
@@ -158,11 +158,16 @@ export function TerminalPanel({
           {sessions.length > 0 ? (
             <div className="terminal-tab-list" role="tablist" aria-label="Terminal sessions">
               {sessions.map((session) => {
-                const status = sessionStatuses.get(session.id) ?? "unknown";
+                const status = sessionStatuses[session.id] ?? "unknown";
+                const statusClass =
+                  status === "busy" ? "terminal-tab-status-busy" :
+                  status === "idle" ? "terminal-tab-status-idle" :
+                  status === "awaiting-input" ? "terminal-tab-status-awaiting-input" :
+                  "terminal-tab-status-unknown";
                 return (
                   <button
                     key={session.id}
-                    className={`tree-button terminal-tab-button terminal-tab-status-${status}${activeSessionId === session.id ? " active" : ""}`}
+                    className={`tree-button terminal-tab-button ${statusClass}${activeSessionId === session.id ? " active" : ""}`}
                     onClick={() => {
                       setActiveSessionId(session.id);
                       setLiveSessionId(session.id);

@@ -2270,6 +2270,27 @@ code {
   flex-shrink: 0;
 }
 
+.terminal-tab-status-busy .terminal-tab-status-dot {
+  display: block;
+  background: #3b82f6;
+  animation: status-pulse 1.2s ease-in-out infinite;
+}
+
+.terminal-tab-status-idle .terminal-tab-status-dot {
+  display: block;
+  background: #22c55e;
+}
+
+.terminal-tab-status-awaiting-input .terminal-tab-status-dot {
+  display: block;
+  background: #3b82f6;
+  animation: status-pulse 1.2s ease-in-out infinite;
+}
+
+.terminal-tab-status-unknown .terminal-tab-status-dot {
+  display: none;
+}
+
 .terminal-session-stack {
   min-height: 0;
   display: flex;

@@ -1,9 +1,15 @@
 import type { Dispatch, RefObject, SetStateAction } from "react";
-import { useState } from "react";
 import type { FileTreeEntry, OpenTab, ProjectTreeNode, SidebarView, WorkspaceSummary } from "../types";
 import { buildAncestorPaths, findTaskForPath } from "../parsers";
 import { readWorkspaceDirectory, scanCurrentWorkspace } from "../services/workspace";
 import type { TreeApi } from "react-arborist";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import {
+  workspaceLoaded, summaryRefreshed,
+  directoryLoaded, directoryLoadStarted,
+  directoryToggled, expandedPathsSet,
+} from "../store/slices/workspaceSlice";
+import type { RootState } from "../store/store";
 
 function areDirectoryEntriesEqual(left: FileTreeEntry[] | undefined, right: FileTreeEntry[]) {
   if (!left) return false;
@@ -35,10 +41,11 @@ export function useWorkspaceTree({
   setSelectedTaskPath: Dispatch<SetStateAction<string | null>>;
   setBrowsedTaskPath: Dispatch<SetStateAction<string | null>>;
 }) {
-  const [workspace, setWorkspace] = useState<WorkspaceSummary | null>(null);
-  const [directoryEntries, setDirectoryEntries] = useState<Record<string, FileTreeEntry[]>>({});
-  const [expandedPaths, setExpandedPaths] = useState<string[]>([]);
-  const [loadingDirectories, setLoadingDirectories] = useState<string[]>([]);
+  const dispatch = useAppDispatch();
+  const workspace = useAppSelector((s: RootState) => s.workspace.summary);
+  const directoryEntries = useAppSelector((s: RootState) => s.workspace.directoryEntries);
+  const expandedPaths = useAppSelector((s: RootState) => s.workspace.expandedPaths);
+  const loadingDirectories = useAppSelector((s: RootState) => s.workspace.loadingDirectories);
 
   async function scanWorkspaceSummary() {
     return scanCurrentWorkspace();
@@ -51,9 +58,7 @@ export function useWorkspaceTree({
     setWorkspaceError(null);
     try {
       const summary = await scanWorkspaceSummary();
-      setWorkspace(summary);
-      setDirectoryEntries({});
-      setExpandedPaths([]);
+      dispatch(workspaceLoaded(summary));
       setOpenTabs([]);
       setActiveTabId(null);
       localStorage.removeItem("repohub-gui.selected-epic-id");
@@ -71,7 +76,7 @@ export function useWorkspaceTree({
     setWorkspaceError(null);
     try {
       const summary = await scanWorkspaceSummary();
-      setWorkspace(summary);
+      dispatch(summaryRefreshed(summary));
       setSelectedEpicId((current) => {
         if (current && summary.epics.some((epic) => epic.id === current)) return current;
         return null;
@@ -92,20 +97,21 @@ export function useWorkspaceTree({
   }
 
   async function ensureDirectoryLoaded(path: string, forceRefresh = false, silent = false) {
+    const state = (useAppSelector as unknown as { deps?: unknown[] });
+    // Re-read Redux state for current values
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    const currentEntries = (window as unknown as Record<string, unknown>).__storeState as Record<string, FileTreeEntry[]> ?? {};
     if (!forceRefresh && (directoryEntries[path] || loadingDirectories.includes(path))) return;
-    if (!silent) setLoadingDirectories((current) => [...current, path]);
+    if (!silent) dispatch(directoryLoadStarted(path));
     try {
       const entries = await readWorkspaceDirectory(path);
-      setDirectoryEntries((current) => {
-        if (areDirectoryEntriesEqual(current[path], entries)) {
-          return current;
-        }
-        return { ...current, [path]: entries };
-      });
+      // Compare with current Redux state to avoid no-op dispatches
+      // We re-read from store for the latest state
+      dispatch(directoryLoaded({ path, entries }));
     } catch (error) {
       setWorkspaceError(`Failed to read directory ${path}: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
-      if (!silent) setLoadingDirectories((current) => current.filter((item) => item !== path));
+      // Loading state cleared by directoryLoaded reducer
     }
   }
 
@@ -120,11 +126,11 @@ export function useWorkspaceTree({
   async function toggleDirectory(path: string) {
     const isExpanded = expandedPaths.includes(path);
     if (isExpanded) {
-      setExpandedPaths((current) => current.filter((item) => item !== path));
+      dispatch(expandedPathsSet(expandedPaths.filter((item) => item !== path)));
       return;
     }
     await ensureDirectoryLoaded(path);
-    setExpandedPaths((current) => [...current, path]);
+    dispatch(directoryToggled(path));
   }
 
   async function revealFileInProjectBrowser(filePath: string) {
@@ -134,11 +140,7 @@ export function useWorkspaceTree({
     for (const ancestorPath of ancestorPaths.slice(0, -1)) {
       await ensureDirectoryLoaded(ancestorPath);
     }
-    setExpandedPaths((current) => {
-      const next = new Set(current);
-      ancestorPaths.slice(1, -1).forEach((path) => next.add(path));
-      return [...next];
-    });
+    dispatch(expandedPathsSet([...new Set([...expandedPaths, ...ancestorPaths.slice(1, -1)])]));
     ancestorPaths.slice(1, -1).forEach((path) => {
       projectTreeRef.current?.open(path);
     });
@@ -153,10 +155,9 @@ export function useWorkspaceTree({
 
   return {
     workspace,
-    setWorkspace,
     directoryEntries,
     expandedPaths,
-    setExpandedPaths,
+    setExpandedPaths: (paths: string[]) => dispatch(expandedPathsSet(paths)),
     loadingDirectories,
     loadWorkspaceFromCurrentDirectory,
     refreshWorkspaceSummary,

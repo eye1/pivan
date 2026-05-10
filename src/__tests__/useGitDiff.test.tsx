@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { configureStore } from "@reduxjs/toolkit";
+import { gitSlice } from "../store/slices/gitSlice";
 import { useGitDiff } from "../hooks/useGitDiff";
 
 // ---------------------------------------------------------------------------
@@ -25,8 +28,16 @@ vi.mock("../services/workspace", () => ({
 
 const mockSetError = vi.fn<string | null, [string | null]>();
 
+function createTestStore() {
+  return configureStore({ reducer: { git: gitSlice.reducer } });
+}
+
 function renderUseGitDiff(openTabs: Parameters<typeof useGitDiff>[0]["openTabs"] = []) {
-  return renderHook(() => useGitDiff({ openTabs, setWorkspaceError: mockSetError }));
+  const store = createTestStore();
+  const wrapper = ({ children }: { children: React.ReactNode }) => (
+    <Provider store={store}>{children}</Provider>
+  );
+  return renderHook(() => useGitDiff({ openTabs, setWorkspaceError: mockSetError }), { wrapper });
 }
 
 // ---------------------------------------------------------------------------

@@ -44,6 +44,10 @@ function collectTsFiles(dir: string): string[] {
 /**
  * Returns true if `className` appears as a word in the content.
  * Uses a regex with start/end boundaries to avoid matching substrings.
+ *
+ * Only matches literal class names. Template literals like
+ * `prefix-${variable}` are NOT detected — classes built this way
+ * should be refactored to explicit literals so static analysis works.
  */
 function classUsedInContent(className: string, content: string): boolean {
   const regex = new RegExp(

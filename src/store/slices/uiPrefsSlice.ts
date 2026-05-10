@@ -1,0 +1,85 @@
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { SidebarView } from "../../types";
+
+export type CockpitRailPanel = "checklist" | "trace" | "diff";
+
+export interface UiPrefsState {
+  sidebarView: SidebarView;
+  sidebarWidth: number;
+  terminalHeight: number;
+  hideDone: boolean;
+  isCockpitRailExpanded: boolean;
+  activeCockpitRailPanel: CockpitRailPanel;
+  sidebarHidden: boolean;
+  autoCommitEnabled: boolean;
+  workspaceError: string | null;
+}
+
+function loadPref<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw === null) return fallback;
+    return JSON.parse(raw) as T;
+  } catch { return fallback; }
+}
+
+const initialState: UiPrefsState = {
+  sidebarView: loadPref<SidebarView>("repohub-gui.sidebar-view", "tasks"),
+  sidebarWidth: loadPref<number>("repohub-gui.sidebar-width", 310),
+  terminalHeight: loadPref<number>("repohub-gui.terminal-height", 260),
+  hideDone: loadPref<boolean>("repohub-gui.hide-done", false),
+  isCockpitRailExpanded: true,
+  activeCockpitRailPanel: "checklist",
+  sidebarHidden: false,
+  autoCommitEnabled: false,
+  workspaceError: null,
+};
+
+export const uiPrefsSlice = createSlice({
+  name: "uiPrefs",
+  initialState,
+  reducers: {
+    sidebarViewChanged(state, action: PayloadAction<SidebarView>) {
+      state.sidebarView = action.payload;
+      localStorage.setItem("repohub-gui.sidebar-view", JSON.stringify(action.payload));
+    },
+    sidebarWidthChanged(state, action: PayloadAction<number>) {
+      state.sidebarWidth = action.payload;
+      localStorage.setItem("repohub-gui.sidebar-width", JSON.stringify(action.payload));
+    },
+    terminalHeightChanged(state, action: PayloadAction<number>) {
+      state.terminalHeight = action.payload;
+      localStorage.setItem("repohub-gui.terminal-height", JSON.stringify(action.payload));
+    },
+    hideDoneToggled(state) {
+      state.hideDone = !state.hideDone;
+      localStorage.setItem("repohub-gui.hide-done", JSON.stringify(state.hideDone));
+    },
+    cockpitRailExpandedSet(state, action: PayloadAction<boolean>) {
+      state.isCockpitRailExpanded = action.payload;
+    },
+    cockpitRailPanelSet(state, action: PayloadAction<CockpitRailPanel>) {
+      state.activeCockpitRailPanel = action.payload;
+    },
+    sidebarHiddenSet(state, action: PayloadAction<boolean>) {
+      state.sidebarHidden = action.payload;
+    },
+    autoCommitSet(state, action: PayloadAction<boolean>) {
+      state.autoCommitEnabled = action.payload;
+    },
+    workspaceErrorSet(state, action: PayloadAction<string | null>) {
+      state.workspaceError = action.payload;
+    },
+  },
+  extraReducers: (builder) => {
+    builder.addCase("selection/taskOpened", (state) => {
+      state.sidebarView = "tasks";
+    });
+  },
+});
+
+export const {
+  sidebarViewChanged, sidebarWidthChanged, terminalHeightChanged,
+  hideDoneToggled, cockpitRailExpandedSet, cockpitRailPanelSet,
+  sidebarHiddenSet, autoCommitSet, workspaceErrorSet,
+} = uiPrefsSlice.actions;
