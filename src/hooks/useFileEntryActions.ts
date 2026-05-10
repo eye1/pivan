@@ -1,17 +1,21 @@
 import { useReducer, useMemo, useCallback, type Dispatch, type SetStateAction } from "react";
-import type { CreateEntryRequest, DeleteEntryRequest, OpenTab } from "../types";
+import type { CreateEntryRequest, DeleteEntryRequest } from "../types";
 import { normalizeNewFileName } from "../parsers";
 import {
   createWorkspaceDirectory,
   createWorkspaceFile,
   deleteWorkspaceEntry,
 } from "../services/workspace";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { tabClosed } from "../store/slices/tabsSlice";
+import { selectOpenTabs } from "../store/selectors/tabsSelectors";
 
 // ---------------------------------------------------------------------------
 // useFileEntryActions — workspace file/directory CRUD extracted from App.tsx
 //
 // Manages create/delete entry requests, submission, and workspace-error state.
 // Uses a single useReducer for the mutually-exclusive create/delete modal state.
+// Tab lifecycle operations now go through Redux directly (V2.2).
 // ---------------------------------------------------------------------------
 
 type EntryModalState =
@@ -43,7 +47,6 @@ export function useFileEntryActions({
   setWorkspaceError,
   activeTabId,
   setActiveTabId,
-  setOpenTabs,
   selectedDiffPath,
   setSelectedDiffPath,
   ensureDirectoryLoaded,
@@ -54,16 +57,17 @@ export function useFileEntryActions({
   workspaceError: string | null;
   setWorkspaceError: Dispatch<SetStateAction<string | null>>;
   activeTabId: string | null;
-  setActiveTabId: Dispatch<SetStateAction<string | null>>;
-  setOpenTabs: Dispatch<SetStateAction<OpenTab[]>>;
+  setActiveTabId: (id: string | null) => void;
   selectedDiffPath: string | null;
-  setSelectedDiffPath: Dispatch<SetStateAction<string | null>>;
-  ensureDirectoryLoaded: (path: string, force?: boolean) => Promise<void>;
-  setExpandedPaths: Dispatch<SetStateAction<string[]>>;
+  setSelectedDiffPath: (path: string | null) => void;
+  ensureDirectoryLoaded: (path: string, force?: boolean, silent?: boolean) => Promise<unknown>;
+  setExpandedPaths: React.Dispatch<React.SetStateAction<string[]>>;
   projectTreeRef: React.RefObject<{ open: (id: string) => void; select: (id: string, opts?: { focus?: boolean }) => void } | null>;
   openFile: (path: string, source: "project" | "task-artifact" | "task-cockpit") => Promise<void>;
 }) {
-  const [modalState, dispatch] = useReducer(entryModalReducer, { kind: "none" });
+  const appDispatch = useAppDispatch();
+  const appTabs = useAppSelector(selectOpenTabs);
+  const [modalState, modalDispatch] = useReducer(entryModalReducer, { kind: "none" });
 
   const createEntryRequest: CreateEntryRequest | null = useMemo(
     () => (modalState.kind === "create" ? modalState.request : null),
@@ -81,14 +85,14 @@ export function useFileEntryActions({
       if (typeof next === "function") {
         const resolved = next(createEntryRequest);
         if (resolved) {
-          dispatch({ type: "open-create", request: resolved });
+          modalDispatch({ type: "open-create", request: resolved });
         } else {
-          dispatch({ type: "close" });
+          modalDispatch({ type: "close" });
         }
       } else if (next) {
-        dispatch({ type: "open-create", request: next });
+        modalDispatch({ type: "open-create", request: next });
       } else {
-        dispatch({ type: "close" });
+        modalDispatch({ type: "close" });
       }
     },
     [createEntryRequest],
@@ -99,25 +103,25 @@ export function useFileEntryActions({
       if (typeof next === "function") {
         const resolved = next(deleteEntryRequest);
         if (resolved) {
-          dispatch({ type: "open-delete", request: resolved });
+          modalDispatch({ type: "open-delete", request: resolved });
         } else {
-          dispatch({ type: "close" });
+          modalDispatch({ type: "close" });
         }
       } else if (next) {
-        dispatch({ type: "open-delete", request: next });
+        modalDispatch({ type: "open-delete", request: next });
       } else {
-        dispatch({ type: "close" });
+        modalDispatch({ type: "close" });
       }
     },
     [deleteEntryRequest],
   );
 
   function createDirectoryInProjectTree(parentPath: string) {
-    dispatch({ type: "open-create", request: { parentPath, kind: "directory", value: "" } });
+    modalDispatch({ type: "open-create", request: { parentPath, kind: "directory", value: "" } });
   }
 
   function createFileInProjectTree(parentPath: string, extension: "md" | "txt") {
-    dispatch({
+    modalDispatch({
       type: "open-create",
       request: { parentPath, kind: extension, value: extension === "md" ? "notes.md" : "notes.txt" },
     });
@@ -155,7 +159,7 @@ export function useFileEntryActions({
         await openFile(createdPath, "project");
       }
       setWorkspaceError(null);
-      dispatch({ type: "close" });
+      modalDispatch({ type: "close" });
     } catch (error) {
       setWorkspaceError(
         kind === "directory"
@@ -171,15 +175,17 @@ export function useFileEntryActions({
     try {
       await deleteWorkspaceEntry(targetPath);
       await ensureDirectoryLoaded(parentPath, true);
-      setOpenTabs((current) => {
-        const nextTabs = current.filter(
-          (tab) => tab.path !== targetPath && !tab.path.startsWith(`${targetPath}/`),
-        );
-        if (activeTabId && !nextTabs.some((tab) => tab.id === activeTabId)) {
-          setActiveTabId(nextTabs[nextTabs.length - 1]?.id ?? null);
-        }
-        return nextTabs;
-      });
+      const tabsToClose = appTabs.filter(
+        (tab) => tab.path === targetPath || tab.path.startsWith(`${targetPath}/`),
+      );
+      const closedIds = new Set(tabsToClose.map((t) => t.id));
+      for (const tab of tabsToClose) {
+        appDispatch(tabClosed(tab.id));
+      }
+      if (activeTabId && closedIds.has(activeTabId)) {
+        const remaining = appTabs.filter((t) => !closedIds.has(t.id));
+        setActiveTabId(remaining[remaining.length - 1]?.id ?? null);
+      }
       if (
         selectedDiffPath &&
         (selectedDiffPath === targetPath || selectedDiffPath.startsWith(`${targetPath}/`))
@@ -187,7 +193,7 @@ export function useFileEntryActions({
         setSelectedDiffPath(null);
       }
       setWorkspaceError(null);
-      dispatch({ type: "close" });
+      modalDispatch({ type: "close" });
     } catch (error) {
       setWorkspaceError(
         `Failed to delete ${kind === "directory" ? "folder" : "file"} ${targetPath}: ${error instanceof Error ? error.message : String(error)}`,

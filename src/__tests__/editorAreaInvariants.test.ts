@@ -83,14 +83,9 @@ describe("EditorArea per-tab markdown mode (T042-v2 regression guard)", () => {
     expect(appTsxSource).toMatch(/markdownModes,\s*$/m);
   });
 
-  it("useTabs.ts exposes markdownModes (the per-tab mode record) alongside markdownMode", () => {
+  it("useTabs.ts exposes markdownModes (the per-tab mode record, V2.2: markdownMode computed in EditorArea)", () => {
     expect(useTabsSource).toMatch(/markdownModes,\s*$/m);
-    // Extracted to useMarkdownModes.ts in T047 v2 — post-T053, state lives in Redux tabsSlice
-    const markdownModesSource = fs.readFileSync(
-      path.resolve(__dirname, "../hooks/useMarkdownModes.ts"),
-      "utf-8",
-    );
-    expect(markdownModesSource).toMatch(/s\.tabs\.markdownModeByTabId/);
+    // V2.2: markdownMode is computed locally in EditorArea.tsx from markdownModes + activeTab
   });
 });
 

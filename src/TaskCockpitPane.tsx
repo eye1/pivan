@@ -82,7 +82,7 @@ export function TaskCockpitPane({
   onRevealFile: (path: string) => void;
   onOpenAgentDiffTab: (path: string, edits: EditRecord[]) => void;
   isCockpitRailExpanded: boolean;
-  activeCockpitRailPanel: "checklist" | "trace" | "review";
+  activeCockpitRailPanel: "checklist" | "trace" | "review" | "diff";
   onToggleRailExpanded: () => void;
   onSelectChecklistPanel: () => void;
   onSelectTracePanel: () => void;

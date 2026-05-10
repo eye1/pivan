@@ -1,7 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { SidebarView } from "../../types";
 
-export type CockpitRailPanel = "checklist" | "trace" | "diff";
+export type CockpitRailPanel = "checklist" | "trace" | "diff" | "review";
 
 export interface UiPrefsState {
   sidebarView: SidebarView;

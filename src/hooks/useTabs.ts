@@ -1,29 +1,38 @@
 import { useCallback } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { findTaskForPath, isExternalUrl, resolveMarkdownPath } from "../parsers";
+import { isExternalUrl, resolveMarkdownPath } from "../parsers";
 import type { EditRecord, OpenTab, TaskSummary, WorkspaceSummary } from "../types";
-import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../services/workspace";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
-  tabOpened, tabClosed, tabActivated,
-  tabContentLoaded, tabContentSaved,
+  tabClosed, tabActivated,
   gitDiffTabOpened, agentDiffTabOpened, agentDiffTabUpdated,
-  tabsRefreshedFromDisk,
 } from "../store/slices/tabsSlice";
 import {
   selectOpenTabs, selectActiveTab, selectActiveTabId,
   selectIsLiveCockpitOpen,
 } from "../store/selectors/tabsSelectors";
-import { useAutosave } from "./useAutosave";
-import { useCockpitLifecycle } from "./useCockpitLifecycle";
-import { useMarkdownModes } from "./useMarkdownModes";
-import { useTabFileOpening } from "./useTabFileOpening";
+import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
+import {
+  openFile,
+  openTaskArtifactForTask,
+  openTaskCockpit,
+  refreshOpenCleanTabsFromDisk,
+  refreshActiveTab,
+} from "../store/thunks/tabsThunks";
+import type { RootState } from "../store/store";
 
+// ---------------------------------------------------------------------------
+// useTabs — thin facade around Redux tabs state + thunks.
+// No setState adapters. Returns selectors and thunk-bound dispatchers.
+// ---------------------------------------------------------------------------
+
+// workspace + refreshWorkspaceSummary kept for API compatibility until V2.3
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function useTabs({
-  workspace,
+  workspace: _workspace,
   selectedTask,
-  refreshWorkspaceSummary,
-  setWorkspaceError,
+  refreshWorkspaceSummary: _refreshWorkspaceSummary,
+  setWorkspaceError: _setWorkspaceError,
 }: {
   workspace: WorkspaceSummary | null;
   selectedTask: TaskSummary | null;
@@ -31,69 +40,13 @@ export function useTabs({
   setWorkspaceError: React.Dispatch<React.SetStateAction<string | null>>;
 }) {
   const dispatch = useAppDispatch();
-  const openTabs = useAppSelector(selectOpenTabs);
+  const openTabsList = useAppSelector(selectOpenTabs);
   const activeTabId = useAppSelector(selectActiveTabId);
   const activeTab = useAppSelector(selectActiveTab);
   const isLiveCockpitOpen = useAppSelector(selectIsLiveCockpitOpen);
+  const markdownModes = useAppSelector((s: RootState) => s.tabs.markdownModeByTabId);
 
-  // Sub-hooks (still local state for now — autosave debounce, cockpit lifecycle, file opening)
-  const { handleEditorChange } = useAutosave({
-    openTabs,
-    setOpenTabs: (updater) => {
-      // Convert setState pattern: resolve updater, dispatch contentSaved
-      const next = typeof updater === "function" ? updater(openTabs) : updater;
-      const changed = next.find((t) => {
-        const prev = openTabs.find((p) => p.id === t.id);
-        return prev && prev.content !== t.content && !t.isDirty;
-      });
-      if (changed) {
-        dispatch(tabContentSaved({ tabId: changed.id, content: changed.content }));
-      }
-    },
-    activeTab,
-    setWorkspaceError,
-  });
-
-  const { markdownMode, markdownModes, setMarkdownMode } = useMarkdownModes({
-    activeTabId,
-    activeTab,
-  });
-
-  const { isLiveCockpitOpen: _cockpitOpen, openTaskCockpitForTask, openTaskCockpit } = useCockpitLifecycle({
-    openTabs,
-    setOpenTabs: (updater) => {
-      const next = typeof updater === "function" ? updater(openTabs) : updater;
-      // Dispatch tabOpened for every tab in next — reducer handles both
-      // new tabs and updates to existing tabs (e.g. cockpit retargeting).
-      for (const tab of next) {
-        dispatch(tabOpened(tab));
-      }
-      // Handle removals
-      for (const tab of openTabs) {
-        if (!next.find((t) => t.id === tab.id)) {
-          dispatch(tabClosed(tab.id));
-        }
-      }
-    },
-    setActiveTabId: (id: string | null) => dispatch(tabActivated(id)),
-    selectedTask,
-    setWorkspaceError,
-  });
-
-  const { openFile, openTaskArtifactForTask } = useTabFileOpening({
-    openTabs,
-    setOpenTabs: (updater) => {
-      const next = typeof updater === "function" ? updater(openTabs) : updater;
-      for (const tab of next) {
-        dispatch(tabOpened(tab));
-      }
-    },
-    setActiveTabId: (id: string | null) => dispatch(tabActivated(id)),
-    setWorkspaceError,
-  });
-
-  // --- Tab lifecycle ---
-
+  // ---- Tab lifecycle ----
   const closeTab = useCallback((tabId: string) => {
     dispatch(tabClosed(tabId));
   }, [dispatch]);
@@ -101,67 +54,40 @@ export function useTabs({
   const handleMarkdownLinkClick = useCallback(async (tab: OpenTab, href: string | undefined) => {
     if (!href) return;
     if (isExternalUrl(href)) {
-      try { await openUrl(href); setWorkspaceError(null); }
-      catch (error) { setWorkspaceError(`Failed to open URL ${href}: ${error instanceof Error ? error.message : String(error)}`); }
+      try { await openUrl(href); dispatch(workspaceErrorSet(null)); }
+      catch (error) { dispatch(workspaceErrorSet(`Failed to open URL ${href}: ${error instanceof Error ? error.message : String(error)}`)); }
       return;
     }
     const resolvedPath = resolveMarkdownPath(tab.path, href);
     if (!resolvedPath || resolvedPath.startsWith("#")) return;
     try {
-      await openFile(resolvedPath, tab.kind === "project-file" ? "project" : "task-artifact");
-      setWorkspaceError(null);
+      await dispatch(openFile({ path: resolvedPath, source: tab.kind === "project-file" ? "project" : "task-artifact" })).unwrap();
+      dispatch(workspaceErrorSet(null));
     } catch (error) {
-      setWorkspaceError(`Failed to open link ${href}: ${error instanceof Error ? error.message : String(error)}`);
+      dispatch(workspaceErrorSet(`Failed to open link ${href}: ${error instanceof Error ? error.message : String(error)}`));
     }
-  }, [openFile, setWorkspaceError]);
+  }, [dispatch]);
 
-  const refreshOpenCleanTabsFromDisk = useCallback(async () => {
-    const refreshableTabs = openTabs.filter((tab) => {
-      if (tab.kind === "git-diff" || tab.kind === "live-cockpit" || tab.kind === "agent-diff") return false;
-      if (!tab.isReadOnly && tab.isDirty) return false;
-      return tab.isImage || tab.kind === "project-file" || tab.kind === "task-artifact";
-    });
-    if (refreshableTabs.length === 0) return;
+  // ---- Thunk-bound dispatchers (cast through unknown for createAsyncThunk type bridging)
+  const openFileThunk = useCallback((path: string, source: "project" | "task-artifact" = "project") =>
+    dispatch(openFile({ path, source })), [dispatch]) as unknown as (path: string, source?: "project" | "task-artifact" | "task-cockpit") => Promise<void>;
 
-    const refreshed = await Promise.all(refreshableTabs.map(async (tab) => {
-      try {
-        if (tab.isImage) {
-          const imageUrl = await readWorkspaceAssetDataUrl(tab.path);
-          return imageUrl !== tab.imageUrl ? { ...tab, imageUrl } : null;
-        }
-        const content = await readWorkspaceFile(tab.path);
-        return content !== tab.savedContent || content !== tab.content
-          ? { ...tab, content, savedContent: content, isDirty: false }
-          : null;
-      } catch { return null; }
-    }));
+  const openTaskArtifactThunk = useCallback((task: TaskSummary, fileName: string) =>
+    dispatch(openTaskArtifactForTask({ task, fileName })), [dispatch]);
 
-    const changedTabs = refreshed.filter((t): t is OpenTab => t !== null);
-    if (changedTabs.length === 0) return;
-    dispatch(tabsRefreshedFromDisk(changedTabs));
-  }, [openTabs, dispatch]);
+  const openTaskCockpitThunk = useCallback((task: TaskSummary | null, shouldActivate?: boolean) =>
+    dispatch(openTaskCockpit({ task, shouldActivate })), [dispatch]) as unknown as (task: TaskSummary | null, shouldActivate?: boolean) => Promise<void>;
 
-  const refreshActiveTab = useCallback(async () => {
-    if (!activeTab) return;
-    if (activeTab.kind === "live-cockpit") {
-      const cockpitTask = activeTab.cockpitTaskPath && workspace
-        ? findTaskForPath(workspace, activeTab.cockpitTaskPath)?.task ?? null : null;
-      await openTaskCockpitForTask(cockpitTask, true);
-      await refreshWorkspaceSummary();
-      return;
-    }
-    if (activeTab.kind === "git-diff") { await refreshWorkspaceSummary(); return; }
-    if (activeTab.isMarkdown) {
-      try {
-        const content = await readWorkspaceFile(activeTab.path);
-        dispatch(tabContentLoaded({ tabId: activeTab.id, content }));
-        setWorkspaceError(null);
-      } catch (error) {
-        setWorkspaceError(`Failed to refresh ${activeTab.path}: ${error instanceof Error ? error.message : String(error)}`);
-      }
-    }
-  }, [activeTab, workspace, openTaskCockpitForTask, refreshWorkspaceSummary, dispatch, setWorkspaceError]);
+  const openTaskCockpitSimple = useCallback(() =>
+    dispatch(openTaskCockpit({ task: selectedTask, shouldActivate: true })), [dispatch, selectedTask]);
 
+  const refreshOpenCleanTabsFromDiskThunk = useCallback(() =>
+    dispatch(refreshOpenCleanTabsFromDisk()), [dispatch]);
+
+  const refreshActiveTabThunk = useCallback(() =>
+    dispatch(refreshActiveTab()), [dispatch]);
+
+  // ---- Diff tabs ----
   const openGitDiffTab = useCallback((path: string) => {
     dispatch(gitDiffTabOpened({ path }));
   }, [dispatch]);
@@ -175,19 +101,22 @@ export function useTabs({
   }, [dispatch]);
 
   return {
-    openTabs, setOpenTabs: (updater: React.SetStateAction<OpenTab[]>) => {
-      const next = typeof updater === "function" ? updater(openTabs) : updater;
-      for (const tab of next) dispatch(tabOpened(tab));
-    },
-    activeTabId, setActiveTabId: (id: string | null) => dispatch(tabActivated(id)),
-    markdownMode,
+    openTabs: openTabsList,
+    activeTabId,
+    setActiveTabId: (id: string | null) => dispatch(tabActivated(id)),
+    activeTab,
+    isLiveCockpitOpen,
     markdownModes,
-    setMarkdownMode,
-    activeTab, isLiveCockpitOpen,
-    openTaskArtifactForTask, openTaskCockpitForTask, openTaskCockpit,
-    openFile, closeTab,
-    handleMarkdownLinkClick, handleEditorChange,
-    refreshOpenCleanTabsFromDisk, refreshActiveTab,
-    openGitDiffTab, openAgentDiffTab, updateAgentDiffTab,
+    openFile: openFileThunk,
+    openTaskArtifactForTask: openTaskArtifactThunk,
+    openTaskCockpitForTask: openTaskCockpitThunk,
+    openTaskCockpit: openTaskCockpitSimple,
+    closeTab,
+    handleMarkdownLinkClick,
+    refreshOpenCleanTabsFromDisk: refreshOpenCleanTabsFromDiskThunk,
+    refreshActiveTab: refreshActiveTabThunk,
+    openGitDiffTab,
+    openAgentDiffTab,
+    updateAgentDiffTab,
   };
 }

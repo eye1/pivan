@@ -8,18 +8,21 @@ import {
   gitDiffLoadStarted, gitDiffLoaded, gitDiffLoadFailed,
   gitDiffPathSelected, gitDiffNoticeSet,
 } from "../store/slices/gitSlice";
+import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import {
   selectGitStatus, selectSelectedDiffPath,
   selectDiffOriginalContent, selectDiffModifiedContent,
   selectIsLoadingGitStatus, selectIsLoadingDiff, selectDiffNotice,
 } from "../store/selectors/gitSelectors";
 
+// ---------------------------------------------------------------------------
+// useGitDiff — thin Redux facade. No setter parameters. No setState adapters.
+// ---------------------------------------------------------------------------
+
 export function useGitDiff({
   openTabs,
-  setWorkspaceError,
 }: {
   openTabs: OpenTab[];
-  setWorkspaceError: (message: string | null) => void;
 }) {
   const dispatch = useAppDispatch();
   const gitStatus = useAppSelector(selectGitStatus);
@@ -35,17 +38,21 @@ export function useGitDiff({
     try {
       const nextStatus = await listGitChanges(path);
       dispatch(gitStatusLoaded(nextStatus));
-      setWorkspaceError(null);
+      dispatch(workspaceErrorSet(null));
     } catch (error) {
       dispatch(gitStatusLoadFailed());
-      setWorkspaceError(`Failed to inspect git changes: ${error instanceof Error ? error.message : String(error)}`);
+      dispatch(workspaceErrorSet(
+        `Failed to inspect git changes: ${error instanceof Error ? error.message : String(error)}`,
+      ));
     }
-  }, [dispatch, setWorkspaceError]);
+  }, [dispatch]);
 
   const loadDiff = useCallback(async (path: string) => {
     dispatch(gitDiffLoadStarted(path));
     try {
-      const openProjectTab = openTabs.find((tab) => tab.path === path && tab.kind === "project-file");
+      const openProjectTab = openTabs.find(
+        (tab) => tab.path === path && tab.kind === "project-file",
+      );
       const isDirty = openProjectTab?.isDirty ?? false;
 
       const [headResult, workingResult] = await Promise.allSettled([
@@ -65,22 +72,30 @@ export function useGitDiff({
 
       dispatch(gitDiffLoaded({ path, original, modified }));
       if (notices.length > 0) {
-        // Use diffLoadFailed for the notice path
         dispatch(gitDiffLoadFailed(notices.join(" ")));
       }
-      setWorkspaceError(null);
+      dispatch(workspaceErrorSet(null));
     } catch (error) {
-      dispatch(gitDiffLoadFailed(`Failed to load diff for ${path}: ${error instanceof Error ? error.message : String(error)}`));
-      setWorkspaceError(`Failed to load diff for ${path}: ${error instanceof Error ? error.message : String(error)}`);
+      dispatch(gitDiffLoadFailed(
+        `Failed to load diff for ${path}: ${error instanceof Error ? error.message : String(error)}`,
+      ));
+      dispatch(workspaceErrorSet(
+        `Failed to load diff for ${path}: ${error instanceof Error ? error.message : String(error)}`,
+      ));
     }
-  }, [dispatch, openTabs, setWorkspaceError]);
+  }, [dispatch, openTabs]);
 
   return {
-    gitStatus, selectedDiffPath,
+    gitStatus,
+    selectedDiffPath,
     setSelectedDiffPath: (p: string | null) => dispatch(gitDiffPathSelected(p)),
-    diffOriginalContent, diffModifiedContent,
-    isLoadingGitStatus, isLoadingDiff,
-    diffNotice, setDiffNotice: (n: string | null) => dispatch(gitDiffNoticeSet(n)),
-    loadGitStatus, loadDiff,
+    diffOriginalContent,
+    diffModifiedContent,
+    isLoadingGitStatus,
+    isLoadingDiff,
+    diffNotice,
+    setDiffNotice: (n: string | null) => dispatch(gitDiffNoticeSet(n)),
+    loadGitStatus,
+    loadDiff,
   };
 }

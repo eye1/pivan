@@ -23,6 +23,7 @@ import {
   selectTurns,
 } from "../store/selectors/harnessSelectors";
 import { taskRemembered } from "../store/slices/sessionsSlice";
+import { taskOpened, selectionCleared } from "../store/slices/selectionSlice";
 import { selectSessionsById } from "../store/selectors/sessionsSelectors";
 import {
   LIVE_COCKPIT_TAB_ID,
@@ -39,10 +40,6 @@ type UseTerminalHarnessParams = {
   activeTabId: string | null;
   refreshWorkspaceSummary: () => Promise<WorkspaceSummary | null>;
   openTaskCockpitForTask: (task: TaskSummary | null, shouldActivate?: boolean) => Promise<void>;
-  setSelectedEpicId: React.Dispatch<React.SetStateAction<string | null>>;
-  setSelectedTaskPath: React.Dispatch<React.SetStateAction<string | null>>;
-  setBrowsedTaskPath: React.Dispatch<React.SetStateAction<string | null>>;
-  setSidebarView: React.Dispatch<React.SetStateAction<"project" | "tasks" | "diff">>;
   setOpenTabs: React.Dispatch<React.SetStateAction<OpenTab[]>>;
   onFileActivity?: () => void;
 };
@@ -58,10 +55,6 @@ export function useTerminalHarness({
   activeTabId,
   refreshWorkspaceSummary,
   openTaskCockpitForTask,
-  setSelectedEpicId,
-  setSelectedTaskPath,
-  setBrowsedTaskPath,
-  setSidebarView,
   setOpenTabs,
   onFileActivity,
 }: UseTerminalHarnessParams) {
@@ -102,8 +95,7 @@ export function useTerminalHarness({
     rememberedTaskPathOverride?: string | null,
   ) {
     if (sessionId === null) {
-      setSelectedTaskPath(null);
-      setBrowsedTaskPath(null);
+      dispatch(selectionCleared());
       if (openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID)) {
         await openTaskCockpitForTask(null, activeTabId === LIVE_COCKPIT_TAB_ID);
       }
@@ -114,8 +106,7 @@ export function useTerminalHarness({
       ? rememberedTaskPathOverride
       : (sessionsById[sessionId]?.taskPath ?? null);
     if (!rememberedTaskPath) {
-      setSelectedTaskPath(null);
-      setBrowsedTaskPath(null);
+      dispatch(selectionCleared());
       if (openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID)) {
         await openTaskCockpitForTask(null, activeTabId === LIVE_COCKPIT_TAB_ID);
       }
@@ -130,15 +121,11 @@ export function useTerminalHarness({
 
     const taskMatch = findTaskForPath(nextWorkspace, rememberedTaskPath);
     if (!taskMatch) {
-      setSelectedTaskPath(null);
-      setBrowsedTaskPath(null);
+      dispatch(selectionCleared());
       return;
     }
 
-    setSelectedEpicId(taskMatch.epic.id);
-    setSelectedTaskPath(taskMatch.task.path);
-    setBrowsedTaskPath(taskMatch.task.path);
-    setSidebarView("tasks");
+    dispatch(taskOpened({ epicId: taskMatch.epic.id, taskPath: taskMatch.task.path }));
 
     if (openTabs.some((tab) => tab.id === LIVE_COCKPIT_TAB_ID)) {
       await openTaskCockpitForTask(taskMatch.task, activeTabId === LIVE_COCKPIT_TAB_ID);

@@ -1,4 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from "react";
+import { useAppDispatch } from "./store/hooks";
+import { saveTabContent } from "./store/thunks/tabsThunks";
+import { tabMarkdownModeChanged, tabContentDirtied } from "./store/slices/tabsSlice";
 import Editor, { DiffEditor, type OnMount } from "@monaco-editor/react";
 import type { AgentDiffTab, AgentStatus, CockpitDiffSelection, CockpitTurn, EditRecord, MarkdownMode, OpenTab, ReviewComment, SidebarView, TaskSummary, WorkspaceSummary } from "./types";
 import { findTaskForPath, inferLanguage } from "./parsers";
@@ -12,6 +15,7 @@ import {
 import { TaskCockpitPane } from "./TaskCockpitPane";
 import { MarkdownPreviewPane } from "./MarkdownPreviewPane";
 import { relativeTime } from "./utils";
+import type { CockpitRailPanel } from "./store/slices/uiPrefsSlice";
 import { registerMonacoInjector } from "./dictationService";
 
 // ---------------------------------------------------------------------------
@@ -160,7 +164,6 @@ export function DiffViewerPane({
 export type EditorHandlers = {
   onCloseTab: (tabId: string) => void;
   onSelectTab: (tabId: string) => void;
-  onEditorChange: (value: string | undefined) => void;
   onMarkdownLinkClick: (tab: OpenTab, href: string | undefined) => void;
   onOpenTaskArtifact: (task: TaskSummary, fileName: string) => void;
   onRevealTask: (taskPath: string) => void;
@@ -177,9 +180,7 @@ export function EditorArea({
   openTabs,
   activeTabId,
   activeTab,
-  markdownMode,
   markdownModes,
-  setMarkdownMode,
   isWhatsLeftExpanded,
   setIsWhatsLeftExpanded,
   isCockpitRailExpanded,
@@ -222,15 +223,13 @@ export function EditorArea({
   openTabs: OpenTab[];
   activeTabId: string | null;
   activeTab: OpenTab | undefined;
-  markdownMode: MarkdownMode;
   markdownModes: Record<string, MarkdownMode>;
-  setMarkdownMode: React.Dispatch<React.SetStateAction<MarkdownMode>>;
   isWhatsLeftExpanded: boolean;
   setIsWhatsLeftExpanded: React.Dispatch<React.SetStateAction<boolean>>;
   isCockpitRailExpanded: boolean;
   setIsCockpitRailExpanded: React.Dispatch<React.SetStateAction<boolean>>;
-  activeCockpitRailPanel: "checklist" | "trace" | "review";
-  setActiveCockpitRailPanel: React.Dispatch<React.SetStateAction<"checklist" | "trace" | "review">>;
+  activeCockpitRailPanel: CockpitRailPanel;
+  setActiveCockpitRailPanel: React.Dispatch<React.SetStateAction<CockpitRailPanel>>;
   cockpitRailWidth: number;
   setCockpitRailWidth: (value: number) => void;
   selectedDiffPath: string | null;
@@ -263,6 +262,46 @@ export function EditorArea({
   liveTerminalSessionId: number | null;
   handlers: EditorHandlers;
 }) {
+  const dispatch = useAppDispatch();
+
+  // ---- Local editor content state (A4: lives here, not in a sub-hook) ----
+  const [localContent, setLocalContent] = useState(activeTab?.content ?? "");
+  const autosaveTimerRef = useRef<number | null>(null);
+
+  // Reset local content when active tab changes
+  useEffect(() => {
+    setLocalContent(activeTab?.content ?? "");
+  }, [activeTab?.id]);
+
+  // Debounced autosave
+  useEffect(() => {
+    if (!activeTab || activeTab.isReadOnly || activeTab.kind === "live-cockpit" || activeTab.kind === "agent-diff") return;
+    if (autosaveTimerRef.current !== null) clearTimeout(autosaveTimerRef.current);
+    autosaveTimerRef.current = window.setTimeout(() => {
+      dispatch(saveTabContent({ tabId: activeTab.id, path: activeTab.path, content: localContent }));
+    }, 350);
+    return () => {
+      if (autosaveTimerRef.current !== null) clearTimeout(autosaveTimerRef.current);
+    };
+  }, [localContent, activeTab?.id]);
+
+  // ---- Editor change handler (replaces onEditorChange prop) ----
+  const handleEditorChange = useCallback((value: string | undefined) => {
+    const nextContent = value ?? "";
+    setLocalContent(nextContent);
+    if (activeTab && !activeTab.isReadOnly) {
+      dispatch(tabContentDirtied({ tabId: activeTab.id, content: nextContent }));
+    }
+  }, [activeTab, dispatch]);
+
+  // ---- Markdown mode (computed locally; was useMarkdownModes) ----
+  const markdownMode: MarkdownMode = useMemo(() => {
+    if (!activeTab) return "split";
+    if (activeTab.isReadOnly || activeTab.kind === "live-cockpit" || activeTab.kind === "agent-diff")
+      return "preview";
+    return markdownModes[activeTab.id] ?? "preview";
+  }, [activeTab, markdownModes]);
+
   // Per-tab preview scroll ref — always points to the active markdown tab's preview div.
   // Inactive tabs pass scrollRef={undefined} so React clears the ref when they're hidden.
   const markdownPreviewRef = useRef<HTMLDivElement | null>(null);
@@ -370,7 +409,9 @@ export function EditorArea({
                 <button
                   key={mode}
                   className={markdownMode === mode ? "tab active" : "tab"}
-                  onClick={() => setMarkdownMode(mode)}
+                  onClick={() => {
+                    if (activeTabId) dispatch(tabMarkdownModeChanged({ tabId: activeTabId, mode }));
+                  }}
                 >
                   {mode}
                 </button>
@@ -528,9 +569,9 @@ export function EditorArea({
                           height="100%"
                           defaultLanguage={tab.language}
                           language={tab.language}
-                          value={tab.content}
+                          value={localContent}
                           theme="vs-dark"
-                          onChange={handlers.onEditorChange}
+                          onChange={handleEditorChange}
                           onMount={(editor) => {
                             monacoEditorsRef.current.set(tab.id, editor);
                             editor.onDidScrollChange(() => {
@@ -582,9 +623,9 @@ export function EditorArea({
                       height="100%"
                       defaultLanguage={tab.language}
                       language={tab.language}
-                      value={tab.content}
+                      value={localContent}
                       theme="vs-dark"
-                      onChange={handlers.onEditorChange}
+                      onChange={handleEditorChange}
                       onMount={(editor) => { monacoEditorsRef.current.set(tab.id, editor); }}
                       options={{
                         minimap: { enabled: false },

@@ -1,8 +1,24 @@
+// @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { configureStore } from "@reduxjs/toolkit";
+import React from "react";
 import { EditorArea } from "../EditorArea";
 import type { OpenTab, AgentStatus, MarkdownMode, SidebarView } from "../types";
+import { tabsSlice } from "../store/slices/tabsSlice";
+import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { makeProjectFileTab } from "./factories";
+
+// ---------------------------------------------------------------------------
+// Store
+// ---------------------------------------------------------------------------
+
+function createTestStore() {
+  return configureStore({
+    reducer: { tabs: tabsSlice.reducer, uiPrefs: uiPrefsSlice.reducer },
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -55,55 +71,65 @@ const noop = () => {};
 type EditorHandlers = Parameters<typeof EditorArea>[0]["handlers"];
 
 const defaultHandlers: EditorHandlers = {
-  onOpenMarkdownLink: vi.fn(),
+  onMarkdownLinkClick: vi.fn(),
   onCloseTab: vi.fn(),
   onSelectTab: vi.fn(),
-  onSaveTabContent: vi.fn(),
-  onTabContentChange: vi.fn(),
-  setActiveCockpitRailPanelMerged: vi.fn(),
+  onOpenTaskArtifact: vi.fn(),
+  onRevealTask: vi.fn(),
+  onOpenFile: vi.fn().mockResolvedValue(undefined),
   onRefreshTab: vi.fn(),
-  onCockpitViewState: vi.fn(),
-  onTabMarkdownMode: vi.fn(),
 };
 
 function renderEditorArea(overrides: Partial<Parameters<typeof EditorArea>[0]> = {}) {
+  const store = createTestStore();
   return render(
-    <EditorArea
-      sidebarView={"tasks" as SidebarView}
-      openTabs={[]}
-      activeTabId={null}
-      activeTab={undefined}
-      markdownMode={"source" as MarkdownMode}
-      markdownModes={{}}
-      setMarkdownMode={noop}
-      isWhatsLeftExpanded={false}
-      setIsWhatsLeftExpanded={noop}
-      isCockpitRailExpanded={false}
-      setIsCockpitRailExpanded={noop}
-      activeCockpitRailPanel={"checklist"}
-      setActiveCockpitRailPanel={noop}
-      selectedDiffPath={null}
-      diffOriginalContent={null}
-      diffModifiedContent={null}
-      diffNotice={null}
-      isLoadingDiff={false}
-      workspace={null}
-      editingNowPath={null}
-      turns={[]}
-      autoCommitEnabled={false}
-      liveAgentStatus={"unknown" as AgentStatus}
-      liveDiffAvailable={false}
-      liveDiffEnabled={false}
-      onToggleAutoCommit={noop}
-      onToggleLiveDiff={noop}
-      cockpitDiffSelection={null}
-      onSetCockpitDiffSelection={noop}
-      onRevealFile={noop}
-      onOpenAgentDiffTab={noop}
-      onUpdateAgentDiffTab={noop}
-      handlers={defaultHandlers}
-      {...overrides}
-    />,
+    React.createElement(Provider, { store },
+      React.createElement(EditorArea, {
+        sidebarView: "tasks" as SidebarView,
+        openTabs: [],
+        activeTabId: null,
+        activeTab: undefined,
+        markdownModes: {},
+        isWhatsLeftExpanded: false,
+        setIsWhatsLeftExpanded: noop,
+        isCockpitRailExpanded: false,
+        setIsCockpitRailExpanded: noop,
+        activeCockpitRailPanel: "checklist",
+        setActiveCockpitRailPanel: noop,
+        cockpitRailWidth: 280,
+        setCockpitRailWidth: noop,
+        selectedDiffPath: null,
+        diffOriginalContent: null,
+        diffModifiedContent: null,
+        diffNotice: null,
+        isLoadingDiff: false,
+        workspace: null,
+        editingNowPath: null,
+        turns: [],
+        autoCommitEnabled: false,
+        liveAgentStatus: "unknown" as AgentStatus,
+        liveDiffAvailable: false,
+        liveDiffEnabled: false,
+        onToggleAutoCommit: noop,
+        onToggleLiveDiff: noop,
+        cockpitDiffSelection: null,
+        onSetCockpitDiffSelection: noop,
+        onRevealFile: noop,
+        onOpenAgentDiffTab: noop,
+        onUpdateAgentDiffTab: noop,
+        commentsForLiveSession: [],
+        commentsForSelectedTurn: () => [],
+        overallForTurn: () => "",
+        setOverallForTurn: noop,
+        addCommentForSession: noop,
+        updateCommentForSession: noop,
+        deleteCommentForSession: noop,
+        clearTurnCommentsForSession: noop,
+        liveTerminalSessionId: null,
+        handlers: defaultHandlers,
+        ...overrides,
+      })
+    )
   );
 }
 

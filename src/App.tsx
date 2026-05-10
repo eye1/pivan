@@ -5,13 +5,14 @@ import "./App.css";
 import { useAppDispatch, useAppSelector } from "./store/hooks";
 import { sessionEnded } from "./store/slices/harnessSlice";
 import { sessionEnded as sessionsSessionEnded, cockpitDiffSelected, liveDiffToggled, reviewCommentAdded, reviewCommentUpdated, reviewCommentDeleted, turnCommentsCleared, overallCommentSet } from "./store/slices/sessionsSlice";
-import { epicToggled, taskOpened, taskBrowsed } from "./store/slices/selectionSlice";
-import { tabActivated } from "./store/slices/tabsSlice";
+import { epicToggled, taskOpened } from "./store/slices/selectionSlice";
+import { tabOpened } from "./store/slices/tabsSlice";
 import { selectCockpitDiffSelection, selectLiveDiffEnabled, selectCommentsForLiveSession } from "./store/selectors/sessionsSelectors";
 import { selectSelectedEpicId, selectSelectedTaskPath, selectBrowsedTaskPath, selectHighlightedTaskPath } from "./store/selectors/selectionSelectors";
 import type {
   CockpitDiffSelection,
   EpicSummary,
+  OpenTab,
   ProjectTreeNode,
 } from "./types";
 import {
@@ -79,37 +80,7 @@ function App() {
   const selectedEpicId = useAppSelector(selectSelectedEpicId);
   const selectedTaskPath = useAppSelector(selectSelectedTaskPath);
   const browsedTaskPath = useAppSelector(selectBrowsedTaskPath);
-  // ---- Selection dispatch helpers (was useState setters) ----
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
-  const setSelectedEpicId: React.Dispatch<React.SetStateAction<string | null>> = useCallback(
-    (epicId) => {
-      const val = typeof epicId === "function" ? epicId(null) : epicId;
-      if (val) dispatch(epicToggled(val));
-      else dispatch(epicToggled(""));
-    },
-    [dispatch],
-  );
-  const setSelectedTaskPath: React.Dispatch<React.SetStateAction<string | null>> = useCallback(
-    (taskPath) => {
-      const val = typeof taskPath === "function" ? taskPath(null) : taskPath;
-      dispatch(taskBrowsed(val));
-    },
-    [dispatch],
-  );
-  const setBrowsedTaskPath: React.Dispatch<React.SetStateAction<string | null>> = useCallback(
-    (path) => {
-      const val = typeof path === "function" ? path(null) : path;
-      dispatch(taskBrowsed(val));
-    },
-    [dispatch],
-  );
-  const setActiveTabIdDispatch: React.Dispatch<React.SetStateAction<string | null>> = useCallback(
-    (id) => {
-      const val = typeof id === "function" ? id(null) : id;
-      dispatch(tabActivated(val));
-    },
-    [dispatch],
-  );
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
   const workspaceLayoutRef = useRef<HTMLElement | null>(null);
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
@@ -131,11 +102,6 @@ function App() {
     revealTaskPathInProjectBrowser,
   } = useWorkspaceTree({
     projectTreeRef,
-    setSidebarView,
-    setWorkspaceError,
-    setSelectedEpicId,
-    setSelectedTaskPath,
-    setBrowsedTaskPath,
   });
 
   const {
@@ -157,12 +123,9 @@ function App() {
 
   const {
     openTabs,
-    setOpenTabs,
     activeTabId,
     setActiveTabId,
-    markdownMode,
     markdownModes,
-    setMarkdownMode,
     activeTab,
     isLiveCockpitOpen,
     openTaskArtifactForTask,
@@ -171,7 +134,6 @@ function App() {
     openFile,
     closeTab,
     handleMarkdownLinkClick,
-    handleEditorChange,
     refreshOpenCleanTabsFromDisk,
     refreshActiveTab,
     openGitDiffTab,
@@ -183,6 +145,12 @@ function App() {
     refreshWorkspaceSummary,
     setWorkspaceError,
   });
+
+  // V2.2 bridge — setOpenTabs wrapper for useTerminalHarness (V2.4 will remove)
+  const setOpenTabs = useCallback((updater: React.SetStateAction<OpenTab[]>) => {
+    const resolved = typeof updater === "function" ? updater(openTabs) : updater;
+    for (const tab of resolved) dispatch(tabOpened(tab));
+  }, [openTabs, dispatch]);
 
   const {
     gitStatus,
@@ -198,7 +166,6 @@ function App() {
     loadDiff,
   } = useGitDiff({
     openTabs,
-    setWorkspaceError,
   });
 
   const {
@@ -217,10 +184,6 @@ function App() {
     activeTabId,
     refreshWorkspaceSummary,
     openTaskCockpitForTask,
-    setSelectedEpicId,
-    setSelectedTaskPath,
-    setBrowsedTaskPath,
-    setSidebarView,
     setOpenTabs,
     onFileActivity: () => {
       const path = gitContextPath ?? workspace?.root ?? null;
@@ -369,8 +332,9 @@ function App() {
   // Lifecycle
   // ---------------------------------------------------------------------------
 
+  // V2.3 — loadWorkspaceFromCurrentDirectory is now a thunk (no callbacks).
   useEffect(() => {
-    void loadWorkspaceFromCurrentDirectory(setOpenTabs, setActiveTabId);
+    void loadWorkspaceFromCurrentDirectory();
   }, []);
 
   useEffect(() => {
@@ -458,7 +422,6 @@ function App() {
     setWorkspaceError,
     activeTabId,
     setActiveTabId,
-    setOpenTabs,
     selectedDiffPath,
     setSelectedDiffPath,
     ensureDirectoryLoaded,
@@ -531,7 +494,6 @@ function App() {
   const editorHandlers: EditorHandlers = {
     onCloseTab: closeTab,
     onSelectTab: setActiveTabId,
-    onEditorChange: handleEditorChange,
     onMarkdownLinkClick: (tab, href) => void handleMarkdownLinkClick(tab, href),
     onOpenTaskArtifact: (task, fileName) => void openTaskArtifactForTask(task, fileName),
     onRevealTask: (taskPath) => void revealTaskPathInProjectBrowser(taskPath),
@@ -628,9 +590,7 @@ function App() {
             openTabs={openTabs}
             activeTabId={activeTabId}
             activeTab={activeTab ?? undefined}
-            markdownMode={markdownMode}
             markdownModes={markdownModes}
-            setMarkdownMode={setMarkdownMode}
             isWhatsLeftExpanded={isWhatsLeftExpanded}
             setIsWhatsLeftExpanded={setIsWhatsLeftExpanded}
             isCockpitRailExpanded={isCockpitRailExpanded}

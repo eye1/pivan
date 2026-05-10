@@ -1,45 +1,30 @@
-import type { Dispatch, RefObject, SetStateAction } from "react";
-import type { FileTreeEntry, OpenTab, ProjectTreeNode, SidebarView, WorkspaceSummary } from "../types";
-import { buildAncestorPaths, findTaskForPath } from "../parsers";
-import { readWorkspaceDirectory, scanCurrentWorkspace } from "../services/workspace";
+import { useCallback } from "react";
+import type { RefObject } from "react";
+import type { ProjectTreeNode } from "../types";
 import type { TreeApi } from "react-arborist";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
-  workspaceLoaded, summaryRefreshed,
-  directoryLoaded, directoryLoadStarted,
   directoryToggled, expandedPathsSet,
 } from "../store/slices/workspaceSlice";
 import type { RootState } from "../store/store";
+import {
+  loadWorkspaceFromCurrentDirectory,
+  refreshWorkspaceSummary,
+  ensureDirectoryLoaded,
+  refreshProjectTree,
+  revealFileInProjectBrowser,
+  revealTaskPathInProjectBrowser,
+} from "../store/thunks/workspaceThunks";
 
-function areDirectoryEntriesEqual(left: FileTreeEntry[] | undefined, right: FileTreeEntry[]) {
-  if (!left) return false;
-  if (left.length !== right.length) return false;
-  return left.every((entry, index) => {
-    const other = right[index];
-    return Boolean(
-      other
-      && entry.name === other.name
-      && entry.path === other.path
-      && entry.isDirectory === other.isDirectory
-      && entry.isFile === other.isFile
-    );
-  });
-}
+// ---------------------------------------------------------------------------
+// useWorkspaceTree — thin facade: selectors + thunk-bound dispatchers.
+// No setter parameters. No setState adapters.
+// ---------------------------------------------------------------------------
 
 export function useWorkspaceTree({
   projectTreeRef,
-  setSidebarView,
-  setWorkspaceError,
-  setSelectedEpicId,
-  setSelectedTaskPath,
-  setBrowsedTaskPath,
 }: {
   projectTreeRef: RefObject<TreeApi<ProjectTreeNode> | null>;
-  setSidebarView: Dispatch<SetStateAction<SidebarView>>;
-  setWorkspaceError: Dispatch<SetStateAction<string | null>>;
-  setSelectedEpicId: Dispatch<SetStateAction<string | null>>;
-  setSelectedTaskPath: Dispatch<SetStateAction<string | null>>;
-  setBrowsedTaskPath: Dispatch<SetStateAction<string | null>>;
 }) {
   const dispatch = useAppDispatch();
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
@@ -47,124 +32,52 @@ export function useWorkspaceTree({
   const expandedPaths = useAppSelector((s: RootState) => s.workspace.expandedPaths);
   const loadingDirectories = useAppSelector((s: RootState) => s.workspace.loadingDirectories);
 
-  async function scanWorkspaceSummary() {
-    return scanCurrentWorkspace();
-  }
+  // Thunk-bound dispatchers
+  const loadWorkspace = useCallback(() =>
+    dispatch(loadWorkspaceFromCurrentDirectory()), [dispatch]);
 
-  async function loadWorkspaceFromCurrentDirectory(
-    setOpenTabs: Dispatch<SetStateAction<OpenTab[]>>,
-    setActiveTabId: Dispatch<SetStateAction<string | null>>,
-  ) {
-    setWorkspaceError(null);
-    try {
-      const summary = await scanWorkspaceSummary();
-      dispatch(workspaceLoaded(summary));
-      setOpenTabs([]);
-      setActiveTabId(null);
-      localStorage.removeItem("repohub-gui.selected-epic-id");
-      localStorage.removeItem("repohub-gui.selected-task-path");
-      setSelectedEpicId(null);
-      setSelectedTaskPath(null);
-      setBrowsedTaskPath(null);
-      await ensureDirectoryLoaded(summary.root);
-    } catch (error) {
-      setWorkspaceError(error instanceof Error ? error.message : String(error));
-    }
-  }
+  const refreshSummary = useCallback(async () => {
+    const result = await dispatch(refreshWorkspaceSummary()).unwrap().catch(() => null);
+    return result;
+  }, [dispatch]);
 
-  async function refreshWorkspaceSummary() {
-    setWorkspaceError(null);
-    try {
-      const summary = await scanWorkspaceSummary();
-      dispatch(summaryRefreshed(summary));
-      setSelectedEpicId((current) => {
-        if (current && summary.epics.some((epic) => epic.id === current)) return current;
-        return null;
-      });
-      setSelectedTaskPath((current) => {
-        if (current && findTaskForPath(summary, current)) return current;
-        return null;
-      });
-      setBrowsedTaskPath((current) => {
-        if (current && findTaskForPath(summary, current)) return current;
-        return null;
-      });
-      return summary;
-    } catch (error) {
-      setWorkspaceError(error instanceof Error ? error.message : String(error));
-      return null;
-    }
-  }
+  const ensureDir = useCallback((path: string, force = false, silent = false) =>
+    dispatch(ensureDirectoryLoaded({ path, forceRefresh: force, silent })), [dispatch]);
 
-  async function ensureDirectoryLoaded(path: string, forceRefresh = false, silent = false) {
-    const state = (useAppSelector as unknown as { deps?: unknown[] });
-    // Re-read Redux state for current values
-    // eslint-disable-next-line react-hooks/rules-of-hooks
-    const currentEntries = (window as unknown as Record<string, unknown>).__storeState as Record<string, FileTreeEntry[]> ?? {};
-    if (!forceRefresh && (directoryEntries[path] || loadingDirectories.includes(path))) return;
-    if (!silent) dispatch(directoryLoadStarted(path));
-    try {
-      const entries = await readWorkspaceDirectory(path);
-      // Compare with current Redux state to avoid no-op dispatches
-      // We re-read from store for the latest state
-      dispatch(directoryLoaded({ path, entries }));
-    } catch (error) {
-      setWorkspaceError(`Failed to read directory ${path}: ${error instanceof Error ? error.message : String(error)}`);
-    } finally {
-      // Loading state cleared by directoryLoaded reducer
-    }
-  }
+  const refreshTree = useCallback((silent = false) =>
+    dispatch(refreshProjectTree({ silent })), [dispatch]);
 
-  async function refreshProjectTree(silent = false) {
-    if (!workspace) return;
-    const refreshPaths = [workspace.root, ...expandedPaths.filter((path) => path !== workspace.root)];
-    for (const path of refreshPaths) {
-      await ensureDirectoryLoaded(path, true, silent);
-    }
-  }
-
-  async function toggleDirectory(path: string) {
+  const toggleDir = useCallback(async (path: string) => {
     const isExpanded = expandedPaths.includes(path);
     if (isExpanded) {
       dispatch(expandedPathsSet(expandedPaths.filter((item) => item !== path)));
       return;
     }
-    await ensureDirectoryLoaded(path);
+    await dispatch(ensureDirectoryLoaded({ path })).unwrap();
     dispatch(directoryToggled(path));
-  }
+  }, [dispatch, expandedPaths]);
 
-  async function revealFileInProjectBrowser(filePath: string) {
-    if (!workspace) return;
-    setSidebarView("project");
-    const ancestorPaths = buildAncestorPaths(workspace.root, filePath);
-    for (const ancestorPath of ancestorPaths.slice(0, -1)) {
-      await ensureDirectoryLoaded(ancestorPath);
-    }
-    dispatch(expandedPathsSet([...new Set([...expandedPaths, ...ancestorPaths.slice(1, -1)])]));
-    ancestorPaths.slice(1, -1).forEach((path) => {
-      projectTreeRef.current?.open(path);
-    });
-    projectTreeRef.current?.select(filePath, { focus: false });
-  }
+  const revealFile = useCallback((filePath: string) =>
+    dispatch(revealFileInProjectBrowser({ filePath, projectTreeRef })), [dispatch, projectTreeRef]);
 
-  async function revealTaskPathInProjectBrowser(taskPath: string | null) {
-    if (taskPath) {
-      await revealFileInProjectBrowser(taskPath);
-    }
-  }
+  const revealTask = useCallback((taskPath: string | null) =>
+    dispatch(revealTaskPathInProjectBrowser({ taskPath, projectTreeRef })), [dispatch, projectTreeRef]);
 
   return {
     workspace,
     directoryEntries,
     expandedPaths,
-    setExpandedPaths: (paths: string[]) => dispatch(expandedPathsSet(paths)),
+    setExpandedPaths: useCallback((action: React.SetStateAction<string[]>) => {
+      const resolved = typeof action === "function" ? action(expandedPaths) : action;
+      dispatch(expandedPathsSet(resolved));
+    }, [dispatch, expandedPaths]),
     loadingDirectories,
-    loadWorkspaceFromCurrentDirectory,
-    refreshWorkspaceSummary,
-    ensureDirectoryLoaded,
-    refreshProjectTree,
-    toggleDirectory,
-    revealFileInProjectBrowser,
-    revealTaskPathInProjectBrowser,
+    loadWorkspaceFromCurrentDirectory: loadWorkspace,
+    refreshWorkspaceSummary: refreshSummary,
+    ensureDirectoryLoaded: ensureDir,
+    refreshProjectTree: refreshTree,
+    toggleDirectory: toggleDir,
+    revealFileInProjectBrowser: revealFile,
+    revealTaskPathInProjectBrowser: revealTask,
   };
 }

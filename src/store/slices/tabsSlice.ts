@@ -58,6 +58,14 @@ export const tabsSlice = createSlice({
       }
     },
 
+    /** Content updated by user keystrokes (in-memory only, no disk write). */
+    tabContentDirtied(state, action: PayloadAction<{ tabId: string; content: string }>) {
+      const tab = state.byId[action.payload.tabId];
+      if (!tab) return;
+      tab.content = action.payload.content;
+      tab.isDirty = tab.savedContent !== action.payload.content;
+    },
+
     /** Content loaded from disk (open, refresh). Sets both content and savedContent. */
     tabContentLoaded(state, action: PayloadAction<{ tabId: string; content: string }>) {
       const tab = state.byId[action.payload.tabId];
@@ -141,6 +149,7 @@ export const tabsSlice = createSlice({
 
 export const {
   tabOpened, tabClosed, tabActivated,
+  tabContentDirtied,
   tabContentLoaded, tabContentSaved,
   tabMarkdownModeChanged, globalMarkdownModeChanged,
   gitDiffTabOpened, agentDiffTabOpened, agentDiffTabUpdated,

@@ -56,6 +56,15 @@ export function registerPayloadSerializer(
   payloadSerializers.set(typePrefix, serializer);
 }
 
+// ---------------------------------------------------------------------------
+// Built-in serializers — redact high-volume workspace directory payloads
+// ---------------------------------------------------------------------------
+
+registerPayloadSerializer("workspace/directoryLoaded", (payload: unknown) => {
+  const p = payload as { path?: string; entries?: unknown[] } | undefined;
+  return { path: p?.path ?? "?", entryCount: Array.isArray(p?.entries) ? p!.entries!.length : 0 };
+});
+
 function serializePayload(type: string, payload: unknown): Record<string, unknown> {
   for (const [prefix, serializer] of payloadSerializers) {
     if (type.startsWith(prefix)) {

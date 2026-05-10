@@ -1,5 +1,6 @@
 import { useCallback } from "react";
 import type { SidebarView } from "../types";
+import type { CockpitRailPanel } from "../store/slices/uiPrefsSlice";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
   sidebarViewChanged, sidebarWidthChanged, terminalHeightChanged,
@@ -43,9 +44,9 @@ export function useUiPreferences() {
       dispatch(cockpitRailExpandedSet(resolved));
     }, [dispatch, isCockpitRailExpanded]),
     activeCockpitRailPanel,
-    setActiveCockpitRailPanel: useCallback((p: "checklist" | "trace" | "review" | ((prev: string) => string)) => {
+    setActiveCockpitRailPanel: useCallback((p: React.SetStateAction<CockpitRailPanel>) => {
       const resolved = typeof p === "function" ? p(activeCockpitRailPanel) : p;
-      dispatch(cockpitRailPanelSet(resolved as "checklist" | "trace" | "review"));
+      dispatch(cockpitRailPanelSet(resolved));
     }, [dispatch, activeCockpitRailPanel]),
   };
 }

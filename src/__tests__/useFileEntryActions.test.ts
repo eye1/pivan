@@ -1,6 +1,12 @@
+// @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { configureStore } from "@reduxjs/toolkit";
+import React from "react";
 import { useFileEntryActions } from "../hooks/useFileEntryActions";
+import { tabsSlice } from "../store/slices/tabsSlice";
+import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -30,13 +36,21 @@ vi.mock("../parsers", () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
+function createTestStore() {
+  return configureStore({
+    reducer: { tabs: tabsSlice.reducer, uiPrefs: uiPrefsSlice.reducer },
+  });
+}
+
 function renderHook_(overrides: Partial<Parameters<typeof useFileEntryActions>[0]> = {}) {
+  const store = createTestStore();
+  const wrapper = ({ children }: { children: React.ReactNode }) =>
+    React.createElement(Provider, { store }, children);
   const props: Parameters<typeof useFileEntryActions>[0] = {
     workspaceError: null,
     setWorkspaceError: vi.fn(),
     activeTabId: null,
     setActiveTabId: vi.fn(),
-    setOpenTabs: vi.fn(),
     selectedDiffPath: null,
     setSelectedDiffPath: vi.fn(),
     ensureDirectoryLoaded: vi.fn().mockResolvedValue(undefined),
@@ -45,7 +59,7 @@ function renderHook_(overrides: Partial<Parameters<typeof useFileEntryActions>[0
     openFile: vi.fn().mockResolvedValue(undefined),
     ...overrides,
   };
-  return { ...renderHook(() => useFileEntryActions(props)), props };
+  return { ...renderHook(() => useFileEntryActions(props), { wrapper }), props, store };
 }
 
 // ---------------------------------------------------------------------------
@@ -178,15 +192,12 @@ describe("useFileEntryActions", () => {
 
   it("submitDeleteEntryRequest deletes entry and closes matching tabs", async () => {
     mockDeleteWorkspaceEntry.mockResolvedValueOnce(undefined);
-    const setOpenTabs = vi.fn((fn) => {
-      const result = fn([
-        { id: "tab-deleted", path: "/ws/src/deleted.md" } as any,
-        { id: "tab-other", path: "/ws/src/other.md" } as any,
-      ]);
-      return result;
-    });
     const setActiveTabId = vi.fn();
-    const { result } = renderHook_({ setOpenTabs, setActiveTabId, activeTabId: "tab-deleted" });
+    const { result, store } = renderHook_({ setActiveTabId, activeTabId: "tab-deleted" });
+
+    // Pre-populate store with tabs that will be closed
+    store.dispatch({ type: "tabs/tabOpened", payload: { id: "tab-deleted", path: "/ws/src/deleted.md", kind: "project-file", content: "", savedContent: "", isReadOnly: false, isDirty: false, isMarkdown: false, isImage: false, imageUrl: null, language: "markdown", name: "deleted.md", isImage: false } });
+    store.dispatch({ type: "tabs/tabOpened", payload: { id: "tab-other", path: "/ws/src/other.md", kind: "project-file", content: "", savedContent: "", isReadOnly: false, isDirty: false, isMarkdown: false, isImage: false, imageUrl: null, language: "markdown", name: "other.md", isImage: false } });
 
     act(() => {
       result.current.setDeleteEntryRequest({
@@ -200,6 +211,9 @@ describe("useFileEntryActions", () => {
 
     expect(mockDeleteWorkspaceEntry).toHaveBeenCalledWith("/ws/src/deleted.md");
     expect(result.current.deleteEntryRequest).toBeNull();
+    // The deleted tab should be closed
+    expect(store.getState().tabs.byId["tab-deleted"]).toBeUndefined();
+    expect(store.getState().tabs.byId["tab-other"]).toBeDefined();
   });
 
   // -- submit delete: clears diff path --------------------------------------

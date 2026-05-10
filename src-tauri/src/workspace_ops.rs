@@ -449,9 +449,13 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
 
         let task_path = entry.path();
         let (id, slug) = split_prefixed_name(&file_name, '-');
-        let checklist_path = task_path.join("checklist.md");
-        let has_checklist = checklist_path.exists();
         let latest_version = find_latest_version_name(&task_path)?;
+        let checklist_path = if let Some(ref v) = latest_version {
+            task_path.join(v).join("checklist.md")
+        } else {
+            task_path.join("checklist.md")
+        };
+        let has_checklist = checklist_path.exists();
         let (status_text, progress_text, progress_percent) = if has_checklist {
             read_task_status(&checklist_path)
         } else {
