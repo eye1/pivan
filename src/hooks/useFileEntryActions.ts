@@ -1,4 +1,4 @@
-import { useReducer, useMemo, useCallback, type Dispatch, type SetStateAction } from "react";
+import { useReducer, useMemo, useCallback, type SetStateAction } from "react";
 import type { CreateEntryRequest, DeleteEntryRequest } from "../types";
 import { normalizeNewFileName } from "../parsers";
 import {
@@ -8,6 +8,7 @@ import {
 } from "../services/workspace";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { tabClosed } from "../store/slices/tabsSlice";
+import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import { selectOpenTabs } from "../store/selectors/tabsSelectors";
 
 // ---------------------------------------------------------------------------
@@ -44,7 +45,6 @@ function entryModalReducer(state: EntryModalState, action: EntryModalAction): En
 }
 
 export function useFileEntryActions({
-  setWorkspaceError,
   activeTabId,
   setActiveTabId,
   selectedDiffPath,
@@ -54,8 +54,6 @@ export function useFileEntryActions({
   projectTreeRef,
   openFile,
 }: {
-  workspaceError: string | null;
-  setWorkspaceError: Dispatch<SetStateAction<string | null>>;
   activeTabId: string | null;
   setActiveTabId: (id: string | null) => void;
   selectedDiffPath: string | null;
@@ -132,7 +130,7 @@ export function useFileEntryActions({
     const { parentPath, kind, value } = createEntryRequest;
     const trimmedValue = value.trim();
     if (!trimmedValue) {
-      setWorkspaceError(`Please enter a ${kind === "directory" ? "folder" : `.${kind} file`} name.`);
+      appDispatch(workspaceErrorSet(`Please enter a ${kind === "directory" ? "folder" : `.${kind} file`} name.`));
       return;
     }
     try {
@@ -147,7 +145,7 @@ export function useFileEntryActions({
       } else {
         const normalizedName = normalizeNewFileName(trimmedValue, kind);
         if (!normalizedName) {
-          setWorkspaceError(`Please enter a .${kind} file name.`);
+          appDispatch(workspaceErrorSet(`Please enter a .${kind} file name.`));
           return;
         }
         const createdPath = await createWorkspaceFile(parentPath, normalizedName, "");
@@ -158,14 +156,14 @@ export function useFileEntryActions({
         projectTreeRef.current?.open(parentPath);
         await openFile(createdPath, "project");
       }
-      setWorkspaceError(null);
+      appDispatch(workspaceErrorSet(null));
       modalDispatch({ type: "close" });
     } catch (error) {
-      setWorkspaceError(
+      appDispatch(workspaceErrorSet(
         kind === "directory"
           ? `Failed to create folder in ${parentPath}: ${error instanceof Error ? error.message : String(error)}`
           : `Failed to create .${kind} file in ${parentPath}: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      ));
     }
   }
 
@@ -192,12 +190,12 @@ export function useFileEntryActions({
       ) {
         setSelectedDiffPath(null);
       }
-      setWorkspaceError(null);
+      appDispatch(workspaceErrorSet(null));
       modalDispatch({ type: "close" });
     } catch (error) {
-      setWorkspaceError(
+      appDispatch(workspaceErrorSet(
         `Failed to delete ${kind === "directory" ? "folder" : "file"} ${targetPath}: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      ));
     }
   }
 

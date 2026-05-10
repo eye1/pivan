@@ -280,7 +280,7 @@ describe("ChecklistStructuredPane natural mode", () => {
     );
     const toggle = container.querySelector(".checklist-collapse-toggle");
     expect(toggle).toBeDefined();
-    toggle!.click();
+    (toggle as HTMLElement)!.click();
     expect(onToggle).toHaveBeenCalled();
   });
 

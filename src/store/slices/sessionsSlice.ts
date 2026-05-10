@@ -22,6 +22,12 @@ export interface SessionState {
   liveDiffEnabled: boolean; // default true
   reviewComments: ReviewComment[];
   overallByTurn: Record<string, string>;
+  // T056: cockpit content lives here instead of tabs.byId[LIVE_COCKPIT_TAB_ID]
+  cockpitContentReady: boolean; // true after first content load — gates cockpit visibility
+  cockpitChecklistPath: string | null;
+  cockpitChecklistContent: string;
+  cockpitTracePath: string | null;
+  cockpitTraceContent: string | null;
 }
 
 export interface SessionsState {
@@ -35,6 +41,11 @@ function createEmptySession(): SessionState {
     liveDiffEnabled: true,
     reviewComments: [],
     overallByTurn: {},
+    cockpitContentReady: false,
+    cockpitChecklistPath: null,
+    cockpitChecklistContent: "",
+    cockpitTracePath: null,
+    cockpitTraceContent: null,
   };
 }
 
@@ -151,6 +162,25 @@ export const sessionsSlice = createSlice({
         delete session.overallByTurn[action.payload.turnId];
       }
     },
+
+    /** T056 — store loaded cockpit content in the session (virtualized cockpit). */
+    cockpitContentLoaded(
+      state,
+      action: PayloadAction<{
+        sessionId: number;
+        checklistPath: string | null;
+        checklistContent: string;
+        tracePath: string | null;
+        traceContent: string | null;
+      }>,
+    ) {
+      const session = ensureSession(state, action.payload.sessionId);
+      session.cockpitContentReady = true;
+      session.cockpitChecklistPath = action.payload.checklistPath;
+      session.cockpitChecklistContent = action.payload.checklistContent;
+      session.cockpitTracePath = action.payload.tracePath;
+      session.cockpitTraceContent = action.payload.traceContent;
+    },
   },
 });
 
@@ -165,6 +195,7 @@ export const {
   reviewCommentDeleted,
   turnCommentsCleared,
   overallCommentSet,
+  cockpitContentLoaded,
 } = sessionsSlice.actions;
 
 /** Log digest: summary of sessions state. */

@@ -1,4 +1,3 @@
-// @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import React from "react";
@@ -9,6 +8,7 @@ import { selectionSlice } from "../store/slices/selectionSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { useWorkspaceTree } from "../hooks/useWorkspaceTree";
 import { makeWorkspaceSummary } from "./factories";
+import type { WorkspaceSummary } from "../types";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -26,7 +26,6 @@ vi.mock("../services/workspace", () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-const mockSetWorkspaceError = vi.fn();
 const mockTreeRef = { current: null };
 
 function renderHook_() {
@@ -38,19 +37,15 @@ function renderHook_() {
     },
   });
   const wrapper = ({ children }: { children: React.ReactNode }) =>
-    React.createElement(Provider, { store }, children);
+    React.createElement(Provider, { store, children });
   const renderResult = renderHook(
-    () =>
-      useWorkspaceTree({
-        projectTreeRef: mockTreeRef,
-        setWorkspaceError: mockSetWorkspaceError,
-      }),
+    () => useWorkspaceTree({ projectTreeRef: mockTreeRef }),
     { wrapper },
   );
   return { ...renderResult, store };
 }
 
-function makeTestWorkspace() {
+function makeTestWorkspace(): WorkspaceSummary {
   return makeWorkspaceSummary({
     epics: [
       {
@@ -96,7 +91,7 @@ describe("useWorkspaceTree — initial state", () => {
 });
 
 describe("useWorkspaceTree — loadWorkspaceFromCurrentDirectory", () => {
-  it.skip("loads workspace, resets state, and loads root directory", async () => {
+  it("loads workspace, resets state, and loads root directory", async () => {
     const ws = makeTestWorkspace();
     mockScan.mockResolvedValueOnce(ws);
     mockReadDir.mockResolvedValueOnce([
@@ -104,45 +99,37 @@ describe("useWorkspaceTree — loadWorkspaceFromCurrentDirectory", () => {
       { name: "README.md", path: "/ws/README.md", isDirectory: false, isFile: true },
     ]);
 
-    const mockSetOpenTabs = vi.fn();
-    const mockSetActiveTabId = vi.fn();
-
     const { result, store } = renderHook_();
 
     await act(async () => {
-      await result.current.loadWorkspaceFromCurrentDirectory(mockSetOpenTabs, mockSetActiveTabId);
+      await result.current.loadWorkspaceFromCurrentDirectory();
     });
 
     expect(result.current.workspace).toEqual(ws);
     expect(result.current.directoryEntries["/ws"]).toHaveLength(2);
     expect(result.current.expandedPaths).toEqual([]);
-    expect(mockSetOpenTabs).toHaveBeenCalledWith([]);
-    expect(mockSetActiveTabId).toHaveBeenCalledWith(null);
     const { selection } = store.getState();
     expect(selection.epicId).toBeNull();
     expect(selection.taskPath).toBeNull();
     expect(selection.browsedPath).toBeNull();
   });
 
-  it.skip("sets workspace error on scan failure", async () => {
+  it("sets workspace error on scan failure", async () => {
     mockScan.mockRejectedValueOnce(new Error("no workspace found"));
 
-    const mockSetOpenTabs = vi.fn();
-    const mockSetActiveTabId = vi.fn();
-
-    const { result } = renderHook_();
+    const { result, store } = renderHook_();
 
     await act(async () => {
-      await result.current.loadWorkspaceFromCurrentDirectory(mockSetOpenTabs, mockSetActiveTabId);
+      await result.current.loadWorkspaceFromCurrentDirectory();
     });
 
-    expect(mockSetWorkspaceError).toHaveBeenCalledWith("no workspace found");
+    expect(store.getState().uiPrefs.workspaceError).toBe("no workspace found");
     expect(result.current.workspace).toBeNull();
   });
 });
 
 describe("useWorkspaceTree — refreshWorkspaceSummary", () => {
-  it.skip("returns updated summary and preserves valid selection state", async () => {
+  it("returns updated summary and preserves valid selection state", async () => {
     const ws = makeTestWorkspace();
     mockScan.mockResolvedValueOnce(ws);
 
@@ -152,21 +139,21 @@ describe("useWorkspaceTree — refreshWorkspaceSummary", () => {
 
     expect(summary).toEqual(ws);
     expect(result.current.workspace).toEqual(ws);
-    // Selection state — epic was null, epicToggled dispatches "" for non-matching (legacy)
-    expect(store.getState().selection.epicId).toBe("");
+    // Selection state — epic was null, stays null (epic still exists, no toggle needed)
+    expect(store.getState().selection.epicId).toBeNull();
     expect(store.getState().selection.taskPath).toBeNull();
     expect(store.getState().selection.browsedPath).toBeNull();
   });
 
-  it.skip("returns null on scan failure", async () => {
+  it("returns null on scan failure", async () => {
     mockScan.mockRejectedValueOnce(new Error("scan error"));
 
-    const { result } = renderHook_();
+    const { result, store } = renderHook_();
 
     const summary = await act(async () => result.current.refreshWorkspaceSummary());
 
     expect(summary).toBeNull();
-    expect(mockSetWorkspaceError).toHaveBeenCalledWith("scan error");
+    expect(store.getState().uiPrefs.workspaceError).toBe("scan error");
   });
 });
 
@@ -225,16 +212,16 @@ describe("useWorkspaceTree — ensureDirectoryLoaded", () => {
     expect(mockReadDir).toHaveBeenCalledTimes(2);
   });
 
-  it.skip("sets workspace error on read failure", async () => {
+  it("sets workspace error on read failure", async () => {
     mockReadDir.mockRejectedValueOnce(new Error("permission denied"));
 
-    const { result } = renderHook_();
+    const { result, store } = renderHook_();
 
     await act(async () => {
       await result.current.ensureDirectoryLoaded("/private");
     });
 
-    expect(mockSetWorkspaceError).toHaveBeenCalledWith(
+    expect(store.getState().uiPrefs.workspaceError).toEqual(
       expect.stringContaining("permission denied"),
     );
   });
@@ -274,18 +261,16 @@ describe("useWorkspaceTree — toggleDirectory", () => {
 });
 
 describe("useWorkspaceTree — revealFileInProjectBrowser", () => {
-  it.skip("sets sidebar view to project and loads ancestor directories", async () => {
+  it("sets sidebar view to project and loads ancestor directories", async () => {
     const ws = makeTestWorkspace();
     mockScan.mockResolvedValueOnce(ws);
     mockReadDir.mockResolvedValue([{ name: "f.ts", path: "/ws/f.ts", isDirectory: false, isFile: true }]);
 
-    const mockSetOpenTabs = vi.fn();
-    const mockSetActiveTabId = vi.fn();
     const { result, store } = renderHook_();
 
     // Load workspace first
     await act(async () => {
-      await result.current.loadWorkspaceFromCurrentDirectory(mockSetOpenTabs, mockSetActiveTabId);
+      await result.current.loadWorkspaceFromCurrentDirectory();
     });
 
     const filePath = "/ws/epics/E0001-test-epic/T001-test-task/checklist.md";

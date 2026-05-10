@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
+// Mock Tauri event API — harnessListener uses it at module load time.
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(() => Promise.resolve(() => {})),
+}));
+
 // ---------------------------------------------------------------------------
 // Action log middleware — dev-mode gating tests
 //

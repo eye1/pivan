@@ -47,8 +47,6 @@ function renderHook_(overrides: Partial<Parameters<typeof useFileEntryActions>[0
   const wrapper = ({ children }: { children: React.ReactNode }) =>
     React.createElement(Provider, { store }, children);
   const props: Parameters<typeof useFileEntryActions>[0] = {
-    workspaceError: null,
-    setWorkspaceError: vi.fn(),
     activeTabId: null,
     setActiveTabId: vi.fn(),
     selectedDiffPath: null,
@@ -58,7 +56,7 @@ function renderHook_(overrides: Partial<Parameters<typeof useFileEntryActions>[0
     projectTreeRef: { current: null },
     openFile: vi.fn().mockResolvedValue(undefined),
     ...overrides,
-  };
+  } as Parameters<typeof useFileEntryActions>[0];
   return { ...renderHook(() => useFileEntryActions(props), { wrapper }), props, store };
 }
 
@@ -160,22 +158,20 @@ describe("useFileEntryActions", () => {
   // -- submit create: empty name error -------------------------------------
 
   it("submitCreateEntryRequest shows error for empty name", async () => {
-    const setWorkspaceError = vi.fn();
-    const { result } = renderHook_({ setWorkspaceError });
+    const { result, store } = renderHook_();
     act(() => result.current.createDirectoryInProjectTree("/ws/src"));
 
     await act(() => result.current.submitCreateEntryRequest());
 
     expect(mockCreateWorkspaceDirectory).not.toHaveBeenCalled();
-    expect(setWorkspaceError).toHaveBeenCalledWith(expect.stringContaining("name"));
+    expect(store.getState().uiPrefs.workspaceError).toEqual(expect.stringContaining("name"));
   });
 
   // -- submit create: service error ----------------------------------------
 
   it("submitCreateEntryRequest shows error on service failure", async () => {
     mockCreateWorkspaceDirectory.mockRejectedValueOnce(new Error("ENOSPC"));
-    const setWorkspaceError = vi.fn();
-    const { result } = renderHook_({ setWorkspaceError });
+    const { result, store } = renderHook_();
     act(() => result.current.createDirectoryInProjectTree("/ws/src"));
     // Provide a non-empty name so validation passes
     act(() => {
@@ -185,7 +181,7 @@ describe("useFileEntryActions", () => {
 
     await act(() => result.current.submitCreateEntryRequest());
 
-    expect(setWorkspaceError).toHaveBeenCalledWith(expect.stringContaining("ENOSPC"));
+    expect(store.getState().uiPrefs.workspaceError).toEqual(expect.stringContaining("ENOSPC"));
   });
 
   // -- submit delete: success ----------------------------------------------
@@ -196,8 +192,8 @@ describe("useFileEntryActions", () => {
     const { result, store } = renderHook_({ setActiveTabId, activeTabId: "tab-deleted" });
 
     // Pre-populate store with tabs that will be closed
-    store.dispatch({ type: "tabs/tabOpened", payload: { id: "tab-deleted", path: "/ws/src/deleted.md", kind: "project-file", content: "", savedContent: "", isReadOnly: false, isDirty: false, isMarkdown: false, isImage: false, imageUrl: null, language: "markdown", name: "deleted.md", isImage: false } });
-    store.dispatch({ type: "tabs/tabOpened", payload: { id: "tab-other", path: "/ws/src/other.md", kind: "project-file", content: "", savedContent: "", isReadOnly: false, isDirty: false, isMarkdown: false, isImage: false, imageUrl: null, language: "markdown", name: "other.md", isImage: false } });
+    store.dispatch({ type: "tabs/tabOpened", payload: { id: "tab-deleted", path: "/ws/src/deleted.md", kind: "project-file", content: "", savedContent: "", isReadOnly: false, isDirty: false, isMarkdown: false, isImage: false, imageUrl: null, language: "markdown", name: "deleted.md" } });
+    store.dispatch({ type: "tabs/tabOpened", payload: { id: "tab-other", path: "/ws/src/other.md", kind: "project-file", content: "", savedContent: "", isReadOnly: false, isDirty: false, isMarkdown: false, isImage: false, imageUrl: null, language: "markdown", name: "other.md" } });
 
     act(() => {
       result.current.setDeleteEntryRequest({
@@ -240,8 +236,7 @@ describe("useFileEntryActions", () => {
 
   it("submitDeleteEntryRequest shows error on service failure", async () => {
     mockDeleteWorkspaceEntry.mockRejectedValueOnce(new Error("EPERM"));
-    const setWorkspaceError = vi.fn();
-    const { result } = renderHook_({ setWorkspaceError });
+    const { result, store } = renderHook_();
 
     act(() => {
       result.current.setDeleteEntryRequest({
@@ -253,7 +248,7 @@ describe("useFileEntryActions", () => {
 
     await act(() => result.current.submitDeleteEntryRequest());
 
-    expect(setWorkspaceError).toHaveBeenCalledWith(expect.stringContaining("EPERM"));
+    expect(store.getState().uiPrefs.workspaceError).toEqual(expect.stringContaining("EPERM"));
   });
 
   // -- setCreateEntryRequest: function updater -----------------------------

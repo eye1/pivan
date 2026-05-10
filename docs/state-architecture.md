@@ -1,9 +1,59 @@
 # RepoHub GUI — State Architecture (post-T053)
 
-**Date:** 2026-05-09
-**Task:** T053 — Redux State Architecture Migration
+**Date:** 2026-05-10
+**Task:** T053 — Redux State Architecture Migration (V3 consistency pass)
 
 This document is the canonical reference for the Redux Toolkit state architecture established in T053. Future agents making state-touching changes should consult this before implementation.
+
+---
+
+## Architecture decisions V3 (consistency pass)
+
+- **A10 — Single-cell rule.** Every state value has exactly one home. If a value is in a slice, no component holds a parallel `useState`; if a value is in component-local `useState`, no slice has a field shadowing it. Drift is a bug.
+- **A11 — Redux-or-local boundary list.** This document ships a canonical table (§State boundary) categorising every state value as Redux (with slice + reason) or local (with hook/component + reason). Adding state means adding a row.
+- **A12 — Tests are typed.** No `tsconfig` exclusion of `src/__tests__`. No `it.skip` to dodge breakage. If a test breaks during a refactor, fix it or delete it with rationale.
+- **A13 — One action per logical event; derivation over orchestration.** (T056) Thunks dispatch more than one action only for multi-fact IO transactions (e.g. `loadStarted → loadLoaded/loadFailed`). Cross-cutting invariants live in **selectors**, not at N dispatch sites. `extraReducers` for **intra-slice reactions only** — the slice reacts to a foreign action because its own state needs cleanup, not because it's orchestrating another slice. Listener middleware describes external events (one action per event); does not orchestrate further actions or do IO.
+
+### A13 worked example: cockpit-lifetime invariant (before → after T056)
+
+The invariant: *"the live-cockpit tab exists when a task is selected for the live session, and only then."*
+
+**Before T056** — maintained imperatively at 3+ dispatch sites:
+- `harnessThunks.ts:55` — `dispatch(tabClosed(LIVE_COCKPIT_TAB_ID))` on `session-ended`
+- `tabsThunks.openTaskCockpit` — `dispatch(tabOpened(cockpitTab))` on task select
+- Bug fixes added two more sites (V3 smoke bugs #1, #5)
+
+Forgetting any site broke the invariant. Each fix added fragility.
+
+**After T056** — derived in one selector:
+```ts
+export const selectLiveCockpitTab = createSelector(
+  [selectSelectedTaskPath, (s) => s.harness.liveTerminalSessionId, (s) => s.harness.sessionStatuses],
+  (taskPath, liveSid, statuses) => {
+    if (!taskPath || liveSid === null || !statuses[liveSid]) return null;
+    return makeCockpitTab(taskPath, /* content from sessionsSlice */);
+  },
+);
+
+export const selectVisibleTabs = createSelector(
+  [selectOpenTabs, selectLiveCockpitTab],
+  (physical, cockpit) => cockpit ? [...physical, cockpit] : physical,
+);
+```
+
+The cockpit doesn't live in `tabs.byId`. It's a synthetic tab appended by `selectVisibleTabs` when conditions are met. `session-ended` just clears the session status — the selector derives absence. Bugs #1 and #5 become structurally impossible.
+
+### Surviving extraReducers (post-T056 inventory)
+
+| Slice | Listens to | Verdict |
+|---|---|---|
+| `harnessSlice` | `sessions/sessionEnded` | **Keep.** Intra-slice cleanup: when sessionsSlice deletes a session, harnessSlice drops its status+activity entries. |
+| `selectionSlice` | `workspace/loaded` | **Deleted (T056).** Was dead code (empty body, comment-only). Selection validity is now derived by `selectSelectedEpicId`/`selectSelectedTaskPath` validating against `workspace.summary`. |
+| `uiPrefsSlice` | `selection/taskOpened` | **Keep with UX rationale.** Auto-switch sidebar to "tasks" when a task is opened is a UX feature, not an invariant. The user can manually switch back without deselecting, so the user's intent belongs in stored state. Intra-slice reaction is correct. |
+
+### Deferred: `epicToggled` rename
+
+`epicToggled` is a toggle action used as a setter. Dispatching `epicToggled(currentEpicId)` flips it off — an anti-pattern that caused V3 smoke bug #3 (focus deselects sidebar task). Cleanup: rename to `epicSelected(id | null)` (idempotent). **Not in T056 scope** — deferred to a future task.
 
 ---
 
@@ -13,13 +63,70 @@ Seven slices. One file per slice, single-responsibility.
 
 | Slice | Owns | Replaces |
 |---|---|---|
-| `harnessSlice` | `sessionStatuses`, `sessionActivity` | `useTerminalHarness` (state portion) + `harness/activity.ts` |
+| `harnessSlice` | `sessionStatuses`, `sessionActivity`, `activeTerminalSessionId`, `liveTerminalSessionId` | `useTerminalHarness` (state portion) + `harness/activity.ts` |
 | `sessionsSlice` | per-session `{taskPath, cockpitDiffSelection, liveDiffEnabled, reviewComments, overallByTurn}` | `useCockpitSessionState`, `useReviewComments`, `terminalSessionTaskPaths` |
 | `selectionSlice` | `epicId`, `taskPath`, `browsedPath` | `useSelectionState` |
 | `tabsSlice` | `openTabs`, `activeTabId`, per-tab `markdownMode` | `useTabs` (state portion) |
 | `gitSlice` | `gitStatus`, `selectedDiffPath`, `diffOriginalContent`, `diffModifiedContent`, loading/notice state | `useGitDiff` (state portion) |
 | `workspaceSlice` | `workspace`, `directoryEntries`, `expandedPaths`, `loadingDirectories` | `useWorkspaceTree` (state portion) |
-| `uiPrefsSlice` | `sidebarView`, `sidebarWidth`, `terminalHeight`, `hideDone`, `isCockpitRailExpanded`, `activeCockpitRailPanel`, `sidebarHidden`, `autoCommitEnabled` | `useUiPreferences`, `useAutocommitMode` |
+| `uiPrefsSlice` | `sidebarView`, `sidebarWidth`, `terminalHeight`, `hideDone`, `isCockpitRailExpanded`, `activeCockpitRailPanel`, `sidebarHidden`, `cockpitRailWidth`, `autoCommitEnabled`, `workspaceError` | `useUiPreferences`, `useAutocommitMode`, App.tsx local `useState` cells |
+
+---
+
+## State boundary (A11)
+
+### Redux — persists via localStorage and/or cross-component readers
+
+| Value | Slice | Persisted | Why Redux |
+|---|---|---|---|
+| `sidebarView` | `uiPrefs` | ✅ localStorage | Cross-component (Sidebar + revealFileInProjectBrowser) |
+| `sidebarWidth` | `uiPrefs` | ✅ localStorage | Persisted, cross-component (App + usePanelResize) |
+| `terminalHeight` | `uiPrefs` | ✅ localStorage | Persisted, cross-component (App + usePanelResize) |
+| `hideDone` | `uiPrefs` | ✅ localStorage | Persisted, cross-component (Sidebar + App grouping) |
+| `sidebarHidden` | `uiPrefs` | ✅ localStorage | Persisted across reload, cross-component (App layout + resizer) |
+| `cockpitRailWidth` | `uiPrefs` | ✅ localStorage | Persisted, cross-component (App + EditorArea layout) |
+| `autoCommitEnabled` | `uiPrefs` | ✅ filesystem | Persisted, cross-component (App + EditorArea) |
+| `workspaceError` | `uiPrefs` | ❌ | Cross-component error banner + ~22 dispatch sites (thunks, hooks) |
+| `isCockpitRailExpanded` | `uiPrefs` | ❌ | Cross-component (App + EditorArea cockpit rail) |
+| `activeCockpitRailPanel` | `uiPrefs` | ❌ | Cross-component (App + EditorArea panel selection) |
+| `sessionStatuses` | `harness` | ❌ | Cross-component (TerminalPanel + liveAgentStatus) |
+| `sessionActivity` | `harness` | ❌ | Async lifecycle (agent events), cross-component (editingNowPath, turns) |
+| `activeTerminalSessionId` | `harness` | ❌ | Cross-component (TerminalPanel + session sync) |
+| `liveTerminalSessionId` | `harness` | ❌ | Cross-component (TerminalPanel + live-follow gating) |
+| `selectedEpicId` | `selection` | ❌ | Cross-component (Sidebar + App grouping + workspace refresh) |
+| `selectedTaskPath` | `selection` | ❌ | Cross-component (Sidebar + EditorArea + cockpit) |
+| `browsedTaskPath` | `selection` | ❌ | Cross-component (Sidebar highlight + workspace refresh) |
+| `openTabs` | `tabs` | ❌ | Cross-component (App + EditorArea + harness listener file refresh) |
+| `activeTabId` | `tabs` | ❌ | Cross-component (App + EditorArea) |
+| `gitStatus` | `git` | ❌ | Async lifecycle (git ops), cross-component (Sidebar diff + EditorArea) |
+| `selectedDiffPath` | `git` | ❌ | Cross-component (Sidebar diff + EditorArea diff viewer) |
+| `diffOriginalContent` | `git` | ❌ | Async lifecycle (git diff load) |
+| `diffModifiedContent` | `git` | ❌ | Async lifecycle (git diff load) |
+| `workspace` | `workspace` | ❌ | Cross-component (entire app — Sidebar, EditorArea, cockpit, harness) |
+| `directoryEntries` | `workspace` | ❌ | Cross-component (project tree + file ops) |
+| `expandedPaths` | `workspace` | ❌ | Cross-component (project tree + reveal operations) |
+| `per-session taskPath` | `sessions` | ❌ | Async lifecycle (harness events), cross-component (TerminalPanel + syncTask) |
+| `per-session diffSelection` | `sessions` | ❌ | Cross-component (cockpit diff + EditorArea) |
+| `per-session liveDiffEnabled` | `sessions` | ❌ | Cross-component (cockpit toggle + EditorArea) |
+| `per-session reviewComments` | `sessions` | ❌ | Async lifecycle (operator review), cross-component (cockpit + EditorArea) |
+| `per-session overallByTurn` | `sessions` | ❌ | Async lifecycle (operator review), cross-component (cockpit) |
+
+### Local-state — deliberately not in Redux (single-component, no persistence)
+
+| Value | Hook / Component | Why local |
+|---|---|---|
+| `isWhatsLeftExpanded` | `App.tsx` `useState` | Single-component toggle |
+| `createEntryRequest`, `deleteEntryRequest` | `useFileEntryActions` `useReducer` | Mutually-exclusive modal state, local to one component |
+| `fileSearchQuery`, `fileSearchResults`, `isSearchingFiles` | `useFileSearch` `useState` | Debounced view-only, no cross-component readers |
+| `isFileSearchVisible` | `useFileSearch` `useState` | View-only search panel toggle |
+| `dictationState` | `useDictation` `useState` | Speech-recognition state machine, fire-and-forget, no consumers |
+| `editWindow` state (selectedEditIdx, windowStart) | `useEditWindow` `useState` | Modal lifecycle for a single edit dialog |
+| `commitAndPush` notice/in-flight | `useCommitAndPushAction` `useState` | Single button's notice + busy state |
+| `panelResize` drag state | `usePanelResize` `useState` | Drag-in-progress, not persistent state |
+| `resolveGitHubUrl` result | `useResolveGitHubUrl` `useState` | Derived async; no state to share |
+| `xterm` imperative handles | `useXtermTerminal` `useRef` | Imperative xterm wrapper; doesn't fit Redux |
+| `monacoEditorsRef`, `monacoViewStatesRef` | `EditorArea` `useRef` | Imperative editor handles |
+| Editor tab `content` per-keystroke | `EditorArea` `useState` | Local-first, debounced to `tabs/contentSaved` thunk |
 
 **Out of slice (stays in `useState`/refs):**
 - Modal local state (`createEntryRequest`, `deleteEntryRequest`) — local to one component
@@ -56,7 +163,7 @@ Some actions concern multiple slices. Use `extraReducers` + `createAction` for a
 
 - `sessions/ended` — `sessionsSlice` reducer + `harnessSlice` extraReducer
 - `selection/taskOpened` — `selectionSlice` reducer + `uiPrefsSlice` extraReducer (sets `sidebarView = "tasks"`)
-- `workspace/loaded` — multiple slices reset their selection-derived state
+- (T056) `workspace/loaded` extraReducer in `selectionSlice` deleted — dead code. Selection validity is derived by validating selectors.
 
 ---
 

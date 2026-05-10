@@ -359,7 +359,7 @@ describe("CockpitTurnTimeline", () => {
     );
     const fileButton = container.querySelector(".task-cockpit-turn-file-main");
     expect(fileButton).toBeDefined();
-    fileButton!.click();
+    (fileButton as HTMLElement)!.click();
     expect(onSelect).toHaveBeenCalledWith({ turnId: "turn-1", path: "/ws/src/App.tsx" });
   });
 

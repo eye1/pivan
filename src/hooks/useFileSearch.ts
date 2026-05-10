@@ -1,18 +1,20 @@
 import { useEffect, useState } from "react";
 import type { FileSearchResult } from "../types";
 import { searchWorkspaceFiles } from "../services/workspace";
+import { useAppDispatch } from "../store/hooks";
+import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 
 export function useFileSearch({
   enabled,
-  onError,
 }: {
   enabled: boolean;
-  onError?: (message: string | null) => void;
 }) {
   const [isFileSearchVisible, setIsFileSearchVisible] = useState(false);
   const [fileSearchQuery, setFileSearchQuery] = useState("");
   const [fileSearchResults, setFileSearchResults] = useState<FileSearchResult[]>([]);
   const [isSearchingFiles, setIsSearchingFiles] = useState(false);
+
+  const dispatch = useAppDispatch();
 
   useEffect(() => {
     const query = fileSearchQuery.trim();
@@ -29,12 +31,12 @@ export function useFileSearch({
         .then((results) => {
           if (!cancelled) {
             setFileSearchResults(results);
-            onError?.(null);
+            dispatch(workspaceErrorSet(null));
           }
         })
         .catch((error) => {
           if (!cancelled) {
-            onError?.(`Failed to search files: ${error instanceof Error ? error.message : String(error)}`);
+            dispatch(workspaceErrorSet(`Failed to search files: ${error instanceof Error ? error.message : String(error)}`));
             setFileSearchResults([]);
           }
         })
@@ -49,7 +51,7 @@ export function useFileSearch({
       cancelled = true;
       window.clearTimeout(timeoutId);
     };
-  }, [enabled, isFileSearchVisible, fileSearchQuery, onError]);
+  }, [enabled, isFileSearchVisible, fileSearchQuery, dispatch]);
 
   return {
     isFileSearchVisible,

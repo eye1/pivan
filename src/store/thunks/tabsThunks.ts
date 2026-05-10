@@ -1,6 +1,5 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import type { OpenTab, TaskSummary, LiveCockpitTab } from "../../types";
-import { LIVE_COCKPIT_TAB_ID } from "../../types";
+import type { OpenTab, TaskSummary } from "../../types";
 import type { RootState } from "../store";
 
 import {
@@ -9,7 +8,6 @@ import {
   isImagePath,
   isTextPreviewPath,
   joinPath,
-  findTaskForPath,
 } from "../../parsers";
 import {
   openWorkspacePathInDefaultApp,
@@ -105,56 +103,35 @@ export const openTaskArtifactForTask = createAsyncThunk<
 });
 
 // ---------------------------------------------------------------------------
-// openTaskCockpit — open or retarget the live cockpit tab
+// openStandbyCockpit — minimal cockpit tab for manual open (button click).
+// No file IO — empty content. The virtual cockpit (selectLiveCockpitTab)
+// takes over with real content when a harness event fires via sessionsSlice.
+// T056 hybrid: virtual during normal operation, physical fallback for button.
 // ---------------------------------------------------------------------------
 
-export const openTaskCockpit = createAsyncThunk<
+import { LIVE_COCKPIT_TAB_ID } from "../../types";
+
+export const openStandbyCockpit = createAsyncThunk<
   void,
-  { task: TaskSummary | null; shouldActivate?: boolean }
->("tabs/openTaskCockpit", async ({ task, shouldActivate = true }, { dispatch }) => {
-  const tabId = LIVE_COCKPIT_TAB_ID;
-
-  try {
-    const checklistPath = task ? joinPath(task.path, "checklist.md") : null;
-    const tracePath = task?.latestVersion
-      ? joinPath(joinPath(task.path, task.latestVersion), "trace.md")
-      : null;
-
-    const [checklistContent, traceContent] = await Promise.all([
-      checklistPath ? readWorkspaceFile(checklistPath).catch(() => "") : Promise.resolve(""),
-      tracePath ? readWorkspaceFile(tracePath).catch(() => null) : Promise.resolve(null),
-    ]);
-
-    const cockpitTab: LiveCockpitTab = {
-      id: tabId,
-      path: task?.path ?? tabId,
-      name: "Cockpit",
-      content: "",
-      savedContent: "",
-      isDirty: false,
-      language: "markdown",
-      isMarkdown: true,
-      isImage: false,
-      imageUrl: null,
-      isReadOnly: true,
-      kind: "live-cockpit",
-      cockpitTaskPath: task?.path ?? undefined,
-      cockpitChecklistPath: checklistPath ?? undefined,
-      cockpitChecklistContent: checklistContent ?? "",
-      cockpitTracePath: tracePath ?? undefined,
-      cockpitTraceContent: traceContent,
-    };
-
-    dispatch(tabOpened(cockpitTab));
-    if (shouldActivate) {
-      dispatch(tabActivated(tabId));
-    }
-    dispatch(workspaceErrorSet(null));
-  } catch (error) {
-    dispatch(workspaceErrorSet(
-      `Failed to open live cockpit: ${error instanceof Error ? error.message : String(error)}`,
-    ));
-  }
+  void
+>("tabs/openStandbyCockpit", async (_unused, { dispatch }) => {
+  const tab: OpenTab = {
+    id: LIVE_COCKPIT_TAB_ID,
+    path: LIVE_COCKPIT_TAB_ID,
+    name: "Cockpit",
+    content: "",
+    savedContent: "",
+    isDirty: false,
+    language: "markdown",
+    isMarkdown: true,
+    isImage: false,
+    imageUrl: null,
+    isReadOnly: true,
+    kind: "live-cockpit",
+    cockpitChecklistContent: "",
+    cockpitTraceContent: null,
+  };
+  dispatch(tabOpened(tab));
 });
 
 // ---------------------------------------------------------------------------
@@ -227,13 +204,8 @@ export const refreshActiveTab = createAsyncThunk<
   if (!activeTab) return;
 
   if (activeTab.kind === "live-cockpit") {
-    // Re-open cockpit with same task (triggers re-read of checklist/trace)
-    const workspaceSummary = state.workspace.summary;
-    const cockpitTask = activeTab.cockpitTaskPath && workspaceSummary
-      ? findTaskForPath(workspaceSummary, activeTab.cockpitTaskPath)?.task ?? null : null;
-    if (cockpitTask) {
-      await dispatch(openTaskCockpit({ task: cockpitTask, shouldActivate: true })).unwrap();
-    }
+    // T056 — cockpit is virtual (derived from sessionsSlice).
+    // Content refresh is handled by harness event thunks.
     return;
   }
 

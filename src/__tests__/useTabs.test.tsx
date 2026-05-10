@@ -1,6 +1,6 @@
-// @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+import React from "react";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import { tabsSlice, tabOpened } from "../store/slices/tabsSlice";
@@ -10,7 +10,7 @@ import { harnessSlice } from "../store/slices/harnessSlice";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { selectionSlice } from "../store/slices/selectionSlice";
 import { useTabs } from "../hooks/useTabs";
-import type { TaskSummary, WorkspaceSummary } from "../types";
+import type { TaskSummary } from "../types";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -34,36 +34,17 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-const mockRefreshWorkspaceSummary = vi.fn<Promise<WorkspaceSummary | null>, []>();
-const mockSetWorkspaceError = vi.fn();
-
-const MOCK_WORKSPACE: WorkspaceSummary = {
-  root: "/ws",
-  epics: [
-    {
-      id: "E0001",
-      slug: "test-epic",
-      path: "/ws/epics/E0001-test-epic",
-      statusText: "In progress",
-      tasks: [
-        {
-          id: "T001",
-          slug: "test-task",
-          path: "/ws/epics/E0001-test-epic/T001-test-task",
-          hasChecklist: true,
-          latestVersion: "v1",
-          statusText: "In progress",
-          progressText: "60%",
-          progressPercent: 60,
-          lock: null,
-        },
-      ],
-    },
-  ],
-  repos: [],
+const MOCK_TASK: TaskSummary = {
+  id: "T001",
+  slug: "test-task",
+  path: "/ws/epics/E0001-test-epic/T001-test-task",
+  hasChecklist: true,
+  latestVersion: "v1",
+  statusText: "In progress",
+  progressText: "60%",
+  progressPercent: 60,
+  lock: null,
 };
-
-const MOCK_TASK: TaskSummary = MOCK_WORKSPACE.epics[0].tasks[0];
 
 function createTestStore() {
   return configureStore({
@@ -78,19 +59,12 @@ function createTestStore() {
   });
 }
 
-function renderHook_(workspace?: WorkspaceSummary | null, task?: TaskSummary | null) {
+function renderHook_(task?: TaskSummary | null) {
   const store = createTestStore();
-  const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <Provider store={store}>{children}</Provider>
-  );
+  const wrapper = ({ children }: { children: React.ReactNode }) =>
+    React.createElement(Provider, { store, children });
   const renderResult = renderHook(
-    () =>
-      useTabs({
-        workspace: workspace ?? MOCK_WORKSPACE,
-        selectedTask: task ?? MOCK_TASK,
-        refreshWorkspaceSummary: mockRefreshWorkspaceSummary,
-        setWorkspaceError: mockSetWorkspaceError,
-      }),
+    () => useTabs({ selectedTask: task ?? MOCK_TASK }),
     { wrapper },
   );
   return { ...renderResult, store };
@@ -102,31 +76,33 @@ function renderHook_(workspace?: WorkspaceSummary | null, task?: TaskSummary | n
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockRefreshWorkspaceSummary.mockResolvedValue(MOCK_WORKSPACE);
   mockReadFile.mockResolvedValue("file content");
   mockReadAssetDataUrl.mockResolvedValue("data:image/png;base64,abc");
   mockOpenUrl.mockResolvedValue(undefined);
 });
 
 describe("useTabs — openTabs & activeTabId state", () => {
-  it.skip("manually manages openTabs and activeTabId via setters", () => {
-    const { result } = renderHook_();
+  it("manages openTabs and activeTabId via Redux dispatch", () => {
+    const { result, store } = renderHook_();
 
     act(() => {
       store.dispatch(tabOpened({
-          id: "project-file:/ws/a.ts",
-          path: "/ws/a.ts",
-          name: "a.ts",
-          content: "a",
-          savedContent: "a",
-          isDirty: false,
-          language: "typescript",
-          isMarkdown: false,
-          isImage: false,
-          imageUrl: null,
-          isReadOnly: false,
-          kind: "project-file",
-        }));
+        id: "project-file:/ws/a.ts",
+        path: "/ws/a.ts",
+        name: "a.ts",
+        content: "a",
+        savedContent: "a",
+        isDirty: false,
+        language: "typescript",
+        isMarkdown: false,
+        isImage: false,
+        imageUrl: null,
+        isReadOnly: false,
+        kind: "project-file",
+      }));
+    });
+
+    act(() => {
       result.current.setActiveTabId("project-file:/ws/a.ts");
     });
 
@@ -146,38 +122,38 @@ describe("useTabs — openTabs & activeTabId state", () => {
     expect(result.current.activeTab).toBeNull();
   });
 
-  it.skip("handles multiple tabs", () => {
-    const { result } = renderHook_();
+  it("handles multiple tabs", () => {
+    const { result, store } = renderHook_();
 
     act(() => {
       store.dispatch(tabOpened({
-          id: "project-file:/ws/a.ts",
-          path: "/ws/a.ts",
-          name: "a.ts",
-          content: "a",
-          savedContent: "a",
-          isDirty: false,
-          language: "typescript",
-          isMarkdown: false,
-          isImage: false,
-          imageUrl: null,
-          isReadOnly: false,
-          kind: "project-file",
-        }));
-    store.dispatch(tabOpened({
-          id: "project-file:/ws/b.ts",
-          path: "/ws/b.ts",
-          name: "b.ts",
-          content: "b",
-          savedContent: "b",
-          isDirty: false,
-          language: "typescript",
-          isMarkdown: false,
-          isImage: false,
-          imageUrl: null,
-          isReadOnly: false,
-          kind: "project-file",
-        }));
+        id: "project-file:/ws/a.ts",
+        path: "/ws/a.ts",
+        name: "a.ts",
+        content: "a",
+        savedContent: "a",
+        isDirty: false,
+        language: "typescript",
+        isMarkdown: false,
+        isImage: false,
+        imageUrl: null,
+        isReadOnly: false,
+        kind: "project-file",
+      }));
+      store.dispatch(tabOpened({
+        id: "project-file:/ws/b.ts",
+        path: "/ws/b.ts",
+        name: "b.ts",
+        content: "b",
+        savedContent: "b",
+        isDirty: false,
+        language: "typescript",
+        isMarkdown: false,
+        isImage: false,
+        imageUrl: null,
+        isReadOnly: false,
+        kind: "project-file",
+      }));
     });
 
     expect(result.current.openTabs).toHaveLength(2);
@@ -186,15 +162,11 @@ describe("useTabs — openTabs & activeTabId state", () => {
     });
     expect(result.current.activeTab?.name).toBe("b.ts");
   });
-
-  // Note: closeTab() is not tested directly because it calls setMarkdownModes
-  // (plural) which is not exported from useMarkdownModes. The hook returns
-  // setMarkdownMode (singular). This is a pre-existing source mismatch.
 });
 
 describe("useTabs — handleMarkdownLinkClick", () => {
-  it.skip("opens external URLs via the opener plugin", async () => {
-    const { result } = renderHook_();
+  it("opens external URLs via the opener plugin", async () => {
+    const { result, store } = renderHook_();
 
     const tab = {
       id: "project-file:/ws/readme.md",
@@ -216,7 +188,7 @@ describe("useTabs — handleMarkdownLinkClick", () => {
     });
 
     expect(mockOpenUrl).toHaveBeenCalledWith("https://example.com");
-    expect(mockSetWorkspaceError).toHaveBeenCalledWith(null);
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
   });
 
   it("no-ops for undefined href", async () => {
@@ -270,10 +242,10 @@ describe("useTabs — handleMarkdownLinkClick", () => {
     expect(mockReadFile).not.toHaveBeenCalled();
   });
 
-  it.skip("handles opener error gracefully", async () => {
+  it("handles opener error gracefully", async () => {
     mockOpenUrl.mockRejectedValueOnce(new Error("no default browser"));
 
-    const { result } = renderHook_();
+    const { result, store } = renderHook_();
 
     const tab = {
       id: "project-file:/ws/readme.md",
@@ -294,17 +266,17 @@ describe("useTabs — handleMarkdownLinkClick", () => {
       await result.current.handleMarkdownLinkClick(tab, "https://fail.example");
     });
 
-    expect(mockSetWorkspaceError).toHaveBeenCalledWith(
+    expect(store.getState().uiPrefs.workspaceError).toEqual(
       expect.stringContaining("no default browser"),
     );
   });
 });
 
 describe("useTabs — refreshOpenCleanTabsFromDisk", () => {
-  it.skip("refreshes clean project-file tabs from disk", async () => {
+  it("refreshes clean project-file tabs from disk", async () => {
     mockReadFile.mockResolvedValueOnce("updated content");
 
-    const { result } = renderHook_();
+    const { result, store } = renderHook_();
 
     const tab = {
       id: "project-file:/ws/a.md",
@@ -335,8 +307,8 @@ describe("useTabs — refreshOpenCleanTabsFromDisk", () => {
     expect(result.current.openTabs[0].isDirty).toBe(false);
   });
 
-  it.skip("skips dirty tabs", async () => {
-    const { result } = renderHook_();
+  it("skips dirty tabs", async () => {
+    const { result, store } = renderHook_();
 
     const dirtyTab = {
       id: "project-file:/ws/a.ts",
@@ -365,8 +337,8 @@ describe("useTabs — refreshOpenCleanTabsFromDisk", () => {
     expect(mockReadFile).not.toHaveBeenCalled();
   });
 
-  it.skip("skips git-diff and live-cockpit tabs", async () => {
-    const { result } = renderHook_();
+  it("skips git-diff and live-cockpit tabs", async () => {
+    const { result, store } = renderHook_();
 
     const gitDiffTab = {
       id: "git-diff:/ws/a.ts",
@@ -394,10 +366,10 @@ describe("useTabs — refreshOpenCleanTabsFromDisk", () => {
     expect(mockReadFile).not.toHaveBeenCalled();
   });
 
-  it.skip("refreshes image tabs with new data URL", async () => {
+  it("refreshes image tabs with new data URL", async () => {
     mockReadAssetDataUrl.mockResolvedValueOnce("data:image/png;base64,updated");
 
-    const { result } = renderHook_();
+    const { result, store } = renderHook_();
 
     const imageTab = {
       id: "project-file:/ws/img.png",
@@ -428,10 +400,10 @@ describe("useTabs — refreshOpenCleanTabsFromDisk", () => {
 });
 
 describe("useTabs — refreshActiveTab", () => {
-  it.skip("refreshes active markdown tab from disk", async () => {
+  it("refreshes active markdown tab from disk", async () => {
     mockReadFile.mockResolvedValueOnce("refreshed content");
 
-    const { result } = renderHook_();
+    const { result, store } = renderHook_();
 
     const tab = {
       id: "project-file:/ws/a.md",
@@ -460,36 +432,6 @@ describe("useTabs — refreshActiveTab", () => {
     expect(result.current.openTabs[0].content).toBe("refreshed content");
   });
 
-  it.skip("refreshes workspace summary for git-diff active tab", async () => {
-    const { result } = renderHook_();
-
-    const tab = {
-      id: "git-diff:/ws/a.ts",
-      path: "/ws/a.ts",
-      name: "a.ts (diff)",
-      content: "",
-      savedContent: "",
-      isDirty: false,
-      language: "typescript",
-      isMarkdown: false,
-      isImage: false,
-      imageUrl: null,
-      isReadOnly: true,
-      kind: "git-diff" as const,
-    };
-
-    act(() => {
-      store.dispatch(tabOpened(tab));
-      result.current.setActiveTabId("git-diff:/ws/a.ts");
-    });
-
-    await act(async () => {
-      await result.current.refreshActiveTab();
-    });
-
-    expect(mockRefreshWorkspaceSummary).toHaveBeenCalled();
-  });
-
   it("no-ops when there is no active tab", async () => {
     const { result } = renderHook_();
 
@@ -498,7 +440,6 @@ describe("useTabs — refreshActiveTab", () => {
     });
 
     expect(mockReadFile).not.toHaveBeenCalled();
-    expect(mockRefreshWorkspaceSummary).not.toHaveBeenCalled();
   });
 });
 

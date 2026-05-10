@@ -64,7 +64,6 @@ function escapeRegex(s: string): string {
 function findCompoundParents(css: string): Map<string, Set<string>> {
   // Maps parent class → set of child classes it scopes
   const parents = new Map<string, Set<string>>();
-  const ruleRegex = /\{/g;
   // For each rule block, find compound class selectors
   const blockRegex = /([^{]+)\{/g;
   let blockMatch;

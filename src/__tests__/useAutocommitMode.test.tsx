@@ -1,18 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+import React from "react";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
+import { workspaceSlice } from "../store/slices/workspaceSlice";
 import { useAutocommitMode } from "../hooks/useAutocommitMode";
 
-const { mockReadWorkspaceFile, mockWriteWorkspaceFile, mockCreateWorkspaceFile } = vi.hoisted(() => ({
-  mockReadWorkspaceFile: vi.fn(),
+const { mockWriteWorkspaceFile, mockCreateWorkspaceFile } = vi.hoisted(() => ({
   mockWriteWorkspaceFile: vi.fn(),
   mockCreateWorkspaceFile: vi.fn(),
 }));
 
 vi.mock("../services/workspace", () => ({
-  readWorkspaceFile: mockReadWorkspaceFile,
   writeWorkspaceFile: mockWriteWorkspaceFile,
   createWorkspaceFile: mockCreateWorkspaceFile,
 }));
@@ -22,89 +22,69 @@ vi.mock("../parsers", () => ({
 }));
 
 function createTestStore() {
-  return configureStore({ reducer: { uiPrefs: uiPrefsSlice.reducer } });
+  return configureStore({ reducer: { uiPrefs: uiPrefsSlice.reducer, workspace: workspaceSlice.reducer } });
 }
 
-function renderHook_(workspaceRoot: string | null, onError = vi.fn()) {
+function renderHook_() {
   const store = createTestStore();
-  const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <Provider store={store}>{children}</Provider>
-  );
-  return renderHook(() => useAutocommitMode({ workspaceRoot, onError }), { wrapper });
+  const wrapper = ({ children }: { children: React.ReactNode }) =>
+    React.createElement(Provider, { store, children });
+  return { ...renderHook(() => useAutocommitMode(), { wrapper }), store };
 }
 
 describe("useAutocommitMode", () => {
   beforeEach(() => { vi.clearAllMocks(); });
 
-  it("reads existing settings and enables auto-commit by default", async () => {
-    mockReadWorkspaceFile.mockResolvedValueOnce('{"autoCommitEnabled":true}');
-    const { result } = renderHook_("/ws");
-    await act(() => Promise.resolve());
+  it("returns autoCommitEnabled from Redux (default false)", () => {
+    const { result } = renderHook_();
     expect(result.current.autoCommitEnabled).toBe(false);
   });
 
-  it("reads disabled setting from file", async () => {
-    mockReadWorkspaceFile.mockResolvedValueOnce('{"autoCommitEnabled":false}');
-    const { result } = renderHook_("/ws");
-    await act(() => Promise.resolve());
-    expect(result.current.autoCommitEnabled).toBe(false);
-  });
-
-  it("defaults to false when settings file is missing", async () => {
-    mockReadWorkspaceFile.mockRejectedValueOnce(new Error("ENOENT"));
-    const { result } = renderHook_("/ws");
-    await act(() => Promise.resolve());
-    expect(result.current.autoCommitEnabled).toBe(false);
-  });
-
-  it("persistAutoCommitEnabled writes settings to file", async () => {
-    mockReadWorkspaceFile.mockResolvedValueOnce('{"autoCommitEnabled":true}');
+  it("persistAutoCommitEnabled writes settings to file via thunk", async () => {
     mockWriteWorkspaceFile.mockResolvedValueOnce(undefined);
-    const onError = vi.fn();
-    const { result } = renderHook_("/ws", onError);
+    const { result, store } = renderHook_();
+    // Set workspace root so the thunk knows where to write
+    store.dispatch({ type: "workspace/workspaceLoaded", payload: { root: "/ws", epics: [], repos: [] } });
     await act(() => Promise.resolve());
     await act(() => result.current.setAutoCommitEnabled(false));
-    expect(result.current.autoCommitEnabled).toBe(false);
+    // Wait for thunk to resolve
+    await act(() => new Promise((r) => setTimeout(r, 10)));
     expect(mockWriteWorkspaceFile).toHaveBeenCalled();
-    expect(onError).toHaveBeenCalledWith(null);
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
   });
 
   it("persist falls back to createWorkspaceFile on write failure", async () => {
-    mockReadWorkspaceFile.mockResolvedValueOnce('{"autoCommitEnabled":true}');
     mockWriteWorkspaceFile.mockRejectedValueOnce(new Error("ENOENT"));
     mockCreateWorkspaceFile.mockResolvedValueOnce(undefined);
-    const onError = vi.fn();
-    const { result } = renderHook_("/ws", onError);
+    const { result, store } = renderHook_();
+    store.dispatch({ type: "workspace/workspaceLoaded", payload: { root: "/ws", epics: [], repos: [] } });
     await act(() => Promise.resolve());
     await act(() => result.current.setAutoCommitEnabled(false));
+    await act(() => new Promise((r) => setTimeout(r, 10)));
     expect(mockCreateWorkspaceFile).toHaveBeenCalled();
-    expect(onError).toHaveBeenCalledWith(null);
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
   });
 
   it("persist reverts autoCommitEnabled and reports error on total failure", async () => {
-    mockReadWorkspaceFile.mockResolvedValueOnce('{"autoCommitEnabled":false}');
     mockWriteWorkspaceFile.mockRejectedValueOnce(new Error("ENOENT"));
     mockCreateWorkspaceFile.mockRejectedValueOnce(new Error("EPERM"));
-    const onError = vi.fn();
-    const { result } = renderHook_("/ws", onError);
+    const { result, store } = renderHook_();
+    store.dispatch({ type: "workspace/workspaceLoaded", payload: { root: "/ws", epics: [], repos: [] } });
+    // Start from enabled: true so revert goes back to true
+    store.dispatch({ type: "uiPrefs/autoCommitSet", payload: true });
     await act(() => Promise.resolve());
-    await act(() => result.current.setAutoCommitEnabled(true));
-    // On failure, reverts via dispatch
-    expect(onError).toHaveBeenCalledWith(expect.stringContaining("EPERM"));
+    await act(() => result.current.setAutoCommitEnabled(false));
+    await act(() => new Promise((r) => setTimeout(r, 10)));
+    // On failure, should revert to previous value (true)
+    expect(store.getState().uiPrefs.autoCommitEnabled).toBe(true);
+    expect(store.getState().uiPrefs.workspaceError).toEqual(expect.stringContaining("EPERM"));
   });
 
   it("no-ops persist when workspaceRoot is null", async () => {
-    mockReadWorkspaceFile.mockResolvedValueOnce("{}");
-    const { result } = renderHook_(null);
+    const { result } = renderHook_();
     await act(() => Promise.resolve());
     await act(() => result.current.setAutoCommitEnabled(false));
+    await act(() => new Promise((r) => setTimeout(r, 10)));
     expect(mockWriteWorkspaceFile).not.toHaveBeenCalled();
-  });
-
-  it("parses invalid JSON gracefully", async () => {
-    mockReadWorkspaceFile.mockResolvedValueOnce("not json");
-    const { result } = renderHook_("/ws");
-    await act(() => Promise.resolve());
-    expect(result.current.autoCommitEnabled).toBe(false);
   });
 });

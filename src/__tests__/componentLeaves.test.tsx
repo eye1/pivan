@@ -174,6 +174,7 @@ describe("TraceEntryCard", () => {
     const entry = {
       heading: "### 2026-01-15 10:30 — Phase 1 complete",
       body: "Finished all Phase 1 items. Moving to Phase 2.",
+      sourceIndex: 0,
     };
 
     const { container } = render(

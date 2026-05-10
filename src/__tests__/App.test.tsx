@@ -16,6 +16,10 @@ vi.mock("../store/hooks", () => ({
       harness: { sessionStatuses: {}, sessionActivity: {}, activeTerminalSessionId: null, liveTerminalSessionId: null },
       sessions: { byId: {} },
       selection: { epicId: null, taskPath: null, browsedPath: null },
+      tabs: { byId: {}, order: [], activeTabId: null, markdownModeByTabId: {} },
+      git: { gitStatus: null, selectedDiffPath: null, diffOriginalContent: null, diffModifiedContent: null, isLoadingGitStatus: false, isLoadingDiff: false, diffNotice: null },
+      workspace: { summary: null, directoryEntries: {}, expandedPaths: [], loadingDirectories: [] },
+      uiPrefs: { sidebarView: "tasks", sidebarWidth: 310, terminalHeight: 260, hideDone: false, isCockpitRailExpanded: true, activeCockpitRailPanel: "checklist", sidebarHidden: false, cockpitRailWidth: 280, autoCommitEnabled: false, workspaceError: null },
     });
   }),
 }));
@@ -30,7 +34,7 @@ vi.mock("../store/slices/harnessSlice", () => ({
   taskActivated: vi.fn(() => ({ type: "harness/taskActivated", payload: {} })),
   activeSessionChanged: vi.fn(() => ({ type: "harness/activeSessionChanged", payload: {} })),
   liveSessionChanged: vi.fn(() => ({ type: "harness/liveSessionChanged", payload: {} })),
-  harnessSlice: { reducer: (s: unknown) => s },
+  harnessSlice: { reducer: (s: unknown) => s ?? { sessionStatuses: {}, sessionActivity: {}, activeTerminalSessionId: null, liveTerminalSessionId: null } },
 }));
 
 vi.mock("../store/slices/sessionsSlice", () => ({
@@ -42,7 +46,7 @@ vi.mock("../store/slices/sessionsSlice", () => ({
   reviewCommentDeleted: vi.fn(() => ({ type: "sessions/reviewCommentDeleted", payload: {} })),
   turnCommentsCleared: vi.fn(() => ({ type: "sessions/turnCommentsCleared", payload: {} })),
   overallCommentSet: vi.fn(() => ({ type: "sessions/overallCommentSet", payload: {} })),
-  sessionsSlice: { reducer: (s: unknown) => s },
+  sessionsSlice: { reducer: (s: unknown) => s ?? { byId: {} } },
 }));
 
 vi.mock("../store/slices/selectionSlice", () => ({
@@ -50,7 +54,7 @@ vi.mock("../store/slices/selectionSlice", () => ({
   taskOpened: vi.fn(() => ({ type: "selection/taskOpened", payload: {} })),
   taskBrowsed: vi.fn(() => ({ type: "selection/taskBrowsed", payload: {} })),
   selectionCleared: vi.fn(() => ({ type: "selection/selectionCleared", payload: {} })),
-  selectionSlice: { reducer: (s: unknown) => s },
+  selectionSlice: { reducer: (s: unknown) => s ?? { epicId: null, taskPath: null, browsedPath: null } },
 }));
 
 vi.mock("../store/selectors/sessionsSelectors", () => ({

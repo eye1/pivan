@@ -51,11 +51,9 @@ export const tabsSlice = createSlice({
       }
     },
 
-    /** Activate a tab by id. */
+    /** Activate a tab by id (physical or virtual). */
     tabActivated(state, action: PayloadAction<string | null>) {
-      if (action.payload === null || state.byId[action.payload]) {
-        state.activeTabId = action.payload;
-      }
+      state.activeTabId = action.payload;
     },
 
     /** Content updated by user keystrokes (in-memory only, no disk write). */

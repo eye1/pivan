@@ -60,7 +60,7 @@ describe("useEditWindow (internal mode)", () => {
   it("specific index returns that edit's before/after", () => {
     const edits = makeEdits(3);
     const { result } = renderHook(() => useEditWindow(edits));
-    act(() => result.current.setSelectedEditIdx(1));
+    act(() => result.current.setSelectedEditIdx!(1));
     expect(result.current.original).toBe("before 1");
     expect(result.current.modified).toBe("after 1");
   });
@@ -68,7 +68,7 @@ describe("useEditWindow (internal mode)", () => {
   it("returns empty strings for out-of-bounds index", () => {
     const edits = makeEdits(2);
     const { result } = renderHook(() => useEditWindow(edits));
-    act(() => result.current.setSelectedEditIdx(5));
+    act(() => result.current.setSelectedEditIdx!(5));
     expect(result.current.original).toBe("");
     expect(result.current.modified).toBe("");
   });
@@ -76,7 +76,7 @@ describe("useEditWindow (internal mode)", () => {
   it("setWindowStart changes window", () => {
     const edits = makeEdits(10);
     const { result } = renderHook(() => useEditWindow(edits));
-    act(() => result.current.setWindowStart(2));
+    act(() => result.current.setWindowStart!(2));
     expect(result.current.windowStart).toBe(2);
     expect(result.current.visibleEdits[0].ts).toBe(1200);
   });
@@ -84,7 +84,7 @@ describe("useEditWindow (internal mode)", () => {
   it("olderCount and newerCount are correct in middle of list", () => {
     const edits = makeEdits(10);
     const { result } = renderHook(() => useEditWindow(edits));
-    act(() => result.current.setWindowStart(3));
+    act(() => result.current.setWindowStart!(3));
     expect(result.current.olderCount).toBe(3);
     expect(result.current.newerCount).toBe(2);
   });

@@ -14,7 +14,7 @@ function reduce(state: SessionsState, ...actions: ReturnType<typeof sessionsSlic
 function seedFullSession(state: SessionsState, sid: number = 1): SessionsState {
   let s = reduce(state, sessionCreated(sid));
   s = reduce(s, taskRemembered({ sessionId: sid, taskPath: "/ws/epics/E0001/T001" }));
-  s = reduce(s, cockpitDiffSelected({ sessionId: sid, selection: { turnId: "t1", filePath: "/a.ts", editIndex: 0 } }));
+  s = reduce(s, cockpitDiffSelected({ sessionId: sid, selection: { turnId: "t1", path: "/a.ts" } }));
   s = reduce(s, reviewCommentAdded({ sessionId: sid, turnId: "t1", filePath: "/a.ts", lineStart: 5, lineEnd: 5, body: "looks good" }));
   s = reduce(s, overallCommentSet({ sessionId: sid, turnId: "t1", body: "LGTM" }));
   s = reduce(s, liveDiffToggled(sid));
@@ -62,13 +62,13 @@ describe("sessionsSlice — task remembered", () => {
 
 describe("sessionsSlice — cockpit diff selection", () => {
   it("sets cockpit diff selection", () => {
-    const sel = { turnId: "t1", filePath: "/a.ts", editIndex: 0 };
+    const sel = { turnId: "t1", path: "/a.ts" };
     const s = reduce(emptyState, cockpitDiffSelected({ sessionId: 1, selection: sel }));
     expect(s.byId[1].cockpitDiffSelection).toEqual(sel);
   });
 
   it("clears cockpit diff selection", () => {
-    const sel = { turnId: "t1", filePath: "/a.ts", editIndex: 0 };
+    const sel = { turnId: "t1", path: "/a.ts" };
     let s = reduce(emptyState, cockpitDiffSelected({ sessionId: 1, selection: sel }));
     s = reduce(s, cockpitDiffSelected({ sessionId: 1, selection: null }));
     expect(s.byId[1].cockpitDiffSelection).toBeNull();

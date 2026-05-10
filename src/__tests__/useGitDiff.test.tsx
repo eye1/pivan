@@ -1,10 +1,12 @@
-// @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+import React from "react";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import { gitSlice } from "../store/slices/gitSlice";
+import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { useGitDiff } from "../hooks/useGitDiff";
+import type { OpenTab } from "../types";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -27,18 +29,16 @@ vi.mock("../services/workspace", () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-const mockSetError = vi.fn<string | null, [string | null]>();
-
 function createTestStore() {
-  return configureStore({ reducer: { git: gitSlice.reducer } });
+  return configureStore({ reducer: { git: gitSlice.reducer, uiPrefs: uiPrefsSlice.reducer } });
 }
 
-function renderUseGitDiff(openTabs: Parameters<typeof useGitDiff>[0]["openTabs"] = []) {
+function renderUseGitDiff(openTabs: OpenTab[] = []) {
   const store = createTestStore();
-  const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <Provider store={store}>{children}</Provider>
-  );
-  return renderHook(() => useGitDiff({ openTabs, setWorkspaceError: mockSetError }), { wrapper });
+  const wrapper = ({ children }: { children: React.ReactNode }) =>
+    React.createElement(Provider, { store, children });
+  const renderResult = renderHook(() => useGitDiff({ openTabs }), { wrapper });
+  return { ...renderResult, store };
 }
 
 // ---------------------------------------------------------------------------
@@ -63,17 +63,17 @@ describe("useGitDiff — initial state", () => {
 });
 
 describe("useGitDiff — loadGitStatus", () => {
-  it.skip("loads git status and selects first changed file", async () => {
+  it("loads git status and selects first changed file", async () => {
     mockListGitChanges.mockResolvedValueOnce({
       repoRoot: "/repos/my-repo",
       branch: "main",
       files: [
-        { path: "/repos/my-repo/a.ts", repoRelativePath: "a.ts", status: "M" },
-        { path: "/repos/my-repo/b.ts", repoRelativePath: "b.ts", status: "A" },
+        { path: "/repos/my-repo/a.ts", repoRelativePath: "a.ts", status: "M" as const },
+        { path: "/repos/my-repo/b.ts", repoRelativePath: "b.ts", status: "A" as const },
       ],
     });
 
-    const { result } = renderUseGitDiff();
+    const { result, store } = renderUseGitDiff();
 
     await act(async () => {
       await result.current.loadGitStatus("/repos/my-repo");
@@ -84,7 +84,7 @@ describe("useGitDiff — loadGitStatus", () => {
     expect(result.current.gitStatus!.files).toHaveLength(2);
     expect(result.current.selectedDiffPath).toBe("/repos/my-repo/a.ts");
     expect(result.current.isLoadingGitStatus).toBe(false);
-    expect(mockSetError).toHaveBeenCalledWith(null);
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
   });
 
   it("sets selectedDiffPath to null when status has no files", async () => {
@@ -105,8 +105,8 @@ describe("useGitDiff — loadGitStatus", () => {
       repoRoot: "/repos/my-repo",
       branch: "main",
       files: [
-        { path: "/repos/my-repo/a.ts", repoRelativePath: "a.ts", status: "M" },
-        { path: "/repos/my-repo/b.ts", repoRelativePath: "b.ts", status: "A" },
+        { path: "/repos/my-repo/a.ts", repoRelativePath: "a.ts", status: "M" as const },
+        { path: "/repos/my-repo/b.ts", repoRelativePath: "b.ts", status: "A" as const },
       ],
     });
 
@@ -128,8 +128,8 @@ describe("useGitDiff — loadGitStatus", () => {
       repoRoot: "/repos/my-repo",
       branch: "main",
       files: [
-        { path: "/repos/my-repo/a.ts", repoRelativePath: "a.ts", status: "M" },
-        { path: "/repos/my-repo/b.ts", repoRelativePath: "b.ts", status: "A" },
+        { path: "/repos/my-repo/a.ts", repoRelativePath: "a.ts", status: "M" as const },
+        { path: "/repos/my-repo/b.ts", repoRelativePath: "b.ts", status: "A" as const },
       ],
     });
 
@@ -144,7 +144,7 @@ describe("useGitDiff — loadGitStatus", () => {
     mockListGitChanges.mockResolvedValueOnce({
       repoRoot: "/repos/my-repo",
       branch: "main",
-      files: [{ path: "/repos/my-repo/a.ts", repoRelativePath: "a.ts", status: "M" }],
+      files: [{ path: "/repos/my-repo/a.ts", repoRelativePath: "a.ts", status: "M" as const }],
     });
 
     const { result } = renderUseGitDiff();
@@ -158,7 +158,7 @@ describe("useGitDiff — loadGitStatus", () => {
     mockListGitChanges.mockResolvedValueOnce({
       repoRoot: "/repos/my-repo",
       branch: "main",
-      files: [{ path: "/repos/my-repo/b.ts", repoRelativePath: "b.ts", status: "M" }],
+      files: [{ path: "/repos/my-repo/b.ts", repoRelativePath: "b.ts", status: "M" as const }],
     });
 
     await act(async () => {
@@ -168,16 +168,16 @@ describe("useGitDiff — loadGitStatus", () => {
     expect(result.current.selectedDiffPath).toBe("/repos/my-repo/b.ts");
   });
 
-  it.skip("handles git status error gracefully", async () => {
+  it("handles git status error gracefully", async () => {
     mockListGitChanges.mockRejectedValueOnce(new Error("not a git repo"));
 
-    const { result } = renderUseGitDiff();
+    const { result, store } = renderUseGitDiff();
 
     await act(async () => {
       await result.current.loadGitStatus("/not-a-repo");
     });
 
-    expect(mockSetError).toHaveBeenCalledWith(
+    expect(store.getState().uiPrefs.workspaceError).toEqual(
       expect.stringContaining("not a git repo"),
     );
     // State should not be updated on error
@@ -186,11 +186,11 @@ describe("useGitDiff — loadGitStatus", () => {
 });
 
 describe("useGitDiff — loadDiff", () => {
-  it.skip("loads original + modified content for a clean file", async () => {
+  it("loads original + modified content for a clean file", async () => {
     mockReadGitHeadFile.mockResolvedValueOnce("original content");
     mockReadWorkspaceFile.mockResolvedValueOnce("modified content");
 
-    const { result } = renderUseGitDiff();
+    const { result, store } = renderUseGitDiff();
 
     await act(async () => {
       await result.current.loadDiff("/f.ts");
@@ -200,14 +200,14 @@ describe("useGitDiff — loadDiff", () => {
     expect(result.current.diffModifiedContent).toBe("modified content");
     expect(result.current.isLoadingDiff).toBe(false);
     expect(result.current.diffNotice).toBeNull();
-    expect(mockSetError).toHaveBeenCalledWith(null);
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
   });
 
   it("shows notice for unsaved editor changes when open tab is dirty", async () => {
     mockReadGitHeadFile.mockResolvedValueOnce("head content");
     mockReadWorkspaceFile.mockResolvedValueOnce("working content");
 
-    const dirtyProjectTab = {
+    const dirtyProjectTab: OpenTab = {
       id: "project-file:/f.ts",
       path: "/f.ts",
       name: "f.ts",
@@ -249,7 +249,7 @@ describe("useGitDiff — loadDiff", () => {
     mockReadGitHeadFile.mockResolvedValueOnce("head content");
     mockReadWorkspaceFile.mockRejectedValueOnce(new Error("file not found"));
 
-    const projectTab = {
+    const projectTab: OpenTab = {
       id: "project-file:/f.ts",
       path: "/f.ts",
       name: "f.ts",

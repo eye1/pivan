@@ -38,7 +38,6 @@ describe("dictationService", () => {
       const monacoDiv = document.createElement("div");
       monacoDiv.className = "monaco-editor";
       document.body.appendChild(monacoDiv);
-      // @ts-expect-error: stubbing
       Object.defineProperty(document, "activeElement", {
         value: monacoDiv,
         configurable: true,

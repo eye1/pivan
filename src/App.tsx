@@ -6,15 +6,19 @@ import { useAppDispatch, useAppSelector } from "./store/hooks";
 import { sessionEnded } from "./store/slices/harnessSlice";
 import { sessionEnded as sessionsSessionEnded, cockpitDiffSelected, liveDiffToggled, reviewCommentAdded, reviewCommentUpdated, reviewCommentDeleted, turnCommentsCleared, overallCommentSet } from "./store/slices/sessionsSlice";
 import { epicToggled, taskOpened } from "./store/slices/selectionSlice";
-import { tabOpened } from "./store/slices/tabsSlice";
+import { workspaceErrorSet, sidebarHiddenSet, cockpitRailWidthChanged } from "./store/slices/uiPrefsSlice";
 import { selectCockpitDiffSelection, selectLiveDiffEnabled, selectCommentsForLiveSession } from "./store/selectors/sessionsSelectors";
 import { selectSelectedEpicId, selectSelectedTaskPath, selectBrowsedTaskPath, selectHighlightedTaskPath } from "./store/selectors/selectionSelectors";
+import { selectWorkspaceError, selectSidebarHidden, selectCockpitRailWidth } from "./store/selectors/uiPrefsSelectors";
+import { selectLiveCockpitTab } from "./store/selectors/tabsSelectors";
+import { tabClosed } from "./store/slices/tabsSlice";
+import { openStandbyCockpit } from "./store/thunks/tabsThunks";
 import type {
   CockpitDiffSelection,
   EpicSummary,
-  OpenTab,
   ProjectTreeNode,
 } from "./types";
+import { LIVE_COCKPIT_TAB_ID } from "./types";
 import {
   buildProjectTree,
   computeEpicProgressPercent,
@@ -39,10 +43,12 @@ import { usePanelResize } from "./hooks/usePanelResize";
 import { useFileEntryActions } from "./hooks/useFileEntryActions";
 
 import { commitAndPushAll } from "./services/git";
+import { store } from "./store/store";
+import { startHarnessListener } from "./store/harnessListener";
 
 function App() {
   const dispatch = useAppDispatch();
-  const [workspaceError, setWorkspaceError] = useState<string | null>(null);
+  const workspaceError = useAppSelector(selectWorkspaceError);
   const {
     sidebarView,
     setSidebarView,
@@ -58,23 +64,8 @@ function App() {
     setActiveCockpitRailPanel,
   } = useUiPreferences();
 
-  const [sidebarHidden, setSidebarHidden] = useState<boolean>(() => {
-    const stored = localStorage.getItem("repohub-gui.sidebar-hidden");
-    return stored === "true";
-  });
-
-  useEffect(() => {
-    localStorage.setItem("repohub-gui.sidebar-hidden", String(sidebarHidden));
-  }, [sidebarHidden]);
-
-  const [cockpitRailWidth, setCockpitRailWidth] = useState<number>(() => {
-    const stored = Number(localStorage.getItem("repohub-gui.cockpit-rail-width"));
-    return Number.isFinite(stored) && stored > 0 ? stored : 280;
-  });
-
-  useEffect(() => {
-    localStorage.setItem("repohub-gui.cockpit-rail-width", String(cockpitRailWidth));
-  }, [cockpitRailWidth]);
+  const sidebarHidden = useAppSelector(selectSidebarHidden);
+  const cockpitRailWidth = useAppSelector(selectCockpitRailWidth);
 
   // ---- Redux-backed selection state (was useSelectionState) ----
   const selectedEpicId = useAppSelector(selectSelectedEpicId);
@@ -113,7 +104,6 @@ function App() {
     isSearchingFiles,
   } = useFileSearch({
     enabled: Boolean(workspace) && sidebarView === "project",
-    onError: setWorkspaceError,
   });
 
   const selectedTask = useMemo(
@@ -129,8 +119,6 @@ function App() {
     activeTab,
     isLiveCockpitOpen,
     openTaskArtifactForTask,
-    openTaskCockpitForTask,
-    openTaskCockpit,
     openFile,
     closeTab,
     handleMarkdownLinkClick,
@@ -143,14 +131,22 @@ function App() {
     workspace,
     selectedTask,
     refreshWorkspaceSummary,
-    setWorkspaceError,
   });
 
-  // V2.2 bridge — setOpenTabs wrapper for useTerminalHarness (V2.4 will remove)
-  const setOpenTabs = useCallback((updater: React.SetStateAction<OpenTab[]>) => {
-    const resolved = typeof updater === "function" ? updater(openTabs) : updater;
-    for (const tab of resolved) dispatch(tabOpened(tab));
-  }, [openTabs, dispatch]);
+  const hasVirtualCockpit = useAppSelector(selectLiveCockpitTab) !== null;
+
+  // V3.3 — useTerminalHarness is now parameterless (Tauri listener in harnessListener.ts)
+  const {
+    activeTerminalSessionId,
+    setActiveTerminalSessionId,
+    liveTerminalSessionId,
+    setLiveTerminalSessionId,
+    sessionStatuses,
+    setTerminalSessionTaskPaths,
+    editingNowPath,
+    turns,
+    syncTaskSelectionForTerminalSession,
+  } = useTerminalHarness();
 
   const {
     gitStatus,
@@ -169,36 +165,9 @@ function App() {
   });
 
   const {
-    activeTerminalSessionId,
-    setActiveTerminalSessionId,
-    liveTerminalSessionId,
-    setLiveTerminalSessionId,
-    sessionStatuses,
-    setTerminalSessionTaskPaths,
-    editingNowPath,
-    turns,
-    syncTaskSelectionForTerminalSession,
-  } = useTerminalHarness({
-    workspace,
-    openTabs,
-    activeTabId,
-    refreshWorkspaceSummary,
-    openTaskCockpitForTask,
-    setOpenTabs,
-    onFileActivity: () => {
-      const path = gitContextPath ?? workspace?.root ?? null;
-      if (path) void loadGitStatus(path);
-      if (selectedDiffPath) void loadDiff(selectedDiffPath);
-    },
-  });
-
-  const {
     autoCommitEnabled,
     setAutoCommitEnabled,
-  } = useAutocommitMode({
-    workspaceRoot: workspace?.root ?? null,
-    onError: setWorkspaceError,
-  });
+  } = useAutocommitMode();
 
   const {
     dictationState,
@@ -337,6 +306,18 @@ function App() {
     void loadWorkspaceFromCurrentDirectory();
   }, []);
 
+  // V3.3 — start harness event listener once Tauri is ready (moved from store.ts
+  // module level to avoid racing Tauri initialization).
+  useEffect(() => {
+    let cancelled = false;
+    let cleanup: (() => void) | undefined;
+    startHarnessListener(store.dispatch, store.getState).then((fn) => {
+      if (!cancelled) cleanup = fn;
+      else fn(); // StrictMode: clean up the duplicate immediately
+    });
+    return () => { cancelled = true; cleanup?.(); };
+  }, []);
+
   useEffect(() => {
     const maybeRefreshWorkspace = () => {
       const now = Date.now();
@@ -418,8 +399,6 @@ function App() {
     submitCreateEntryRequest,
     submitDeleteEntryRequest,
   } = useFileEntryActions({
-    workspaceError,
-    setWorkspaceError,
     activeTabId,
     setActiveTabId,
     selectedDiffPath,
@@ -487,7 +466,20 @@ function App() {
       setSelectedDiffPath(path);
       openGitDiffTab(path);
     },
-    onToggleCockpit: () => void openTaskCockpit(),
+    onToggleCockpit: () => {
+      // T056 — hybrid: virtual cockpit during harness operation, physical
+      // standby when manually opened via button with no active session.
+      if (isLiveCockpitOpen) {
+        // Close: if physical (in tabs.byId), close it; otherwise activate last physical tab
+        dispatch(tabClosed(LIVE_COCKPIT_TAB_ID));
+      } else if (hasVirtualCockpit) {
+        // Virtual cockpit exists — activate it
+        setActiveTabId(LIVE_COCKPIT_TAB_ID);
+      } else {
+        // No session — open standby physical cockpit tab
+        dispatch(openStandbyCockpit());
+      }
+    },
     onToggleDictation: toggleDictation,
   };
 
@@ -516,7 +508,7 @@ function App() {
       {workspaceError ? (
         <div className="error-banner">
           <span className="error-banner-message">{workspaceError}</span>
-          <button type="button" className="error-banner-dismiss" onClick={() => setWorkspaceError(null)}>×</button>
+          <button type="button" className="error-banner-dismiss" onClick={() => dispatch(workspaceErrorSet(null))}>×</button>
         </div>
       ) : null}
 
@@ -568,7 +560,7 @@ function App() {
           >
             <button
               className="sidebar-collapse-btn"
-              onClick={(e) => { e.stopPropagation(); setSidebarHidden(true); }}
+              onClick={(e) => { e.stopPropagation(); dispatch(sidebarHiddenSet(true)); }}
               title="Hide sidebar"
               aria-label="Hide sidebar"
             >
@@ -578,7 +570,7 @@ function App() {
 
           <button
             className="sidebar-show-toggle"
-            onClick={() => setSidebarHidden(false)}
+            onClick={() => dispatch(sidebarHiddenSet(false))}
             title="Show sidebar"
             aria-label="Show sidebar"
           >
@@ -598,7 +590,7 @@ function App() {
             activeCockpitRailPanel={activeCockpitRailPanel}
             setActiveCockpitRailPanel={setActiveCockpitRailPanel}
             cockpitRailWidth={cockpitRailWidth}
-            setCockpitRailWidth={setCockpitRailWidth}
+            setCockpitRailWidth={(w: number) => dispatch(cockpitRailWidthChanged(w))}
             selectedDiffPath={selectedDiffPath}
             diffOriginalContent={diffOriginalContent}
             diffModifiedContent={diffModifiedContent}

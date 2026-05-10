@@ -11,6 +11,7 @@ export interface UiPrefsState {
   isCockpitRailExpanded: boolean;
   activeCockpitRailPanel: CockpitRailPanel;
   sidebarHidden: boolean;
+  cockpitRailWidth: number;
   autoCommitEnabled: boolean;
   workspaceError: string | null;
 }
@@ -30,7 +31,8 @@ const initialState: UiPrefsState = {
   hideDone: loadPref<boolean>("repohub-gui.hide-done", false),
   isCockpitRailExpanded: true,
   activeCockpitRailPanel: "checklist",
-  sidebarHidden: false,
+  sidebarHidden: loadPref<boolean>("repohub-gui.sidebar-hidden", false),
+  cockpitRailWidth: loadPref<number>("repohub-gui.cockpit-rail-width", 280),
   autoCommitEnabled: false,
   workspaceError: null,
 };
@@ -63,6 +65,11 @@ export const uiPrefsSlice = createSlice({
     },
     sidebarHiddenSet(state, action: PayloadAction<boolean>) {
       state.sidebarHidden = action.payload;
+      localStorage.setItem("repohub-gui.sidebar-hidden", JSON.stringify(action.payload));
+    },
+    cockpitRailWidthChanged(state, action: PayloadAction<number>) {
+      state.cockpitRailWidth = action.payload;
+      localStorage.setItem("repohub-gui.cockpit-rail-width", JSON.stringify(action.payload));
     },
     autoCommitSet(state, action: PayloadAction<boolean>) {
       state.autoCommitEnabled = action.payload;
@@ -81,5 +88,5 @@ export const uiPrefsSlice = createSlice({
 export const {
   sidebarViewChanged, sidebarWidthChanged, terminalHeightChanged,
   hideDoneToggled, cockpitRailExpandedSet, cockpitRailPanelSet,
-  sidebarHiddenSet, autoCommitSet, workspaceErrorSet,
+  sidebarHiddenSet, cockpitRailWidthChanged, autoCommitSet, workspaceErrorSet,
 } = uiPrefsSlice.actions;

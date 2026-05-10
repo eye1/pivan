@@ -56,14 +56,7 @@ export const selectionSlice = createSlice({
       state.browsedPath = null;
     },
   },
-  extraReducers: (builder) => {
-    // When workspace reloads, clear stale selections that may no longer exist.
-    builder.addCase("workspace/loaded", () => {
-      // Selection may point to paths that no longer exist — consumer
-      // (a selector or component) should validate against current workspace.
-      // The workspace/loaded listener in App.tsx handles re-validation.
-    });
-  },
+
 });
 
 export const {

@@ -2,13 +2,13 @@ import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
 import type { WorkspaceSummary } from "../../types";
 import { scanCurrentWorkspace, readWorkspaceDirectory } from "../../services/workspace";
-import { buildAncestorPaths, findTaskForPath } from "../../parsers";
+import { buildAncestorPaths } from "../../parsers";
 import {
   workspaceLoaded, summaryRefreshed,
   directoryLoaded, directoryLoadStarted,
   expandedPathsSet,
 } from "../slices/workspaceSlice";
-import { selectionCleared, epicToggled, taskBrowsed } from "../slices/selectionSlice";
+import { selectionCleared } from "../slices/selectionSlice";
 import { workspaceErrorSet, sidebarViewChanged } from "../slices/uiPrefsSlice";
 
 // ---------------------------------------------------------------------------
@@ -46,28 +46,13 @@ export const loadWorkspaceFromCurrentDirectory = createAsyncThunk<
 export const refreshWorkspaceSummary = createAsyncThunk<
   WorkspaceSummary | null,
   void
->("workspace/refreshSummary", async (_unused, { dispatch, getState }) => {
-  const state = getState() as RootState;
-  const selectedEpicId = state.selection.epicId;
-  const selectedTaskPath = state.selection.taskPath;
-  const browsedTaskPath = state.selection.browsedPath;
-
+>("workspace/refreshSummary", async (_unused, { dispatch }) => {
   try {
     const summary = await scanCurrentWorkspace();
     dispatch(summaryRefreshed(summary));
 
-    // Validate epic still exists
-    dispatch(epicToggled(
-      summary.epics.some((epic) => epic.id === selectedEpicId) ? selectedEpicId! : "",
-    ));
-
-    // Validate task still exists
-    if (selectedTaskPath && !findTaskForPath(summary, selectedTaskPath)) {
-      dispatch(taskBrowsed(null));
-    }
-    if (browsedTaskPath && !findTaskForPath(summary, browsedTaskPath)) {
-      dispatch(taskBrowsed(null));
-    }
+    // Selection validity is now derived by selectors (T056 B2).
+    // No imperative cleanup dispatches needed.
 
     dispatch(workspaceErrorSet(null));
     return summary ?? null;

@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act } from "@testing-library/react";
+import React from "react";
+import { Provider } from "react-redux";
+import { configureStore } from "@reduxjs/toolkit";
+import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { useFileSearch } from "../hooks/useFileSearch";
 
 const { mockSearchWorkspaceFiles } = vi.hoisted(() => ({
@@ -9,6 +13,17 @@ const { mockSearchWorkspaceFiles } = vi.hoisted(() => ({
 vi.mock("../services/workspace", () => ({
   searchWorkspaceFiles: mockSearchWorkspaceFiles,
 }));
+
+function createTestStore() {
+  return configureStore({ reducer: { uiPrefs: uiPrefsSlice.reducer } });
+}
+
+function renderHook_(enabled: boolean) {
+  const store = createTestStore();
+  const wrapper = ({ children }: { children: React.ReactNode }) =>
+    React.createElement(Provider, { store, children });
+  return { ...renderHook(() => useFileSearch({ enabled }), { wrapper }), store };
+}
 
 describe("useFileSearch", () => {
   beforeEach(() => {
@@ -21,7 +36,7 @@ describe("useFileSearch", () => {
   });
 
   it("returns initial state", () => {
-    const { result } = renderHook(() => useFileSearch({ enabled: true }));
+    const { result } = renderHook_(true);
     expect(result.current.isFileSearchVisible).toBe(false);
     expect(result.current.fileSearchQuery).toBe("");
     expect(result.current.fileSearchResults).toEqual([]);
@@ -29,7 +44,7 @@ describe("useFileSearch", () => {
   });
 
   it("sets fileSearchVisible", () => {
-    const { result } = renderHook(() => useFileSearch({ enabled: true }));
+    const { result } = renderHook_(true);
     act(() => { result.current.setIsFileSearchVisible(true); });
     expect(result.current.isFileSearchVisible).toBe(true);
     act(() => { result.current.setIsFileSearchVisible(false); });
@@ -37,13 +52,13 @@ describe("useFileSearch", () => {
   });
 
   it("sets fileSearchQuery", () => {
-    const { result } = renderHook(() => useFileSearch({ enabled: true }));
+    const { result } = renderHook_(true);
     act(() => { result.current.setFileSearchQuery("test"); });
     expect(result.current.fileSearchQuery).toBe("test");
   });
 
   it("does not search when not enabled", () => {
-    const { result } = renderHook(() => useFileSearch({ enabled: false }));
+    const { result } = renderHook_(false);
     act(() => {
       result.current.setIsFileSearchVisible(true);
       result.current.setFileSearchQuery("test");
@@ -52,7 +67,7 @@ describe("useFileSearch", () => {
   });
 
   it("does not search when not visible", () => {
-    const { result } = renderHook(() => useFileSearch({ enabled: true }));
+    const { result } = renderHook_(true);
     act(() => { result.current.setFileSearchQuery("test"); });
     expect(result.current.isSearchingFiles).toBe(false);
   });
@@ -60,7 +75,7 @@ describe("useFileSearch", () => {
   it("searches after debounce and returns results", async () => {
     const results = [{ name: "App.tsx", path: "/ws/src/App.tsx", relativePath: "src/App.tsx" }];
     mockSearchWorkspaceFiles.mockResolvedValueOnce(results);
-    const { result } = renderHook(() => useFileSearch({ enabled: true }));
+    const { result } = renderHook_(true);
 
     act(() => {
       result.current.setIsFileSearchVisible(true);
@@ -77,8 +92,7 @@ describe("useFileSearch", () => {
 
   it("reports error on search failure", async () => {
     mockSearchWorkspaceFiles.mockRejectedValueOnce(new Error("timeout"));
-    const onError = vi.fn();
-    const { result } = renderHook(() => useFileSearch({ enabled: true, onError }));
+    const { result, store } = renderHook_(true);
 
     act(() => {
       result.current.setIsFileSearchVisible(true);
@@ -88,7 +102,7 @@ describe("useFileSearch", () => {
     act(() => vi.advanceTimersByTime(200));
     await act(() => Promise.resolve());
 
-    expect(onError).toHaveBeenCalledWith(expect.stringContaining("timeout"));
+    expect(store.getState().uiPrefs.workspaceError).toEqual(expect.stringContaining("timeout"));
     expect(result.current.fileSearchResults).toEqual([]);
   });
 
@@ -96,7 +110,7 @@ describe("useFileSearch", () => {
     let resolveFirst!: (value: any) => void;
     mockSearchWorkspaceFiles.mockReturnValueOnce(new Promise((r) => { resolveFirst = r; }));
 
-    const { result } = renderHook(() => useFileSearch({ enabled: true }));
+    const { result } = renderHook_(true);
 
     act(() => {
       result.current.setIsFileSearchVisible(true);

@@ -50,7 +50,7 @@ describe("TaskContextMenu", () => {
       />,
     );
     const btn = container.querySelector(".task-context-menu-item");
-    btn!.click();
+    (btn as HTMLElement)!.click();
     expect(onCopy).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });

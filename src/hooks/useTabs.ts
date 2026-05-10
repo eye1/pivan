@@ -8,14 +8,13 @@ import {
   gitDiffTabOpened, agentDiffTabOpened, agentDiffTabUpdated,
 } from "../store/slices/tabsSlice";
 import {
-  selectOpenTabs, selectActiveTab, selectActiveTabId,
+  selectVisibleTabs, selectActiveTab, selectActiveTabId,
   selectIsLiveCockpitOpen,
 } from "../store/selectors/tabsSelectors";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import {
   openFile,
   openTaskArtifactForTask,
-  openTaskCockpit,
   refreshOpenCleanTabsFromDisk,
   refreshActiveTab,
 } from "../store/thunks/tabsThunks";
@@ -23,24 +22,18 @@ import type { RootState } from "../store/store";
 
 // ---------------------------------------------------------------------------
 // useTabs — thin facade around Redux tabs state + thunks.
-// No setState adapters. Returns selectors and thunk-bound dispatchers.
+// T056: switched from selectOpenTabs to selectVisibleTabs (includes virtual
+// cockpit). Removed openTaskCockpit / openTaskCockpitForTask — cockpit is
+// virtual and loads content via harnessThunks.
 // ---------------------------------------------------------------------------
 
-// workspace + refreshWorkspaceSummary kept for API compatibility until V2.3
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-export function useTabs({
-  workspace: _workspace,
-  selectedTask,
-  refreshWorkspaceSummary: _refreshWorkspaceSummary,
-  setWorkspaceError: _setWorkspaceError,
-}: {
-  workspace: WorkspaceSummary | null;
+export function useTabs(_props: {
+  workspace?: WorkspaceSummary | null;
   selectedTask: TaskSummary | null;
-  refreshWorkspaceSummary: () => Promise<WorkspaceSummary | null>;
-  setWorkspaceError: React.Dispatch<React.SetStateAction<string | null>>;
+  refreshWorkspaceSummary?: () => Promise<WorkspaceSummary | null>;
 }) {
   const dispatch = useAppDispatch();
-  const openTabsList = useAppSelector(selectOpenTabs);
+  const openTabsList = useAppSelector(selectVisibleTabs);
   const activeTabId = useAppSelector(selectActiveTabId);
   const activeTab = useAppSelector(selectActiveTab);
   const isLiveCockpitOpen = useAppSelector(selectIsLiveCockpitOpen);
@@ -68,18 +61,12 @@ export function useTabs({
     }
   }, [dispatch]);
 
-  // ---- Thunk-bound dispatchers (cast through unknown for createAsyncThunk type bridging)
+  // ---- Thunk-bound dispatchers ----
   const openFileThunk = useCallback((path: string, source: "project" | "task-artifact" = "project") =>
     dispatch(openFile({ path, source })), [dispatch]) as unknown as (path: string, source?: "project" | "task-artifact" | "task-cockpit") => Promise<void>;
 
   const openTaskArtifactThunk = useCallback((task: TaskSummary, fileName: string) =>
     dispatch(openTaskArtifactForTask({ task, fileName })), [dispatch]);
-
-  const openTaskCockpitThunk = useCallback((task: TaskSummary | null, shouldActivate?: boolean) =>
-    dispatch(openTaskCockpit({ task, shouldActivate })), [dispatch]) as unknown as (task: TaskSummary | null, shouldActivate?: boolean) => Promise<void>;
-
-  const openTaskCockpitSimple = useCallback(() =>
-    dispatch(openTaskCockpit({ task: selectedTask, shouldActivate: true })), [dispatch, selectedTask]);
 
   const refreshOpenCleanTabsFromDiskThunk = useCallback(() =>
     dispatch(refreshOpenCleanTabsFromDisk()), [dispatch]);
@@ -109,8 +96,6 @@ export function useTabs({
     markdownModes,
     openFile: openFileThunk,
     openTaskArtifactForTask: openTaskArtifactThunk,
-    openTaskCockpitForTask: openTaskCockpitThunk,
-    openTaskCockpit: openTaskCockpitSimple,
     closeTab,
     handleMarkdownLinkClick,
     refreshOpenCleanTabsFromDisk: refreshOpenCleanTabsFromDiskThunk,
