@@ -3,10 +3,8 @@ import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
 import { persistAutoCommitPref } from "../store/thunks/autocommitThunks";
 
-// ---------------------------------------------------------------------------
 // useAutocommitMode — thin Redux selector facade.
 // IO lives in autocommitThunks.ts. No invoke() calls.
-// ---------------------------------------------------------------------------
 
 export function useAutocommitMode() {
   const dispatch = useAppDispatch();

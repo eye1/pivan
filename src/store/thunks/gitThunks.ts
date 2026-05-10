@@ -8,9 +8,7 @@ import {
 } from "../slices/gitSlice";
 import { workspaceErrorSet } from "../slices/uiPrefsSlice";
 
-// ---------------------------------------------------------------------------
 // loadGitStatus — fetch git status for a path and update the store
-// ---------------------------------------------------------------------------
 
 export const loadGitStatus = createAsyncThunk<
   void,
@@ -29,9 +27,7 @@ export const loadGitStatus = createAsyncThunk<
   }
 });
 
-// ---------------------------------------------------------------------------
 // loadDiff — fetch diff content (HEAD vs working tree) for a file
-// ---------------------------------------------------------------------------
 
 export const loadDiff = createAsyncThunk<
   void,

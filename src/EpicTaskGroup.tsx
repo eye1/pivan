@@ -11,9 +11,7 @@ import {
 import { TaskProgressBar } from "./components";
 import { TaskBucket } from "./TaskBucket";
 
-// ---------------------------------------------------------------------------
 // Helpers
-// ---------------------------------------------------------------------------
 
 function formatOngoingEpicCounts(tasks: TaskSummary[]) {
   let done = 0;
@@ -43,9 +41,7 @@ function formatOngoingEpicCounts(tasks: TaskSummary[]) {
   return parts.join(" · ");
 }
 
-// ---------------------------------------------------------------------------
 // EpicTaskGroup — renders an epic group heading + nested TaskBucket lists
-// ---------------------------------------------------------------------------
 
 export function EpicTaskGroup({
   title,

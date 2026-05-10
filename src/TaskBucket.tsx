@@ -4,9 +4,7 @@ import { formatRhTaskCommand } from "./utils";
 import { TaskStatusBadge, TaskProgressBar } from "./components";
 import { TaskContextMenu } from "./TaskContextMenu";
 
-// ---------------------------------------------------------------------------
 // TaskBucket — renders a group of tasks with the same status (Todo/Active/Done)
-// ---------------------------------------------------------------------------
 
 export function TaskBucket({
   title,

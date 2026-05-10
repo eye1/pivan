@@ -1,9 +1,7 @@
 import type { SidebarView } from "../types";
 import { SIDEBAR_VIEW_STORAGE_KEY } from "../types";
 
-// ---------------------------------------------------------------------------
 // localStorage helpers
-// ---------------------------------------------------------------------------
 
 export function readStoredBoolean(key: string, fallback: boolean) {
   const value = localStorage.getItem(key);

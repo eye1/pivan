@@ -1,8 +1,6 @@
 import type { GitChangedFile } from "./types";
 
-// ---------------------------------------------------------------------------
 // DiffFileListItem — rendered inside the sidebar's diff view
-// ---------------------------------------------------------------------------
 
 export function DiffFileListItem({
   file,

@@ -7,9 +7,7 @@ import { useCommitAndPushAction } from "./hooks/useCommitAndPushAction";
 import { DiffFileListItem } from "./DiffFileListItem";
 import { EpicTaskGroup } from "./EpicTaskGroup";
 
-// ---------------------------------------------------------------------------
 // Sidebar — left panel (tasks / files / diff views + nav tabs)
-// ---------------------------------------------------------------------------
 
 export type SidebarHandlers = {
   onToggleEpic: (epicId: string) => void;

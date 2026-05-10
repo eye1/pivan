@@ -1,10 +1,8 @@
-// ---------------------------------------------------------------------------
 // agentDiffWindow — shared diff-edit-window pagination helpers
 //
 // Both CockpitDiffPane (inline cockpit diffs) and AgentDiffViewer (standalone
 // agent diff tabs in EditorArea) implement the same sliding edit-window model.
 // These pure helpers centralise the shared constants and computations.
-// ---------------------------------------------------------------------------
 
 /** Number of edit tabs visible at one time in the edit-window strip. */
 export const DIFF_EDIT_WINDOW_SIZE = 5;

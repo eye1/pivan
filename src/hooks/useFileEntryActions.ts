@@ -11,13 +11,10 @@ import { tabClosed } from "../store/slices/tabsSlice";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import { selectOpenTabs } from "../store/selectors/tabsSelectors";
 
-// ---------------------------------------------------------------------------
 // useFileEntryActions — workspace file/directory CRUD extracted from App.tsx
 //
 // Manages create/delete entry requests, submission, and workspace-error state.
 // Uses a single useReducer for the mutually-exclusive create/delete modal state.
-// Tab lifecycle operations now go through Redux directly (V2.2).
-// ---------------------------------------------------------------------------
 
 type EntryModalState =
   | { kind: "none" }

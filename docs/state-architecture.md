@@ -176,9 +176,10 @@ Seven slices. One file per slice, single-responsibility.
 - `useFileSearch` query/results — debounced view-only
 - `useCommitAndPushAction` notice/in-flight — view-only
 - `usePanelResize` — drag-in-progress only
-- `workspaceError` banner — UI-only error display
 - `isWhatsLeftExpanded` — local to one component
 - Editor `tab.content` per-keystroke — see §Editor content rule
+
+*(`workspaceError` was migrated to `uiPrefsSlice` during T053 V3 — see Redux table above.)*
 
 ---
 

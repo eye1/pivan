@@ -12,30 +12,12 @@ import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../../services/wor
 import { tabsRefreshedFromDisk } from "../slices/tabsSlice";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
 
-// ---------------------------------------------------------------------------
-// T057 processHarnessEvent — main harness event handler.
-//
-// Architecture (A13 + A14):
-//   A13 — one dispatch per logical event; derivation over orchestration.
-//   A14 — harness updates per-session data; user updates UI state.
-//         The two layers never cross.
-//
-// Harness events NEVER dispatch: tabActivated, liveSessionChanged,
-// taskOpened, selectionCleared, cockpitShown, cockpitHidden.
-// Only per-session data mutations + file refresh.
-//
-// T057 stripped: pre-route tabActivated, post-task tabActivated,
-// cross-session liveSessionChanged, taskOpened sidebar sync.
-// Size gate: ≤ 95 LOC, ≤ 14 dispatches.
-// ---------------------------------------------------------------------------
-
 export const processHarnessEvent = createAsyncThunk<
   void,
   { event: HarnessGuiEvent; plan: HarnessEventPlan }
 >("harness/processEvent", async ({ event, plan }, { dispatch, getState }) => {
   const now = Date.now();
 
-  // Phase 1 — pre-route agent-status actions (at most one per event)
   for (const action of plan.preRouteActions) {
     const sid = action.sessionId;
     if (action.kind === "agent-busy") {
@@ -52,25 +34,18 @@ export const processHarnessEvent = createAsyncThunk<
 
   if (plan.route === "skip") return;
 
-  // ---- session-ended ----
   if (plan.route === "session-ended") {
     const sid = eventSessionId!;
     dispatch(sessionEnded({ sessionId: sid }));
     dispatch(taskRemembered({ sessionId: sid, taskPath: null }));
-    // T057 — cockpit content clears naturally: taskPath=null → selectors return empty.
-    // No explicit cockpitContentLoaded dispatch needed.
-    // T056 B1 + B2 + T057: no tabClosed, no selectionCleared.
-    // Cockpit visibility is user-driven in uiPrefsSlice — not touched here.
     return;
   }
 
-  // ---- file-editing ----
   if (plan.route === "file-editing") {
     dispatch(fileEditing({ sessionId: eventSessionId!, path: event.primaryPath }));
     return;
   }
 
-  // ---- file-edited ----
   if (plan.route === "file-edited") {
     const sid = eventSessionId!;
     dispatch(fileEdited({ sessionId: sid, filePaths: event.filePaths, now, diffPayload: event.diffPayload }));
@@ -78,7 +53,6 @@ export const processHarnessEvent = createAsyncThunk<
     return;
   }
 
-  // ---- live-task-event ----
   const state = getState() as RootState;
   const liveTerminalSessionId = state.harness.liveTerminalSessionId;
 
@@ -100,8 +74,6 @@ export const processHarnessEvent = createAsyncThunk<
     taskMatch = findTaskForPath(workspaceSnapshot, event.taskPath);
   }
 
-  // T057 — harness does NOT change liveTerminalSessionId.
-  // Use eventSessionId as target only when task-activated.
   const targetSessionId = (isTaskActivated && eventSessionId !== null)
     ? eventSessionId!
     : liveTerminalSessionId!;
@@ -116,7 +88,6 @@ export const processHarnessEvent = createAsyncThunk<
   if (isTaskActivated) {
     dispatch(taskActivated({ sessionId: targetSessionId }));
     await dispatch(loadCockpitContent({ sessionId: targetSessionId })).unwrap().catch(() => {});
-    // T057 — no tabActivated here. Cockpit visibility is user-driven.
   } else {
     await dispatch(refreshCockpitContentIfTouched({
       sessionId: targetSessionId,
@@ -124,11 +95,6 @@ export const processHarnessEvent = createAsyncThunk<
     })).unwrap().catch(() => {});
   }
 });
-
-// ---------------------------------------------------------------------------
-// loadCockpitContent — read checklist + trace from disk, store in sessionsSlice.
-// The cockpit selectors derive content from sessionsSlice.
-// ---------------------------------------------------------------------------
 
 const loadCockpitContent = createAsyncThunk<
   void,
@@ -170,11 +136,6 @@ const loadCockpitContent = createAsyncThunk<
   }));
 });
 
-// ---------------------------------------------------------------------------
-// refreshCockpitContentIfTouched — re-read cockpit files if they're in the
-// touched set (checkpoint/files-updated events).
-// ---------------------------------------------------------------------------
-
 const refreshCockpitContentIfTouched = createAsyncThunk<
   void,
   { sessionId: number; filePaths: string[] }
@@ -206,11 +167,6 @@ const refreshCockpitContentIfTouched = createAsyncThunk<
     traceContent,
   }));
 });
-
-// ---------------------------------------------------------------------------
-// refreshTouchedFiles — re-read files touched by a harness event from disk.
-// T057: cockpit content is in sessionsSlice only. No cockpit branch here.
-// ---------------------------------------------------------------------------
 
 const refreshTouchedFiles = createAsyncThunk<
   void,

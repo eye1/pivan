@@ -2,7 +2,6 @@ import type { Middleware } from "@reduxjs/toolkit";
 import { invoke } from "@tauri-apps/api/core";
 import type { RootState } from "../store";
 
-// ---------------------------------------------------------------------------
 // Action log middleware — DEV MODE ONLY.
 //
 // Builds a JSONL entry per dispatched action:
@@ -13,7 +12,6 @@ import type { RootState } from "../store";
 //
 // Registered only when `import.meta.env.DEV === true`. In production builds
 // this middleware is not in the dispatch chain at all.
-// ---------------------------------------------------------------------------
 
 /** Stable UUID generated once at app launch so log entries can be grouped. */
 let appSessionId: string | null = null;
@@ -56,9 +54,7 @@ export function registerPayloadSerializer(
   payloadSerializers.set(typePrefix, serializer);
 }
 
-// ---------------------------------------------------------------------------
 // Built-in serializers — redact high-volume workspace directory payloads
-// ---------------------------------------------------------------------------
 
 registerPayloadSerializer("workspace/directoryLoaded", (payload: unknown) => {
   const p = payload as { path?: string; entries?: unknown[] } | undefined;
@@ -91,7 +87,6 @@ function buildDigest(state: RootState): Record<string, unknown> {
 
 /** Actions to exclude from the log entirely. */
 const EXCLUDED_PATTERNS: string[] = [
-  // Band-aid — see T055 (file-watcher migration).
   // Poll-driven actions from the 3-second polling interval spill into the
   // action log and drown out user-driven signal. Excluded until the
   // filesystem cache moves out of Redux.

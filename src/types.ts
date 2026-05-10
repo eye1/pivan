@@ -157,9 +157,7 @@ export type CockpitDiffSelection = {
   path: string;
 };
 
-// ---------------------------------------------------------------------------
-// Review comments (T031)
-// ---------------------------------------------------------------------------
+
 
 export type ReviewComment = {
   id: string;
@@ -172,12 +170,10 @@ export type ReviewComment = {
   updatedTs: number;
 };
 
-// ---------------------------------------------------------------------------
 // OpenTab — discriminated union
 //
 // Each tab variant has a `kind` field that is the reliable discriminant for
 // render branches.
-// ---------------------------------------------------------------------------
 
 type BaseTab = {
   id: string;

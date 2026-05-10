@@ -11,10 +11,8 @@ import {
 } from "../store/selectors/gitSelectors";
 import { loadGitStatus, loadDiff } from "../store/thunks/gitThunks";
 
-// ---------------------------------------------------------------------------
 // useGitDiff — thin Redux selector facade.
 // IO lives in gitThunks.ts. No invoke() calls.
-// ---------------------------------------------------------------------------
 
 export function useGitDiff({
   openTabs,

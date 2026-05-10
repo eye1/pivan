@@ -1,8 +1,6 @@
 import { useEffect, useRef } from "react";
 
-// ---------------------------------------------------------------------------
 // TaskContextMenu — right-click context menu for task entries
-// ---------------------------------------------------------------------------
 
 export function TaskContextMenu({
   x,

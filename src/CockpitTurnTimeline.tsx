@@ -2,9 +2,7 @@ import type { CockpitDiffSelection, CockpitTurn, CockpitTurnFile, EditRecord } f
 import { relativeTime, workspaceRelativePath } from "./utils";
 import { EmptyState } from "./components";
 
-// ---------------------------------------------------------------------------
 // Harness-path filtering
-// ---------------------------------------------------------------------------
 
 export function isHarnessReviewPath(path: string): boolean {
   return (
@@ -16,9 +14,7 @@ export function isHarnessReviewPath(path: string): boolean {
   );
 }
 
-// ---------------------------------------------------------------------------
 // Turn file helpers
-// ---------------------------------------------------------------------------
 
 export function getTurnFiles(turn: CockpitTurn): CockpitTurnFile[] {
   return Object.values(turn.files)
@@ -30,9 +26,7 @@ export function getVisibleTurns(turns: CockpitTurn[]): CockpitTurn[] {
   return turns.filter((turn) => getTurnFiles(turn).some((file) => file.edits.length > 0));
 }
 
-// ---------------------------------------------------------------------------
 // CockpitTurnTimeline
-// ---------------------------------------------------------------------------
 
 function formatTurnClock(ts: number): string {
   return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });

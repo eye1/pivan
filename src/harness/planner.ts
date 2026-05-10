@@ -1,13 +1,11 @@
 import type { HarnessGuiEvent } from "../types";
 import { resolveHarnessEventRoute, type HarnessEventRoute } from "./events";
 
-// ---------------------------------------------------------------------------
 // Pure event planner — no side effects, no React state, fully testable.
 //
 // Takes a harness event + current live-session ID + a timestamp and returns a
 // plan: which pre-route actions to apply (agent status changes) and which
 // route to dispatch for side-effect execution.
-// ---------------------------------------------------------------------------
 
 export type PreRouteAction =
   | { kind: "agent-busy"; sessionId: number; note: string | null }

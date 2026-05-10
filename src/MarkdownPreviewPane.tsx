@@ -5,9 +5,7 @@ import { ChecklistStructuredPane } from "./StructuredChecklistPane";
 import { TracePreviewPane } from "./StructuredTracePane";
 import { MarkdownContent } from "./components";
 
-// ---------------------------------------------------------------------------
 // MarkdownPreviewPane — used by EditorArea for normal .md file preview
-// ---------------------------------------------------------------------------
 
 export function MarkdownPreviewPane({
   tab,

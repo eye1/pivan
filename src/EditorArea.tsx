@@ -19,10 +19,6 @@ import { relativeTime } from "./utils";
 import type { CockpitRailPanel } from "./store/slices/uiPrefsSlice";
 import { registerMonacoInjector } from "./dictationService";
 
-// ---------------------------------------------------------------------------
-// AgentDiffViewer
-// ---------------------------------------------------------------------------
-
 import { useEditWindow } from "./hooks/useEditWindow";
 export { agentDiffKey, agentDiffModelPaths, gitDiffKey, gitDiffModelPaths, DIFF_WINDOW_SIZE } from "./diffModelPaths";
 import { agentDiffKey, agentDiffModelPaths, gitDiffKey, gitDiffModelPaths, DIFF_WINDOW_SIZE } from "./diffModelPaths";
@@ -105,10 +101,6 @@ export function AgentDiffViewer({
   );
 }
 
-// ---------------------------------------------------------------------------
-// DiffViewerPane
-// ---------------------------------------------------------------------------
-
 export function DiffViewerPane({
   selectedDiffPath,
   originalContent,
@@ -158,9 +150,7 @@ export function DiffViewerPane({
   );
 }
 
-// ---------------------------------------------------------------------------
 // EditorHandlers
-// ---------------------------------------------------------------------------
 
 export type EditorHandlers = {
   onCloseTab: (tabId: string) => void;
@@ -171,10 +161,6 @@ export type EditorHandlers = {
   onOpenFile: (fileName: string, source: "project") => Promise<void>;
   onRefreshTab: () => void;
 };
-
-// ---------------------------------------------------------------------------
-// EditorArea — tab bar + editor / preview / cockpit / diff / welcome
-// ---------------------------------------------------------------------------
 
 export function EditorArea({
   sidebarView: _sidebarView,
@@ -265,7 +251,6 @@ export function EditorArea({
 }) {
   const dispatch = useAppDispatch();
 
-  // T057 — cockpit content selectors (read from sessionsSlice, not tab fields)
   const cockpitTaskPath = useAppSelector(selectCockpitTaskPath);
   const cockpitChecklist = useAppSelector(selectCockpitChecklist);
   const cockpitTrace = useAppSelector(selectCockpitTrace);
@@ -274,16 +259,13 @@ export function EditorArea({
     [cockpitTaskPath, workspace],
   );
 
-  // ---- Local editor content state (A4: lives here, not in a sub-hook) ----
   const [localContent, setLocalContent] = useState(activeTab?.content ?? "");
   const autosaveTimerRef = useRef<number | null>(null);
 
-  // Reset local content when active tab changes
   useEffect(() => {
     setLocalContent(activeTab?.content ?? "");
   }, [activeTab?.id]);
 
-  // Debounced autosave
   useEffect(() => {
     if (!activeTab || activeTab.isReadOnly || activeTab.kind === "live-cockpit" || activeTab.kind === "agent-diff") return;
     if (autosaveTimerRef.current !== null) clearTimeout(autosaveTimerRef.current);
@@ -295,7 +277,6 @@ export function EditorArea({
     };
   }, [localContent, activeTab?.id]);
 
-  // ---- Editor change handler (replaces onEditorChange prop) ----
   const handleEditorChange = useCallback((value: string | undefined) => {
     const nextContent = value ?? "";
     setLocalContent(nextContent);
@@ -304,7 +285,6 @@ export function EditorArea({
     }
   }, [activeTab, dispatch]);
 
-  // ---- Markdown mode (computed locally; was useMarkdownModes) ----
   const markdownMode: MarkdownMode = useMemo(() => {
     if (!activeTab) return "split";
     if (activeTab.isReadOnly || activeTab.kind === "live-cockpit" || activeTab.kind === "agent-diff")
@@ -312,27 +292,17 @@ export function EditorArea({
     return markdownModes[activeTab.id] ?? "preview";
   }, [activeTab, markdownModes]);
 
-  // Per-tab preview scroll ref — always points to the active markdown tab's preview div.
-  // Inactive tabs pass scrollRef={undefined} so React clears the ref when they're hidden.
+  // Per-tab preview scroll ref for sync-scrolling with Monaco editor.
+  // Inactive tabs pass scrollRef={undefined} so React clears the ref when hidden.
   const markdownPreviewRef = useRef<HTMLDivElement | null>(null);
   // Stable ref to activeTabId — read inside editor scroll listeners without stale closures.
   const activeTabIdRef = useRef<string | null>(activeTabId);
   useEffect(() => { activeTabIdRef.current = activeTabId; }, [activeTabId]);
 
-  // Monaco view-state save/restore across tab switches.
-  //
-  // Monaco does NOT preserve view state (scroll/cursor/folding) when its container
-  // is hidden via display:none and shown again. We save/restore explicitly using the
-  // editor's saveViewState/restoreViewState API — this is the same API VS Code uses.
-  //
-  // Timing matters: we use useLayoutEffect so cleanup (which saves the OUTGOING tab's
-  // view state) runs synchronously after DOM mutations but BEFORE the browser paints
-  // and BEFORE Monaco's ResizeObserver fires on the newly visible editor. Otherwise
-  // Monaco may re-layout the leaving tab and reset its view state to 0 before we save.
-  //
-  // Restore happens after a double rAF in the new effect body — this gives Monaco
-  // two frames to do its own layout/reset on the newly visible editor before we
-  // forcibly restore the saved view state.
+  // Monaco save/restore view state across tab switches (scroll, cursor, folding).
+  // saveViewState runs in useLayoutEffect cleanup so it fires before Monaco's
+  // ResizeObserver runs on the newly visible editor. Restore runs after double rAF
+  // so Monaco finishes its own layout first.
   type MonacoEditor = Parameters<OnMount>[0];
   type ViewState = ReturnType<MonacoEditor["saveViewState"]>;
   const monacoEditorsRef = useRef<Map<string, MonacoEditor>>(new Map());
@@ -353,7 +323,6 @@ export function EditorArea({
       });
     }
 
-    // ALWAYS register cleanup so save fires even if the editor mounted late.
     return () => {
       if (raf1 !== null) cancelAnimationFrame(raf1);
       const editorAtCleanup = monacoEditorsRef.current.get(tabIdAtRun);
@@ -363,7 +332,6 @@ export function EditorArea({
     };
   }, [activeTabId]);
 
-  // Register Monaco text injector for dictation
   useEffect(() => {
     return registerMonacoInjector((text: string) => {
       const editor = monacoEditorsRef.current.get(activeTabId ?? "");
@@ -463,10 +431,6 @@ export function EditorArea({
         ) : (
           orderedTabs.map((tab) => {
             const isActive = tab.id === activeTabId;
-            // Each markdown tab uses ITS OWN mode — never the active tab's global mode.
-            // Otherwise switching between two markdown tabs with different modes
-            // unmounts/remounts every Editor when the global mode flag flips,
-            // destroying Monaco view state. See markdownTabRender.ts for the rules.
             const tabMarkdownMode = resolveTabMarkdownMode(tab, markdownModes);
             return (
               <div key={tab.id} className={`tab-panel-inner ${isActive ? "is-active" : "is-inactive"}`}>

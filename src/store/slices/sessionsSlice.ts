@@ -7,19 +7,10 @@ import {
   clearTurnComments,
 } from "../../reviewComments";
 
-// ---------------------------------------------------------------------------
-// Sessions slice — owns per-terminal-session state previously scattered across
-// useCockpitSessionState, useReviewComments, and useTerminalHarness.
-//
-// The `sessions/ended` reducer is the single place that deletes all per-session
-// state — this structurally fixes the audit §7.3 bug class where cleanup was
-// fanned out to 4+ manual setters in App.tsx.
-// ---------------------------------------------------------------------------
-
 export interface SessionState {
   taskPath: string | null;
   cockpitDiffSelection: CockpitDiffSelection | null;
-  liveDiffEnabled: boolean; // default true
+  liveDiffEnabled: boolean;
   reviewComments: ReviewComment[];
   overallByTurn: Record<string, string>;
   cockpitChecklistPath: string | null;
@@ -57,25 +48,21 @@ export const sessionsSlice = createSlice({
   name: "sessions",
   initialState: { byId: {} } as SessionsState,
   reducers: {
-    /** Create a session entry (idempotent). */
     sessionCreated(state, action: PayloadAction<number>) {
       if (!state.byId[action.payload]) {
         state.byId[action.payload] = createEmptySession();
       }
     },
 
-    /** Delete ALL per-session state in one place. Structural fix for audit §7.3. */
     sessionEnded(state, action: PayloadAction<number>) {
       delete state.byId[action.payload];
     },
 
-    /** Remember which task a terminal session is working on. */
     taskRemembered(state, action: PayloadAction<{ sessionId: number; taskPath: string | null }>) {
       const session = ensureSession(state, action.payload.sessionId);
       session.taskPath = action.payload.taskPath;
     },
 
-    /** Set the cockpit diff selection for a session. */
     cockpitDiffSelected(
       state,
       action: PayloadAction<{ sessionId: number; selection: CockpitDiffSelection | null }>,
@@ -84,13 +71,11 @@ export const sessionsSlice = createSlice({
       session.cockpitDiffSelection = action.payload.selection;
     },
 
-    /** Toggle live-diff auto-follow for a session. */
     liveDiffToggled(state, action: PayloadAction<number>) {
       const session = ensureSession(state, action.payload);
       session.liveDiffEnabled = !session.liveDiffEnabled;
     },
 
-    /** Add a review comment to a session. */
     reviewCommentAdded(
       state,
       action: PayloadAction<{
@@ -107,7 +92,6 @@ export const sessionsSlice = createSlice({
       session.reviewComments = addComment(session.reviewComments, params);
     },
 
-    /** Update an existing review comment. */
     reviewCommentUpdated(
       state,
       action: PayloadAction<{ sessionId: number; id: string; body: string }>,
@@ -120,7 +104,6 @@ export const sessionsSlice = createSlice({
       });
     },
 
-    /** Delete a review comment. */
     reviewCommentDeleted(
       state,
       action: PayloadAction<{ sessionId: number; id: string }>,
@@ -130,7 +113,6 @@ export const sessionsSlice = createSlice({
       session.reviewComments = deleteComment(session.reviewComments, action.payload.id);
     },
 
-    /** Clear all review comments for a specific turn in a session. */
     turnCommentsCleared(
       state,
       action: PayloadAction<{ sessionId: number; turnId: string }>,
@@ -147,7 +129,6 @@ export const sessionsSlice = createSlice({
       }
     },
 
-    /** Set/clear the overall comment for a turn in a session. */
     overallCommentSet(
       state,
       action: PayloadAction<{ sessionId: number; turnId: string; body: string }>,
@@ -160,7 +141,6 @@ export const sessionsSlice = createSlice({
       }
     },
 
-    /** T056 — store loaded cockpit content in the session (virtualized cockpit). */
     cockpitContentLoaded(
       state,
       action: PayloadAction<{
@@ -194,11 +174,9 @@ export const {
   cockpitContentLoaded,
 } = sessionsSlice.actions;
 
-/** Log digest: summary of sessions state. */
 export const sessionsLogDigest = (state: SessionsState): Record<string, unknown> => ({
   "sessions.count": Object.keys(state.byId).length,
 });
 
-// Register digest with the action log middleware.
 import { registerSliceLogDigest } from "../middleware/actionLog";
 registerSliceLogDigest("sessions", sessionsLogDigest as (state: unknown) => Record<string, unknown>);

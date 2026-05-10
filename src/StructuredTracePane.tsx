@@ -3,9 +3,7 @@ import type { OpenTab, ParsedTraceDocument, ParsedTraceEntry } from "./types";
 import { buildNewestFirstTraceEntries, parseTraceEntryHeading } from "./parsers";
 import { MarkdownContent } from "./components";
 
-// ---------------------------------------------------------------------------
 // TraceEntryCard
-// ---------------------------------------------------------------------------
 
 export function TraceEntryCard({
   tab,
@@ -33,9 +31,7 @@ export function TraceEntryCard({
   );
 }
 
-// ---------------------------------------------------------------------------
 // TracePreviewPane
-// ---------------------------------------------------------------------------
 
 export function TracePreviewPane({
   tab,

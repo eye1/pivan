@@ -1,9 +1,7 @@
 import type { CockpitTurn, ReviewComment } from "./types";
 import { workspaceRelativePath } from "./utils";
 
-// ---------------------------------------------------------------------------
 // Prompt formatter — T031 Phase 4
-// ---------------------------------------------------------------------------
 
 /** Prompts that are noise — don't include them in the review context. */
 const NOISE_PROMPTS = new Set([

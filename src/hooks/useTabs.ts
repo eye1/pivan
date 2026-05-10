@@ -20,12 +20,9 @@ import {
 } from "../store/thunks/tabsThunks";
 import type { RootState } from "../store/store";
 
-// ---------------------------------------------------------------------------
 // useTabs — thin facade around Redux tabs state + thunks.
-// T056: switched from selectOpenTabs to selectVisibleTabs (includes virtual
 // cockpit). Removed openTaskCockpit / openTaskCockpitForTask — cockpit is
 // virtual and loads content via harnessThunks.
-// ---------------------------------------------------------------------------
 
 export function useTabs(_props: {
   workspace?: WorkspaceSummary | null;
@@ -39,7 +36,6 @@ export function useTabs(_props: {
   const isLiveCockpitOpen = useAppSelector(selectIsLiveCockpitOpen);
   const markdownModes = useAppSelector((s: RootState) => s.tabs.markdownModeByTabId);
 
-  // ---- Tab lifecycle ----
   const closeTab = useCallback((tabId: string) => {
     dispatch(tabClosed(tabId));
   }, [dispatch]);
@@ -61,7 +57,6 @@ export function useTabs(_props: {
     }
   }, [dispatch]);
 
-  // ---- Thunk-bound dispatchers ----
   const openFileThunk = useCallback((path: string, source: "project" | "task-artifact" = "project") =>
     dispatch(openFile({ path, source })), [dispatch]) as unknown as (path: string, source?: "project" | "task-artifact" | "task-cockpit") => Promise<void>;
 
@@ -74,7 +69,6 @@ export function useTabs(_props: {
   const refreshActiveTabThunk = useCallback(() =>
     dispatch(refreshActiveTab()), [dispatch]);
 
-  // ---- Diff tabs ----
   const openGitDiffTab = useCallback((path: string) => {
     dispatch(gitDiffTabOpened({ path }));
   }, [dispatch]);

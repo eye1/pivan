@@ -16,10 +16,8 @@ import {
   revealTaskPathInProjectBrowser,
 } from "../store/thunks/workspaceThunks";
 
-// ---------------------------------------------------------------------------
 // useWorkspaceTree — thin facade: selectors + thunk-bound dispatchers.
 // No setter parameters. No setState adapters.
-// ---------------------------------------------------------------------------
 
 export function useWorkspaceTree({
   projectTreeRef,
@@ -32,7 +30,6 @@ export function useWorkspaceTree({
   const expandedPaths = useAppSelector((s: RootState) => s.workspace.expandedPaths);
   const loadingDirectories = useAppSelector((s: RootState) => s.workspace.loadingDirectories);
 
-  // Thunk-bound dispatchers
   const loadWorkspace = useCallback(() =>
     dispatch(loadWorkspaceFromCurrentDirectory()), [dispatch]);
 

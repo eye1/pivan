@@ -1,13 +1,11 @@
 import { type MouseEvent as ReactMouseEvent, type RefObject } from "react";
 import { clamp } from "../parsers";
 
-// ---------------------------------------------------------------------------
 // usePanelResize — drag-resize panel logic extracted from App.tsx
 //
 // Accepts sidebar-width and terminal-height state/setters from upstream
 // (usually useUiPreferences) so the persisted values survive restarts.
 // Returns drag-start handlers wired to the workspace layout ref.
-// ---------------------------------------------------------------------------
 
 export function usePanelResize(
   workspaceLayoutRef: RefObject<HTMLElement | null>,

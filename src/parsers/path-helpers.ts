@@ -1,6 +1,4 @@
-// ---------------------------------------------------------------------------
 // Path & file helpers
-// ---------------------------------------------------------------------------
 
 export function isChecklistPath(path: string) {
   return path.toLowerCase().endsWith("/checklist.md") || path.toLowerCase() === "checklist.md";

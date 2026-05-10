@@ -1,12 +1,10 @@
 import type { RootState } from "../store";
 import type { CockpitDiffSelection, ReviewComment } from "../../types";
 
-// ---- Session byId access ----
 
 export const selectSessionsById = (s: RootState) => s.sessions.byId;
 export const selectSession = (sessionId: number) => (s: RootState) => s.sessions.byId[sessionId] ?? null;
 
-// ---- Live session (uses harnessSlice for liveSessionId) ----
 
 function liveSid(s: RootState): number | null {
   return s.harness.liveTerminalSessionId;
@@ -23,7 +21,6 @@ export const selectCockpitDiffSelection = (s: RootState): CockpitDiffSelection |
 export const selectLiveDiffEnabled = (s: RootState): boolean =>
   selectLiveSession(s)?.liveDiffEnabled ?? false;
 
-// ---- Review comments ----
 
 export const selectCommentsForLiveSession = (s: RootState): ReviewComment[] =>
   selectLiveSession(s)?.reviewComments ?? [];
@@ -44,7 +41,6 @@ export const selectOverallForTurn =
     return live.overallByTurn[turnId] ?? "";
   };
 
-// ---- Task path ----
 
 export const selectSessionTaskPath =
   (sessionId: number) =>

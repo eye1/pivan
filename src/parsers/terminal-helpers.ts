@@ -1,6 +1,4 @@
-// ---------------------------------------------------------------------------
 // Terminal helpers
-// ---------------------------------------------------------------------------
 
 // When a task is selected, default the new terminal to the task directory
 // so commands like `/rh-task` resolve relative to the right context.

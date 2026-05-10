@@ -4,7 +4,6 @@ import { planHarnessEvent } from "../harness/planner";
 import { processHarnessEvent } from "./thunks/harnessThunks";
 import type { AppDispatch, RootState } from "./store";
 
-// ---------------------------------------------------------------------------
 // harnessListener — Tauri event subscription set up once at store init.
 //
 // Subscribes to the `harness-activity` Tauri event, plans each event via
@@ -14,7 +13,6 @@ import type { AppDispatch, RootState } from "./store";
 //
 // This replaces the per-mount useEffect subscription previously in
 // `useTerminalHarness.ts`.
-// ---------------------------------------------------------------------------
 
 let unlistenFn: (() => void) | null = null;
 let startPromise: Promise<() => void> | null = null;

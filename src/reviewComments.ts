@@ -1,12 +1,10 @@
 import type { ReviewComment } from "./types";
 
-// ---------------------------------------------------------------------------
 // Pure reducer for review comments — T031
 //
 // Comments are in-memory only (restart wipes them). They are scoped to a
 // single turn and live alongside the harness-driven SessionActivity in a
 // per-session Record.
-// ---------------------------------------------------------------------------
 
 let nextIdCounter = 1;
 function nextId(): string {

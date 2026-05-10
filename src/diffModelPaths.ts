@@ -1,9 +1,7 @@
 import { DIFF_EDIT_WINDOW_SIZE } from "./agentDiffWindow";
 
-// ---------------------------------------------------------------------------
 // Pure model-path generators for Monaco diff editors.
 // Extracted from EditorArea.tsx so they don't live alongside React components.
-// ---------------------------------------------------------------------------
 
 // Kept as an alias for backward compat with tests that import from EditorArea
 export const DIFF_WINDOW_SIZE = DIFF_EDIT_WINDOW_SIZE;

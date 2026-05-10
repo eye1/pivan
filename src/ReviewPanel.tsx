@@ -2,9 +2,7 @@ import { useState } from "react";
 import type { CockpitDiffSelection, CockpitTurn, ReviewComment } from "./types";
 import { workspaceRelativePath } from "./utils";
 
-// ---------------------------------------------------------------------------
 // ReviewPanel — right-rail review surface for T031
-// ---------------------------------------------------------------------------
 
 export function ReviewPanel({
   comments,

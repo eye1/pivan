@@ -6,7 +6,6 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { encodeModifiedEnterSequence } from "../terminalKeyEncoding";
 import { resizeTerminalSession, terminalWrite } from "../services/terminal";
 
-// ---------------------------------------------------------------------------
 // useXtermSession — owns xterm.js terminal instance lifecycle, sizing, and
 // post-sync-mode cleanup. TerminalPanel.tsx only calls open/close/write.
 //
@@ -18,7 +17,6 @@ import { resizeTerminalSession, terminalWrite } from "../services/terminal";
 //
 // Fragile internals (private xterm cell-height, DECRQM byte match) are
 // isolated here so the component surface stays clean.
-// ---------------------------------------------------------------------------
 
 type TerminalEntry = {
   terminal: Terminal;
@@ -34,7 +32,6 @@ const MAX_FIT_RETRIES = 4;
 export function useXtermTerminal() {
   const terminalsRef = useRef<Record<number, TerminalEntry>>({});
 
-  // ------- fit + cell-height hack -------
 
   const fitSession = useCallback(
     (sessionId: number, entry: TerminalEntry, shouldFocus = false, retryCount = 0) => {
@@ -97,7 +94,6 @@ export function useXtermTerminal() {
     [],
   );
 
-  // ------- post-sync cleanup (DECRQM end-of-burst) -------
 
   const schedulePostSyncCleanup = useCallback(
     (sessionId: number, entry: TerminalEntry) => {
@@ -118,7 +114,6 @@ export function useXtermTerminal() {
     [fitSession],
   );
 
-  // ------- output handler (DECRQM detection + write) -------
 
   const writeOutput = useCallback(
     (sessionId: number, data: string) => {
@@ -135,7 +130,6 @@ export function useXtermTerminal() {
     [schedulePostSyncCleanup],
   );
 
-  // ------- open (create terminal on a container) -------
 
   const openTerminal = useCallback(
     (sessionId: number, container: HTMLDivElement) => {
@@ -222,7 +216,6 @@ export function useXtermTerminal() {
     [fitSession],
   );
 
-  // ------- close (dispose and clean up) -------
 
   const closeTerminal = useCallback((sessionId: number) => {
     const entry = terminalsRef.current[sessionId];
@@ -234,7 +227,6 @@ export function useXtermTerminal() {
     delete terminalsRef.current[sessionId];
   }, []);
 
-  // ------- focus terminal (on creation or tab switch) -------
 
   const focusTerminal = useCallback((sessionId: number) => {
     const entry = terminalsRef.current[sessionId];
@@ -242,7 +234,6 @@ export function useXtermTerminal() {
     entry.terminal.focus();
   }, []);
 
-  // ------- refit (e.g. on terminal panel resize) -------
 
   const refitTerminal = useCallback(
     (sessionId: number) => {
@@ -253,7 +244,6 @@ export function useXtermTerminal() {
     [fitSession],
   );
 
-  // ------- dispose all (cleanup on unmount) -------
 
   const disposeAll = useCallback(() => {
     Object.keys(terminalsRef.current).forEach((id) => {

@@ -11,10 +11,6 @@ import {
 import { selectionCleared } from "../slices/selectionSlice";
 import { workspaceErrorSet, sidebarViewChanged } from "../slices/uiPrefsSlice";
 
-// ---------------------------------------------------------------------------
-// loadWorkspaceFromCurrentDirectory — scan workspace, reset state, load root
-// ---------------------------------------------------------------------------
-
 export const loadWorkspaceFromCurrentDirectory = createAsyncThunk<
   void,
   void
@@ -24,7 +20,6 @@ export const loadWorkspaceFromCurrentDirectory = createAsyncThunk<
     dispatch(workspaceLoaded(summary));
     dispatch(selectionCleared());
     dispatch(workspaceErrorSet(null));
-    // Load root directory entries
     dispatch(directoryLoadStarted(summary.root));
     try {
       const entries = await readWorkspaceDirectory(summary.root);
@@ -39,10 +34,6 @@ export const loadWorkspaceFromCurrentDirectory = createAsyncThunk<
   }
 });
 
-// ---------------------------------------------------------------------------
-// refreshWorkspaceSummary — re-scan, validate existing selections
-// ---------------------------------------------------------------------------
-
 export const refreshWorkspaceSummary = createAsyncThunk<
   WorkspaceSummary | null,
   void
@@ -50,10 +41,6 @@ export const refreshWorkspaceSummary = createAsyncThunk<
   try {
     const summary = await scanCurrentWorkspace();
     dispatch(summaryRefreshed(summary));
-
-    // Selection validity is now derived by selectors (T056 B2).
-    // No imperative cleanup dispatches needed.
-
     dispatch(workspaceErrorSet(null));
     return summary ?? null;
   } catch (error) {
@@ -61,10 +48,6 @@ export const refreshWorkspaceSummary = createAsyncThunk<
     return null;
   }
 });
-
-// ---------------------------------------------------------------------------
-// ensureDirectoryLoaded — load directory entries if not cached
-// ---------------------------------------------------------------------------
 
 export const ensureDirectoryLoaded = createAsyncThunk<
   void,
@@ -86,10 +69,6 @@ export const ensureDirectoryLoaded = createAsyncThunk<
   }
 });
 
-// ---------------------------------------------------------------------------
-// refreshProjectTree — re-read all expanded directories
-// ---------------------------------------------------------------------------
-
 export const refreshProjectTree = createAsyncThunk<
   void,
   { silent?: boolean }
@@ -104,10 +83,6 @@ export const refreshProjectTree = createAsyncThunk<
     await dispatch(ensureDirectoryLoaded({ path, forceRefresh: true, silent })).unwrap();
   }
 });
-
-// ---------------------------------------------------------------------------
-// revealFileInProjectBrowser — expand tree to show a file
-// ---------------------------------------------------------------------------
 
 export const revealFileInProjectBrowser = createAsyncThunk<
   void,
@@ -133,10 +108,6 @@ export const revealFileInProjectBrowser = createAsyncThunk<
   });
   projectTreeRef?.current?.select(filePath, { focus: false });
 });
-
-// ---------------------------------------------------------------------------
-// revealTaskPathInProjectBrowser — convenience wrapper
-// ---------------------------------------------------------------------------
 
 export const revealTaskPathInProjectBrowser = createAsyncThunk<
   void,

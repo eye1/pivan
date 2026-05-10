@@ -9,9 +9,7 @@ import {
 } from "./parsers";
 import { MarkdownContent, TaskProgressBar, TaskStatusBadge } from "./components";
 
-// ---------------------------------------------------------------------------
 // TaskStatusCockpitMeta
-// ---------------------------------------------------------------------------
 
 export function TaskStatusCockpitMeta({ task }: { task: TaskSummary }) {
   const progressLabel = `${task.progressPercent ?? 0}%`;
@@ -24,9 +22,7 @@ export function TaskStatusCockpitMeta({ task }: { task: TaskSummary }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // parsePhaseDisplay — private helper
-// ---------------------------------------------------------------------------
 
 function parsePhaseDisplay(text: string) {
   const match = text.match(/^\*{0,2}Phase\s+([^\s*—–-]+)(?:\s*[-—–:]\s*(.+))?/i);
@@ -37,9 +33,7 @@ function parsePhaseDisplay(text: string) {
   };
 }
 
-// ---------------------------------------------------------------------------
 // ChecklistSummaryBadge
-// ---------------------------------------------------------------------------
 
 export function ChecklistSummaryBadge({ items }: { items: ParsedChecklistItem[] }) {
   const summary = summarizeChecklistItems(items);
@@ -47,9 +41,7 @@ export function ChecklistSummaryBadge({ items }: { items: ParsedChecklistItem[] 
   return <span className="checklist-summary-badge">{summary.checked}/{summary.total} done</span>;
 }
 
-// ---------------------------------------------------------------------------
 // ChecklistItemTree
-// ---------------------------------------------------------------------------
 
 export function ChecklistItemTree({
   items,
@@ -82,9 +74,7 @@ export function ChecklistItemTree({
   );
 }
 
-// ---------------------------------------------------------------------------
 // ChecklistPhaseCard
-// ---------------------------------------------------------------------------
 
 export function ChecklistPhaseCard({ item, index }: { item: ParsedChecklistItem; index: number }) {
   const progress = summarizeChecklistItems(item.children.length > 0 ? item.children : [item]);
@@ -107,9 +97,7 @@ export function ChecklistPhaseCard({ item, index }: { item: ParsedChecklistItem;
   );
 }
 
-// ---------------------------------------------------------------------------
 // ChecklistStructuredPane
-// ---------------------------------------------------------------------------
 
 export function ChecklistStructuredPane({
   tab,

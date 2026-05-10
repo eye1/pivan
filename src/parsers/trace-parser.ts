@@ -1,8 +1,6 @@
 import type { ParsedTraceDocument, ParsedTraceEntry } from "../types";
 
-// ---------------------------------------------------------------------------
 // Trace parsing
-// ---------------------------------------------------------------------------
 
 export function parseTraceDocument(content: string): ParsedTraceDocument {
   const lines = content.replace(/\r\n/g, "\n").split("\n");

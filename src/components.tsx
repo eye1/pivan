@@ -5,9 +5,7 @@ import type { OpenTab, TaskSummary } from "./types";
 import { compactStatus, isExternalUrl, resolveMarkdownPath, statusToneClass } from "./parsers";
 import { readWorkspaceAssetDataUrl } from "./services/workspace";
 
-// ---------------------------------------------------------------------------
 // EmptyState
-// ---------------------------------------------------------------------------
 
 export function EmptyState({ title, body }: { title: string; body: string }) {
   return (
@@ -18,9 +16,7 @@ export function EmptyState({ title, body }: { title: string; body: string }) {
   );
 }
 
-// ---------------------------------------------------------------------------
 // TaskStatusBadge + TaskProgressBar
-// ---------------------------------------------------------------------------
 
 export function TaskStatusBadge({ task }: { task: TaskSummary }) {
   return <span className={`task-status-badge ${statusToneClass(task.statusText)}`}>{compactStatus(task.statusText)}</span>;
@@ -44,9 +40,7 @@ export function TaskProgressBar({
   );
 }
 
-// ---------------------------------------------------------------------------
 // MarkdownContent + WorkspaceMarkdownImage
-// ---------------------------------------------------------------------------
 
 export function MarkdownContent({
   tab,

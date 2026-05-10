@@ -10,10 +10,8 @@ function settingsPath(workspaceRoot: string) {
   return joinPath(workspaceRoot, SETTINGS_FILE);
 }
 
-// ---------------------------------------------------------------------------
 // persistAutoCommitPref — write auto-commit preference to disk and store.
 // Reverts on failure.
-// ---------------------------------------------------------------------------
 
 export const persistAutoCommitPref = createAsyncThunk<
   void,

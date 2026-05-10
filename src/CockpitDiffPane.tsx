@@ -8,9 +8,7 @@ import { DIFF_EDIT_WINDOW_SIZE } from "./agentDiffWindow";
 import { useEditWindow } from "./hooks/useEditWindow";
 import { cockpitDiffKey, cockpitDiffModelPaths } from "./cockpitDiffModel";
 
-// ---------------------------------------------------------------------------
 // Inline comment composer (floating overlay, not a Monaco content widget)
-// ---------------------------------------------------------------------------
 
 type ComposerState = {
   visible: boolean;
@@ -80,9 +78,7 @@ function InlineCommentComposer({
   );
 }
 
-// ---------------------------------------------------------------------------
 // CockpitDiffPane
-// ---------------------------------------------------------------------------
 
 export function CockpitDiffPane({
   selection,

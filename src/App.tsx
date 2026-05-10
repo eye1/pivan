@@ -64,7 +64,6 @@ function App() {
   const sidebarHidden = useAppSelector(selectSidebarHidden);
   const cockpitRailWidth = useAppSelector(selectCockpitRailWidth);
 
-  // ---- Redux-backed selection state (was useSelectionState) ----
   const selectedEpicId = useAppSelector(selectSelectedEpicId);
   const selectedTaskPath = useAppSelector(selectSelectedTaskPath);
   const browsedTaskPath = useAppSelector(selectBrowsedTaskPath);
@@ -130,7 +129,6 @@ function App() {
     refreshWorkspaceSummary,
   });
 
-  // V3.3 — useTerminalHarness is now parameterless (Tauri listener in harnessListener.ts)
   const {
     activeTerminalSessionId,
     setActiveTerminalSessionId,
@@ -168,7 +166,6 @@ function App() {
     toggleDictation,
   } = useDictation();
 
-  // ---- Redux-backed cockpit session state (was useCockpitSessionState + useReviewComments) ----
   const cockpitDiffSelection = useAppSelector(selectCockpitDiffSelection);
   const liveDiffEnabled = useAppSelector(selectLiveDiffEnabled);
   const commentsForLiveSession = useAppSelector(selectCommentsForLiveSession);
@@ -291,16 +288,12 @@ function App() {
     };
   }, [gitStatus]);
 
-  // ---------------------------------------------------------------------------
   // Lifecycle
-  // ---------------------------------------------------------------------------
 
-  // V2.3 — loadWorkspaceFromCurrentDirectory is now a thunk (no callbacks).
   useEffect(() => {
     void loadWorkspaceFromCurrentDirectory();
   }, []);
 
-  // V3.3 — start harness event listener once Tauri is ready (moved from store.ts
   // module level to avoid racing Tauri initialization).
   useEffect(() => {
     let cancelled = false;
@@ -403,10 +396,6 @@ function App() {
     openFile,
   });
 
-  // ---------------------------------------------------------------------------
-  // Git / diff
-  // ---------------------------------------------------------------------------
-
   async function refreshGitStatus() {
     if (!gitContextPath) {
       return;
@@ -426,14 +415,6 @@ function App() {
     }
     return result;
   }
-
-  // ---------------------------------------------------------------------------
-  // Harness bridge + terminal session sync
-  // ---------------------------------------------------------------------------
-
-  // ---------------------------------------------------------------------------
-  // Prop bundles
-  // ---------------------------------------------------------------------------
 
   const sidebarHandlers: SidebarHandlers = {
     onToggleEpic: (epicId) => {
@@ -461,7 +442,6 @@ function App() {
       openGitDiffTab(path);
     },
     onToggleCockpit: () => {
-      // T057 — single user gesture: toggle cockpit visibility + focus.
       // Cockpit is always virtual (selector-derived); thunk handles
       // open+focus or close+fallback.
       dispatch(toggleCockpit());
@@ -485,9 +465,7 @@ function App() {
     },
   };
 
-  // ---------------------------------------------------------------------------
   // Render
-  // ---------------------------------------------------------------------------
 
   return (
     <div className="app-shell">
@@ -632,7 +610,6 @@ function App() {
               setTerminalSessionTaskPaths((current) => ({ ...current, [sessionId]: null }));
             }}
             onSessionSelected={(sessionId) => {
-              // T057 A14 strict separation: terminal click changes live session only.
               // Sidebar and cockpit visibility are user-driven; no task sync here.
               setLiveTerminalSessionId(sessionId);
             }}

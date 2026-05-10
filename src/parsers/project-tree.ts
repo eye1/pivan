@@ -1,9 +1,7 @@
 import type { FileTreeEntry, ProjectTreeNode, WorkspaceSummary } from "../types";
 import { joinPath } from "./path-helpers";
 
-// ---------------------------------------------------------------------------
 // Project tree helpers
-// ---------------------------------------------------------------------------
 
 export function buildProjectTree(
   entries: FileTreeEntry[],

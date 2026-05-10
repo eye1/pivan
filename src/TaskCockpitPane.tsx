@@ -11,9 +11,7 @@ import { workspaceRelativePath } from "./utils";
 import { terminalWrite } from "./services/terminal";
 import { formatReviewMessage } from "./reviewSubmission";
 
-// ---------------------------------------------------------------------------
 // TaskCockpitPane — main live cockpit surface
-// ---------------------------------------------------------------------------
 
 export function TaskCockpitPane({
   task,

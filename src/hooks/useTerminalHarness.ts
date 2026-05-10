@@ -14,7 +14,6 @@ import {
 } from "../store/selectors/harnessSelectors";
 import { selectSessionsById } from "../store/selectors/sessionsSelectors";
 
-// ---------------------------------------------------------------------------
 // useTerminalHarness — thin Redux facade.
 //
 // State lives in harnessSlice + sessionsSlice. Tauri harness-activity events
@@ -23,7 +22,6 @@ import { selectSessionsById } from "../store/selectors/sessionsSelectors";
 //
 // This hook provides selectors + bound dispatchers for the UI surface.
 // No setter parameters. No Tauri subscriptions. No JSON.stringify-as-dep.
-// ---------------------------------------------------------------------------
 
 export function useTerminalHarness() {
   const dispatch = useAppDispatch();

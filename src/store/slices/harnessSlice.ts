@@ -1,11 +1,9 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { AgentStatus, BridgeDiffPayload, SessionActivity, CockpitTurn } from "../../types";
 
-// ---------------------------------------------------------------------------
 // Harness slice — owns agent activity state, session statuses, and the
 // active/live terminal session IDs (until sessionsSlice takes the session IDs
 // in Phase 3).
-// ---------------------------------------------------------------------------
 
 const EDIT_HISTORY_CAP = 20;
 
@@ -25,7 +23,6 @@ const initialState: HarnessState = {
   liveTerminalSessionId: null,
 };
 
-// ---- Pure helpers (lifted from harness/activity.ts) ----
 
 function createEmptySessionActivity(): SessionActivity {
   return {

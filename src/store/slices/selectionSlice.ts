@@ -1,13 +1,11 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
-// ---------------------------------------------------------------------------
 // Selection slice — owns what the user has selected in the sidebar:
 // epic, task, and browsed path (project tree highlight).
 //
 // Replaces `useSelectionState` which used a per-cell reducer.
 // `taskOpened` is the atomic action — epic + task + browsed are set together
 // from a workspace lookup performed by the `openTask` thunk.
-// ---------------------------------------------------------------------------
 
 export interface SelectionState {
   epicId: string | null;

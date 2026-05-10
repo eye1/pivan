@@ -44,7 +44,6 @@ export function TerminalPanel({
   const activeSessionIdRef = useRef<number | null>(activeSessionId);
   useEffect(() => { activeSessionIdRef.current = activeSessionId; }, [activeSessionId]);
 
-  // ---- terminal output listener (delegates to hook) ----
 
   useEffect(() => {
     const unlistenOutputPromise = listen<TerminalOutputEvent>("terminal-output", (event) => {
@@ -63,7 +62,6 @@ export function TerminalPanel({
     };
   }, [writeOutput]);
 
-  // ---- open terminal instances when sessions mount ----
 
   useEffect(() => {
     sessions.forEach((session) => {
@@ -74,7 +72,6 @@ export function TerminalPanel({
     });
   }, [sessions, openTerminal]);
 
-  // ---- refit active terminal on height/session change ----
 
   useEffect(() => {
     if (!activeSessionId) return;
@@ -86,13 +83,11 @@ export function TerminalPanel({
     return () => window.removeEventListener("resize", fitActive);
   }, [activeSessionId, sessions.length, terminalHeight, refitTerminal, focusTerminal]);
 
-  // ---- keep sessionsRef in sync ----
 
   useEffect(() => {
     sessionsRef.current = sessions;
   }, [sessions]);
 
-  // ---- dictation terminal injector ----
 
   useEffect(() => {
     return registerTerminalInjector((text: string) => {
@@ -103,7 +98,6 @@ export function TerminalPanel({
     });
   }, []);
 
-  // ---- cleanup on unmount ----
 
   useEffect(() => {
     return () => {
@@ -114,7 +108,6 @@ export function TerminalPanel({
     };
   }, [disposeAll]);
 
-  // ---- session management ----
 
   async function createSession(cwd?: string | null) {
     if (!workspaceRoot) return;
@@ -149,7 +142,6 @@ export function TerminalPanel({
 
   closeSessionRef.current = closeSession;
 
-  // ---- render ----
 
   return (
     <div className="panel-body terminal-panel-body">

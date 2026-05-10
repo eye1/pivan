@@ -1,8 +1,6 @@
 import type { ParsedChecklistDocument, ParsedChecklistItem, ParsedChecklistSection } from "../types";
 
-// ---------------------------------------------------------------------------
 // Checklist parsing
-// ---------------------------------------------------------------------------
 
 export function parseChecklistDocument(content: string): ParsedChecklistDocument {
   const lines = content.replace(/\r\n/g, "\n").split("\n");
@@ -193,9 +191,7 @@ export function prioritizeIncompleteItems(items: ParsedChecklistItem[]) {
   return [...incomplete, ...complete];
 }
 
-// ---------------------------------------------------------------------------
 // Phase-heading detection + section-body completion (for ## Phase N headings)
-// ---------------------------------------------------------------------------
 
 /** True for headings like "Phase 0: …", "Phase 1 — …", "Phase 2 Title". */
 export function isPhaseHeading(heading: string): boolean {

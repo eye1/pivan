@@ -4,12 +4,10 @@ import { buildTabId } from "../../parsers/path-helpers";
 import { inferLanguage } from "../../parsers/path-helpers";
 import { initialWindowStart } from "../../agentDiffWindow";
 
-// ---------------------------------------------------------------------------
 // Tabs slice — owns open tabs, active tab, markdown mode settings.
 // Largest slice (~400 LOC). Editor content per-keystroke stays local (A4);
 // only saved content lives here. Autosave dispatches `contentSaved` with
 // full content. `contentLoaded` on open/refresh from disk.
-// ---------------------------------------------------------------------------
 
 export interface TabsState {
   byId: Record<string, OpenTab>;
