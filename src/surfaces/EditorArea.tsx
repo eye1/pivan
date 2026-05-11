@@ -4,7 +4,7 @@ import { selectCockpitTaskPath, selectCockpitChecklist, selectCockpitTrace } fro
 import { saveTabContent } from "../store/thunks/tabsThunks";
 import { tabMarkdownModeChanged, tabContentDirtied } from "../store/slices/tabsSlice";
 import Editor, { DiffEditor, type OnMount } from "@monaco-editor/react";
-import type { AgentDiffTab, AgentStatus, CockpitDiffSelection, CockpitTurn, EditRecord, MarkdownMode, OpenTab, ReviewComment, SidebarView, TaskSummary, WorkspaceSummary } from "../types";
+import type { AgentDiffTab, AgentStatus, CockpitDiffSelection, CockpitTurn, EditRecord, MarkdownMode, OpenTab, ReviewComment, TaskSummary, WorkspaceSummary } from "../types";
 import { findTaskForPath, inferLanguage } from "../parsers";
 import { EmptyState } from "../sharedComponents";
 import {
@@ -163,7 +163,6 @@ export type EditorHandlers = {
 };
 
 export function EditorArea({
-  sidebarView: _sidebarView,
   openTabs,
   activeTabId,
   activeTab,
@@ -195,7 +194,6 @@ export function EditorArea({
   onRevealFile,
   onOpenAgentDiffTab,
   onUpdateAgentDiffTab,
-  commentsForLiveSession,
   commentsForSelectedTurn,
   overallForTurn,
   setOverallForTurn,
@@ -206,7 +204,6 @@ export function EditorArea({
   liveTerminalSessionId,
   handlers,
 }: {
-  sidebarView: SidebarView;
   openTabs: OpenTab[];
   activeTabId: string | null;
   activeTab: OpenTab | undefined;
@@ -238,7 +235,6 @@ export function EditorArea({
   onRevealFile: (filePath: string) => void;
   onOpenAgentDiffTab: (path: string, edits: EditRecord[]) => void;
   onUpdateAgentDiffTab: (tabId: string, patch: Partial<Pick<AgentDiffTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) => void;
-  commentsForLiveSession: ReviewComment[];
   commentsForSelectedTurn: (turnId: string | null) => ReviewComment[];
   overallForTurn: (turnId: string | null) => string;
   setOverallForTurn: (turnId: string | null, body: string) => void;
@@ -505,11 +501,9 @@ export function EditorArea({
                       setActiveCockpitRailPanel("review");
                       setIsCockpitRailExpanded(true);
                     }}
-                    commentsForLiveSession={commentsForLiveSession}
                     commentsForSelectedTurn={commentsForSelectedTurn}
                     overallForTurn={overallForTurn}
                     setOverallForTurn={setOverallForTurn}
-                    cockpitDiffSelectionTurnId={cockpitDiffSelection?.turnId ?? null}
                     liveTerminalSessionId={liveTerminalSessionId}
                     onAddComment={(params) => {
                       if (liveTerminalSessionId !== null) addCommentForSession(liveTerminalSessionId, params);

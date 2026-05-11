@@ -6,7 +6,7 @@ import { useAppDispatch, useAppSelector } from "./store/hooks";
 import { sessionEnded as sessionsSessionEnded, cockpitDiffSelected, liveDiffToggled, reviewCommentAdded, reviewCommentUpdated, reviewCommentDeleted, turnCommentsCleared, overallCommentSet } from "./store/slices/sessionsSlice";
 import { epicToggled, taskOpened } from "./store/slices/selectionSlice";
 import { workspaceErrorSet, sidebarHiddenSet, cockpitRailWidthChanged } from "./store/slices/uiPrefsSlice";
-import { selectCockpitDiffSelection, selectLiveDiffEnabled, selectCommentsForLiveSession } from "./store/selectors/sessionsSelectors";
+import { selectCockpitDiffSelection, selectLiveDiffEnabled, selectCommentsForLiveSession, selectOverallByTurnForLiveSession } from "./store/selectors/sessionsSelectors";
 import { selectSelectedEpicId, selectSelectedTaskPath, selectBrowsedTaskPath, selectHighlightedTaskPath } from "./store/selectors/selectionSelectors";
 import { selectWorkspaceError, selectSidebarHidden, selectCockpitRailWidth } from "./store/selectors/uiPrefsSelectors";
 import { toggleCockpit } from "./store/thunks/tabsThunks";
@@ -168,11 +168,7 @@ function App() {
   const cockpitDiffSelection = useAppSelector(selectCockpitDiffSelection);
   const liveDiffEnabled = useAppSelector(selectLiveDiffEnabled);
   const commentsForLiveSession = useAppSelector(selectCommentsForLiveSession);
-  const overallByTurnForLiveSession = useAppSelector((s) => {
-    const sid = s.harness.liveTerminalSessionId;
-    if (sid === null) return {};
-    return s.sessions.byId[sid]?.overallByTurn ?? {};
-  });
+  const overallByTurnForLiveSession = useAppSelector(selectOverallByTurnForLiveSession);
 
   const handleSetCockpitDiffSelection = useCallback(
     (selection: CockpitDiffSelection | null) => {
@@ -547,7 +543,6 @@ function App() {
           </button>
 
           <EditorArea
-            sidebarView={sidebarView}
             openTabs={openTabs}
             activeTabId={activeTabId}
             activeTab={activeTab ?? undefined}
@@ -579,7 +574,6 @@ function App() {
             onRevealFile={(filePath) => void revealFileInProjectBrowser(filePath)}
             onOpenAgentDiffTab={openAgentDiffTab}
             onUpdateAgentDiffTab={updateAgentDiffTab}
-            commentsForLiveSession={commentsForLiveSession}
             commentsForSelectedTurn={commentsForSelectedTurn}
             overallForTurn={overallForTurn}
             setOverallForTurn={setOverallForTurn}

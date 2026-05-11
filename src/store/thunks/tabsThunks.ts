@@ -22,10 +22,10 @@ import {
   tabContentSaved,
   tabsRefreshedFromDisk,
 } from "../slices/tabsSlice";
-import { cockpitShown, cockpitHidden } from "../slices/uiPrefsSlice";
-import { workspaceErrorSet } from "../slices/uiPrefsSlice";
+import { cockpitShown, cockpitHidden, workspaceErrorSet } from "../slices/uiPrefsSlice";
 import { selectCockpitVisible } from "../selectors/uiPrefsSelectors";
 import { LIVE_COCKPIT_TAB_ID } from "../../types";
+import { formatError } from "../../lib/formatError";
 
 export const openFile = createAsyncThunk<
   void,
@@ -42,9 +42,7 @@ export const openFile = createAsyncThunk<
       await openWorkspacePathInDefaultApp(path);
       dispatch(workspaceErrorSet(null));
     } catch (error) {
-      dispatch(workspaceErrorSet(
-        `Failed to open file ${path}: ${error instanceof Error ? error.message : String(error)}`,
-      ));
+      dispatch(workspaceErrorSet(formatError(error, `open file ${path}`)));
     }
     return;
   }
@@ -76,9 +74,7 @@ export const openFile = createAsyncThunk<
     dispatch(tabOpened(tab));
     dispatch(workspaceErrorSet(null));
   } catch (error) {
-    dispatch(workspaceErrorSet(
-      `Failed to open file ${path}: ${error instanceof Error ? error.message : String(error)}`,
-    ));
+    dispatch(workspaceErrorSet(formatError(error, `open file ${path}`)));
   }
 });
 
@@ -133,9 +129,7 @@ export const saveTabContent = createAsyncThunk<
     dispatch(tabContentSaved({ tabId, content }));
     dispatch(workspaceErrorSet(null));
   } catch (error) {
-    dispatch(workspaceErrorSet(
-      `Failed to save file ${path}: ${error instanceof Error ? error.message : String(error)}`,
-    ));
+    dispatch(workspaceErrorSet(formatError(error, `save file ${path}`)));
   }
 });
 
@@ -189,9 +183,7 @@ export const refreshActiveTab = createAsyncThunk<
       dispatch(tabContentLoaded({ tabId: activeTab.id, content }));
       dispatch(workspaceErrorSet(null));
     } catch (error) {
-      dispatch(workspaceErrorSet(
-        `Failed to refresh ${activeTab.path}: ${error instanceof Error ? error.message : String(error)}`,
-      ));
+      dispatch(workspaceErrorSet(formatError(error, `refresh ${activeTab.path}`)));
     }
   }
 });

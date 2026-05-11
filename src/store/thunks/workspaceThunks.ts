@@ -10,6 +10,7 @@ import {
 } from "../slices/workspaceSlice";
 import { selectionCleared } from "../slices/selectionSlice";
 import { workspaceErrorSet, sidebarViewChanged } from "../slices/uiPrefsSlice";
+import { formatError } from "../../lib/formatError";
 
 export const loadWorkspaceFromCurrentDirectory = createAsyncThunk<
   void,
@@ -25,12 +26,10 @@ export const loadWorkspaceFromCurrentDirectory = createAsyncThunk<
       const entries = await readWorkspaceDirectory(summary.root);
       dispatch(directoryLoaded({ path: summary.root, entries }));
     } catch (error) {
-      dispatch(workspaceErrorSet(
-        `Failed to read root directory: ${error instanceof Error ? error.message : String(error)}`,
-      ));
+      dispatch(workspaceErrorSet(formatError(error, "read root directory")));
     }
   } catch (error) {
-    dispatch(workspaceErrorSet(error instanceof Error ? error.message : String(error)));
+    dispatch(workspaceErrorSet(formatError(error, "load workspace")));
   }
 });
 
@@ -44,7 +43,7 @@ export const refreshWorkspaceSummary = createAsyncThunk<
     dispatch(workspaceErrorSet(null));
     return summary ?? null;
   } catch (error) {
-    dispatch(workspaceErrorSet(error instanceof Error ? error.message : String(error)));
+    dispatch(workspaceErrorSet(formatError(error, "refresh workspace summary")));
     return null;
   }
 });
@@ -63,9 +62,7 @@ export const ensureDirectoryLoaded = createAsyncThunk<
     const entries = await readWorkspaceDirectory(path);
     dispatch(directoryLoaded({ path, entries }));
   } catch (error) {
-    dispatch(workspaceErrorSet(
-      `Failed to read directory ${path}: ${error instanceof Error ? error.message : String(error)}`,
-    ));
+    dispatch(workspaceErrorSet(formatError(error, `read directory ${path}`)));
   }
 });
 

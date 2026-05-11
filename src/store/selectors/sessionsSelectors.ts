@@ -42,6 +42,12 @@ export const selectOverallForTurn =
   };
 
 
+export const selectOverallByTurnForLiveSession = (s: RootState): Record<string, string> => {
+  const sid = liveSid(s);
+  if (sid === null) return {};
+  return s.sessions.byId[sid]?.overallByTurn ?? {};
+};
+
 export const selectSessionTaskPath =
   (sessionId: number) =>
   (s: RootState): string | null =>

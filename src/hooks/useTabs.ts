@@ -12,6 +12,7 @@ import {
   selectIsLiveCockpitOpen,
 } from "../store/selectors/tabsSelectors";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
+import { formatError } from "../lib/formatError";
 import {
   openFile,
   openTaskArtifactForTask,
@@ -44,7 +45,7 @@ export function useTabs(_props: {
     if (!href) return;
     if (isExternalUrl(href)) {
       try { await openUrl(href); dispatch(workspaceErrorSet(null)); }
-      catch (error) { dispatch(workspaceErrorSet(`Failed to open URL ${href}: ${error instanceof Error ? error.message : String(error)}`)); }
+      catch (error) { dispatch(workspaceErrorSet(formatError(error, `open URL ${href}`))); }
       return;
     }
     const resolvedPath = resolveMarkdownPath(tab.path, href);
@@ -53,12 +54,15 @@ export function useTabs(_props: {
       await dispatch(openFile({ path: resolvedPath, source: tab.kind === "project-file" ? "project" : "task-artifact" })).unwrap();
       dispatch(workspaceErrorSet(null));
     } catch (error) {
-      dispatch(workspaceErrorSet(`Failed to open link ${href}: ${error instanceof Error ? error.message : String(error)}`));
+      dispatch(workspaceErrorSet(formatError(error, `open link ${href}`)));
     }
   }, [dispatch]);
 
-  const openFileThunk = useCallback((path: string, source: "project" | "task-artifact" = "project") =>
-    dispatch(openFile({ path, source })), [dispatch]) as unknown as (path: string, source?: "project" | "task-artifact" | "task-cockpit") => Promise<void>;
+  const openFileThunk = useCallback(
+    (path: string, source: "project" | "task-artifact" | "task-cockpit" = "project") =>
+      dispatch(openFile({ path, source })).then(() => undefined),
+    [dispatch],
+  );
 
   const openTaskArtifactThunk = useCallback((task: TaskSummary, fileName: string) =>
     dispatch(openTaskArtifactForTask({ task, fileName })), [dispatch]);

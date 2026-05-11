@@ -123,7 +123,7 @@ describe("useWorkspaceTree — loadWorkspaceFromCurrentDirectory", () => {
       await result.current.loadWorkspaceFromCurrentDirectory();
     });
 
-    expect(store.getState().uiPrefs.workspaceError).toBe("no workspace found");
+    expect(store.getState().uiPrefs.workspaceError).toBe("Failed to load workspace: no workspace found");
     expect(result.current.workspace).toBeNull();
   });
 });
@@ -153,7 +153,7 @@ describe("useWorkspaceTree — refreshWorkspaceSummary", () => {
     const summary = await act(async () => result.current.refreshWorkspaceSummary());
 
     expect(summary).toBeNull();
-    expect(store.getState().uiPrefs.workspaceError).toBe("scan error");
+    expect(store.getState().uiPrefs.workspaceError).toBe("Failed to refresh workspace summary: scan error");
   });
 });
 

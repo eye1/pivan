@@ -43,11 +43,9 @@ export function TaskCockpitPane({
   onSelectChecklistPanel,
   onSelectTracePanel,
   onSelectReviewPanel,
-  commentsForLiveSession: _commentsForLiveSession,
   commentsForSelectedTurn,
   overallForTurn,
   setOverallForTurn,
-  cockpitDiffSelectionTurnId: _cockpitDiffSelectionTurnId,
   liveTerminalSessionId,
   cockpitRailWidth,
   setCockpitRailWidth,
@@ -85,11 +83,9 @@ export function TaskCockpitPane({
   onSelectChecklistPanel: () => void;
   onSelectTracePanel: () => void;
   onSelectReviewPanel: () => void;
-  commentsForLiveSession: ReviewComment[];
   commentsForSelectedTurn: (turnId: string | null) => ReviewComment[];
   overallForTurn: (turnId: string | null) => string;
   setOverallForTurn: (turnId: string | null, body: string) => void;
-  cockpitDiffSelectionTurnId: string | null;
   liveTerminalSessionId: number | null;
   cockpitRailWidth: number;
   setCockpitRailWidth: (value: number) => void;

@@ -3,6 +3,7 @@ import type { FileSearchResult } from "../types";
 import { searchWorkspaceFiles } from "../services/workspace";
 import { useAppDispatch } from "../store/hooks";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
+import { formatError } from "../lib/formatError";
 
 export function useFileSearch({
   enabled,
@@ -36,7 +37,7 @@ export function useFileSearch({
         })
         .catch((error) => {
           if (!cancelled) {
-            dispatch(workspaceErrorSet(`Failed to search files: ${error instanceof Error ? error.message : String(error)}`));
+            dispatch(workspaceErrorSet(formatError(error, "search files")));
             setFileSearchResults([]);
           }
         })

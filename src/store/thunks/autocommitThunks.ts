@@ -3,6 +3,7 @@ import type { RootState } from "../store";
 import { joinPath } from "../../parsers";
 import { createWorkspaceFile, writeWorkspaceFile } from "../../services/workspace";
 import { autoCommitSet, workspaceErrorSet } from "../slices/uiPrefsSlice";
+import { formatError } from "../../lib/formatError";
 
 const SETTINGS_FILE = ".repohub-gui-settings.json";
 
@@ -34,9 +35,7 @@ export const persistAutoCommitPref = createAsyncThunk<
       dispatch(workspaceErrorSet(null));
     } catch (error) {
       dispatch(autoCommitSet(previousValue));
-      dispatch(workspaceErrorSet(
-        `Failed to persist auto-commit mode: ${error instanceof Error ? error.message : String(error)}`,
-      ));
+      dispatch(workspaceErrorSet(formatError(error, "persist auto-commit mode")));
     }
   }
 });

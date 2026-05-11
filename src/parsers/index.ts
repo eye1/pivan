@@ -5,4 +5,3 @@ export * from "./status-helpers";
 export * from "./path-helpers";
 export * from "./project-tree";
 export * from "./terminal-helpers";
-export * from "./local-storage";

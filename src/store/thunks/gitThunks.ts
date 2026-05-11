@@ -7,6 +7,7 @@ import {
   gitDiffLoadStarted, gitDiffLoaded, gitDiffLoadFailed,
 } from "../slices/gitSlice";
 import { workspaceErrorSet } from "../slices/uiPrefsSlice";
+import { formatError } from "../../lib/formatError";
 
 // loadGitStatus — fetch git status for a path and update the store
 
@@ -58,11 +59,8 @@ export const loadDiff = createAsyncThunk<
     }
     dispatch(workspaceErrorSet(null));
   } catch (error) {
-    dispatch(gitDiffLoadFailed(
-      `Failed to load diff for ${path}: ${error instanceof Error ? error.message : String(error)}`,
-    ));
-    dispatch(workspaceErrorSet(
-      `Failed to load diff for ${path}: ${error instanceof Error ? error.message : String(error)}`,
-    ));
+    const msg = formatError(error, `load diff for ${path}`);
+    dispatch(gitDiffLoadFailed(msg));
+    dispatch(workspaceErrorSet(msg));
   }
 });

@@ -9,6 +9,7 @@ import {
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { tabClosed } from "../store/slices/tabsSlice";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
+import { formatError } from "../lib/formatError";
 import { selectOpenTabs } from "../store/selectors/tabsSelectors";
 
 // useFileEntryActions — workspace file/directory CRUD extracted from App.tsx
@@ -157,9 +158,9 @@ export function useFileEntryActions({
       modalDispatch({ type: "close" });
     } catch (error) {
       appDispatch(workspaceErrorSet(
-        kind === "directory"
-          ? `Failed to create folder in ${parentPath}: ${error instanceof Error ? error.message : String(error)}`
-          : `Failed to create .${kind} file in ${parentPath}: ${error instanceof Error ? error.message : String(error)}`,
+        formatError(error, kind === "directory"
+          ? `create folder in ${parentPath}`
+          : `create .${kind} file in ${parentPath}`),
       ));
     }
   }
@@ -191,7 +192,7 @@ export function useFileEntryActions({
       modalDispatch({ type: "close" });
     } catch (error) {
       appDispatch(workspaceErrorSet(
-        `Failed to delete ${kind === "directory" ? "folder" : "file"} ${targetPath}: ${error instanceof Error ? error.message : String(error)}`,
+        formatError(error, `delete ${kind === "directory" ? "folder" : "file"} ${targetPath}`),
       ));
     }
   }

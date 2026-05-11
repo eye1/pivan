@@ -61,6 +61,7 @@ vi.mock("../store/selectors/sessionsSelectors", () => ({
   selectCockpitDiffSelection: () => null,
   selectLiveDiffEnabled: () => false,
   selectCommentsForLiveSession: () => [],
+  selectOverallByTurnForLiveSession: () => ({}),
 }));
 
 vi.mock("../store/selectors/selectionSelectors", () => ({
