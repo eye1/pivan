@@ -12,10 +12,88 @@ import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../../services/wor
 import { tabsRefreshedFromDisk } from "../slices/tabsSlice";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
 
+// ---------------------------------------------------------------------------
+// Private route handlers — dispatched by processHarnessEvent
+// ---------------------------------------------------------------------------
+
+const processSessionEnded = createAsyncThunk<void, number>(
+  "harness/processSessionEnded",
+  async (sessionId, { dispatch }) => {
+    dispatch(harnessSessionEnded({ sessionId }));
+    dispatch(taskRemembered({ sessionId, taskPath: null }));
+  },
+);
+
+const processFileEditing = createAsyncThunk<void, { sessionId: number; path: string | null }>(
+  "harness/processFileEditing",
+  async ({ sessionId, path }, { dispatch }) => {
+    dispatch(fileEditing({ sessionId, path }));
+  },
+);
+
+const processFileEdited = createAsyncThunk<void, { event: HarnessGuiEvent; sessionId: number; now: number }>(
+  "harness/processFileEdited",
+  async ({ event, sessionId, now }, { dispatch }) => {
+    dispatch(fileEdited({ sessionId, filePaths: event.filePaths, now, diffPayload: event.diffPayload }));
+    await dispatch(refreshTouchedFiles(event.filePaths)).unwrap();
+  },
+);
+
+const processLiveTaskEvent = createAsyncThunk<void, { event: HarnessGuiEvent; plan: HarnessEventPlan }>(
+  "harness/processLiveTaskEvent",
+  async ({ event, plan }, { dispatch, getState }) => {
+    const state = getState() as RootState;
+    const liveTerminalSessionId = state.harness.liveTerminalSessionId;
+
+    if (event.filePaths.length > 0) {
+      await dispatch(refreshTouchedFiles(event.filePaths)).unwrap();
+    }
+
+    const isTaskActivated = event.eventType === "task-activated";
+    let workspaceSnapshot: WorkspaceSummary | null = state.workspace.summary;
+
+    if (isTaskActivated || !workspaceSnapshot) {
+      const result = await dispatch(refreshWorkspaceSummary()).unwrap().catch(() => null);
+      workspaceSnapshot = result;
+      if (!workspaceSnapshot) return;
+    }
+
+    let taskMatch: ReturnType<typeof findTaskForPath> | null = null;
+    if (event.taskPath && workspaceSnapshot) {
+      taskMatch = findTaskForPath(workspaceSnapshot, event.taskPath);
+    }
+
+    const targetSessionId = (isTaskActivated && plan.eventSessionId !== null)
+      ? plan.eventSessionId
+      : liveTerminalSessionId!;
+
+    if (event.taskPath) {
+      dispatch(taskRemembered({
+        sessionId: targetSessionId,
+        taskPath: taskMatch?.task.path ?? event.taskPath,
+      }));
+    }
+
+    if (isTaskActivated) {
+      dispatch(taskActivated({ sessionId: targetSessionId }));
+      await dispatch(loadCockpitContent({ sessionId: targetSessionId })).unwrap().catch(() => {});
+    } else {
+      await dispatch(refreshCockpitContentIfTouched({
+        sessionId: targetSessionId,
+        filePaths: event.filePaths,
+      })).unwrap().catch(() => {});
+    }
+  },
+);
+
+// ---------------------------------------------------------------------------
+// Main thunk — dispatches to the correct route handler
+// ---------------------------------------------------------------------------
+
 export const processHarnessEvent = createAsyncThunk<
   void,
   { event: HarnessGuiEvent; plan: HarnessEventPlan }
->("harness/processEvent", async ({ event, plan }, { dispatch, getState }) => {
+>("harness/processEvent", async ({ event, plan }, { dispatch }) => {
   const now = Date.now();
 
   for (const action of plan.preRouteActions) {
@@ -28,70 +106,11 @@ export const processHarnessEvent = createAsyncThunk<
   }
   if (plan.preRouteActions.length > 0) return;
 
-  const eventSessionId = plan.eventSessionId;
-
   if (plan.route === "skip") return;
-
-  if (plan.route === "session-ended") {
-    const sid = eventSessionId!;
-    dispatch(harnessSessionEnded({ sessionId: sid }));
-    dispatch(taskRemembered({ sessionId: sid, taskPath: null }));
-    return;
-  }
-
-  if (plan.route === "file-editing") {
-    dispatch(fileEditing({ sessionId: eventSessionId!, path: event.primaryPath }));
-    return;
-  }
-
-  if (plan.route === "file-edited") {
-    const sid = eventSessionId!;
-    dispatch(fileEdited({ sessionId: sid, filePaths: event.filePaths, now, diffPayload: event.diffPayload }));
-    await dispatch(refreshTouchedFiles(event.filePaths)).unwrap();
-    return;
-  }
-
-  const state = getState() as RootState;
-  const liveTerminalSessionId = state.harness.liveTerminalSessionId;
-
-  if (event.filePaths.length > 0) {
-    await dispatch(refreshTouchedFiles(event.filePaths)).unwrap();
-  }
-
-  const isTaskActivated = event.eventType === "task-activated";
-  let workspaceSnapshot: WorkspaceSummary | null = state.workspace.summary;
-
-  if (isTaskActivated || !workspaceSnapshot) {
-    const result = await dispatch(refreshWorkspaceSummary()).unwrap().catch(() => null);
-    workspaceSnapshot = result;
-    if (!workspaceSnapshot) return;
-  }
-
-  let taskMatch: ReturnType<typeof findTaskForPath> | null = null;
-  if (event.taskPath && workspaceSnapshot) {
-    taskMatch = findTaskForPath(workspaceSnapshot, event.taskPath);
-  }
-
-  const targetSessionId = (isTaskActivated && eventSessionId !== null)
-    ? eventSessionId!
-    : liveTerminalSessionId!;
-
-  if (event.taskPath) {
-    dispatch(taskRemembered({
-      sessionId: targetSessionId,
-      taskPath: taskMatch?.task.path ?? event.taskPath,
-    }));
-  }
-
-  if (isTaskActivated) {
-    dispatch(taskActivated({ sessionId: targetSessionId }));
-    await dispatch(loadCockpitContent({ sessionId: targetSessionId })).unwrap().catch(() => {});
-  } else {
-    await dispatch(refreshCockpitContentIfTouched({
-      sessionId: targetSessionId,
-      filePaths: event.filePaths,
-    })).unwrap().catch(() => {});
-  }
+  if (plan.route === "session-ended") return void (await dispatch(processSessionEnded(plan.eventSessionId!)).unwrap());
+  if (plan.route === "file-editing") return void (await dispatch(processFileEditing({ sessionId: plan.eventSessionId!, path: event.primaryPath })).unwrap());
+  if (plan.route === "file-edited") return void (await dispatch(processFileEdited({ event, sessionId: plan.eventSessionId!, now })).unwrap());
+  if (plan.route === "live-task-event") return void (await dispatch(processLiveTaskEvent({ event, plan })).unwrap());
 });
 
 const loadCockpitContent = createAsyncThunk<
@@ -190,3 +209,16 @@ const refreshTouchedFiles = createAsyncThunk<
     dispatch(tabsRefreshedFromDisk(refreshed));
   }
 });
+
+// ---------------------------------------------------------------------------
+// Test-only exports — private API surfaced for per-handler unit tests
+// ---------------------------------------------------------------------------
+
+/** @internal */
+export const _processSessionEnded = processSessionEnded;
+/** @internal */
+export const _processFileEditing = processFileEditing;
+/** @internal */
+export const _processFileEdited = processFileEdited;
+/** @internal */
+export const _processLiveTaskEvent = processLiveTaskEvent;

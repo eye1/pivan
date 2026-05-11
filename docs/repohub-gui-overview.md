@@ -100,29 +100,39 @@ repohub-gui/src-tauri/src/
 
 ### Running the app
 
-`cargo` must be in PATH — it is not on the default shell PATH when Claude Code runs commands. Locate it with `which cargo || ls ~/.cargo/bin/cargo`.
+**These commands are the canonical source of truth — also replicated in [`epics/E0007-repohub-gui/epic.md`](../../epics/E0007-repohub-gui/epic.md).** `cargo` must be in PATH (it is not on the default shell PATH when agents run commands).
 
-**Start:**
 ```bash
-cd repohub-gui
-PATH="$PATH:$(ls -d ~/.cargo/bin)" npm run tauri dev > /tmp/repohub-gui-dev.log 2>&1 &
+# Start (detached — survives the CLI call)
+cd repohub-gui && nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
 ```
-The window opens automatically when ready. Do NOT block or poll — launch and move on.
 
-**Do NOT launch the binary directly** (`src-tauri/target/debug/repohub-gui`) — the Vite dev server won't be running and the webview will be blank. Always use `npm run tauri dev`.
-
-**Restart (kill + relaunch):**
 ```bash
-pkill -f "repohub-gui"; pkill -f "tauri"; sleep 1
-# then rerun the start command above
+# Kill + restart
+pkill -f "tauri dev" 2>/dev/null; sleep 1
+cd repohub-gui && nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
 ```
+
+```bash
+# Kill only
+pkill -f "tauri dev" 2>/dev/null
+```
+
+```bash
+# Check if running
+ps aux | grep "tauri dev" | grep -v grep
+```
+
+**Why `nohup ... &`:** The agent's bash tool kills child processes when the call ends. Without `nohup` + `&`, the app window opens but closes the moment the agent finishes. This is the single most common agent mistake — use `nohup` every time.
+
+**Do NOT launch the binary directly** (`src-tauri/target/debug/repohub-gui`) — the Vite dev server won't be running and the webview will be blank. Always use `npx tauri dev`.
 
 **Check log:**
 ```bash
-grep -E "Running target|error\[" /tmp/repohub-gui-dev.log | tail -5
+grep -E "Running target|error\[" /tmp/tauri-dev.log | tail -5
 ```
 
-**Hot reload:** Vite hot-reloads frontend changes instantly. Rust/backend changes trigger a cargo rebuild (takes ~10–30s).
+**Hot reload:** Vite hot-reloads frontend changes instantly. Rust/backend changes trigger a cargo rebuild (~10–30s).
 
 The Rust backend resolves the workspace root from `cwd` at startup by walking up the directory tree looking for a directory that has `epics/`, `CLAUDE.md`, and `README.md`. No config file needed; the workspace root is the km-repo-tasks directory.
 
@@ -254,7 +264,7 @@ Harness event handling is split into two layers to keep the reaction logic pure 
 1. **Planner** (`harness/planner.ts`) — a pure function `planHarnessEvent(event, liveSessionId)` that returns a `HarnessEventPlan`: which pre-route agent-status actions to apply, and which route to dispatch. No side effects, no React, fully covered by unit tests.
 2. **Executor** (`store/thunks/harnessThunks.ts` → `processHarnessEvent`) — a Redux thunk that receives the plan and dispatches per-session data writes (`agentBusy`, `agentIdle`, `taskRemembered`, `taskActivated`, `cockpitContentLoaded`, `fileEditing`, `fileEdited`, `sessionEnded`) plus IO sub-thunks (`refreshWorkspaceSummary`, `refreshTouchedFiles`, `loadCockpitContent`, `refreshCockpitContentIfTouched`).
 
-The planner never touches Redux or Tauri transport. The executor (post-T057) only writes per-session data — no `tabActivated`, no `liveSessionChanged`, no `taskOpened`, no cockpit visibility actions. UI state changes come exclusively from user gestures. New event types require a change to the planner's `resolveHarnessEventRoute` + a route handler in `processHarnessEvent` + tests; UI surfaces re-derive automatically from the per-session writes via selectors.
+The planner never touches Redux or Tauri transport. The executor (post-T057) only writes per-session data — no `tabActivated`, no `liveSessionChanged`, no `taskOpened`, no cockpit visibility actions. UI state changes come exclusively from user gestures. New event types require a change to the planner's `resolveHarnessEventRoute` + a new private route-handler thunk in `harnessThunks.ts` + tests; UI surfaces re-derive automatically from the per-session writes via selectors.
 
 **Note:** `phase-updated` is in the event type union but no bridge currently emits it.
 
