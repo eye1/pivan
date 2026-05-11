@@ -1,0 +1,44 @@
+/**
+ * Test store factory — createTestStore().
+ *
+ * Returns a typed Redux store with all 8 slices pre-configured, matching
+ * the production config in store/store.ts. Accepts optional preloaded state
+ * for per-test seeding.
+ */
+import { configureStore, type EnhancedStore } from "@reduxjs/toolkit";
+import { harnessSlice } from "../../store/slices/harnessSlice";
+import { sessionsSlice } from "../../store/slices/sessionsSlice";
+import { selectionSlice } from "../../store/slices/selectionSlice";
+import { tabsSlice } from "../../store/slices/tabsSlice";
+import { gitSlice } from "../../store/slices/gitSlice";
+import { workspaceSlice } from "../../store/slices/workspaceSlice";
+import { uiPrefsSlice } from "../../store/slices/uiPrefsSlice";
+import { modalSlice } from "../../store/slices/modalSlice";
+import type { RootState } from "../../store/store";
+
+const ALL_REDUCERS = {
+  harness: harnessSlice.reducer,
+  sessions: sessionsSlice.reducer,
+  selection: selectionSlice.reducer,
+  tabs: tabsSlice.reducer,
+  git: gitSlice.reducer,
+  workspace: workspaceSlice.reducer,
+  uiPrefs: uiPrefsSlice.reducer,
+  modal: modalSlice.reducer,
+};
+
+/**
+ * Create a test Redux store.
+ *
+ * Includes all 8 slices by default (matching production). Pass
+ * `preloadedState` to seed slices before tests. The returned store is a
+ * plain EnhancedStore — wrap with <Provider> for component tests, or
+ * call `store.getState()` / `store.dispatch()` directly for selector/reducer
+ * tests.
+ */
+export function createTestStore(preloadedState?: Partial<RootState>): EnhancedStore {
+  return configureStore({
+    reducer: ALL_REDUCERS,
+    preloadedState: preloadedState as RootState | undefined,
+  });
+}

@@ -1,0 +1,93 @@
+# Test Factories
+
+Shared factory functions for creating test data. Located in `src/__tests__/factories/`.
+
+## Contribution guide
+
+1. **Extract, don't duplicate.** If two or more test files define the same helper inline, extract it here and update both callers.
+2. **Factories accept `Partial<T>` overrides.** All factory functions accept an optional `overrides` argument with partial fields — callers only specify what differs from defaults.
+3. **Defaults are "typical," not "empty."** Pick sensible, representative defaults so most callers need zero or one override.
+4. **Keep factories pure.** No side effects, no store access, no DOM. They just return plain objects.
+
+## Catalog
+
+### `store.ts`
+
+| Function                           | Returns         | Purpose                                                                                                                                                |
+| ---------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `createTestStore(preloadedState?)` | `EnhancedStore` | Redux store with all 8 slices (harness, sessions, selection, tabs, git, workspace, uiPrefs, modal). Pass `preloadedState` to seed slices before tests. |
+
+```ts
+import { createTestStore } from "./factories";
+
+const store = createTestStore({ uiPrefs: { cockpitVisible: true } });
+```
+
+### `tab.ts`
+
+| Function                          | Returns           | Purpose                                            |
+| --------------------------------- | ----------------- | -------------------------------------------------- |
+| `makeProjectFileTab(overrides?)`  | `ProjectFileTab`  | Editable workspace file tab                        |
+| `makeTaskArtifactTab(overrides?)` | `TaskArtifactTab` | Read-only task artifact tab (checklist/plan/trace) |
+| `makeLiveCockpitTab(overrides?)`  | `LiveCockpitTab`  | Singleton live cockpit tab                         |
+| `makeGitDiffTab(overrides?)`      | `GitDiffTab`      | Git HEAD vs working-tree diff tab                  |
+| `makeAgentDiffTab(overrides?)`    | `AgentDiffTab`    | Per-file agent diff tab from cockpit timeline      |
+
+```ts
+import { makeGitDiffTab, makeAgentDiffTab } from "./factories";
+
+const diffTab = makeGitDiffTab({ path: "/src/app.ts" });
+const agentTab = makeAgentDiffTab({
+  agentDiffEdits: [{ ts: 1000, before: "old", after: "new" }],
+});
+```
+
+### `turn.ts`
+
+| Function                               | Returns           | Purpose                                               |
+| -------------------------------------- | ----------------- | ----------------------------------------------------- |
+| `makeEditRecord(ts?, before?, after?)` | `EditRecord`      | Single edit record                                    |
+| `makeTurnFile(path, editCount?)`       | `CockpitTurnFile` | Turn file with auto-generated edits                   |
+| `makeCockpitTurn(overrides?)`          | `CockpitTurn`     | Cockpit turn with defaults                            |
+| `makeTurnWithFiles(names: string[])`   | `CockpitTurn`     | Convenience: turn with 1-edit files from path strings |
+
+```ts
+import { makeCockpitTurn, makeTurnWithFiles } from "./factories";
+
+const turn = makeCockpitTurn({ turnId: "custom" });
+const turnWithFiles = makeTurnWithFiles(["/a.ts", "/b.ts"]);
+```
+
+### `mocks.ts`
+
+| Function                 | Purpose                                                          |
+| ------------------------ | ---------------------------------------------------------------- |
+| `mockSharedComponents()` | Mocks EmptyState, TaskProgressBar, MarkdownRenderer, ErrorBanner |
+| `mockParsers()`          | Mocks checklist-parser and trace-parser modules                  |
+| `mockTauriServices()`    | Mocks workspace, git, terminal, and harness listener services    |
+
+```ts
+import { mockParsers, mockTauriServices } from "./factories/mocks";
+
+// In a test file:
+mockParsers();
+mockTauriServices();
+```
+
+### `task.ts`
+
+| Function                      | Returns       | Purpose                             |
+| ----------------------------- | ------------- | ----------------------------------- |
+| `makeTaskSummary(overrides?)` | `TaskSummary` | Task summary with sensible defaults |
+
+### `event.ts`
+
+| Function                          | Returns           | Purpose              |
+| --------------------------------- | ----------------- | -------------------- |
+| `makeHarnessGuiEvent(overrides?)` | `HarnessGuiEvent` | Harness-to-GUI event |
+
+### `workspace.ts`
+
+| Function                           | Returns            | Purpose                    |
+| ---------------------------------- | ------------------ | -------------------------- |
+| `makeWorkspaceSummary(overrides?)` | `WorkspaceSummary` | Workspace metadata summary |

@@ -46,13 +46,6 @@ import { relativeTime } from "../utils";
 import { registerMonacoInjector } from "../lib/dictationService";
 
 import { useEditWindow } from "../hooks/useEditWindow";
-export {
-  agentDiffKey,
-  agentDiffModelPaths,
-  gitDiffKey,
-  gitDiffModelPaths,
-  DIFF_WINDOW_SIZE,
-} from "../lib/diffModelPaths";
 import {
   agentDiffKey,
   agentDiffModelPaths,

@@ -1,30 +1,20 @@
 import { describe, it, expect } from "vitest";
-import { configureStore } from "@reduxjs/toolkit";
-import {
-  harnessSlice,
-  agentBusy,
-  agentIdle,
-  fileEdited,
-  liveSessionChanged,
-} from "../store/slices/harnessSlice";
-import { sessionsSlice, sessionCreated, cockpitDiffSelected } from "../store/slices/sessionsSlice";
+import { agentBusy, agentIdle, fileEdited, liveSessionChanged } from "../store/slices/harnessSlice";
+import { sessionCreated, cockpitDiffSelected } from "../store/slices/sessionsSlice";
 import {
   selectVisibleTurnsForLiveSession,
   selectDesiredCockpitDiff,
 } from "../store/selectors/cockpitSelectors";
+import { createTestStore } from "./factories/store";
 import type { RootState } from "../store/store";
+import type { EnhancedStore } from "@reduxjs/toolkit";
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
 function createStore() {
-  const store = configureStore({
-    reducer: {
-      harness: harnessSlice.reducer,
-      sessions: sessionsSlice.reducer,
-    },
-  });
+  const store = createTestStore();
   // Set up live session context: session 1 is the live session
   store.dispatch(sessionCreated(1));
   store.dispatch(liveSessionChanged(1));
@@ -33,7 +23,7 @@ function createStore() {
 
 /** Seed a turn with file edits into session 1, return the store. */
 function seedTurns(
-  store: ReturnType<typeof createStore>,
+  store: EnhancedStore,
   files: Array<{ path: string; editCount: number }> = [{ path: "/a.ts", editCount: 1 }],
 ) {
   store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "work" }));

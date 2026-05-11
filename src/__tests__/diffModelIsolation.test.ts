@@ -4,7 +4,7 @@ import {
   agentDiffModelPaths,
   gitDiffKey,
   gitDiffModelPaths,
-} from "../surfaces/EditorArea";
+} from "../lib/diffModelPaths";
 import { cockpitDiffModelPaths } from "../lib/cockpitDiffModel";
 
 // ---------------------------------------------------------------------------

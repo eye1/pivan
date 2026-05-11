@@ -6,17 +6,10 @@ import {
   prioritizeIncompleteItems,
   isChecklistItemComplete,
   summarizeChecklistItems,
-  parseTraceDocument,
-  isDoneTask,
-  isActiveTask,
-  isTodoTask,
-  compactStatus,
-  statusToneClass,
   isPhaseHeading,
   isSectionBodyComplete,
   sortPhaseHeadingSections,
-} from "../parsers";
-import { makeTaskSummary } from "./factories";
+} from "../parsers/checklist-parser";
 
 // ---------------------------------------------------------------------------
 // parseChecklistItems
@@ -277,152 +270,6 @@ describe("parseChecklistDocument", () => {
     expect(parsed.phases[0]!.children).toHaveLength(3);
     expect(parsed.phases[1]!.text).toContain("Category A");
     expect(parsed.phases[2]!.text).toContain("operator review + follow-up fixes");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// parseTraceDocument
-// ---------------------------------------------------------------------------
-
-describe("parseTraceDocument", () => {
-  const traceContent = `← [checklist](../checklist.md)
-
-# Trace
-
-### 2026-04-30 14:00 — First entry
-
-Some work done here.
-
-### 2026-04-30 15:00 — Second entry
-
-More work.
-`;
-
-  it("parses trace entries in order", () => {
-    const doc = parseTraceDocument(traceContent);
-    expect(doc.entries).toHaveLength(2);
-    expect(doc.entries[0]!.heading).toContain("First entry");
-    expect(doc.entries[1]!.heading).toContain("Second entry");
-  });
-
-  it("assigns sourceIndex to each entry", () => {
-    const doc = parseTraceDocument(traceContent);
-    expect(doc.entries[0]!.sourceIndex).toBe(0);
-    expect(doc.entries[1]!.sourceIndex).toBe(1);
-  });
-
-  it("marks hasStructuredSurface true when entries exist", () => {
-    const doc = parseTraceDocument(traceContent);
-    expect(doc.hasStructuredSurface).toBe(true);
-  });
-
-  it("returns empty entries for content with no headings", () => {
-    const doc = parseTraceDocument("Just plain text, no trace headings.");
-    expect(doc.entries).toHaveLength(0);
-    expect(doc.hasStructuredSurface).toBe(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// isDoneTask / isActiveTask / isTodoTask — regression for T024 false-positive
-// ---------------------------------------------------------------------------
-
-describe("isDoneTask", () => {
-  it("✅ prefix → done", () => {
-    expect(isDoneTask(makeTaskSummary({ statusText: "✅ Done — accepted" }))).toBe(true);
-  });
-
-  it("❌ prefix → done", () => {
-    expect(isDoneTask(makeTaskSummary({ statusText: "❌ Cancelled" }))).toBe(true);
-  });
-
-  it("'cancelled' substring → done", () => {
-    expect(isDoneTask(makeTaskSummary({ statusText: "Task cancelled" }))).toBe(true);
-  });
-
-  it("🟡 with 'done' in description body is NOT done (T005 regression)", () => {
-    // This was the actual bug: "🟡 In progress — import/export done; ..."
-    expect(
-      isDoneTask(
-        makeTaskSummary({ statusText: "🟡 In progress — import/export done; awaiting review" }),
-      ),
-    ).toBe(false);
-  });
-
-  it("plain 'done' substring is NOT done (removed loose heuristic)", () => {
-    expect(isDoneTask(makeTaskSummary({ statusText: "Phase 2 done, phase 3 pending" }))).toBe(
-      false,
-    );
-  });
-});
-
-describe("isActiveTask", () => {
-  it("🟡 prefix → active", () => {
-    expect(isActiveTask(makeTaskSummary({ statusText: "🟡 In progress" }))).toBe(true);
-  });
-
-  it("'blocked' in status → active", () => {
-    expect(
-      isActiveTask(makeTaskSummary({ statusText: "🟡 Phase 4 blocked — ⛔ E0001/T008" })),
-    ).toBe(true);
-  });
-
-  it("✅ done task is not active", () => {
-    expect(isActiveTask(makeTaskSummary({ statusText: "✅ Done" }))).toBe(false);
-  });
-
-  it("🟡 Not started is not active", () => {
-    expect(isActiveTask(makeTaskSummary({ statusText: "🟡 Not started" }))).toBe(false);
-  });
-});
-
-describe("isTodoTask", () => {
-  it("🔴 prefix → todo", () => {
-    expect(isTodoTask(makeTaskSummary({ statusText: "🔴 Not started" }))).toBe(true);
-  });
-
-  it("🔵 prefix → todo (proposed)", () => {
-    expect(isTodoTask(makeTaskSummary({ statusText: "🔵 Proposed" }))).toBe(true);
-  });
-
-  it("🟡 Not started → todo", () => {
-    expect(isTodoTask(makeTaskSummary({ statusText: "🟡 Not started" }))).toBe(true);
-  });
-
-  it("✅ done is not todo", () => {
-    expect(isTodoTask(makeTaskSummary({ statusText: "✅ Done" }))).toBe(false);
-  });
-});
-
-describe("compactStatus", () => {
-  it("🟡 Not started → 'Not started'", () => {
-    expect(compactStatus("🟡 Not started")).toBe("Not started");
-  });
-
-  it("🟡 In progress → 'Active'", () => {
-    expect(compactStatus("🟡 In progress")).toBe("Active");
-  });
-
-  it("✅ Done → 'Done'", () => {
-    expect(compactStatus("✅ Done")).toBe("Done");
-  });
-
-  it("null → 'Unknown'", () => {
-    expect(compactStatus(null)).toBe("Unknown");
-  });
-});
-
-describe("statusToneClass", () => {
-  it("🟡 Not started → 'todo'", () => {
-    expect(statusToneClass("🟡 Not started")).toBe("todo");
-  });
-
-  it("🟡 In progress → 'active'", () => {
-    expect(statusToneClass("🟡 In progress")).toBe("active");
-  });
-
-  it("✅ Done → 'done'", () => {
-    expect(statusToneClass("✅ Done")).toBe("done");
   });
 });
 

@@ -85,10 +85,12 @@ export default tseslint.config(
     },
   },
   // Custom rule: no-component-export
-  // React components are PascalCase. Any camelCase export from a component file
-  // is pure logic that belongs in lib/, parsers/, or utils.ts. No allowlist needed.
+  // React components are PascalCase. Any camelCase export from a component
+  // or surface file is pure logic that belongs in lib/, parsers/, or utils.ts.
+  // Applies to src/components/ and src/surfaces/ — the only dirs where
+  // PascalCase normally means "component". No allowlist needed.
   {
-    files: ["src/components/**/*.tsx"],
+    files: ["src/components/**/*.tsx", "src/surfaces/**/*.tsx"],
     plugins: {
       "no-component-export": {
         rules: {

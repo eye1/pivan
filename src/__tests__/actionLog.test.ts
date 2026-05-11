@@ -1,4 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { registerSliceLogDigest, registerPayloadSerializer } from "../store/middleware/actionLog";
+import { configureStore } from "@reduxjs/toolkit";
+import { workspaceSlice } from "../store/slices/workspaceSlice";
+import { harnessSlice } from "../store/slices/harnessSlice";
 
 // Mock Tauri event API — harnessListener uses it at module load time.
 vi.mock("@tauri-apps/api/event", () => ({
@@ -63,10 +67,90 @@ describe("actionLog middleware — dev-mode gating", () => {
 
 describe("actionLog middleware — log entry shape", () => {
   it("getAppSessionId returns a UUID-like string (via middleware internals)", async () => {
-    // Import action log module — the appSessionId is initialized lazily.
     const mod = await import("../store/middleware/actionLog");
-    // We can dispatch an action through a store with the middleware
-    // to verify the log infrastructure doesn't crash.
     expect(mod.actionLogMiddleware).toBeDefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// registerSliceLogDigest
+// ---------------------------------------------------------------------------
+
+describe("registerSliceLogDigest", () => {
+  it("registers a digest function for a slice", () => {
+    const fn = (state: unknown) => ({ count: (state as { count: number }).count });
+    registerSliceLogDigest("testSlice", fn);
+    // Registration is non-destructive — just verify it doesn't throw
+    expect(true).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// registerPayloadSerializer
+// ---------------------------------------------------------------------------
+
+describe("registerPayloadSerializer", () => {
+  it("registers a serializer for an action type prefix", () => {
+    const serializer = (p: unknown) => ({ summary: String(p) });
+    registerPayloadSerializer("test/", serializer);
+    // Registration is non-destructive
+    expect(true).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// shouldSkip — EXCLUDED_PATTERNS
+// ---------------------------------------------------------------------------
+
+describe("actionLog middleware — shouldSkip", () => {
+  it("does not crash for harness/refreshTouchedFiles (excluded pattern)", async () => {
+    const mod = await import("../store/middleware/actionLog");
+    // We can verify the middleware doesn't crash by dispatching an excluded action
+    const store = configureStore({
+      reducer: { harness: harnessSlice.reducer },
+      middleware: (getDefaultMiddleware: any) =>
+        getDefaultMiddleware().concat(mod.actionLogMiddleware),
+    });
+    // Dispatch an excluded pattern — should not throw
+    expect(() => store.dispatch({ type: "harness/refreshTouchedFiles" })).not.toThrow();
+  });
+
+  it("does not crash for non-excluded actions", async () => {
+    const mod = await import("../store/middleware/actionLog");
+    const store = configureStore({
+      reducer: {
+        harness: harnessSlice.reducer,
+        workspace: workspaceSlice.reducer,
+      },
+      middleware: (getDefaultMiddleware: any) =>
+        getDefaultMiddleware().concat(mod.actionLogMiddleware),
+    });
+    // Set workspace root so flushLine can proceed
+    store.dispatch(
+      workspaceSlice.actions.workspaceLoaded({
+        rootPath: "/tmp/test-ws",
+        taskCount: 0,
+        epicCount: 0,
+      } as any),
+    );
+    // Non-excluded action — should not throw even though Tauri invoke may fail silently
+    expect(() => store.dispatch(harnessSlice.actions.liveSessionChanged(1))).not.toThrow();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Middleware chain — integration shape
+// ---------------------------------------------------------------------------
+
+describe("actionLog middleware — integration", () => {
+  it("middleware passes through actions to reducer", async () => {
+    const mod = await import("../store/middleware/actionLog");
+    const store = configureStore({
+      reducer: { harness: harnessSlice.reducer },
+      middleware: (getDefaultMiddleware: any) =>
+        getDefaultMiddleware().concat(mod.actionLogMiddleware),
+    });
+    store.dispatch(harnessSlice.actions.liveSessionChanged(42));
+    expect(store.getState().harness.liveTerminalSessionId).toBe(42);
   });
 });

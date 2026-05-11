@@ -27,3 +27,15 @@ export function makeCockpitTurn(overrides: Partial<CockpitTurn> = {}): CockpitTu
     ...overrides,
   };
 }
+
+/**
+ * Convenience: makeCockpitTurn with files pre-populated from path strings.
+ * Each file gets 1 edit by default.
+ */
+export function makeTurnWithFiles(fileNames: string[]): CockpitTurn {
+  const files: Record<string, CockpitTurnFile> = {};
+  fileNames.forEach((name) => {
+    files[name] = makeTurnFile(name, 1);
+  });
+  return makeCockpitTurn({ files });
+}
