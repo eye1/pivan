@@ -25,7 +25,7 @@ vi.mock("../store/hooks", () => ({
 }));
 
 vi.mock("../store/slices/harnessSlice", () => ({
-  sessionEnded: vi.fn(() => ({ type: "harness/sessionEnded", payload: {} })),
+  harnessSessionEnded: vi.fn(() => ({ type: "harness/harnessSessionEnded", payload: {} })),
   agentBusy: vi.fn(() => ({ type: "harness/agentBusy", payload: {} })),
   agentIdle: vi.fn(() => ({ type: "harness/agentIdle", payload: {} })),
   agentAwaitingInput: vi.fn(() => ({ type: "harness/agentAwaitingInput", payload: {} })),

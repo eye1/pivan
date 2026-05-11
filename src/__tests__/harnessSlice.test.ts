@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { harnessSlice, agentBusy, agentIdle, agentAwaitingInput, fileEditing, fileEdited, taskActivated, sessionEnded, activeSessionChanged, liveSessionChanged } from "../store/slices/harnessSlice";
+import { harnessSlice, agentBusy, agentIdle, agentAwaitingInput, fileEditing, fileEdited, taskActivated, harnessSessionEnded, activeSessionChanged, liveSessionChanged } from "../store/slices/harnessSlice";
 import type { HarnessState } from "../store/slices/harnessSlice";
 
 // ---------------------------------------------------------------------------
@@ -27,13 +27,13 @@ describe("harnessSlice — session lifecycle", () => {
     expect(state.sessionStatuses[1]).toBe("busy");
     expect(state.sessionActivity[1]).toBeDefined();
 
-    const endState = reduce(state, sessionEnded({ sessionId: 1 }));
+    const endState = reduce(state, harnessSessionEnded({ sessionId: 1 }));
     expect(endState.sessionStatuses[1]).toBeUndefined();
     expect(endState.sessionActivity[1]).toBeUndefined();
   });
 
   it("sessionEnded for non-existent session is a no-op", () => {
-    const endState = reduce(emptyState, sessionEnded({ sessionId: 99 }));
+    const endState = reduce(emptyState, harnessSessionEnded({ sessionId: 99 }));
     expect(endState.sessionStatuses).toEqual({});
     expect(endState.sessionActivity).toEqual({});
   });
@@ -169,7 +169,7 @@ describe("harnessSlice — multi-session isolation", () => {
     let state = reduce(emptyState);
     state = reduce(state, agentBusy({ sessionId: 1, now: 1000 }));
     state = reduce(state, agentBusy({ sessionId: 2, now: 1000 }));
-    state = reduce(state, sessionEnded({ sessionId: 1 }));
+    state = reduce(state, harnessSessionEnded({ sessionId: 1 }));
     expect(state.sessionStatuses[1]).toBeUndefined();
     expect(state.sessionStatuses[2]).toBe("busy");
   });

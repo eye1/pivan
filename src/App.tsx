@@ -3,7 +3,6 @@ import { type TreeApi } from "react-arborist";
 import "@xterm/xterm/css/xterm.css";
 import "./App.css";
 import { useAppDispatch, useAppSelector } from "./store/hooks";
-import { sessionEnded } from "./store/slices/harnessSlice";
 import { sessionEnded as sessionsSessionEnded, cockpitDiffSelected, liveDiffToggled, reviewCommentAdded, reviewCommentUpdated, reviewCommentDeleted, turnCommentsCleared, overallCommentSet } from "./store/slices/sessionsSlice";
 import { epicToggled, taskOpened } from "./store/slices/selectionSlice";
 import { workspaceErrorSet, sidebarHiddenSet, cockpitRailWidthChanged } from "./store/slices/uiPrefsSlice";
@@ -627,7 +626,6 @@ function App() {
                 return next;
               });
               dispatch(sessionsSessionEnded(sessionId));
-              dispatch(sessionEnded({ sessionId }));
             }}
           />
         </section>

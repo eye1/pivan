@@ -4,7 +4,7 @@ import type { HarnessGuiEvent, WorkspaceSummary } from "../../types";
 import type { HarnessEventPlan } from "../../harness/planner";
 import {
   agentBusy, agentIdle, agentAwaitingInput,
-  fileEditing, fileEdited, taskActivated, sessionEnded,
+  fileEditing, fileEdited, taskActivated, harnessSessionEnded,
 } from "../slices/harnessSlice";
 import { taskRemembered, cockpitContentLoaded } from "../slices/sessionsSlice";
 import { findTaskForPath, joinPath } from "../../parsers";
@@ -21,10 +21,8 @@ export const processHarnessEvent = createAsyncThunk<
   for (const action of plan.preRouteActions) {
     const sid = action.sessionId;
     if (action.kind === "agent-busy") {
-      console.log(`[harness] agent-busy sessionId=${sid} liveSid=${(getState() as RootState).harness.liveTerminalSessionId}`);
       dispatch(agentBusy({ sessionId: sid, now, note: action.note }));
     } else if (action.kind === "agent-idle") {
-      console.log(`[harness] agent-idle sessionId=${sid}`);
       dispatch(agentIdle({ sessionId: sid, now }));
     } else if (action.kind === "agent-awaiting-input") dispatch(agentAwaitingInput({ sessionId: sid }));
   }
@@ -36,7 +34,7 @@ export const processHarnessEvent = createAsyncThunk<
 
   if (plan.route === "session-ended") {
     const sid = eventSessionId!;
-    dispatch(sessionEnded({ sessionId: sid }));
+    dispatch(harnessSessionEnded({ sessionId: sid }));
     dispatch(taskRemembered({ sessionId: sid, taskPath: null }));
     return;
   }
