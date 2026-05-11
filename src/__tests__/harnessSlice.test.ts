@@ -11,6 +11,7 @@ const emptyState: HarnessState = {
   sessionActivity: {},
   activeTerminalSessionId: null,
   liveTerminalSessionId: null,
+  sessionsList: [],
 };
 
 function reduce(state: HarnessState, ...actions: ReturnType<typeof harnessSlice.actions[keyof typeof harnessSlice.actions]>[]): HarnessState {

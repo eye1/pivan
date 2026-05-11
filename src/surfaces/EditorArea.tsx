@@ -1,11 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { selectCockpitTaskPath, selectCockpitChecklist, selectCockpitTrace } from "../store/selectors/cockpitSelectors";
-import { saveTabContent } from "../store/thunks/tabsThunks";
-import { tabMarkdownModeChanged, tabContentDirtied } from "../store/slices/tabsSlice";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { selectVisibleTabs, selectActiveTab, selectActiveTabId } from "../store/selectors/tabsSelectors";
+import { selectSelectedDiffPath, selectDiffOriginalContent, selectDiffModifiedContent, selectIsLoadingDiff, selectDiffNotice } from "../store/selectors/gitSelectors";
+import { saveTabContent, openFile, refreshActiveTab, toggleCockpit } from "../store/thunks/tabsThunks";
+import { loadDiff } from "../store/thunks/gitThunks";
+import { tabMarkdownModeChanged, tabContentDirtied, tabClosed, tabActivated, agentDiffTabUpdated } from "../store/slices/tabsSlice";
+import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
+import type { RootState } from "../store/store";
 import Editor, { DiffEditor, type OnMount } from "@monaco-editor/react";
-import type { AgentDiffTab, AgentStatus, CockpitDiffSelection, CockpitTurn, EditRecord, MarkdownMode, OpenTab, ReviewComment, TaskSummary, WorkspaceSummary } from "../types";
-import { findTaskForPath, inferLanguage } from "../parsers";
+import type { AgentDiffTab, EditRecord, MarkdownMode, OpenTab } from "../types";
+import { inferLanguage, isExternalUrl, resolveMarkdownPath } from "../parsers";
+import { formatError } from "../lib/formatError";
 import { EmptyState } from "../sharedComponents";
 import {
   isMarkdownSplitMode,
@@ -16,7 +22,6 @@ import {
 import { TaskCockpitPane } from "./TaskCockpitPane";
 import { MarkdownPreviewPane } from "../components/MarkdownPreviewPane";
 import { relativeTime } from "../utils";
-import type { CockpitRailPanel } from "../store/slices/uiPrefsSlice";
 import { registerMonacoInjector } from "../lib/dictationService";
 
 import { useEditWindow } from "../hooks/useEditWindow";
@@ -150,110 +155,29 @@ export function DiffViewerPane({
   );
 }
 
-// EditorHandlers
-
-export type EditorHandlers = {
-  onCloseTab: (tabId: string) => void;
-  onSelectTab: (tabId: string) => void;
-  onMarkdownLinkClick: (tab: OpenTab, href: string | undefined) => void;
-  onOpenTaskArtifact: (task: TaskSummary, fileName: string) => void;
-  onRevealTask: (taskPath: string) => void;
-  onOpenFile: (fileName: string, source: "project") => Promise<void>;
-  onRefreshTab: () => void;
-};
-
 export function EditorArea({
-  openTabs,
-  activeTabId,
-  activeTab,
-  markdownModes,
   isWhatsLeftExpanded,
   setIsWhatsLeftExpanded,
-  isCockpitRailExpanded,
-  setIsCockpitRailExpanded,
-  activeCockpitRailPanel,
-  setActiveCockpitRailPanel,
-  cockpitRailWidth,
-  setCockpitRailWidth,
-  selectedDiffPath,
-  diffOriginalContent,
-  diffModifiedContent,
-  diffNotice,
-  isLoadingDiff,
-  workspace,
-  editingNowPath,
-  turns,
-  autoCommitEnabled,
-  liveAgentStatus,
-  liveDiffAvailable,
-  liveDiffEnabled,
-  onToggleAutoCommit,
-  onToggleLiveDiff,
-  cockpitDiffSelection,
-  onSetCockpitDiffSelection,
-  onRevealFile,
-  onOpenAgentDiffTab,
-  onUpdateAgentDiffTab,
-  commentsForSelectedTurn,
-  overallForTurn,
-  setOverallForTurn,
-  addCommentForSession,
-  updateCommentForSession,
-  deleteCommentForSession,
-  clearTurnCommentsForSession,
-  liveTerminalSessionId,
-  handlers,
 }: {
-  openTabs: OpenTab[];
-  activeTabId: string | null;
-  activeTab: OpenTab | undefined;
-  markdownModes: Record<string, MarkdownMode>;
   isWhatsLeftExpanded: boolean;
   setIsWhatsLeftExpanded: React.Dispatch<React.SetStateAction<boolean>>;
-  isCockpitRailExpanded: boolean;
-  setIsCockpitRailExpanded: React.Dispatch<React.SetStateAction<boolean>>;
-  activeCockpitRailPanel: CockpitRailPanel;
-  setActiveCockpitRailPanel: React.Dispatch<React.SetStateAction<CockpitRailPanel>>;
-  cockpitRailWidth: number;
-  setCockpitRailWidth: (value: number) => void;
-  selectedDiffPath: string | null;
-  diffOriginalContent: string | null;
-  diffModifiedContent: string | null;
-  diffNotice: string | null;
-  isLoadingDiff: boolean;
-  workspace: WorkspaceSummary | null;
-  editingNowPath: string | null;
-  turns: CockpitTurn[];
-  autoCommitEnabled: boolean;
-  liveAgentStatus: AgentStatus;
-  liveDiffAvailable: boolean;
-  liveDiffEnabled: boolean;
-  onToggleAutoCommit: () => void;
-  onToggleLiveDiff: () => void;
-  cockpitDiffSelection: CockpitDiffSelection | null;
-  onSetCockpitDiffSelection: (selection: CockpitDiffSelection | null) => void;
-  onRevealFile: (filePath: string) => void;
-  onOpenAgentDiffTab: (path: string, edits: EditRecord[]) => void;
-  onUpdateAgentDiffTab: (tabId: string, patch: Partial<Pick<AgentDiffTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>) => void;
-  commentsForSelectedTurn: (turnId: string | null) => ReviewComment[];
-  overallForTurn: (turnId: string | null) => string;
-  setOverallForTurn: (turnId: string | null, body: string) => void;
-  addCommentForSession: (sessionId: number, params: { turnId: string; filePath: string | null; lineStart: number | null; lineEnd: number | null; body: string }) => void;
-  updateCommentForSession: (sessionId: number, id: string, body: string) => void;
-  deleteCommentForSession: (sessionId: number, id: string) => void;
-  clearTurnCommentsForSession: (sessionId: number, turnId: string) => void;
-  liveTerminalSessionId: number | null;
-  handlers: EditorHandlers;
 }) {
   const dispatch = useAppDispatch();
 
-  const cockpitTaskPath = useAppSelector(selectCockpitTaskPath);
-  const cockpitChecklist = useAppSelector(selectCockpitChecklist);
-  const cockpitTrace = useAppSelector(selectCockpitTrace);
-  const cockpitEntry = useMemo(
-    () => (cockpitTaskPath && workspace ? findTaskForPath(workspace, cockpitTaskPath) ?? null : null),
-    [cockpitTaskPath, workspace],
-  );
+  // Tabs — from Redux
+  const openTabs = useAppSelector(selectVisibleTabs);
+  const activeTabId = useAppSelector(selectActiveTabId);
+  const activeTab = useAppSelector(selectActiveTab);
+  const markdownModes = useAppSelector((s: RootState) => s.tabs.markdownModeByTabId);
+
+  // Git diff
+  const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
+  const diffOriginalContent = useAppSelector(selectDiffOriginalContent);
+  const diffModifiedContent = useAppSelector(selectDiffModifiedContent);
+  const diffNotice = useAppSelector(selectDiffNotice);
+  const isLoadingDiff = useAppSelector(selectIsLoadingDiff);
+
+  // ---
 
   const [localContent, setLocalContent] = useState(activeTab?.content ?? "");
   const autosaveTimerRef = useRef<number | null>(null);
@@ -281,6 +205,32 @@ export function EditorArea({
     }
   }, [activeTab, dispatch]);
 
+  const handleMarkdownLinkClick = useCallback(async (tab: OpenTab, href: string | undefined) => {
+    if (!href) return;
+    if (isExternalUrl(href)) {
+      try { await openUrl(href); dispatch(workspaceErrorSet(null)); }
+      catch (error) { dispatch(workspaceErrorSet(formatError(error, `open URL ${href}`))); }
+      return;
+    }
+    const resolvedPath = resolveMarkdownPath(tab.path, href);
+    if (!resolvedPath || resolvedPath.startsWith("#")) return;
+    try {
+      await dispatch(openFile({ path: resolvedPath, source: tab.kind === "project-file" ? "project" : "task-artifact" })).unwrap();
+      dispatch(workspaceErrorSet(null));
+    } catch (error) {
+      dispatch(workspaceErrorSet(formatError(error, `open link ${href}`)));
+    }
+  }, [dispatch]);
+
+  const handleRefreshTab = useCallback(() => {
+    if (!activeTab) return;
+    if (activeTab.kind === "git-diff") {
+      dispatch(loadDiff({ path: activeTab.path, openTabs }));
+      return;
+    }
+    dispatch(refreshActiveTab());
+  }, [dispatch, activeTab, openTabs]);
+
   const markdownMode: MarkdownMode = useMemo(() => {
     if (!activeTab) return "split";
     if (activeTab.isReadOnly || activeTab.kind === "live-cockpit" || activeTab.kind === "agent-diff")
@@ -289,16 +239,11 @@ export function EditorArea({
   }, [activeTab, markdownModes]);
 
   // Per-tab preview scroll ref for sync-scrolling with Monaco editor.
-  // Inactive tabs pass scrollRef={undefined} so React clears the ref when hidden.
   const markdownPreviewRef = useRef<HTMLDivElement | null>(null);
-  // Stable ref to activeTabId — read inside editor scroll listeners without stale closures.
   const activeTabIdRef = useRef<string | null>(activeTabId);
   useEffect(() => { activeTabIdRef.current = activeTabId; }, [activeTabId]);
 
-  // Monaco save/restore view state across tab switches (scroll, cursor, folding).
-  // saveViewState runs in useLayoutEffect cleanup so it fires before Monaco's
-  // ResizeObserver runs on the newly visible editor. Restore runs after double rAF
-  // so Monaco finishes its own layout first.
+  // Monaco save/restore view state across tab switches
   type MonacoEditor = Parameters<OnMount>[0];
   type ViewState = ReturnType<MonacoEditor["saveViewState"]>;
   const monacoEditorsRef = useRef<Map<string, MonacoEditor>>(new Map());
@@ -336,6 +281,7 @@ export function EditorArea({
       }
     });
   }, [activeTabId]);
+
   const orderedTabs = useMemo(() => {
     const cockpitTabs = openTabs.filter((tab) => tab.id === "task-cockpit:live");
     const otherTabs = openTabs.filter((tab) => tab.id !== "task-cockpit:live");
@@ -356,16 +302,20 @@ export function EditorArea({
                     tab.id === "task-cockpit:live" ? "cockpit-editor-tab" : "",
                     tab.kind === "git-diff" ? "diff-editor-tab" : "",
                   ].filter(Boolean).join(" ")}
-                  onClick={() => {
-                    handlers.onSelectTab(tab.id);
-                  }}
+                  onClick={() => dispatch(tabActivated(tab.id))}
                 >
                   <span>{tab.name}</span>
                   <span
                     className="close-x"
                     onClick={(event) => {
                       event.stopPropagation();
-                      handlers.onCloseTab(tab.id);
+                      if (tab.id === "task-cockpit:live") {
+                        // Cockpit tab is synthetic (selector-derived).
+                        // Close via toggleCockpit, not tabClosed.
+                        dispatch(toggleCockpit());
+                        return;
+                      }
+                      dispatch(tabClosed(tab.id));
                     }}
                   >
                     ×
@@ -394,7 +344,7 @@ export function EditorArea({
           ) : null}
           {(activeTab?.isMarkdown || activeTab?.kind === "live-cockpit" || activeTab?.kind === "git-diff") ? (
             <div className="tab-strip">
-              <button className="tab" onClick={handlers.onRefreshTab} title="Refresh content">↺</button>
+              <button className="tab" onClick={handleRefreshTab} title="Refresh content">↺</button>
             </div>
           ) : null}
         </>
@@ -419,8 +369,8 @@ export function EditorArea({
                 <li><strong>Cockpit</strong> is the main live-follow surface for the active terminal session, showing the task state when one is known.</li>
               </ul>
               <div className="artifact-actions compact-actions welcome-actions">
-                <button className="text-link-button" onClick={() => void handlers.onOpenFile("README.md", "project")}>Open README.md</button>
-                <button className="text-link-button" onClick={() => void handlers.onOpenFile("SETUP.md", "project")}>Open SETUP.md</button>
+                <button className="text-link-button" onClick={() => void dispatch(openFile({ path: "README.md", source: "project" }))}>Open README.md</button>
+                <button className="text-link-button" onClick={() => void dispatch(openFile({ path: "SETUP.md", source: "project" }))}>Open SETUP.md</button>
               </div>
             </div>
           </div>
@@ -433,12 +383,12 @@ export function EditorArea({
                 {tab.kind === "agent-diff" ? (
                   <AgentDiffViewer
                     tab={tab}
-                    onSelectEdit={(idx) => onUpdateAgentDiffTab(tab.id, { agentDiffSelectedIndex: idx })}
+                    onSelectEdit={(idx) => dispatch(agentDiffTabUpdated({ tabId: tab.id, patch: { agentDiffSelectedIndex: idx } }))}
                     onShiftWindow={(delta) => {
                       const edits = tab.agentDiffEdits;
                       const current = tab.agentDiffWindowStart;
                       const next = Math.max(0, Math.min(edits.length - DIFF_WINDOW_SIZE, current + delta));
-                      onUpdateAgentDiffTab(tab.id, { agentDiffWindowStart: next });
+                      dispatch(agentDiffTabUpdated({ tabId: tab.id, patch: { agentDiffWindowStart: next } }));
                     }}
                   />
                 ) : tab.kind === "git-diff" ? (
@@ -450,74 +400,7 @@ export function EditorArea({
                     isLoadingDiff={isLoadingDiff}
                   />
                 ) : tab.kind === "live-cockpit" ? (
-                  <TaskCockpitPane
-                    task={cockpitEntry?.task ?? null}
-                    epic={cockpitEntry?.epic ?? null}
-                    checklistPath={cockpitChecklist.path}
-                    checklistContent={cockpitChecklist.content}
-                    tracePath={cockpitTrace.path}
-                    traceContent={cockpitTrace.content}
-                    isWhatsLeftExpanded={isWhatsLeftExpanded}
-                    onToggleWhatsLeft={() => setIsWhatsLeftExpanded((current) => !current)}
-                    onOpenMarkdownLink={(path, href) => {
-                      handlers.onMarkdownLinkClick({ ...tab, path }, href);
-                    }}
-                    onOpenTaskArtifact={(fileName) => {
-                      const cockpitTask = cockpitEntry?.task ?? null;
-                      if (!cockpitTask) return;
-                      if (fileName === "reveal") {
-                        handlers.onRevealTask(cockpitTask.path);
-                        return;
-                      }
-                      handlers.onOpenTaskArtifact(cockpitTask, fileName);
-                    }}
-                    workspaceRoot={workspace?.root ?? null}
-                    editingNowPath={editingNowPath}
-                    turns={turns}
-                    autoCommitEnabled={autoCommitEnabled}
-                    liveAgentStatus={liveAgentStatus}
-                    liveDiffAvailable={liveDiffAvailable}
-                    liveDiffEnabled={liveDiffEnabled}
-                    onToggleAutoCommit={onToggleAutoCommit}
-                    onToggleLiveDiff={onToggleLiveDiff}
-                    cockpitDiffSelection={cockpitDiffSelection}
-                    onSetCockpitDiffSelection={onSetCockpitDiffSelection}
-                    onRevealFile={onRevealFile}
-                    onOpenAgentDiffTab={onOpenAgentDiffTab}
-                    isCockpitRailExpanded={isCockpitRailExpanded}
-                    activeCockpitRailPanel={activeCockpitRailPanel}
-                    cockpitRailWidth={cockpitRailWidth}
-                    setCockpitRailWidth={setCockpitRailWidth}
-                    onToggleRailExpanded={() => setIsCockpitRailExpanded((current) => !current)}
-                    onSelectChecklistPanel={() => {
-                      setActiveCockpitRailPanel("checklist");
-                      setIsCockpitRailExpanded(true);
-                    }}
-                    onSelectTracePanel={() => {
-                      setActiveCockpitRailPanel("trace");
-                      setIsCockpitRailExpanded(true);
-                    }}
-                    onSelectReviewPanel={() => {
-                      setActiveCockpitRailPanel("review");
-                      setIsCockpitRailExpanded(true);
-                    }}
-                    commentsForSelectedTurn={commentsForSelectedTurn}
-                    overallForTurn={overallForTurn}
-                    setOverallForTurn={setOverallForTurn}
-                    liveTerminalSessionId={liveTerminalSessionId}
-                    onAddComment={(params) => {
-                      if (liveTerminalSessionId !== null) addCommentForSession(liveTerminalSessionId, params);
-                    }}
-                    onUpdateComment={(id, body) => {
-                      if (liveTerminalSessionId !== null) updateCommentForSession(liveTerminalSessionId, id, body);
-                    }}
-                    onDeleteComment={(id) => {
-                      if (liveTerminalSessionId !== null) deleteCommentForSession(liveTerminalSessionId, id);
-                    }}
-                    onClearTurnComments={(turnId) => {
-                      if (liveTerminalSessionId !== null) clearTurnCommentsForSession(liveTerminalSessionId, turnId);
-                    }}
-                  />
+                  <TaskCockpitPane />
                 ) : tab.isImage ? (
                   <div className="image-preview-surface">
                     {tab.imageUrl ? (
@@ -576,7 +459,7 @@ export function EditorArea({
                         isWhatsLeftExpanded={isWhatsLeftExpanded}
                         onToggleWhatsLeft={() => setIsWhatsLeftExpanded((current) => !current)}
                         onOpenMarkdownLink={(href) => {
-                          handlers.onMarkdownLinkClick(tab, href);
+                          handleMarkdownLinkClick(tab, href);
                         }}
                         scrollRef={isActive ? markdownPreviewRef : undefined}
                       />

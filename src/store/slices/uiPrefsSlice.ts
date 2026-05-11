@@ -26,8 +26,12 @@ function loadPref<T>(key: string, fallback: T): T {
   } catch { return fallback; }
 }
 
+function persistPref<T>(key: string, value: T) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
 const initialState: UiPrefsState = {
-  sidebarView: loadPref<SidebarView>("repohub-gui.sidebar-view", "tasks"),
+  sidebarView: "tasks" as SidebarView, // default to Tasks tab on restart
   sidebarWidth: loadPref<number>("repohub-gui.sidebar-width", 310),
   terminalHeight: loadPref<number>("repohub-gui.terminal-height", 260),
   hideDone: loadPref<boolean>("repohub-gui.hide-done", false),
@@ -35,7 +39,7 @@ const initialState: UiPrefsState = {
   activeCockpitRailPanel: "checklist",
   sidebarHidden: loadPref<boolean>("repohub-gui.sidebar-hidden", false),
   cockpitRailWidth: loadPref<number>("repohub-gui.cockpit-rail-width", 280),
-  cockpitVisible: loadPref<boolean>("repohub-gui.cockpit-visible", false),
+  cockpitVisible: false, // not persisted — ephemeral UI state
   autoCommitEnabled: false,
   workspaceError: null,
 };
@@ -46,19 +50,18 @@ export const uiPrefsSlice = createSlice({
   reducers: {
     sidebarViewChanged(state, action: PayloadAction<SidebarView>) {
       state.sidebarView = action.payload;
-      localStorage.setItem("repohub-gui.sidebar-view", JSON.stringify(action.payload));
     },
     sidebarWidthChanged(state, action: PayloadAction<number>) {
       state.sidebarWidth = action.payload;
-      localStorage.setItem("repohub-gui.sidebar-width", JSON.stringify(action.payload));
+      persistPref("repohub-gui.sidebar-width", action.payload);
     },
     terminalHeightChanged(state, action: PayloadAction<number>) {
       state.terminalHeight = action.payload;
-      localStorage.setItem("repohub-gui.terminal-height", JSON.stringify(action.payload));
+      persistPref("repohub-gui.terminal-height", action.payload);
     },
     hideDoneToggled(state) {
       state.hideDone = !state.hideDone;
-      localStorage.setItem("repohub-gui.hide-done", JSON.stringify(state.hideDone));
+      persistPref("repohub-gui.hide-done", state.hideDone);
     },
     cockpitRailExpandedSet(state, action: PayloadAction<boolean>) {
       state.isCockpitRailExpanded = action.payload;
@@ -68,21 +71,19 @@ export const uiPrefsSlice = createSlice({
     },
     sidebarHiddenSet(state, action: PayloadAction<boolean>) {
       state.sidebarHidden = action.payload;
-      localStorage.setItem("repohub-gui.sidebar-hidden", JSON.stringify(action.payload));
+      persistPref("repohub-gui.sidebar-hidden", action.payload);
     },
     cockpitRailWidthChanged(state, action: PayloadAction<number>) {
       state.cockpitRailWidth = action.payload;
-      localStorage.setItem("repohub-gui.cockpit-rail-width", JSON.stringify(action.payload));
+      persistPref("repohub-gui.cockpit-rail-width", action.payload);
     },
     /** T057 — user clicks cockpit button to open it (visibility only; content is session-derived) */
     cockpitShown(state) {
       state.cockpitVisible = true;
-      localStorage.setItem("repohub-gui.cockpit-visible", JSON.stringify(true));
     },
     /** T057 — user clicks cockpit button to close it */
     cockpitHidden(state) {
       state.cockpitVisible = false;
-      localStorage.setItem("repohub-gui.cockpit-visible", JSON.stringify(false));
     },
     autoCommitSet(state, action: PayloadAction<boolean>) {
       state.autoCommitEnabled = action.payload;

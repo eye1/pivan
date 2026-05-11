@@ -6,7 +6,7 @@ import { buildAncestorPaths } from "../../parsers";
 import {
   workspaceLoaded, summaryRefreshed,
   directoryLoaded, directoryLoadStarted,
-  expandedPathsSet,
+  expandedPathsSet, directoryToggled,
 } from "../slices/workspaceSlice";
 import { selectionCleared } from "../slices/selectionSlice";
 import { workspaceErrorSet, sidebarViewChanged } from "../slices/uiPrefsSlice";
@@ -113,4 +113,25 @@ export const revealTaskPathInProjectBrowser = createAsyncThunk<
   if (taskPath) {
     await dispatch(revealFileInProjectBrowser({ filePath: taskPath, projectTreeRef })).unwrap();
   }
+});
+
+// toggleDirectory — expand or collapse a directory node in the project tree.
+// Dispatched by Sidebar's project tree panel when a directory is clicked.
+// Replaces the inline logic formerly in useWorkspaceTree's toggleDir callback.
+
+export const toggleDirectory = createAsyncThunk<
+  void,
+  { path: string }
+>("workspace/toggleDirectory", async ({ path }, { dispatch, getState }) => {
+  const state = getState() as RootState;
+  const expandedPaths = state.workspace.expandedPaths;
+  const isExpanded = expandedPaths.includes(path);
+  if (isExpanded) {
+    dispatch(expandedPathsSet(
+      expandedPaths.filter((item) => item !== path),
+    ));
+    return;
+  }
+  await dispatch(ensureDirectoryLoaded({ path })).unwrap();
+  dispatch(directoryToggled(path));
 });

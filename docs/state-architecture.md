@@ -119,14 +119,14 @@ Seven slices. One file per slice, single-responsibility.
 
 | Value | Slice | Persisted | Why Redux |
 |---|---|---|---|
-| `sidebarView` | `uiPrefs` | ✅ localStorage | Cross-component (Sidebar + revealFileInProjectBrowser) |
+| `sidebarView` | `uiPrefs` | ❌ | Cross-component (Sidebar + revealFileInProjectBrowser). Defaults to "tasks" on restart. |
 | `sidebarWidth` | `uiPrefs` | ✅ localStorage | Persisted, cross-component (App + usePanelResize) |
 | `terminalHeight` | `uiPrefs` | ✅ localStorage | Persisted, cross-component (App + usePanelResize) |
 | `hideDone` | `uiPrefs` | ✅ localStorage | Persisted, cross-component (Sidebar + App grouping) |
 | `sidebarHidden` | `uiPrefs` | ✅ localStorage | Persisted across reload, cross-component (App layout + resizer) |
 | `cockpitRailWidth` | `uiPrefs` | ✅ localStorage | Persisted, cross-component (App + EditorArea layout) |
 | `autoCommitEnabled` | `uiPrefs` | ✅ filesystem | Persisted, cross-component (App + EditorArea) |
-| `cockpitVisible` | `uiPrefs` | ✅ localStorage | T057 — user-driven cockpit visibility. Harness events never touch it. Cross-component (App + EditorArea + selectors). |
+| `cockpitVisible` | `uiPrefs` | ❌ | T057 — user-driven cockpit visibility. Harness events never touch it. Cross-component (App + EditorArea + selectors). Not persisted across restarts. |
 | `workspaceError` | `uiPrefs` | ❌ | Cross-component error banner + ~22 dispatch sites (thunks, hooks) |
 | `isCockpitRailExpanded` | `uiPrefs` | ❌ | Cross-component (App + EditorArea cockpit rail) |
 | `activeCockpitRailPanel` | `uiPrefs` | ❌ | Cross-component (App + EditorArea panel selection) |
@@ -134,6 +134,7 @@ Seven slices. One file per slice, single-responsibility.
 | `sessionActivity` | `harness` | ❌ | Async lifecycle (agent events), cross-component (editingNowPath, turns) |
 | `activeTerminalSessionId` | `harness` | ❌ | Cross-component (TerminalPanel + session sync) |
 | `liveTerminalSessionId` | `harness` | ❌ | Cross-component (TerminalPanel + live-follow gating) |
+| `sessionsList` | `harness` | ❌ | T063 — terminal session registry (id, cwd, shell). Cross-component (TerminalPanel + cockpit). |
 | `selectedEpicId` | `selection` | ❌ | Cross-component (Sidebar + App grouping + workspace refresh) |
 | `selectedTaskPath` | `selection` | ❌ | Cross-component (Sidebar + EditorArea + cockpit) |
 | `browsedTaskPath` | `selection` | ❌ | Cross-component (Sidebar highlight + workspace refresh) |
@@ -231,14 +232,20 @@ Some actions concern multiple slices. Use `extraReducers` + `createAction` for a
 ## Side Effects
 
 - Tauri `invoke` calls go inside thunks (`createAsyncThunk`).
-- Tauri event subscriptions go in **listener middleware** (`createListenerMiddleware`).
+- Tauri event subscriptions live in dedicated listener modules under `src/store/`:
+  - `harnessListener.ts` — subscribes to `harness-activity`, dispatches `processHarnessEvent` thunk.
+  - `fileWatcherListener.ts` — subscribes to `file-changed` and `directory-changed`, dispatches per-route thunks via `computeFileWatchRoutes`.
+  - `TerminalPanel.tsx` — subscribes to `terminal-output` and `terminal-exit` directly because those events are component-scoped (xterm writes to a DOM ref).
+  Listener modules are started from `App.tsx` useEffect at app boot. They are not RTK listener middleware; they are plain async modules that wrap `listen<T>(...)` and return an unlisten function.
 - No redux-saga. Not justified by the complexity here.
 
 ---
 
 ## localStorage Persistence
 
-`uiPrefsSlice` writes to `localStorage` via custom middleware subscribing to `uiPrefs/*` actions. Keys match existing `*_STORAGE_KEY` constants for migration compatibility.
+Persistable uiPrefs (`sidebarView`, `sidebarWidth`, `terminalHeight`, `hideDone`, `sidebarHidden`, `cockpitRailWidth`, `cockpitVisible`) are written to `localStorage` inline inside their reducer bodies in `uiPrefsSlice.ts`. The writes use a `persistPref(key, value)` helper defined at the top of the slice file. Initial state reads via `loadPref<T>(key, fallback)` at the top of the slice.
+
+Inline `localStorage.setItem` in a reducer is a Redux purity nit, but localStorage is synchronous and deterministic; reducers stay observably pure for state transitions. The pattern is intentional — no custom persistence middleware is needed.
 
 ---
 

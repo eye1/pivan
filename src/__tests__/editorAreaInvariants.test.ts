@@ -19,7 +19,6 @@ import * as path from "node:path";
 const repoRoot = path.resolve(__dirname, "../..");
 const editorAreaSource = fs.readFileSync(path.join(repoRoot, "src/surfaces/EditorArea.tsx"), "utf8");
 const appCssSource = fs.readFileSync(path.join(repoRoot, "src/App.css"), "utf8");
-const useTabsSource = fs.readFileSync(path.join(repoRoot, "src/hooks/useTabs.ts"), "utf8");
 const appTsxSource = fs.readFileSync(path.join(repoRoot, "src/App.tsx"), "utf8");
 
 // Locate the `orderedTabs.map((tab) => {` block body so we can assert about
@@ -72,20 +71,17 @@ describe("EditorArea per-tab markdown mode (T042-v2 regression guard)", () => {
     expect(mapBody).toContain("isMarkdownSplitMode(tabMarkdownMode)");
   });
 
-  it("EditorArea accepts markdownModes (Record<string, MarkdownMode>) as a prop", () => {
-    // Without this prop threading, per-tab mode resolution can't work.
-    expect(editorAreaSource).toMatch(/markdownModes\s*:\s*Record<string,\s*MarkdownMode>/);
-    expect(editorAreaSource).toContain("markdownModes,");
+  it("EditorArea reads markdownModes from Redux store (no longer a prop — surfaces consume Redux directly)", () => {
+    // T063: markdownModes is now read via useAppSelector((s) => s.tabs.markdownModeByTabId)
+    // instead of being threaded as a prop through EditorHandlers.
+    expect(editorAreaSource).toContain("s.tabs.markdownModeByTabId");
+    expect(editorAreaSource).not.toMatch(/markdownModes\s*:\s*Record<string,\s*MarkdownMode>/);
   });
 
-  it("App.tsx threads markdownModes through to EditorArea", () => {
-    expect(appTsxSource).toContain("markdownModes={markdownModes}");
-    expect(appTsxSource).toMatch(/markdownModes,\s*$/m);
-  });
-
-  it("useTabs.ts exposes markdownModes (the per-tab mode record, V2.2: markdownMode computed in EditorArea)", () => {
-    expect(useTabsSource).toMatch(/markdownModes,\s*$/m);
-    // V2.2: markdownMode is computed locally in EditorArea.tsx from markdownModes + activeTab
+  it("App.tsx no longer passes markdownModes to EditorArea as a prop (EditorArea reads from Redux)", () => {
+    // After T063, App.tsx passes only isWhatsLeftExpanded + setIsWhatsLeftExpanded to EditorArea.
+    // All other state is consumed directly by the surface via Redux selectors.
+    expect(appTsxSource).not.toContain("markdownModes={markdownModes}");
   });
 });
 

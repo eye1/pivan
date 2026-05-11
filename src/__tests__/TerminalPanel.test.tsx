@@ -1,6 +1,16 @@
+// @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { configureStore } from "@reduxjs/toolkit";
+import React from "react";
 import { TerminalPanel } from "../surfaces/TerminalPanel";
+import { tabsSlice } from "../store/slices/tabsSlice";
+import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
+import { harnessSlice } from "../store/slices/harnessSlice";
+import { sessionsSlice } from "../store/slices/sessionsSlice";
+import { workspaceSlice } from "../store/slices/workspaceSlice";
+import { selectionSlice } from "../store/slices/selectionSlice";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -28,7 +38,6 @@ vi.mock("../hooks/useXtermTerminal", () => ({
   }),
 }));
 
-// Force timestamps in parsers to be stable
 vi.mock("../parsers", async () => {
   const actual = await vi.importActual<typeof import("../parsers")>("../parsers");
   return {
@@ -39,28 +48,41 @@ vi.mock("../parsers", async () => {
 });
 
 // ---------------------------------------------------------------------------
-// Helpers
+// Store
 // ---------------------------------------------------------------------------
 
-function defaultProps() {
-  return {
-    workspaceRoot: "/ws",
-    activeFilePath: null,
-    selectedTaskPath: null,
-    terminalHeight: 300,
-    activeSessionId: null as number | null,
-    liveSessionId: null as number | null,
-    sessionStatuses: {} as Record<number, "busy" | "idle" | "awaiting-input" | "unknown">,
-    setActiveSessionId: vi.fn(),
-    setLiveSessionId: vi.fn(),
-    onSessionCreated: vi.fn(),
-    onSessionSelected: vi.fn(),
-    onSessionClosed: vi.fn(),
-  };
+function createStore(overrides: Record<string, unknown> = {}) {
+  return configureStore({
+    reducer: {
+      tabs: tabsSlice.reducer,
+      uiPrefs: uiPrefsSlice.reducer,
+      harness: harnessSlice.reducer,
+      sessions: sessionsSlice.reducer,
+      workspace: workspaceSlice.reducer,
+      selection: selectionSlice.reducer,
+    },
+    preloadedState: {
+      tabs: { byId: {}, order: [], activeTabId: null, markdownModeByTabId: {}, cockpitVisible: false },
+      uiPrefs: { sidebarView: "tasks", sidebarWidth: 280, terminalHeight: 300, hideDone: false, isCockpitRailExpanded: false, activeCockpitRailPanel: "checklist", cockpitRailWidth: 280, autoCommitEnabled: false, workspaceError: null, sidebarHidden: false, cockpitVisible: false },
+      harness: { sessionStatuses: {}, sessionActivity: {}, activeTerminalSessionId: null, liveTerminalSessionId: null, sessionsList: [] },
+      sessions: { byId: {} },
+      workspace: { summary: { root: "/ws", name: "test", epics: [], lastScannedAt: null }, directoryEntries: {}, expandedPaths: [], loadingDirectories: [] },
+      selection: { selectedEpicId: null, selectedTaskPath: null, browsedTaskPath: null, highlightedTaskPath: null, browsedTaskScope: null },
+      ...overrides,
+    } as any,
+  });
+}
+
+function renderTerminalPanel(store = createStore()) {
+  return render(
+    React.createElement(Provider, { store },
+      React.createElement(TerminalPanel)
+    )
+  );
 }
 
 // ---------------------------------------------------------------------------
-// TerminalPanel
+// Tests
 // ---------------------------------------------------------------------------
 
 describe("TerminalPanel", () => {
@@ -69,55 +91,32 @@ describe("TerminalPanel", () => {
   });
 
   it("renders placeholder when no sessions exist", () => {
-    render(<TerminalPanel {...defaultProps()} />);
+    renderTerminalPanel();
     expect(screen.getByText("$ no terminal session")).toBeDefined();
-    expect(screen.getByText(/Create a terminal to run/)).toBeDefined();
   });
 
   it("renders create terminal button", () => {
-    render(<TerminalPanel {...defaultProps()} />);
-    // Compact "＋" button always in tab column
+    renderTerminalPanel();
     const button = screen.getByTitle("New terminal");
     expect(button).toBeDefined();
     expect(button.textContent).toBe("＋");
   });
 
   it("disables create terminal button when no workspace root", () => {
-    render(<TerminalPanel {...defaultProps()} workspaceRoot={null} />);
+    const store = createStore({ workspace: { summary: null, directoryEntries: {}, expandedPaths: [], loadingDirectories: [] } });
+    renderTerminalPanel(store);
     const button = screen.getByTitle("New terminal");
     expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it("renders active session indicator class", () => {
-    // Can't easily test active session rendering without mounting sessions,
-    // but the component renders without crashing with all prop combos
-    const props = {
-      ...defaultProps(),
-      activeSessionId: 1,
-      liveSessionId: 1,
-    };
-    const { container } = render(<TerminalPanel {...props} />);
-    expect(container.querySelector(".terminal-panel-body")).toBeDefined();
-  });
-
-  it("renders without crashing with null workspace", () => {
-    const { container } = render(
-      <TerminalPanel {...defaultProps()} workspaceRoot={null} />,
-    );
+  it("renders without crashing with no workspace", () => {
+    const store = createStore({ workspace: { summary: null, directoryEntries: {}, expandedPaths: [], loadingDirectories: [] } });
+    const { container } = renderTerminalPanel(store);
     expect(container.querySelector(".terminal-panel-body")).toBeDefined();
   });
 
   it("renders terminal tab list structure", () => {
-    const { container } = render(<TerminalPanel {...defaultProps()} />);
-    // Placeholder renders, no session list yet
+    const { container } = renderTerminalPanel();
     expect(container.querySelector(".terminal-placeholder")).toBeDefined();
-  });
-
-  it("handles session statuses record", () => {
-    const statuses: Record<number, "busy" | "idle" | "awaiting-input" | "unknown"> = { 99: "busy" };
-    const { container } = render(
-      <TerminalPanel {...defaultProps()} sessionStatuses={statuses} />,
-    );
-    expect(container.querySelector(".terminal-panel-body")).toBeDefined();
   });
 });

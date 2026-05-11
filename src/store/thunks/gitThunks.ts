@@ -1,7 +1,8 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { listGitChanges, readGitHeadFile } from "../../services/git";
+import { listGitChanges, readGitHeadFile, commitAndPushAll } from "../../services/git";
 import { readWorkspaceFile } from "../../services/workspace";
 import type { OpenTab } from "../../types";
+import type { RootState } from "../store";
 import {
   gitLoadStarted, gitStatusLoaded, gitStatusLoadFailed,
   gitDiffLoadStarted, gitDiffLoaded, gitDiffLoadFailed,
@@ -63,4 +64,44 @@ export const loadDiff = createAsyncThunk<
     dispatch(gitDiffLoadFailed(msg));
     dispatch(workspaceErrorSet(msg));
   }
+});
+
+// commitAndPushAllFromWorkspace — commit + push all changed files from the
+// workspace root (or current git-context path). Dispatched by Sidebar's
+// commit-and-push button after useCommitAndPushAction wraps it with UI state.
+
+export const commitAndPushAllFromWorkspace = createAsyncThunk<
+  string,
+  void
+>("git/commitAndPushAllFromWorkspace", async (_, { dispatch, getState }) => {
+  const state = getState() as RootState;
+  const workspace = state.workspace.summary;
+  const activeTabId = state.tabs.activeTabId;
+  const activeTab = activeTabId ? state.tabs.byId[activeTabId] : undefined;
+  const gitContextPath = activeTab?.kind === "project-file"
+    ? activeTab.path
+    : (workspace?.root ?? null);
+  if (!gitContextPath) throw new Error("No git repo in context.");
+
+  const result = await commitAndPushAll(gitContextPath, "wip: commit all uncommitted files");
+  await dispatch(loadGitStatus(gitContextPath));
+  const selectedDiffPath = state.git.selectedDiffPath;
+  if (selectedDiffPath) {
+    const openTabs = Object.values(state.tabs.byId);
+    await dispatch(loadDiff({ path: selectedDiffPath, openTabs }));
+  }
+  return result;
+});
+
+// refreshGitStatusForWorkspace — refresh git status for the workspace root.
+// Dispatched by Sidebar's refresh-git-status button.
+
+export const refreshGitStatusForWorkspace = createAsyncThunk<
+  void,
+  void
+>("git/refreshStatusForWorkspace", async (_, { dispatch, getState }) => {
+  const state = getState() as RootState;
+  const workspace = state.workspace.summary;
+  if (!workspace?.root) return;
+  await dispatch(loadGitStatus(workspace.root));
 });

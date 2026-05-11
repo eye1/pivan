@@ -1,68 +1,66 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useCallback } from "react";
 import { listen } from "@tauri-apps/api/event";
-import type { AgentStatus, TerminalSessionInfo, TerminalOutputEvent, TerminalExitEvent } from "../types";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import type { RootState } from "../store/store";
+import { selectTerminalSessions, selectActiveTerminalSessionId, selectLiveTerminalSessionId, selectSessionStatuses } from "../store/selectors/harnessSelectors";
+import { selectActiveTab } from "../store/selectors/tabsSelectors";
+import { selectSelectedTaskPath } from "../store/selectors/selectionSelectors";
+import { terminalSessionCreated, terminalSessionClosed, activeSessionChanged, liveSessionChanged } from "../store/slices/harnessSlice";
+import { sessionEnded as sessionsSessionEnded } from "../store/slices/sessionsSlice";
+import type { TerminalOutputEvent, TerminalExitEvent } from "../types";
 import { formatTerminalSessionLabel, resolveTerminalCwd } from "../parsers";
 import { closeTerminalSession, createTerminalSession, terminalWrite } from "../services/terminal";
 import { registerTerminalInjector } from "../lib/dictationService";
 import { useXtermTerminal } from "../hooks/useXtermTerminal";
 
-export function TerminalPanel({
-  workspaceRoot,
-  activeFilePath,
-  selectedTaskPath,
-  terminalHeight,
-  activeSessionId,
-  liveSessionId,
-  sessionStatuses,
-  setActiveSessionId,
-  setLiveSessionId,
-  onSessionCreated,
-  onSessionSelected,
-  onSessionClosed,
-}: {
-  workspaceRoot: string | null;
-  activeFilePath: string | null;
-  selectedTaskPath: string | null;
-  terminalHeight: number;
-  activeSessionId: number | null;
-  liveSessionId: number | null;
-  sessionStatuses: Record<number, AgentStatus>;
-  setActiveSessionId: (sid: number | null) => void;
-  setLiveSessionId: (sid: number | null) => void;
-  onSessionCreated: (sessionId: number) => void;
-  onSessionSelected: (sessionId: number | null) => void;
-  onSessionClosed: (sessionId: number) => void;
-}) {
-  const [sessions, setSessions] = useState<TerminalSessionInfo[]>([]);
+// TerminalPanel — bottom panel for embedded terminal sessions.
+// After T063.4: sessions list lives in Redux (harnessSlice.sessionsList).
+// Zero props — all state consumed via Redux selectors.
+
+export function TerminalPanel() {
+  const dispatch = useAppDispatch();
+
+  // Redux reads (formerly props)
+  const sessions = useAppSelector(selectTerminalSessions);
+  const activeSessionId = useAppSelector(selectActiveTerminalSessionId);
+  const liveSessionId = useAppSelector(selectLiveTerminalSessionId);
+  const sessionStatuses = useAppSelector(selectSessionStatuses);
+  const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
+  const activeTab = useAppSelector(selectActiveTab);
+  const activeFilePath = activeTab?.path ?? null;
+  const selectedTaskPath = useAppSelector(selectSelectedTaskPath);
+  const terminalHeight = useAppSelector((s: RootState) => s.uiPrefs.terminalHeight);
+
   const containerRefs = useRef<Record<number, HTMLDivElement | null>>({});
-  const sessionsRef = useRef<TerminalSessionInfo[]>([]);
 
   const { openTerminal, closeTerminal: closeXterm, writeOutput, refitTerminal, focusTerminal, disposeAll } = useXtermTerminal();
 
-  // Refs for calling closeSession from the terminal-exit listener (defined below)
-  const closeSessionRef = useRef<(sessionId: number) => Promise<void>>(async () => {});
   const activeSessionIdRef = useRef<number | null>(activeSessionId);
   useEffect(() => { activeSessionIdRef.current = activeSessionId; }, [activeSessionId]);
 
-
+  // Tauri event listeners (output + exit)
   useEffect(() => {
     const unlistenOutputPromise = listen<TerminalOutputEvent>("terminal-output", (event) => {
       writeOutput(event.payload.sessionId, event.payload.data);
     });
 
     const unlistenExitPromise = listen<TerminalExitEvent>("terminal-exit", (event) => {
-      // Auto-close the session when the shell process exits so the user
-      // doesn't see a dead zombie tab with a blinking cursor.
-      void closeSessionRef.current(event.payload.sessionId);
+      // Auto-close the session when the shell process exits
+      const sid = event.payload.sessionId;
+      void closeTerminalSession(sid).then(() => {
+        closeXterm(sid);
+        dispatch(terminalSessionClosed(sid));
+        dispatch(sessionsSessionEnded(sid));
+      });
     });
 
     return () => {
       void unlistenOutputPromise.then((unlisten) => unlisten());
       void unlistenExitPromise.then((unlisten) => unlisten());
     };
-  }, [writeOutput]);
+  }, [writeOutput, closeXterm, dispatch]);
 
-
+  // Open xterm instances for new sessions
   useEffect(() => {
     sessions.forEach((session) => {
       const container = containerRefs.current[session.id];
@@ -72,7 +70,7 @@ export function TerminalPanel({
     });
   }, [sessions, openTerminal]);
 
-
+  // Fit + focus active session
   useEffect(() => {
     if (!activeSessionId) return;
 
@@ -83,12 +81,7 @@ export function TerminalPanel({
     return () => window.removeEventListener("resize", fitActive);
   }, [activeSessionId, sessions.length, terminalHeight, refitTerminal, focusTerminal]);
 
-
-  useEffect(() => {
-    sessionsRef.current = sessions;
-  }, [sessions]);
-
-
+  // Dictation injector
   useEffect(() => {
     return registerTerminalInjector((text: string) => {
       const sid = activeSessionIdRef.current;
@@ -98,50 +91,34 @@ export function TerminalPanel({
     });
   }, []);
 
-
+  // Cleanup on unmount
   useEffect(() => {
     return () => {
-      sessionsRef.current.forEach((session) => {
-        void closeTerminalSession(session.id);
-      });
       disposeAll();
     };
   }, [disposeAll]);
 
-
-  async function createSession(cwd?: string | null) {
+  // Create a new terminal session
+  const createSession = useCallback(async () => {
     if (!workspaceRoot) return;
+    const cwd = resolveTerminalCwd(workspaceRoot, activeFilePath, selectedTaskPath);
     const session = await createTerminalSession(cwd ?? workspaceRoot);
-    setSessions((current) => [...current, session]);
-    setActiveSessionId(session.id);
-    setLiveSessionId(session.id);
-    onSessionCreated(session.id);
-    onSessionSelected(session.id);
-  }
+    dispatch(terminalSessionCreated(session));
+  }, [dispatch, workspaceRoot, activeFilePath, selectedTaskPath]);
 
-  async function closeSession(sessionId: number) {
+  // Close a terminal session
+  const closeSession = useCallback(async (sessionId: number) => {
     await closeTerminalSession(sessionId);
     closeXterm(sessionId);
-    onSessionClosed(sessionId);
-    setSessions((current) => {
-      const next = current.filter((session) => session.id !== sessionId);
-      const fallbackSessionId = next[next.length - 1]?.id ?? null;
-      const shouldReselect = activeSessionId === sessionId || liveSessionId === sessionId;
-      if (activeSessionId === sessionId) {
-        setActiveSessionId(fallbackSessionId);
-      }
-      if (liveSessionId === sessionId) {
-        setLiveSessionId(fallbackSessionId);
-      }
-      if (shouldReselect) {
-        onSessionSelected(fallbackSessionId);
-      }
-      return next;
-    });
-  }
+    dispatch(terminalSessionClosed(sessionId));
+    dispatch(sessionsSessionEnded(sessionId));
+  }, [dispatch, closeXterm]);
 
-  closeSessionRef.current = closeSession;
-
+  // Switch to a session when tab clicked
+  const selectSession = useCallback((sessionId: number) => {
+    dispatch(activeSessionChanged(sessionId));
+    dispatch(liveSessionChanged(sessionId));
+  }, [dispatch]);
 
   return (
     <div className="panel-body terminal-panel-body">
@@ -160,11 +137,7 @@ export function TerminalPanel({
                   <button
                     key={session.id}
                     className={`tree-button terminal-tab-button ${statusClass}${activeSessionId === session.id ? " active" : ""}`}
-                    onClick={() => {
-                      setActiveSessionId(session.id);
-                      setLiveSessionId(session.id);
-                      onSessionSelected(session.id);
-                    }}
+                    onClick={() => selectSession(session.id)}
                     role="tab"
                     aria-selected={activeSessionId === session.id}
                     title={liveSessionId === session.id ? `${formatTerminalSessionLabel(session.id)} · live source` : formatTerminalSessionLabel(session.id)}
@@ -194,7 +167,7 @@ export function TerminalPanel({
           ) : null}
           <button
             className="terminal-add-button"
-            onClick={() => void createSession(resolveTerminalCwd(workspaceRoot, activeFilePath, selectedTaskPath))}
+            onClick={() => void createSession()}
             disabled={!workspaceRoot}
             title="New terminal"
           >

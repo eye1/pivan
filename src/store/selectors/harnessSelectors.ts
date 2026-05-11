@@ -20,3 +20,6 @@ export const selectEditingNowPath = (s: RootState): string | null =>
 
 export const selectTurns = (s: RootState) =>
   selectCurrentSessionActivity(s)?.turns ?? [];
+
+export const selectTerminalSessions = (s: RootState) =>
+  s.harness.sessionsList;

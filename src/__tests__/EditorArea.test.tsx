@@ -5,25 +5,32 @@ import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
 import { EditorArea } from "../surfaces/EditorArea";
-import type { OpenTab, AgentStatus, MarkdownMode, SidebarView } from "../types";
+import type { OpenTab, MarkdownMode } from "../types";
 import { tabsSlice } from "../store/slices/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
+import { gitSlice } from "../store/slices/gitSlice";
+import { workspaceSlice } from "../store/slices/workspaceSlice";
+import { selectionSlice } from "../store/slices/selectionSlice";
 import { makeProjectFileTab } from "./factories";
 
 // ---------------------------------------------------------------------------
 // Store
 // ---------------------------------------------------------------------------
 
-function createTestStore() {
+function createTestStore(initialState: Record<string, unknown> = {}) {
   return configureStore({
     reducer: {
       tabs: tabsSlice.reducer,
       uiPrefs: uiPrefsSlice.reducer,
       harness: harnessSlice.reducer,
       sessions: sessionsSlice.reducer,
+      git: gitSlice.reducer,
+      workspace: workspaceSlice.reducer,
+      selection: selectionSlice.reducer,
     },
+    preloadedState: initialState as any,
   });
 }
 
@@ -44,8 +51,6 @@ vi.mock("../components/MarkdownPreviewPane", () => ({
   MarkdownPreviewPane: ({ tab }: { tab: OpenTab }) => <div data-testid="mock-markdown-preview">{tab.name}</div>,
 }));
 
-
-
 vi.mock("../lib/markdownTabRender", () => ({
   isMarkdownSplitMode: vi.fn(() => false),
   resolveTabMarkdownMode: vi.fn(() => "source" as MarkdownMode),
@@ -56,6 +61,8 @@ vi.mock("../lib/markdownTabRender", () => ({
 vi.mock("../parsers", () => ({
   findTaskForPath: vi.fn(() => null),
   inferLanguage: vi.fn(() => "typescript"),
+  isExternalUrl: vi.fn(() => false),
+  resolveMarkdownPath: vi.fn(() => null),
 }));
 
 vi.mock("../utils", () => ({
@@ -70,74 +77,86 @@ vi.mock("../lib/diffModelPaths", () => ({
   DIFF_WINDOW_SIZE: 5,
 }));
 
+vi.mock("../lib/formatError", () => ({
+  formatError: vi.fn(() => "mock error"),
+}));
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
-const noop = () => {};
-type EditorHandlers = Parameters<typeof EditorArea>[0]["handlers"];
+function renderEditorArea(store = createTestStore()) {
+  const setIsWhatsLeftExpanded = vi.fn();
+  return {
+    ...render(
+      React.createElement(Provider, { store },
+        React.createElement(EditorArea, {
+          isWhatsLeftExpanded: false,
+          setIsWhatsLeftExpanded,
+        })
+      )
+    ),
+    store,
+  };
+}
 
-const defaultHandlers: EditorHandlers = {
-  onMarkdownLinkClick: vi.fn(),
-  onCloseTab: vi.fn(),
-  onSelectTab: vi.fn(),
-  onOpenTaskArtifact: vi.fn(),
-  onRevealTask: vi.fn(),
-  onOpenFile: vi.fn().mockResolvedValue(undefined),
-  onRefreshTab: vi.fn(),
-};
-
-function renderEditorArea(overrides: Partial<Parameters<typeof EditorArea>[0]> = {}) {
-  const store = createTestStore();
-  return render(
-    React.createElement(Provider, { store },
-      React.createElement(EditorArea, {
-        sidebarView: "tasks" as SidebarView,
-        openTabs: [],
-        activeTabId: null,
-        activeTab: undefined,
-        markdownModes: {},
-        isWhatsLeftExpanded: false,
-        setIsWhatsLeftExpanded: noop,
-        isCockpitRailExpanded: false,
-        setIsCockpitRailExpanded: noop,
-        activeCockpitRailPanel: "checklist",
-        setActiveCockpitRailPanel: noop,
-        cockpitRailWidth: 280,
-        setCockpitRailWidth: noop,
-        selectedDiffPath: null,
-        diffOriginalContent: null,
-        diffModifiedContent: null,
-        diffNotice: null,
-        isLoadingDiff: false,
-        workspace: null,
-        editingNowPath: null,
-        turns: [],
-        autoCommitEnabled: false,
-        liveAgentStatus: "unknown" as AgentStatus,
-        liveDiffAvailable: false,
-        liveDiffEnabled: false,
-        onToggleAutoCommit: noop,
-        onToggleLiveDiff: noop,
-        cockpitDiffSelection: null,
-        onSetCockpitDiffSelection: noop,
-        onRevealFile: noop,
-        onOpenAgentDiffTab: noop,
-        onUpdateAgentDiffTab: noop,
-        commentsForLiveSession: [],
-        commentsForSelectedTurn: () => [],
-        overallForTurn: () => "",
-        setOverallForTurn: noop,
-        addCommentForSession: noop,
-        updateCommentForSession: noop,
-        deleteCommentForSession: noop,
-        clearTurnCommentsForSession: noop,
-        liveTerminalSessionId: null,
-        handlers: defaultHandlers,
-        ...overrides,
-      })
-    )
-  );
+function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
+  const byId: Record<string, OpenTab> = {};
+  for (const tab of tabs) {
+    byId[tab.id] = tab;
+  }
+  return {
+    tabs: {
+      byId,
+      order: tabs.map((t) => t.id),
+      activeTabId: activeTabId ?? (tabs[0]?.id ?? null),
+      markdownModeByTabId: {},
+      cockpitVisible: false,
+    },
+    uiPrefs: {
+      sidebarView: "tasks",
+      sidebarWidth: 280,
+      terminalHeight: 250,
+      hideDone: false,
+      isCockpitRailExpanded: false,
+      activeCockpitRailPanel: "checklist",
+      cockpitRailWidth: 280,
+      autoCommitEnabled: false,
+      workspaceError: null,
+      sidebarHidden: false,
+      cockpitVisible: false,
+    },
+    harness: {
+      activeTerminalSessionId: null,
+      liveTerminalSessionId: null,
+      sessionStatuses: {},
+      sessionActivity: {},
+      sessionsList: [],
+    },
+    sessions: { byId: {} },
+    git: {
+      gitStatus: null,
+      selectedDiffPath: null,
+      diffOriginalContent: null,
+      diffModifiedContent: null,
+      isLoadingGitStatus: false,
+      isLoadingDiff: false,
+      diffNotice: null,
+    },
+    workspace: {
+      summary: null,
+      directoryEntries: {},
+      expandedPaths: [],
+      loadingDirectories: [],
+    },
+    selection: {
+      selectedEpicId: null,
+      selectedTaskPath: null,
+      browsedTaskPath: null,
+      highlightedTaskPath: null,
+      browsedTaskScope: null,
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -150,17 +169,15 @@ describe("EditorArea component", () => {
   });
 
   it("renders empty welcome state when no tabs", () => {
-    renderEditorArea();
+    const store = createTestStore(makeTabStoreState([]));
+    renderEditorArea(store);
     expect(screen.getByText("Welcome")).toBeDefined();
   });
 
   it("renders project-file tab with editor", () => {
     const tab = makeProjectFileTab({ content: "console.log('hi');", language: "javascript" });
-    renderEditorArea({
-      openTabs: [tab],
-      activeTabId: tab.id,
-      activeTab: tab,
-    });
+    const store = createTestStore(makeTabStoreState([tab], tab.id));
+    renderEditorArea(store);
     expect(screen.getByText(tab.name)).toBeDefined();
   });
 
@@ -170,41 +187,30 @@ describe("EditorArea component", () => {
       id: "task-cockpit:live",
       kind: "live-cockpit" as const,
       name: "Live",
-      cockpitTaskPath: "/ws/epics/E0007/T048",
-      cockpitChecklistPath: "/ws/epics/E0007/T048/checklist.md",
-      cockpitChecklistContent: "checklist content",
       isReadOnly: true,
     };
-    renderEditorArea({
-      openTabs: [cockpitTab],
-      activeTabId: cockpitTab.id,
-      activeTab: cockpitTab,
-    });
+    const store = createTestStore(makeTabStoreState([cockpitTab], cockpitTab.id));
+    renderEditorArea(store);
     expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined();
   });
 
-  it("calls onCloseTab when close button clicked", () => {
+  it("calls dispatch(tabClosed) when close button clicked", () => {
     const tab = makeProjectFileTab();
-    const onCloseTab = vi.fn();
-    renderEditorArea({
-      openTabs: [tab],
-      activeTabId: tab.id,
-      activeTab: tab,
-      handlers: { ...defaultHandlers, onCloseTab },
-    });
+    const store = createTestStore(makeTabStoreState([tab], tab.id));
+    const dispatchSpy = vi.spyOn(store, "dispatch");
+    renderEditorArea(store);
     const closeBtn = screen.getByText("×");
     closeBtn.click();
-    expect(onCloseTab).toHaveBeenCalledWith(tab.id);
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      expect.objectContaining({ type: "tabs/tabClosed", payload: tab.id })
+    );
   });
 
   it("renders tab strip with all open tabs", () => {
     const tab1 = makeProjectFileTab({ id: "tab-1", name: "file1.ts" });
     const tab2 = makeProjectFileTab({ id: "tab-2", name: "file2.md" });
-    renderEditorArea({
-      openTabs: [tab1, tab2],
-      activeTabId: tab1.id,
-      activeTab: tab1,
-    });
+    const store = createTestStore(makeTabStoreState([tab1, tab2], tab1.id));
+    renderEditorArea(store);
     expect(screen.getByText("file1.ts")).toBeDefined();
     expect(screen.getByText("file2.md")).toBeDefined();
   });

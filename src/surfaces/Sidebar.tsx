@@ -1,6 +1,58 @@
-import { type RefObject } from "react";
+import { type RefObject, useMemo } from "react";
 import { type TreeApi } from "react-arborist";
-import type { EpicSummary, FileSearchResult, GitChangedFile, GitRepoStatus, ProjectTreeNode, SidebarView, TaskSummary } from "../types";
+import type { EpicSummary, FileSearchResult, ProjectTreeNode } from "../types";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import type { RootState } from "../store/store";
+import {
+  selectSelectedEpicId,
+  selectHighlightedTaskPath,
+} from "../store/selectors/selectionSelectors";
+import {
+  selectVisibleTabs,
+  selectActiveTabId,
+  selectIsLiveCockpitOpen,
+} from "../store/selectors/tabsSelectors";
+import {
+  selectGitStatus,
+  selectIsLoadingGitStatus,
+  selectSelectedDiffPath,
+} from "../store/selectors/gitSelectors";
+import {
+  sidebarViewChanged,
+  hideDoneToggled,
+} from "../store/slices/uiPrefsSlice";
+import { epicToggled } from "../store/slices/selectionSlice";
+import {
+  gitDiffPathSelected,
+} from "../store/slices/gitSlice";
+import {
+  gitDiffTabOpened,
+} from "../store/slices/tabsSlice";
+import {
+  openFile,
+  openTaskArtifactForTask,
+  toggleCockpit,
+} from "../store/thunks/tabsThunks";
+import {
+  revealFileInProjectBrowser,
+  revealTaskPathInProjectBrowser,
+  refreshWorkspaceSummary,
+  refreshProjectTree,
+  toggleDirectory,
+} from "../store/thunks/workspaceThunks";
+import {
+  commitAndPushAllFromWorkspace,
+  refreshGitStatusForWorkspace,
+} from "../store/thunks/gitThunks";
+import { openTaskByPath } from "../store/thunks/selectionThunks";
+import {
+  computeEpicProgressPercent,
+  filterVisibleTasks,
+  isCompletedEpic,
+  isNewGitStatus,
+  isOngoingEpic,
+} from "../parsers";
+import { buildProjectTree } from "../parsers";
 import { EmptyState } from "../sharedComponents";
 import { FileSearchResults, ProjectTreePanel } from "../components/ProjectTreePanel";
 import { useCommitAndPushAction } from "../hooks/useCommitAndPushAction";
@@ -8,43 +60,21 @@ import { DiffFileListItem } from "../components/DiffFileListItem";
 import { EpicTaskGroup } from "../components/EpicTaskGroup";
 
 // Sidebar — left panel (tasks / files / diff views + nav tabs)
+//
+// After T063.2: consumes Redux directly via useAppSelector/useAppDispatch.
+// Only file-search state (local), refs, dictation status, and create/delete
+// modal handlers remain as props — everything else is self-contained Redux.
 
 export type SidebarHandlers = {
-  onToggleEpic: (epicId: string) => void;
-  onOpenTask: (task: TaskSummary) => void;
-  onOpenTaskArtifact: (task: TaskSummary, fileName: string) => void;
-  onRevealTask: (taskPath: string) => void;
-  onRevealEpic: (epicPath: string) => void;
-  onOpenFile: (path: string, source: "project" | "task-artifact" | "task-cockpit") => Promise<void>;
-  onToggleDirectory: (path: string) => Promise<void>;
   onCreateDirectory: (parentPath: string) => void;
   onCreateMarkdownFile: (parentPath: string) => void;
   onCreateTextFile: (parentPath: string) => void;
   onDeleteEntry: (parentPath: string, targetPath: string, kind: "file" | "directory") => void;
-  onRefreshWorkspaceSummary: () => void;
-  onRefreshProjectTree: () => void;
-  onRefreshGitStatus: () => Promise<void>;
-  onCommitAndPushAll: () => Promise<string>;
-  onOpenGitDiff: (path: string) => void;
-  onToggleCockpit: () => void;
   onToggleDictation: () => void;
 };
 
 export function Sidebar({
-  sidebarView,
-  setSidebarView,
-  isLiveCockpitOpen,
   isDictationListening,
-  workspaceRoot,
-  groupedEpics,
-  selectedEpicId,
-  highlightedTaskPath,
-  hideDone,
-  setHideDone,
-  gitStatus,
-  isLoadingGitStatus,
-  groupedGitFiles,
-  selectedDiffPath,
   isFileSearchVisible,
   setIsFileSearchVisible,
   fileSearchQuery,
@@ -52,27 +82,10 @@ export function Sidebar({
   fileSearchResults,
   isSearchingFiles,
   projectTreeRef,
-  projectTreeData,
-  expandedPaths,
-  loadingDirectories,
-  projectSelection,
   fileSearchInputRef,
   handlers,
 }: {
-  sidebarView: SidebarView;
-  setSidebarView: React.Dispatch<React.SetStateAction<SidebarView>>;
-  isLiveCockpitOpen: boolean;
   isDictationListening: boolean;
-  workspaceRoot: string | null;
-  groupedEpics: { ongoing: EpicSummary[]; activeInitiatives: EpicSummary[]; completedInitiatives: EpicSummary[] };
-  selectedEpicId: string | null;
-  highlightedTaskPath: string | null;
-  hideDone: boolean;
-  setHideDone: React.Dispatch<React.SetStateAction<boolean>>;
-  gitStatus: GitRepoStatus | null;
-  isLoadingGitStatus: boolean;
-  groupedGitFiles: { changed: GitChangedFile[]; added: GitChangedFile[] };
-  selectedDiffPath: string | null;
   isFileSearchVisible: boolean;
   setIsFileSearchVisible: React.Dispatch<React.SetStateAction<boolean>>;
   fileSearchQuery: string;
@@ -80,18 +93,76 @@ export function Sidebar({
   fileSearchResults: FileSearchResult[];
   isSearchingFiles: boolean;
   projectTreeRef: RefObject<TreeApi<ProjectTreeNode> | null>;
-  projectTreeData: ProjectTreeNode[];
-  expandedPaths: string[];
-  loadingDirectories: string[];
-  projectSelection: string | null;
   fileSearchInputRef: RefObject<HTMLInputElement | null>;
   handlers: SidebarHandlers;
 }) {
+  const dispatch = useAppDispatch();
+
+  // --- Redux reads (formerly props) ---
+
+  const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
+  const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
+  const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
+  const selectedEpicId = useAppSelector(selectSelectedEpicId);
+  const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
+  const hideDone = useAppSelector((s: RootState) => s.uiPrefs.hideDone);
+  const gitStatus = useAppSelector(selectGitStatus);
+  const isLoadingGitStatus = useAppSelector(selectIsLoadingGitStatus);
+  const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
+  const isLiveCockpitOpen = useAppSelector(selectIsLiveCockpitOpen);
+  const directoryEntries = useAppSelector((s: RootState) => s.workspace.directoryEntries);
+  const expandedPaths = useAppSelector((s: RootState) => s.workspace.expandedPaths);
+  const loadingDirectories = useAppSelector((s: RootState) => s.workspace.loadingDirectories);
+
+  // --- Computed from Redux (formerly App.tsx useMemos) ---
+
+  const groupedEpics = useMemo(() => {
+    const epics = workspaceSummary?.epics ?? [];
+    const visibleTaskCount = (epic: EpicSummary) => filterVisibleTasks(epic.tasks, hideDone).length;
+
+    const ongoing = [...epics.filter(isOngoingEpic)]
+      .filter((epic) => !hideDone || visibleTaskCount(epic) > 0)
+      .sort((left, right) => computeEpicProgressPercent(left.tasks) - computeEpicProgressPercent(right.tasks));
+    const initiatives = epics.filter((epic) => !isOngoingEpic(epic));
+    const activeInitiatives = initiatives
+      .filter((epic) => !isCompletedEpic(epic))
+      .filter((epic) => !hideDone || visibleTaskCount(epic) > 0);
+    const completedInitiatives = initiatives.filter(isCompletedEpic);
+
+    return {
+      ongoing,
+      activeInitiatives,
+      completedInitiatives: hideDone ? [] : completedInitiatives,
+    };
+  }, [workspaceSummary, hideDone]);
+
+  const groupedGitFiles = useMemo(() => {
+    const files = gitStatus?.files ?? [];
+    return {
+      changed: files.filter((file) => !isNewGitStatus(file.status)),
+      added: files.filter((file) => isNewGitStatus(file.status)),
+    };
+  }, [gitStatus]);
+
+  const rootEntries = workspaceRoot ? directoryEntries[workspaceRoot] ?? [] : [];
+  const projectTreeData = useMemo(
+    () => buildProjectTree(rootEntries, directoryEntries),
+    [rootEntries, directoryEntries],
+  );
+
+  const openTabs = useAppSelector(selectVisibleTabs);
+  const activeTabId = useAppSelector(selectActiveTabId);
+  const projectSelection = useMemo(() => {
+    const activeProjectTab = openTabs.find((tab) => tab.id === activeTabId && tab.kind === "project-file");
+    return activeProjectTab?.path ?? null;
+  }, [openTabs, activeTabId]);
+
   const hasWorkspace = workspaceRoot !== null;
 
-  const { isCommittingAll, commitNotice, handleCommitAndPushAll } = useCommitAndPushAction(
-    handlers.onCommitAndPushAll,
-  );
+  // --- Commit-and-push with UI state ---
+
+  const commitFn = () => dispatch(commitAndPushAllFromWorkspace()).unwrap();
+  const { isCommittingAll, commitNotice, handleCommitAndPushAll } = useCommitAndPushAction(commitFn);
 
   function handleCopyTaskCommand(command: string) {
     navigator.clipboard.writeText(command).catch(() => {});
@@ -103,19 +174,19 @@ export function Sidebar({
         <div className="tab-strip">
           <button
             className={sidebarView === "tasks" ? "tab active" : "tab"}
-            onClick={() => setSidebarView("tasks")}
+            onClick={() => dispatch(sidebarViewChanged("tasks"))}
           >
             Tasks
           </button>
           <button
             className={sidebarView === "project" ? "tab active" : "tab"}
-            onClick={() => setSidebarView("project")}
+            onClick={() => dispatch(sidebarViewChanged("project"))}
           >
             Files
           </button>
           <button
             className={sidebarView === "diff" ? "tab active" : "tab"}
-            onClick={() => setSidebarView("diff")}
+            onClick={() => dispatch(sidebarViewChanged("diff"))}
           >
             Diff
           </button>
@@ -123,7 +194,7 @@ export function Sidebar({
         <div className="sidebar-actions">
         <button
           className={isLiveCockpitOpen ? "cockpit-launch-btn open" : "cockpit-launch-btn"}
-          onClick={handlers.onToggleCockpit}
+          onClick={() => dispatch(toggleCockpit())}
           title="Open live cockpit"
           aria-label="Open live cockpit"
         >
@@ -196,7 +267,7 @@ export function Sidebar({
                     )}
                     <button
                       className="secondary-button compact-button icon-button"
-                      onClick={handlers.onRefreshProjectTree}
+                      onClick={() => dispatch(refreshProjectTree({}))}
                       title="Refresh files"
                       aria-label="Refresh files"
                     >
@@ -212,7 +283,7 @@ export function Sidebar({
                     query={fileSearchQuery}
                     results={fileSearchResults}
                     isSearching={isSearchingFiles}
-                    onOpenFile={(path) => void handlers.onOpenFile(path, "project")}
+                    onOpenFile={(path) => void dispatch(openFile({ path, source: "project" }))}
                   />
                 ) : (
                   <ProjectTreePanel
@@ -221,8 +292,8 @@ export function Sidebar({
                     rootPath={workspaceRoot!}
                     expandedPaths={expandedPaths}
                     loadingDirectories={loadingDirectories}
-                    onToggleDirectory={handlers.onToggleDirectory}
-                    onOpenFile={(path) => handlers.onOpenFile(path, "project")}
+                    onToggleDirectory={async (path: string) => { await dispatch(toggleDirectory({ path })); }}
+                    onOpenFile={async (path) => { await dispatch(openFile({ path, source: "project" })); }}
                     onCreateDirectory={handlers.onCreateDirectory}
                     onCreateMarkdownFile={handlers.onCreateMarkdownFile}
                     onCreateTextFile={handlers.onCreateTextFile}
@@ -244,7 +315,7 @@ export function Sidebar({
                 <div className="task-filter-row">
                   <button
                     className="secondary-button compact-button icon-button"
-                    onClick={handlers.onRefreshWorkspaceSummary}
+                    onClick={() => dispatch(refreshWorkspaceSummary())}
                     title="Refresh tasks"
                     aria-label="Refresh tasks"
                   >
@@ -255,7 +326,7 @@ export function Sidebar({
                   </button>
                   <button
                     className={hideDone ? "secondary-button compact-button icon-button active-toggle" : "secondary-button compact-button icon-button"}
-                    onClick={() => setHideDone((current) => !current)}
+                    onClick={() => dispatch(hideDoneToggled())}
                     title={hideDone ? "Show done" : "Hide done"}
                     aria-label={hideDone ? "Show done" : "Hide done"}
                   >
@@ -272,12 +343,12 @@ export function Sidebar({
                 selectedEpicId={selectedEpicId}
                 selectedTaskPath={highlightedTaskPath}
                 hideCompletedTasks={hideDone}
-                onToggleEpic={handlers.onToggleEpic}
-                onOpenTask={handlers.onOpenTask}
-                onOpenTaskArtifact={handlers.onOpenTaskArtifact}
-                onRevealTask={handlers.onRevealTask}
-                onRevealEpic={handlers.onRevealEpic}
-                onOpenFile={handlers.onOpenFile}
+                onToggleEpic={(epicId) => dispatch(epicToggled(epicId))}
+                onOpenTask={(task) => dispatch(openTaskByPath({ taskPath: task.path }))}
+                onOpenTaskArtifact={(task, fileName) => dispatch(openTaskArtifactForTask({ task, fileName }))}
+                onRevealTask={(taskPath) => dispatch(revealTaskPathInProjectBrowser({ taskPath, projectTreeRef }))}
+                onRevealEpic={(epicPath) => dispatch(revealFileInProjectBrowser({ filePath: epicPath, projectTreeRef }))}
+                onOpenFile={async (path, source) => { await dispatch(openFile({ path, source })); }}
                 onCopyTaskCommand={handleCopyTaskCommand}
               />
               <EpicTaskGroup
@@ -286,12 +357,12 @@ export function Sidebar({
                 selectedEpicId={selectedEpicId}
                 selectedTaskPath={highlightedTaskPath}
                 hideCompletedTasks={hideDone}
-                onToggleEpic={handlers.onToggleEpic}
-                onOpenTask={handlers.onOpenTask}
-                onOpenTaskArtifact={handlers.onOpenTaskArtifact}
-                onRevealTask={handlers.onRevealTask}
-                onRevealEpic={handlers.onRevealEpic}
-                onOpenFile={handlers.onOpenFile}
+                onToggleEpic={(epicId) => dispatch(epicToggled(epicId))}
+                onOpenTask={(task) => dispatch(openTaskByPath({ taskPath: task.path }))}
+                onOpenTaskArtifact={(task, fileName) => dispatch(openTaskArtifactForTask({ task, fileName }))}
+                onRevealTask={(taskPath) => dispatch(revealTaskPathInProjectBrowser({ taskPath, projectTreeRef }))}
+                onRevealEpic={(epicPath) => dispatch(revealFileInProjectBrowser({ filePath: epicPath, projectTreeRef }))}
+                onOpenFile={async (path, source) => { await dispatch(openFile({ path, source })); }}
                 onCopyTaskCommand={handleCopyTaskCommand}
               />
               <EpicTaskGroup
@@ -300,12 +371,12 @@ export function Sidebar({
                 selectedEpicId={selectedEpicId}
                 selectedTaskPath={highlightedTaskPath}
                 hideCompletedTasks={hideDone}
-                onToggleEpic={handlers.onToggleEpic}
-                onOpenTask={handlers.onOpenTask}
-                onOpenTaskArtifact={handlers.onOpenTaskArtifact}
-                onRevealTask={handlers.onRevealTask}
-                onRevealEpic={handlers.onRevealEpic}
-                onOpenFile={handlers.onOpenFile}
+                onToggleEpic={(epicId) => dispatch(epicToggled(epicId))}
+                onOpenTask={(task) => dispatch(openTaskByPath({ taskPath: task.path }))}
+                onOpenTaskArtifact={(task, fileName) => dispatch(openTaskArtifactForTask({ task, fileName }))}
+                onRevealTask={(taskPath) => dispatch(revealTaskPathInProjectBrowser({ taskPath, projectTreeRef }))}
+                onRevealEpic={(epicPath) => dispatch(revealFileInProjectBrowser({ filePath: epicPath, projectTreeRef }))}
+                onOpenFile={async (path, source) => { await dispatch(openFile({ path, source })); }}
                 onCopyTaskCommand={handleCopyTaskCommand}
               />
             </section>
@@ -316,7 +387,7 @@ export function Sidebar({
                 <div className="task-filter-row diff-header-actions">
                   <button
                     className="secondary-button compact-button icon-button"
-                    onClick={() => void handlers.onRefreshGitStatus()}
+                    onClick={() => void dispatch(refreshGitStatusForWorkspace())}
                     title="Refresh diff"
                     aria-label="Refresh diff"
                     disabled={isLoadingGitStatus}
@@ -362,7 +433,10 @@ export function Sidebar({
                             key={file.path}
                             file={file}
                             selectedDiffPath={selectedDiffPath}
-                            onOpenDiff={(diffFile) => handlers.onOpenGitDiff(diffFile.path)}
+                            onOpenDiff={(diffFile) => {
+                              dispatch(gitDiffPathSelected(diffFile.path));
+                              dispatch(gitDiffTabOpened({ path: diffFile.path }));
+                            }}
                           />
                         ))}
                       </ul>
@@ -379,7 +453,10 @@ export function Sidebar({
                             key={file.path}
                             file={file}
                             selectedDiffPath={selectedDiffPath}
-                            onOpenDiff={(diffFile) => handlers.onOpenGitDiff(diffFile.path)}
+                            onOpenDiff={(diffFile) => {
+                              dispatch(gitDiffPathSelected(diffFile.path));
+                              dispatch(gitDiffTabOpened({ path: diffFile.path }));
+                            }}
                           />
                         ))}
                       </ul>

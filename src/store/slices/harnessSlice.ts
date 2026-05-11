@@ -1,10 +1,11 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { AgentStatus, BridgeDiffPayload, SessionActivity } from "../../types";
+import type { AgentStatus, BridgeDiffPayload, SessionActivity, TerminalSessionInfo } from "../../types";
 import { applySessionActivityEvent } from "../../harness/activity";
 import { sessionsSlice } from "./sessionsSlice";
 
 // Harness slice — owns agent activity state, session statuses, and the
-// active/live terminal session IDs.
+// active/live terminal session IDs. After T063.4, also owns the terminal
+// session list (previously component-local useState in TerminalPanel).
 
 export type SessionActivityBySession = Record<number, SessionActivity>;
 
@@ -13,6 +14,7 @@ export interface HarnessState {
   sessionActivity: SessionActivityBySession;
   activeTerminalSessionId: number | null;
   liveTerminalSessionId: number | null;
+  sessionsList: TerminalSessionInfo[];
 }
 
 const initialState: HarnessState = {
@@ -20,6 +22,7 @@ const initialState: HarnessState = {
   sessionActivity: {},
   activeTerminalSessionId: null,
   liveTerminalSessionId: null,
+  sessionsList: [],
 };
 
 export const harnessSlice = createSlice({
@@ -97,6 +100,23 @@ export const harnessSlice = createSlice({
     liveSessionChanged(state, action: PayloadAction<number | null>) {
       state.liveTerminalSessionId = action.payload;
     },
+
+    // Terminal session lifecycle — added in T063.4
+    terminalSessionCreated(state, action: PayloadAction<TerminalSessionInfo>) {
+      state.sessionsList.push(action.payload);
+      state.activeTerminalSessionId = action.payload.id;
+      state.liveTerminalSessionId = action.payload.id;
+    },
+    terminalSessionClosed(state, action: PayloadAction<number>) {
+      const sid = action.payload;
+      state.sessionsList = state.sessionsList.filter((s) => s.id !== sid);
+      if (state.activeTerminalSessionId === sid) {
+        state.activeTerminalSessionId = state.sessionsList[state.sessionsList.length - 1]?.id ?? null;
+      }
+      if (state.liveTerminalSessionId === sid) {
+        state.liveTerminalSessionId = state.sessionsList[state.sessionsList.length - 1]?.id ?? null;
+      }
+    },
   },
   extraReducers: (builder) => {
     // Cross-slice cleanup: when sessionsSlice removes a session, clean up
@@ -119,6 +139,8 @@ export const {
   harnessSessionEnded,
   activeSessionChanged,
   liveSessionChanged,
+  terminalSessionCreated,
+  terminalSessionClosed,
 } = harnessSlice.actions;
 
 /** Log digest: what changed in harness state after an action. */
