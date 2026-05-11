@@ -348,7 +348,7 @@ Nothing in this table is task-path or epic-selection data. If you find yourself 
 
 ## What this document intentionally omits
 
-- State architecture (post-T053 migration to Redux Toolkit) — see [`docs/state-architecture.md`](../../docs/state-architecture.md) for slice boundaries, action naming, selectors, action log, and testing strategy.
+- State architecture (post-T053 migration to Redux Toolkit) — see [`state-architecture.md`](state-architecture.md) for slice boundaries, action naming, selectors, action log, and testing strategy.
 - `parseChecklistDocument()` / `parseTraceDocument()` internals — these are in `parsers/checklist-parser.ts` and `parsers/trace-parser.ts`; read the source if you need to change parsing behavior.
 - Git diff viewer internals (`list_git_changes`, `read_git_head_file`) — routine Rust + Monaco plumbing.
 - Full markdown rendering pipeline — standard `react-markdown` + `remark-gfm`, no custom plugins.
