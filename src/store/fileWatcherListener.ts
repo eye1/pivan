@@ -1,0 +1,100 @@
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { AppDispatch, RootState } from "./store";
+import type { FileWatchEvent, FileWatchEventKind } from "./fileWatcherRoutes";
+import { computeFileWatchRoutes } from "./fileWatcherRoutes";
+import { refreshOpenCleanTabsFromDisk } from "./thunks/tabsThunks";
+import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "./thunks/workspaceThunks";
+import { loadGitStatus } from "./thunks/gitThunks";
+
+interface TauriFileWatchEvent {
+  path: string;
+  kind: string;
+}
+
+let unlistenFileFn: UnlistenFn | null = null;
+let unlistenDirFn: UnlistenFn | null = null;
+let startPromise: Promise<() => void> | null = null;
+
+export async function startFileWatcherListener(
+  dispatch: AppDispatch,
+  getState: () => RootState,
+): Promise<() => void> {
+  if (startPromise) {
+    await startPromise;
+  }
+
+  startPromise = (async () => {
+    stopFileWatcherListener();
+
+    const schedules = new Map<string, ReturnType<typeof setTimeout>>();
+
+    const coalescedDispatch = (targetName: string, fn: () => void) => {
+      const existing = schedules.get(targetName);
+      if (existing) clearTimeout(existing);
+      schedules.set(
+        targetName,
+        setTimeout(() => {
+          schedules.delete(targetName);
+          fn();
+        }, 50),
+      );
+    };
+
+    const handleEvent = (eventKind: FileWatchEventKind, payload: TauriFileWatchEvent) => {
+      const event: FileWatchEvent = { kind: eventKind, path: payload.path, subKind: payload.kind };
+      const routes = computeFileWatchRoutes(event, getState());
+
+      if (routes.refreshTabs) {
+        coalescedDispatch("refreshTabs", () => {
+          dispatch(refreshOpenCleanTabsFromDisk());
+        });
+      }
+      if (routes.refreshWorkspaceSummary) {
+        coalescedDispatch("refreshWorkspaceSummary", () => {
+          dispatch(refreshWorkspaceSummary());
+        });
+      }
+      if (routes.refreshGitStatus) {
+        coalescedDispatch("loadGitStatus", () => {
+          dispatch(loadGitStatus(payload.path));
+        });
+      }
+      if (routes.reloadDirectory) {
+        coalescedDispatch("ensureDirectoryLoaded", () => {
+          dispatch(
+            ensureDirectoryLoaded({
+              path: routes.reloadDirectory!,
+              forceRefresh: true,
+              silent: true,
+            }),
+          );
+        });
+      }
+    };
+
+    const unlistenFile = await listen<TauriFileWatchEvent>("file-changed", (event) => {
+      handleEvent("file-changed", event.payload);
+    });
+
+    const unlistenDir = await listen<TauriFileWatchEvent>("directory-changed", (event) => {
+      handleEvent("directory-changed", event.payload);
+    });
+
+    unlistenFileFn = unlistenFile;
+    unlistenDirFn = unlistenDir;
+    return () => stopFileWatcherListener();
+  })();
+
+  return startPromise;
+}
+
+export function stopFileWatcherListener(): void {
+  if (unlistenFileFn) {
+    unlistenFileFn();
+    unlistenFileFn = null;
+  }
+  if (unlistenDirFn) {
+    unlistenDirFn();
+    unlistenDirFn = null;
+  }
+}

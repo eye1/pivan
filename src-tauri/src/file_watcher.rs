@@ -1,0 +1,199 @@
+use notify::RecursiveMode;
+use notify_debouncer_mini::{new_debouncer, DebouncedEvent, DebounceEventResult};
+use serde::Serialize;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use tauri::{AppHandle, Emitter};
+
+const DEBOUNCE_WINDOW_MS: u64 = 100;
+
+const IGNORE_PATTERNS: &[&str] = &[
+    ".git/",
+    "node_modules/",
+    "dist/",
+    "coverage/",
+    ".repohub-gui-state-log/",
+    "target/",
+    "__pycache__/",
+    ".pytest_cache/",
+    ".idea/",
+    ".vscode/",
+    ".DS_Store",
+    ".next/",
+    "build/",
+];
+
+#[derive(Clone, Serialize, Debug)]
+#[serde(rename_all = "camelCase")]
+struct FileWatchEvent {
+    path: String,
+    kind: String,
+}
+
+/// Owns the debouncer; dropping stops the internal watcher thread.
+pub struct FileWatcher {
+    _debouncer: notify_debouncer_mini::Debouncer<notify::RecommendedWatcher>,
+}
+
+impl FileWatcher {
+    pub fn start(workspace_root: PathBuf, app_handle: AppHandle) -> Result<Self, String> {
+        let root = workspace_root.clone();
+
+        let mut debouncer = new_debouncer(
+            Duration::from_millis(DEBOUNCE_WINDOW_MS),
+            move |res: DebounceEventResult| {
+                handle_debounced_events(res, &app_handle);
+            },
+        )
+        .map_err(|e| format!("Failed to create file watcher debouncer: {}", e))?;
+
+        debouncer
+            .watcher()
+            .watch(&root, RecursiveMode::Recursive)
+            .map_err(|e| format!("Failed to watch {}: {}", root.display(), e))?;
+
+        eprintln!(
+            "[file_watcher] Watching {} (recursive, {}ms debounce)",
+            root.display(),
+            DEBOUNCE_WINDOW_MS
+        );
+
+        Ok(FileWatcher {
+            _debouncer: debouncer,
+        })
+    }
+}
+
+fn is_ignored(path: &Path) -> bool {
+    for pattern in IGNORE_PATTERNS {
+        if pattern.ends_with('/') {
+            let dir_name = &pattern[..pattern.len() - 1];
+            if path.components().any(|c| c.as_os_str() == std::ffi::OsStr::new(dir_name)) {
+                return true;
+            }
+        } else if let Some(file_name) = path.file_name() {
+            if file_name == std::ffi::OsStr::new(pattern) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn handle_debounced_events(res: DebounceEventResult, app_handle: &AppHandle) {
+    let events = match res {
+        Ok(events) => events,
+        Err(error) => {
+            eprintln!("[file_watcher] Watch error: {:?}", error);
+            return;
+        }
+    };
+    for event in events {
+        emit_event_for_path(&event, app_handle);
+    }
+}
+
+fn emit_event_for_path(event: &DebouncedEvent, app_handle: &AppHandle) {
+    let path = &event.path;
+
+    if is_ignored(path) {
+        return;
+    }
+
+    // Stat at event time: debouncer loses the original EventKind.
+    let (event_name, kind) = match path.try_exists() {
+        Ok(true) if path.is_dir() => ("directory-changed", "modified"),
+        Ok(true) => ("file-changed", "modified"),
+        Ok(false) => ("file-changed", "deleted"),
+        Err(_) => return,
+    };
+
+    let payload = FileWatchEvent {
+        path: path.display().to_string(),
+        kind: kind.to_string(),
+    };
+
+    if let Err(e) = app_handle.emit(event_name, payload) {
+        eprintln!(
+            "[file_watcher] Failed to emit {} for {}: {}",
+            event_name,
+            path.display(),
+            e
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ignore_git_directory() {
+        assert!(is_ignored(Path::new("/ws/.git/objects/abc")));
+        assert!(is_ignored(Path::new("/ws/repos/foo/.git/config")));
+        assert!(is_ignored(Path::new("/ws/.git")));
+    }
+
+    #[test]
+    fn ignore_node_modules() {
+        assert!(is_ignored(Path::new("/ws/node_modules/react/index.js")));
+        assert!(is_ignored(Path::new("/ws/app/node_modules/pkg/foo")));
+    }
+
+    #[test]
+    fn ignore_dist_coverage_target() {
+        assert!(is_ignored(Path::new("/ws/dist/bundle.js")));
+        assert!(is_ignored(Path::new("/ws/coverage/lcov.info")));
+        assert!(is_ignored(Path::new("/ws/target/debug/build")));
+    }
+
+    #[test]
+    fn ignore_cache_and_ide_dirs() {
+        assert!(is_ignored(Path::new(
+            "/ws/__pycache__/module.cpython-311.pyc"
+        )));
+        assert!(is_ignored(Path::new("/ws/.pytest_cache/v/cache/nodeids")));
+        assert!(is_ignored(Path::new("/ws/.idea/workspace.xml")));
+        assert!(is_ignored(Path::new("/ws/.vscode/settings.json")));
+    }
+
+    #[test]
+    fn ignore_ds_store() {
+        assert!(is_ignored(Path::new("/ws/.DS_Store")));
+        assert!(is_ignored(Path::new("/ws/subdir/.DS_Store")));
+    }
+
+    #[test]
+    fn ignore_state_log_dir() {
+        assert!(is_ignored(Path::new(
+            "/ws/.repohub-gui-state-log/2026-05-10.jsonl"
+        )));
+    }
+
+    #[test]
+    fn ignore_next_and_build_dirs() {
+        assert!(is_ignored(Path::new("/ws/.next/server/pages/index.html")));
+        assert!(is_ignored(Path::new("/ws/build/output.txt")));
+    }
+
+    #[test]
+    fn non_ignored_paths() {
+        assert!(!is_ignored(Path::new("/ws/src/main.rs")));
+        assert!(!is_ignored(Path::new(
+            "/ws/epics/E0001-foo/T001-bar/v1/checklist.md"
+        )));
+        assert!(!is_ignored(Path::new("/ws/repos/my-repo/src/App.tsx")));
+        assert!(!is_ignored(Path::new("/ws/README.md")));
+        assert!(!is_ignored(Path::new("/ws/package.json")));
+    }
+
+    #[test]
+    fn ignore_case_sensitive() {
+        assert!(!is_ignored(Path::new("/ws/.GIT/objects")));
+    }
+
+    #[test]
+    fn build_script_not_ignored() {
+        assert!(!is_ignored(Path::new("/ws/build-script.sh")));
+    }
+}

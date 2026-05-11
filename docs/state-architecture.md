@@ -288,6 +288,64 @@ localStorage.setItem("repohub-gui.state-log", "force-off");  // disable in dev
 
 ---
 
+## File Watcher (T055)
+
+The file watcher replaces the 3-second polling interval with event-driven filesystem change
+detection. A Rust-side watcher (`notify` + `notify-debouncer-mini`) monitors the workspace
+root recursively and emits Tauri events on actual filesystem changes; the frontend listener
+routes each event to existing thunks. No polling. No new Redux actions or reducers.
+
+### Rust-side watcher (`src-tauri/src/file_watcher.rs`)
+
+- **Crate:** `notify-debouncer-mini` (100ms per-path debounce window).
+- **Startup:** backend-only, once at app init in `lib.rs::setup()`. No runtime workspace switch.
+- **Events:** `file-changed { path, kind }` and `directory-changed { path, kind }`.
+- **Symlinks:** followed (the `notify` default).
+- **Tear-down:** drop of managed state on app close stops the watcher thread.
+
+### Ignore-pattern list
+
+Hardcoded path-component matching (no regex). No events emitted for paths under these
+directories or matching these file names:
+
+```
+.git/  node_modules/  dist/  coverage/  .repohub-gui-state-log/  target/
+__pycache__/  .pytest_cache/  .idea/  .vscode/  .DS_Store  .next/  build/
+```
+
+### Frontend listener (`src/store/fileWatcherListener.ts`)
+
+Mirrors `harnessListener.ts` shape: single Tauri event subscription, promise-serialised
+StrictMode safety, plan-and-dispatch pattern. 50ms per-dispatch-target coalesce collapses
+burst writes (e.g. `git checkout` of 50 files) into one trailing-edge dispatch per thunk.
+
+**Routing table (event → thunk):**
+
+| Event + match | Dispatch |
+|---|---|
+| `file-changed` on a tab's underlying path | `refreshOpenCleanTabsFromDisk()` |
+| `file-changed` on `epics/**/checklist.md`, `plan.md`, `trace.md` | `refreshWorkspaceSummary()` |
+| `file-changed` on any path in workspace | `loadGitStatus(path)` |
+| `directory-changed` inside `expandedPaths` | `ensureDirectoryLoaded({ path, forceRefresh: true, silent: true })` |
+| `directory-changed` on workspace-root child | `refreshWorkspaceSummary()` |
+
+### A14 conformance
+
+The file-watcher listener follows A14 identically to the harness listener: dispatches only
+per-domain data writes (workspace, tabs, git). UI-state actions (`tabActivated`, `tabClosed`,
+`liveSessionChanged`, `taskOpened`, `selectionCleared`, `cockpitShown`, `cockpitHidden`)
+are forbidden. Failures from file-watcher-triggered IO may surface via the
+`workspaceErrorSet` carve-out (audit Finding 1).
+
+### Action log impact
+
+The `actionLog.ts` EXCLUDED_PATTERNS was trimmed to `["harness/refreshTouchedFiles"]`.
+Formerly-excluded poll-driven actions (`workspace/refreshProjectTree`,
+`tabs/refreshOpenCleanTabsFromDisk`, `workspace/ensureDirectoryLoaded`) are now rare and
+meaningful — dispatched only on actual filesystem changes.
+
+---
+
 ## Per-Slice logDigest Interface
 
 Each slice optionally exports:

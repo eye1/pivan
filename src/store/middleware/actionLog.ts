@@ -85,17 +85,8 @@ function buildDigest(state: RootState): Record<string, unknown> {
   return digest;
 }
 
-/** Actions to exclude from the log entirely. */
 const EXCLUDED_PATTERNS: string[] = [
-  // Poll-driven actions from the 3-second polling interval spill into the
-  // action log and drown out user-driven signal. Excluded until the
-  // filesystem cache moves out of Redux.
-  "tabs/refreshOpenCleanTabsFromDisk",
-  "workspace/refreshProjectTree",
-  "workspace/ensureDirectoryLoaded",
-  // Internal thunk lifecycle markers (not user-driven).
   "harness/refreshTouchedFiles",
-  "harness/_syncTaskSelection",
 ];
 
 function shouldSkip(actionType: string): boolean {

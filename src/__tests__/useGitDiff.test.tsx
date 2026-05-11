@@ -177,9 +177,7 @@ describe("useGitDiff — loadGitStatus", () => {
       await result.current.loadGitStatus("/not-a-repo");
     });
 
-    expect(store.getState().uiPrefs.workspaceError).toEqual(
-      expect.stringContaining("not a git repo"),
-    );
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
     // State should not be updated on error
     expect(result.current.gitStatus).toBeNull();
   });

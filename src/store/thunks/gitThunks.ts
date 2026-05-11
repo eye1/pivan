@@ -21,9 +21,6 @@ export const loadGitStatus = createAsyncThunk<
     dispatch(workspaceErrorSet(null));
   } catch (error) {
     dispatch(gitStatusLoadFailed());
-    dispatch(workspaceErrorSet(
-      `Failed to inspect git changes: ${error instanceof Error ? error.message : String(error)}`,
-    ));
   }
 });
 

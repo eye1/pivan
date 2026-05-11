@@ -1,4 +1,5 @@
 mod dictation;
+mod file_watcher;
 mod git_ops;
 pub mod harness_bridge;
 mod state_log;
@@ -272,6 +273,13 @@ pub fn run() {
         .manage(DictationState::default())
         .setup(|app| {
             let workspace_root = current_workspace_root()?;
+
+            // Start the filesystem watcher (replaces the 3s polling interval in the frontend).
+            // The watcher runs on its own internal thread and emits `file-changed` / `directory-changed`
+            // Tauri events on filesystem activity. Managed state lifetime = app lifetime.
+            let fw = file_watcher::FileWatcher::start(workspace_root.clone(), app.handle().clone())?;
+            app.manage(fw);
+
             let bridge_state = app.state::<HarnessBridgeState>();
             let running = bridge_state.running.clone();
             let status = start_harness_bridge(app.handle().clone(), workspace_root, running)?;

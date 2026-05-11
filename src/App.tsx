@@ -42,6 +42,7 @@ import { useFileEntryActions } from "./hooks/useFileEntryActions";
 import { commitAndPushAll } from "./services/git";
 import { store } from "./store/store";
 import { startHarnessListener } from "./store/harnessListener";
+import { startFileWatcherListener } from "./store/fileWatcherListener";
 
 function App() {
   const dispatch = useAppDispatch();
@@ -118,7 +119,6 @@ function App() {
     openFile,
     closeTab,
     handleMarkdownLinkClick,
-    refreshOpenCleanTabsFromDisk,
     refreshActiveTab,
     openGitDiffTab,
     openAgentDiffTab,
@@ -305,6 +305,19 @@ function App() {
     return () => { cancelled = true; cleanup?.(); };
   }, []);
 
+  // File watcher listener — replaces the 3-second polling interval with event-driven
+  // filesystem change detection. Subscribes to `file-changed` and `directory-changed`
+  // Tauri events emitted by the Rust `file_watcher`.
+  useEffect(() => {
+    let cancelled = false;
+    let cleanup: (() => void) | undefined;
+    startFileWatcherListener(store.dispatch, store.getState).then((fn) => {
+      if (!cancelled) cleanup = fn;
+      else fn(); // StrictMode
+    });
+    return () => { cancelled = true; cleanup?.(); };
+  }, []);
+
   useEffect(() => {
     const maybeRefreshWorkspace = () => {
       const now = Date.now();
@@ -334,17 +347,10 @@ function App() {
     void loadGitStatus(gitContextPath);
   }, [workspace, gitContextPath]);
 
-  useEffect(() => {
-    if (!workspace) return;
-    const intervalId = window.setInterval(() => {
-      if (document.visibilityState !== "visible") {
-        return;
-      }
-      void refreshProjectTree(true); // silent=true: no loading indicators during background poll
-      void refreshOpenCleanTabsFromDisk();
-    }, 3000);
-    return () => window.clearInterval(intervalId);
-  }, [workspace, refreshProjectTree, refreshOpenCleanTabsFromDisk]);
+  // NOTE: the 3-second polling interval previously here was removed in T055.
+  // File changes are now detected by the Rust file watcher and routed through
+  // `fileWatcherListener.ts`. The `visibilitychange` handler above serves as a
+  // belt-and-suspenders full workspace refresh on focus return.
 
   useEffect(() => {
     setIsWhatsLeftExpanded(false);
