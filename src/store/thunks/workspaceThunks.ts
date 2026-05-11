@@ -145,7 +145,6 @@ export const revealTaskPathInProjectBrowser = createAsyncThunk<
 
 // toggleDirectory — expand or collapse a directory node in the project tree.
 // Dispatched by Sidebar's project tree panel when a directory is clicked.
-// Replaces the inline logic formerly in useWorkspaceTree's toggleDir callback.
 
 export const toggleDirectory = createAsyncThunk<void, { path: string }>(
   "workspace/toggleDirectory",

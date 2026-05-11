@@ -1,36 +1,9 @@
-import type { CockpitDiffSelection, CockpitTurn, CockpitTurnFile, EditRecord } from "../types";
-import { relativeTime, workspaceRelativePath } from "../utils";
+import type { CockpitDiffSelection, CockpitTurn, EditRecord } from "../types";
+import { formatTurnClock, relativeTime, workspaceRelativePath } from "../utils";
 import { EmptyState } from "../sharedComponents";
-
-// Harness-path filtering
-
-export function isHarnessReviewPath(path: string): boolean {
-  return (
-    /\/epics\//.test(path) ||
-    /\/audits\//.test(path) ||
-    /\/reports\//.test(path) ||
-    /\/(CLAUDE|README|SETUP|MEMORY|repos)\.md$/.test(path) ||
-    /\/(INDEX|epic|checklist|plan|trace)\.md$/.test(path)
-  );
-}
-
-// Turn file helpers
-
-export function getTurnFiles(turn: CockpitTurn): CockpitTurnFile[] {
-  return Object.values(turn.files)
-    .filter((file) => !isHarnessReviewPath(file.path))
-    .sort((left, right) => right.lastEditTs - left.lastEditTs);
-}
-
-export function getVisibleTurns(turns: CockpitTurn[]): CockpitTurn[] {
-  return turns.filter((turn) => getTurnFiles(turn).some((file) => file.edits.length > 0));
-}
+import { getTurnFiles } from "../lib/cockpitTurnHelpers";
 
 // CockpitTurnTimeline
-
-function formatTurnClock(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-}
 
 function shouldShowPromptPreview(promptPreview: string | null): boolean {
   if (!promptPreview) return false;

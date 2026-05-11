@@ -84,6 +84,66 @@ export default tseslint.config(
       "@typescript-eslint/no-unsafe-function-type": "off",
     },
   },
+  // Custom rule: no-component-export
+  // React components are PascalCase. Any camelCase export from a component file
+  // is pure logic that belongs in lib/, parsers/, or utils.ts. No allowlist needed.
+  {
+    files: ["src/components/**/*.tsx"],
+    plugins: {
+      "no-component-export": {
+        rules: {
+          "no-component-export": {
+            meta: {
+              type: "problem",
+              docs: {
+                description:
+                  "Forbid camelCase exports from component files (logic-dumping prevention)",
+              },
+              schema: [],
+            },
+            create(context) {
+              const filename = context.filename ?? context.getFilename?.();
+              const base = filename?.split("/").pop()?.replace(/\.tsx$/, "") ?? "";
+
+              function reportCamelCaseExport(node, name) {
+                // PascalCase (starts uppercase) = component → allowed
+                // camelCase (starts lowercase) = utility → flag it
+                if (name && name[0] === name[0].toLowerCase()) {
+                  context.report({
+                    node,
+                    message: `Component file "${base}.tsx" exports "${name}" — move pure logic to lib/, parsers/, or utils.ts.`,
+                  });
+                }
+              }
+
+              return {
+                ExportNamedDeclaration(node) {
+                  if (node.declaration?.type === "FunctionDeclaration" && node.declaration.id) {
+                    reportCamelCaseExport(node, node.declaration.id.name);
+                  }
+                  if (node.declaration?.type === "VariableDeclaration") {
+                    for (const decl of node.declaration.declarations) {
+                      if (decl.id.type === "Identifier") {
+                        reportCamelCaseExport(node, decl.id.name);
+                      }
+                    }
+                  }
+                },
+                ExportSpecifier(node) {
+                  if (node.exported.type === "Identifier") {
+                    reportCamelCaseExport(node, node.exported.name);
+                  }
+                },
+              };
+            },
+          },
+        },
+      },
+    },
+    rules: {
+      "no-component-export/no-component-export": "error",
+    },
+  },
   // Custom rule: App.tsx shell composition enforcement
   {
     files: ["src/App.tsx"],

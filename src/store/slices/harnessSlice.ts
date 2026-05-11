@@ -10,7 +10,7 @@ import { sessionsSlice } from "./sessionsSlice";
 
 // Harness slice — owns agent activity state, session statuses, and the
 // active/live terminal session IDs. After T063.4, also owns the terminal
-// session list (previously component-local useState in TerminalPanel).
+// session list.
 
 export type SessionActivityBySession = Record<number, SessionActivity>;
 

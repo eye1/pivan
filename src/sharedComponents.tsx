@@ -90,20 +90,10 @@ export function WorkspaceMarkdownImage({
   const resolvedSrc = useMemo(() => resolveMarkdownPath(baseFilePath, src), [baseFilePath, src]);
   const [assetUrl, setAssetUrl] = useState<string | null>(null);
 
+  // Derive assetUrl for null/external cases in render; effect only handles async workspace reads
   useEffect(() => {
+    if (!resolvedSrc || isExternalUrl(resolvedSrc)) return;
     let cancelled = false;
-
-    if (!resolvedSrc) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setAssetUrl(null);
-      return;
-    }
-
-    if (isExternalUrl(resolvedSrc)) {
-      setAssetUrl(resolvedSrc);
-      return;
-    }
-
     void readWorkspaceAssetDataUrl(resolvedSrc)
       .then((url) => {
         if (!cancelled) setAssetUrl(url);
@@ -111,11 +101,15 @@ export function WorkspaceMarkdownImage({
       .catch(() => {
         if (!cancelled) setAssetUrl(null);
       });
-
     return () => {
       cancelled = true;
     };
   }, [resolvedSrc]);
 
-  return assetUrl ? <img src={assetUrl} alt={alt ?? ""} /> : <span>{alt ?? src ?? ""}</span>;
+  const derivedUrl: string | null = !resolvedSrc
+    ? null
+    : isExternalUrl(resolvedSrc)
+      ? resolvedSrc
+      : assetUrl;
+  return derivedUrl ? <img src={derivedUrl} alt={alt ?? ""} /> : <span>{alt ?? src ?? ""}</span>;
 }

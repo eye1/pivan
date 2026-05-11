@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { CockpitDiffSelection, CockpitTurn, ReviewComment } from "../types";
-import { workspaceRelativePath } from "../utils";
+import { formatTurnClock, workspaceRelativePath } from "../utils";
 
 // ReviewPanel — right-rail review surface for T031
 
@@ -211,8 +211,4 @@ export function ReviewPanel({
       )}
     </div>
   );
-}
-
-function formatTurnClock(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }

@@ -1,4 +1,4 @@
-import { useRef, useState, type RefObject } from "react";
+import { useRef, type RefObject } from "react";
 import { type TreeApi } from "react-arborist";
 import "@xterm/xterm/css/xterm.css";
 import "./App.css";
@@ -11,7 +11,6 @@ import { Sidebar } from "./surfaces/Sidebar";
 import { EditorArea } from "./surfaces/EditorArea";
 import { TerminalPanel } from "./surfaces/TerminalPanel";
 import { useFileSearch } from "./hooks/useFileSearch";
-import { useDictation } from "./hooks/useDictation";
 import { useAppLifecycle } from "./hooks/useAppLifecycle";
 import { CreateEntryModal } from "./components/CreateEntryModal";
 import { DeleteEntryModal } from "./components/DeleteEntryModal";
@@ -32,7 +31,6 @@ function App() {
     startTerminalResize,
   } = useShellLayout();
 
-  const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
   const fileSearchInputRef = useRef<HTMLInputElement | null>(null);
   const {
@@ -46,10 +44,7 @@ function App() {
     enabled: Boolean(workspace) && sidebarView === "project",
   });
 
-  const { dictationState, toggleDictation } = useDictation();
-
   useAppLifecycle({
-    setIsWhatsLeftExpanded,
     fileSearchInputRef,
     isFileSearchVisible,
   });
@@ -81,8 +76,6 @@ function App() {
       >
         <div className={`top-layout${sidebarHidden ? " sidebar-collapsed" : ""}`}>
           <Sidebar
-            isDictationListening={dictationState.kind === "listening"}
-            onToggleDictation={toggleDictation}
             isFileSearchVisible={isFileSearchVisible}
             setIsFileSearchVisible={setIsFileSearchVisible}
             fileSearchQuery={fileSearchQuery}
@@ -122,10 +115,7 @@ function App() {
             ▶
           </button>
 
-          <EditorArea
-            isWhatsLeftExpanded={isWhatsLeftExpanded}
-            setIsWhatsLeftExpanded={setIsWhatsLeftExpanded}
-          />
+          <EditorArea />
         </div>
 
         <div

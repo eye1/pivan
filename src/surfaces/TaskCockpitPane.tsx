@@ -58,7 +58,8 @@ import {
   ChecklistStructuredPane,
 } from "../components/StructuredChecklistPane";
 import { TracePreviewPane } from "../components/StructuredTracePane";
-import { CockpitTurnTimeline, getVisibleTurns } from "../components/CockpitTurnTimeline";
+import { CockpitTurnTimeline } from "../components/CockpitTurnTimeline";
+import { getVisibleTurns } from "../lib/cockpitTurnHelpers";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { ReviewPanel } from "../components/ReviewPanel";
 import { workspaceRelativePath } from "../utils";

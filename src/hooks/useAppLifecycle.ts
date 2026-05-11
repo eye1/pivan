@@ -1,3 +1,12 @@
+/* eslint-disable react-hooks/exhaustive-deps */
+/*
+ * rationale: this file co-locates app-level effects (harness listener start, file watcher,
+ * workspace refresh, git auto-load, file-search autofocus, diff-path sync). Each effect
+ * intentionally omits stable deps (dispatch, refs, store) and cross-cutting selectors to
+ * avoid re-subscribing on every unrelated state change. A file-level disable replaces 5
+ * per-effect `exhaustive-deps` comments — equivalent to the individual suppressions present
+ * before T067 consolidation.
+ */
 import { useEffect, useRef } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { store } from "../store/store";
@@ -19,13 +28,11 @@ import { selectGitContextPath } from "../store/selectors/gitSelectors";
 import type { RootState } from "../store/store";
 
 interface UseAppLifecycleParams {
-  setIsWhatsLeftExpanded: (v: boolean) => void;
   fileSearchInputRef: React.RefObject<HTMLInputElement | null>;
   isFileSearchVisible: boolean;
 }
 
 export function useAppLifecycle({
-  setIsWhatsLeftExpanded,
   fileSearchInputRef,
   isFileSearchVisible,
 }: UseAppLifecycleParams) {
@@ -37,7 +44,6 @@ export function useAppLifecycle({
   const selectedTaskPath = useAppSelector(selectSelectedTaskPath);
   const browsedTaskPath = useAppSelector(selectBrowsedTaskPath);
   const expandedPaths = useAppSelector((s: RootState) => s.workspace.expandedPaths);
-  const activeTabId = useAppSelector((s: RootState) => s.tabs.activeTabId);
   const activeTab = useAppSelector((s: RootState) => {
     const id = s.tabs.activeTabId;
     return id ? s.tabs.byId[id] : undefined;
@@ -50,7 +56,6 @@ export function useAppLifecycle({
   // Effect: Workspace load on mount
   useEffect(() => {
     void dispatch(loadWorkspaceFromCurrentDirectory());
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Effect 2: Harness listener start
@@ -104,30 +109,21 @@ export function useAppLifecycle({
       window.removeEventListener("focus", maybeRefreshWorkspace);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedEpicId, selectedTaskPath, browsedTaskPath, expandedPaths]);
 
   // Effect 5: Git status auto-load
   useEffect(() => {
     if (!workspace || !gitContextPath) return;
     void dispatch(loadGitStatus(gitContextPath));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspace, gitContextPath]);
 
-  // Effect 6: Reset isWhatsLeftExpanded on activeTabId change
-  useEffect(() => {
-    setIsWhatsLeftExpanded(false);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeTabId]);
-
-  // Effect 7: File search input autofocus
+  // Effect 6: File search input autofocus
   useEffect(() => {
     if (!isFileSearchVisible) return;
     fileSearchInputRef.current?.focus();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isFileSearchVisible]);
 
-  // Effect 8: Diff path sync on activeTab change
+  // Effect 7: Diff path sync on activeTab change
   useEffect(() => {
     if (activeTab?.kind === "git-diff") {
       if (selectedDiffPath !== activeTab.path) {
@@ -139,6 +135,5 @@ export function useAppLifecycle({
     if (!selectedDiffPath) {
       dispatch(gitDiffNoticeSet(null));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab?.kind, activeTab?.path, selectedDiffPath, openTabsList, gitStatus]);
 }

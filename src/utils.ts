@@ -12,6 +12,10 @@ export function workspaceRelativePath(path: string, root: string | null): string
   return path;
 }
 
+export function formatTurnClock(ts: number): string {
+  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+}
+
 export function formatRhTaskCommand(epicId: string, taskId: string): string {
   const epicNumber = Number(epicId.replace(/^E0*/, ""));
   const taskNumber = Number(taskId.replace(/^T0*/, ""));

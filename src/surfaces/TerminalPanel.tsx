@@ -30,7 +30,6 @@ import { useXtermTerminal } from "../hooks/useXtermTerminal";
 export function TerminalPanel() {
   const dispatch = useAppDispatch();
 
-  // Redux reads (formerly props)
   const sessions = useAppSelector(selectTerminalSessions);
   const activeSessionId = useAppSelector(selectActiveTerminalSessionId);
   const liveSessionId = useAppSelector(selectLiveTerminalSessionId);

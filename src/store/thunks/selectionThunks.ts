@@ -5,7 +5,6 @@ import { taskOpened } from "../slices/selectionSlice";
 /**
  * Open a task by its filesystem path: finds the containing epic, dispatches
  * `taskOpened`. Replaces the inline workspace-lookup-then-dispatch pattern
- * formerly in App.tsx `sidebarHandlers.onOpenTask`.
  */
 export const openTaskByPath = createAsyncThunk<void, { taskPath: string }>(
   "selection/openTaskByPath",

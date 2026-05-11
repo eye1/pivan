@@ -121,6 +121,7 @@ vi.mock("../parsers", () => ({
 }));
 
 vi.mock("../utils", () => ({
+  formatTurnClock: vi.fn(() => "12:00 AM"),
   relativeTime: vi.fn(() => "1m ago"),
   workspaceRelativePath: vi.fn(() => "repohub-gui/src/App.tsx"),
 }));

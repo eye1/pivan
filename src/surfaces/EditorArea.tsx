@@ -191,19 +191,22 @@ export function DiffViewerPane({
   );
 }
 
-export function EditorArea({
-  isWhatsLeftExpanded,
-  setIsWhatsLeftExpanded,
-}: {
-  isWhatsLeftExpanded: boolean;
-  setIsWhatsLeftExpanded: React.Dispatch<React.SetStateAction<boolean>>;
-}) {
+export function EditorArea() {
   const dispatch = useAppDispatch();
 
   // Tabs — from Redux
   const openTabs = useAppSelector(selectVisibleTabs);
   const activeTabId = useAppSelector(selectActiveTabId);
   const activeTab = useAppSelector(selectActiveTab);
+
+  const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
+
+  // Reset What's Left expanded state on tab switch
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setIsWhatsLeftExpanded(false);
+  }, [activeTabId]);
+
   const markdownModes = useAppSelector((s: RootState) => s.tabs.markdownModeByTabId);
 
   // Git diff

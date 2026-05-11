@@ -45,6 +45,7 @@ import { buildProjectTree } from "../parsers";
 import { EmptyState } from "../sharedComponents";
 import { FileSearchResults, ProjectTreePanel } from "../components/ProjectTreePanel";
 import { useCommitAndPushAction } from "../hooks/useCommitAndPushAction";
+import { useDictation } from "../hooks/useDictation";
 import { DiffFileListItem } from "../components/DiffFileListItem";
 import { EpicTaskGroup } from "../components/EpicTaskGroup";
 import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";
@@ -56,8 +57,6 @@ import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/mo
 // Create/delete modal state is dispatched to modalSlice directly.
 
 export function Sidebar({
-  isDictationListening,
-  onToggleDictation,
   isFileSearchVisible,
   setIsFileSearchVisible,
   fileSearchQuery,
@@ -67,8 +66,6 @@ export function Sidebar({
   projectTreeRef,
   fileSearchInputRef,
 }: {
-  isDictationListening: boolean;
-  onToggleDictation: () => void;
   isFileSearchVisible: boolean;
   setIsFileSearchVisible: React.Dispatch<React.SetStateAction<boolean>>;
   fileSearchQuery: string;
@@ -79,8 +76,8 @@ export function Sidebar({
   fileSearchInputRef: RefObject<HTMLInputElement | null>;
 }) {
   const dispatch = useAppDispatch();
-
-  // --- Redux reads (formerly props) ---
+  const { dictationState, toggleDictation } = useDictation();
+  const isDictationListening = dictationState.kind === "listening";
 
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
@@ -95,8 +92,6 @@ export function Sidebar({
   const directoryEntries = useAppSelector((s: RootState) => s.workspace.directoryEntries);
   const expandedPaths = useAppSelector((s: RootState) => s.workspace.expandedPaths);
   const loadingDirectories = useAppSelector((s: RootState) => s.workspace.loadingDirectories);
-
-  // --- Computed from Redux (formerly App.tsx useMemos) ---
 
   const groupedEpics = useMemo(() => {
     const epics = workspaceSummary?.epics ?? [];
@@ -208,7 +203,7 @@ export function Sidebar({
           <button
             className={isDictationListening ? "dictation-btn listening" : "dictation-btn"}
             onMouseDown={(e) => e.preventDefault()}
-            onClick={onToggleDictation}
+            onClick={toggleDictation}
             title={isDictationListening ? "Stop dictation (F5)" : "Start dictation (F5)"}
             aria-label={isDictationListening ? "Stop dictation" : "Start dictation"}
           >

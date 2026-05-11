@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getVisibleTurns, isHarnessReviewPath } from "../components/CockpitTurnTimeline";
+import { getVisibleTurns, isHarnessReviewPath } from "../lib/cockpitTurnHelpers";
 import { cockpitDiffKey, cockpitDiffModelPaths } from "../lib/cockpitDiffModel";
 import { makeCockpitTurn } from "./factories";
 

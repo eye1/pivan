@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { DiffEditor } from "@monaco-editor/react";
 import type { CockpitDiffSelection, CockpitTurn } from "../types";
 import { inferLanguage } from "../parsers";
-import { relativeTime, workspaceRelativePath } from "../utils";
+import { formatTurnClock, relativeTime, workspaceRelativePath } from "../utils";
 import { EmptyState } from "../sharedComponents";
 import { DIFF_EDIT_WINDOW_SIZE } from "../lib/agentDiffWindow";
 import { useEditWindow } from "../hooks/useEditWindow";
@@ -17,6 +17,7 @@ type ComposerState = {
   lineEnd: number;
   body: string;
   editId: string | null;
+  instanceId?: string; // unique per composer instance, for key-prop remount
 };
 
 function InlineCommentComposer({
@@ -32,11 +33,6 @@ function InlineCommentComposer({
 }) {
   const [body, setBody] = useState(state.body);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- derived state from prop
-    setBody(state.body);
-  }, [state.body]);
 
   useEffect(() => {
     textareaRef.current?.focus();
@@ -135,6 +131,7 @@ export function CockpitDiffPane({
 
   // Hooks — must all be called before any early return
   const [composer, setComposer] = useState<ComposerState | null>(null);
+  const composerCountRef = useRef(0);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleDiffMount = useCallback((_editor: any, monaco: any) => {
@@ -152,7 +149,16 @@ export function CockpitDiffPane({
         const line = (e.target as any)?.position?.lineNumber as number | undefined;
         if (!line) return;
         const top = modifiedEditor.getTopForLineNumber(line) - modifiedEditor.getScrollTop();
-        setComposer({ visible: true, top, lineStart: line, lineEnd: line, body: "", editId: null });
+        composerCountRef.current += 1;
+        setComposer({
+          visible: true,
+          top,
+          lineStart: line,
+          lineEnd: line,
+          body: "",
+          editId: null,
+          instanceId: `new-${composerCountRef.current}`,
+        });
       },
     );
   }, []);
@@ -302,6 +308,7 @@ export function CockpitDiffPane({
         />
         {composer ? (
           <InlineCommentComposer
+            key={composer.instanceId ?? composer.editId}
             state={composer}
             onSave={handleSaveComposer}
             onCancel={handleCancelComposer}
@@ -311,8 +318,4 @@ export function CockpitDiffPane({
       </div>
     </div>
   );
-}
-
-function formatTurnClock(ts: number): string {
-  return new Date(ts).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 }

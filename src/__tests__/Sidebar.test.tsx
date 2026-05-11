@@ -55,6 +55,11 @@ vi.mock("../components/EpicTaskGroup", () => ({
   EpicTaskGroup: () => null,
 }));
 
+const mockDictationState = { dictationState: { kind: "idle" as const }, toggleDictation: vi.fn() };
+vi.mock("../hooks/useDictation", () => ({
+  useDictation: () => mockDictationState,
+}));
+
 // ---------------------------------------------------------------------------
 // Store — minimal store creation without preloadedState (type-safe approach)
 // ---------------------------------------------------------------------------
@@ -83,8 +88,6 @@ function defaultStore() {
 
 function renderSidebar(store = defaultStore(), overrides: Record<string, unknown> = {}) {
   const props = {
-    isDictationListening: false,
-    onToggleDictation: vi.fn(),
     isFileSearchVisible: false,
     setIsFileSearchVisible: vi.fn(),
     fileSearchQuery: "",
@@ -140,16 +143,19 @@ describe("Sidebar", () => {
   });
 
   it("renders Dictation button as Stop when listening", () => {
-    renderSidebar(defaultStore(), { isDictationListening: true });
+    mockDictationState.dictationState = { kind: "listening" };
+    renderSidebar();
     const stopElements = screen.getAllByText("Stop");
     expect(stopElements.length).toBeGreaterThanOrEqual(1);
+    mockDictationState.dictationState = { kind: "idle" };
   });
 
   it("calls onToggleDictation when Dictation button clicked", () => {
-    const onToggleDictation = vi.fn();
-    renderSidebar(defaultStore(), { onToggleDictation });
+    const toggleFn = vi.fn();
+    mockDictationState.toggleDictation = toggleFn;
+    renderSidebar();
     const btn = screen.getByLabelText("Start dictation");
     btn.click();
-    expect(onToggleDictation).toHaveBeenCalled();
+    expect(toggleFn).toHaveBeenCalled();
   });
 });

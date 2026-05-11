@@ -9,6 +9,7 @@ import {
   isPhaseHeading,
   isSectionBodyComplete,
   normalizeChecklistHeading,
+  parsePhaseDisplay,
   prioritizeIncompleteItems,
   sortPhaseHeadingSections,
   summarizeChecklistItems,
@@ -26,17 +27,6 @@ export function TaskStatusCockpitMeta({ task }: { task: TaskSummary }) {
       <span className="tree-meta">{progressLabel}</span>
     </div>
   );
-}
-
-// parsePhaseDisplay — private helper
-
-function parsePhaseDisplay(text: string) {
-  const match = text.match(/^\*{0,2}Phase\s+([^\s*—–-]+)(?:\s*[-—–:]\s*(.+))?/i);
-  if (!match) return { label: null, title: text };
-  return {
-    label: match[1] ?? null,
-    title: match[2]?.trim() || text,
-  };
 }
 
 // ChecklistSummaryBadge

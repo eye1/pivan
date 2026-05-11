@@ -1,8 +1,8 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { GitRepoStatus } from "../../types";
 
-// Git slice — audit §7.2 fix: statusLoaded applies "previously selected file
-// gone → fall back to first" as a pure reducer rule, testable without IO.
+// Git slice — statusLoaded applies "previously selected file gone → fall back
+// to first" as a pure reducer rule, testable without IO.
 
 export interface GitState {
   gitStatus: GitRepoStatus | null;

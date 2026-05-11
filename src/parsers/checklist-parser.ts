@@ -244,3 +244,12 @@ export function sortPhaseHeadingSections(
   });
   return result;
 }
+
+export function parsePhaseDisplay(text: string) {
+  const match = text.match(/^\*{0,2}Phase\s+([^\s*—–-]+)(?:\s*[-—–:]\s*(.+))?/i);
+  if (!match) return { label: null, title: text };
+  return {
+    label: match[1] ?? null,
+    title: match[2]?.trim() || text,
+  };
+}

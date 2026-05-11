@@ -10,9 +10,6 @@ import type { AppDispatch, RootState } from "./store";
 // the pure `planHarnessEvent` function, and dispatches the `processHarnessEvent`
 // thunk to handle all side effects (workspace refresh, cockpit navigation,
 // file refresh, task selection sync).
-//
-// This replaces the per-mount useEffect subscription previously in
-// `useTerminalHarness.ts`.
 
 let unlistenFn: (() => void) | null = null;
 let startPromise: Promise<() => void> | null = null;
