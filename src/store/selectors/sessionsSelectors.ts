@@ -1,10 +1,9 @@
 import type { RootState } from "../store";
 import type { CockpitDiffSelection, ReviewComment } from "../../types";
 
-
 export const selectSessionsById = (s: RootState) => s.sessions.byId;
-export const selectSession = (sessionId: number) => (s: RootState) => s.sessions.byId[sessionId] ?? null;
-
+export const selectSession = (sessionId: number) => (s: RootState) =>
+  s.sessions.byId[sessionId] ?? null;
 
 function liveSid(s: RootState): number | null {
   return s.harness.liveTerminalSessionId;
@@ -20,7 +19,6 @@ export const selectCockpitDiffSelection = (s: RootState): CockpitDiffSelection |
 
 export const selectLiveDiffEnabled = (s: RootState): boolean =>
   selectLiveSession(s)?.liveDiffEnabled ?? true;
-
 
 export const selectCommentsForLiveSession = (s: RootState): ReviewComment[] =>
   selectLiveSession(s)?.reviewComments ?? [];
@@ -40,7 +38,6 @@ export const selectOverallForTurn =
     if (!live) return "";
     return live.overallByTurn[turnId] ?? "";
   };
-
 
 export const selectOverallByTurnForLiveSession = (s: RootState): Record<string, string> => {
   const sid = liveSid(s);

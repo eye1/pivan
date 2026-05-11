@@ -31,7 +31,7 @@ export function ReviewPanel({
   const [editBody, setEditBody] = useState("");
 
   const turnId = cockpitDiffSelection?.turnId ?? null;
-  const turn = turnId ? turns.find((t) => t.turnId === turnId) ?? null : null;
+  const turn = turnId ? (turns.find((t) => t.turnId === turnId) ?? null) : null;
 
   // Only inline comments (overall is local state, consumed on submit)
   const inlineComments = comments.filter((c) => c.lineStart !== null);
@@ -77,9 +77,7 @@ export function ReviewPanel({
       <div className="review-panel-header">
         <span>💬 Review ({inlineComments.length})</span>
         {turn ? (
-          <span className="review-panel-turn-label">
-            · Turn {formatTurnClock(turn.startedTs)}
-          </span>
+          <span className="review-panel-turn-label">· Turn {formatTurnClock(turn.startedTs)}</span>
         ) : null}
         {turnInProgress ? (
           <span className="review-panel-status-hint">· agent still working</span>
@@ -87,7 +85,9 @@ export function ReviewPanel({
       </div>
 
       {!turnId ? (
-        <div className="review-panel-empty">Select a turn in the timeline, then click line numbers in the diff to add inline comments.</div>
+        <div className="review-panel-empty">
+          Select a turn in the timeline, then click line numbers in the diff to add inline comments.
+        </div>
       ) : (
         <>
           {/* Inline comments grouped by file */}
@@ -98,7 +98,8 @@ export function ReviewPanel({
                   <div className="review-panel-file-label">
                     {workspaceRelativePath(filePath, null).split("/").pop() ?? filePath}
                     <span className="review-panel-file-path">
-                      {" "}· {workspaceRelativePath(filePath, null)}
+                      {" "}
+                      · {workspaceRelativePath(filePath, null)}
                     </span>
                   </div>
                   {fileComments
@@ -117,8 +118,19 @@ export function ReviewPanel({
                               }}
                             />
                             <div className="review-panel-edit-actions">
-                              <button className="secondary-button compact-button" onClick={handleCancelEdit}>Cancel</button>
-                              <button className="secondary-button compact-button active-toggle" onClick={handleSaveEdit} disabled={!editBody.trim()}>Save</button>
+                              <button
+                                className="secondary-button compact-button"
+                                onClick={handleCancelEdit}
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                className="secondary-button compact-button active-toggle"
+                                onClick={handleSaveEdit}
+                                disabled={!editBody.trim()}
+                              >
+                                Save
+                              </button>
                             </div>
                           </div>
                         ) : (
@@ -134,8 +146,18 @@ export function ReviewPanel({
                               <div className="review-panel-comment-text">{c.body}</div>
                             </div>
                             <div className="review-panel-comment-actions">
-                              <button className="secondary-button compact-button" onClick={() => handleStartEdit(c)}>edit</button>
-                              <button className="secondary-button compact-button" onClick={() => onDeleteComment(c.id)}>del</button>
+                              <button
+                                className="secondary-button compact-button"
+                                onClick={() => handleStartEdit(c)}
+                              >
+                                edit
+                              </button>
+                              <button
+                                className="secondary-button compact-button"
+                                onClick={() => onDeleteComment(c.id)}
+                              >
+                                del
+                              </button>
                             </div>
                           </>
                         )}
@@ -161,7 +183,9 @@ export function ReviewPanel({
           {/* Submit button */}
           <div className="review-panel-submit">
             {!liveTerminalSessionId ? (
-              <div className="review-panel-error">No live agent terminal — focus an agent terminal first.</div>
+              <div className="review-panel-error">
+                No live agent terminal — focus an agent terminal first.
+              </div>
             ) : null}
             {turnInProgress ? (
               <div className="review-panel-hint">Wait — agent still working</div>
@@ -170,7 +194,15 @@ export function ReviewPanel({
               className="secondary-button active-toggle review-submit-button"
               onClick={handleSubmit}
               disabled={!canSubmit}
-              title={!hasContent ? "Add at least one comment" : turnInProgress ? "Agent still working" : !liveTerminalSessionId ? "No live terminal" : ""}
+              title={
+                !hasContent
+                  ? "Add at least one comment"
+                  : turnInProgress
+                    ? "Agent still working"
+                    : !liveTerminalSessionId
+                      ? "No live terminal"
+                      : ""
+              }
             >
               Submit Review {inlineComments.length > 0 ? `(${inlineComments.length})` : ""} →
             </button>

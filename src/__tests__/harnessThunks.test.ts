@@ -85,7 +85,10 @@ function sessionEndedPlan(eventSessionId: number): HarnessEventPlan {
   };
 }
 
-function liveTaskEventPlan(eventSessionId: number, _eventType = "task-activated"): HarnessEventPlan {
+function liveTaskEventPlan(
+  eventSessionId: number,
+  _eventType = "task-activated",
+): HarnessEventPlan {
   return {
     preRouteActions: [],
     eventSessionId,
@@ -96,7 +99,11 @@ function liveTaskEventPlan(eventSessionId: number, _eventType = "task-activated"
 /**
  * Set up a live session with an active status and remembered task.
  */
-function setupLiveSession(store: ReturnType<typeof createStore>, sessionId: number, taskPath = TASK_PATH) {
+function setupLiveSession(
+  store: ReturnType<typeof createStore>,
+  sessionId: number,
+  taskPath = TASK_PATH,
+) {
   store.dispatch({ type: "harness/liveSessionChanged", payload: sessionId });
   store.dispatch({ type: "harness/agentBusy", payload: { sessionId, now: Date.now() } });
   store.dispatch({ type: "sessions/taskRemembered", payload: { sessionId, taskPath } });
@@ -125,20 +132,22 @@ describe("harnessThunks — T056 regression (bugs #1, #5)", () => {
     // User opens cockpit
     store.dispatch({ type: "uiPrefs/cockpitShown" });
 
-    await store.dispatch(processHarnessEvent({
-      event: {
-        version: 1,
-        eventType: "task-activated",
-        taskPath: TASK_PATH,
-        filePaths: [],
-        primaryPath: "",
-        note: null,
-        harnessSessionId: "/ws/sessions/1.jsonl",
-        harnessSessionLabel: "session-1.jsonl",
-        guiTerminalSessionId: "1",
-      },
-      plan: liveTaskEventPlan(1),
-    }));
+    await store.dispatch(
+      processHarnessEvent({
+        event: {
+          version: 1,
+          eventType: "task-activated",
+          taskPath: TASK_PATH,
+          filePaths: [],
+          primaryPath: "",
+          note: null,
+          harnessSessionId: "/ws/sessions/1.jsonl",
+          harnessSessionLabel: "session-1.jsonl",
+          guiTerminalSessionId: "1",
+        },
+        plan: liveTaskEventPlan(1),
+      }),
+    );
 
     let state = store.getState() as RootState;
     let visibleTabs = selectVisibleTabs(state);
@@ -146,20 +155,22 @@ describe("harnessThunks — T056 regression (bugs #1, #5)", () => {
     expect(state.uiPrefs.cockpitVisible).toBe(true);
 
     // End the ONLY session
-    await store.dispatch(processHarnessEvent({
-      event: {
-        version: 1,
-        eventType: "session-ended",
-        taskPath: null,
-        filePaths: [],
-        primaryPath: "",
-        note: null,
-        harnessSessionId: "/ws/sessions/1.jsonl",
-        harnessSessionLabel: "session-1.jsonl",
-        guiTerminalSessionId: "1",
-      },
-      plan: sessionEndedPlan(1),
-    }));
+    await store.dispatch(
+      processHarnessEvent({
+        event: {
+          version: 1,
+          eventType: "session-ended",
+          taskPath: null,
+          filePaths: [],
+          primaryPath: "",
+          note: null,
+          harnessSessionId: "/ws/sessions/1.jsonl",
+          harnessSessionLabel: "session-1.jsonl",
+          guiTerminalSessionId: "1",
+        },
+        plan: sessionEndedPlan(1),
+      }),
+    );
 
     // T057 A14 — session-ended does NOT hide cockpit.
     // Cockpit visibility is user-driven; harness never touches it.
@@ -184,20 +195,22 @@ describe("harnessThunks — T056 regression (bugs #1, #5)", () => {
     store.dispatch({ type: "uiPrefs/cockpitShown" });
 
     // Activate task T001 in session 1
-    await store.dispatch(processHarnessEvent({
-      event: {
-        version: 1,
-        eventType: "task-activated",
-        taskPath: TASK_PATH,
-        filePaths: [],
-        primaryPath: "",
-        note: null,
-        harnessSessionId: "/ws/sessions/1.jsonl",
-        harnessSessionLabel: "session-1.jsonl",
-        guiTerminalSessionId: "1",
-      },
-      plan: liveTaskEventPlan(1),
-    }));
+    await store.dispatch(
+      processHarnessEvent({
+        event: {
+          version: 1,
+          eventType: "task-activated",
+          taskPath: TASK_PATH,
+          filePaths: [],
+          primaryPath: "",
+          note: null,
+          harnessSessionId: "/ws/sessions/1.jsonl",
+          harnessSessionLabel: "session-1.jsonl",
+          guiTerminalSessionId: "1",
+        },
+        plan: liveTaskEventPlan(1),
+      }),
+    );
 
     // Verify cockpit shows session 1's task (content in sessionsSlice, visibility user-set)
     let state = store.getState() as RootState;
@@ -207,15 +220,21 @@ describe("harnessThunks — T056 regression (bugs #1, #5)", () => {
     expect(selectCockpitTaskPath(state)).toBe(TASK_PATH);
 
     // Switch to session 2 (simulating terminal tab switch)
-    store.dispatch({ type: "sessions/taskRemembered", payload: { sessionId: 2, taskPath: TASK_PATH } });
+    store.dispatch({
+      type: "sessions/taskRemembered",
+      payload: { sessionId: 2, taskPath: TASK_PATH },
+    });
     store.dispatch({ type: "harness/agentBusy", payload: { sessionId: 2, now: Date.now() } });
-    store.dispatch({ type: "sessions/cockpitContentLoaded", payload: {
-      sessionId: 2,
-      checklistPath: "/ws/epics/E0001-test-epic/T001-test-task/v1/checklist.md",
-      checklistContent: "# Test",
-      tracePath: "/ws/epics/E0001-test-epic/T001-test-task/v1/trace.md",
-      traceContent: null,
-    } });
+    store.dispatch({
+      type: "sessions/cockpitContentLoaded",
+      payload: {
+        sessionId: 2,
+        checklistPath: "/ws/epics/E0001-test-epic/T001-test-task/v1/checklist.md",
+        checklistContent: "# Test",
+        tracePath: "/ws/epics/E0001-test-epic/T001-test-task/v1/trace.md",
+        traceContent: null,
+      },
+    });
     store.dispatch({ type: "harness/liveSessionChanged", payload: 2 });
 
     // T057 — cockpit still visible (user-driven), content reflects new live session
@@ -233,7 +252,10 @@ describe("harnessThunks — T056 regression (bugs #1, #5)", () => {
   it("selectVisibleTabs excludes cockpit when no live session", () => {
     const store = createStore();
     // Set a valid task selection but no live session
-    store.dispatch({ type: "selection/taskOpened", payload: { epicId: "E0001", taskPath: TASK_PATH } });
+    store.dispatch({
+      type: "selection/taskOpened",
+      payload: { epicId: "E0001", taskPath: TASK_PATH },
+    });
 
     const state = store.getState() as RootState;
     const visibleTabs = selectVisibleTabs(state);
@@ -322,26 +344,39 @@ describe("processFileEdited (T064 handler)", () => {
     // Open a tab so refreshTouchedFiles has something to refresh
     store.dispatch({
       type: "tabs/tabOpened",
-      payload: { id: "tab-1", path: "/ws/src/bar.ts", label: "bar.ts", content: "old", savedContent: "old", language: "typescript", isReadOnly: false, isDirty: false, isImage: false, icon: "file" },
+      payload: {
+        id: "tab-1",
+        path: "/ws/src/bar.ts",
+        label: "bar.ts",
+        content: "old",
+        savedContent: "old",
+        language: "typescript",
+        isReadOnly: false,
+        isDirty: false,
+        isImage: false,
+        icon: "file",
+      },
     });
 
     const now = Date.now();
-    await store.dispatch(_processFileEdited({
-      event: {
-        version: 1,
-        eventType: "file-edited",
-        taskPath: null,
-        filePaths: ["/ws/src/bar.ts"],
-        primaryPath: "/ws/src/bar.ts",
-        note: null,
-        harnessSessionId: "/ws/sessions/5.jsonl",
-        harnessSessionLabel: "session-5.jsonl",
-        guiTerminalSessionId: "5",
-        diffPayload: undefined,
-      },
-      sessionId: 5,
-      now,
-    }));
+    await store.dispatch(
+      _processFileEdited({
+        event: {
+          version: 1,
+          eventType: "file-edited",
+          taskPath: null,
+          filePaths: ["/ws/src/bar.ts"],
+          primaryPath: "/ws/src/bar.ts",
+          note: null,
+          harnessSessionId: "/ws/sessions/5.jsonl",
+          harnessSessionLabel: "session-5.jsonl",
+          guiTerminalSessionId: "5",
+          diffPayload: undefined,
+        },
+        sessionId: 5,
+        now,
+      }),
+    );
 
     const state = store.getState() as RootState;
     // fileEdited dispatched
@@ -363,20 +398,22 @@ describe("processLiveTaskEvent (T064 handler)", () => {
     store.dispatch({ type: "sessions/sessionCreated", payload: 1 });
     store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
 
-    await store.dispatch(_processLiveTaskEvent({
-      event: {
-        version: 1,
-        eventType: "task-activated",
-        taskPath: TASK_PATH,
-        filePaths: [],
-        primaryPath: "",
-        note: null,
-        harnessSessionId: "/ws/sessions/1.jsonl",
-        harnessSessionLabel: "session-1.jsonl",
-        guiTerminalSessionId: "1",
-      },
-      plan: liveTaskEventPlan(1),
-    }));
+    await store.dispatch(
+      _processLiveTaskEvent({
+        event: {
+          version: 1,
+          eventType: "task-activated",
+          taskPath: TASK_PATH,
+          filePaths: [],
+          primaryPath: "",
+          note: null,
+          harnessSessionId: "/ws/sessions/1.jsonl",
+          harnessSessionLabel: "session-1.jsonl",
+          guiTerminalSessionId: "1",
+        },
+        plan: liveTaskEventPlan(1),
+      }),
+    );
 
     const state = store.getState() as RootState;
     // task remembered
@@ -392,30 +429,35 @@ describe("processLiveTaskEvent (T064 handler)", () => {
     setupLiveSession(store, 1);
     // Pre-load cockpit content so refreshCockpitContentIfTouched has a
     // checklistPath to match against
-    store.dispatch({ type: "sessions/cockpitContentLoaded", payload: {
-      sessionId: 1,
-      checklistPath: TASK_PATH + "/v1/checklist.md",
-      checklistContent: "# old content",
-      tracePath: null,
-      traceContent: null,
-    } });
+    store.dispatch({
+      type: "sessions/cockpitContentLoaded",
+      payload: {
+        sessionId: 1,
+        checklistPath: TASK_PATH + "/v1/checklist.md",
+        checklistContent: "# old content",
+        tracePath: null,
+        traceContent: null,
+      },
+    });
 
     mockReadFile.mockResolvedValue("# refreshed content");
 
-    await store.dispatch(_processLiveTaskEvent({
-      event: {
-        version: 1,
-        eventType: "file-edited",
-        taskPath: null,
-        filePaths: [TASK_PATH + "/v1/checklist.md"],
-        primaryPath: TASK_PATH + "/v1/checklist.md",
-        note: null,
-        harnessSessionId: "/ws/sessions/1.jsonl",
-        harnessSessionLabel: "session-1.jsonl",
-        guiTerminalSessionId: "1",
-      },
-      plan: liveTaskEventPlan(1, "file-edited"),
-    }));
+    await store.dispatch(
+      _processLiveTaskEvent({
+        event: {
+          version: 1,
+          eventType: "file-edited",
+          taskPath: null,
+          filePaths: [TASK_PATH + "/v1/checklist.md"],
+          primaryPath: TASK_PATH + "/v1/checklist.md",
+          note: null,
+          harnessSessionId: "/ws/sessions/1.jsonl",
+          harnessSessionLabel: "session-1.jsonl",
+          guiTerminalSessionId: "1",
+        },
+        plan: liveTaskEventPlan(1, "file-edited"),
+      }),
+    );
 
     const state = store.getState() as RootState;
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# refreshed content");
@@ -429,20 +471,22 @@ describe("processLiveTaskEvent (T064 handler)", () => {
     store.dispatch({ type: "sessions/sessionCreated", payload: 1 });
     store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
 
-    await store.dispatch(_processLiveTaskEvent({
-      event: {
-        version: 1,
-        eventType: "file-edited",
-        taskPath: null,
-        filePaths: [],
-        primaryPath: "",
-        note: null,
-        harnessSessionId: "/ws/sessions/1.jsonl",
-        harnessSessionLabel: "session-1.jsonl",
-        guiTerminalSessionId: "1",
-      },
-      plan: liveTaskEventPlan(1, "file-edited"),
-    }));
+    await store.dispatch(
+      _processLiveTaskEvent({
+        event: {
+          version: 1,
+          eventType: "file-edited",
+          taskPath: null,
+          filePaths: [],
+          primaryPath: "",
+          note: null,
+          harnessSessionId: "/ws/sessions/1.jsonl",
+          harnessSessionLabel: "session-1.jsonl",
+          guiTerminalSessionId: "1",
+        },
+        plan: liveTaskEventPlan(1, "file-edited"),
+      }),
+    );
 
     const state = store.getState() as RootState;
     // workspace refreshed

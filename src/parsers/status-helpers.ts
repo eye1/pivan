@@ -9,7 +9,12 @@ export function isOngoingEpic(epic: EpicSummary) {
 
 export function isCompletedEpic(epic: EpicSummary) {
   const status = epic.statusText?.toLowerCase() ?? "";
-  return status.startsWith("✅") || status.includes("done") || status.startsWith("❌") || status.includes("cancelled");
+  return (
+    status.startsWith("✅") ||
+    status.includes("done") ||
+    status.startsWith("❌") ||
+    status.includes("cancelled")
+  );
 }
 
 export function filterVisibleTasks(tasks: TaskSummary[], hideDone: boolean) {
@@ -39,13 +44,25 @@ export function normalizeTaskProgressPercent(task: TaskSummary) {
 
 export function isTodoTask(task: TaskSummary) {
   const status = task.statusText?.toLowerCase() ?? "";
-  return !status || status.startsWith("🔴") || status.startsWith("🔵") || status.includes("not started") || status.includes("todo") || status.includes("proposed");
+  return (
+    !status ||
+    status.startsWith("🔴") ||
+    status.startsWith("🔵") ||
+    status.includes("not started") ||
+    status.includes("todo") ||
+    status.includes("proposed")
+  );
 }
 
 export function isActiveTask(task: TaskSummary) {
   const status = task.statusText?.toLowerCase() ?? "";
   if (status.includes("not started")) return false;
-  return status.startsWith("🟡") || status.includes("in progress") || status.includes("active") || status.includes("blocked");
+  return (
+    status.startsWith("🟡") ||
+    status.includes("in progress") ||
+    status.includes("active") ||
+    status.includes("blocked")
+  );
 }
 
 export function isDoneTask(task: TaskSummary) {

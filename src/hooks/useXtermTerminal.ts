@@ -32,7 +32,6 @@ const MAX_FIT_RETRIES = 4;
 export function useXtermTerminal() {
   const terminalsRef = useRef<Record<number, TerminalEntry>>({});
 
-
   const fitSession = useCallback(
     (sessionId: number, entry: TerminalEntry, shouldFocus = false, retryCount = 0) => {
       const { terminal, fitAddon, lastSize } = entry;
@@ -53,11 +52,12 @@ export function useXtermTerminal() {
 
       // Private xterm internals: compute exact cell height from the render
       // service so we can force the xterm element to fill its container.
-      const cellHeight = (
-        terminal as Terminal & {
-          _core?: { _renderService?: { dimensions?: { css?: { cell?: { height?: number } } } } };
-        }
-      )._core?._renderService?.dimensions?.css?.cell?.height ?? 0;
+      const cellHeight =
+        (
+          terminal as Terminal & {
+            _core?: { _renderService?: { dimensions?: { css?: { cell?: { height?: number } } } } };
+          }
+        )._core?._renderService?.dimensions?.css?.cell?.height ?? 0;
       if (cellHeight > 0) {
         const usedHeight = Math.round(rows * cellHeight);
         xtermElement.style.position = "absolute";
@@ -83,6 +83,7 @@ export function useXtermTerminal() {
           // Re-check: only retry if the entry still exists and we haven't
           // been preempted by another fit cycle.
           if (terminalsRef.current[sessionId] !== entry) return;
+          // eslint-disable-next-line react-hooks/immutability -- recursive rAF, stable deps
           fitSession(sessionId, entry, shouldFocus, retryCount + 1);
         });
       }
@@ -93,7 +94,6 @@ export function useXtermTerminal() {
     },
     [],
   );
-
 
   const schedulePostSyncCleanup = useCallback(
     (sessionId: number, entry: TerminalEntry) => {
@@ -114,7 +114,6 @@ export function useXtermTerminal() {
     [fitSession],
   );
 
-
   const writeOutput = useCallback(
     (sessionId: number, data: string) => {
       const entry = terminalsRef.current[sessionId];
@@ -129,7 +128,6 @@ export function useXtermTerminal() {
     },
     [schedulePostSyncCleanup],
   );
-
 
   const openTerminal = useCallback(
     (sessionId: number, container: HTMLDivElement) => {
@@ -216,7 +214,6 @@ export function useXtermTerminal() {
     [fitSession],
   );
 
-
   const closeTerminal = useCallback((sessionId: number) => {
     const entry = terminalsRef.current[sessionId];
     if (!entry) return;
@@ -227,13 +224,11 @@ export function useXtermTerminal() {
     delete terminalsRef.current[sessionId];
   }, []);
 
-
   const focusTerminal = useCallback((sessionId: number) => {
     const entry = terminalsRef.current[sessionId];
     if (!entry) return;
     entry.terminal.focus();
   }, []);
-
 
   const refitTerminal = useCallback(
     (sessionId: number) => {
@@ -243,7 +238,6 @@ export function useXtermTerminal() {
     },
     [fitSession],
   );
-
 
   const disposeAll = useCallback(() => {
     Object.keys(terminalsRef.current).forEach((id) => {

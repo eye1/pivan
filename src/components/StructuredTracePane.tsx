@@ -22,11 +22,15 @@ export function TraceEntryCard({
       <div className="trace-entry-header">
         <div>
           <div className="trace-entry-eyebrow">{isLatest ? "Latest entry" : "Trace entry"}</div>
-          {parsedHeading.timestamp ? <div className="trace-entry-timestamp">{parsedHeading.timestamp}</div> : null}
+          {parsedHeading.timestamp ? (
+            <div className="trace-entry-timestamp">{parsedHeading.timestamp}</div>
+          ) : null}
           <div className="trace-entry-title">{parsedHeading.note}</div>
         </div>
       </div>
-      {entry.body.trim() ? <MarkdownContent tab={tab} content={entry.body} onOpenMarkdownLink={onOpenMarkdownLink} /> : null}
+      {entry.body.trim() ? (
+        <MarkdownContent tab={tab} content={entry.body} onOpenMarkdownLink={onOpenMarkdownLink} />
+      ) : null}
     </article>
   );
 }
@@ -58,12 +62,22 @@ export function TracePreviewPane({
       {document.intro.trim() ? (
         <section className="checklist-panel checklist-markdown-panel">
           <div className="checklist-panel-title">Overview</div>
-          <MarkdownContent tab={tab} content={document.intro} onOpenMarkdownLink={onOpenMarkdownLink} />
+          <MarkdownContent
+            tab={tab}
+            content={document.intro}
+            onOpenMarkdownLink={onOpenMarkdownLink}
+          />
         </section>
       ) : null}
       <section className="trace-entry-list">
         {entries.map((entry, index) => (
-          <TraceEntryCard key={`${entry.heading}-${index}`} tab={tab} entry={entry} isLatest={index === 0} onOpenMarkdownLink={onOpenMarkdownLink} />
+          <TraceEntryCard
+            key={`${entry.heading}-${index}`}
+            tab={tab}
+            entry={entry}
+            isLatest={index === 0}
+            onOpenMarkdownLink={onOpenMarkdownLink}
+          />
         ))}
       </section>
     </div>

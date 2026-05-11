@@ -21,9 +21,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 vi.mock("../services/terminal", () => ({
-  createTerminalSession: vi.fn(() =>
-    Promise.resolve({ id: 1, cwd: "/ws", shell: "/bin/zsh" }),
-  ),
+  createTerminalSession: vi.fn(() => Promise.resolve({ id: 1, cwd: "/ws", shell: "/bin/zsh" })),
   closeTerminalSession: vi.fn(() => Promise.resolve()),
 }));
 
@@ -43,7 +41,9 @@ vi.mock("../parsers", async () => {
   return {
     ...actual,
     formatTerminalSessionLabel: (id: number) => `Terminal ${id}`,
-    resolveTerminalCwd: vi.fn((_root: string | null, _file: string | null, _task: string | null) => "/ws"),
+    resolveTerminalCwd: vi.fn(
+      (_root: string | null, _file: string | null, _task: string | null) => "/ws",
+    ),
   };
 });
 
@@ -62,23 +62,54 @@ function createStore(overrides: Record<string, unknown> = {}) {
       selection: selectionSlice.reducer,
     },
     preloadedState: {
-      tabs: { byId: {}, order: [], activeTabId: null, markdownModeByTabId: {}, cockpitVisible: false },
-      uiPrefs: { sidebarView: "tasks", sidebarWidth: 280, terminalHeight: 300, hideDone: false, isCockpitRailExpanded: false, activeCockpitRailPanel: "checklist", cockpitRailWidth: 280, autoCommitEnabled: false, workspaceError: null, sidebarHidden: false, cockpitVisible: false },
-      harness: { sessionStatuses: {}, sessionActivity: {}, activeTerminalSessionId: null, liveTerminalSessionId: null, sessionsList: [] },
+      tabs: {
+        byId: {},
+        order: [],
+        activeTabId: null,
+        markdownModeByTabId: {},
+        cockpitVisible: false,
+      },
+      uiPrefs: {
+        sidebarView: "tasks",
+        sidebarWidth: 280,
+        terminalHeight: 300,
+        hideDone: false,
+        isCockpitRailExpanded: false,
+        activeCockpitRailPanel: "checklist",
+        cockpitRailWidth: 280,
+        autoCommitEnabled: false,
+        workspaceError: null,
+        sidebarHidden: false,
+        cockpitVisible: false,
+      },
+      harness: {
+        sessionStatuses: {},
+        sessionActivity: {},
+        activeTerminalSessionId: null,
+        liveTerminalSessionId: null,
+        sessionsList: [],
+      },
       sessions: { byId: {} },
-      workspace: { summary: { root: "/ws", name: "test", epics: [], lastScannedAt: null }, directoryEntries: {}, expandedPaths: [], loadingDirectories: [] },
-      selection: { selectedEpicId: null, selectedTaskPath: null, browsedTaskPath: null, highlightedTaskPath: null, browsedTaskScope: null },
+      workspace: {
+        summary: { root: "/ws", name: "test", epics: [], lastScannedAt: null },
+        directoryEntries: {},
+        expandedPaths: [],
+        loadingDirectories: [],
+      },
+      selection: {
+        selectedEpicId: null,
+        selectedTaskPath: null,
+        browsedTaskPath: null,
+        highlightedTaskPath: null,
+        browsedTaskScope: null,
+      },
       ...overrides,
     } as any,
   });
 }
 
 function renderTerminalPanel(store = createStore()) {
-  return render(
-    React.createElement(Provider, { store },
-      React.createElement(TerminalPanel)
-    )
-  );
+  return render(React.createElement(Provider, { store }, React.createElement(TerminalPanel)));
 }
 
 // ---------------------------------------------------------------------------
@@ -103,14 +134,18 @@ describe("TerminalPanel", () => {
   });
 
   it("disables create terminal button when no workspace root", () => {
-    const store = createStore({ workspace: { summary: null, directoryEntries: {}, expandedPaths: [], loadingDirectories: [] } });
+    const store = createStore({
+      workspace: { summary: null, directoryEntries: {}, expandedPaths: [], loadingDirectories: [] },
+    });
     renderTerminalPanel(store);
     const button = screen.getByTitle("New terminal");
     expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("renders without crashing with no workspace", () => {
-    const store = createStore({ workspace: { summary: null, directoryEntries: {}, expandedPaths: [], loadingDirectories: [] } });
+    const store = createStore({
+      workspace: { summary: null, directoryEntries: {}, expandedPaths: [], loadingDirectories: [] },
+    });
     const { container } = renderTerminalPanel(store);
     expect(container.querySelector(".terminal-panel-body")).toBeDefined();
   });

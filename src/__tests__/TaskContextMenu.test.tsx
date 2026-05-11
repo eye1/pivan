@@ -34,7 +34,9 @@ describe("TaskContextMenu", () => {
         onClose={vi.fn()}
       />,
     );
-    expect(container.querySelector(".task-context-menu-cmd")?.textContent).toBe("/rh-task 48 in epic 7");
+    expect(container.querySelector(".task-context-menu-cmd")?.textContent).toBe(
+      "/rh-task 48 in epic 7",
+    );
   });
 
   it("calls onCopy then onClose on button click", () => {
@@ -57,15 +59,7 @@ describe("TaskContextMenu", () => {
 
   it("closes on outside mousedown", () => {
     const onClose = vi.fn();
-    render(
-      <TaskContextMenu
-        x={0}
-        y={0}
-        command="test"
-        onCopy={vi.fn()}
-        onClose={onClose}
-      />,
-    );
+    render(<TaskContextMenu x={0} y={0} command="test" onCopy={vi.fn()} onClose={onClose} />);
     // Click outside the menu
     document.body.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
     expect(onClose).toHaveBeenCalled();

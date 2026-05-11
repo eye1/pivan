@@ -96,10 +96,18 @@ export const tabsSlice = createSlice({
       const tabId = buildTabId(path, "git-diff");
       const name = `${path.split("/").pop() ?? path} (diff)`;
       const tab: OpenTab = {
-        id: tabId, path, name,
-        content: "", savedContent: "", isDirty: false,
-        language: inferLanguage(path), isMarkdown: false, isImage: false,
-        imageUrl: null, isReadOnly: true, kind: "git-diff",
+        id: tabId,
+        path,
+        name,
+        content: "",
+        savedContent: "",
+        isDirty: false,
+        language: inferLanguage(path),
+        isMarkdown: false,
+        isImage: false,
+        imageUrl: null,
+        isReadOnly: true,
+        kind: "git-diff",
       };
       if (!state.byId[tabId]) state.order.push(tabId);
       state.byId[tabId] = tab;
@@ -112,10 +120,18 @@ export const tabsSlice = createSlice({
       const tabId = `agent-diff:${path}`;
       const name = `${path.split("/").pop() ?? path} diff`;
       const tab: AgentDiffTab = {
-        id: tabId, path, name,
-        content: "", savedContent: "", isDirty: false,
-        language: inferLanguage(path), isMarkdown: false, isImage: false,
-        imageUrl: null, isReadOnly: true, kind: "agent-diff",
+        id: tabId,
+        path,
+        name,
+        content: "",
+        savedContent: "",
+        isDirty: false,
+        language: inferLanguage(path),
+        isMarkdown: false,
+        isImage: false,
+        imageUrl: null,
+        isReadOnly: true,
+        kind: "agent-diff",
         agentDiffEdits: edits,
         agentDiffSelectedIndex: edits.length > 1 ? "total" : 0,
         agentDiffWindowStart: initialWindowStart(edits.length),
@@ -126,7 +142,13 @@ export const tabsSlice = createSlice({
     },
 
     /** Update agent diff tab window state. */
-    agentDiffTabUpdated(state, action: PayloadAction<{ tabId: string; patch: Partial<Pick<AgentDiffTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">> }>) {
+    agentDiffTabUpdated(
+      state,
+      action: PayloadAction<{
+        tabId: string;
+        patch: Partial<Pick<AgentDiffTab, "agentDiffSelectedIndex" | "agentDiffWindowStart">>;
+      }>,
+    ) {
       const tab = state.byId[action.payload.tabId];
       if (!tab || tab.kind !== "agent-diff") return;
       Object.assign(tab, action.payload.patch);
@@ -144,10 +166,16 @@ export const tabsSlice = createSlice({
 });
 
 export const {
-  tabOpened, tabClosed, tabActivated,
+  tabOpened,
+  tabClosed,
+  tabActivated,
   tabContentDirtied,
-  tabContentLoaded, tabContentSaved,
-  tabMarkdownModeChanged, globalMarkdownModeChanged,
-  gitDiffTabOpened, agentDiffTabOpened, agentDiffTabUpdated,
+  tabContentLoaded,
+  tabContentSaved,
+  tabMarkdownModeChanged,
+  globalMarkdownModeChanged,
+  gitDiffTabOpened,
+  agentDiffTabOpened,
+  agentDiffTabUpdated,
   tabsRefreshedFromDisk,
 } = tabsSlice.actions;

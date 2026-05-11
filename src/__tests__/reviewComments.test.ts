@@ -139,10 +139,7 @@ describe("reviewComments reducer", () => {
 
   describe("deleteComment", () => {
     it("removes the specified comment", () => {
-      const state = [
-        makeComment({ id: "rc-1" }),
-        makeComment({ id: "rc-2" }),
-      ];
+      const state = [makeComment({ id: "rc-1" }), makeComment({ id: "rc-2" })];
       const result = deleteComment(state, "rc-1");
       expect(result).toHaveLength(1);
       expect(result[0].id).toBe("rc-2");

@@ -93,11 +93,17 @@ export function EpicTaskGroup({
           return (
             <li key={epic.path}>
               <button
-                className={selectedEpicId === epic.id ? "tree-button task-button epic-button active" : "tree-button task-button epic-button"}
+                className={
+                  selectedEpicId === epic.id
+                    ? "tree-button task-button epic-button active"
+                    : "tree-button task-button epic-button"
+                }
                 onClick={() => onToggleEpic(epic.id)}
               >
                 <span className="epic-button-main">
-                  <span className="epic-chevron" aria-hidden="true">{selectedEpicId === epic.id ? "▾" : "▸"}</span>
+                  <span className="epic-chevron" aria-hidden="true">
+                    {selectedEpicId === epic.id ? "▾" : "▸"}
+                  </span>
                   <span className="epic-id">{epic.id}</span>
                   <span className="tree-meta epic-slug">{epic.slug}</span>
                 </span>
@@ -107,7 +113,10 @@ export function EpicTaskGroup({
                     <span className="tree-meta epic-count-summary">{ongoingCountsLabel}</span>
                   ) : (
                     <>
-                      <TaskProgressBar percent={epicProgressPercent} progressText={`${epicProgressPercent}%`} />
+                      <TaskProgressBar
+                        percent={epicProgressPercent}
+                        progressText={`${epicProgressPercent}%`}
+                      />
                       <span className="tree-meta epic-progress-label">{epicProgressPercent}%</span>
                     </>
                   )}
@@ -117,13 +126,28 @@ export function EpicTaskGroup({
                 <ul className="tree-list nested">
                   <li>
                     <div className="epic-inline-actions">
-                      <span className="task-inline-link" onClick={() => { void onOpenFile(joinPath(epic.path, "epic.md"), "task-artifact"); }}>
+                      <span
+                        className="task-inline-link"
+                        onClick={() => {
+                          void onOpenFile(joinPath(epic.path, "epic.md"), "task-artifact");
+                        }}
+                      >
                         📘 epic.md
                       </span>
-                      <span className="task-inline-link" onClick={() => { void onOpenFile(joinPath(epic.path, "INDEX.md"), "task-artifact"); }}>
+                      <span
+                        className="task-inline-link"
+                        onClick={() => {
+                          void onOpenFile(joinPath(epic.path, "INDEX.md"), "task-artifact");
+                        }}
+                      >
                         🗂 INDEX.md
                       </span>
-                      <span className="task-inline-link" onClick={() => { onRevealEpic(epic.path); }}>
+                      <span
+                        className="task-inline-link"
+                        onClick={() => {
+                          onRevealEpic(epic.path);
+                        }}
+                      >
                         📁 Reveal
                       </span>
                     </div>

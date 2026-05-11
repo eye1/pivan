@@ -49,7 +49,10 @@ export const workspaceSlice = createSlice({
 });
 
 export const {
-  workspaceLoaded, summaryRefreshed,
-  directoryLoaded, directoryLoadStarted,
-  directoryToggled, expandedPathsSet,
+  workspaceLoaded,
+  summaryRefreshed,
+  directoryLoaded,
+  directoryLoadStarted,
+  directoryToggled,
+  expandedPathsSet,
 } = workspaceSlice.actions;

@@ -39,7 +39,10 @@ export function initMockInvoke(handler: InvokeFn) {
 // Tauri event listen
 // ---------------------------------------------------------------------------
 
-type ListenHandler = (event: string, handler: (event: { payload: unknown }) => void) => Promise<() => void>;
+type ListenHandler = (
+  event: string,
+  handler: (event: { payload: unknown }) => void,
+) => Promise<() => void>;
 
 let listenHandler: ListenHandler | null = null;
 

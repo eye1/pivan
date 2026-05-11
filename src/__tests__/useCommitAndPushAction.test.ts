@@ -98,9 +98,7 @@ describe("useCommitAndPushAction", () => {
   });
 
   it("replaces previous notice timeout when new commit is triggered", async () => {
-    const onCommit = vi.fn()
-      .mockResolvedValueOnce("First")
-      .mockResolvedValueOnce("Second");
+    const onCommit = vi.fn().mockResolvedValueOnce("First").mockResolvedValueOnce("Second");
 
     const { result } = renderHook(() => useCommitAndPushAction(onCommit));
 
@@ -113,7 +111,9 @@ describe("useCommitAndPushAction", () => {
     expect(result.current.commitNotice?.message).toBe("First");
 
     // Advance only 2s — notice should still be visible
-    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
     expect(result.current.commitNotice).not.toBeNull();
 
     // Trigger second commit — replaces the pending timeout
@@ -125,11 +125,15 @@ describe("useCommitAndPushAction", () => {
     expect(result.current.commitNotice?.message).toBe("Second");
 
     // Advance past original 4s timeout — notice should still be there (timer was replaced)
-    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
     expect(result.current.commitNotice).not.toBeNull();
 
     // Advance past new 4s timeout
-    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
     expect(result.current.commitNotice).toBeNull();
   });
 });

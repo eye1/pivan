@@ -157,13 +157,11 @@ export type CockpitDiffSelection = {
   path: string;
 };
 
-
-
 export type ReviewComment = {
   id: string;
   turnId: string;
-  filePath: string | null;   // null for "overall" comment
-  lineStart: number | null;  // 1-indexed; null for overall
+  filePath: string | null; // null for "overall" comment
+  lineStart: number | null; // 1-indexed; null for overall
   lineEnd: number | null;
   body: string;
   createdTs: number;

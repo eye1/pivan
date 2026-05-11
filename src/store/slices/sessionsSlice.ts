@@ -104,25 +104,16 @@ export const sessionsSlice = createSlice({
       });
     },
 
-    reviewCommentDeleted(
-      state,
-      action: PayloadAction<{ sessionId: number; id: string }>,
-    ) {
+    reviewCommentDeleted(state, action: PayloadAction<{ sessionId: number; id: string }>) {
       const session = state.byId[action.payload.sessionId];
       if (!session) return;
       session.reviewComments = deleteComment(session.reviewComments, action.payload.id);
     },
 
-    turnCommentsCleared(
-      state,
-      action: PayloadAction<{ sessionId: number; turnId: string }>,
-    ) {
+    turnCommentsCleared(state, action: PayloadAction<{ sessionId: number; turnId: string }>) {
       const session = state.byId[action.payload.sessionId];
       if (!session) return;
-      session.reviewComments = clearTurnComments(
-        session.reviewComments,
-        action.payload.turnId,
-      );
+      session.reviewComments = clearTurnComments(session.reviewComments, action.payload.turnId);
       const turnOverall = session.overallByTurn;
       if (action.payload.turnId in turnOverall) {
         delete turnOverall[action.payload.turnId];
@@ -179,4 +170,7 @@ export const sessionsLogDigest = (state: SessionsState): Record<string, unknown>
 });
 
 import { registerSliceLogDigest } from "../middleware/actionLog";
-registerSliceLogDigest("sessions", sessionsLogDigest as (state: unknown) => Record<string, unknown>);
+registerSliceLogDigest(
+  "sessions",
+  sessionsLogDigest as (state: unknown) => Record<string, unknown>,
+);

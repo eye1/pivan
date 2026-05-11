@@ -11,7 +11,11 @@ export function parseTraceDocument(content: string): ParsedTraceDocument {
 
   const flushEntry = () => {
     if (currentHeading !== null) {
-      entries.push({ heading: currentHeading, body: currentBody.join("\n").trim(), sourceIndex: entries.length });
+      entries.push({
+        heading: currentHeading,
+        body: currentBody.join("\n").trim(),
+        sourceIndex: entries.length,
+      });
     }
   };
 

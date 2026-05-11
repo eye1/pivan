@@ -10,7 +10,11 @@ import type { EpicSummary, TaskSummary } from "../types";
 
 vi.mock("../components/TaskBucket", () => ({
   TaskBucket: ({ title, tasks }: { title: string; tasks: TaskSummary[] }) =>
-    tasks.length > 0 ? <div data-testid={`bucket-${title}`}>{title}: {tasks.map((t) => t.id).join(", ")}</div> : null,
+    tasks.length > 0 ? (
+      <div data-testid={`bucket-${title}`}>
+        {title}: {tasks.map((t) => t.id).join(", ")}
+      </div>
+    ) : null,
 }));
 
 vi.mock("../sharedComponents", () => ({
@@ -35,9 +39,24 @@ function makeEpic(overrides: Partial<EpicSummary> = {}): EpicSummary {
     path: "/ws/epics/E0001-test-epic",
     statusText: "In progress",
     tasks: [
-      makeTaskSummary({ id: "T001", slug: "todo-task", statusText: "🔵 Proposed", path: "/ws/epics/E0001/T001" }),
-      makeTaskSummary({ id: "T002", slug: "active-task", statusText: "🟡 In progress", path: "/ws/epics/E0001/T002" }),
-      makeTaskSummary({ id: "T003", slug: "done-task", statusText: "✅ Done", path: "/ws/epics/E0001/T003" }),
+      makeTaskSummary({
+        id: "T001",
+        slug: "todo-task",
+        statusText: "🔵 Proposed",
+        path: "/ws/epics/E0001/T001",
+      }),
+      makeTaskSummary({
+        id: "T002",
+        slug: "active-task",
+        statusText: "🟡 In progress",
+        path: "/ws/epics/E0001/T002",
+      }),
+      makeTaskSummary({
+        id: "T003",
+        slug: "done-task",
+        statusText: "✅ Done",
+        path: "/ws/epics/E0001/T003",
+      }),
     ],
     ...overrides,
   };
@@ -142,9 +161,7 @@ describe("EpicTaskGroup", () => {
     const doneEpic = makeEpic({
       id: "E0002",
       statusText: "✅ Done",
-      tasks: [
-        makeTaskSummary({ id: "T001", statusText: "✅ Done", path: "/ws/epics/E0002/T001" }),
-      ],
+      tasks: [makeTaskSummary({ id: "T001", statusText: "✅ Done", path: "/ws/epics/E0002/T001" })],
     });
     renderGroup({ selectedEpicId: "E0002", epics: [doneEpic] });
     expect(screen.getByTestId("mock-progress-bar")).toBeDefined();

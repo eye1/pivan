@@ -17,22 +17,11 @@ import {
   selectIsLoadingGitStatus,
   selectSelectedDiffPath,
 } from "../store/selectors/gitSelectors";
-import {
-  sidebarViewChanged,
-  hideDoneToggled,
-} from "../store/slices/uiPrefsSlice";
+import { sidebarViewChanged, hideDoneToggled } from "../store/slices/uiPrefsSlice";
 import { epicToggled } from "../store/slices/selectionSlice";
-import {
-  gitDiffPathSelected,
-} from "../store/slices/gitSlice";
-import {
-  gitDiffTabOpened,
-} from "../store/slices/tabsSlice";
-import {
-  openFile,
-  openTaskArtifactForTask,
-  toggleCockpit,
-} from "../store/thunks/tabsThunks";
+import { gitDiffPathSelected } from "../store/slices/gitSlice";
+import { gitDiffTabOpened } from "../store/slices/tabsSlice";
+import { openFile, openTaskArtifactForTask, toggleCockpit } from "../store/thunks/tabsThunks";
 import {
   revealFileInProjectBrowser,
   revealTaskPathInProjectBrowser,
@@ -58,23 +47,17 @@ import { FileSearchResults, ProjectTreePanel } from "../components/ProjectTreePa
 import { useCommitAndPushAction } from "../hooks/useCommitAndPushAction";
 import { DiffFileListItem } from "../components/DiffFileListItem";
 import { EpicTaskGroup } from "../components/EpicTaskGroup";
+import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";
 
 // Sidebar — left panel (tasks / files / diff views + nav tabs)
 //
-// After T063.2: consumes Redux directly via useAppSelector/useAppDispatch.
-// Only file-search state (local), refs, dictation status, and create/delete
-// modal handlers remain as props — everything else is self-contained Redux.
-
-export type SidebarHandlers = {
-  onCreateDirectory: (parentPath: string) => void;
-  onCreateMarkdownFile: (parentPath: string) => void;
-  onCreateTextFile: (parentPath: string) => void;
-  onDeleteEntry: (parentPath: string, targetPath: string, kind: "file" | "directory") => void;
-  onToggleDictation: () => void;
-};
+// After T063.2 + T066.2: consumes Redux directly via useAppSelector/useAppDispatch.
+// Only file-search state (local), refs, and dictation toggle remain as props.
+// Create/delete modal state is dispatched to modalSlice directly.
 
 export function Sidebar({
   isDictationListening,
+  onToggleDictation,
   isFileSearchVisible,
   setIsFileSearchVisible,
   fileSearchQuery,
@@ -83,9 +66,9 @@ export function Sidebar({
   isSearchingFiles,
   projectTreeRef,
   fileSearchInputRef,
-  handlers,
 }: {
   isDictationListening: boolean;
+  onToggleDictation: () => void;
   isFileSearchVisible: boolean;
   setIsFileSearchVisible: React.Dispatch<React.SetStateAction<boolean>>;
   fileSearchQuery: string;
@@ -94,7 +77,6 @@ export function Sidebar({
   isSearchingFiles: boolean;
   projectTreeRef: RefObject<TreeApi<ProjectTreeNode> | null>;
   fileSearchInputRef: RefObject<HTMLInputElement | null>;
-  handlers: SidebarHandlers;
 }) {
   const dispatch = useAppDispatch();
 
@@ -122,7 +104,10 @@ export function Sidebar({
 
     const ongoing = [...epics.filter(isOngoingEpic)]
       .filter((epic) => !hideDone || visibleTaskCount(epic) > 0)
-      .sort((left, right) => computeEpicProgressPercent(left.tasks) - computeEpicProgressPercent(right.tasks));
+      .sort(
+        (left, right) =>
+          computeEpicProgressPercent(left.tasks) - computeEpicProgressPercent(right.tasks),
+      );
     const initiatives = epics.filter((epic) => !isOngoingEpic(epic));
     const activeInitiatives = initiatives
       .filter((epic) => !isCompletedEpic(epic))
@@ -144,7 +129,10 @@ export function Sidebar({
     };
   }, [gitStatus]);
 
-  const rootEntries = workspaceRoot ? directoryEntries[workspaceRoot] ?? [] : [];
+  const rootEntries = useMemo(
+    () => (workspaceRoot ? (directoryEntries[workspaceRoot] ?? []) : []),
+    [workspaceRoot, directoryEntries],
+  );
   const projectTreeData = useMemo(
     () => buildProjectTree(rootEntries, directoryEntries),
     [rootEntries, directoryEntries],
@@ -153,7 +141,9 @@ export function Sidebar({
   const openTabs = useAppSelector(selectVisibleTabs);
   const activeTabId = useAppSelector(selectActiveTabId);
   const projectSelection = useMemo(() => {
-    const activeProjectTab = openTabs.find((tab) => tab.id === activeTabId && tab.kind === "project-file");
+    const activeProjectTab = openTabs.find(
+      (tab) => tab.id === activeTabId && tab.kind === "project-file",
+    );
     return activeProjectTab?.path ?? null;
   }, [openTabs, activeTabId]);
 
@@ -162,7 +152,8 @@ export function Sidebar({
   // --- Commit-and-push with UI state ---
 
   const commitFn = () => dispatch(commitAndPushAllFromWorkspace()).unwrap();
-  const { isCommittingAll, commitNotice, handleCommitAndPushAll } = useCommitAndPushAction(commitFn);
+  const { isCommittingAll, commitNotice, handleCommitAndPushAll } =
+    useCommitAndPushAction(commitFn);
 
   function handleCopyTaskCommand(command: string) {
     navigator.clipboard.writeText(command).catch(() => {});
@@ -192,33 +183,52 @@ export function Sidebar({
           </button>
         </div>
         <div className="sidebar-actions">
-        <button
-          className={isLiveCockpitOpen ? "cockpit-launch-btn open" : "cockpit-launch-btn"}
-          onClick={() => dispatch(toggleCockpit())}
-          title="Open live cockpit"
-          aria-label="Open live cockpit"
-        >
-          <svg viewBox="0 0 14 14" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round">
-            <circle cx="7" cy="7" r="5.5" />
-            <path d="M7 7 l2.0-2.4" />
-            <circle cx="7" cy="7" r="1.1" fill="currentColor" stroke="none" />
-          </svg>
-          Cockpit
-        </button>
-        <button
-          className={isDictationListening ? "dictation-btn listening" : "dictation-btn"}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={handlers.onToggleDictation}
-          title={isDictationListening ? "Stop dictation (F5)" : "Start dictation (F5)"}
-          aria-label={isDictationListening ? "Stop dictation" : "Start dictation"}
-        >
-          <svg viewBox="0 0 14 14" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="4" y="1" width="3" height="7" rx="1.5" />
-            <rect x="7" y="4" width="3" height="7" rx="1.5" />
-            <path d="M2 7v1a5 5 0 0 0 10 0V7" />
-          </svg>
-          {isDictationListening ? "Stop" : "Dictate"}
-        </button>
+          <button
+            className={isLiveCockpitOpen ? "cockpit-launch-btn open" : "cockpit-launch-btn"}
+            onClick={() => dispatch(toggleCockpit())}
+            title="Open live cockpit"
+            aria-label="Open live cockpit"
+          >
+            <svg
+              viewBox="0 0 14 14"
+              width="12"
+              height="12"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+            >
+              <circle cx="7" cy="7" r="5.5" />
+              <path d="M7 7 l2.0-2.4" />
+              <circle cx="7" cy="7" r="1.1" fill="currentColor" stroke="none" />
+            </svg>
+            Cockpit
+          </button>
+          <button
+            className={isDictationListening ? "dictation-btn listening" : "dictation-btn"}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onToggleDictation}
+            title={isDictationListening ? "Stop dictation (F5)" : "Start dictation (F5)"}
+            aria-label={isDictationListening ? "Stop dictation" : "Start dictation"}
+          >
+            <svg
+              viewBox="0 0 14 14"
+              width="12"
+              height="12"
+              aria-hidden="true"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="4" y="1" width="3" height="7" rx="1.5" />
+              <rect x="7" y="4" width="3" height="7" rx="1.5" />
+              <path d="M2 7v1a5 5 0 0 0 10 0V7" />
+            </svg>
+            {isDictationListening ? "Stop" : "Dictate"}
+          </button>
         </div>
       </div>
 
@@ -260,8 +270,21 @@ export function Sidebar({
                         aria-label="Search files"
                       >
                         <svg viewBox="0 0 16 16" aria-hidden="true">
-                          <circle cx="7" cy="7" r="4.2" fill="none" stroke="currentColor" strokeWidth="1.4" />
-                          <path d="M10.4 10.4 13.2 13.2" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+                          <circle
+                            cx="7"
+                            cy="7"
+                            r="4.2"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.4"
+                          />
+                          <path
+                            d="M10.4 10.4 13.2 13.2"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.4"
+                            strokeLinecap="round"
+                          />
                         </svg>
                       </button>
                     )}
@@ -272,8 +295,22 @@ export function Sidebar({
                       aria-label="Refresh files"
                     >
                       <svg viewBox="0 0 16 16" aria-hidden="true">
-                        <path d="M13 3.5v3h-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-                        <path d="M12.4 6A5 5 0 1 0 13 9.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                        <path
+                          d="M13 3.5v3h-3"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                        <path
+                          d="M12.4 6A5 5 0 1 0 13 9.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
                       </svg>
                     </button>
                   </div>
@@ -292,12 +329,24 @@ export function Sidebar({
                     rootPath={workspaceRoot!}
                     expandedPaths={expandedPaths}
                     loadingDirectories={loadingDirectories}
-                    onToggleDirectory={async (path: string) => { await dispatch(toggleDirectory({ path })); }}
-                    onOpenFile={async (path) => { await dispatch(openFile({ path, source: "project" })); }}
-                    onCreateDirectory={handlers.onCreateDirectory}
-                    onCreateMarkdownFile={handlers.onCreateMarkdownFile}
-                    onCreateTextFile={handlers.onCreateTextFile}
-                    onDeleteEntry={handlers.onDeleteEntry}
+                    onToggleDirectory={async (path: string) => {
+                      await dispatch(toggleDirectory({ path }));
+                    }}
+                    onOpenFile={async (path) => {
+                      await dispatch(openFile({ path, source: "project" }));
+                    }}
+                    onCreateDirectory={(parentPath) =>
+                      dispatch(createEntryRequestSet({ parentPath, kind: "directory", value: "" }))
+                    }
+                    onCreateMarkdownFile={(parentPath) =>
+                      dispatch(createEntryRequestSet({ parentPath, kind: "md", value: "" }))
+                    }
+                    onCreateTextFile={(parentPath) =>
+                      dispatch(createEntryRequestSet({ parentPath, kind: "txt", value: "" }))
+                    }
+                    onDeleteEntry={(parentPath, targetPath, kind) =>
+                      dispatch(deleteEntryRequestSet({ parentPath, targetPath, kind }))
+                    }
                     selection={projectSelection}
                   />
                 )}
@@ -320,19 +369,50 @@ export function Sidebar({
                     aria-label="Refresh tasks"
                   >
                     <svg viewBox="0 0 16 16" aria-hidden="true">
-                      <path d="M13 3.5v3h-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-                      <path d="M12.4 6A5 5 0 1 0 13 9.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                      <path
+                        d="M13 3.5v3h-3"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d="M12.4 6A5 5 0 1 0 13 9.5"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
                     </svg>
                   </button>
                   <button
-                    className={hideDone ? "secondary-button compact-button icon-button active-toggle" : "secondary-button compact-button icon-button"}
+                    className={
+                      hideDone
+                        ? "secondary-button compact-button icon-button active-toggle"
+                        : "secondary-button compact-button icon-button"
+                    }
                     onClick={() => dispatch(hideDoneToggled())}
                     title={hideDone ? "Show done" : "Hide done"}
                     aria-label={hideDone ? "Show done" : "Hide done"}
                   >
                     <svg viewBox="0 0 16 16" aria-hidden="true">
-                      <path d="M2.5 3.5h11l-4.3 5v3.1l-2.4 1.4V8.5z" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinejoin="round" />
-                      {hideDone ? <path d="M3 13 13 3" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" /> : null}
+                      <path
+                        d="M2.5 3.5h11l-4.3 5v3.1l-2.4 1.4V8.5z"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.4"
+                        strokeLinejoin="round"
+                      />
+                      {hideDone ? (
+                        <path
+                          d="M3 13 13 3"
+                          stroke="currentColor"
+                          strokeWidth="1.6"
+                          strokeLinecap="round"
+                        />
+                      ) : null}
                     </svg>
                   </button>
                 </div>
@@ -345,10 +425,18 @@ export function Sidebar({
                 hideCompletedTasks={hideDone}
                 onToggleEpic={(epicId) => dispatch(epicToggled(epicId))}
                 onOpenTask={(task) => dispatch(openTaskByPath({ taskPath: task.path }))}
-                onOpenTaskArtifact={(task, fileName) => dispatch(openTaskArtifactForTask({ task, fileName }))}
-                onRevealTask={(taskPath) => dispatch(revealTaskPathInProjectBrowser({ taskPath, projectTreeRef }))}
-                onRevealEpic={(epicPath) => dispatch(revealFileInProjectBrowser({ filePath: epicPath, projectTreeRef }))}
-                onOpenFile={async (path, source) => { await dispatch(openFile({ path, source })); }}
+                onOpenTaskArtifact={(task, fileName) =>
+                  dispatch(openTaskArtifactForTask({ task, fileName }))
+                }
+                onRevealTask={(taskPath) =>
+                  dispatch(revealTaskPathInProjectBrowser({ taskPath, projectTreeRef }))
+                }
+                onRevealEpic={(epicPath) =>
+                  dispatch(revealFileInProjectBrowser({ filePath: epicPath, projectTreeRef }))
+                }
+                onOpenFile={async (path, source) => {
+                  await dispatch(openFile({ path, source }));
+                }}
                 onCopyTaskCommand={handleCopyTaskCommand}
               />
               <EpicTaskGroup
@@ -359,10 +447,18 @@ export function Sidebar({
                 hideCompletedTasks={hideDone}
                 onToggleEpic={(epicId) => dispatch(epicToggled(epicId))}
                 onOpenTask={(task) => dispatch(openTaskByPath({ taskPath: task.path }))}
-                onOpenTaskArtifact={(task, fileName) => dispatch(openTaskArtifactForTask({ task, fileName }))}
-                onRevealTask={(taskPath) => dispatch(revealTaskPathInProjectBrowser({ taskPath, projectTreeRef }))}
-                onRevealEpic={(epicPath) => dispatch(revealFileInProjectBrowser({ filePath: epicPath, projectTreeRef }))}
-                onOpenFile={async (path, source) => { await dispatch(openFile({ path, source })); }}
+                onOpenTaskArtifact={(task, fileName) =>
+                  dispatch(openTaskArtifactForTask({ task, fileName }))
+                }
+                onRevealTask={(taskPath) =>
+                  dispatch(revealTaskPathInProjectBrowser({ taskPath, projectTreeRef }))
+                }
+                onRevealEpic={(epicPath) =>
+                  dispatch(revealFileInProjectBrowser({ filePath: epicPath, projectTreeRef }))
+                }
+                onOpenFile={async (path, source) => {
+                  await dispatch(openFile({ path, source }));
+                }}
                 onCopyTaskCommand={handleCopyTaskCommand}
               />
               <EpicTaskGroup
@@ -373,10 +469,18 @@ export function Sidebar({
                 hideCompletedTasks={hideDone}
                 onToggleEpic={(epicId) => dispatch(epicToggled(epicId))}
                 onOpenTask={(task) => dispatch(openTaskByPath({ taskPath: task.path }))}
-                onOpenTaskArtifact={(task, fileName) => dispatch(openTaskArtifactForTask({ task, fileName }))}
-                onRevealTask={(taskPath) => dispatch(revealTaskPathInProjectBrowser({ taskPath, projectTreeRef }))}
-                onRevealEpic={(epicPath) => dispatch(revealFileInProjectBrowser({ filePath: epicPath, projectTreeRef }))}
-                onOpenFile={async (path, source) => { await dispatch(openFile({ path, source })); }}
+                onOpenTaskArtifact={(task, fileName) =>
+                  dispatch(openTaskArtifactForTask({ task, fileName }))
+                }
+                onRevealTask={(taskPath) =>
+                  dispatch(revealTaskPathInProjectBrowser({ taskPath, projectTreeRef }))
+                }
+                onRevealEpic={(epicPath) =>
+                  dispatch(revealFileInProjectBrowser({ filePath: epicPath, projectTreeRef }))
+                }
+                onOpenFile={async (path, source) => {
+                  await dispatch(openFile({ path, source }));
+                }}
                 onCopyTaskCommand={handleCopyTaskCommand}
               />
             </section>
@@ -392,15 +496,35 @@ export function Sidebar({
                     aria-label="Refresh diff"
                     disabled={isLoadingGitStatus}
                   >
-                    {isLoadingGitStatus ? "…" : (
+                    {isLoadingGitStatus ? (
+                      "…"
+                    ) : (
                       <svg viewBox="0 0 16 16" aria-hidden="true">
-                        <path d="M13 3.5v3h-3" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-                        <path d="M12.4 6A5 5 0 1 0 13 9.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
+                        <path
+                          d="M13 3.5v3h-3"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                        <path
+                          d="M12.4 6A5 5 0 1 0 13 9.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
                       </svg>
                     )}
                   </button>
                   <button
-                    className={isCommittingAll ? "secondary-button compact-button diff-commit-button in-progress" : "secondary-button compact-button diff-commit-button"}
+                    className={
+                      isCommittingAll
+                        ? "secondary-button compact-button diff-commit-button in-progress"
+                        : "secondary-button compact-button diff-commit-button"
+                    }
                     onClick={() => {
                       void handleCommitAndPushAll();
                     }}
@@ -408,18 +532,32 @@ export function Sidebar({
                     title="Commit and push all changed files"
                   >
                     {isCommittingAll ? (
-                      <span className="diff-commit-button-label"><span className="button-spinner" aria-hidden="true" /> Committing…</span>
-                    ) : "Commit & Push All"}
+                      <span className="diff-commit-button-label">
+                        <span className="button-spinner" aria-hidden="true" /> Committing…
+                      </span>
+                    ) : (
+                      "Commit & Push All"
+                    )}
                   </button>
                 </div>
               </div>
-              {commitNotice ? <div className={`diff-status-note ${commitNotice.tone}`}>{commitNotice.message}</div> : null}
+              {commitNotice ? (
+                <div className={`diff-status-note ${commitNotice.tone}`}>
+                  {commitNotice.message}
+                </div>
+              ) : null}
               {isLoadingGitStatus ? (
                 <EmptyState title="Loading git status" body="Inspecting changed files…" />
               ) : !gitStatus ? (
-                <EmptyState title="No git repo in context" body="The current workspace context is not inside a git repository the diff viewer can inspect." />
+                <EmptyState
+                  title="No git repo in context"
+                  body="The current workspace context is not inside a git repository the diff viewer can inspect."
+                />
               ) : gitStatus.files.length === 0 ? (
-                <EmptyState title="Working tree clean" body="No modified, staged, or untracked files were found for the current repo context." />
+                <EmptyState
+                  title="Working tree clean"
+                  body="No modified, staged, or untracked files were found for the current repo context."
+                />
               ) : (
                 <div className="diff-file-groups">
                   <section>

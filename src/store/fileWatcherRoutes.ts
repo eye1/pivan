@@ -40,9 +40,7 @@ export function computeFileWatchRoutes(
 
   if (kind === "file-changed") {
     const hitTabs = Object.values(state.tabs.byId).some(
-      (tab) =>
-        (tab.kind === "project-file" || tab.kind === "task-artifact") &&
-        tab.path === path,
+      (tab) => (tab.kind === "project-file" || tab.kind === "task-artifact") && tab.path === path,
     );
     if (hitTabs) {
       routes.refreshTabs = true;
@@ -50,9 +48,7 @@ export function computeFileWatchRoutes(
 
     const isEpicArtifact =
       path.includes("/epics/") &&
-      (path.endsWith("/checklist.md") ||
-        path.endsWith("/plan.md") ||
-        path.endsWith("/trace.md"));
+      (path.endsWith("/checklist.md") || path.endsWith("/plan.md") || path.endsWith("/trace.md"));
     if (isEpicArtifact) {
       routes.refreshWorkspaceSummary = true;
     }

@@ -32,7 +32,9 @@ describe("dictationService", () => {
     beforeEach(() => {
       _resetInjectionState();
       monacoCalls = [];
-      const fn = (text: string) => { monacoCalls.push(text); };
+      const fn = (text: string) => {
+        monacoCalls.push(text);
+      };
       registerMonacoInjector(fn);
       // Stub document.activeElement to simulate monaco focus
       const monacoDiv = document.createElement("div");
@@ -81,12 +83,7 @@ describe("dictationService", () => {
       injectText("two");
       injectText("three.");
       injectText("Four");
-      expect(monacoCalls).toEqual([
-        "one",
-        " two",
-        " three.",
-        " Four",
-      ]);
+      expect(monacoCalls).toEqual(["one", " two", " three.", " Four"]);
     });
   });
 });

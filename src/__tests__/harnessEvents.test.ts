@@ -1,7 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  resolveHarnessEventRoute,
-} from "../harness/events";
+import { resolveHarnessEventRoute } from "../harness/events";
 import { makeHarnessGuiEvent } from "./factories";
 
 // ---------------------------------------------------------------------------
@@ -15,12 +13,18 @@ const BG = 2;
 
 describe("resolveHarnessEventRoute — session-ended", () => {
   it("routes session-ended with valid sessionId", () => {
-    const event = makeHarnessGuiEvent({ eventType: "session-ended", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "session-ended",
+      guiTerminalSessionId: String(LIVE),
+    });
     expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("session-ended");
   });
 
   it("routes session-ended for background session too", () => {
-    const event = makeHarnessGuiEvent({ eventType: "session-ended", guiTerminalSessionId: String(BG) });
+    const event = makeHarnessGuiEvent({
+      eventType: "session-ended",
+      guiTerminalSessionId: String(BG),
+    });
     expect(resolveHarnessEventRoute(event, BG, LIVE)).toBe("session-ended");
   });
 
@@ -32,12 +36,18 @@ describe("resolveHarnessEventRoute — session-ended", () => {
 
 describe("resolveHarnessEventRoute — file-editing", () => {
   it("routes file-editing with valid sessionId", () => {
-    const event = makeHarnessGuiEvent({ eventType: "file-editing", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "file-editing",
+      guiTerminalSessionId: String(LIVE),
+    });
     expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("file-editing");
   });
 
   it("routes file-editing for background session", () => {
-    const event = makeHarnessGuiEvent({ eventType: "file-editing", guiTerminalSessionId: String(BG) });
+    const event = makeHarnessGuiEvent({
+      eventType: "file-editing",
+      guiTerminalSessionId: String(BG),
+    });
     expect(resolveHarnessEventRoute(event, BG, LIVE)).toBe("file-editing");
   });
 
@@ -49,12 +59,18 @@ describe("resolveHarnessEventRoute — file-editing", () => {
 
 describe("resolveHarnessEventRoute — file-edited", () => {
   it("routes file-edited with valid sessionId", () => {
-    const event = makeHarnessGuiEvent({ eventType: "file-edited", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "file-edited",
+      guiTerminalSessionId: String(LIVE),
+    });
     expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("file-edited");
   });
 
   it("routes file-edited for background session", () => {
-    const event = makeHarnessGuiEvent({ eventType: "file-edited", guiTerminalSessionId: String(BG) });
+    const event = makeHarnessGuiEvent({
+      eventType: "file-edited",
+      guiTerminalSessionId: String(BG),
+    });
     expect(resolveHarnessEventRoute(event, BG, LIVE)).toBe("file-edited");
   });
 });
@@ -63,17 +79,26 @@ describe("resolveHarnessEventRoute — live-task-event guard", () => {
   // task-activated is special: it routes for any active session (not just live).
   // The handler auto-promotes the event session to live on receipt.
   it("routes task-activated from live session", () => {
-    const event = makeHarnessGuiEvent({ eventType: "task-activated", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "task-activated",
+      guiTerminalSessionId: String(LIVE),
+    });
     expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("live-task-event");
   });
 
   it("routes task-activated from non-live session (auto-promotion)", () => {
-    const event = makeHarnessGuiEvent({ eventType: "task-activated", guiTerminalSessionId: String(BG) });
+    const event = makeHarnessGuiEvent({
+      eventType: "task-activated",
+      guiTerminalSessionId: String(BG),
+    });
     expect(resolveHarnessEventRoute(event, BG, LIVE)).toBe("live-task-event");
   });
 
   it("routes task-activated when no live session is set yet", () => {
-    const event = makeHarnessGuiEvent({ eventType: "task-activated", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "task-activated",
+      guiTerminalSessionId: String(LIVE),
+    });
     expect(resolveHarnessEventRoute(event, LIVE, null)).toBe("live-task-event");
   });
 
@@ -83,12 +108,18 @@ describe("resolveHarnessEventRoute — live-task-event guard", () => {
   });
 
   it("routes files-updated when session matches live", () => {
-    const event = makeHarnessGuiEvent({ eventType: "files-updated", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "files-updated",
+      guiTerminalSessionId: String(LIVE),
+    });
     expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("live-task-event");
   });
 
   it("skips files-updated from background session", () => {
-    const event = makeHarnessGuiEvent({ eventType: "files-updated", guiTerminalSessionId: String(BG) });
+    const event = makeHarnessGuiEvent({
+      eventType: "files-updated",
+      guiTerminalSessionId: String(BG),
+    });
     expect(resolveHarnessEventRoute(event, BG, LIVE)).toBe("skip");
   });
 });
@@ -136,12 +167,18 @@ describe("resolveHarnessEventRoute — agent-status events not misrouted", () =>
 describe("resolveHarnessEventRoute — diff-refresh trigger events route to live-task-event", () => {
   // task-activated routes for any active session (special promotion logic)
   it("task-activated from live session routes to live-task-event", () => {
-    const event = makeHarnessGuiEvent({ eventType: "task-activated", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "task-activated",
+      guiTerminalSessionId: String(LIVE),
+    });
     expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("live-task-event");
   });
 
   it("task-activated from background session also routes to live-task-event (handler auto-promotes)", () => {
-    const event = makeHarnessGuiEvent({ eventType: "task-activated", guiTerminalSessionId: String(BG) });
+    const event = makeHarnessGuiEvent({
+      eventType: "task-activated",
+      guiTerminalSessionId: String(BG),
+    });
     expect(resolveHarnessEventRoute(event, BG, LIVE)).toBe("live-task-event");
   });
 
@@ -169,17 +206,26 @@ describe("resolveHarnessEventRoute — early-return events do not reach live-tas
   // live-task-event path, so onFileActivity is never called for them.
 
   it("session-ended routes to session-ended, not live-task-event", () => {
-    const event = makeHarnessGuiEvent({ eventType: "session-ended", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "session-ended",
+      guiTerminalSessionId: String(LIVE),
+    });
     expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("session-ended");
   });
 
   it("file-editing routes to file-editing, not live-task-event", () => {
-    const event = makeHarnessGuiEvent({ eventType: "file-editing", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "file-editing",
+      guiTerminalSessionId: String(LIVE),
+    });
     expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("file-editing");
   });
 
   it("file-edited routes to file-edited, not live-task-event", () => {
-    const event = makeHarnessGuiEvent({ eventType: "file-edited", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "file-edited",
+      guiTerminalSessionId: String(LIVE),
+    });
     expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("file-edited");
   });
 
@@ -196,5 +242,3 @@ describe("resolveHarnessEventRoute — early-return events do not reach live-tas
     }
   });
 });
-
-

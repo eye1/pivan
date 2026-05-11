@@ -6,9 +6,7 @@ import { useResolveGitHubUrl } from "../hooks/useResolveGitHubUrl";
 // Mocks
 // ---------------------------------------------------------------------------
 
-const {
-  mockResolveGitHubUrl,
-} = vi.hoisted(() => ({
+const { mockResolveGitHubUrl } = vi.hoisted(() => ({
   mockResolveGitHubUrl: vi.fn(),
 }));
 vi.mock("../services/git", () => ({
@@ -25,7 +23,9 @@ describe("useResolveGitHubUrl", () => {
   });
 
   it("resolves a path to a GitHub URL", async () => {
-    mockResolveGitHubUrl.mockResolvedValueOnce("https://github.com/user/repo/blob/main/src/App.tsx");
+    mockResolveGitHubUrl.mockResolvedValueOnce(
+      "https://github.com/user/repo/blob/main/src/App.tsx",
+    );
     const { result } = renderHook(() => useResolveGitHubUrl());
 
     const url = await act(() => result.current.resolve("/ws/repos/repo/src/App.tsx"));

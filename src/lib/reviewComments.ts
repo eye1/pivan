@@ -40,22 +40,14 @@ export function updateComment(
   params: { id: string; body: string },
 ): ReviewComment[] {
   const now = Date.now();
-  return state.map((c) =>
-    c.id === params.id ? { ...c, body: params.body, updatedTs: now } : c,
-  );
+  return state.map((c) => (c.id === params.id ? { ...c, body: params.body, updatedTs: now } : c));
 }
 
-export function deleteComment(
-  state: ReviewComment[],
-  id: string,
-): ReviewComment[] {
+export function deleteComment(state: ReviewComment[], id: string): ReviewComment[] {
   return state.filter((c) => c.id !== id);
 }
 
-export function clearTurnComments(
-  state: ReviewComment[],
-  turnId: string,
-): ReviewComment[] {
+export function clearTurnComments(state: ReviewComment[], turnId: string): ReviewComment[] {
   return state.filter((c) => c.turnId !== turnId);
 }
 

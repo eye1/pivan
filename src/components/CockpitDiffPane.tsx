@@ -34,6 +34,7 @@ function InlineCommentComposer({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- derived state from prop
     setBody(state.body);
   }, [state.body]);
 
@@ -44,7 +45,8 @@ function InlineCommentComposer({
   return (
     <div className="review-composer-overlay" style={{ top: `${state.top}px` }}>
       <div className="review-composer-header">
-        L{state.lineStart}{state.lineEnd !== state.lineStart ? `–${state.lineEnd}` : ""}
+        L{state.lineStart}
+        {state.lineEnd !== state.lineStart ? `–${state.lineEnd}` : ""}
         {state.editId ? " · edit" : " · new"}
       </div>
       <textarea
@@ -62,9 +64,13 @@ function InlineCommentComposer({
         }}
       />
       <div className="review-composer-actions">
-        <button className="secondary-button compact-button" onClick={onCancel}>Cancel</button>
+        <button className="secondary-button compact-button" onClick={onCancel}>
+          Cancel
+        </button>
         {state.editId && onDelete ? (
-          <button className="secondary-button compact-button danger-button" onClick={onDelete}>Delete</button>
+          <button className="secondary-button compact-button danger-button" onClick={onDelete}>
+            Delete
+          </button>
         ) : null}
         <button
           className="secondary-button compact-button active-toggle"
@@ -89,7 +95,13 @@ export function CockpitDiffPane({
 }: {
   selection: CockpitDiffSelection | null;
   turns: CockpitTurn[];
-  onAddComment: (params: { turnId: string; filePath: string | null; lineStart: number | null; lineEnd: number | null; body: string }) => void;
+  onAddComment: (params: {
+    turnId: string;
+    filePath: string | null;
+    lineStart: number | null;
+    lineEnd: number | null;
+    body: string;
+  }) => void;
   onUpdateComment: (id: string, body: string) => void;
   onDeleteComment: (id: string) => void;
 }) {
@@ -100,22 +112,35 @@ export function CockpitDiffPane({
     return turn && file ? { turn, file } : null;
   }, [selection, turns]);
   const edits = selectedFile?.file.edits ?? [];
-  const { visibleEdits, olderCount, newerCount, original, modified, selectedEditIdx, setSelectedEditIdx, windowStart, setWindowStart } = useEditWindow(edits);
-  // Cockpit always uses internal mode — these are always defined
-  if (selectedEditIdx === undefined || !setSelectedEditIdx || windowStart === undefined || !setWindowStart) return null;
-
-  // Gutter click → composer state
-  const [composer, setComposer] = useState<ComposerState | null>(null);
+  const {
+    visibleEdits,
+    olderCount,
+    newerCount,
+    original,
+    modified,
+    selectedEditIdx,
+    setSelectedEditIdx,
+    windowStart,
+    setWindowStart,
+  } = useEditWindow(edits);
 
   const isLatestEdit = selectedEditIdx === "total" || selectedEditIdx === edits.length - 1;
   const isViewingLatest = isLatestEdit;
+  // Cockpit always uses internal mode — these are always defined
+  const noDiff =
+    selectedEditIdx === undefined ||
+    !setSelectedEditIdx ||
+    windowStart === undefined ||
+    !setWindowStart;
 
-  // onMount: set up gutter click handler
-  const handleDiffMount = useCallback(
-    (_editor: any, monaco: any) => {
-      const modifiedEditor = _editor.getModifiedEditor();
+  // Hooks — must all be called before any early return
+  const [composer, setComposer] = useState<ComposerState | null>(null);
 
-      modifiedEditor.onMouseDown((e: any) => {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const handleDiffMount = useCallback((_editor: any, monaco: any) => {
+    const modifiedEditor = _editor.getModifiedEditor();
+    modifiedEditor.onMouseDown(
+      (e: { target?: { type?: unknown; position?: { lineNumber?: number } } }) => {
         const targetType = e.target?.type;
         if (
           targetType !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN &&
@@ -123,24 +148,21 @@ export function CockpitDiffPane({
         ) {
           return;
         }
-        const line = e.target?.position?.lineNumber;
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const line = (e.target as any)?.position?.lineNumber as number | undefined;
         if (!line) return;
-
-        // Single-line comment
         const top = modifiedEditor.getTopForLineNumber(line) - modifiedEditor.getScrollTop();
         setComposer({ visible: true, top, lineStart: line, lineEnd: line, body: "", editId: null });
-      });
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
-  );
+      },
+    );
+  }, []);
 
   // Clear composer when selection changes
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional reset on selection change
     setComposer(null);
   }, [selection?.turnId, selection?.path]);
 
-  // Wrap callbacks with turn/file context
   const handleSaveComposer = useCallback(
     (body: string) => {
       if (!composer || !selection) return;
@@ -171,28 +193,49 @@ export function CockpitDiffPane({
     setComposer(null);
   }, [composer, onDeleteComment]);
 
+  // Early returns — after all hooks
+  if (noDiff) return null;
+
   if (!selection || !selectedFile) {
-    return <EmptyState title="Pick a file" body="Select a file from a turn to inspect its diff here." />;
+    return (
+      <EmptyState title="Pick a file" body="Select a file from a turn to inspect its diff here." />
+    );
   }
 
   if (edits.length === 0) {
-    return <EmptyState title="No inline diff" body="This file was captured as touched, but no before/after diff payload is available for the selected turn." />;
+    return (
+      <EmptyState
+        title="No inline diff"
+        body="This file was captured as touched, but no before/after diff payload is available for the selected turn."
+      />
+    );
   }
 
   return (
     <div className="task-cockpit-diff-pane">
       <div className="task-cockpit-diff-meta">
         <div>
-          <div className="task-cockpit-diff-title">{selectedFile.file.path.split("/").pop() ?? selectedFile.file.path}</div>
+          <div className="task-cockpit-diff-title">
+            {selectedFile.file.path.split("/").pop() ?? selectedFile.file.path}
+          </div>
           <div className="task-cockpit-diff-subtitle">
-            {workspaceRelativePath(selectedFile.file.path, null)} · turn {formatTurnClock(selectedFile.turn.startedTs)}
-            {!isViewingLatest ? <span className="review-non-latest-hint"> · switch to latest edit to add comments</span> : null}
+            {workspaceRelativePath(selectedFile.file.path, null)} · turn{" "}
+            {formatTurnClock(selectedFile.turn.startedTs)}
+            {!isViewingLatest ? (
+              <span className="review-non-latest-hint">
+                {" "}
+                · switch to latest edit to add comments
+              </span>
+            ) : null}
           </div>
         </div>
       </div>
       <div className="agent-diff-edit-tabs">
         {olderCount > 0 ? (
-          <button className="agent-diff-overflow" onClick={() => setWindowStart(Math.max(0, windowStart - DIFF_EDIT_WINDOW_SIZE))}>
+          <button
+            className="agent-diff-overflow"
+            onClick={() => setWindowStart(Math.max(0, windowStart - DIFF_EDIT_WINDOW_SIZE))}
+          >
             ◄ +{olderCount} older
           </button>
         ) : null}
@@ -209,12 +252,25 @@ export function CockpitDiffPane({
           );
         })}
         {newerCount > 0 ? (
-          <button className="agent-diff-overflow" onClick={() => setWindowStart(Math.min(Math.max(0, edits.length - DIFF_EDIT_WINDOW_SIZE), windowStart + DIFF_EDIT_WINDOW_SIZE))}>
+          <button
+            className="agent-diff-overflow"
+            onClick={() =>
+              setWindowStart(
+                Math.min(
+                  Math.max(0, edits.length - DIFF_EDIT_WINDOW_SIZE),
+                  windowStart + DIFF_EDIT_WINDOW_SIZE,
+                ),
+              )
+            }
+          >
             +{newerCount} newer ►
           </button>
         ) : null}
         {edits.length > 1 ? (
-          <button className={`agent-diff-edit-tab total${selectedEditIdx === "total" ? " active" : ""}`} onClick={() => setSelectedEditIdx("total")}>
+          <button
+            className={`agent-diff-edit-tab total${selectedEditIdx === "total" ? " active" : ""}`}
+            onClick={() => setSelectedEditIdx("total")}
+          >
             ∑ total
           </button>
         ) : null}

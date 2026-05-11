@@ -14,7 +14,11 @@ function emptyActivity(): SessionActivity {
 describe("sessionActivity reducer", () => {
   it("groups multiple edits to the same file into one per-turn entry and separates turns", () => {
     let state = emptyActivity();
-    state = reduceSessionActivity(state, SESSION_ID, { type: "agent-busy", now: TS1, note: "fix login" })!;
+    state = reduceSessionActivity(state, SESSION_ID, {
+      type: "agent-busy",
+      now: TS1,
+      note: "fix login",
+    })!;
     state = reduceSessionActivity(state, SESSION_ID, {
       type: "file-edited",
       filePaths: ["/src/App.tsx"],
@@ -29,7 +33,11 @@ describe("sessionActivity reducer", () => {
     })!;
     state = reduceSessionActivity(state, SESSION_ID, { type: "agent-idle", now: TS1 + 3 })!;
 
-    state = reduceSessionActivity(state, SESSION_ID, { type: "agent-busy", now: TS2, note: "add tests" })!;
+    state = reduceSessionActivity(state, SESSION_ID, {
+      type: "agent-busy",
+      now: TS2,
+      note: "add tests",
+    })!;
     state = reduceSessionActivity(state, SESSION_ID, {
       type: "file-edited",
       filePaths: ["/src/App.tsx"],
@@ -58,7 +66,11 @@ describe("sessionActivity reducer", () => {
   });
 
   it("resets session activity on task-activated", () => {
-    const withState = reduceSessionActivity(emptyActivity(), SESSION_ID, { type: "agent-busy", now: TS1, note: "work" })!;
+    const withState = reduceSessionActivity(emptyActivity(), SESSION_ID, {
+      type: "agent-busy",
+      now: TS1,
+      note: "work",
+    })!;
     const reset = reduceSessionActivity(withState, SESSION_ID, { type: "task-activated" })!;
     expect(reset).toEqual(emptyActivity());
   });

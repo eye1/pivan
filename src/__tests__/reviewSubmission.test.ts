@@ -72,8 +72,20 @@ describe("formatReviewMessage", () => {
   it("groups comments by file", () => {
     const turn = makeTurn();
     const comments = [
-      makeComment({ id: "1", filePath: "/ws/src/App.tsx", lineStart: 42, lineEnd: 42, body: "Fix App" }),
-      makeComment({ id: "2", filePath: "/ws/src/lib.rs", lineStart: 120, lineEnd: 120, body: "Fix lib" }),
+      makeComment({
+        id: "1",
+        filePath: "/ws/src/App.tsx",
+        lineStart: 42,
+        lineEnd: 42,
+        body: "Fix App",
+      }),
+      makeComment({
+        id: "2",
+        filePath: "/ws/src/lib.rs",
+        lineStart: 120,
+        lineEnd: 120,
+        body: "Fix lib",
+      }),
     ];
     const result = formatReviewMessage(turn, comments, "/ws");
     expect(result).toContain("src/App.tsx");
@@ -85,8 +97,20 @@ describe("formatReviewMessage", () => {
   it("sorts comments by lineStart within each file", () => {
     const turn = makeTurn();
     const comments = [
-      makeComment({ id: "1", filePath: "/ws/src/App.tsx", lineStart: 100, lineEnd: 100, body: "later" }),
-      makeComment({ id: "2", filePath: "/ws/src/App.tsx", lineStart: 10, lineEnd: 10, body: "earlier" }),
+      makeComment({
+        id: "1",
+        filePath: "/ws/src/App.tsx",
+        lineStart: 100,
+        lineEnd: 100,
+        body: "later",
+      }),
+      makeComment({
+        id: "2",
+        filePath: "/ws/src/App.tsx",
+        lineStart: 10,
+        lineEnd: 10,
+        body: "earlier",
+      }),
     ];
     const result = formatReviewMessage(turn, comments, "/ws");
     const earlierPos = result.indexOf("L10:");
@@ -97,7 +121,13 @@ describe("formatReviewMessage", () => {
   it("formats single-line L labels", () => {
     const turn = makeTurn();
     const comments = [
-      makeComment({ id: "1", filePath: "/ws/src/App.tsx", lineStart: 42, lineEnd: 42, body: "Single" }),
+      makeComment({
+        id: "1",
+        filePath: "/ws/src/App.tsx",
+        lineStart: 42,
+        lineEnd: 42,
+        body: "Single",
+      }),
     ];
     const result = formatReviewMessage(turn, comments, "/ws");
     expect(result).toContain("L42:");
@@ -106,7 +136,13 @@ describe("formatReviewMessage", () => {
   it("does not show range dashes (single-line only)", () => {
     const turn = makeTurn();
     const comments = [
-      makeComment({ id: "1", filePath: "/ws/src/App.tsx", lineStart: 42, lineEnd: 50, body: "Range" }),
+      makeComment({
+        id: "1",
+        filePath: "/ws/src/App.tsx",
+        lineStart: 42,
+        lineEnd: 50,
+        body: "Range",
+      }),
     ];
     const result = formatReviewMessage(turn, comments, "/ws");
     // Range not supported — only lineStart is shown
@@ -134,7 +170,12 @@ describe("formatReviewMessage", () => {
   it("handles multi-line comment bodies", () => {
     const turn = makeTurn();
     const comments = [
-      makeComment({ id: "1", filePath: "/ws/src/App.tsx", lineStart: 42, body: "Line 1\nLine 2\nLine 3" }),
+      makeComment({
+        id: "1",
+        filePath: "/ws/src/App.tsx",
+        lineStart: 42,
+        body: "Line 1\nLine 2\nLine 3",
+      }),
     ];
     const result = formatReviewMessage(turn, comments, "/ws");
     expect(result).toContain("Line 1");

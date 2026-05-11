@@ -32,7 +32,11 @@ function createTurn(sessionId: number, now: number, promptPreview: string | null
   };
 }
 
-function ensureCurrentTurn(activity: SessionActivity, sessionId: number, now: number): SessionActivity {
+function ensureCurrentTurn(
+  activity: SessionActivity,
+  sessionId: number,
+  now: number,
+): SessionActivity {
   if (activity.currentTurnId) return activity;
   const fallbackTurn = createTurn(sessionId, now, null);
   return {
@@ -42,8 +46,15 @@ function ensureCurrentTurn(activity: SessionActivity, sessionId: number, now: nu
   };
 }
 
-function appendEditToTurnFile(turnFile: CockpitTurnFile | undefined, path: string, now: number, diffPayload?: BridgeDiffPayload): CockpitTurnFile {
-  const nextEdit = diffPayload ? [{ ts: now, before: diffPayload.before, after: diffPayload.after }] : [];
+function appendEditToTurnFile(
+  turnFile: CockpitTurnFile | undefined,
+  path: string,
+  now: number,
+  diffPayload?: BridgeDiffPayload,
+): CockpitTurnFile {
+  const nextEdit = diffPayload
+    ? [{ ts: now, before: diffPayload.before, after: diffPayload.after }]
+    : [];
   const previousEdits = turnFile?.edits ?? [];
   return {
     path,
@@ -53,7 +64,11 @@ function appendEditToTurnFile(turnFile: CockpitTurnFile | undefined, path: strin
   };
 }
 
-export function reduceSessionActivity(activity: SessionActivity, sessionId: number, event: SessionActivityEvent): SessionActivity | null {
+export function reduceSessionActivity(
+  activity: SessionActivity,
+  sessionId: number,
+  event: SessionActivityEvent,
+): SessionActivity | null {
   switch (event.type) {
     case "agent-busy": {
       const nextTurn = createTurn(sessionId, event.now, event.note?.trim() ? event.note : null);
@@ -74,7 +89,9 @@ export function reduceSessionActivity(activity: SessionActivity, sessionId: numb
       if (!turnId) return withTurn;
       return {
         ...withTurn,
-        editingNowPath: event.filePaths.includes(withTurn.editingNowPath ?? "") ? null : withTurn.editingNowPath,
+        editingNowPath: event.filePaths.includes(withTurn.editingNowPath ?? "")
+          ? null
+          : withTurn.editingNowPath,
         turns: withTurn.turns.map((turn) => {
           if (turn.turnId !== turnId) return turn;
           const nextFiles = { ...turn.files };

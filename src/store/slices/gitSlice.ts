@@ -62,7 +62,10 @@ export const gitSlice = createSlice({
     },
 
     /** Diff loaded successfully. */
-    gitDiffLoaded(state, action: PayloadAction<{ path: string; original: string | null; modified: string | null }>) {
+    gitDiffLoaded(
+      state,
+      action: PayloadAction<{ path: string; original: string | null; modified: string | null }>,
+    ) {
       state.isLoadingDiff = false;
       state.diffOriginalContent = action.payload.original;
       state.diffModifiedContent = action.payload.modified;
@@ -90,7 +93,12 @@ export const gitSlice = createSlice({
 });
 
 export const {
-  gitLoadStarted, gitStatusLoaded, gitStatusLoadFailed,
-  gitDiffLoadStarted, gitDiffLoaded, gitDiffLoadFailed,
-  gitDiffPathSelected, gitDiffNoticeSet,
+  gitLoadStarted,
+  gitStatusLoaded,
+  gitStatusLoadFailed,
+  gitDiffLoadStarted,
+  gitDiffLoaded,
+  gitDiffLoadFailed,
+  gitDiffPathSelected,
+  gitDiffNoticeSet,
 } = gitSlice.actions;

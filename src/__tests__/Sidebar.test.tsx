@@ -81,17 +81,10 @@ function defaultStore() {
 // Helpers
 // ---------------------------------------------------------------------------
 
-const baseHandlers = {
-  onCreateDirectory: vi.fn(),
-  onCreateMarkdownFile: vi.fn(),
-  onCreateTextFile: vi.fn(),
-  onDeleteEntry: vi.fn(),
-  onToggleDictation: vi.fn(),
-};
-
 function renderSidebar(store = defaultStore(), overrides: Record<string, unknown> = {}) {
   const props = {
     isDictationListening: false,
+    onToggleDictation: vi.fn(),
     isFileSearchVisible: false,
     setIsFileSearchVisible: vi.fn(),
     fileSearchQuery: "",
@@ -100,14 +93,9 @@ function renderSidebar(store = defaultStore(), overrides: Record<string, unknown
     isSearchingFiles: false,
     projectTreeRef: { current: null },
     fileSearchInputRef: { current: null },
-    handlers: { ...baseHandlers },
     ...overrides,
   };
-  return render(
-    React.createElement(Provider, { store },
-      React.createElement(Sidebar, props)
-    )
-  );
+  return render(React.createElement(Provider, { store }, React.createElement(Sidebar, props)));
 }
 
 // ---------------------------------------------------------------------------
@@ -158,10 +146,10 @@ describe("Sidebar", () => {
   });
 
   it("calls onToggleDictation when Dictation button clicked", () => {
-    const handlers = { ...baseHandlers };
-    renderSidebar(defaultStore(), { handlers });
+    const onToggleDictation = vi.fn();
+    renderSidebar(defaultStore(), { onToggleDictation });
     const btn = screen.getByLabelText("Start dictation");
     btn.click();
-    expect(handlers.onToggleDictation).toHaveBeenCalled();
+    expect(onToggleDictation).toHaveBeenCalled();
   });
 });

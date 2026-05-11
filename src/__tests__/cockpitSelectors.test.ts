@@ -1,6 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { configureStore } from "@reduxjs/toolkit";
-import { harnessSlice, agentBusy, agentIdle, fileEdited, liveSessionChanged } from "../store/slices/harnessSlice";
+import {
+  harnessSlice,
+  agentBusy,
+  agentIdle,
+  fileEdited,
+  liveSessionChanged,
+} from "../store/slices/harnessSlice";
 import { sessionsSlice, sessionCreated, cockpitDiffSelected } from "../store/slices/sessionsSlice";
 import {
   selectVisibleTurnsForLiveSession,
@@ -26,16 +32,21 @@ function createStore() {
 }
 
 /** Seed a turn with file edits into session 1, return the store. */
-function seedTurns(store: ReturnType<typeof createStore>, files: Array<{ path: string; editCount: number }> = [{ path: "/a.ts", editCount: 1 }]) {
+function seedTurns(
+  store: ReturnType<typeof createStore>,
+  files: Array<{ path: string; editCount: number }> = [{ path: "/a.ts", editCount: 1 }],
+) {
   store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "work" }));
   for (const f of files) {
     for (let i = 0; i < f.editCount; i++) {
-      store.dispatch(fileEdited({
-        sessionId: 1,
-        filePaths: [f.path],
-        now: 1100 + i * 100,
-        diffPayload: { before: `old ${i}`, after: `new ${i}` },
-      }));
+      store.dispatch(
+        fileEdited({
+          sessionId: 1,
+          filePaths: [f.path],
+          now: 1100 + i * 100,
+          diffPayload: { before: `old ${i}`, after: `new ${i}` },
+        }),
+      );
     }
   }
   store.dispatch(agentIdle({ sessionId: 1, now: 2000 }));
@@ -122,7 +133,12 @@ describe("selectDesiredCockpitDiff", () => {
     expect(newestTurn).toBeDefined();
 
     // Set selection with valid turnId but invalid file path
-    store.dispatch(cockpitDiffSelected({ sessionId: 1, selection: { turnId: newestTurn.turnId, path: "missing.ts" } }));
+    store.dispatch(
+      cockpitDiffSelected({
+        sessionId: 1,
+        selection: { turnId: newestTurn.turnId, path: "missing.ts" },
+      }),
+    );
 
     const result = selectDesiredCockpitDiff(store.getState() as RootState);
     expect(result).toBeNull();

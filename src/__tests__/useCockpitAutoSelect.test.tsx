@@ -3,7 +3,13 @@ import { renderHook } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import type { ReactNode } from "react";
-import { harnessSlice, agentBusy, agentIdle, fileEdited, liveSessionChanged } from "../store/slices/harnessSlice";
+import {
+  harnessSlice,
+  agentBusy,
+  agentIdle,
+  fileEdited,
+  liveSessionChanged,
+} from "../store/slices/harnessSlice";
 import { sessionsSlice, sessionCreated } from "../store/slices/sessionsSlice";
 import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
 
@@ -33,12 +39,14 @@ function wrapper(store: AppStore) {
 
 function seedTurn(store: AppStore) {
   store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "work" }));
-  store.dispatch(fileEdited({
-    sessionId: 1,
-    filePaths: ["/a.ts"],
-    now: 1100,
-    diffPayload: { before: "old", after: "new" },
-  }));
+  store.dispatch(
+    fileEdited({
+      sessionId: 1,
+      filePaths: ["/a.ts"],
+      now: 1100,
+      diffPayload: { before: "old", after: "new" },
+    }),
+  );
   store.dispatch(agentIdle({ sessionId: 1, now: 2000 }));
 }
 
@@ -82,12 +90,18 @@ describe("useCockpitAutoSelect", () => {
     expect(newest).toBeDefined();
 
     // Set current selection = newest file (which is what the selector returns)
-    store.dispatch({ type: "sessions/cockpitDiffSelected", payload: { sessionId: 1, selection: { turnId: newest.turnId, path: "/a.ts" } } });
+    store.dispatch({
+      type: "sessions/cockpitDiffSelected",
+      payload: { sessionId: 1, selection: { turnId: newest.turnId, path: "/a.ts" } },
+    });
 
     renderHook(() => useCockpitAutoSelect(1), { wrapper: wrapper(store) });
 
     // Selection should still be the same (no re-dispatch)
     const after = store.getState();
-    expect(after.sessions.byId[1]?.cockpitDiffSelection).toEqual({ turnId: newest.turnId, path: "/a.ts" });
+    expect(after.sessions.byId[1]?.cockpitDiffSelection).toEqual({
+      turnId: newest.turnId,
+      path: "/a.ts",
+    });
   });
 });

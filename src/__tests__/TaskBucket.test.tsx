@@ -8,13 +8,31 @@ import { makeTaskSummary } from "./factories";
 // ---------------------------------------------------------------------------
 
 vi.mock("../utils", () => ({
-  formatRhTaskCommand: vi.fn((epicId: string, taskId: string) => `/rh-task ${taskId} in epic ${epicId}`),
+  formatRhTaskCommand: vi.fn(
+    (epicId: string, taskId: string) => `/rh-task ${taskId} in epic ${epicId}`,
+  ),
 }));
 
 vi.mock("../components/TaskContextMenu", () => ({
-  TaskContextMenu: ({ command, onCopy, onClose }: { command: string; onCopy: () => void; onClose: () => void }) => (
+  TaskContextMenu: ({
+    command,
+    onCopy,
+    onClose,
+  }: {
+    command: string;
+    onCopy: () => void;
+    onClose: () => void;
+  }) => (
     <div data-testid="mock-context-menu">
-      <button data-testid="mock-copy-btn" onClick={() => { onCopy(); onClose(); }}>{command}</button>
+      <button
+        data-testid="mock-copy-btn"
+        onClick={() => {
+          onCopy();
+          onClose();
+        }}
+      >
+        {command}
+      </button>
     </div>
   ),
 }));
@@ -47,7 +65,7 @@ function renderBucket(overrides: Record<string, unknown> = {}) {
       onRevealTask={mockOnRevealTask}
       onCopyTaskCommand={mockOnCopyTaskCommand}
       {...overrides}
-    />
+    />,
   );
 }
 

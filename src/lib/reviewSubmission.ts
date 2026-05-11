@@ -4,10 +4,7 @@ import { workspaceRelativePath } from "../utils";
 // Prompt formatter — T031 Phase 4
 
 /** Prompts that are noise — don't include them in the review context. */
-const NOISE_PROMPTS = new Set([
-  "agent started",
-  "resuming after retry",
-]);
+const NOISE_PROMPTS = new Set(["agent started", "resuming after retry"]);
 
 function isNoisePrompt(prompt: string | null | undefined): boolean {
   if (!prompt) return true;
@@ -37,9 +34,7 @@ export function formatReviewMessage(
   const fileGroups = [...byFile.entries()]
     .map(([path, fileComments]) => ({
       path,
-      comments: fileComments.sort(
-        (a, b) => (a.lineStart ?? 0) - (b.lineStart ?? 0),
-      ),
+      comments: fileComments.sort((a, b) => (a.lineStart ?? 0) - (b.lineStart ?? 0)),
     }))
     .sort((a, b) => a.path.localeCompare(b.path));
 

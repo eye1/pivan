@@ -27,12 +27,7 @@ function makeResult(overrides: Partial<FileSearchResult> = {}): FileSearchResult
 describe("FileSearchResults", () => {
   it("shows searching state", () => {
     render(
-      <FileSearchResults
-        query="helper"
-        results={[]}
-        isSearching={true}
-        onOpenFile={vi.fn()}
-      />,
+      <FileSearchResults query="helper" results={[]} isSearching={true} onOpenFile={vi.fn()} />,
     );
     expect(screen.getByText("Searching files")).toBeDefined();
     expect(screen.getByText('Looking for "helper"...')).toBeDefined();
@@ -40,12 +35,7 @@ describe("FileSearchResults", () => {
 
   it("shows empty state when no results", () => {
     render(
-      <FileSearchResults
-        query="nothing"
-        results={[]}
-        isSearching={false}
-        onOpenFile={vi.fn()}
-      />,
+      <FileSearchResults query="nothing" results={[]} isSearching={false} onOpenFile={vi.fn()} />,
     );
     expect(screen.getByText("No files found")).toBeDefined();
     expect(screen.getByText('No files matched "nothing".')).toBeDefined();
@@ -73,12 +63,7 @@ describe("FileSearchResults", () => {
   it("shows singular 'result' for one item", () => {
     const results = [makeResult()];
     render(
-      <FileSearchResults
-        query="test"
-        results={results}
-        isSearching={false}
-        onOpenFile={vi.fn()}
-      />,
+      <FileSearchResults query="test" results={results} isSearching={false} onOpenFile={vi.fn()} />,
     );
     expect(screen.getByText("1 result")).toBeDefined();
   });
@@ -101,27 +86,21 @@ describe("FileSearchResults", () => {
   it("renders file icons for results", () => {
     const results = [makeResult()];
     const { container } = render(
-      <FileSearchResults
-        query="test"
-        results={results}
-        isSearching={false}
-        onOpenFile={vi.fn()}
-      />,
+      <FileSearchResults query="test" results={results} isSearching={false} onOpenFile={vi.fn()} />,
     );
     expect(container.querySelector(".file-node-icon")?.textContent).toContain("📄");
   });
 
   it("renders many results without crash", () => {
     const results = Array.from({ length: 50 }, (_, i) =>
-      makeResult({ name: `file-${i}.ts`, path: `/ws/src/file-${i}.ts`, relativePath: `src/file-${i}.ts` }),
+      makeResult({
+        name: `file-${i}.ts`,
+        path: `/ws/src/file-${i}.ts`,
+        relativePath: `src/file-${i}.ts`,
+      }),
     );
     const { container } = render(
-      <FileSearchResults
-        query="file"
-        results={results}
-        isSearching={false}
-        onOpenFile={vi.fn()}
-      />,
+      <FileSearchResults query="file" results={results} isSearching={false} onOpenFile={vi.fn()} />,
     );
     expect(screen.getByText("50 results")).toBeDefined();
     // All 50 result buttons rendered

@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, type RefObject } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type MouseEvent as ReactMouseEvent,
+  type RefObject,
+} from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Tree, type NodeApi, type TreeApi } from "react-arborist";
 import type { FileSearchResult, ProjectTreeNode } from "../types";
@@ -28,11 +35,16 @@ export function FileSearchResults({
 
   return (
     <div className="file-search-results">
-      <div className="file-search-summary">{results.length} result{results.length === 1 ? "" : "s"}</div>
+      <div className="file-search-summary">
+        {results.length} result{results.length === 1 ? "" : "s"}
+      </div>
       <ul className="tree-list">
         {results.map((result) => (
           <li key={result.path}>
-            <button className="tree-button file-search-result" onClick={() => onOpenFile(result.path)}>
+            <button
+              className="tree-button file-search-result"
+              onClick={() => onOpenFile(result.path)}
+            >
               <span className="tree-node-label">
                 <span className="tree-node-icon file-node-icon">📄</span>
                 <span className="tree-node-name">{result.name}</span>
@@ -74,12 +86,15 @@ function ProjectTreeNodeRow({
   dragHandle?: (el: HTMLDivElement | null) => void;
   loadingDirectories: string[];
   onOpenFile: (path: string) => Promise<void>;
-  onOpenCreateMenu: (menu: {
-    createParentPath: string;
-    deleteParentPath: string;
-    targetPath: string;
-    targetKind: "file" | "directory";
-  }, event: ReactMouseEvent<HTMLButtonElement>) => void;
+  onOpenCreateMenu: (
+    menu: {
+      createParentPath: string;
+      deleteParentPath: string;
+      targetPath: string;
+      targetKind: "file" | "directory";
+    },
+    event: ReactMouseEvent<HTMLButtonElement>,
+  ) => void;
 }) {
   const isLoading = loadingDirectories.includes(node.data.path);
 
@@ -91,7 +106,9 @@ function ProjectTreeNodeRow({
           "arborist-node-button",
           node.data.isDirectory ? "directory-node-button" : "file-node-button",
           node.isSelected ? "active" : "",
-        ].filter(Boolean).join(" ")}
+        ]
+          .filter(Boolean)
+          .join(" ")}
         onClick={() => {
           if (node.data.isDirectory) {
             node.toggle();
@@ -99,20 +116,35 @@ function ProjectTreeNodeRow({
           }
           void onOpenFile(node.data.path);
         }}
-        onContextMenu={(event) => onOpenCreateMenu({
-          createParentPath: node.data.isDirectory ? node.data.path : dirnamePath(node.data.path),
-          deleteParentPath: dirnamePath(node.data.path),
-          targetPath: node.data.path,
-          targetKind: node.data.isDirectory ? "directory" : "file",
-        }, event)}
+        onContextMenu={(event) =>
+          onOpenCreateMenu(
+            {
+              createParentPath: node.data.isDirectory
+                ? node.data.path
+                : dirnamePath(node.data.path),
+              deleteParentPath: dirnamePath(node.data.path),
+              targetPath: node.data.path,
+              targetKind: node.data.isDirectory ? "directory" : "file",
+            },
+            event,
+          )
+        }
       >
         <span className="tree-node-label">
-          <span className={node.data.isDirectory ? "tree-node-icon directory-node-icon" : "tree-node-icon file-node-icon"}>
+          <span
+            className={
+              node.data.isDirectory
+                ? "tree-node-icon directory-node-icon"
+                : "tree-node-icon file-node-icon"
+            }
+          >
             {node.data.isDirectory ? "📁" : "📄"}
           </span>
           <span className="tree-node-name">{node.data.name}</span>
         </span>
-        {isLoading ? <span className="tree-meta tree-kind-badge directory-kind-badge">loading</span> : null}
+        {isLoading ? (
+          <span className="tree-meta tree-kind-badge directory-kind-badge">loading</span>
+        ) : null}
       </button>
     </div>
   );
@@ -146,16 +178,14 @@ export function ProjectTreePanel({
   } | null>(null);
   const { resolve: resolveGitHubUrlForPath } = useResolveGitHubUrl();
 
-  function openContextMenu(
-    menu: {
-      x: number;
-      y: number;
-      createParentPath: string;
-      deleteParentPath: string;
-      targetPath: string;
-      targetKind: "file" | "directory";
-    },
-  ) {
+  function openContextMenu(menu: {
+    x: number;
+    y: number;
+    createParentPath: string;
+    deleteParentPath: string;
+    targetPath: string;
+    targetKind: "file" | "directory";
+  }) {
     setContextMenu({ ...menu, githubUrl: null, isResolvingGitHubUrl: true });
     void resolveGitHubUrlForPath(menu.targetPath).then((githubUrl) => {
       setContextMenu((current) => {
@@ -278,28 +308,42 @@ export function ProjectTreePanel({
           style={{ left: contextMenu.x, top: contextMenu.y }}
           onClick={(event) => event.stopPropagation()}
         >
-          <button className="project-context-menu-item" onClick={() => {
-            onCreateDirectory(contextMenu.createParentPath);
-            setContextMenu(null);
-          }}>
+          <button
+            className="project-context-menu-item"
+            onClick={() => {
+              onCreateDirectory(contextMenu.createParentPath);
+              setContextMenu(null);
+            }}
+          >
             New folder
           </button>
-          <button className="project-context-menu-item" onClick={() => {
-            onCreateMarkdownFile(contextMenu.createParentPath);
-            setContextMenu(null);
-          }}>
+          <button
+            className="project-context-menu-item"
+            onClick={() => {
+              onCreateMarkdownFile(contextMenu.createParentPath);
+              setContextMenu(null);
+            }}
+          >
             New .md file
           </button>
-          <button className="project-context-menu-item" onClick={() => {
-            onCreateTextFile(contextMenu.createParentPath);
-            setContextMenu(null);
-          }}>
+          <button
+            className="project-context-menu-item"
+            onClick={() => {
+              onCreateTextFile(contextMenu.createParentPath);
+              setContextMenu(null);
+            }}
+          >
             New .txt file
           </button>
-          <button className="project-context-menu-item" onClick={() => {
-            void navigator.clipboard.writeText(workspaceRelativePath(contextMenu.targetPath, rootPath));
-            setContextMenu(null);
-          }}>
+          <button
+            className="project-context-menu-item"
+            onClick={() => {
+              void navigator.clipboard.writeText(
+                workspaceRelativePath(contextMenu.targetPath, rootPath),
+              );
+              setContextMenu(null);
+            }}
+          >
             Copy file path
           </button>
           <button
@@ -329,10 +373,17 @@ export function ProjectTreePanel({
             Open GitHub link
           </button>
           {contextMenu.targetPath !== rootPath ? (
-            <button className="project-context-menu-item danger-menu-item" onClick={() => {
-              onDeleteEntry(contextMenu.deleteParentPath, contextMenu.targetPath, contextMenu.targetKind);
-              setContextMenu(null);
-            }}>
+            <button
+              className="project-context-menu-item danger-menu-item"
+              onClick={() => {
+                onDeleteEntry(
+                  contextMenu.deleteParentPath,
+                  contextMenu.targetPath,
+                  contextMenu.targetKind,
+                );
+                setContextMenu(null);
+              }}
+            >
               {contextMenu.targetKind === "directory" ? "Delete folder" : "Delete file"}
             </button>
           ) : null}

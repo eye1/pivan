@@ -1,4 +1,10 @@
-import type { OpenTab, ParsedChecklistDocument, ParsedChecklistItem, ParsedChecklistSection, TaskSummary } from "../types";
+import type {
+  OpenTab,
+  ParsedChecklistDocument,
+  ParsedChecklistItem,
+  ParsedChecklistSection,
+  TaskSummary,
+} from "../types";
 import {
   isPhaseHeading,
   isSectionBodyComplete,
@@ -38,7 +44,11 @@ function parsePhaseDisplay(text: string) {
 export function ChecklistSummaryBadge({ items }: { items: ParsedChecklistItem[] }) {
   const summary = summarizeChecklistItems(items);
   if (summary.total === 0) return <span className="checklist-summary-badge">Narrative</span>;
-  return <span className="checklist-summary-badge">{summary.checked}/{summary.total} done</span>;
+  return (
+    <span className="checklist-summary-badge">
+      {summary.checked}/{summary.total} done
+    </span>
+  );
 }
 
 // ChecklistItemTree
@@ -56,16 +66,31 @@ export function ChecklistItemTree({
   return (
     <ul className={compact ? "checklist-item-tree compact" : "checklist-item-tree"}>
       {renderedItems.map((item, index) => {
-        const toneClass = item.checked === true ? "done" : item.checked === false ? "todo" : "neutral";
-        const marker = item.kind === "group" ? "▸" : item.checked === true ? "✓" : item.checked === false ? "•" : "—";
+        const toneClass =
+          item.checked === true ? "done" : item.checked === false ? "todo" : "neutral";
+        const marker =
+          item.kind === "group"
+            ? "▸"
+            : item.checked === true
+              ? "✓"
+              : item.checked === false
+                ? "•"
+                : "—";
         return (
-          <li key={`${item.text}-${index}`} className={item.checked === true ? "checklist-item done" : "checklist-item"}>
+          <li
+            key={`${item.text}-${index}`}
+            className={item.checked === true ? "checklist-item done" : "checklist-item"}
+          >
             <div className="checklist-item-row">
               <span className={`checklist-check ${toneClass}`}>{marker}</span>
               <span className="checklist-item-text">{item.text}</span>
             </div>
             {item.children.length > 0 ? (
-              <ChecklistItemTree items={item.children} compact={compact} prioritizeIncomplete={prioritizeIncomplete} />
+              <ChecklistItemTree
+                items={item.children}
+                compact={compact}
+                prioritizeIncomplete={prioritizeIncomplete}
+              />
             ) : null}
           </li>
         );
@@ -80,7 +105,9 @@ export function ChecklistPhaseCard({ item, index }: { item: ParsedChecklistItem;
   const progress = summarizeChecklistItems(item.children.length > 0 ? item.children : [item]);
   const isDone = progress.total > 0 && progress.checked === progress.total;
   const phaseDisplay = parsePhaseDisplay(item.text);
-  const phaseLabel = phaseDisplay.label ?? (item.sourceIndex !== undefined ? String(item.sourceIndex + 1) : String(index + 1));
+  const phaseLabel =
+    phaseDisplay.label ??
+    (item.sourceIndex !== undefined ? String(item.sourceIndex + 1) : String(index + 1));
   return (
     <div className={isDone ? "phase-card done" : "phase-card"}>
       <div className="phase-card-header">
@@ -92,7 +119,9 @@ export function ChecklistPhaseCard({ item, index }: { item: ParsedChecklistItem;
           <ChecklistSummaryBadge items={item.children.length > 0 ? item.children : [item]} />
         </div>
       </div>
-      {item.children.length > 0 ? <ChecklistItemTree items={item.children} prioritizeIncomplete /> : null}
+      {item.children.length > 0 ? (
+        <ChecklistItemTree items={item.children} prioritizeIncomplete />
+      ) : null}
     </div>
   );
 }
@@ -123,7 +152,9 @@ export function ChecklistStructuredPane({
 
   const isStructuredSection = (section: ParsedChecklistSection) => {
     const h = normalizeChecklistHeading(section.heading);
-    return h.includes("what's left") || h.includes("whats left") || h === "phases" || h === "outputs";
+    return (
+      h.includes("what's left") || h.includes("whats left") || h === "phases" || h === "outputs"
+    );
   };
 
   const renderSection = (section: ParsedChecklistSection) => {
@@ -131,7 +162,10 @@ export function ChecklistStructuredPane({
 
     if ((h.includes("what's left") || h.includes("whats left")) && document.whatsLeft.length > 0) {
       return (
-        <section key={section.heading} className="checklist-panel checklist-resume-panel collapsible-resume-panel">
+        <section
+          key={section.heading}
+          className="checklist-panel checklist-resume-panel collapsible-resume-panel"
+        >
           <button type="button" className="checklist-collapse-toggle" onClick={onToggleWhatsLeft}>
             <span className="checklist-collapse-toggle-main">
               <span className="checklist-panel-eyebrow">Resume</span>
@@ -139,10 +173,14 @@ export function ChecklistStructuredPane({
             </span>
             <span className="checklist-collapse-toggle-meta">
               <ChecklistSummaryBadge items={document.whatsLeft} />
-              <span className="checklist-collapse-chevron" aria-hidden="true">{isWhatsLeftExpanded ? "▾" : "▸"}</span>
+              <span className="checklist-collapse-chevron" aria-hidden="true">
+                {isWhatsLeftExpanded ? "▾" : "▸"}
+              </span>
             </span>
           </button>
-          {isWhatsLeftExpanded ? <ChecklistItemTree items={document.whatsLeft} prioritizeIncomplete /> : null}
+          {isWhatsLeftExpanded ? (
+            <ChecklistItemTree items={document.whatsLeft} prioritizeIncomplete />
+          ) : null}
         </section>
       );
     }
@@ -196,7 +234,11 @@ export function ChecklistStructuredPane({
             <span className="checklist-summary-badge">{isDone ? "Done" : "Active"}</span>
           </div>
           {section.body.trim() ? (
-            <MarkdownContent tab={tab} content={section.body} onOpenMarkdownLink={onOpenMarkdownLink} />
+            <MarkdownContent
+              tab={tab}
+              content={section.body}
+              onOpenMarkdownLink={onOpenMarkdownLink}
+            />
           ) : null}
         </div>
       );

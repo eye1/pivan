@@ -12,17 +12,26 @@ export function inferLanguage(path: string) {
   const extension = path.split(".").pop()?.toLowerCase();
   switch (extension) {
     case "ts":
-    case "tsx": return "typescript";
+    case "tsx":
+      return "typescript";
     case "js":
-    case "jsx": return "javascript";
-    case "json": return "json";
-    case "md": return "markdown";
-    case "rs": return "rust";
-    case "css": return "css";
-    case "html": return "html";
+    case "jsx":
+      return "javascript";
+    case "json":
+      return "json";
+    case "md":
+      return "markdown";
+    case "rs":
+      return "rust";
+    case "css":
+      return "css";
+    case "html":
+      return "html";
     case "yml":
-    case "yaml": return "yaml";
-    default: return "plaintext";
+    case "yaml":
+      return "yaml";
+    default:
+      return "plaintext";
   }
 }
 
@@ -43,23 +52,88 @@ export function isImagePath(path: string) {
 
 export function isTextPreviewPath(path: string) {
   const name = path.split("/").pop()?.toLowerCase() ?? "";
-  const extension = name.includes(".") ? name.split(".").pop()?.toLowerCase() ?? "" : "";
+  const extension = name.includes(".") ? (name.split(".").pop()?.toLowerCase() ?? "") : "";
 
-  if ([
-    "dockerfile", "makefile", "readme", "license", "procfile", ".gitignore", ".gitattributes",
-    ".gitmodules", ".editorconfig", ".npmrc", ".nvmrc", ".prettierignore", ".prettierrc",
-    ".prettierrc.json", ".prettierrc.js", ".eslintrc", ".eslintrc.js", ".eslintrc.cjs",
-    ".eslintrc.json", ".env",
-  ].includes(name)) return true;
+  if (
+    [
+      "dockerfile",
+      "makefile",
+      "readme",
+      "license",
+      "procfile",
+      ".gitignore",
+      ".gitattributes",
+      ".gitmodules",
+      ".editorconfig",
+      ".npmrc",
+      ".nvmrc",
+      ".prettierignore",
+      ".prettierrc",
+      ".prettierrc.json",
+      ".prettierrc.js",
+      ".eslintrc",
+      ".eslintrc.js",
+      ".eslintrc.cjs",
+      ".eslintrc.json",
+      ".env",
+    ].includes(name)
+  )
+    return true;
 
   if (name.startsWith(".env.")) return true;
 
   return [
-    "md", "txt", "log", "js", "jsx", "ts", "tsx", "mjs", "cjs", "json", "jsonc", "rs",
-    "css", "scss", "sass", "less", "html", "htm", "xml", "svg", "yml", "yaml", "toml",
-    "ini", "conf", "cfg", "sh", "bash", "zsh", "fish", "sql", "graphql", "gql", "py",
-    "java", "kt", "kts", "go", "rb", "php", "c", "h", "cc", "cpp", "cxx", "hpp",
-    "swift", "gradle", "properties", "csv", "lock",
+    "md",
+    "txt",
+    "log",
+    "js",
+    "jsx",
+    "ts",
+    "tsx",
+    "mjs",
+    "cjs",
+    "json",
+    "jsonc",
+    "rs",
+    "css",
+    "scss",
+    "sass",
+    "less",
+    "html",
+    "htm",
+    "xml",
+    "svg",
+    "yml",
+    "yaml",
+    "toml",
+    "ini",
+    "conf",
+    "cfg",
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "sql",
+    "graphql",
+    "gql",
+    "py",
+    "java",
+    "kt",
+    "kts",
+    "go",
+    "rb",
+    "php",
+    "c",
+    "h",
+    "cc",
+    "cpp",
+    "cxx",
+    "hpp",
+    "swift",
+    "gradle",
+    "properties",
+    "csv",
+    "lock",
   ].includes(extension);
 }
 
@@ -74,7 +148,10 @@ export function normalizePath(path: string) {
 
   for (const segment of segments) {
     if (!segment || segment === ".") continue;
-    if (segment === "..") { normalized.pop(); continue; }
+    if (segment === "..") {
+      normalized.pop();
+      continue;
+    }
     normalized.push(segment);
   }
 

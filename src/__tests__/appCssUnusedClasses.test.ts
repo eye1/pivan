@@ -51,7 +51,7 @@ function collectTsFiles(dir: string): string[] {
  */
 function classUsedInContent(className: string, content: string): boolean {
   const regex = new RegExp(
-    `(?:className|class|(?:["'\\\`]))[^"'\`]*\\b${escapeRegex(className)}\\b`
+    `(?:className|class|(?:["'\\\`]))[^"'\`]*\\b${escapeRegex(className)}\\b`,
   );
   return regex.test(content);
 }
@@ -69,9 +69,7 @@ function findCompoundParents(css: string): Map<string, Set<string>> {
   let blockMatch;
   while ((blockMatch = blockRegex.exec(css)) !== null) {
     const selector = blockMatch[1].trim();
-    const classNames = [...selector.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map(
-      (m) => m[1]
-    );
+    const classNames = [...selector.matchAll(/\.([a-zA-Z_][\w-]*)/g)].map((m) => m[1]);
     if (classNames.length >= 2) {
       // The first class(es) up to the last are parents, the last is the child
       const child = classNames[classNames.length - 1];

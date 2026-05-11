@@ -1,11 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import {
-  EmptyState,
-  TaskStatusBadge,
-  TaskProgressBar,
-  MarkdownContent,
-} from "../sharedComponents";
+import { EmptyState, TaskStatusBadge, TaskProgressBar, MarkdownContent } from "../sharedComponents";
 import { makeTaskSummary, makeProjectFileTab } from "./factories";
 
 // ---------------------------------------------------------------------------

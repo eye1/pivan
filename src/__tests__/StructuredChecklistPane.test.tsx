@@ -22,7 +22,11 @@ vi.mock("../services/workspace", () => ({
 // Helpers
 // ---------------------------------------------------------------------------
 
-function makeItem(text: string, checked: boolean | null = null, children: ParsedChecklistItem[] = []): ParsedChecklistItem {
+function makeItem(
+  text: string,
+  checked: boolean | null = null,
+  children: ParsedChecklistItem[] = [],
+): ParsedChecklistItem {
   return { text, checked, children, kind: children.length > 0 ? "group" : "item" };
 }
 
@@ -45,20 +49,13 @@ function makeDocument(overrides: Partial<ParsedChecklistDocument> = {}): ParsedC
 
 describe("ChecklistSummaryBadge", () => {
   it("shows checked/total for items", () => {
-    const items = [
-      makeItem("done item", true),
-      makeItem("todo item", false),
-    ];
+    const items = [makeItem("done item", true), makeItem("todo item", false)];
     render(<ChecklistSummaryBadge items={items} />);
     expect(screen.getByText("1/2 done")).toBeDefined();
   });
 
   it("shows all done", () => {
-    const items = [
-      makeItem("a", true),
-      makeItem("b", true),
-      makeItem("c", true),
-    ];
+    const items = [makeItem("a", true), makeItem("b", true), makeItem("c", true)];
     render(<ChecklistSummaryBadge items={items} />);
     expect(screen.getByText("3/3 done")).toBeDefined();
   });
@@ -69,11 +66,7 @@ describe("ChecklistSummaryBadge", () => {
   });
 
   it("ignores null-checked items in count", () => {
-    const items = [
-      makeItem("x", true),
-      makeItem("y", null),
-      makeItem("z", false),
-    ];
+    const items = [makeItem("x", true), makeItem("y", null), makeItem("z", false)];
     render(<ChecklistSummaryBadge items={items} />);
     // null-checked items are not counted as checked or total
     const badges = screen.getAllByText("1/2 done");
@@ -99,12 +92,7 @@ describe("ChecklistItemTree", () => {
   });
 
   it("renders nested children", () => {
-    const items = [
-      makeItem("parent", null, [
-        makeItem("child1", true),
-        makeItem("child2", false),
-      ]),
-    ];
+    const items = [makeItem("parent", null, [makeItem("child1", true), makeItem("child2", false)])];
     render(<ChecklistItemTree items={items} />);
     expect(screen.getByText("parent")).toBeDefined();
     expect(screen.getByText("child1")).toBeDefined();
@@ -125,11 +113,7 @@ describe("ChecklistItemTree", () => {
   });
 
   it("prioritizes incomplete items when flag set", () => {
-    const items = [
-      makeItem("done", true),
-      makeItem("todo", false),
-      makeItem("done2", true),
-    ];
+    const items = [makeItem("done", true), makeItem("todo", false), makeItem("done2", true)];
     const { container } = render(<ChecklistItemTree items={items} prioritizeIncomplete />);
     const rendered = container.querySelectorAll(".checklist-item-text");
     // Incomplete items come first
@@ -143,9 +127,7 @@ describe("ChecklistItemTree", () => {
 
 describe("ChecklistPhaseCard", () => {
   it("renders phase with title", () => {
-    const item = makeItem("*Phase 1 — Hook tests*", null, [
-      makeItem("write tests", true),
-    ]);
+    const item = makeItem("*Phase 1 — Hook tests*", null, [makeItem("write tests", true)]);
     const { container } = render(<ChecklistPhaseCard item={item} index={0} />);
     expect(container.querySelector(".phase-card")).toBeDefined();
     const title = container.querySelector(".phase-title");
@@ -160,10 +142,7 @@ describe("ChecklistPhaseCard", () => {
   });
 
   it("shows done class when all children complete", () => {
-    const item = makeItem("*Phase 1*", null, [
-      makeItem("a", true),
-      makeItem("b", true),
-    ]);
+    const item = makeItem("*Phase 1*", null, [makeItem("a", true), makeItem("b", true)]);
     const { container } = render(<ChecklistPhaseCard item={item} index={0} />);
     expect(container.querySelector(".phase-card.done")).toBeDefined();
   });
@@ -175,9 +154,7 @@ describe("ChecklistPhaseCard", () => {
   });
 
   it("renders children in phase card", () => {
-    const item = makeItem("*Phase 1*", null, [
-      makeItem("sub task", false),
-    ]);
+    const item = makeItem("*Phase 1*", null, [makeItem("sub task", false)]);
     render(<ChecklistPhaseCard item={item} index={0} />);
     expect(screen.getByText("sub task")).toBeDefined();
   });
@@ -350,9 +327,7 @@ describe("ChecklistStructuredPane natural mode", () => {
   it("renders narrative sections as markdown", () => {
     const tab = makeTaskArtifactTab();
     const doc = makeDocument({
-      sections: [
-        { heading: "## Notes", body: "Some **bold** notes." },
-      ],
+      sections: [{ heading: "## Notes", body: "Some **bold** notes." }],
     });
     const { container } = render(
       <ChecklistStructuredPane
@@ -410,7 +385,11 @@ describe("ChecklistStructuredPane cockpit mode", () => {
 
 describe("TaskStatusCockpitMeta", () => {
   it("renders task status badge and progress", () => {
-    const task = makeTaskSummary({ statusText: "🟡 In progress", progressPercent: 65, progressText: "65%" });
+    const task = makeTaskSummary({
+      statusText: "🟡 In progress",
+      progressPercent: 65,
+      progressText: "65%",
+    });
     const { container } = render(<TaskStatusCockpitMeta task={task} />);
     expect(container.querySelector(".task-status-cockpit-meta")).toBeDefined();
     expect(screen.getByText("65%")).toBeDefined();

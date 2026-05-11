@@ -138,23 +138,14 @@ describe("useDictation", () => {
     it("subscribes to dictation-result and dictation-error events", () => {
       renderHook(() => useDictation());
 
-      expect(mockListen).toHaveBeenCalledWith(
-        "dictation-result",
-        expect.any(Function),
-      );
-      expect(mockListen).toHaveBeenCalledWith(
-        "dictation-error",
-        expect.any(Function),
-      );
+      expect(mockListen).toHaveBeenCalledWith("dictation-result", expect.any(Function));
+      expect(mockListen).toHaveBeenCalledWith("dictation-error", expect.any(Function));
     });
 
     it("subscribes to toggle-dictation menu event", () => {
       renderHook(() => useDictation());
 
-      expect(mockListen).toHaveBeenCalledWith(
-        "toggle-dictation",
-        expect.any(Function),
-      );
+      expect(mockListen).toHaveBeenCalledWith("toggle-dictation", expect.any(Function));
     });
   });
 });

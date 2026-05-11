@@ -270,7 +270,9 @@ describe("useXtermTerminal — refitTerminal", () => {
     });
 
     // Verify refitTerminal doesn't throw for a non-existent session either
-    act(() => { result.current.refitTerminal(99); });
+    act(() => {
+      result.current.refitTerminal(99);
+    });
   });
 });
 

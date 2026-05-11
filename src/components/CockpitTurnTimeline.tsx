@@ -35,7 +35,9 @@ function formatTurnClock(ts: number): string {
 function shouldShowPromptPreview(promptPreview: string | null): boolean {
   if (!promptPreview) return false;
   const normalized = promptPreview.trim().toLowerCase();
-  return normalized.length > 0 && normalized !== "agent started" && normalized !== "resuming after retry";
+  return (
+    normalized.length > 0 && normalized !== "agent started" && normalized !== "resuming after retry"
+  );
 }
 
 export function CockpitTurnTimeline({
@@ -54,7 +56,12 @@ export function CockpitTurnTimeline({
   onOpenAgentDiffTab: (path: string, edits: EditRecord[]) => void;
 }) {
   if (turns.length === 0) {
-    return <EmptyState title="No reviewable turns yet" body="Run the agent in this terminal session until file diffs are captured to populate reviewable turns." />;
+    return (
+      <EmptyState
+        title="No reviewable turns yet"
+        body="Run the agent in this terminal session until file diffs are captured to populate reviewable turns."
+      />
+    );
   }
 
   return (
@@ -70,41 +77,69 @@ export function CockpitTurnTimeline({
                   Turn {displayTurnNumber} · {formatTurnClock(turn.startedTs)}
                 </div>
                 <div className="task-cockpit-turn-meta">
-                  {turn.status === "in_progress" ? "In progress" : `Completed ${relativeTime(turn.endedTs ?? turn.startedTs)}`}
-                  {files.length > 0 ? ` · ${files.length} file${files.length === 1 ? "" : "s"}` : ""}
+                  {turn.status === "in_progress"
+                    ? "In progress"
+                    : `Completed ${relativeTime(turn.endedTs ?? turn.startedTs)}`}
+                  {files.length > 0
+                    ? ` · ${files.length} file${files.length === 1 ? "" : "s"}`
+                    : ""}
                 </div>
               </div>
-              <span className={`task-cockpit-turn-status ${turn.status}`}>{turn.status === "in_progress" ? "live" : "done"}</span>
+              <span className={`task-cockpit-turn-status ${turn.status}`}>
+                {turn.status === "in_progress" ? "live" : "done"}
+              </span>
             </div>
-            {shouldShowPromptPreview(turn.promptPreview) ? <div className="task-cockpit-turn-prompt">{turn.promptPreview}</div> : null}
+            {shouldShowPromptPreview(turn.promptPreview) ? (
+              <div className="task-cockpit-turn-prompt">{turn.promptPreview}</div>
+            ) : null}
             <div className="task-cockpit-turn-files">
-              {files.length > 0 ? files.map((file) => {
-                const isSelected = selected?.turnId === turn.turnId && selected.path === file.path;
-                return (
-                  <div key={`${turn.turnId}:${file.path}`} className={`task-cockpit-turn-file${isSelected ? " selected" : ""}`}>
-                    <button className="task-cockpit-turn-file-main" onClick={() => onSelect({ turnId: turn.turnId, path: file.path })}>
-                      <span className="task-cockpit-turn-file-path">{workspaceRelativePath(file.path, workspaceRoot)}</span>
-                      <span className="task-cockpit-turn-file-meta">
-                        {file.edits.length > 0 ? `${file.edits.length} edit${file.edits.length === 1 ? "" : "s"}` : "touched"} · {relativeTime(file.lastEditTs)}
-                      </span>
-                    </button>
-                    <div className="task-cockpit-turn-file-actions">
-                      <button className="secondary-button compact-button icon-button" onClick={() => onRevealFile(file.path)} title="Reveal file">
-                        📁
+              {files.length > 0 ? (
+                files.map((file) => {
+                  const isSelected =
+                    selected?.turnId === turn.turnId && selected.path === file.path;
+                  return (
+                    <div
+                      key={`${turn.turnId}:${file.path}`}
+                      className={`task-cockpit-turn-file${isSelected ? " selected" : ""}`}
+                    >
+                      <button
+                        className="task-cockpit-turn-file-main"
+                        onClick={() => onSelect({ turnId: turn.turnId, path: file.path })}
+                      >
+                        <span className="task-cockpit-turn-file-path">
+                          {workspaceRelativePath(file.path, workspaceRoot)}
+                        </span>
+                        <span className="task-cockpit-turn-file-meta">
+                          {file.edits.length > 0
+                            ? `${file.edits.length} edit${file.edits.length === 1 ? "" : "s"}`
+                            : "touched"}{" "}
+                          · {relativeTime(file.lastEditTs)}
+                        </span>
                       </button>
-                      {file.edits.length > 0 ? (
+                      <div className="task-cockpit-turn-file-actions">
                         <button
-                          className="secondary-button compact-button"
-                          onClick={() => onOpenAgentDiffTab(file.path, file.edits)}
-                          title="Open diff in a tab"
+                          className="secondary-button compact-button icon-button"
+                          onClick={() => onRevealFile(file.path)}
+                          title="Reveal file"
                         >
-                          ↗
+                          📁
                         </button>
-                      ) : null}
+                        {file.edits.length > 0 ? (
+                          <button
+                            className="secondary-button compact-button"
+                            onClick={() => onOpenAgentDiffTab(file.path, file.edits)}
+                            title="Open diff in a tab"
+                          >
+                            ↗
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
-                  </div>
-                );
-              }) : <div className="task-cockpit-turn-empty">No file edits captured for this turn.</div>}
+                  );
+                })
+              ) : (
+                <div className="task-cockpit-turn-empty">No file edits captured for this turn.</div>
+              )}
             </div>
           </article>
         );

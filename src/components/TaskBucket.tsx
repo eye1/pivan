@@ -25,7 +25,9 @@ export function TaskBucket({
   onRevealTask: (taskPath: string) => void;
   onCopyTaskCommand: (command: string) => void;
 }) {
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; command: string } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; command: string } | null>(
+    null,
+  );
 
   if (tasks.length === 0) {
     return null;
@@ -41,11 +43,17 @@ export function TaskBucket({
           return (
             <li key={task.path}>
               <button
-                className={isSelected ? "tree-button active task-button" : "tree-button task-button"}
+                className={
+                  isSelected ? "tree-button active task-button" : "tree-button task-button"
+                }
                 onClick={() => onOpenTask(task)}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  setContextMenu({ x: e.clientX, y: e.clientY, command: formatRhTaskCommand(epicId, task.id) });
+                  setContextMenu({
+                    x: e.clientX,
+                    y: e.clientY,
+                    command: formatRhTaskCommand(epicId, task.id),
+                  });
                 }}
               >
                 <span className="task-button-main">
@@ -66,7 +74,9 @@ export function TaskBucket({
                 <span className="task-button-meta">
                   <span className="tree-meta">{task.latestVersion ?? "no version"}</span>
                   <TaskProgressBar task={task} />
-                  <span className="tree-meta task-progress-label">{task.progressPercent ?? 0}%</span>
+                  <span className="tree-meta task-progress-label">
+                    {task.progressPercent ?? 0}%
+                  </span>
                 </span>
                 {isSelected ? (
                   <span className="task-inline-actions">

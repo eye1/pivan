@@ -41,10 +41,7 @@ export function registerSliceLogDigest(
 }
 
 /** Actions whose payload is too large or sensitive — logged as metadata only. */
-const payloadSerializers = new Map<
-  string,
-  (payload: unknown) => Record<string, unknown>
->();
+const payloadSerializers = new Map<string, (payload: unknown) => Record<string, unknown>>();
 
 /** Register a payload serializer for action type prefixes. */
 export function registerPayloadSerializer(
@@ -85,9 +82,7 @@ function buildDigest(state: RootState): Record<string, unknown> {
   return digest;
 }
 
-const EXCLUDED_PATTERNS: string[] = [
-  "harness/refreshTouchedFiles",
-];
+const EXCLUDED_PATTERNS: string[] = ["harness/refreshTouchedFiles"];
 
 function shouldSkip(actionType: string): boolean {
   return EXCLUDED_PATTERNS.some((p) => actionType.startsWith(p));
@@ -121,8 +116,7 @@ export const actionLogMiddleware: Middleware<object, RootState> =
 
     try {
       const now = Date.now();
-      const durationMs =
-        prevTs > 0 ? Math.round(performance.now() - prevTs) : 0;
+      const durationMs = prevTs > 0 ? Math.round(performance.now() - prevTs) : 0;
       prevTs = tStart;
 
       const payload = serializePayload(actionObj.type, actionObj.payload);

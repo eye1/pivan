@@ -13,14 +13,22 @@ const BG = 2;
 
 describe("planHarnessEvent — agent status events produce preRouteActions", () => {
   const statusCases = [
-    { eventType: "agent-busy" as const, expectedKind: "agent-busy" as const, note: "testing 123" as string | null },
+    {
+      eventType: "agent-busy" as const,
+      expectedKind: "agent-busy" as const,
+      note: "testing 123" as string | null,
+    },
     { eventType: "agent-idle" as const, expectedKind: "agent-idle" as const },
     { eventType: "agent-awaiting-input" as const, expectedKind: "agent-awaiting-input" as const },
   ];
 
   for (const { eventType, expectedKind, note } of statusCases) {
     it(`${eventType} with valid sessionId → preRouteActions + route=skip`, () => {
-      const event = makeHarnessGuiEvent({ eventType, guiTerminalSessionId: String(LIVE), note: note ?? null });
+      const event = makeHarnessGuiEvent({
+        eventType,
+        guiTerminalSessionId: String(LIVE),
+        note: note ?? null,
+      });
       const plan = planHarnessEvent(event, LIVE);
       expect(plan.preRouteActions).toHaveLength(1);
       expect(plan.preRouteActions[0].kind).toBe(expectedKind);
@@ -58,14 +66,20 @@ describe("planHarnessEvent — agent status events produce preRouteActions", () 
 
 describe("planHarnessEvent — session-ended", () => {
   it("routes session-ended from live session", () => {
-    const event = makeHarnessGuiEvent({ eventType: "session-ended", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "session-ended",
+      guiTerminalSessionId: String(LIVE),
+    });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.preRouteActions).toHaveLength(0);
     expect(plan.route).toBe("session-ended");
   });
 
   it("routes session-ended from background session too", () => {
-    const event = makeHarnessGuiEvent({ eventType: "session-ended", guiTerminalSessionId: String(BG) });
+    const event = makeHarnessGuiEvent({
+      eventType: "session-ended",
+      guiTerminalSessionId: String(BG),
+    });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("session-ended");
   });
@@ -83,13 +97,19 @@ describe("planHarnessEvent — session-ended", () => {
 
 describe("planHarnessEvent — file-editing", () => {
   it("routes file-editing from live session", () => {
-    const event = makeHarnessGuiEvent({ eventType: "file-editing", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "file-editing",
+      guiTerminalSessionId: String(LIVE),
+    });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("file-editing");
   });
 
   it("routes file-editing from background session", () => {
-    const event = makeHarnessGuiEvent({ eventType: "file-editing", guiTerminalSessionId: String(BG) });
+    const event = makeHarnessGuiEvent({
+      eventType: "file-editing",
+      guiTerminalSessionId: String(BG),
+    });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("file-editing");
   });
@@ -97,13 +117,19 @@ describe("planHarnessEvent — file-editing", () => {
 
 describe("planHarnessEvent — file-edited", () => {
   it("routes file-edited from live session", () => {
-    const event = makeHarnessGuiEvent({ eventType: "file-edited", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "file-edited",
+      guiTerminalSessionId: String(LIVE),
+    });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("file-edited");
   });
 
   it("routes file-edited from background session", () => {
-    const event = makeHarnessGuiEvent({ eventType: "file-edited", guiTerminalSessionId: String(BG) });
+    const event = makeHarnessGuiEvent({
+      eventType: "file-edited",
+      guiTerminalSessionId: String(BG),
+    });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("file-edited");
   });
@@ -115,19 +141,28 @@ describe("planHarnessEvent — file-edited", () => {
 
 describe("planHarnessEvent — task-activated", () => {
   it("routes task-activated from live session as live-task-event", () => {
-    const event = makeHarnessGuiEvent({ eventType: "task-activated", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "task-activated",
+      guiTerminalSessionId: String(LIVE),
+    });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("live-task-event");
   });
 
   it("routes task-activated from background session as live-task-event (auto-promotion)", () => {
-    const event = makeHarnessGuiEvent({ eventType: "task-activated", guiTerminalSessionId: String(BG) });
+    const event = makeHarnessGuiEvent({
+      eventType: "task-activated",
+      guiTerminalSessionId: String(BG),
+    });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("live-task-event");
   });
 
   it("routes task-activated when no live session is set", () => {
-    const event = makeHarnessGuiEvent({ eventType: "task-activated", guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "task-activated",
+      guiTerminalSessionId: String(LIVE),
+    });
     const plan = planHarnessEvent(event, null);
     expect(plan.route).toBe("live-task-event");
   });
@@ -198,7 +233,10 @@ describe("planHarnessEvent — unknown event types fall through to live-task-eve
   it("unknown type from live session → live-task-event (router default)", () => {
     // TypeScript would reject unknown types at compile time now that (string & {})
     // is gone, but runtime could still receive them from Rust bridge.
-    const event = makeHarnessGuiEvent({ eventType: "some-future-event" as any, guiTerminalSessionId: String(LIVE) });
+    const event = makeHarnessGuiEvent({
+      eventType: "some-future-event" as any,
+      guiTerminalSessionId: String(LIVE),
+    });
     const plan = planHarnessEvent(event, LIVE);
     expect(plan.route).toBe("live-task-event");
     expect(plan.preRouteActions).toHaveLength(0);

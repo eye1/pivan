@@ -2,10 +2,20 @@ import { useEffect, useRef, useCallback } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
-import { selectTerminalSessions, selectActiveTerminalSessionId, selectLiveTerminalSessionId, selectSessionStatuses } from "../store/selectors/harnessSelectors";
+import {
+  selectTerminalSessions,
+  selectActiveTerminalSessionId,
+  selectLiveTerminalSessionId,
+  selectSessionStatuses,
+} from "../store/selectors/harnessSelectors";
 import { selectActiveTab } from "../store/selectors/tabsSelectors";
 import { selectSelectedTaskPath } from "../store/selectors/selectionSelectors";
-import { terminalSessionCreated, terminalSessionClosed, activeSessionChanged, liveSessionChanged } from "../store/slices/harnessSlice";
+import {
+  terminalSessionCreated,
+  terminalSessionClosed,
+  activeSessionChanged,
+  liveSessionChanged,
+} from "../store/slices/harnessSlice";
 import { sessionEnded as sessionsSessionEnded } from "../store/slices/sessionsSlice";
 import type { TerminalOutputEvent, TerminalExitEvent } from "../types";
 import { formatTerminalSessionLabel, resolveTerminalCwd } from "../parsers";
@@ -33,10 +43,19 @@ export function TerminalPanel() {
 
   const containerRefs = useRef<Record<number, HTMLDivElement | null>>({});
 
-  const { openTerminal, closeTerminal: closeXterm, writeOutput, refitTerminal, focusTerminal, disposeAll } = useXtermTerminal();
+  const {
+    openTerminal,
+    closeTerminal: closeXterm,
+    writeOutput,
+    refitTerminal,
+    focusTerminal,
+    disposeAll,
+  } = useXtermTerminal();
 
   const activeSessionIdRef = useRef<number | null>(activeSessionId);
-  useEffect(() => { activeSessionIdRef.current = activeSessionId; }, [activeSessionId]);
+  useEffect(() => {
+    activeSessionIdRef.current = activeSessionId;
+  }, [activeSessionId]);
 
   // Tauri event listeners (output + exit)
   useEffect(() => {
@@ -107,18 +126,24 @@ export function TerminalPanel() {
   }, [dispatch, workspaceRoot, activeFilePath, selectedTaskPath]);
 
   // Close a terminal session
-  const closeSession = useCallback(async (sessionId: number) => {
-    await closeTerminalSession(sessionId);
-    closeXterm(sessionId);
-    dispatch(terminalSessionClosed(sessionId));
-    dispatch(sessionsSessionEnded(sessionId));
-  }, [dispatch, closeXterm]);
+  const closeSession = useCallback(
+    async (sessionId: number) => {
+      await closeTerminalSession(sessionId);
+      closeXterm(sessionId);
+      dispatch(terminalSessionClosed(sessionId));
+      dispatch(sessionsSessionEnded(sessionId));
+    },
+    [dispatch, closeXterm],
+  );
 
   // Switch to a session when tab clicked
-  const selectSession = useCallback((sessionId: number) => {
-    dispatch(activeSessionChanged(sessionId));
-    dispatch(liveSessionChanged(sessionId));
-  }, [dispatch]);
+  const selectSession = useCallback(
+    (sessionId: number) => {
+      dispatch(activeSessionChanged(sessionId));
+      dispatch(liveSessionChanged(sessionId));
+    },
+    [dispatch],
+  );
 
   return (
     <div className="panel-body terminal-panel-body">
@@ -129,10 +154,13 @@ export function TerminalPanel() {
               {sessions.map((session) => {
                 const status = sessionStatuses[session.id] ?? "unknown";
                 const statusClass =
-                  status === "busy" ? "terminal-tab-status-busy" :
-                  status === "idle" ? "terminal-tab-status-idle" :
-                  status === "awaiting-input" ? "terminal-tab-status-awaiting-input" :
-                  "terminal-tab-status-unknown";
+                  status === "busy"
+                    ? "terminal-tab-status-busy"
+                    : status === "idle"
+                      ? "terminal-tab-status-idle"
+                      : status === "awaiting-input"
+                        ? "terminal-tab-status-awaiting-input"
+                        : "terminal-tab-status-unknown";
                 return (
                   <button
                     key={session.id}
@@ -140,7 +168,11 @@ export function TerminalPanel() {
                     onClick={() => selectSession(session.id)}
                     role="tab"
                     aria-selected={activeSessionId === session.id}
-                    title={liveSessionId === session.id ? `${formatTerminalSessionLabel(session.id)} · live source` : formatTerminalSessionLabel(session.id)}
+                    title={
+                      liveSessionId === session.id
+                        ? `${formatTerminalSessionLabel(session.id)} · live source`
+                        : formatTerminalSessionLabel(session.id)
+                    }
                   >
                     <span className="terminal-tab-main">
                       <span className="terminal-tab-label">
@@ -148,7 +180,9 @@ export function TerminalPanel() {
                         {formatTerminalSessionLabel(session.id)}
                       </span>
                       <span className="terminal-tab-meta-row">
-                        {liveSessionId === session.id ? <span className="terminal-live-badge">Live</span> : null}
+                        {liveSessionId === session.id ? (
+                          <span className="terminal-live-badge">Live</span>
+                        ) : null}
                       </span>
                     </span>
                     <span
@@ -178,13 +212,19 @@ export function TerminalPanel() {
           {sessions.length === 0 ? (
             <div className="terminal-placeholder">
               <div className="terminal-line prompt">$ no terminal session</div>
-              <div className="terminal-line">Create a terminal to run RepoHub commands inside the app.</div>
+              <div className="terminal-line">
+                Create a terminal to run RepoHub commands inside the app.
+              </div>
             </div>
           ) : (
             sessions.map((session) => (
               <div
                 key={session.id}
-                className={activeSessionId === session.id ? "terminal-session active" : "terminal-session hidden"}
+                className={
+                  activeSessionId === session.id
+                    ? "terminal-session active"
+                    : "terminal-session hidden"
+                }
               >
                 <div
                   className="terminal-canvas"

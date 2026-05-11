@@ -26,14 +26,13 @@ export function TaskContextMenu({
   }, [onClose]);
 
   return (
-    <div
-      ref={ref}
-      className="task-context-menu"
-      style={{ position: "fixed", top: y, left: x }}
-    >
+    <div ref={ref} className="task-context-menu" style={{ position: "fixed", top: y, left: x }}>
       <button
         className="task-context-menu-item"
-        onClick={() => { onCopy(); onClose(); }}
+        onClick={() => {
+          onCopy();
+          onClose();
+        }}
       >
         Copy <span className="task-context-menu-cmd">{command}</span>
       </button>

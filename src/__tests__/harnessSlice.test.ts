@@ -1,5 +1,16 @@
 import { describe, it, expect } from "vitest";
-import { harnessSlice, agentBusy, agentIdle, agentAwaitingInput, fileEditing, fileEdited, taskActivated, harnessSessionEnded, activeSessionChanged, liveSessionChanged } from "../store/slices/harnessSlice";
+import {
+  harnessSlice,
+  agentBusy,
+  agentIdle,
+  agentAwaitingInput,
+  fileEditing,
+  fileEdited,
+  taskActivated,
+  harnessSessionEnded,
+  activeSessionChanged,
+  liveSessionChanged,
+} from "../store/slices/harnessSlice";
 import type { HarnessState } from "../store/slices/harnessSlice";
 
 // ---------------------------------------------------------------------------
@@ -14,7 +25,10 @@ const emptyState: HarnessState = {
   sessionsList: [],
 };
 
-function reduce(state: HarnessState, ...actions: ReturnType<typeof harnessSlice.actions[keyof typeof harnessSlice.actions]>[]): HarnessState {
+function reduce(
+  state: HarnessState,
+  ...actions: ReturnType<(typeof harnessSlice.actions)[keyof typeof harnessSlice.actions]>[]
+): HarnessState {
   return actions.reduce((s, a) => harnessSlice.reducer(s, a) as HarnessState, state);
 }
 
@@ -22,9 +36,7 @@ function reduce(state: HarnessState, ...actions: ReturnType<typeof harnessSlice.
 
 describe("harnessSlice — session lifecycle", () => {
   it("sessionEnded removes session status and activity", () => {
-    const state = reduce(emptyState,
-      agentBusy({ sessionId: 1, now: 1000, note: "work" }),
-    );
+    const state = reduce(emptyState, agentBusy({ sessionId: 1, now: 1000, note: "work" }));
     expect(state.sessionStatuses[1]).toBe("busy");
     expect(state.sessionActivity[1]).toBeDefined();
 
@@ -102,10 +114,15 @@ describe("harnessSlice — file editing", () => {
   it("fileEdited adds file to current turn", () => {
     let state = reduce(emptyState);
     state = reduce(state, agentBusy({ sessionId: 1, now: 1000 }));
-    state = reduce(state, fileEdited({
-      sessionId: 1, filePaths: ["/ws/a.ts"], now: 1500,
-      diffPayload: { before: "old", after: "new" },
-    }));
+    state = reduce(
+      state,
+      fileEdited({
+        sessionId: 1,
+        filePaths: ["/ws/a.ts"],
+        now: 1500,
+        diffPayload: { before: "old", after: "new" },
+      }),
+    );
     const files = state.sessionActivity[1].turns[0].files;
     expect(files["/ws/a.ts"]).toBeDefined();
     expect(files["/ws/a.ts"].edits).toHaveLength(1);

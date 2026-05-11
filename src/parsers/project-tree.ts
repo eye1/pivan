@@ -13,7 +13,9 @@ export function buildProjectTree(
     path: entry.path,
     isDirectory: entry.isDirectory,
     isFile: entry.isFile,
-    children: entry.isDirectory ? buildProjectTree(directoryEntries[entry.path] ?? [], directoryEntries) : [],
+    children: entry.isDirectory
+      ? buildProjectTree(directoryEntries[entry.path] ?? [], directoryEntries)
+      : [],
   }));
 }
 

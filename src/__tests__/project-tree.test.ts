@@ -39,12 +39,8 @@ describe("buildProjectTree", () => {
   });
 
   it("builds nested tree for directories", () => {
-    const entries = [
-      makeEntry({ name: "src", path: "/ws/src", isDirectory: true, isFile: false }),
-    ];
-    const dirChildren = [
-      makeEntry({ name: "App.tsx", path: "/ws/src/App.tsx" }),
-    ];
+    const entries = [makeEntry({ name: "src", path: "/ws/src", isDirectory: true, isFile: false })];
+    const dirChildren = [makeEntry({ name: "App.tsx", path: "/ws/src/App.tsx" })];
     const tree = buildProjectTree(entries, { "/ws/src": dirChildren });
     expect(tree).toHaveLength(1);
     expect(tree[0]!.children).toHaveLength(1);
@@ -61,12 +57,8 @@ describe("buildProjectTree", () => {
 // ---------------------------------------------------------------------------
 
 describe("findProjectTreeNode", () => {
-  const entries = [
-    makeEntry({ name: "src", path: "/ws/src", isDirectory: true, isFile: false }),
-  ];
-  const dirChildren = [
-    makeEntry({ name: "App.tsx", path: "/ws/src/App.tsx" }),
-  ];
+  const entries = [makeEntry({ name: "src", path: "/ws/src", isDirectory: true, isFile: false })];
+  const dirChildren = [makeEntry({ name: "App.tsx", path: "/ws/src/App.tsx" })];
   const tree = buildProjectTree(entries, { "/ws/src": dirChildren });
 
   it("finds root-level node", () => {
@@ -127,8 +119,28 @@ describe("findTaskForPath", () => {
         path: "/ws/epics/E0001",
         statusText: "In progress",
         tasks: [
-          { id: "T001", slug: "task-1", path: "/ws/epics/E0001/T001", hasChecklist: true, latestVersion: "v1", statusText: "In progress", progressText: "50%", progressPercent: 50, lock: null },
-          { id: "T002", slug: "task-2", path: "/ws/epics/E0001/T002", hasChecklist: false, latestVersion: null, statusText: null, progressText: null, progressPercent: null, lock: null },
+          {
+            id: "T001",
+            slug: "task-1",
+            path: "/ws/epics/E0001/T001",
+            hasChecklist: true,
+            latestVersion: "v1",
+            statusText: "In progress",
+            progressText: "50%",
+            progressPercent: 50,
+            lock: null,
+          },
+          {
+            id: "T002",
+            slug: "task-2",
+            path: "/ws/epics/E0001/T002",
+            hasChecklist: false,
+            latestVersion: null,
+            statusText: null,
+            progressText: null,
+            progressPercent: null,
+            lock: null,
+          },
         ],
       },
       {
@@ -137,7 +149,17 @@ describe("findTaskForPath", () => {
         path: "/ws/epics/E0002",
         statusText: "Done",
         tasks: [
-          { id: "T003", slug: "task-3", path: "/ws/epics/E0002/T003", hasChecklist: true, latestVersion: "v1", statusText: "Done", progressText: "100%", progressPercent: 100, lock: null },
+          {
+            id: "T003",
+            slug: "task-3",
+            path: "/ws/epics/E0002/T003",
+            hasChecklist: true,
+            latestVersion: "v1",
+            statusText: "Done",
+            progressText: "100%",
+            progressPercent: 100,
+            lock: null,
+          },
         ],
       },
     ],

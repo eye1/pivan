@@ -6,8 +6,10 @@ export const selectSessionActivity = (s: RootState) => s.harness.sessionActivity
 export const selectActiveTerminalSessionId = (s: RootState) => s.harness.activeTerminalSessionId;
 export const selectLiveTerminalSessionId = (s: RootState) => s.harness.liveTerminalSessionId;
 
-export const selectSessionStatus = (sessionId: number) =>
-  (s: RootState): AgentStatus => s.harness.sessionStatuses[sessionId] ?? "unknown";
+export const selectSessionStatus =
+  (sessionId: number) =>
+  (s: RootState): AgentStatus =>
+    s.harness.sessionStatuses[sessionId] ?? "unknown";
 
 export const selectCurrentSessionActivity = (s: RootState): SessionActivity | null => {
   const sid = s.harness.liveTerminalSessionId;
@@ -18,8 +20,6 @@ export const selectCurrentSessionActivity = (s: RootState): SessionActivity | nu
 export const selectEditingNowPath = (s: RootState): string | null =>
   selectCurrentSessionActivity(s)?.editingNowPath ?? null;
 
-export const selectTurns = (s: RootState) =>
-  selectCurrentSessionActivity(s)?.turns ?? [];
+export const selectTurns = (s: RootState) => selectCurrentSessionActivity(s)?.turns ?? [];
 
-export const selectTerminalSessions = (s: RootState) =>
-  s.harness.sessionsList;
+export const selectTerminalSessions = (s: RootState) => s.harness.sessionsList;

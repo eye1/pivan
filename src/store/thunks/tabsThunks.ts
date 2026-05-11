@@ -2,13 +2,7 @@ import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { OpenTab, TaskSummary } from "../../types";
 import type { RootState } from "../store";
 
-import {
-  buildTabId,
-  inferLanguage,
-  isImagePath,
-  isTextPreviewPath,
-  joinPath,
-} from "../../parsers";
+import { buildTabId, inferLanguage, isImagePath, isTextPreviewPath, joinPath } from "../../parsers";
 import {
   openWorkspacePathInDefaultApp,
   readWorkspaceAssetDataUrl,
@@ -81,35 +75,42 @@ export const openFile = createAsyncThunk<
 export const openTaskArtifactForTask = createAsyncThunk<
   void,
   { task: TaskSummary; fileName: string; source?: "task-artifact" | "task-cockpit" }
->("tabs/openTaskArtifactForTask", async ({ task, fileName, source = "task-artifact" }, { dispatch }) => {
-  if (fileName === "checklist.md") {
+>(
+  "tabs/openTaskArtifactForTask",
+  async ({ task, fileName, source = "task-artifact" }, { dispatch }) => {
+    if (fileName === "checklist.md") {
+      const versionFolder = task.latestVersion;
+      if (!versionFolder) return;
+      await dispatch(
+        openFile({ path: joinPath(joinPath(task.path, versionFolder), fileName), source }),
+      ).unwrap();
+      return;
+    }
     const versionFolder = task.latestVersion;
     if (!versionFolder) return;
-    await dispatch(openFile({ path: joinPath(joinPath(task.path, versionFolder), fileName), source })).unwrap();
-    return;
-  }
-  const versionFolder = task.latestVersion;
-  if (!versionFolder) return;
-  await dispatch(openFile({ path: joinPath(joinPath(task.path, versionFolder), fileName), source })).unwrap();
-});
+    await dispatch(
+      openFile({ path: joinPath(joinPath(task.path, versionFolder), fileName), source }),
+    ).unwrap();
+  },
+);
 
-export const toggleCockpit = createAsyncThunk<
-  void,
-  void
->("tabs/toggleCockpit", async (_unused, { dispatch, getState }) => {
-  const state = getState() as RootState;
-  const visible = selectCockpitVisible(state);
-  if (visible) {
-    dispatch(cockpitHidden());
-    const activeId = state.tabs.activeTabId;
-    if (activeId === LIVE_COCKPIT_TAB_ID) {
-      dispatch(tabActivated(pickFallbackPhysicalTab(state)));
+export const toggleCockpit = createAsyncThunk<void, void>(
+  "tabs/toggleCockpit",
+  async (_unused, { dispatch, getState }) => {
+    const state = getState() as RootState;
+    const visible = selectCockpitVisible(state);
+    if (visible) {
+      dispatch(cockpitHidden());
+      const activeId = state.tabs.activeTabId;
+      if (activeId === LIVE_COCKPIT_TAB_ID) {
+        dispatch(tabActivated(pickFallbackPhysicalTab(state)));
+      }
+    } else {
+      dispatch(cockpitShown());
+      dispatch(tabActivated(LIVE_COCKPIT_TAB_ID));
     }
-  } else {
-    dispatch(cockpitShown());
-    dispatch(tabActivated(LIVE_COCKPIT_TAB_ID));
-  }
-});
+  },
+);
 
 function pickFallbackPhysicalTab(state: RootState): string | null {
   const order = state.tabs.order;
@@ -133,57 +134,62 @@ export const saveTabContent = createAsyncThunk<
   }
 });
 
-export const refreshOpenCleanTabsFromDisk = createAsyncThunk<
-  void,
-  void
->("tabs/refreshOpenCleanTabsFromDisk", async (_unused, { dispatch, getState }) => {
-  const state = getState() as RootState;
-  const openTabs = Object.values(state.tabs.byId);
+export const refreshOpenCleanTabsFromDisk = createAsyncThunk<void, void>(
+  "tabs/refreshOpenCleanTabsFromDisk",
+  async (_unused, { dispatch, getState }) => {
+    const state = getState() as RootState;
+    const openTabs = Object.values(state.tabs.byId);
 
-  const refreshableTabs = openTabs.filter((tab) => {
-    if (tab.kind === "git-diff" || tab.kind === "live-cockpit" || tab.kind === "agent-diff") return false;
-    if (!tab.isReadOnly && tab.isDirty) return false;
-    return tab.isImage || tab.kind === "project-file" || tab.kind === "task-artifact";
-  });
+    const refreshableTabs = openTabs.filter((tab) => {
+      if (tab.kind === "git-diff" || tab.kind === "live-cockpit" || tab.kind === "agent-diff")
+        return false;
+      if (!tab.isReadOnly && tab.isDirty) return false;
+      return tab.isImage || tab.kind === "project-file" || tab.kind === "task-artifact";
+    });
 
-  if (refreshableTabs.length === 0) return;
+    if (refreshableTabs.length === 0) return;
 
-  const refreshed = await Promise.all(refreshableTabs.map(async (tab) => {
-    try {
-      if (tab.isImage) {
-        const imageUrl = await readWorkspaceAssetDataUrl(tab.path);
-        return imageUrl !== tab.imageUrl ? { ...tab, imageUrl } : null;
-      }
-      const content = await readWorkspaceFile(tab.path);
-      return content !== tab.savedContent || content !== tab.content
-        ? { ...tab, content, savedContent: content, isDirty: false }
-        : null;
-    } catch { return null; }
-  }));
+    const refreshed = await Promise.all(
+      refreshableTabs.map(async (tab) => {
+        try {
+          if (tab.isImage) {
+            const imageUrl = await readWorkspaceAssetDataUrl(tab.path);
+            return imageUrl !== tab.imageUrl ? { ...tab, imageUrl } : null;
+          }
+          const content = await readWorkspaceFile(tab.path);
+          return content !== tab.savedContent || content !== tab.content
+            ? { ...tab, content, savedContent: content, isDirty: false }
+            : null;
+        } catch {
+          return null;
+        }
+      }),
+    );
 
-  const changedTabs = refreshed.filter((t): t is OpenTab => t !== null);
-  if (changedTabs.length > 0) {
-    dispatch(tabsRefreshedFromDisk(changedTabs));
-  }
-});
-
-export const refreshActiveTab = createAsyncThunk<
-  void,
-  void
->("tabs/refreshActiveTab", async (_unused, { dispatch, getState }) => {
-  const state = getState() as RootState;
-  const activeTab = state.tabs.activeTabId ? state.tabs.byId[state.tabs.activeTabId] : undefined;
-  if (!activeTab) return;
-
-  if (activeTab.kind === "live-cockpit" || activeTab.kind === "git-diff") return;
-
-  if (activeTab.isMarkdown) {
-    try {
-      const content = await readWorkspaceFile(activeTab.path);
-      dispatch(tabContentLoaded({ tabId: activeTab.id, content }));
-      dispatch(workspaceErrorSet(null));
-    } catch (error) {
-      dispatch(workspaceErrorSet(formatError(error, `refresh ${activeTab.path}`)));
+    const changedTabs = refreshed.filter((t): t is OpenTab => t !== null);
+    if (changedTabs.length > 0) {
+      dispatch(tabsRefreshedFromDisk(changedTabs));
     }
-  }
-});
+  },
+);
+
+export const refreshActiveTab = createAsyncThunk<void, void>(
+  "tabs/refreshActiveTab",
+  async (_unused, { dispatch, getState }) => {
+    const state = getState() as RootState;
+    const activeTab = state.tabs.activeTabId ? state.tabs.byId[state.tabs.activeTabId] : undefined;
+    if (!activeTab) return;
+
+    if (activeTab.kind === "live-cockpit" || activeTab.kind === "git-diff") return;
+
+    if (activeTab.isMarkdown) {
+      try {
+        const content = await readWorkspaceFile(activeTab.path);
+        dispatch(tabContentLoaded({ tabId: activeTab.id, content }));
+        dispatch(workspaceErrorSet(null));
+      } catch (error) {
+        dispatch(workspaceErrorSet(formatError(error, `refresh ${activeTab.path}`)));
+      }
+    }
+  },
+);

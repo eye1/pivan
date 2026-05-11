@@ -1,9 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
-import {
-  cockpitDiffKey,
-  cockpitDiffModelPaths,
-} from "../lib/cockpitDiffModel";
+import { cockpitDiffKey, cockpitDiffModelPaths } from "../lib/cockpitDiffModel";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import type { CockpitDiffSelection, CockpitTurn, EditRecord } from "../types";
 import { makeCockpitTurn, makeTurnFile } from "./factories";
@@ -164,14 +161,20 @@ describe("CockpitDiffPane component", () => {
 
   it("shows 'No inline diff' state when selected file has zero edits", () => {
     const turn = makeTurnWithEdits(0);
-    const selection: CockpitDiffSelection = { turnId: "turn-1", path: "/ws/repohub-gui/src/App.tsx" };
+    const selection: CockpitDiffSelection = {
+      turnId: "turn-1",
+      path: "/ws/repohub-gui/src/App.tsx",
+    };
     render(<CockpitDiffPane {...defaultProps} selection={selection} turns={[turn]} />);
     expect(screen.getByText("No inline diff")).toBeDefined();
   });
 
   it("renders edit tabs when edits exist", () => {
     const turn = makeTurnWithEdits(3);
-    const selection: CockpitDiffSelection = { turnId: "turn-1", path: "/ws/repohub-gui/src/App.tsx" };
+    const selection: CockpitDiffSelection = {
+      turnId: "turn-1",
+      path: "/ws/repohub-gui/src/App.tsx",
+    };
     render(<CockpitDiffPane {...defaultProps} selection={selection} turns={[turn]} />);
     // Should show the diff editor
     expect(screen.getByTestId("mock-diff-editor")).toBeDefined();
@@ -181,14 +184,20 @@ describe("CockpitDiffPane component", () => {
 
   it("shows newer overflow button when more than 5 edits", () => {
     const turn = makeTurnWithEdits(8);
-    const selection: CockpitDiffSelection = { turnId: "turn-1", path: "/ws/repohub-gui/src/App.tsx" };
+    const selection: CockpitDiffSelection = {
+      turnId: "turn-1",
+      path: "/ws/repohub-gui/src/App.tsx",
+    };
     render(<CockpitDiffPane {...defaultProps} selection={selection} turns={[turn]} />);
     expect(screen.getByText(/newer/)).toBeDefined();
   });
 
   it("does not show newer overflow when 5 or fewer edits", () => {
     const turn = makeTurnWithEdits(3);
-    const selection: CockpitDiffSelection = { turnId: "turn-1", path: "/ws/repohub-gui/src/App.tsx" };
+    const selection: CockpitDiffSelection = {
+      turnId: "turn-1",
+      path: "/ws/repohub-gui/src/App.tsx",
+    };
     render(<CockpitDiffPane {...defaultProps} selection={selection} turns={[turn]} />);
     expect(screen.queryByText(/newer/)).toBeNull();
     expect(screen.queryByText(/older/)).toBeNull();

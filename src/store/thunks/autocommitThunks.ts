@@ -14,28 +14,28 @@ function settingsPath(workspaceRoot: string) {
 // persistAutoCommitPref — write auto-commit preference to disk and store.
 // Reverts on failure.
 
-export const persistAutoCommitPref = createAsyncThunk<
-  void,
-  boolean
->("autocommit/persist", async (nextValue, { dispatch, getState }) => {
-  const state = getState() as RootState;
-  const workspaceRoot = state.workspace.summary?.root ?? null;
-  if (!workspaceRoot) return;
+export const persistAutoCommitPref = createAsyncThunk<void, boolean>(
+  "autocommit/persist",
+  async (nextValue, { dispatch, getState }) => {
+    const state = getState() as RootState;
+    const workspaceRoot = state.workspace.summary?.root ?? null;
+    if (!workspaceRoot) return;
 
-  const previousValue = state.uiPrefs.autoCommitEnabled;
-  const path = settingsPath(workspaceRoot);
-  const content = `${JSON.stringify({ autoCommitEnabled: nextValue }, null, 2)}\n`;
-  dispatch(autoCommitSet(nextValue));
-  try {
-    await writeWorkspaceFile(path, content);
-    dispatch(workspaceErrorSet(null));
-  } catch {
+    const previousValue = state.uiPrefs.autoCommitEnabled;
+    const path = settingsPath(workspaceRoot);
+    const content = `${JSON.stringify({ autoCommitEnabled: nextValue }, null, 2)}\n`;
+    dispatch(autoCommitSet(nextValue));
     try {
-      await createWorkspaceFile(workspaceRoot, SETTINGS_FILE, content);
+      await writeWorkspaceFile(path, content);
       dispatch(workspaceErrorSet(null));
-    } catch (error) {
-      dispatch(autoCommitSet(previousValue));
-      dispatch(workspaceErrorSet(formatError(error, "persist auto-commit mode")));
+    } catch {
+      try {
+        await createWorkspaceFile(workspaceRoot, SETTINGS_FILE, content);
+        dispatch(workspaceErrorSet(null));
+      } catch (error) {
+        dispatch(autoCommitSet(previousValue));
+        dispatch(workspaceErrorSet(formatError(error, "persist auto-commit mode")));
+      }
     }
-  }
-});
+  },
+);

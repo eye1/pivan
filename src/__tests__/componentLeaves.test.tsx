@@ -191,7 +191,11 @@ describe("TraceEntryCard", () => {
 // CockpitTurnTimeline — pure functions
 // ---------------------------------------------------------------------------
 
-import { isHarnessReviewPath, getTurnFiles, getVisibleTurns } from "../components/CockpitTurnTimeline";
+import {
+  isHarnessReviewPath,
+  getTurnFiles,
+  getVisibleTurns,
+} from "../components/CockpitTurnTimeline";
 import type { CockpitTurn } from "../types";
 
 describe("CockpitTurnTimeline — pure functions", () => {
@@ -254,12 +258,14 @@ describe("CockpitTurnTimeline — pure functions", () => {
         files: {
           "/ws/epics/E0001/T001/checklist.md": {
             path: "/ws/epics/E0001/T001/checklist.md",
-            firstEditTs: 1000, lastEditTs: 1100,
+            firstEditTs: 1000,
+            lastEditTs: 1100,
             edits: [{ ts: 1000, before: "", after: "" }],
           },
           "/ws/src/App.tsx": {
             path: "/ws/src/App.tsx",
-            firstEditTs: 1000, lastEditTs: 1200,
+            firstEditTs: 1000,
+            lastEditTs: 1200,
             edits: [{ ts: 1000, before: "", after: "" }],
           },
         },
@@ -296,7 +302,9 @@ describe("CockpitTurnTimeline — pure functions", () => {
           promptPreview: "fix",
           files: {
             "/a.ts": {
-              path: "/a.ts", firstEditTs: 1100, lastEditTs: 1200,
+              path: "/a.ts",
+              firstEditTs: 1100,
+              lastEditTs: 1200,
               edits: [{ ts: 1100, before: "old", after: "new" }],
             },
           },
@@ -320,7 +328,8 @@ describe("CockpitTurnTimeline — pure functions", () => {
           files: {
             "/ws/epics/E0001/T001/checklist.md": {
               path: "/ws/epics/E0001/T001/checklist.md",
-              firstEditTs: 3000, lastEditTs: 3100,
+              firstEditTs: 3000,
+              lastEditTs: 3100,
               edits: [{ ts: 3000, before: "", after: "" }],
             },
           },

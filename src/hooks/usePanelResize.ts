@@ -14,7 +14,11 @@ export function usePanelResize(
   terminalHeight: number,
   setTerminalHeight: (value: number) => void,
 ) {
-  function withGlobalDrag(cursor: string, handleMove: (event: MouseEvent) => void, handleEnd?: () => void) {
+  function withGlobalDrag(
+    cursor: string,
+    handleMove: (event: MouseEvent) => void,
+    handleEnd?: () => void,
+  ) {
     const previousCursor = document.body.style.cursor;
     const previousUserSelect = document.body.style.userSelect;
     document.body.style.cursor = cursor;
@@ -51,7 +55,10 @@ export function usePanelResize(
     const layoutRect = layout.getBoundingClientRect();
     const startY = event.clientY;
     const startHeight = terminalHeight;
-    const maxHeight = Math.max(220, Math.min(layoutRect.height - 220, Math.floor(layoutRect.height * 0.7)));
+    const maxHeight = Math.max(
+      220,
+      Math.min(layoutRect.height - 220, Math.floor(layoutRect.height * 0.7)),
+    );
     withGlobalDrag("row-resize", (moveEvent) => {
       setTerminalHeight(clamp(startHeight - (moveEvent.clientY - startY), 180, maxHeight));
     });

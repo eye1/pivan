@@ -45,15 +45,21 @@ describe("useFileSearch", () => {
 
   it("sets fileSearchVisible", () => {
     const { result } = renderHook_(true);
-    act(() => { result.current.setIsFileSearchVisible(true); });
+    act(() => {
+      result.current.setIsFileSearchVisible(true);
+    });
     expect(result.current.isFileSearchVisible).toBe(true);
-    act(() => { result.current.setIsFileSearchVisible(false); });
+    act(() => {
+      result.current.setIsFileSearchVisible(false);
+    });
     expect(result.current.isFileSearchVisible).toBe(false);
   });
 
   it("sets fileSearchQuery", () => {
     const { result } = renderHook_(true);
-    act(() => { result.current.setFileSearchQuery("test"); });
+    act(() => {
+      result.current.setFileSearchQuery("test");
+    });
     expect(result.current.fileSearchQuery).toBe("test");
   });
 
@@ -68,7 +74,9 @@ describe("useFileSearch", () => {
 
   it("does not search when not visible", () => {
     const { result } = renderHook_(true);
-    act(() => { result.current.setFileSearchQuery("test"); });
+    act(() => {
+      result.current.setFileSearchQuery("test");
+    });
     expect(result.current.isSearchingFiles).toBe(false);
   });
 
@@ -108,7 +116,11 @@ describe("useFileSearch", () => {
 
   it("ignores stale results when query changes", async () => {
     let resolveFirst!: (value: any) => void;
-    mockSearchWorkspaceFiles.mockReturnValueOnce(new Promise((r) => { resolveFirst = r; }));
+    mockSearchWorkspaceFiles.mockReturnValueOnce(
+      new Promise((r) => {
+        resolveFirst = r;
+      }),
+    );
 
     const { result } = renderHook_(true);
 
@@ -122,7 +134,9 @@ describe("useFileSearch", () => {
     const secondResults = [{ name: "bar.ts", path: "/bar.ts", relativePath: "bar.ts" }];
     mockSearchWorkspaceFiles.mockResolvedValueOnce(secondResults);
 
-    act(() => { result.current.setFileSearchQuery("second"); });
+    act(() => {
+      result.current.setFileSearchQuery("second");
+    });
     act(() => vi.advanceTimersByTime(200));
     await act(() => Promise.resolve());
 

@@ -1,10 +1,19 @@
 import { describe, it, expect } from "vitest";
-import { selectionSlice, epicToggled, taskOpened, taskBrowsed, selectionCleared } from "../store/slices/selectionSlice";
+import {
+  selectionSlice,
+  epicToggled,
+  taskOpened,
+  taskBrowsed,
+  selectionCleared,
+} from "../store/slices/selectionSlice";
 import type { SelectionState } from "../store/slices/selectionSlice";
 
 const empty: SelectionState = { epicId: null, taskPath: null, browsedPath: null };
 
-function reduce(state: SelectionState, ...actions: ReturnType<typeof selectionSlice.actions[keyof typeof selectionSlice.actions]>[]): SelectionState {
+function reduce(
+  state: SelectionState,
+  ...actions: ReturnType<(typeof selectionSlice.actions)[keyof typeof selectionSlice.actions]>[]
+): SelectionState {
   return actions.reduce((s, a) => selectionSlice.reducer(s, a) as SelectionState, state);
 }
 
@@ -28,7 +37,10 @@ describe("selectionSlice", () => {
   });
 
   it("taskOpened with explicit browsedPath", () => {
-    const s = reduce(empty, taskOpened({ epicId: "E0001", taskPath: "/t/T001", browsedPath: "/other" }));
+    const s = reduce(
+      empty,
+      taskOpened({ epicId: "E0001", taskPath: "/t/T001", browsedPath: "/other" }),
+    );
     expect(s.browsedPath).toBe("/other");
   });
 

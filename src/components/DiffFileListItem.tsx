@@ -15,7 +15,11 @@ export function DiffFileListItem({
     <li>
       <button
         type="button"
-        className={selectedDiffPath === file.path ? "tree-button active task-button diff-file-row" : "tree-button task-button diff-file-row"}
+        className={
+          selectedDiffPath === file.path
+            ? "tree-button active task-button diff-file-row"
+            : "tree-button task-button diff-file-row"
+        }
         onClick={() => onOpenDiff(file)}
       >
         <span className="task-button-main">

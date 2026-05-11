@@ -48,7 +48,9 @@ vi.mock("../surfaces/TaskCockpitPane", () => ({
 }));
 
 vi.mock("../components/MarkdownPreviewPane", () => ({
-  MarkdownPreviewPane: ({ tab }: { tab: OpenTab }) => <div data-testid="mock-markdown-preview">{tab.name}</div>,
+  MarkdownPreviewPane: ({ tab }: { tab: OpenTab }) => (
+    <div data-testid="mock-markdown-preview">{tab.name}</div>
+  ),
 }));
 
 vi.mock("../lib/markdownTabRender", () => ({
@@ -89,12 +91,14 @@ function renderEditorArea(store = createTestStore()) {
   const setIsWhatsLeftExpanded = vi.fn();
   return {
     ...render(
-      React.createElement(Provider, { store },
+      React.createElement(
+        Provider,
+        { store },
         React.createElement(EditorArea, {
           isWhatsLeftExpanded: false,
           setIsWhatsLeftExpanded,
-        })
-      )
+        }),
+      ),
     ),
     store,
   };
@@ -109,7 +113,7 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
     tabs: {
       byId,
       order: tabs.map((t) => t.id),
-      activeTabId: activeTabId ?? (tabs[0]?.id ?? null),
+      activeTabId: activeTabId ?? tabs[0]?.id ?? null,
       markdownModeByTabId: {},
       cockpitVisible: false,
     },
@@ -202,7 +206,7 @@ describe("EditorArea component", () => {
     const closeBtn = screen.getByText("×");
     closeBtn.click();
     expect(dispatchSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "tabs/tabClosed", payload: tab.id })
+      expect.objectContaining({ type: "tabs/tabClosed", payload: tab.id }),
     );
   });
 

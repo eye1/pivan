@@ -5,11 +5,7 @@ import { useAppDispatch } from "../store/hooks";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import { formatError } from "../lib/formatError";
 
-export function useFileSearch({
-  enabled,
-}: {
-  enabled: boolean;
-}) {
+export function useFileSearch({ enabled }: { enabled: boolean }) {
   const [isFileSearchVisible, setIsFileSearchVisible] = useState(false);
   const [fileSearchQuery, setFileSearchQuery] = useState("");
   const [fileSearchResults, setFileSearchResults] = useState<FileSearchResult[]>([]);
@@ -20,6 +16,7 @@ export function useFileSearch({
   useEffect(() => {
     const query = fileSearchQuery.trim();
     if (!enabled || !isFileSearchVisible || !query) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setFileSearchResults([]);
       setIsSearchingFiles(false);
       return;

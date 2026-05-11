@@ -1,4 +1,8 @@
-import type { ParsedChecklistDocument, ParsedChecklistItem, ParsedChecklistSection } from "../types";
+import type {
+  ParsedChecklistDocument,
+  ParsedChecklistItem,
+  ParsedChecklistSection,
+} from "../types";
 
 // Checklist parsing
 
@@ -35,7 +39,9 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
   const findSection = (matcher: (normalizedHeading: string) => boolean) =>
     sections.find((section) => matcher(normalizeChecklistHeading(section.heading)));
 
-  const whatsLeftSection = findSection((h) => h.includes("what's left") || h.includes("whats left"));
+  const whatsLeftSection = findSection(
+    (h) => h.includes("what's left") || h.includes("whats left"),
+  );
   const phasesSection = findSection((h) => h === "phases");
   const outputsSection = findSection((h) => h === "outputs");
 
@@ -60,7 +66,7 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
 
 export function normalizeChecklistHeading(heading: string) {
   return heading
-    .replace(/[👉✅🟡🔴🔵☑️☑]/g, "")
+    .replace(/[👉✅🟡🔴🔵☑️☑]/g, "") // eslint-disable-line no-misleading-character-class
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
@@ -219,7 +225,9 @@ export function isSectionBodyComplete(body: string): boolean {
  * In cockpit mode, sort ## Phase N sections so incomplete phases come first
  * and completed phases sink to the bottom.  Non-phase sections stay in place.
  */
-export function sortPhaseHeadingSections(sections: ParsedChecklistSection[]): ParsedChecklistSection[] {
+export function sortPhaseHeadingSections(
+  sections: ParsedChecklistSection[],
+): ParsedChecklistSection[] {
   const phaseIndices = sections
     .map((s, i) => (isPhaseHeading(s.heading) ? i : -1))
     .filter((i) => i !== -1);

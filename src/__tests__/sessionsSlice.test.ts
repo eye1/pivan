@@ -1,12 +1,27 @@
 import { describe, it, expect } from "vitest";
-import { sessionsSlice, sessionCreated, sessionEnded, taskRemembered, cockpitDiffSelected, liveDiffToggled, reviewCommentAdded, reviewCommentUpdated, reviewCommentDeleted, turnCommentsCleared, overallCommentSet } from "../store/slices/sessionsSlice";
+import {
+  sessionsSlice,
+  sessionCreated,
+  sessionEnded,
+  taskRemembered,
+  cockpitDiffSelected,
+  liveDiffToggled,
+  reviewCommentAdded,
+  reviewCommentUpdated,
+  reviewCommentDeleted,
+  turnCommentsCleared,
+  overallCommentSet,
+} from "../store/slices/sessionsSlice";
 import type { SessionsState } from "../store/slices/sessionsSlice";
 
 // ---------------------------------------------------------------------------
 
 const emptyState: SessionsState = { byId: {} };
 
-function reduce(state: SessionsState, ...actions: ReturnType<typeof sessionsSlice.actions[keyof typeof sessionsSlice.actions]>[]): SessionsState {
+function reduce(
+  state: SessionsState,
+  ...actions: ReturnType<(typeof sessionsSlice.actions)[keyof typeof sessionsSlice.actions]>[]
+): SessionsState {
   return actions.reduce((s, a) => sessionsSlice.reducer(s, a) as SessionsState, state);
 }
 
@@ -14,8 +29,21 @@ function reduce(state: SessionsState, ...actions: ReturnType<typeof sessionsSlic
 function seedFullSession(state: SessionsState, sid: number = 1): SessionsState {
   let s = reduce(state, sessionCreated(sid));
   s = reduce(s, taskRemembered({ sessionId: sid, taskPath: "/ws/epics/E0001/T001" }));
-  s = reduce(s, cockpitDiffSelected({ sessionId: sid, selection: { turnId: "t1", path: "/a.ts" } }));
-  s = reduce(s, reviewCommentAdded({ sessionId: sid, turnId: "t1", filePath: "/a.ts", lineStart: 5, lineEnd: 5, body: "looks good" }));
+  s = reduce(
+    s,
+    cockpitDiffSelected({ sessionId: sid, selection: { turnId: "t1", path: "/a.ts" } }),
+  );
+  s = reduce(
+    s,
+    reviewCommentAdded({
+      sessionId: sid,
+      turnId: "t1",
+      filePath: "/a.ts",
+      lineStart: 5,
+      lineEnd: 5,
+      body: "looks good",
+    }),
+  );
   s = reduce(s, overallCommentSet({ sessionId: sid, turnId: "t1", body: "LGTM" }));
   s = reduce(s, liveDiffToggled(sid));
   return s;
@@ -91,7 +119,14 @@ describe("sessionsSlice — live diff toggle", () => {
 });
 
 describe("sessionsSlice — review comments", () => {
-  const params = { sessionId: 1, turnId: "t1", filePath: "/a.ts", lineStart: 5, lineEnd: 5, body: "fix" };
+  const params = {
+    sessionId: 1,
+    turnId: "t1",
+    filePath: "/a.ts",
+    lineStart: 5,
+    lineEnd: 5,
+    body: "fix",
+  };
 
   it("adds a comment", () => {
     const s = reduce(emptyState, reviewCommentAdded(params));

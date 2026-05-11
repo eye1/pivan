@@ -54,12 +54,6 @@ export const selectionSlice = createSlice({
       state.browsedPath = null;
     },
   },
-
 });
 
-export const {
-  epicToggled,
-  taskOpened,
-  taskBrowsed,
-  selectionCleared,
-} = selectionSlice.actions;
+export const { epicToggled, taskOpened, taskBrowsed, selectionCleared } = selectionSlice.actions;

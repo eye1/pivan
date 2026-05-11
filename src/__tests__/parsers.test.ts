@@ -122,7 +122,9 @@ describe("summarizeChecklistItems", () => {
 
 describe("parseChecklistSectionItems", () => {
   it("groups checklist items under markdown subheadings", () => {
-    const items = parseChecklistSectionItems(`### Phase 1 — discovery\n\n- [x] Read docs\n- [ ] Record findings\n\n### Phase 2 — build\n\n- [ ] Ship fix`);
+    const items = parseChecklistSectionItems(
+      `### Phase 1 — discovery\n\n- [x] Read docs\n- [ ] Record findings\n\n### Phase 2 — build\n\n- [ ] Ship fix`,
+    );
     expect(items).toHaveLength(2);
     expect(items[0]!.kind).toBe("group");
     expect(items[0]!.text).toBe("Phase 1 — discovery");
@@ -230,7 +232,9 @@ describe("parseChecklistDocument", () => {
   });
 
   it("returns empty arrays for missing sections", () => {
-    const parsed = parseChecklistDocument("## Status: 🟡 In progress\n\nNo structured sections here.");
+    const parsed = parseChecklistDocument(
+      "## Status: 🟡 In progress\n\nNo structured sections here.",
+    );
     expect(parsed.whatsLeft).toHaveLength(0);
     expect(parsed.phases).toHaveLength(0);
     expect(parsed.outputs).toHaveLength(0);
@@ -338,11 +342,17 @@ describe("isDoneTask", () => {
 
   it("🟡 with 'done' in description body is NOT done (T005 regression)", () => {
     // This was the actual bug: "🟡 In progress — import/export done; ..."
-    expect(isDoneTask(makeTaskSummary({ statusText: "🟡 In progress — import/export done; awaiting review" }))).toBe(false);
+    expect(
+      isDoneTask(
+        makeTaskSummary({ statusText: "🟡 In progress — import/export done; awaiting review" }),
+      ),
+    ).toBe(false);
   });
 
   it("plain 'done' substring is NOT done (removed loose heuristic)", () => {
-    expect(isDoneTask(makeTaskSummary({ statusText: "Phase 2 done, phase 3 pending" }))).toBe(false);
+    expect(isDoneTask(makeTaskSummary({ statusText: "Phase 2 done, phase 3 pending" }))).toBe(
+      false,
+    );
   });
 });
 
@@ -352,7 +362,9 @@ describe("isActiveTask", () => {
   });
 
   it("'blocked' in status → active", () => {
-    expect(isActiveTask(makeTaskSummary({ statusText: "🟡 Phase 4 blocked — ⛔ E0001/T008" }))).toBe(true);
+    expect(
+      isActiveTask(makeTaskSummary({ statusText: "🟡 Phase 4 blocked — ⛔ E0001/T008" })),
+    ).toBe(true);
   });
 
   it("✅ done task is not active", () => {
@@ -419,12 +431,16 @@ describe("statusToneClass", () => {
 // ---------------------------------------------------------------------------
 
 describe("isPhaseHeading", () => {
-  it("matches 'Phase 0: Title'", () => expect(isPhaseHeading("Phase 0: Source preparation")).toBe(true));
-  it("matches 'Phase 1 — Title'", () => expect(isPhaseHeading("Phase 1 — Narration draft")).toBe(true));
+  it("matches 'Phase 0: Title'", () =>
+    expect(isPhaseHeading("Phase 0: Source preparation")).toBe(true));
+  it("matches 'Phase 1 — Title'", () =>
+    expect(isPhaseHeading("Phase 1 — Narration draft")).toBe(true));
   it("matches 'Phase 2 Title'", () => expect(isPhaseHeading("Phase 2 PPTX generation")).toBe(true));
-  it("does not match '## Phases' (container heading)", () => expect(isPhaseHeading("Phases")).toBe(false));
+  it("does not match '## Phases' (container heading)", () =>
+    expect(isPhaseHeading("Phases")).toBe(false));
   it("does not match '## Goal'", () => expect(isPhaseHeading("Goal")).toBe(false));
-  it("does not match '## 👉 What's left'", () => expect(isPhaseHeading("👉 What's left")).toBe(false));
+  it("does not match '## 👉 What's left'", () =>
+    expect(isPhaseHeading("👉 What's left")).toBe(false));
 });
 
 // ---------------------------------------------------------------------------
@@ -438,9 +454,12 @@ describe("isSectionBodyComplete", () => {
   const checkboxIncomplete = "- [x] Step A\n- [ ] Step B";
 
   it("table with all ✅ → complete", () => expect(isSectionBodyComplete(tableComplete)).toBe(true));
-  it("table with any 🔴 → incomplete", () => expect(isSectionBodyComplete(tableIncomplete)).toBe(false));
-  it("checkbox all checked → complete", () => expect(isSectionBodyComplete(checkboxComplete)).toBe(true));
-  it("checkbox with unchecked → incomplete", () => expect(isSectionBodyComplete(checkboxIncomplete)).toBe(false));
+  it("table with any 🔴 → incomplete", () =>
+    expect(isSectionBodyComplete(tableIncomplete)).toBe(false));
+  it("checkbox all checked → complete", () =>
+    expect(isSectionBodyComplete(checkboxComplete)).toBe(true));
+  it("checkbox with unchecked → incomplete", () =>
+    expect(isSectionBodyComplete(checkboxIncomplete)).toBe(false));
   it("empty body → incomplete", () => expect(isSectionBodyComplete("")).toBe(false));
 });
 
@@ -485,10 +504,7 @@ describe("sortPhaseHeadingSections", () => {
   });
 
   it("returns unchanged when fewer than 2 phase sections", () => {
-    const sections = [
-      makeSection("Phase 0: done", "| S | ✅ |"),
-      makeSection("Notes", "text"),
-    ];
+    const sections = [makeSection("Phase 0: done", "| S | ✅ |"), makeSection("Notes", "text")];
     const sorted = sortPhaseHeadingSections(sections);
     expect(sorted[0]!.heading).toBe("Phase 0: done");
     expect(sorted[1]!.heading).toBe("Notes");

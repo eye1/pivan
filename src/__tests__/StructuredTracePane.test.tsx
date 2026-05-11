@@ -42,12 +42,7 @@ describe("TraceEntryCard", () => {
     const tab = makeTaskArtifactTab();
     const entry = makeEntry({ heading: "2026-05-08 14:35 — Phase 1 done" });
     const { container } = render(
-      <TraceEntryCard
-        tab={tab}
-        entry={entry}
-        isLatest={false}
-        onOpenMarkdownLink={vi.fn()}
-      />,
+      <TraceEntryCard tab={tab} entry={entry} isLatest={false} onOpenMarkdownLink={vi.fn()} />,
     );
     const title = container.querySelector(".trace-entry-title");
     expect(title?.textContent).toBe("Phase 1 done");
@@ -57,12 +52,7 @@ describe("TraceEntryCard", () => {
     const tab = makeTaskArtifactTab();
     const entry = makeEntry();
     const { container } = render(
-      <TraceEntryCard
-        tab={tab}
-        entry={entry}
-        isLatest={true}
-        onOpenMarkdownLink={vi.fn()}
-      />,
+      <TraceEntryCard tab={tab} entry={entry} isLatest={true} onOpenMarkdownLink={vi.fn()} />,
     );
     const eyebrow = container.querySelector(".trace-entry-eyebrow");
     expect(eyebrow?.textContent).toBe("Latest entry");
@@ -72,12 +62,7 @@ describe("TraceEntryCard", () => {
     const tab = makeTaskArtifactTab();
     const entry = makeEntry();
     const { container } = render(
-      <TraceEntryCard
-        tab={tab}
-        entry={entry}
-        isLatest={false}
-        onOpenMarkdownLink={vi.fn()}
-      />,
+      <TraceEntryCard tab={tab} entry={entry} isLatest={false} onOpenMarkdownLink={vi.fn()} />,
     );
     const eyebrow = container.querySelector(".trace-entry-eyebrow");
     expect(eyebrow?.textContent).toBe("Trace entry");
@@ -87,12 +72,7 @@ describe("TraceEntryCard", () => {
     const tab = makeTaskArtifactTab();
     const entry = makeEntry({ heading: "2026-05-08 14:51 — Phase 1 complete" });
     const { container } = render(
-      <TraceEntryCard
-        tab={tab}
-        entry={entry}
-        isLatest={false}
-        onOpenMarkdownLink={vi.fn()}
-      />,
+      <TraceEntryCard tab={tab} entry={entry} isLatest={false} onOpenMarkdownLink={vi.fn()} />,
     );
     const ts = container.querySelector(".trace-entry-timestamp");
     expect(ts?.textContent).toBe("2026-05-08 14:51");
@@ -102,12 +82,7 @@ describe("TraceEntryCard", () => {
     const tab = makeTaskArtifactTab({ content: "**bold**" });
     const entry = makeEntry({ body: "**bold**" });
     const { container } = render(
-      <TraceEntryCard
-        tab={tab}
-        entry={entry}
-        isLatest={false}
-        onOpenMarkdownLink={vi.fn()}
-      />,
+      <TraceEntryCard tab={tab} entry={entry} isLatest={false} onOpenMarkdownLink={vi.fn()} />,
     );
     expect(container.querySelector("strong")?.textContent).toBe("bold");
   });
@@ -116,12 +91,7 @@ describe("TraceEntryCard", () => {
     const tab = makeTaskArtifactTab();
     const entry = makeEntry({ body: "" });
     const { container } = render(
-      <TraceEntryCard
-        tab={tab}
-        entry={entry}
-        isLatest={false}
-        onOpenMarkdownLink={vi.fn()}
-      />,
+      <TraceEntryCard tab={tab} entry={entry} isLatest={false} onOpenMarkdownLink={vi.fn()} />,
     );
     // No markdown content rendered for empty body
     expect(container.querySelector(".markdown-content")).toBeNull();
@@ -131,12 +101,7 @@ describe("TraceEntryCard", () => {
     const tab = makeTaskArtifactTab();
     const entry = makeEntry({ heading: "Plain heading without separator" });
     const { container } = render(
-      <TraceEntryCard
-        tab={tab}
-        entry={entry}
-        isLatest={false}
-        onOpenMarkdownLink={vi.fn()}
-      />,
+      <TraceEntryCard tab={tab} entry={entry} isLatest={false} onOpenMarkdownLink={vi.fn()} />,
     );
     const title = container.querySelector(".trace-entry-title");
     expect(title?.textContent).toBe("Plain heading without separator");
@@ -202,9 +167,7 @@ describe("TracePreviewPane", () => {
       makeEntry({ sourceIndex: 1 }),
       makeEntry({ sourceIndex: 2 }),
     ]);
-    render(
-      <TracePreviewPane tab={tab} document={doc} onOpenMarkdownLink={vi.fn()} />,
-    );
+    render(<TracePreviewPane tab={tab} document={doc} onOpenMarkdownLink={vi.fn()} />);
     expect(screen.getByText("3")).toBeDefined();
   });
 });

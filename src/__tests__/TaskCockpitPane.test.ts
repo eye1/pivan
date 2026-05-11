@@ -55,8 +55,16 @@ describe("getVisibleTurns", () => {
       },
     });
 
-    expect(isHarnessReviewPath(harnessTurn.files["/workspace/epics/E0007-repohub-gui/T038-remaining-known-fixes-batch/checklist.md"]!.path)).toBe(true);
-    expect(getVisibleTurns([harnessTurn, codeTurn]).map((turn) => turn.turnId)).toEqual(["turn-code"]);
+    expect(
+      isHarnessReviewPath(
+        harnessTurn.files[
+          "/workspace/epics/E0007-repohub-gui/T038-remaining-known-fixes-batch/checklist.md"
+        ]!.path,
+      ),
+    ).toBe(true);
+    expect(getVisibleTurns([harnessTurn, codeTurn]).map((turn) => turn.turnId)).toEqual([
+      "turn-code",
+    ]);
   });
 
   it("keeps turn order for reviewable turns", () => {
@@ -97,10 +105,9 @@ describe("getVisibleTurns", () => {
       },
     });
 
-    expect(getVisibleTurns([newerVisibleTurn, hiddenTurn, olderVisibleTurn]).map((turn) => turn.turnId)).toEqual([
-      "turn-newer",
-      "turn-older",
-    ]);
+    expect(
+      getVisibleTurns([newerVisibleTurn, hiddenTurn, olderVisibleTurn]).map((turn) => turn.turnId),
+    ).toEqual(["turn-newer", "turn-older"]);
   });
 });
 
@@ -118,19 +125,27 @@ describe("cockpitDiffKey", () => {
   });
 
   it("changes when turnId changes", () => {
-    expect(cockpitDiffKey("t1", 0, "/src/App.tsx")).not.toBe(cockpitDiffKey("t2", 0, "/src/App.tsx"));
+    expect(cockpitDiffKey("t1", 0, "/src/App.tsx")).not.toBe(
+      cockpitDiffKey("t2", 0, "/src/App.tsx"),
+    );
   });
 
   it("changes when editIdx changes", () => {
-    expect(cockpitDiffKey("t1", 0, "/src/App.tsx")).not.toBe(cockpitDiffKey("t1", 1, "/src/App.tsx"));
+    expect(cockpitDiffKey("t1", 0, "/src/App.tsx")).not.toBe(
+      cockpitDiffKey("t1", 1, "/src/App.tsx"),
+    );
   });
 
   it("changes when editIdx switches to total", () => {
-    expect(cockpitDiffKey("t1", 0, "/src/App.tsx")).not.toBe(cockpitDiffKey("t1", "total", "/src/App.tsx"));
+    expect(cockpitDiffKey("t1", 0, "/src/App.tsx")).not.toBe(
+      cockpitDiffKey("t1", "total", "/src/App.tsx"),
+    );
   });
 
   it("changes when path changes", () => {
-    expect(cockpitDiffKey("t1", 0, "/src/App.tsx")).not.toBe(cockpitDiffKey("t1", 0, "/src/Sidebar.tsx"));
+    expect(cockpitDiffKey("t1", 0, "/src/App.tsx")).not.toBe(
+      cockpitDiffKey("t1", 0, "/src/Sidebar.tsx"),
+    );
   });
 
   it("all three dimensions are distinct", () => {

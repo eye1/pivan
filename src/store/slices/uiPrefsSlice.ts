@@ -23,7 +23,9 @@ function loadPref<T>(key: string, fallback: T): T {
     const raw = localStorage.getItem(key);
     if (raw === null) return fallback;
     return JSON.parse(raw) as T;
-  } catch { return fallback; }
+  } catch {
+    return fallback;
+  }
 }
 
 function persistPref<T>(key: string, value: T) {
@@ -100,9 +102,16 @@ export const uiPrefsSlice = createSlice({
 });
 
 export const {
-  sidebarViewChanged, sidebarWidthChanged, terminalHeightChanged,
-  hideDoneToggled, cockpitRailExpandedSet, cockpitRailPanelSet,
-  sidebarHiddenSet, cockpitRailWidthChanged,
-  cockpitShown, cockpitHidden,
-  autoCommitSet, workspaceErrorSet,
+  sidebarViewChanged,
+  sidebarWidthChanged,
+  terminalHeightChanged,
+  hideDoneToggled,
+  cockpitRailExpandedSet,
+  cockpitRailPanelSet,
+  sidebarHiddenSet,
+  cockpitRailWidthChanged,
+  cockpitShown,
+  cockpitHidden,
+  autoCommitSet,
+  workspaceErrorSet,
 } = uiPrefsSlice.actions;

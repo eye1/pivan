@@ -16,14 +16,14 @@ const tab = (id: string): Pick<OpenTab, "id"> => ({ id });
 
 describe("resolveTabMarkdownMode", () => {
   it("returns the per-tab mode from the modes record", () => {
-    const modes: Record<string, MarkdownMode> = { "a": "split", "b": "source" };
+    const modes: Record<string, MarkdownMode> = { a: "split", b: "source" };
     expect(resolveTabMarkdownMode(tab("a"), modes)).toBe("split");
     expect(resolveTabMarkdownMode(tab("b"), modes)).toBe("source");
   });
 
   it("falls back to the default mode when the tab has no entry", () => {
     expect(resolveTabMarkdownMode(tab("missing"), {})).toBe(DEFAULT_MARKDOWN_MODE);
-    expect(resolveTabMarkdownMode(tab("missing"), { "other": "split" })).toBe(DEFAULT_MARKDOWN_MODE);
+    expect(resolveTabMarkdownMode(tab("missing"), { other: "split" })).toBe(DEFAULT_MARKDOWN_MODE);
   });
 
   it("default mode is 'preview' (matches useTabs.ts default)", () => {

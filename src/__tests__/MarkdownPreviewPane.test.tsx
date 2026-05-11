@@ -7,17 +7,13 @@ import { makeTaskArtifactTab } from "./factories";
 // Mocks
 // ---------------------------------------------------------------------------
 
-const {
-  mockIsChecklistPath,
-  mockIsTracePath,
-  mockParseChecklistDocument,
-  mockParseTraceDocument,
-} = vi.hoisted(() => ({
-  mockIsChecklistPath: vi.fn(),
-  mockIsTracePath: vi.fn(),
-  mockParseChecklistDocument: vi.fn(),
-  mockParseTraceDocument: vi.fn(),
-}));
+const { mockIsChecklistPath, mockIsTracePath, mockParseChecklistDocument, mockParseTraceDocument } =
+  vi.hoisted(() => ({
+    mockIsChecklistPath: vi.fn(),
+    mockIsTracePath: vi.fn(),
+    mockParseChecklistDocument: vi.fn(),
+    mockParseTraceDocument: vi.fn(),
+  }));
 
 vi.mock("../parsers", () => ({
   isChecklistPath: mockIsChecklistPath,
@@ -27,7 +23,9 @@ vi.mock("../parsers", () => ({
 }));
 
 vi.mock("../components/StructuredChecklistPane", () => ({
-  ChecklistStructuredPane: ({ mode }: { mode: string }) => <div data-testid="checklist-structured-pane">Mode: {mode}</div>,
+  ChecklistStructuredPane: ({ mode }: { mode: string }) => (
+    <div data-testid="checklist-structured-pane">Mode: {mode}</div>
+  ),
 }));
 
 vi.mock("../components/StructuredTracePane", () => ({
@@ -35,7 +33,9 @@ vi.mock("../components/StructuredTracePane", () => ({
 }));
 
 vi.mock("../sharedComponents", () => ({
-  MarkdownContent: ({ content }: { content: string }) => <div data-testid="markdown-content">{content}</div>,
+  MarkdownContent: ({ content }: { content: string }) => (
+    <div data-testid="markdown-content">{content}</div>
+  ),
 }));
 
 // ---------------------------------------------------------------------------
@@ -47,13 +47,29 @@ describe("MarkdownPreviewPane", () => {
     vi.clearAllMocks();
     mockIsChecklistPath.mockReturnValue(false);
     mockIsTracePath.mockReturnValue(false);
-    mockParseChecklistDocument.mockReturnValue({ hasStructuredSurface: false, intro: "", sections: [], whatsLeft: [], phases: [], outputs: [], narrativeSections: [] });
+    mockParseChecklistDocument.mockReturnValue({
+      hasStructuredSurface: false,
+      intro: "",
+      sections: [],
+      whatsLeft: [],
+      phases: [],
+      outputs: [],
+      narrativeSections: [],
+    });
     mockParseTraceDocument.mockReturnValue({ hasStructuredSurface: false, intro: "", entries: [] });
   });
 
   it("renders ChecklistStructuredPane for checklist paths with structured surface", () => {
     mockIsChecklistPath.mockReturnValue(true);
-    mockParseChecklistDocument.mockReturnValue({ hasStructuredSurface: true, intro: "", sections: [], whatsLeft: [], phases: [], outputs: [], narrativeSections: [] });
+    mockParseChecklistDocument.mockReturnValue({
+      hasStructuredSurface: true,
+      intro: "",
+      sections: [],
+      whatsLeft: [],
+      phases: [],
+      outputs: [],
+      narrativeSections: [],
+    });
     const tab = makeTaskArtifactTab({
       path: "/ws/epics/E0007/T001/checklist.md",
       content: "checklist doc",
@@ -105,7 +121,15 @@ describe("MarkdownPreviewPane", () => {
 
   it("falls back to plain markdown when parsed document has no structured surface", () => {
     mockIsChecklistPath.mockReturnValue(true);
-    mockParseChecklistDocument.mockReturnValue({ hasStructuredSurface: false, intro: "", sections: [], whatsLeft: [], phases: [], outputs: [], narrativeSections: [] });
+    mockParseChecklistDocument.mockReturnValue({
+      hasStructuredSurface: false,
+      intro: "",
+      sections: [],
+      whatsLeft: [],
+      phases: [],
+      outputs: [],
+      narrativeSections: [],
+    });
     const tab = makeTaskArtifactTab({
       path: "/ws/epics/E0007/T001/checklist.md",
       content: "plain content",

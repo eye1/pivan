@@ -1,6 +1,11 @@
 import { type RefObject, useMemo } from "react";
 import type { OpenTab } from "../types";
-import { isChecklistPath, isTracePath, parseChecklistDocument, parseTraceDocument } from "../parsers";
+import {
+  isChecklistPath,
+  isTracePath,
+  parseChecklistDocument,
+  parseTraceDocument,
+} from "../parsers";
 import { ChecklistStructuredPane } from "./StructuredChecklistPane";
 import { TracePreviewPane } from "./StructuredTracePane";
 import { MarkdownContent } from "../sharedComponents";
@@ -43,7 +48,13 @@ export function MarkdownPreviewPane({
   }
 
   if (structuredTrace?.hasStructuredSurface) {
-    return <TracePreviewPane tab={tab} document={structuredTrace} onOpenMarkdownLink={onOpenMarkdownLink} />;
+    return (
+      <TracePreviewPane
+        tab={tab}
+        document={structuredTrace}
+        onOpenMarkdownLink={onOpenMarkdownLink}
+      />
+    );
   }
 
   return (

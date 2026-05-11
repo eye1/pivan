@@ -14,7 +14,8 @@ let _nativeTextareaValueSetter: ((this: HTMLTextAreaElement, value: string) => v
 function getNativeInputValueSetter(): (this: HTMLInputElement, value: string) => void {
   if (!_nativeInputValueSetter) {
     const desc = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value");
-    _nativeInputValueSetter = (desc?.set as (this: HTMLInputElement, value: string) => void) ?? (() => {});
+    _nativeInputValueSetter =
+      (desc?.set as (this: HTMLInputElement, value: string) => void) ?? (() => {});
   }
   return _nativeInputValueSetter!;
 }
@@ -22,7 +23,8 @@ function getNativeInputValueSetter(): (this: HTMLInputElement, value: string) =>
 function getNativeTextareaValueSetter(): (this: HTMLTextAreaElement, value: string) => void {
   if (!_nativeTextareaValueSetter) {
     const desc = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, "value");
-    _nativeTextareaValueSetter = (desc?.set as (this: HTMLTextAreaElement, value: string) => void) ?? (() => {});
+    _nativeTextareaValueSetter =
+      (desc?.set as (this: HTMLTextAreaElement, value: string) => void) ?? (() => {});
   }
   return _nativeTextareaValueSetter!;
 }
@@ -32,17 +34,24 @@ let terminalInjector: TextInjector | null = null;
 
 export function registerMonacoInjector(fn: TextInjector): () => void {
   monacoInjector = fn;
-  return () => { monacoInjector = null; };
+  return () => {
+    monacoInjector = null;
+  };
 }
 
 export function registerTerminalInjector(fn: TextInjector): () => void {
   terminalInjector = fn;
-  return () => { terminalInjector = null; };
+  return () => {
+    terminalInjector = null;
+  };
 }
 
 function isMonacoFocused(): boolean {
   const el = document.activeElement;
-  return el !== null && (el.closest(".monaco-editor") !== null || el.closest(".monaco-diff-editor") !== null);
+  return (
+    el !== null &&
+    (el.closest(".monaco-editor") !== null || el.closest(".monaco-diff-editor") !== null)
+  );
 }
 
 function isTerminalFocused(): boolean {

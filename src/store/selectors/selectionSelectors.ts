@@ -16,8 +16,7 @@ import { findTaskForPath } from "../../parsers";
 
 export const selectSelectedEpicId = createSelector(
   [(s: RootState) => s.selection.epicId, (s: RootState) => s.workspace.summary],
-  (epicId, ws) =>
-    epicId && ws?.epics.some((e) => e.id === epicId) ? epicId : null,
+  (epicId, ws) => (epicId && ws?.epics.some((e) => e.id === epicId) ? epicId : null),
 );
 
 export const selectSelectedTaskPath = createSelector(

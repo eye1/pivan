@@ -52,7 +52,8 @@ export const selectActiveTab = createSelector(
   },
 );
 
-export const selectMarkdownModeForTab = (tabId: string | null) =>
+export const selectMarkdownModeForTab =
+  (tabId: string | null) =>
   (s: RootState): string => {
     if (!tabId) return s.tabs.globalMarkdownMode;
     return s.tabs.markdownModeByTabId[tabId] ?? s.tabs.globalMarkdownMode;

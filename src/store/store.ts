@@ -6,6 +6,7 @@ import { tabsSlice } from "./slices/tabsSlice";
 import { gitSlice } from "./slices/gitSlice";
 import { workspaceSlice } from "./slices/workspaceSlice";
 import { uiPrefsSlice } from "./slices/uiPrefsSlice";
+import { modalSlice } from "./slices/modalSlice";
 import { actionLogMiddleware } from "./middleware/actionLog";
 
 /**
@@ -24,6 +25,7 @@ export const store = configureStore({
     git: gitSlice.reducer,
     workspace: workspaceSlice.reducer,
     uiPrefs: uiPrefsSlice.reducer,
+    modal: modalSlice.reducer,
   },
   middleware: (getDefaultMiddleware) => {
     const chain = getDefaultMiddleware();

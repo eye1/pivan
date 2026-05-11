@@ -1,5 +1,10 @@
 :root {
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
   color: #ced0d6;
   background: #1e1f22;
   font-synthesis: none;
@@ -286,7 +291,7 @@ code {
   background: var(--bg-panel, #2b2d30);
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
-  box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
   z-index: 9999;
   min-width: 200px;
   overflow: hidden;
@@ -306,7 +311,7 @@ code {
 }
 
 .task-context-menu-item:hover {
-  background: var(--bg-hover, rgba(255,255,255,0.07));
+  background: var(--bg-hover, rgba(255, 255, 255, 0.07));
 }
 
 .task-context-menu-cmd {
@@ -703,7 +708,9 @@ code {
   font-size: 8px;
   padding: 0;
   cursor: pointer;
-  transition: color 120ms, background 120ms;
+  transition:
+    color 120ms,
+    background 120ms;
   display: none;
   align-items: center;
   justify-content: center;
@@ -1147,8 +1154,13 @@ code {
 }
 
 @keyframes agent-dot-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.3; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
 }
 
 .agent-activity-dot.pulsing {
@@ -1439,7 +1451,6 @@ code {
 }
 
 .task-cockpit-rail-tab,
-
 .cockpit-rail-resizer {
   width: 1px;
   cursor: col-resize;
@@ -1467,7 +1478,9 @@ code {
   align-items: center;
   justify-content: center;
   opacity: 0.6;
-  transition: opacity 150ms, color 150ms;
+  transition:
+    opacity 150ms,
+    color 150ms;
 }
 
 .cockpit-rail-resizer .sidebar-collapse-btn:hover {
@@ -1485,7 +1498,9 @@ code {
   font-size: 8px;
   padding: 0;
   cursor: pointer;
-  transition: color 120ms, background 120ms;
+  transition:
+    color 120ms,
+    background 120ms;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2044,8 +2059,12 @@ code {
 }
 
 @keyframes button-spinner-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .diff-status-note {
@@ -2197,7 +2216,9 @@ code {
   color: var(--text-muted);
   font-size: 14px;
   cursor: pointer;
-  transition: color 120ms, border-color 120ms;
+  transition:
+    color 120ms,
+    border-color 120ms;
 }
 
 .terminal-add-button:hover:not(:disabled) {
@@ -2222,7 +2243,6 @@ code {
   gap: 3px;
   min-width: 0;
 }
-
 
 .terminal-tab-label {
   display: flex;
@@ -2256,10 +2276,14 @@ code {
   line-height: 1.2;
 }
 
-
 @keyframes status-pulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.35; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
 }
 
 .terminal-tab-status-dot {
@@ -2632,4 +2656,3 @@ code {
 .review-submit-button {
   width: 100%;
 }
-

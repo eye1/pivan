@@ -30,9 +30,7 @@ describe("usePanelResize", () => {
 
   it("returns startSidebarResize and startTerminalResize handlers", () => {
     const ref = { current: document.createElement("div") };
-    const { result } = renderHook(() =>
-      usePanelResize(ref, 320, vi.fn(), 260, vi.fn()),
-    );
+    const { result } = renderHook(() => usePanelResize(ref, 320, vi.fn(), 260, vi.fn()));
     expect(result.current.startSidebarResize).toBeInstanceOf(Function);
     expect(result.current.startTerminalResize).toBeInstanceOf(Function);
   });
@@ -40,13 +38,18 @@ describe("usePanelResize", () => {
   it("startSidebarResize sets cursor and body userSelect", () => {
     const ref = { current: document.createElement("div") };
     vi.spyOn(ref.current, "getBoundingClientRect").mockReturnValue({
-      left: 0, top: 0, width: 1200, height: 800,
-      right: 1200, bottom: 800, x: 0, y: 0, toJSON: () => ({}),
+      left: 0,
+      top: 0,
+      width: 1200,
+      height: 800,
+      right: 1200,
+      bottom: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
     });
     const setSidebarWidth = vi.fn();
-    const { result } = renderHook(() =>
-      usePanelResize(ref, 320, setSidebarWidth, 260, vi.fn()),
-    );
+    const { result } = renderHook(() => usePanelResize(ref, 320, setSidebarWidth, 260, vi.fn()));
 
     act(() => {
       result.current.startSidebarResize({
@@ -65,13 +68,18 @@ describe("usePanelResize", () => {
   it("startSidebarResize calls setSidebarWidth during drag", () => {
     const ref = { current: document.createElement("div") };
     vi.spyOn(ref.current, "getBoundingClientRect").mockReturnValue({
-      left: 0, top: 0, width: 1200, height: 800,
-      right: 1200, bottom: 800, x: 0, y: 0, toJSON: () => ({}),
+      left: 0,
+      top: 0,
+      width: 1200,
+      height: 800,
+      right: 1200,
+      bottom: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
     });
     const setSidebarWidth = vi.fn();
-    const { result } = renderHook(() =>
-      usePanelResize(ref, 320, setSidebarWidth, 260, vi.fn()),
-    );
+    const { result } = renderHook(() => usePanelResize(ref, 320, setSidebarWidth, 260, vi.fn()));
 
     act(() => {
       result.current.startSidebarResize({
@@ -91,12 +99,17 @@ describe("usePanelResize", () => {
   it("startTerminalResize sets row-resize cursor", () => {
     const ref = { current: document.createElement("div") };
     vi.spyOn(ref.current, "getBoundingClientRect").mockReturnValue({
-      left: 0, top: 0, width: 1200, height: 800,
-      right: 1200, bottom: 800, x: 0, y: 0, toJSON: () => ({}),
+      left: 0,
+      top: 0,
+      width: 1200,
+      height: 800,
+      right: 1200,
+      bottom: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
     });
-    const { result } = renderHook(() =>
-      usePanelResize(ref, 320, vi.fn(), 260, vi.fn()),
-    );
+    const { result } = renderHook(() => usePanelResize(ref, 320, vi.fn(), 260, vi.fn()));
 
     act(() => {
       result.current.startTerminalResize({
@@ -115,12 +128,17 @@ describe("usePanelResize", () => {
     const prevCursor = document.body.style.cursor;
     const ref = { current: document.createElement("div") };
     vi.spyOn(ref.current, "getBoundingClientRect").mockReturnValue({
-      left: 0, top: 0, width: 1200, height: 800,
-      right: 1200, bottom: 800, x: 0, y: 0, toJSON: () => ({}),
+      left: 0,
+      top: 0,
+      width: 1200,
+      height: 800,
+      right: 1200,
+      bottom: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
     });
-    const { result } = renderHook(() =>
-      usePanelResize(ref, 320, vi.fn(), 260, vi.fn()),
-    );
+    const { result } = renderHook(() => usePanelResize(ref, 320, vi.fn(), 260, vi.fn()));
 
     act(() => {
       result.current.startSidebarResize({

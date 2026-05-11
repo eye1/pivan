@@ -26,5 +26,3 @@ export function resolveHarnessEventRoute(
 
   return "live-task-event";
 }
-
-

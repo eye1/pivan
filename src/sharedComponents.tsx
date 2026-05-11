@@ -19,7 +19,11 @@ export function EmptyState({ title, body }: { title: string; body: string }) {
 // TaskStatusBadge + TaskProgressBar
 
 export function TaskStatusBadge({ task }: { task: TaskSummary }) {
-  return <span className={`task-status-badge ${statusToneClass(task.statusText)}`}>{compactStatus(task.statusText)}</span>;
+  return (
+    <span className={`task-status-badge ${statusToneClass(task.statusText)}`}>
+      {compactStatus(task.statusText)}
+    </span>
+  );
 }
 
 export function TaskProgressBar({
@@ -56,11 +60,17 @@ export function MarkdownContent({
       remarkPlugins={[remarkGfm]}
       components={{
         a: ({ href, children }) => (
-          <button type="button" className="markdown-link-button" onClick={() => onOpenMarkdownLink(href)}>
+          <button
+            type="button"
+            className="markdown-link-button"
+            onClick={() => onOpenMarkdownLink(href)}
+          >
             {children}
           </button>
         ),
-        img: ({ src, alt }) => <WorkspaceMarkdownImage baseFilePath={tab.path} src={src} alt={alt} />,
+        img: ({ src, alt }) => (
+          <WorkspaceMarkdownImage baseFilePath={tab.path} src={src} alt={alt} />
+        ),
       }}
     >
       {content}
@@ -84,6 +94,7 @@ export function WorkspaceMarkdownImage({
     let cancelled = false;
 
     if (!resolvedSrc) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setAssetUrl(null);
       return;
     }
@@ -94,10 +105,16 @@ export function WorkspaceMarkdownImage({
     }
 
     void readWorkspaceAssetDataUrl(resolvedSrc)
-      .then((url) => { if (!cancelled) setAssetUrl(url); })
-      .catch(() => { if (!cancelled) setAssetUrl(null); });
+      .then((url) => {
+        if (!cancelled) setAssetUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setAssetUrl(null);
+      });
 
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+    };
   }, [resolvedSrc]);
 
   return assetUrl ? <img src={assetUrl} alt={alt ?? ""} /> : <span>{alt ?? src ?? ""}</span>;

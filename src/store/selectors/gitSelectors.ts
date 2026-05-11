@@ -1,6 +1,19 @@
 import { createSelector } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
 
+/**
+ * Resolve the git context path: the active project-file tab's path,
+ * or the workspace root as a fallback. Used by git status auto-load.
+ */
+export const selectGitContextPath = (s: RootState): string | null => {
+  const activeId = s.tabs.activeTabId;
+  const activeTab = activeId ? s.tabs.byId[activeId] : undefined;
+  if (activeTab?.kind === "project-file") {
+    return activeTab.path;
+  }
+  return s.workspace.summary?.root ?? null;
+};
+
 export const selectGitStatus = (s: RootState) => s.git.gitStatus;
 export const selectSelectedDiffPath = (s: RootState) => s.git.selectedDiffPath;
 export const selectDiffOriginalContent = (s: RootState) => s.git.diffOriginalContent;

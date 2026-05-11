@@ -1,5 +1,10 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { AgentStatus, BridgeDiffPayload, SessionActivity, TerminalSessionInfo } from "../../types";
+import type {
+  AgentStatus,
+  BridgeDiffPayload,
+  SessionActivity,
+  TerminalSessionInfo,
+} from "../../types";
 import { applySessionActivityEvent } from "../../harness/activity";
 import { sessionsSlice } from "./sessionsSlice";
 
@@ -29,22 +34,26 @@ export const harnessSlice = createSlice({
   name: "harness",
   initialState,
   reducers: {
-    agentBusy(state, action: PayloadAction<{ sessionId: number; now: number; note?: string | null }>) {
+    agentBusy(
+      state,
+      action: PayloadAction<{ sessionId: number; now: number; note?: string | null }>,
+    ) {
       const { sessionId, now, note } = action.payload;
       state.sessionStatuses[sessionId] = "busy";
-      state.sessionActivity = applySessionActivityEvent(
-        state.sessionActivity, sessionId,
-        { type: "agent-busy", now, note },
-      );
+      state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
+        type: "agent-busy",
+        now,
+        note,
+      });
     },
 
     agentIdle(state, action: PayloadAction<{ sessionId: number; now: number }>) {
       const { sessionId, now } = action.payload;
       state.sessionStatuses[sessionId] = "idle";
-      state.sessionActivity = applySessionActivityEvent(
-        state.sessionActivity, sessionId,
-        { type: "agent-idle", now },
-      );
+      state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
+        type: "agent-idle",
+        now,
+      });
     },
 
     agentAwaitingInput(state, action: PayloadAction<{ sessionId: number }>) {
@@ -62,35 +71,43 @@ export const harnessSlice = createSlice({
 
     fileEditing(state, action: PayloadAction<{ sessionId: number; path: string | null }>) {
       const { sessionId, path } = action.payload;
-      state.sessionActivity = applySessionActivityEvent(
-        state.sessionActivity, sessionId,
-        { type: "file-editing", path },
-      );
+      state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
+        type: "file-editing",
+        path,
+      });
     },
 
-    fileEdited(state, action: PayloadAction<{ sessionId: number; filePaths: string[]; now: number; diffPayload?: BridgeDiffPayload }>) {
+    fileEdited(
+      state,
+      action: PayloadAction<{
+        sessionId: number;
+        filePaths: string[];
+        now: number;
+        diffPayload?: BridgeDiffPayload;
+      }>,
+    ) {
       const { sessionId, filePaths, now, diffPayload } = action.payload;
-      state.sessionActivity = applySessionActivityEvent(
-        state.sessionActivity, sessionId,
-        { type: "file-edited", filePaths, now, diffPayload },
-      );
+      state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
+        type: "file-edited",
+        filePaths,
+        now,
+        diffPayload,
+      });
     },
 
     taskActivated(state, action: PayloadAction<{ sessionId: number }>) {
       const { sessionId } = action.payload;
-      state.sessionActivity = applySessionActivityEvent(
-        state.sessionActivity, sessionId,
-        { type: "task-activated" },
-      );
+      state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
+        type: "task-activated",
+      });
     },
 
     harnessSessionEnded(state, action: PayloadAction<{ sessionId: number }>) {
       const { sessionId } = action.payload;
       delete state.sessionStatuses[sessionId];
-      state.sessionActivity = applySessionActivityEvent(
-        state.sessionActivity, sessionId,
-        { type: "session-ended" },
-      );
+      state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
+        type: "session-ended",
+      });
     },
 
     activeSessionChanged(state, action: PayloadAction<number | null>) {
@@ -111,7 +128,8 @@ export const harnessSlice = createSlice({
       const sid = action.payload;
       state.sessionsList = state.sessionsList.filter((s) => s.id !== sid);
       if (state.activeTerminalSessionId === sid) {
-        state.activeTerminalSessionId = state.sessionsList[state.sessionsList.length - 1]?.id ?? null;
+        state.activeTerminalSessionId =
+          state.sessionsList[state.sessionsList.length - 1]?.id ?? null;
       }
       if (state.liveTerminalSessionId === sid) {
         state.liveTerminalSessionId = state.sessionsList[state.sessionsList.length - 1]?.id ?? null;

@@ -17,7 +17,10 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 const repoRoot = path.resolve(__dirname, "../..");
-const editorAreaSource = fs.readFileSync(path.join(repoRoot, "src/surfaces/EditorArea.tsx"), "utf8");
+const editorAreaSource = fs.readFileSync(
+  path.join(repoRoot, "src/surfaces/EditorArea.tsx"),
+  "utf8",
+);
 const appCssSource = fs.readFileSync(path.join(repoRoot, "src/App.css"), "utf8");
 const appTsxSource = fs.readFileSync(path.join(repoRoot, "src/App.tsx"), "utf8");
 
@@ -191,6 +194,8 @@ describe("markdown split-view scroll-sync (T042-v1 regression guard)", () => {
     // Inactive tabs pass undefined so the single shared ref always points to
     // the visible tab's preview div. Without this, the ref would be clobbered
     // by whichever preview mounted last.
-    expect(editorAreaSource).toMatch(/scrollRef=\{isActive\s*\?\s*markdownPreviewRef\s*:\s*undefined\}/);
+    expect(editorAreaSource).toMatch(
+      /scrollRef=\{isActive\s*\?\s*markdownPreviewRef\s*:\s*undefined\}/,
+    );
   });
 });

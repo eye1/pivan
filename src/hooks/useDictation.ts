@@ -13,12 +13,15 @@ export function useDictation() {
   const runningRef = useRef(false);
 
   useEffect(() => {
-    const unlistenResult = listen<{ text: string; isFinal: boolean }>("dictation-result", (event) => {
-      const { text } = event.payload;
-      if (text && text.trim()) {
-        injectText(text);
-      }
-    });
+    const unlistenResult = listen<{ text: string; isFinal: boolean }>(
+      "dictation-result",
+      (event) => {
+        const { text } = event.payload;
+        if (text && text.trim()) {
+          injectText(text);
+        }
+      },
+    );
 
     const unlistenError = listen<string>("dictation-error", (event) => {
       setState({ kind: "error", message: event.payload });
