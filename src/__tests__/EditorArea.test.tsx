@@ -4,7 +4,7 @@ import { render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
-import { EditorArea } from "../EditorArea";
+import { EditorArea } from "../surfaces/EditorArea";
 import type { OpenTab, AgentStatus, MarkdownMode, SidebarView } from "../types";
 import { tabsSlice } from "../store/slices/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
@@ -36,17 +36,17 @@ vi.mock("@monaco-editor/react", () => ({
   DiffEditor: () => <div data-testid="mock-diff-editor" />,
 }));
 
-vi.mock("../TaskCockpitPane", () => ({
+vi.mock("../surfaces/TaskCockpitPane", () => ({
   TaskCockpitPane: () => <div data-testid="mock-cockpit-pane">Cockpit</div>,
 }));
 
-vi.mock("../MarkdownPreviewPane", () => ({
+vi.mock("../components/MarkdownPreviewPane", () => ({
   MarkdownPreviewPane: ({ tab }: { tab: OpenTab }) => <div data-testid="mock-markdown-preview">{tab.name}</div>,
 }));
 
 
 
-vi.mock("../markdownTabRender", () => ({
+vi.mock("../lib/markdownTabRender", () => ({
   isMarkdownSplitMode: vi.fn(() => false),
   resolveTabMarkdownMode: vi.fn(() => "source" as MarkdownMode),
   shouldRenderMarkdownEditorPane: vi.fn(() => true),
@@ -62,7 +62,7 @@ vi.mock("../utils", () => ({
   relativeTime: vi.fn(() => "1m ago"),
 }));
 
-vi.mock("../diffModelPaths", () => ({
+vi.mock("../lib/diffModelPaths", () => ({
   agentDiffKey: vi.fn(() => "agent-diff-key"),
   agentDiffModelPaths: vi.fn(() => ({ originalModelPath: "orig", modifiedModelPath: "mod" })),
   gitDiffKey: vi.fn(() => "git-diff-key"),

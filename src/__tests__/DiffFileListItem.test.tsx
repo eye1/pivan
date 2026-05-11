@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { DiffFileListItem } from "../DiffFileListItem";
+import { DiffFileListItem } from "../components/DiffFileListItem";
 import type { GitChangedFile } from "../types";
 
 // ---------------------------------------------------------------------------

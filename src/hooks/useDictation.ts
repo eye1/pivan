@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { injectText } from "../dictationService";
+import { injectText } from "../lib/dictationService";
 
 export type DictationState =
   | { kind: "idle" }

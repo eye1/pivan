@@ -5,7 +5,7 @@ import {
   TaskStatusBadge,
   TaskProgressBar,
   MarkdownContent,
-} from "../components";
+} from "../sharedComponents";
 import { makeTaskSummary, makeProjectFileTab } from "./factories";
 
 // ---------------------------------------------------------------------------

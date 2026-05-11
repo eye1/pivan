@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { TerminalPanel } from "../TerminalPanel";
+import { TerminalPanel } from "../surfaces/TerminalPanel";
 
 // ---------------------------------------------------------------------------
 // Mocks

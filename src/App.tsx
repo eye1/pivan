@@ -25,9 +25,9 @@ import {
   isNewGitStatus,
   isOngoingEpic,
 } from "./parsers";
-import { Sidebar, type SidebarHandlers } from "./Sidebar";
-import { EditorArea, type EditorHandlers } from "./EditorArea";
-import { TerminalPanel } from "./TerminalPanel";
+import { Sidebar, type SidebarHandlers } from "./surfaces/Sidebar";
+import { EditorArea, type EditorHandlers } from "./surfaces/EditorArea";
+import { TerminalPanel } from "./surfaces/TerminalPanel";
 import { useUiPreferences } from "./hooks/useUiPreferences";
 import { useFileSearch } from "./hooks/useFileSearch";
 import { useWorkspaceTree } from "./hooks/useWorkspaceTree";

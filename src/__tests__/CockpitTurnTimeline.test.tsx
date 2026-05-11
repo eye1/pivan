@@ -5,7 +5,7 @@ import {
   getTurnFiles,
   getVisibleTurns,
   CockpitTurnTimeline,
-} from "../CockpitTurnTimeline";
+} from "../components/CockpitTurnTimeline";
 import { makeCockpitTurn, makeTurnFile } from "./factories";
 
 // ---------------------------------------------------------------------------

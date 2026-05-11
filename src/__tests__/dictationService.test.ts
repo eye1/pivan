@@ -4,7 +4,7 @@ import {
   registerMonacoInjector,
   registerTerminalInjector,
   _resetInjectionState,
-} from "../dictationService";
+} from "../lib/dictationService";
 
 // NOTE: injectText relies on document.activeElement and DOM.
 // We test the inter-chunk space tracking logic by stubbing the injection paths.

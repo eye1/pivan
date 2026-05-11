@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { formatReviewMessage } from "../reviewSubmission";
+import { formatReviewMessage } from "../lib/reviewSubmission";
 import type { CockpitTurn, ReviewComment } from "../types";
 
 // Mock workspaceRelativePath

@@ -15,7 +15,7 @@ vi.mock("../services/workspace", () => ({
 
 describe("MarkdownPreviewPane", () => {
   it("renders plain markdown for non-checklist, non-trace .md files", async () => {
-    const { MarkdownPreviewPane } = await import("../MarkdownPreviewPane");
+    const { MarkdownPreviewPane } = await import("../components/MarkdownPreviewPane");
 
     const tab = {
       id: "project-file:/ws/notes.md",
@@ -47,7 +47,7 @@ describe("MarkdownPreviewPane", () => {
   });
 
   it("renders structured checklist for checklist.md files", async () => {
-    const { MarkdownPreviewPane } = await import("../MarkdownPreviewPane");
+    const { MarkdownPreviewPane } = await import("../components/MarkdownPreviewPane");
 
     const content = `# T001 — Test Task
 
@@ -108,7 +108,7 @@ describe("MarkdownPreviewPane", () => {
 
 describe("TaskStatusCockpitMeta", () => {
   it("renders status badge and progress bar", async () => {
-    const { TaskStatusCockpitMeta } = await import("../StructuredChecklistPane");
+    const { TaskStatusCockpitMeta } = await import("../components/StructuredChecklistPane");
 
     const task = {
       id: "T001",
@@ -128,7 +128,7 @@ describe("TaskStatusCockpitMeta", () => {
   });
 
   it("shows 0% for missing progress", async () => {
-    const { TaskStatusCockpitMeta } = await import("../StructuredChecklistPane");
+    const { TaskStatusCockpitMeta } = await import("../components/StructuredChecklistPane");
 
     const task = {
       id: "T001",
@@ -154,7 +154,7 @@ describe("TaskStatusCockpitMeta", () => {
 
 describe("TraceEntryCard", () => {
   it("renders a trace entry with heading and markdown body", async () => {
-    const { TraceEntryCard } = await import("../StructuredTracePane");
+    const { TraceEntryCard } = await import("../components/StructuredTracePane");
 
     const tab = {
       id: "task-artifact:/ws/trace.md",
@@ -191,7 +191,7 @@ describe("TraceEntryCard", () => {
 // CockpitTurnTimeline — pure functions
 // ---------------------------------------------------------------------------
 
-import { isHarnessReviewPath, getTurnFiles, getVisibleTurns } from "../CockpitTurnTimeline";
+import { isHarnessReviewPath, getTurnFiles, getVisibleTurns } from "../components/CockpitTurnTimeline";
 import type { CockpitTurn } from "../types";
 
 describe("CockpitTurnTimeline — pure functions", () => {
@@ -343,13 +343,13 @@ describe("CockpitTurnTimeline — pure functions", () => {
 
 describe("CockpitDiffPane — pure helpers", () => {
   it("cockpitDiffKey produces consistent key strings", async () => {
-    const { cockpitDiffKey } = await import("../cockpitDiffModel");
+    const { cockpitDiffKey } = await import("../lib/cockpitDiffModel");
     expect(cockpitDiffKey("t1", 0, "/a.ts")).toBe("t1:0:/a.ts");
     expect(cockpitDiffKey("t1", "total", "/a.ts")).toBe("t1:total:/a.ts");
   });
 
   it("cockpitDiffModelPaths returns originalModelPath and modifiedModelPath", async () => {
-    const { cockpitDiffModelPaths } = await import("../cockpitDiffModel");
+    const { cockpitDiffModelPaths } = await import("../lib/cockpitDiffModel");
     const result = cockpitDiffModelPaths("t1", 0, "/a.ts");
     expect(result.originalModelPath).toBeTruthy();
     expect(result.modifiedModelPath).toBeTruthy();

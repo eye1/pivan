@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, cleanup } from "@testing-library/react";
-import { Sidebar } from "../Sidebar";
+import { Sidebar } from "../surfaces/Sidebar";
 
 // Stub out child components and hooks that depend on Tauri
-vi.mock("../ProjectTreePanel", () => ({
+vi.mock("../components/ProjectTreePanel", () => ({
   FileSearchResults: () => null,
   ProjectTreePanel: () => null,
 }));
@@ -16,7 +16,7 @@ vi.mock("../hooks/useCommitAndPushAction", () => ({
   }),
 }));
 
-vi.mock("../components", () => ({
+vi.mock("../sharedComponents", () => ({
   EmptyState: ({ title, body }: { title: string; body: string }) => (
     <div data-testid="empty-state">
       <div>{title}</div>

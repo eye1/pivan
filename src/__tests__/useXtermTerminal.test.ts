@@ -96,7 +96,7 @@ vi.mock("../services/terminal", () => ({
   terminalWrite: (...args: unknown[]) => mockTerminalWriteService(...args),
 }));
 
-vi.mock("../terminalKeyEncoding", () => ({
+vi.mock("../lib/terminalKeyEncoding", () => ({
   encodeModifiedEnterSequence: vi.fn(() => null),
 }));
 

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { TraceEntryCard, TracePreviewPane } from "../StructuredTracePane";
+import { TraceEntryCard, TracePreviewPane } from "../components/StructuredTracePane";
 import type { ParsedTraceDocument, ParsedTraceEntry } from "../types";
 import { makeTaskArtifactTab } from "./factories";
 

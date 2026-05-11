@@ -17,7 +17,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 
 const repoRoot = path.resolve(__dirname, "../..");
-const editorAreaSource = fs.readFileSync(path.join(repoRoot, "src/EditorArea.tsx"), "utf8");
+const editorAreaSource = fs.readFileSync(path.join(repoRoot, "src/surfaces/EditorArea.tsx"), "utf8");
 const appCssSource = fs.readFileSync(path.join(repoRoot, "src/App.css"), "utf8");
 const useTabsSource = fs.readFileSync(path.join(repoRoot, "src/hooks/useTabs.ts"), "utf8");
 const appTsxSource = fs.readFileSync(path.join(repoRoot, "src/App.tsx"), "utf8");

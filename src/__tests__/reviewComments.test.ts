@@ -6,7 +6,7 @@ import {
   clearTurnComments,
   clearAllComments,
   resetCommentIdCounter,
-} from "../reviewComments";
+} from "../lib/reviewComments";
 import type { ReviewComment } from "../types";
 
 function makeComment(overrides: Partial<ReviewComment> = {}): ReviewComment {

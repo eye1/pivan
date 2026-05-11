@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { FileSearchResults } from "../ProjectTreePanel";
+import { FileSearchResults } from "../components/ProjectTreePanel";
 import type { FileSearchResult } from "../types";
 
 // ---------------------------------------------------------------------------

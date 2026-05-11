@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { MarkdownPreviewPane } from "../MarkdownPreviewPane";
+import { MarkdownPreviewPane } from "../components/MarkdownPreviewPane";
 import { makeTaskArtifactTab } from "./factories";
 
 // ---------------------------------------------------------------------------
@@ -26,15 +26,15 @@ vi.mock("../parsers", () => ({
   parseTraceDocument: mockParseTraceDocument,
 }));
 
-vi.mock("../StructuredChecklistPane", () => ({
+vi.mock("../components/StructuredChecklistPane", () => ({
   ChecklistStructuredPane: ({ mode }: { mode: string }) => <div data-testid="checklist-structured-pane">Mode: {mode}</div>,
 }));
 
-vi.mock("../StructuredTracePane", () => ({
+vi.mock("../components/StructuredTracePane", () => ({
   TracePreviewPane: () => <div data-testid="trace-preview-pane">Trace preview</div>,
 }));
 
-vi.mock("../components", () => ({
+vi.mock("../sharedComponents", () => ({
   MarkdownContent: ({ content }: { content: string }) => <div data-testid="markdown-content">{content}</div>,
 }));
 

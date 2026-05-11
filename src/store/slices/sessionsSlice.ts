@@ -5,7 +5,7 @@ import {
   updateComment,
   deleteComment,
   clearTurnComments,
-} from "../../reviewComments";
+} from "../../lib/reviewComments";
 
 export interface SessionState {
   taskPath: string | null;

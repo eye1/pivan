@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { TaskBucket } from "../TaskBucket";
+import { TaskBucket } from "../components/TaskBucket";
 import { makeTaskSummary } from "./factories";
 
 // ---------------------------------------------------------------------------
@@ -11,7 +11,7 @@ vi.mock("../utils", () => ({
   formatRhTaskCommand: vi.fn((epicId: string, taskId: string) => `/rh-task ${taskId} in epic ${epicId}`),
 }));
 
-vi.mock("../TaskContextMenu", () => ({
+vi.mock("../components/TaskContextMenu", () => ({
   TaskContextMenu: ({ command, onCopy, onClose }: { command: string; onCopy: () => void; onClose: () => void }) => (
     <div data-testid="mock-context-menu">
       <button data-testid="mock-copy-btn" onClick={() => { onCopy(); onClose(); }}>{command}</button>

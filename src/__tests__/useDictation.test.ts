@@ -22,7 +22,7 @@ vi.mock("@tauri-apps/api/event", () => ({
   },
 }));
 
-vi.mock("../dictationService", () => ({
+vi.mock("../lib/dictationService", () => ({
   injectText: vi.fn(),
 }));
 

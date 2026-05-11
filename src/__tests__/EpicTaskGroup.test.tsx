@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { EpicTaskGroup } from "../EpicTaskGroup";
+import { EpicTaskGroup } from "../components/EpicTaskGroup";
 import { makeTaskSummary } from "./factories";
 import type { EpicSummary, TaskSummary } from "../types";
 
@@ -8,12 +8,12 @@ import type { EpicSummary, TaskSummary } from "../types";
 // Mocks
 // ---------------------------------------------------------------------------
 
-vi.mock("../TaskBucket", () => ({
+vi.mock("../components/TaskBucket", () => ({
   TaskBucket: ({ title, tasks }: { title: string; tasks: TaskSummary[] }) =>
     tasks.length > 0 ? <div data-testid={`bucket-${title}`}>{title}: {tasks.map((t) => t.id).join(", ")}</div> : null,
 }));
 
-vi.mock("../components", () => ({
+vi.mock("../sharedComponents", () => ({
   TaskProgressBar: ({ percent, progressText }: { percent?: number; progressText?: string }) => (
     <div data-testid="mock-progress-bar">{progressText ?? `${percent ?? 0}%`}</div>
   ),

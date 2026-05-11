@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { computeEditWindow, DIFF_EDIT_WINDOW_SIZE } from "../agentDiffWindow";
+import { computeEditWindow, DIFF_EDIT_WINDOW_SIZE } from "../lib/agentDiffWindow";
 import type { EditRecord } from "../types";
 
 export interface EditWindowResult {

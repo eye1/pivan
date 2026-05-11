@@ -3,7 +3,7 @@ import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { encodeModifiedEnterSequence } from "../terminalKeyEncoding";
+import { encodeModifiedEnterSequence } from "../lib/terminalKeyEncoding";
 import { resizeTerminalSession, terminalWrite } from "../services/terminal";
 
 // useXtermSession — owns xterm.js terminal instance lifecycle, sizing, and

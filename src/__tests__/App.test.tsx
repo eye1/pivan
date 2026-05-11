@@ -212,15 +212,15 @@ vi.mock("../services/git", () => ({
   commitAndPushAll: vi.fn(),
 }));
 
-vi.mock("../Sidebar", () => ({
+vi.mock("../surfaces/Sidebar", () => ({
   Sidebar: () => null,
 }));
 
-vi.mock("../EditorArea", () => ({
+vi.mock("../surfaces/EditorArea", () => ({
   EditorArea: () => null,
 }));
 
-vi.mock("../TerminalPanel", () => ({
+vi.mock("../surfaces/TerminalPanel", () => ({
   TerminalPanel: () => null,
 }));
 
