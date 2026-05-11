@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
+import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
+import { addReviewComment } from "../store/thunks/reviewThunks";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { RootState } from "../store/store";
@@ -9,7 +11,7 @@ import { selectCockpitRailWidth } from "../store/selectors/uiPrefsSelectors";
 import { openTaskArtifactForTask } from "../store/thunks/tabsThunks";
 import { persistAutoCommitPref } from "../store/thunks/autocommitThunks";
 import { revealFileInProjectBrowser, revealTaskPathInProjectBrowser } from "../store/thunks/workspaceThunks";
-import { cockpitDiffSelected, liveDiffToggled, reviewCommentAdded, reviewCommentUpdated, reviewCommentDeleted, turnCommentsCleared, overallCommentSet } from "../store/slices/sessionsSlice";
+import { cockpitDiffSelected, liveDiffToggled, reviewCommentUpdated, reviewCommentDeleted, turnCommentsCleared, overallCommentSet } from "../store/slices/sessionsSlice";
 import { cockpitRailExpandedSet, cockpitRailPanelSet, cockpitRailWidthChanged, workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import { agentDiffTabOpened } from "../store/slices/tabsSlice";
 import type { OpenTab, ReviewComment, TaskSummary } from "../types";
@@ -18,7 +20,7 @@ import { formatError } from "../lib/formatError";
 import { EmptyState, MarkdownContent } from "../sharedComponents";
 import { TaskStatusCockpitMeta, ChecklistStructuredPane } from "../components/StructuredChecklistPane";
 import { TracePreviewPane } from "../components/StructuredTracePane";
-import { CockpitTurnTimeline, getVisibleTurns, getTurnFiles } from "../components/CockpitTurnTimeline";
+import { CockpitTurnTimeline, getVisibleTurns } from "../components/CockpitTurnTimeline";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { ReviewPanel } from "../components/ReviewPanel";
 import { workspaceRelativePath } from "../utils";
@@ -164,47 +166,8 @@ export function TaskCockpitPane() {
   const structuredChecklist = checklistTab ? parseChecklistDocument(checklistContent) : null;
   const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
   const visibleTurns = useMemo(() => getVisibleTurns(turns), [turns]);
-  const lastAutoSelectedKeyRef = useRef<string | null>(null);
-  const previousLiveDiffEnabledRef = useRef<boolean>(liveDiffEnabled);
-
-  useEffect(() => {
-    const newestTurn = visibleTurns[0];
-    const firstFile = newestTurn ? getTurnFiles(newestTurn)[0] ?? null : null;
-    const newestKey = firstFile ? `${newestTurn!.turnId}:${firstFile.path}:${firstFile.lastEditTs}` : null;
-    const wasLiveDiffEnabled = previousLiveDiffEnabledRef.current;
-    previousLiveDiffEnabledRef.current = liveDiffEnabled;
-
-    if (!newestTurn) {
-      lastAutoSelectedKeyRef.current = null;
-      if (cockpitDiffSelection !== null) dispatch(cockpitDiffSelected({ sessionId: liveTerminalSessionId!, selection: null }));
-      return;
-    }
-
-    if (!firstFile) {
-      return;
-    }
-
-    if (liveDiffEnabled) {
-      const justEnabled = !wasLiveDiffEnabled;
-      const newestChanged = newestKey !== lastAutoSelectedKeyRef.current;
-      if (!justEnabled && !newestChanged) {
-        return;
-      }
-      lastAutoSelectedKeyRef.current = newestKey;
-      dispatch(cockpitDiffSelected({ sessionId: liveTerminalSessionId!, selection: { turnId: newestTurn.turnId, path: firstFile.path } }));
-      return;
-    }
-
-    lastAutoSelectedKeyRef.current = newestKey;
-    if (cockpitDiffSelection === null) {
-      return;
-    }
-    const selectedTurn = visibleTurns.find((turn) => turn.turnId === cockpitDiffSelection.turnId);
-    if (selectedTurn && selectedTurn.files[cockpitDiffSelection.path]) {
-      return;
-    }
-    dispatch(cockpitDiffSelected({ sessionId: liveTerminalSessionId!, selection: null }));
-  }, [visibleTurns, liveDiffEnabled, cockpitDiffSelection, liveTerminalSessionId, dispatch]);
+  // T065 — cockpit diff auto-select policy extracted to selector + hook
+  useCockpitAutoSelect(liveTerminalSessionId);
 
   // Submit review handler — targets the turn's original terminal session
   const handleSubmitReview = useCallback(async (overallBody: string) => {
@@ -225,18 +188,6 @@ export function TaskCockpitPane() {
       // submission error handled by caller
     }
   }, [cockpitDiffSelection, commentsForSelectedTurn, turns, workspaceRoot, liveTerminalSessionId, dispatch]);
-
-  // Auto-open review panel when first comment is added (if not already open)
-  const prevCommentCountRef = useRef(0);
-  const commentCount = cockpitDiffSelection
-    ? commentsForSelectedTurn(cockpitDiffSelection.turnId).filter((c) => c.lineStart !== null).length
-    : 0;
-  useEffect(() => {
-    if (commentCount > prevCommentCountRef.current && commentCount > 0) {
-      dispatch(cockpitRailPanelSet("review"));
-    }
-    prevCommentCountRef.current = commentCount;
-  }, [commentCount, dispatch]);
 
   // Rail panel drag resize
   const railResizeRef = useRef<HTMLDivElement | null>(null);
@@ -324,7 +275,7 @@ export function TaskCockpitPane() {
             selection={cockpitDiffSelection}
             turns={visibleTurns}
             onAddComment={(params) => {
-              if (liveTerminalSessionId !== null) dispatch(reviewCommentAdded({ sessionId: liveTerminalSessionId, ...params }));
+              if (liveTerminalSessionId !== null) dispatch(addReviewComment({ sessionId: liveTerminalSessionId, ...params }));
             }}
             onUpdateComment={(id, body) => {
               if (liveTerminalSessionId !== null) dispatch(reviewCommentUpdated({ sessionId: liveTerminalSessionId, id, body }));

@@ -375,3 +375,40 @@ Per-slice `serializePayload` for actions with bulky payloads:
 4. If it crosses slices, use `extraReducers`.
 5. Update component to use `useAppSelector` + `useAppDispatch`.
 6. Write tests: reducer transitions, selector output, thunk action sequence.
+
+---
+
+## T065 — Cockpit auto-select policy as derivation (selector + hook pattern)
+
+`TaskCockpitPane` held a 38-line `useEffect` with three `useRef`s implementing a **policy**: "when live-diff is on, select the newest file; when newest changes, follow it; when neither, leave selection alone." This policy is pure state derivation, not component concern.
+
+**Pattern:** extract policy to a memoized selector + a thin custom hook that watches it and dispatches when desired ≠ current:
+
+```ts
+// store/selectors/cockpitSelectors.ts
+export const selectDesiredCockpitDiff = createSelector(
+  [selectVisibleTurnsForLiveSession, selectLiveDiffEnabled, selectCockpitDiffSelection],
+  (turns, liveDiffEnabled, currentSelection) => { /* pure derivation */ },
+);
+
+// hooks/useCockpitAutoSelect.ts
+export function useCockpitAutoSelect(liveTerminalSessionId: number | null) {
+  const dispatch = useAppDispatch();
+  const desired = useAppSelector(selectDesiredCockpitDiff);
+  const current = useAppSelector(selectCockpitDiffSelection);
+  useEffect(() => {
+    if (liveTerminalSessionId === null) return;
+    if (sameSelection(desired, current)) return;
+    dispatch(cockpitDiffSelected({ sessionId: liveTerminalSessionId, selection: desired }));
+  }, [desired, current, liveTerminalSessionId, dispatch]);
+}
+```
+
+- Zero refs, zero local state.
+- The selector is pure → testable with fixture data.
+- The hook dispatches one action (`cockpitDiffSelected`) when derived state differs from actual state.
+- Aligns with A13: derivation lives in the selector, not at N dispatch sites.
+
+### Review-panel auto-open (Path B: thunk)
+
+The review-panel auto-open ("open panel when first comment is added") was similarly a `useRef`-mediated `useEffect`. It was replaced with a thunk (`store/thunks/reviewThunks.ts → addReviewComment`) that dispatches `reviewCommentAdded` + `cockpitRailPanelSet("review")` + `cockpitRailExpandedSet(true)` as a single logical user event. Zero refs, zero effects, one dispatch call site.

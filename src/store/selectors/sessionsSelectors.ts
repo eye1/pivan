@@ -19,7 +19,7 @@ export const selectCockpitDiffSelection = (s: RootState): CockpitDiffSelection |
   selectLiveSession(s)?.cockpitDiffSelection ?? null;
 
 export const selectLiveDiffEnabled = (s: RootState): boolean =>
-  selectLiveSession(s)?.liveDiffEnabled ?? false;
+  selectLiveSession(s)?.liveDiffEnabled ?? true;
 
 
 export const selectCommentsForLiveSession = (s: RootState): ReviewComment[] =>
