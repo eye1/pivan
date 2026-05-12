@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { Dispatch, SetStateAction } from "react";
 import type { FileSearchResult } from "../types";
 import { searchWorkspaceFiles } from "../services/workspace";
 import { useAppDispatch } from "../store/hooks";
@@ -7,49 +8,71 @@ import { formatError } from "../lib/formatError";
 
 export function useFileSearch({ enabled }: { enabled: boolean }) {
   const [isFileSearchVisible, setIsFileSearchVisible] = useState(false);
-  const [fileSearchQuery, setFileSearchQuery] = useState("");
+  const [fileSearchQuery, setFileSearchQueryInner] = useState("");
   const [fileSearchResults, setFileSearchResults] = useState<FileSearchResult[]>([]);
   const [isSearchingFiles, setIsSearchingFiles] = useState(false);
 
   const dispatch = useAppDispatch();
+  const debounceTimerRef = useRef<number | null>(null);
+  const searchGenRef = useRef(0);
+  const enabledRef = useRef(enabled);
+  const visibleRef = useRef(isFileSearchVisible);
+  const queryRef = useRef(fileSearchQuery);
 
+  // Sync refs in effects — allowed by react-hooks/refs (refs accessed outside render)
   useEffect(() => {
-    const query = fileSearchQuery.trim();
-    if (!enabled || !isFileSearchVisible || !query) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setFileSearchResults([]);
-      setIsSearchingFiles(false);
-      return;
-    }
+    enabledRef.current = enabled;
+  });
+  useEffect(() => {
+    visibleRef.current = isFileSearchVisible;
+  });
+  useEffect(() => {
+    queryRef.current = fileSearchQuery;
+  });
 
-    let cancelled = false;
-    const timeoutId = window.setTimeout(() => {
-      setIsSearchingFiles(true);
-      void searchWorkspaceFiles(query, 120)
-        .then((results) => {
-          if (!cancelled) {
-            setFileSearchResults(results);
-            dispatch(workspaceErrorSet(null));
-          }
-        })
-        .catch((error) => {
-          if (!cancelled) {
-            dispatch(workspaceErrorSet(formatError(error, "search files")));
+  const setFileSearchQuery: Dispatch<SetStateAction<string>> = useCallback(
+    (value: SetStateAction<string>) => {
+      const query = typeof value === "function" ? value(queryRef.current) : value;
+      setFileSearchQueryInner(query);
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+      const trimmed = query.trim();
+      if (!trimmed) {
+        setFileSearchResults([]);
+        setIsSearchingFiles(false);
+        return;
+      }
+      const gen = ++searchGenRef.current;
+      debounceTimerRef.current = window.setTimeout(() => {
+        // Gate checks run inside the callback so refs have been synced by effects
+        if (!enabledRef.current || !visibleRef.current) {
+          if (searchGenRef.current === gen) {
             setFileSearchResults([]);
-          }
-        })
-        .finally(() => {
-          if (!cancelled) {
             setIsSearchingFiles(false);
           }
-        });
-    }, 160);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeoutId);
-    };
-  }, [enabled, isFileSearchVisible, fileSearchQuery, dispatch]);
+          return;
+        }
+        setIsSearchingFiles(true);
+        void searchWorkspaceFiles(trimmed, 120)
+          .then((results) => {
+            if (searchGenRef.current !== gen) return;
+            setFileSearchResults(results);
+            dispatch(workspaceErrorSet(null));
+          })
+          .catch((error) => {
+            if (searchGenRef.current !== gen) return;
+            dispatch(workspaceErrorSet(formatError(error, "search files")));
+            setFileSearchResults([]);
+          })
+          .finally(() => {
+            if (searchGenRef.current === gen) setIsSearchingFiles(false);
+          });
+      }, 160);
+    },
+    [dispatch],
+  );
 
   return {
     isFileSearchVisible,
@@ -57,7 +80,6 @@ export function useFileSearch({ enabled }: { enabled: boolean }) {
     fileSearchQuery,
     setFileSearchQuery,
     fileSearchResults,
-    setFileSearchResults,
     isSearchingFiles,
   };
 }

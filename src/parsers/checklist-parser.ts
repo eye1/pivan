@@ -60,7 +60,7 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
     phases,
     outputs,
     narrativeSections,
-    hasStructuredSurface: whatsLeft.length > 0 || phases.length > 0 || outputs.length > 0,
+    hasStructuredSurface: whatsLeftSection != null || phases.length > 0 || outputs.length > 0,
   };
 }
 

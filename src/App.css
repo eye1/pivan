@@ -1591,10 +1591,6 @@ code {
    Solution: all panels stack absolutely at full size; inactive ones are
    visually hidden with opacity+visibility but keep their layout dimensions
    so Monaco never sees 0×0 and never disposes. */
-.editor-surface {
-  position: relative;
-}
-
 .tab-panel-inner {
   position: absolute;
   inset: 0;
@@ -1615,6 +1611,10 @@ code {
   visibility: visible;
   pointer-events: auto;
   z-index: 1;
+}
+
+.editor-surface {
+  position: relative;
 }
 
 .editor-surface {

@@ -58,6 +58,85 @@ registerPayloadSerializer("workspace/directoryLoaded", (payload: unknown) => {
   return { path: p?.path ?? "?", entryCount: Array.isArray(p?.entries) ? p!.entries!.length : 0 };
 });
 
+// ── Tab content stripper helper ──
+
+function stripTabContent(tab: Record<string, unknown>): Record<string, unknown> {
+  const { content, savedContent, ...rest } = tab;
+  return {
+    ...rest,
+    contentLen: (content as string)?.length ?? 0,
+    savedContentLen: (savedContent as string)?.length ?? 0,
+  };
+}
+
+// ── git/gitDiffLoaded — full original + modified file content ──
+
+registerPayloadSerializer("git/gitDiffLoaded", (payload: unknown) => {
+  const p = payload as { path?: string; original?: string | null; modified?: string | null };
+  return {
+    path: p.path ?? "?",
+    originalLen: p.original?.length ?? 0,
+    modifiedLen: p.modified?.length ?? 0,
+  };
+});
+
+// ── tabs/tabOpened — full OpenTab with content ──
+
+registerPayloadSerializer("tabs/tabOpened", (payload: unknown) =>
+  stripTabContent(payload as Record<string, unknown>),
+);
+
+// ── tabs/tabContentSaved — full file content on save ──
+
+registerPayloadSerializer("tabs/tabContentSaved", (payload: unknown) => {
+  const p = payload as { tabId?: string; content?: string };
+  return { tabId: p.tabId ?? "?", contentLen: p.content?.length ?? 0 };
+});
+
+// ── tabs/tabsRefreshedFromDisk — array of full OpenTab objects ──
+
+registerPayloadSerializer("tabs/tabsRefreshedFromDisk", (payload: unknown) => {
+  const tabs = payload as Record<string, unknown>[];
+  return {
+    tabCount: tabs.length,
+    tabs: tabs.map(stripTabContent),
+  };
+});
+
+// ── workspace/workspaceLoaded — full cockpit summary tree ──
+
+registerPayloadSerializer("workspace/workspaceLoaded", (payload: unknown) => {
+  const p = payload as { root?: string; epics?: unknown[]; repos?: unknown[] };
+  return {
+    root: p.root ?? "?",
+    epicCount: p.epics?.length ?? 0,
+    repoCount: p.repos?.length ?? 0,
+  };
+});
+
+// ── workspace/summaryRefreshed — identical shape to workspaceLoaded ──
+
+registerPayloadSerializer("workspace/summaryRefreshed", (payload: unknown) => {
+  const p = payload as { root?: string; epics?: unknown[]; repos?: unknown[] };
+  return {
+    root: p.root ?? "?",
+    epicCount: p.epics?.length ?? 0,
+    repoCount: p.repos?.length ?? 0,
+  };
+});
+
+// ── git/gitStatusLoaded — full file list ──
+
+registerPayloadSerializer("git/gitStatusLoaded", (payload: unknown) => {
+  const p = payload as { repoRoot?: string; branch?: string; files?: unknown[] } | null;
+  if (!p) return {};
+  return {
+    repoRoot: p.repoRoot ?? "?",
+    branch: p.branch ?? "?",
+    fileCount: p.files?.length ?? 0,
+  };
+});
+
 function serializePayload(type: string, payload: unknown): Record<string, unknown> {
   for (const [prefix, serializer] of payloadSerializers) {
     if (type.startsWith(prefix)) {

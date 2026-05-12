@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { MutableRefObject } from "react";
 import { DiffEditor } from "@monaco-editor/react";
 import type { CockpitDiffSelection, CockpitTurn } from "../types";
 import { inferLanguage } from "../parsers";
@@ -80,6 +81,94 @@ function InlineCommentComposer({
   );
 }
 
+// ComposerHost — owns composer state, keyed by selection to auto-reset
+function ComposerHost({
+  controlRef,
+  selection,
+  onAddComment,
+  onUpdateComment,
+  onDeleteComment,
+}: {
+  controlRef: MutableRefObject<{
+    openComposer: (line: number, top: number) => void;
+  } | null>;
+  selection: CockpitDiffSelection;
+  onAddComment: (params: {
+    turnId: string;
+    filePath: string | null;
+    lineStart: number | null;
+    lineEnd: number | null;
+    body: string;
+  }) => void;
+  onUpdateComment: (id: string, body: string) => void;
+  onDeleteComment: (id: string) => void;
+}) {
+  const [composer, setComposer] = useState<ComposerState | null>(null);
+  const composerCountRef = useRef(0);
+
+  useEffect(() => {
+    controlRef.current = {
+      openComposer: (line: number, top: number) => {
+        composerCountRef.current += 1;
+        setComposer({
+          visible: true,
+          top,
+          lineStart: line,
+          lineEnd: line,
+          body: "",
+          editId: null,
+          instanceId: `new-${composerCountRef.current}`,
+        });
+      },
+    };
+    return () => {
+      controlRef.current = null;
+    };
+  }, [controlRef]);
+
+  const handleSaveComposer = useCallback(
+    (body: string) => {
+      if (!composer) return;
+      if (composer.editId) {
+        onUpdateComment(composer.editId, body);
+      } else {
+        onAddComment({
+          turnId: selection.turnId,
+          filePath: selection.path,
+          lineStart: composer.lineStart,
+          lineEnd: composer.lineEnd,
+          body,
+        });
+      }
+      setComposer(null);
+    },
+    [composer, selection, onAddComment, onUpdateComment],
+  );
+
+  const handleCancelComposer = useCallback(() => {
+    setComposer(null);
+  }, []);
+
+  const handleDeleteComposer = useCallback(() => {
+    if (composer?.editId) {
+      onDeleteComment(composer.editId);
+    }
+    setComposer(null);
+  }, [composer, onDeleteComment]);
+
+  if (!composer) return null;
+
+  return (
+    <InlineCommentComposer
+      key={composer.instanceId ?? composer.editId}
+      state={composer}
+      onSave={handleSaveComposer}
+      onCancel={handleCancelComposer}
+      onDelete={composer.editId ? handleDeleteComposer : undefined}
+    />
+  );
+}
+
 // CockpitDiffPane
 
 export function CockpitDiffPane({
@@ -129,9 +218,11 @@ export function CockpitDiffPane({
     windowStart === undefined ||
     !setWindowStart;
 
-  // Hooks — must all be called before any early return
-  const [composer, setComposer] = useState<ComposerState | null>(null);
-  const composerCountRef = useRef(0);
+  // Composer control — bridged via ref to keyed child
+  const composerControlRef = useRef<{
+    openComposer: (line: number, top: number) => void;
+  } | null>(null);
+  const composerKey = `${selection?.turnId ?? "none"}:${selection?.path ?? "none"}`;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const handleDiffMount = useCallback((_editor: any, monaco: any) => {
@@ -149,55 +240,10 @@ export function CockpitDiffPane({
         const line = (e.target as any)?.position?.lineNumber as number | undefined;
         if (!line) return;
         const top = modifiedEditor.getTopForLineNumber(line) - modifiedEditor.getScrollTop();
-        composerCountRef.current += 1;
-        setComposer({
-          visible: true,
-          top,
-          lineStart: line,
-          lineEnd: line,
-          body: "",
-          editId: null,
-          instanceId: `new-${composerCountRef.current}`,
-        });
+        composerControlRef.current?.openComposer(line, top);
       },
     );
   }, []);
-
-  // Clear composer when selection changes
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- intentional reset on selection change
-    setComposer(null);
-  }, [selection?.turnId, selection?.path]);
-
-  const handleSaveComposer = useCallback(
-    (body: string) => {
-      if (!composer || !selection) return;
-      if (composer.editId) {
-        onUpdateComment(composer.editId, body);
-      } else {
-        onAddComment({
-          turnId: selection.turnId,
-          filePath: selection.path,
-          lineStart: composer.lineStart,
-          lineEnd: composer.lineEnd,
-          body,
-        });
-      }
-      setComposer(null);
-    },
-    [composer, selection, onAddComment, onUpdateComment],
-  );
-
-  const handleCancelComposer = useCallback(() => {
-    setComposer(null);
-  }, []);
-
-  const handleDeleteComposer = useCallback(() => {
-    if (composer?.editId) {
-      onDeleteComment(composer.editId);
-    }
-    setComposer(null);
-  }, [composer, onDeleteComment]);
 
   // Early returns — after all hooks
   if (noDiff) return null;
@@ -306,15 +352,14 @@ export function CockpitDiffPane({
             automaticLayout: true,
           }}
         />
-        {composer ? (
-          <InlineCommentComposer
-            key={composer.instanceId ?? composer.editId}
-            state={composer}
-            onSave={handleSaveComposer}
-            onCancel={handleCancelComposer}
-            onDelete={composer.editId ? handleDeleteComposer : undefined}
-          />
-        ) : null}
+        <ComposerHost
+          key={composerKey}
+          controlRef={composerControlRef}
+          selection={selection}
+          onAddComment={onAddComment}
+          onUpdateComment={onUpdateComment}
+          onDeleteComment={onDeleteComment}
+        />
       </div>
     </div>
   );

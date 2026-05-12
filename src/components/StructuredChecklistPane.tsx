@@ -150,7 +150,7 @@ export function ChecklistStructuredPane({
   const renderSection = (section: ParsedChecklistSection) => {
     const h = normalizeChecklistHeading(section.heading);
 
-    if ((h.includes("what's left") || h.includes("whats left")) && document.whatsLeft.length > 0) {
+    if (h.includes("what's left") || h.includes("whats left")) {
       return (
         <section
           key={section.heading}
@@ -169,7 +169,13 @@ export function ChecklistStructuredPane({
             </span>
           </button>
           {isWhatsLeftExpanded ? (
-            <ChecklistItemTree items={document.whatsLeft} prioritizeIncomplete />
+            document.whatsLeft.length > 0 ? (
+              <ChecklistItemTree items={document.whatsLeft} prioritizeIncomplete />
+            ) : (
+              <span className="muted-note" style={{ padding: "4px 0", display: "block" }}>
+                No items — see prose above.
+              </span>
+            )
           ) : null}
         </section>
       );
