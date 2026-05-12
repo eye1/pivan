@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   selectionSlice,
-  epicToggled,
+  epicSelected,
   taskOpened,
   taskBrowsed,
   selectionCleared,
@@ -18,14 +18,20 @@ function reduce(
 }
 
 describe("selectionSlice", () => {
-  it("epicToggled sets epic when empty", () => {
-    const s = reduce(empty, epicToggled("E0001"));
+  it("epicSelected sets epic", () => {
+    const s = reduce(empty, epicSelected("E0001"));
     expect(s.epicId).toBe("E0001");
   });
 
-  it("epicToggled on same epic clears it", () => {
-    let s = reduce(empty, epicToggled("E0001"));
-    s = reduce(s, epicToggled("E0001"));
+  it("epicSelected on same epic is idempotent — no toggle-off", () => {
+    let s = reduce(empty, epicSelected("E0001"));
+    s = reduce(s, epicSelected("E0001"));
+    expect(s.epicId).toBe("E0001"); // stays selected, doesn't toggle off
+  });
+
+  it("epicSelected(null) deselects", () => {
+    let s = reduce(empty, epicSelected("E0001"));
+    s = reduce(s, epicSelected(null));
     expect(s.epicId).toBeNull();
   });
 

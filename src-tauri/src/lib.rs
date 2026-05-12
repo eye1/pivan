@@ -14,7 +14,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use harness_bridge::{start_harness_bridge, HarnessBridgeState};
-use state_log::append_state_log_line;
+use state_log::{append_state_log_line, init_state_log};
 use terminal_ops::{TerminalSessionInfo, TerminalState};
 use workspace_ops::current_workspace_root;
 
@@ -273,6 +273,9 @@ pub fn run() {
         .manage(DictationState::default())
         .setup(|app| {
             let workspace_root = current_workspace_root()?;
+
+            // Prune old state log files at startup (once, not per-append).
+            init_state_log(workspace_root.to_string_lossy().as_ref())?;
 
             // Start the filesystem watcher (replaces the 3s polling interval in the frontend).
             // The watcher runs on its own internal thread and emits `file-changed` / `directory-changed`

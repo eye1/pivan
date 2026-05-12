@@ -16,6 +16,18 @@ import type { RootState } from "../store";
 /** Stable UUID generated once at app launch so log entries can be grouped. */
 let appSessionId: string | null = null;
 
+/** Local ISO 8601 timestamp with timezone offset, e.g. "2026-05-12T10:15:04+02:00".
+ *  Uses local machine time (not UTC) so log entries match the operator's clock. */
+function localISOString(now: number): string {
+  const d = new Date(now);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const offset = -d.getTimezoneOffset();
+  const sign = offset >= 0 ? "+" : "-";
+  const offsetH = pad(Math.floor(Math.abs(offset) / 60));
+  const offsetM = pad(Math.abs(offset) % 60);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}${sign}${offsetH}:${offsetM}`;
+}
+
 function getAppSessionId(): string {
   if (!appSessionId) {
     appSessionId = globalThis.crypto.randomUUID();
@@ -161,7 +173,19 @@ function buildDigest(state: RootState): Record<string, unknown> {
   return digest;
 }
 
-const EXCLUDED_PATTERNS: string[] = ["harness/refreshTouchedFiles"];
+// ── EXCLUDED_PATTERNS — skip noisy internal actions from the state log ──
+//
+// • `harness/refreshTouchedFiles` — high-frequency file-watcher coalescer thunk.
+//   Dispatched on every `refreshTouchedFiles` invocation; its payload is a flat
+//   file list already visible in the preceding surface-level action. Skipping it
+//   eliminates ~70% of log entries during active agent sessions.
+//
+// • `harness/process` — T064 per-handler thunk lifecycle actions (pending/fulfilled/rejected
+//   for processSessionEnded, processFileEditing, processFileEdited, processLiveTaskEvent).
+//   These are internal plumbing dispatched by `processHarnessEvent`; their lifecycle
+//   actions carry no debugging insight beyond what the surface-level actions
+//   (agentBusy, agentIdle, agentAwaitingInput, fileEdited, etc.) already provide.
+const EXCLUDED_PATTERNS: string[] = ["harness/refreshTouchedFiles", "harness/process"];
 
 function shouldSkip(actionType: string): boolean {
   return EXCLUDED_PATTERNS.some((p) => actionType.startsWith(p));
@@ -202,7 +226,7 @@ export const actionLogMiddleware: Middleware<object, RootState> =
       const digest = buildDigest(storeApi.getState());
 
       const entry = {
-        ts: new Date(now).toISOString(),
+        ts: localISOString(now),
         appSessionId: getAppSessionId(),
         type: actionObj.type,
         payload,

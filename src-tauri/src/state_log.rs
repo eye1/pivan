@@ -1,6 +1,7 @@
 use std::fs;
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::Mutex;
 
 /// Maximum log file size before rotation (10 MB).
 const MAX_LOG_SIZE: u64 = 10 * 1024 * 1024;
@@ -8,17 +9,32 @@ const MAX_LOG_SIZE: u64 = 10 * 1024 * 1024;
 /// Maximum number of log files to retain before deleting the oldest.
 const MAX_LOG_FILES: usize = 10;
 
+/// Serialise concurrent appends to the log file so `writeln!` calls never interleave.
+static WRITE_LOCK: Mutex<()> = Mutex::new(());
+
+/// Prune old log files at app startup — runs once, not on every append.
+pub fn init_state_log(workspace_root: &str) -> Result<(), String> {
+    if !cfg!(debug_assertions) {
+        return Ok(());
+    }
+    let log_dir = PathBuf::from(workspace_root).join(".repohub-gui-state-log");
+    prune_old_logs(&log_dir);
+    Ok(())
+}
+
 /// Append a JSONL line to the dev-only state log.
 ///
 /// In release builds, this is a silent no-op (gated on `cfg!(debug_assertions)`).
 /// In dev builds, writes to `<workspace_root>/.repohub-gui-state-log/<YYYY-MM-DD>.jsonl`.
 /// Rotates the file when it exceeds 10 MB.
+///
+/// Writes are serialised via `WRITE_LOCK` — concurrent dispatches never interleave
+/// their `writeln!` calls, preventing blank lines from partial overwrites.
 #[tauri::command]
 pub async fn append_state_log_line(
     workspace_root: String,
     line: String,
 ) -> Result<(), String> {
-    // Dev-mode gate: silent no-op in release builds.
     if !cfg!(debug_assertions) {
         return Ok(());
     }
@@ -37,7 +53,9 @@ pub async fn append_state_log_line(
         }
     }
 
-    // Atomic append: open, write line + newline, fsync.
+    // Serialise writes: concurrent async invocations must not interleave.
+    let _guard = WRITE_LOCK.lock().map_err(|e| format!("Log lock error: {}", e))?;
+
     let mut file = fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -58,7 +76,6 @@ fn rotate_log_file(log_dir: &PathBuf, today: &str) -> Result<(), String> {
         return Ok(());
     }
 
-    // Find the next available rotation number.
     let mut n = 1;
     loop {
         let rotated = log_dir.join(format!("{}.{}.jsonl", today, n));
@@ -68,7 +85,6 @@ fn rotate_log_file(log_dir: &PathBuf, today: &str) -> Result<(), String> {
             break;
         }
         n += 1;
-        // Safety valve: use timestamp suffix if all numeric slots taken.
         if n > 999 {
             let ts = chrono::Local::now().format("%H%M%S").to_string();
             let rotated = log_dir.join(format!("{}.{}.jsonl", today, ts));
@@ -90,13 +106,11 @@ fn prune_old_logs(log_dir: &PathBuf) {
         if files.len() <= MAX_LOG_FILES {
             return;
         }
-        // Sort by modified time ascending (oldest first).
         files.sort_by_key(|e| {
             e.metadata()
                 .and_then(|m| m.modified())
                 .unwrap_or(std::time::SystemTime::UNIX_EPOCH)
         });
-        // Delete oldest files until we're at MAX_LOG_FILES.
         for f in files.iter().take(files.len() - MAX_LOG_FILES) {
             let _ = fs::remove_file(f.path());
         }

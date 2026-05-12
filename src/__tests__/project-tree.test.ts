@@ -4,8 +4,8 @@ import {
   findProjectTreeNode,
   buildAncestorPaths,
   findTaskForPath,
-  clamp,
 } from "../parsers/project-tree";
+import { clamp } from "../lib/utils";
 import type { FileTreeEntry, WorkspaceSummary } from "../types";
 
 // ---------------------------------------------------------------------------

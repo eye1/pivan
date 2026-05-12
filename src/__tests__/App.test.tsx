@@ -83,7 +83,7 @@ vi.mock("../store/slices/sessionsSlice", () => ({
 }));
 
 vi.mock("../store/slices/selectionSlice", () => ({
-  epicToggled: vi.fn(() => ({ type: "selection/epicToggled", payload: {} })),
+  epicSelected: vi.fn(() => ({ type: "selection/epicSelected", payload: {} })),
   taskOpened: vi.fn(() => ({ type: "selection/taskOpened", payload: {} })),
   taskBrowsed: vi.fn(() => ({ type: "selection/taskBrowsed", payload: {} })),
   selectionCleared: vi.fn(() => ({ type: "selection/selectionCleared", payload: {} })),

@@ -23,9 +23,10 @@ export const selectionSlice = createSlice({
   name: "selection",
   initialState,
   reducers: {
-    /** Toggle an epic open/closed in the sidebar task list. */
-    epicToggled(state, action: PayloadAction<string>) {
-      state.epicId = state.epicId === action.payload ? null : action.payload;
+    /** Select an epic (idempotent — dispatching the same epic twice has no effect).
+     *  Pass null to deselect. Previously named epicToggled (T071 Phase 2). */
+    epicSelected(state, action: PayloadAction<string | null>) {
+      state.epicId = action.payload;
     },
 
     /** Atomically open a task: sets epic, task path, and browsed path. */
@@ -56,4 +57,4 @@ export const selectionSlice = createSlice({
   },
 });
 
-export const { epicToggled, taskOpened, taskBrowsed, selectionCleared } = selectionSlice.actions;
+export const { epicSelected, taskOpened, taskBrowsed, selectionCleared } = selectionSlice.actions;

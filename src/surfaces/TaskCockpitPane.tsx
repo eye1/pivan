@@ -44,13 +44,14 @@ import {
 import { agentDiffTabOpened } from "../store/slices/tabsSlice";
 import type { OpenTab, ReviewComment, TaskSummary } from "../types";
 import {
-  clamp,
   findTaskForPath,
   isExternalUrl,
   parseChecklistDocument,
   parseTraceDocument,
   resolveMarkdownPath,
 } from "../parsers";
+import { clamp } from "../lib/utils";
+import { withGlobalDrag } from "../lib/dragResize";
 import { formatError } from "../lib/formatError";
 import { EmptyState, MarkdownContent } from "../sharedComponents";
 import {
@@ -255,21 +256,9 @@ export function TaskCockpitPane() {
     event.preventDefault();
     const startX = event.clientX;
     const startWidth = cockpitRailWidth;
-    const prevCursor = document.body.style.cursor;
-    const prevSelect = document.body.style.userSelect;
-    document.body.style.cursor = "col-resize";
-    document.body.style.userSelect = "none";
-    const onMove = (e: MouseEvent) => {
+    withGlobalDrag("col-resize", (e: MouseEvent) => {
       dispatch(cockpitRailWidthChanged(clamp(startWidth - (e.clientX - startX), 180, 600)));
-    };
-    const onUp = () => {
-      document.body.style.cursor = prevCursor;
-      document.body.style.userSelect = prevSelect;
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-    };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
+    });
   }
 
   return (

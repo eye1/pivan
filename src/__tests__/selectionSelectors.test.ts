@@ -68,7 +68,7 @@ describe("selectionSelectors — validating (T056 B2)", () => {
     const store = createStore();
     store.dispatch(workspaceLoaded(WS));
     // Set a stale epic ID that doesn't exist in the workspace
-    store.dispatch({ type: "selection/epicToggled", payload: "E0999" });
+    store.dispatch({ type: "selection/epicSelected", payload: "E0999" });
 
     expect(selectSelectedEpicId(store.getState() as RootState)).toBeNull();
   });

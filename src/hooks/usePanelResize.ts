@@ -1,5 +1,6 @@
 import { type MouseEvent as ReactMouseEvent, type RefObject } from "react";
-import { clamp } from "../parsers";
+import { clamp } from "../lib/utils";
+import { withGlobalDrag } from "../lib/dragResize";
 
 // usePanelResize — drag-resize panel logic extracted from App.tsx
 //
@@ -14,26 +15,6 @@ export function usePanelResize(
   terminalHeight: number,
   setTerminalHeight: (value: number) => void,
 ) {
-  function withGlobalDrag(
-    cursor: string,
-    handleMove: (event: MouseEvent) => void,
-    handleEnd?: () => void,
-  ) {
-    const previousCursor = document.body.style.cursor;
-    const previousUserSelect = document.body.style.userSelect;
-    document.body.style.cursor = cursor;
-    document.body.style.userSelect = "none";
-    const onMouseMove = (event: MouseEvent) => handleMove(event);
-    const onMouseUp = () => {
-      document.body.style.cursor = previousCursor;
-      document.body.style.userSelect = previousUserSelect;
-      window.removeEventListener("mousemove", onMouseMove);
-      window.removeEventListener("mouseup", onMouseUp);
-      handleEnd?.();
-    };
-    window.addEventListener("mousemove", onMouseMove);
-    window.addEventListener("mouseup", onMouseUp);
-  }
 
   function startSidebarResize(event: ReactMouseEvent<HTMLDivElement>) {
     event.preventDefault();

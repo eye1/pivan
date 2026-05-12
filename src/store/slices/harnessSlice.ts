@@ -59,14 +59,9 @@ export const harnessSlice = createSlice({
     agentAwaitingInput(state, action: PayloadAction<{ sessionId: number }>) {
       const { sessionId } = action.payload;
       state.sessionStatuses[sessionId] = "awaiting-input";
-      // No equivalent SessionActivityEvent — just ensure an entry exists for status display.
-      if (!state.sessionActivity[sessionId]) {
-        state.sessionActivity[sessionId] = {
-          editingNowPath: null,
-          currentTurnId: null,
-          turns: [],
-        };
-      }
+      state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
+        type: "agent-awaiting-input",
+      });
     },
 
     fileEditing(state, action: PayloadAction<{ sessionId: number; path: string | null }>) {

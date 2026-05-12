@@ -18,7 +18,7 @@ import {
   selectSelectedDiffPath,
 } from "../store/selectors/gitSelectors";
 import { sidebarViewChanged, hideDoneToggled } from "../store/slices/uiPrefsSlice";
-import { epicToggled } from "../store/slices/selectionSlice";
+import { epicSelected } from "../store/slices/selectionSlice";
 import { gitDiffPathSelected } from "../store/slices/gitSlice";
 import { gitDiffTabOpened } from "../store/slices/tabsSlice";
 import { openFile, openTaskArtifactForTask, toggleCockpit } from "../store/thunks/tabsThunks";
@@ -418,7 +418,7 @@ export function Sidebar({
                 selectedEpicId={selectedEpicId}
                 selectedTaskPath={highlightedTaskPath}
                 hideCompletedTasks={hideDone}
-                onToggleEpic={(epicId) => dispatch(epicToggled(epicId))}
+                onToggleEpic={(epicId) => dispatch(epicSelected(epicId))}
                 onOpenTask={(task) => dispatch(openTaskByPath({ taskPath: task.path }))}
                 onOpenTaskArtifact={(task, fileName) =>
                   dispatch(openTaskArtifactForTask({ task, fileName }))
@@ -440,7 +440,7 @@ export function Sidebar({
                 selectedEpicId={selectedEpicId}
                 selectedTaskPath={highlightedTaskPath}
                 hideCompletedTasks={hideDone}
-                onToggleEpic={(epicId) => dispatch(epicToggled(epicId))}
+                onToggleEpic={(epicId) => dispatch(epicSelected(epicId))}
                 onOpenTask={(task) => dispatch(openTaskByPath({ taskPath: task.path }))}
                 onOpenTaskArtifact={(task, fileName) =>
                   dispatch(openTaskArtifactForTask({ task, fileName }))
@@ -462,7 +462,7 @@ export function Sidebar({
                 selectedEpicId={selectedEpicId}
                 selectedTaskPath={highlightedTaskPath}
                 hideCompletedTasks={hideDone}
-                onToggleEpic={(epicId) => dispatch(epicToggled(epicId))}
+                onToggleEpic={(epicId) => dispatch(epicSelected(epicId))}
                 onOpenTask={(task) => dispatch(openTaskByPath({ taskPath: task.path }))}
                 onOpenTaskArtifact={(task, fileName) =>
                   dispatch(openTaskArtifactForTask({ task, fileName }))

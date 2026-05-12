@@ -75,6 +75,24 @@ describe("sessionActivity reducer", () => {
     expect(reset).toEqual(emptyActivity());
   });
 
+  it("agent-awaiting-input is status-only — doesn't change activity", () => {
+    const busy = reduceSessionActivity(emptyActivity(), SESSION_ID, {
+      type: "agent-busy",
+      now: TS1,
+      note: "work",
+    })!;
+    const awaiting = reduceSessionActivity(busy, SESSION_ID, { type: "agent-awaiting-input" })!;
+    // Activity unchanged — same turn, same files, same editing path.
+    expect(awaiting.turns).toEqual(busy.turns);
+    expect(awaiting.currentTurnId).toBe(busy.currentTurnId);
+    expect(awaiting.editingNowPath).toBe(busy.editingNowPath);
+  });
+
+  it("agent-awaiting-input ensures an empty entry exists via applySessionActivityEvent", () => {
+    const result = applySessionActivityEvent({}, SESSION_ID, { type: "agent-awaiting-input" });
+    expect(result[SESSION_ID]).toEqual(emptyActivity());
+  });
+
   it("removes session entry on session-ended", () => {
     const result = applySessionActivityEvent(
       {

@@ -53,7 +53,3 @@ export function findTaskForPath(summary: WorkspaceSummary, taskPath: string) {
   }
   return null;
 }
-
-export function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max);
-}

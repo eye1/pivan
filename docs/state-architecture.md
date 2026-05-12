@@ -91,10 +91,6 @@ export const selectLiveCockpitTab = createSelector(
 | `selectionSlice` | `workspace/loaded` | **Deleted (T056).** Was dead code (empty body, comment-only). Selection validity is now derived by `selectSelectedEpicId`/`selectSelectedTaskPath` validating against `workspace.summary`. |
 | `uiPrefsSlice` | `selection/taskOpened` | **Keep with UX rationale.** Auto-switch sidebar to "tasks" when a task is opened is a UX feature, not an invariant. The user can manually switch back without deselecting, so the user's intent belongs in stored state. Intra-slice reaction is correct. |
 
-### Deferred: `epicToggled` rename
-
-`epicToggled` is a toggle action used as a setter. Dispatching `epicToggled(currentEpicId)` flips it off — an anti-pattern that caused V3 smoke bug #3 (focus deselects sidebar task). Cleanup: rename to `epicSelected(id | null)` (idempotent). **Not in T056 scope** — deferred to a future task.
-
 ---
 
 ## Slice Boundaries
@@ -190,7 +186,7 @@ Seven slices. One file per slice, single-responsibility.
 
 Examples:
 ```
-selection/taskOpened      selection/epicToggled
+selection/taskOpened      selection/epicSelected
 git/statusLoaded          git/statusLoadFailed
 tabs/closed               tabs/activated
 sessions/ended            sessions/diffSelected

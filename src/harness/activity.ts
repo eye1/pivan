@@ -9,6 +9,7 @@ export type SessionActivityEvent =
   | { type: "file-editing"; path: string | null }
   | { type: "file-edited"; filePaths: string[]; now: number; diffPayload?: BridgeDiffPayload }
   | { type: "agent-idle"; now: number }
+  | { type: "agent-awaiting-input" }
   | { type: "task-activated" }
   | { type: "session-ended" };
 
@@ -118,6 +119,10 @@ export function reduceSessionActivity(
             : turn,
         ),
       };
+    case "agent-awaiting-input":
+      // Status-only — no session-activity change. The harnessSlice reducer
+      // sets the session status to "awaiting-input"; no turn/file state changes.
+      return activity;
     case "task-activated":
       return createEmptySessionActivity();
     case "session-ended":
