@@ -2,9 +2,9 @@ import { describe, it, expect } from "vitest";
 import {
   selectionSlice,
   epicSelected,
-  taskOpened,
+  userTaskOpened,
   taskBrowsed,
-  selectionCleared,
+  userSelectionCleared,
 } from "../store/slices/selectionSlice";
 import type { SelectionState } from "../store/slices/selectionSlice";
 
@@ -23,10 +23,10 @@ describe("selectionSlice", () => {
     expect(s.epicId).toBe("E0001");
   });
 
-  it("epicSelected on same epic is idempotent — no toggle-off", () => {
+  it("epicSelected on same epic toggles off (collapses)", () => {
     let s = reduce(empty, epicSelected("E0001"));
     s = reduce(s, epicSelected("E0001"));
-    expect(s.epicId).toBe("E0001"); // stays selected, doesn't toggle off
+    expect(s.epicId).toBeNull(); // second click collapses
   });
 
   it("epicSelected(null) deselects", () => {
@@ -36,7 +36,7 @@ describe("selectionSlice", () => {
   });
 
   it("taskOpened sets all three atomically", () => {
-    const s = reduce(empty, taskOpened({ epicId: "E0001", taskPath: "/t/T001" }));
+    const s = reduce(empty, userTaskOpened({ epicId: "E0001", taskPath: "/t/T001" }));
     expect(s.epicId).toBe("E0001");
     expect(s.taskPath).toBe("/t/T001");
     expect(s.browsedPath).toBe("/t/T001");
@@ -45,7 +45,7 @@ describe("selectionSlice", () => {
   it("taskOpened with explicit browsedPath", () => {
     const s = reduce(
       empty,
-      taskOpened({ epicId: "E0001", taskPath: "/t/T001", browsedPath: "/other" }),
+      userTaskOpened({ epicId: "E0001", taskPath: "/t/T001", browsedPath: "/other" }),
     );
     expect(s.browsedPath).toBe("/other");
   });
@@ -57,8 +57,8 @@ describe("selectionSlice", () => {
   });
 
   it("selectionCleared resets all", () => {
-    let s = reduce(empty, taskOpened({ epicId: "E0001", taskPath: "/t/T001" }));
-    s = reduce(s, selectionCleared());
+    let s = reduce(empty, userTaskOpened({ epicId: "E0001", taskPath: "/t/T001" }));
+    s = reduce(s, userSelectionCleared());
     expect(s.epicId).toBeNull();
     expect(s.taskPath).toBeNull();
     expect(s.browsedPath).toBeNull();
@@ -66,7 +66,7 @@ describe("selectionSlice", () => {
 
   it("taskOpened is atomic — one dispatch replaces multiple setters", () => {
     // Audit §2 observation 2: previously 3 setter calls for one user action
-    const s = reduce(empty, taskOpened({ epicId: "E0007", taskPath: "/t/T053" }));
+    const s = reduce(empty, userTaskOpened({ epicId: "E0007", taskPath: "/t/T053" }));
     expect(s.epicId).toBe("E0007");
     expect(s.taskPath).toBe("/t/T053");
     expect(s.browsedPath).toBe("/t/T053");

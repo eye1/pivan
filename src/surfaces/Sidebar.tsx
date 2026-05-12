@@ -244,6 +244,9 @@ export function Sidebar({
                           onChange={(event) => setFileSearchQuery(event.target.value)}
                           placeholder="Search filenames"
                           aria-label="Search filenames"
+                          autoCorrect="off"
+                          autoComplete="off"
+                          spellCheck={false}
                         />
                         <button
                           className="secondary-button compact-button icon-button"

@@ -105,14 +105,27 @@ describe("registerPayloadSerializer", () => {
 describe("actionLog middleware — shouldSkip", () => {
   it("does not crash for harness/refreshTouchedFiles (excluded pattern)", async () => {
     const mod = await import("../store/middleware/actionLog");
-    // We can verify the middleware doesn't crash by dispatching an excluded action
     const store = configureStore({
       reducer: { harness: harnessSlice.reducer },
       middleware: (getDefaultMiddleware: any) =>
         getDefaultMiddleware().concat(mod.actionLogMiddleware),
     });
-    // Dispatch an excluded pattern — should not throw
     expect(() => store.dispatch({ type: "harness/refreshTouchedFiles" })).not.toThrow();
+  });
+
+  it("does not crash for tabs/tabContentDirtied (excluded pattern)", async () => {
+    const mod = await import("../store/middleware/actionLog");
+    const store = configureStore({
+      reducer: { harness: harnessSlice.reducer },
+      middleware: (getDefaultMiddleware: any) =>
+        getDefaultMiddleware().concat(mod.actionLogMiddleware),
+    });
+    expect(() =>
+      store.dispatch({
+        type: "tabs/tabContentDirtied",
+        payload: { tabId: "tab-1" },
+      }),
+    ).not.toThrow();
   });
 
   it("does not crash for non-excluded actions", async () => {

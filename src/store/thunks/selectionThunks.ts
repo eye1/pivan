@@ -1,6 +1,6 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
-import { taskOpened } from "../slices/selectionSlice";
+import { userTaskOpened } from "../slices/selectionSlice";
 
 /**
  * Open a task by its filesystem path: finds the containing epic, dispatches
@@ -13,6 +13,6 @@ export const openTaskByPath = createAsyncThunk<void, { taskPath: string }>(
     const workspace = state.workspace.summary;
     if (!workspace) return;
     const epic = workspace.epics?.find((epic) => epic.tasks.some((task) => task.path === taskPath));
-    dispatch(taskOpened({ epicId: epic?.id ?? "", taskPath }));
+    dispatch(userTaskOpened({ epicId: epic?.id ?? "", taskPath }));
   },
 );

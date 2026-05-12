@@ -16,8 +16,8 @@ import { openFile, refreshActiveTab, toggleCockpit } from "../store/thunks/tabsT
 import { loadDiff } from "../store/thunks/gitThunks";
 import {
   tabMarkdownModeChanged,
-  tabClosed,
-  tabActivated,
+  userTabClosed,
+  userTabActivated,
   agentDiffTabUpdated,
 } from "../store/slices/tabsSlice";
 import type { RootState } from "../store/store";
@@ -229,7 +229,7 @@ export function EditorArea() {
                   ]
                     .filter(Boolean)
                     .join(" ")}
-                  onClick={() => dispatch(tabActivated(tab.id))}
+                  onClick={() => dispatch(userTabActivated(tab.id))}
                 >
                   <span>{tab.name}</span>
                   <span
@@ -240,7 +240,7 @@ export function EditorArea() {
                         dispatch(toggleCockpit());
                         return;
                       }
-                      dispatch(tabClosed(tab.id));
+                      dispatch(userTabClosed(tab.id));
                     }}
                   >
                     ×

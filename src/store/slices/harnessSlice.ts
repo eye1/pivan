@@ -151,7 +151,7 @@ export const {
   taskActivated,
   harnessSessionEnded,
   activeSessionChanged,
-  liveSessionChanged,
+  liveSessionChanged: userLiveSessionChanged,
   terminalSessionCreated,
   terminalSessionClosed,
 } = harnessSlice.actions;

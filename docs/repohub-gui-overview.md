@@ -201,7 +201,7 @@ It renders two panels side by side:
 
 The cockpit is read-only. Opening `checklist.md` or `trace.md` directly from the file browser opens normal markdown editor tabs, not the cockpit.
 
-**T057 — visibility model:** Cockpit visibility is a purely user-driven boolean (`uiPrefsSlice.cockpitVisible`). Harness events never auto-show or auto-hide the cockpit. When visible, content is derived from the live terminal session's per-session data (`sessions.byId[liveSid]`) via selectors. When the user clicks the cockpit button, `toggleCockpit` thunk dispatches `cockpitShown` + `tabActivated(LIVE_COCKPIT_TAB_ID)` (open + focus = single user gesture).
+**T057 — visibility model:** Cockpit visibility is a purely user-driven boolean (`uiPrefsSlice.cockpitVisible`). Harness events never auto-show or auto-hide the cockpit. When visible, content is derived from the live terminal session's per-session data (`sessions.byId[liveSid]`) via selectors. When the user clicks the cockpit button, `toggleCockpit` thunk dispatches `userCockpitShown` + `userTabActivated(LIVE_COCKPIT_TAB_ID)` (open + focus = single user gesture).
 
 ---
 
@@ -217,7 +217,7 @@ Each terminal tab spawns a PTY shell via `create_terminal_session` (Rust). The s
 
 The GUI remembers which task belongs to which terminal session in `sessionsSlice.byId[sid].taskPath` (per-session state). The harness writes this via `taskRemembered` when a `task-activated` event arrives.
 
-Clicking a terminal tab dispatches `liveSessionChanged(sid)` — a single fact — and that's it. The cockpit body re-derives via selectors keyed on `liveTerminalSessionId`, so it shows the new session's per-session content automatically. The sidebar selection and active tab do **not** follow the terminal click (post-T057 strict separation — see A14 in `state-architecture.md`).
+Clicking a terminal tab dispatches `userLiveSessionChanged(sid)` — a single fact — and that's it. The cockpit body re-derives via selectors keyed on `liveTerminalSessionId`, so it shows the new session's per-session content automatically. The sidebar selection and active tab do **not** follow the terminal click (post-T057 strict separation — see A14 in `state-architecture.md`).
 
 The cockpit itself is a singleton tab whose visibility is controlled by `uiPrefsSlice.cockpitVisible` (user-driven only). When visible, its content is a pure projection of `(liveTerminalSessionId, sessions.byId)`.
 
@@ -264,7 +264,7 @@ Harness event handling is split into two layers to keep the reaction logic pure 
 1. **Planner** (`harness/planner.ts`) — a pure function `planHarnessEvent(event, liveSessionId)` that returns a `HarnessEventPlan`: which pre-route agent-status actions to apply, and which route to dispatch. No side effects, no React, fully covered by unit tests.
 2. **Executor** (`store/thunks/harnessThunks.ts` → `processHarnessEvent`) — a Redux thunk that receives the plan and dispatches per-session data writes (`agentBusy`, `agentIdle`, `taskRemembered`, `taskActivated`, `cockpitContentLoaded`, `fileEditing`, `fileEdited`, `sessionEnded`) plus IO sub-thunks (`refreshWorkspaceSummary`, `refreshTouchedFiles`, `loadCockpitContent`, `refreshCockpitContentIfTouched`).
 
-The planner never touches Redux or Tauri transport. The executor (post-T057) only writes per-session data — no `tabActivated`, no `liveSessionChanged`, no `taskOpened`, no cockpit visibility actions. UI state changes come exclusively from user gestures. New event types require a change to the planner's `resolveHarnessEventRoute` + a new private route-handler thunk in `harnessThunks.ts` + tests; UI surfaces re-derive automatically from the per-session writes via selectors.
+The planner never touches Redux or Tauri transport. The executor (post-T057) only writes per-session data — no `userTabActivated`, no `userLiveSessionChanged`, no `userTaskOpened`, no cockpit visibility actions. UI state changes come exclusively from user gestures. New event types require a change to the planner's `resolveHarnessEventRoute` + a new private route-handler thunk in `harnessThunks.ts` + tests; UI surfaces re-derive automatically from the per-session writes via selectors.
 
 **Note:** `phase-updated` is in the event type union but no bridge currently emits it.
 

@@ -8,7 +8,7 @@ import {
   agentBusy,
   agentIdle,
   fileEdited,
-  liveSessionChanged,
+  userLiveSessionChanged,
 } from "../store/slices/harnessSlice";
 import { sessionsSlice, sessionCreated } from "../store/slices/sessionsSlice";
 import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
@@ -25,7 +25,7 @@ function createStore() {
     },
   });
   store.dispatch(sessionCreated(1));
-  store.dispatch(liveSessionChanged(1));
+  store.dispatch(userLiveSessionChanged(1));
   return store;
 }
 

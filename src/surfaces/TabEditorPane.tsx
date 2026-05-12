@@ -44,7 +44,7 @@ export function TabEditorPane({ tab, markdownMode }: { tab: OpenTab; markdownMod
       const nextContent = value ?? "";
       setLocalContent(nextContent);
       if (!tab.isReadOnly) {
-        dispatch(tabContentDirtied({ tabId: tab.id, content: nextContent }));
+        dispatch(tabContentDirtied({ tabId: tab.id }));
       }
     },
     [tab.id, tab.isReadOnly, dispatch],

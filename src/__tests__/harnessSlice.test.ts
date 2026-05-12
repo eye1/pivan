@@ -9,7 +9,7 @@ import {
   taskActivated,
   harnessSessionEnded,
   activeSessionChanged,
-  liveSessionChanged,
+  userLiveSessionChanged,
 } from "../store/slices/harnessSlice";
 import type { HarnessState } from "../store/slices/harnessSlice";
 
@@ -166,7 +166,7 @@ describe("harnessSlice — session ID management", () => {
   });
 
   it("liveSessionChanged updates live terminal session ID", () => {
-    const state = reduce(emptyState, liveSessionChanged(3));
+    const state = reduce(emptyState, userLiveSessionChanged(3));
     expect(state.liveTerminalSessionId).toBe(3);
   });
 });

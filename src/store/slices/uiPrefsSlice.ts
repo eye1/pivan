@@ -110,8 +110,8 @@ export const {
   cockpitRailPanelSet,
   sidebarHiddenSet,
   cockpitRailWidthChanged,
-  cockpitShown,
-  cockpitHidden,
+  cockpitShown: userCockpitShown,
+  cockpitHidden: userCockpitHidden,
   autoCommitSet,
   workspaceErrorSet,
 } = uiPrefsSlice.actions;

@@ -11,7 +11,7 @@ import {
   selectTerminalSessions,
 } from "../store/selectors/harnessSelectors";
 import { createTestStore } from "./factories/store";
-import { agentBusy, fileEdited, agentIdle, liveSessionChanged } from "../store/slices/harnessSlice";
+import { agentBusy, fileEdited, agentIdle, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { sessionCreated } from "../store/slices/sessionsSlice";
 import type { RootState } from "../store/store";
 
@@ -69,7 +69,7 @@ describe("harnessSelectors — populated state", () => {
   function makePopulatedStore() {
     const store = createTestStore();
     store.dispatch(sessionCreated(1));
-    store.dispatch(liveSessionChanged(1));
+    store.dispatch(userLiveSessionChanged(1));
     store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "editing" }));
     store.dispatch(
       fileEdited({
@@ -121,14 +121,14 @@ describe("harnessSelectors — edge cases", () => {
   it("selectSessionStatus returns 'unknown' for non-existent session in populated state", () => {
     const store = createTestStore();
     store.dispatch(sessionCreated(1));
-    store.dispatch(liveSessionChanged(1));
+    store.dispatch(userLiveSessionChanged(1));
     expect(selectSessionStatus(999)(store.getState() as RootState)).toBe("unknown");
   });
 
   it("selectCurrentSessionActivity returns null when live session has no activity", () => {
     const store = createTestStore();
     store.dispatch(sessionCreated(1));
-    store.dispatch(liveSessionChanged(1));
+    store.dispatch(userLiveSessionChanged(1));
     // No activity dispatched — sessionActivity[1] is undefined
     expect(selectCurrentSessionActivity(store.getState() as RootState)).toBeNull();
   });

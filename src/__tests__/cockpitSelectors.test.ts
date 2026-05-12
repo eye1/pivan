@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { agentBusy, agentIdle, fileEdited, liveSessionChanged } from "../store/slices/harnessSlice";
+import { agentBusy, agentIdle, fileEdited, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import { sessionCreated, cockpitDiffSelected } from "../store/slices/sessionsSlice";
 import {
   selectVisibleTurnsForLiveSession,
@@ -17,7 +17,7 @@ function createStore() {
   const store = createTestStore();
   // Set up live session context: session 1 is the live session
   store.dispatch(sessionCreated(1));
-  store.dispatch(liveSessionChanged(1));
+  store.dispatch(userLiveSessionChanged(1));
   return store;
 }
 

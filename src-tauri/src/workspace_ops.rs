@@ -323,7 +323,11 @@ fn collect_workspace_file_search_results(
                 continue;
             }
 
-            collect_workspace_file_search_results(workspace_root, &entry_path, query, max_results, results)?;
+            // T073: a single unreadable directory must not kill the entire search.
+            // Log the error and continue — we already have partial results.
+            if let Err(err) = collect_workspace_file_search_results(workspace_root, &entry_path, query, max_results, results) {
+                eprintln!("[search_workspace_files] skipping directory {}: {}", entry_path.display(), err);
+            }
             continue;
         }
 

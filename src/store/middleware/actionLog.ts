@@ -151,6 +151,51 @@ registerPayloadSerializer("workspace/refreshSummary/fulfilled", (payload: unknow
   };
 });
 
+// ── tabs/tabContentLoaded — full file content on open/refresh ──
+
+registerPayloadSerializer("tabs/tabContentLoaded", (payload: unknown) => {
+  const p = payload as { tabId?: string; content?: string };
+  return { tabId: p.tabId ?? "?", contentLen: p.content?.length ?? 0 };
+});
+
+// ── sessions/cockpitContentLoaded — full checklist + trace markdown ──
+
+registerPayloadSerializer("sessions/cockpitContentLoaded", (payload: unknown) => {
+  const p = payload as {
+    sessionId?: number;
+    checklistPath?: string | null;
+    checklistContent?: string;
+    tracePath?: string | null;
+    traceContent?: string | null;
+  };
+  return {
+    sessionId: p.sessionId ?? "?",
+    checklistPath: p.checklistPath ?? null,
+    checklistLen: p.checklistContent?.length ?? 0,
+    tracePath: p.tracePath ?? null,
+    traceLen: p.traceContent?.length ?? 0,
+  };
+});
+
+// ── harness/fileEdited — full before/after file content per agent edit ──
+
+registerPayloadSerializer("harness/fileEdited", (payload: unknown) => {
+  const p = payload as {
+    sessionId?: number;
+    filePaths?: string[];
+    now?: number;
+    diffPayload?: { before?: string; after?: string };
+  };
+  return {
+    sessionId: p.sessionId ?? "?",
+    fileCount: p.filePaths?.length ?? 0,
+    filePaths: p.filePaths ?? [],
+    hasDiff: p.diffPayload != null,
+    beforeLen: p.diffPayload?.before?.length ?? 0,
+    afterLen: p.diffPayload?.after?.length ?? 0,
+  };
+});
+
 // ── git/gitStatusLoaded — full file list ──
 
 registerPayloadSerializer("git/gitStatusLoaded", (payload: unknown) => {
@@ -199,7 +244,7 @@ function buildDigest(state: RootState): Record<string, unknown> {
 //   These are internal plumbing dispatched by `processHarnessEvent`; their lifecycle
 //   actions carry no debugging insight beyond what the surface-level actions
 //   (agentBusy, agentIdle, agentAwaitingInput, fileEdited, etc.) already provide.
-const EXCLUDED_PATTERNS: string[] = ["harness/refreshTouchedFiles", "harness/process"];
+const EXCLUDED_PATTERNS: string[] = ["harness/refreshTouchedFiles", "harness/process", "tabs/tabContentDirtied"];
 
 function shouldSkip(actionType: string): boolean {
   return EXCLUDED_PATTERNS.some((p) => actionType.startsWith(p));

@@ -54,12 +54,12 @@ export const tabsSlice = createSlice({
       state.activeTabId = action.payload;
     },
 
-    /** Content updated by user keystrokes (in-memory only, no disk write). */
-    tabContentDirtied(state, action: PayloadAction<{ tabId: string; content: string }>) {
+    /** Content updated by user keystrokes — marks tab dirty. Content lives in
+     *  component-local useState; only the dirty flag needs to be in Redux. */
+    tabContentDirtied(state, action: PayloadAction<{ tabId: string }>) {
       const tab = state.byId[action.payload.tabId];
       if (!tab) return;
-      tab.content = action.payload.content;
-      tab.isDirty = tab.savedContent !== action.payload.content;
+      tab.isDirty = true;
     },
 
     /** Content loaded from disk (open, refresh). Sets both content and savedContent. */
@@ -167,8 +167,8 @@ export const tabsSlice = createSlice({
 
 export const {
   tabOpened,
-  tabClosed,
-  tabActivated,
+  tabClosed: userTabClosed,
+  tabActivated: userTabActivated,
   tabContentDirtied,
   tabContentLoaded,
   tabContentSaved,

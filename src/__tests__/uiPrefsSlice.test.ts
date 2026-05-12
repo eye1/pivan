@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { uiPrefsSlice, cockpitShown, cockpitHidden } from "../store/slices/uiPrefsSlice";
+import { uiPrefsSlice, userCockpitShown, userCockpitHidden } from "../store/slices/uiPrefsSlice";
 import type { UiPrefsState } from "../store/slices/uiPrefsSlice";
 
 const { reducer, actions } = uiPrefsSlice;
@@ -155,7 +155,7 @@ describe("uiPrefsSlice — cockpitRailWidthChanged", () => {
 
 describe("uiPrefsSlice — cockpit visibility", () => {
   it("cockpitShown sets visible to true", () => {
-    const state = reducer(undefined, cockpitShown());
+    const state = reducer(undefined, userCockpitShown());
     expect(state.cockpitVisible).toBe(true);
   });
 
@@ -173,7 +173,7 @@ describe("uiPrefsSlice — cockpit visibility", () => {
       autoCommitEnabled: false,
       workspaceError: null,
     };
-    const state = reducer(prev, cockpitHidden());
+    const state = reducer(prev, userCockpitHidden());
     expect(state.cockpitVisible).toBe(false);
   });
 });

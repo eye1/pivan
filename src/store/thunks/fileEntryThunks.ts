@@ -10,7 +10,7 @@ import {
 import { normalizeNewFileName } from "../../parsers";
 import { formatError } from "../../lib/formatError";
 import { workspaceErrorSet } from "../slices/uiPrefsSlice";
-import { tabClosed, tabActivated } from "../slices/tabsSlice";
+import { userTabClosed, userTabActivated } from "../slices/tabsSlice";
 import { gitDiffPathSelected } from "../slices/gitSlice";
 import { createEntryRequestSet, deleteEntryRequestSet } from "../slices/modalSlice";
 import { expandedPathsSet } from "../slices/workspaceSlice";
@@ -109,13 +109,13 @@ export const deleteEntry = createAsyncThunk<void, void>(
       );
       const closedIds = new Set(tabsToClose.map((t) => t.id));
       for (const tab of tabsToClose) {
-        dispatch(tabClosed(tab.id));
+        dispatch(userTabClosed(tab.id));
       }
 
       const activeTabId = state.tabs.activeTabId;
       if (activeTabId && closedIds.has(activeTabId)) {
         const remaining = appTabs.filter((t) => !closedIds.has(t.id));
-        dispatch(tabActivated(remaining[remaining.length - 1]?.id ?? null));
+        dispatch(userTabActivated(remaining[remaining.length - 1]?.id ?? null));
       }
 
       const selectedDiffPath = state.git.selectedDiffPath;

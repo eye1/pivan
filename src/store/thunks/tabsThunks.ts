@@ -11,12 +11,12 @@ import {
 } from "../../services/workspace";
 import {
   tabOpened,
-  tabActivated,
+  userTabActivated,
   tabContentLoaded,
   tabContentSaved,
   tabsRefreshedFromDisk,
 } from "../slices/tabsSlice";
-import { cockpitShown, cockpitHidden, workspaceErrorSet } from "../slices/uiPrefsSlice";
+import { userCockpitShown, userCockpitHidden, workspaceErrorSet } from "../slices/uiPrefsSlice";
 import { selectCockpitVisible } from "../selectors/uiPrefsSelectors";
 import { LIVE_COCKPIT_TAB_ID } from "../../types";
 import { formatError } from "../../lib/formatError";
@@ -44,7 +44,7 @@ export const openFile = createAsyncThunk<
   const tabId = buildTabId(path, source);
   const existingTab = openTabs[tabId];
   if (existingTab) {
-    dispatch(tabActivated(tabId));
+    dispatch(userTabActivated(tabId));
     return;
   }
 
@@ -100,14 +100,14 @@ export const toggleCockpit = createAsyncThunk<void, void>(
     const state = getState() as RootState;
     const visible = selectCockpitVisible(state);
     if (visible) {
-      dispatch(cockpitHidden());
+      dispatch(userCockpitHidden());
       const activeId = state.tabs.activeTabId;
       if (activeId === LIVE_COCKPIT_TAB_ID) {
-        dispatch(tabActivated(pickFallbackPhysicalTab(state)));
+        dispatch(userTabActivated(pickFallbackPhysicalTab(state)));
       }
     } else {
-      dispatch(cockpitShown());
-      dispatch(tabActivated(LIVE_COCKPIT_TAB_ID));
+      dispatch(userCockpitShown());
+      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
     }
   },
 );

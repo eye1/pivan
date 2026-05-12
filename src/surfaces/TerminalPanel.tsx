@@ -14,7 +14,7 @@ import {
   terminalSessionCreated,
   terminalSessionClosed,
   activeSessionChanged,
-  liveSessionChanged,
+  userLiveSessionChanged,
 } from "../store/slices/harnessSlice";
 import { sessionEnded as sessionsSessionEnded } from "../store/slices/sessionsSlice";
 import type { TerminalOutputEvent, TerminalExitEvent } from "../types";
@@ -139,7 +139,7 @@ export function TerminalPanel() {
   const selectSession = useCallback(
     (sessionId: number) => {
       dispatch(activeSessionChanged(sessionId));
-      dispatch(liveSessionChanged(sessionId));
+      dispatch(userLiveSessionChanged(sessionId));
     },
     [dispatch],
   );

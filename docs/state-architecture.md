@@ -53,6 +53,17 @@ The user controls cockpit visibility (`uiPrefsSlice.cockpitVisible`), active tab
 
 Every slice field added or kept must have at least **one selector or component reader**. Orphaned fields that are set by reducers but never read are deleted before the task closes. This prevents orphan drift (lesson from T053 V3 `workspaceError`/`sidebarHidden` and T056 `cockpitContentReady`).
 
+#### A14.2 — Event contract: what external events may and may not do
+
+Four rules define the boundary between external events (harness, file watcher, terminal) and UI state. This is a consolidated restatement of A13 + A14 — it's the quick reference to check before adding a new event handler or listener.
+
+1. **External events may write domain/session facts only.** They may dispatch per-session data writes (`harnessSlice.sessionStatuses`, `sessionsSlice.*`, `workspaceSlice.*`, `tabsSlice.*` for content, `gitSlice.*`). They must never dispatch UI intent actions.
+2. **External events must not dispatch UI intent actions.** Forbidden in any listener or harness thunk: `tabActivated`, `tabClosed`, `liveSessionChanged`, `taskOpened`, `selectionCleared`, `cockpitShown`, `cockpitHidden`.
+3. **Derived UI changes must happen through selectors.** If the UI should change in response to new domain data (e.g. "show the live cockpit when a task is active"), derive it in a selector — don't imperatively dispatch a UI action from the event handler.
+4. **User gestures are the only source of UI intent actions.** Only direct user interaction (clicking a tab, toggling the cockpit button, selecting a sidebar item) dispatches the six forbidden actions above. This keeps the UI predictable: what the user didn't click doesn't change.
+
+Violating this contract is the most common path to Redux event-clusterfuck. Adding a `dispatch(tabActivated(...))` inside a harness thunk or listener creates a mystery cascade — the component sees a tab change it didn't request and reacts, which fires more effects, which dispatches more actions. The contract prevents this class of bug entirely.
+
 #### A14 worked example: cockpit visibility (before → after T057)
 
 **Before T057** — harness events mutated UI state at multiple sites:
@@ -67,8 +78,8 @@ Forgetting any of these caused visibility gaps (T056 smoke bugs #1-#7). The harn
 ```ts
 // uiPrefsSlice — fully user-driven, persisted
 cockpitVisible: boolean  // default: false
-cockpitShown()  // user clicked cockpit button
-cockpitHidden() // user clicked cockpit close
+userCockpitShown()  // user clicked cockpit button
+userCockpitHidden() // user clicked cockpit close
 
 // tabsSelectors — visibility derived from user flag
 const COCKPIT_MARKER_TAB: LiveCockpitTab = { id: "task-cockpit:live", /* no content fields */ };
@@ -335,8 +346,8 @@ burst writes (e.g. `git checkout` of 50 files) into one trailing-edge dispatch p
 ### A14 conformance
 
 The file-watcher listener follows A14 identically to the harness listener: dispatches only
-per-domain data writes (workspace, tabs, git). UI-state actions (`tabActivated`, `tabClosed`,
-`liveSessionChanged`, `taskOpened`, `selectionCleared`, `cockpitShown`, `cockpitHidden`)
+per-domain data writes (workspace, tabs, git). UI-state actions (`userTabActivated`, `userTabClosed`,
+`userLiveSessionChanged`, `userTaskOpened`, `userSelectionCleared`, `userCockpitShown`, `userCockpitHidden`)
 are forbidden. Failures from file-watcher-triggered IO may surface via the
 `workspaceErrorSet` carve-out (audit Finding 1).
 

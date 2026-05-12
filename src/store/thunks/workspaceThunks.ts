@@ -11,7 +11,7 @@ import {
   expandedPathsSet,
   directoryToggled,
 } from "../slices/workspaceSlice";
-import { selectionCleared } from "../slices/selectionSlice";
+import { userSelectionCleared } from "../slices/selectionSlice";
 import { workspaceErrorSet, sidebarViewChanged } from "../slices/uiPrefsSlice";
 import { formatError } from "../../lib/formatError";
 
@@ -21,7 +21,7 @@ export const loadWorkspaceFromCurrentDirectory = createAsyncThunk<void, void>(
     try {
       const summary = await scanCurrentWorkspace();
       dispatch(workspaceLoaded(summary));
-      dispatch(selectionCleared());
+      dispatch(userSelectionCleared());
       dispatch(workspaceErrorSet(null));
       dispatch(directoryLoadStarted(summary.root));
       try {
