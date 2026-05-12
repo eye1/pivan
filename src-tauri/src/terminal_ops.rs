@@ -69,6 +69,9 @@ pub(crate) fn create_terminal_session(
     command.cwd(cwd_path.clone());
     command.env("TERM", "xterm-256color");
     command.env("RH_GUI_TERMINAL_SESSION_ID", session_id.to_string());
+    if cfg!(debug_assertions) {
+        command.env("REPOHUB_GUI_DEV", "1");
+    }
 
     let child = pair
         .slave

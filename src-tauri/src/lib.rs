@@ -272,6 +272,8 @@ pub fn run() {
         .manage(HarnessBridgeState::new(Arc::new(AtomicBool::new(true))))
         .manage(DictationState::default())
         .setup(|app| {
+            set_dev_dock_icon();
+
             let workspace_root = current_workspace_root()?;
 
             // Prune old state log files at startup (once, not per-append).
@@ -307,7 +309,12 @@ pub fn run() {
                     bridge_state.shutdown();
                 }
                 if let Ok(root) = current_workspace_root() {
-                    let _ = fs::remove_file(root.join(".repohub-gui-bridge.json"));
+                    let bridge_name = if cfg!(debug_assertions) {
+                        ".repohub-gui-bridge-dev.json"
+                    } else {
+                        ".repohub-gui-bridge.json"
+                    };
+                    let _ = fs::remove_file(root.join(bridge_name));
                 }
             }
         })
@@ -340,3 +347,19 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
+
+// ── macOS dev dock icon ──
+// In debug mode, sets a "DEV" badge on the dock tile via the ObjC helper
+// compiled from dev_dock_icon.m (build.rs).
+
+#[cfg(all(target_os = "macos", debug_assertions))]
+fn set_dev_dock_icon() {
+    extern "C" {
+        fn set_dev_dock_icon_from_base64(b64: *const std::ffi::c_char);
+    }
+    let c_str = std::ffi::CString::new("").unwrap();
+    unsafe { set_dev_dock_icon_from_base64(c_str.as_ptr()) };
+}
+
+#[cfg(not(all(target_os = "macos", debug_assertions)))]
+fn set_dev_dock_icon() {}

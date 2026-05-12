@@ -170,7 +170,12 @@ fn write_harness_bridge_file_atomic(
     workspace_root: &Path,
     status: &HarnessBridgeStatus,
 ) -> Result<(), String> {
-    let bridge_path = workspace_root.join(".repohub-gui-bridge.json");
+    let bridge_name = if cfg!(debug_assertions) {
+        ".repohub-gui-bridge-dev.json"
+    } else {
+        ".repohub-gui-bridge.json"
+    };
+    let bridge_path = workspace_root.join(bridge_name);
     let content = serde_json::to_string_pretty(status)
         .map_err(|err| format!("Failed to serialize bridge status: {}", err))?;
 
@@ -388,11 +393,13 @@ fn single_instance_lock_path() -> PathBuf {
     #[cfg(unix)]
     {
         let uid = unsafe { libc::getuid() };
-        std::path::PathBuf::from(format!("/tmp/repohub-gui-{}.lock", uid))
+        let suffix = if cfg!(debug_assertions) { "-dev" } else { "" };
+        std::path::PathBuf::from(format!("/tmp/repohub-gui{}-{}.lock", suffix, uid))
     }
     #[cfg(not(unix))]
     {
-        std::env::temp_dir().join("repohub-gui.lock")
+        let suffix = if cfg!(debug_assertions) { "-dev" } else { "" };
+        std::env::temp_dir().join(format!("repohub-gui{}.lock", suffix))
     }
 }
 
