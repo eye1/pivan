@@ -134,11 +134,14 @@ export const saveTabContent = createAsyncThunk<
   }
 });
 
-export const refreshOpenCleanTabsFromDisk = createAsyncThunk<void, void>(
+export const refreshOpenCleanTabsFromDisk = createAsyncThunk<void, string | void>(
   "tabs/refreshOpenCleanTabsFromDisk",
-  async (_unused, { dispatch, getState }) => {
+  async (filterPath, { dispatch, getState }) => {
     const state = getState() as RootState;
-    const openTabs = Object.values(state.tabs.byId);
+    const allTabs = Object.values(state.tabs.byId);
+    const openTabs = filterPath
+      ? allTabs.filter((t) => t.path === filterPath)
+      : allTabs;
 
     const refreshableTabs = openTabs.filter((tab) => {
       if (tab.kind === "git-diff" || tab.kind === "live-cockpit" || tab.kind === "agent-diff")

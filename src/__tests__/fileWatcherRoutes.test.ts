@@ -77,7 +77,7 @@ function dirEvent(path: string): FileWatchEvent {
 
 function noop() {
   return {
-    refreshTabs: false,
+    refreshTabs: null,
     refreshWorkspaceSummary: false,
     refreshGitStatus: false,
     reloadDirectory: null,
@@ -100,35 +100,36 @@ describe("computeFileWatchRoutes", () => {
     });
 
     it("still sets refreshTabs and refreshWorkspaceSummary for deleted files", () => {
+      const checkPath = `${ROOT}/epics/E0001/T001/v1/checklist.md`;
       const routes = computeFileWatchRoutes(
-        fileEvent(`${ROOT}/epics/E0001/T001/v1/checklist.md`, "deleted"),
+        fileEvent(checkPath, "deleted"),
         state({
-          tabs: { byId: { "tab-1": artifactTab(`${ROOT}/epics/E0001/T001/v1/checklist.md`) } },
+          tabs: { byId: { "tab-1": artifactTab(checkPath) } },
         }),
       );
-      expect(routes.refreshTabs).toBe(true);
+      expect(routes.refreshTabs).toBe(checkPath);
       expect(routes.refreshWorkspaceSummary).toBe(true);
       expect(routes.refreshGitStatus).toBe(false);
     });
 
-    it("sets refreshTabs when a project-file tab matches", () => {
+    it("sets refreshTabs to the matched path when a project-file tab matches", () => {
       const s = state({ tabs: { byId: { "tab-1": projectTab(`${ROOT}/src/App.tsx`) } } });
-      expect(computeFileWatchRoutes(fileEvent(`${ROOT}/src/App.tsx`), s).refreshTabs).toBe(true);
+      expect(computeFileWatchRoutes(fileEvent(`${ROOT}/src/App.tsx`), s).refreshTabs).toBe(
+        `${ROOT}/src/App.tsx`,
+      );
     });
 
-    it("sets refreshTabs when a task-artifact tab matches", () => {
+    it("sets refreshTabs to the matched path when a task-artifact tab matches", () => {
+      const checkPath = `${ROOT}/epics/E0001/T001/v1/checklist.md`;
       const s = state({
-        tabs: { byId: { "tab-1": artifactTab(`${ROOT}/epics/E0001/T001/v1/checklist.md`) } },
+        tabs: { byId: { "tab-1": artifactTab(checkPath) } },
       });
-      expect(
-        computeFileWatchRoutes(fileEvent(`${ROOT}/epics/E0001/T001/v1/checklist.md`), s)
-          .refreshTabs,
-      ).toBe(true);
+      expect(computeFileWatchRoutes(fileEvent(checkPath), s).refreshTabs).toBe(checkPath);
     });
 
     it("does NOT set refreshTabs for git-diff tabs", () => {
       const s = state({ tabs: { byId: { "tab-1": gitDiffTab(`${ROOT}/src/App.tsx`) } } });
-      expect(computeFileWatchRoutes(fileEvent(`${ROOT}/src/App.tsx`), s).refreshTabs).toBe(false);
+      expect(computeFileWatchRoutes(fileEvent(`${ROOT}/src/App.tsx`), s).refreshTabs).toBe(null);
     });
 
     it("sets refreshWorkspaceSummary for *checklist.md|plan.md|trace.md inside epics/", () => {
@@ -192,20 +193,29 @@ describe("computeFileWatchRoutes", () => {
       );
     });
 
-    it("sets refreshWorkspaceSummary for root children", () => {
+    it("sets refreshWorkspaceSummary for dirs under epics/", () => {
       expect(
         computeFileWatchRoutes(dirEvent(`${ROOT}/epics`), state()).refreshWorkspaceSummary,
       ).toBe(true);
-      expect(computeFileWatchRoutes(dirEvent(ROOT), state()).refreshWorkspaceSummary).toBe(true);
-    });
-
-    it("does NOT set refreshWorkspaceSummary for nested dirs", () => {
+      expect(
+        computeFileWatchRoutes(dirEvent(`${ROOT}/epics/E0001`), state()).refreshWorkspaceSummary,
+      ).toBe(true);
       expect(
         computeFileWatchRoutes(dirEvent(`${ROOT}/epics/E0001/v1`), state()).refreshWorkspaceSummary,
+      ).toBe(true);
+    });
+
+    it("does NOT set refreshWorkspaceSummary for non-epics dirs", () => {
+      expect(computeFileWatchRoutes(dirEvent(ROOT), state()).refreshWorkspaceSummary).toBe(false);
+      expect(
+        computeFileWatchRoutes(dirEvent(`${ROOT}/repos`), state()).refreshWorkspaceSummary,
+      ).toBe(false);
+      expect(
+        computeFileWatchRoutes(dirEvent(`${ROOT}/tmp`), state()).refreshWorkspaceSummary,
       ).toBe(false);
     });
 
-    it("combines reloadDirectory + refreshWorkspaceSummary", () => {
+    it("combines reloadDirectory + refreshWorkspaceSummary for expanded epics dir", () => {
       const s = state({ workspace: { summary: { root: ROOT }, expandedPaths: [`${ROOT}/epics`] } });
       expect(computeFileWatchRoutes(dirEvent(`${ROOT}/epics`), s)).toEqual({
         ...noop(),

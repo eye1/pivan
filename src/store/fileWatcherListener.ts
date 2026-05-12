@@ -46,7 +46,7 @@ export async function startFileWatcherListener(
 
       if (routes.refreshTabs) {
         coalescedDispatch("refreshTabs", () => {
-          dispatch(refreshOpenCleanTabsFromDisk());
+          dispatch(refreshOpenCleanTabsFromDisk(routes.refreshTabs!));
         });
       }
       if (routes.refreshWorkspaceSummary) {

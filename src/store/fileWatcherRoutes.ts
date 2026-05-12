@@ -10,7 +10,7 @@ export interface FileWatchEvent {
 }
 
 export interface FileWatchRoutes {
-  refreshTabs: boolean;
+  refreshTabs: string | null;
   refreshWorkspaceSummary: boolean;
   refreshGitStatus: boolean;
   reloadDirectory: string | null;
@@ -30,7 +30,7 @@ export function computeFileWatchRoutes(
   state: FileWatchRouterState,
 ): FileWatchRoutes {
   const routes: FileWatchRoutes = {
-    refreshTabs: false,
+    refreshTabs: null,
     refreshWorkspaceSummary: false,
     refreshGitStatus: false,
     reloadDirectory: null,
@@ -39,11 +39,13 @@ export function computeFileWatchRoutes(
   const { path, kind } = event;
 
   if (kind === "file-changed") {
-    const hitTabs = Object.values(state.tabs.byId).some(
-      (tab) => (tab.kind === "project-file" || tab.kind === "task-artifact") && tab.path === path,
-    );
-    if (hitTabs) {
-      routes.refreshTabs = true;
+    const hitPath =
+      Object.values(state.tabs.byId).find(
+        (tab) =>
+          (tab.kind === "project-file" || tab.kind === "task-artifact") && tab.path === path,
+      )?.path ?? null;
+    if (hitPath) {
+      routes.refreshTabs = hitPath;
     }
 
     const isEpicArtifact =
@@ -74,7 +76,8 @@ export function computeFileWatchRoutes(
     }
 
     const root = state.workspace.summary?.root;
-    if (root && (parent === root || path === root)) {
+    const epicsDir = root ? `${root}/epics` : null;
+    if (epicsDir && path.startsWith(epicsDir)) {
       routes.refreshWorkspaceSummary = true;
     }
   }
