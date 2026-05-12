@@ -259,7 +259,14 @@ export function ChecklistStructuredPane({
               .filter((s) => isStructuredSection(s) || isPhaseHeading(s.heading)),
           );
         })()
-      : document.sections;
+      : document.sections.filter((s) => {
+          // In natural mode, skip empty Goal/Notes/Dependencies sections
+          const h = normalizeChecklistHeading(s.heading);
+          if (h === "goal" || h === "notes" || h === "dependencies") {
+            return s.body.trim().length > 0;
+          }
+          return true;
+        });
 
   return (
     <div className="markdown-preview checklist-structured-preview">

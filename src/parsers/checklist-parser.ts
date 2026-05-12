@@ -4,7 +4,9 @@ import type {
   ParsedChecklistSection,
 } from "../types";
 
-// Checklist parsing
+// Checklist parsing — canonical schema v1.
+// With rh-checklist.py guaranteeing the format, we can use exact section
+// matching instead of fuzzy heuristics.
 
 export function parseChecklistDocument(content: string): ParsedChecklistDocument {
   const lines = content.replace(/\r\n/g, "\n").split("\n");
@@ -23,7 +25,7 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
     const headingMatch = line.match(/^##\s+(.+)$/);
     if (headingMatch) {
       flushSection();
-      currentHeading = headingMatch[1].trim();
+      currentHeading = headingMatch[1]!.trim();
       currentBody = [];
       continue;
     }
@@ -36,18 +38,26 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
 
   flushSection();
 
-  const findSection = (matcher: (normalizedHeading: string) => boolean) =>
-    sections.find((section) => matcher(normalizeChecklistHeading(section.heading)));
-
-  const whatsLeftSection = findSection(
-    (h) => h.includes("what's left") || h.includes("whats left"),
+  // Exact section matching with emoji-tolerance
+  const whatsLeftSection = sections.find(
+    (s) => s.heading === "👉 What's left" || s.heading === "What's left",
   );
-  const phasesSection = findSection((h) => h === "phases");
-  const outputsSection = findSection((h) => h === "outputs");
+  const phasesSection = sections.find((s) => s.heading === "Phases");
+  const outputsSection = sections.find((s) => s.heading === "Outputs");
+  const dependenciesSection = sections.find((s) => s.heading === "Dependencies");
+  const notesSection = sections.find((s) => s.heading === "Notes");
+  const goalSection = sections.find((s) => s.heading === "Goal");
 
-  const narrativeSections = sections.filter(
-    (s) => s !== whatsLeftSection && s !== phasesSection && s !== outputsSection,
-  );
+  const structuredSections = new Set([
+    whatsLeftSection,
+    phasesSection,
+    outputsSection,
+    dependenciesSection,
+    notesSection,
+    goalSection,
+  ]);
+
+  const narrativeSections = sections.filter((s) => !structuredSections.has(s));
 
   const whatsLeft = parseChecklistSectionItems(whatsLeftSection?.body ?? "");
   const phases = parseChecklistSectionItems(phasesSection?.body ?? "");
@@ -60,10 +70,14 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
     phases,
     outputs,
     narrativeSections,
-    hasStructuredSurface: whatsLeftSection != null || phases.length > 0 || outputs.length > 0,
+    hasStructuredSurface: whatsLeftSection != null || phasesSection != null || outputsSection != null,
   };
 }
 
+/**
+ * @deprecated Use exact heading matching. Kept for backward compatibility
+ * with external callers that may still rely on this normalization.
+ */
 export function normalizeChecklistHeading(heading: string) {
   return heading
     .replace(/[👉✅🟡🔴🔵☑️☑]/g, "") // eslint-disable-line no-misleading-character-class
@@ -85,7 +99,7 @@ export function parseChecklistItems(content: string): ParsedChecklistItem[] {
     if (checklistMatch || bulletMatch) {
       const indent = (checklistMatch?.[1] ?? bulletMatch?.[1] ?? "").length;
       const text = (checklistMatch?.[3] ?? bulletMatch?.[3] ?? "").trim();
-      const checked = checklistMatch ? checklistMatch[2].toLowerCase() === "x" : null;
+      const checked = checklistMatch ? checklistMatch[2]!.toLowerCase() === "x" : null;
       const item: ParsedChecklistItem = { text, checked, children: [], kind: "item" };
 
       while (stack.length > 0 && indent <= stack[stack.length - 1]!.indent) {
@@ -197,18 +211,23 @@ export function prioritizeIncompleteItems(items: ParsedChecklistItem[]) {
   return [...incomplete, ...complete];
 }
 
-// Phase-heading detection + section-body completion (for ## Phase N headings)
+// Phase-heading detection for cockpit section sorting
 
 /** True for headings like "Phase 0: …", "Phase 1 — …", "Phase 2 Title". */
 export function isPhaseHeading(heading: string): boolean {
-  return /^phase\s+\d/i.test(normalizeChecklistHeading(heading));
+  return /^phase\s+\d/i.test(
+    heading
+      .replace(/[^\w\s-]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase(),
+  );
 }
 
 /**
- * Determine whether a checklist section body is fully complete.
- * Supports two formats:
- *   1. Checkbox format  — parses items via parseChecklistSectionItems, checks all complete
- *   2. Emoji/table format — heuristic: body has work items but no 🔴 incomplete marker
+ * Determine whether a phase section body is fully complete.
+ * With canonical format, body contains `- [ ]` / `- [x]` checklist items or
+ * emoji/table format (legacy).
  */
 export function isSectionBodyComplete(body: string): boolean {
   const items = parseChecklistSectionItems(body);
@@ -217,13 +236,14 @@ export function isSectionBodyComplete(body: string): boolean {
   }
   // Heuristic for table/emoji format (✅ / 🔴 in cells)
   const hasIncomplete = body.includes("\u{1F534}") || /[-*+]\s+\[ \]/.test(body);
-  const hasWorkItems = body.includes("\u2705") || body.includes("\u{1F534}") || /\[.?\]/.test(body);
+  const hasWorkItems =
+    body.includes("\u2705") || body.includes("\u{1F534}") || /\[.?\]/.test(body);
   return hasWorkItems && !hasIncomplete;
 }
 
 /**
  * In cockpit mode, sort ## Phase N sections so incomplete phases come first
- * and completed phases sink to the bottom.  Non-phase sections stay in place.
+ * and completed phases sink to the bottom. Non-phase sections stay in place.
  */
 export function sortPhaseHeadingSections(
   sections: ParsedChecklistSection[],
@@ -231,7 +251,7 @@ export function sortPhaseHeadingSections(
   const phaseIndices = sections
     .map((s, i) => (isPhaseHeading(s.heading) ? i : -1))
     .filter((i) => i !== -1);
-  if (phaseIndices.length < 2) return sections; // nothing to reorder
+  if (phaseIndices.length < 2) return sections;
 
   const phaseSections = phaseIndices.map((i) => sections[i]!);
   const incomplete = phaseSections.filter((s) => !isSectionBodyComplete(s.body));
