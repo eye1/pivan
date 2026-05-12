@@ -50,7 +50,7 @@ describe("useCommitAndPushAction", () => {
     expect(result.current.isCommittingAll).toBe(false);
     expect(result.current.commitNotice).toEqual({
       tone: "error",
-      message: "No git repo",
+      message: "Failed to commit and push: No git repo",
     });
   });
 

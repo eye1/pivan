@@ -137,6 +137,20 @@ registerPayloadSerializer("workspace/summaryRefreshed", (payload: unknown) => {
   };
 });
 
+// ── workspace/refreshSummary/fulfilled — thunk return-value action ──
+// Same shape as workspaceLoaded / summaryRefreshed; missed in v1 because
+// the thunk dispatches summaryRefreshed as a side-dispatch but ALSO returns
+// WorkspaceSummary to Redux, which logs it as the fulfilled payload.
+
+registerPayloadSerializer("workspace/refreshSummary/fulfilled", (payload: unknown) => {
+  const p = payload as { root?: string; epics?: unknown[]; repos?: unknown[] };
+  return {
+    root: p.root ?? "?",
+    epicCount: p.epics?.length ?? 0,
+    repoCount: p.repos?.length ?? 0,
+  };
+});
+
 // ── git/gitStatusLoaded — full file list ──
 
 registerPayloadSerializer("git/gitStatusLoaded", (payload: unknown) => {

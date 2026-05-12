@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { formatError } from "../lib/formatError";
 
 export type CommitNotice = { tone: "success" | "error" | "info"; message: string };
 
@@ -53,7 +54,7 @@ export function useCommitAndPushAction(onCommitAndPushAll: () => Promise<string>
       const message = await onCommitAndPushAll();
       showCommitNotice("success", message);
     } catch (error) {
-      showCommitNotice("error", error instanceof Error ? error.message : String(error));
+      showCommitNotice("error", formatError(error, "commit and push"));
     } finally {
       setIsCommittingAll(false);
     }

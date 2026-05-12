@@ -153,8 +153,8 @@ export function EpicTaskGroup({
                     </div>
                   </li>
                   <TaskBucket
-                    title="Todo"
-                    tasks={groupedTasks.todo}
+                    title="Active"
+                    tasks={groupedTasks.active}
                     epicId={epic.id}
                     selectedTaskPath={selectedTaskPath}
                     onOpenTask={onOpenTask}
@@ -163,8 +163,8 @@ export function EpicTaskGroup({
                     onCopyTaskCommand={onCopyTaskCommand}
                   />
                   <TaskBucket
-                    title="Active"
-                    tasks={groupedTasks.active}
+                    title="Todo"
+                    tasks={groupedTasks.todo}
                     epicId={epic.id}
                     selectedTaskPath={selectedTaskPath}
                     onOpenTask={onOpenTask}
