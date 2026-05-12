@@ -1,4 +1,4 @@
-import { type RefObject, useMemo } from "react";
+import { type RefObject, useMemo, useRef } from "react";
 import type { OpenTab } from "../types";
 import {
   isChecklistPath,
@@ -9,6 +9,7 @@ import {
 import { ChecklistStructuredPane } from "./StructuredChecklistPane";
 import { TracePreviewPane } from "./StructuredTracePane";
 import { MarkdownContent } from "../sharedComponents";
+import { MarkdownSearchBar } from "./MarkdownSearchBar";
 
 // MarkdownPreviewPane — used by EditorArea for normal .md file preview
 
@@ -34,6 +35,9 @@ export function MarkdownPreviewPane({
     [tab.path, tab.content],
   );
 
+  const localRef = useRef<HTMLDivElement | null>(null);
+  const containerRef = scrollRef ?? localRef;
+
   if (structuredChecklist?.hasStructuredSurface) {
     return (
       <ChecklistStructuredPane
@@ -58,8 +62,11 @@ export function MarkdownPreviewPane({
   }
 
   return (
-    <div className="markdown-preview" ref={scrollRef}>
-      <MarkdownContent tab={tab} content={tab.content} onOpenMarkdownLink={onOpenMarkdownLink} />
+    <div className="markdown-preview-wrapper">
+      <MarkdownSearchBar containerRef={containerRef} />
+      <div className="markdown-preview" ref={containerRef}>
+        <MarkdownContent tab={tab} content={tab.content} onOpenMarkdownLink={onOpenMarkdownLink} />
+      </div>
     </div>
   );
 }

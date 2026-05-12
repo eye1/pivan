@@ -270,6 +270,17 @@ export function EditorArea() {
               ))}
             </div>
           ) : null}
+          {activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" ? (
+            <div className="tab-strip">
+              <button
+                className="tab"
+                onClick={() => window.dispatchEvent(new CustomEvent("md-preview-search-open"))}
+                title="Find in preview (⌘F)"
+              >
+                🔍
+              </button>
+            </div>
+          ) : null}
           {activeTab?.isMarkdown ||
           activeTab?.kind === "live-cockpit" ||
           activeTab?.kind === "git-diff" ? (
