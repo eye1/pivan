@@ -13,6 +13,7 @@ export interface TabsState {
   byId: Record<string, OpenTab>;
   order: string[];
   activeTabId: string | null;
+  previousActiveTabId: string | null;
   markdownModeByTabId: Record<string, MarkdownMode>;
   globalMarkdownMode: MarkdownMode;
 }
@@ -21,6 +22,7 @@ const initialState: TabsState = {
   byId: {},
   order: [],
   activeTabId: null,
+  previousActiveTabId: null,
   markdownModeByTabId: {},
   globalMarkdownMode: "source",
 };
@@ -36,17 +38,19 @@ export const tabsSlice = createSlice({
         state.order.push(tab.id);
       }
       state.byId[tab.id] = tab;
+      state.previousActiveTabId = state.activeTabId;
       state.activeTabId = tab.id;
     },
 
-    /** Close a tab. If it was active, activate the last remaining tab. */
+    /** Close a tab. If it was active, restore the previously-active tab. */
     tabClosed(state, action: PayloadAction<string>) {
       const tabId = action.payload;
       delete state.byId[tabId];
       state.order = state.order.filter((id) => id !== tabId);
       if (state.activeTabId === tabId) {
-        state.activeTabId = state.order[state.order.length - 1] ?? null;
+        state.activeTabId = state.previousActiveTabId ?? state.order[state.order.length - 1] ?? null;
       }
+      state.previousActiveTabId = null;
     },
 
     /** Activate a tab by id (physical or virtual). */
@@ -111,6 +115,7 @@ export const tabsSlice = createSlice({
       };
       if (!state.byId[tabId]) state.order.push(tabId);
       state.byId[tabId] = tab;
+      state.previousActiveTabId = state.activeTabId;
       state.activeTabId = tabId;
     },
 
@@ -138,6 +143,7 @@ export const tabsSlice = createSlice({
       };
       if (!state.byId[tabId]) state.order.push(tabId);
       state.byId[tabId] = tab;
+      state.previousActiveTabId = state.activeTabId;
       state.activeTabId = tabId;
     },
 

@@ -295,10 +295,16 @@ pub fn run() {
                 .map_err(|_| "Failed to lock harness bridge state".to_string())?;
             *current = Some(status);
 
-            // Pre-load whisper model on a background thread
-            let dict_state = app.state::<DictationState>();
-            let mut dm = dict_state.lock().map_err(|_| "dictation lock")?;
-            dictation::preload_model(&mut dm);
+            // Pre-load whisper model on a background thread (don't block setup)
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let dict_state = handle.state::<DictationState>();
+                let mut dm = match dict_state.lock() {
+                    Ok(guard) => guard,
+                    Err(_) => return,
+                };
+                dictation::preload_model(&mut dm);
+            });
             Ok(())
         })
         .on_window_event(|_window, event| {

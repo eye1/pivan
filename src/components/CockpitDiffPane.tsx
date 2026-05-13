@@ -348,6 +348,8 @@ export function CockpitDiffPane({
             scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6, useShadows: false },
             overviewRulerLanes: 0,
             hideCursorInOverviewRuler: true,
+            scrollBeyondLastLine: false,
+            scrollBeyondLastColumn: 0,
             fontSize: 13,
             automaticLayout: true,
           }}
