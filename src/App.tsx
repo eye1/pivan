@@ -1,10 +1,14 @@
-import { useRef, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 import { type TreeApi } from "react-arborist";
 import "@xterm/xterm/css/xterm.css";
 import "./App.css";
 import { useAppDispatch, useAppSelector } from "./store/hooks";
 import type { RootState } from "./store/store";
-import { workspaceErrorSet, sidebarHiddenSet } from "./store/slices/uiPrefsSlice";
+import {
+  workspaceErrorSet,
+  sidebarHiddenSet,
+  userRecentsPickerShown,
+} from "./store/slices/uiPrefsSlice";
 import { selectWorkspaceError, selectSidebarHidden } from "./store/selectors/uiPrefsSelectors";
 import type { ProjectTreeNode } from "./types";
 import { Sidebar } from "./surfaces/Sidebar";
@@ -14,6 +18,7 @@ import { useFileSearch } from "./hooks/useFileSearch";
 import { useAppLifecycle } from "./hooks/useAppLifecycle";
 import { CreateEntryModal } from "./components/CreateEntryModal";
 import { DeleteEntryModal } from "./components/DeleteEntryModal";
+import { RecentsPickerModal } from "./components/RecentsPickerModal";
 import { useShellLayout } from "./hooks/useShellLayout";
 
 function App() {
@@ -48,6 +53,19 @@ function App() {
     fileSearchInputRef,
     isFileSearchVisible,
   });
+
+  // T083 — Cmd+E shortcut for recents picker (capture phase so it works with terminal focused)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "e") {
+        e.preventDefault();
+        e.stopPropagation();
+        dispatch(userRecentsPickerShown());
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
+  }, [dispatch]);
 
   // Render
 
@@ -133,6 +151,7 @@ function App() {
 
       <CreateEntryModal />
       <DeleteEntryModal />
+      <RecentsPickerModal />
     </div>
   );
 }

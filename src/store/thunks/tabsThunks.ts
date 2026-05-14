@@ -16,6 +16,7 @@ import {
   tabContentSaved,
   tabsRefreshedFromDisk,
 } from "../slices/tabsSlice";
+import { fileOpened } from "../slices/recentsSlice";
 import { userCockpitShown, userCockpitHidden, workspaceErrorSet } from "../slices/uiPrefsSlice";
 import { selectCockpitVisible } from "../selectors/uiPrefsSelectors";
 import { LIVE_COCKPIT_TAB_ID } from "../../types";
@@ -45,6 +46,10 @@ export const openFile = createAsyncThunk<
   const existingTab = openTabs[tabId];
   if (existingTab) {
     dispatch(userTabActivated(tabId));
+    // Revisit bumps to front of recents (T083)
+    if (source === "project" || source === "task-artifact") {
+      dispatch(fileOpened({ path, source }));
+    }
     return;
   }
 
@@ -66,6 +71,10 @@ export const openFile = createAsyncThunk<
       kind: source === "project" ? "project-file" : "task-artifact",
     };
     dispatch(tabOpened(tab));
+    // Record in recents for tabless navigation (T083)
+    if (source === "project" || source === "task-artifact") {
+      dispatch(fileOpened({ path, source }));
+    }
     dispatch(workspaceErrorSet(null));
   } catch (error) {
     dispatch(workspaceErrorSet(formatError(error, `open file ${path}`)));
@@ -103,7 +112,9 @@ export const toggleCockpit = createAsyncThunk<void, void>(
       dispatch(userCockpitHidden());
       const activeId = state.tabs.activeTabId;
       if (activeId === LIVE_COCKPIT_TAB_ID) {
-        dispatch(userTabActivated(pickFallbackPhysicalTab(state)));
+        // Restore the tab that was active before the cockpit was opened (T083)
+        const prevId = state.tabs.previousActiveTabId;
+        dispatch(userTabActivated(prevId));
       }
     } else {
       dispatch(userCockpitShown());
@@ -111,15 +122,6 @@ export const toggleCockpit = createAsyncThunk<void, void>(
     }
   },
 );
-
-function pickFallbackPhysicalTab(state: RootState): string | null {
-  const order = state.tabs.order;
-  for (let i = order.length - 1; i >= 0; i--) {
-    const id = order[i];
-    if (id !== LIVE_COCKPIT_TAB_ID && state.tabs.byId[id]) return id;
-  }
-  return null;
-}
 
 export const saveTabContent = createAsyncThunk<
   void,

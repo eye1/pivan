@@ -14,6 +14,8 @@ export interface UiPrefsState {
   cockpitRailWidth: number;
   /** T057 — cockpit visibility is purely user-driven boolean, persisted across sessions */
   cockpitVisible: boolean;
+  /** T083 — recents picker modal visibility; purely user-driven */
+  recentsPickerVisible: boolean;
   autoCommitEnabled: boolean;
   workspaceError: string | null;
 }
@@ -42,6 +44,7 @@ const initialState: UiPrefsState = {
   sidebarHidden: loadPref<boolean>("repohub-gui.sidebar-hidden", false),
   cockpitRailWidth: loadPref<number>("repohub-gui.cockpit-rail-width", 280),
   cockpitVisible: false, // not persisted — ephemeral UI state
+  recentsPickerVisible: false, // not persisted — ephemeral UI state
   autoCommitEnabled: false,
   workspaceError: null,
 };
@@ -87,6 +90,14 @@ export const uiPrefsSlice = createSlice({
     cockpitHidden(state) {
       state.cockpitVisible = false;
     },
+    /** T083 — user opens recents picker via Cmd+E */
+    recentsPickerShown(state) {
+      state.recentsPickerVisible = true;
+    },
+    /** T083 — user dismisses recents picker */
+    recentsPickerHidden(state) {
+      state.recentsPickerVisible = false;
+    },
     autoCommitSet(state, action: PayloadAction<boolean>) {
       state.autoCommitEnabled = action.payload;
     },
@@ -112,6 +123,8 @@ export const {
   cockpitRailWidthChanged,
   cockpitShown: userCockpitShown,
   cockpitHidden: userCockpitHidden,
+  recentsPickerShown: userRecentsPickerShown,
+  recentsPickerHidden: userRecentsPickerHidden,
   autoCommitSet,
   workspaceErrorSet,
 } = uiPrefsSlice.actions;

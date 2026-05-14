@@ -45,6 +45,7 @@ vi.mock("../store/hooks", () => ({
         workspaceError: null,
       },
       modal: { createEntryRequest: null, deleteEntryRequest: null },
+      recents: { entries: [] },
     });
   }),
 }));

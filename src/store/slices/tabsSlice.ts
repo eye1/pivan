@@ -55,6 +55,9 @@ export const tabsSlice = createSlice({
 
     /** Activate a tab by id (physical or virtual). */
     tabActivated(state, action: PayloadAction<string | null>) {
+      if (state.activeTabId !== action.payload) {
+        state.previousActiveTabId = state.activeTabId;
+      }
       state.activeTabId = action.payload;
     },
 

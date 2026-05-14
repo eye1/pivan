@@ -18,7 +18,13 @@ import { registerMonacoInjector } from "../lib/dictationService";
 
 type MonacoEditor = Parameters<OnMount>[0];
 
-export function TabEditorPane({ tab, markdownMode }: { tab: OpenTab; markdownMode: MarkdownMode }) {
+export function TabEditorPane({
+  tab,
+  markdownMode,
+}: {
+  tab: OpenTab;
+  markdownMode: MarkdownMode;
+}) {
   const dispatch = useAppDispatch();
 
   // Local content — starts fresh on every remount (keyed by tab ID)

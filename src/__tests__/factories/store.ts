@@ -13,6 +13,7 @@ import { tabsSlice } from "../../store/slices/tabsSlice";
 import { gitSlice } from "../../store/slices/gitSlice";
 import { workspaceSlice } from "../../store/slices/workspaceSlice";
 import { uiPrefsSlice } from "../../store/slices/uiPrefsSlice";
+import { recentsSlice } from "../../store/slices/recentsSlice";
 import { modalSlice } from "../../store/slices/modalSlice";
 import type { RootState } from "../../store/store";
 
@@ -24,6 +25,7 @@ const ALL_REDUCERS = {
   git: gitSlice.reducer,
   workspace: workspaceSlice.reducer,
   uiPrefs: uiPrefsSlice.reducer,
+  recents: recentsSlice.reducer,
   modal: modalSlice.reducer,
 };
 

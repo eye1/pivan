@@ -13,6 +13,7 @@ import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { gitSlice } from "../store/slices/gitSlice";
 import { workspaceSlice } from "../store/slices/workspaceSlice";
 import { selectionSlice } from "../store/slices/selectionSlice";
+import { recentsSlice } from "../store/slices/recentsSlice";
 import { makeProjectFileTab } from "./factories";
 
 // ---------------------------------------------------------------------------
@@ -29,6 +30,7 @@ function createTestStore(initialState: Record<string, unknown> = {}) {
       git: gitSlice.reducer,
       workspace: workspaceSlice.reducer,
       selection: selectionSlice.reducer,
+      recents: recentsSlice.reducer,
     },
     preloadedState: initialState as any,
   });
@@ -198,24 +200,25 @@ describe("EditorArea component", () => {
     expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined();
   });
 
-  it("calls dispatch(tabClosed) when close button clicked", () => {
-    const tab = makeProjectFileTab();
+  // T083 — tab strip replaced with breadcrumb; all tabs live in DOM
+  it("renders breadcrumb with active file name", () => {
+    const tab = makeProjectFileTab({ id: "tab-1", name: "file1.ts" });
     const store = createTestStore(makeTabStoreState([tab], tab.id));
-    const dispatchSpy = vi.spyOn(store, "dispatch");
-    renderEditorArea(store);
-    const closeBtn = screen.getByText("×");
-    closeBtn.click();
-    expect(dispatchSpy).toHaveBeenCalledWith(
-      expect.objectContaining({ type: "tabs/tabClosed", payload: tab.id }),
-    );
-  });
-
-  it("renders tab strip with all open tabs", () => {
-    const tab1 = makeProjectFileTab({ id: "tab-1", name: "file1.ts" });
-    const tab2 = makeProjectFileTab({ id: "tab-2", name: "file2.md" });
-    const store = createTestStore(makeTabStoreState([tab1, tab2], tab1.id));
     renderEditorArea(store);
     expect(screen.getByText("file1.ts")).toBeDefined();
-    expect(screen.getByText("file2.md")).toBeDefined();
+  });
+
+  it("keeps all open tabs in DOM (T083 — tabs stay mounted)", () => {
+    const tab1 = makeProjectFileTab({ id: "tab-1", name: "file1.ts", path: "/ws/file1.ts" });
+    const tab2 = makeProjectFileTab({ id: "tab-2", name: "file2.md", path: "/ws/file2.md" });
+    const store = createTestStore(makeTabStoreState([tab1, tab2], tab1.id));
+    const { container } = renderEditorArea(store);
+    // Breadcrumb shows active tab name only
+    expect(screen.getByText("file1.ts")).toBeDefined();
+    // Both tab-panel-inner divs exist in DOM (one active, one inactive)
+    const panels = container.querySelectorAll(".tab-panel-inner");
+    expect(panels).toHaveLength(2);
+    expect(panels[0].className).toContain("is-active");
+    expect(panels[1].className).toContain("is-inactive");
   });
 });

@@ -95,6 +95,7 @@ describe("uiPrefsSlice — hideDoneToggled", () => {
       sidebarHidden: false,
       cockpitRailWidth: 280,
       cockpitVisible: false,
+      recentsPickerVisible: false,
       autoCommitEnabled: false,
       workspaceError: null,
     };
@@ -170,6 +171,7 @@ describe("uiPrefsSlice — cockpit visibility", () => {
       sidebarHidden: false,
       cockpitRailWidth: 280,
       cockpitVisible: true,
+      recentsPickerVisible: false,
       autoCommitEnabled: false,
       workspaceError: null,
     };
@@ -210,6 +212,7 @@ describe("uiPrefsSlice — workspaceErrorSet", () => {
       sidebarHidden: false,
       cockpitRailWidth: 280,
       cockpitVisible: false,
+      recentsPickerVisible: false,
       autoCommitEnabled: false,
       workspaceError: "stale error",
     };

@@ -1,6 +1,7 @@
 import { useMemo, useCallback } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
+  selectOpenTabs,
   selectVisibleTabs,
   selectActiveTab,
   selectActiveTabId,
@@ -16,10 +17,9 @@ import { openFile, refreshActiveTab, toggleCockpit } from "../store/thunks/tabsT
 import { loadDiff } from "../store/thunks/gitThunks";
 import {
   tabMarkdownModeChanged,
-  userTabClosed,
-  userTabActivated,
   agentDiffTabUpdated,
 } from "../store/slices/tabsSlice";
+import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
 import type { RootState } from "../store/store";
 import { DiffEditor } from "@monaco-editor/react";
 import type { AgentDiffTab, EditRecord, MarkdownMode } from "../types";
@@ -137,10 +137,7 @@ export function DiffViewerPane({
     <EmptyState title="Loading diff" body="Preparing HEAD vs working-tree comparison…" />
   ) : selectedDiffPath ? (
     <div className="diff-viewer-pane">
-      <div className="diff-meta-row">
-        <span className="tree-meta">{selectedDiffPath}</span>
-        {diffNotice ? <span className="muted-note">{diffNotice}</span> : null}
-      </div>
+      {diffNotice ? <div className="diff-meta-row"><span className="muted-note">{diffNotice}</span></div> : null}
       <div className="editor-pane diff-editor-pane">
         <DiffEditor
           key={gitDiffKey(selectedDiffPath)}
@@ -178,7 +175,8 @@ export function EditorArea() {
   const dispatch = useAppDispatch();
 
   // Tabs — from Redux
-  const openTabs = useAppSelector(selectVisibleTabs);
+  const openTabs = useAppSelector(selectOpenTabs);
+  const allVisibleTabs = useAppSelector(selectVisibleTabs);
   const activeTabId = useAppSelector(selectActiveTabId);
   const activeTab = useAppSelector(selectActiveTab);
 
@@ -211,94 +209,113 @@ export function EditorArea() {
     return markdownModes[activeTab.id] ?? "preview";
   }, [activeTab, markdownModes]);
 
+  // T083 — breadcrumb: filename from tab name, trail is workspace-relative directory path
+  const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? "");
+  const breadcrumb = useMemo(() => {
+    if (!activeTab || activeTab.kind === "live-cockpit") return null;
+    const path = activeTab.path;
+    const filename = activeTab.name;
+    // Strip workspace root prefix to get relative path
+    const relPath = workspaceRoot && path.startsWith(workspaceRoot)
+      ? path.slice(workspaceRoot.length).replace(/^\//, "")
+      : path;
+    const parts = relPath.split("/");
+    // Trail = everything except the filename
+    const trail = parts.length > 1 ? parts.slice(0, -1).join("/") : "";
+    return { filename, trail };
+  }, [activeTab, workspaceRoot]);
+
+  // T083 — keep all tabs mounted in DOM (preserves editor/preview state)
   const orderedTabs = useMemo(() => {
-    const cockpitTabs = openTabs.filter((tab) => tab.id === "task-cockpit:live");
-    const otherTabs = openTabs.filter((tab) => tab.id !== "task-cockpit:live");
+    const cockpitTabs = allVisibleTabs.filter((tab) => tab.id === "task-cockpit:live");
+    const otherTabs = allVisibleTabs.filter((tab) => tab.id !== "task-cockpit:live");
     return [...cockpitTabs, ...otherTabs];
-  }, [openTabs]);
+  }, [allVisibleTabs]);
 
   return (
     <section className="panel editor-panel">
       <div className="panel-header editor-tabs">
-        <>
-          <div className="tab-strip grow">
-            {orderedTabs.length > 0 ? (
-              orderedTabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  className={[
-                    activeTabId === tab.id ? "tab active closable-tab" : "tab closable-tab",
-                    tab.id === "task-cockpit:live" ? "cockpit-editor-tab" : "",
-                    tab.kind === "git-diff" ? "diff-editor-tab" : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  onClick={() => dispatch(userTabActivated(tab.id))}
-                >
-                  <span>{tab.name}</span>
-                  <span
-                    className="close-x"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      if (tab.id === "task-cockpit:live") {
-                        dispatch(toggleCockpit());
-                        return;
-                      }
-                      dispatch(userTabClosed(tab.id));
-                    }}
-                  >
-                    ×
-                  </span>
-                </button>
-              ))
-            ) : (
-              <div className="tab active">Welcome</div>
-            )}
-          </div>
-
-          {activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" ? (
-            <div className="tab-strip">
-              {(activeTab.isReadOnly
-                ? (["preview"] as MarkdownMode[])
-                : (["source", "preview", "split"] as MarkdownMode[])
-              ).map((mode) => (
-                <button
-                  key={mode}
-                  className={markdownMode === mode ? "tab active" : "tab"}
-                  onClick={() => {
-                    if (activeTabId) dispatch(tabMarkdownModeChanged({ tabId: activeTabId, mode }));
-                  }}
-                >
-                  {mode}
-                </button>
-              ))}
-            </div>
-          ) : null}
-          {activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" ? (
-            <div className="tab-strip">
+        {/* T083 — breadcrumb + actions (no tab strip) */}
+        {/* Markdown mode buttons first (left), so right-side controls stay fixed */}
+        {activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" ? (
+          <div className="tab-strip">
+            {(activeTab.isReadOnly
+              ? (["preview"] as MarkdownMode[])
+              : (["source", "preview", "split"] as MarkdownMode[])
+            ).map((mode) => (
               <button
-                className="tab"
-                onClick={() => window.dispatchEvent(new CustomEvent("md-preview-search-open"))}
-                title="Find in preview (⌘F)"
+                key={mode}
+                className={markdownMode === mode ? "tab active" : "tab"}
+                onClick={() => {
+                  if (activeTabId) dispatch(tabMarkdownModeChanged({ tabId: activeTabId, mode }));
+                }}
               >
-                🔍
+                {mode}
               </button>
-            </div>
-          ) : null}
-          {activeTab?.isMarkdown ||
-          activeTab?.kind === "live-cockpit" ||
-          activeTab?.kind === "git-diff" ? (
-            <div className="tab-strip">
-              <button className="tab" onClick={handleRefreshTab} title="Refresh content">
-                ↺
-              </button>
-            </div>
-          ) : null}
-        </>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="editor-breadcrumb grow">
+          {breadcrumb ? (
+            <>
+              <span className="breadcrumb-filename">{breadcrumb.filename}</span>
+              {breadcrumb.trail ? (
+                <span className="breadcrumb-trail">— {breadcrumb.trail}</span>
+              ) : null}
+            </>
+          ) : activeTab?.kind === "live-cockpit" ? (
+            <span className="breadcrumb-filename">Cockpit</span>
+          ) : activeTab ? (
+            <span className="breadcrumb-filename">{activeTab.name}</span>
+          ) : (
+            <span className="breadcrumb-filename">Welcome</span>
+          )}
+        </div>
+
+        {activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" ? (
+          <div className="tab-strip">
+            <button
+              className="tab"
+              onClick={() => window.dispatchEvent(new CustomEvent("md-preview-search-open"))}
+              title="Find in preview (⌘F)"
+            >
+              🔍
+            </button>
+          </div>
+        ) : null}
+
+        {activeTab?.isMarkdown ||
+        activeTab?.kind === "live-cockpit" ||
+        activeTab?.kind === "git-diff" ? (
+          <div className="tab-strip">
+            <button className="tab" onClick={handleRefreshTab} title="Refresh content">
+              ↺
+            </button>
+          </div>
+        ) : null}
+
+        {/* Recents shortcut */}
+        <button
+          className="editor-action-btn"
+          onClick={() => dispatch(userRecentsPickerShown())}
+          title="Recent files (⌘E)"
+        >
+          ⌘E
+        </button>
+
+        {/* Cockpit toggle */}
+        <button
+          className={`editor-action-btn${activeTab?.kind === "live-cockpit" ? " active" : ""}`}
+          onClick={() => dispatch(toggleCockpit())}
+          title="Toggle cockpit"
+        >
+          ⚙
+        </button>
       </div>
 
       <div className="panel-body editor-surface">
-        {openTabs.length === 0 ? (
+        {orderedTabs.length === 0 ? (
           <div className="welcome-grid minimal-welcome">
             <div className="content-card welcome-hero-card minimal-welcome-card">
               <div className="hero-title">RepoHub GUI</div>

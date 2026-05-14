@@ -43,7 +43,7 @@ describe("TabEditorPane extraction (T069)", () => {
     expect(editorAreaSource).toContain("<TabEditorPane key={tab.id}");
   });
 
-  it("EditorArea uses orderedTabs.map for content rendering (all tabs live in DOM)", () => {
+  it("EditorArea uses orderedTabs.map for content rendering (tabs stay in DOM)", () => {
     expect(editorAreaSource).toContain("orderedTabs.map((tab) =>");
   });
 
