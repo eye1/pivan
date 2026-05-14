@@ -75,6 +75,8 @@ export type GitRepoStatus = {
   files: GitChangedFile[];
 };
 
+export type MultiRepoGitStatus = GitRepoStatus[];
+
 export type AgentStatus = "busy" | "idle" | "awaiting-input" | "unknown";
 
 export type HarnessEventType =

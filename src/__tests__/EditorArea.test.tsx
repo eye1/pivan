@@ -139,11 +139,11 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
     },
     sessions: { byId: {} },
     git: {
-      gitStatus: null,
+      allReposGitStatus: null,
       selectedDiffPath: null,
       diffOriginalContent: null,
       diffModifiedContent: null,
-      isLoadingGitStatus: false,
+      isLoadingAllReposGitStatus: false,
       isLoadingDiff: false,
       diffNotice: null,
     },

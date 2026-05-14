@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { GitRepoStatus } from "../types";
+import type { MultiRepoGitStatus } from "../types";
 
-export function listGitChanges(path: string) {
-  return invoke<GitRepoStatus | null>("list_git_changes", { path });
+export function listAllGitChanges() {
+  return invoke<MultiRepoGitStatus>("list_all_git_changes");
 }
 
 export function readGitHeadFile(path: string) {

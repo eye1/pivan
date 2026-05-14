@@ -66,6 +66,48 @@ describe("workspaceSlice — directoryLoaded", () => {
     expect(state.loadingDirectories).not.toContain("/src");
   });
 
+  it("does not replace entries reference when listing is structurally identical", () => {
+    const entries = [
+      { name: "index.ts", path: "/src/index.ts", isDirectory: false, isFile: true },
+      { name: "lib", path: "/src/lib", isDirectory: true, isFile: false },
+    ];
+    const prev: WorkspaceState = {
+      summary: null,
+      directoryEntries: { "/src": entries },
+      expandedPaths: [],
+      loadingDirectories: [],
+      projectSelectedPath: null,
+    };
+    // Same structure, different array reference (as a backend re-scan would return)
+    const sameListing = [
+      { name: "index.ts", path: "/src/index.ts", isDirectory: false, isFile: true },
+      { name: "lib", path: "/src/lib", isDirectory: true, isFile: false },
+    ];
+    const state = reducer(prev, actions.directoryLoaded({ path: "/src", entries: sameListing }));
+    // Reference must be preserved — no re-render of the file tree.
+    expect(state.directoryEntries["/src"]).toBe(entries);
+  });
+
+  it("replaces entries when a file is added", () => {
+    const original = [
+      { name: "index.ts", path: "/src/index.ts", isDirectory: false, isFile: true },
+    ];
+    const prev: WorkspaceState = {
+      summary: null,
+      directoryEntries: { "/src": original },
+      expandedPaths: [],
+      loadingDirectories: [],
+      projectSelectedPath: null,
+    };
+    const updated = [
+      { name: "index.ts", path: "/src/index.ts", isDirectory: false, isFile: true },
+      { name: "new.ts", path: "/src/new.ts", isDirectory: false, isFile: true },
+    ];
+    const state = reducer(prev, actions.directoryLoaded({ path: "/src", entries: updated }));
+    expect(state.directoryEntries["/src"]).not.toBe(original);
+    expect(state.directoryEntries["/src"]).toEqual(updated);
+  });
+
   it("overwrites existing entries for the same path", () => {
     const prev: WorkspaceState = {
       summary: null,

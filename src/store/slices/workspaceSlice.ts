@@ -1,6 +1,20 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { WorkspaceSummary as WsSummary, FileTreeEntry } from "../../types";
 
+/**
+ * Cheap equality check for a directory listing.
+ * Compares entry count → paths → names → isDirectory flags.
+ * Editing a file changes nothing in the listing; only add/delete/rename does.
+ */
+function areDirectoryEntriesEqual(a: FileTreeEntry[] | undefined, b: FileTreeEntry[]): boolean {
+  if (!a) return false;
+  if (a.length !== b.length) return false;
+  return a.every((ea, i) => {
+    const eb = b[i];
+    return ea.path === eb.path && ea.name === eb.name && ea.isDirectory === eb.isDirectory;
+  });
+}
+
 export interface WorkspaceState {
   summary: WsSummary | null;
   directoryEntries: Record<string, FileTreeEntry[]>;
@@ -28,8 +42,13 @@ export const workspaceSlice = createSlice({
       state.summary = action.payload;
     },
     directoryLoaded(state, action: PayloadAction<{ path: string; entries: FileTreeEntry[] }>) {
-      state.directoryEntries[action.payload.path] = action.payload.entries;
-      state.loadingDirectories = state.loadingDirectories.filter((d) => d !== action.payload.path);
+      const { path, entries } = action.payload;
+      state.loadingDirectories = state.loadingDirectories.filter((d) => d !== path);
+      // Skip reference replacement when the listing is structurally identical.
+      // A pure file edit does not change the directory listing; only add/delete/rename does.
+      if (!areDirectoryEntriesEqual(state.directoryEntries[path], entries)) {
+        state.directoryEntries[path] = entries;
+      }
     },
     directoryLoadStarted(state, action: PayloadAction<string>) {
       if (!state.loadingDirectories.includes(action.payload)) {

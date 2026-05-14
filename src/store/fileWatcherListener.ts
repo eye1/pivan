@@ -4,7 +4,7 @@ import type { FileWatchEvent, FileWatchEventKind } from "./fileWatcherRoutes";
 import { computeFileWatchRoutes } from "./fileWatcherRoutes";
 import { refreshOpenCleanTabsFromDisk } from "./thunks/tabsThunks";
 import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "./thunks/workspaceThunks";
-import { loadGitStatus } from "./thunks/gitThunks";
+import { loadAllGitStatus, loadDiff } from "./thunks/gitThunks";
 
 interface TauriFileWatchEvent {
   path: string;
@@ -54,9 +54,14 @@ export async function startFileWatcherListener(
           dispatch(refreshWorkspaceSummary());
         });
       }
-      if (routes.refreshGitStatus) {
-        coalescedDispatch("loadGitStatus", () => {
-          dispatch(loadGitStatus(payload.path));
+      if (routes.refreshGitData && getState().uiPrefs.sidebarView === "diff") {
+        coalescedDispatch("loadAllGitStatus", () => {
+          dispatch(loadAllGitStatus({ background: true }));
+        });
+      }
+      if (routes.refreshDiffPath) {
+        coalescedDispatch(`loadDiff:${routes.refreshDiffPath}`, () => {
+          dispatch(loadDiff({ path: routes.refreshDiffPath!, openTabs: Object.values(getState().tabs.byId) }));
         });
       }
       if (routes.reloadDirectory) {

@@ -142,7 +142,7 @@ Seven slices. One file per slice, single-responsibility.
 | `sessionsSlice` | per-session `{taskPath, cockpitDiffSelection, reviewComments, overallByTurn}` | `useCockpitSessionState`, `useReviewComments`, `terminalSessionTaskPaths` |
 | `selectionSlice` | `epicId`, `taskPath`, `browsedPath` | `useSelectionState` |
 | `tabsSlice` | `openTabs`, `activeTabId`, per-tab `markdownMode` | `useTabs` (state portion) |
-| `gitSlice` | `gitStatus`, `selectedDiffPath`, `diffOriginalContent`, `diffModifiedContent`, loading/notice state | `useGitDiff` (state portion) |
+| `gitSlice` | `allReposGitStatus`, `selectedDiffPath`, `diffOriginalContent`, `diffModifiedContent`, loading/notice state | `useGitDiff` (state portion) |
 | `workspaceSlice` | `workspace`, `directoryEntries`, `expandedPaths`, `loadingDirectories` | `useWorkspaceTree` (state portion) |
 | `uiPrefsSlice` | `sidebarView`, `sidebarWidth`, `terminalHeight`, `hideDone`, `isCockpitRailExpanded`, `activeCockpitRailPanel`, `sidebarHidden`, `cockpitRailWidth`, `cockpitVisible`, `autoCommitEnabled`, `workspaceError` | `useUiPreferences`, `useAutocommitMode`, App.tsx local `useState` cells |
 
@@ -175,7 +175,7 @@ Seven slices. One file per slice, single-responsibility.
 | `browsedTaskPath` | `selection` | ❌ | Cross-component (Sidebar highlight + workspace refresh) |
 | `openTabs` | `tabs` | ❌ | Cross-component (App + EditorArea + harness listener file refresh) |
 | `activeTabId` | `tabs` | ❌ | Cross-component (App + EditorArea) |
-| `gitStatus` | `git` | ❌ | Async lifecycle (git ops), cross-component (Sidebar diff + EditorArea) |
+| `allReposGitStatus` | `git` | ❌ | Async lifecycle (multi-repo diff scan), cross-component (Sidebar diff + per-repo commit refresh) |
 | `selectedDiffPath` | `git` | ❌ | Cross-component (Sidebar diff + EditorArea diff viewer) |
 | `diffOriginalContent` | `git` | ❌ | Async lifecycle (git diff load) |
 | `diffModifiedContent` | `git` | ❌ | Async lifecycle (git diff load) |
@@ -195,6 +195,7 @@ Seven slices. One file per slice, single-responsibility.
 | `createEntryRequest`, `deleteEntryRequest` | `useFileEntryActions` `useReducer` | Mutually-exclusive modal state, local to one component |
 | `fileSearchQuery`, `fileSearchResults`, `isSearchingFiles` | `useFileSearch` `useState` | Debounced view-only, no cross-component readers |
 | `isFileSearchVisible` | `useFileSearch` `useState` | View-only search panel toggle |
+| `expandedRepoRoots` | `Sidebar.tsx` `useState` | Diff-view-only collapse/expand presentation state; no cross-component readers |
 | `dictationState` | `useDictation` `useState` | Speech-recognition state machine, fire-and-forget, no consumers |
 | `editWindow` state (selectedEditIdx, windowStart) | `useEditWindow` `useState` | Modal lifecycle for a single edit dialog |
 | `commitAndPush` notice/in-flight | `useCommitAndPushAction` `useState` | Single button's notice + busy state |
@@ -366,7 +367,8 @@ burst writes (e.g. `git checkout` of 50 files) into one trailing-edge dispatch p
 |---|---|
 | `file-changed` on a tab's underlying path | `refreshOpenCleanTabsFromDisk()` |
 | `file-changed` on `epics/**/checklist.md`, `plan.md`, `trace.md` | `refreshWorkspaceSummary()` |
-| `file-changed` on any path in workspace | `loadGitStatus(path)` |
+| `file-changed` on any path in workspace while Diff is open | `loadAllGitStatus()` |
+| `file-changed` on an open git-diff tab path | `loadDiff({ path, openTabs })` |
 | `directory-changed` inside `expandedPaths` | `ensureDirectoryLoaded({ path, forceRefresh: true, silent: true })` |
 | `directory-changed` on workspace-root child | `refreshWorkspaceSummary()` |
 

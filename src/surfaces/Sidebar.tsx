@@ -1,6 +1,7 @@
-import { type RefObject, useMemo } from "react";
+import { type RefObject, useMemo, useState } from "react";
 import { type TreeApi } from "react-arborist";
 import type { EpicSummary, FileSearchResult, ProjectTreeNode } from "../types";
+import { shallowEqual } from "react-redux";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
 import {
@@ -8,14 +9,13 @@ import {
   selectHighlightedTaskPath,
 } from "../store/selectors/selectionSelectors";
 import {
-  selectVisibleTabs,
-  selectActiveTabId,
   selectIsLiveCockpitOpen,
 } from "../store/selectors/tabsSelectors";
 import {
-  selectGitStatus,
-  selectIsLoadingGitStatus,
+  selectAllReposGitStatus,
+  selectIsLoadingAllReposGitStatus,
   selectSelectedDiffPath,
+  selectReposWithChanges,
 } from "../store/selectors/gitSelectors";
 import { sidebarViewChanged, hideDoneToggled } from "../store/slices/uiPrefsSlice";
 import { epicSelected } from "../store/slices/selectionSlice";
@@ -29,25 +29,15 @@ import {
   refreshProjectTree,
   syncDirectoryOpenState,
 } from "../store/thunks/workspaceThunks";
-import {
-  commitAndPushAllFromWorkspace,
-  refreshGitStatusForWorkspace,
-} from "../store/thunks/gitThunks";
+import { commitAndPushRepo, loadAllGitStatus } from "../store/thunks/gitThunks";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
-import {
-  computeEpicProgressPercent,
-  filterVisibleTasks,
-  isCompletedEpic,
-  isNewGitStatus,
-  isOngoingEpic,
-} from "../parsers";
+import { computeEpicProgressPercent, filterVisibleTasks, isCompletedEpic, isOngoingEpic } from "../parsers";
 import { buildProjectTree } from "../parsers";
 import { EmptyState } from "../sharedComponents";
 import { FileSearchResults, ProjectTreePanel } from "../components/ProjectTreePanel";
-import { useCommitAndPushAction } from "../hooks/useCommitAndPushAction";
 import { useDictation } from "../hooks/useDictation";
-import { DiffFileListItem } from "../components/DiffFileListItem";
 import { EpicTaskGroup } from "../components/EpicTaskGroup";
+import { DiffRepoGroup } from "../components/DiffRepoGroup";
 import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";
 
 // Sidebar — left panel (tasks / files / diff views + nav tabs)
@@ -85,8 +75,9 @@ export function Sidebar({
   const selectedEpicId = useAppSelector(selectSelectedEpicId);
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
   const hideDone = useAppSelector((s: RootState) => s.uiPrefs.hideDone);
-  const gitStatus = useAppSelector(selectGitStatus);
-  const isLoadingGitStatus = useAppSelector(selectIsLoadingGitStatus);
+  const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
+  const reposWithChanges = useAppSelector(selectReposWithChanges, shallowEqual);
+  const isLoadingAllReposGitStatus = useAppSelector(selectIsLoadingAllReposGitStatus);
   const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
   const isLiveCockpitOpen = useAppSelector(selectIsLiveCockpitOpen);
   const directoryEntries = useAppSelector((s: RootState) => s.workspace.directoryEntries);
@@ -117,14 +108,6 @@ export function Sidebar({
     };
   }, [workspaceSummary, hideDone]);
 
-  const groupedGitFiles = useMemo(() => {
-    const files = gitStatus?.files ?? [];
-    return {
-      changed: files.filter((file) => !isNewGitStatus(file.status)),
-      added: files.filter((file) => isNewGitStatus(file.status)),
-    };
-  }, [gitStatus]);
-
   const rootEntries = useMemo(
     () => (workspaceRoot ? (directoryEntries[workspaceRoot] ?? []) : []),
     [workspaceRoot, directoryEntries],
@@ -134,25 +117,39 @@ export function Sidebar({
     [rootEntries, directoryEntries],
   );
 
-  const openTabs = useAppSelector(selectVisibleTabs);
-  const activeTabId = useAppSelector(selectActiveTabId);
-  // Tree selection: show revealed path (from reveal button) or
-  // the currently active project-file tab path.
-  const treeSelection = useMemo(() => {
-    if (projectSelectedPath) return projectSelectedPath;
-    const activeProjectTab = openTabs.find(
-      (tab) => tab.id === activeTabId && tab.kind === "project-file",
-    );
-    return activeProjectTab?.path ?? null;
-  }, [projectSelectedPath, openTabs, activeTabId]);
+  // Tree selection: only the explicitly revealed path (reveal button or task click).
+  // Removed active-tab fallback — auto-expanding the tree on every tab switch forced
+  // ancestor directories open and made them impossible to collapse.
+  const treeSelection = projectSelectedPath;
 
   const hasWorkspace = workspaceRoot !== null;
+  const [expandedRepoRoots, setExpandedRepoRoots] = useState<Record<string, boolean>>({});
 
-  // --- Commit-and-push with UI state ---
+  const repoGroups = useMemo(
+    () =>
+      reposWithChanges.map((repoStatus) => {
+        const autoExpanded = repoStatus.files.some((file) => file.path === selectedDiffPath);
+        return {
+          repoStatus,
+          isExpanded: expandedRepoRoots[repoStatus.repoRoot] ?? autoExpanded,
+        };
+      }),
+    [reposWithChanges, selectedDiffPath, expandedRepoRoots],
+  );
 
-  const commitFn = () => dispatch(commitAndPushAllFromWorkspace()).unwrap();
-  const { isCommittingAll, commitNotice, handleCommitAndPushAll } =
-    useCommitAndPushAction(commitFn);
+  const allReposExpanded = repoGroups.length > 0 && repoGroups.every((group) => group.isExpanded);
+
+  function toggleAllRepoGroups() {
+    const nextExpanded = !allReposExpanded;
+    setExpandedRepoRoots(
+      Object.fromEntries(repoGroups.map(({ repoStatus }) => [repoStatus.repoRoot, nextExpanded])),
+    );
+  }
+
+  function formatRepoLabel(repoRoot: string) {
+    const baseName = repoRoot.split("/").pop() ?? repoRoot;
+    return repoRoot === workspaceRoot ? `${baseName} (harness)` : baseName;
+  }
 
   function handleCopyTaskCommand(command: string) {
     navigator.clipboard.writeText(command).catch(() => {});
@@ -493,12 +490,12 @@ export function Sidebar({
                 <div className="task-filter-row diff-header-actions">
                   <button
                     className="secondary-button compact-button icon-button"
-                    onClick={() => void dispatch(refreshGitStatusForWorkspace())}
+                    onClick={() => void dispatch(loadAllGitStatus())}
                     title="Refresh diff"
                     aria-label="Refresh diff"
-                    disabled={isLoadingGitStatus}
+                    disabled={isLoadingAllReposGitStatus}
                   >
-                    {isLoadingGitStatus ? (
+                    {isLoadingAllReposGitStatus ? (
                       "…"
                     ) : (
                       <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -522,86 +519,89 @@ export function Sidebar({
                     )}
                   </button>
                   <button
-                    className={
-                      isCommittingAll
-                        ? "secondary-button compact-button diff-commit-button in-progress"
-                        : "secondary-button compact-button diff-commit-button"
-                    }
-                    onClick={() => {
-                      void handleCommitAndPushAll();
-                    }}
-                    disabled={isCommittingAll || !gitStatus || gitStatus.files.length === 0}
-                    title="Commit and push all changed files"
+                    className="secondary-button compact-button icon-button"
+                    onClick={toggleAllRepoGroups}
+                    disabled={reposWithChanges.length === 0}
+                    title={allReposExpanded ? "Collapse all repos" : "Expand all repos"}
+                    aria-label={allReposExpanded ? "Collapse all repos" : "Expand all repos"}
                   >
-                    {isCommittingAll ? (
-                      <span className="diff-commit-button-label">
-                        <span className="button-spinner" aria-hidden="true" /> Committing…
-                      </span>
+                    {allReposExpanded ? (
+                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                        <path
+                          d="M4 9.5 8 6 12 9.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                        <path
+                          d="M4 13 8 9.5 12 13"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
                     ) : (
-                      "Commit & Push All"
+                      <svg viewBox="0 0 16 16" aria-hidden="true">
+                        <path
+                          d="M4 6.5 8 10 12 6.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                        <path
+                          d="M4 3 8 6.5 12 3"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.4"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
                     )}
                   </button>
                 </div>
               </div>
-              {commitNotice ? (
-                <div className={`diff-status-note ${commitNotice.tone}`}>
-                  {commitNotice.message}
-                </div>
-              ) : null}
-              {isLoadingGitStatus ? (
-                <EmptyState title="Loading git status" body="Inspecting changed files…" />
-              ) : !gitStatus ? (
+              {allReposGitStatus === null ? (
+                <EmptyState title="Loading git status" body="Inspecting changed files across repos…" />
+              ) : reposWithChanges.length === 0 ? (
                 <EmptyState
-                  title="No git repo in context"
-                  body="The current workspace context is not inside a git repository the diff viewer can inspect."
-                />
-              ) : gitStatus.files.length === 0 ? (
-                <EmptyState
-                  title="Working tree clean"
-                  body="No modified, staged, or untracked files were found for the current repo context."
+                  title="Working tree clean across all repos"
+                  body="No modified, staged, or untracked files were found in the workspace root or nested repos."
                 />
               ) : (
                 <div className="diff-file-groups">
-                  <section>
-                    <div className="section-title">Changed</div>
-                    {groupedGitFiles.changed.length === 0 ? (
-                      <div className="muted-note">No changed files.</div>
-                    ) : (
-                      <ul className="tree-list">
-                        {groupedGitFiles.changed.map((file) => (
-                          <DiffFileListItem
-                            key={file.path}
-                            file={file}
-                            selectedDiffPath={selectedDiffPath}
-                            onOpenDiff={(diffFile) => {
-                              dispatch(gitDiffPathSelected(diffFile.path));
-                              dispatch(gitDiffTabOpened({ path: diffFile.path }));
-                            }}
-                          />
-                        ))}
-                      </ul>
-                    )}
-                  </section>
-                  <section>
-                    <div className="section-title">New files</div>
-                    {groupedGitFiles.added.length === 0 ? (
-                      <div className="muted-note">No new files.</div>
-                    ) : (
-                      <ul className="tree-list">
-                        {groupedGitFiles.added.map((file) => (
-                          <DiffFileListItem
-                            key={file.path}
-                            file={file}
-                            selectedDiffPath={selectedDiffPath}
-                            onOpenDiff={(diffFile) => {
-                              dispatch(gitDiffPathSelected(diffFile.path));
-                              dispatch(gitDiffTabOpened({ path: diffFile.path }));
-                            }}
-                          />
-                        ))}
-                      </ul>
-                    )}
-                  </section>
+                  {isLoadingAllReposGitStatus ? (
+                    <div className="muted-note">Refreshing repo diffs…</div>
+                  ) : null}
+                  {repoGroups.map(({ repoStatus, isExpanded }) => (
+                    <DiffRepoGroup
+                      key={repoStatus.repoRoot}
+                      label={formatRepoLabel(repoStatus.repoRoot)}
+                      repoStatus={repoStatus}
+                      selectedDiffPath={selectedDiffPath}
+                      isExpanded={isExpanded}
+                      showCommitAction={repoStatus.repoRoot === workspaceRoot}
+                      onToggleExpanded={() =>
+                        setExpandedRepoRoots((prev) => ({
+                          ...prev,
+                          [repoStatus.repoRoot]: !isExpanded,
+                        }))
+                      }
+                      onOpenDiff={(diffFile) => {
+                        dispatch(gitDiffPathSelected(diffFile.path));
+                        dispatch(gitDiffTabOpened({ path: diffFile.path }));
+                      }}
+                      onCommitAndPush={() =>
+                        dispatch(commitAndPushRepo(repoStatus.repoRoot)).unwrap()
+                      }
+                    />
+                  ))}
                 </div>
               )}
             </section>

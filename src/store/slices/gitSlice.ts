@@ -1,57 +1,77 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { GitRepoStatus } from "../../types";
-
-// Git slice — statusLoaded applies "previously selected file gone → fall back
-// to first" as a pure reducer rule, testable without IO.
+import type { MultiRepoGitStatus } from "../../types";
 
 export interface GitState {
-  gitStatus: GitRepoStatus | null;
+  allReposGitStatus: MultiRepoGitStatus | null;
   selectedDiffPath: string | null;
   diffOriginalContent: string | null;
   diffModifiedContent: string | null;
-  isLoadingGitStatus: boolean;
+  isLoadingAllReposGitStatus: boolean;
   isLoadingDiff: boolean;
   diffNotice: string | null;
 }
 
 const initialState: GitState = {
-  gitStatus: null,
+  allReposGitStatus: null,
   selectedDiffPath: null,
   diffOriginalContent: null,
   diffModifiedContent: null,
-  isLoadingGitStatus: false,
+  isLoadingAllReposGitStatus: false,
   isLoadingDiff: false,
   diffNotice: null,
 };
+
+/**
+ * Cheap structural equality check for multi-repo status.
+ * Compares repo count → roots → per-repo file count → file paths+status codes.
+ * Branch is excluded: a branch rename alone does not change the diff landscape.
+ */
+function areRepoStatusesEqual(a: MultiRepoGitStatus | null, b: MultiRepoGitStatus): boolean {
+  if (a === null) return false;
+  if (a.length !== b.length) return false;
+  return a.every((repoA, i) => {
+    const repoB = b[i];
+    if (repoA.repoRoot !== repoB.repoRoot) return false;
+    if (repoA.files.length !== repoB.files.length) return false;
+    return repoA.files.every((fileA, j) => {
+      const fileB = repoB.files[j];
+      return fileA.path === fileB.path && fileA.status === fileB.status;
+    });
+  });
+}
+
+function nextSelectedDiffPath(currentPath: string | null, statuses: MultiRepoGitStatus): string | null {
+  const files = statuses.flatMap((repo) => repo.files);
+  if (files.length === 0) {
+    return null;
+  }
+  if (currentPath && files.some((file) => file.path === currentPath)) {
+    return currentPath;
+  }
+  return files[0]?.path ?? null;
+}
 
 export const gitSlice = createSlice({
   name: "git",
   initialState,
   reducers: {
-    /** Git status load started. */
-    gitLoadStarted(state) {
-      state.isLoadingGitStatus = true;
+    /** Multi-repo git status load started. */
+    allReposGitLoadStarted(state) {
+      state.isLoadingAllReposGitStatus = true;
     },
 
-    /** Git status loaded. Applies fallback: if previously selected file is gone, pick first. */
-    gitStatusLoaded(state, action: PayloadAction<GitRepoStatus | null>) {
-      const nextStatus = action.payload;
-      state.gitStatus = nextStatus;
-      state.isLoadingGitStatus = false;
-      // Audit §7.2 fix: pure fallback policy
-      if (state.selectedDiffPath && nextStatus) {
-        const stillValid = nextStatus.files.some((f) => f.path === state.selectedDiffPath);
-        if (!stillValid) {
-          state.selectedDiffPath = nextStatus.files[0]?.path ?? null;
-        }
-      } else if (!state.selectedDiffPath && nextStatus) {
-        state.selectedDiffPath = nextStatus.files[0]?.path ?? null;
-      }
+    /** Multi-repo git status loaded with selection fallback across all repos. */
+    allReposGitStatusLoaded(state, action: PayloadAction<MultiRepoGitStatus>) {
+      state.isLoadingAllReposGitStatus = false;
+      // Skip reference replacement (and downstream re-renders) when the scan returned identical results.
+      if (areRepoStatusesEqual(state.allReposGitStatus, action.payload)) return;
+      state.allReposGitStatus = action.payload;
+      state.selectedDiffPath = nextSelectedDiffPath(state.selectedDiffPath, action.payload);
     },
 
-    /** Git status load failed. */
-    gitStatusLoadFailed(state) {
-      state.isLoadingGitStatus = false;
+    /** Multi-repo git status load failed. */
+    allReposGitStatusLoadFailed(state) {
+      state.isLoadingAllReposGitStatus = false;
     },
 
     /** Diff load started for a path. */
@@ -93,9 +113,9 @@ export const gitSlice = createSlice({
 });
 
 export const {
-  gitLoadStarted,
-  gitStatusLoaded,
-  gitStatusLoadFailed,
+  allReposGitLoadStarted,
+  allReposGitStatusLoaded,
+  allReposGitStatusLoadFailed,
   gitDiffLoadStarted,
   gitDiffLoaded,
   gitDiffLoadFailed,

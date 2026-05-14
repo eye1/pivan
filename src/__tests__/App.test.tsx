@@ -23,11 +23,11 @@ vi.mock("../store/hooks", () => ({
       selection: { epicId: null, taskPath: null, browsedPath: null },
       tabs: { byId: {}, order: [], activeTabId: null, markdownModeByTabId: {} },
       git: {
-        gitStatus: null,
+        allReposGitStatus: null,
         selectedDiffPath: null,
         diffOriginalContent: null,
         diffModifiedContent: null,
-        isLoadingGitStatus: false,
+        isLoadingAllReposGitStatus: false,
         isLoadingDiff: false,
         diffNotice: null,
       },
@@ -146,22 +146,6 @@ vi.mock("../hooks/useWorkspaceTree", () => ({
     toggleDirectory: vi.fn(),
     revealFileInProjectBrowser: vi.fn(),
     revealTaskPathInProjectBrowser: vi.fn(),
-  }),
-}));
-
-vi.mock("../hooks/useGitDiff", () => ({
-  useGitDiff: () => ({
-    gitStatus: null,
-    selectedDiffPath: null,
-    setSelectedDiffPath: vi.fn(),
-    diffOriginalContent: "",
-    diffModifiedContent: "",
-    isLoadingGitStatus: false,
-    isLoadingDiff: false,
-    diffNotice: null,
-    setDiffNotice: vi.fn(),
-    loadGitStatus: vi.fn(),
-    loadDiff: vi.fn(),
   }),
 }));
 

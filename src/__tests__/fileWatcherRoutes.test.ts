@@ -79,23 +79,36 @@ function noop() {
   return {
     refreshTabs: null,
     refreshWorkspaceSummary: false,
-    refreshGitStatus: false,
+    refreshGitData: false,
+    refreshDiffPath: null,
     reloadDirectory: null,
   };
 }
 
 describe("computeFileWatchRoutes", () => {
   describe("file-changed", () => {
-    it("sets refreshGitStatus for modified files", () => {
-      expect(
-        computeFileWatchRoutes(fileEvent(`${ROOT}/src/main.rs`), state()).refreshGitStatus,
-      ).toBe(true);
+    it("sets refreshGitData for modified files", () => {
+      expect(computeFileWatchRoutes(fileEvent(`${ROOT}/src/main.rs`), state()).refreshGitData).toBe(
+        true,
+      );
     });
 
-    it("does NOT set refreshGitStatus for deleted files", () => {
+    it.each([
+      ["node_modules", `${ROOT}/repohub-gui/node_modules/vite/dist/client.js`],
+      [".git internals", `${ROOT}/.git/COMMIT_EDITMSG`],
+      ["Rust target", `${ROOT}/repohub-gui/src-tauri/target/debug/repohub-gui`],
+      ["frontend dist", `${ROOT}/repohub-gui/dist/index.html`],
+      ["coverage", `${ROOT}/repohub-gui/coverage/lcov.info`],
+    ])("does NOT set refreshGitData for noisy path: %s", (_label, noisyPath) => {
+      expect(
+        computeFileWatchRoutes(fileEvent(noisyPath), state()).refreshGitData,
+      ).toBe(false);
+    });
+
+    it("does NOT set refreshGitData for deleted files", () => {
       expect(
         computeFileWatchRoutes(fileEvent(`${ROOT}/tmp/notes.txt`, "deleted"), state())
-          .refreshGitStatus,
+          .refreshGitData,
       ).toBe(false);
     });
 
@@ -109,7 +122,7 @@ describe("computeFileWatchRoutes", () => {
       );
       expect(routes.refreshTabs).toBe(checkPath);
       expect(routes.refreshWorkspaceSummary).toBe(true);
-      expect(routes.refreshGitStatus).toBe(false);
+      expect(routes.refreshGitData).toBe(false);
     });
 
     it("sets refreshTabs to the matched path when a project-file tab matches", () => {
@@ -127,9 +140,12 @@ describe("computeFileWatchRoutes", () => {
       expect(computeFileWatchRoutes(fileEvent(checkPath), s).refreshTabs).toBe(checkPath);
     });
 
-    it("does NOT set refreshTabs for git-diff tabs", () => {
-      const s = state({ tabs: { byId: { "tab-1": gitDiffTab(`${ROOT}/src/App.tsx`) } } });
-      expect(computeFileWatchRoutes(fileEvent(`${ROOT}/src/App.tsx`), s).refreshTabs).toBe(null);
+    it("sets refreshDiffPath for git-diff tabs", () => {
+      const path = `${ROOT}/src/App.tsx`;
+      const s = state({ tabs: { byId: { "tab-1": gitDiffTab(path) } } });
+      const routes = computeFileWatchRoutes(fileEvent(path), s);
+      expect(routes.refreshTabs).toBe(null);
+      expect(routes.refreshDiffPath).toBe(path);
     });
 
     it("sets refreshWorkspaceSummary for *checklist.md|plan.md|trace.md inside epics/", () => {
@@ -157,10 +173,10 @@ describe("computeFileWatchRoutes", () => {
       ).toBe(false);
     });
 
-    it("idle file (no tabs, non-epic) only sets refreshGitStatus", () => {
+    it("idle file (no tabs, non-epic) only sets refreshGitData", () => {
       expect(computeFileWatchRoutes(fileEvent(`${ROOT}/src/lib.rs`), state())).toEqual({
         ...noop(),
-        refreshGitStatus: true,
+        refreshGitData: true,
       });
     });
 
@@ -175,7 +191,7 @@ describe("computeFileWatchRoutes", () => {
       const s = state({ workspace: { summary: { root: ROOT }, expandedPaths: [`${ROOT}/tmp`] } });
       const routes = computeFileWatchRoutes(fileEvent(`${ROOT}/tmp/notes.txt`, "deleted"), s);
       expect(routes.reloadDirectory).toBe(`${ROOT}/tmp`);
-      expect(routes.refreshGitStatus).toBe(false);
+      expect(routes.refreshGitData).toBe(false);
     });
   });
 
@@ -194,9 +210,9 @@ describe("computeFileWatchRoutes", () => {
     });
 
     it("sets refreshWorkspaceSummary for dirs under epics/", () => {
-      expect(
-        computeFileWatchRoutes(dirEvent(`${ROOT}/epics`), state()).refreshWorkspaceSummary,
-      ).toBe(true);
+      expect(computeFileWatchRoutes(dirEvent(`${ROOT}/epics`), state()).refreshWorkspaceSummary).toBe(
+        true,
+      );
       expect(
         computeFileWatchRoutes(dirEvent(`${ROOT}/epics/E0001`), state()).refreshWorkspaceSummary,
       ).toBe(true);
@@ -207,12 +223,12 @@ describe("computeFileWatchRoutes", () => {
 
     it("does NOT set refreshWorkspaceSummary for non-epics dirs", () => {
       expect(computeFileWatchRoutes(dirEvent(ROOT), state()).refreshWorkspaceSummary).toBe(false);
-      expect(
-        computeFileWatchRoutes(dirEvent(`${ROOT}/repos`), state()).refreshWorkspaceSummary,
-      ).toBe(false);
-      expect(
-        computeFileWatchRoutes(dirEvent(`${ROOT}/tmp`), state()).refreshWorkspaceSummary,
-      ).toBe(false);
+      expect(computeFileWatchRoutes(dirEvent(`${ROOT}/repos`), state()).refreshWorkspaceSummary).toBe(
+        false,
+      );
+      expect(computeFileWatchRoutes(dirEvent(`${ROOT}/tmp`), state()).refreshWorkspaceSummary).toBe(
+        false,
+      );
     });
 
     it("combines reloadDirectory + refreshWorkspaceSummary for expanded epics dir", () => {

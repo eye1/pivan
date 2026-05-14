@@ -12,7 +12,8 @@ export interface FileWatchEvent {
 export interface FileWatchRoutes {
   refreshTabs: string | null;
   refreshWorkspaceSummary: boolean;
-  refreshGitStatus: boolean;
+  refreshGitData: boolean;
+  refreshDiffPath: string | null;
   reloadDirectory: string | null;
 }
 
@@ -32,7 +33,8 @@ export function computeFileWatchRoutes(
   const routes: FileWatchRoutes = {
     refreshTabs: null,
     refreshWorkspaceSummary: false,
-    refreshGitStatus: false,
+    refreshGitData: false,
+    refreshDiffPath: null,
     reloadDirectory: null,
   };
 
@@ -48,6 +50,13 @@ export function computeFileWatchRoutes(
       routes.refreshTabs = hitPath;
     }
 
+    const gitDiffPath =
+      Object.values(state.tabs.byId).find((tab) => tab.kind === "git-diff" && tab.path === path)?.path ??
+      null;
+    if (gitDiffPath) {
+      routes.refreshDiffPath = gitDiffPath;
+    }
+
     const isEpicArtifact =
       path.includes("/epics/") &&
       (path.endsWith("/checklist.md") || path.endsWith("/plan.md") || path.endsWith("/trace.md"));
@@ -55,7 +64,12 @@ export function computeFileWatchRoutes(
       routes.refreshWorkspaceSummary = true;
     }
 
-    routes.refreshGitStatus = event.subKind !== "deleted";
+    // Skip git refresh for paths that cannot affect tracked working-tree state.
+    // node_modules, Rust build artifacts, frontend dist, coverage reports, and git
+    // internals all produce watcher noise but are never shown in `git status`.
+    const NOISY_SEGMENTS = ["/node_modules/", "/.git/", "/target/", "/dist/", "/coverage/"];
+    const isNoisyPath = NOISY_SEGMENTS.some((seg) => path.includes(seg));
+    routes.refreshGitData = !isNoisyPath && event.subKind !== "deleted";
 
     const parent = path.substring(0, path.lastIndexOf("/"));
     if (parent && state.workspace.expandedPaths.includes(parent)) {
@@ -66,9 +80,6 @@ export function computeFileWatchRoutes(
   if (kind === "directory-changed") {
     const parent = path.substring(0, path.lastIndexOf("/"));
 
-    // Reload the affected directory itself if expanded.
-    // Reload its parent if expanded (covers new subdirs/files — macOS
-    // FSEvents doesn't emit parent-dir events for child creation).
     if (state.workspace.expandedPaths.includes(path)) {
       routes.reloadDirectory = path;
     } else if (parent && state.workspace.expandedPaths.includes(parent)) {

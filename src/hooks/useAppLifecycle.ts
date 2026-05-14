@@ -1,18 +1,17 @@
 /* eslint-disable react-hooks/exhaustive-deps */
 /*
  * rationale: this file co-locates app-level effects (harness listener start, file watcher,
- * workspace refresh, git auto-load, file-search autofocus, diff-path sync). Each effect
- * intentionally omits stable deps (dispatch, refs, store) and cross-cutting selectors to
- * avoid re-subscribing on every unrelated state change. A file-level disable replaces 5
- * per-effect `exhaustive-deps` comments — equivalent to the individual suppressions present
- * before T067 consolidation.
+ * workspace refresh, file-search autofocus, diff-path sync). Each effect intentionally omits
+ * stable deps (dispatch, refs, store) and cross-cutting selectors to avoid re-subscribing on
+ * every unrelated state change. A file-level disable replaces 5 per-effect `exhaustive-deps`
+ * comments — equivalent to the individual suppressions present before T067 consolidation.
  */
 import { useEffect, useRef } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { store } from "../store/store";
 import { startHarnessListener } from "../store/harnessListener";
 import { startFileWatcherListener } from "../store/fileWatcherListener";
-import { loadGitStatus, loadDiff } from "../store/thunks/gitThunks";
+import { loadAllGitStatus, loadDiff } from "../store/thunks/gitThunks";
 import {
   loadWorkspaceFromCurrentDirectory,
   refreshWorkspaceSummary,
@@ -24,7 +23,7 @@ import {
   selectBrowsedTaskPath,
 } from "../store/selectors/selectionSelectors";
 import { selectVisibleTabs } from "../store/selectors/tabsSelectors";
-import { selectGitContextPath } from "../store/selectors/gitSelectors";
+import { selectAllReposGitStatus } from "../store/selectors/gitSelectors";
 import type { RootState } from "../store/store";
 
 interface UseAppLifecycleParams {
@@ -50,15 +49,12 @@ export function useAppLifecycle({
   });
   const selectedDiffPath = useAppSelector((s: RootState) => s.git.selectedDiffPath);
   const openTabsList = useAppSelector(selectVisibleTabs);
-  const gitStatus = useAppSelector((s: RootState) => s.git.gitStatus);
-  const gitContextPath = useAppSelector(selectGitContextPath);
+  const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
 
-  // Effect: Workspace load on mount
   useEffect(() => {
     void dispatch(loadWorkspaceFromCurrentDirectory());
   }, []);
 
-  // Effect 2: Harness listener start
   useEffect(() => {
     let cancelled = false;
     let cleanup: (() => void) | undefined;
@@ -72,7 +68,6 @@ export function useAppLifecycle({
     };
   }, []);
 
-  // Effect 3: File watcher start
   useEffect(() => {
     let cancelled = false;
     let cleanup: (() => void) | undefined;
@@ -86,7 +81,6 @@ export function useAppLifecycle({
     };
   }, []);
 
-  // Effect 4: Visibility/focus → workspace refresh
   useEffect(() => {
     const maybeRefreshWorkspace = () => {
       const now = Date.now();
@@ -111,19 +105,16 @@ export function useAppLifecycle({
     };
   }, [selectedEpicId, selectedTaskPath, browsedTaskPath, expandedPaths]);
 
-  // Effect 5: Git status auto-load
   useEffect(() => {
-    if (!workspace || !gitContextPath) return;
-    void dispatch(loadGitStatus(gitContextPath));
-  }, [workspace, gitContextPath]);
+    if (!workspace || allReposGitStatus !== null) return;
+    void dispatch(loadAllGitStatus());
+  }, [workspace, allReposGitStatus]);
 
-  // Effect 6: File search input autofocus
   useEffect(() => {
     if (!isFileSearchVisible) return;
     fileSearchInputRef.current?.focus();
   }, [isFileSearchVisible]);
 
-  // Effect 7: Diff path sync on activeTab change
   useEffect(() => {
     if (activeTab?.kind === "git-diff") {
       if (selectedDiffPath !== activeTab.path) {
@@ -135,5 +126,5 @@ export function useAppLifecycle({
     if (!selectedDiffPath) {
       dispatch(gitDiffNoticeSet(null));
     }
-  }, [activeTab?.kind, activeTab?.path, selectedDiffPath, openTabsList, gitStatus]);
+  }, [activeTab?.kind, activeTab?.path, selectedDiffPath, openTabsList]);
 }

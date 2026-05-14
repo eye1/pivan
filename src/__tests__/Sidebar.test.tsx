@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
@@ -25,6 +25,11 @@ vi.mock("../hooks/useCommitAndPushAction", () => ({
     commitNotice: null,
     handleCommitAndPushAll: vi.fn(),
   }),
+}));
+
+vi.mock("../store/thunks/gitThunks", () => ({
+  commitAndPushRepo: vi.fn((path: string) => ({ type: "git/commitAndPushRepo/mock", payload: path })),
+  loadAllGitStatus: vi.fn(() => ({ type: "git/loadAllStatus/mock" })),
 }));
 
 vi.mock("../sharedComponents", () => ({
@@ -157,5 +162,68 @@ describe("Sidebar", () => {
     const btn = screen.getByLabelText("Start dictation");
     btn.click();
     expect(toggleFn).toHaveBeenCalled();
+  });
+
+  it("renders icon-only expand/collapse toggle in diff view", () => {
+    const store = createStore();
+    store.dispatch(
+      workspaceSlice.actions.workspaceLoaded({
+        root: "/ws",
+        epics: [],
+        repos: [],
+      }),
+    );
+    store.dispatch({ type: "uiPrefs/sidebarViewChanged", payload: "diff" });
+    store.dispatch(
+      gitSlice.actions.allReposGitStatusLoaded([
+        {
+          repoRoot: "/ws",
+          branch: "main",
+          files: [{ path: "/ws/README.md", repoRelativePath: "README.md", status: "M" }],
+        },
+        {
+          repoRoot: "/ws/repos/ai-mvps",
+          branch: "main",
+          files: [
+            {
+              path: "/ws/repos/ai-mvps/README.md",
+              repoRelativePath: "ai-mvps/README.md",
+              status: "M",
+            },
+          ],
+        },
+      ]),
+    );
+
+    renderSidebar(store);
+    expect(screen.getByLabelText("Expand all repos")).toBeDefined();
+    fireEvent.click(screen.getByLabelText("Expand all repos"));
+    expect(screen.getByLabelText("Collapse all repos")).toBeDefined();
+  });
+
+  it("keeps loaded diff content visible while a background refresh is running", () => {
+    const store = createStore();
+    store.dispatch(
+      workspaceSlice.actions.workspaceLoaded({
+        root: "/ws",
+        epics: [],
+        repos: [],
+      }),
+    );
+    store.dispatch({ type: "uiPrefs/sidebarViewChanged", payload: "diff" });
+    store.dispatch(
+      gitSlice.actions.allReposGitStatusLoaded([
+        {
+          repoRoot: "/ws",
+          branch: "main",
+          files: [{ path: "/ws/README.md", repoRelativePath: "README.md", status: "M" }],
+        },
+      ]),
+    );
+    store.dispatch(gitSlice.actions.allReposGitLoadStarted());
+
+    renderSidebar(store);
+    expect(screen.queryByTestId("empty-state")).toBeNull();
+    expect(screen.getByText("Refreshing repo diffs…")).toBeDefined();
   });
 });

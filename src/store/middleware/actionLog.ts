@@ -196,15 +196,18 @@ registerPayloadSerializer("harness/fileEdited", (payload: unknown) => {
   };
 });
 
-// ── git/gitStatusLoaded — full file list ──
-
-registerPayloadSerializer("git/gitStatusLoaded", (payload: unknown) => {
-  const p = payload as { repoRoot?: string; branch?: string; files?: unknown[] } | null;
-  if (!p) return {};
+registerPayloadSerializer("git/allReposGitStatusLoaded", (payload: unknown) => {
+  const repos = Array.isArray(payload) ? payload : [];
   return {
-    repoRoot: p.repoRoot ?? "?",
-    branch: p.branch ?? "?",
-    fileCount: p.files?.length ?? 0,
+    repoCount: repos.length,
+    repos: repos.map((repo) => {
+      const p = repo as { repoRoot?: string; branch?: string; files?: unknown[] };
+      return {
+        repoRoot: p.repoRoot ?? "?",
+        branch: p.branch ?? "?",
+        fileCount: p.files?.length ?? 0,
+      };
+    }),
   };
 });
 

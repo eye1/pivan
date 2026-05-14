@@ -1,12 +1,12 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { listGitChanges, readGitHeadFile, commitAndPushAll } from "../../services/git";
+import { listAllGitChanges, readGitHeadFile, commitAndPushAll } from "../../services/git";
 import { readWorkspaceFile } from "../../services/workspace";
 import type { OpenTab } from "../../types";
 import type { RootState } from "../store";
 import {
-  gitLoadStarted,
-  gitStatusLoaded,
-  gitStatusLoadFailed,
+  allReposGitLoadStarted,
+  allReposGitStatusLoaded,
+  allReposGitStatusLoadFailed,
   gitDiffLoadStarted,
   gitDiffLoaded,
   gitDiffLoadFailed,
@@ -14,23 +14,26 @@ import {
 import { workspaceErrorSet } from "../slices/uiPrefsSlice";
 import { formatError } from "../../lib/formatError";
 
-// loadGitStatus — fetch git status for a path and update the store
-
-export const loadGitStatus = createAsyncThunk<void, string>(
-  "git/loadStatus",
-  async (path, { dispatch }) => {
-    dispatch(gitLoadStarted());
+export const loadAllGitStatus = createAsyncThunk<void, { background?: boolean } | undefined>(
+  "git/loadAllStatus",
+  async (arg, { dispatch }) => {
+    // Background refreshes (file-watcher triggered) skip the loading flag so the
+    // diff panel does not blink on every file save. Explicit user refreshes and
+    // post-commit reloads still show the spinner.
+    if (!arg?.background) {
+      dispatch(allReposGitLoadStarted());
+    }
     try {
-      const nextStatus = await listGitChanges(path);
-      dispatch(gitStatusLoaded(nextStatus));
+      const nextStatus = await listAllGitChanges();
+      dispatch(allReposGitStatusLoaded(nextStatus));
       dispatch(workspaceErrorSet(null));
-    } catch (_error) {
-      dispatch(gitStatusLoadFailed());
+    } catch (error) {
+      const msg = formatError(error, "load all git status");
+      dispatch(allReposGitStatusLoadFailed());
+      dispatch(workspaceErrorSet(msg));
     }
   },
 );
-
-// loadDiff — fetch diff content (HEAD vs working tree) for a file
 
 export const loadDiff = createAsyncThunk<void, { path: string; openTabs?: OpenTab[] }>(
   "git/loadDiff",
@@ -73,41 +76,18 @@ export const loadDiff = createAsyncThunk<void, { path: string; openTabs?: OpenTa
   },
 );
 
-// commitAndPushAllFromWorkspace — commit + push all changed files from the
-// workspace root (or current git-context path). Dispatched by Sidebar's
-// commit-and-push button after useCommitAndPushAction wraps it with UI state.
+export const commitAndPushRepo = createAsyncThunk<string, string>(
+  "git/commitAndPushRepo",
+  async (path, { dispatch, getState }) => {
+    const result = await commitAndPushAll(path, "wip: commit all uncommitted files");
+    await dispatch(loadAllGitStatus());
 
-export const commitAndPushAllFromWorkspace = createAsyncThunk<string, void>(
-  "git/commitAndPushAllFromWorkspace",
-  async (_, { dispatch, getState }) => {
     const state = getState() as RootState;
-    const workspace = state.workspace.summary;
-    const activeTabId = state.tabs.activeTabId;
-    const activeTab = activeTabId ? state.tabs.byId[activeTabId] : undefined;
-    const gitContextPath =
-      activeTab?.kind === "project-file" ? activeTab.path : (workspace?.root ?? null);
-    if (!gitContextPath) throw new Error("No git repo in context.");
-
-    const result = await commitAndPushAll(gitContextPath, "wip: commit all uncommitted files");
-    await dispatch(loadGitStatus(gitContextPath));
     const selectedDiffPath = state.git.selectedDiffPath;
     if (selectedDiffPath) {
       const openTabs = Object.values(state.tabs.byId);
       await dispatch(loadDiff({ path: selectedDiffPath, openTabs }));
     }
     return result;
-  },
-);
-
-// refreshGitStatusForWorkspace — refresh git status for the workspace root.
-// Dispatched by Sidebar's refresh-git-status button.
-
-export const refreshGitStatusForWorkspace = createAsyncThunk<void, void>(
-  "git/refreshStatusForWorkspace",
-  async (_, { dispatch, getState }) => {
-    const state = getState() as RootState;
-    const workspace = state.workspace.summary;
-    if (!workspace?.root) return;
-    await dispatch(loadGitStatus(workspace.root));
   },
 );

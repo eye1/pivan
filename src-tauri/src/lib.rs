@@ -154,8 +154,8 @@ fn delete_workspace_entry(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn list_git_changes(path: Option<String>) -> Result<Option<GitRepoStatus>, String> {
-    git_ops::list_git_changes(path)
+fn list_all_git_changes() -> Result<Vec<GitRepoStatus>, String> {
+    git_ops::list_all_git_changes()
 }
 
 #[tauri::command]
@@ -340,7 +340,7 @@ pub fn run() {
             create_workspace_directory,
             create_workspace_file,
             delete_workspace_entry,
-            list_git_changes,
+            list_all_git_changes,
             read_git_head_file,
             resolve_git_hub_url,
             commit_and_push_all,
