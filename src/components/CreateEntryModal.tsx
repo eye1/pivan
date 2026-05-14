@@ -1,15 +1,9 @@
-import type { TreeApi } from "react-arborist";
-import type { ProjectTreeNode } from "../types";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { createEntryRequestSet } from "../store/slices/modalSlice";
 import { createEntry } from "../store/thunks/fileEntryThunks";
 import type { RootState } from "../store/store";
 
-interface CreateEntryModalProps {
-  projectTreeRef: React.RefObject<TreeApi<ProjectTreeNode> | null>;
-}
-
-export function CreateEntryModal({ projectTreeRef }: CreateEntryModalProps) {
+export function CreateEntryModal() {
   const dispatch = useAppDispatch();
   const request = useAppSelector((s: RootState) => s.modal.createEntryRequest);
 
@@ -25,7 +19,7 @@ export function CreateEntryModal({ projectTreeRef }: CreateEntryModalProps) {
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
-            void dispatch(createEntry({ projectTreeRef }));
+            void dispatch(createEntry());
           }
         }}
       >
@@ -49,7 +43,7 @@ export function CreateEntryModal({ projectTreeRef }: CreateEntryModalProps) {
           </button>
           <button
             className="secondary-button compact-button active-toggle"
-            onClick={() => void dispatch(createEntry({ projectTreeRef }))}
+            onClick={() => void dispatch(createEntry())}
           >
             Create
           </button>

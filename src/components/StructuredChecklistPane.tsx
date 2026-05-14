@@ -256,7 +256,13 @@ export function ChecklistStructuredPane({
           return sortPhaseHeadingSections(
             document.sections
               .slice(firstStructuredIdx)
-              .filter((s) => isStructuredSection(s) || isPhaseHeading(s.heading)),
+              .filter((s) => {
+                if (!isStructuredSection(s) && !isPhaseHeading(s.heading)) return false;
+                // In cockpit mode, exclude Outputs/Deliverables — only show
+                // What's Left (resume) + Phases (execution progress).
+                const h = normalizeChecklistHeading(s.heading);
+                return h !== "outputs";
+              }),
           );
         })()
       : document.sections.filter((s) => {

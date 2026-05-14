@@ -1,7 +1,5 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
-import type { ProjectTreeNode } from "../../types";
-import type { TreeApi } from "react-arborist";
 import {
   createWorkspaceDirectory,
   createWorkspaceFile,
@@ -13,7 +11,7 @@ import { workspaceErrorSet } from "../slices/uiPrefsSlice";
 import { userTabClosed, userTabActivated } from "../slices/tabsSlice";
 import { gitDiffPathSelected } from "../slices/gitSlice";
 import { createEntryRequestSet, deleteEntryRequestSet } from "../slices/modalSlice";
-import { expandedPathsSet } from "../slices/workspaceSlice";
+import { expandedPathsSet, projectSelectedPathSet } from "../slices/workspaceSlice";
 import { ensureDirectoryLoaded } from "./workspaceThunks";
 import { openFile } from "./tabsThunks";
 import { selectOpenTabs } from "../selectors/tabsSelectors";
@@ -22,13 +20,12 @@ import { selectOpenTabs } from "../selectors/tabsSelectors";
  * Create a file or directory entry in the workspace.
  *
  * Reads the create request from `state.modal.createEntryRequest`.
- * The `projectTreeRef` argument is a React ref — technically non-serializable
- * but necessary for DOM interaction after creation.
+ * Tree selection after creation is dispatched to Redux (projectSelectedPathSet)
+ * — the ProjectTreePanel useEffect syncs it to react-arborist.
  */
-export const createEntry = createAsyncThunk<
-  void,
-  { projectTreeRef: React.RefObject<TreeApi<ProjectTreeNode> | null> }
->("modal/createEntry", async ({ projectTreeRef }, { dispatch, getState }) => {
+export const createEntry = createAsyncThunk<void, void>(
+  "modal/createEntry",
+  async (_unused, { dispatch, getState }) => {
   const state = getState() as RootState;
   const request = state.modal.createEntryRequest;
   if (!request) return;
@@ -52,8 +49,7 @@ export const createEntry = createAsyncThunk<
       if (!current.includes(parentPath)) {
         dispatch(expandedPathsSet([...current, parentPath]));
       }
-      projectTreeRef.current?.open(parentPath);
-      projectTreeRef.current?.select(createdPath, { focus: false });
+      dispatch(projectSelectedPathSet(createdPath));
     } else {
       const normalizedName = normalizeNewFileName(trimmedValue, kind);
       if (!normalizedName) {
@@ -66,7 +62,6 @@ export const createEntry = createAsyncThunk<
       if (!current.includes(parentPath)) {
         dispatch(expandedPathsSet([...current, parentPath]));
       }
-      projectTreeRef.current?.open(parentPath);
       await dispatch(openFile({ path: createdPath, source: "project" })).unwrap();
     }
     dispatch(workspaceErrorSet(null));

@@ -94,6 +94,34 @@ export const selectLiveCockpitTab = createSelector(
 
 `processHarnessEvent` dispatches zero UI-state actions. The harness writes per-session data into `sessionsSlice`; selectors derive cockpit content from `sessions.byId[liveSid]`. The user opens/closes via `cockpitVisible`. Two layers, never crossing.
 
+### A15 — Controlled-view pattern: view libraries are driven one-way from Redux (T080)
+
+View libraries that maintain internal state (react-arborist, Monaco Editor, xterm.js) are **controlled views**: Redux is the single source of truth for domain state; the view library is a projection of that state.
+
+**The pattern:**
+1. Redux owns the relevant state (e.g. `workspace.expandedPaths`, `tabs.content`).
+2. A single `useEffect` does **diff-based one-way sync** from Redux → view library:
+   - Compute diff between previous and current Redux state (via `useRef`).
+   - Call view-library imperative methods (`open`/`close`, `setValue`/`getValue`) to reconcile.
+3. **View-library callbacks (`onToggle`, `onChange`, etc.) are firewalled from Redux.** They are not provided, or are provided as no-ops. No Redux dispatch ever runs inside a view-library callback.
+4. User gestures dispatch directly to Redux from component event handlers (`onClick`, `onKeyDown`):
+   - User clicks a directory → `onClick` → `dispatch(syncDirectoryOpenState({path, isOpen: !node.isOpen}))` → Redux → useEffect → `treeRef.open/close`.
+   - This is a **two-gate architecture**: the user gate (event handler → Redux) and the sync gate (useEffect → view library). Programmatic operations (reveal, file creation) use only the sync gate.
+
+**Why:** Without A15, programmatic state changes and user gestures share the same callback channel (e.g. react-arborist's `onToggle`), making it impossible to distinguish them. A `useEffect` that calls `treeRef.open()` fires `onToggle`, which dispatches to Redux, which updates Redux state, which triggers the useEffect again — a self-fighting loop. This is the exact class of bug fixed in T080 (folder collapse after reveal required 2 clicks).
+
+**Enforcement:**
+- **Architectural boundary:** `treeRef` is internal to `ProjectTreePanel`. It is never passed to thunks or any code outside the component chain (App → Sidebar → ProjectTreePanel). Thunks update Redux; the useEffect syncs to the tree. This makes it structurally impossible for thunks to call `treeRef.open()`, `treeRef.select()`, or `treeRef.close()` — the A15 pattern is enforced by design, not by convention.
+- **Redux for selection:** `workspace.projectSelectedPath` replaces imperative `treeRef.select()` calls. Reveal and file-creation thunks dispatch `projectSelectedPathSet(path)`; the useEffect syncs it to the tree.
+- ESLint: `no-user-action-in-effect` forbids `dispatch(userXxx(...))` inside `useEffect` callbacks — covers the most common violation pattern.
+- Convention: view-library callback props (`onToggle`, `onChange`, `onScroll`) on controlled components are either omitted or are no-ops (`() => {}`). They never contain dispatch calls.
+
+**Implications for existing code:**
+- `src/components/ProjectTreePanel.tsx` — the `<Tree onToggle={...}>` was removed (T080); the tree is now fully controlled via the diff-based useEffect.
+- `src/store/thunks/fileEntryThunks.ts` — removed imperative `treeRef.current?.open()` calls; `expandedPathsSet` in Redux is sufficient.
+- `src/store/thunks/workspaceThunks.ts` `revealFileInProjectBrowser` — removed imperative `treeRef.current?.open()` calls.
+- The `useEffect` in `ProjectTreePanel` now computes a diff (`prevExpandedRef`) and calls `open()`/`close()` only for changed paths.
+
 ### Surviving extraReducers (post-T056 inventory)
 
 | Slice | Listens to | Verdict |

@@ -27,7 +27,7 @@ import {
   revealTaskPathInProjectBrowser,
   refreshWorkspaceSummary,
   refreshProjectTree,
-  toggleDirectory,
+  syncDirectoryOpenState,
 } from "../store/thunks/workspaceThunks";
 import {
   commitAndPushAllFromWorkspace,
@@ -92,6 +92,7 @@ export function Sidebar({
   const directoryEntries = useAppSelector((s: RootState) => s.workspace.directoryEntries);
   const expandedPaths = useAppSelector((s: RootState) => s.workspace.expandedPaths);
   const loadingDirectories = useAppSelector((s: RootState) => s.workspace.loadingDirectories);
+  const projectSelectedPath = useAppSelector((s: RootState) => s.workspace.projectSelectedPath);
 
   const groupedEpics = useMemo(() => {
     const epics = workspaceSummary?.epics ?? [];
@@ -135,12 +136,15 @@ export function Sidebar({
 
   const openTabs = useAppSelector(selectVisibleTabs);
   const activeTabId = useAppSelector(selectActiveTabId);
-  const projectSelection = useMemo(() => {
+  // Tree selection: show revealed path (from reveal button) or
+  // the currently active project-file tab path.
+  const treeSelection = useMemo(() => {
+    if (projectSelectedPath) return projectSelectedPath;
     const activeProjectTab = openTabs.find(
       (tab) => tab.id === activeTabId && tab.kind === "project-file",
     );
     return activeProjectTab?.path ?? null;
-  }, [openTabs, activeTabId]);
+  }, [projectSelectedPath, openTabs, activeTabId]);
 
   const hasWorkspace = workspaceRoot !== null;
 
@@ -327,8 +331,8 @@ export function Sidebar({
                     rootPath={workspaceRoot!}
                     expandedPaths={expandedPaths}
                     loadingDirectories={loadingDirectories}
-                    onToggleDirectory={async (path: string) => {
-                      await dispatch(toggleDirectory({ path }));
+                    onToggleDirectory={async (path: string, isOpen: boolean) => {
+                      await dispatch(syncDirectoryOpenState({ path, isOpen }));
                     }}
                     onOpenFile={async (path) => {
                       await dispatch(openFile({ path, source: "project" }));
@@ -345,7 +349,7 @@ export function Sidebar({
                     onDeleteEntry={(parentPath, targetPath, kind) =>
                       dispatch(deleteEntryRequestSet({ parentPath, targetPath, kind }))
                     }
-                    selection={projectSelection}
+                    projectSelectedPath={treeSelection}
                   />
                 )}
               </section>
@@ -427,10 +431,10 @@ export function Sidebar({
                   dispatch(openTaskArtifactForTask({ task, fileName }))
                 }
                 onRevealTask={(taskPath) =>
-                  dispatch(revealTaskPathInProjectBrowser({ taskPath, projectTreeRef }))
+                  dispatch(revealTaskPathInProjectBrowser({ taskPath }))
                 }
                 onRevealEpic={(epicPath) =>
-                  dispatch(revealFileInProjectBrowser({ filePath: epicPath, projectTreeRef }))
+                  dispatch(revealFileInProjectBrowser({ filePath: epicPath }))
                 }
                 onOpenFile={async (path, source) => {
                   await dispatch(openFile({ path, source }));
@@ -449,10 +453,10 @@ export function Sidebar({
                   dispatch(openTaskArtifactForTask({ task, fileName }))
                 }
                 onRevealTask={(taskPath) =>
-                  dispatch(revealTaskPathInProjectBrowser({ taskPath, projectTreeRef }))
+                  dispatch(revealTaskPathInProjectBrowser({ taskPath }))
                 }
                 onRevealEpic={(epicPath) =>
-                  dispatch(revealFileInProjectBrowser({ filePath: epicPath, projectTreeRef }))
+                  dispatch(revealFileInProjectBrowser({ filePath: epicPath }))
                 }
                 onOpenFile={async (path, source) => {
                   await dispatch(openFile({ path, source }));
@@ -471,10 +475,10 @@ export function Sidebar({
                   dispatch(openTaskArtifactForTask({ task, fileName }))
                 }
                 onRevealTask={(taskPath) =>
-                  dispatch(revealTaskPathInProjectBrowser({ taskPath, projectTreeRef }))
+                  dispatch(revealTaskPathInProjectBrowser({ taskPath }))
                 }
                 onRevealEpic={(epicPath) =>
-                  dispatch(revealFileInProjectBrowser({ filePath: epicPath, projectTreeRef }))
+                  dispatch(revealFileInProjectBrowser({ filePath: epicPath }))
                 }
                 onOpenFile={async (path, source) => {
                   await dispatch(openFile({ path, source }));

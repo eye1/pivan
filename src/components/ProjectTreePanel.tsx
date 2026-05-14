@@ -9,7 +9,7 @@ import {
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Tree, type NodeApi, type TreeApi } from "react-arborist";
 import type { FileSearchResult, ProjectTreeNode } from "../types";
-import { dirnamePath, findProjectTreeNode } from "../parsers";
+import { dirnamePath } from "../parsers";
 import { EmptyState } from "../sharedComponents";
 import { workspaceRelativePath } from "../utils";
 import { useResolveGitHubUrl } from "../hooks/useResolveGitHubUrl";
@@ -64,13 +64,13 @@ type ProjectTreePanelProps = {
   rootPath: string;
   expandedPaths: string[];
   loadingDirectories: string[];
-  onToggleDirectory: (path: string) => Promise<void>;
+  onToggleDirectory: (path: string, isOpen: boolean) => Promise<void>;
   onOpenFile: (path: string) => Promise<void>;
   onCreateDirectory: (parentPath: string) => void;
   onCreateMarkdownFile: (parentPath: string) => void;
   onCreateTextFile: (parentPath: string) => void;
   onDeleteEntry: (parentPath: string, targetPath: string, kind: "file" | "directory") => void;
-  selection: string | null;
+  projectSelectedPath: string | null;
 };
 
 function ProjectTreeNodeRow({
@@ -79,6 +79,7 @@ function ProjectTreeNodeRow({
   dragHandle,
   loadingDirectories,
   onOpenFile,
+  onToggleDirectory,
   onOpenCreateMenu,
 }: {
   node: NodeApi<ProjectTreeNode>;
@@ -86,6 +87,7 @@ function ProjectTreeNodeRow({
   dragHandle?: (el: HTMLDivElement | null) => void;
   loadingDirectories: string[];
   onOpenFile: (path: string) => Promise<void>;
+  onToggleDirectory: (path: string, isOpen: boolean) => Promise<void>;
   onOpenCreateMenu: (
     menu: {
       createParentPath: string;
@@ -109,9 +111,13 @@ function ProjectTreeNodeRow({
         ]
           .filter(Boolean)
           .join(" ")}
-        onClick={() => {
+        onClick={(event) => {
           if (node.data.isDirectory) {
-            node.toggle();
+            event.stopPropagation();
+            // Dispatch directly to Redux — never go through react-arborist's
+            // internal toggle. Redux is the single source of truth for
+            // expandedPaths; react-arborist is a controlled view.
+            void onToggleDirectory(node.data.path, !node.isOpen);
             return;
           }
           void onOpenFile(node.data.path);
@@ -162,7 +168,7 @@ export function ProjectTreePanel({
   onCreateMarkdownFile,
   onCreateTextFile,
   onDeleteEntry,
-  selection,
+  projectSelectedPath,
 }: ProjectTreePanelProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 280, height: 320 });
@@ -218,11 +224,41 @@ export function ProjectTreePanel({
     return () => observer.disconnect();
   }, []);
 
+  // One-way sync: Redux → react-arborist.
+  // Three signals synced here: expandedPaths (via open/close diff),
+  // projectSelectedPath (via select), and both user + programmatic
+  // state changes go through Redux only. This is the ONLY path from
+  // Redux to the tree — treeRef never leaves this component.
+  const prevExpandedRef = useRef<string[]>([]);
+  const prevSelectedRef = useRef<string | null>(null);
   useEffect(() => {
-    expandedPaths.forEach((path) => {
-      treeRef.current?.open(path);
+    const prevSet = new Set(prevExpandedRef.current);
+    const newSet = new Set(expandedPaths);
+
+    // Close nodes removed from expandedPaths
+    prevExpandedRef.current.forEach((path) => {
+      if (!newSet.has(path)) {
+        treeRef.current?.close(path);
+      }
     });
-  }, [expandedPaths, treeRef]);
+
+    // Open nodes added to expandedPaths
+    expandedPaths.forEach((path) => {
+      if (!prevSet.has(path)) {
+        treeRef.current?.open(path);
+      }
+    });
+
+    prevExpandedRef.current = expandedPaths;
+
+    // Sync project selection (reveal, file creation)
+    if (projectSelectedPath !== prevSelectedRef.current) {
+      if (projectSelectedPath) {
+        treeRef.current?.select(projectSelectedPath, { focus: false });
+      }
+      prevSelectedRef.current = projectSelectedPath;
+    }
+  }, [expandedPaths, projectSelectedPath, treeRef]);
 
   useEffect(() => {
     if (!contextMenu) {
@@ -273,7 +309,7 @@ export function ProjectTreePanel({
         paddingTop={2}
         paddingBottom={2}
         overscanCount={6}
-        selection={selection ?? undefined}
+        selection={projectSelectedPath ?? undefined}
         idAccessor="id"
         childrenAccessor="children"
         disableDrag
@@ -282,18 +318,13 @@ export function ProjectTreePanel({
         openByDefault={false}
         className="project-arborist"
         rowClassName="project-arborist-row"
-        onToggle={(id) => {
-          const node = findProjectTreeNode(data, id);
-          if (node?.isDirectory) {
-            void onToggleDirectory(node.path);
-          }
-        }}
       >
         {(props) => (
           <ProjectTreeNodeRow
             {...props}
             loadingDirectories={loadingDirectories}
             onOpenFile={onOpenFile}
+            onToggleDirectory={onToggleDirectory}
             onOpenCreateMenu={(menu, event) => {
               event.preventDefault();
               event.stopPropagation();

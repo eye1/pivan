@@ -6,6 +6,7 @@ export interface WorkspaceState {
   directoryEntries: Record<string, FileTreeEntry[]>;
   expandedPaths: string[];
   loadingDirectories: string[];
+  projectSelectedPath: string | null;
 }
 
 const initialState: WorkspaceState = {
@@ -13,6 +14,7 @@ const initialState: WorkspaceState = {
   directoryEntries: {},
   expandedPaths: [],
   loadingDirectories: [],
+  projectSelectedPath: null,
 };
 
 export const workspaceSlice = createSlice({
@@ -45,6 +47,20 @@ export const workspaceSlice = createSlice({
     expandedPathsSet(state, action: PayloadAction<string[]>) {
       state.expandedPaths = action.payload;
     },
+    directoryExpandedStateSynced(
+      state,
+      action: PayloadAction<{ path: string; isOpen: boolean }>,
+    ) {
+      const idx = state.expandedPaths.indexOf(action.payload.path);
+      if (action.payload.isOpen && idx < 0) {
+        state.expandedPaths.push(action.payload.path);
+      } else if (!action.payload.isOpen && idx >= 0) {
+        state.expandedPaths.splice(idx, 1);
+      }
+    },
+    projectSelectedPathSet(state, action: PayloadAction<string | null>) {
+      state.projectSelectedPath = action.payload;
+    },
   },
 });
 
@@ -55,4 +71,6 @@ export const {
   directoryLoadStarted,
   directoryToggled,
   expandedPathsSet,
+  directoryExpandedStateSynced,
+  projectSelectedPathSet,
 } = workspaceSlice.actions;

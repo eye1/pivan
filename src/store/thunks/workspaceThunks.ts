@@ -10,6 +10,8 @@ import {
   directoryLoadStarted,
   expandedPathsSet,
   directoryToggled,
+  directoryExpandedStateSynced,
+  projectSelectedPathSet,
 } from "../slices/workspaceSlice";
 import { userSelectionCleared } from "../slices/selectionSlice";
 import { workspaceErrorSet, sidebarViewChanged } from "../slices/uiPrefsSlice";
@@ -92,18 +94,10 @@ export const refreshProjectTree = createAsyncThunk<void, { silent?: boolean }>(
 
 export const revealFileInProjectBrowser = createAsyncThunk<
   void,
-  {
-    filePath: string;
-    projectTreeRef?: {
-      current: {
-        open: (id: string) => void;
-        select: (id: string, opts?: { focus?: boolean }) => void;
-      } | null;
-    } | null;
-  }
+  { filePath: string }
 >(
   "workspace/revealFileInProjectBrowser",
-  async ({ filePath, projectTreeRef }, { dispatch, getState }) => {
+  async ({ filePath }, { dispatch, getState }) => {
     const state = getState() as RootState;
     const workspace = state.workspace.summary;
     if (!workspace) return;
@@ -115,31 +109,21 @@ export const revealFileInProjectBrowser = createAsyncThunk<
       await dispatch(ensureDirectoryLoaded({ path: ancestorPath })).unwrap();
     }
 
-    const currentExpanded = state.workspace.expandedPaths;
+    // Re-read state after awaits — it may have changed.
+    const freshState = getState() as RootState;
+    const currentExpanded = freshState.workspace.expandedPaths;
     const newPaths = [...new Set([...currentExpanded, ...ancestorPaths.slice(1, -1)])];
     dispatch(expandedPathsSet(newPaths));
-
-    ancestorPaths.slice(1, -1).forEach((path) => {
-      projectTreeRef?.current?.open(path);
-    });
-    projectTreeRef?.current?.select(filePath, { focus: false });
+    dispatch(projectSelectedPathSet(filePath));
   },
 );
 
 export const revealTaskPathInProjectBrowser = createAsyncThunk<
   void,
-  {
-    taskPath: string | null;
-    projectTreeRef?: {
-      current: {
-        open: (id: string) => void;
-        select: (id: string, opts?: { focus?: boolean }) => void;
-      } | null;
-    } | null;
-  }
->("workspace/revealTaskPath", async ({ taskPath, projectTreeRef }, { dispatch }) => {
+  { taskPath: string | null }
+>("workspace/revealTaskPath", async ({ taskPath }, { dispatch }) => {
   if (taskPath) {
-    await dispatch(revealFileInProjectBrowser({ filePath: taskPath, projectTreeRef })).unwrap();
+    await dispatch(revealFileInProjectBrowser({ filePath: taskPath })).unwrap();
   }
 });
 
@@ -158,5 +142,24 @@ export const toggleDirectory = createAsyncThunk<void, { path: string }>(
     }
     await dispatch(ensureDirectoryLoaded({ path })).unwrap();
     dispatch(directoryToggled(path));
+  },
+);
+
+export const syncDirectoryOpenState = createAsyncThunk<
+  void,
+  { path: string; isOpen: boolean }
+>(
+  "workspace/syncDirectoryOpenState",
+  async ({ path, isOpen }, { dispatch, getState }) => {
+    if (isOpen) {
+      const state = getState() as RootState;
+      const alreadyHas =
+        state.workspace.directoryEntries[path] ||
+        state.workspace.loadingDirectories.includes(path);
+      if (!alreadyHas) {
+        await dispatch(ensureDirectoryLoaded({ path })).unwrap();
+      }
+    }
+    dispatch(directoryExpandedStateSynced({ path, isOpen }));
   },
 );

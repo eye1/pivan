@@ -131,7 +131,7 @@ function App() {
         </section>
       </main>
 
-      <CreateEntryModal projectTreeRef={projectTreeRef} />
+      <CreateEntryModal />
       <DeleteEntryModal />
     </div>
   );

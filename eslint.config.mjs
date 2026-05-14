@@ -23,12 +23,10 @@ const noHarnessUiDispatch = {
     schema: [],
   },
   create(context) {
-    // Naming convention: UI intent actions are prefixed with "user"
     const UI_INTENT_PATTERN = /^user[A-Z]/;
 
     return {
       CallExpression(node) {
-        // Match dispatch(userXxx(...))
         if (
           node.callee.type === "Identifier" &&
           node.callee.name === "dispatch" &&
@@ -57,8 +55,6 @@ const noHarnessUiDispatch = {
  * Enforces the App.tsx shell-composition architecture:
  * - Forbids `useEffect(` calls (must use `useAppLifecycle`)
  * - Forbids `handlers={{...}}` prop patterns (surfaces dispatch to Redux directly)
- *
- * Only active on `src/App.tsx`.
  */
 const noAppTsxPropRelay = {
   meta: {
@@ -110,7 +106,6 @@ export default tseslint.config(
     },
     rules: {
       ...reactHooks.configs.recommended.rules,
-      // Ignore _-prefixed unused vars
       "@typescript-eslint/no-unused-vars": [
         "error",
         {
@@ -119,7 +114,6 @@ export default tseslint.config(
           caughtErrorsIgnorePattern: "^_",
         },
       ],
-      // Downgrade advisory rules to warnings
       "react-hooks/exhaustive-deps": "warn",
       "react-hooks/set-state-in-effect": "warn",
     },
@@ -134,10 +128,6 @@ export default tseslint.config(
     },
   },
   // Custom rule: no-component-export
-  // React components are PascalCase. Any camelCase export from a component
-  // or surface file is pure logic that belongs in lib/, parsers/, or utils.ts.
-  // Applies to src/components/ and src/surfaces/ — the only dirs where
-  // PascalCase normally means "component". No allowlist needed.
   {
     files: ["src/components/**/*.tsx", "src/surfaces/**/*.tsx"],
     plugins: {
@@ -157,8 +147,6 @@ export default tseslint.config(
               const base = filename?.split("/").pop()?.replace(/\.tsx$/, "") ?? "";
 
               function reportCamelCaseExport(node, name) {
-                // PascalCase (starts uppercase) = component → allowed
-                // camelCase (starts lowercase) = utility → flag it
                 if (name && name[0] === name[0].toLowerCase()) {
                   context.report({
                     node,
@@ -193,6 +181,131 @@ export default tseslint.config(
     },
     rules: {
       "no-component-export/no-component-export": "error",
+    },
+  },
+  // A15: no dispatch(userXxx) inside useEffect — user actions only from user gestures
+  {
+    files: ["src/**/*.tsx", "src/**/*.ts"],
+    ignores: [
+      "src/__tests__/**",
+      "src/store/**/*.ts",
+    ],
+    plugins: {
+      "no-user-action-in-effect": {
+        rules: {
+          "no-user-dispatch-in-effect": {
+            meta: {
+              type: "problem",
+              docs: {
+                description:
+                  "Forbid dispatch(userXxx) inside useEffect — user actions only from user gestures (A14, A15)",
+              },
+              schema: [],
+            },
+            create(context) {
+              const UI_INTENT_PATTERN = /^user[A-Z]/;
+
+              function isInsideUseEffect(node) {
+                let current = node.parent;
+                while (current) {
+                  if (
+                    current.type === "CallExpression" &&
+                    current.callee.type === "Identifier" &&
+                    current.callee.name === "useEffect"
+                  ) {
+                    return true;
+                  }
+                  if (
+                    current.type === "FunctionDeclaration" ||
+                    current.type === "FunctionExpression" ||
+                    current.type === "ArrowFunctionExpression"
+                  ) {
+                    if (current !== node.parent?.parent) return false;
+                  }
+                  current = current.parent;
+                }
+                return false;
+              }
+
+              return {
+                CallExpression(node) {
+                  if (
+                    node.callee.type === "Identifier" &&
+                    node.callee.name === "dispatch" &&
+                    node.arguments.length > 0
+                  ) {
+                    const firstArg = node.arguments[0];
+                    if (
+                      firstArg.type === "CallExpression" &&
+                      firstArg.callee.type === "Identifier" &&
+                      UI_INTENT_PATTERN.test(firstArg.callee.name)
+                    ) {
+                      if (isInsideUseEffect(node)) {
+                        context.report({
+                          node,
+                          message:
+                            "Must not dispatch user-action " + firstArg.callee.name +
+                            " inside useEffect. user* actions are UI intent and must only " +
+                            "come from direct user gesture handlers (onClick, onKeyDown) " +
+                            "or user-gesture thunks (A14, A15).",
+                        });
+                      }
+                    }
+                  }
+                },
+              };
+            },
+          },
+        },
+      },
+    },
+    rules: {
+      "no-user-action-in-effect/no-user-dispatch-in-effect": "error",
+    },
+  },
+  // A15: forbid view-library imperative handles (refs) in store/ files.
+  // Thunks and slices must not hold refs to DOM, react-arborist, Monaco,
+  // xterm, or any other imperative API. All imperative interaction flows
+  // through the controlled-view useEffect in the component, never from
+  // store code. This structurally enforces the A15 one-way gate.
+  {
+    files: ["src/store/**/*.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["react-arborist"],
+              message:
+                "react-arborist types (TreeApi, NodeApi) are view-library handles. " +
+                "They must never appear in store/ code. Update Redux state instead; " +
+                "the controlled-view useEffect in the component will sync to the tree (A15).",
+            },
+            {
+              group: ["monaco-editor", "@monaco-editor/*"],
+              message:
+                "Monaco editor types are view-library handles. They must never appear " +
+                "in store/ code. Editor state goes through Redux tabs/content actions (A15).",
+            },
+            {
+              group: ["@xterm/xterm"],
+              message:
+                "xterm types are view-library handles. They must never appear in store/ code. " +
+                "Terminal state goes through Redux harness/sessions actions (A15).",
+            },
+          ],
+          paths: [
+            {
+              name: "react",
+              importNames: ["RefObject", "MutableRefObject", "useRef"],
+              message:
+                "React refs are imperative handles and must never appear in store/ code. " +
+                "Use Redux state for cross-boundary communication; keep refs inside components (A15).",
+            },
+          ],
+        },
+      ],
     },
   },
   // Custom rule: App.tsx shell composition enforcement
