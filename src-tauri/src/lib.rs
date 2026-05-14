@@ -272,7 +272,9 @@ pub fn run() {
         .manage(HarnessBridgeState::new(Arc::new(AtomicBool::new(true))))
         .manage(DictationState::default())
         .setup(|app| {
-            set_dev_dock_icon();
+            #[cfg(debug_assertions)]
+            set_dock_badge();
+            set_app_dock_icon();
 
             let workspace_root = current_workspace_root()?;
 
@@ -354,18 +356,27 @@ pub fn run() {
         .expect("error while running tauri application");
 }
 
-// ── macOS dev dock icon ──
-// In debug mode, sets a "DEV" badge on the dock tile via the ObjC helper
-// compiled from dev_dock_icon.m (build.rs).
+// ── macOS dock icon ──
+// In debug mode, sets a "DEV" badge on the dock tile.
+// In all macOS builds, sets the app icon from embedded PNG data so the
+// raw release binary (outside .app) shows the correct dock icon.
 
 #[cfg(all(target_os = "macos", debug_assertions))]
-fn set_dev_dock_icon() {
+fn set_dock_badge() {
     extern "C" {
-        fn set_dev_dock_icon_from_base64(b64: *const std::ffi::c_char);
+        fn set_dev_dock_badge();
     }
-    let c_str = std::ffi::CString::new("").unwrap();
-    unsafe { set_dev_dock_icon_from_base64(c_str.as_ptr()) };
+    unsafe { set_dev_dock_badge() };
 }
 
-#[cfg(not(all(target_os = "macos", debug_assertions)))]
-fn set_dev_dock_icon() {}
+#[cfg(target_os = "macos")]
+fn set_app_dock_icon() {
+    extern "C" {
+        fn set_app_dock_icon_from_png(data: *const u8, len: usize);
+    }
+    let icon_data = include_bytes!("../icons/64x64.png");
+    unsafe { set_app_dock_icon_from_png(icon_data.as_ptr(), icon_data.len()) };
+}
+
+#[cfg(not(target_os = "macos"))]
+fn set_app_dock_icon() {}

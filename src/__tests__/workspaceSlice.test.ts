@@ -55,6 +55,7 @@ describe("workspaceSlice — directoryLoaded", () => {
       directoryEntries: {},
       expandedPaths: [],
       loadingDirectories: ["/src"],
+      projectSelectedPath: null,
     };
     const entries = [
       { name: "index.ts", path: "/src/index.ts", isDirectory: false, isFile: true },
@@ -73,6 +74,7 @@ describe("workspaceSlice — directoryLoaded", () => {
       },
       expandedPaths: [],
       loadingDirectories: ["/src"],
+      projectSelectedPath: null,
     };
     const entries = [{ name: "new.ts", path: "/src/new.ts", isDirectory: false, isFile: true }];
     const state = reducer(prev, actions.directoryLoaded({ path: "/src", entries }));
@@ -96,6 +98,7 @@ describe("workspaceSlice — directoryLoadStarted", () => {
       directoryEntries: {},
       expandedPaths: [],
       loadingDirectories: ["/src"],
+      projectSelectedPath: null,
     };
     const state = reducer(prev, actions.directoryLoadStarted("/src"));
     expect(state.loadingDirectories).toEqual(["/src"]);
@@ -118,6 +121,7 @@ describe("workspaceSlice — directoryToggled", () => {
       directoryEntries: {},
       expandedPaths: ["/src", "/src/lib"],
       loadingDirectories: [],
+      projectSelectedPath: null,
     };
     const state = reducer(prev, actions.directoryToggled("/src/lib"));
     expect(state.expandedPaths).toEqual(["/src"]);
@@ -135,6 +139,7 @@ describe("workspaceSlice — expandedPathsSet", () => {
       directoryEntries: {},
       expandedPaths: ["/old"],
       loadingDirectories: [],
+      projectSelectedPath: null,
     };
     const state = reducer(prev, actions.expandedPathsSet(["/new1", "/new2"]));
     expect(state.expandedPaths).toEqual(["/new1", "/new2"]);
