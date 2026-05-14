@@ -8,8 +8,7 @@ import {
   selectLiveTerminalSessionId,
   selectSessionStatuses,
 } from "../store/selectors/harnessSelectors";
-import { selectActiveTab } from "../store/selectors/tabsSelectors";
-import { selectSelectedTaskPath } from "../store/selectors/selectionSelectors";
+
 import {
   terminalSessionCreated,
   terminalSessionClosed,
@@ -18,7 +17,7 @@ import {
 } from "../store/slices/harnessSlice";
 import { sessionEnded as sessionsSessionEnded } from "../store/slices/sessionsSlice";
 import type { TerminalOutputEvent, TerminalExitEvent } from "../types";
-import { formatTerminalSessionLabel, resolveTerminalCwd } from "../parsers";
+import { formatTerminalSessionLabel } from "../parsers";
 import { closeTerminalSession, createTerminalSession, terminalWrite } from "../services/terminal";
 import { registerTerminalInjector } from "../lib/dictationService";
 import { useXtermTerminal } from "../hooks/useXtermTerminal";
@@ -35,9 +34,6 @@ export function TerminalPanel() {
   const liveSessionId = useAppSelector(selectLiveTerminalSessionId);
   const sessionStatuses = useAppSelector(selectSessionStatuses);
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
-  const activeTab = useAppSelector(selectActiveTab);
-  const activeFilePath = activeTab?.path ?? null;
-  const selectedTaskPath = useAppSelector(selectSelectedTaskPath);
   const terminalHeight = useAppSelector((s: RootState) => s.uiPrefs.terminalHeight);
 
   const containerRefs = useRef<Record<number, HTMLDivElement | null>>({});
@@ -119,10 +115,9 @@ export function TerminalPanel() {
   // Create a new terminal session
   const createSession = useCallback(async () => {
     if (!workspaceRoot) return;
-    const cwd = resolveTerminalCwd(workspaceRoot, activeFilePath, selectedTaskPath);
-    const session = await createTerminalSession(cwd ?? workspaceRoot);
+    const session = await createTerminalSession(workspaceRoot ?? "");
     dispatch(terminalSessionCreated(session));
-  }, [dispatch, workspaceRoot, activeFilePath, selectedTaskPath]);
+  }, [dispatch, workspaceRoot]);
 
   // Close a terminal session
   const closeSession = useCallback(
