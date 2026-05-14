@@ -10,7 +10,6 @@ import {
 export interface SessionState {
   taskPath: string | null;
   cockpitDiffSelection: CockpitDiffSelection | null;
-  liveDiffEnabled: boolean;
   reviewComments: ReviewComment[];
   overallByTurn: Record<string, string>;
   cockpitChecklistPath: string | null;
@@ -27,7 +26,6 @@ function createEmptySession(): SessionState {
   return {
     taskPath: null,
     cockpitDiffSelection: null,
-    liveDiffEnabled: true,
     reviewComments: [],
     overallByTurn: {},
     cockpitChecklistPath: null,
@@ -69,11 +67,6 @@ export const sessionsSlice = createSlice({
     ) {
       const session = ensureSession(state, action.payload.sessionId);
       session.cockpitDiffSelection = action.payload.selection;
-    },
-
-    liveDiffToggled(state, action: PayloadAction<number>) {
-      const session = ensureSession(state, action.payload);
-      session.liveDiffEnabled = !session.liveDiffEnabled;
     },
 
     reviewCommentAdded(
@@ -156,7 +149,6 @@ export const {
   sessionEnded,
   taskRemembered,
   cockpitDiffSelected,
-  liveDiffToggled,
   reviewCommentAdded,
   reviewCommentUpdated,
   reviewCommentDeleted,

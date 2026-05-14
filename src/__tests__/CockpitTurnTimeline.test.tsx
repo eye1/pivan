@@ -13,7 +13,6 @@ describe("CockpitTurnTimeline", () => {
       <CockpitTurnTimeline
         turns={[]}
         selected={null}
-        workspaceRoot="/ws"
         onSelect={vi.fn()}
         onRevealFile={vi.fn()}
         onOpenAgentDiffTab={vi.fn()}
@@ -36,7 +35,6 @@ describe("CockpitTurnTimeline", () => {
       <CockpitTurnTimeline
         turns={turns}
         selected={null}
-        workspaceRoot="/ws"
         onSelect={vi.fn()}
         onRevealFile={vi.fn()}
         onOpenAgentDiffTab={vi.fn()}
@@ -58,7 +56,6 @@ describe("CockpitTurnTimeline", () => {
       <CockpitTurnTimeline
         turns={turns}
         selected={null}
-        workspaceRoot={null}
         onSelect={vi.fn()}
         onRevealFile={vi.fn()}
         onOpenAgentDiffTab={vi.fn()}
@@ -85,7 +82,6 @@ describe("CockpitTurnTimeline", () => {
       <CockpitTurnTimeline
         turns={turns}
         selected={null}
-        workspaceRoot="/ws"
         onSelect={vi.fn()}
         onRevealFile={vi.fn()}
         onOpenAgentDiffTab={vi.fn()}
@@ -108,7 +104,6 @@ describe("CockpitTurnTimeline", () => {
       <CockpitTurnTimeline
         turns={turns}
         selected={null}
-        workspaceRoot="/ws"
         onSelect={vi.fn()}
         onRevealFile={vi.fn()}
         onOpenAgentDiffTab={vi.fn()}
@@ -131,7 +126,6 @@ describe("CockpitTurnTimeline", () => {
       <CockpitTurnTimeline
         turns={turns}
         selected={null}
-        workspaceRoot="/ws"
         onSelect={vi.fn()}
         onRevealFile={vi.fn()}
         onOpenAgentDiffTab={vi.fn()}
@@ -154,7 +148,6 @@ describe("CockpitTurnTimeline", () => {
       <CockpitTurnTimeline
         turns={turns}
         selected={null}
-        workspaceRoot="/ws"
         onSelect={vi.fn()}
         onRevealFile={vi.fn()}
         onOpenAgentDiffTab={vi.fn()}
@@ -177,7 +170,6 @@ describe("CockpitTurnTimeline", () => {
       <CockpitTurnTimeline
         turns={turns}
         selected={null}
-        workspaceRoot="/ws"
         onSelect={vi.fn()}
         onRevealFile={vi.fn()}
         onOpenAgentDiffTab={vi.fn()}
@@ -201,7 +193,6 @@ describe("CockpitTurnTimeline", () => {
       <CockpitTurnTimeline
         turns={turns}
         selected={null}
-        workspaceRoot="/ws"
         onSelect={onSelect}
         onRevealFile={vi.fn()}
         onOpenAgentDiffTab={vi.fn()}
@@ -227,7 +218,6 @@ describe("CockpitTurnTimeline", () => {
       <CockpitTurnTimeline
         turns={turns}
         selected={{ turnId: "turn-1", path: "/ws/src/App.tsx" }}
-        workspaceRoot="/ws"
         onSelect={vi.fn()}
         onRevealFile={vi.fn()}
         onOpenAgentDiffTab={vi.fn()}
@@ -250,7 +240,6 @@ describe("CockpitTurnTimeline", () => {
       <CockpitTurnTimeline
         turns={turns}
         selected={null}
-        workspaceRoot="/ws"
         onSelect={vi.fn()}
         onRevealFile={vi.fn()}
         onOpenAgentDiffTab={vi.fn()}
@@ -273,7 +262,6 @@ describe("CockpitTurnTimeline", () => {
       <CockpitTurnTimeline
         turns={turns}
         selected={null}
-        workspaceRoot="/ws"
         onSelect={vi.fn()}
         onRevealFile={vi.fn()}
         onOpenAgentDiffTab={vi.fn()}

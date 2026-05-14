@@ -71,18 +71,15 @@ describe("selectDesiredCockpitDiff", () => {
     expect(selectDesiredCockpitDiff(store.getState() as RootState)).toBeNull();
   });
 
-  it("returns newest turn's first file when live diff is enabled", () => {
+  it("returns null when no current selection exists (auto-follow removed)", () => {
     const store = seedTurns(createStore());
+    // With no current selection, selector returns null (no auto-follow)
     const result = selectDesiredCockpitDiff(store.getState() as RootState);
-    expect(result).not.toBeNull();
-    expect(result?.path).toBe("/a.ts");
+    expect(result).toBeNull();
   });
 
-  it("keeps current selection when live diff is off and selection is still valid", () => {
+  it("keeps current selection when selection is still valid", () => {
     const store = seedTurns(createStore());
-
-    // Toggle live diff OFF so selector uses the "keep/clear" branch
-    store.dispatch({ type: "sessions/liveDiffToggled", payload: 1 });
 
     // Set current selection to what's actually valid
     const state = store.getState() as RootState;
@@ -97,11 +94,8 @@ describe("selectDesiredCockpitDiff", () => {
     expect(result).toEqual(validSelection);
   });
 
-  it("clears to null when live diff is off and current selection is invalid (turn gone)", () => {
+  it("clears to null when current selection is invalid (turn gone)", () => {
     const store = seedTurns(createStore());
-
-    // Toggle live diff OFF so the selector uses the "keep/clear" branch
-    store.dispatch({ type: "sessions/liveDiffToggled", payload: 1 });
 
     // Set an invalid selection
     store.dispatch(cockpitDiffSelected({ sessionId: 1, selection: { turnId: "gone", path: "x" } }));
@@ -110,11 +104,8 @@ describe("selectDesiredCockpitDiff", () => {
     expect(result).toBeNull();
   });
 
-  it("clears to null when live diff is off and current selection file is gone", () => {
+  it("clears to null when current selection file is gone", () => {
     const store = seedTurns(createStore());
-
-    // Toggle live diff OFF
-    store.dispatch({ type: "sessions/liveDiffToggled", payload: 1 });
 
     // Get the turnId from the live turn
     const state = store.getState() as RootState;

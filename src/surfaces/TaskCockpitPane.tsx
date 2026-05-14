@@ -16,7 +16,6 @@ import {
 } from "../store/selectors/harnessSelectors";
 import {
   selectCockpitDiffSelection,
-  selectLiveDiffEnabled,
   selectCommentsForLiveSession,
   selectOverallByTurnForLiveSession,
 } from "../store/selectors/sessionsSelectors";
@@ -29,7 +28,6 @@ import {
 } from "../store/thunks/workspaceThunks";
 import {
   cockpitDiffSelected,
-  liveDiffToggled,
   reviewCommentUpdated,
   reviewCommentDeleted,
   turnCommentsCleared,
@@ -109,13 +107,11 @@ export function TaskCockpitPane() {
     liveTerminalSessionId !== null
       ? (sessionStatuses[liveTerminalSessionId] ?? "unknown")
       : "unknown";
-  const liveDiffAvailable = liveTerminalSessionId !== null;
 
   // --- Auto commit ---
   const autoCommitEnabled = useAppSelector((s: RootState) => s.uiPrefs.autoCommitEnabled);
 
   // --- Cockpit diff + sessions ---
-  const liveDiffEnabled = useAppSelector(selectLiveDiffEnabled);
   const cockpitDiffSelection = useAppSelector(selectCockpitDiffSelection);
   const commentsForLiveSession = useAppSelector(selectCommentsForLiveSession);
   const overallByTurnForLiveSession = useAppSelector(selectOverallByTurnForLiveSession);
@@ -290,34 +286,6 @@ export function TaskCockpitPane() {
             <div className="session-control-cluster-buttons">
               <button
                 className={
-                  liveDiffEnabled
-                    ? "secondary-button compact-button status-toggle-button active-toggle"
-                    : "secondary-button compact-button status-toggle-button off"
-                }
-                onClick={() => {
-                  if (liveTerminalSessionId !== null)
-                    dispatch(liveDiffToggled(liveTerminalSessionId));
-                }}
-                disabled={!liveDiffAvailable}
-                title={
-                  !liveDiffAvailable
-                    ? "Select a live terminal session first"
-                    : liveDiffEnabled
-                      ? "Auto-follow diffs on"
-                      : "Auto-follow diffs off"
-                }
-              >
-                <span
-                  className={
-                    liveDiffEnabled ? "session-control-icon on" : "session-control-icon off"
-                  }
-                >
-                  {liveDiffEnabled ? "●" : "○"}
-                </span>
-                Auto-follow diffs
-              </button>
-              <button
-                className={
                   autoCommitEnabled
                     ? "secondary-button compact-button status-toggle-button active-toggle"
                     : "secondary-button compact-button status-toggle-button off"
@@ -391,7 +359,6 @@ export function TaskCockpitPane() {
           <CockpitTurnTimeline
             turns={visibleTurns}
             selected={cockpitDiffSelection}
-            workspaceRoot={workspaceRoot}
             onSelect={(selection) => {
               if (liveTerminalSessionId !== null)
                 dispatch(cockpitDiffSelected({ sessionId: liveTerminalSessionId, selection }));

@@ -73,7 +73,6 @@ vi.mock("../store/slices/harnessSlice", () => ({
 vi.mock("../store/slices/sessionsSlice", () => ({
   sessionEnded: vi.fn(() => ({ type: "sessions/sessionEnded", payload: {} })),
   cockpitDiffSelected: vi.fn(() => ({ type: "sessions/cockpitDiffSelected", payload: {} })),
-  liveDiffToggled: vi.fn(() => ({ type: "sessions/liveDiffToggled", payload: {} })),
   reviewCommentAdded: vi.fn(() => ({ type: "sessions/reviewCommentAdded", payload: {} })),
   reviewCommentUpdated: vi.fn(() => ({ type: "sessions/reviewCommentUpdated", payload: {} })),
   reviewCommentDeleted: vi.fn(() => ({ type: "sessions/reviewCommentDeleted", payload: {} })),
@@ -94,7 +93,6 @@ vi.mock("../store/slices/selectionSlice", () => ({
 
 vi.mock("../store/selectors/sessionsSelectors", () => ({
   selectCockpitDiffSelection: () => null,
-  selectLiveDiffEnabled: () => false,
   selectCommentsForLiveSession: () => [],
   selectOverallByTurnForLiveSession: () => ({}),
 }));
@@ -217,9 +215,7 @@ vi.mock("../hooks/useAutocommitMode", () => ({
 vi.mock("../hooks/useCockpitSessionState", () => ({
   useCockpitSessionState: () => ({
     cockpitDiffSelection: null,
-    liveDiffEnabled: false,
     handleSetCockpitDiffSelection: vi.fn(),
-    toggleLiveDiff: vi.fn(),
     cleanupSession: vi.fn(),
   }),
 }));

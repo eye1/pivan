@@ -5,7 +5,6 @@ import {
   sessionEnded,
   taskRemembered,
   cockpitDiffSelected,
-  liveDiffToggled,
   reviewCommentAdded,
   reviewCommentUpdated,
   reviewCommentDeleted,
@@ -45,7 +44,6 @@ function seedFullSession(state: SessionsState, sid: number = 1): SessionsState {
     }),
   );
   s = reduce(s, overallCommentSet({ sessionId: sid, turnId: "t1", body: "LGTM" }));
-  s = reduce(s, liveDiffToggled(sid));
   return s;
 }
 
@@ -57,7 +55,6 @@ describe("sessionsSlice — session lifecycle", () => {
     expect(s.byId[1]).toBeDefined();
     expect(s.byId[1].taskPath).toBeNull();
     expect(s.byId[1].reviewComments).toEqual([]);
-    expect(s.byId[1].liveDiffEnabled).toBe(true);
   });
 
   it("sessionCreated is idempotent", () => {
@@ -100,21 +97,6 @@ describe("sessionsSlice — cockpit diff selection", () => {
     let s = reduce(emptyState, cockpitDiffSelected({ sessionId: 1, selection: sel }));
     s = reduce(s, cockpitDiffSelected({ sessionId: 1, selection: null }));
     expect(s.byId[1].cockpitDiffSelection).toBeNull();
-  });
-});
-
-describe("sessionsSlice — live diff toggle", () => {
-  it("defaults to true", () => {
-    const s = reduce(emptyState, sessionCreated(1));
-    expect(s.byId[1].liveDiffEnabled).toBe(true);
-  });
-
-  it("toggles to false then back to true", () => {
-    let s = reduce(emptyState, sessionCreated(1));
-    s = reduce(s, liveDiffToggled(1));
-    expect(s.byId[1].liveDiffEnabled).toBe(false);
-    s = reduce(s, liveDiffToggled(1));
-    expect(s.byId[1].liveDiffEnabled).toBe(true);
   });
 });
 
@@ -177,14 +159,13 @@ describe("sessionsSlice — overall comment", () => {
 });
 
 describe("sessionsSlice — cross-slice cleanup regression (audit §7.3)", () => {
-  it("sessionEnded clears ALL per-session state: task path, diff selection, comments, overall, liveDiff", () => {
+  it("sessionEnded clears ALL per-session state: task path, diff selection, comments, overall", () => {
     let s = seedFullSession(emptyState, 1);
     // Verify everything is set
     expect(s.byId[1].taskPath).toBe("/ws/epics/E0001/T001");
     expect(s.byId[1].cockpitDiffSelection).toBeDefined();
     expect(s.byId[1].reviewComments).toHaveLength(1);
     expect(s.byId[1].overallByTurn["t1"]).toBe("LGTM");
-    expect(s.byId[1].liveDiffEnabled).toBe(false);
 
     // End session — should delete ALL in one dispatch
     s = reduce(s, sessionEnded(1));

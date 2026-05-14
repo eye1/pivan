@@ -1,5 +1,5 @@
 import type { CockpitDiffSelection, CockpitTurn, EditRecord } from "../types";
-import { formatTurnClock, relativeTime, workspaceRelativePath } from "../utils";
+import { formatTurnClock, relativeTime } from "../utils";
 import { EmptyState } from "../sharedComponents";
 import { getTurnFiles } from "../lib/cockpitTurnHelpers";
 
@@ -16,14 +16,12 @@ function shouldShowPromptPreview(promptPreview: string | null): boolean {
 export function CockpitTurnTimeline({
   turns,
   selected,
-  workspaceRoot,
   onSelect,
   onRevealFile,
   onOpenAgentDiffTab,
 }: {
   turns: CockpitTurn[];
   selected: CockpitDiffSelection | null;
-  workspaceRoot: string | null;
   onSelect: (selection: CockpitDiffSelection) => void;
   onRevealFile: (path: string) => void;
   onOpenAgentDiffTab: (path: string, edits: EditRecord[]) => void;
@@ -80,7 +78,7 @@ export function CockpitTurnTimeline({
                         onClick={() => onSelect({ turnId: turn.turnId, path: file.path })}
                       >
                         <span className="task-cockpit-turn-file-path">
-                          {workspaceRelativePath(file.path, workspaceRoot)}
+                          {file.path.split('/').pop() || file.path}
                         </span>
                         <span className="task-cockpit-turn-file-meta">
                           {file.edits.length > 0

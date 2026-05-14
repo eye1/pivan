@@ -2,8 +2,8 @@ import { createSelector } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
 import type { CockpitDiffSelection } from "../../types";
 import { selectTurns } from "./harnessSelectors";
-import { selectCockpitDiffSelection, selectLiveDiffEnabled } from "./sessionsSelectors";
-import { getVisibleTurns, getTurnFiles } from "../../lib/cockpitTurnHelpers";
+import { selectCockpitDiffSelection } from "./sessionsSelectors";
+import { getVisibleTurns } from "../../lib/cockpitTurnHelpers";
 
 export const selectCockpitTaskPath = createSelector(
   [(s: RootState) => s.harness.liveTerminalSessionId, (s: RootState) => s.sessions.byId],
@@ -45,22 +45,13 @@ export const selectVisibleTurnsForLiveSession = createSelector([selectTurns], (t
 /**
  * Pure derivation of the desired cockpit diff selection given current state:
  * - No turns → null
- * - Live diff on → newest turn's first file
- * - Live diff off, current selection still valid → keep current
- * - Live diff off, current selection invalid → null
+ * - Current selection still valid → keep current
+ * - Current selection invalid or absent → null
  */
 export const selectDesiredCockpitDiff = createSelector(
-  [selectVisibleTurnsForLiveSession, selectLiveDiffEnabled, selectCockpitDiffSelection],
-  (turns, liveDiffEnabled, currentSelection): CockpitDiffSelection | null => {
+  [selectVisibleTurnsForLiveSession, selectCockpitDiffSelection],
+  (turns, currentSelection): CockpitDiffSelection | null => {
     if (turns.length === 0) return null;
-    const newest = turns[0];
-    const firstFile = getTurnFiles(newest)[0] ?? null;
-    if (!firstFile) return currentSelection;
-
-    if (liveDiffEnabled) {
-      return { turnId: newest.turnId, path: firstFile.path };
-    }
-
     if (currentSelection) {
       const sel = turns.find((t) => t.turnId === currentSelection.turnId);
       if (sel && sel.files[currentSelection.path]) return currentSelection;

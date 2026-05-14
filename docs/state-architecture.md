@@ -111,7 +111,7 @@ Seven slices. One file per slice, single-responsibility.
 | Slice | Owns | Replaces |
 |---|---|---|
 | `harnessSlice` | `sessionStatuses`, `sessionActivity`, `activeTerminalSessionId`, `liveTerminalSessionId` | `useTerminalHarness` (state portion) + `harness/activity.ts` |
-| `sessionsSlice` | per-session `{taskPath, cockpitDiffSelection, liveDiffEnabled, reviewComments, overallByTurn}` | `useCockpitSessionState`, `useReviewComments`, `terminalSessionTaskPaths` |
+| `sessionsSlice` | per-session `{taskPath, cockpitDiffSelection, reviewComments, overallByTurn}` | `useCockpitSessionState`, `useReviewComments`, `terminalSessionTaskPaths` |
 | `selectionSlice` | `epicId`, `taskPath`, `browsedPath` | `useSelectionState` |
 | `tabsSlice` | `openTabs`, `activeTabId`, per-tab `markdownMode` | `useTabs` (state portion) |
 | `gitSlice` | `gitStatus`, `selectedDiffPath`, `diffOriginalContent`, `diffModifiedContent`, loading/notice state | `useGitDiff` (state portion) |
@@ -156,7 +156,6 @@ Seven slices. One file per slice, single-responsibility.
 | `expandedPaths` | `workspace` | ❌ | Cross-component (project tree + reveal operations) |
 | `per-session taskPath` | `sessions` | ❌ | Async lifecycle (harness events), cross-component (TerminalPanel + syncTask) |
 | `per-session diffSelection` | `sessions` | ❌ | Cross-component (cockpit diff + EditorArea) |
-| `per-session liveDiffEnabled` | `sessions` | ❌ | Cross-component (cockpit toggle + EditorArea) |
 | `per-session reviewComments` | `sessions` | ❌ | Async lifecycle (operator review), cross-component (cockpit + EditorArea) |
 | `per-session overallByTurn` | `sessions` | ❌ | Async lifecycle (operator review), cross-component (cockpit) |
 
@@ -394,8 +393,8 @@ Per-slice `serializePayload` for actions with bulky payloads:
 ```ts
 // store/selectors/cockpitSelectors.ts
 export const selectDesiredCockpitDiff = createSelector(
-  [selectVisibleTurnsForLiveSession, selectLiveDiffEnabled, selectCockpitDiffSelection],
-  (turns, liveDiffEnabled, currentSelection) => { /* pure derivation */ },
+  [selectVisibleTurnsForLiveSession, selectCockpitDiffSelection],
+  (turns, currentSelection) => { /* pure derivation */ },
 );
 
 // hooks/useCockpitAutoSelect.ts
