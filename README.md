@@ -1,7 +1,49 @@
-# Tauri + React + Typescript
+# RepoHub GUI
 
-This template should help get you started developing with Tauri, React and Typescript in Vite.
+Desktop GUI for the RepoHub harness — macOS app built with Tauri 2 + React 19 + TypeScript.
 
-## Recommended IDE Setup
+## Quick start
 
-- [VS Code](https://code.visualstudio.com/) + [Tauri](https://marketplace.visualstudio.com/items?itemName=tauri-apps.tauri-vscode) + [rust-analyzer](https://marketplace.visualstudio.com/items?itemName=rust-lang.rust-analyzer)
+```bash
+# Dev mode (hot reload)
+./launch-dev.sh
+
+# Production build
+./build-prod.sh
+
+# Launch production build
+./launch-prod.sh
+
+# Stop
+pkill -f repohub-gui
+```
+
+## Test
+
+```bash
+# Run everything
+./test-all.sh
+
+# Or individually:
+npm test                              # Frontend (Vitest — 756)
+npm run test:coverage                 # Frontend + coverage
+cargo test                            # Backend (Rust)
+python3 -m pytest ../.claude/hooks/tests/   # Python hooks (75)
+python3 -m pytest ../scripts/tests/         # Workspace scripts (110)
+```
+
+## Docs
+
+| Doc | What |
+|---|---|
+| [docs/repohub-gui-overview.md](docs/repohub-gui-overview.md) | Architecture, codebase map, ownership rules |
+| [docs/state-architecture.md](docs/state-architecture.md) | Redux slices, A1–A15 rules, selectors, testing |
+| [docs/bridge-event-matrix.md](docs/bridge-event-matrix.md) | Harness bridge events, payloads, routing |
+| [docs/checklist-schema.md](docs/checklist-schema.md) | Checklist parsing schema |
+| [../epics/E0007-repohub-gui/epic.md](../epics/E0007-repohub-gui/epic.md) | Epic scope, policies, future plans |
+
+## Stack
+
+- **Frontend:** React 19, Redux Toolkit, Monaco Editor, xterm.js, react-markdown
+- **Backend:** Rust (Tauri 2), portable_pty, tiny_http
+- **Build:** Vite, cargo
