@@ -90,7 +90,8 @@ export type HarnessEventType =
   | "checkpoint-created"
   | "session-updated"
   | "files-updated"
-  | "phase-updated";
+  | "phase-updated"
+  | "auto-commit-error";
 
 export type BridgeDiffPayload = {
   before: string;

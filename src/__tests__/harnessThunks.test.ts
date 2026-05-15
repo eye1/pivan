@@ -492,4 +492,39 @@ describe("processLiveTaskEvent (T064 handler)", () => {
     // workspace refreshed
     expect(state.workspace.summary).toEqual(WS);
   });
+
+  it("T084 — task-activated with different eventSessionId lands in live session bucket", async () => {
+    // liveTerminalSessionId = 1, eventSessionId = 2 (different session emits task-activated)
+    // Before T084 fix, content would land in session 2 (the event session), but cockpit
+    // selectors read from session 1 (the live session). Fix: use liveTerminalSessionId ?? eventSessionId.
+    const store = createStore();
+    store.dispatch({ type: "sessions/sessionCreated", payload: 1 });
+    store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
+    store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
+
+    await store.dispatch(
+      _processLiveTaskEvent({
+        event: {
+          version: 1,
+          eventType: "task-activated",
+          taskPath: TASK_PATH,
+          filePaths: [],
+          primaryPath: "",
+          note: null,
+          harnessSessionId: "/ws/sessions/2.jsonl",
+          harnessSessionLabel: "session-2.jsonl",
+          guiTerminalSessionId: "2",
+        },
+        plan: liveTaskEventPlan(2),
+      }),
+    );
+
+    const state = store.getState() as RootState;
+    // taskRemembered should land in live session (1), not event session (2)
+    expect(state.sessions.byId[1]?.taskPath).toBe(TASK_PATH);
+    expect(state.sessions.byId[2]?.taskPath).toBeNull();
+    // cockpit content should load into live session (1)
+    expect(state.sessions.byId[1]?.cockpitChecklistContent).toContain("# Test checklist");
+    expect(state.sessions.byId[2]?.cockpitChecklistContent).toBe("");
+  });
 });

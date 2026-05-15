@@ -20,6 +20,8 @@ export interface HarnessState {
   activeTerminalSessionId: number | null;
   liveTerminalSessionId: number | null;
   sessionsList: TerminalSessionInfo[];
+  /** Timestamp of the last task-activated harness event (domain fact for UI reactions). */
+  lastTaskActivatedAt: number | null;
 }
 
 const initialState: HarnessState = {
@@ -28,6 +30,7 @@ const initialState: HarnessState = {
   activeTerminalSessionId: null,
   liveTerminalSessionId: null,
   sessionsList: [],
+  lastTaskActivatedAt: null,
 };
 
 export const harnessSlice = createSlice({
@@ -90,8 +93,9 @@ export const harnessSlice = createSlice({
       });
     },
 
-    taskActivated(state, action: PayloadAction<{ sessionId: number }>) {
-      const { sessionId } = action.payload;
+    taskActivated(state, action: PayloadAction<{ sessionId: number; now?: number }>) {
+      const { sessionId, now } = action.payload;
+      state.lastTaskActivatedAt = now ?? Date.now();
       state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
         type: "task-activated",
       });

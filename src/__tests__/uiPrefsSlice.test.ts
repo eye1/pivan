@@ -97,6 +97,8 @@ describe("uiPrefsSlice — hideDoneToggled", () => {
       cockpitVisible: false,
       recentsPickerVisible: false,
       autoCommitEnabled: false,
+      autoOpenCockpit: true,
+      notifications: [],
       workspaceError: null,
     };
     const state = reducer(prev, actions.hideDoneToggled());
@@ -173,6 +175,8 @@ describe("uiPrefsSlice — cockpit visibility", () => {
       cockpitVisible: true,
       recentsPickerVisible: false,
       autoCommitEnabled: false,
+      autoOpenCockpit: true,
+      notifications: [],
       workspaceError: null,
     };
     const state = reducer(prev, userCockpitHidden());
@@ -214,6 +218,8 @@ describe("uiPrefsSlice — workspaceErrorSet", () => {
       cockpitVisible: false,
       recentsPickerVisible: false,
       autoCommitEnabled: false,
+      autoOpenCockpit: true,
+      notifications: [],
       workspaceError: "stale error",
     };
     const state = reducer(prev, actions.workspaceErrorSet(null));

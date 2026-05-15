@@ -1,6 +1,6 @@
 import { type RefObject, useMemo, useState } from "react";
 import { type TreeApi } from "react-arborist";
-import type { EpicSummary, FileSearchResult, ProjectTreeNode } from "../types";
+import type { EpicSummary, FileSearchResult, GitChangedFile, ProjectTreeNode } from "../types";
 import { shallowEqual } from "react-redux";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
@@ -8,9 +8,6 @@ import {
   selectSelectedEpicId,
   selectHighlightedTaskPath,
 } from "../store/selectors/selectionSelectors";
-import {
-  selectIsLiveCockpitOpen,
-} from "../store/selectors/tabsSelectors";
 import {
   selectAllReposGitStatus,
   selectIsLoadingAllReposGitStatus,
@@ -21,7 +18,7 @@ import { sidebarViewChanged, hideDoneToggled } from "../store/slices/uiPrefsSlic
 import { epicSelected } from "../store/slices/selectionSlice";
 import { gitDiffPathSelected } from "../store/slices/gitSlice";
 import { gitDiffTabOpened } from "../store/slices/tabsSlice";
-import { openFile, openTaskArtifactForTask, toggleCockpit } from "../store/thunks/tabsThunks";
+import { openFile, openTaskArtifactForTask } from "../store/thunks/tabsThunks";
 import {
   revealFileInProjectBrowser,
   revealTaskPathInProjectBrowser,
@@ -35,7 +32,6 @@ import { computeEpicProgressPercent, filterVisibleTasks, isCompletedEpic, isOngo
 import { buildProjectTree } from "../parsers";
 import { EmptyState } from "../sharedComponents";
 import { FileSearchResults, ProjectTreePanel } from "../components/ProjectTreePanel";
-import { useDictation } from "../hooks/useDictation";
 import { EpicTaskGroup } from "../components/EpicTaskGroup";
 import { DiffRepoGroup } from "../components/DiffRepoGroup";
 import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";
@@ -66,8 +62,6 @@ export function Sidebar({
   fileSearchInputRef: RefObject<HTMLInputElement | null>;
 }) {
   const dispatch = useAppDispatch();
-  const { dictationState, toggleDictation } = useDictation();
-  const isDictationListening = dictationState.kind === "listening";
 
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
@@ -79,7 +73,7 @@ export function Sidebar({
   const reposWithChanges = useAppSelector(selectReposWithChanges, shallowEqual);
   const isLoadingAllReposGitStatus = useAppSelector(selectIsLoadingAllReposGitStatus);
   const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
-  const isLiveCockpitOpen = useAppSelector(selectIsLiveCockpitOpen);
+
   const directoryEntries = useAppSelector((s: RootState) => s.workspace.directoryEntries);
   const expandedPaths = useAppSelector((s: RootState) => s.workspace.expandedPaths);
   const loadingDirectories = useAppSelector((s: RootState) => s.workspace.loadingDirectories);
@@ -176,54 +170,6 @@ export function Sidebar({
             onClick={() => dispatch(sidebarViewChanged("diff"))}
           >
             Diff
-          </button>
-        </div>
-        <div className="sidebar-actions">
-          <button
-            className={isLiveCockpitOpen ? "cockpit-launch-btn open" : "cockpit-launch-btn"}
-            onClick={() => dispatch(toggleCockpit())}
-            title="Open live cockpit"
-            aria-label="Open live cockpit"
-          >
-            <svg
-              viewBox="0 0 14 14"
-              width="12"
-              height="12"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-            >
-              <circle cx="7" cy="7" r="5.5" />
-              <path d="M7 7 l2.0-2.4" />
-              <circle cx="7" cy="7" r="1.1" fill="currentColor" stroke="none" />
-            </svg>
-            Cockpit
-          </button>
-          <button
-            className={isDictationListening ? "dictation-btn listening" : "dictation-btn"}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={toggleDictation}
-            title={isDictationListening ? "Stop dictation (F5)" : "Start dictation (F5)"}
-            aria-label={isDictationListening ? "Stop dictation" : "Start dictation"}
-          >
-            <svg
-              viewBox="0 0 14 14"
-              width="12"
-              height="12"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <rect x="4" y="1" width="3" height="7" rx="1.5" />
-              <rect x="7" y="4" width="3" height="7" rx="1.5" />
-              <path d="M2 7v1a5 5 0 0 0 10 0V7" />
-            </svg>
-            {isDictationListening ? "Stop" : "Dictate"}
           </button>
         </div>
       </div>
@@ -597,6 +543,9 @@ export function Sidebar({
                         dispatch(gitDiffPathSelected(diffFile.path));
                         dispatch(gitDiffTabOpened({ path: diffFile.path }));
                       }}
+                      onOpenFile={(diffFile: GitChangedFile) =>
+                        void dispatch(openFile({ path: diffFile.path, source: "project" }))
+                      }
                       onCommitAndPush={() =>
                         dispatch(commitAndPushRepo(repoStatus.repoRoot)).unwrap()
                       }

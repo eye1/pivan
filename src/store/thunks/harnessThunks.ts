@@ -12,6 +12,8 @@ import {
   harnessSessionEnded,
 } from "../slices/harnessSlice";
 import { taskRemembered, cockpitContentLoaded } from "../slices/sessionsSlice";
+import { notificationPush } from "../slices/uiPrefsSlice";
+import { toggleCockpit } from "./tabsThunks";
 import { findTaskForPath, joinPath } from "../../parsers";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../../services/workspace";
 import { tabsRefreshedFromDisk } from "../slices/tabsSlice";
@@ -73,8 +75,11 @@ const processLiveTaskEvent = createAsyncThunk<
     taskMatch = findTaskForPath(workspaceSnapshot, event.taskPath);
   }
 
-  const targetSessionId =
-    isTaskActivated && plan.eventSessionId !== null ? plan.eventSessionId : liveTerminalSessionId!;
+  // T084 — use liveTerminalSessionId when available so cockpit content lands in the right bucket.
+  // task-activated bypasses the session gating in resolveHarnessEventRoute, so targetSessionId
+  // can differ from liveTerminalSessionId. Fall back to plan.eventSessionId when no live session exists.
+  const targetSessionId = liveTerminalSessionId ?? plan.eventSessionId;
+  if (targetSessionId === null) return;
 
   if (event.taskPath) {
     dispatch(
@@ -87,6 +92,11 @@ const processLiveTaskEvent = createAsyncThunk<
 
   if (isTaskActivated) {
     dispatch(taskActivated({ sessionId: targetSessionId }));
+    // T084 — auto-open cockpit on task activation (checked directly, not via useEffect)
+    const stateAfter = getState() as RootState;
+    if (stateAfter.uiPrefs.autoOpenCockpit && !stateAfter.uiPrefs.cockpitVisible) {
+      dispatch(toggleCockpit());
+    }
     await dispatch(loadCockpitContent({ sessionId: targetSessionId }))
       .unwrap()
       .catch(() => {});
@@ -134,6 +144,14 @@ export const processHarnessEvent = createAsyncThunk<
     return void (await dispatch(
       processFileEdited({ event, sessionId: plan.eventSessionId!, now }),
     ).unwrap());
+  if (plan.route === "auto-commit-error")
+    return void dispatch(
+      notificationPush({
+        id: `auto-commit-${Date.now()}`,
+        type: "warning",
+        message: event.note ?? "Auto-commits are piling up unpushed",
+      }),
+    );
   if (plan.route === "live-task-event")
     return void (await dispatch(processLiveTaskEvent({ event, plan })).unwrap());
 });

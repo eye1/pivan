@@ -12,6 +12,7 @@ export function DiffRepoGroup({
   showCommitAction,
   onToggleExpanded,
   onOpenDiff,
+  onOpenFile,
   onCommitAndPush,
 }: {
   label: string;
@@ -21,6 +22,7 @@ export function DiffRepoGroup({
   showCommitAction: boolean;
   onToggleExpanded: () => void;
   onOpenDiff: (file: GitChangedFile) => void;
+  onOpenFile?: (file: GitChangedFile) => void;
   onCommitAndPush: () => Promise<string>;
 }) {
   const groupedFiles = useMemo(
@@ -102,6 +104,7 @@ export function DiffRepoGroup({
                       file={file}
                       selectedDiffPath={selectedDiffPath}
                       onOpenDiff={onOpenDiff}
+                      onOpenFile={onOpenFile}
                     />
                   ))}
                 </ul>
@@ -119,6 +122,7 @@ export function DiffRepoGroup({
                       file={file}
                       selectedDiffPath={selectedDiffPath}
                       onOpenDiff={onOpenDiff}
+                      onOpenFile={onOpenFile}
                     />
                   ))}
                 </ul>

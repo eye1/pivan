@@ -5,6 +5,7 @@ export type HarnessEventRoute =
   | "session-ended"
   | "file-editing"
   | "file-edited"
+  | "auto-commit-error"
   | "live-task-event";
 
 export function resolveHarnessEventRoute(
@@ -20,6 +21,9 @@ export function resolveHarnessEventRoute(
 
   // task-activated is routed for any active session (cockpit always observes)
   if (event.eventType === "task-activated" && hasSession) return "live-task-event";
+
+  // auto-commit-error is routed unconditionally — the user always needs to know
+  if (event.eventType === "auto-commit-error") return "auto-commit-error";
 
   if (liveTerminalSessionId === null) return "skip";
   if (event.guiTerminalSessionId !== String(liveTerminalSessionId)) return "skip";

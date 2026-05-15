@@ -115,6 +115,8 @@ export function useAppLifecycle({
     fileSearchInputRef.current?.focus();
   }, [isFileSearchVisible]);
 
+  // T084 Phase 2 — auto-open cockpit is now done directly from harnessThunks processLiveTaskEvent
+
   useEffect(() => {
     if (activeTab?.kind === "git-diff") {
       if (selectedDiffPath !== activeTab.path) {

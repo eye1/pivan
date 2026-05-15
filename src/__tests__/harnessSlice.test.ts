@@ -23,6 +23,7 @@ const emptyState: HarnessState = {
   activeTerminalSessionId: null,
   liveTerminalSessionId: null,
   sessionsList: [],
+  lastTaskActivatedAt: null,
 };
 
 function reduce(

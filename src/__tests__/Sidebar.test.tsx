@@ -60,11 +60,6 @@ vi.mock("../components/EpicTaskGroup", () => ({
   EpicTaskGroup: () => null,
 }));
 
-const mockDictationState = { dictationState: { kind: "idle" as const }, toggleDictation: vi.fn() };
-vi.mock("../hooks/useDictation", () => ({
-  useDictation: () => mockDictationState,
-}));
-
 // ---------------------------------------------------------------------------
 // Store — minimal store creation without preloadedState (type-safe approach)
 // ---------------------------------------------------------------------------
@@ -129,39 +124,10 @@ describe("Sidebar", () => {
     expect(diffElements.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("renders Cockpit button", () => {
-    renderSidebar();
-    const cockpitElements = screen.getAllByText("Cockpit");
-    expect(cockpitElements.length).toBeGreaterThanOrEqual(1);
-  });
-
   it("renders task surface when sidebarView is tasks and workspace is available", () => {
     renderSidebar();
     const taskElements = screen.getAllByText("Tasks");
     expect(taskElements.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it("renders Dictation button when idle", () => {
-    renderSidebar();
-    const dictateElements = screen.getAllByText("Dictate");
-    expect(dictateElements.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it("renders Dictation button as Stop when listening", () => {
-    mockDictationState.dictationState = { kind: "listening" };
-    renderSidebar();
-    const stopElements = screen.getAllByText("Stop");
-    expect(stopElements.length).toBeGreaterThanOrEqual(1);
-    mockDictationState.dictationState = { kind: "idle" };
-  });
-
-  it("calls onToggleDictation when Dictation button clicked", () => {
-    const toggleFn = vi.fn();
-    mockDictationState.toggleDictation = toggleFn;
-    renderSidebar();
-    const btn = screen.getByLabelText("Start dictation");
-    btn.click();
-    expect(toggleFn).toHaveBeenCalled();
   });
 
   it("renders icon-only expand/collapse toggle in diff view", () => {

@@ -16,6 +16,12 @@ import { selectionSlice } from "../store/slices/selectionSlice";
 // Mocks
 // ---------------------------------------------------------------------------
 
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => ({
+    onFocusChanged: vi.fn(() => Promise.resolve(() => {})),
+  }),
+}));
+
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(() => Promise.resolve(() => {})),
 }));

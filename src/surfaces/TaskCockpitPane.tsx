@@ -38,6 +38,7 @@ import {
   cockpitRailPanelSet,
   cockpitRailWidthChanged,
   workspaceErrorSet,
+  autoOpenCockpitSet,
 } from "../store/slices/uiPrefsSlice";
 import { agentDiffTabOpened } from "../store/slices/tabsSlice";
 import type { OpenTab, ReviewComment, TaskSummary } from "../types";
@@ -110,6 +111,7 @@ export function TaskCockpitPane() {
 
   // --- Auto commit ---
   const autoCommitEnabled = useAppSelector((s: RootState) => s.uiPrefs.autoCommitEnabled);
+  const autoOpenCockpitPref = useAppSelector((s: RootState) => s.uiPrefs.autoOpenCockpit);
 
   // --- Cockpit diff + sessions ---
   const cockpitDiffSelection = useAppSelector(selectCockpitDiffSelection);
@@ -301,6 +303,24 @@ export function TaskCockpitPane() {
                   {autoCommitEnabled ? "●" : "○"}
                 </span>
                 Auto-commit
+              </button>
+              <button
+                className={
+                  autoOpenCockpitPref
+                    ? "secondary-button compact-button status-toggle-button active-toggle"
+                    : "secondary-button compact-button status-toggle-button off"
+                }
+                onClick={() => dispatch(autoOpenCockpitSet(!autoOpenCockpitPref))}
+                title={autoOpenCockpitPref ? "Auto-open cockpit on" : "Auto-open cockpit off"}
+              >
+                <span
+                  className={
+                    autoOpenCockpitPref ? "session-control-icon on" : "session-control-icon off"
+                  }
+                >
+                  {autoOpenCockpitPref ? "●" : "○"}
+                </span>
+                Auto-open
               </button>
               {liveAgentStatus === "awaiting-input" ? (
                 <span className="approval-needed-chip">Approval/input needed</span>

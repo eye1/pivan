@@ -8,6 +8,7 @@ import {
   workspaceErrorSet,
   sidebarHiddenSet,
   userRecentsPickerShown,
+  notificationDismiss,
 } from "./store/slices/uiPrefsSlice";
 import { selectWorkspaceError, selectSidebarHidden } from "./store/selectors/uiPrefsSelectors";
 import type { ProjectTreeNode } from "./types";
@@ -25,6 +26,7 @@ function App() {
   const dispatch = useAppDispatch();
   const workspaceError = useAppSelector(selectWorkspaceError);
   const sidebarHidden = useAppSelector(selectSidebarHidden);
+  const notifications = useAppSelector((s: RootState) => s.uiPrefs.notifications);
 
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
@@ -83,6 +85,18 @@ function App() {
           </button>
         </div>
       ) : null}
+      {notifications.map((n) => (
+        <div key={n.id} className={`notification-banner ${n.type}`}>
+          <span className="notification-banner-message">{n.message}</span>
+          <button
+            type="button"
+            className="notification-banner-dismiss"
+            onClick={() => dispatch(notificationDismiss(n.id))}
+          >
+            ×
+          </button>
+        </div>
+      ))}
 
       <main
         ref={workspaceLayoutRef}

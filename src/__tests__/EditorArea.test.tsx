@@ -40,6 +40,21 @@ function createTestStore(initialState: Record<string, unknown> = {}) {
 // Mocks
 // ---------------------------------------------------------------------------
 
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(() => Promise.resolve(() => {})),
+}));
+
+vi.mock("../hooks/useDictation", () => ({
+  useDictation: () => ({
+    dictationState: { kind: "idle" },
+    toggleDictation: vi.fn(),
+  }),
+}));
+
 vi.mock("@monaco-editor/react", () => ({
   default: () => <div data-testid="mock-editor" />,
   DiffEditor: () => <div data-testid="mock-diff-editor" />,

@@ -20,6 +20,7 @@ import {
   agentDiffTabUpdated,
 } from "../store/slices/tabsSlice";
 import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
+import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
 import { DiffEditor } from "@monaco-editor/react";
 import type { AgentDiffTab, EditRecord, MarkdownMode } from "../types";
@@ -173,6 +174,7 @@ export function DiffViewerPane({
 
 export function EditorArea() {
   const dispatch = useAppDispatch();
+  const { dictationState, toggleDictation } = useDictation();
 
   // Tabs — from Redux
   const openTabs = useAppSelector(selectOpenTabs);
@@ -294,6 +296,16 @@ export function EditorArea() {
             </button>
           </div>
         ) : null}
+
+        {/* Dictation */}
+        <button
+          className={`editor-action-btn${dictationState.kind === "listening" ? " active" : ""}`}
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={toggleDictation}
+          title={dictationState.kind === "listening" ? "Stop dictation (F5)" : "Start dictation (F5)"}
+        >
+          🎤
+        </button>
 
         {/* Recents shortcut */}
         <button

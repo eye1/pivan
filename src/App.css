@@ -287,6 +287,55 @@ code {
   opacity: 1;
 }
 
+.notification-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.notification-banner.warning {
+  background: #5c3d0e;
+  color: #fde68a;
+  border-bottom: 1px solid #784b13;
+}
+
+.notification-banner.error {
+  background: #7f1d1d;
+  color: #fecaca;
+  border-bottom: 1px solid #991b1b;
+}
+
+.notification-banner-message {
+  flex: 1;
+  min-width: 0;
+}
+
+.notification-banner-dismiss {
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.7;
+  padding: 0 2px;
+}
+
+.notification-banner.warning .notification-banner-dismiss {
+  color: #fde68a;
+}
+
+.notification-banner.error .notification-banner-dismiss {
+  color: #fecaca;
+}
+
+.notification-banner-dismiss:hover {
+  opacity: 1;
+}
+
 .task-context-menu {
   background: var(--bg-panel, #2b2d30);
   border: 1px solid var(--border-subtle);
@@ -655,6 +704,20 @@ code {
   background: var(--bg-surface-soft);
 }
 
+.diff-file-open-icon {
+  display: inline-flex;
+  align-items: center;
+  margin-left: auto;
+  padding-left: 8px;
+  cursor: pointer;
+  opacity: 0.5;
+  flex-shrink: 0;
+}
+
+.diff-file-open-icon:hover {
+  opacity: 1;
+}
+
 .project-arborist {
   font-size: 12px;
 }
@@ -796,12 +859,6 @@ code {
 }
 
 /* Sidebar actions — wrap cockpit + dictate together under tabs */
-.sidebar-actions {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
 .sidebar-show-toggle {
   flex-shrink: 0;
   width: 12px;

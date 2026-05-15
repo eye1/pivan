@@ -1,5 +1,6 @@
 import { useEffect, useRef, useCallback } from "react";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
 import {
@@ -104,6 +105,28 @@ export function TerminalPanel() {
       }
     });
   }, []);
+
+  // Window focus → active terminal focus
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let cancelled = false;
+
+    getCurrentWindow()
+      .onFocusChanged(({ payload: focused }) => {
+        if (!cancelled && focused && activeSessionId !== null) {
+          focusTerminal(activeSessionId);
+        }
+      })
+      .then((fn) => {
+        if (!cancelled) unlisten = fn;
+        else fn();
+      });
+
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [activeSessionId, focusTerminal]);
 
   // Cleanup on unmount
   useEffect(() => {

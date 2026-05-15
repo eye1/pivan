@@ -3,6 +3,12 @@ import type { SidebarView } from "../../types";
 
 export type CockpitRailPanel = "checklist" | "trace" | "diff" | "review";
 
+export interface Notification {
+  id: string;
+  type: "warning" | "error";
+  message: string;
+}
+
 export interface UiPrefsState {
   sidebarView: SidebarView;
   sidebarWidth: number;
@@ -17,6 +23,10 @@ export interface UiPrefsState {
   /** T083 — recents picker modal visibility; purely user-driven */
   recentsPickerVisible: boolean;
   autoCommitEnabled: boolean;
+  /** T084 — auto-open cockpit on task-activated harness event (user preference). */
+  autoOpenCockpit: boolean;
+  /** T084 — persistent notifications (not auto-cleared by thunks). */
+  notifications: Notification[];
   workspaceError: string | null;
 }
 
@@ -46,6 +56,8 @@ const initialState: UiPrefsState = {
   cockpitVisible: false, // not persisted — ephemeral UI state
   recentsPickerVisible: false, // not persisted — ephemeral UI state
   autoCommitEnabled: false,
+  autoOpenCockpit: true,
+  notifications: [],
   workspaceError: null,
 };
 
@@ -101,6 +113,17 @@ export const uiPrefsSlice = createSlice({
     autoCommitSet(state, action: PayloadAction<boolean>) {
       state.autoCommitEnabled = action.payload;
     },
+    /** T084 — user toggles auto-open cockpit preference */
+    autoOpenCockpitSet(state, action: PayloadAction<boolean>) {
+      state.autoOpenCockpit = action.payload;
+    },
+    /** T084 — push a notification (auto-commit backlog, etc.). Survives until dismissed. */
+    notificationPush(state, action: PayloadAction<Notification>) {
+      state.notifications.push(action.payload);
+    },
+    notificationDismiss(state, action: PayloadAction<string>) {
+      state.notifications = state.notifications.filter((n) => n.id !== action.payload);
+    },
     workspaceErrorSet(state, action: PayloadAction<string | null>) {
       state.workspaceError = action.payload;
     },
@@ -126,5 +149,8 @@ export const {
   recentsPickerShown: userRecentsPickerShown,
   recentsPickerHidden: userRecentsPickerHidden,
   autoCommitSet,
+  autoOpenCockpitSet,
+  notificationPush,
+  notificationDismiss,
   workspaceErrorSet,
 } = uiPrefsSlice.actions;
