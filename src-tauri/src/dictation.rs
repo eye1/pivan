@@ -14,6 +14,18 @@ pub struct DictationManager {
     ctx: Option<Arc<Mutex<WhisperContext>>>,
 }
 
+impl DictationManager {
+    /// Set the loaded whisper context (called after preload)
+    pub(crate) fn set_ctx(&mut self, ctx: Arc<Mutex<WhisperContext>>) {
+        self.ctx = Some(ctx);
+    }
+    
+    /// Check if model is loaded
+    pub(crate) fn is_loaded(&self) -> bool {
+        self.ctx.is_some()
+    }
+}
+
 unsafe impl Send for DictationManager {}
 unsafe impl Sync for DictationManager {}
 
@@ -28,29 +40,29 @@ impl Default for DictationManager {
     }
 }
 
-pub fn preload_model(m: &mut DictationManager) {
-    if m.ctx.is_none() {
-        if let Ok(path) = get_model_path() {
-            if let Ok(ctx) = WhisperContext::new_with_params(&path, WhisperContextParameters::default()) {
-                m.ctx = Some(Arc::new(Mutex::new(ctx)));
-            }
-        }
-    }
+pub fn preload_model() -> Option<Arc<Mutex<WhisperContext>>> {
+    // Load the model (no mutex needed)
+    get_model_path().ok().and_then(|path| {
+        WhisperContext::new_with_params(&path, WhisperContextParameters::default()).ok()
+            .map(|ctx| Arc::new(Mutex::new(ctx)))
+    })
 }
 
 pub fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), String> {
+    eprintln!("[dictation] start_dictation called, running={}", m.running.load(Ordering::Relaxed));
+    
     if m.running.load(Ordering::Relaxed) {
+        eprintln!("[dictation] already running, ignoring");
         return Ok(()); // silently ignore duplicate start
     }
 
-    // Load whisper model on first use (should be preloaded by setup)
-    if m.ctx.is_none() {
-        let model_path = get_model_path()?;
-        let ctx = WhisperContext::new_with_params(&model_path, WhisperContextParameters::default())
-            .map_err(|e| format!("Failed to load whisper model: {}", e))?;
-        m.ctx = Some(Arc::new(Mutex::new(ctx)));
+    // Check if model is loaded
+    if !m.is_loaded() {
+        eprintln!("[dictation] model not loaded yet, please retry in a moment");
+        return Err("Model is still loading, please retry in a moment".into());
     }
 
+    eprintln!("[dictation] setting up cpal audio capture");
     // Set up cpal audio capture
     let host = cpal::default_host();
     let device = host
@@ -62,6 +74,7 @@ pub fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), S
     let config = device
         .default_input_config()
         .map_err(|e| format!("Failed to get mic config: {}", e))?;
+    eprintln!("[dictation] mic config: {:?}, channels={}, sample_rate={}", config.sample_format(), config.channels(), config.sample_rate().0);
 
     let channels = config.channels() as usize;
     let sample_rate = config.sample_rate().0;
@@ -69,6 +82,7 @@ pub fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), S
     let running = m.running.clone();
     let audio_buf = m.audio_buffer.clone();
 
+    eprintln!("[dictation] building audio stream...");
     let stream = match config.sample_format() {
         cpal::SampleFormat::F32 => {
             device.build_input_stream(
@@ -96,9 +110,11 @@ pub fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), S
     }
     .map_err(|e| format!("Failed to open microphone: {}", e))?;
 
+    eprintln!("[dictation] playing stream...");
     stream
         .play()
         .map_err(|e| format!("Failed to start audio: {}", e))?;
+    eprintln!("[dictation] stream playing, spawning transcription thread...");
 
     m.stream = Some(stream);
     m.running.store(true, Ordering::Relaxed);

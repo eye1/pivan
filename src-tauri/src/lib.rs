@@ -208,9 +208,17 @@ fn close_terminal_session(session_id: u32, state: State<TerminalState>) -> Resul
 
 #[tauri::command]
 fn start_dictation(app: AppHandle, state: State<DictationState>) -> Result<(), String> {
-    let mut manager = state
-        .lock()
-        .map_err(|_| "Failed to lock dictation state")?;
+    eprintln!("[dictation] Tauri command: start_dictation called");
+    let mut manager = match state.lock() {
+        Ok(guard) => {
+            eprintln!("[dictation] Tauri command: state locked successfully");
+            guard
+        },
+        Err(_) => {
+            eprintln!("[dictation] Tauri command: FAILED to lock state");
+            return Err("Failed to lock dictation state".into());
+        }
+    };
     dictation::start_dictation(&mut manager, app)
 }
 
@@ -300,12 +308,15 @@ pub fn run() {
             // Pre-load whisper model on a background thread (don't block setup)
             let handle = app.handle().clone();
             std::thread::spawn(move || {
-                let dict_state = handle.state::<DictationState>();
-                let mut dm = match dict_state.lock() {
-                    Ok(guard) => guard,
-                    Err(_) => return,
-                };
-                dictation::preload_model(&mut dm);
+                // Load model WITHOUT holding the mutex (this takes a few seconds)
+                if let Some(ctx) = dictation::preload_model() {
+                    let state = handle.state::<DictationState>();
+                    let mut dm = match state.lock() {
+                        Ok(guard) => guard,
+                        Err(_) => return,
+                    };
+                    dm.set_ctx(ctx);
+                }
             });
             Ok(())
         })
