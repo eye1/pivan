@@ -6,6 +6,7 @@ import type { RootState } from "../store";
 import {
   allReposGitLoadStarted,
   allReposGitStatusLoaded,
+  allReposGitStatusRefreshed,
   allReposGitStatusLoadFailed,
   gitDiffLoadStarted,
   gitDiffLoaded,
@@ -25,7 +26,11 @@ export const loadAllGitStatus = createAsyncThunk<void, { background?: boolean } 
     }
     try {
       const nextStatus = await listAllGitChanges();
-      dispatch(allReposGitStatusLoaded(nextStatus));
+      if (arg?.background) {
+        dispatch(allReposGitStatusRefreshed(nextStatus));
+      } else {
+        dispatch(allReposGitStatusLoaded(nextStatus));
+      }
       dispatch(workspaceErrorSet(null));
     } catch (error) {
       const msg = formatError(error, "load all git status");

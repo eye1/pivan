@@ -63,7 +63,8 @@ describe("DiffRepoGroup", () => {
     );
 
     expect(screen.getByText("Changed")).toBeDefined();
-    expect(screen.getByText("ai-mvps/README.md")).toBeDefined();
+    expect(screen.getByText("README.md")).toBeDefined();
+    expect(screen.getByText("new.txt")).toBeDefined();
   });
 
   it("hides commit action when repo is CLI-managed", () => {

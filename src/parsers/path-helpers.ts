@@ -180,6 +180,16 @@ export function buildTabId(path: string, kind: string) {
   return `${kind}:${path}`;
 }
 
+/** Split a relative file path into directory and filename components. */
+export function splitFilePath(path: string): { dir: string; filename: string } {
+  const lastSlash = path.lastIndexOf("/");
+  if (lastSlash < 0) return { dir: "", filename: path };
+  return {
+    dir: path.slice(0, lastSlash),
+    filename: path.slice(lastSlash + 1),
+  };
+}
+
 export function isNewGitStatus(status: string) {
   return status === "??" || status.includes("A");
 }

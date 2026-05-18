@@ -63,10 +63,17 @@ export const gitSlice = createSlice({
     /** Multi-repo git status loaded with selection fallback across all repos. */
     allReposGitStatusLoaded(state, action: PayloadAction<MultiRepoGitStatus>) {
       state.isLoadingAllReposGitStatus = false;
-      // Skip reference replacement (and downstream re-renders) when the scan returned identical results.
       if (areRepoStatusesEqual(state.allReposGitStatus, action.payload)) return;
       state.allReposGitStatus = action.payload;
       state.selectedDiffPath = nextSelectedDiffPath(state.selectedDiffPath, action.payload);
+    },
+
+    /** Background git status refresh — updates data only, never changes user selection. */
+    allReposGitStatusRefreshed(state, action: PayloadAction<MultiRepoGitStatus>) {
+      if (areRepoStatusesEqual(state.allReposGitStatus, action.payload)) return;
+      state.allReposGitStatus = action.payload;
+      // Preserve selectedDiffPath: if the selected file still exists, it stays;
+      // if it disappeared, leave it as-is (user will see a notice instead of auto-jumping).
     },
 
     /** Multi-repo git status load failed. */
@@ -115,6 +122,7 @@ export const gitSlice = createSlice({
 export const {
   allReposGitLoadStarted,
   allReposGitStatusLoaded,
+  allReposGitStatusRefreshed,
   allReposGitStatusLoadFailed,
   gitDiffLoadStarted,
   gitDiffLoaded,

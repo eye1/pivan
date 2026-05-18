@@ -15,6 +15,9 @@ let unlistenFileFn: UnlistenFn | null = null;
 let unlistenDirFn: UnlistenFn | null = null;
 let startPromise: Promise<() => void> | null = null;
 
+/** Wider debounce for git status (runs across all repos — expensive). */
+const GIT_DEBOUNCE_MS = 200;
+
 export async function startFileWatcherListener(
   dispatch: AppDispatch,
   getState: () => RootState,
@@ -28,7 +31,7 @@ export async function startFileWatcherListener(
 
     const schedules = new Map<string, ReturnType<typeof setTimeout>>();
 
-    const coalescedDispatch = (targetName: string, fn: () => void) => {
+    const coalescedDispatch = (targetName: string, fn: () => void, delayMs = 50) => {
       const existing = schedules.get(targetName);
       if (existing) clearTimeout(existing);
       schedules.set(
@@ -36,7 +39,7 @@ export async function startFileWatcherListener(
         setTimeout(() => {
           schedules.delete(targetName);
           fn();
-        }, 50),
+        }, delayMs),
       );
     };
 
@@ -54,10 +57,12 @@ export async function startFileWatcherListener(
           dispatch(refreshWorkspaceSummary());
         });
       }
-      if (routes.refreshGitData && getState().uiPrefs.sidebarView === "diff") {
-        coalescedDispatch("loadAllGitStatus", () => {
-          dispatch(loadAllGitStatus({ background: true }));
-        });
+      if (routes.refreshGitData) {
+        coalescedDispatch(
+          "loadAllGitStatus",
+          () => dispatch(loadAllGitStatus({ background: true })),
+          GIT_DEBOUNCE_MS,
+        );
       }
       if (routes.refreshDiffPath) {
         coalescedDispatch(`loadDiff:${routes.refreshDiffPath}`, () => {

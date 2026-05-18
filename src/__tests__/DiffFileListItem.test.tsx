@@ -21,11 +21,20 @@ function makeFile(overrides: Partial<GitChangedFile> = {}): GitChangedFile {
 // ---------------------------------------------------------------------------
 
 describe("DiffFileListItem", () => {
-  it("renders file path and status", () => {
-    const file = makeFile();
+  it("renders filename, directory path, and status", () => {
+    const file = makeFile({ repoRelativePath: "src/components/App.tsx" });
     render(<DiffFileListItem file={file} selectedDiffPath={null} onOpenDiff={vi.fn()} />);
-    expect(screen.getByText("src/App.tsx")).toBeDefined();
+    expect(screen.getByText("App.tsx")).toBeDefined();
+    expect(screen.getByText("src/components")).toBeDefined();
     expect(screen.getByText("M")).toBeDefined();
+  });
+
+  it("renders only filename for root-level files (no dir)", () => {
+    const file = makeFile({ repoRelativePath: "README.md" });
+    render(<DiffFileListItem file={file} selectedDiffPath={null} onOpenDiff={vi.fn()} />);
+    expect(screen.getByText("README.md")).toBeDefined();
+    // No directory element rendered
+    expect(screen.queryByText("src/components")).toBeNull();
   });
 
   it("applies active class when selected", () => {
@@ -50,7 +59,7 @@ describe("DiffFileListItem", () => {
     const file = makeFile({ repoRelativePath: "src/unique-click-test.tsx" });
     const onOpenDiff = vi.fn();
     render(<DiffFileListItem file={file} selectedDiffPath={null} onOpenDiff={onOpenDiff} />);
-    const btn = screen.getByText("src/unique-click-test.tsx");
+    const btn = screen.getByText("unique-click-test.tsx");
     btn.click();
     expect(onOpenDiff).toHaveBeenCalledWith(file);
   });
@@ -63,12 +72,13 @@ describe("DiffFileListItem", () => {
     expect(container.querySelector("li")).toBeDefined();
   });
 
-  it("renders tree-node-label and tree-meta classes", () => {
-    const file = makeFile();
+  it("renders diff-file-filename, diff-file-dir, and tree-meta classes", () => {
+    const file = makeFile({ repoRelativePath: "src/components/App.tsx" });
     const { container } = render(
       <DiffFileListItem file={file} selectedDiffPath={null} onOpenDiff={vi.fn()} />,
     );
-    expect(container.querySelector(".tree-node-label")).toBeDefined();
+    expect(container.querySelector(".diff-file-filename")).toBeDefined();
+    expect(container.querySelector(".diff-file-dir")).toBeDefined();
     expect(container.querySelector(".tree-meta")).toBeDefined();
   });
 });

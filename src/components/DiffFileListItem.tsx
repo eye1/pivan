@@ -1,6 +1,8 @@
 import type { GitChangedFile } from "../types";
+import { splitFilePath } from "../parsers/path-helpers";
 
-// DiffFileListItem — rendered inside the sidebar's diff view
+// DiffFileListItem — rendered inside the sidebar's diff view.
+// Shows filename prominently with directory path in smaller/subtler font.
 
 export function DiffFileListItem({
   file,
@@ -13,6 +15,8 @@ export function DiffFileListItem({
   onOpenDiff: (file: GitChangedFile) => void;
   onOpenFile?: (file: GitChangedFile) => void;
 }) {
+  const { dir, filename } = splitFilePath(file.repoRelativePath);
+
   return (
     <li className="diff-file-list-item">
       <button
@@ -25,7 +29,10 @@ export function DiffFileListItem({
         onClick={() => onOpenDiff(file)}
       >
         <span className="task-button-main">
-          <span className="tree-node-label">{file.repoRelativePath}</span>
+          <span className="tree-node-label diff-file-label">
+            <span className="diff-file-filename">{filename}</span>
+            {dir ? <span className="diff-file-dir">{dir}</span> : null}
+          </span>
           <span className="tree-meta">{file.status}</span>
           {onOpenFile ? (
             <span
