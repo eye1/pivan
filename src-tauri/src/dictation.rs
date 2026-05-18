@@ -77,7 +77,13 @@ pub fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), S
                     if !running.load(Ordering::Relaxed) {
                         return;
                     }
-                    let mut buf = audio_buf.lock().unwrap();
+                    let mut buf = match audio_buf.lock() {
+                        Ok(g) => g,
+                        Err(_) => {
+                            // Mutex poisoned - skip this audio chunk
+                            return;
+                        }
+                    };
                     for chunk in data.chunks(channels) {
                         buf.push(chunk[0]);
                     }
@@ -110,11 +116,15 @@ pub fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), S
         let min_chunk_samples = sample_rate_usize / 2;   // 0.5s min chunk
         let energy_threshold: f32 = 0.0005;
 
-        let mut state = match ctx_arc.lock().unwrap().create_state() {
-            Ok(s) => s,
-            Err(e) => {
+        let mut state = match ctx_arc.lock().map(|ctx| ctx.create_state()) {
+            Ok(Ok(s)) => s,
+            Ok(Err(e)) => {
                 eprintln!("[dictation] create_state error: {}", e);
                 return;
+            }
+            Err(poisoned) => {
+                eprintln!("[dictation] WhisperContext mutex poisoned, recovering");
+                poisoned.into_inner().create_state().expect("Failed to create state after recovery")
             }
         };
 
@@ -125,14 +135,31 @@ pub fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), S
             std::thread::sleep(std::time::Duration::from_millis(200));
 
             let (available, has_speech_tail) = {
-                let buf = audio_buf_clone.lock().unwrap();
-                let avail = buf.len().saturating_sub(total_processed);
+                let buf_guard = match audio_buf_clone.lock() {
+                    Ok(g) => g,
+                    Err(poisoned) => {
+                        eprintln!("[dictation] audio_buffer mutex poisoned, recovering");
+                        poisoned.into_inner()
+                    }
+                };
+                let buf_len = buf_guard.len();
+                let avail = buf_len.saturating_sub(total_processed);
                 if avail == 0 { continue; }
 
                 // Check if the TAIL of unprocessed audio is silent
                 let tail_len = avail.min(silence_samples);
                 let tail_start = total_processed + avail - tail_len;
-                let tail_energy: f32 = buf[tail_start..total_processed + avail]
+                
+                // Bounds check to prevent panic
+                if tail_start >= buf_len || total_processed + avail > buf_len {
+                    eprintln!("[dictation] buffer bounds mismatch: tail_start={} buf_len={} end={}", 
+                              tail_start, buf_len, total_processed + avail);
+                    // Reset tracking - buffer state is inconsistent
+                    total_processed = buf_len;
+                    continue;
+                }
+                
+                let tail_energy: f32 = buf_guard[tail_start..total_processed + avail]
                     .iter().map(|s| s * s).sum::<f32>() / tail_len as f32;
                 (avail, tail_energy < energy_threshold)
             };
@@ -140,13 +167,22 @@ pub fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), S
             if has_speech_tail {
                 // Tail is silent — if we were tracking speech, end the chunk
                 if let Some(start) = speech_start.take() {
-                    let chunk_len = total_processed + available - silence_samples - start;
+                    let chunk_end = (total_processed + available).saturating_sub(silence_samples);
+                    let chunk_len = if chunk_end > start { chunk_end - start } else { 0 };
                     if chunk_len >= min_chunk_samples {
-                        let chunk = {
-                            let buf = audio_buf_clone.lock().unwrap();
-                            buf[start..start + chunk_len].to_vec()
+                        let (chunk, actual_len) = {
+                            let buf_guard = match audio_buf_clone.lock() {
+                                Ok(g) => g,
+                                Err(poisoned) => {
+                                    eprintln!("[dictation] audio_buffer mutex poisoned during chunk extraction, recovering");
+                                    poisoned.into_inner()
+                                }
+                            };
+                            let safe_end = (start + chunk_len).min(buf_guard.len());
+                            let len = safe_end - start;
+                            (buf_guard[start..safe_end].to_vec(), len)
                         };
-                        total_processed = start + chunk_len;
+                        total_processed = start + actual_len;
                         process_chunk(&mut state, &chunk, sample_rate, &app_clone);
                     }
                 }
@@ -159,11 +195,19 @@ pub fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), S
                 if let Some(start) = speech_start {
                     let chunk_len = total_processed + available - start;
                     if chunk_len >= max_chunk_samples {
-                        let chunk = {
-                            let buf = audio_buf_clone.lock().unwrap();
-                            buf[start..start + max_chunk_samples].to_vec()
+                        let (chunk, actual_len) = {
+                            let buf_guard = match audio_buf_clone.lock() {
+                                Ok(g) => g,
+                                Err(poisoned) => {
+                                    eprintln!("[dictation] audio_buffer mutex poisoned during chunk extraction, recovering");
+                                    poisoned.into_inner()
+                                }
+                            };
+                            let safe_end = (start + max_chunk_samples).min(buf_guard.len());
+                            let len = safe_end - start;
+                            (buf_guard[start..safe_end].to_vec(), len)
                         };
-                        total_processed = start + max_chunk_samples;
+                        total_processed = start + actual_len;
                         speech_start = None;
                         process_chunk(&mut state, &chunk, sample_rate, &app_clone);
                     }
