@@ -212,8 +212,46 @@ pub(crate) fn delete_workspace_entry(path: String) -> Result<(), String> {
 }
 
 pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
-    let current_dir = env::current_dir().map_err(|err| format!("Failed to read current directory: {}", err))?;
-    resolve_workspace_root(&current_dir)
+    // Collect candidate directories to check.
+    // When launched from Finder, current_dir() might not be within the workspace.
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    
+    // 1. Current directory (works when launched from terminal in the workspace)
+    if let Ok(dir) = env::current_dir() {
+        candidates.push(dir);
+    }
+    
+    // 2. Executable's directory (works when .app is near the workspace)
+    if let Ok(mut exe_path) = env::current_exe() {
+        // Pop to get the directory containing the executable
+        exe_path.pop();
+        // Also try walking up from the executable's directory
+        for ancestor in exe_path.ancestors() {
+            candidates.push(ancestor.to_path_buf());
+        }
+    }
+    
+    // 3. Environment variable override
+    if let Ok(root) = env::var("KM_REPO_TASKS_ROOT") {
+        candidates.push(PathBuf::from(root));
+    }
+    
+    // 4. Common development locations (check HOME env var)
+    if let Ok(home) = env::var("HOME") {
+        candidates.push(PathBuf::from(home).join("IdeaProjects/km-repo-tasks"));
+    }
+    
+    // Deduplicate and check each candidate
+    let mut seen = std::collections::HashSet::new();
+    for candidate in &candidates {
+        if seen.insert(candidate.clone()) {
+            if let Ok(root) = resolve_workspace_root(candidate) {
+                return Ok(root);
+            }
+        }
+    }
+    
+    Err("Could not resolve km-repo-tasks workspace root. Set KM_REPO_TASKS_ROOT environment variable.".to_string())
 }
 
 pub(crate) fn ensure_workspace_path(
