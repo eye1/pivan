@@ -26,6 +26,10 @@ vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(() => Promise.resolve(() => {})),
 }));
 
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: vi.fn(() => Promise.resolve()),
+}));
+
 vi.mock("../services/terminal", () => ({
   createTerminalSession: vi.fn(() => Promise.resolve({ id: 1, cwd: "/ws", shell: "/bin/zsh" })),
   closeTerminalSession: vi.fn(() => Promise.resolve()),
@@ -109,6 +113,7 @@ function createStore(overrides: Record<string, unknown> = {}) {
         highlightedTaskPath: null,
         browsedTaskScope: null,
       },
+      piRpc: { sessions: {}, activeSessionId: null },
       ...overrides,
     } as any,
   });
@@ -134,7 +139,7 @@ describe("TerminalPanel", () => {
 
   it("renders create terminal button", () => {
     renderTerminalPanel();
-    const button = screen.getByTitle("New terminal");
+    const button = screen.getByTitle("New terminal (+)");
     expect(button).toBeDefined();
     expect(button.textContent).toBe("＋");
   });
@@ -144,7 +149,7 @@ describe("TerminalPanel", () => {
       workspace: { summary: null, directoryEntries: {}, expandedPaths: [], loadingDirectories: [] },
     });
     renderTerminalPanel(store);
-    const button = screen.getByTitle("New terminal");
+    const button = screen.getByTitle("New terminal (+)");
     expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 

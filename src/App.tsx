@@ -15,6 +15,7 @@ import type { ProjectTreeNode } from "./types";
 import { Sidebar } from "./surfaces/Sidebar";
 import { EditorArea } from "./surfaces/EditorArea";
 import { TerminalPanel } from "./surfaces/TerminalPanel";
+
 import { useFileSearch } from "./hooks/useFileSearch";
 import { useAppLifecycle } from "./hooks/useAppLifecycle";
 import { CreateEntryModal } from "./components/CreateEntryModal";

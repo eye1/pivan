@@ -1,4 +1,4 @@
-import { useEffect, useRef, useCallback } from "react";
+import { useEffect, useRef, useCallback, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
@@ -23,9 +23,28 @@ import { closeTerminalSession, createTerminalSession, terminalWrite } from "../s
 import { registerTerminalInjector } from "../lib/dictationService";
 import { useXtermTerminal } from "../hooks/useXtermTerminal";
 
-// TerminalPanel — bottom panel for embedded terminal sessions.
-// After T063.4: sessions list lives in Redux (harnessSlice.sessionsList).
-// Zero props — all state consumed via Redux selectors.
+import {
+  piRpcStartSession,
+  piRpcCloseSession,
+} from "../services/piRpc";
+import {
+  sessionConnecting,
+  sessionConnected,
+  sessionDisconnected,
+  sessionRemoved,
+} from "../store/slices/piRpcSlice";
+import { PiHarnessPanel } from "./PiHarnessPanel";
+
+// ── Types ──
+
+interface PiTabInfo {
+  sessionId: string;
+  label: string;
+}
+
+let piTabCounter = 0;
+
+// ── Component ──
 
 export function TerminalPanel() {
   const dispatch = useAppDispatch();
@@ -48,6 +67,10 @@ export function TerminalPanel() {
     disposeAll,
   } = useXtermTerminal();
 
+  // ── Pi tab state ──
+  const [piTabs, setPiTabs] = useState<PiTabInfo[]>([]);
+  const [activePiSessionId, setActivePiSessionId] = useState<string | null>(null);
+
   const activeSessionIdRef = useRef<number | null>(activeSessionId);
   useEffect(() => {
     activeSessionIdRef.current = activeSessionId;
@@ -60,7 +83,6 @@ export function TerminalPanel() {
     });
 
     const unlistenExitPromise = listen<TerminalExitEvent>("terminal-exit", (event) => {
-      // Auto-close the session when the shell process exits
       const sid = event.payload.sessionId;
       void closeTerminalSession(sid).then(() => {
         closeXterm(sid);
@@ -140,6 +162,8 @@ export function TerminalPanel() {
     if (!workspaceRoot) return;
     const session = await createTerminalSession(workspaceRoot ?? "");
     dispatch(terminalSessionCreated(session));
+    // Pi tab should not be active when switching to a terminal tab
+    setActivePiSessionId(null);
   }, [dispatch, workspaceRoot]);
 
   // Close a terminal session
@@ -153,21 +177,68 @@ export function TerminalPanel() {
     [dispatch, closeXterm],
   );
 
-  // Switch to a session when tab clicked
+  // Switch to a terminal session when tab clicked
   const selectSession = useCallback(
     (sessionId: number) => {
       dispatch(activeSessionChanged(sessionId));
       dispatch(userLiveSessionChanged(sessionId));
+      setActivePiSessionId(null);
     },
     [dispatch],
   );
+
+  // ── Pi tab operations ──
+
+  const openPiTab = useCallback(() => {
+    if (!workspaceRoot) return;
+    piTabCounter += 1;
+    const sid = `pi-session-${crypto.randomUUID()}`;
+    const label = `Pi ${piTabCounter}`;
+
+    dispatch(sessionConnecting(sid));
+    setPiTabs((prev) => [...prev, { sessionId: sid, label }]);
+    setActivePiSessionId(sid);
+
+    void piRpcStartSession(sid).then(() => {
+      dispatch(sessionConnected(sid));
+    });
+  }, [dispatch, workspaceRoot]);
+
+  const selectPiTab = useCallback((sessionId: string) => {
+    setActivePiSessionId(sessionId);
+  }, []);
+
+  const closePiTab = useCallback(
+    async (sessionId: string) => {
+      // If this was the active pi tab, select the next available one
+      setActivePiSessionId((prev) => {
+        if (prev !== sessionId) return prev;
+        const remaining = piTabs.filter((t) => t.sessionId !== sessionId);
+        return remaining.length > 0 ? remaining[remaining.length - 1].sessionId : null;
+      });
+      // Remove from piTabs
+      setPiTabs((prev) => prev.filter((t) => t.sessionId !== sessionId));
+      // Clean up the RPC session
+      await piRpcCloseSession(sessionId);
+      dispatch(sessionDisconnected(sessionId));
+      dispatch(sessionRemoved(sessionId));
+    },
+    [dispatch, piTabs],
+  );
+
+  // Determine which viewport to show
+  const showPiViewport = activePiSessionId !== null;
+  const showTerminalViewport = !showPiViewport && sessions.length > 0;
+  const showPlaceholder = !showPiViewport && sessions.length === 0;
 
   return (
     <div className="panel-body terminal-panel-body">
       <div className="terminal-layout">
         <div className="terminal-tab-column">
-          {sessions.length > 0 ? (
+          {/* Tab list — terminal sessions + pi sessions */}
+          {(sessions.length > 0 || piTabs.length > 0) && (
             <div className="terminal-tab-list" role="tablist" aria-label="Terminal sessions">
+              {/* CLI terminal tabs */}
               {sessions.map((session) => {
                 const status = sessionStatuses[session.id] ?? "unknown";
                 const statusClass =
@@ -178,13 +249,14 @@ export function TerminalPanel() {
                       : status === "awaiting-input"
                         ? "terminal-tab-status-awaiting-input"
                         : "terminal-tab-status-unknown";
+                const isActive = !showPiViewport && activeSessionId === session.id;
                 return (
                   <button
-                    key={session.id}
-                    className={`tree-button terminal-tab-button ${statusClass}${activeSessionId === session.id ? " active" : ""}`}
+                    key={`term-${session.id}`}
+                    className={`tree-button terminal-tab-button ${statusClass}${isActive ? " active" : ""}`}
                     onClick={() => selectSession(session.id)}
                     role="tab"
-                    aria-selected={activeSessionId === session.id}
+                    aria-selected={isActive}
                     title={
                       liveSessionId === session.id
                         ? `${formatTerminalSessionLabel(session.id)} · live source`
@@ -194,7 +266,7 @@ export function TerminalPanel() {
                     <span className="terminal-tab-main">
                       <span className="terminal-tab-label">
                         <span className="terminal-tab-status-dot" aria-hidden="true" />
-                        {formatTerminalSessionLabel(session.id)}
+                        <span>{formatTerminalSessionLabel(session.id)}</span>
                       </span>
                       <span className="terminal-tab-meta-row">
                         {liveSessionId === session.id ? (
@@ -214,26 +286,63 @@ export function TerminalPanel() {
                   </button>
                 );
               })}
+              {/* Pi harness tabs */}
+              {piTabs.map((tab) => {
+                const isActive = showPiViewport && activePiSessionId === tab.sessionId;
+                return (
+                  <button
+                    key={`pi-${tab.sessionId}`}
+                    className={`tree-button terminal-tab-button pi-tab${isActive ? " active" : ""}`}
+                    onClick={() => selectPiTab(tab.sessionId)}
+                    role="tab"
+                    aria-selected={isActive}
+                    title="Pi Harness Session"
+                  >
+                    <span className="terminal-tab-main">
+                      <span className="terminal-tab-label">
+                        <span>{tab.label}</span>
+                      </span>
+                    </span>
+                    <span
+                      className="close-x"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        void closePiTab(tab.sessionId);
+                      }}
+                    >
+                      ×
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          ) : null}
+          )}
           <button
             className="terminal-add-button"
             onClick={() => void createSession()}
             disabled={!workspaceRoot}
-            title="New terminal"
+            title="New terminal (+)"
           >
             ＋
           </button>
+          <button
+            className="pi-open-button"
+            onClick={openPiTab}
+            disabled={!workspaceRoot}
+            title="New Pi Harness Session (🤖)"
+          >
+            🤖
+          </button>
         </div>
+
+        {/* Viewport */}
         <div className="terminal-session-stack">
-          {sessions.length === 0 ? (
-            <div className="terminal-placeholder">
-              <div className="terminal-line prompt">$ no terminal session</div>
-              <div className="terminal-line">
-                Create a terminal to run RepoHub commands inside the app.
-              </div>
+          {showPiViewport && (
+            <div className="pi-viewport-container">
+              <PiHarnessPanel sessionId={activePiSessionId!} />
             </div>
-          ) : (
+          )}
+          {showTerminalViewport && (
             sessions.map((session) => (
               <div
                 key={session.id}
@@ -251,6 +360,17 @@ export function TerminalPanel() {
                 />
               </div>
             ))
+          )}
+          {showPlaceholder && (
+            <div className="terminal-placeholder">
+              <div className="terminal-line prompt">$ no terminal session</div>
+              <div className="terminal-line">
+                Create a terminal to run RepoHub commands inside the app.
+              </div>
+              <div className="terminal-line" style={{ marginTop: 8 }}>
+                Or click <strong>🤖</strong> to open a Pi Harness Session.
+              </div>
+            </div>
           )}
         </div>
       </div>

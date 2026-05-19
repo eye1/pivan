@@ -2,6 +2,7 @@ mod dictation;
 mod file_watcher;
 mod git_ops;
 pub mod harness_bridge;
+mod pi_rpc_ops;
 mod state_log;
 mod task_metadata;
 mod terminal_ops;
@@ -14,6 +15,7 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use harness_bridge::{start_harness_bridge, HarnessBridgeState};
+use pi_rpc_ops::RpcGlobalState;
 use state_log::{append_state_log_line, init_state_log};
 use terminal_ops::{TerminalSessionInfo, TerminalState};
 use workspace_ops::current_workspace_root;
@@ -206,6 +208,83 @@ fn close_terminal_session(session_id: u32, state: State<TerminalState>) -> Resul
     terminal_ops::close_terminal_session(session_id, state)
 }
 
+// ── Pi RPC commands ──
+
+#[tauri::command]
+fn pi_rpc_start_session(
+    session_id: String,
+    session_prompt: Option<String>,
+    app: AppHandle,
+    state: State<RpcGlobalState>,
+) -> Result<(), String> {
+    pi_rpc_ops::spawn_session(&session_id, session_prompt.as_deref(), app, state.0.clone())
+}
+
+#[tauri::command]
+fn pi_rpc_send_input(
+    session_id: String,
+    message: String,
+    state: State<RpcGlobalState>,
+) -> Result<(), String> {
+    let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
+    let handle = sessions
+        .get_mut(&session_id)
+        .ok_or_else(|| format!("Session {session_id} not found"))?;
+    handle.send_prompt(&message)
+}
+
+#[tauri::command]
+fn pi_rpc_send_answer(
+    session_id: String,
+    question_id: String,
+    value: String,
+    state: State<RpcGlobalState>,
+) -> Result<(), String> {
+    let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
+    let handle = sessions
+        .get_mut(&session_id)
+        .ok_or_else(|| format!("Session {session_id} not found"))?;
+    handle.send_answer(&question_id, &value)
+}
+
+#[tauri::command]
+fn pi_rpc_send_abort(
+    session_id: String,
+    state: State<RpcGlobalState>,
+) -> Result<(), String> {
+    let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
+    let handle = sessions
+        .get_mut(&session_id)
+        .ok_or_else(|| format!("Session {session_id} not found"))?;
+    handle.send_abort()?;
+    // Don't remove the session — abort only cancels the current turn.
+    // The session stays alive for the next turn.
+    Ok(())
+}
+
+#[tauri::command]
+fn pi_rpc_send_raw(
+    session_id: String,
+    json: String,
+    state: State<RpcGlobalState>,
+) -> Result<(), String> {
+    let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
+    let handle = sessions
+        .get_mut(&session_id)
+        .ok_or_else(|| format!("Session {session_id} not found"))?;
+    handle.send_raw(&json)
+}
+
+#[tauri::command]
+fn pi_rpc_close_session(
+    session_id: String,
+    state: State<RpcGlobalState>,
+) -> Result<(), String> {
+    let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
+    sessions.remove(&session_id);
+    Ok(())
+}
+
 #[tauri::command]
 fn start_dictation(app: AppHandle, state: State<DictationState>) -> Result<(), String> {
     eprintln!("[dictation] Tauri command: start_dictation called");
@@ -279,6 +358,7 @@ pub fn run() {
         .manage(TerminalState::default())
         .manage(HarnessBridgeState::new(Arc::new(AtomicBool::new(true))))
         .manage(DictationState::default())
+        .manage(RpcGlobalState::new())
         .setup(|app| {
             #[cfg(debug_assertions)]
             set_dock_badge();
@@ -359,6 +439,12 @@ pub fn run() {
             terminal_write,
             resize_terminal_session,
             close_terminal_session,
+            pi_rpc_start_session,
+            pi_rpc_send_input,
+            pi_rpc_send_answer,
+            pi_rpc_send_abort,
+            pi_rpc_send_raw,
+            pi_rpc_close_session,
             start_dictation,
             stop_dictation,
             append_state_log_line

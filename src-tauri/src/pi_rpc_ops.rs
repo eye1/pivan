@@ -1,0 +1,572 @@
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::io::{BufRead, BufReader, Write};
+use std::process::{ChildStdin, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use tauri::{AppHandle, Emitter};
+
+use crate::workspace_ops::current_workspace_root;
+
+// ── Public types ──
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PiRpcEventPayload {
+    pub session_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delta: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub input: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tool_use_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub content: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub is_error: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub method: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub options: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output_text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub command: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<serde_json::Value>,
+}
+
+/// A handle to a running pi RPC session. Stores stdin for command writing.
+/// The stdout reader runs in a background event loop thread.
+pub struct PiRpcSessionHandle {
+    pub stdin: ChildStdin,
+}
+
+impl PiRpcSessionHandle {
+    pub fn send_prompt(&mut self, message: &str) -> Result<(), String> {
+        let payload = serde_json::json!({
+            "type": "prompt",
+            "message": message
+        });
+        self.send_raw(&serde_json::to_string(&payload).map_err(|e| e.to_string())?)
+    }
+
+    /// Send an arbitrary JSON string to pi's stdin.
+    /// Used for structured RPC commands (get_available_models, set_model, etc.).
+    pub fn send_raw(&mut self, json: &str) -> Result<(), String> {
+        writeln!(self.stdin, "{json}")
+            .map_err(|e| format!("Failed to write to pi stdin: {e}"))?;
+        self.stdin.flush().map_err(|e| format!("Failed to flush pi stdin: {e}"))?;
+        Ok(())
+    }
+
+    pub fn send_answer(&mut self, id: &str, value: &str) -> Result<(), String> {
+        let payload = serde_json::json!({
+            "type": "extension_ui_response",
+            "id": id,
+            "value": value
+        });
+        writeln!(self.stdin, "{}", serde_json::to_string(&payload).map_err(|e| e.to_string())?)
+            .map_err(|e| format!("Failed to write answer to pi stdin: {e}"))?;
+        self.stdin.flush().map_err(|e| format!("Failed to flush pi stdin: {e}"))?;
+        Ok(())
+    }
+
+    pub fn send_abort(&mut self) -> Result<(), String> {
+        let payload = serde_json::json!({"type": "abort"});
+        writeln!(self.stdin, "{}", serde_json::to_string(&payload).map_err(|e| e.to_string())?)
+            .map_err(|e| format!("Failed to write abort to pi stdin: {e}"))?;
+        self.stdin.flush().map_err(|e| format!("Failed to flush pi stdin: {e}"))?;
+        Ok(())
+    }
+}
+
+// ── Global state ──
+
+pub struct RpcGlobalState(pub Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>);
+
+impl RpcGlobalState {
+    pub fn new() -> Self {
+        RpcGlobalState(Arc::new(Mutex::new(HashMap::new())))
+    }
+}
+
+// ── Event mapping ──
+
+#[derive(Debug)]
+pub enum PiRpcEvent {
+    TextDelta(String),
+    ThinkingDelta(String),
+    ToolUse { id: String, name: String, input: serde_json::Value },
+    ToolResult { tool_use_id: String, content: String, is_error: bool },
+    Question { id: String, method: String, title: Option<String>, options: Option<Vec<String>>, message: Option<String> },
+    Done { output_text: Option<String> },
+    Response { command: String, data: serde_json::Value, #[allow(dead_code)] success: bool },
+    Error(String),
+}
+
+/// Map a raw JSONL line to a typed PiRpcEvent.
+pub fn map_raw_event(raw: &str) -> PiRpcEvent {
+    // Handle response type events (synchronous command responses)
+    if let Ok(val) = serde_json::from_str::<serde_json::Value>(raw.trim()) {
+        if val.get("type").and_then(|v| v.as_str()) == Some("response") {
+            if let Some(command_name) = val.get("command").and_then(|v| v.as_str()) {
+                return PiRpcEvent::Response {
+                    command: command_name.to_string(),
+                    data: val.get("data").cloned().unwrap_or(serde_json::Value::Null),
+                    success: val.get("success").and_then(|v| v.as_bool()).unwrap_or(false),
+                };
+            }
+        }
+    }
+    let val: serde_json::Value = match serde_json::from_str(raw.trim()) {
+        Ok(v) => v,
+        Err(_) => return PiRpcEvent::Error(format!("Failed to parse JSONL: {raw}")),
+    };
+
+    let raw_type = val["type"].as_str().unwrap_or("");
+
+    match raw_type {
+        // message_update — contains assistantMessageEvent with deltas
+        "message_update" => {
+            if let Some(assistant_event) = val.get("assistantMessageEvent") {
+                let delta_type = assistant_event.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                match delta_type {
+                    "text_delta" => {
+                        let delta = assistant_event.get("delta").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        if delta.is_empty() {
+                            PiRpcEvent::Error("internal".into())
+                        } else {
+                            PiRpcEvent::TextDelta(delta)
+                        }
+                    }
+                    "thinking_start" => PiRpcEvent::Error("internal".into()),
+                    "thinking_delta" => {
+                        let delta = assistant_event.get("delta").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        if delta.is_empty() {
+                            PiRpcEvent::Error("internal".into())
+                        } else {
+                            PiRpcEvent::ThinkingDelta(delta)
+                        }
+                    }
+                    "thinking_end" => PiRpcEvent::Error("internal".into()),
+                    // toolcall_start/delta/end are internal message-update events.
+                    "toolcall_start" | "toolcall_delta" | "toolcall_end" => {
+                        PiRpcEvent::Error("internal".into())
+                    }
+                    _ => PiRpcEvent::Error("internal".into()),
+                }
+            } else {
+                PiRpcEvent::Error("internal".into())
+            }
+        }
+        "tool_execution_start" => {
+            let id = val["toolCallId"].as_str().unwrap_or("").to_string();
+            let name = val["toolName"].as_str().unwrap_or("tool").to_string();
+            let input = val["args"].clone();
+            PiRpcEvent::ToolUse { id, name, input }
+        }
+        "tool_execution_end" => {
+            let tool_use_id = val["toolCallId"].as_str().unwrap_or("").to_string();
+            let content = val["result"].get("content")
+                .and_then(|c| c.as_array())
+                .and_then(|arr| arr.first())
+                .and_then(|block| block.get("text"))
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string();
+            let is_error = val["isError"].as_bool().unwrap_or(false);
+            PiRpcEvent::ToolResult { tool_use_id, content, is_error }
+        }
+        "extension_ui_request" => {
+            let method = val["method"].as_str().unwrap_or("notify").to_string();
+            match method.as_str() {
+                "select" => {
+                    PiRpcEvent::Question {
+                        id: val["id"].as_str().unwrap_or("").to_string(),
+                        method,
+                        title: val["title"].as_str().map(|s| s.to_string()),
+                        options: val["options"]
+                            .as_array()
+                            .map(|arr| arr.iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect()),
+                        message: None,
+                    }
+                }
+                "confirm" => {
+                    PiRpcEvent::Question {
+                        id: val["id"].as_str().unwrap_or("").to_string(),
+                        method,
+                        title: None,
+                        options: None,
+                        message: val["message"].as_str().map(|s| s.to_string()),
+                    }
+                }
+                "input" | "editor" => {
+                    PiRpcEvent::Question {
+                        id: val["id"].as_str().unwrap_or("").to_string(),
+                        method,
+                        title: None,
+                        options: None,
+                        message: val["placeholder"].as_str().map(|s| s.to_string()),
+                    }
+                }
+                // Fire-and-forget: setStatus, notify, setWidget — skip them
+                _ => PiRpcEvent::Error("fire-and-forget".into()),
+            }
+        }
+        "agent_end" => {
+            let output_text = val.get("messages")
+                .and_then(|m| m.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter(|msg| msg.get("role").and_then(|v| v.as_str()) == Some("assistant"))
+                        .filter_map(|msg| {
+                            msg.get("content").and_then(|c| c.as_array())
+                                .map(|blocks| {
+                                    blocks.iter()
+                                        .filter(|b| b.get("type").and_then(|v| v.as_str()) == Some("text"))
+                                        .filter_map(|b| b.get("text").and_then(|v| v.as_str()))
+                                        .collect::<Vec<_>>()
+                                        .join("")
+                                })
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                })
+                .unwrap_or_default();
+            PiRpcEvent::Done { output_text: Some(output_text) }
+        }
+        "error" | "extension_error" => {
+            let msg = val.get("error")
+                .and_then(|e| e.get("message"))
+                .and_then(|v| v.as_str())
+                .or_else(|| val.get("error").and_then(|v| v.as_str()))
+                .unwrap_or("Unknown error")
+                .to_string();
+            PiRpcEvent::Error(msg)
+        }
+        "response" => {
+            // Already handled above; this is a fallback for malformed responses
+            PiRpcEvent::Error("internal".into())
+        }
+        // Other events (turn_start, turn_end, message_start, message_end, agent_start, compaction_*, auto_retry_*) — ignore
+        _ => PiRpcEvent::Error("internal".into()),
+    }
+}
+
+// ── Event emission helper ──
+
+fn emit_status(app: &AppHandle, session_id: &str, status: &str) {
+    let _ = app.emit("pi-rpc:status", PiRpcEventPayload {
+        session_id: session_id.to_string(),
+        status: Some(status.to_string()),
+        ..Default::default()
+    });
+}
+
+fn emit_event(app: &AppHandle, event: &str, payload: PiRpcEventPayload) {
+    let _ = app.emit(event, payload);
+}
+
+// ── Spawn + event loop ──
+
+/// Spawn a pi RPC session, store the stdin handle in global state, and run the
+/// event loop in a background thread that reads stdout and emits Tauri events.
+pub fn spawn_session(
+    session_id: &str,
+    session_prompt: Option<&str>,
+    app_handle: AppHandle,
+    state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
+) -> Result<(), String> {
+    let workspace_root = current_workspace_root()?;
+    let sidecar_dir = format!("{}/repohub-gui/agent-sidecar", workspace_root.display());
+
+    let mut child = Command::new("npx")
+        .args(["--no-install", "tsx", "main.ts"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .current_dir(&sidecar_dir)
+        .env("SIDECAR_CWD", workspace_root.to_string_lossy().as_ref())
+        .spawn()
+        .map_err(|e| format!("Failed to spawn sidecar: {e}"))?;
+
+    let stdin = child.stdin.take().ok_or("Failed to capture pi stdin")?;
+    let stdout = child.stdout.take().ok_or("Failed to capture pi stdout")?;
+
+    // Store stdin handle in global state
+    {
+        let mut sessions = state.lock().map_err(|e| format!("Lock error: {e}"))?;
+        sessions.insert(session_id.to_string(), PiRpcSessionHandle { stdin });
+    }
+
+    let sid = session_id.to_string();
+    let app = app_handle.clone();
+    let state_clone = state.clone();
+
+    // Spawn background thread for event loop — owns the Child process
+    std::thread::spawn(move || {
+        emit_status(&app, &sid, "connecting");
+
+        let mut reader = BufReader::new(stdout);
+        let mut line = String::new();
+
+        emit_status(&app, &sid, "connected");
+
+        loop {
+            line.clear();
+            match reader.read_line(&mut line) {
+                Ok(0) => {
+                    // EOF — process exited
+                    emit_status(&app, &sid, "disconnected");
+                    if let Ok(mut sessions) = state_clone.lock() {
+                        sessions.remove(&sid);
+                    }
+                    // Kill the child if still running
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break;
+                }
+                Ok(_) => {
+                    let trimmed = line.trim();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+
+                    let event = map_raw_event(trimmed);
+
+                    // Skip internal/fire-and-forget events
+                    match &event {
+                        PiRpcEvent::Error(e) if e == "internal" || e == "fire-and-forget" => continue,
+                        _ => {}
+                    }
+
+                    match &event {
+                        PiRpcEvent::TextDelta(delta) => {
+                            emit_event(&app, "pi-rpc:text", PiRpcEventPayload {
+                                session_id: sid.clone(),
+                                delta: Some(delta.clone()),
+                                ..Default::default()
+                            });
+                        }
+                        PiRpcEvent::ThinkingDelta(delta) => {
+                            emit_event(&app, "pi-rpc:thinking", PiRpcEventPayload {
+                                session_id: sid.clone(),
+                                delta: Some(delta.clone()),
+                                ..Default::default()
+                            });
+                        }
+
+                        PiRpcEvent::ToolUse { id, name, input } => {
+                            emit_event(&app, "pi-rpc:tool-use", PiRpcEventPayload {
+                                session_id: sid.clone(),
+                                id: Some(id.clone()),
+                                name: Some(name.clone()),
+                                input: Some(input.clone()),
+                                ..Default::default()
+                            });
+                        }
+                        PiRpcEvent::ToolResult { tool_use_id, content, is_error } => {
+                            emit_event(&app, "pi-rpc:tool-result", PiRpcEventPayload {
+                                session_id: sid.clone(),
+                                tool_use_id: Some(tool_use_id.clone()),
+                                content: Some(content.clone()),
+                                is_error: Some(*is_error),
+                                ..Default::default()
+                            });
+                        }
+                        PiRpcEvent::Question { id, method, title, options, message } => {
+                            emit_event(&app, "pi-rpc:question", PiRpcEventPayload {
+                                session_id: sid.clone(),
+                                id: Some(id.clone()),
+                                method: Some(method.clone()),
+                                title: title.clone(),
+                                options: options.clone(),
+                                message: message.clone(),
+                                ..Default::default()
+                            });
+                        }
+                        PiRpcEvent::Done { output_text } => {
+                            emit_event(&app, "pi-rpc:done", PiRpcEventPayload {
+                                session_id: sid.clone(),
+                                output_text: output_text.clone(),
+                                ..Default::default()
+                            });
+                            emit_status(&app, &sid, "idle");
+                        }
+                        PiRpcEvent::Response { command, data, .. } => {
+                            emit_event(&app, "pi-rpc:response", PiRpcEventPayload {
+                                session_id: sid.clone(),
+                                command: Some(command.clone()),
+                                data: Some(data.clone()),
+                                ..Default::default()
+                            });
+                        }
+                        PiRpcEvent::Error(msg) => {
+                            emit_event(&app, "pi-rpc:error", PiRpcEventPayload {
+                                session_id: sid.clone(),
+                                message: Some(msg.clone()),
+                                ..Default::default()
+                            });
+                            emit_status(&app, &sid, "error");
+                        }
+                    }
+                }
+                Err(e) => {
+                    emit_event(&app, "pi-rpc:error", PiRpcEventPayload {
+                        session_id: sid.clone(),
+                        message: Some(format!("Event loop error: {e}")),
+                        ..Default::default()
+                    });
+                    emit_status(&app, &sid, "error");
+                    if let Ok(mut sessions) = state_clone.lock() {
+                        sessions.remove(&sid);
+                    }
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break;
+                }
+            }
+        }
+    });
+
+    // If an initial prompt was provided, send it after a brief delay to let the
+    // RPC session initialise.
+    if let Some(prompt) = session_prompt {
+        let sid = session_id.to_string();
+        let prompt_owned = prompt.to_string();
+        let state = state.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            if let Ok(mut sessions) = state.lock() {
+                if let Some(handle) = sessions.get_mut(&sid) {
+                    let _ = handle.send_prompt(&prompt_owned);
+                }
+            }
+        });
+    }
+
+    Ok(())
+}
+
+// ── Tests ──
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_map_text_delta() {
+        let raw = r#"{"type":"message_update","assistantMessageEvent":{"type":"text_delta","delta":"Hello"}}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::TextDelta(d) => assert_eq!(d, "Hello"),
+            other => panic!("Expected TextDelta, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_thinking_delta() {
+        let raw = r#"{"type":"message_update","assistantMessageEvent":{"type":"thinking_delta","delta":"Let me think..."}}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::ThinkingDelta(d) => assert_eq!(d, "Let me think..."),
+            other => panic!("Expected ThinkingDelta, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_tool_use() {
+        let raw = r#"{"type":"tool_execution_start","toolCallId":"call_1","toolName":"bash","args":{"command":"ls -la"}}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::ToolUse { id, name, input } => {
+                assert_eq!(id, "call_1");
+                assert_eq!(name, "bash");
+                assert_eq!(input["command"], "ls -la");
+            }
+            other => panic!("Expected ToolUse, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_tool_result() {
+        let raw = r#"{"type":"tool_execution_end","toolCallId":"call_1","result":{"content":[{"type":"text","text":"total 42"}]},"isError":false}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::ToolResult { tool_use_id, content, is_error } => {
+                assert_eq!(tool_use_id, "call_1");
+                assert_eq!(content, "total 42");
+                assert!(!is_error);
+            }
+            other => panic!("Expected ToolResult, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_agent_end() {
+        let raw = r#"{"type":"agent_end","messages":[{"role":"assistant","content":[{"type":"text","text":"Done"}]}]}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::Done { output_text, .. } => {
+                assert_eq!(output_text.unwrap(), "Done");
+            }
+            other => panic!("Expected Done, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_error() {
+        let raw = r#"{"type":"error","error":{"message":"Something went wrong"}}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::Error(msg) => assert_eq!(msg, "Something went wrong"),
+            other => panic!("Expected Error, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_question_select() {
+        let raw = r#"{"type":"extension_ui_request","id":"q1","method":"select","title":"Pick one","options":["A","B"]}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::Question { id, method, options, .. } => {
+                assert_eq!(id, "q1");
+                assert_eq!(method, "select");
+                assert_eq!(options.unwrap(), vec!["A".to_string(), "B".to_string()]);
+            }
+            other => panic!("Expected Question, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_internal_event_skipped() {
+        let raw = r#"{"type":"agent_start"}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::Error(msg) => assert_eq!(msg, "internal"),
+            other => panic!("Expected Error('internal'), got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_message_end_skipped() {
+        let raw = r#"{"type":"message_end"}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::Error(msg) => assert_eq!(msg, "internal"),
+            other => panic!("Expected Error('internal'), got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_invalid_json() {
+        let raw = "not json at all";
+        match map_raw_event(raw) {
+            PiRpcEvent::Error(msg) => assert!(msg.starts_with("Failed to parse JSONL")),
+            other => panic!("Expected Error, got {:?}", other),
+        }
+    }
+}

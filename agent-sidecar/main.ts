@@ -1,0 +1,350 @@
+/**
+ * RepoHub Agent Sidecar — runs a full pi AgentSession via the SDK.
+ */
+import { createInterface } from "node:readline";
+import { readFileSync, existsSync } from "node:fs";
+import { join } from "node:path";
+import {
+  createAgentSessionServices,
+  createAgentSessionFromServices,
+  createAgentSessionRuntime,
+  AuthStorage,
+  DefaultResourceLoader,
+  ModelRegistry,
+  SessionManager,
+  SettingsManager,
+  getAgentDir,
+} from "@earendil-works/pi-coding-agent";
+
+type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
+type Model<T = unknown> = { id: string; provider: string; name: string; [key: string]: unknown };
+
+const SID = "sidecar-1";
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyRecord = Record<string, any>;
+
+function emit(type: string, extra: AnyRecord = {}) {
+  process.stdout.write(JSON.stringify({ type, ...extra }) + "\n");
+}
+
+function emitResponse(command: string, data: unknown, requestId?: string) {
+  const obj: AnyRecord = { type: "response", command, success: true, data };
+  if (requestId) obj.id = requestId;
+  process.stdout.write(JSON.stringify(obj) + "\n");
+}
+
+function emitError(command: string, message: string, requestId?: string) {
+  const obj: AnyRecord = {
+    type: "response", command, success: false, data: null, error: message,
+  };
+  if (requestId) obj.id = requestId;
+  process.stdout.write(JSON.stringify(obj) + "\n");
+}
+
+function loadClaudeCommandContent(cwd: string, cmdName: string): string | null {
+  const cmdPath = join(cwd, ".claude", "commands", `${cmdName}.md`);
+  try { if (existsSync(cmdPath)) return readFileSync(cmdPath, "utf-8"); } catch { /* */ }
+  return null;
+}
+
+function extractText(content: AnyRecord[] | undefined): string {
+  if (!Array.isArray(content)) return "";
+  const textParts: string[] = [];
+  const toolParts: string[] = [];
+  for (const block of content) {
+    if (block.type === "text") {
+      textParts.push(String(block.text ?? ""));
+    } else if (block.type === "tool_use") {
+      toolParts.push(`[${block.name ?? "tool"}: ${JSON.stringify(block.input ?? {}).slice(0, 40)}]`);
+    }
+  }
+  return [...textParts, ...toolParts].join(" ").slice(0, 200);
+}
+
+function buildTreeEntries(
+  entries: AnyRecord[],
+  currentPath: string[],
+  leafId: string | null,
+): AnyRecord[] {
+  // Keep ALL entry types so parentId chain stays intact for tree hierarchy.
+  // Non-message entries (model_change, thinking_level_change) only serve as
+  // tree nodes — the frontend will render only message-type entries.
+  return entries.map((e: AnyRecord) => {
+    const msg = e.message as AnyRecord | undefined;
+    const role = (msg?.role as string) ?? (e.type as string);
+    const text = extractText(msg?.content as AnyRecord[] | undefined);
+    const allChildren = entries.filter((ce: AnyRecord) => String(ce.parentId) === String(e.id)).length;
+    return {
+      id: e.id as string,
+      parentId: (e.parentId as string) ?? null,
+      type: (e.type as string) ?? "unknown",
+      role,
+      text: text || (msg ? `(${role})` : `[${e.type ?? "unknown"}]`),
+      isCurrent: currentPath.includes(e.id as string),
+      isLeaf: leafId === e.id,
+      childCount: allChildren,
+    };
+  });
+}
+
+// ── Main ──
+
+async function main() {
+  const cwd = process.env.SIDECAR_CWD ?? process.cwd();
+  const authStorage = AuthStorage.create();
+  const modelRegistry = ModelRegistry.create(authStorage);
+  const settingsManager = SettingsManager.create(cwd, getAgentDir());
+  const loader = new DefaultResourceLoader({ cwd, agentDir: getAgentDir(), settingsManager });
+  await loader.reload();
+
+  const sessionMgr = SessionManager.create(cwd);
+
+  // Runtime factory for session replacement (fork/new/switch)
+  const createRuntime = async (opts: AnyRecord) => {
+    const services = await createAgentSessionServices({
+      cwd: opts.cwd as string,
+      agentDir: getAgentDir(),
+      settingsManager,
+    });
+    return {
+      ...(await createAgentSessionFromServices({
+        services,
+        sessionManager: opts.sessionManager,
+        sessionStartEvent: opts.sessionStartEvent,
+      })),
+      services,
+      diagnostics: services.diagnostics,
+    };
+  };
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const runtime: any = await createAgentSessionRuntime(createRuntime as any, {
+    cwd,
+    agentDir: getAgentDir(),
+    sessionManager: sessionMgr,
+  });
+
+  let currentThinkingLevel: ThinkingLevel = "medium";
+  let currentPrompt: Promise<void> | null = null;
+  let unsubscribeSession: (() => void) | null = null;
+
+  function subscribeSession(s: { subscribe: (fn: (event: unknown) => void) => () => void }) {
+    if (unsubscribeSession) { unsubscribeSession(); }
+    unsubscribeSession = s.subscribe((event) => {
+      const e = event as AnyRecord;
+      emit(e.type as string, { _sid: SID, ...e });
+    });
+  }
+
+  subscribeSession(runtime.session);
+  emit("ready");
+
+  const rl = createInterface({ input: process.stdin, terminal: false });
+
+  // ── Command loop ──
+
+  for await (const line of rl) {
+    if (!line.trim()) continue;
+    let cmd: AnyRecord;
+    try { cmd = JSON.parse(line); } catch { console.error(`Invalid JSON: ${line}`); continue; }
+
+    const type = cmd.type as string;
+    const requestId = cmd.id as string | undefined;
+
+    try {
+      switch (type) {
+
+        // ── Prompt (non-blocking) ──
+        case "prompt": {
+          let message = cmd.message as string;
+          if (message.startsWith("/")) {
+            const cmdName = message.slice(1).split(/\s+/)[0].toLowerCase();
+            const claudeContent = loadClaudeCommandContent(cwd, cmdName);
+            if (claudeContent) {
+              message = `${claudeContent}\n\n---\n${message}`;
+            } else {
+              const promptsResult = loader.getPrompts() as AnyRecord;
+              const prompts = (promptsResult?.prompts ?? []) as AnyRecord[];
+              const match = prompts.find((t: AnyRecord) => t.name.toLowerCase() === cmdName);
+              if (match?.content) {
+                message = `${match.content}\n\n---\n${message}`;
+              } else {
+                message = message.slice(1).trimStart();
+              }
+            }
+          }
+          currentPrompt = runtime.session.prompt(message).finally(() => { currentPrompt = null; });
+          break;
+        }
+
+        // ── Abort ──
+        case "abort": {
+          if (currentPrompt) { await runtime.session.abort(); currentPrompt = null; }
+          break;
+        }
+
+        // ── Models ──
+        case "get_available_models": {
+          const models = modelRegistry.getAvailable() as unknown as Model[];
+          const serialized = models.map((m) => ({
+            id: m.id, provider: m.provider, name: m.name,
+            api: (m as AnyRecord).api, baseUrl: (m as AnyRecord).baseUrl,
+            reasoning: (m as AnyRecord).reasoning,
+            contextWindow: (m as AnyRecord).contextWindow,
+            maxTokens: (m as AnyRecord).maxTokens, cost: (m as AnyRecord).cost,
+          }));
+          emitResponse("get_available_models", { models: serialized }, requestId);
+          break;
+        }
+
+        case "set_model": {
+          const provider = cmd.provider as string;
+          const modelId = cmd.modelId as string;
+          const model = modelRegistry.find(provider, modelId);
+          if (!model) emitError("set_model", `Model ${provider}/${modelId} not found`, requestId);
+          else {
+            await runtime.session.setModel(model);
+            emitResponse("set_model", { provider, id: modelId }, requestId);
+          }
+          break;
+        }
+
+        // ── State ──
+        case "get_state": {
+          const agent = (runtime.session as AnyRecord).agent as AnyRecord;
+          const m = agent?._state?.model as AnyRecord | undefined;
+          emitResponse("get_state", {
+            model: m ? { provider: m.provider, id: m.id } : null,
+            thinkingLevel: currentThinkingLevel,
+          }, requestId);
+          break;
+        }
+
+        // ── Thinking ──
+        case "set_thinking_level": {
+          const level = cmd.level as ThinkingLevel;
+          runtime.session.setThinkingLevel(level);
+          currentThinkingLevel = level;
+          emitResponse("set_thinking_level", { level }, requestId);
+          break;
+        }
+
+        case "cycle_thinking_level": {
+          const level = runtime.session.cycleThinkingLevel();
+          if (level) currentThinkingLevel = level;
+          emitResponse("cycle_thinking_level", { level: level ?? null }, requestId);
+          break;
+        }
+
+        // ── Session management ──
+        case "compact": {
+          await runtime.session.compact();
+          emitResponse("compact", {}, requestId);
+          break;
+        }
+
+        case "cycle_model": {
+          await runtime.session.cycleModel();
+          emitResponse("cycle_model", {}, requestId);
+          break;
+        }
+
+        case "session_branch": {
+          const entryId = cmd.entryId as string;
+          await (runtime as AnyRecord).fork(entryId);
+          subscribeSession(runtime.session);
+          emitResponse("session_branch", { entryId }, requestId);
+          break;
+        }
+
+        case "switch_session": {
+          const path = cmd.path as string;
+          await (runtime as AnyRecord).switchSession(path);
+          subscribeSession(runtime.session);
+          emitResponse("switch_session", { path }, requestId);
+          break;
+        }
+
+        // ── Commands list ──
+        case "get_commands": {
+          const promptsResult = loader.getPrompts() as AnyRecord;
+          const skillsResult = loader.getSkills() as AnyRecord;
+          const prompts = (promptsResult?.prompts ?? []) as AnyRecord[];
+          const skills = (skillsResult?.skills ?? []) as AnyRecord[];
+          const commands: AnyRecord[] = [];
+          for (const p of prompts) {
+            commands.push({ name: p.name, description: p.description ?? "", source: "prompt" });
+          }
+          for (const s of skills) {
+            commands.push({ name: `skill:${s.name}`, description: s.description ?? "", source: "skill" });
+          }
+          emitResponse("get_commands", { commands }, requestId);
+          break;
+        }
+
+        // ── Settings ──
+        case "get_settings": {
+          const settings: AnyRecord = {
+            model: settingsManager.getDefaultModel(),
+            provider: settingsManager.getDefaultProvider(),
+            thinkingLevel: settingsManager.getDefaultThinkingLevel(),
+            compactionEnabled: settingsManager.getCompactionEnabled(),
+            retryEnabled: settingsManager.getRetryEnabled(),
+            hideThinking: settingsManager.getHideThinkingBlock(),
+            enableSkillCommands: settingsManager.getEnableSkillCommands(),
+            showImages: settingsManager.getShowImages(),
+          };
+          emitResponse("get_settings", { settings }, requestId);
+          break;
+        }
+
+        case "set_setting": {
+          const key = cmd.key as string;
+          const value = cmd.value;
+          const setters: AnyRecord = {
+            thinkingLevel: (v: ThinkingLevel) => { settingsManager.setDefaultThinkingLevel(v); },
+            compactionEnabled: (v: boolean) => { settingsManager.setCompactionEnabled(v); },
+            retryEnabled: (v: boolean) => { settingsManager.setRetryEnabled(v); },
+            hideThinking: (v: boolean) => { settingsManager.setHideThinkingBlock(v); },
+            enableSkillCommands: (v: boolean) => { settingsManager.setEnableSkillCommands(v); },
+            showImages: (v: boolean) => { settingsManager.setShowImages(v); },
+          };
+          if (setters[key]) { setters[key](value); emitResponse("set_setting", { key, value }, requestId); }
+          else emitError("set_setting", `Unknown setting: ${key}`, requestId);
+          break;
+        }
+
+        // ── Tree ──
+        case "get_session_tree": {
+          const currentMgr = (runtime.session as AnyRecord).sessionManager as AnyRecord;
+          let entries = (currentMgr.getEntries?.() ?? []) as AnyRecord[];
+          const currentPath = (currentMgr.getBranch?.() ?? []) as string[];
+          const leafId = (currentMgr.getLeafId?.() ?? null) as string | null;
+
+          // Use only the current session's tree (matches CLI behavior —
+          // cross-session entry linking not supported by SDK)
+          const treeData = buildTreeEntries(entries, currentPath, leafId);
+          emitResponse("get_session_tree", { entries: treeData, path: currentPath }, requestId);
+          break;
+        }
+
+        // ── Close ──
+        case "close": {
+          runtime.session.dispose();
+          emit("closed");
+          process.exit(0);
+          break;
+        }
+
+        default: { console.error(`Unknown command: ${type}`); break; }
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error(`Command ${type} error: ${msg}`);
+      emitError(type, msg, requestId);
+    }
+  }
+}
+
+main().catch((err) => { console.error("Sidecar fatal:", err); process.exit(1); });

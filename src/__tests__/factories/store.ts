@@ -15,6 +15,7 @@ import { workspaceSlice } from "../../store/slices/workspaceSlice";
 import { uiPrefsSlice } from "../../store/slices/uiPrefsSlice";
 import { recentsSlice } from "../../store/slices/recentsSlice";
 import { modalSlice } from "../../store/slices/modalSlice";
+import { piRpcSlice } from "../../store/slices/piRpcSlice";
 import type { RootState } from "../../store/store";
 
 const ALL_REDUCERS = {
@@ -27,6 +28,7 @@ const ALL_REDUCERS = {
   uiPrefs: uiPrefsSlice.reducer,
   recents: recentsSlice.reducer,
   modal: modalSlice.reducer,
+  piRpc: piRpcSlice.reducer,
 };
 
 /**
