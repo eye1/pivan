@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { useAppDispatch } from "../store/hooks";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import Editor, { type OnMount } from "@monaco-editor/react";
@@ -27,34 +27,113 @@ export function TabEditorPane({
 }) {
   const dispatch = useAppDispatch();
 
-  // Local content — starts fresh on every remount (keyed by tab ID)
-  const [localContent, setLocalContent] = useState(tab.content ?? "");
+  // Local content — managed by Monaco in uncontrolled mode.
+  // The autosave reads from editorRef.current.getValue() directly.
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
 
-  // Autosave timer
+  // Autosave timer — fires 350ms after last change.
   const autosaveTimerRef = useRef<number | null>(null);
-  useEffect(() => {
+  const scheduleAutosave = useCallback(() => {
     if (tab.isReadOnly || tab.kind === "live-cockpit" || tab.kind === "agent-diff") return;
     if (autosaveTimerRef.current !== null) clearTimeout(autosaveTimerRef.current);
     autosaveTimerRef.current = window.setTimeout(() => {
-      dispatch(saveTabContent({ tabId: tab.id, path: tab.path, content: localContent }));
+      const editor = editorRef.current;
+      if (editor) {
+        const content = editor.getValue();
+        dispatch(saveTabContent({ tabId: tab.id, path: tab.path, content }));
+      }
     }, 350);
+  }, [tab.id, tab.path, tab.isReadOnly, tab.kind, dispatch]);
+
+  // Initial autosave schedule on mount
+  useEffect(() => {
+    scheduleAutosave();
     return () => {
       if (autosaveTimerRef.current !== null) clearTimeout(autosaveTimerRef.current);
     };
-  }, [localContent, tab.id, tab.path, tab.isReadOnly, tab.kind, dispatch]);
+  }, [scheduleAutosave]);
 
-  // Editor change handler
+  // Editor change handler — resets autosave timer, marks dirty once per edit session
+  const dirtyRef = useRef(false);
+  // Reset dirtyRef when Redux resets isDirty (after save)
+  useEffect(() => {
+    if (!tab.isDirty) dirtyRef.current = false;
+  }, [tab.isDirty]);
+
+  // Sync Monaco's content when the file changes externally (clean tabs only).
+  // Uses tab.content version: key={tab.id} + parent re-render provides new tab prop.
+  // For clean tabs, this effect updates Monaco to reflect the on-disk content.
+  // For dirty tabs, we preserve the user's edits (os doesn't overwrite).
+  const prevContentRef = useRef(tab.content);
+  useEffect(() => {
+    if (prevContentRef.current === tab.content) return;
+    prevContentRef.current = tab.content;
+    // Only update Monaco for clean tabs — dirty tabs keep user edits
+    if (!tab.isDirty && !tab.isReadOnly) {
+      editorRef.current?.setValue(tab.content);
+    }
+  }, [tab.content, tab.isDirty, tab.isReadOnly]);
+
   const handleEditorChange = useCallback(
-    (value: string | undefined) => {
-      const nextContent = value ?? "";
-      setLocalContent(nextContent);
-      if (!tab.isReadOnly) {
+    (_value: string | undefined) => {
+      scheduleAutosave();
+      if (!tab.isReadOnly && !dirtyRef.current) {
+        dirtyRef.current = true;
         dispatch(tabContentDirtied({ tabId: tab.id }));
       }
     },
-    [tab.id, tab.isReadOnly, dispatch],
+    [tab.id, tab.isReadOnly, dispatch, scheduleAutosave],
   );
+
+  // Stable editor options — must be memoized so React.memo on Editor works
+  // (inline objects break memo comparison on every parent re-render).
+  const editorOptions = useMemo(() => ({
+    minimap: { enabled: false },
+    scrollbar: {
+      verticalScrollbarSize: 6,
+      horizontalScrollbarSize: 6,
+      useShadows: false,
+    },
+    overviewRulerLanes: 0,
+    hideCursorInOverviewRuler: true,
+    fontSize: 13,
+    automaticLayout: true,
+    readOnly: tab.isReadOnly,
+  }), [tab.isReadOnly]);
+
+  const markdownEditorOptions = useMemo(() => ({
+    ...editorOptions,
+    wordWrap: "on" as const,
+    scrollBeyondLastLine: false,
+  }), [editorOptions]);
+
+  // Stable onMount — stores editor ref without creating a new function each render.
+  const handleEditorMount = useCallback((editor: Parameters<OnMount>[0]) => {
+    editorRef.current = editor;
+  }, []);
+
+  // Markdown scroll sync — registered in a separate effect so onMount stays stable.
+  const markdownScrollSyncRegistered = useRef(false);
+  useEffect(() => {
+    if (!tab.isMarkdown) return;
+    const editor = editorRef.current;
+    if (!editor || markdownScrollSyncRegistered.current) return;
+    markdownScrollSyncRegistered.current = true;
+    const disposable = editor.onDidScrollChange(() => {
+      const previewEl = markdownPreviewRef.current;
+      if (!previewEl) return;
+      const scrollableHeight = previewEl.scrollHeight - previewEl.clientHeight;
+      if (scrollableHeight <= 0) return;
+      const totalEditorScrollable = editor.getScrollHeight() - editor.getLayoutInfo().height;
+      if (totalEditorScrollable <= 0) return;
+      const ratio = editor.getScrollTop() / totalEditorScrollable;
+      previewEl.scrollTop = ratio * scrollableHeight;
+    });
+    return () => {
+      markdownScrollSyncRegistered.current = false;
+      disposable.dispose();
+    };
+  }, [tab.isMarkdown]);
 
   // Markdown link click handler
   const handleMarkdownLinkClick = useCallback(
@@ -117,38 +196,11 @@ export function TabEditorPane({
               height="100%"
               defaultLanguage={tab.language}
               language={tab.language}
-              value={localContent}
+              defaultValue={tab.content}
               theme="vs-dark"
               onChange={handleEditorChange}
-              onMount={(editor) => {
-                editorRef.current = editor;
-                editor.onDidScrollChange(() => {
-                  const previewEl = markdownPreviewRef.current;
-                  if (!previewEl) return;
-                  const scrollableHeight = previewEl.scrollHeight - previewEl.clientHeight;
-                  if (scrollableHeight <= 0) return;
-                  const totalEditorScrollable =
-                    editor.getScrollHeight() - editor.getLayoutInfo().height;
-                  if (totalEditorScrollable <= 0) return;
-                  const ratio = editor.getScrollTop() / totalEditorScrollable;
-                  previewEl.scrollTop = ratio * scrollableHeight;
-                });
-              }}
-              options={{
-                minimap: { enabled: false },
-                scrollbar: {
-                  verticalScrollbarSize: 6,
-                  horizontalScrollbarSize: 6,
-                  useShadows: false,
-                },
-                overviewRulerLanes: 0,
-                hideCursorInOverviewRuler: true,
-                fontSize: 13,
-                wordWrap: "on",
-                automaticLayout: true,
-                readOnly: tab.isReadOnly,
-                scrollBeyondLastLine: false,
-              }}
+              onMount={handleEditorMount}
+              options={markdownEditorOptions}
             />
           </div>
         ) : null}
@@ -173,25 +225,11 @@ export function TabEditorPane({
         height="100%"
         defaultLanguage={tab.language}
         language={tab.language}
-        value={localContent}
+        defaultValue={tab.content}
         theme="vs-dark"
         onChange={handleEditorChange}
-        onMount={(editor) => {
-          editorRef.current = editor;
-        }}
-        options={{
-          minimap: { enabled: false },
-          scrollbar: {
-            verticalScrollbarSize: 6,
-            horizontalScrollbarSize: 6,
-            useShadows: false,
-          },
-          overviewRulerLanes: 0,
-          hideCursorInOverviewRuler: true,
-          fontSize: 13,
-          automaticLayout: true,
-          readOnly: tab.isReadOnly,
-        }}
+        onMount={handleEditorMount}
+        options={editorOptions}
       />
     </div>
   );

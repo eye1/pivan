@@ -26,8 +26,7 @@ const appTsxSource = fs.readFileSync(path.join(repoRoot, "src/App.tsx"), "utf8")
 
 describe("TabEditorPane extraction (T069)", () => {
   it("TabEditorPane owns localContent, isWhatsLeftExpanded, autosave, scroll-sync, dictation", () => {
-    expect(tabEditorPaneSource).toContain("localContent");
-    expect(tabEditorPaneSource).toContain("useState(tab.content");
+    expect(tabEditorPaneSource).toContain("scheduleAutosave");
     expect(tabEditorPaneSource).toContain("isWhatsLeftExpanded");
     expect(tabEditorPaneSource).toContain("saveTabContent");
     expect(tabEditorPaneSource).toContain("autosaveTimerRef");
