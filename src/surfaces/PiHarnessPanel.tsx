@@ -14,6 +14,7 @@ import type {
 import { truncateJson, isDiffContent } from "../lib/piHarnessPanelUtils";
 import { routePiCommand } from "../lib/piCommandRouter";
 import type { PiCommandAction } from "../lib/piCommandRouter";
+import { inferLanguage } from "../parsers";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
 import {
@@ -34,7 +35,9 @@ import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 // ── Extracted sub-components ──
 
 import { ActivityEntry } from "../components/PiActivityEntry";
-import { SimpleDiff, DiffRenderer } from "../components/PiDiffRenderer";
+import { DiffRenderer } from "../components/PiDiffRenderer";
+import { EditDiffViewer } from "../components/PiEditDiffViewer";
+import Editor from "@monaco-editor/react";
 import { SelectPickerModal } from "../components/PiSelectPickerModal";
 import { ModelPickerModal } from "../components/PiModelPickerModal";
 import { SessionTreeModal } from "../components/PiSessionTreeModal";
@@ -393,12 +396,26 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
                     </summary>
                     <div className="pi-entry-body">
                       {isWriteTool && tu.input ? (
-                        <pre className="pi-entry-pre pi-code-block">
-                          <div className="pi-dl pi-dl-header">{(tu.input as Record<string,unknown>).file_path as string ?? (tu.input as Record<string,unknown>).path as string ?? ""}</div>
-                          {(tu.input as Record<string,unknown>).content as string ?? (tu.input as Record<string,unknown>).text as string ?? JSON.stringify(tu.input, null, 2)}
-                        </pre>
+                        <Editor
+                          height={Math.min(400, Math.max(100, ((tu.input as Record<string,unknown>).content as string || "").split("\n").length * 18))}
+                          defaultLanguage={inferLanguage((tu.input as Record<string,unknown>).file_path as string ?? (tu.input as Record<string,unknown>).path as string ?? "")}
+                          value={(tu.input as Record<string,unknown>).content as string || ""}
+                          theme="vs-dark"
+                          options={{
+                            readOnly: true,
+                            minimap: { enabled: false },
+                            scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6, useShadows: false },
+                            overviewRulerLanes: 0,
+                            hideCursorInOverviewRuler: true,
+                            fontSize: 12,
+                            lineNumbers: "off",
+                            folding: false,
+                            automaticLayout: true,
+                            scrollBeyondLastLine: false,
+                          }}
+                        />
                       ) : editDiffRaw ? (
-                        <SimpleDiff text={editDiffRaw} />
+                        <EditDiffViewer diffText={editDiffRaw} filePath="" />
                       ) : isDiff ? (
                         <DiffRenderer content={tr.content} />
                       ) : (
@@ -409,6 +426,8 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
                 );
                 continue;
               }
+              // Tool is pending (no result yet)
+              // Derive isPendingTool from resultIdx === -1 check below
             }
             if (entry.type === "thinking" && settingsData?.hideThinking) continue;
             const isStreaming = isRunning && (
@@ -417,8 +436,12 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
             );
             if (entry.type === "thinking") thinkingCount++;
             const collapse = entry.type === "thinking" && thinkingCount > 3 && !isStreaming;
+            // Check if this tool-use entry has no matching result (pending)
+            const isPendingTool = entry.type === "tool-use" && "id" in entry && !activityLog.some(
+              (e, j) => j > i && e.type === "tool-result" && e.toolUseId === (entry as any).id
+            );
             rendered.push(
-              <ActivityEntry key={i} entry={entry} isStreaming={isStreaming} thinkingCollapsed={collapse} />
+              <ActivityEntry key={i} entry={entry} isStreaming={isStreaming} thinkingCollapsed={collapse} isPendingTool={isPendingTool} />
             );
           }
           return rendered;

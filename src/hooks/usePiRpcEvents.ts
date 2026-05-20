@@ -64,6 +64,8 @@ export function usePiRpcEvents(
 ) {
   /** Guard: only dispatch turnRunning once per turn (not on every streaming token). */
   const turnActiveRef = useRef(false);
+  /** Track current tool name + file path for tool-result syntax highlighting. */
+  const currentToolInfoRef = useRef<{ name: string; filePath?: string } | null>(null);
 
   useEffect(() => {
     const sid = sessionId;
@@ -125,6 +127,10 @@ export function usePiRpcEvents(
             turnActiveRef.current = true;
             dispatch(turnRunning(payload.sessionId));
           }
+          // Track tool info for tool-result syntax highlighting
+          const input = payload.input as Record<string, unknown> | undefined;
+          const filePath = (input?.file_path as string) ?? (input?.path as string) ?? undefined;
+          currentToolInfoRef.current = { name: payload.name, filePath };
           dispatch(toolUseStarted({
             sessionId: payload.sessionId,
             id: payload.id,
@@ -138,12 +144,16 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcToolResult((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
+          const toolInfo = currentToolInfoRef.current;
           dispatch(toolUseEnded({
             sessionId: payload.sessionId,
             toolUseId: payload.toolUseId,
             content: payload.content,
             isError: Boolean(payload.isError),
+            toolName: toolInfo?.name,
+            filePath: toolInfo?.filePath,
           }));
+          currentToolInfoRef.current = null;
         }),
       );
 

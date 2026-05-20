@@ -6,7 +6,7 @@ export type PiRpcActivityEntry =
   | { type: "text"; delta: string; ts: number }
   | { type: "thinking"; delta: string; ts: number }
   | { type: "tool-use"; id: string; name: string; input: unknown; editDiff?: string; ts: number }
-  | { type: "tool-result"; toolUseId: string; content: string; isError: boolean; ts: number }
+  | { type: "tool-result"; toolUseId: string; toolName?: string; filePath?: string; content: string; isError: boolean; ts: number }
   | { type: "question"; id: string; method: string; label: string; options?: string[]; ts: number }
   | { type: "user-input"; text: string; ts: number }
   | { type: "status"; status: string; ts: number };
@@ -186,9 +186,11 @@ export const piRpcSlice = createSlice({
         toolUseId: string;
         content: string;
         isError: boolean;
+        toolName?: string;
+        filePath?: string;
       }>,
     ) {
-      const { sessionId: sid, toolUseId, content, isError } = action.payload;
+      const { sessionId: sid, toolUseId, content, isError, toolName, filePath } = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].currentToolUse = null;
       addActivity(state.sessions[sid], {
@@ -197,6 +199,8 @@ export const piRpcSlice = createSlice({
         content,
         isError,
         ts: Date.now(),
+        ...(toolName ? { toolName } : {}),
+        ...(filePath ? { filePath } : {}),
       });
     },
 

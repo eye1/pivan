@@ -217,7 +217,12 @@ fn pi_rpc_start_session(
     app: AppHandle,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
-    pi_rpc_ops::spawn_rpc_session(&session_id, session_prompt.as_deref(), app, state.0.clone())
+    // Register in TerminalState to get a numeric pseudo-terminal ID for bridge events.
+    let terminal_state: State<TerminalState> = app.state();
+    let numeric_id = terminal_state.register_rpc_session(&session_id);
+
+    pi_rpc_ops::spawn_rpc_session(&session_id, session_prompt.as_deref(), app, state.0.clone(), numeric_id)?;
+    Ok(numeric_id)
 }
 
 #[tauri::command]

@@ -1,10 +1,12 @@
 import React from "react";
 import ReactMarkdown, { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import Editor from "@monaco-editor/react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { DiffRenderer } from "./PiDiffRenderer";
 import { isDiffContent } from "../lib/piHarnessPanelUtils";
 import { truncateJson } from "../lib/piHarnessPanelUtils";
+import { inferLanguage } from "../parsers";
 
 // ── Safe link component ──
 
@@ -24,6 +26,7 @@ export interface EntryProps {
   entry: PiRpcActivityEntry;
   isStreaming: boolean;
   thinkingCollapsed?: boolean;
+  isPendingTool?: boolean;
 }
 
 // ── Activity entry (memoized) ──
@@ -32,6 +35,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   entry,
   isStreaming,
   thinkingCollapsed,
+  isPendingTool,
 }: EntryProps) {
   switch (entry.type) {
     case "text":
@@ -91,10 +95,11 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         );
       }
       return (
-        <details className="pi-entry-collapsible">
+        <details className="pi-entry-collapsible" open={isPendingTool}>
           <summary className="pi-entry-summary">
             <span>🔧</span> <strong>{entry.name}</strong>{" "}
             <span className="dimmed">{truncateJson(entry.input, 100)}</span>
+            {isPendingTool && <LiveTimer />}
           </summary>
           <div className="pi-entry-body">
             <pre className="pi-entry-pre">{JSON.stringify(entry.input, null, 2)}</pre>
@@ -105,13 +110,39 @@ export const ActivityEntry = React.memo(function ActivityEntry({
 
     case "tool-result": {
       const isDiff = isDiffContent(entry.content);
+      // Use Monaco for write tool results with syntax highlighting
+      const isWriteResult = entry.toolName === "write" && entry.filePath && !isDiff;
+      const language = isWriteResult ? inferLanguage(entry.filePath!) : undefined;
       return (
         <details className="pi-entry-collapsible">
           <summary className="pi-entry-summary">
-            🔧 Tool Result{isDiff ? " (diff)" : ""}
+            🔧 Tool Result{isDiff ? " (diff)" : ""}{isWriteResult ? ` (write: ${entry.filePath})` : ""}
           </summary>
           <div className="pi-entry-body">
-            {isDiff ? <DiffRenderer content={entry.content} /> : <pre className="pi-entry-pre">{entry.content}</pre>}
+            {isWriteResult ? (
+              <Editor
+                height={Math.min(400, Math.max(100, entry.content.split("\n").length * 18))}
+                defaultLanguage={language}
+                value={entry.content}
+                theme="vs-dark"
+                options={{
+                  readOnly: true,
+                  minimap: { enabled: false },
+                  scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6, useShadows: false },
+                  overviewRulerLanes: 0,
+                  hideCursorInOverviewRuler: true,
+                  fontSize: 12,
+                  lineNumbers: "off",
+                  folding: false,
+                  automaticLayout: true,
+                  scrollBeyondLastLine: false,
+                }}
+              />
+            ) : isDiff ? (
+              <DiffRenderer content={entry.content} />
+            ) : (
+              <pre className="pi-entry-pre">{entry.content}</pre>
+            )}
           </div>
         </details>
       );
@@ -144,3 +175,25 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       return null;
   }
 });
+
+// ── Live elapsed timer for pending tool calls ──
+// Shows a live counter starting 2s after mount, ticking every second.
+
+function LiveTimer() {
+  const [elapsed, setElapsed] = React.useState(0);
+  const [visible, setVisible] = React.useState(false);
+
+  React.useEffect(() => {
+    const showTimer = setTimeout(() => setVisible(true), 2000);
+    const tick = setInterval(() => {
+      setElapsed((s) => s + 1);
+    }, 1000);
+    return () => {
+      clearTimeout(showTimer);
+      clearInterval(tick);
+    };
+  }, []);
+
+  if (!visible) return null;
+  return <span className="dimmed"> ⏱ {elapsed}s</span>;
+}

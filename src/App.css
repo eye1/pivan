@@ -3740,18 +3740,6 @@ code {
 
 /* ── Write tool code preview ── */
 
-.pi-code-block {
-  font-family: "SFMono-Regular", ui-monospace, Menlo, monospace;
-  font-size: 11px;
-  line-height: 1.4;
-  background: #16171a;
-  border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
-  padding: 6px 8px;
-  overflow-x: auto;
-  color: #ced0d6;
-}
-
 /* ── Autocomplete dropdown ── */
 
 .pi-autocomplete {
