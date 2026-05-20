@@ -1,0 +1,73 @@
+# RepoHub GUI — Gotchas & Emergency Fixes
+
+Quick-reference for diagnosing common GUI issues. Read this when the app breaks silently (blank window, blinking UI, unexplained restarts) and the dev log shows no errors.
+
+## Blank window / app doesn't render
+
+**Symptom:** App window is empty white/blank. No errors in dev log. Vite serves HTML fine.
+
+**Cause:** Vite cached a broken module graph (usually from importing a file before it existed on disk).
+
+**Fix:**
+```bash
+rm -rf repohub-gui/node_modules/.vite
+```
+Then kill + restart `npx tauri dev`.
+
+## Vite HMR storm — UI blinking / sluggish
+
+**Symptom:** File tree blinks, hover lags, task view flickers. Vite log shows repeating `hmr update` for the same files every second.
+
+**Cause:** Vite's watcher detects its own cache writes as file changes — feedback loop. Triggered by a module-graph corruption (see above).
+
+**Fix:** Same as blank window — delete `.vite` cache and restart.
+
+## Editor cursor jumps to top on every keystroke
+
+**Symptom:** Typing in a `.ts`/`.js` file, cursor immediately jumps to top of file.
+
+**Root cause chain:**
+1. Autosave calls `tabContentSaved` reducer which updates `tab.content`
+2. `TabEditorPane` has a `useEffect([tab.content, tab.isDirty, tab.isReadOnly])` that calls `editorRef.current?.setValue(tab.content)` — even when the editor already has that content
+3. `setValue()` replaces all content, resetting cursor to 0
+
+**Fix pattern** (applied in T097):
+- **Reducer:** `tabContentSaved` must NOT touch `tab.content` — only update `savedContent` and `isDirty`. The content is already in memory.
+- **Effect:** Only depend on `[tab.content]` — `isDirty` transitions are noise.
+- **Guard:** Compare a cached ref (`editorContentRef`) before calling `setValue()` — skip if content matches.
+- **Debounce:** 750ms autosave (was 350ms) for smoother typing.
+
+## Editor has blank scroll space at bottom
+
+**Symptom:** Can scroll past end of file, showing empty lines below content.
+
+**Fix:** Add `scrollBeyondLastLine: false` to Monaco editor options in all Editor components.
+
+## pi RPC context bar / cost never updates
+
+**Root cause:** pi's `get_state` RPC response does NOT include `tokensUsed`, `contextWindow`, or `cost`. Use `get_session_stats` instead — it returns `contextUsage.percent` and `cost`.
+
+## pi `/resume` shows no sessions
+
+**Root cause:** pi stores session `.jsonl` files inside workspace-named **subdirectories** under `~/.pi/agent/sessions/`. The `list_sessions_json()` function must recurse into subdirectories, not just scan the top level.
+
+## App restart — port 1420 / stale process cleanup
+
+**Kill pattern:** Only kill `tauri dev` subprocesses. Never `pkill -f repohub-gui` — kills production builds too.
+```bash
+ps aux | grep "target/debug/repohub-gui" | grep -v grep | awk '{print $2}' | xargs kill -9
+lsof -ti:1420 | xargs kill -9
+# Then start:
+cd repohub-gui && nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
+```
+
+## Production build crash on launch
+
+**Symptom:** SIGABRT crash when opening `.app` or bundled binary on macOS 26.
+
+**Cause:** Known `tao` framework bug — `did_finish_launching` panics on `AEOpenDocuments` Apple Event.
+
+**Workaround:** Run the raw binary outside the bundle:
+```bash
+repohub-gui/src-tauri/target/release/repohub-gui &
+```

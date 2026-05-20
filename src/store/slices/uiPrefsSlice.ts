@@ -125,6 +125,8 @@ export const uiPrefsSlice = createSlice({
       state.notifications = state.notifications.filter((n) => n.id !== action.payload);
     },
     workspaceErrorSet(state, action: PayloadAction<string | null>) {
+      // Skip no-op updates — most calls clear an error that's already null
+      if (state.workspaceError === action.payload) return;
       state.workspaceError = action.payload;
     },
   },

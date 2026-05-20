@@ -5,6 +5,7 @@ import { computeFileWatchRoutes } from "./fileWatcherRoutes";
 import { refreshOpenCleanTabsFromDisk } from "./thunks/tabsThunks";
 import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "./thunks/workspaceThunks";
 import { loadAllGitStatus, loadDiff } from "./thunks/gitThunks";
+import { wasRecentlySaved } from "./recentlySaved";
 
 interface TauriFileWatchEvent {
   path: string;
@@ -45,6 +46,13 @@ export async function startFileWatcherListener(
 
     const handleEvent = (eventKind: FileWatchEventKind, payload: TauriFileWatchEvent) => {
       const event: FileWatchEvent = { kind: eventKind, path: payload.path, subKind: payload.kind };
+
+      // Skip git refresh + directory reload + tab refresh for files we just
+      // saved. The content on disk matches what the editor holds — nothing
+      // changed externally that needs re-loading.
+      const skipDownstream = wasRecentlySaved(payload.path);
+      if (skipDownstream) return;
+
       const routes = computeFileWatchRoutes(event, getState());
 
       if (routes.refreshTabs) {
