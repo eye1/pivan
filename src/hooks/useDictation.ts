@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
 import { injectText } from "../lib/dictationService";
+import { startDictation, stopDictation } from "../services/dictation";
+import { onDictationResult, onDictationError, onToggleDictation } from "../lib/dictationEvents";
 
 export type DictationState =
   | { kind: "idle" }
@@ -13,18 +13,15 @@ export function useDictation() {
   const runningRef = useRef(false);
 
   useEffect(() => {
-    const unlistenResult = listen<{ text: string; isFinal: boolean }>(
-      "dictation-result",
-      (event) => {
-        const { text } = event.payload;
-        if (text && text.trim()) {
-          injectText(text);
-        }
-      },
-    );
+    const unlistenResult = onDictationResult((payload) => {
+      const { text } = payload;
+      if (text && text.trim()) {
+        injectText(text);
+      }
+    });
 
-    const unlistenError = listen<string>("dictation-error", (event) => {
-      setState({ kind: "error", message: event.payload });
+    const unlistenError = onDictationError((message) => {
+      setState({ kind: "error", message });
       runningRef.current = false;
     });
 
@@ -34,12 +31,12 @@ export function useDictation() {
     };
   }, []);
 
-  const startDictation = useCallback(async () => {
+  const handleStart = useCallback(async () => {
     if (runningRef.current) return;
     runningRef.current = true;
     setState({ kind: "listening" });
     try {
-      await invoke("start_dictation");
+      await startDictation();
     } catch (err) {
       runningRef.current = false;
       const msg = err instanceof Error ? err.message : String(err);
@@ -47,12 +44,12 @@ export function useDictation() {
     }
   }, []);
 
-  const stopDictation = useCallback(async () => {
+  const handleStop = useCallback(async () => {
     if (!runningRef.current) return;
     runningRef.current = false;
     setState({ kind: "idle" });
     try {
-      await invoke("stop_dictation");
+      await stopDictation();
     } catch {
       // ignore
     }
@@ -60,16 +57,16 @@ export function useDictation() {
 
   const toggleDictation = useCallback(() => {
     if (runningRef.current) {
-      void stopDictation();
+      void handleStop();
     } else {
       if (state.kind === "error") setState({ kind: "idle" });
-      void startDictation();
+      void handleStart();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [runningRef.current, state.kind, startDictation, stopDictation]);
+  }, [runningRef.current, state.kind, handleStart, handleStop]);
 
   useEffect(() => {
-    const unlistenPromise = listen("toggle-dictation", () => {
+    const unlistenPromise = onToggleDictation(() => {
       toggleDictation();
     });
     return () => {
@@ -81,8 +78,8 @@ export function useDictation() {
     dictationAvailable: true,
     dictationState: state,
     isListening: state.kind === "listening",
-    startDictation,
-    stopDictation,
+    startDictation: handleStart,
+    stopDictation: handleStop,
     toggleDictation,
   };
 }

@@ -17,7 +17,11 @@ import { EditorArea } from "./surfaces/EditorArea";
 import { TerminalPanel } from "./surfaces/TerminalPanel";
 
 import { useFileSearch } from "./hooks/useFileSearch";
-import { useAppLifecycle } from "./hooks/useAppLifecycle";
+import { useWorkspaceAutoRefresh } from "./hooks/useWorkspaceAutoRefresh";
+import { useAppListeners } from "./hooks/useAppListeners";
+import { useGitAutoLoad } from "./hooks/useGitAutoLoad";
+import { useDiffPathSync } from "./hooks/useDiffPathSync";
+import { useFileSearchAutoFocus } from "./hooks/useFileSearchAutoFocus";
 import { CreateEntryModal } from "./components/CreateEntryModal";
 import { DeleteEntryModal } from "./components/DeleteEntryModal";
 import { RecentsPickerModal } from "./components/RecentsPickerModal";
@@ -52,10 +56,11 @@ function App() {
     enabled: Boolean(workspace) && sidebarView === "project",
   });
 
-  useAppLifecycle({
-    fileSearchInputRef,
-    isFileSearchVisible,
-  });
+  useWorkspaceAutoRefresh();
+  useAppListeners();
+  useGitAutoLoad();
+  useDiffPathSync();
+  useFileSearchAutoFocus(isFileSearchVisible, fileSearchInputRef);
 
   // T083 — Cmd+E shortcut for recents picker (capture phase so it works with terminal focused)
   useEffect(() => {

@@ -8,55 +8,10 @@ import {
 } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { Tree, type NodeApi, type TreeApi } from "react-arborist";
-import type { FileSearchResult, ProjectTreeNode } from "../types";
+import type { ProjectTreeNode } from "../types";
 import { dirnamePath } from "../parsers";
-import { EmptyState } from "../sharedComponents";
 import { workspaceRelativePath } from "../utils";
 import { useResolveGitHubUrl } from "../hooks/useResolveGitHubUrl";
-
-export function FileSearchResults({
-  query,
-  results,
-  isSearching,
-  onOpenFile,
-}: {
-  query: string;
-  results: FileSearchResult[];
-  isSearching: boolean;
-  onOpenFile: (path: string) => void;
-}) {
-  if (isSearching) {
-    return <EmptyState title="Searching files" body={`Looking for "${query.trim()}"...`} />;
-  }
-
-  if (results.length === 0) {
-    return <EmptyState title="No files found" body={`No files matched "${query.trim()}".`} />;
-  }
-
-  return (
-    <div className="file-search-results">
-      <div className="file-search-summary">
-        {results.length} result{results.length === 1 ? "" : "s"}
-      </div>
-      <ul className="tree-list">
-        {results.map((result) => (
-          <li key={result.path}>
-            <button
-              className="tree-button file-search-result"
-              onClick={() => onOpenFile(result.path)}
-            >
-              <span className="tree-node-label">
-                <span className="tree-node-icon file-node-icon">📄</span>
-                <span className="tree-node-name">{result.name}</span>
-              </span>
-              <span className="tree-meta file-search-path">{result.relativePath}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
 
 type ProjectTreePanelProps = {
   treeRef: RefObject<TreeApi<ProjectTreeNode> | null>;
