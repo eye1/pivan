@@ -1,6 +1,6 @@
 use std::fs;
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 /// Maximum log file size before rotation (10 MB).
@@ -70,7 +70,7 @@ pub async fn append_state_log_line(
 
 /// Rotate the current log file: rename `<date>.jsonl` to `<date>.<N>.jsonl`
 /// where N is the next available number.
-fn rotate_log_file(log_dir: &PathBuf, today: &str) -> Result<(), String> {
+fn rotate_log_file(log_dir: &Path, today: &str) -> Result<(), String> {
     let current = log_dir.join(format!("{}.jsonl", today));
     if !current.exists() {
         return Ok(());
@@ -97,11 +97,11 @@ fn rotate_log_file(log_dir: &PathBuf, today: &str) -> Result<(), String> {
 }
 
 /// Delete oldest log files when count exceeds MAX_LOG_FILES.
-fn prune_old_logs(log_dir: &PathBuf) {
+fn prune_old_logs(log_dir: &Path) {
     if let Ok(entries) = fs::read_dir(log_dir) {
         let mut files: Vec<_> = entries
             .flatten()
-            .filter(|e| e.path().extension().map_or(false, |ext| ext == "jsonl"))
+            .filter(|e| e.path().extension().is_some_and(|ext| ext == "jsonl"))
             .collect();
         if files.len() <= MAX_LOG_FILES {
             return;

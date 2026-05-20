@@ -184,7 +184,7 @@ pub fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), S
                 // Tail is silent — if we were tracking speech, end the chunk
                 if let Some(start) = speech_start.take() {
                     let chunk_end = (total_processed + available).saturating_sub(silence_samples);
-                    let chunk_len = if chunk_end > start { chunk_end - start } else { 0 };
+                    let chunk_len = chunk_end.saturating_sub(start);
                     if chunk_len >= min_chunk_samples {
                         let (chunk, actual_len) = {
                             let buf_guard = match audio_buf_clone.lock() {

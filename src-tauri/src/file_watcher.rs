@@ -66,8 +66,7 @@ impl FileWatcher {
 
 fn is_ignored(path: &Path) -> bool {
     for pattern in IGNORE_PATTERNS {
-        if pattern.ends_with('/') {
-            let dir_name = &pattern[..pattern.len() - 1];
+        if let Some(dir_name) = pattern.strip_suffix('/') {
             if path.components().any(|c| c.as_os_str() == std::ffi::OsStr::new(dir_name)) {
                 return true;
             }

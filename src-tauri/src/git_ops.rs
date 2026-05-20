@@ -179,7 +179,7 @@ fn list_all_git_changes_from_root(workspace_root: &Path) -> Result<Vec<GitRepoSt
             .collect()
     });
 
-    nested_statuses.sort_by(|left, right| repo_sort_key(left).cmp(&repo_sort_key(right)));
+    nested_statuses.sort_by_key(repo_sort_key);
     statuses.extend(nested_statuses);
     Ok(statuses)
 }
