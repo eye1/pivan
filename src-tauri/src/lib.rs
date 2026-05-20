@@ -216,7 +216,7 @@ fn pi_rpc_start_session(
     session_prompt: Option<String>,
     app: AppHandle,
     state: State<RpcGlobalState>,
-) -> Result<(), String> {
+) -> Result<u32, String> {
     pi_rpc_ops::spawn_rpc_session(&session_id, session_prompt.as_deref(), app, state.0.clone())
 }
 
@@ -322,10 +322,17 @@ fn pi_rpc_send_raw(
 #[tauri::command]
 fn pi_rpc_close_session(
     session_id: String,
+    app: AppHandle,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
     let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
     sessions.remove(&session_id);
+
+    // Unregister from TerminalState so stale bridge events are rejected.
+    if let Some(terminal_state) = app.try_state::<TerminalState>() {
+        terminal_state.remove_rpc_session(&session_id);
+    }
+
     Ok(())
 }
 

@@ -30,6 +30,8 @@ export function inferLanguage(path: string) {
     case "yml":
     case "yaml":
       return "yaml";
+    case "py":
+      return "python";
     default:
       return "plaintext";
   }

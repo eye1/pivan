@@ -38,7 +38,8 @@ import { PiHarnessPanel } from "./PiHarnessPanel";
 // ── Types ──
 
 interface PiTabInfo {
-  sessionId: string;
+  sessionId: string;     // UUID for piRpcSlice
+  bridgeSessionId: number | null;  // numeric ID for sessionsSlice (bridge events)
   label: string;
 }
 
@@ -217,18 +218,29 @@ export function TerminalPanel() {
     const label = `Pi ${piTabCounter}`;
 
     dispatch(sessionConnecting(sid));
-    setPiTabs((prev) => [...prev, { sessionId: sid, label }]);
+    setPiTabs((prev) => [...prev, { sessionId: sid, bridgeSessionId: null, label }]);
     setActivePiSessionId(sid);
 
-    void piRpcStartSession(sid).then(() => {
+    void piRpcStartSession(sid).then((bridgeSessionId) => {
       dispatch(sessionConnected(sid));
+      // Update the tab with the numeric bridge session ID
+      setPiTabs((prev) =>
+        prev.map((t) => (t.sessionId === sid ? { ...t, bridgeSessionId } : t)),
+      );
+      // Set as live terminal session so the cockpit/harness pipeline works
+      dispatch(userLiveSessionChanged(bridgeSessionId));
       setPiFocusCounter((c) => c + 1);
     });
   }, [dispatch, workspaceRoot]);
 
   const selectPiTab = useCallback((sessionId: string) => {
     setActivePiSessionId(sessionId);
-  }, []);
+    // Set as live terminal session so the cockpit shows this session's data
+    const tab = piTabs.find((t) => t.sessionId === sessionId);
+    if (tab?.bridgeSessionId != null) {
+      dispatch(userLiveSessionChanged(tab.bridgeSessionId));
+    }
+  }, [dispatch, piTabs]);
 
   const closePiTab = useCallback(
     async (sessionId: string) => {

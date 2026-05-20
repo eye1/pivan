@@ -40,6 +40,36 @@ struct TerminalSession {
 pub(crate) struct TerminalState {
     next_id: AtomicU32,
     sessions: Mutex<HashMap<u32, TerminalSession>>,
+    /// RPC session mapping: numeric pseudo-terminal ID → UUID string.
+    /// The numeric ID is set as RH_GUI_TERMINAL_SESSION_ID on the RPC process
+    /// so bridge events carry a numeric ID that the sessions slice can use.
+    rpc_sessions: Mutex<HashMap<u32, String>>,
+}
+
+impl TerminalState {
+    /// Register an RPC session with a new numeric pseudo-terminal ID.
+    /// Returns the assigned numeric ID.
+    pub(crate) fn register_rpc_session(&self, uuid: &str) -> u32 {
+        let numeric_id = self.next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        if let Ok(mut sessions) = self.rpc_sessions.lock() {
+            sessions.insert(numeric_id, uuid.to_string());
+        }
+        numeric_id
+    }
+
+    /// Remove an RPC session by its UUID.
+    pub(crate) fn remove_rpc_session(&self, uuid: &str) {
+        if let Ok(mut sessions) = self.rpc_sessions.lock() {
+            sessions.retain(|_, v| v != uuid);
+        }
+    }
+
+    /// Check if a numeric RPC session ID is registered.
+    pub(crate) fn has_rpc_session(&self, numeric_id: u32) -> bool {
+        self.rpc_sessions.lock()
+            .map(|sessions| sessions.contains_key(&numeric_id))
+            .unwrap_or(false)
+    }
 }
 
 pub(crate) fn create_terminal_session(
@@ -217,6 +247,11 @@ pub(crate) fn is_allowed_harness_event(
     let Ok(session_id) = gui_terminal_session_id.parse::<u32>() else {
         return false;
     };
+
+    // Check RPC sessions (registered via spawn_rpc_session)
+    if state.has_rpc_session(session_id) {
+        return true;
+    }
 
     let Ok(sessions) = state.sessions.lock() else {
         return false;

@@ -6,8 +6,9 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Manager};
 
+use crate::terminal_ops::TerminalState;
 use crate::workspace_ops::current_workspace_root;
 
 // ── Public types ──
@@ -388,22 +389,41 @@ pub fn spawn_rpc_session(
     session_prompt: Option<&str>,
     app_handle: AppHandle,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
-) -> Result<(), String> {
+) -> Result<u32, String> {
     let workspace_root = current_workspace_root()?;
 
     // Resolve pi binary: try PATH first, then known nvm location
     let pi_bin = which_pi()?;
 
-    let child = Command::new(&pi_bin)
+    // Register in TerminalState first to get a numeric pseudo-terminal ID.
+    // This numeric ID is used as RH_GUI_TERMINAL_SESSION_ID so bridge events
+    // carry a numeric ID the sessions slice (cockpit) can use.
+    let numeric_id = if let Some(terminal_state) = app_handle.try_state::<TerminalState>() {
+        terminal_state.register_rpc_session(session_id)
+    } else {
+        return Err("TerminalState not available".to_string());
+    };
+
+    let mut command = Command::new(&pi_bin);
+    command
         .args(["--mode", "rpc"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .current_dir(workspace_root)
-        .spawn()
+        .current_dir(&workspace_root);
+
+    // Set env vars so the pi extension bridge events carry the correct
+    // session identity for the harness event gating system.
+    command.env("RH_GUI_TERMINAL_SESSION_ID", numeric_id.to_string());
+    if cfg!(debug_assertions) {
+        command.env("REPOHUB_GUI_DEV", "1");
+    }
+
+    let child = command.spawn()
         .map_err(|e| format!("Failed to spawn pi --mode rpc: {e}"))?;
 
-    run_event_loop(session_id, session_prompt, child, app_handle, state)
+    run_event_loop(session_id, session_prompt, child, app_handle, state)?;
+    Ok(numeric_id)
 }
 
 // ── Gap-closure helpers (file-based operations) ──
