@@ -3580,6 +3580,7 @@ code {
   border-top: 1px solid var(--border-subtle);
   background: #1a1b1e;
   flex-shrink: 0;
+  position: relative;
 }
 
 .pi-input-textarea {
@@ -3821,4 +3822,55 @@ code {
   padding: 6px 8px;
   overflow-x: auto;
   color: #ced0d6;
+}
+
+/* ── Autocomplete dropdown ── */
+
+.pi-autocomplete {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  right: 0;
+  max-height: 240px;
+  overflow-y: auto;
+  background: #1e1f23;
+  border: 1px solid rgba(255,255,255,0.08);
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  z-index: 10;
+}
+
+.pi-autocomplete-item {
+  padding: 4px 10px;
+  cursor: pointer;
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.pi-autocomplete-item:hover,
+.pi-autocomplete-selected {
+  background: rgba(53,116,240,0.15);
+}
+
+.pi-autocomplete-name {
+  color: #83acfc;
+  font-family: var(--font-mono);
+}
+
+.pi-autocomplete-desc {
+  color: var(--text-dim);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pi-setting-select {
+  background: var(--bg-subtle);
+  color: var(--text-main);
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 12px;
+  font-family: inherit;
 }

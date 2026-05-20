@@ -611,12 +611,15 @@ function SettingsModal({
     );
   };
 
+  const thinkingLevels = (settings.thinkingLevels as string[]) ?? ["off", "minimal", "low", "medium", "high", "xhigh"];
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-card pi-settings-modal" onClick={(e) => e.stopPropagation()}>
         <div className="hero-title modal-title">Settings</div>
         <div className="pi-settings-list">
           {Object.entries(settings).map(([key, value]) => {
+            if (key === "thinkingLevels") return null;
             const label = key.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase());
             if (typeof value === "boolean") {
               return (
@@ -628,6 +631,22 @@ function SettingsModal({
                     onChange={() => toggleSetting(key, value)}
                   />
                 </label>
+              );
+            }
+            if (key === "thinkingLevel" && typeof value === "string") {
+              return (
+                <div key={key} className="pi-setting-row">
+                  <span className="pi-setting-label">{label}</span>
+                  <select
+                    value={value}
+                    onChange={(e) => toggleSetting(key, e.target.value)}
+                    className="pi-setting-select"
+                  >
+                    {thinkingLevels.map((l) => (
+                      <option key={l} value={l}>{l}</option>
+                    ))}
+                  </select>
+                </div>
               );
             }
             return (
@@ -653,6 +672,7 @@ function SettingsModal({
 interface PiHarnessPanelProps {
   sessionId: string;
   focusCounter?: number;
+  onRename?: (name: string) => void;
 }
 
 /**
@@ -662,7 +682,7 @@ interface PiHarnessPanelProps {
  * Uses React.memo on individual entries so only the active streaming entry
  * re-renders on each delta — old entries are frozen.
  */
-export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps) {
+export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessPanelProps) {
   const dispatch = useAppDispatch();
   const [inputText, setInputText] = useState("");
   const [autoScroll, setAutoScroll] = useState(true);
@@ -676,8 +696,23 @@ export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps)
   const [currentModel, setCurrentModel] = useState<string | null>(null);
   const [contextPct, setContextPct] = useState<number>(0);
   const [sessionCost, setSessionCost] = useState<number>(0);
+  const [isCompacting, setIsCompacting] = useState(false);
   const [showCommandsList, setShowCommandsList] = useState(false);
-  const [commandsList, setCommandsList] = useState<string[]>([]);
+  const [commandsList] = useState<string[]>([]);
+  const [showResumePicker, setShowResumePicker] = useState(false);
+  const [resumeSessions, setResumeSessions] = useState<Array<{ id: string; path: string; label: string; timestamp: string }>>([]);
+  const [showAutocomplete, setShowAutocomplete] = useState(false);
+  const [autocompleteItems, setAutocompleteItems] = useState<Array<{ name: string; description: string; source: string }>>([]);
+  const [autocompleteIdx, setAutocompleteIdx] = useState(-1);
+  const [allCommands, setAllCommands] = useState<Array<{ name: string; description: string; source: string }>>([]);
+  const acRef = useRef<HTMLDivElement>(null);
+
+  // Scroll autocomplete selection into view
+  useEffect(() => {
+    if (autocompleteIdx < 0 || !acRef.current) return;
+    const el = acRef.current.children[autocompleteIdx] as HTMLElement | undefined;
+    el?.scrollIntoView({ block: "nearest" });
+  }, [autocompleteIdx]);
 
 
 
@@ -708,6 +743,27 @@ export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps)
     }
     prevSelectPicker.current = selectPicker;
   }, [selectPicker]);
+
+  // Autocomplete filtering
+  useEffect(() => {
+    if (inputText.startsWith("/") && !inputText.includes(" ")) {
+      const q = inputText.slice(1).toLowerCase();
+      let matches = allCommands.filter((c) => c.name.toLowerCase().startsWith(q));
+      // Filter out skills when disabled
+      if (settingsData?.enableSkillCommands === false) {
+        matches = matches.filter((c) => c.source !== "skill");
+      }
+      if (matches.length > 0) {
+        setAutocompleteItems(matches);
+        setAutocompleteIdx(-1);
+        setShowAutocomplete(true);
+      } else {
+        setShowAutocomplete(false);
+      }
+    } else {
+      setShowAutocomplete(false);
+    }
+  }, [inputText, allCommands, settingsData]);
 
   // Focus input when parent signals (new tab, window focus)
   useEffect(() => {
@@ -855,21 +911,31 @@ export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps)
             }
           } else if (command === "get_commands") {
             const cmdsData = data as {
-              commands?: Array<{ name: string; description?: string }>;
+              commands?: Array<{ name: string; description?: string; source?: string }>;
             };
             if (cmdsData?.commands) {
-              setCommandsList(
-                cmdsData.commands.map(
-                  (c) => `/${c.name}${c.description ? ` — ${c.description}` : ""}`,
-                ),
-              );
-              setShowCommandsList(true);
+              setAllCommands(cmdsData.commands.map(c => ({ name: c.name, description: c.description ?? "", source: c.source ?? "" })));
             }
+          } else if (command === "list_sessions") {
+            const sList = data as { sessions?: Array<{ id: string; path: string; label: string; timestamp: string }> };
+            if (sList?.sessions && sList.sessions.length > 0) {
+              setResumeSessions(sList.sessions);
+              setShowResumePicker(true);
+            }
+          } else if (command === "resume_session") {
+            dispatch(clearActivity(sessionId));
+            setInputText("");
           } else if (command === "get_settings") {
             const sData = data as { settings?: Record<string, unknown> };
             if (sData?.settings) {
               setSettingsData(sData.settings);
-              setShowSettings(true);
+            }
+          } else if (command === "set_setting") {
+            const sData = data as { key?: string; value?: unknown };
+            if (sData?.key) {
+              setSettingsData((prev) => prev ? { ...prev, [sData.key!]: sData.value } : null);
+              // Re-fetch commands — skill enable/disable affects available commands
+              void piRpcSendRaw(sid, JSON.stringify({ type: "get_commands" }));
             }
           } else if (command === "get_session_tree") {
             const tData = data as { entries?: TreeEntry[] };
@@ -877,6 +943,20 @@ export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps)
               setTreeEntries(tData.entries);
               setShowTree(true);
             }
+          } else if (command === "new_session") {
+            dispatch(clearActivity(sessionId));
+            setInputText("");
+            inputRef.current?.focus();
+          } else if (command === "clone") {
+            dispatch(clearActivity(sessionId));
+          } else if (command === "session_info") {
+            const info = data as { model?: string; tokens?: number; cost?: number };
+            dispatch(userInputSent({ sessionId, text: `/session: ${info.model ?? "?"} — ${info.tokens ?? 0} tok — $${(info.cost ?? 0).toFixed(4)}` }));
+          } else if (command === "compact_status") {
+            setIsCompacting(true);
+          } else if (command === "compact") {
+            setIsCompacting(false);
+            void piRpcSendRaw(sid, JSON.stringify({ type: "get_state" }));
           }
         }),
       );
@@ -886,14 +966,17 @@ export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps)
           if (cancelled) return;
           const { sessionId: eSid, message } = event.payload;
           if (eSid !== sid) return;
+          setIsCompacting(false);
           dispatch(sessionError({ sessionId: eSid, message }));
         }),
       );
 
       if (!cancelled) {
         unlistenersRef.current = listeners;
-        // Fetch current model now that listeners are ready
+        // Fetch state + commands now that listeners are ready
         void piRpcSendRaw(sid, JSON.stringify({ type: "get_state" }));
+        void piRpcSendRaw(sid, JSON.stringify({ type: "get_commands" }));
+        void piRpcSendRaw(sid, JSON.stringify({ type: "get_settings" }));
       }
     };
 
@@ -921,10 +1004,11 @@ export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps)
   }, []);
 
   // Send a message — route /commands to native handlers or structured RPC
-  const handleSend = useCallback(() => {
-    if (!inputText.trim() || isRunning) return;
+  const handleSend = useCallback((forceText?: string) => {
+    const raw = forceText ?? inputText;
+    if (!raw.trim() || isRunning) return;
 
-    const text = inputText.trim();
+    const text = raw.trim();
     setInputText("");
 
     // Intercept / commands for native handling
@@ -936,15 +1020,12 @@ export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps)
         void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_available_models" }));
         return;
       }
-      if (cmd === "think" || cmd === "thinking") {
-        void piRpcSendRaw(sessionId, JSON.stringify({ type: "cycle_thinking_level" }));
-        return;
-      }
       if (cmd === "help") {
         void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_commands" }));
         return;
       }
       if (cmd === "compact") {
+        dispatch(userInputSent({ sessionId, text }));
         void piRpcSendRaw(sessionId, JSON.stringify({ type: "compact" }));
         return;
       }
@@ -952,12 +1033,42 @@ export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps)
         void piRpcSendRaw(sessionId, JSON.stringify({ type: "new_session" }));
         return;
       }
-      if (cmd === "settings") {
-        void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
+      if (cmd === "fork") {
+        void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_session_tree" }));
         return;
       }
       if (cmd === "tree") {
-        void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_session_tree" }));
+        dispatch(sessionError({ sessionId, message: "/tree is not supported in GUI mode. Use /fork to browse and fork session entries." }));
+        return;
+      }
+      if (cmd === "clone") {
+        dispatch(sessionError({ sessionId, message: "/clone is only supported in CLI mode." }));
+        return;
+      }
+      if (cmd === "resume") {
+        void piRpcSendRaw(sessionId, JSON.stringify({ type: "list_sessions" }));
+        return;
+      }
+      if (cmd === "settings") {
+        setShowSettings(true);
+        void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
+        return;
+      }
+      if (cmd === "reload") {
+        void piRpcSendRaw(sessionId, JSON.stringify({ type: "reload" }));
+        return;
+      }
+      if (cmd === "session") {
+        void piRpcSendRaw(sessionId, JSON.stringify({ type: "session_info" }));
+        return;
+      }
+      if (cmd === "name") {
+        const newName = text.slice(5).trim();
+        if (newName && onRename) onRename(newName);
+        return;
+      }
+      if (cmd === "login" || cmd === "logout") {
+        dispatch(sessionError({ sessionId, message: `/${cmd} is only supported in CLI mode. Manage auths via the terminal.` }));
         return;
       }
       // Unknown /commands: fall through to send as prompt — pi's prompt handler
@@ -972,6 +1083,38 @@ export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps)
   // Handle key events: Enter to send, ESC to send abort
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
+      // Autocomplete navigation
+      if (showAutocomplete && autocompleteItems.length > 0) {
+        if (e.key === "ArrowDown") {
+          e.preventDefault();
+          setAutocompleteIdx((prev) => Math.min(prev + 1, autocompleteItems.length - 1));
+          return;
+        }
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          setAutocompleteIdx((prev) => (prev <= 0 ? -1 : prev - 1));
+          return;
+        }
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const sel = autocompleteIdx >= 0 ? autocompleteItems[autocompleteIdx].name : autocompleteItems[0].name;
+          setShowAutocomplete(false);
+          handleSend(`/${sel} `);
+          return;
+        }
+        if (e.key === "Tab") {
+          e.preventDefault();
+          const sel = autocompleteIdx >= 0 ? autocompleteItems[autocompleteIdx].name : autocompleteItems[0].name;
+          setInputText(`/${sel} `);
+          setShowAutocomplete(false);
+          return;
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          setShowAutocomplete(false);
+          return;
+        }
+      }
       if (e.key === "Escape") {
         e.preventDefault();
         if (isRunning) {
@@ -985,7 +1128,7 @@ export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps)
         handleSend();
       }
     },
-    [handleSend, isRunning, sessionId],
+    [handleSend, isRunning, sessionId, showAutocomplete, autocompleteItems, autocompleteIdx],
   );
 
   // Answer a question
@@ -1148,6 +1291,8 @@ export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps)
               }
             }
             // Fall through: render unpaired entries normally
+            // Skip thinking entries when hide thinking is enabled
+            if (entry.type === "thinking" && settingsData?.hideThinking) continue;
             const isStreaming = isRunning && (
               (entry.type === "text" && i === lastTextIdx) ||
               (entry.type === "thinking" && i === lastThinkingIdx)
@@ -1166,8 +1311,8 @@ export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps)
 
       {/* Input bar */}
       <div className="pi-status-bar">
-        <span className={`pi-status-dot ${status}`} />
-        <span className="pi-status-text">{status}</span>
+        <span className={`pi-status-dot ${isCompacting ? "running" : status}`} />
+        <span className="pi-status-text">{isCompacting ? "compacting..." : status}</span>
         <span className="pi-status-spacer" />
         {currentModel && (
           <span
@@ -1187,6 +1332,24 @@ export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps)
         <span className="pi-status-info">${sessionCost.toFixed(2)}</span>
       </div>
       <div className="pi-input-bar">
+        {showAutocomplete && autocompleteItems.length > 0 && (
+          <div className="pi-autocomplete" ref={acRef}>
+            {autocompleteItems.map((item, i) => (
+              <div
+                key={item.name}
+                className={`pi-autocomplete-item${i === autocompleteIdx ? " pi-autocomplete-selected" : ""}`}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  setInputText(`/${item.name} `);
+                  setShowAutocomplete(false);
+                }}
+              >
+                <span className="pi-autocomplete-name">/{item.name}</span>
+                {item.description && <span className="pi-autocomplete-desc">{item.description}</span>}
+              </div>
+            ))}
+          </div>
+        )}
         <textarea
           ref={inputRef}
           className="pi-input-textarea"
@@ -1207,7 +1370,7 @@ export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps)
         />
         <button
           className="secondary-button"
-          onClick={handleSend}
+          onClick={() => handleSend()}
           disabled={!isConnected || isRunning || !inputText.trim()}
         >
           Send
@@ -1220,6 +1383,29 @@ export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps)
           models={availableModels}
           sessionId={sessionId}
           onClose={() => setShowModelPicker(false)}
+        />
+      }
+
+      {/* Resume session picker */}
+      {showResumePicker && resumeSessions.length > 0 &&
+        <SelectPickerModal
+          title="Resume Session"
+          items={resumeSessions}
+          filterPlaceholder="Filter sessions..."
+          renderItem={(item) => {
+            const s = item as typeof resumeSessions[0];
+            return <><span className="pi-autocomplete-name">{s.label}</span><span className="dimmed" style={{marginLeft:8}}>{s.timestamp}</span></>;
+          }}
+          filterMatch={(item, q) => {
+            const s = item as typeof resumeSessions[0];
+            return s.label.toLowerCase().includes(q);
+          }}
+          onSelect={(item) => {
+            const s = item as typeof resumeSessions[0];
+            void piRpcSendRaw(sessionId, JSON.stringify({ type: "resume_session", sessionPath: s.path }));
+            setShowResumePicker(false);
+          }}
+          onClose={() => setShowResumePicker(false)}
         />
       }
 

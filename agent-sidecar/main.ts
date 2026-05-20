@@ -2,7 +2,7 @@
  * RepoHub Agent Sidecar — runs a full pi AgentSession via the SDK.
  */
 import { createInterface } from "node:readline";
-import { readFileSync, existsSync } from "node:fs";
+import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import {
   createAgentSessionServices,
@@ -98,6 +98,7 @@ async function main() {
   const settingsManager = SettingsManager.create(cwd, getAgentDir());
   const loader = new DefaultResourceLoader({ cwd, agentDir: getAgentDir(), settingsManager });
   await loader.reload();
+  const reloadLoader = () => { loader.reload().catch(() => {}); };
 
   const sessionMgr = SessionManager.create(cwd);
 
@@ -250,6 +251,16 @@ async function main() {
           break;
         }
 
+        // ── Extensions ──
+        case "get_extensions": {
+          const extResult = loader.getExtensions() as AnyRecord;
+          const extList = (extResult?.extensions as AnyRecord[]) ?? [];
+          emitResponse("get_extensions", {
+            extensions: extList.map(e => ({ name: e.name, path: e.path })),
+          }, requestId);
+          break;
+        }
+
         // ── Thinking ──
         case "set_thinking_level": {
           const level = cmd.level as ThinkingLevel;
@@ -267,9 +278,70 @@ async function main() {
         }
 
         // ── Session management ──
+        case "new_session": {
+          await (runtime as AnyRecord).newSession({});
+          subscribeSession(runtime.session);
+          emitResponse("new_session", {}, requestId);
+          break;
+        }
+
+        case "clone": {
+          await (runtime as AnyRecord).clone();
+          subscribeSession(runtime.session);
+          emitResponse("clone", {}, requestId);
+          break;
+        }
+
+        case "reload": {
+          reloadLoader();
+          emitResponse("reload", {}, requestId);
+          break;
+        }
+
+        case "session_info": {
+          const agent = (runtime.session as AnyRecord).agent as AnyRecord;
+          const sess = runtime.session as AnyRecord;
+          const m = agent?.model as AnyRecord | undefined;
+          let stats: { tokens?: { total?: number; input?: number; output?: number }; cost?: number } = {};
+          try { stats = sess.getSessionStats?.() ?? {}; } catch { /* ignore */ }
+          emitResponse("session_info", {
+            model: m ? `${m.provider}/${m.id}` : "unknown",
+            tokens: stats.tokens?.total ?? 0,
+            cost: stats.cost ?? 0,
+            sessionFile: sess.sessionManager?.getSessionFile?.() as string ?? "",
+          }, requestId);
+          break;
+        }
+
+        case "list_sessions": {
+          const sessions = await SessionManager.list(cwd);
+          emitResponse("list_sessions", {
+            sessions: sessions.map(s => ({
+              id: s.id,
+              path: s.path,
+              label: s.name || s.firstMessage || s.id,
+              timestamp: s.created?.toISOString() ?? "",
+            })),
+          }, requestId);
+          break;
+        }
+
+        case "resume_session": {
+          const sessionPath = cmd.sessionPath as string;
+          await (runtime as AnyRecord).switchSession(sessionPath);
+          subscribeSession(runtime.session);
+          emitResponse("resume_session", {}, requestId);
+          break;
+        }
+
         case "compact": {
-          await runtime.session.compact();
-          emitResponse("compact", {}, requestId);
+          try {
+            emitResponse("compact_status", { status: "compacting" }, requestId);
+            await runtime.session.compact();
+            emitResponse("compact", { success: true }, requestId);
+          } catch (e) {
+            emitError("compact", `Compaction failed: ${(e as Error).message}`, requestId);
+          }
           break;
         }
 
@@ -302,27 +374,63 @@ async function main() {
           const prompts = (promptsResult?.prompts ?? []) as AnyRecord[];
           const skills = (skillsResult?.skills ?? []) as AnyRecord[];
           const commands: AnyRecord[] = [];
+          // Built-in commands (supported in GUI)
+          const builtins = [
+            { name: "settings", description: "Open settings menu" },
+            { name: "model", description: "Select model (opens selector UI)" },
+            { name: "fork", description: "Browse and fork session entries" },
+            { name: "new", description: "Start a new session" },
+            { name: "compact", description: "Manually compact the session context" },
+            { name: "name", description: "Rename current tab" },
+            { name: "session", description: "Show session info and stats" },
+            { name: "resume", description: "Resume a past session" },
+            { name: "reload", description: "Reload extensions, skills, prompts, and themes" },
+            { name: "login", description: "Configure provider authentication (CLI only)" },
+            { name: "logout", description: "Remove provider authentication (CLI only)" },
+          ];
+          for (const b of builtins) {
+            commands.push({ ...b, source: "builtin" });
+          }
+          // CLI commands from .claude/commands/
+          const cmdDir = join(cwd, ".claude", "commands");
+          if (existsSync(cmdDir)) {
+            try {
+              for (const f of readdirSync(cmdDir)) {
+                if (f.endsWith(".md")) {
+                  const name = f.replace(/\.md$/, "");
+                  const content = readFileSync(join(cmdDir, f), "utf-8");
+                  const descMatch = content.match(/^# (.+)/m);
+                  commands.push({ name, description: descMatch?.[1] ?? "", source: "claude-command" });
+                }
+              }
+            } catch { /* ignore */ }
+          }
+          // Prompts and skills
           for (const p of prompts) {
             commands.push({ name: p.name, description: p.description ?? "", source: "prompt" });
           }
           for (const s of skills) {
             commands.push({ name: `skill:${s.name}`, description: s.description ?? "", source: "skill" });
           }
+          commands.sort((a, b) => (a.name as string).localeCompare(b.name as string));
           emitResponse("get_commands", { commands }, requestId);
           break;
         }
 
         // ── Settings ──
         case "get_settings": {
+          const agent = (runtime.session as AnyRecord).agent as AnyRecord;
+          const m = agent?.model as AnyRecord | undefined;
+          const supportedLevels = (agent?.getSupportedThinkingLevels as (() => ThinkingLevel[]) | undefined)?.() ?? ["off", "minimal", "low", "medium", "high", "xhigh"];
           const settings: AnyRecord = {
-            model: settingsManager.getDefaultModel(),
-            provider: settingsManager.getDefaultProvider(),
             thinkingLevel: settingsManager.getDefaultThinkingLevel(),
+            thinkingLevels: supportedLevels,
             compactionEnabled: settingsManager.getCompactionEnabled(),
             retryEnabled: settingsManager.getRetryEnabled(),
             hideThinking: settingsManager.getHideThinkingBlock(),
             enableSkillCommands: settingsManager.getEnableSkillCommands(),
-            showImages: settingsManager.getShowImages(),
+            autoResizeImages: settingsManager.getImageAutoResize(),
+            blockImages: settingsManager.getBlockImages(),
           };
           emitResponse("get_settings", { settings }, requestId);
           break;
@@ -336,8 +444,9 @@ async function main() {
             compactionEnabled: (v: boolean) => { settingsManager.setCompactionEnabled(v); },
             retryEnabled: (v: boolean) => { settingsManager.setRetryEnabled(v); },
             hideThinking: (v: boolean) => { settingsManager.setHideThinkingBlock(v); },
-            enableSkillCommands: (v: boolean) => { settingsManager.setEnableSkillCommands(v); },
-            showImages: (v: boolean) => { settingsManager.setShowImages(v); },
+            enableSkillCommands: (v: boolean) => { settingsManager.setEnableSkillCommands(v); reloadLoader(); },
+            autoResizeImages: (v: boolean) => { settingsManager.setImageAutoResize(v); },
+            blockImages: (v: boolean) => { settingsManager.setBlockImages(v); },
           };
           if (setters[key]) { setters[key](value); emitResponse("set_setting", { key, value }, requestId); }
           else emitError("set_setting", `Unknown setting: ${key}`, requestId);

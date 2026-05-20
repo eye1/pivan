@@ -79,6 +79,10 @@ export function TerminalPanel() {
   const [activePiSessionId, setActivePiSessionId] = useState<string | null>(null);
   const [piFocusCounter, setPiFocusCounter] = useState(0);
 
+  const renamePiTab = useCallback((sessionId: string, newName: string) => {
+    setPiTabs((prev) => prev.map((t) => (t.sessionId === sessionId ? { ...t, label: newName } : t)));
+  }, []);
+
   const activeSessionIdRef = useRef<number | null>(activeSessionId);
   useEffect(() => {
     activeSessionIdRef.current = activeSessionId;
@@ -368,7 +372,7 @@ export function TerminalPanel() {
                   : "terminal-session hidden"
               }
             >
-              <PiHarnessPanel sessionId={tab.sessionId} focusCounter={activePiSessionId === tab.sessionId ? piFocusCounter : undefined} />
+              <PiHarnessPanel sessionId={tab.sessionId} focusCounter={activePiSessionId === tab.sessionId ? piFocusCounter : undefined} onRename={(name) => renamePiTab(tab.sessionId, name)} />
             </div>
           ))}
           {sessions.map((session) => (
