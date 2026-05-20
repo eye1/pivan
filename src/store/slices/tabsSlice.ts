@@ -78,12 +78,14 @@ export const tabsSlice = createSlice({
       tab.isDirty = false;
     },
 
-    /** Content saved to disk (autosave). Updates savedContent. */
+    /** Content saved to disk (autosave). Sets only savedContent + isDirty — tab.content
+     *  is already the same value (the user typed it in the editor). Not touching
+     *  content prevents the content-sync useEffect from firing an unnecessary
+     *  setValue() that would reset cursor position to top. */
     tabContentSaved(state, action: PayloadAction<{ tabId: string; content: string }>) {
       const tab = state.byId[action.payload.tabId];
       if (!tab) return;
       tab.savedContent = action.payload.content;
-      tab.content = action.payload.content;
       tab.isDirty = false;
     },
 

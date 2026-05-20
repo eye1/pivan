@@ -32,6 +32,8 @@ import {
 } from "../store/slices/piRpcSlice";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 
+import { formatRelativeTime } from "../lib/formatTime";
+
 // ── Extracted sub-components ──
 
 import { ActivityEntry } from "../components/PiActivityEntry";
@@ -468,7 +470,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
         <span className="pi-context-bar">
           <span className="pi-context-fill" style={{ width: `${Math.min(contextPct, 100)}%` }} />
         </span>
-        <span className="pi-status-info">{contextPct}%</span>
+        <span className="pi-status-info">{Math.round(contextPct)}%</span>
         <span className="pi-status-info">${sessionCost.toFixed(2)}</span>
       </div>
       <div className="pi-input-bar">
@@ -535,7 +537,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
           filterPlaceholder="Filter sessions..."
           renderItem={(item) => {
             const s = item as typeof resumeSessions[0];
-            return <><span className="pi-autocomplete-name">{s.label}</span><span className="dimmed" style={{ marginLeft: 8 }}>{s.timestamp}</span></>;
+            return <><span className="pi-autocomplete-name">{s.label}</span><span className="dimmed" style={{ marginLeft: 8 }}>{formatRelativeTime(s.timestamp)}</span></>;
           }}
           filterMatch={(item, q) => {
             const s = item as typeof resumeSessions[0];

@@ -42,7 +42,7 @@ export function TabEditorPane({
         const content = editor.getValue();
         dispatch(saveTabContent({ tabId: tab.id, path: tab.path, content }));
       }
-    }, 350);
+    }, 750);
   }, [tab.id, tab.path, tab.isReadOnly, tab.kind, dispatch]);
 
   // Initial autosave schedule on mount
@@ -53,6 +53,10 @@ export function TabEditorPane({
     };
   }, [scheduleAutosave]);
 
+  // Keep a fast local ref of the editor content so the content-sync effect
+  // doesn't need to call the slow synchronous editor.getValue() on every cycle.
+  const editorContentRef = useRef(tab.content);
+
   // Editor change handler — resets autosave timer, marks dirty once per edit session
   const dirtyRef = useRef(false);
   // Reset dirtyRef when Redux resets isDirty (after save)
@@ -60,22 +64,26 @@ export function TabEditorPane({
     if (!tab.isDirty) dirtyRef.current = false;
   }, [tab.isDirty]);
 
-  // Sync Monaco's content when the file changes externally (clean tabs only).
-  // Uses tab.content version: key={tab.id} + parent re-render provides new tab prop.
-  // For clean tabs, this effect updates Monaco to reflect the on-disk content.
-  // For dirty tabs, we preserve the user's edits (os doesn't overwrite).
+  // Only update Monaco when content changes (file watcher detected an external
+  // edit). isDirty transitions are noise — they never trigger setValue.
   const prevContentRef = useRef(tab.content);
   useEffect(() => {
     if (prevContentRef.current === tab.content) return;
     prevContentRef.current = tab.content;
-    // Only update Monaco for clean tabs — dirty tabs keep user edits
     if (!tab.isDirty && !tab.isReadOnly) {
-      editorRef.current?.setValue(tab.content);
+      // Safety: only setValue if content differs from live editor content
+      if (editorContentRef.current !== tab.content) {
+        editorRef.current?.setValue(tab.content);
+        editorContentRef.current = tab.content;
+      }
     }
-  }, [tab.content, tab.isDirty, tab.isReadOnly]);
+  }, [tab.content]);
 
   const handleEditorChange = useCallback(
     (_value: string | undefined) => {
+      // Track editor content locally so the content-sync effect can compare
+      // without calling slow synchronous getValue().
+      editorContentRef.current = _value ?? "";
       scheduleAutosave();
       if (!tab.isReadOnly && !dirtyRef.current) {
         dirtyRef.current = true;
@@ -99,12 +107,12 @@ export function TabEditorPane({
     fontSize: 13,
     automaticLayout: true,
     readOnly: tab.isReadOnly,
+    scrollBeyondLastLine: false,
   }), [tab.isReadOnly]);
 
   const markdownEditorOptions = useMemo(() => ({
     ...editorOptions,
     wordWrap: "on" as const,
-    scrollBeyondLastLine: false,
   }), [editorOptions]);
 
   // Stable onMount — stores editor ref without creating a new function each render.

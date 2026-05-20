@@ -83,6 +83,7 @@ export function usePiRpcEvents(
             dispatch(sessionConnected(payload.sessionId));
             // Fetch initial state now that the session is connected
             void piRpcSendRaw(payload.sessionId, JSON.stringify({ type: "get_state" }));
+            void piRpcSendRaw(payload.sessionId, JSON.stringify({ type: "get_session_stats" }));
           } else if (st === "disconnected") {
             turnActiveRef.current = false;
             dispatch(sessionDisconnected(payload.sessionId));
@@ -91,6 +92,7 @@ export function usePiRpcEvents(
             dispatch(turnIdle(payload.sessionId));
             // Refresh state after each turn (model may have changed)
             void piRpcSendRaw(payload.sessionId, JSON.stringify({ type: "get_state" }));
+            void piRpcSendRaw(payload.sessionId, JSON.stringify({ type: "get_session_stats" }));
           } else if (message) {
             turnActiveRef.current = false;
             dispatch(sessionError({ sessionId: payload.sessionId, message }));
@@ -177,6 +179,7 @@ export function usePiRpcEvents(
           turnActiveRef.current = false;
           dispatch(turnIdle(payload.sessionId));
           void piRpcSendRaw(payload.sessionId, JSON.stringify({ type: "get_state" }));
+          void piRpcSendRaw(payload.sessionId, JSON.stringify({ type: "get_session_stats" }));
         }),
       );
 
@@ -226,9 +229,14 @@ export function usePiRpcEvents(
           } else if (command === "list_sessions") {
             const s = data as { sessions?: Array<{ id: string; path: string; label: string; timestamp: string }> };
             if (s?.sessions) setters.setResumeSessions(s.sessions);
-          } else if (command === "resume_session") {
+          } else if (command === "resume_session" || command === "switch_session") {
             dispatch(clearActivity(sessionId));
             setters.setInputText("");
+          } else if (command === "get_session_stats") {
+            const stats = data as { tokens?: { total?: number }; cost?: number; contextUsage?: { tokens?: number; contextWindow?: number; percent?: number } };
+            if (typeof stats?.cost === "number") setters.setSessionCost(stats.cost);
+            const pct = stats?.contextUsage?.percent ?? 0;
+            setters.setContextPct(pct);
           } else if (command === "get_settings") {
             const s = data as { settings?: Record<string, unknown> };
             if (s?.settings) setters.setSettingsData(s.settings);
@@ -255,6 +263,7 @@ export function usePiRpcEvents(
           } else if (command === "compact") {
             setters.setIsCompacting(false);
             void piRpcSendRaw(sid, JSON.stringify({ type: "get_state" }));
+            void piRpcSendRaw(sid, JSON.stringify({ type: "get_session_stats" }));
           }
         }),
       );
@@ -272,6 +281,7 @@ export function usePiRpcEvents(
         /* eslint-disable no-param-reassign */
         unlistenersRef.current = listeners;
         void piRpcSendRaw(sid, JSON.stringify({ type: "get_state" }));
+        void piRpcSendRaw(sid, JSON.stringify({ type: "get_session_stats" }));
         void piRpcSendRaw(sid, JSON.stringify({ type: "get_commands" }));
         void piRpcSendRaw(sid, JSON.stringify({ type: "get_settings" }));
       }

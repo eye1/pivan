@@ -14,7 +14,6 @@ export type EpicSummary = {
   statusText: string | null;
   tasks: TaskSummary[];
 };
-
 export type LockInfo = {
   owner: string;
   started: string;

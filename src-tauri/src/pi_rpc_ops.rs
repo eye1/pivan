@@ -473,28 +473,125 @@ pub fn parse_settings_response(raw: &str) -> JsonValue {
     })
 }
 
+/// Extract a human-readable label, session-start timestamp, and last-activity
+/// timestamp from a pi session `.jsonl` file.
+/// The label is the first user message (truncated to 120 chars).
+/// `last_ts` comes from the last line's timestamp (most recent activity).
+fn read_session_meta(path: &Path) -> (String, String, String) {
+    let default_label = path.file_stem()
+        .and_then(|n| n.to_str())
+        .unwrap_or("unknown")
+        .to_string();
+    let mut label = default_label.clone();
+    let mut created_ts = String::new();
+    let mut last_ts = String::new();
+
+    if let Ok(file) = fs::File::open(path) {
+        use std::io::BufRead;
+        let reader = std::io::BufReader::new(file);
+        let mut latest_line_ts: Option<String> = None;
+        for line in reader.lines().flatten() {
+            if let Ok(val) = serde_json::from_str::<JsonValue>(&line) {
+                let entry_type = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
+                // Track the most recent timestamp from any entry
+                if let Some(ts) = val.get("timestamp").and_then(|v| v.as_str()) {
+                    if !ts.is_empty() {
+                        latest_line_ts = Some(ts.to_string());
+                    }
+                }
+                if entry_type == "session" {
+                    if let Some(ts) = val.get("timestamp").and_then(|v| v.as_str()) {
+                        created_ts = ts.to_string();
+                    }
+                    // For session line, update last_ts too
+                    if let Some(ts) = &latest_line_ts {
+                        if !ts.is_empty() {
+                            last_ts = ts.clone();
+                        }
+                    }
+                } else if entry_type == "message" {
+                    if let Some(msg) = val.get("message") {
+                        // Capture first user message as label
+                        if label == default_label && msg.get("role").and_then(|v| v.as_str()) == Some("user") {
+                            if let Some(content) = msg.get("content") {
+                                let text = if let Some(s) = content.as_str() {
+                                    s.to_string()
+                                } else if let Some(arr) = content.as_array() {
+                                    arr.iter()
+                                        .filter_map(|b| b.get("text").and_then(|v| v.as_str()))
+                                        .collect::<Vec<_>>()
+                                        .join(" ")
+                                } else {
+                                    String::new()
+                                };
+                                if !text.is_empty() {
+                                    let truncated: String = text.chars().take(120).collect();
+                                    if text.len() > 120 { label = format!("{}…", truncated) }
+                                    else { label = truncated; }
+                                }
+                            }
+                        }
+                    }
+                }
+                // Update last_ts from the most recent line seen so far
+                if let Some(ts) = &latest_line_ts {
+                    if !ts.is_empty() {
+                        last_ts = ts.clone();
+                    }
+                }
+            }
+        }
+    }
+    // Fallback to created_ts if no activity timestamp found
+    if last_ts.is_empty() {
+        last_ts = created_ts.clone();
+    }
+    (label, created_ts, last_ts)
+}
+
+/// Recursively find all `.jsonl` files under `dir`, walking into subdirectories.
+/// Returns up to 30 sessions sorted by last activity (most recent first).
+fn collect_sessions(dir: &Path) -> Vec<JsonValue> {
+    let mut sessions: Vec<(String, JsonValue)> = Vec::new();
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                sessions.extend(collect_sessions(&path).into_iter().map(|v| {
+                    // Re-parse sort key from the json value
+                    let sort_key = v.get("sortKey").and_then(|s| s.as_str()).unwrap_or("").to_string();
+                    (sort_key, v)
+                }));
+            } else if path.extension().and_then(|e| e.to_str()) == Some("jsonl") {
+                if let Some(name) = path.file_stem().and_then(|n| n.to_str()) {
+                    let (label, created_ts, last_ts) = read_session_meta(&path);
+                    // Use last_ts as sort key (ISO format sorts lexicographically)
+                    let sort_key = if !last_ts.is_empty() { last_ts.clone() } else { created_ts.clone() };
+                    sessions.push((sort_key.clone(), serde_json::json!({
+                        "id": name,
+                        "path": path.to_string_lossy(),
+                        "label": label,
+                        "timestamp": last_ts,
+                        "sortKey": sort_key,
+                    })));
+                }
+            }
+        }
+    }
+    // Sort descending (most recent first) by sortKey (ISO 8601 dates sort lexicographically)
+    sessions.sort_by(|a, b| b.0.cmp(&a.0));
+    // Take only the last 30 most recent
+    let top: Vec<JsonValue> = sessions.into_iter().take(30).map(|(_, v)| v).collect();
+    top
+}
+
 pub fn list_sessions_json() -> Result<String, String> {
     let sessions_dir = pi_agent_dir()?.join("sessions");
     if !sessions_dir.exists() {
         return Ok(serde_json::to_string(&serde_json::json!({ "sessions": [] }))
             .unwrap_or_default());
     }
-    let mut sessions: Vec<JsonValue> = Vec::new();
-    if let Ok(entries) = fs::read_dir(&sessions_dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().and_then(|e| e.to_str()) == Some("jsonl") {
-                if let Some(name) = path.file_stem().and_then(|n| n.to_str()) {
-                    sessions.push(serde_json::json!({
-                        "id": name,
-                        "path": path.to_string_lossy(),
-                        "label": name,
-                        "timestamp": "",
-                    }));
-                }
-            }
-        }
-    }
+    let sessions = collect_sessions(&sessions_dir);
     Ok(serde_json::to_string(&serde_json::json!({ "sessions": sessions }))
         .unwrap_or_else(|_| "{\"sessions\":[]}".to_string()))
 }
@@ -706,16 +803,18 @@ fn run_event_loop(
                                     ..Default::default()
                                 });
                             } else if command == "get_session_stats" {
-                                // RPC gap: translate get_session_stats → session_info
-                                let tokens = data.get("tokens").and_then(|t| t.get("total")).and_then(|v| v.as_u64()).unwrap_or(0);
+                                // Forward get_session_stats data including contextUsage
+                                // for frontend context bar and cost display
+                                let tokens = data.get("tokens").cloned();
                                 let cost = data.get("cost").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                                let context_usage = data.get("contextUsage").cloned();
                                 emit_event(&app, "pi-rpc:response", PiRpcEventPayload {
                                     session_id: sid.clone(),
-                                    command: Some("session_info".to_string()),
+                                    command: Some("get_session_stats".to_string()),
                                     data: Some(serde_json::json!({
-                                        "model": "unknown",
                                         "tokens": tokens,
                                         "cost": cost,
+                                        "contextUsage": context_usage,
                                     })),
                                     ..Default::default()
                                 });
