@@ -5,15 +5,17 @@
  *  - `@tauri-apps/api/core.invoke()`          → `mockInvoke()`
  *  - `@tauri-apps/api/event.listen()`          → `mockListen()`
  *  - `@tauri-apps/plugin-opener.openUrl()`     → `mockOpenUrl()`
+ *  - `@tauri-apps/plugin-opener.revealItemInDir()` → `mockRevealItemInDir()`
  *
  * Usage in a test file:
  *   import { mockInvoke, mockListen, mockOpenUrl, resetTauriMocks } from "../__mocks__/tauri";
  *   vi.mock("@tauri-apps/api/core", () => ({ invoke: mockInvoke }));
  *   vi.mock("@tauri-apps/api/event", () => ({ listen: mockListen }));
- *   vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: mockOpenUrl }));
+ *   vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: mockOpenUrl, revealItemInDir: mockRevealItemInDir }));
  *
- * By default mocks are no-ops. Call `initMockInvoke(handler)` or
- * `initMockListen(handler)` in beforeEach to set test-specific behaviour.
+ * By default mocks are no-ops. Call `initMockInvoke(handler)`,
+ * `initMockListen(handler)`, or `initMockRevealItemInDir(handler)`
+ * in beforeEach to set test-specific behaviour.
  */
 
 import { vi } from "vitest";
@@ -105,6 +107,23 @@ export function initMockOpenUrl(handler: OpenUrlFn) {
 }
 
 // ---------------------------------------------------------------------------
+// Tauri plugin-opener revealItemInDir
+// ---------------------------------------------------------------------------
+
+type RevealItemFn = (path: string | string[]) => Promise<void>;
+
+let revealItemHandler: RevealItemFn | null = null;
+
+export const mockRevealItemInDir = vi.fn((path: string | string[]) => {
+  if (revealItemHandler) return revealItemHandler(path);
+  return Promise.resolve();
+});
+
+export function initMockRevealItemInDir(handler: RevealItemFn) {
+  revealItemHandler = handler;
+}
+
+// ---------------------------------------------------------------------------
 // Reset all mocks
 // ---------------------------------------------------------------------------
 
@@ -112,7 +131,9 @@ export function resetTauriMocks() {
   invokeHandler = null;
   listenHandler = null;
   openUrlHandler = null;
+  revealItemHandler = null;
   mockInvoke.mockClear();
   mockListen.mockClear();
   mockOpenUrl.mockClear();
+  mockRevealItemInDir.mockClear();
 }

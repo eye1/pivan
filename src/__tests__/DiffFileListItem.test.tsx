@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent } from "@testing-library/react";
 import { DiffFileListItem } from "../components/DiffFileListItem";
 import type { GitChangedFile } from "../types";
 
@@ -70,6 +70,42 @@ describe("DiffFileListItem", () => {
       <DiffFileListItem file={file} selectedDiffPath={null} onOpenDiff={vi.fn()} />,
     );
     expect(container.querySelector("li")).toBeDefined();
+  });
+
+  it("calls onRevealFile with the file on reveal icon click", () => {
+    const file = makeFile({ repoRelativePath: "src/reveal-test.ts" });
+    const onRevealFile = vi.fn();
+    render(
+      <DiffFileListItem
+        file={file}
+        selectedDiffPath={null}
+        onOpenDiff={vi.fn()}
+        onRevealFile={onRevealFile}
+      />,
+    );
+    const revealIcon = screen.getByLabelText(`Reveal ${file.repoRelativePath} in file tree`);
+    expect(revealIcon).toBeDefined();
+    fireEvent.click(revealIcon);
+    expect(onRevealFile).toHaveBeenCalledWith(file);
+  });
+
+  it("shows 'Reveal in file tree' tooltip on the reveal icon", () => {
+    const file = makeFile();
+    render(
+      <DiffFileListItem
+        file={file}
+        selectedDiffPath={null}
+        onOpenDiff={vi.fn()}
+        onRevealFile={vi.fn()}
+      />,
+    );
+    expect(screen.getByTitle("Reveal in file tree")).toBeDefined();
+  });
+
+  it("does not render reveal icon when onRevealFile is not provided", () => {
+    const file = makeFile();
+    render(<DiffFileListItem file={file} selectedDiffPath={null} onOpenDiff={vi.fn()} />);
+    expect(screen.queryByTitle("Reveal in file tree")).toBeNull();
   });
 
   it("renders diff-file-filename, diff-file-dir, and tree-meta classes", () => {

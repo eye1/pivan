@@ -19,7 +19,8 @@ import {
   tabMarkdownModeChanged,
   agentDiffTabUpdated,
 } from "../store/slices/tabsSlice";
-import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
+import { userRecentsPickerShown, autoOpenCockpitSet } from "../store/slices/uiPrefsSlice";
+import { persistAutoCommitPref } from "../store/thunks/autocommitThunks";
 import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
 import { DiffEditor } from "@monaco-editor/react";
@@ -175,6 +176,8 @@ export function DiffViewerPane({
 export function EditorArea() {
   const dispatch = useAppDispatch();
   const { dictationState, toggleDictation } = useDictation();
+  const autoCommitEnabled = useAppSelector((s: RootState) => s.uiPrefs.autoCommitEnabled);
+  const autoOpenCockpitPref = useAppSelector((s: RootState) => s.uiPrefs.autoOpenCockpit);
 
   // Tabs — from Redux
   const openTabs = useAppSelector(selectOpenTabs);
@@ -296,6 +299,31 @@ export function EditorArea() {
             </button>
           </div>
         ) : null}
+
+        {/* Auto-commit toggle — checkmark icon, distinct from gear/cockpit toggle */}
+        <button
+          className={`editor-action-btn${autoCommitEnabled ? " active" : ""}`}
+          onClick={() => dispatch(persistAutoCommitPref(!autoCommitEnabled))}
+          title={autoCommitEnabled ? "Auto-commit on" : "Auto-commit off"}
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none"
+            stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M3 8l3.5 3.5L13 4" />
+          </svg>
+        </button>
+
+        {/* Auto-open toggle — eye icon, completely distinct */}
+        <button
+          className={`editor-action-btn${autoOpenCockpitPref ? " active" : ""}`}
+          onClick={() => dispatch(autoOpenCockpitSet(!autoOpenCockpitPref))}
+          title={autoOpenCockpitPref ? "Auto-open cockpit on" : "Auto-open cockpit off"}
+        >
+          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none"
+            stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M2 8s2-4.5 6-4.5 6 4.5 6 4.5-2 4.5-6 4.5S2 8 2 8z" />
+            <circle cx={8} cy={8} r="2" fill={autoOpenCockpitPref ? "currentColor" : "none"} />
+          </svg>
+        </button>
 
         {/* Dictation */}
         <button

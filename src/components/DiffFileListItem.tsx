@@ -3,17 +3,18 @@ import { splitFilePath } from "../parsers/path-helpers";
 
 // DiffFileListItem — rendered inside the sidebar's diff view.
 // Shows filename prominently with directory path in smaller/subtler font.
+// T092: onOpenFile replaced with onRevealFile — reveals file in the project file tree (like task/epic reveal).
 
 export function DiffFileListItem({
   file,
   selectedDiffPath,
   onOpenDiff,
-  onOpenFile,
+  onRevealFile,
 }: {
   file: GitChangedFile;
   selectedDiffPath: string | null;
   onOpenDiff: (file: GitChangedFile) => void;
-  onOpenFile?: (file: GitChangedFile) => void;
+  onRevealFile?: (file: GitChangedFile) => void;
 }) {
   const { dir, filename } = splitFilePath(file.repoRelativePath);
 
@@ -34,27 +35,29 @@ export function DiffFileListItem({
             {dir ? <span className="diff-file-dir">{dir}</span> : null}
           </span>
           <span className="tree-meta">{file.status}</span>
-          {onOpenFile ? (
+          {onRevealFile ? (
             <span
               className="diff-file-open-icon"
               onClick={(e) => {
                 e.stopPropagation();
-                onOpenFile(file);
+                onRevealFile(file);
               }}
-              title="Open file"
+              title="Reveal in file tree"
               role="button"
               tabIndex={0}
-              aria-label={`Open ${file.repoRelativePath}`}
+              aria-label={`Reveal ${file.repoRelativePath} in file tree`}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.stopPropagation();
-                  onOpenFile(file);
+                  onRevealFile(file);
                 }
               }}
             >
               <svg viewBox="0 0 14 14" width="11" height="11" aria-hidden="true" fill="none"
                 stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M2 4.5v7a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H7l-1-2H3a1 1 0 0 0-1 1z" />
+                <path d="M2 3.5v8a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1v-5a1 1 0 0 0-1-1H7L6 4.5H3a1 1 0 0 0-1 1z" />
+                <path d="M9.5 7 7 9.5 4.5 7" fill="none" />
+                <path d="M7 4.5v5" />
               </svg>
             </span>
           ) : null}

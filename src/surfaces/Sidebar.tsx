@@ -543,8 +543,8 @@ export function Sidebar({
                         dispatch(gitDiffPathSelected(diffFile.path));
                         dispatch(gitDiffTabOpened({ path: diffFile.path }));
                       }}
-                      onOpenFile={(diffFile: GitChangedFile) =>
-                        void dispatch(openFile({ path: diffFile.path, source: "project" }))
+                      onRevealFile={(diffFile: GitChangedFile) =>
+                        dispatch(revealFileInProjectBrowser({ filePath: diffFile.path }))
                       }
                       onCommitAndPush={() =>
                         dispatch(commitAndPushRepo(repoStatus.repoRoot)).unwrap()

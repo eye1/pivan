@@ -21,7 +21,6 @@ import {
 } from "../store/selectors/sessionsSelectors";
 import { selectCockpitRailWidth } from "../store/selectors/uiPrefsSelectors";
 import { openTaskArtifactForTask } from "../store/thunks/tabsThunks";
-import { persistAutoCommitPref } from "../store/thunks/autocommitThunks";
 import {
   revealFileInProjectBrowser,
   revealTaskPathInProjectBrowser,
@@ -38,7 +37,7 @@ import {
   cockpitRailPanelSet,
   cockpitRailWidthChanged,
   workspaceErrorSet,
-  autoOpenCockpitSet,
+
 } from "../store/slices/uiPrefsSlice";
 import { agentDiffTabOpened } from "../store/slices/tabsSlice";
 import type { OpenTab, ReviewComment, TaskSummary } from "../types";
@@ -103,15 +102,7 @@ export function TaskCockpitPane() {
   const turns = useAppSelector(selectTurns);
   const sessionStatuses = useAppSelector((s: RootState) => s.harness.sessionStatuses);
 
-  // --- Agent status (computed) ---
-  const liveAgentStatus =
-    liveTerminalSessionId !== null
-      ? (sessionStatuses[liveTerminalSessionId] ?? "unknown")
-      : "unknown";
-
-  // --- Auto commit ---
-  const autoCommitEnabled = useAppSelector((s: RootState) => s.uiPrefs.autoCommitEnabled);
-  const autoOpenCockpitPref = useAppSelector((s: RootState) => s.uiPrefs.autoOpenCockpit);
+  // --- Auto-commit and auto-open toggles moved to Sidebar files section header (T092) ---
 
   // --- Cockpit diff + sessions ---
   const cockpitDiffSelection = useAppSelector(selectCockpitDiffSelection);
@@ -283,50 +274,10 @@ export function TaskCockpitPane() {
           ) : null}
         </div>
         <div className="task-cockpit-actions">
-          <div className="session-control-cluster">
-            <span className="session-control-cluster-label">Session</span>
-            <div className="session-control-cluster-buttons">
-              <button
-                className={
-                  autoCommitEnabled
-                    ? "secondary-button compact-button status-toggle-button active-toggle"
-                    : "secondary-button compact-button status-toggle-button off"
-                }
-                onClick={() => dispatch(persistAutoCommitPref(!autoCommitEnabled))}
-                title={autoCommitEnabled ? "Auto-commit on" : "Auto-commit off"}
-              >
-                <span
-                  className={
-                    autoCommitEnabled ? "session-control-icon on" : "session-control-icon off"
-                  }
-                >
-                  {autoCommitEnabled ? "●" : "○"}
-                </span>
-                Auto-commit
-              </button>
-              <button
-                className={
-                  autoOpenCockpitPref
-                    ? "secondary-button compact-button status-toggle-button active-toggle"
-                    : "secondary-button compact-button status-toggle-button off"
-                }
-                onClick={() => dispatch(autoOpenCockpitSet(!autoOpenCockpitPref))}
-                title={autoOpenCockpitPref ? "Auto-open cockpit on" : "Auto-open cockpit off"}
-              >
-                <span
-                  className={
-                    autoOpenCockpitPref ? "session-control-icon on" : "session-control-icon off"
-                  }
-                >
-                  {autoOpenCockpitPref ? "●" : "○"}
-                </span>
-                Auto-open
-              </button>
-              {liveAgentStatus === "awaiting-input" ? (
-                <span className="approval-needed-chip">Approval/input needed</span>
-              ) : null}
-            </div>
-          </div>
+          {liveTerminalSessionId !== null &&
+            sessionStatuses[liveTerminalSessionId] === "awaiting-input" ? (
+            <span className="approval-needed-chip">Approval/input needed</span>
+          ) : null}
           <button
             className="secondary-button compact-button"
             onClick={() =>

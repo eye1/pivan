@@ -1301,30 +1301,6 @@ code {
   gap: 8px;
 }
 
-.session-control-cluster {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 6px 10px;
-  border: 1px solid #3a3d43;
-  border-radius: 10px;
-  background: rgba(38, 40, 44, 0.92);
-}
-
-.session-control-cluster-label {
-  font-size: 10px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-}
-
-.session-control-cluster-buttons {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
 .approval-needed-chip {
   display: inline-flex;
   align-items: center;
@@ -1335,33 +1311,6 @@ code {
   color: #f7c46a;
   font-size: 11px;
   white-space: nowrap;
-}
-
-.status-toggle-button.off {
-  border-color: #32353b;
-  background: rgba(28, 30, 34, 0.92);
-  color: var(--text-soft);
-}
-
-.status-toggle-button.off:hover {
-  border-color: #44474e;
-  background: rgba(36, 39, 44, 0.96);
-  color: var(--text-main);
-}
-
-.session-control-icon {
-  display: inline-block;
-  margin-right: 4px;
-  font-size: 12px;
-  line-height: 1;
-}
-
-.session-control-icon.on {
-  color: #ef4444;
-}
-
-.session-control-icon.off {
-  color: var(--text-muted);
 }
 
 .agent-activity-dot {
