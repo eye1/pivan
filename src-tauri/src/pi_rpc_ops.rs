@@ -45,6 +45,8 @@ pub struct PiRpcEventPayload {
     pub command: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edit_diff: Option<String>,
 }
 
 /// A handle to a running pi RPC session. Stores stdin for command writing.
@@ -108,7 +110,7 @@ impl RpcGlobalState {
 pub enum PiRpcEvent {
     TextDelta(String),
     ThinkingDelta(String),
-    ToolUse { id: String, name: String, input: serde_json::Value },
+    ToolUse { id: String, name: String, input: serde_json::Value, edit_diff: Option<String> },
     ToolResult { tool_use_id: String, content: String, is_error: bool },
     Question { id: String, method: String, title: Option<String>, options: Option<Vec<String>>, message: Option<String> },
     Done { output_text: Option<String> },
@@ -175,7 +177,8 @@ pub fn map_raw_event(raw: &str) -> PiRpcEvent {
             let id = val["toolCallId"].as_str().unwrap_or("").to_string();
             let name = val["toolName"].as_str().unwrap_or("tool").to_string();
             let input = val["args"].clone();
-            PiRpcEvent::ToolUse { id, name, input }
+            let edit_diff = val["_editDiff"].as_str().map(|s| s.to_string());
+            PiRpcEvent::ToolUse { id, name, input, edit_diff }
         }
         "tool_execution_end" => {
             let tool_use_id = val["toolCallId"].as_str().unwrap_or("").to_string();
@@ -368,12 +371,13 @@ pub fn spawn_session(
                             });
                         }
 
-                        PiRpcEvent::ToolUse { id, name, input } => {
+                        PiRpcEvent::ToolUse { id, name, input, edit_diff } => {
                             emit_event(&app, "pi-rpc:tool-use", PiRpcEventPayload {
                                 session_id: sid.clone(),
                                 id: Some(id.clone()),
                                 name: Some(name.clone()),
                                 input: Some(input.clone()),
+                                edit_diff: edit_diff.clone(),
                                 ..Default::default()
                             });
                         }
@@ -488,7 +492,7 @@ mod tests {
     fn test_map_tool_use() {
         let raw = r#"{"type":"tool_execution_start","toolCallId":"call_1","toolName":"bash","args":{"command":"ls -la"}}"#;
         match map_raw_event(raw) {
-            PiRpcEvent::ToolUse { id, name, input } => {
+            PiRpcEvent::ToolUse { id, name, input, .. } => {
                 assert_eq!(id, "call_1");
                 assert_eq!(name, "bash");
                 assert_eq!(input["command"], "ls -la");

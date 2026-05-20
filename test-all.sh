@@ -16,6 +16,10 @@ echo "━━━ Python hooks ━━━"
 python3 -m pytest "$WS/.claude/hooks/tests/"
 
 echo ""
+echo "━━━ Sidecar (TypeScript) ━━━"
+npm run check --prefix agent-sidecar
+
+echo ""
 echo "━━━ Workspace scripts ━━━"
 python3 -m pytest "$WS/scripts/tests/"
 

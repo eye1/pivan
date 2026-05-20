@@ -21,6 +21,7 @@ interface PiRpcToolUsePayload {
   id: string;
   name: string;
   input: unknown;
+  editDiff?: string;
 }
 
 interface PiRpcToolResultPayload {
@@ -109,33 +110,26 @@ const markdownComponents: Components = { a: SafeLink };
 interface EntryProps {
   entry: PiRpcActivityEntry;
   isStreaming: boolean;
+  thinkingCollapsed?: boolean;
 }
 
 const ActivityEntry = React.memo(function ActivityEntry({
   entry,
   isStreaming,
+  thinkingCollapsed,
 }: EntryProps) {
   switch (entry.type) {
     case "text":
       if (isStreaming) {
         return (
-          <details open className="pi-entry-collapsible">
+          <details open className="pi-entry-collapsible pi-entry-assistant">
             <summary className="pi-entry-summary">💬 Assistant</summary>
             <div className="pi-entry-body"><pre className="pi-entry-pre">{entry.delta}</pre></div>
           </details>
         );
       }
-      // If the completed text looks like a diff, render it with diff highlighting
-      if (isDiffContent(entry.delta)) {
-        return (
-          <details open className="pi-entry-collapsible">
-            <summary className="pi-entry-summary">💬 Assistant (diff)</summary>
-            <div className="pi-entry-body"><DiffRenderer content={entry.delta} /></div>
-          </details>
-        );
-      }
       return (
-        <details open className="pi-entry-collapsible">
+        <details open className="pi-entry-collapsible pi-entry-assistant">
           <summary className="pi-entry-summary">💬 Assistant</summary>
           <div className="pi-entry-body pi-entry-markdown">
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{entry.delta}</ReactMarkdown>
@@ -143,17 +137,18 @@ const ActivityEntry = React.memo(function ActivityEntry({
         </details>
       );
 
+
     case "thinking":
       if (isStreaming) {
         return (
-          <details open className="pi-entry-collapsible">
+          <details open={!thinkingCollapsed} className="pi-entry-collapsible pi-entry-thinking">
             <summary className="pi-entry-summary">💭 Thinking</summary>
             <div className="pi-entry-body"><pre className="pi-entry-pre">{entry.delta}</pre></div>
           </details>
         );
       }
       return (
-        <details open className="pi-entry-collapsible">
+        <details open={!thinkingCollapsed} className="pi-entry-collapsible pi-entry-thinking">
           <summary className="pi-entry-summary">💭 Thinking</summary>
           <div className="pi-entry-body pi-entry-markdown">
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{entry.delta}</ReactMarkdown>
@@ -164,32 +159,30 @@ const ActivityEntry = React.memo(function ActivityEntry({
     case "tool-use": {
       // Tools that show editable diffs stay open; all others collapsed
       const isEditTool = entry.name === "edit" || entry.name === "write" || entry.name === "replace";
-      // For edit/write/replace tools, compute and show a diff
-      let editDiff: string | null = null;
-      if (isEditTool && entry.input) {
-        // input is the tool call input, which has edits/oldText/newText structure
-        const raw = entry.input as Record<string, unknown>;
-        let editsList: Record<string, unknown>[] | null = null;
-        if (Array.isArray(raw.edits)) editsList = raw.edits as Record<string, unknown>[];
-        else if (raw.edit) editsList = [raw.edit as Record<string, unknown>];
-        if (editsList) {
-          const parts: string[] = [];
-          for (const e of editsList) {
-            if (e.oldText !== undefined && e.newText !== undefined) {
-              parts.push(computeEditDiff(String(e.oldText), String(e.newText)));
-            }
-          }
-          if (parts.length > 0) editDiff = parts.join("\n");
-        }
+      // The actual diff comes through the paired tool-result, so just show a summary here
+      if (isEditTool) {
+        const raw = entry.input as Record<string, unknown> | undefined;
+        const editsList = Array.isArray(raw?.edits) ? raw!.edits as Record<string, unknown>[] : raw?.edit ? [raw.edit as Record<string, unknown>] : null;
+        const filePath = (raw?.file_path as string) ?? (raw?.path as string) ?? "";
+        const editCount = editsList ? editsList.length : 0;
+        return (
+          <details className="pi-entry-collapsible" open>
+            <summary className="pi-entry-summary">
+              <span>🔧</span> <strong>{entry.name}</strong>
+              {filePath && <span className="dimmed"> {filePath}</span>}
+              {editCount > 0 && <span className="dimmed"> ({editCount} {editCount === 1 ? "edit" : "edits"})</span>}
+            </summary>
+          </details>
+        );
       }
       return (
-        <details className="pi-entry-collapsible" open={isEditTool}>
+        <details className="pi-entry-collapsible">
           <summary className="pi-entry-summary">
             <span>🔧</span> <strong>{entry.name}</strong>{" "}
             <span className="dimmed">{truncateJson(entry.input, 100)}</span>
           </summary>
           <div className="pi-entry-body">
-            {editDiff ? <DiffRenderer content={editDiff} /> : <pre className="pi-entry-pre">{JSON.stringify(entry.input, null, 2)}</pre>}
+            <pre className="pi-entry-pre">{JSON.stringify(entry.input, null, 2)}</pre>
           </div>
         </details>
       );
@@ -240,142 +233,74 @@ const ActivityEntry = React.memo(function ActivityEntry({
   }
 });
 
-// ── Helper: truncation ──
+// ── Diff line renderer ──
 
-// ── Compute a simple line diff from edit oldText/newText ──
-
-function computeEditDiff(oldText: string, newText: string): string {
-  const oldLines = oldText.split("\n");
-  const newLines = newText.split("\n");
-  // Simple approach: show a diff marker format that DiffRenderer can display
-  const result: string[] = ["@@ -1," + oldLines.length + " +1," + newLines.length + " @@"];
-  const maxLen = Math.max(oldLines.length, newLines.length);
-  for (let i = 0; i < maxLen; i++) {
-    if (i < oldLines.length && i < newLines.length) {
-      if (oldLines[i] === newLines[i]) {
-        result.push(" " + oldLines[i]);
-      } else {
-        result.push("-" + oldLines[i]);
-        result.push("+" + newLines[i]);
-      }
-    } else if (i < oldLines.length) {
-      result.push("-" + oldLines[i]);
-    } else {
-      result.push("+" + newLines[i]);
-    }
-  }
-  return result.join("\n");
+function SimpleDiff({ text }: { text: string }) {
+  return (
+    <pre className="pi-entry-pre pi-diff-pre">
+      {text.split("\n").map((line, i) => {
+        const m = line.charAt(0);
+        let cls = "pi-dl";
+        if (m === "+") cls += " pi-dl-add";
+        else if (m === "-") cls += " pi-dl-del";
+        else if (line.substring(1).trim() === "...") cls += " pi-dl-skip";
+        else cls += " pi-dl-ctx";
+        return <div key={i} className={cls}>{line}</div>;
+      })}
+    </pre>
+  );
 }
 
-// ── Diff detection — render unified diffs with syntax highlighting ──
+// ── Diff detection ──
 
 function isDiffContent(text: string): boolean {
   const lines = text.split("\n");
-  if (lines.length < 3) return false;
-  // Check for @@ hunk headers (unified diff)
+  if (lines.length < 2) return false;
+  // Pi CLI format: +/- prefixed with line numbers
+  const changed = lines.filter(l => /^[+-]\s*\d/.test(l));
+  if (changed.length >= 1) return true;
+  // Also detect unified diff (@@ hunks)
   const hunks = lines.filter(l => l.startsWith("@@"));
-  const added = lines.filter(l => l.startsWith("+") && !l.startsWith("+++"));
-  const removed = lines.filter(l => l.startsWith("-") && !l.startsWith("---"));
-  if (hunks.length > 0 && added.length >= 1 && removed.length >= 1) return true;
-  // Also detect edit-style output with line numbers: " -123 old" / " +123 new"
-  const lineNumPlus = lines.filter(l => /^\s*\+\s*\d/.test(l));
-  const lineNumMinus = lines.filter(l => /^\s*-\s*\d/.test(l));
-  if (lineNumPlus.length >= 1 && lineNumMinus.length >= 1) return true;
+  if (hunks.length > 0) return true;
   return false;
 }
 
 function DiffRenderer({ content }: { content: string }) {
   const lines = content.split("\n");
-  const nodes: React.ReactNode[] = [];
-  let contextStart = -1;
-  let oldLineNum = 1;
-  let newLineNum = 1;
+  const isPiFormat = lines.some(l => /^[+\- ]\s*\d/.test(l));
 
-  const flushContext = (endIdx: number) => {
-    if (contextStart >= 0 && endIdx > contextStart) {
-      const count = endIdx - contextStart;
-      // Don't bother collapsing tiny groups
-      const showInline = count <= 3;
-      const renderLine = (l: string, idx: number) => (
-        <div key={"l" + idx} className="pi-diff-line">
-          <span className="pi-diff-old-ln">{oldLineNum}</span>
-          <span className="pi-diff-new-ln">{newLineNum}</span>
-          <span className="pi-diff-text">{l}</span>
-        </div>
-      );
-      if (showInline) {
-        for (let j = contextStart; j < endIdx; j++) {
-          nodes.push(renderLine(lines[j], j));
-          oldLineNum++;
-          newLineNum++;
-        }
-      } else {
-        nodes.push(
-          <details key={"ctx-" + contextStart} className="pi-diff-context-block">
-            <summary className="pi-diff-context-summary">▸ {count} unchanged {count === 1 ? "line" : "lines"}</summary>
-            <div className="pi-diff-context-body">
-              {lines.slice(contextStart, endIdx).map((l, j) => renderLine(l, j))}
-            </div>
-          </details>
-        );
-        oldLineNum += count;
-        newLineNum += count;
-      }
-    }
-    contextStart = -1;
-  };
-
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    if (line.startsWith("@@") || line.startsWith("---") || line.startsWith("+++") || line.startsWith("+") || line.startsWith("-") || line.startsWith("...")) {
-      flushContext(i);
-
-      if (line.startsWith("@@")) {
-        // Parse @@ -A,B +C,D @@ to track line numbers
-        const m = line.match(/@@\s*-(\d+)/);
-        if (m) oldLineNum = parseInt(m[1], 10);
-        const m2 = line.match(/@@\s*-\d+(?:,\d+)?\s+\+(\d+)/);
-        if (m2) newLineNum = parseInt(m2[1], 10);
-        nodes.push(
-          <div key={i} className="pi-diff-line pi-diff-hunk">
-            <span className="pi-diff-old-ln">...</span>
-            <span className="pi-diff-new-ln">...</span>
-            <span className="pi-diff-text">{line}</span>
-          </div>
-        );
-      } else {
-        let cls = "pi-diff-line";
-        if (line.startsWith("---") || line.startsWith("+++")) {
-          cls += " pi-diff-header";
-        } else if (line.startsWith("+")) {
-          cls += " pi-diff-add";
-          newLineNum++;
-        } else if (line.startsWith("-")) {
-          cls += " pi-diff-del";
-          oldLineNum++;
-        } else if (line.startsWith("...")) {
-          cls += " pi-diff-context";
-          oldLineNum++;
-          newLineNum++;
-        }
-        const marker = line.charAt(0);
-        const text = line.substring(1);
-        nodes.push(
-          <div key={i} className={cls}>
-            <span className="pi-diff-old-ln">{line.startsWith("+") ? "" : oldLineNum - (line.startsWith("-") ? 1 : 0)}</span>
-            <span className="pi-diff-new-ln">{line.startsWith("-") ? "" : newLineNum - (line.startsWith("+") ? 1 : 0)}</span>
-            <span className="pi-diff-marker">{marker === " " ? "" : marker}</span>
-            <span className="pi-diff-text">{text}</span>
-          </div>
-        );
-      }
-    } else {
-      if (contextStart < 0) contextStart = i;
-    }
+  if (isPiFormat) {
+    // Pi CLI format: "+N text" / "-N text" / " N text" / " ..."
+    return (
+      <pre className="pi-entry-pre pi-diff-pre">
+        {lines.map((line, i) => {
+          const marker = line.charAt(0);
+          const rest = line.substring(1);
+          let cls = "pi-dl";
+          if (marker === "+") cls += " pi-dl-add";
+          else if (marker === "-") cls += " pi-dl-del";
+          else if (rest.trim() === "...") cls += " pi-dl-skip";
+          else cls += " pi-dl-ctx";
+          return <div key={i} className={cls}>{line}</div>;
+        })}
+      </pre>
+    );
   }
-  flushContext(lines.length);
 
-  return <div className="pi-diff">{nodes}</div>;
+  // Fallback: unified diff format (@@ hunks)
+  return (
+    <pre className="pi-entry-pre pi-diff-pre">
+      {lines.map((line, i) => {
+        let cls = "pi-dl";
+        if (line.startsWith("@@")) cls += " pi-dl-hunk";
+        else if (line.startsWith("+")) cls += " pi-dl-add";
+        else if (line.startsWith("-")) cls += " pi-dl-del";
+        else if (line.startsWith("---") || line.startsWith("+++")) cls += " pi-dl-header";
+        else cls += " pi-dl-ctx";
+        return <div key={i} className={cls}>{line}</div>;
+      })}
+    </pre>
+  );
 }
 
 function truncateJson(val: unknown, maxLen = 80): string {
@@ -727,6 +652,7 @@ function SettingsModal({
 
 interface PiHarnessPanelProps {
   sessionId: string;
+  focusCounter?: number;
 }
 
 /**
@@ -736,19 +662,20 @@ interface PiHarnessPanelProps {
  * Uses React.memo on individual entries so only the active streaming entry
  * re-renders on each delta — old entries are frozen.
  */
-export function PiHarnessPanel({ sessionId }: PiHarnessPanelProps) {
+export function PiHarnessPanel({ sessionId, focusCounter }: PiHarnessPanelProps) {
   const dispatch = useAppDispatch();
   const [inputText, setInputText] = useState("");
   const [autoScroll, setAutoScroll] = useState(true);
   const activityFeedRef = useRef<HTMLDivElement | null>(null);
   const unlistenersRef = useRef<UnlistenFn[]>([]);
-  const scrollDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   // State for native model/command pickers
   const [showModelPicker, setShowModelPicker] = useState(false);
   const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
   const [currentModel, setCurrentModel] = useState<string | null>(null);
+  const [contextPct, setContextPct] = useState<number>(0);
+  const [sessionCost, setSessionCost] = useState<number>(0);
   const [showCommandsList, setShowCommandsList] = useState(false);
   const [commandsList, setCommandsList] = useState<string[]>([]);
 
@@ -782,6 +709,13 @@ export function PiHarnessPanel({ sessionId }: PiHarnessPanelProps) {
     prevSelectPicker.current = selectPicker;
   }, [selectPicker]);
 
+  // Focus input when parent signals (new tab, window focus)
+  useEffect(() => {
+    if (focusCounter && focusCounter > 0) {
+      inputRef.current?.focus();
+    }
+  }, [focusCounter]);
+
   // Select this session's state from redux
   const sessionState = useAppSelector((s: RootState) =>
     sessionId ? s.piRpc.sessions[sessionId] : null,
@@ -791,12 +725,6 @@ export function PiHarnessPanel({ sessionId }: PiHarnessPanelProps) {
   const isConnected = sessionState?.isConnected ?? false;
   const status = sessionState?.status ?? "disconnected";
 
-  // Fetch current model on connect
-  useEffect(() => {
-    if (status === "connected") {
-      void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_state" }));
-    }
-  }, [status, sessionId]);
   const activityLog = sessionState?.activityLog ?? [];
   const activeQuestion = sessionState?.activeQuestion ?? null;
   const error = sessionState?.error ?? null;
@@ -860,10 +788,10 @@ export function PiHarnessPanel({ sessionId }: PiHarnessPanelProps) {
           "pi-rpc:tool-use",
           (event) => {
             if (cancelled) return;
-            const { sessionId: eSid, id, name, input } = event.payload;
+            const { sessionId: eSid, id, name, input, editDiff } = event.payload;
             if (eSid !== sid) return;
             dispatch(turnRunning(eSid));
-            dispatch(toolUseStarted({ sessionId: eSid, id, name, input }));
+            dispatch(toolUseStarted({ sessionId: eSid, id, name, input, editDiff }));
           },
         ),
       );
@@ -894,6 +822,8 @@ export function PiHarnessPanel({ sessionId }: PiHarnessPanelProps) {
           const { sessionId: eSid } = event.payload;
           if (eSid !== sid) return;
           dispatch(turnIdle(eSid));
+          // Refresh stats after each turn
+          void piRpcSendRaw(eSid, JSON.stringify({ type: "get_state" }));
         }),
       );
 
@@ -903,11 +833,14 @@ export function PiHarnessPanel({ sessionId }: PiHarnessPanelProps) {
           const { sessionId: eSid, command, data } = event.payload;
           if (eSid !== sid) return;
           if (command === "get_state") {
-            // Extract current model from session state
-            const stateData = data as { model?: { provider?: string; id?: string } | null };
+            const stateData = data as { model?: { provider?: string; id?: string } | null; tokensUsed?: number; contextWindow?: number; cost?: number };
             if (stateData?.model?.provider && stateData?.model?.id) {
               setCurrentModel(`${stateData.model.provider}/${stateData.model.id}`);
             }
+            if (typeof stateData?.cost === "number") setSessionCost(stateData.cost);
+            const used = stateData?.tokensUsed ?? 0;
+            const ctx = stateData?.contextWindow ?? 0;
+            setContextPct(ctx > 0 ? Math.round((used / ctx) * 100) : 0);
           } else if (command === "set_model") {
             // Model was changed — extract from response data
             const modelData = data as { provider?: string; id?: string } | null;
@@ -959,6 +892,8 @@ export function PiHarnessPanel({ sessionId }: PiHarnessPanelProps) {
 
       if (!cancelled) {
         unlistenersRef.current = listeners;
+        // Fetch current model now that listeners are ready
+        void piRpcSendRaw(sid, JSON.stringify({ type: "get_state" }));
       }
     };
 
@@ -970,28 +905,13 @@ export function PiHarnessPanel({ sessionId }: PiHarnessPanelProps) {
     };
   }, [sessionId, dispatch]);
 
-  // Use the last entry's content length as signal for auto-scroll (works for all types)
-  const lastEntryLen = activityLog.length > 0
-    ? (() => {
-        const last = activityLog[activityLog.length - 1];
-        if (last.type === "text" || last.type === "thinking") return last.delta.length;
-        if (last.type === "tool-result") return last.content.length;
-        if (last.type === "user-input") return last.text.length;
-        return 0;
-      })()
-    : 0;
+  // Auto-scroll: trigger on content changes + when streaming completes (markdown re-render)
   useEffect(() => {
-    if (!autoScroll || !activityFeedRef.current) return;
-    if (scrollDebounceRef.current) clearTimeout(scrollDebounceRef.current);
-    scrollDebounceRef.current = setTimeout(() => {
-      if (activityFeedRef.current) {
-        activityFeedRef.current.scrollTop = activityFeedRef.current.scrollHeight;
-      }
-    }, 50);
-    return () => {
-      if (scrollDebounceRef.current) clearTimeout(scrollDebounceRef.current);
-    };
-  }, [activityLog.length, lastEntryLen, autoScroll]);
+    if (!autoScroll) return;
+    const el = activityFeedRef.current;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+  }, [activityLog, autoScroll, isRunning]);
 
   const handleScroll = useCallback(() => {
     const el = activityFeedRef.current;
@@ -1094,25 +1014,6 @@ export function PiHarnessPanel({ sessionId }: PiHarnessPanelProps) {
 
   return (
     <div className="pi-panel">
-      {/* Toolbar */}
-      <div className="pi-toolbar">
-        <span className="pi-toolbar-title">
-          🤖 Pi Harness
-          {currentModel && (
-            <span
-              className="pi-current-model"
-              title="Click to change model"
-              onClick={() => {
-                void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_available_models" }));
-              }}
-            >
-              {currentModel}
-            </span>
-          )}
-          <span className={`pi-status-dot ${status}`} />
-          {status}
-        </span>
-      </div>
 
       {/* Active question banner */}
       {activeQuestion && activeQuestion.method !== "select" && (
@@ -1203,12 +1104,13 @@ export function PiHarnessPanel({ sessionId }: PiHarnessPanelProps) {
         {(() => {
           const rendered: React.ReactNode[] = [];
           const skip = new Set<number>();
+          let thinkingCount = 0;
           // Find tool-use + tool-result pairs
           for (let i = 0; i < activityLog.length; i++) {
             if (skip.has(i)) continue;
             const entry = activityLog[i];
             if (entry.type === "tool-use" && "id" in entry) {
-              const tu = entry as PiRpcActivityEntry & { id: string; name: string; input: unknown };
+              const tu = entry as PiRpcActivityEntry & { id: string; name: string; input: unknown; editDiff?: string };
               // Look ahead for matching tool-result
               const resultIdx = activityLog.findIndex(
                 (e, j) => j > i && e.type === "tool-result" && e.toolUseId === tu.id && !skip.has(j),
@@ -1217,15 +1119,28 @@ export function PiHarnessPanel({ sessionId }: PiHarnessPanelProps) {
                 skip.add(resultIdx);
                 const tr = activityLog[resultIdx] as PiRpcActivityEntry & { content: string; isError: boolean };
                 const isDiff = isDiffContent(tr.content);
-                const isEditTool = tu.name === "edit" || tu.name === "write" || tu.name === "replace";
+                const isEditTool = tu.name === "edit";
+                const isWriteTool = tu.name === "write";
+                const editDiffRaw = tu.editDiff as string | undefined;
                 rendered.push(
-                  <details key={i} className="pi-entry-collapsible" open={isEditTool}>
+                  <details key={i} className="pi-entry-collapsible" open={isEditTool || isWriteTool}>
                     <summary className="pi-entry-summary">
                       <span>🔧</span> <strong>{tu.name}</strong>{" "}
                       <span className="dimmed">{truncateJson(tu.input, 100)}</span>
                     </summary>
                     <div className="pi-entry-body">
-                      {isDiff ? <DiffRenderer content={tr.content} /> : <pre className="pi-entry-pre">{tr.content}</pre>}
+                      {isWriteTool && tu.input ? (
+                        <pre className="pi-entry-pre pi-code-block">
+                          <div className="pi-dl pi-dl-header">{(tu.input as Record<string,unknown>).file_path as string ?? (tu.input as Record<string,unknown>).path as string ?? ""}</div>
+                          {(tu.input as Record<string,unknown>).content as string ?? (tu.input as Record<string,unknown>).text as string ?? JSON.stringify(tu.input, null, 2)}
+                        </pre>
+                      ) : editDiffRaw ? (
+                        <SimpleDiff text={editDiffRaw} />
+                      ) : isDiff ? (
+                        <DiffRenderer content={tr.content} />
+                      ) : (
+                        <pre className="pi-entry-pre">{tr.content}</pre>
+                      )}
                     </div>
                   </details>
                 );
@@ -1237,8 +1152,12 @@ export function PiHarnessPanel({ sessionId }: PiHarnessPanelProps) {
               (entry.type === "text" && i === lastTextIdx) ||
               (entry.type === "thinking" && i === lastThinkingIdx)
             );
+            if (entry.type === "thinking") {
+              thinkingCount++;
+            }
+            const collapse = entry.type === "thinking" && thinkingCount > 3 && !isStreaming;
             rendered.push(
-              <ActivityEntry key={i} entry={entry} isStreaming={isStreaming} />
+              <ActivityEntry key={i} entry={entry} isStreaming={isStreaming} thinkingCollapsed={collapse} />
             );
           }
           return rendered;
@@ -1246,16 +1165,33 @@ export function PiHarnessPanel({ sessionId }: PiHarnessPanelProps) {
       </div>
 
       {/* Input bar */}
+      <div className="pi-status-bar">
+        <span className={`pi-status-dot ${status}`} />
+        <span className="pi-status-text">{status}</span>
+        <span className="pi-status-spacer" />
+        {currentModel && (
+          <span
+            className="pi-current-model"
+            title="Click to change model"
+            onClick={() => {
+              void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_available_models" }));
+            }}
+          >
+            {currentModel}
+          </span>
+        )}
+        <span className="pi-context-bar">
+          <span className="pi-context-fill" style={{ width: `${Math.min(contextPct, 100)}%` }} />
+        </span>
+        <span className="pi-status-info">{contextPct}%</span>
+        <span className="pi-status-info">${sessionCost.toFixed(2)}</span>
+      </div>
       <div className="pi-input-bar">
         <textarea
           ref={inputRef}
           className="pi-input-textarea"
           placeholder={
-            isRunning
-              ? "Pi is running — wait for idle..."
-              : !isConnected
-                ? "Connecting..."
-                : "Type a message for pi..."
+            !isConnected ? "Connecting..." : "Type a message for pi..."
           }
           value={inputText}
           onChange={(e) => setInputText(e.target.value)}

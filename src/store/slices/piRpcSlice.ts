@@ -5,7 +5,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 export type PiRpcActivityEntry =
   | { type: "text"; delta: string; ts: number }
   | { type: "thinking"; delta: string; ts: number }
-  | { type: "tool-use"; id: string; name: string; input: unknown; ts: number }
+  | { type: "tool-use"; id: string; name: string; input: unknown; editDiff?: string; ts: number }
   | { type: "tool-result"; toolUseId: string; content: string; isError: boolean; ts: number }
   | { type: "question"; id: string; method: string; label: string; options?: string[]; ts: number }
   | { type: "user-input"; text: string; ts: number }
@@ -171,12 +171,12 @@ export const piRpcSlice = createSlice({
 
     toolUseStarted(
       state,
-      action: PayloadAction<{ sessionId: string; id: string; name: string; input: unknown }>,
+      action: PayloadAction<{ sessionId: string; id: string; name: string; input: unknown; editDiff?: string }>,
     ) {
-      const { sessionId: sid, id, name, input } = action.payload;
+      const { sessionId: sid, id, name, input, editDiff } = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].currentToolUse = { id, name, input };
-      addActivity(state.sessions[sid], { type: "tool-use", id: id, name, input, ts: Date.now() });
+      addActivity(state.sessions[sid], { type: "tool-use", id: id, name, input, editDiff, ts: Date.now() });
     },
 
     toolUseEnded(

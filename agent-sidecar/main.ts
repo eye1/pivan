@@ -15,6 +15,7 @@ import {
   SettingsManager,
   getAgentDir,
 } from "@earendil-works/pi-coding-agent";
+import { computeEditsDiff } from "./edit-diff-inline.js";
 
 type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh";
 type Model<T = unknown> = { id: string; provider: string; name: string; [key: string]: unknown };
@@ -133,7 +134,28 @@ async function main() {
     if (unsubscribeSession) { unsubscribeSession(); }
     unsubscribeSession = s.subscribe((event) => {
       const e = event as AnyRecord;
-      emit(e.type as string, { _sid: SID, ...e });
+      const payload: AnyRecord = { _sid: SID, ...e };
+
+      // For edit tools, compute the diff preview (same as pi CLI)
+      if (e.type === "tool_execution_start" && e.toolName === "edit") {
+        const args = e.args as AnyRecord;
+        const editPath = (args?.file_path as string) ?? (args?.path as string);
+        const edits = Array.isArray(args?.edits) ? args.edits as Array<{ oldText: string; newText: string }>
+          : args?.edit ? [args.edit as { oldText: string; newText: string }] : null;
+        if (editPath && edits && edits.length > 0) {
+          computeEditsDiff(editPath, edits, cwd).then((diffResult) => {
+            if (typeof diffResult === "string") {
+              payload._editDiff = diffResult;
+            }
+            emit(e.type as string, payload);
+          }).catch(() => {
+            emit(e.type as string, payload);
+          });
+          return;
+        }
+      }
+
+      emit(e.type as string, payload);
     });
   }
 
@@ -213,10 +235,17 @@ async function main() {
         // ── State ──
         case "get_state": {
           const agent = (runtime.session as AnyRecord).agent as AnyRecord;
-          const m = agent?._state?.model as AnyRecord | undefined;
+          const sess = runtime.session as AnyRecord;
+          const m = agent?.model as AnyRecord | undefined;
+          let stats: { tokens?: { total?: number }; cost?: number } = {};
+          try { stats = sess.getSessionStats?.() ?? {}; } catch { /* ignore */ }
+          const contextWindow = (m?.contextWindow as number) ?? 0;
           emitResponse("get_state", {
             model: m ? { provider: m.provider, id: m.id } : null,
             thinkingLevel: currentThinkingLevel,
+            tokensUsed: stats.tokens?.total ?? 0,
+            contextWindow,
+            cost: stats.cost ?? 0,
           }, requestId);
           break;
         }

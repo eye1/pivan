@@ -11,6 +11,7 @@ import { harnessSlice } from "../store/slices/harnessSlice";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { workspaceSlice } from "../store/slices/workspaceSlice";
 import { selectionSlice } from "../store/slices/selectionSlice";
+import { piRpcSlice } from "../store/slices/piRpcSlice";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -70,6 +71,7 @@ function createStore(overrides: Record<string, unknown> = {}) {
       sessions: sessionsSlice.reducer,
       workspace: workspaceSlice.reducer,
       selection: selectionSlice.reducer,
+      piRpc: piRpcSlice.reducer,
     },
     preloadedState: {
       tabs: {

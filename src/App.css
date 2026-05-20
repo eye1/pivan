@@ -2572,25 +2572,6 @@ code {
   max-width: 100%;
 }
 
-.terminal-tab-meta-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.terminal-live-badge {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 999px;
-  padding: 1px 6px;
-  border: 1px solid #5a5d63;
-  background: rgba(78, 81, 87, 0.32);
-  color: var(--text-main);
-  font-size: 10px;
-  line-height: 1.2;
-}
-
 @keyframes status-pulse {
   0%,
   100% {
@@ -3102,28 +3083,60 @@ code {
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  background: #26282c;
+  background: #1a1b1e;
   border-radius: 8px;
 }
 
-.pi-toolbar {
+/* ── Pi status bar ── */
+
+.pi-status-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border-subtle);
-  background: #2b2d30;
+  padding: 3px 8px;
+  border-top: 1px solid var(--border-subtle);
+  background: #1a1b1e;
+  font-size: 13px;
+  color: var(--text-dim);
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.pi-status-spacer {
+  flex: 1;
+}
+
+.pi-status-text {
+  text-transform: capitalize;
+  font-size: 11px;
+  color: var(--text-dim);
+}
+
+.pi-status-info {
+  font-size: 12px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.pi-context-bar {
+  display: inline-block;
+  width: 80px;
+  height: 6px;
+  background: var(--bg-subtle);
+  border-radius: 3px;
+  overflow: hidden;
+  vertical-align: middle;
   flex-shrink: 0;
 }
 
-.pi-toolbar-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text-heading);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.pi-context-fill {
+  display: block;
+  height: 100%;
+  min-width: 2px;
+  background: var(--accent-strong);
+  border-radius: 3px;
+  transition: width 0.5s ease;
 }
 
 .pi-status-dot {
@@ -3135,13 +3148,13 @@ code {
 
 .pi-status-dot.connecting,
 .pi-status-dot.running {
-  background: #f5d273;
+  background: #3b82f6;
   animation: agent-dot-pulse 1.2s ease-in-out infinite;
 }
 
 .pi-status-dot.connected,
 .pi-status-dot.idle {
-  background: #4ade80;
+  background: #22c55e;
 }
 
 .pi-status-dot.disconnected {
@@ -3199,6 +3212,7 @@ code {
   display: flex;
   flex-direction: column;
   gap: 1px;
+  background: #121315;
 }
 
 .pi-entry {
@@ -3207,6 +3221,7 @@ code {
   gap: 6px;
   padding: 3px 6px;
   border-radius: 6px;
+  margin-bottom: 4px;
   font-size: 12px;
   line-height: 1.45;
 }
@@ -3222,6 +3237,7 @@ code {
   min-width: 0;
   word-break: break-word;
   white-space: pre-wrap;
+  font-size: 13px;
 }
 
 .pi-entry-body.dimmed {
@@ -3237,7 +3253,7 @@ code {
   cursor: pointer;
   color: var(--accent-strong);
   font-weight: 500;
-  font-size: 11px;
+  font-size: 13px;
   padding: 2px 0;
 }
 
@@ -3260,14 +3276,46 @@ code {
 /* ── Collapsible entry wrapper ── */
 
 .pi-entry-collapsible {
-  border: 1px solid var(--border-subtle);
-  border-radius: 3px;
-  margin: 0;
+  border: none;
+  border-radius: 0;
+  margin: 0 0 4px 0;
   line-height: 1.3;
 }
 
+/* Assistant output — solid, prominent */
+.pi-entry-assistant {
+  background: rgba(255, 255, 255, 0.02);
+  border-left: 2px solid var(--accent-strong);
+}
+
+/* Thinking output — dimmed, subtle */
+.pi-entry-thinking {
+  background: transparent;
+  border-left: 2px solid var(--border-subtle);
+  opacity: 0.85;
+}
+
+.pi-entry-thinking .pi-entry-markdown {
+  color: var(--text-dim);
+  background: #121315;
+  line-height: 1.2;
+}
+
+/* Streaming thinking — dim the raw text too */
+.pi-entry-thinking .pi-entry-pre {
+  color: var(--text-dim);
+  font-style: italic;
+  line-height: 1.2;
+}
+
+/* Streaming assistant — keep raw text standard */
+.pi-entry-assistant .pi-entry-pre {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
 .pi-entry-collapsible[open] > .pi-entry-summary {
-  border-bottom: 1px solid var(--border-subtle);
+  border-bottom: none;
 }
 
 .pi-entry-collapsible > .pi-entry-summary {
@@ -3286,52 +3334,208 @@ code {
 
 /* ── Default markdown ── */
 
+/* ── Terminal-style markdown ── */
+
 .pi-entry-markdown {
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: 13px;
+  line-height: 1.2;
+  font-family: "SFMono-Regular", ui-monospace, Menlo, monospace;
+  color: #ced0d6;
+  background: #121315;
 }
 
+/* Paragraphs */
 .pi-entry-markdown p {
-  margin: 2px 0;
+  margin: 1px 0;
 }
 
-.pi-entry-markdown p:first-child {
-  margin-top: 0;
+.pi-entry-markdown p:first-child { margin-top: 0; }
+.pi-entry-markdown p:last-child { margin-bottom: 0; }
+
+/* Headings — terminal-style with # markers */
+.pi-entry-markdown h1,
+.pi-entry-markdown h2,
+.pi-entry-markdown h3,
+.pi-entry-markdown h4,
+.pi-entry-markdown h5,
+.pi-entry-markdown h6 {
+  margin: 3px 0 1px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #f0f1f2;
 }
 
-.pi-entry-markdown p:last-child {
-  margin-bottom: 0;
+.pi-entry-markdown h1 { font-size: 15px; }
+.pi-entry-markdown h2 { font-size: 14px; }
+.pi-entry-markdown h3 { font-size: 13px; }
+.pi-entry-markdown h4 { font-size: 13px; color: #ced0d6; }
+.pi-entry-markdown h5 { font-size: 13px; color: #ced0d6; }
+.pi-entry-markdown h6 { font-size: 12px; color: var(--text-dim); }
+
+/* Inline code */
+.pi-entry-markdown code {
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+  padding: 1px 4px;
+  font-size: 13px;
+  font-family: inherit;
+  color: #f2c55c;
 }
 
-.pi-entry-markdown ul, .pi-entry-markdown ol {
-  margin: 2px 0;
+/* Code blocks */
+.pi-entry-markdown pre {
+  margin: 3px 0;
+  padding: 6px 8px;
+  background: #16171a;
+  border-radius: 4px;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.pi-entry-markdown pre code {
+  background: none;
+  border: none;
+  padding: 0;
+  color: #ced0d6;
+}
+
+/* Lists */
+.pi-entry-markdown ul,
+.pi-entry-markdown ol {
+  margin: 1px 0;
   padding-left: 20px;
 }
 
 .pi-entry-markdown li {
-  margin: 1px 0;
+  margin: 0;
 }
 
-.pi-entry-markdown code {
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid var(--border-subtle);
-  border-radius: 3px;
-  padding: 1px 4px;
-  font-size: 11px;
-  font-family: "SFMono-Regular", ui-monospace, Menlo, monospace;
+.pi-entry-markdown li::marker {
+  color: var(--text-dim);
 }
 
+/* Blockquotes */
+.pi-entry-markdown blockquote {
+  margin: 3px 0;
+  padding: 3px 8px;
+  border-left: 3px solid var(--accent);
+  background: rgba(255, 255, 255, 0.02);
+  color: var(--text-dim);
+}
+
+/* Links */
+.pi-entry-markdown a {
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(53, 116, 240, 0.3);
+}
+
+.pi-entry-markdown a:hover {
+  color: var(--accent-strong);
+  border-bottom-color: var(--accent-strong);
+}
+
+/* Emphasis */
 .pi-entry-markdown strong {
-  color: var(--text-heading);
+  color: #f0f1f2;
+  font-weight: 700;
 }
 
-/* ── Pre (plain text) in entries — matches insta-content-factory approach ── */
+.pi-entry-markdown em {
+  color: #ced0d6;
+  font-style: italic;
+}
+
+/* Horizontal rules */
+.pi-entry-markdown hr {
+  margin: 3px 0;
+  border: none;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+/* Tables */
+.pi-entry-markdown table {
+  margin: 3px 0;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.pi-entry-markdown th,
+.pi-entry-markdown td {
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  text-align: left;
+}
+
+.pi-entry-markdown th {
+  background: rgba(255, 255, 255, 0.04);
+  font-weight: 600;
+  color: #f0f1f2;
+}
+
+/* Images — constrain to container */
+.pi-entry-markdown img {
+  max-width: 100%;
+  border-radius: 4px;
+}
+
+/* Task lists */
+.pi-entry-markdown input[type="checkbox"] {
+  margin-right: 4px;
+  accent-color: var(--accent);
+}
+
+/* ── Diff rendering ── */
+
+.pi-diff-pre {
+  font-family: "SFMono-Regular", ui-monospace, Menlo, monospace;
+  font-size: 11px;
+  line-height: 1.35;
+  background: #16171a;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 6px 8px;
+  overflow-x: auto;
+}
+
+.pi-dl {
+  margin: 0;
+  padding: 0 2px;
+  white-space: pre;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.pi-dl-add {
+  background: rgba(34, 197, 94, 0.12);
+  color: #4ade80;
+}
+
+.pi-dl-del {
+  background: rgba(239, 68, 68, 0.12);
+  color: #f87171;
+}
+
+.pi-dl-ctx {
+  color: var(--text-dim);
+}
+
+.pi-dl-hunk {
+  color: #83acfc;
+  font-weight: 600;
+}
+
+.pi-dl-skip {
+  color: var(--text-muted);
+  font-style: italic;
+}
 
 .pi-entry-pre {
   margin: 0;
   white-space: pre-wrap;
   word-break: break-word;
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.35;
   font-family: inherit;
   color: inherit;
@@ -3344,91 +3548,6 @@ code {
   font-size: 11px;
   line-height: 1.3;
   padding: 2px 0;
-}
-
-.pi-diff-line {
-  display: flex;
-  padding: 0 2px;
-  min-height: 16px;
-  align-items: stretch;
-}
-
-.pi-diff-old-ln,
-.pi-diff-new-ln {
-  display: none;
-}
-
-.pi-diff-marker {
-  flex: 0 0 14px;
-  text-align: center;
-  color: var(--text-dim);
-  user-select: none;
-}
-
-.pi-diff-text {
-  flex: 1;
-  white-space: pre-wrap;
-  word-break: break-word;
-  padding-left: 4px;
-}
-
-.pi-diff-add {
-  background: rgba(40, 185, 105, 0.18);
-}
-
-.pi-diff-add .pi-diff-marker {
-  color: #4ade80;
-}
-
-.pi-diff-add .pi-diff-text {
-  color: #bbf7d0;
-}
-
-.pi-diff-del {
-  background: rgba(239, 68, 68, 0.18);
-}
-
-.pi-diff-del .pi-diff-marker {
-  color: #f87171;
-}
-
-.pi-diff-del .pi-diff-text {
-  color: #fecaca;
-}
-
-.pi-diff-hunk {
-  background: rgba(106, 176, 243, 0.08);
-  color: #6ab0f3;
-  font-weight: 600;
-}
-
-.pi-diff-header {
-  color: var(--text-muted);
-  font-style: italic;
-}
-
-.pi-diff-context {
-  color: var(--text-dim);
-}
-
-.pi-diff-context-block {
-  font-size: 11px;
-}
-
-.pi-diff-context-summary {
-  cursor: pointer;
-  color: var(--text-muted);
-  padding: 1px 8px;
-  font-size: 10px;
-  user-select: none;
-}
-
-.pi-diff-context-summary:hover {
-  color: var(--text-main);
-}
-
-.pi-diff-context-body {
-  border-top: 1px solid var(--border-subtle);
 }
 
 .pi-placeholder {
@@ -3459,7 +3578,7 @@ code {
   gap: 6px;
   padding: 6px 8px;
   border-top: 1px solid var(--border-subtle);
-  background: #2b2d30;
+  background: #1a1b1e;
   flex-shrink: 0;
 }
 
@@ -3479,7 +3598,8 @@ code {
 }
 
 .pi-input-textarea:focus {
-  border-color: var(--accent);
+  border-color: rgba(255,255,255,0.12);
+  outline: none;
 }
 
 .pi-input-textarea:disabled {
@@ -3514,40 +3634,6 @@ code {
 .pi-open-button:disabled {
   opacity: 0.3;
   cursor: default;
-}
-
-/* ── Pi tab in terminal tab column ── */
-
-.pi-tab {
-  border-left: 3px solid var(--accent);
-}
-
-.pi-tab.active {
-  border-left-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--bg-subtle));
-}
-
-.pi-tab-icon {
-  font-size: 13px;
-  line-height: 1;
-  margin-right: 3px;
-}
-
-.terminal-tab-button .pi-tab-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-}
-
-/* ── Pi viewport container — fills the terminal session stack ── */
-
-.pi-viewport-container {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
 }
 
 /* ── Pi panel generic picker modal ── */
@@ -3598,7 +3684,7 @@ code {
 
 .pi-current-model {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 13px;
   color: var(--accent);
   margin: 0 6px;
   padding: 1px 6px;
@@ -3680,44 +3766,14 @@ code {
   text-align: left;
 }
 
-.pi-tree-modal {
-  width: min(560px, calc(100vw - 32px));
-}
-
-.pi-tree-entries {
-  display: flex;
-  flex-direction: column;
-  max-height: 400px;
-  overflow-y: auto;
-  font-size: 12px;
-  font-family: var(--font-mono);
-}
-
 .pi-safelink {
   color: var(--text-dim);
   text-decoration: line-through;
-}
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 6px;
-  border-radius: 3px;
-  white-space: nowrap;
-  min-height: 24px;
-}
-
-.pi-tree-entry:hover {
-  background: var(--bg-hover);
 }
 
 .pi-tree-current {
   background: var(--bg-subtle);
   border-left: 2px solid var(--accent);
-}
-
-.pi-tree-selected {
-  background: var(--bg-hover);
-  outline: 1px solid var(--border-strong);
 }
 
 .pi-tree-prefix {
@@ -3753,65 +3809,16 @@ code {
   margin-left: 4px;
 }
 
-.pi-tree-leaf {
-  opacity: 0.6;
-}
+/* ── Write tool code preview ── */
 
-.pi-tree-jump {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 3px;
-  border: 1px solid var(--border-strong);
-  background: transparent;
-  color: var(--accent);
-  cursor: pointer;
-  flex-shrink: 0;
-  display: none;
-  font-family: var(--font-mono);
-}
-
-.pi-tree-entry:hover .pi-tree-jump {
-  display: inline-block;
-}
-
-.pi-tree-jump:hover {
-  background: var(--bg-hover);
-}
-
-/* ── Session files list ── */
-
-.pi-session-files {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 8px;
-  border-bottom: 1px solid var(--border-strong);
-  flex-wrap: wrap;
-}
-
-.pi-session-files-label {
+.pi-code-block {
+  font-family: "SFMono-Regular", ui-monospace, Menlo, monospace;
   font-size: 11px;
-  color: var(--text-dim);
-  font-weight: 600;
-}
-
-.pi-session-file-btn {
-  font-size: 11px;
-  padding: 2px 8px;
+  line-height: 1.4;
+  background: #16171a;
   border-radius: 4px;
-  border: 1px solid var(--border-strong);
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-}
-
-.pi-session-file-btn:hover {
-  border-color: var(--accent);
-}
-
-.pi-session-file-current {
-  border-color: var(--accent);
-  background: var(--bg-subtle);
-  color: var(--accent);
-  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  padding: 6px 8px;
+  overflow-x: auto;
+  color: #ced0d6;
 }

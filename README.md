@@ -28,6 +28,8 @@ pkill -f repohub-gui
 npm test                              # Frontend (Vitest — 756)
 npm run test:coverage                 # Frontend + coverage
 cargo test                            # Backend (Rust)
+npm run check --prefix agent-sidecar  # Sidecar type-check
+npm run smoke --prefix agent-sidecar  # Sidecar smoke test
 python3 -m pytest ../.claude/hooks/tests/   # Python hooks (75)
 python3 -m pytest ../scripts/tests/         # Workspace scripts (110)
 ```
@@ -44,6 +46,7 @@ python3 -m pytest ../scripts/tests/         # Workspace scripts (110)
 
 ## Stack
 
-- **Frontend:** React 19, Redux Toolkit, Monaco Editor, xterm.js, react-markdown
+- **Frontend:** React 19, Redux Toolkit, Monaco Editor, xterm.js, react-markdown, remark-gfm
 - **Backend:** Rust (Tauri 2), portable_pty, tiny_http
-- **Build:** Vite, cargo
+- **Sidecar:** Node.js (tsx), pi SDK (`@earendil-works/pi-coding-agent`), JSONL stdin/stdout
+- **Build:** Vite, cargo, tsc

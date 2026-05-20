@@ -8,7 +8,8 @@
     "smoke": "printf '{\"type\":\"get_state\"}\\n{\"type\":\"close\"}\\n' | npx tsx main.ts | head -3"
   },
   "dependencies": {
-    "@earendil-works/pi-coding-agent": "0.75.3"
+    "@earendil-works/pi-coding-agent": "0.75.3",
+    "diff": "^9.0.0"
   },
   "devDependencies": {
     "tsx": "^4.22.0",

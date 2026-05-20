@@ -54,6 +54,13 @@ export function TerminalPanel() {
   const liveSessionId = useAppSelector(selectLiveTerminalSessionId);
   const sessionStatuses = useAppSelector(selectSessionStatuses);
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
+  const piStatuses = useAppSelector((s: RootState) => {
+    const map: Record<string, string> = {};
+    for (const [sid, session] of Object.entries(s.piRpc.sessions)) {
+      map[sid] = session.status;
+    }
+    return map;
+  });
   const terminalHeight = useAppSelector((s: RootState) => s.uiPrefs.terminalHeight);
 
   const containerRefs = useRef<Record<number, HTMLDivElement | null>>({});
@@ -70,6 +77,7 @@ export function TerminalPanel() {
   // ── Pi tab state ──
   const [piTabs, setPiTabs] = useState<PiTabInfo[]>([]);
   const [activePiSessionId, setActivePiSessionId] = useState<string | null>(null);
+  const [piFocusCounter, setPiFocusCounter] = useState(0);
 
   const activeSessionIdRef = useRef<number | null>(activeSessionId);
   useEffect(() => {
@@ -107,16 +115,16 @@ export function TerminalPanel() {
     });
   }, [sessions, openTerminal]);
 
-  // Fit + focus active session
+  // Fit + focus active CLI session (fires on session change or view switch)
   useEffect(() => {
-    if (!activeSessionId) return;
+    if (!activeSessionId || activePiSessionId !== null) return;
 
     const fitActive = () => refitTerminal(activeSessionId);
     fitActive();
     focusTerminal(activeSessionId);
     window.addEventListener("resize", fitActive);
     return () => window.removeEventListener("resize", fitActive);
-  }, [activeSessionId, sessions.length, terminalHeight, refitTerminal, focusTerminal]);
+  }, [activeSessionId, activePiSessionId, sessions.length, terminalHeight, refitTerminal, focusTerminal]);
 
   // Dictation injector
   useEffect(() => {
@@ -135,8 +143,12 @@ export function TerminalPanel() {
 
     getCurrentWindow()
       .onFocusChanged(({ payload: focused }) => {
-        if (!cancelled && focused && activeSessionId !== null) {
-          focusTerminal(activeSessionId);
+        if (!cancelled && focused) {
+          if (activePiSessionId !== null) {
+            setPiFocusCounter((c) => c + 1);
+          } else if (activeSessionId !== null) {
+            focusTerminal(activeSessionId);
+          }
         }
       })
       .then((fn) => {
@@ -173,8 +185,12 @@ export function TerminalPanel() {
       closeXterm(sessionId);
       dispatch(terminalSessionClosed(sessionId));
       dispatch(sessionsSessionEnded(sessionId));
+      // If this was the last CLI tab and Pi tabs exist, select the last Pi tab
+      if (sessions.length === 1 && piTabs.length > 0) {
+        setActivePiSessionId(piTabs[piTabs.length - 1].sessionId);
+      }
     },
-    [dispatch, closeXterm],
+    [dispatch, closeXterm, sessions.length, piTabs],
   );
 
   // Switch to a terminal session when tab clicked
@@ -183,8 +199,9 @@ export function TerminalPanel() {
       dispatch(activeSessionChanged(sessionId));
       dispatch(userLiveSessionChanged(sessionId));
       setActivePiSessionId(null);
+      focusTerminal(sessionId);
     },
-    [dispatch],
+    [dispatch, focusTerminal],
   );
 
   // ── Pi tab operations ──
@@ -201,6 +218,7 @@ export function TerminalPanel() {
 
     void piRpcStartSession(sid).then(() => {
       dispatch(sessionConnected(sid));
+      setPiFocusCounter((c) => c + 1);
     });
   }, [dispatch, workspaceRoot]);
 
@@ -228,7 +246,6 @@ export function TerminalPanel() {
 
   // Determine which viewport to show
   const showPiViewport = activePiSessionId !== null;
-  const showTerminalViewport = !showPiViewport && sessions.length > 0;
   const showPlaceholder = !showPiViewport && sessions.length === 0;
 
   return (
@@ -268,11 +285,6 @@ export function TerminalPanel() {
                         <span className="terminal-tab-status-dot" aria-hidden="true" />
                         <span>{formatTerminalSessionLabel(session.id)}</span>
                       </span>
-                      <span className="terminal-tab-meta-row">
-                        {liveSessionId === session.id ? (
-                          <span className="terminal-live-badge">Live</span>
-                        ) : null}
-                      </span>
                     </span>
                     <span
                       className="close-x"
@@ -289,17 +301,27 @@ export function TerminalPanel() {
               {/* Pi harness tabs */}
               {piTabs.map((tab) => {
                 const isActive = showPiViewport && activePiSessionId === tab.sessionId;
+                const piStatus = piStatuses[tab.sessionId] ?? "disconnected";
+                const piStatusClass =
+                  piStatus === "running" || piStatus === "connecting"
+                    ? "terminal-tab-status-busy"
+                    : piStatus === "connected" || piStatus === "idle"
+                      ? "terminal-tab-status-idle"
+                      : piStatus === "error"
+                        ? "terminal-tab-status-unknown"
+                        : "terminal-tab-status-unknown";
                 return (
                   <button
                     key={`pi-${tab.sessionId}`}
-                    className={`tree-button terminal-tab-button pi-tab${isActive ? " active" : ""}`}
+                    className={`tree-button terminal-tab-button ${piStatusClass}${isActive ? " active" : ""}`}
                     onClick={() => selectPiTab(tab.sessionId)}
                     role="tab"
                     aria-selected={isActive}
-                    title="Pi Harness Session"
+                    title={`Pi Harness · ${tab.label}`}
                   >
                     <span className="terminal-tab-main">
                       <span className="terminal-tab-label">
+                        <span className="terminal-tab-status-dot" aria-hidden="true" />
                         <span>{tab.label}</span>
                       </span>
                     </span>
@@ -337,21 +359,27 @@ export function TerminalPanel() {
 
         {/* Viewport */}
         <div className="terminal-session-stack">
-          {showPiViewport && (
-            <div className="pi-viewport-container">
-              <PiHarnessPanel sessionId={activePiSessionId!} />
+          {piTabs.map((tab) => (
+            <div
+              key={tab.sessionId}
+              className={
+                showPiViewport && activePiSessionId === tab.sessionId
+                  ? "terminal-session active"
+                  : "terminal-session hidden"
+              }
+            >
+              <PiHarnessPanel sessionId={tab.sessionId} focusCounter={activePiSessionId === tab.sessionId ? piFocusCounter : undefined} />
             </div>
-          )}
-          {showTerminalViewport && (
-            sessions.map((session) => (
-              <div
-                key={session.id}
-                className={
-                  activeSessionId === session.id
-                    ? "terminal-session active"
-                    : "terminal-session hidden"
-                }
-              >
+          ))}
+          {sessions.map((session) => (
+            <div
+              key={session.id}
+              className={
+                !showPiViewport && activeSessionId === session.id
+                  ? "terminal-session active"
+                  : "terminal-session hidden"
+              }
+            >
                 <div
                   className="terminal-canvas"
                   ref={(node) => {
@@ -359,7 +387,7 @@ export function TerminalPanel() {
                   }}
                 />
               </div>
-            ))
+            )
           )}
           {showPlaceholder && (
             <div className="terminal-placeholder">
