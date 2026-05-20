@@ -128,6 +128,7 @@ async function main() {
   });
 
   let currentThinkingLevel: ThinkingLevel = "medium";
+  let currentModel: { provider: string; id: string } | null = null;
   let currentPrompt: Promise<void> | null = null;
   let unsubscribeSession: (() => void) | null = null;
 
@@ -228,6 +229,7 @@ async function main() {
           if (!model) emitError("set_model", `Model ${provider}/${modelId} not found`, requestId);
           else {
             await runtime.session.setModel(model);
+            currentModel = { provider, id: modelId };
             emitResponse("set_model", { provider, id: modelId }, requestId);
           }
           break;
@@ -235,9 +237,9 @@ async function main() {
 
         // ── State ──
         case "get_state": {
-          const agent = (runtime.session as AnyRecord).agent as AnyRecord;
           const sess = runtime.session as AnyRecord;
-          const m = agent?.model as AnyRecord | undefined;
+          const m = (sess.model ?? currentModel) as AnyRecord | undefined;
+          if (m && !currentModel) currentModel = { provider: m.provider as string, id: m.id as string };
           let stats: { tokens?: { total?: number }; cost?: number } = {};
           try { stats = sess.getSessionStats?.() ?? {}; } catch { /* ignore */ }
           const contextWindow = (m?.contextWindow as number) ?? 0;
@@ -299,9 +301,8 @@ async function main() {
         }
 
         case "session_info": {
-          const agent = (runtime.session as AnyRecord).agent as AnyRecord;
           const sess = runtime.session as AnyRecord;
-          const m = agent?.model as AnyRecord | undefined;
+          const m = sess.model as AnyRecord | undefined;
           let stats: { tokens?: { total?: number; input?: number; output?: number }; cost?: number } = {};
           try { stats = sess.getSessionStats?.() ?? {}; } catch { /* ignore */ }
           emitResponse("session_info", {
@@ -420,7 +421,6 @@ async function main() {
         // ── Settings ──
         case "get_settings": {
           const agent = (runtime.session as AnyRecord).agent as AnyRecord;
-          const m = agent?.model as AnyRecord | undefined;
           const supportedLevels = (agent?.getSupportedThinkingLevels as (() => ThinkingLevel[]) | undefined)?.() ?? ["off", "minimal", "low", "medium", "high", "xhigh"];
           const settings: AnyRecord = {
             thinkingLevel: settingsManager.getDefaultThinkingLevel(),

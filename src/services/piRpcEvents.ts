@@ -1,0 +1,69 @@
+/**
+ * Typed Tauri event subscriptions for pi-rpc events.
+ * Wraps raw listen() calls behind the services layer so hooks never own Tauri transport.
+ */
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type {
+  PiRpcStatusPayload,
+  PiRpcTextPayload,
+  PiRpcToolUsePayload,
+  PiRpcToolResultPayload,
+  PiRpcQuestionPayload,
+  PiRpcErrorPayload,
+  PiRpcDonePayload,
+  PiRpcResponsePayload,
+} from "../types/piRpc";
+
+export function onPiRpcStatus(
+  handler: (payload: PiRpcStatusPayload) => void,
+): Promise<UnlistenFn> {
+  return listen<PiRpcStatusPayload>("pi-rpc:status", (e) => handler(e.payload));
+}
+
+export function onPiRpcText(
+  handler: (payload: PiRpcTextPayload) => void,
+): Promise<UnlistenFn> {
+  return listen<PiRpcTextPayload>("pi-rpc:text", (e) => handler(e.payload));
+}
+
+export function onPiRpcThinking(
+  handler: (payload: PiRpcTextPayload) => void,
+): Promise<UnlistenFn> {
+  return listen<PiRpcTextPayload>("pi-rpc:thinking", (e) => handler(e.payload));
+}
+
+export function onPiRpcToolUse(
+  handler: (payload: PiRpcToolUsePayload) => void,
+): Promise<UnlistenFn> {
+  return listen<PiRpcToolUsePayload>("pi-rpc:tool-use", (e) => handler(e.payload));
+}
+
+export function onPiRpcToolResult(
+  handler: (payload: PiRpcToolResultPayload) => void,
+): Promise<UnlistenFn> {
+  return listen<PiRpcToolResultPayload>("pi-rpc:tool-result", (e) => handler(e.payload));
+}
+
+export function onPiRpcQuestion(
+  handler: (payload: PiRpcQuestionPayload) => void,
+): Promise<UnlistenFn> {
+  return listen<PiRpcQuestionPayload>("pi-rpc:question", (e) => handler(e.payload));
+}
+
+export function onPiRpcDone(
+  handler: (payload: PiRpcDonePayload) => void,
+): Promise<UnlistenFn> {
+  return listen<PiRpcDonePayload>("pi-rpc:done", (e) => handler(e.payload));
+}
+
+export function onPiRpcResponse(
+  handler: (payload: PiRpcResponsePayload) => void,
+): Promise<UnlistenFn> {
+  return listen<PiRpcResponsePayload>("pi-rpc:response", (e) => handler(e.payload));
+}
+
+export function onPiRpcError(
+  handler: (payload: PiRpcErrorPayload) => void,
+): Promise<UnlistenFn> {
+  return listen<PiRpcErrorPayload>("pi-rpc:error", (e) => handler(e.payload));
+}

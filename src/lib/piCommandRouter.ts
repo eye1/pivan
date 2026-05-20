@@ -1,0 +1,93 @@
+/**
+ * Pi command router — maps /slash commands to sidecar RPC actions.
+ * Pure function, no React, no Redux — produces an action description
+ * that the caller executes.
+ */
+
+export type PiCommandAction =
+  | { type: "rpc"; json: string }
+  | { type: "rpc+dispatch"; json: string; dispatchText: string }
+  | { type: "error"; message: string }
+  | { type: "rename"; name: string }
+  | { type: "show-settings" }
+  | { type: "send-prompt" }
+  | { type: "ignore" };
+
+/**
+ * Parse a /command text and return the appropriate action.
+ * Returns null if the text is not a /command (should be sent as prompt).
+ */
+export function routePiCommand(
+  text: string,
+  onRename?: (name: string) => void,
+): PiCommandAction | null {
+  if (!text.startsWith("/")) return null;
+
+  const parts = text.slice(1).split(/\s+/);
+  const cmd = parts[0].toLowerCase();
+
+  switch (cmd) {
+    case "model":
+      return { type: "rpc", json: JSON.stringify({ type: "get_available_models" }) };
+
+    case "help":
+      return { type: "rpc", json: JSON.stringify({ type: "get_commands" }) };
+
+    case "compact":
+      return {
+        type: "rpc+dispatch",
+        json: JSON.stringify({ type: "compact" }),
+        dispatchText: text,
+      };
+
+    case "new":
+    case "new-session":
+      return { type: "rpc", json: JSON.stringify({ type: "new_session" }) };
+
+    case "fork":
+      return { type: "rpc", json: JSON.stringify({ type: "get_session_tree" }) };
+
+    case "tree":
+      return {
+        type: "error",
+        message: "/tree is not supported in GUI mode. Use /fork to browse and fork session entries.",
+      };
+
+    case "clone":
+      return {
+        type: "error",
+        message: "/clone is only supported in CLI mode.",
+      };
+
+    case "resume":
+      return { type: "rpc", json: JSON.stringify({ type: "list_sessions" }) };
+
+    case "settings":
+      return { type: "show-settings" };
+
+    case "reload":
+      return { type: "rpc", json: JSON.stringify({ type: "reload" }) };
+
+    case "session":
+      return { type: "rpc", json: JSON.stringify({ type: "session_info" }) };
+
+    case "name": {
+      const newName = text.slice(5).trim();
+      if (newName && onRename) {
+        return { type: "rename", name: newName };
+      }
+      return { type: "ignore" };
+    }
+
+    case "login":
+    case "logout":
+      return {
+        type: "error",
+        message: `/${cmd} is only supported in CLI mode. Manage auths via the terminal.`,
+      };
+
+    default:
+      // Unknown /commands: fall through to send as prompt
+      return { type: "send-prompt" };
+  }
+}

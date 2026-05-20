@@ -3123,7 +3123,8 @@ code {
   display: inline-block;
   width: 80px;
   height: 6px;
-  background: var(--bg-subtle);
+  background: var(--bg-surface);
+  border: 1px solid var(--bg-surface-2);
   border-radius: 3px;
   overflow: hidden;
   vertical-align: middle;
@@ -3696,28 +3697,6 @@ code {
 
 .pi-current-model:hover {
   background: var(--bg-hover);
-}
-
-/* ── Pi panel commands list ── */
-
-.pi-commands-list {
-  width: min(520px, calc(100vw - 32px));
-}
-
-.pi-commands-items {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 350px;
-  overflow-y: auto;
-}
-
-.pi-command-item {
-  padding: 6px 10px;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  border-radius: 4px;
-  background: var(--bg-subtle);
 }
 
 /* ── Settings modal ── */
