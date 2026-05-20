@@ -3832,6 +3832,24 @@ code {
   background: rgba(53,116,240,0.15);
 }
 
+.pi-ac-source {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  line-height: 14px;
+  text-align: center;
+  font-size: 8px;
+  font-weight: 700;
+  border-radius: 3px;
+  align-self: center;
+}
+
+.pi-ac-source-builtin { background: rgba(255,255,255,0.06); color: var(--text-dim); }
+.pi-ac-source-extension { background: rgba(160,120,255,0.2); color: #b89cff; }
+.pi-ac-source-prompt { background: rgba(72,199,142,0.2); color: #48c78e; }
+.pi-ac-source-skill { background: rgba(255,170,80,0.2); color: #ffaa50; }
+.pi-ac-source-claude-command { background: rgba(255,255,255,0.08); color: var(--text-muted); }
+
 .pi-autocomplete-name {
   color: #83acfc;
   font-family: var(--font-mono);

@@ -18,6 +18,27 @@ RepoHub GUI is a macOS desktop application built with Tauri 2. It gives the oper
 
 The operator's workflow is: open the app, select a task in the sidebar, run Claude Code (or pi) in an embedded terminal, and watch the live cockpit update as the agent progresses.
 
+## System requirements
+
+### End user (production build)
+
+The production `.app` bundle is self-contained. The user's system only needs:
+
+| Requirement | Why |
+|---|---|
+| **pi CLI** (`pi` in PATH or under `~/.nvm/versions/node/*/bin/pi`) | Pi Harness panel spawns `pi --mode rpc` subprocesses |
+| **git** (`git` in PATH) | Git diff panel, commit-and-push, branch detection |
+| **macOS** | Primary target platform |
+
+### Development
+
+Additional tooling required to build from source:
+
+| Requirement | Why |
+|---|---|
+| **Node.js + npm** (via nvm or system) | Vite dev server, TypeScript compilation, frontend dependencies |
+| **Rust + Cargo** (stable) | Tauri backend compilation |
+
 ---
 
 ## Codebase map
@@ -29,13 +50,6 @@ The operator's workflow is: open the app, select a task in the sidebar, run Clau
 ### Directory structure
 
 ```
-repohub-gui/agent-sidecar/
-├── main.ts                  ← Node.js sidecar entry (~350 lines)
-├── edit-diff-inline.ts      ← Inlined pi diff engine (generateDiffString, computeEditsDiff)
-├── package.json             ← Dependencies: pi SDK, diff, tsx
-├── tsconfig.json            ← tsc --noEmit config
-└── smoke-test.sh            ← Basic sidecar connectivity test
-
 repohub-gui/src/
 ├── App.tsx, App.css       ← app shell + global styles (~610 lines)
 ├── main.tsx               ← ReactDOM entry, providers
@@ -277,39 +291,45 @@ The planner never touches Redux or Tauri transport. The executor (post-T057) onl
 
 ---
 
-## Pi Harness Panel + Agent Sidecar
+## Pi Harness Panel
 
 ### Architecture
 
-The Pi panel replaces the raw pi CLI terminal with a structured activity feed. A Node.js sidecar process runs a full pi AgentSession via the SDK (`@earendil-works/pi-coding-agent`), communicating over JSONL stdin/stdout. The Rust backend spawns the sidecar as a subprocess and forwards all events to the frontend via Tauri events.
+The Pi panel replaces the raw pi CLI terminal with a structured activity feed. The Rust backend spawns `pi --mode rpc` as a subprocess, communicating over JSONL stdin/stdout. Events and responses are parsed by `map_raw_event()` and forwarded to the frontend via Tauri events. This replaces the former Node.js sidecar (206 MB SDK node_modules) with pi's native RPC protocol.
 
 ```
-┌─ Frontend ──────────────┐  Tauri events   ┌─ Rust ───────────────┐  stdin/stdout JSONL  ┌─ Sidecar ───────────┐
-│ PiHarnessPanel.tsx      │ ◄────────────── │ pi_rpc_ops.rs        │ ◄─────────────────── │ agent-sidecar/main.ts│
-│  - Activity feed        │                 │  - spawn_session()   │                      │  - createAgentSession│
-│  - Model picker         │  invoke() ────► │  - send_raw()        │                      │  - prompt/abort      │
-│  - Settings modal       │                 │  - map_raw_event()   │                      │  - get_state         │
-│  - Session tree         │                 │                      │                      │  - computeEditsDiff  │
-│ piRpcSlice.ts           │                 │                      │                      │  - commands/ loader  │
-│ piRpc.ts (services)     │                 │                      │                      │  - settings/session  │
-└─────────────────────────┘                 └──────────────────────┘                      └─────────────────────┘
+┌─ Frontend ──────────────┐  Tauri events   ┌─ Rust ───────────────┐  stdin/stdout JSONL  ┌─ pi process ──────┐
+│ PiHarnessPanel.tsx      │ ◄────────────── │ pi_rpc_ops.rs        │ ◄─────────────────── │ pi --mode rpc      │
+│  - Activity feed        │                 │  - spawn_rpc_session │                      │  - prompt/abort    │
+│  - Model picker         │  invoke() ────► │  - send_raw()        │                      │  - get_state       │
+│  - Settings modal       │                 │  - map_raw_event()   │                      │  - fork/compact    │
+│  - Session tree         │                 │  - command translate │                      │  - set_model       │
+│ piRpcSlice.ts           │                 │  - edit diff compute │                      │  - extensions      │
+│ piRpc.ts (services)     │                 │  - gap closure       │                      │  - events stream   │
+└─────────────────────────┘                 └──────────────────────┘                      └──────────────────┘
 ```
 
-### Sidecar (`agent-sidecar/`)
+### Command translation
 
-- **Runtime:** `npx --no-install tsx main.ts` with `SIDECAR_CWD` env pointing to workspace root
-- **SDK:** `createAgentSessionRuntime` (required for `fork()` support), `DefaultResourceLoader` for extensions/skills
-- **Protocol:** Commands arrive as JSON lines on stdin (`{"type":"prompt","message":"..."}`), responses + events emitted as JSON lines on stdout
-- **Commands:** `prompt`, `answer`, `abort`, `get_available_models`, `get_settings`, `set_setting`, `get_session_tree`, `session_branch`, `get_state`, `set_model`, `set_thinking_level`
-- **Edit diff:** For edit tool calls, `computeEditsDiff` (inlined from pi's edit-diff.js) reads the file and generates the exact same diff pi CLI shows — real line numbers, `+`/`-` context format
-- **Guardrails:** `npm run check` (tsc --noEmit), `npm run smoke` (basic smoke test)
+The Rust `send_raw()` layer translates legacy sidecar commands to pi RPC equivalents transparently:
+- `resume_session` → `switch_session`, `session_branch` → `fork`, `session_info` → `get_session_stats`
+- `get_session_tree` → `get_fork_messages` (flat list; tree reconstruction not needed)
+- `thinkingLevel` setting → `set_thinking_level`, `compactionEnabled` → `set_auto_compaction`, `retryEnabled` → `set_auto_retry`
+
+### File-based gap closure
+
+Settings not available via RPC (`hideThinking`, `enableSkillCommands`, `autoResizeImages`, `blockImages`) and session listing are handled directly by the Rust backend reading/writing `~/.pi/agent/settings.json` and `~/.pi/agent/sessions/`.
+
+### Edit diff
+
+Edit tool calls have their diff computed inline in Rust (`compute_edit_diff`) from the `oldText`/`newText` in the tool args, producing `-`/`+` line diff output.
 
 ### PiHarnessPanel (`src/surfaces/PiHarnessPanel.tsx`)
 
 - Appears as a `[🤖]` tab alongside CLI terminal tabs in the terminal panel
 - Activity feed: structured rendering of assistant text (markdown), thinking blocks (auto-collapse after 3), tool calls with diffs, user messages, questions
 - Status bar (bottom): dot indicator, status text, current model badge, context usage bar, session cost
-- Commands: `/model` opens filterable model picker, `/settings` opens toggle modal, `/tree` opens session tree with fork support
+- Commands: `/model` opens filterable model picker, `/settings` opens toggle modal, `/fork` opens session entry browser
 - `file://` URLs rendered as non-clickable safe links
 - Keyboard: ESC aborts current turn (doesn't kill session), Arrow keys navigate pickers
 
@@ -317,14 +337,13 @@ The Pi panel replaces the raw pi CLI terminal with a structured activity feed. A
 
 | File | Purpose |
 |---|---|
-| `agent-sidecar/main.ts` | Sidecar entry — session lifecycle, command loop, agent events |
-| `agent-sidecar/edit-diff-inline.ts` | Inlined pi diff engine — exact copy of pi's `generateDiffString` + `computeEditsDiff` |
-| `agent-sidecar/package.json` | Dependencies: pi SDK, diff, tsx |
-| `src-tauri/src/pi_rpc_ops.rs` | Rust sidecar manager — spawn, event parsing, Tauri event emission |
+| `src-tauri/src/pi_rpc_ops.rs` | RPC subprocess manager — spawn, event parsing, command translation, edit diff, gap closure |
 | `src/surfaces/PiHarnessPanel.tsx` | Full panel component — activity feed, modals, keyboard, scroll |
 | `src/store/slices/piRpcSlice.ts` | Redux slice — multi-session state, activity log, per-session status |
-| `src/services/piRpc.ts` | Typed Tauri invoke wrappers for sidecar communication |
-| `src/App.css` | Styles — pi-panel, diff rendering, markdown theme, status bar, tree |
+| `src/services/piRpc.ts` | Typed Tauri invoke wrappers |
+| `src/hooks/usePiRpcEvents.ts` | Event listener setup — routes responses to setters, built-in autocomplete |
+| `src/lib/piCommandRouter.ts` | Pure function — maps /slash commands to RPC actions |
+| `src/App.css` | Styles — pi-panel, diff rendering, markdown theme, status bar, tree, autocomplete |
 
 ---
 
@@ -435,5 +454,4 @@ For decisions that shaped the current design, read the `plan.md` / `trace.md` of
 4. Active task's `checklist.md` + `v1/plan.md` — what to do and how
 5. Use the directory structure + ownership rules above to find the right file — `ls src/hooks/` or `ls src/parsers/` for specifics
 6. `repohub-gui/src-tauri/src/lib.rs` — Rust backend commands and bridge server
-7. `agent-sidecar/main.ts` — Pi sidecar entry point (SDK session lifecycle, command loop)
-8. If the task touches harness events, bridge code, or live-follow: [`bridge-event-matrix.md`](bridge-event-matrix.md) — canonical event catalog, payload shapes, routing rules
+7. If the task touches harness events, bridge code, or live-follow: [`bridge-event-matrix.md`](bridge-event-matrix.md) — canonical event catalog, payload shapes, routing rules

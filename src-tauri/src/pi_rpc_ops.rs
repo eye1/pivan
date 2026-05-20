@@ -1,6 +1,9 @@
 use serde::{Deserialize, Serialize};
+use serde_json::Value as JsonValue;
 use std::collections::HashMap;
+use std::fs;
 use std::io::{BufRead, BufReader, Write};
+use std::path::Path;
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter};
@@ -65,8 +68,98 @@ impl PiRpcSessionHandle {
     }
 
     /// Send an arbitrary JSON string to pi's stdin.
-    /// Used for structured RPC commands (get_available_models, set_model, etc.).
+    /// Translates known sidecar commands to RPC equivalents.
     pub fn send_raw(&mut self, json: &str) -> Result<(), String> {
+        // Parse to determine command type
+        let val: JsonValue = serde_json::from_str(json).map_err(|e| format!("Invalid JSON: {e}"))?;
+        let cmd_type = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
+
+        match cmd_type {
+            // Direct RPC equivalents — forward unchanged
+            "prompt" | "abort" | "get_available_models" | "set_model"
+            | "get_state" | "set_thinking_level" | "cycle_thinking_level"
+            | "new_session" | "clone" | "compact" | "cycle_model"
+            | "switch_session" | "get_commands" | "get_session_stats"
+            | "get_fork_messages" | "fork" | "get_messages"
+            | "set_steering_mode" | "set_follow_up_mode"
+            | "set_auto_compaction" | "set_auto_retry" | "set_session_name"
+            | "get_last_assistant_text" => self.write_stdin(json),
+
+            // Renamed commands
+            "resume_session" => {
+                let session_path = val.get("sessionPath")
+                    .and_then(|v| v.as_str()).unwrap_or("");
+                let rpc_cmd = serde_json::json!({
+                    "type": "switch_session",
+                    "sessionPath": session_path
+                });
+                self.write_stdin(&serde_json::to_string(&rpc_cmd).map_err(|e| e.to_string())?)
+            }
+            "session_branch" => {
+                let entry_id = val.get("entryId")
+                    .and_then(|v| v.as_str()).unwrap_or("");
+                let rpc_cmd = serde_json::json!({
+                    "type": "fork",
+                    "entryId": entry_id
+                });
+                self.write_stdin(&serde_json::to_string(&rpc_cmd).map_err(|e| e.to_string())?)
+            }
+            "get_session_tree" => {
+                self.write_stdin("{\"type\":\"get_fork_messages\"}")
+            }
+            "session_info" => {
+                self.write_stdin("{\"type\":\"get_session_stats\"}")
+            }
+            "reload" => {
+                Err("reload is not available in RPC mode. Restart the pi tab to reload extensions.".to_string())
+            }
+            
+            // set_setting: route thinkingLevel through RPC commands, rest handled at Tauri level
+            "set_setting" => {
+                let key = val.get("key").and_then(|v| v.as_str()).unwrap_or("");
+                let value = val.get("value").cloned().unwrap_or(JsonValue::Null);
+                match key {
+                    "thinkingLevel" => {
+                        let level = value.as_str().unwrap_or("medium");
+                        let rpc_cmd = serde_json::json!({
+                            "type": "set_thinking_level",
+                            "level": level
+                        });
+                        return self.write_stdin(&serde_json::to_string(&rpc_cmd).map_err(|e| e.to_string())?);
+                    }
+                    "compactionEnabled" => {
+                        let enabled = value.as_bool().unwrap_or(true);
+                        let rpc_cmd = serde_json::json!({
+                            "type": "set_auto_compaction",
+                            "enabled": enabled
+                        });
+                        return self.write_stdin(&serde_json::to_string(&rpc_cmd).map_err(|e| e.to_string())?);
+                    }
+                    "retryEnabled" => {
+                        let enabled = value.as_bool().unwrap_or(true);
+                        let rpc_cmd = serde_json::json!({
+                            "type": "set_auto_retry",
+                            "enabled": enabled
+                        });
+                        return self.write_stdin(&serde_json::to_string(&rpc_cmd).map_err(|e| e.to_string())?);
+                    }
+                    // File-based only: hideThinking, enableSkillCommands, autoResizeImages, blockImages
+                    _ => {
+                        return Err(format!("set_setting({key}) handled at Tauri command level"))
+                    }
+                }
+            }
+
+            // File-based operations — handled by pi_rpc_send_raw Tauri command
+            "get_settings" | "list_sessions" | "get_extensions" => {
+                return Err(format!("{cmd_type} handled at Tauri command level"))
+            }
+
+            _ => return self.write_stdin(json),
+        }
+    }
+
+    fn write_stdin(&mut self, json: &str) -> Result<(), String> {
         writeln!(self.stdin, "{json}")
             .map_err(|e| format!("Failed to write to pi stdin: {e}"))?;
         self.stdin.flush().map_err(|e| format!("Failed to flush pi stdin: {e}"))?;
@@ -177,7 +270,12 @@ pub fn map_raw_event(raw: &str) -> PiRpcEvent {
             let id = val["toolCallId"].as_str().unwrap_or("").to_string();
             let name = val["toolName"].as_str().unwrap_or("tool").to_string();
             let input = val["args"].clone();
-            let edit_diff = val["_editDiff"].as_str().map(|s| s.to_string());
+            // Compute inline diff for edit tool calls from oldText/newText in args
+            let edit_diff = if name == "edit" {
+                compute_edit_diff(&input)
+            } else {
+                None
+            };
             PiRpcEvent::ToolUse { id, name, input, edit_diff }
         }
         "tool_execution_end" => {
@@ -284,27 +382,190 @@ fn emit_event(app: &AppHandle, event: &str, payload: PiRpcEventPayload) {
 
 // ── Spawn + event loop ──
 
-/// Spawn a pi RPC session, store the stdin handle in global state, and run the
-/// event loop in a background thread that reads stdout and emits Tauri events.
-pub fn spawn_session(
+/// Spawn a pi session via native pi --mode rpc.
+pub fn spawn_rpc_session(
     session_id: &str,
     session_prompt: Option<&str>,
     app_handle: AppHandle,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
 ) -> Result<(), String> {
     let workspace_root = current_workspace_root()?;
-    let sidecar_dir = format!("{}/repohub-gui/agent-sidecar", workspace_root.display());
 
-    let mut child = Command::new("npx")
-        .args(["--no-install", "tsx", "main.ts"])
+    // Resolve pi binary: try PATH first, then known nvm location
+    let pi_bin = which_pi()?;
+
+    let child = Command::new(&pi_bin)
+        .args(["--mode", "rpc"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .current_dir(&sidecar_dir)
-        .env("SIDECAR_CWD", workspace_root.to_string_lossy().as_ref())
+        .current_dir(workspace_root)
         .spawn()
-        .map_err(|e| format!("Failed to spawn sidecar: {e}"))?;
+        .map_err(|e| format!("Failed to spawn pi --mode rpc: {e}"))?;
 
+    run_event_loop(session_id, session_prompt, child, app_handle, state)
+}
+
+// ── Gap-closure helpers (file-based operations) ──
+
+fn pi_agent_dir() -> Result<std::path::PathBuf, String> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    Ok(Path::new(&home).join(".pi/agent"))
+}
+
+pub fn read_settings_json() -> Result<String, String> {
+    let settings_path = pi_agent_dir()?.join("settings.json");
+    fs::read_to_string(&settings_path)
+        .map_err(|e| format!("Failed to read settings.json: {e}"))
+}
+
+/// Map frontend setting key names to settings.json key names.
+fn frontend_to_settings_key(key: &str) -> &str {
+    match key {
+        "thinkingLevel" => "defaultThinkingLevel",
+        "hideThinking" => "hideThinkingBlock",
+        "autoResizeImages" => "imageAutoResize",
+        _ => key, // compactionEnabled, retryEnabled, enableSkillCommands, blockImages — same name
+    }
+}
+
+pub fn write_settings_key(key: &str, value: &JsonValue) -> Result<(), String> {
+    let settings_path = pi_agent_dir()?.join("settings.json");
+    let content = fs::read_to_string(&settings_path)
+        .unwrap_or_else(|_| "{}".to_string());
+    let mut settings: JsonValue = serde_json::from_str(&content)
+        .unwrap_or(serde_json::json!({}));
+    if let Some(obj) = settings.as_object_mut() {
+        let mapped_key = frontend_to_settings_key(key);
+        obj.insert(mapped_key.to_string(), value.clone());
+    }
+    let pretty = serde_json::to_string_pretty(&settings)
+        .map_err(|e| format!("Failed to serialize settings: {e}"))?;
+    fs::write(&settings_path, &pretty)
+        .map_err(|e| format!("Failed to write settings.json: {e}"))?;
+    Ok(())
+}
+
+pub fn parse_settings_response(raw: &str) -> JsonValue {
+    let settings: JsonValue = serde_json::from_str(raw).unwrap_or(serde_json::json!({}));
+    serde_json::json!({
+        "settings": {
+            "thinkingLevel": settings.get("defaultThinkingLevel").and_then(|v| v.as_str()).unwrap_or("medium"),
+            "thinkingLevels": ["off", "minimal", "low", "medium", "high", "xhigh"],
+            "compactionEnabled": settings.get("compactionEnabled").and_then(|v| v.as_bool()).unwrap_or(true),
+            "retryEnabled": settings.get("retryEnabled").and_then(|v| v.as_bool()).unwrap_or(true),
+            "hideThinking": settings.get("hideThinkingBlock").and_then(|v| v.as_bool()).unwrap_or(false),
+            "enableSkillCommands": settings.get("enableSkillCommands").and_then(|v| v.as_bool()).unwrap_or(true),
+            "autoResizeImages": settings.get("imageAutoResize").and_then(|v| v.as_bool()).unwrap_or(true),
+            "blockImages": settings.get("blockImages").and_then(|v| v.as_bool()).unwrap_or(false),
+        }
+    })
+}
+
+pub fn list_sessions_json() -> Result<String, String> {
+    let sessions_dir = pi_agent_dir()?.join("sessions");
+    if !sessions_dir.exists() {
+        return Ok(serde_json::to_string(&serde_json::json!({ "sessions": [] }))
+            .unwrap_or_default());
+    }
+    let mut sessions: Vec<JsonValue> = Vec::new();
+    if let Ok(entries) = fs::read_dir(&sessions_dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) == Some("jsonl") {
+                if let Some(name) = path.file_stem().and_then(|n| n.to_str()) {
+                    sessions.push(serde_json::json!({
+                        "id": name,
+                        "path": path.to_string_lossy(),
+                        "label": name,
+                        "timestamp": "",
+                    }));
+                }
+            }
+        }
+    }
+    Ok(serde_json::to_string(&serde_json::json!({ "sessions": sessions }))
+        .unwrap_or_else(|_| "{\"sessions\":[]}".to_string()))
+}
+
+/// Simple line diff from edit tool args (oldText → newText).
+fn compute_edit_diff(args: &JsonValue) -> Option<String> {
+    let edits = args.get("edits").and_then(|e| e.as_array())?;
+    if edits.is_empty() { return None; }
+    let mut out = String::new();
+    let fp = args.get("file_path").and_then(|v| v.as_str()).unwrap_or("");
+    if !fp.is_empty() { out.push_str(&format!("── {fp}\n")); }
+    for (i, edit) in edits.iter().enumerate() {
+        let old = edit.get("oldText").and_then(|v| v.as_str()).unwrap_or("");
+        let new = edit.get("newText").and_then(|v| v.as_str()).unwrap_or("");
+        if old.is_empty() && new.is_empty() { continue; }
+        if edits.len() > 1 { out.push_str(&format!("── edit {}\n", i + 1)); }
+        let old_lines: Vec<&str> = old.split('\n').collect();
+        let new_lines: Vec<&str> = new.split('\n').collect();
+        let w = old_lines.len().max(new_lines.len()).to_string().len().max(1);
+        for (j, line) in old_lines.iter().enumerate() {
+            out.push_str(&format!("-{}{} {line}\n", " ".repeat(w - (j + 1).to_string().len()), j + 1));
+        }
+        for (j, line) in new_lines.iter().enumerate() {
+            out.push_str(&format!("+{}{} {line}\n", " ".repeat(w - (j + 1).to_string().len()), j + 1));
+        }
+    }
+    if out.is_empty() { return None; }
+    Some(out.trim_end().to_string())
+}
+
+/// Resolve the pi binary path. Checks PATH, then known nvm/global locations.
+fn which_pi() -> Result<String, String> {
+    // Try `which pi` first
+    if let Ok(output) = std::process::Command::new("which").arg("pi").output() {
+        if output.status.success() {
+            let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
+            if !path.is_empty() {
+                return Ok(path);
+            }
+        }
+    }
+    // Fall back to common locations
+    let home = std::env::var("HOME").unwrap_or_default();
+    // Try nvm versions directory — find the latest version
+    let nvm_versions = std::path::Path::new(&home).join(".nvm/versions/node");
+    if nvm_versions.exists() {
+        if let Ok(entries) = std::fs::read_dir(&nvm_versions) {
+            let mut paths: Vec<_> = entries
+                .filter_map(|e| e.ok())
+                .filter(|e| e.path().is_dir())
+                .map(|e| e.path().join("bin/pi"))
+                .filter(|p| p.exists())
+                .collect();
+            if !paths.is_empty() {
+                // Sort descending — prefer latest version
+                paths.sort_by(|a, b| b.cmp(a));
+                return Ok(paths[0].to_string_lossy().to_string());
+            }
+        }
+    }
+    // Try other common paths
+    let candidates = [
+        format!("{home}/.local/bin/pi"),
+        "/usr/local/bin/pi".to_string(),
+    ];
+    for candidate in &candidates {
+        if std::path::Path::new(candidate).exists() {
+            return Ok(candidate.clone());
+        }
+    }
+    Err("pi binary not found in PATH or known locations".to_string())
+}
+
+/// Internal: run the stdout event loop for a spawned child process.
+/// Shared by both sidecar and native RPC spawn paths.
+fn run_event_loop(
+    session_id: &str,
+    session_prompt: Option<&str>,
+    mut child: std::process::Child,
+    app_handle: AppHandle,
+    state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
+) -> Result<(), String> {
     let stdin = child.stdin.take().ok_or("Failed to capture pi stdin")?;
     let stdout = child.stdout.take().ok_or("Failed to capture pi stdout")?;
 
@@ -410,12 +671,51 @@ pub fn spawn_session(
                             emit_status(&app, &sid, "idle");
                         }
                         PiRpcEvent::Response { command, data, .. } => {
-                            emit_event(&app, "pi-rpc:response", PiRpcEventPayload {
-                                session_id: sid.clone(),
-                                command: Some(command.clone()),
-                                data: Some(data.clone()),
-                                ..Default::default()
-                            });
+                            // RPC gap: translate get_fork_messages → get_session_tree
+                            if command == "get_fork_messages" {
+                                let entries = data.get("messages")
+                                    .and_then(|m| m.as_array())
+                                    .map(|msgs| {
+                                        msgs.iter().map(|msg| serde_json::json!({
+                                            "id": msg.get("entryId").and_then(|v| v.as_str()).unwrap_or(""),
+                                            "parentId": null,
+                                            "type": "message",
+                                            "role": "unknown",
+                                            "text": msg.get("text").and_then(|v| v.as_str()).unwrap_or(""),
+                                            "isCurrent": false,
+                                            "isLeaf": true,
+                                            "childCount": 0,
+                                        })).collect::<Vec<_>>()
+                                    })
+                                    .unwrap_or_default();
+                                emit_event(&app, "pi-rpc:response", PiRpcEventPayload {
+                                    session_id: sid.clone(),
+                                    command: Some("get_session_tree".to_string()),
+                                    data: Some(serde_json::json!({"entries": entries})),
+                                    ..Default::default()
+                                });
+                            } else if command == "get_session_stats" {
+                                // RPC gap: translate get_session_stats → session_info
+                                let tokens = data.get("tokens").and_then(|t| t.get("total")).and_then(|v| v.as_u64()).unwrap_or(0);
+                                let cost = data.get("cost").and_then(|v| v.as_f64()).unwrap_or(0.0);
+                                emit_event(&app, "pi-rpc:response", PiRpcEventPayload {
+                                    session_id: sid.clone(),
+                                    command: Some("session_info".to_string()),
+                                    data: Some(serde_json::json!({
+                                        "model": "unknown",
+                                        "tokens": tokens,
+                                        "cost": cost,
+                                    })),
+                                    ..Default::default()
+                                });
+                            } else {
+                                emit_event(&app, "pi-rpc:response", PiRpcEventPayload {
+                                    session_id: sid.clone(),
+                                    command: Some(command.clone()),
+                                    data: Some(data.clone()),
+                                    ..Default::default()
+                                });
+                            }
                         }
                         PiRpcEvent::Error(msg) => {
                             emit_event(&app, "pi-rpc:error", PiRpcEventPayload {

@@ -217,7 +217,7 @@ fn pi_rpc_start_session(
     app: AppHandle,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
-    pi_rpc_ops::spawn_session(&session_id, session_prompt.as_deref(), app, state.0.clone())
+    pi_rpc_ops::spawn_rpc_session(&session_id, session_prompt.as_deref(), app, state.0.clone())
 }
 
 #[tauri::command]
@@ -266,8 +266,52 @@ fn pi_rpc_send_abort(
 fn pi_rpc_send_raw(
     session_id: String,
     json: String,
+    app: AppHandle,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
+    // Parse the command type to handle file-based gap commands at the Tauri level
+    if let Ok(val) = serde_json::from_str::<serde_json::Value>(&json) {
+        let cmd = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
+        match cmd {
+            "get_settings" => {
+                let content = pi_rpc_ops::read_settings_json()?;
+                let settings = pi_rpc_ops::parse_settings_response(&content);
+                let _ = app.emit("pi-rpc:response", serde_json::json!({
+                    "sessionId": session_id,
+                    "command": "get_settings",
+                    "data": settings,
+                }));
+                return Ok(());
+            }
+            "set_setting" => {
+                // Only file-only settings fall through to here
+                // (thinkingLevel/compactionEnabled/retryEnabled handled in send_raw via RPC commands)
+                let key = val.get("key").and_then(|v| v.as_str()).unwrap_or("");
+                let value = val.get("value").cloned().unwrap_or(serde_json::Value::Null);
+                pi_rpc_ops::write_settings_key(key, &value)?;
+                let _ = app.emit("pi-rpc:response", serde_json::json!({
+                    "sessionId": session_id,
+                    "command": "set_setting",
+                    "success": true,
+                    "data": { "key": key, "value": value },
+                }));
+                return Ok(());
+            }
+            "list_sessions" => {
+                let content = pi_rpc_ops::list_sessions_json()?;
+                let sessions_data: serde_json::Value = serde_json::from_str(&content)
+                    .map_err(|e| format!("Failed to parse sessions: {e}"))?;
+                let _ = app.emit("pi-rpc:response", serde_json::json!({
+                    "sessionId": session_id,
+                    "command": "list_sessions",
+                    "data": sessions_data,
+                }));
+                return Ok(());
+            }
+            _ => {} // fall through to handle.send_raw
+        }
+    }
+
     let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
     let handle = sessions
         .get_mut(&session_id)

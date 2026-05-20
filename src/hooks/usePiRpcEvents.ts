@@ -196,9 +196,23 @@ export function usePiRpcEvents(
             if (m?.models) setters.setAvailableModels(m.models);
           } else if (command === "get_commands") {
             const c = data as { commands?: Array<{ name: string; description?: string; source?: string }> };
-            if (c?.commands) {
-              setters.setAllCommands(c.commands.map((x) => ({ name: x.name, description: x.description ?? "", source: x.source ?? "" })));
-            }
+            // Built-in commands always available (sidecar includes them; RPC only returns extensions)
+            const builtins = [
+              { name: "compact", description: "Compact session context", source: "builtin" },
+              { name: "fork", description: "Browse and fork session entries", source: "builtin" },
+              { name: "model", description: "Select model", source: "builtin" },
+              { name: "name", description: "Rename session tab", source: "builtin" },
+              { name: "new", description: "Start a new session", source: "builtin" },
+              { name: "resume", description: "Resume a past session", source: "builtin" },
+              { name: "session", description: "Show session stats", source: "builtin" },
+              { name: "settings", description: "Open settings", source: "builtin" },
+            ];
+            const rpcCmds = (c?.commands ?? []).map((x) => ({ name: x.name, description: x.description ?? "", source: x.source ?? "" }));
+            // Merge builtins with RPC commands (RPC commands override builtins with same name), sorted
+            const rpcNames = new Set(rpcCmds.map((x) => x.name));
+            const merged = [...builtins.filter((b) => !rpcNames.has(b.name)), ...rpcCmds]
+              .sort((a, b) => a.name.localeCompare(b.name));
+            setters.setAllCommands(merged);
           } else if (command === "list_sessions") {
             const s = data as { sessions?: Array<{ id: string; path: string; label: string; timestamp: string }> };
             if (s?.sessions) setters.setResumeSessions(s.sessions);

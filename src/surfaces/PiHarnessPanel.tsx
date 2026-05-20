@@ -54,6 +54,17 @@ interface PiHarnessPanelProps {
   onRename?: (name: string) => void;
 }
 
+/** Return explicit static CSS class for autocomplete source badge (no template literals). */
+function acSourceClass(source: string): string {
+  switch (source) {
+    case "extension": return "pi-ac-source-extension";
+    case "prompt":    return "pi-ac-source-prompt";
+    case "skill":     return "pi-ac-source-skill";
+    case "claude-command": return "pi-ac-source-claude-command";
+    default:          return "pi-ac-source-builtin";
+  }
+}
+
 /**
  * Pi Harness Panel — displays live pi agent activity in a structured feed
  * with an input bar for sending messages to the pi session.
@@ -450,6 +461,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
                   // autocomplete hook manages showAutocomplete via handleAutocompleteKeyDown
                 }}
               >
+                <span className={`pi-ac-source ${acSourceClass(item.source)}`}>{(item.source || "builtin").charAt(0).toUpperCase()}</span>
                 <span className="pi-autocomplete-name">/{item.name}</span>
                 {item.description && <span className="pi-autocomplete-desc">{item.description}</span>}
               </div>

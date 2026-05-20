@@ -31,7 +31,7 @@ export function routePiCommand(
       return { type: "rpc", json: JSON.stringify({ type: "get_available_models" }) };
 
     case "help":
-      return { type: "rpc", json: JSON.stringify({ type: "get_commands" }) };
+      return { type: "ignore" };
 
     case "compact":
       return {
@@ -50,7 +50,7 @@ export function routePiCommand(
     case "tree":
       return {
         type: "error",
-        message: "/tree is not supported in GUI mode. Use /fork to browse and fork session entries.",
+        message: "/tree is not supported in GUI mode. Use /rewind or /fork to browse session entries.",
       };
 
     case "clone":
@@ -66,7 +66,10 @@ export function routePiCommand(
       return { type: "show-settings" };
 
     case "reload":
-      return { type: "rpc", json: JSON.stringify({ type: "reload" }) };
+      return {
+        type: "error",
+        message: "/reload is not supported. Close and reopen the Pi tab to reload extensions.",
+      };
 
     case "session":
       return { type: "rpc", json: JSON.stringify({ type: "session_info" }) };
