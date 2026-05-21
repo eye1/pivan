@@ -5,6 +5,7 @@ import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { persistAutoCommitPref } from "../store/thunks/autocommitThunks";
 import { makeWorkspaceSummary } from "./factories";
 import type { RootState } from "../store/store";
+import type { UiPrefsState } from "../store/slices/uiPrefsSlice";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -30,6 +31,23 @@ vi.mock("../services/workspace", async () => {
 
 const WS = makeWorkspaceSummary({ root: "/ws" });
 
+const DEFAULT_UI_PREFS: UiPrefsState = {
+  sidebarView: "tasks",
+  sidebarWidth: 300,
+  terminalHeight: 200,
+  hideDone: false,
+  isCockpitRailExpanded: false,
+  activeCockpitRailPanel: "checklist",
+  sidebarHidden: false,
+  cockpitRailWidth: 350,
+  cockpitVisible: false,
+  autoCommitEnabled: false,
+  workspaceError: null,
+  notifications: [],
+  recentsPickerVisible: false,
+  autoOpenCockpit: true,
+};
+
 function createStore(autoCommitEnabled = false) {
   const store = configureStore({
     reducer: {
@@ -37,20 +55,7 @@ function createStore(autoCommitEnabled = false) {
       uiPrefs: uiPrefsSlice.reducer,
     },
     preloadedState: {
-      uiPrefs: {
-        sidebarView: "tasks",
-        sidebarWidth: 300,
-        terminalHeight: 200,
-        hideDone: false,
-        isCockpitRailExpanded: false,
-        activeCockpitRailPanel: "turns",
-        sidebarHidden: false,
-        cockpitRailWidth: 350,
-        cockpitVisible: false,
-        autoCommitEnabled,
-        workspaceError: null,
-        notifications: [],
-      },
+      uiPrefs: { ...DEFAULT_UI_PREFS, autoCommitEnabled },
     },
   });
   store.dispatch(workspaceLoaded(WS));
@@ -69,7 +74,7 @@ describe("autocommitThunks", () => {
       mockWriteFile.mockResolvedValue(undefined);
       const store = createStore(false);
 
-      await store.dispatch(persistAutoCommitPref(true));
+      await store.dispatch(persistAutoCommitPref(true) as unknown as never);
 
       const state = store.getState() as RootState;
       expect(state.uiPrefs.autoCommitEnabled).toBe(true);
@@ -84,7 +89,7 @@ describe("autocommitThunks", () => {
       mockWriteFile.mockResolvedValue(undefined);
       const store = createStore(true);
 
-      await store.dispatch(persistAutoCommitPref(false));
+      await store.dispatch(persistAutoCommitPref(false) as unknown as never);
 
       const state = store.getState() as RootState;
       expect(state.uiPrefs.autoCommitEnabled).toBe(false);
@@ -96,14 +101,11 @@ describe("autocommitThunks", () => {
       mockCreateFile.mockRejectedValue(new Error("cannot create"));
       const store = createStore(false);
 
-      await store.dispatch(persistAutoCommitPref(true));
+      await store.dispatch(persistAutoCommitPref(true) as unknown as never);
 
       const state = store.getState() as RootState;
-      // Reverted
       expect(state.uiPrefs.autoCommitEnabled).toBe(false);
-      // Error surfaced
       expect(state.uiPrefs.workspaceError).toBeTruthy();
-      // Error from the last attempt (createWorkspaceFile) is surfaced
       expect(state.uiPrefs.workspaceError).toContain("cannot create");
     });
 
@@ -112,10 +114,9 @@ describe("autocommitThunks", () => {
       mockCreateFile.mockResolvedValue(undefined);
       const store = createStore(false);
 
-      await store.dispatch(persistAutoCommitPref(true));
+      await store.dispatch(persistAutoCommitPref(true) as unknown as never);
 
       const state = store.getState() as RootState;
-      // Succeeded via create fallback
       expect(state.uiPrefs.autoCommitEnabled).toBe(true);
       expect(state.uiPrefs.workspaceError).toBeNull();
       expect(mockCreateFile).toHaveBeenCalledWith(
@@ -126,7 +127,6 @@ describe("autocommitThunks", () => {
     });
 
     it("no-ops when workspace root is missing", async () => {
-      // Store without workspace summary loaded
       const store = configureStore({
         reducer: {
           workspace: workspaceSlice.reducer,
@@ -134,9 +134,8 @@ describe("autocommitThunks", () => {
         },
       });
 
-      await store.dispatch(persistAutoCommitPref(true));
+      await store.dispatch(persistAutoCommitPref(true) as unknown as never);
 
-      // No IO attempted
       expect(mockWriteFile).not.toHaveBeenCalled();
       expect(mockCreateFile).not.toHaveBeenCalled();
     });

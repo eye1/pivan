@@ -11,8 +11,8 @@
 import React, { type ReactElement } from "react";
 import { Provider } from "react-redux";
 import { render, type RenderResult, type RenderOptions } from "@testing-library/react";
-import { vi, type Mock } from "vitest";
-import type { RootState } from "../../store/store";
+import { vi } from "vitest";
+import type { RootState } from "../store/store";
 import { createTestStore } from "./factories";
 
 // Re-export factory functions for convenience
@@ -56,10 +56,8 @@ export function renderWithProviders(
     return <Provider store={store}>{children}</Provider>;
   }
 
-  return {
-    store,
-    ...render(ui, { wrapper: Wrapper, ...renderOptions }),
-  };
+  const renderResult = render(ui, { wrapper: Wrapper, ...renderOptions });
+  return { store, ...renderResult };
 }
 
 // ---------------------------------------------------------------------------
@@ -69,22 +67,23 @@ export function renderWithProviders(
 /**
  * Creates a typed mock for Tauri's invoke() function.
  *
- * The mock is automatically hoisted via vi.mock() for @tauri-apps/api/core.
- * Call mockTauriInvoke() in your test file's top-level code, then use
- * `mockInvoke.mockResolvedValue(...)` in individual tests.
+ * Uses vi.hoisted() so the mock is available in the hoisted vi.mock() block.
+ * Call at module top-level in your test file.
  *
  * Usage:
- *   const mockInvoke = mockTauriInvoke();
+ *   const { mockInvoke } = mockTauriInvoke();
  *   mockInvoke.mockResolvedValue({ result: "ok" });
  */
-export function mockTauriInvoke(): Mock {
-  const mockInvoke = vi.fn(() => Promise.resolve());
-
-  vi.mock("@tauri-apps/api/core", () => ({
-    invoke: (...args: unknown[]) => mockInvoke(...args),
+export function mockTauriInvoke() {
+  const { mockInvoke } = vi.hoisted(() => ({
+    mockInvoke: vi.fn(() => Promise.resolve()),
   }));
 
-  return mockInvoke;
+  vi.mock("@tauri-apps/api/core", () => ({
+    invoke: mockInvoke,
+  }));
+
+  return { mockInvoke };
 }
 
 // ---------------------------------------------------------------------------
@@ -93,31 +92,39 @@ export function mockTauriInvoke(): Mock {
 
 type EventCallback<T> = (payload: T) => void;
 type UnlistenFn = () => void;
-type ListenFn = <T>(event: string, callback: EventCallback<T>) => Promise<UnlistenFn>;
 
 /**
  * Creates a mock for @tauri-apps/api/event listen/emit functions.
  *
- * Returns controlled listen/emit functions so component tests can simulate
- * Tauri events arriving from the backend.
+ * Uses vi.hoisted() so the mock is available in the hoisted vi.mock() block.
+ * Call at module top-level in your test file.
  *
  * Usage:
- *   const { mockEmit, mockListen } = mockTauriEvent();
+ *   const { mockEmit } = mockTauriEvent();
  *   // In your test, trigger an event:
  *   mockEmit("harness-activity", { type: "agent-busy", ... });
  */
 export function mockTauriEvent() {
   const listeners = new Map<string, Set<EventCallback<unknown>>>();
 
-  const mockListen: ListenFn = vi.fn(<T,>(event: string, callback: EventCallback<T>) => {
+  const { mockListen, mockEmit } = vi.hoisted(() => ({
+    mockListen: vi.fn(
+      (_event: string, _callback: EventCallback<unknown>): Promise<UnlistenFn> =>
+        Promise.resolve(() => {}),
+    ),
+    mockEmit: vi.fn((_event: string, _payload: unknown) => Promise.resolve()),
+  }));
+
+  // Override the hoisted stub with the real implementation
+  mockListen.mockImplementation((event: string, callback: EventCallback<unknown>) => {
     if (!listeners.has(event)) listeners.set(event, new Set());
-    listeners.get(event)!.add(callback as EventCallback<unknown>);
+    listeners.get(event)!.add(callback);
     return Promise.resolve(() => {
-      listeners.get(event)?.delete(callback as EventCallback<unknown>);
+      listeners.get(event)?.delete(callback);
     });
   });
 
-  const mockEmit = vi.fn(<T,>(event: string, payload: T) => {
+  mockEmit.mockImplementation((event: string, payload: unknown) => {
     listeners.get(event)?.forEach((cb) => cb(payload));
     return Promise.resolve();
   });

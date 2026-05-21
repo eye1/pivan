@@ -134,9 +134,7 @@ describe("tabsThunks — toggleCockpit", () => {
         recents: recentsSlice.reducer,
       },
       preloadedState: {
-        uiPrefs: {
-          cockpitVisible: true,
-        },
+        uiPrefs: { cockpitVisible: true } as unknown as ReturnType<typeof uiPrefsSlice.getInitialState>,
       },
     });
 
@@ -156,11 +154,8 @@ describe("tabsThunks — toggleCockpit", () => {
         recents: recentsSlice.reducer,
       },
       preloadedState: {
-        uiPrefs: { cockpitVisible: true },
-        tabs: {
-          activeTabId: LIVE_ID,
-          previousActiveTabId: "tab-1",
-        },
+        uiPrefs: { cockpitVisible: true } as unknown as ReturnType<typeof uiPrefsSlice.getInitialState>,
+        tabs: { activeTabId: LIVE_ID, previousActiveTabId: "tab-1" } as unknown as ReturnType<typeof tabsSlice.getInitialState>,
       },
     });
 
