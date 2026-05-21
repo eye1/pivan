@@ -156,8 +156,9 @@ export function ActivityFeed({
     if (!isUser) stepCount++;
     const collapse = !isUser && totalSteps > 50 && stepCount <= totalSteps - 50 && !isStreaming;
 
-    // ── Pending tool detection ──
+    // ── Pending tool detection (only when session is running) ──
     const isPendingTool =
+      isRunning &&
       entry.type === "tool-use" &&
       "id" in entry &&
       !activityLog.some((e, j) => j > i && e.type === "tool-result" && e.toolUseId === entry.id);
@@ -169,6 +170,7 @@ export function ActivityFeed({
         isStreaming={isStreaming}
         collapsed={collapse}
         isPendingTool={isPendingTool}
+        isRunning={isRunning}
       />,
     );
   }

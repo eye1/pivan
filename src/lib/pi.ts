@@ -1,7 +1,7 @@
 // ── piCommandRouter — maps /slash commands to RPC actions ──
 
 export type PiCommandAction =
-  | { type: "rpc"; json: string }
+  | { type: "rpc"; json: string; startCompacting?: boolean; lockInput?: boolean }
   | { type: "rpc+dispatch"; json: string; dispatchText: string }
   | { type: "error"; message: string }
   | { type: "rename"; name: string }
@@ -24,13 +24,13 @@ export function routePiCommand(
       return { type: "ignore" };
     case "compact":
       return {
-        type: "rpc+dispatch",
+        type: "rpc",
         json: JSON.stringify({ type: "compact" }),
-        dispatchText: text,
+        startCompacting: true,
       };
     case "new":
     case "new-session":
-      return { type: "rpc", json: JSON.stringify({ type: "new_session" }) };
+      return { type: "rpc", json: JSON.stringify({ type: "new_session" }), lockInput: true };
     case "fork":
       return { type: "rpc", json: JSON.stringify({ type: "get_session_tree" }) };
     case "tree":
@@ -50,13 +50,20 @@ export function routePiCommand(
         type: "error",
         message: "/reload is not supported. Close and reopen the Pi tab to reload extensions.",
       };
-    case "session":
-      return { type: "rpc", json: JSON.stringify({ type: "session_info" }) };
     case "name": {
       const newName = text.slice(5).trim();
       if (newName && onRename) return { type: "rename", name: newName };
-      return { type: "ignore" };
+      return {
+        type: "error",
+        message: "Usage: /name <new-tab-name> — renames this tab.",
+      };
     }
+    case "session":
+      return {
+        type: "error",
+        message:
+          "/session is not supported in GUI mode. Session stats are shown in the status bar below the input (context %, cost).",
+      };
     case "login":
     case "logout":
       return {

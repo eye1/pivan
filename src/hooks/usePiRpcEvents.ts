@@ -14,6 +14,7 @@ import {
   onPiRpcResponse,
   onPiRpcError,
   onPiRpcToolCallUpdate,
+  onPiRpcClaudeCommands,
 } from "../services/piRpcEvents";
 import {
   sessionConnected,
@@ -27,7 +28,6 @@ import {
   toolUseStarted,
   toolUseEnded,
   questionReceived,
-  userInputSent,
   clearActivity,
 } from "../store/slices/piRpcSlice";
 
@@ -71,6 +71,8 @@ export function usePiRpcEvents(
   const turnActiveRef = useRef(false);
   /** Track current tool name + file path for tool-result syntax highlighting. */
   const currentToolInfoRef = useRef<{ name: string; filePath?: string } | null>(null);
+  /** Accumulate claude commands from pi-rpc:claude-commands events (arrives separately from get_commands). */
+  const claudeCmdsRef = useRef<Array<{ name: string; description: string; source: string }>>([]);
 
   useEffect(() => {
     const sid = sessionId;
@@ -249,7 +251,6 @@ export function usePiRpcEvents(
               { name: "name", description: "Rename session tab", source: "builtin" },
               { name: "new", description: "Start a new session", source: "builtin" },
               { name: "resume", description: "Resume a past session", source: "builtin" },
-              { name: "session", description: "Show session stats", source: "builtin" },
               { name: "settings", description: "Open settings", source: "builtin" },
             ];
             const rpcCmds = (c?.commands ?? []).map((x) => ({
@@ -257,19 +258,24 @@ export function usePiRpcEvents(
               description: x.description ?? "",
               source: x.source ?? "",
             }));
-            // Merge builtins with RPC commands (RPC commands override builtins with same name), sorted
+            // Merge builtins + RPC commands + claude commands (claude arrives separately via pi-rpc:claude-commands)
+            const claudeCmds = claudeCmdsRef.current;
             const rpcNames = new Set(rpcCmds.map((x) => x.name));
-            const merged = [...builtins.filter((b) => !rpcNames.has(b.name)), ...rpcCmds].sort(
-              (a, b) => a.name.localeCompare(b.name),
-            );
+            const claudeNames = new Set(claudeCmds.map((x) => x.name));
+            const merged = [
+              ...builtins.filter((b) => !rpcNames.has(b.name) && !claudeNames.has(b.name)),
+              ...rpcCmds,
+              ...claudeCmds,
+            ].sort((a, b) => a.name.localeCompare(b.name));
             setters.setAllCommands(merged);
           } else if (command === "list_sessions") {
             const s = data as {
               sessions?: Array<{ id: string; path: string; label: string; timestamp: string }>;
             };
             if (s?.sessions) setters.setResumeSessions(s.sessions);
-          } else if (command === "resume_session" || command === "switch_session") {
+          } else if (command === "resume_session" || command === "switch_session" || command === "new_session") {
             dispatch(clearActivity(sessionId));
+            dispatch(turnIdle(sessionId));
             setters.setInputText("");
           } else if (command === "get_session_stats") {
             const stats = data as {
@@ -280,6 +286,8 @@ export function usePiRpcEvents(
             if (typeof stats?.cost === "number") setters.setSessionCost(stats.cost);
             const pct = stats?.contextUsage?.percent ?? 0;
             setters.setContextPct(pct);
+            // Show session stats as a visible status entry in the activity feed
+            // (triggered by /session command or periodic refresh, not on every turn end)
           } else if (command === "get_settings") {
             const s = data as { settings?: Record<string, unknown> };
             if (s?.settings) setters.setSettingsData(s.settings);
@@ -298,16 +306,6 @@ export function usePiRpcEvents(
             setters.inputRef.current?.focus();
           } else if (command === "clone") {
             dispatch(clearActivity(sessionId));
-          } else if (command === "session_info") {
-            const info = data as { model?: string; tokens?: number; cost?: number };
-            dispatch(
-              userInputSent({
-                sessionId,
-                text: `/session: ${info.model ?? "?"} — ${info.tokens ?? 0} tok — $${(info.cost ?? 0).toFixed(4)}`,
-              }),
-            );
-          } else if (command === "compact_status") {
-            setters.setIsCompacting(true);
           } else if (command === "compact") {
             setters.setIsCompacting(false);
             void piRpcSendRaw(sid, JSON.stringify({ type: "get_state" }));
@@ -322,6 +320,13 @@ export function usePiRpcEvents(
           turnActiveRef.current = false;
           setters.setIsCompacting(false);
           dispatch(sessionError({ sessionId: payload.sessionId, message: payload.message }));
+        }),
+      );
+
+      listeners.push(
+        await onPiRpcClaudeCommands((payload) => {
+          if (cancelled || payload.sessionId !== sid) return;
+          claudeCmdsRef.current = payload.commands ?? [];
         }),
       );
 

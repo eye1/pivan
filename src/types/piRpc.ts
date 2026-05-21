@@ -60,6 +60,11 @@ export interface PiRpcResponsePayload {
   data: unknown;
 }
 
+export interface PiRpcClaudeCommandsPayload {
+  sessionId: string;
+  commands: Array<{ name: string; description: string; source: string }>;
+}
+
 export interface AvailableModel {
   provider: string;
   id: string;

@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { truncateJson, isDiffContent, formatToolInput, extractStreamingPreview } from "../lib/pi";
+import {
+  truncateJson,
+  isDiffContent,
+  formatToolInput,
+  extractStreamingPreview,
+  routePiCommand,
+} from "../lib/pi";
 
 describe("truncateJson", () => {
   it("returns short strings unchanged", () => {
@@ -116,5 +122,138 @@ describe("extractStreamingPreview", () => {
 
   it("returns ... for empty input", () => {
     expect(extractStreamingPreview("")).toBe("...");
+  });
+});
+
+// ── routePiCommand ──
+
+describe("routePiCommand", () => {
+  it("returns null for non-slash text", () => {
+    expect(routePiCommand("hello")).toBeNull();
+    expect(routePiCommand("")).toBeNull();
+  });
+
+  describe("/compact", () => {
+    it("routes to rpc with compact and startCompacting", () => {
+      const action = routePiCommand("/compact");
+      expect(action?.type).toBe("rpc");
+      if (action?.type === "rpc") {
+        expect(action.json).toContain("compact");
+        expect(action.startCompacting).toBe(true);
+      }
+    });
+  });
+
+  describe("unknown commands", () => {
+    it("returns send-prompt for unknown slash command", () => {
+      const action = routePiCommand("/unknown-command");
+      expect(action?.type).toBe("send-prompt");
+    });
+
+    it("/session returns error (not supported in GUI)", () => {
+      const action = routePiCommand("/session");
+      expect(action?.type).toBe("error");
+      if (action?.type === "error") {
+        expect(action.message).toContain("not supported");
+      }
+    });
+  });
+
+  describe("/name", () => {
+    it("returns error usage when no name provided", () => {
+      const action = routePiCommand("/name");
+      expect(action?.type).toBe("error");
+      if (action?.type === "error") {
+        expect(action.message).toContain("Usage");
+      }
+    });
+
+    it("returns error when only whitespace name", () => {
+      const action = routePiCommand("/name   ");
+      expect(action?.type).toBe("error");
+    });
+
+    it("returns error when no onRename callback", () => {
+      const action = routePiCommand("/name mysession");
+      expect(action?.type).toBe("error");
+    });
+
+    it("routes to rename with the new name", () => {
+      const onRename = () => {};
+      const action = routePiCommand("/name my-session", onRename);
+      expect(action?.type).toBe("rename");
+      if (action?.type === "rename") {
+        expect(action.name).toBe("my-session");
+      }
+    });
+
+    it("handles multi-word session names", () => {
+      const onRename = () => {};
+      const action = routePiCommand("/name My Cool Session", onRename);
+      expect(action?.type).toBe("rename");
+      if (action?.type === "rename") {
+        expect(action.name).toBe("My Cool Session");
+      }
+    });
+  });
+
+  describe("/model", () => {
+    it("routes to rpc with get_available_models", () => {
+      const action = routePiCommand("/model");
+      expect(action?.type).toBe("rpc");
+      if (action?.type === "rpc") {
+        expect(action.json).toContain("get_available_models");
+      }
+    });
+  });
+
+  describe("/resume", () => {
+    it("routes to rpc with list_sessions", () => {
+      const action = routePiCommand("/resume");
+      expect(action?.type).toBe("rpc");
+      if (action?.type === "rpc") {
+        expect(action.json).toContain("list_sessions");
+      }
+    });
+  });
+
+  describe("/new", () => {
+    it("routes /new to rpc with new_session", () => {
+      const action = routePiCommand("/new");
+      expect(action?.type).toBe("rpc");
+      if (action?.type === "rpc") {
+        expect(action.json).toContain("new_session");
+      }
+    });
+
+    it("routes /new-session to rpc with new_session", () => {
+      const action = routePiCommand("/new-session");
+      expect(action?.type).toBe("rpc");
+      if (action?.type === "rpc") {
+        expect(action.json).toContain("new_session");
+      }
+    });
+  });
+
+  describe("/help", () => {
+    it("returns ignore", () => {
+      expect(routePiCommand("/help")?.type).toBe("ignore");
+    });
+  });
+
+  describe("/settings", () => {
+    it("routes to show-settings", () => {
+      expect(routePiCommand("/settings")?.type).toBe("show-settings");
+    });
+  });
+
+  describe("/fork", () => {
+    it("routes to rpc with get_session_tree", () => {
+      const action = routePiCommand("/fork");
+      expect(action?.type).toBe("rpc");
+      if (action?.type === "rpc") {
+        expect(action.json).toContain("get_session_tree");
+      }
+    });
   });
 });

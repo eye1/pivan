@@ -313,6 +313,19 @@ fn pi_rpc_send_raw(
                 }));
                 return Ok(());
             }
+            "get_commands" => {
+                // Emit claude commands from .claude/commands/ before forwarding to pi.
+                // Pi's response (extensions) arrives separately via the event loop.
+                if let Ok(ws_root) = crate::workspace_ops::current_workspace_root() {
+                    let ws_path = std::path::Path::new(&ws_root);
+                    let claude_cmds = crate::pi_rpc_ops::scan_claude_commands(ws_path);
+                    let _ = app.emit("pi-rpc:claude-commands", serde_json::json!({
+                        "sessionId": session_id,
+                        "commands": claude_cmds,
+                    }));
+                }
+                // Fall through to handle.send_raw so pi also returns extension commands
+            }
             _ => {} // fall through to handle.send_raw
         }
     }

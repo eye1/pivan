@@ -101,17 +101,19 @@ export const piRpcSlice = createSlice({
       addActivity(state.sessions[sid], { type: "status", status: "disconnected", ts: Date.now() });
     },
 
-    sessionError(state, action: PayloadAction<{ sessionId: string; message: string }>) {
-      const { sessionId: sid, message } = action.payload;
+    sessionError(state, action: PayloadAction<{ sessionId: string; message: string; quiet?: boolean }>) {
+      const { sessionId: sid, message, quiet } = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].status = "error";
       state.sessions[sid].error = message;
       state.sessions[sid].isRunning = false;
-      addActivity(state.sessions[sid], {
-        type: "status",
-        status: `error: ${message}`,
-        ts: Date.now(),
-      });
+      if (!quiet) {
+        addActivity(state.sessions[sid], {
+          type: "status",
+          status: `error: ${message}`,
+          ts: Date.now(),
+        });
+      }
     },
 
     turnRunning(state, action: PayloadAction<string>) {
@@ -189,6 +191,8 @@ export const piRpcSlice = createSlice({
     ) {
       const { sessionId: sid, id, name, input } = action.payload;
       if (!state.sessions[sid]) return;
+      // Ignore tool events arriving after abort
+      if (!state.sessions[sid].isRunning) return;
       const log = state.sessions[sid].activityLog;
       // Find existing streaming entry for this tool call and update it
       let existing: (PiRpcActivityEntry & { type: "tool-call-streaming" }) | null = null;
@@ -226,6 +230,8 @@ export const piRpcSlice = createSlice({
     ) {
       const { sessionId: sid, id, name, input, editDiff } = action.payload;
       if (!state.sessions[sid]) return;
+      // Ignore tool events arriving after abort
+      if (!state.sessions[sid].isRunning) return;
       state.sessions[sid].currentToolUse = { id, name, input };
       // Remove all streaming entries — full tool-use replaces them
       const slog = state.sessions[sid].activityLog;
@@ -315,6 +321,13 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].error = null;
     },
 
+    clearError(state, action: PayloadAction<string>) {
+      const sid = action.payload;
+      if (state.sessions[sid]) {
+        state.sessions[sid].error = null;
+      }
+    },
+
     loadHistory(
       state,
       action: PayloadAction<{
@@ -375,6 +388,7 @@ export const {
   questionAnswered,
   userInputSent,
   clearActivity,
+  clearError,
   loadHistory,
   sessionRemoved,
 } = piRpcSlice.actions;

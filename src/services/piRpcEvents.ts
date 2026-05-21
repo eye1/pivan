@@ -13,6 +13,7 @@ import type {
   PiRpcDonePayload,
   PiRpcResponsePayload,
   PiRpcToolCallUpdatePayload,
+  PiRpcClaudeCommandsPayload,
 } from "../types/piRpc";
 
 export function onPiRpcStatus(handler: (payload: PiRpcStatusPayload) => void): Promise<UnlistenFn> {
@@ -63,4 +64,10 @@ export function onPiRpcResponse(
 
 export function onPiRpcError(handler: (payload: PiRpcErrorPayload) => void): Promise<UnlistenFn> {
   return listen<PiRpcErrorPayload>("pi-rpc:error", (e) => handler(e.payload));
+}
+
+export function onPiRpcClaudeCommands(
+  handler: (payload: PiRpcClaudeCommandsPayload) => void,
+): Promise<UnlistenFn> {
+  return listen<PiRpcClaudeCommandsPayload>("pi-rpc:claude-commands", (e) => handler(e.payload));
 }

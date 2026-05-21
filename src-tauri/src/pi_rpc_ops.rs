@@ -951,6 +951,48 @@ fn run_event_loop(
     Ok(())
 }
 
+/// Scan .claude/commands/ for workspace slash commands (rh-* prefixed .md files).
+/// Parses the first H1 heading as the command description.
+pub fn scan_claude_commands(workspace_root: &Path) -> Vec<serde_json::Value> {
+    let dir = workspace_root.join(".claude/commands");
+    if !dir.exists() {
+        return vec![];
+    }
+    let mut cmds = Vec::new();
+    if let Ok(entries) = fs::read_dir(&dir) {
+        for entry in entries.flatten() {
+            let path = entry.path();
+            if path.extension().and_then(|e| e.to_str()) != Some("md") {
+                continue;
+            }
+            let name = path
+                .file_stem()
+                .and_then(|n| n.to_str())
+                .unwrap_or("")
+                .to_string();
+            if name.is_empty() {
+                continue;
+            }
+            // Parse first H1 line as description
+            let description = if let Ok(content) = fs::read_to_string(&path) {
+                content
+                    .lines()
+                    .find(|l| l.starts_with("# "))
+                    .map(|l| l[2..].trim().to_string())
+                    .unwrap_or_default()
+            } else {
+                String::new()
+            };
+            cmds.push(serde_json::json!({
+                "name": name,
+                "description": description,
+                "source": "claude-command"
+            }));
+        }
+    }
+    cmds
+}
+
 // ── Tests ──
 
 #[cfg(test)]

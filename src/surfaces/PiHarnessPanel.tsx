@@ -15,9 +15,11 @@ import { piRpcSendInput, piRpcSendAnswer, piRpcSendAbort, piRpcSendRaw } from ".
 import {
   sessionError,
   turnAborted,
+  turnRunning,
   questionAnswered,
   userInputSent,
   clearActivity,
+  clearError,
 } from "../store/slices/piRpcSlice";
 
 import { formatRelativeTime } from "../lib/format";
@@ -206,6 +208,8 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
       if (!action) return;
       switch (action.type) {
         case "rpc":
+          if (action.startCompacting) setIsCompacting(true);
+          if (action.lockInput) dispatch(turnRunning(sessionId));
           void piRpcSendRaw(sessionId, action.json);
           break;
         case "rpc+dispatch":
@@ -213,7 +217,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
           void piRpcSendRaw(sessionId, action.json);
           break;
         case "error":
-          dispatch(sessionError({ sessionId, message: action.message }));
+          dispatch(sessionError({ sessionId, message: action.message, quiet: true }));
           break;
         case "rename":
           if (onRename) onRename(action.name);
@@ -230,14 +234,14 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
           break;
       }
     },
-    [dispatch, sessionId, onRename],
+    [dispatch, sessionId, onRename, setIsCompacting],
   );
 
   // ── Send a message ──
   const handleSend = useCallback(
     (forceText?: string) => {
       const raw = forceText ?? inputText;
-      if (!raw.trim() || isRunning) return;
+      if (!raw.trim() || isRunning || isCompacting) return;
 
       const text = raw.trim();
       setInputText("");
@@ -253,7 +257,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
       dispatch(userInputSent({ sessionId, text }));
       void piRpcSendInput(sessionId, text);
     },
-    [dispatch, inputText, isRunning, sessionId, onRename, executeAction],
+    [dispatch, inputText, isRunning, isCompacting, sessionId, onRename, executeAction],
   );
 
   // ── Handle key events ──
@@ -362,6 +366,13 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
       {error && (
         <div className="pi-error-banner">
           <span>⚠️ {error}</span>
+          <button
+            className="pi-error-close"
+            onClick={() => dispatch(clearError(sessionId))}
+            aria-label="Dismiss"
+          >
+            ✕
+          </button>
         </div>
       )}
 
@@ -460,7 +471,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
         <button
           className="secondary-button"
           onClick={() => handleSend()}
-          disabled={!isConnected || isRunning || !inputText.trim()}
+          disabled={!isConnected || isRunning || isCompacting || !inputText.trim()}
         >
           Send
         </button>

@@ -30,6 +30,7 @@ export interface EntryProps {
   isStreaming: boolean;
   collapsed?: boolean;
   isPendingTool?: boolean;
+  isRunning?: boolean;
 }
 
 // ── Activity entry (memoized) ──
@@ -39,6 +40,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   isStreaming,
   collapsed,
   isPendingTool,
+  isRunning,
 }: EntryProps) {
   switch (entry.type) {
     case "text":
@@ -121,7 +123,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             <span className="dimmed">
               {formatToolInput(entry.name, entry.input) || truncateJson(entry.input, 80)}
             </span>
-            {isPendingTool && <LiveTimer />}
+            {isPendingTool && isRunning && <LiveTimer />}
           </summary>
           <div className="pi-entry-body">
             <pre className="pi-entry-pre">{JSON.stringify(entry.input, null, 2)}</pre>
@@ -221,7 +223,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           <summary className="pi-entry-summary">
             <span>🔧</span> <strong>{toolName}:</strong>{" "}
             <span className="dimmed">streaming...</span>
-            <LiveTimer />
+            {isRunning && <LiveTimer />}
           </summary>
           <div className="pi-entry-body">
             <pre className="pi-entry-pre">{partialText}</pre>
