@@ -29,6 +29,13 @@ export interface PiRpcToolResultPayload {
   isError: boolean;
 }
 
+export interface PiRpcToolCallUpdatePayload {
+  sessionId: string;
+  id: string;
+  name: string;
+  input: string;
+}
+
 export interface PiRpcQuestionPayload {
   sessionId: string;
   id: string;

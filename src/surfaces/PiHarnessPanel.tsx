@@ -7,7 +7,7 @@ import type { AvailableModel, QuestionParams, TreeEntry } from "../types/piRpc";
 
 // ── Lib utilities ──
 
-import { truncateJson, isDiffContent } from "../lib/pi";
+import { truncateJson, isDiffContent, formatToolInput } from "../lib/pi";
 import { routePiCommand } from "../lib/pi";
 import type { PiCommandAction } from "../lib/pi";
 import { inferLanguage } from "../parsers";
@@ -115,6 +115,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
     allCommands,
     settingsData?.enableSkillCommands as boolean | undefined,
   );
+  const { showAutocomplete, autocompleteItems, autocompleteIdx, acRef } = ac;
 
   // ── Question select: derive picker from Redux (no bridging useEffect) ──
   const activeQuestion = useAppSelector((s: RootState) =>
@@ -392,7 +393,13 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
         {(() => {
           const rendered: React.ReactNode[] = [];
           const skip = new Set<number>();
-          let thinkingCount = 0;
+          // Collapse entries older than 20 steps (except user messages)
+          // Count total non-user entries first
+          let totalSteps = 0;
+          for (const e of activityLog) {
+            if (e.type !== "user-input") totalSteps++;
+          }
+          let stepCount = 0;
           for (let i = 0; i < activityLog.length; i++) {
             if (skip.has(i)) continue;
             const entry = activityLog[i];
@@ -424,8 +431,8 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
                     open={isEditTool || isWriteTool}
                   >
                     <summary className="pi-entry-summary">
-                      <span>🔧</span> <strong>{tu.name}</strong>{" "}
-                      <span className="dimmed">{truncateJson(tu.input, 100)}</span>
+                      <span>🔧</span> <strong>{tu.name}:</strong>{" "}
+                      <span className="dimmed">{formatToolInput(tu.name, tu.input) || truncateJson(tu.input, 80)}</span>
                     </summary>
                     <div className="pi-entry-body">
                       {isWriteTool && tu.input ? (
@@ -446,6 +453,25 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
                           )}
                           value={((tu.input as Record<string, unknown>).content as string) || ""}
                           theme="vs-dark"
+                          onMount={(editor) => {
+                            const domNode = editor.getDomNode();
+                            if (!domNode) return;
+                            const onWheel = (e: WheelEvent) => {
+                              if (editor.hasWidgetFocus()) {
+                                e.preventDefault();
+                                e.stopPropagation();
+                                const target = editor.getScrollTop() + e.deltaY;
+                                editor.setScrollTop(target);
+                              }
+                            };
+                            const onKeyDown = (e: KeyboardEvent) => {
+                              if (e.key === 'Escape' && editor.hasWidgetFocus()) {
+                                (domNode.querySelector('textarea') as HTMLElement)?.blur();
+                              }
+                            };
+                            domNode.addEventListener('wheel', onWheel, { passive: false });
+                            domNode.addEventListener('keydown', onKeyDown);
+                          }}
                           options={{
                             readOnly: true,
                             minimap: { enabled: false },
@@ -453,6 +479,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
                               verticalScrollbarSize: 6,
                               horizontalScrollbarSize: 6,
                               useShadows: false,
+                              handleMouseWheel: false,
                             },
                             overviewRulerLanes: 0,
                             hideCursorInOverviewRuler: true,
@@ -483,21 +510,24 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
               isRunning &&
               ((entry.type === "text" && i === lastTextIdx) ||
                 (entry.type === "thinking" && i === lastThinkingIdx));
-            if (entry.type === "thinking") thinkingCount++;
-            const collapse = entry.type === "thinking" && thinkingCount > 3 && !isStreaming;
+            // Increment step counter for non-user entries
+            const isUser = entry.type === "user-input";
+            if (!isUser) stepCount++;
+            // Collapse entries older than 20 steps (except user messages and streaming)
+            const collapse = !isUser && totalSteps > 50 && stepCount <= totalSteps - 50 && !isStreaming;
             // Check if this tool-use entry has no matching result (pending)
             const isPendingTool =
               entry.type === "tool-use" &&
               "id" in entry &&
               !activityLog.some(
-                (e, j) => j > i && e.type === "tool-result" && e.toolUseId === (entry as any).id,
+                (e, j) => j > i && e.type === "tool-result" && e.toolUseId === entry.id,
               );
             rendered.push(
               <ActivityEntry
                 key={i}
                 entry={entry}
                 isStreaming={isStreaming}
-                thinkingCollapsed={collapse}
+                collapsed={collapse}
                 isPendingTool={isPendingTool}
               />,
             );
@@ -530,12 +560,12 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
         <span className="pi-status-info">${sessionCost.toFixed(2)}</span>
       </div>
       <div className="pi-input-bar">
-        {ac.showAutocomplete && ac.autocompleteItems.length > 0 && (
-          <div className="pi-autocomplete" ref={ac.acRef}>
-            {ac.autocompleteItems.map((item, i) => (
+        {showAutocomplete && autocompleteItems.length > 0 && (
+          <div className="pi-autocomplete" ref={acRef}>
+            {autocompleteItems.map((item, i) => (
               <div
                 key={item.name}
-                className={`pi-autocomplete-item${i === ac.autocompleteIdx ? " pi-autocomplete-selected" : ""}`}
+                className={`pi-autocomplete-item${i === autocompleteIdx ? " pi-autocomplete-selected" : ""}`}
                 onMouseDown={(e) => {
                   e.preventDefault();
                   setInputText(`/${item.name} `);

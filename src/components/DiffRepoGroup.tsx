@@ -87,7 +87,7 @@ export function DiffRepoGroup({
                 <span className="button-spinner" aria-hidden="true" /> Committing…
               </span>
             ) : (
-              "Commit & Push"
+              "⬆"
             )}
           </button>
         ) : null}

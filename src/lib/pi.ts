@@ -99,6 +99,40 @@ export function truncateJson(val: unknown, maxLen = 80): string {
   return str.length <= maxLen ? str : str.slice(0, maxLen) + "...";
 }
 
+/** Extract a human-readable summary from tool call args. */
+export function formatToolInput(name: string, input: unknown): string {
+  const args = input as Record<string, unknown> | undefined;
+  if (!args) return "";
+  switch (name) {
+    case "bash":
+      return (args.command as string) || "";
+    case "write":
+    case "edit":
+      return ((args.file_path as string) ?? (args.path as string)) || "";
+    case "read":
+      return ((args.path as string) ?? (args.file_path as string)) || "";
+    case "grep":
+      return (args.pattern as string) || "";
+    case "task":
+      return (args.description as string) || (args.prompt as string) || "";
+    default:
+      return "";
+  }
+}
+
+/** Extract a streaming preview from partial tool args JSON string. */
+export function extractStreamingPreview(argsJson: string): string {
+  if (!argsJson) return "...";
+  // Try "content" field (write/edit tools)
+  const contentMatch = argsJson.match(/"content"\s*:\s*"((?:[^"\\]|\\.)*)/);
+  if (contentMatch) return contentMatch[1].replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\"/g, '"');
+  // Try "command" field (bash tool)
+  const cmdMatch = argsJson.match(/"command"\s*:\s*"((?:[^"\\]|\\.)*)/);
+  if (cmdMatch) return cmdMatch[1];
+  // Fallback: raw accumulated JSON
+  return argsJson;
+}
+
 export function isDiffContent(text: string): boolean {
   const lines = text.split("\n");
   if (lines.length < 2) return false;

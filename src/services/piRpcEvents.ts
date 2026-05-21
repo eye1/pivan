@@ -12,6 +12,7 @@ import type {
   PiRpcErrorPayload,
   PiRpcDonePayload,
   PiRpcResponsePayload,
+  PiRpcToolCallUpdatePayload,
 } from "../types/piRpc";
 
 export function onPiRpcStatus(handler: (payload: PiRpcStatusPayload) => void): Promise<UnlistenFn> {
@@ -36,6 +37,12 @@ export function onPiRpcToolResult(
   handler: (payload: PiRpcToolResultPayload) => void,
 ): Promise<UnlistenFn> {
   return listen<PiRpcToolResultPayload>("pi-rpc:tool-result", (e) => handler(e.payload));
+}
+
+export function onPiRpcToolCallUpdate(
+  handler: (payload: PiRpcToolCallUpdatePayload) => void,
+): Promise<UnlistenFn> {
+  return listen<PiRpcToolCallUpdatePayload>("pi-rpc:toolcall-update", (e) => handler(e.payload));
 }
 
 export function onPiRpcQuestion(

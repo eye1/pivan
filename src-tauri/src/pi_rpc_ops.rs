@@ -205,6 +205,9 @@ pub enum PiRpcEvent {
     ThinkingDelta(String),
     ToolUse { id: String, name: String, input: serde_json::Value, edit_diff: Option<String> },
     ToolResult { tool_use_id: String, content: String, is_error: bool },
+    ToolCallStart { content_index: usize, tool_name: String },
+    ToolCallDelta { content_index: usize, delta: String },
+    ToolCallEnd { content_index: usize, tool_call_id: String, tool_name: String, args_json: String },
     Question { id: String, method: String, title: Option<String>, options: Option<Vec<String>>, message: Option<String> },
     Done { output_text: Option<String> },
     Response { command: String, data: serde_json::Value, #[allow(dead_code)] success: bool },
@@ -257,8 +260,47 @@ pub fn map_raw_event(raw: &str) -> PiRpcEvent {
                     }
                     "thinking_end" => PiRpcEvent::Error("internal".into()),
                     // toolcall_start/delta/end are internal message-update events.
-                    "toolcall_start" | "toolcall_delta" | "toolcall_end" => {
-                        PiRpcEvent::Error("internal".into())
+                    "toolcall_start" => {
+                        // Try to get the tool name from the message content blocks
+                        let tool_name = val.get("message")
+                            .and_then(|m| m.get("content"))
+                            .and_then(|c| c.as_array())
+                            .and_then(|blocks| {
+                                blocks.iter().find_map(|b| {
+                                    if b.get("type").and_then(|v| v.as_str()) == Some("tool_use") {
+                                        b.get("name").and_then(|v| v.as_str()).map(|s| s.to_string())
+                                    } else {
+                                        None
+                                    }
+                                })
+                            })
+                            .unwrap_or_default();
+                        let content_index = assistant_event.get("contentIndex").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                        // We don't emit an event here; just return information for the event loop
+                        // to initialize the accumulator.
+                        PiRpcEvent::ToolCallStart { content_index, tool_name }
+                    }
+                    "toolcall_delta" => {
+                        let content_index = assistant_event.get("contentIndex").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                        let delta = assistant_event.get("delta").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                        if delta.is_empty() {
+                            PiRpcEvent::Error("internal".into())
+                        } else {
+                            PiRpcEvent::ToolCallDelta { content_index, delta }
+                        }
+                    }
+                    "toolcall_end" => {
+                        let content_index = assistant_event.get("contentIndex").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+                        if let Some(tool_call) = assistant_event.get("toolCall") {
+                            let tool_call_id = tool_call.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                            let tool_name = tool_call.get("name").and_then(|v| v.as_str()).unwrap_or("tool").to_string();
+                            let args_json = tool_call.get("input")
+                                .map(|v| v.to_string())
+                                .unwrap_or_else(|| "{}".to_string());
+                            PiRpcEvent::ToolCallEnd { content_index, tool_call_id, tool_name, args_json }
+                        } else {
+                            PiRpcEvent::Error("internal".into())
+                        }
                     }
                     _ => PiRpcEvent::Error("internal".into()),
                 }
@@ -696,6 +738,9 @@ fn run_event_loop(
 
         emit_status(&app, &sid, "connected");
 
+        // Accumulate streaming tool call args (keyed by contentIndex)
+        let mut tool_call_acc: HashMap<usize, (String, String)> = HashMap::new();
+
         loop {
             line.clear();
             match reader.read_line(&mut line) {
@@ -826,6 +871,38 @@ fn run_event_loop(
                                     ..Default::default()
                                 });
                             }
+                        }
+                        PiRpcEvent::ToolCallStart { content_index, tool_name } => {
+                            tool_call_acc.entry(*content_index).or_insert_with(|| (String::new(), tool_name.clone()));
+                        }
+                        PiRpcEvent::ToolCallDelta { content_index, delta } => {
+                            let entry = tool_call_acc.entry(*content_index).or_insert_with(|| (String::new(), String::new()));
+                            entry.0.push_str(delta);
+                            // Emit incremental update so frontend shows streaming preview
+                            emit_event(&app, "pi-rpc:toolcall-update", PiRpcEventPayload {
+                                session_id: sid.clone(),
+                                id: Some(format!("pending-{content_index}")),
+                                name: Some(String::new()),
+                                input: Some(serde_json::Value::String(entry.0.clone())),
+                                ..Default::default()
+                            });
+                        }
+                        PiRpcEvent::ToolCallEnd { content_index, tool_call_id, tool_name, args_json } => {
+                            // Use the accumulated delta JSON if we have it; fall back to args_json from toolcall_end
+                            let (final_args, acc_tool_name) = if let Some((acc_json, name)) = tool_call_acc.remove(content_index) {
+                                let args = if !acc_json.is_empty() { acc_json } else { args_json.clone() };
+                                let name = if !name.is_empty() { name } else { tool_name.clone() };
+                                (args, name)
+                            } else {
+                                (args_json.clone(), tool_name.clone())
+                            };
+                            emit_event(&app, "pi-rpc:toolcall-update", PiRpcEventPayload {
+                                session_id: sid.clone(),
+                                id: Some(tool_call_id.clone()),
+                                name: Some(acc_tool_name),
+                                input: Some(serde_json::Value::String(final_args)),
+                                ..Default::default()
+                            });
                         }
                         PiRpcEvent::Error(msg) => {
                             emit_event(&app, "pi-rpc:error", PiRpcEventPayload {

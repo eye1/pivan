@@ -13,6 +13,7 @@ import {
   onPiRpcDone,
   onPiRpcResponse,
   onPiRpcError,
+  onPiRpcToolCallUpdate,
 } from "../services/piRpcEvents";
 import {
   sessionConnected,
@@ -22,6 +23,7 @@ import {
   turnIdle,
   textReceived,
   thinkingReceived,
+  toolCallUpdate,
   toolUseStarted,
   toolUseEnded,
   questionReceived,
@@ -143,6 +145,20 @@ export function usePiRpcEvents(
               name: payload.name,
               input: payload.input,
               editDiff: payload.editDiff,
+            }),
+          );
+        }),
+      );
+
+      listeners.push(
+        await onPiRpcToolCallUpdate((payload) => {
+          if (cancelled || payload.sessionId !== sid) return;
+          dispatch(
+            toolCallUpdate({
+              sessionId: payload.sessionId,
+              id: payload.id,
+              name: payload.name,
+              input: payload.input,
             }),
           );
         }),

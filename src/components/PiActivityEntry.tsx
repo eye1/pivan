@@ -4,8 +4,7 @@ import remarkGfm from "remark-gfm";
 import Editor from "@monaco-editor/react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { DiffRenderer } from "./PiDiffRenderer";
-import { isDiffContent } from "../lib/pi";
-import { truncateJson } from "../lib/pi";
+import { isDiffContent, formatToolInput, extractStreamingPreview, truncateJson } from "../lib/pi";
 import { inferLanguage } from "../parsers";
 
 // ── Safe link component ──
@@ -29,7 +28,7 @@ const markdownComponents: Components = { a: SafeLink };
 export interface EntryProps {
   entry: PiRpcActivityEntry;
   isStreaming: boolean;
-  thinkingCollapsed?: boolean;
+  collapsed?: boolean;
   isPendingTool?: boolean;
 }
 
@@ -38,14 +37,14 @@ export interface EntryProps {
 export const ActivityEntry = React.memo(function ActivityEntry({
   entry,
   isStreaming,
-  thinkingCollapsed,
+  collapsed,
   isPendingTool,
 }: EntryProps) {
   switch (entry.type) {
     case "text":
       if (isStreaming) {
         return (
-          <details open className="pi-entry-collapsible pi-entry-assistant">
+          <details open={!collapsed} className="pi-entry-collapsible pi-entry-assistant">
             <summary className="pi-entry-summary">💬 Assistant</summary>
             <div className="pi-entry-body">
               <pre className="pi-entry-pre">{entry.delta}</pre>
@@ -54,7 +53,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         );
       }
       return (
-        <details open className="pi-entry-collapsible pi-entry-assistant">
+        <details open={!collapsed} className="pi-entry-collapsible pi-entry-assistant">
           <summary className="pi-entry-summary">💬 Assistant</summary>
           <div className="pi-entry-body pi-entry-markdown">
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
@@ -67,7 +66,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
     case "thinking":
       if (isStreaming) {
         return (
-          <details open={!thinkingCollapsed} className="pi-entry-collapsible pi-entry-thinking">
+          <details open={!collapsed} className="pi-entry-collapsible pi-entry-thinking">
             <summary className="pi-entry-summary">💭 Thinking</summary>
             <div className="pi-entry-body">
               <pre className="pi-entry-pre">{entry.delta}</pre>
@@ -76,7 +75,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         );
       }
       return (
-        <details open={!thinkingCollapsed} className="pi-entry-collapsible pi-entry-thinking">
+        <details open={!collapsed} className="pi-entry-collapsible pi-entry-thinking">
           <summary className="pi-entry-summary">💭 Thinking</summary>
           <div className="pi-entry-body pi-entry-markdown">
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
@@ -103,7 +102,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         return (
           <details className="pi-entry-collapsible" open>
             <summary className="pi-entry-summary">
-              <span>🔧</span> <strong>{entry.name}</strong>
+              <span>🔧</span> <strong>{entry.name}:</strong>
               {filePath && <span className="dimmed"> {filePath}</span>}
               {editCount > 0 && (
                 <span className="dimmed">
@@ -118,8 +117,8 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       return (
         <details className="pi-entry-collapsible" open={isPendingTool}>
           <summary className="pi-entry-summary">
-            <span>🔧</span> <strong>{entry.name}</strong>{" "}
-            <span className="dimmed">{truncateJson(entry.input, 100)}</span>
+            <span>🔧</span> <strong>{entry.name}:</strong>{" "}
+            <span className="dimmed">{formatToolInput(entry.name, entry.input) || truncateJson(entry.input, 80)}</span>
             {isPendingTool && <LiveTimer />}
           </summary>
           <div className="pi-entry-body">
@@ -135,7 +134,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       const isWriteResult = entry.toolName === "write" && entry.filePath && !isDiff;
       const language = isWriteResult ? inferLanguage(entry.filePath!) : undefined;
       return (
-        <details className="pi-entry-collapsible">
+        <details className="pi-entry-collapsible" open={!collapsed}>
           <summary className="pi-entry-summary">
             🔧 Tool Result{isDiff ? " (diff)" : ""}
             {isWriteResult ? ` (write: ${entry.filePath})` : ""}
@@ -147,6 +146,25 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                 defaultLanguage={language}
                 value={entry.content}
                 theme="vs-dark"
+                onMount={(editor) => {
+                  const domNode = editor.getDomNode();
+                  if (!domNode) return;
+                  const onWheel = (e: WheelEvent) => {
+                    if (editor.hasWidgetFocus()) {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      const target = editor.getScrollTop() + e.deltaY;
+                      editor.setScrollTop(target);
+                    }
+                  };
+                  const onKeyDown = (e: KeyboardEvent) => {
+                    if (e.key === 'Escape' && editor.hasWidgetFocus()) {
+                      (domNode.querySelector('textarea') as HTMLElement)?.blur();
+                    }
+                  };
+                  domNode.addEventListener('wheel', onWheel, { passive: false });
+                  domNode.addEventListener('keydown', onKeyDown);
+                }}
                 options={{
                   readOnly: true,
                   minimap: { enabled: false },
@@ -154,6 +172,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                     verticalScrollbarSize: 6,
                     horizontalScrollbarSize: 6,
                     useShadows: false,
+                    handleMouseWheel: false,
                   },
                   overviewRulerLanes: 0,
                   hideCursorInOverviewRuler: true,
@@ -176,7 +195,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
 
     case "question":
       return (
-        <details open className="pi-entry-collapsible">
+        <details open={!collapsed} className="pi-entry-collapsible">
           <summary className="pi-entry-summary">🤖 Question</summary>
           <div className="pi-entry-body">{entry.label}</div>
         </details>
@@ -189,6 +208,25 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           <span className="pi-entry-body">{entry.text}</span>
         </div>
       );
+
+    case "tool-call-streaming": {
+      // Show plain-text preview of the streaming tool call args.
+      // Try to extract the "content" field from the partial args JSON.
+      const partialText = extractStreamingPreview((entry as any).partialArgs as string);
+      const toolName = (entry as any).name || "tool";
+      return (
+        <details open className="pi-entry-collapsible">
+          <summary className="pi-entry-summary">
+            <span>🔧</span> <strong>{toolName}:</strong>{" "}
+            <span className="dimmed">streaming...</span>
+            <LiveTimer />
+          </summary>
+          <div className="pi-entry-body">
+            <pre className="pi-entry-pre">{partialText}</pre>
+          </div>
+        </details>
+      );
+    }
 
     case "status":
       return (

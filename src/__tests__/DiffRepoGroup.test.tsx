@@ -82,6 +82,7 @@ describe("DiffRepoGroup", () => {
     );
 
     expect(screen.queryByText("Commit & Push")).toBeNull();
+    expect(screen.queryByText("⬆")).toBeNull();
   });
 
   it("shows commit action when repo allows it", () => {
@@ -98,6 +99,6 @@ describe("DiffRepoGroup", () => {
       />,
     );
 
-    expect(screen.getByText("Commit & Push")).toBeDefined();
+    expect(screen.getByText("⬆")).toBeDefined();
   });
 });

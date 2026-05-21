@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { truncateJson, isDiffContent } from "../lib/pi";
+import { truncateJson, isDiffContent, formatToolInput, extractStreamingPreview } from "../lib/pi";
 
 describe("truncateJson", () => {
   it("returns short strings unchanged", () => {
@@ -56,5 +56,64 @@ describe("isDiffContent", () => {
 
   it("returns false for empty string", () => {
     expect(isDiffContent("")).toBe(false);
+  });
+});
+
+describe("formatToolInput", () => {
+  it("extracts command from bash args", () => {
+    expect(formatToolInput("bash", { command: "ls -la" })).toBe("ls -la");
+  });
+
+  it("extracts file_path from write args", () => {
+    expect(formatToolInput("write", { file_path: "/foo/bar.ts" })).toBe("/foo/bar.ts");
+  });
+
+  it("extracts path from edit args", () => {
+    expect(formatToolInput("edit", { path: "/foo/bar.ts" })).toBe("/foo/bar.ts");
+  });
+
+  it("extracts path from read args", () => {
+    expect(formatToolInput("read", { path: "/foo/bar.ts" })).toBe("/foo/bar.ts");
+  });
+
+  it("extracts pattern from grep args", () => {
+    expect(formatToolInput("grep", { pattern: "TODO" })).toBe("TODO");
+  });
+
+  it("returns empty string for unknown tool", () => {
+    expect(formatToolInput("unknown_tool", { x: 1 })).toBe("");
+  });
+
+  it("returns empty string for null input", () => {
+    expect(formatToolInput("bash", null)).toBe("");
+  });
+
+  it("returns empty string when field missing", () => {
+    expect(formatToolInput("bash", {})).toBe("");
+  });
+});
+
+describe("extractStreamingPreview", () => {
+  it("extracts content field from partial JSON", () => {
+    expect(extractStreamingPreview('{"file_path":"/f.ts","content":"hello world"'))
+      .toBe("hello world");
+  });
+
+  it("unescapes newlines in content", () => {
+    expect(extractStreamingPreview('{"content":"line1\\nline2"'))
+      .toBe("line1\nline2");
+  });
+
+  it("extracts command field from bash partial JSON", () => {
+    expect(extractStreamingPreview('{"command":"sleep 5 && echo done"'))
+      .toBe("sleep 5 && echo done");
+  });
+
+  it("falls back to raw JSON for unrecognised fields", () => {
+    expect(extractStreamingPreview('{"unknown":"val"')).toBe('{"unknown":"val"');
+  });
+
+  it("returns ... for empty input", () => {
+    expect(extractStreamingPreview("")).toBe("...");
   });
 });

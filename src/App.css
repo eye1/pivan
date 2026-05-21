@@ -2298,7 +2298,8 @@ code {
 }
 
 .diff-commit-button {
-  min-width: 116px;
+  min-width: 32px;
+  padding: 2px 8px;
   flex: 0 0 auto;
 }
 

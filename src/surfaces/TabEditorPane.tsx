@@ -117,6 +117,7 @@ export function TabEditorPane({ tab, markdownMode }: { tab: OpenTab; markdownMod
 
   // Stable onMount — stores editor ref without creating a new function each render.
   const handleEditorMount = useCallback((editor: Parameters<OnMount>[0]) => {
+    /* editorRef assignment happens in onMount callback, not during render */
     editorRef.current = editor;
   }, []);
 

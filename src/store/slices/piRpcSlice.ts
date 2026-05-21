@@ -17,7 +17,8 @@ export type PiRpcActivityEntry =
     }
   | { type: "question"; id: string; method: string; label: string; options?: string[]; ts: number }
   | { type: "user-input"; text: string; ts: number }
-  | { type: "status"; status: string; ts: number };
+  | { type: "status"; status: string; ts: number }
+  | { type: "tool-call-streaming"; id: string; name: string; partialArgs: string; ts: number };
 
 export type PiRpcSessionState = {
   sessionId: string;
@@ -177,6 +178,42 @@ export const piRpcSlice = createSlice({
       }
     },
 
+    toolCallUpdate(
+      state,
+      action: PayloadAction<{
+        sessionId: string;
+        id: string;
+        name: string;
+        input: string;
+      }>,
+    ) {
+      const { sessionId: sid, id, name, input } = action.payload;
+      if (!state.sessions[sid]) return;
+      const log = state.sessions[sid].activityLog;
+      // Find existing streaming entry for this tool call and update it
+      let existing: PiRpcActivityEntry | null = null;
+      for (let i = log.length - 1; i >= 0; i--) {
+        if (log[i].type === "tool-call-streaming" && (log[i] as any).id === id) {
+          existing = log[i] as any as PiRpcActivityEntry;
+          break;
+        }
+      }
+      if (existing) {
+        const ex = existing as any;
+        ex.partialArgs = input;
+        ex.name = name || ex.name;
+        ex.ts = Date.now();
+      } else {
+        addActivity(state.sessions[sid], {
+          type: "tool-call-streaming",
+          id,
+          name: name || "",
+          partialArgs: input,
+          ts: Date.now(),
+        });
+      }
+    },
+
     toolUseStarted(
       state,
       action: PayloadAction<{
@@ -190,6 +227,13 @@ export const piRpcSlice = createSlice({
       const { sessionId: sid, id, name, input, editDiff } = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].currentToolUse = { id, name, input };
+      // Remove all streaming entries — full tool-use replaces them
+      const slog = state.sessions[sid].activityLog;
+      for (let i = slog.length - 1; i >= 0; i--) {
+        if (slog[i].type === "tool-call-streaming") {
+          slog.splice(i, 1);
+        }
+      }
       addActivity(state.sessions[sid], {
         type: "tool-use",
         id: id,
@@ -324,6 +368,7 @@ export const {
   turnAborted,
   textReceived,
   thinkingReceived,
+  toolCallUpdate,
   toolUseStarted,
   toolUseEnded,
   questionReceived,
