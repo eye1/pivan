@@ -516,7 +516,8 @@ pub fn run() {
             pi_rpc_close_session,
             start_dictation,
             stop_dictation,
-            append_state_log_line
+            append_state_log_line,
+            log_metric
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
@@ -546,3 +547,8 @@ fn set_app_dock_icon() {
 
 #[cfg(not(target_os = "macos"))]
 fn set_app_dock_icon() {}
+
+#[tauri::command]
+fn log_metric(msg: String) {
+    eprintln!("[metric] {msg}");
+}

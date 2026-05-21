@@ -833,7 +833,7 @@ fn run_event_loop(
                                             "id": msg.get("entryId").and_then(|v| v.as_str()).unwrap_or(""),
                                             "parentId": null,
                                             "type": "message",
-                                            "role": "unknown",
+                                            "role": msg.get("role").and_then(|v| v.as_str()).unwrap_or("unknown"),
                                             "text": msg.get("text").and_then(|v| v.as_str()).unwrap_or(""),
                                             "isCurrent": false,
                                             "isLeaf": true,

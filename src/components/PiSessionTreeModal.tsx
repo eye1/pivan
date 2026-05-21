@@ -17,7 +17,7 @@ export function SessionTreeModal({
 }) {
   const tree = useMemo(() => buildTree(entries), [entries]);
   const items = useMemo(
-    () => tree.filter((e) => e.type === "message" && (e.role === "user" || e.role === "assistant")),
+    () => tree.filter((e) => e.type === "message"),
     [tree],
   );
 
@@ -33,7 +33,7 @@ export function SessionTreeModal({
           <span className="pi-tree-item" style={{ paddingLeft: `${e.depth * 16}px` }}>
             <span className="pi-tree-prefix">{prefix}</span>
             <span className={`pi-tree-icon pi-tree-icon-${e.role}`}>
-              {e.role === "user" ? "👤" : "🤖"}
+              {e.role === "user" ? "👤" : e.role === "assistant" ? "🤖" : "💬"}
             </span>
             <span className="pi-tree-text">{e.text}</span>
             {e.isCurrent && <span className="pi-tree-current-label">‹ current</span>}
@@ -46,7 +46,7 @@ export function SessionTreeModal({
       }}
       onSelect={(item) => {
         const e = item as (typeof items)[0];
-        if (!e.isCurrent && !e.isLeaf) onBranch(e.id);
+        if (!e.isCurrent) onBranch(e.id);
       }}
       onClose={onClose}
     />

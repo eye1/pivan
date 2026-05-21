@@ -1,5 +1,6 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import { type UnlistenFn } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
 import type { AppDispatch } from "../store/store";
 import type { AvailableModel, TreeEntry } from "../types/piRpc";
 import { piRpcSendRaw } from "../services/piRpc";
@@ -95,6 +96,9 @@ export function usePiRpcEvents(
             turnActiveRef.current = false;
             dispatch(sessionDisconnected(payload.sessionId));
           } else if (st === "idle") {
+            performance.mark("pi-rpc:idle-received");
+            const gap = performance.measure("pi-rpc:stream-to-idle", { start: "pi-rpc:last-stream", end: "pi-rpc:idle-received" });
+            void invoke("log_metric", { msg: `stream-to-idle gap: ${Math.round(gap.duration)}ms` });
             turnActiveRef.current = false;
             dispatch(turnIdle(payload.sessionId));
             // Refresh state after each turn (model may have changed)
@@ -110,6 +114,7 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcText((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
+          performance.mark("pi-rpc:last-stream");
           if (!turnActiveRef.current) {
             turnActiveRef.current = true;
             dispatch(turnRunning(payload.sessionId));
@@ -203,6 +208,9 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcDone((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
+          performance.mark("pi-rpc:done-received");
+          const doneGap = performance.measure("pi-rpc:stream-to-done", { start: "pi-rpc:last-stream", end: "pi-rpc:done-received" });
+          void invoke("log_metric", { msg: `stream-to-done gap: ${Math.round(doneGap.duration)}ms` });
           turnActiveRef.current = false;
           dispatch(turnIdle(payload.sessionId));
           void piRpcSendRaw(payload.sessionId, JSON.stringify({ type: "get_state" }));
@@ -247,6 +255,8 @@ export function usePiRpcEvents(
             const builtins = [
               { name: "compact", description: "Compact session context", source: "builtin" },
               { name: "fork", description: "Browse and fork session entries", source: "builtin" },
+              { name: "login", description: "Login (CLI only — use terminal)", source: "builtin" },
+              { name: "logout", description: "Logout (CLI only — use terminal)", source: "builtin" },
               { name: "model", description: "Select model", source: "builtin" },
               { name: "name", description: "Rename session tab", source: "builtin" },
               { name: "new", description: "Start a new session", source: "builtin" },
