@@ -43,16 +43,15 @@ export function computeFileWatchRoutes(
   if (kind === "file-changed") {
     const hitPath =
       Object.values(state.tabs.byId).find(
-        (tab) =>
-          (tab.kind === "project-file" || tab.kind === "task-artifact") && tab.path === path,
+        (tab) => (tab.kind === "project-file" || tab.kind === "task-artifact") && tab.path === path,
       )?.path ?? null;
     if (hitPath) {
       routes.refreshTabs = hitPath;
     }
 
     const gitDiffPath =
-      Object.values(state.tabs.byId).find((tab) => tab.kind === "git-diff" && tab.path === path)?.path ??
-      null;
+      Object.values(state.tabs.byId).find((tab) => tab.kind === "git-diff" && tab.path === path)
+        ?.path ?? null;
     if (gitDiffPath) {
       routes.refreshDiffPath = gitDiffPath;
     }

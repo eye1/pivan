@@ -40,7 +40,10 @@ function areRepoStatusesEqual(a: MultiRepoGitStatus | null, b: MultiRepoGitStatu
   });
 }
 
-function nextSelectedDiffPath(currentPath: string | null, statuses: MultiRepoGitStatus): string | null {
+function nextSelectedDiffPath(
+  currentPath: string | null,
+  statuses: MultiRepoGitStatus,
+): string | null {
   const files = statuses.flatMap((repo) => repo.files);
   if (files.length === 0) {
     return null;

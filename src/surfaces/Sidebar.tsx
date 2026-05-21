@@ -28,7 +28,12 @@ import {
 } from "../store/thunks/workspaceThunks";
 import { commitAndPushRepo, loadAllGitStatus } from "../store/thunks/gitThunks";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
-import { computeEpicProgressPercent, filterVisibleTasks, isCompletedEpic, isOngoingEpic } from "../parsers";
+import {
+  computeEpicProgressPercent,
+  filterVisibleTasks,
+  isCompletedEpic,
+  isOngoingEpic,
+} from "../parsers";
 import { buildProjectTree } from "../parsers";
 import { EmptyState } from "../sharedComponents";
 import { FileSearchResults } from "../components/FileSearchResults";
@@ -374,9 +379,7 @@ export function Sidebar({
                 onOpenTaskArtifact={(task, fileName) =>
                   dispatch(openTaskArtifactForTask({ task, fileName }))
                 }
-                onRevealTask={(taskPath) =>
-                  dispatch(revealTaskPathInProjectBrowser({ taskPath }))
-                }
+                onRevealTask={(taskPath) => dispatch(revealTaskPathInProjectBrowser({ taskPath }))}
                 onRevealEpic={(epicPath) =>
                   dispatch(revealFileInProjectBrowser({ filePath: epicPath }))
                 }
@@ -396,9 +399,7 @@ export function Sidebar({
                 onOpenTaskArtifact={(task, fileName) =>
                   dispatch(openTaskArtifactForTask({ task, fileName }))
                 }
-                onRevealTask={(taskPath) =>
-                  dispatch(revealTaskPathInProjectBrowser({ taskPath }))
-                }
+                onRevealTask={(taskPath) => dispatch(revealTaskPathInProjectBrowser({ taskPath }))}
                 onRevealEpic={(epicPath) =>
                   dispatch(revealFileInProjectBrowser({ filePath: epicPath }))
                 }
@@ -418,9 +419,7 @@ export function Sidebar({
                 onOpenTaskArtifact={(task, fileName) =>
                   dispatch(openTaskArtifactForTask({ task, fileName }))
                 }
-                onRevealTask={(taskPath) =>
-                  dispatch(revealTaskPathInProjectBrowser({ taskPath }))
-                }
+                onRevealTask={(taskPath) => dispatch(revealTaskPathInProjectBrowser({ taskPath }))}
                 onRevealEpic={(epicPath) =>
                   dispatch(revealFileInProjectBrowser({ filePath: epicPath }))
                 }
@@ -515,7 +514,10 @@ export function Sidebar({
                 </div>
               </div>
               {allReposGitStatus === null ? (
-                <EmptyState title="Loading git status" body="Inspecting changed files across repos…" />
+                <EmptyState
+                  title="Loading git status"
+                  body="Inspecting changed files across repos…"
+                />
               ) : reposWithChanges.length === 0 ? (
                 <EmptyState
                   title="Working tree clean across all repos"

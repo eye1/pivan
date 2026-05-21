@@ -247,7 +247,11 @@ function buildDigest(state: RootState): Record<string, unknown> {
 //   These are internal plumbing dispatched by `processHarnessEvent`; their lifecycle
 //   actions carry no debugging insight beyond what the surface-level actions
 //   (agentBusy, agentIdle, agentAwaitingInput, fileEdited, etc.) already provide.
-const EXCLUDED_PATTERNS: string[] = ["harness/refreshTouchedFiles", "harness/process", "tabs/tabContentDirtied"];
+const EXCLUDED_PATTERNS: string[] = [
+  "harness/refreshTouchedFiles",
+  "harness/process",
+  "tabs/tabContentDirtied",
+];
 
 function shouldSkip(actionType: string): boolean {
   return EXCLUDED_PATTERNS.some((p) => actionType.startsWith(p));

@@ -17,8 +17,7 @@ export function SessionTreeModal({
 }) {
   const tree = useMemo(() => buildTree(entries), [entries]);
   const items = useMemo(
-    () =>
-      tree.filter((e) => e.type === "message" && (e.role === "user" || e.role === "assistant")),
+    () => tree.filter((e) => e.type === "message" && (e.role === "user" || e.role === "assistant")),
     [tree],
   );
 

@@ -3,9 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { refreshWorkspaceSummary } from "../store/thunks/workspaceThunks";
-import {
-  loadWorkspaceFromCurrentDirectory,
-} from "../store/thunks/workspaceThunks";
+import { loadWorkspaceFromCurrentDirectory } from "../store/thunks/workspaceThunks";
 import {
   selectSelectedEpicId,
   selectSelectedTaskPath,

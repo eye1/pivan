@@ -55,7 +55,6 @@ export function resetCommentIdCounter(): void {
   nextIdCounter = 1;
 }
 
-
 // ── reviewSubmission — prompt formatter for review messages ──
 
 import type { CockpitTurn } from "../types";

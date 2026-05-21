@@ -12,7 +12,11 @@ export function SimpleDiff({ text }: { text: string }) {
         else if (m === "-") cls += " pi-dl-del";
         else if (line.substring(1).trim() === "...") cls += " pi-dl-skip";
         else cls += " pi-dl-ctx";
-        return <div key={i} className={cls}>{line}</div>;
+        return (
+          <div key={i} className={cls}>
+            {line}
+          </div>
+        );
       })}
     </pre>
   );
@@ -38,7 +42,11 @@ export function DiffRenderer({ content }: { content: string }) {
           else if (marker === "-") cls += " pi-dl-del";
           else if (rest.trim() === "...") cls += " pi-dl-skip";
           else cls += " pi-dl-ctx";
-          return <div key={i} className={cls}>{line}</div>;
+          return (
+            <div key={i} className={cls}>
+              {line}
+            </div>
+          );
         })}
       </pre>
     );
@@ -54,7 +62,11 @@ export function DiffRenderer({ content }: { content: string }) {
         else if (line.startsWith("+")) cls += " pi-dl-add";
         else if (line.startsWith("-")) cls += " pi-dl-del";
         else cls += " pi-dl-ctx";
-        return <div key={i} className={cls}>{line}</div>;
+        return (
+          <div key={i} className={cls}>
+            {line}
+          </div>
+        );
       })}
     </pre>
   );

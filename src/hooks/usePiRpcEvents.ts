@@ -1,10 +1,7 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import { type UnlistenFn } from "@tauri-apps/api/event";
 import type { AppDispatch } from "../store/store";
-import type {
-  AvailableModel,
-  TreeEntry,
-} from "../types/piRpc";
+import type { AvailableModel, TreeEntry } from "../types/piRpc";
 import { piRpcSendRaw } from "../services/piRpc";
 import {
   onPiRpcStatus,
@@ -39,9 +36,15 @@ export interface PiRpcEventSetters {
   setSessionCost: (cost: number) => void;
   setAvailableModels: (models: AvailableModel[]) => void;
   setAllCommands: (cmds: Array<{ name: string; description: string; source: string }>) => void;
-  setResumeSessions: (sessions: Array<{ id: string; path: string; label: string; timestamp: string }>) => void;
+  setResumeSessions: (
+    sessions: Array<{ id: string; path: string; label: string; timestamp: string }>,
+  ) => void;
   setInputText: (text: string) => void;
-  setSettingsData: (data: Record<string, unknown> | ((prev: Record<string, unknown> | null) => Record<string, unknown> | null)) => void;
+  setSettingsData: (
+    data:
+      | Record<string, unknown>
+      | ((prev: Record<string, unknown> | null) => Record<string, unknown> | null),
+  ) => void;
   setTreeEntries: (entries: TreeEntry[]) => void;
   setIsCompacting: (compacting: boolean) => void;
   inputRef: MutableRefObject<HTMLTextAreaElement | null>;
@@ -133,13 +136,15 @@ export function usePiRpcEvents(
           const input = payload.input as Record<string, unknown> | undefined;
           const filePath = (input?.file_path as string) ?? (input?.path as string) ?? undefined;
           currentToolInfoRef.current = { name: payload.name, filePath };
-          dispatch(toolUseStarted({
-            sessionId: payload.sessionId,
-            id: payload.id,
-            name: payload.name,
-            input: payload.input,
-            editDiff: payload.editDiff,
-          }));
+          dispatch(
+            toolUseStarted({
+              sessionId: payload.sessionId,
+              id: payload.id,
+              name: payload.name,
+              input: payload.input,
+              editDiff: payload.editDiff,
+            }),
+          );
         }),
       );
 
@@ -147,14 +152,16 @@ export function usePiRpcEvents(
         await onPiRpcToolResult((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
           const toolInfo = currentToolInfoRef.current;
-          dispatch(toolUseEnded({
-            sessionId: payload.sessionId,
-            toolUseId: payload.toolUseId,
-            content: payload.content,
-            isError: Boolean(payload.isError),
-            toolName: toolInfo?.name,
-            filePath: toolInfo?.filePath,
-          }));
+          dispatch(
+            toolUseEnded({
+              sessionId: payload.sessionId,
+              toolUseId: payload.toolUseId,
+              content: payload.content,
+              isError: Boolean(payload.isError),
+              toolName: toolInfo?.name,
+              filePath: toolInfo?.filePath,
+            }),
+          );
           currentToolInfoRef.current = null;
         }),
       );
@@ -162,14 +169,16 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcQuestion((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          dispatch(questionReceived({
-            sessionId: payload.sessionId,
-            id: payload.id,
-            method: payload.method,
-            title: payload.title,
-            options: payload.options,
-            message: payload.message,
-          }));
+          dispatch(
+            questionReceived({
+              sessionId: payload.sessionId,
+              id: payload.id,
+              method: payload.method,
+              title: payload.title,
+              options: payload.options,
+              message: payload.message,
+            }),
+          );
         }),
       );
 
@@ -189,7 +198,12 @@ export function usePiRpcEvents(
           const { command, data } = payload;
 
           if (command === "get_state") {
-            const s = data as { model?: { provider?: string; id?: string; modelId?: string } | null; tokensUsed?: number; contextWindow?: number; cost?: number };
+            const s = data as {
+              model?: { provider?: string; id?: string; modelId?: string } | null;
+              tokensUsed?: number;
+              contextWindow?: number;
+              cost?: number;
+            };
             if (s?.model) {
               const provider = s.model.provider;
               const modelId = s.model.id ?? s.model.modelId;
@@ -208,7 +222,9 @@ export function usePiRpcEvents(
             const m = data as { models?: AvailableModel[] };
             if (m?.models) setters.setAvailableModels(m.models);
           } else if (command === "get_commands") {
-            const c = data as { commands?: Array<{ name: string; description?: string; source?: string }> };
+            const c = data as {
+              commands?: Array<{ name: string; description?: string; source?: string }>;
+            };
             // Built-in commands always available (sidecar includes them; RPC only returns extensions)
             const builtins = [
               { name: "compact", description: "Compact session context", source: "builtin" },
@@ -220,20 +236,31 @@ export function usePiRpcEvents(
               { name: "session", description: "Show session stats", source: "builtin" },
               { name: "settings", description: "Open settings", source: "builtin" },
             ];
-            const rpcCmds = (c?.commands ?? []).map((x) => ({ name: x.name, description: x.description ?? "", source: x.source ?? "" }));
+            const rpcCmds = (c?.commands ?? []).map((x) => ({
+              name: x.name,
+              description: x.description ?? "",
+              source: x.source ?? "",
+            }));
             // Merge builtins with RPC commands (RPC commands override builtins with same name), sorted
             const rpcNames = new Set(rpcCmds.map((x) => x.name));
-            const merged = [...builtins.filter((b) => !rpcNames.has(b.name)), ...rpcCmds]
-              .sort((a, b) => a.name.localeCompare(b.name));
+            const merged = [...builtins.filter((b) => !rpcNames.has(b.name)), ...rpcCmds].sort(
+              (a, b) => a.name.localeCompare(b.name),
+            );
             setters.setAllCommands(merged);
           } else if (command === "list_sessions") {
-            const s = data as { sessions?: Array<{ id: string; path: string; label: string; timestamp: string }> };
+            const s = data as {
+              sessions?: Array<{ id: string; path: string; label: string; timestamp: string }>;
+            };
             if (s?.sessions) setters.setResumeSessions(s.sessions);
           } else if (command === "resume_session" || command === "switch_session") {
             dispatch(clearActivity(sessionId));
             setters.setInputText("");
           } else if (command === "get_session_stats") {
-            const stats = data as { tokens?: { total?: number }; cost?: number; contextUsage?: { tokens?: number; contextWindow?: number; percent?: number } };
+            const stats = data as {
+              tokens?: { total?: number };
+              cost?: number;
+              contextUsage?: { tokens?: number; contextWindow?: number; percent?: number };
+            };
             if (typeof stats?.cost === "number") setters.setSessionCost(stats.cost);
             const pct = stats?.contextUsage?.percent ?? 0;
             setters.setContextPct(pct);
@@ -257,7 +284,12 @@ export function usePiRpcEvents(
             dispatch(clearActivity(sessionId));
           } else if (command === "session_info") {
             const info = data as { model?: string; tokens?: number; cost?: number };
-            dispatch(userInputSent({ sessionId, text: `/session: ${info.model ?? "?"} — ${info.tokens ?? 0} tok — $${(info.cost ?? 0).toFixed(4)}` }));
+            dispatch(
+              userInputSent({
+                sessionId,
+                text: `/session: ${info.model ?? "?"} — ${info.tokens ?? 0} tok — $${(info.cost ?? 0).toFixed(4)}`,
+              }),
+            );
           } else if (command === "compact_status") {
             setters.setIsCompacting(true);
           } else if (command === "compact") {

@@ -5,7 +5,11 @@ export interface AutocompleteState {
   autocompleteItems: Array<{ name: string; description: string; source: string }>;
   autocompleteIdx: number;
   acRef: React.RefObject<HTMLDivElement | null>;
-  handleAutocompleteKeyDown: (e: React.KeyboardEvent, onSelect: (text: string) => void, setInputText: (text: string) => void) => boolean;
+  handleAutocompleteKeyDown: (
+    e: React.KeyboardEvent,
+    onSelect: (text: string) => void,
+    setInputText: (text: string) => void,
+  ) => boolean;
 }
 
 /**
@@ -19,7 +23,9 @@ export function usePiAutocomplete(
   enableSkillCommands: boolean | undefined,
 ): AutocompleteState {
   const [showAutocomplete, setShowAutocomplete] = useState(false);
-  const [autocompleteItems, setAutocompleteItems] = useState<Array<{ name: string; description: string; source: string }>>([]);
+  const [autocompleteItems, setAutocompleteItems] = useState<
+    Array<{ name: string; description: string; source: string }>
+  >([]);
   const [autocompleteIdx, setAutocompleteIdx] = useState(-1);
   const acRef = useRef<HTMLDivElement>(null);
 
@@ -73,14 +79,16 @@ export function usePiAutocomplete(
     }
     if (e.key === "Enter") {
       e.preventDefault();
-      const sel = autocompleteIdx >= 0 ? autocompleteItems[autocompleteIdx].name : autocompleteItems[0].name;
+      const sel =
+        autocompleteIdx >= 0 ? autocompleteItems[autocompleteIdx].name : autocompleteItems[0].name;
       setShowAutocomplete(false);
       onSelect(`/${sel} `);
       return true;
     }
     if (e.key === "Tab") {
       e.preventDefault();
-      const sel = autocompleteIdx >= 0 ? autocompleteItems[autocompleteIdx].name : autocompleteItems[0].name;
+      const sel =
+        autocompleteIdx >= 0 ? autocompleteItems[autocompleteIdx].name : autocompleteItems[0].name;
       setInputText(`/${sel} `);
       setShowAutocomplete(false);
       return true;

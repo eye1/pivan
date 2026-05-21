@@ -138,10 +138,7 @@ describe("gitThunks", () => {
     const result = await store.dispatch(commitAndPushRepo("/ws"));
 
     expect(result.type).toBe("git/commitAndPushRepo/fulfilled");
-    expect(mockCommitAndPushAll).toHaveBeenCalledWith(
-      "/ws",
-      "wip: commit all uncommitted files",
-    );
+    expect(mockCommitAndPushAll).toHaveBeenCalledWith("/ws", "wip: commit all uncommitted files");
     expect(mockListAllGitChanges).toHaveBeenCalledTimes(2);
     expect(mockReadGitHeadFile).toHaveBeenCalledWith("/ws/repos/km-payment/src/main.ts");
     expect(mockReadWorkspaceFile).toHaveBeenCalledWith("/ws/repos/km-payment/src/main.ts");

@@ -70,7 +70,8 @@ export function parseChecklistDocument(content: string): ParsedChecklistDocument
     phases,
     outputs,
     narrativeSections,
-    hasStructuredSurface: whatsLeftSection != null || phasesSection != null || outputsSection != null,
+    hasStructuredSurface:
+      whatsLeftSection != null || phasesSection != null || outputsSection != null,
   };
 }
 
@@ -236,8 +237,7 @@ export function isSectionBodyComplete(body: string): boolean {
   }
   // Heuristic for table/emoji format (✅ / 🔴 in cells)
   const hasIncomplete = body.includes("\u{1F534}") || /[-*+]\s+\[ \]/.test(body);
-  const hasWorkItems =
-    body.includes("\u2705") || body.includes("\u{1F534}") || /\[.?\]/.test(body);
+  const hasWorkItems = body.includes("\u2705") || body.includes("\u{1F534}") || /\[.?\]/.test(body);
   return hasWorkItems && !hasIncomplete;
 }
 

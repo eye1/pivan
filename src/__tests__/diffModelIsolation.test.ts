@@ -1,10 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  agentDiffKey,
-  agentDiffModelPaths,
-  gitDiffKey,
-  gitDiffModelPaths,
-} from "../lib/cockpit";
+import { agentDiffKey, agentDiffModelPaths, gitDiffKey, gitDiffModelPaths } from "../lib/cockpit";
 import { cockpitDiffModelPaths } from "../lib/cockpit";
 
 // ---------------------------------------------------------------------------

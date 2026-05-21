@@ -66,10 +66,7 @@ export const workspaceSlice = createSlice({
     expandedPathsSet(state, action: PayloadAction<string[]>) {
       state.expandedPaths = action.payload;
     },
-    directoryExpandedStateSynced(
-      state,
-      action: PayloadAction<{ path: string; isOpen: boolean }>,
-    ) {
+    directoryExpandedStateSynced(state, action: PayloadAction<{ path: string; isOpen: boolean }>) {
       const idx = state.expandedPaths.indexOf(action.payload.path);
       if (action.payload.isOpen && idx < 0) {
         state.expandedPaths.push(action.payload.path);

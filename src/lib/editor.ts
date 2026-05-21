@@ -23,7 +23,6 @@ export function withGlobalDrag(
   window.addEventListener("mouseup", onMouseUp);
 }
 
-
 // ── markdownTabRender — per-tab markdown rendering rules ──
 
 export const DEFAULT_MARKDOWN_MODE: MarkdownMode = "preview";
@@ -46,7 +45,6 @@ export function shouldRenderMarkdownPreviewPane(mode: MarkdownMode): boolean {
 export function isMarkdownSplitMode(mode: MarkdownMode): boolean {
   return mode === "split";
 }
-
 
 // ── terminalKeyEncoding — encode modified Enter keys for PTY ──
 

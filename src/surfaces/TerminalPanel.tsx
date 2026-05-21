@@ -23,10 +23,7 @@ import { closeTerminalSession, createTerminalSession, terminalWrite } from "../s
 import { registerTerminalInjector } from "../lib/dictation";
 import { useXtermTerminal } from "../hooks/useXtermTerminal";
 
-import {
-  piRpcStartSession,
-  piRpcCloseSession,
-} from "../services/piRpc";
+import { piRpcStartSession, piRpcCloseSession } from "../services/piRpc";
 import {
   sessionConnecting,
   sessionConnected,
@@ -38,8 +35,8 @@ import { PiHarnessPanel } from "./PiHarnessPanel";
 // ── Types ──
 
 interface PiTabInfo {
-  sessionId: string;     // UUID for piRpcSlice
-  bridgeSessionId: number | null;  // numeric ID for sessionsSlice (bridge events)
+  sessionId: string; // UUID for piRpcSlice
+  bridgeSessionId: number | null; // numeric ID for sessionsSlice (bridge events)
   label: string;
 }
 
@@ -81,7 +78,9 @@ export function TerminalPanel() {
   const [piFocusCounter, setPiFocusCounter] = useState(0);
 
   const renamePiTab = useCallback((sessionId: string, newName: string) => {
-    setPiTabs((prev) => prev.map((t) => (t.sessionId === sessionId ? { ...t, label: newName } : t)));
+    setPiTabs((prev) =>
+      prev.map((t) => (t.sessionId === sessionId ? { ...t, label: newName } : t)),
+    );
   }, []);
 
   const activeSessionIdRef = useRef<number | null>(activeSessionId);
@@ -129,7 +128,14 @@ export function TerminalPanel() {
     focusTerminal(activeSessionId);
     window.addEventListener("resize", fitActive);
     return () => window.removeEventListener("resize", fitActive);
-  }, [activeSessionId, activePiSessionId, sessions.length, terminalHeight, refitTerminal, focusTerminal]);
+  }, [
+    activeSessionId,
+    activePiSessionId,
+    sessions.length,
+    terminalHeight,
+    refitTerminal,
+    focusTerminal,
+  ]);
 
   // Dictation injector
   useEffect(() => {
@@ -224,23 +230,24 @@ export function TerminalPanel() {
     void piRpcStartSession(sid).then((bridgeSessionId) => {
       dispatch(sessionConnected(sid));
       // Update the tab with the numeric bridge session ID
-      setPiTabs((prev) =>
-        prev.map((t) => (t.sessionId === sid ? { ...t, bridgeSessionId } : t)),
-      );
+      setPiTabs((prev) => prev.map((t) => (t.sessionId === sid ? { ...t, bridgeSessionId } : t)));
       // Set as live terminal session so the cockpit/harness pipeline works
       dispatch(userLiveSessionChanged(bridgeSessionId));
       setPiFocusCounter((c) => c + 1);
     });
   }, [dispatch, workspaceRoot]);
 
-  const selectPiTab = useCallback((sessionId: string) => {
-    setActivePiSessionId(sessionId);
-    // Set as live terminal session so the cockpit shows this session's data
-    const tab = piTabs.find((t) => t.sessionId === sessionId);
-    if (tab?.bridgeSessionId != null) {
-      dispatch(userLiveSessionChanged(tab.bridgeSessionId));
-    }
-  }, [dispatch, piTabs]);
+  const selectPiTab = useCallback(
+    (sessionId: string) => {
+      setActivePiSessionId(sessionId);
+      // Set as live terminal session so the cockpit shows this session's data
+      const tab = piTabs.find((t) => t.sessionId === sessionId);
+      if (tab?.bridgeSessionId != null) {
+        dispatch(userLiveSessionChanged(tab.bridgeSessionId));
+      }
+    },
+    [dispatch, piTabs],
+  );
 
   const closePiTab = useCallback(
     async (sessionId: string) => {
@@ -384,7 +391,11 @@ export function TerminalPanel() {
                   : "terminal-session hidden"
               }
             >
-              <PiHarnessPanel sessionId={tab.sessionId} focusCounter={activePiSessionId === tab.sessionId ? piFocusCounter : undefined} onRename={(name) => renamePiTab(tab.sessionId, name)} />
+              <PiHarnessPanel
+                sessionId={tab.sessionId}
+                focusCounter={activePiSessionId === tab.sessionId ? piFocusCounter : undefined}
+                onRename={(name) => renamePiTab(tab.sessionId, name)}
+              />
             </div>
           ))}
           {sessions.map((session) => (
@@ -396,15 +407,14 @@ export function TerminalPanel() {
                   : "terminal-session hidden"
               }
             >
-                <div
-                  className="terminal-canvas"
-                  ref={(node) => {
-                    containerRefs.current[session.id] = node;
-                  }}
-                />
-              </div>
-            )
-          )}
+              <div
+                className="terminal-canvas"
+                ref={(node) => {
+                  containerRefs.current[session.id] = node;
+                }}
+              />
+            </div>
+          ))}
           {showPlaceholder && (
             <div className="terminal-placeholder">
               <div className="terminal-line prompt">$ no terminal session</div>

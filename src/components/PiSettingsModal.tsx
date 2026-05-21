@@ -14,13 +14,17 @@ export function SettingsModal({
 }) {
   const toggleSetting = (key: string, currentValue: unknown) => {
     const newValue = typeof currentValue === "boolean" ? !currentValue : currentValue;
-    void piRpcSendRaw(
-      sessionId,
-      JSON.stringify({ type: "set_setting", key, value: newValue }),
-    );
+    void piRpcSendRaw(sessionId, JSON.stringify({ type: "set_setting", key, value: newValue }));
   };
 
-  const thinkingLevels = (settings.thinkingLevels as string[]) ?? ["off", "minimal", "low", "medium", "high", "xhigh"];
+  const thinkingLevels = (settings.thinkingLevels as string[]) ?? [
+    "off",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+  ];
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -52,7 +56,9 @@ export function SettingsModal({
                     className="pi-setting-select"
                   >
                     {thinkingLevels.map((l) => (
-                      <option key={l} value={l}>{l}</option>
+                      <option key={l} value={l}>
+                        {l}
+                      </option>
                     ))}
                   </select>
                 </div>

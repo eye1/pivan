@@ -123,7 +123,7 @@ export function MarkdownSearchBar({ containerRef }: MarkdownSearchBarProps) {
         marks[activeIndex].classList.remove("search-active");
       }
 
-      const nextIndex = ((activeIndex + delta) % marks.length + marks.length) % marks.length;
+      const nextIndex = (((activeIndex + delta) % marks.length) + marks.length) % marks.length;
       setActiveIndex(nextIndex);
 
       const el = marks[nextIndex];

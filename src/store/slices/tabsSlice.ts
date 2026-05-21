@@ -48,7 +48,8 @@ export const tabsSlice = createSlice({
       delete state.byId[tabId];
       state.order = state.order.filter((id) => id !== tabId);
       if (state.activeTabId === tabId) {
-        state.activeTabId = state.previousActiveTabId ?? state.order[state.order.length - 1] ?? null;
+        state.activeTabId =
+          state.previousActiveTabId ?? state.order[state.order.length - 1] ?? null;
       }
       state.previousActiveTabId = null;
     },

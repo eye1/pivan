@@ -13,18 +13,13 @@ export function onDictationResult(
   return listen<DictationResultPayload>("dictation-result", (e) => handler(e.payload));
 }
 
-export function onDictationError(
-  handler: (message: string) => void,
-): Promise<UnlistenFn> {
+export function onDictationError(handler: (message: string) => void): Promise<UnlistenFn> {
   return listen<string>("dictation-error", (e) => handler(e.payload));
 }
 
-export function onToggleDictation(
-  handler: () => void,
-): Promise<UnlistenFn> {
+export function onToggleDictation(handler: () => void): Promise<UnlistenFn> {
   return listen("toggle-dictation", () => handler());
 }
-
 
 // ── dictationService — text injection with inter-chunk space tracking ──
 
@@ -56,17 +51,24 @@ let terminalInjector: TextInjector | null = null;
 
 export function registerMonacoInjector(fn: TextInjector): () => void {
   monacoInjector = fn;
-  return () => { monacoInjector = null; };
+  return () => {
+    monacoInjector = null;
+  };
 }
 
 export function registerTerminalInjector(fn: TextInjector): () => void {
   terminalInjector = fn;
-  return () => { terminalInjector = null; };
+  return () => {
+    terminalInjector = null;
+  };
 }
 
 function isMonacoFocused(): boolean {
   const el = document.activeElement;
-  return el !== null && (el.closest(".monaco-editor") !== null || el.closest(".monaco-diff-editor") !== null);
+  return (
+    el !== null &&
+    (el.closest(".monaco-editor") !== null || el.closest(".monaco-diff-editor") !== null)
+  );
 }
 
 function isTerminalFocused(): boolean {

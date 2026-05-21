@@ -1,7 +1,10 @@
 import { invoke } from "@tauri-apps/api/core";
 
 export function piRpcStartSession(sessionId: string, sessionPrompt?: string): Promise<number> {
-  return invoke<number>("pi_rpc_start_session", { sessionId, sessionPrompt: sessionPrompt ?? null });
+  return invoke<number>("pi_rpc_start_session", {
+    sessionId,
+    sessionPrompt: sessionPrompt ?? null,
+  });
 }
 
 export function piRpcSendInput(sessionId: string, message: string): Promise<void> {

@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { agentBusy, agentIdle, fileEdited, userLiveSessionChanged } from "../store/slices/harnessSlice";
+import {
+  agentBusy,
+  agentIdle,
+  fileEdited,
+  userLiveSessionChanged,
+} from "../store/slices/harnessSlice";
 import { sessionCreated, cockpitDiffSelected } from "../store/slices/sessionsSlice";
 import {
   selectVisibleTurnsForLiveSession,

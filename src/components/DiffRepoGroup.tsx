@@ -55,12 +55,16 @@ export function DiffRepoGroup({
               <span className="diff-repo-summary">
                 <span className="diff-repo-pill">{repoStatus.files.length} files</span>
                 {groupedFiles.changed.length > 0 ? (
-                  <span className="diff-repo-pill muted">{groupedFiles.changed.length} changed</span>
+                  <span className="diff-repo-pill muted">
+                    {groupedFiles.changed.length} changed
+                  </span>
                 ) : null}
                 {groupedFiles.added.length > 0 ? (
                   <span className="diff-repo-pill accent">{groupedFiles.added.length} new</span>
                 ) : null}
-                {repoStatus.branch ? <span className="diff-repo-branch">{repoStatus.branch}</span> : null}
+                {repoStatus.branch ? (
+                  <span className="diff-repo-branch">{repoStatus.branch}</span>
+                ) : null}
               </span>
             </span>
           </span>
@@ -88,7 +92,9 @@ export function DiffRepoGroup({
           </button>
         ) : null}
       </div>
-      {commitNotice ? <div className={`diff-status-note ${commitNotice.tone}`}>{commitNotice.message}</div> : null}
+      {commitNotice ? (
+        <div className={`diff-status-note ${commitNotice.tone}`}>{commitNotice.message}</div>
+      ) : null}
       {isExpanded ? (
         <div className="diff-repo-group-body">
           <div className="diff-file-groups compact">

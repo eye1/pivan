@@ -35,7 +35,8 @@ describe("DiffRenderer", () => {
   });
 
   it("renders unified diff format", () => {
-    const content = "@@ -1,3 +1,4 @@\n context\n+ added line\n- removed line\n--- a/file\n+++ b/file";
+    const content =
+      "@@ -1,3 +1,4 @@\n context\n+ added line\n- removed line\n--- a/file\n+++ b/file";
     const { container } = render(<DiffRenderer content={content} />);
 
     const lines = container.querySelectorAll(".pi-dl");

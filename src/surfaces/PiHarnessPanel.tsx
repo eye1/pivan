@@ -3,11 +3,7 @@ import { type UnlistenFn } from "@tauri-apps/api/event";
 
 // ── Types ──
 
-import type {
-  AvailableModel,
-  QuestionParams,
-  TreeEntry,
-} from "../types/piRpc";
+import type { AvailableModel, QuestionParams, TreeEntry } from "../types/piRpc";
 
 // ── Lib utilities ──
 
@@ -17,12 +13,7 @@ import type { PiCommandAction } from "../lib/pi";
 import { inferLanguage } from "../parsers";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
-import {
-  piRpcSendInput,
-  piRpcSendAnswer,
-  piRpcSendAbort,
-  piRpcSendRaw,
-} from "../services/piRpc";
+import { piRpcSendInput, piRpcSendAnswer, piRpcSendAbort, piRpcSendRaw } from "../services/piRpc";
 import {
   sessionError,
   turnAborted,
@@ -62,11 +53,16 @@ interface PiHarnessPanelProps {
 /** Return explicit static CSS class for autocomplete source badge (no template literals). */
 function acSourceClass(source: string): string {
   switch (source) {
-    case "extension": return "pi-ac-source-extension";
-    case "prompt":    return "pi-ac-source-prompt";
-    case "skill":     return "pi-ac-source-skill";
-    case "claude-command": return "pi-ac-source-claude-command";
-    default:          return "pi-ac-source-builtin";
+    case "extension":
+      return "pi-ac-source-extension";
+    case "prompt":
+      return "pi-ac-source-prompt";
+    case "skill":
+      return "pi-ac-source-skill";
+    case "claude-command":
+      return "pi-ac-source-claude-command";
+    default:
+      return "pi-ac-source-builtin";
   }
 }
 
@@ -91,8 +87,12 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
   const [contextPct, setContextPct] = useState<number>(0);
   const [sessionCost, setSessionCost] = useState<number>(0);
   const [isCompacting, setIsCompacting] = useState(false);
-  const [resumeSessions, setResumeSessions] = useState<Array<{ id: string; path: string; label: string; timestamp: string }>>([]);
-  const [allCommands, setAllCommands] = useState<Array<{ name: string; description: string; source: string }>>([]);
+  const [resumeSessions, setResumeSessions] = useState<
+    Array<{ id: string; path: string; label: string; timestamp: string }>
+  >([]);
+  const [allCommands, setAllCommands] = useState<
+    Array<{ name: string; description: string; source: string }>
+  >([]);
   const [settingsData, setSettingsData] = useState<Record<string, unknown> | null>(null);
   const [treeEntries, setTreeEntries] = useState<TreeEntry[]>([]);
 
@@ -110,11 +110,15 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
   const showSettings = settingsData !== null && userRequestedSettings && !userClosedSettings;
 
   // ── Autocomplete hook (extracted from inline state) ──
-  const ac = usePiAutocomplete(inputText, allCommands, settingsData?.enableSkillCommands as boolean | undefined);
+  const ac = usePiAutocomplete(
+    inputText,
+    allCommands,
+    settingsData?.enableSkillCommands as boolean | undefined,
+  );
 
   // ── Question select: derive picker from Redux (no bridging useEffect) ──
   const activeQuestion = useAppSelector((s: RootState) =>
-    sessionId ? s.piRpc.sessions[sessionId]?.activeQuestion ?? null : null,
+    sessionId ? (s.piRpc.sessions[sessionId]?.activeQuestion ?? null) : null,
   );
 
   // Reset question dismissed flag when a new question arrives
@@ -156,30 +160,33 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
   }, [userClosedModelPicker, userClosedResumePicker, userClosedTree, userClosedSettings]);
 
   // ── Tauri event listeners (hook delegates to services/piRpcEvents.ts) ──
-  const rpcSetters = useMemo((): PiRpcEventSetters => ({
-    setCurrentModel,
-    setContextPct,
-    setSessionCost,
-    setAvailableModels: (models) => {
-      setAvailableModels(models);
-      setUserClosedModelPicker(false);
-    },
-    setAllCommands,
-    setResumeSessions: (sessions) => {
-      setResumeSessions(sessions);
-      setUserClosedResumePicker(false);
-    },
-    setInputText,
-    setSettingsData: (data) => {
-      setSettingsData(data);
-    },
-    setTreeEntries: (entries) => {
-      setTreeEntries(entries);
-      setUserClosedTree(false);
-    },
-    setIsCompacting,
-    inputRef,
-  }), []);
+  const rpcSetters = useMemo(
+    (): PiRpcEventSetters => ({
+      setCurrentModel,
+      setContextPct,
+      setSessionCost,
+      setAvailableModels: (models) => {
+        setAvailableModels(models);
+        setUserClosedModelPicker(false);
+      },
+      setAllCommands,
+      setResumeSessions: (sessions) => {
+        setResumeSessions(sessions);
+        setUserClosedResumePicker(false);
+      },
+      setInputText,
+      setSettingsData: (data) => {
+        setSettingsData(data);
+      },
+      setTreeEntries: (entries) => {
+        setTreeEntries(entries);
+        setUserClosedTree(false);
+      },
+      setIsCompacting,
+      inputRef,
+    }),
+    [],
+  );
   usePiRpcEvents(sessionId, dispatch, rpcSetters, unlistenersRef);
 
   // ── Auto-scroll ──
@@ -198,54 +205,60 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
   }, []);
 
   // ── Execute a command action ──
-  const executeAction = useCallback((action: PiCommandAction | null) => {
-    if (!action) return;
-    switch (action.type) {
-      case "rpc":
-        void piRpcSendRaw(sessionId, action.json);
-        break;
-      case "rpc+dispatch":
-        dispatch(userInputSent({ sessionId, text: action.dispatchText }));
-        void piRpcSendRaw(sessionId, action.json);
-        break;
-      case "error":
-        dispatch(sessionError({ sessionId, message: action.message }));
-        break;
-      case "rename":
-        if (onRename) onRename(action.name);
-        break;
-      case "show-settings":
-        setUserRequestedSettings(true);
-        setUserClosedSettings(false);
-        void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
-        break;
-      case "send-prompt":
-        // Fall through: unknown /command → send as prompt
-        break;
-      case "ignore":
-        break;
-    }
-  }, [dispatch, sessionId, onRename]);
+  const executeAction = useCallback(
+    (action: PiCommandAction | null) => {
+      if (!action) return;
+      switch (action.type) {
+        case "rpc":
+          void piRpcSendRaw(sessionId, action.json);
+          break;
+        case "rpc+dispatch":
+          dispatch(userInputSent({ sessionId, text: action.dispatchText }));
+          void piRpcSendRaw(sessionId, action.json);
+          break;
+        case "error":
+          dispatch(sessionError({ sessionId, message: action.message }));
+          break;
+        case "rename":
+          if (onRename) onRename(action.name);
+          break;
+        case "show-settings":
+          setUserRequestedSettings(true);
+          setUserClosedSettings(false);
+          void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
+          break;
+        case "send-prompt":
+          // Fall through: unknown /command → send as prompt
+          break;
+        case "ignore":
+          break;
+      }
+    },
+    [dispatch, sessionId, onRename],
+  );
 
   // ── Send a message ──
-  const handleSend = useCallback((forceText?: string) => {
-    const raw = forceText ?? inputText;
-    if (!raw.trim() || isRunning) return;
+  const handleSend = useCallback(
+    (forceText?: string) => {
+      const raw = forceText ?? inputText;
+      if (!raw.trim() || isRunning) return;
 
-    const text = raw.trim();
-    setInputText("");
+      const text = raw.trim();
+      setInputText("");
 
-    // Try command routing first
-    const action = routePiCommand(text, onRename);
-    if (action && action.type !== "send-prompt") {
-      executeAction(action);
-      return;
-    }
+      // Try command routing first
+      const action = routePiCommand(text, onRename);
+      if (action && action.type !== "send-prompt") {
+        executeAction(action);
+        return;
+      }
 
-    // Send as regular prompt
-    dispatch(userInputSent({ sessionId, text }));
-    void piRpcSendInput(sessionId, text);
-  }, [dispatch, inputText, isRunning, sessionId, onRename, executeAction]);
+      // Send as regular prompt
+      dispatch(userInputSent({ sessionId, text }));
+      void piRpcSendInput(sessionId, text);
+    },
+    [dispatch, inputText, isRunning, sessionId, onRename, executeAction],
+  );
 
   // ── Handle key events ──
   const handleKeyDown = useCallback(
@@ -295,7 +308,6 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
 
   return (
     <div className="pi-panel">
-
       {/* Active question banner */}
       {activeQuestion && activeQuestion.method !== "select" && (
         <div className="pi-question-banner">
@@ -308,10 +320,16 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
           <div className="pi-question-actions">
             {activeQuestion.method === "confirm" && (
               <>
-                <button className="secondary-button compact-button" onClick={() => handleAnswer("true")}>
+                <button
+                  className="secondary-button compact-button"
+                  onClick={() => handleAnswer("true")}
+                >
                   Yes
                 </button>
-                <button className="secondary-button compact-button" onClick={() => handleAnswer("false")}>
+                <button
+                  className="secondary-button compact-button"
+                  onClick={() => handleAnswer("false")}
+                >
                   No
                 </button>
               </>
@@ -379,19 +397,32 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
             if (skip.has(i)) continue;
             const entry = activityLog[i];
             if (entry.type === "tool-use" && "id" in entry) {
-              const tu = entry as PiRpcActivityEntry & { id: string; name: string; input: unknown; editDiff?: string };
+              const tu = entry as PiRpcActivityEntry & {
+                id: string;
+                name: string;
+                input: unknown;
+                editDiff?: string;
+              };
               const resultIdx = activityLog.findIndex(
-                (e, j) => j > i && e.type === "tool-result" && e.toolUseId === tu.id && !skip.has(j),
+                (e, j) =>
+                  j > i && e.type === "tool-result" && e.toolUseId === tu.id && !skip.has(j),
               );
               if (resultIdx !== -1) {
                 skip.add(resultIdx);
-                const tr = activityLog[resultIdx] as PiRpcActivityEntry & { content: string; isError: boolean };
+                const tr = activityLog[resultIdx] as PiRpcActivityEntry & {
+                  content: string;
+                  isError: boolean;
+                };
                 const isDiff = isDiffContent(tr.content);
                 const isEditTool = tu.name === "edit";
                 const isWriteTool = tu.name === "write";
                 const editDiffRaw = tu.editDiff as string | undefined;
                 rendered.push(
-                  <details key={i} className="pi-entry-collapsible" open={isEditTool || isWriteTool}>
+                  <details
+                    key={i}
+                    className="pi-entry-collapsible"
+                    open={isEditTool || isWriteTool}
+                  >
                     <summary className="pi-entry-summary">
                       <span>🔧</span> <strong>{tu.name}</strong>{" "}
                       <span className="dimmed">{truncateJson(tu.input, 100)}</span>
@@ -399,14 +430,30 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
                     <div className="pi-entry-body">
                       {isWriteTool && tu.input ? (
                         <Editor
-                          height={Math.min(400, Math.max(100, ((tu.input as Record<string,unknown>).content as string || "").split("\n").length * 18))}
-                          defaultLanguage={inferLanguage((tu.input as Record<string,unknown>).file_path as string ?? (tu.input as Record<string,unknown>).path as string ?? "")}
-                          value={(tu.input as Record<string,unknown>).content as string || ""}
+                          height={Math.min(
+                            400,
+                            Math.max(
+                              100,
+                              (
+                                ((tu.input as Record<string, unknown>).content as string) || ""
+                              ).split("\n").length * 18,
+                            ),
+                          )}
+                          defaultLanguage={inferLanguage(
+                            ((tu.input as Record<string, unknown>).file_path as string) ??
+                              ((tu.input as Record<string, unknown>).path as string) ??
+                              "",
+                          )}
+                          value={((tu.input as Record<string, unknown>).content as string) || ""}
                           theme="vs-dark"
                           options={{
                             readOnly: true,
                             minimap: { enabled: false },
-                            scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6, useShadows: false },
+                            scrollbar: {
+                              verticalScrollbarSize: 6,
+                              horizontalScrollbarSize: 6,
+                              useShadows: false,
+                            },
                             overviewRulerLanes: 0,
                             hideCursorInOverviewRuler: true,
                             fontSize: 12,
@@ -424,7 +471,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
                         <pre className="pi-entry-pre">{tr.content}</pre>
                       )}
                     </div>
-                  </details>
+                  </details>,
                 );
                 continue;
               }
@@ -432,18 +479,27 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
               // Derive isPendingTool from resultIdx === -1 check below
             }
             if (entry.type === "thinking" && settingsData?.hideThinking) continue;
-            const isStreaming = isRunning && (
-              (entry.type === "text" && i === lastTextIdx) ||
-              (entry.type === "thinking" && i === lastThinkingIdx)
-            );
+            const isStreaming =
+              isRunning &&
+              ((entry.type === "text" && i === lastTextIdx) ||
+                (entry.type === "thinking" && i === lastThinkingIdx));
             if (entry.type === "thinking") thinkingCount++;
             const collapse = entry.type === "thinking" && thinkingCount > 3 && !isStreaming;
             // Check if this tool-use entry has no matching result (pending)
-            const isPendingTool = entry.type === "tool-use" && "id" in entry && !activityLog.some(
-              (e, j) => j > i && e.type === "tool-result" && e.toolUseId === (entry as any).id
-            );
+            const isPendingTool =
+              entry.type === "tool-use" &&
+              "id" in entry &&
+              !activityLog.some(
+                (e, j) => j > i && e.type === "tool-result" && e.toolUseId === (entry as any).id,
+              );
             rendered.push(
-              <ActivityEntry key={i} entry={entry} isStreaming={isStreaming} thinkingCollapsed={collapse} isPendingTool={isPendingTool} />
+              <ActivityEntry
+                key={i}
+                entry={entry}
+                isStreaming={isStreaming}
+                thinkingCollapsed={collapse}
+                isPendingTool={isPendingTool}
+              />,
             );
           }
           return rendered;
@@ -486,9 +542,13 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
                   // autocomplete hook manages showAutocomplete via handleAutocompleteKeyDown
                 }}
               >
-                <span className={`pi-ac-source ${acSourceClass(item.source)}`}>{(item.source || "builtin").charAt(0).toUpperCase()}</span>
+                <span className={`pi-ac-source ${acSourceClass(item.source)}`}>
+                  {(item.source || "builtin").charAt(0).toUpperCase()}
+                </span>
                 <span className="pi-autocomplete-name">/{item.name}</span>
-                {item.description && <span className="pi-autocomplete-desc">{item.description}</span>}
+                {item.description && (
+                  <span className="pi-autocomplete-desc">{item.description}</span>
+                )}
               </div>
             ))}
           </div>
@@ -519,7 +579,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
       </div>
 
       {/* Model picker modal — visibility derived from data presence */}
-      {showModelPicker &&
+      {showModelPicker && (
         <ModelPickerModal
           models={availableModels}
           sessionId={sessionId}
@@ -527,25 +587,35 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
             setUserClosedModelPicker(true);
           }}
         />
-      }
+      )}
 
       {/* Resume session picker — visibility derived from data presence */}
-      {showResumePicker &&
+      {showResumePicker && (
         <SelectPickerModal
           title="Resume Session"
           items={resumeSessions}
           filterPlaceholder="Filter sessions..."
           renderItem={(item) => {
-            const s = item as typeof resumeSessions[0];
-            return <><span className="pi-autocomplete-name">{s.label}</span><span className="dimmed" style={{ marginLeft: 8 }}>{formatRelativeTime(s.timestamp)}</span></>;
+            const s = item as (typeof resumeSessions)[0];
+            return (
+              <>
+                <span className="pi-autocomplete-name">{s.label}</span>
+                <span className="dimmed" style={{ marginLeft: 8 }}>
+                  {formatRelativeTime(s.timestamp)}
+                </span>
+              </>
+            );
           }}
           filterMatch={(item, q) => {
-            const s = item as typeof resumeSessions[0];
+            const s = item as (typeof resumeSessions)[0];
             return s.label.toLowerCase().includes(q);
           }}
           onSelect={(item) => {
-            const s = item as typeof resumeSessions[0];
-            void piRpcSendRaw(sessionId, JSON.stringify({ type: "resume_session", sessionPath: s.path }));
+            const s = item as (typeof resumeSessions)[0];
+            void piRpcSendRaw(
+              sessionId,
+              JSON.stringify({ type: "resume_session", sessionPath: s.path }),
+            );
             setUserClosedResumePicker(true);
             setResumeSessions([]);
           }}
@@ -553,10 +623,10 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
             setUserClosedResumePicker(true);
           }}
         />
-      }
+      )}
 
       {/* Settings modal — visibility derived from data presence */}
-      {showSettings &&
+      {showSettings && (
         <SettingsModal
           settings={settingsData!}
           sessionId={sessionId}
@@ -565,10 +635,10 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
             setUserRequestedSettings(false);
           }}
         />
-      }
+      )}
 
       {/* Session tree modal — visibility derived from data presence */}
-      {showTree &&
+      {showTree && (
         <SessionTreeModal
           entries={treeEntries}
           onBranch={(entryId) => {
@@ -581,7 +651,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
             setUserClosedTree(true);
           }}
         />
-      }
+      )}
     </div>
   );
 }

@@ -15,7 +15,6 @@ export function usePanelResize(
   terminalHeight: number,
   setTerminalHeight: (value: number) => void,
 ) {
-
   function startSidebarResize(event: ReactMouseEvent<HTMLDivElement>) {
     event.preventDefault();
     const layout = workspaceLayoutRef.current;

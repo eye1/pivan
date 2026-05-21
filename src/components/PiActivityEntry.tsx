@@ -15,7 +15,11 @@ export const SafeLink: Components["a"] = ({ href, children, ...rest }) => {
   if (url.startsWith("file://")) {
     return <span className="pi-safelink">{children}</span>;
   }
-  return <a href={url} target="_blank" rel="noopener noreferrer" {...rest}>{children}</a>;
+  return (
+    <a href={url} target="_blank" rel="noopener noreferrer" {...rest}>
+      {children}
+    </a>
+  );
 };
 
 const markdownComponents: Components = { a: SafeLink };
@@ -43,7 +47,9 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         return (
           <details open className="pi-entry-collapsible pi-entry-assistant">
             <summary className="pi-entry-summary">💬 Assistant</summary>
-            <div className="pi-entry-body"><pre className="pi-entry-pre">{entry.delta}</pre></div>
+            <div className="pi-entry-body">
+              <pre className="pi-entry-pre">{entry.delta}</pre>
+            </div>
           </details>
         );
       }
@@ -51,18 +57,21 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         <details open className="pi-entry-collapsible pi-entry-assistant">
           <summary className="pi-entry-summary">💬 Assistant</summary>
           <div className="pi-entry-body pi-entry-markdown">
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{entry.delta}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+              {entry.delta}
+            </ReactMarkdown>
           </div>
         </details>
       );
-
 
     case "thinking":
       if (isStreaming) {
         return (
           <details open={!thinkingCollapsed} className="pi-entry-collapsible pi-entry-thinking">
             <summary className="pi-entry-summary">💭 Thinking</summary>
-            <div className="pi-entry-body"><pre className="pi-entry-pre">{entry.delta}</pre></div>
+            <div className="pi-entry-body">
+              <pre className="pi-entry-pre">{entry.delta}</pre>
+            </div>
           </details>
         );
       }
@@ -70,18 +79,25 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         <details open={!thinkingCollapsed} className="pi-entry-collapsible pi-entry-thinking">
           <summary className="pi-entry-summary">💭 Thinking</summary>
           <div className="pi-entry-body pi-entry-markdown">
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>{entry.delta}</ReactMarkdown>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
+              {entry.delta}
+            </ReactMarkdown>
           </div>
         </details>
       );
 
     case "tool-use": {
       // Tools that show editable diffs stay open; all others collapsed
-      const isEditTool = entry.name === "edit" || entry.name === "write" || entry.name === "replace";
+      const isEditTool =
+        entry.name === "edit" || entry.name === "write" || entry.name === "replace";
       // The actual diff comes through the paired tool-result, so just show a summary here
       if (isEditTool) {
         const raw = entry.input as Record<string, unknown> | undefined;
-        const editsList = Array.isArray(raw?.edits) ? raw!.edits as Record<string, unknown>[] : raw?.edit ? [raw.edit as Record<string, unknown>] : null;
+        const editsList = Array.isArray(raw?.edits)
+          ? (raw!.edits as Record<string, unknown>[])
+          : raw?.edit
+            ? [raw.edit as Record<string, unknown>]
+            : null;
         const filePath = (raw?.file_path as string) ?? (raw?.path as string) ?? "";
         const editCount = editsList ? editsList.length : 0;
         return (
@@ -89,7 +105,12 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             <summary className="pi-entry-summary">
               <span>🔧</span> <strong>{entry.name}</strong>
               {filePath && <span className="dimmed"> {filePath}</span>}
-              {editCount > 0 && <span className="dimmed"> ({editCount} {editCount === 1 ? "edit" : "edits"})</span>}
+              {editCount > 0 && (
+                <span className="dimmed">
+                  {" "}
+                  ({editCount} {editCount === 1 ? "edit" : "edits"})
+                </span>
+              )}
             </summary>
           </details>
         );
@@ -116,7 +137,8 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       return (
         <details className="pi-entry-collapsible">
           <summary className="pi-entry-summary">
-            🔧 Tool Result{isDiff ? " (diff)" : ""}{isWriteResult ? ` (write: ${entry.filePath})` : ""}
+            🔧 Tool Result{isDiff ? " (diff)" : ""}
+            {isWriteResult ? ` (write: ${entry.filePath})` : ""}
           </summary>
           <div className="pi-entry-body">
             {isWriteResult ? (
@@ -128,7 +150,11 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                 options={{
                   readOnly: true,
                   minimap: { enabled: false },
-                  scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6, useShadows: false },
+                  scrollbar: {
+                    verticalScrollbarSize: 6,
+                    horizontalScrollbarSize: 6,
+                    useShadows: false,
+                  },
                   overviewRulerLanes: 0,
                   hideCursorInOverviewRuler: true,
                   fontSize: 12,

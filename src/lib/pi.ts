@@ -23,13 +23,22 @@ export function routePiCommand(
     case "help":
       return { type: "ignore" };
     case "compact":
-      return { type: "rpc+dispatch", json: JSON.stringify({ type: "compact" }), dispatchText: text };
-    case "new": case "new-session":
+      return {
+        type: "rpc+dispatch",
+        json: JSON.stringify({ type: "compact" }),
+        dispatchText: text,
+      };
+    case "new":
+    case "new-session":
       return { type: "rpc", json: JSON.stringify({ type: "new_session" }) };
     case "fork":
       return { type: "rpc", json: JSON.stringify({ type: "get_session_tree" }) };
     case "tree":
-      return { type: "error", message: "/tree is not supported in GUI mode. Use /rewind or /fork to browse session entries." };
+      return {
+        type: "error",
+        message:
+          "/tree is not supported in GUI mode. Use /rewind or /fork to browse session entries.",
+      };
     case "clone":
       return { type: "error", message: "/clone is only supported in CLI mode." };
     case "resume":
@@ -37,7 +46,10 @@ export function routePiCommand(
     case "settings":
       return { type: "show-settings" };
     case "reload":
-      return { type: "error", message: "/reload is not supported. Close and reopen the Pi tab to reload extensions." };
+      return {
+        type: "error",
+        message: "/reload is not supported. Close and reopen the Pi tab to reload extensions.",
+      };
     case "session":
       return { type: "rpc", json: JSON.stringify({ type: "session_info" }) };
     case "name": {
@@ -45,13 +57,16 @@ export function routePiCommand(
       if (newName && onRename) return { type: "rename", name: newName };
       return { type: "ignore" };
     }
-    case "login": case "logout":
-      return { type: "error", message: `/${cmd} is only supported in CLI mode. Manage auths via the terminal.` };
+    case "login":
+    case "logout":
+      return {
+        type: "error",
+        message: `/${cmd} is only supported in CLI mode. Manage auths via the terminal.`,
+      };
     default:
       return { type: "send-prompt" };
   }
 }
-
 
 // ── piEditDiffParser — parse pi CLI diff format for Monaco DiffEditor ──
 
@@ -65,7 +80,10 @@ export function parseEditDiff(diffText: string): { original: string; modified: s
       const text = m[2];
       if (marker === "-") origLines.push(text);
       else if (marker === "+") modLines.push(text);
-      else { origLines.push(text); modLines.push(text); }
+      else {
+        origLines.push(text);
+        modLines.push(text);
+      }
     } else {
       origLines.push(line);
       modLines.push(line);
@@ -73,7 +91,6 @@ export function parseEditDiff(diffText: string): { original: string; modified: s
   }
   return { original: origLines.join("\n"), modified: modLines.join("\n") };
 }
-
 
 // ── piHarnessPanelUtils — pure utilities for the Pi Harness Panel ──
 
@@ -91,12 +108,13 @@ export function isDiffContent(text: string): boolean {
   return hunks.length > 0;
 }
 
-
 // ── buildTree — flatten linear chains into single-depth display items ──
 
 import type { TreeEntry } from "../types/piRpc";
 
-export function buildTree(entries: TreeEntry[]): Array<TreeEntry & { depth: number; isLast: boolean }> {
+export function buildTree(
+  entries: TreeEntry[],
+): Array<TreeEntry & { depth: number; isLast: boolean }> {
   const result: Array<TreeEntry & { depth: number; isLast: boolean }> = [];
   const byParent: Record<string, TreeEntry[]> = {};
   const roots: TreeEntry[] = [];

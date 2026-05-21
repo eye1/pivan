@@ -57,4 +57,9 @@ export const selectionSlice = createSlice({
   },
 });
 
-export const { epicSelected, taskOpened: userTaskOpened, taskBrowsed, selectionCleared: userSelectionCleared } = selectionSlice.actions;
+export const {
+  epicSelected,
+  taskOpened: userTaskOpened,
+  taskBrowsed,
+  selectionCleared: userSelectionCleared,
+} = selectionSlice.actions;

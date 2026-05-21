@@ -100,9 +100,7 @@ describe("computeFileWatchRoutes", () => {
       ["frontend dist", `${ROOT}/repohub-gui/dist/index.html`],
       ["coverage", `${ROOT}/repohub-gui/coverage/lcov.info`],
     ])("does NOT set refreshGitData for noisy path: %s", (_label, noisyPath) => {
-      expect(
-        computeFileWatchRoutes(fileEvent(noisyPath), state()).refreshGitData,
-      ).toBe(false);
+      expect(computeFileWatchRoutes(fileEvent(noisyPath), state()).refreshGitData).toBe(false);
     });
 
     it("does NOT set refreshGitData for deleted files", () => {
@@ -210,9 +208,9 @@ describe("computeFileWatchRoutes", () => {
     });
 
     it("sets refreshWorkspaceSummary for dirs under epics/", () => {
-      expect(computeFileWatchRoutes(dirEvent(`${ROOT}/epics`), state()).refreshWorkspaceSummary).toBe(
-        true,
-      );
+      expect(
+        computeFileWatchRoutes(dirEvent(`${ROOT}/epics`), state()).refreshWorkspaceSummary,
+      ).toBe(true);
       expect(
         computeFileWatchRoutes(dirEvent(`${ROOT}/epics/E0001`), state()).refreshWorkspaceSummary,
       ).toBe(true);
@@ -223,9 +221,9 @@ describe("computeFileWatchRoutes", () => {
 
     it("does NOT set refreshWorkspaceSummary for non-epics dirs", () => {
       expect(computeFileWatchRoutes(dirEvent(ROOT), state()).refreshWorkspaceSummary).toBe(false);
-      expect(computeFileWatchRoutes(dirEvent(`${ROOT}/repos`), state()).refreshWorkspaceSummary).toBe(
-        false,
-      );
+      expect(
+        computeFileWatchRoutes(dirEvent(`${ROOT}/repos`), state()).refreshWorkspaceSummary,
+      ).toBe(false);
       expect(computeFileWatchRoutes(dirEvent(`${ROOT}/tmp`), state()).refreshWorkspaceSummary).toBe(
         false,
       );

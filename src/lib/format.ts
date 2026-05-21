@@ -5,7 +5,6 @@ export function formatError(error: unknown, context: string): string {
   return `Failed to ${context}: ${message}`;
 }
 
-
 // ── formatTime — ISO 8601 → relative time ("7m 3s", "1d 2h 7m") ──
 
 export function formatRelativeTime(iso: string): string {
@@ -28,7 +27,6 @@ export function formatRelativeTime(iso: string): string {
   if (minutes > 0) return `${minutes}m ${seconds}s`;
   return `${seconds}s`;
 }
-
 
 // ── utils — generic math/number helpers ──
 

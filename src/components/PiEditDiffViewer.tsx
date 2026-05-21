@@ -6,7 +6,7 @@ import { parseEditDiff } from "../lib/pi";
  */
 export function EditDiffViewer({ diffText, filePath }: { diffText: string; filePath: string }) {
   const { original, modified } = parseEditDiff(diffText);
-  const language = filePath ? filePath.split(".").pop()?.toLowerCase() ?? "text" : "text";
+  const language = filePath ? (filePath.split(".").pop()?.toLowerCase() ?? "text") : "text";
   const lineCount = Math.max(original.split("\n").length, modified.split("\n").length);
   return (
     <DiffEditor

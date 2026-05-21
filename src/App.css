@@ -3299,8 +3299,12 @@ code {
   margin: 1px 0;
 }
 
-.pi-entry-markdown p:first-child { margin-top: 0; }
-.pi-entry-markdown p:last-child { margin-bottom: 0; }
+.pi-entry-markdown p:first-child {
+  margin-top: 0;
+}
+.pi-entry-markdown p:last-child {
+  margin-bottom: 0;
+}
 
 /* Headings — terminal-style with # markers */
 .pi-entry-markdown h1,
@@ -3315,12 +3319,27 @@ code {
   color: #f0f1f2;
 }
 
-.pi-entry-markdown h1 { font-size: 15px; }
-.pi-entry-markdown h2 { font-size: 14px; }
-.pi-entry-markdown h3 { font-size: 13px; }
-.pi-entry-markdown h4 { font-size: 13px; color: #ced0d6; }
-.pi-entry-markdown h5 { font-size: 13px; color: #ced0d6; }
-.pi-entry-markdown h6 { font-size: 12px; color: var(--text-dim); }
+.pi-entry-markdown h1 {
+  font-size: 15px;
+}
+.pi-entry-markdown h2 {
+  font-size: 14px;
+}
+.pi-entry-markdown h3 {
+  font-size: 13px;
+}
+.pi-entry-markdown h4 {
+  font-size: 13px;
+  color: #ced0d6;
+}
+.pi-entry-markdown h5 {
+  font-size: 13px;
+  color: #ced0d6;
+}
+.pi-entry-markdown h6 {
+  font-size: 12px;
+  color: var(--text-dim);
+}
 
 /* Inline code */
 .pi-entry-markdown code {
@@ -3549,7 +3568,7 @@ code {
 }
 
 .pi-input-textarea:focus {
-  border-color: rgba(255,255,255,0.12);
+  border-color: rgba(255, 255, 255, 0.12);
   outline: none;
 }
 
@@ -3574,7 +3593,9 @@ code {
   color: var(--text-muted);
   font-size: 14px;
   cursor: pointer;
-  transition: color 120ms, border-color 120ms;
+  transition:
+    color 120ms,
+    border-color 120ms;
 }
 
 .pi-open-button:hover:not(:disabled) {
@@ -3750,7 +3771,7 @@ code {
   max-height: 240px;
   overflow-y: auto;
   background: #1e1f23;
-  border: 1px solid rgba(255,255,255,0.08);
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-bottom: none;
   border-radius: 8px 8px 0 0;
   z-index: 10;
@@ -3766,7 +3787,7 @@ code {
 
 .pi-autocomplete-item:hover,
 .pi-autocomplete-selected {
-  background: rgba(53,116,240,0.15);
+  background: rgba(53, 116, 240, 0.15);
 }
 
 .pi-ac-source {
@@ -3781,11 +3802,26 @@ code {
   align-self: center;
 }
 
-.pi-ac-source-builtin { background: rgba(255,255,255,0.06); color: var(--text-dim); }
-.pi-ac-source-extension { background: rgba(160,120,255,0.2); color: #b89cff; }
-.pi-ac-source-prompt { background: rgba(72,199,142,0.2); color: #48c78e; }
-.pi-ac-source-skill { background: rgba(255,170,80,0.2); color: #ffaa50; }
-.pi-ac-source-claude-command { background: rgba(255,255,255,0.08); color: var(--text-muted); }
+.pi-ac-source-builtin {
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-dim);
+}
+.pi-ac-source-extension {
+  background: rgba(160, 120, 255, 0.2);
+  color: #b89cff;
+}
+.pi-ac-source-prompt {
+  background: rgba(72, 199, 142, 0.2);
+  color: #48c78e;
+}
+.pi-ac-source-skill {
+  background: rgba(255, 170, 80, 0.2);
+  color: #ffaa50;
+}
+.pi-ac-source-claude-command {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-muted);
+}
 
 .pi-autocomplete-name {
   color: #83acfc;

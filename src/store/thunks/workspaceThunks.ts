@@ -92,10 +92,7 @@ export const refreshProjectTree = createAsyncThunk<void, { silent?: boolean }>(
   },
 );
 
-export const revealFileInProjectBrowser = createAsyncThunk<
-  void,
-  { filePath: string }
->(
+export const revealFileInProjectBrowser = createAsyncThunk<void, { filePath: string }>(
   "workspace/revealFileInProjectBrowser",
   async ({ filePath }, { dispatch, getState }) => {
     const state = getState() as RootState;
@@ -118,14 +115,14 @@ export const revealFileInProjectBrowser = createAsyncThunk<
   },
 );
 
-export const revealTaskPathInProjectBrowser = createAsyncThunk<
-  void,
-  { taskPath: string | null }
->("workspace/revealTaskPath", async ({ taskPath }, { dispatch }) => {
-  if (taskPath) {
-    await dispatch(revealFileInProjectBrowser({ filePath: taskPath })).unwrap();
-  }
-});
+export const revealTaskPathInProjectBrowser = createAsyncThunk<void, { taskPath: string | null }>(
+  "workspace/revealTaskPath",
+  async ({ taskPath }, { dispatch }) => {
+    if (taskPath) {
+      await dispatch(revealFileInProjectBrowser({ filePath: taskPath })).unwrap();
+    }
+  },
+);
 
 // toggleDirectory — expand or collapse a directory node in the project tree.
 // Dispatched by Sidebar's project tree panel when a directory is clicked.
@@ -145,17 +142,13 @@ export const toggleDirectory = createAsyncThunk<void, { path: string }>(
   },
 );
 
-export const syncDirectoryOpenState = createAsyncThunk<
-  void,
-  { path: string; isOpen: boolean }
->(
+export const syncDirectoryOpenState = createAsyncThunk<void, { path: string; isOpen: boolean }>(
   "workspace/syncDirectoryOpenState",
   async ({ path, isOpen }, { dispatch, getState }) => {
     if (isOpen) {
       const state = getState() as RootState;
       const alreadyHas =
-        state.workspace.directoryEntries[path] ||
-        state.workspace.loadingDirectories.includes(path);
+        state.workspace.directoryEntries[path] || state.workspace.loadingDirectories.includes(path);
       if (!alreadyHas) {
         await dispatch(ensureDirectoryLoaded({ path })).unwrap();
       }

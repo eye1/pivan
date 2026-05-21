@@ -6,7 +6,15 @@ export type PiRpcActivityEntry =
   | { type: "text"; delta: string; ts: number }
   | { type: "thinking"; delta: string; ts: number }
   | { type: "tool-use"; id: string; name: string; input: unknown; editDiff?: string; ts: number }
-  | { type: "tool-result"; toolUseId: string; toolName?: string; filePath?: string; content: string; isError: boolean; ts: number }
+  | {
+      type: "tool-result";
+      toolUseId: string;
+      toolName?: string;
+      filePath?: string;
+      content: string;
+      isError: boolean;
+      ts: number;
+    }
   | { type: "question"; id: string; method: string; label: string; options?: string[]; ts: number }
   | { type: "user-input"; text: string; ts: number }
   | { type: "status"; status: string; ts: number };
@@ -171,12 +179,25 @@ export const piRpcSlice = createSlice({
 
     toolUseStarted(
       state,
-      action: PayloadAction<{ sessionId: string; id: string; name: string; input: unknown; editDiff?: string }>,
+      action: PayloadAction<{
+        sessionId: string;
+        id: string;
+        name: string;
+        input: unknown;
+        editDiff?: string;
+      }>,
     ) {
       const { sessionId: sid, id, name, input, editDiff } = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].currentToolUse = { id, name, input };
-      addActivity(state.sessions[sid], { type: "tool-use", id: id, name, input, editDiff, ts: Date.now() });
+      addActivity(state.sessions[sid], {
+        type: "tool-use",
+        id: id,
+        name,
+        input,
+        editDiff,
+        ts: Date.now(),
+      });
     },
 
     toolUseEnded(
@@ -262,11 +283,19 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].activityLog = [];
       for (const entry of entries) {
         if (entry.role === "user") {
-          addActivity(state.sessions[sid], { type: "user-input", text: entry.text, ts: Date.now() });
+          addActivity(state.sessions[sid], {
+            type: "user-input",
+            text: entry.text,
+            ts: Date.now(),
+          });
         } else if (entry.role === "assistant") {
           addActivity(state.sessions[sid], { type: "text", delta: entry.text, ts: Date.now() });
         } else if (entry.role === "toolResult" || entry.role === "tool_result") {
-          addActivity(state.sessions[sid], { type: "status", status: `[tool result] ${entry.text}`, ts: Date.now() });
+          addActivity(state.sessions[sid], {
+            type: "status",
+            status: `[tool result] ${entry.text}`,
+            ts: Date.now(),
+          });
         } else if (entry.role === "status") {
           addActivity(state.sessions[sid], { type: "status", status: entry.text, ts: Date.now() });
         }

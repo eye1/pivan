@@ -26,59 +26,60 @@ import { selectOpenTabs } from "../selectors/tabsSelectors";
 export const createEntry = createAsyncThunk<void, void>(
   "modal/createEntry",
   async (_unused, { dispatch, getState }) => {
-  const state = getState() as RootState;
-  const request = state.modal.createEntryRequest;
-  if (!request) return;
+    const state = getState() as RootState;
+    const request = state.modal.createEntryRequest;
+    if (!request) return;
 
-  const { parentPath, kind, value } = request;
-  const trimmedValue = value.trim();
-  if (!trimmedValue) {
-    dispatch(
-      workspaceErrorSet(
-        `Please enter a ${kind === "directory" ? "folder" : `.${kind} file`} name.`,
-      ),
-    );
-    return;
-  }
-
-  try {
-    if (kind === "directory") {
-      const createdPath = await createWorkspaceDirectory(parentPath, trimmedValue);
-      await dispatch(ensureDirectoryLoaded({ path: parentPath, forceRefresh: true })).unwrap();
-      const current = state.workspace.expandedPaths;
-      if (!current.includes(parentPath)) {
-        dispatch(expandedPathsSet([...current, parentPath]));
-      }
-      dispatch(projectSelectedPathSet(createdPath));
-    } else {
-      const normalizedName = normalizeNewFileName(trimmedValue, kind);
-      if (!normalizedName) {
-        dispatch(workspaceErrorSet(`Please enter a .${kind} file name.`));
-        return;
-      }
-      const createdPath = await createWorkspaceFile(parentPath, normalizedName, "");
-      await dispatch(ensureDirectoryLoaded({ path: parentPath, forceRefresh: true })).unwrap();
-      const current = state.workspace.expandedPaths;
-      if (!current.includes(parentPath)) {
-        dispatch(expandedPathsSet([...current, parentPath]));
-      }
-      await dispatch(openFile({ path: createdPath, source: "project" })).unwrap();
-    }
-    dispatch(workspaceErrorSet(null));
-    dispatch(createEntryRequestSet(null));
-  } catch (error) {
-    dispatch(
-      workspaceErrorSet(
-        formatError(
-          error,
-          kind === "directory"
-            ? `create folder in ${parentPath}`
-            : `create .${kind} file in ${parentPath}`,
+    const { parentPath, kind, value } = request;
+    const trimmedValue = value.trim();
+    if (!trimmedValue) {
+      dispatch(
+        workspaceErrorSet(
+          `Please enter a ${kind === "directory" ? "folder" : `.${kind} file`} name.`,
         ),
-      ),
-    );
-  }
-});
+      );
+      return;
+    }
+
+    try {
+      if (kind === "directory") {
+        const createdPath = await createWorkspaceDirectory(parentPath, trimmedValue);
+        await dispatch(ensureDirectoryLoaded({ path: parentPath, forceRefresh: true })).unwrap();
+        const current = state.workspace.expandedPaths;
+        if (!current.includes(parentPath)) {
+          dispatch(expandedPathsSet([...current, parentPath]));
+        }
+        dispatch(projectSelectedPathSet(createdPath));
+      } else {
+        const normalizedName = normalizeNewFileName(trimmedValue, kind);
+        if (!normalizedName) {
+          dispatch(workspaceErrorSet(`Please enter a .${kind} file name.`));
+          return;
+        }
+        const createdPath = await createWorkspaceFile(parentPath, normalizedName, "");
+        await dispatch(ensureDirectoryLoaded({ path: parentPath, forceRefresh: true })).unwrap();
+        const current = state.workspace.expandedPaths;
+        if (!current.includes(parentPath)) {
+          dispatch(expandedPathsSet([...current, parentPath]));
+        }
+        await dispatch(openFile({ path: createdPath, source: "project" })).unwrap();
+      }
+      dispatch(workspaceErrorSet(null));
+      dispatch(createEntryRequestSet(null));
+    } catch (error) {
+      dispatch(
+        workspaceErrorSet(
+          formatError(
+            error,
+            kind === "directory"
+              ? `create folder in ${parentPath}`
+              : `create .${kind} file in ${parentPath}`,
+          ),
+        ),
+      );
+    }
+  },
+);
 
 /**
  * Delete a file or directory entry from the workspace.

@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState, useCallback, useMemo } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { selectRecentsEntries, selectRecentsPickerVisible } from "../store/selectors/recentsSelectors";
+import {
+  selectRecentsEntries,
+  selectRecentsPickerVisible,
+} from "../store/selectors/recentsSelectors";
 import { userRecentsPickerHidden } from "../store/slices/uiPrefsSlice";
 import { openFile } from "../store/thunks/tabsThunks";
 import type { RecentsEntry } from "../store/slices/recentsSlice";

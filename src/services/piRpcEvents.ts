@@ -14,21 +14,15 @@ import type {
   PiRpcResponsePayload,
 } from "../types/piRpc";
 
-export function onPiRpcStatus(
-  handler: (payload: PiRpcStatusPayload) => void,
-): Promise<UnlistenFn> {
+export function onPiRpcStatus(handler: (payload: PiRpcStatusPayload) => void): Promise<UnlistenFn> {
   return listen<PiRpcStatusPayload>("pi-rpc:status", (e) => handler(e.payload));
 }
 
-export function onPiRpcText(
-  handler: (payload: PiRpcTextPayload) => void,
-): Promise<UnlistenFn> {
+export function onPiRpcText(handler: (payload: PiRpcTextPayload) => void): Promise<UnlistenFn> {
   return listen<PiRpcTextPayload>("pi-rpc:text", (e) => handler(e.payload));
 }
 
-export function onPiRpcThinking(
-  handler: (payload: PiRpcTextPayload) => void,
-): Promise<UnlistenFn> {
+export function onPiRpcThinking(handler: (payload: PiRpcTextPayload) => void): Promise<UnlistenFn> {
   return listen<PiRpcTextPayload>("pi-rpc:thinking", (e) => handler(e.payload));
 }
 
@@ -50,9 +44,7 @@ export function onPiRpcQuestion(
   return listen<PiRpcQuestionPayload>("pi-rpc:question", (e) => handler(e.payload));
 }
 
-export function onPiRpcDone(
-  handler: (payload: PiRpcDonePayload) => void,
-): Promise<UnlistenFn> {
+export function onPiRpcDone(handler: (payload: PiRpcDonePayload) => void): Promise<UnlistenFn> {
   return listen<PiRpcDonePayload>("pi-rpc:done", (e) => handler(e.payload));
 }
 
@@ -62,8 +54,6 @@ export function onPiRpcResponse(
   return listen<PiRpcResponsePayload>("pi-rpc:response", (e) => handler(e.payload));
 }
 
-export function onPiRpcError(
-  handler: (payload: PiRpcErrorPayload) => void,
-): Promise<UnlistenFn> {
+export function onPiRpcError(handler: (payload: PiRpcErrorPayload) => void): Promise<UnlistenFn> {
   return listen<PiRpcErrorPayload>("pi-rpc:error", (e) => handler(e.payload));
 }

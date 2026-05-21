@@ -52,9 +52,7 @@ vi.mock("../parsers", async () => {
   return {
     ...actual,
     formatTerminalSessionLabel: (id: number) => `Terminal ${id}`,
-    resolveTerminalCwd: vi.fn(
-      (_root: string | null) => "/ws",
-    ),
+    resolveTerminalCwd: vi.fn((_root: string | null) => "/ws"),
   };
 });
 

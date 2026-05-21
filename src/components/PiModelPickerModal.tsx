@@ -21,7 +21,11 @@ export function ModelPickerModal({
       filterPlaceholder="Filter models..."
       renderItem={(item) => {
         const m = item as AvailableModel;
-        return <>{m.provider}/{m.id}</>;
+        return (
+          <>
+            {m.provider}/{m.id}
+          </>
+        );
       }}
       filterMatch={(item, q) => {
         const m = item as AvailableModel;

@@ -37,7 +37,6 @@ import {
   cockpitRailPanelSet,
   cockpitRailWidthChanged,
   workspaceErrorSet,
-
 } from "../store/slices/uiPrefsSlice";
 import { agentDiffTabOpened } from "../store/slices/tabsSlice";
 import type { OpenTab, ReviewComment, TaskSummary } from "../types";
@@ -275,7 +274,7 @@ export function TaskCockpitPane() {
         </div>
         <div className="task-cockpit-actions">
           {liveTerminalSessionId !== null &&
-            sessionStatuses[liveTerminalSessionId] === "awaiting-input" ? (
+          sessionStatuses[liveTerminalSessionId] === "awaiting-input" ? (
             <span className="approval-needed-chip">Approval/input needed</span>
           ) : null}
           <button

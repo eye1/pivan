@@ -74,7 +74,12 @@ export async function startFileWatcherListener(
       }
       if (routes.refreshDiffPath) {
         coalescedDispatch(`loadDiff:${routes.refreshDiffPath}`, () => {
-          dispatch(loadDiff({ path: routes.refreshDiffPath!, openTabs: Object.values(getState().tabs.byId) }));
+          dispatch(
+            loadDiff({
+              path: routes.refreshDiffPath!,
+              openTabs: Object.values(getState().tabs.byId),
+            }),
+          );
         });
       }
       if (routes.reloadDirectory) {

@@ -11,7 +11,12 @@ import {
   selectTerminalSessions,
 } from "../store/selectors/harnessSelectors";
 import { createTestStore } from "./factories/store";
-import { agentBusy, fileEdited, agentIdle, userLiveSessionChanged } from "../store/slices/harnessSlice";
+import {
+  agentBusy,
+  fileEdited,
+  agentIdle,
+  userLiveSessionChanged,
+} from "../store/slices/harnessSlice";
 import { sessionCreated } from "../store/slices/sessionsSlice";
 import type { RootState } from "../store/store";
 

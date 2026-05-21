@@ -28,7 +28,10 @@ vi.mock("../hooks/useCommitAndPushAction", () => ({
 }));
 
 vi.mock("../store/thunks/gitThunks", () => ({
-  commitAndPushRepo: vi.fn((path: string) => ({ type: "git/commitAndPushRepo/mock", payload: path })),
+  commitAndPushRepo: vi.fn((path: string) => ({
+    type: "git/commitAndPushRepo/mock",
+    payload: path,
+  })),
   loadAllGitStatus: vi.fn(() => ({ type: "git/loadAllStatus/mock" })),
 }));
 

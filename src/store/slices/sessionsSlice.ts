@@ -1,11 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { CockpitDiffSelection, ReviewComment } from "../../types";
-import {
-  addComment,
-  updateComment,
-  deleteComment,
-  clearTurnComments,
-} from "../../lib/review";
+import { addComment, updateComment, deleteComment, clearTurnComments } from "../../lib/review";
 
 export interface SessionState {
   taskPath: string | null;

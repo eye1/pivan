@@ -78,7 +78,7 @@ export function CockpitTurnTimeline({
                         onClick={() => onSelect({ turnId: turn.turnId, path: file.path })}
                       >
                         <span className="task-cockpit-turn-file-path">
-                          {file.path.split('/').pop() || file.path}
+                          {file.path.split("/").pop() || file.path}
                         </span>
                         <span className="task-cockpit-turn-file-meta">
                           {file.edits.length > 0

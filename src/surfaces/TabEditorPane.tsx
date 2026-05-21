@@ -18,13 +18,7 @@ import { registerMonacoInjector } from "../lib/dictation";
 
 type MonacoEditor = Parameters<OnMount>[0];
 
-export function TabEditorPane({
-  tab,
-  markdownMode,
-}: {
-  tab: OpenTab;
-  markdownMode: MarkdownMode;
-}) {
+export function TabEditorPane({ tab, markdownMode }: { tab: OpenTab; markdownMode: MarkdownMode }) {
   const dispatch = useAppDispatch();
 
   // Local content — managed by Monaco in uncontrolled mode.
@@ -95,25 +89,31 @@ export function TabEditorPane({
 
   // Stable editor options — must be memoized so React.memo on Editor works
   // (inline objects break memo comparison on every parent re-render).
-  const editorOptions = useMemo(() => ({
-    minimap: { enabled: false },
-    scrollbar: {
-      verticalScrollbarSize: 6,
-      horizontalScrollbarSize: 6,
-      useShadows: false,
-    },
-    overviewRulerLanes: 0,
-    hideCursorInOverviewRuler: true,
-    fontSize: 13,
-    automaticLayout: true,
-    readOnly: tab.isReadOnly,
-    scrollBeyondLastLine: false,
-  }), [tab.isReadOnly]);
+  const editorOptions = useMemo(
+    () => ({
+      minimap: { enabled: false },
+      scrollbar: {
+        verticalScrollbarSize: 6,
+        horizontalScrollbarSize: 6,
+        useShadows: false,
+      },
+      overviewRulerLanes: 0,
+      hideCursorInOverviewRuler: true,
+      fontSize: 13,
+      automaticLayout: true,
+      readOnly: tab.isReadOnly,
+      scrollBeyondLastLine: false,
+    }),
+    [tab.isReadOnly],
+  );
 
-  const markdownEditorOptions = useMemo(() => ({
-    ...editorOptions,
-    wordWrap: "on" as const,
-  }), [editorOptions]);
+  const markdownEditorOptions = useMemo(
+    () => ({
+      ...editorOptions,
+      wordWrap: "on" as const,
+    }),
+    [editorOptions],
+  );
 
   // Stable onMount — stores editor ref without creating a new function each render.
   const handleEditorMount = useCallback((editor: Parameters<OnMount>[0]) => {

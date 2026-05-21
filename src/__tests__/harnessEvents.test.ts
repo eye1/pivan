@@ -243,7 +243,10 @@ describe("resolveHarnessEventRoute — early-return events do not reach live-tas
   });
 
   it("auto-commit-error routes unconditionally regardless of session", () => {
-    const event = makeHarnessGuiEvent({ eventType: "auto-commit-error", guiTerminalSessionId: "99" });
+    const event = makeHarnessGuiEvent({
+      eventType: "auto-commit-error",
+      guiTerminalSessionId: "99",
+    });
     expect(resolveHarnessEventRoute(event, 99, null)).toBe("auto-commit-error");
     expect(resolveHarnessEventRoute(event, 99, 1)).toBe("auto-commit-error");
     expect(resolveHarnessEventRoute(event, null, null)).toBe("auto-commit-error");

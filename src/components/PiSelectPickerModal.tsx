@@ -127,7 +127,9 @@ export function SelectPickerModal({
           ))}
         </div>
         <div className="artifact-actions modal-actions">
-          <span className="pi-filter-count">{filtered.length} of {items.length}</span>
+          <span className="pi-filter-count">
+            {filtered.length} of {items.length}
+          </span>
           <button className="secondary-button compact-button" onClick={onClose}>
             Cancel
           </button>

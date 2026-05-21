@@ -15,10 +15,7 @@ import {
 } from "../store/selectors/gitSelectors";
 import { openFile, refreshActiveTab, toggleCockpit } from "../store/thunks/tabsThunks";
 import { loadDiff } from "../store/thunks/gitThunks";
-import {
-  tabMarkdownModeChanged,
-  agentDiffTabUpdated,
-} from "../store/slices/tabsSlice";
+import { tabMarkdownModeChanged, agentDiffTabUpdated } from "../store/slices/tabsSlice";
 import { userRecentsPickerShown, autoOpenCockpitSet } from "../store/slices/uiPrefsSlice";
 import { persistAutoCommitPref } from "../store/thunks/autocommitThunks";
 import { useDictation } from "../hooks/useDictation";
@@ -139,7 +136,11 @@ export function DiffViewerPane({
     <EmptyState title="Loading diff" body="Preparing HEAD vs working-tree comparison…" />
   ) : selectedDiffPath ? (
     <div className="diff-viewer-pane">
-      {diffNotice ? <div className="diff-meta-row"><span className="muted-note">{diffNotice}</span></div> : null}
+      {diffNotice ? (
+        <div className="diff-meta-row">
+          <span className="muted-note">{diffNotice}</span>
+        </div>
+      ) : null}
       <div className="editor-pane diff-editor-pane">
         <DiffEditor
           key={gitDiffKey(selectedDiffPath)}
@@ -221,9 +222,10 @@ export function EditorArea() {
     const path = activeTab.path;
     const filename = activeTab.name;
     // Strip workspace root prefix to get relative path
-    const relPath = workspaceRoot && path.startsWith(workspaceRoot)
-      ? path.slice(workspaceRoot.length).replace(/^\//, "")
-      : path;
+    const relPath =
+      workspaceRoot && path.startsWith(workspaceRoot)
+        ? path.slice(workspaceRoot.length).replace(/^\//, "")
+        : path;
     const parts = relPath.split("/");
     // Trail = everything except the filename
     const trail = parts.length > 1 ? parts.slice(0, -1).join("/") : "";
@@ -306,8 +308,17 @@ export function EditorArea() {
           onClick={() => dispatch(persistAutoCommitPref(!autoCommitEnabled))}
           title={autoCommitEnabled ? "Auto-commit on" : "Auto-commit off"}
         >
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none"
-            stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg
+            viewBox="0 0 16 16"
+            width="14"
+            height="14"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <path d="M3 8l3.5 3.5L13 4" />
           </svg>
         </button>
@@ -318,8 +329,17 @@ export function EditorArea() {
           onClick={() => dispatch(autoOpenCockpitSet(!autoOpenCockpitPref))}
           title={autoOpenCockpitPref ? "Auto-open cockpit on" : "Auto-open cockpit off"}
         >
-          <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" fill="none"
-            stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round">
+          <svg
+            viewBox="0 0 16 16"
+            width="14"
+            height="14"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
             <path d="M2 8s2-4.5 6-4.5 6 4.5 6 4.5-2 4.5-6 4.5S2 8 2 8z" />
             <circle cx={8} cy={8} r="2" fill={autoOpenCockpitPref ? "currentColor" : "none"} />
           </svg>
@@ -330,7 +350,9 @@ export function EditorArea() {
           className={`editor-action-btn${dictationState.kind === "listening" ? " active" : ""}`}
           onMouseDown={(e) => e.preventDefault()}
           onClick={toggleDictation}
-          title={dictationState.kind === "listening" ? "Stop dictation (F5)" : "Start dictation (F5)"}
+          title={
+            dictationState.kind === "listening" ? "Stop dictation (F5)" : "Start dictation (F5)"
+          }
         >
           🎤
         </button>
