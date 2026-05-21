@@ -869,7 +869,7 @@ mod tests {
     fn test_read_workspace_directory_not_a_directory() {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join("file.txt"), "content").unwrap();
-        let result = read_workspace_directory(dir.path().join("file.txt").display().to_string());
+        let _result = read_workspace_directory(dir.path().join("file.txt").display().to_string());
         // Will fail because current_workspace_root() resolves real workspace
         // Let's test the pure path instead via read_directory on the temp root
     }

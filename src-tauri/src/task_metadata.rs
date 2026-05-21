@@ -104,7 +104,7 @@ mod tests {
         )
         .unwrap();
 
-        let (status, progress_text, progress_percent) = read_task_status(&checklist);
+        let (status, _progress_text, progress_percent) = read_task_status(&checklist);
         assert_eq!(status.as_deref(), Some("✅ Done"));
         assert_eq!(progress_percent, Some(100));
     }
