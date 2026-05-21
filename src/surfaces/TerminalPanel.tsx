@@ -9,6 +9,7 @@ import {
   selectLiveTerminalSessionId,
   selectSessionStatuses,
 } from "../store/selectors/harnessSelectors";
+import { selectPiStatuses } from "../store/selectors/piRpcSelectors";
 
 import {
   terminalSessionCreated,
@@ -52,13 +53,7 @@ export function TerminalPanel() {
   const liveSessionId = useAppSelector(selectLiveTerminalSessionId);
   const sessionStatuses = useAppSelector(selectSessionStatuses);
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
-  const piStatuses = useAppSelector((s: RootState) => {
-    const map: Record<string, string> = {};
-    for (const [sid, session] of Object.entries(s.piRpc.sessions)) {
-      map[sid] = session.status;
-    }
-    return map;
-  });
+  const piStatuses = useAppSelector(selectPiStatuses);
   const terminalHeight = useAppSelector((s: RootState) => s.uiPrefs.terminalHeight);
 
   const containerRefs = useRef<Record<number, HTMLDivElement | null>>({});
