@@ -18,7 +18,7 @@ export const SafeLink: Components["a"] = ({ href, children, ...rest }) => {
   return <a href={url} target="_blank" rel="noopener noreferrer" {...rest}>{children}</a>;
 };
 
-export const markdownComponents: Components = { a: SafeLink };
+const markdownComponents: Components = { a: SafeLink };
 
 // ── Entry props ──
 
