@@ -134,3 +134,7 @@ All events share the `HarnessGuiEvent` envelope:
 
 ---
 
+## See also
+
+- [`.pi/docs/bridge-events.md`](../../.pi/docs/bridge-events.md) — integration architecture: agent-to-bridge event flow for pi and Claude Code, non-blocking approach, common bridge (`rh-gui-emit`) usage, and per-event walkthrough for both agents.
+
