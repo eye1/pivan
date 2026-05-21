@@ -18,6 +18,7 @@ interface ActivityFeedProps {
   isRunning: boolean;
   lastTextIdx: number;
   lastThinkingIdx: number;
+  finalizedTextIdx: number;
   hideThinking?: boolean;
 }
 
@@ -26,6 +27,7 @@ export function ActivityFeed({
   isRunning,
   lastTextIdx,
   lastThinkingIdx,
+  finalizedTextIdx,
   hideThinking,
 }: ActivityFeedProps) {
   if (activityLog.length === 0) return null;
@@ -113,6 +115,7 @@ export function ActivityFeed({
                   options={{
                     readOnly: true,
                     minimap: { enabled: false },
+                    wordWrap: "on",
                     scrollbar: {
                       verticalScrollbarSize: 6,
                       horizontalScrollbarSize: 6,
@@ -148,7 +151,7 @@ export function ActivityFeed({
     // ── Streaming indicator ──
     const isStreaming =
       isRunning &&
-      ((entry.type === "text" && i === lastTextIdx) ||
+      ((entry.type === "text" && i === lastTextIdx && i > finalizedTextIdx) ||
         (entry.type === "thinking" && i === lastThinkingIdx));
 
     // ── Collapse old entries ──

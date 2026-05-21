@@ -28,6 +28,18 @@ export function onPiRpcThinking(handler: (payload: PiRpcTextPayload) => void): P
   return listen<PiRpcTextPayload>("pi-rpc:thinking", (e) => handler(e.payload));
 }
 
+export function onPiRpcThinkingEnd(
+  handler: (payload: { sessionId: string }) => void,
+): Promise<UnlistenFn> {
+  return listen<{ sessionId: string }>("pi-rpc:thinking-end", (e) => handler(e.payload));
+}
+
+export function onPiRpcMessageEnd(
+  handler: (payload: { sessionId: string }) => void,
+): Promise<UnlistenFn> {
+  return listen<{ sessionId: string }>("pi-rpc:message-end", (e) => handler(e.payload));
+}
+
 export function onPiRpcToolUse(
   handler: (payload: PiRpcToolUsePayload) => void,
 ): Promise<UnlistenFn> {

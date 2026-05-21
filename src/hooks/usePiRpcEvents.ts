@@ -1,6 +1,5 @@
 import { useEffect, useRef, type MutableRefObject } from "react";
 import { type UnlistenFn } from "@tauri-apps/api/event";
-import { invoke } from "@tauri-apps/api/core";
 import type { AppDispatch } from "../store/store";
 import type { AvailableModel, TreeEntry } from "../types/piRpc";
 import { piRpcSendRaw } from "../services/piRpc";
@@ -8,6 +7,8 @@ import {
   onPiRpcStatus,
   onPiRpcText,
   onPiRpcThinking,
+  onPiRpcThinkingEnd,
+  onPiRpcMessageEnd,
   onPiRpcToolUse,
   onPiRpcToolResult,
   onPiRpcQuestion,
@@ -30,6 +31,7 @@ import {
   toolUseEnded,
   questionReceived,
   clearActivity,
+  messageFinalized,
 } from "../store/slices/piRpcSlice";
 
 export interface PiRpcEventSetters {
@@ -37,6 +39,7 @@ export interface PiRpcEventSetters {
   setCurrentModel: (model: string | null) => void;
   setContextPct: (pct: number) => void;
   setSessionCost: (cost: number) => void;
+  setTurnCount: (count: number) => void;
   setAvailableModels: (models: AvailableModel[]) => void;
   setAllCommands: (cmds: Array<{ name: string; description: string; source: string }>) => void;
   setResumeSessions: (
@@ -96,9 +99,6 @@ export function usePiRpcEvents(
             turnActiveRef.current = false;
             dispatch(sessionDisconnected(payload.sessionId));
           } else if (st === "idle") {
-            performance.mark("pi-rpc:idle-received");
-            const gap = performance.measure("pi-rpc:stream-to-idle", { start: "pi-rpc:last-stream", end: "pi-rpc:idle-received" });
-            void invoke("log_metric", { msg: `stream-to-idle gap: ${Math.round(gap.duration)}ms` });
             turnActiveRef.current = false;
             dispatch(turnIdle(payload.sessionId));
             // Refresh state after each turn (model may have changed)
@@ -114,7 +114,6 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcText((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          performance.mark("pi-rpc:last-stream");
           if (!turnActiveRef.current) {
             turnActiveRef.current = true;
             dispatch(turnRunning(payload.sessionId));
@@ -131,6 +130,21 @@ export function usePiRpcEvents(
             dispatch(turnRunning(payload.sessionId));
           }
           dispatch(thinkingReceived({ sessionId: payload.sessionId, delta: payload.delta }));
+        }),
+      );
+
+      listeners.push(
+        await onPiRpcThinkingEnd((payload) => {
+          if (cancelled || payload.sessionId !== sid) return;
+          void piRpcSendRaw(sid, JSON.stringify({ type: "get_session_stats" }));
+        }),
+      );
+
+      listeners.push(
+        await onPiRpcMessageEnd((payload) => {
+          if (cancelled || payload.sessionId !== sid) return;
+          dispatch(messageFinalized(sid));
+          void piRpcSendRaw(sid, JSON.stringify({ type: "get_session_stats" }));
         }),
       );
 
@@ -186,6 +200,7 @@ export function usePiRpcEvents(
             }),
           );
           currentToolInfoRef.current = null;
+          void piRpcSendRaw(sid, JSON.stringify({ type: "get_session_stats" }));
         }),
       );
 
@@ -208,9 +223,6 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcDone((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          performance.mark("pi-rpc:done-received");
-          const doneGap = performance.measure("pi-rpc:stream-to-done", { start: "pi-rpc:last-stream", end: "pi-rpc:done-received" });
-          void invoke("log_metric", { msg: `stream-to-done gap: ${Math.round(doneGap.duration)}ms` });
           turnActiveRef.current = false;
           dispatch(turnIdle(payload.sessionId));
           void piRpcSendRaw(payload.sessionId, JSON.stringify({ type: "get_state" }));
@@ -229,6 +241,7 @@ export function usePiRpcEvents(
               tokensUsed?: number;
               contextWindow?: number;
               cost?: number;
+              messageCount?: number;
             };
             if (s?.model) {
               const provider = s.model.provider;
@@ -238,6 +251,9 @@ export function usePiRpcEvents(
               }
             }
             if (typeof s?.cost === "number") setters.setSessionCost(s.cost);
+            if (typeof s?.messageCount === "number") {
+              setters.setTurnCount(s.messageCount);
+            }
             const used = s?.tokensUsed ?? 0;
             const ctx = s?.contextWindow ?? 0;
             setters.setContextPct(ctx > 0 ? Math.round((used / ctx) * 100) : 0);
@@ -256,7 +272,11 @@ export function usePiRpcEvents(
               { name: "compact", description: "Compact session context", source: "builtin" },
               { name: "fork", description: "Browse and fork session entries", source: "builtin" },
               { name: "login", description: "Login (CLI only — use terminal)", source: "builtin" },
-              { name: "logout", description: "Logout (CLI only — use terminal)", source: "builtin" },
+              {
+                name: "logout",
+                description: "Logout (CLI only — use terminal)",
+                source: "builtin",
+              },
               { name: "model", description: "Select model", source: "builtin" },
               { name: "name", description: "Rename session tab", source: "builtin" },
               { name: "new", description: "Start a new session", source: "builtin" },
@@ -283,21 +303,28 @@ export function usePiRpcEvents(
               sessions?: Array<{ id: string; path: string; label: string; timestamp: string }>;
             };
             if (s?.sessions) setters.setResumeSessions(s.sessions);
-          } else if (command === "resume_session" || command === "switch_session" || command === "new_session") {
+          } else if (
+            command === "resume_session" ||
+            command === "switch_session" ||
+            command === "new_session"
+          ) {
             dispatch(clearActivity(sessionId));
             dispatch(turnIdle(sessionId));
             setters.setInputText("");
+            setters.inputRef.current?.focus();
           } else if (command === "get_session_stats") {
             const stats = data as {
-              tokens?: { total?: number };
+              tokens?: { input?: number; output?: number; total?: number };
               cost?: number;
               contextUsage?: { tokens?: number; contextWindow?: number; percent?: number };
+              assistantMessages?: number;
             };
             if (typeof stats?.cost === "number") setters.setSessionCost(stats.cost);
             const pct = stats?.contextUsage?.percent ?? 0;
             setters.setContextPct(pct);
-            // Show session stats as a visible status entry in the activity feed
-            // (triggered by /session command or periodic refresh, not on every turn end)
+            if (typeof stats?.assistantMessages === "number") {
+              setters.setTurnCount(stats.assistantMessages);
+            }
           } else if (command === "get_settings") {
             const s = data as { settings?: Record<string, unknown> };
             if (s?.settings) setters.setSettingsData(s.settings);
@@ -310,10 +337,6 @@ export function usePiRpcEvents(
           } else if (command === "get_session_tree") {
             const t = data as { entries?: TreeEntry[] };
             if (t?.entries) setters.setTreeEntries(t.entries);
-          } else if (command === "new_session") {
-            dispatch(clearActivity(sessionId));
-            setters.setInputText("");
-            setters.inputRef.current?.focus();
           } else if (command === "clone") {
             dispatch(clearActivity(sessionId));
           } else if (command === "compact") {

@@ -31,6 +31,7 @@ export type PiRpcSessionState = {
   textBuffer: string;
   thinkingBuffer: string;
   error: string | null;
+  finalizedTextIdx: number;
 };
 
 export interface PiRpcState {
@@ -51,6 +52,7 @@ const createInitialSessionState = (sessionId: string): PiRpcSessionState => ({
   textBuffer: "",
   thinkingBuffer: "",
   error: null,
+  finalizedTextIdx: -1,
 });
 
 const initialState: PiRpcState = {
@@ -101,7 +103,10 @@ export const piRpcSlice = createSlice({
       addActivity(state.sessions[sid], { type: "status", status: "disconnected", ts: Date.now() });
     },
 
-    sessionError(state, action: PayloadAction<{ sessionId: string; message: string; quiet?: boolean }>) {
+    sessionError(
+      state,
+      action: PayloadAction<{ sessionId: string; message: string; quiet?: boolean }>,
+    ) {
       const { sessionId: sid, message, quiet } = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].status = "error";
@@ -125,6 +130,7 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].thinkingBuffer = "";
       state.sessions[sid].currentToolUse = null;
       state.sessions[sid].activeQuestion = null;
+      state.sessions[sid].finalizedTextIdx = -1;
     },
 
     turnIdle(state, action: PayloadAction<string>) {
@@ -328,33 +334,16 @@ export const piRpcSlice = createSlice({
       }
     },
 
-    loadHistory(
-      state,
-      action: PayloadAction<{
-        sessionId: string;
-        entries: Array<{ role: string; text: string }>;
-      }>,
-    ) {
-      const { sessionId: sid, entries } = action.payload;
-      if (!state.sessions[sid]) return;
-      state.sessions[sid].activityLog = [];
-      for (const entry of entries) {
-        if (entry.role === "user") {
-          addActivity(state.sessions[sid], {
-            type: "user-input",
-            text: entry.text,
-            ts: Date.now(),
-          });
-        } else if (entry.role === "assistant") {
-          addActivity(state.sessions[sid], { type: "text", delta: entry.text, ts: Date.now() });
-        } else if (entry.role === "toolResult" || entry.role === "tool_result") {
-          addActivity(state.sessions[sid], {
-            type: "status",
-            status: `[tool result] ${entry.text}`,
-            ts: Date.now(),
-          });
-        } else if (entry.role === "status") {
-          addActivity(state.sessions[sid], { type: "status", status: entry.text, ts: Date.now() });
+    messageFinalized(state, action: PayloadAction<string>) {
+      const sid = action.payload;
+      const session = state.sessions[sid];
+      if (!session) return;
+      // Mark last text entry as finalized so it renders as markdown
+      const log = session.activityLog;
+      for (let i = log.length - 1; i >= 0; i--) {
+        if (log[i].type === "text") {
+          session.finalizedTextIdx = i;
+          break;
         }
       }
     },
@@ -389,7 +378,7 @@ export const {
   userInputSent,
   clearActivity,
   clearError,
-  loadHistory,
+  messageFinalized,
   sessionRemoved,
 } = piRpcSlice.actions;
 

@@ -203,6 +203,8 @@ impl RpcGlobalState {
 pub enum PiRpcEvent {
     TextDelta(String),
     ThinkingDelta(String),
+    ThinkingEnd,
+    MessageEnd,
     ToolUse { id: String, name: String, input: serde_json::Value, edit_diff: Option<String> },
     ToolResult { tool_use_id: String, content: String, is_error: bool },
     ToolCallStart { content_index: usize, tool_name: String },
@@ -258,7 +260,7 @@ pub fn map_raw_event(raw: &str) -> PiRpcEvent {
                             PiRpcEvent::ThinkingDelta(delta)
                         }
                     }
-                    "thinking_end" => PiRpcEvent::Error("internal".into()),
+                    "thinking_end" => PiRpcEvent::ThinkingEnd,
                     // toolcall_start/delta/end are internal message-update events.
                     "toolcall_start" => {
                         // Try to get the tool name from the message content blocks
@@ -403,7 +405,8 @@ pub fn map_raw_event(raw: &str) -> PiRpcEvent {
             // Already handled above; this is a fallback for malformed responses
             PiRpcEvent::Error("internal".into())
         }
-        // Other events (turn_start, turn_end, message_start, message_end, agent_start, compaction_*, auto_retry_*) — ignore
+        "message_end" => PiRpcEvent::MessageEnd,
+        // Other events (turn_start, turn_end, message_start, agent_start, compaction_*, auto_retry_*) — ignore
         _ => PiRpcEvent::Error("internal".into()),
     }
 }
@@ -784,6 +787,18 @@ fn run_event_loop(
                                 ..Default::default()
                             });
                         }
+                        PiRpcEvent::ThinkingEnd => {
+                            emit_event(&app, "pi-rpc:thinking-end", PiRpcEventPayload {
+                                session_id: sid.clone(),
+                                ..Default::default()
+                            });
+                        }
+                        PiRpcEvent::MessageEnd => {
+                            emit_event(&app, "pi-rpc:message-end", PiRpcEventPayload {
+                                session_id: sid.clone(),
+                                ..Default::default()
+                            });
+                        }
 
                         PiRpcEvent::ToolUse { id, name, input, edit_diff } => {
                             emit_event(&app, "pi-rpc:tool-use", PiRpcEventPayload {
@@ -848,11 +863,10 @@ fn run_event_loop(
                                     ..Default::default()
                                 });
                             } else if command == "get_session_stats" {
-                                // Forward get_session_stats data including contextUsage
-                                // for frontend context bar and cost display
                                 let tokens = data.get("tokens").cloned();
                                 let cost = data.get("cost").and_then(|v| v.as_f64()).unwrap_or(0.0);
                                 let context_usage = data.get("contextUsage").cloned();
+                                let assistant_msgs = data.get("assistantMessages").cloned();
                                 emit_event(&app, "pi-rpc:response", PiRpcEventPayload {
                                     session_id: sid.clone(),
                                     command: Some("get_session_stats".to_string()),
@@ -860,6 +874,7 @@ fn run_event_loop(
                                         "tokens": tokens,
                                         "cost": cost,
                                         "contextUsage": context_usage,
+                                        "assistantMessages": assistant_msgs,
                                     })),
                                     ..Default::default()
                                 });
@@ -1086,11 +1101,11 @@ mod tests {
     }
 
     #[test]
-    fn test_map_message_end_skipped() {
+    fn test_map_message_end() {
         let raw = r#"{"type":"message_end"}"#;
         match map_raw_event(raw) {
-            PiRpcEvent::Error(msg) => assert_eq!(msg, "internal"),
-            other => panic!("Expected Error('internal'), got {:?}", other),
+            PiRpcEvent::MessageEnd => {}, // now handled, not skipped
+            other => panic!("Expected MessageEnd, got {:?}", other),
         }
     }
 

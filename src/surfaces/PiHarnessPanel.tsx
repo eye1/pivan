@@ -82,6 +82,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
   const [currentModel, setCurrentModel] = useState<string | null>(null);
   const [contextPct, setContextPct] = useState<number>(0);
   const [sessionCost, setSessionCost] = useState<number>(0);
+  const [turnCount, setTurnCount] = useState<number>(0);
   const [isCompacting, setIsCompacting] = useState(false);
   const [resumeSessions, setResumeSessions] = useState<
     Array<{ id: string; path: string; label: string; timestamp: string }>
@@ -163,6 +164,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
       setCurrentModel,
       setContextPct,
       setSessionCost,
+      setTurnCount,
       setAvailableModels: (models) => {
         setAvailableModels(models);
         setUserClosedModelPicker(false);
@@ -401,6 +403,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
           isRunning={isRunning}
           lastTextIdx={lastTextIdx}
           lastThinkingIdx={lastThinkingIdx}
+          finalizedTextIdx={sessionState?.finalizedTextIdx ?? -1}
           hideThinking={settingsData?.hideThinking as boolean | undefined}
         />
       </div>
@@ -426,6 +429,11 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
           <span className="pi-context-fill" style={{ width: `${Math.min(contextPct, 100)}%` }} />
         </span>
         <span className="pi-status-info">{Math.round(contextPct)}%</span>
+        {turnCount > 0 && (
+          <span className="pi-token-stat" title={`Turns: ${turnCount}`}>
+            ⟳{turnCount}
+          </span>
+        )}
         <span className="pi-status-info">${sessionCost.toFixed(2)}</span>
       </div>
       <div className="pi-input-bar">

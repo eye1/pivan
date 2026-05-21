@@ -3685,6 +3685,16 @@ code {
   background: var(--bg-hover);
 }
 
+/* ── Token stats in status bar ── */
+
+.pi-token-stat {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--text-dim);
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
 /* ── Settings modal ── */
 
 .pi-settings-modal {
