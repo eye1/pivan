@@ -7,10 +7,8 @@ import type { AvailableModel, QuestionParams, TreeEntry } from "../types/piRpc";
 
 // ── Lib utilities ──
 
-import { truncateJson, isDiffContent, formatToolInput } from "../lib/pi";
 import { routePiCommand } from "../lib/pi";
 import type { PiCommandAction } from "../lib/pi";
-import { inferLanguage } from "../parsers";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
 import { piRpcSendInput, piRpcSendAnswer, piRpcSendAbort, piRpcSendRaw } from "../services/piRpc";
@@ -21,16 +19,11 @@ import {
   userInputSent,
   clearActivity,
 } from "../store/slices/piRpcSlice";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 
 import { formatRelativeTime } from "../lib/format";
 
 // ── Extracted sub-components ──
 
-import { ActivityEntry } from "../components/PiActivityEntry";
-import { DiffRenderer } from "../components/PiDiffRenderer";
-import { EditDiffViewer } from "../components/PiEditDiffViewer";
-import Editor from "@monaco-editor/react";
 import { SelectPickerModal } from "../components/PiSelectPickerModal";
 import { ModelPickerModal } from "../components/PiModelPickerModal";
 import { SessionTreeModal } from "../components/PiSessionTreeModal";
@@ -41,6 +34,7 @@ import { SettingsModal } from "../components/PiSettingsModal";
 import { usePiRpcEvents } from "../hooks/usePiRpcEvents";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { usePiAutocomplete } from "../hooks/usePiAutocomplete";
+import { ActivityFeed } from "../components/ActivityFeed";
 
 // ── Main component ──
 
@@ -391,153 +385,13 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
             <div className="pi-placeholder-text">Type a message below to start.</div>
           </div>
         )}
-        {(() => {
-          const rendered: React.ReactNode[] = [];
-          const skip = new Set<number>();
-          // Collapse entries older than 20 steps (except user messages)
-          // Count total non-user entries first
-          let totalSteps = 0;
-          for (const e of activityLog) {
-            if (e.type !== "user-input") totalSteps++;
-          }
-          let stepCount = 0;
-          for (let i = 0; i < activityLog.length; i++) {
-            if (skip.has(i)) continue;
-            const entry = activityLog[i];
-            if (entry.type === "tool-use" && "id" in entry) {
-              const tu = entry as PiRpcActivityEntry & {
-                id: string;
-                name: string;
-                input: unknown;
-                editDiff?: string;
-              };
-              const resultIdx = activityLog.findIndex(
-                (e, j) =>
-                  j > i && e.type === "tool-result" && e.toolUseId === tu.id && !skip.has(j),
-              );
-              if (resultIdx !== -1) {
-                skip.add(resultIdx);
-                const tr = activityLog[resultIdx] as PiRpcActivityEntry & {
-                  content: string;
-                  isError: boolean;
-                };
-                const isDiff = isDiffContent(tr.content);
-                const isEditTool = tu.name === "edit";
-                const isWriteTool = tu.name === "write";
-                const editDiffRaw = tu.editDiff as string | undefined;
-                rendered.push(
-                  <details
-                    key={i}
-                    className="pi-entry-collapsible"
-                    open={isEditTool || isWriteTool}
-                  >
-                    <summary className="pi-entry-summary">
-                      <span>🔧</span> <strong>{tu.name}:</strong>{" "}
-                      <span className="dimmed">
-                        {formatToolInput(tu.name, tu.input) || truncateJson(tu.input, 80)}
-                      </span>
-                    </summary>
-                    <div className="pi-entry-body">
-                      {isWriteTool && tu.input ? (
-                        <Editor
-                          height={Math.min(
-                            400,
-                            Math.max(
-                              100,
-                              (
-                                ((tu.input as Record<string, unknown>).content as string) || ""
-                              ).split("\n").length * 18,
-                            ),
-                          )}
-                          defaultLanguage={inferLanguage(
-                            ((tu.input as Record<string, unknown>).file_path as string) ??
-                              ((tu.input as Record<string, unknown>).path as string) ??
-                              "",
-                          )}
-                          value={((tu.input as Record<string, unknown>).content as string) || ""}
-                          theme="vs-dark"
-                          onMount={(editor) => {
-                            const domNode = editor.getDomNode();
-                            if (!domNode) return;
-                            const onWheel = (e: WheelEvent) => {
-                              if (editor.hasWidgetFocus()) {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                const target = editor.getScrollTop() + e.deltaY;
-                                editor.setScrollTop(target);
-                              }
-                            };
-                            const onKeyDown = (e: KeyboardEvent) => {
-                              if (e.key === "Escape" && editor.hasWidgetFocus()) {
-                                (domNode.querySelector("textarea") as HTMLElement)?.blur();
-                              }
-                            };
-                            domNode.addEventListener("wheel", onWheel, { passive: false });
-                            domNode.addEventListener("keydown", onKeyDown);
-                          }}
-                          options={{
-                            readOnly: true,
-                            minimap: { enabled: false },
-                            scrollbar: {
-                              verticalScrollbarSize: 6,
-                              horizontalScrollbarSize: 6,
-                              useShadows: false,
-                              handleMouseWheel: false,
-                            },
-                            overviewRulerLanes: 0,
-                            hideCursorInOverviewRuler: true,
-                            fontSize: 12,
-                            lineNumbers: "off",
-                            folding: false,
-                            automaticLayout: true,
-                            scrollBeyondLastLine: false,
-                          }}
-                        />
-                      ) : editDiffRaw ? (
-                        <EditDiffViewer diffText={editDiffRaw} filePath="" />
-                      ) : isDiff ? (
-                        <DiffRenderer content={tr.content} />
-                      ) : (
-                        <pre className="pi-entry-pre">{tr.content}</pre>
-                      )}
-                    </div>
-                  </details>,
-                );
-                continue;
-              }
-              // Tool is pending (no result yet)
-              // Derive isPendingTool from resultIdx === -1 check below
-            }
-            if (entry.type === "thinking" && settingsData?.hideThinking) continue;
-            const isStreaming =
-              isRunning &&
-              ((entry.type === "text" && i === lastTextIdx) ||
-                (entry.type === "thinking" && i === lastThinkingIdx));
-            // Increment step counter for non-user entries
-            const isUser = entry.type === "user-input";
-            if (!isUser) stepCount++;
-            // Collapse entries older than 20 steps (except user messages and streaming)
-            const collapse =
-              !isUser && totalSteps > 50 && stepCount <= totalSteps - 50 && !isStreaming;
-            // Check if this tool-use entry has no matching result (pending)
-            const isPendingTool =
-              entry.type === "tool-use" &&
-              "id" in entry &&
-              !activityLog.some(
-                (e, j) => j > i && e.type === "tool-result" && e.toolUseId === entry.id,
-              );
-            rendered.push(
-              <ActivityEntry
-                key={i}
-                entry={entry}
-                isStreaming={isStreaming}
-                collapsed={collapse}
-                isPendingTool={isPendingTool}
-              />,
-            );
-          }
-          return rendered;
-        })()}
+        <ActivityFeed
+          activityLog={activityLog}
+          isRunning={isRunning}
+          lastTextIdx={lastTextIdx}
+          lastThinkingIdx={lastThinkingIdx}
+          hideThinking={settingsData?.hideThinking as boolean | undefined}
+        />
       </div>
 
       {/* Input bar */}
