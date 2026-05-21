@@ -16,10 +16,7 @@ export function SessionTreeModal({
   onClose: () => void;
 }) {
   const tree = useMemo(() => buildTree(entries), [entries]);
-  const items = useMemo(
-    () => tree.filter((e) => e.type === "message"),
-    [tree],
-  );
+  const items = useMemo(() => tree.filter((e) => e.type === "message"), [tree]);
 
   return (
     <SelectPickerModal
