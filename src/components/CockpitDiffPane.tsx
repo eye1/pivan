@@ -1,14 +1,13 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { MutableRefObject } from "react";
-import { DiffEditor } from "@monaco-editor/react";
-import type { CockpitDiffSelection, CockpitTurn } from "../types";
-import { inferLanguage } from "../parsers";
-import { formatTurnClock, relativeTime, workspaceRelativePath } from "../utils";
-import { EmptyState } from "../sharedComponents";
-import { DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
-import { useEditWindow } from "../hooks/useEditWindow";
-import { cockpitDiffKey, cockpitDiffModelPaths } from "../lib/cockpit";
-import { InlineCommentComposer, type ComposerState } from "./InlineCommentComposer";
+import type {MutableRefObject} from "react";
+import {useCallback, useEffect, useMemo, useRef, useState} from "react";
+import {DiffEditor} from "@monaco-editor/react";
+import type {CockpitDiffSelection, CockpitTurn} from "../types";
+import {inferLanguage} from "../parsers";
+import {formatTurnClock, relativeTime, workspaceRelativePath} from "../utils";
+import {EmptyState} from "../sharedComponents";
+import {cockpitDiffKey, cockpitDiffModelPaths, DIFF_EDIT_WINDOW_SIZE} from "../lib/cockpit";
+import {useEditWindow} from "../hooks/useEditWindow";
+import {type ComposerState, InlineCommentComposer} from "./InlineCommentComposer";
 
 // ComposerHost — owns composer state, keyed by selection to auto-reset
 function ComposerHost({
@@ -138,8 +137,7 @@ export function CockpitDiffPane({
     setWindowStart,
   } = useEditWindow(edits);
 
-  const isLatestEdit = selectedEditIdx === "total" || selectedEditIdx === edits.length - 1;
-  const isViewingLatest = isLatestEdit;
+  const isViewingLatest = selectedEditIdx === "total" || selectedEditIdx === edits.length - 1;
   // Cockpit always uses internal mode — these are always defined
   const noDiff =
     selectedEditIdx === undefined ||

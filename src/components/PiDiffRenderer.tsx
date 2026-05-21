@@ -1,28 +1,4 @@
 /**
- * SimpleDiff — renders raw edit-diff text with +/- line colouring.
- * Used for the editDiff payload from the agent sidecar.
- */
-export function SimpleDiff({ text }: { text: string }) {
-  return (
-    <pre className="pi-entry-pre pi-diff-pre">
-      {text.split("\n").map((line, i) => {
-        const m = line.charAt(0);
-        let cls = "pi-dl";
-        if (m === "+") cls += " pi-dl-add";
-        else if (m === "-") cls += " pi-dl-del";
-        else if (line.substring(1).trim() === "...") cls += " pi-dl-skip";
-        else cls += " pi-dl-ctx";
-        return (
-          <div key={i} className={cls}>
-            {line}
-          </div>
-        );
-      })}
-    </pre>
-  );
-}
-
-/**
  * DiffRenderer — renders tool-result diff content with format detection.
  * Supports pi CLI format (+/- prefixed with line numbers) and unified diff format.
  */
