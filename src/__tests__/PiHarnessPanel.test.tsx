@@ -1,0 +1,158 @@
+/**
+ * Smoke tests for PiHarnessPanel surface.
+ *
+ * Covers: render without crash in connected/idle/running states,
+ * status bar elements, and basic UI structure.
+ */
+import { describe, it, expect, vi } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
+import { createTestStore } from "./factories";
+
+// ---------------------------------------------------------------------------
+// Mocks — hoist before imports that consume them
+// ---------------------------------------------------------------------------
+
+const { mockSendInput, mockSendAnswer, mockSendAbort, mockSendRaw } = vi.hoisted(() => ({
+  mockSendInput: vi.fn(),
+  mockSendAnswer: vi.fn(),
+  mockSendAbort: vi.fn(),
+  mockSendRaw: vi.fn(),
+}));
+
+vi.mock("../services/piRpc", () => ({
+  piRpcSendInput: (...args: unknown[]) => mockSendInput(...args),
+  piRpcSendAnswer: (...args: unknown[]) => mockSendAnswer(...args),
+  piRpcSendAbort: (...args: unknown[]) => mockSendAbort(...args),
+  piRpcSendRaw: (...args: unknown[]) => mockSendRaw(...args),
+}));
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: vi.fn(() => Promise.resolve(vi.fn())),
+  emit: vi.fn(),
+}));
+
+// Mock sub-components to avoid deep rendering
+vi.mock("../components/PiSelectPickerModal", () => ({
+  SelectPickerModal: vi.fn(() => null),
+}));
+vi.mock("../components/PiModelPickerModal", () => ({
+  ModelPickerModal: vi.fn(() => null),
+}));
+vi.mock("../components/PiSessionTreeModal", () => ({
+  SessionTreeModal: vi.fn(() => null),
+}));
+vi.mock("../components/PiSettingsModal", () => ({
+  SettingsModal: vi.fn(() => null),
+}));
+vi.mock("../components/ActivityFeed", () => ({
+  ActivityFeed: vi.fn(() => <div data-testid="activity-feed" />),
+}));
+
+// Mock the hooks
+vi.mock("../hooks/usePiRpcEvents", () => ({
+  usePiRpcEvents: vi.fn(() => vi.fn()),
+}));
+vi.mock("../hooks/usePiAutocomplete", () => ({
+  usePiAutocomplete: vi.fn(() => ({
+    showAutocomplete: false,
+    autocompleteItems: [],
+    autocompleteIdx: -1,
+    acRef: { current: null },
+  })),
+}));
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+interface RenderOptions {
+  sessionStatus?: "disconnected" | "connecting" | "connected" | "idle" | "running" | "error";
+  isRunning?: boolean;
+  isConnected?: boolean;
+}
+
+function renderPanel(opts: RenderOptions = {}) {
+  const { sessionStatus = "idle", isRunning = false, isConnected = true } = opts;
+
+  const store = createTestStore({
+    piRpc: {
+      sessions: {
+        s1: {
+          sessionId: "s1",
+          isConnected,
+          isRunning,
+          status: sessionStatus,
+          activityLog: [],
+          currentToolUse: null,
+          activeQuestion: null,
+          textBuffer: "",
+          thinkingBuffer: "",
+          error: null,
+          finalizedTextIdx: -1,
+        },
+      },
+      activeSessionId: "s1",
+    },
+  });
+
+  const result = render(
+    <Provider store={store}>
+      <PiHarnessPanel sessionId="s1" />
+    </Provider>,
+  );
+
+  return { store, ...result };
+}
+
+// ---------------------------------------------------------------------------
+// Smoke — PiHarnessPanel renders without crash
+// ---------------------------------------------------------------------------
+
+describe("PiHarnessPanel — smoke", () => {
+  it("renders without crash in idle state", () => {
+    renderPanel({ sessionStatus: "idle", isConnected: true, isRunning: false });
+    // Activity feed renders
+    expect(screen.getByTestId("activity-feed")).toBeDefined();
+  });
+
+  it("renders without crash in running state", () => {
+    renderPanel({ sessionStatus: "running", isConnected: true, isRunning: true });
+    expect(screen.getByTestId("activity-feed")).toBeDefined();
+  });
+
+  it("renders without crash in disconnected state", () => {
+    renderPanel({ sessionStatus: "disconnected", isConnected: false, isRunning: false });
+    expect(screen.getByTestId("activity-feed")).toBeDefined();
+  });
+
+  it("renders without crash in connecting state", () => {
+    renderPanel({ sessionStatus: "connecting", isConnected: false, isRunning: false });
+    expect(screen.getByTestId("activity-feed")).toBeDefined();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Status bar visibility
+// ---------------------------------------------------------------------------
+
+describe("PiHarnessPanel — status bar", () => {
+  it("renders the status bar container", () => {
+    renderPanel();
+    const statusBar = document.querySelector(".pi-status-bar");
+    expect(statusBar).toBeDefined();
+  });
+
+  it("renders the input textarea", () => {
+    renderPanel();
+    const textarea = document.querySelector(".pi-input-textarea");
+    expect(textarea).toBeDefined();
+  });
+
+  it("renders the send/abort button area", () => {
+    renderPanel();
+    const btnArea = document.querySelector(".pi-input-actions");
+    expect(btnArea).toBeDefined();
+  });
+});

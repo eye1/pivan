@@ -1,0 +1,227 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { configureStore } from "@reduxjs/toolkit";
+import { tabsSlice } from "../store/slices/tabsSlice";
+import { workspaceSlice, workspaceLoaded } from "../store/slices/workspaceSlice";
+import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
+import { recentsSlice } from "../store/slices/recentsSlice";
+import { openFile, toggleCockpit, saveTabContent } from "../store/thunks/tabsThunks";
+import { makeWorkspaceSummary } from "./factories";
+import type { RootState } from "../store/store";
+
+// ---------------------------------------------------------------------------
+// Mocks
+// ---------------------------------------------------------------------------
+
+const { mockReadFile, mockWriteFile, mockOpenDefault } = vi.hoisted(() => ({
+  mockReadFile: vi.fn(),
+  mockWriteFile: vi.fn(),
+  mockOpenDefault: vi.fn(),
+}));
+
+vi.mock("../services/workspace", () => ({
+  readWorkspaceFile: (path: string) => mockReadFile(path),
+  writeWorkspaceFile: (path: string, content: string) => mockWriteFile(path, content),
+  openWorkspacePathInDefaultApp: (path: string) => mockOpenDefault(path),
+  readWorkspaceAssetDataUrl: () => Promise.resolve("data:image/png;base64,abc"),
+}));
+
+// ---------------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------------
+
+const WS = makeWorkspaceSummary({ root: "/ws" });
+
+function createStore() {
+  return configureStore({
+    reducer: {
+      tabs: tabsSlice.reducer,
+      workspace: workspaceSlice.reducer,
+      uiPrefs: uiPrefsSlice.reducer,
+      recents: recentsSlice.reducer,
+    },
+  });
+}
+
+// ---------------------------------------------------------------------------
+// openFile
+// ---------------------------------------------------------------------------
+
+describe("tabsThunks — openFile", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("opens a markdown file as a new tab", async () => {
+    mockReadFile.mockResolvedValue("# Hello world");
+    const store = createStore();
+    store.dispatch(workspaceLoaded(WS));
+
+    await store.dispatch(openFile({ path: "/ws/readme.md", source: "project" }));
+
+    const state = store.getState() as RootState;
+    const tab = Object.values(state.tabs.byId)[0];
+    expect(tab).toBeDefined();
+    expect(tab?.path).toBe("/ws/readme.md");
+    expect(tab?.content).toBe("# Hello world");
+    expect(tab?.kind).toBe("project-file");
+    expect(tab?.isMarkdown).toBe(true);
+    expect(state.tabs.activeTabId).toBe(tab?.id);
+  });
+
+  it("activates an existing tab instead of creating a duplicate", async () => {
+    mockReadFile.mockResolvedValue("# Content");
+    const store = createStore();
+    store.dispatch(workspaceLoaded(WS));
+
+    // Open once
+    await store.dispatch(openFile({ path: "/ws/readme.md", source: "project" }));
+    // Open again — should activate existing
+    await store.dispatch(openFile({ path: "/ws/readme.md", source: "project" }));
+
+    const state = store.getState() as RootState;
+    const tabs = Object.values(state.tabs.byId);
+    expect(tabs).toHaveLength(1); // No duplicate
+    expect(mockReadFile).toHaveBeenCalledTimes(1); // Only read once
+  });
+
+  it("opens non-text files in default app instead of a tab", async () => {
+    const store = createStore();
+    store.dispatch(workspaceLoaded(WS));
+
+    // Use a binary file type that isn't text-previewable
+    // .png is considered text-previewable (image tab), use .dmg instead
+    await store.dispatch(openFile({ path: "/ws/app.dmg", source: "project" }));
+
+    // No tab created — opened in default app
+    const state = store.getState() as RootState;
+    const tabs = Object.values(state.tabs.byId);
+    expect(tabs).toHaveLength(0);
+    expect(mockOpenDefault).toHaveBeenCalledWith("/ws/app.dmg");
+  });
+
+  it("handles read errors gracefully", async () => {
+    mockReadFile.mockRejectedValue(new Error("ENOENT"));
+    const store = createStore();
+    store.dispatch(workspaceLoaded(WS));
+
+    await store.dispatch(openFile({ path: "/ws/missing.md", source: "project" }));
+
+    const state = store.getState() as RootState;
+    expect(state.uiPrefs.workspaceError).toBeTruthy();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// toggleCockpit
+// ---------------------------------------------------------------------------
+
+describe("tabsThunks — toggleCockpit", () => {
+  it("shows cockpit when hidden", async () => {
+    const store = createStore();
+
+    await store.dispatch(toggleCockpit());
+
+    const state = store.getState() as RootState;
+    expect(state.uiPrefs.cockpitVisible).toBe(true);
+  });
+
+  it("hides cockpit when visible", async () => {
+    const store = configureStore({
+      reducer: {
+        tabs: tabsSlice.reducer,
+        workspace: workspaceSlice.reducer,
+        uiPrefs: uiPrefsSlice.reducer,
+        recents: recentsSlice.reducer,
+      },
+      preloadedState: {
+        uiPrefs: {
+          cockpitVisible: true,
+        },
+      },
+    });
+
+    await store.dispatch(toggleCockpit());
+
+    const state = store.getState() as RootState;
+    expect(state.uiPrefs.cockpitVisible).toBe(false);
+  });
+
+  it("restores previous tab when hiding cockpit that was active", async () => {
+    const LIVE_ID = "task-cockpit:live";
+    const store = configureStore({
+      reducer: {
+        tabs: tabsSlice.reducer,
+        workspace: workspaceSlice.reducer,
+        uiPrefs: uiPrefsSlice.reducer,
+        recents: recentsSlice.reducer,
+      },
+      preloadedState: {
+        uiPrefs: { cockpitVisible: true },
+        tabs: {
+          activeTabId: LIVE_ID,
+          previousActiveTabId: "tab-1",
+        },
+      },
+    });
+
+    await store.dispatch(toggleCockpit());
+    const state = store.getState() as RootState;
+    expect(state.uiPrefs.cockpitVisible).toBe(false);
+    expect(state.tabs.activeTabId).toBe("tab-1");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// saveTabContent
+// ---------------------------------------------------------------------------
+
+describe("tabsThunks — saveTabContent", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("writes file content and dispatches saved", async () => {
+    mockWriteFile.mockResolvedValue(undefined);
+    const store = createStore();
+    // Pre-open the tab so tabContentSaved has an existing entry to update
+    store.dispatch({
+      type: "tabs/tabOpened",
+      payload: {
+        id: "t1",
+        path: "/ws/file.ts",
+        name: "file.ts",
+        content: "old",
+        savedContent: "old",
+        isDirty: true,
+        language: "typescript",
+        isMarkdown: false,
+        isImage: false,
+        imageUrl: null,
+        isReadOnly: false,
+        kind: "project-file",
+      },
+    });
+
+    await store.dispatch(
+      saveTabContent({ tabId: "t1", path: "/ws/file.ts", content: "new content" }),
+    );
+
+    expect(mockWriteFile).toHaveBeenCalledWith("/ws/file.ts", "new content");
+
+    const state = store.getState() as RootState;
+    const tab = state.tabs.byId["t1"];
+    // tabContentSaved updates savedContent
+    expect(tab?.savedContent).toBe("new content");
+    expect(state.uiPrefs.workspaceError).toBeNull();
+  });
+
+  it("surfaces write errors", async () => {
+    mockWriteFile.mockRejectedValue(new Error("disk full"));
+    const store = createStore();
+
+    await store.dispatch(saveTabContent({ tabId: "t1", path: "/ws/file.ts", content: "data" }));
+
+    const state = store.getState() as RootState;
+    expect(state.uiPrefs.workspaceError).toBeTruthy();
+  });
+});
