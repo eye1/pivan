@@ -73,7 +73,7 @@ export function TabEditorPane({ tab, markdownMode }: { tab: OpenTab; markdownMod
         editorContentRef.current = tab.content;
       }
     }
-  }, [tab.content]);
+  }, [tab.content, tab.isDirty, tab.isReadOnly, mountedEditor]);
 
   const handleEditorChange = useCallback(
     (_value: string | undefined) => {
@@ -142,7 +142,7 @@ export function TabEditorPane({ tab, markdownMode }: { tab: OpenTab; markdownMod
       markdownScrollSyncRegistered.current = false;
       disposable.dispose();
     };
-  }, [tab.isMarkdown]);
+  }, [tab.isMarkdown, mountedEditor]);
 
   // Markdown link click handler
   const handleMarkdownLinkClick = useCallback(
@@ -188,7 +188,7 @@ export function TabEditorPane({ tab, markdownMode }: { tab: OpenTab; markdownMod
         mountedEditor.trigger("keyboard", "type", { text });
       }
     });
-  }, []);
+  }, [mountedEditor]);
 
   // Render markdown or plain-text editor
   if (tab.isMarkdown) {

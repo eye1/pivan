@@ -122,8 +122,9 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
     sessionId ? (s.piRpc.sessions[sessionId]?.activeQuestion ?? null) : null,
   );
 
-  // Reset question dismissed flag when a new question arrives
+  // Reset question dismissed flag when a new question arrives — intentional effect
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (activeQuestion) setQuestionDismissed(false);
   }, [activeQuestion]);
 
@@ -145,7 +146,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
   const isRunning = sessionState?.isRunning ?? false;
   const isConnected = sessionState?.isConnected ?? false;
   const status = sessionState?.status ?? "disconnected";
-  const activityLog = sessionState?.activityLog ?? [];
+  const activityLog = useMemo(() => sessionState?.activityLog ?? [], [sessionState?.activityLog]);
   const error = sessionState?.error ?? null;
 
   // ── Focus input when parent signals ──

@@ -171,7 +171,7 @@ export function TerminalPanel() {
       cancelled = true;
       unlisten?.();
     };
-  }, [activeSessionId, focusTerminal]);
+  }, [activeSessionId, activePiSessionId, focusTerminal]);
 
   // Cleanup on unmount
   useEffect(() => {

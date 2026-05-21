@@ -31,7 +31,9 @@ export function SelectPickerModal({
     return () => clearTimeout(t);
   }, []);
 
+  // Reset selected index when filter changes — intentional effect, not derived state
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelectedIndex(-1);
   }, [filter]);
 

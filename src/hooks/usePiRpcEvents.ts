@@ -326,7 +326,6 @@ export function usePiRpcEvents(
       );
 
       if (!cancelled) {
-        /* eslint-disable no-param-reassign */
         unlistenersRef.current = listeners;
         void piRpcSendRaw(sid, JSON.stringify({ type: "get_state" }));
         void piRpcSendRaw(sid, JSON.stringify({ type: "get_session_stats" }));

@@ -36,17 +36,19 @@ export function RecentsPickerModal() {
     });
   }, [allEntries, filterText]);
 
-  // Reset state when opening
+  // Reset state when opening — intentional effect, not derived state
   useEffect(() => {
     if (visible) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedIndex(0);
       setFilterText("");
       requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [visible]);
 
-  // Reset selected index when filter changes
+  // Reset selected index when filter changes — intentional effect, not derived state
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelectedIndex(0);
   }, [filterText]);
 
