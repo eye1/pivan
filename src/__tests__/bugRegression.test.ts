@@ -13,7 +13,6 @@ import {
   formatToolInput,
   extractStreamingPreview,
 } from "../lib/pi";
-import type { PiCommandAction } from "../lib/pi";
 
 // ---------------------------------------------------------------------------
 // routePiCommand — all known commands + edge cases
