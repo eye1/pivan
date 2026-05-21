@@ -43,8 +43,16 @@ describe("FileSearchResults", () => {
 
   it("renders search results", () => {
     const results = [
-      makeResult({ name: "myhelper.ts", relativePath: "src/myhelper.ts" }),
-      makeResult({ name: "helperutils.ts", relativePath: "src/helperutils.ts" }),
+      makeResult({
+        name: "myhelper.ts",
+        relativePath: "src/myhelper.ts",
+        path: "/ws/src/myhelper.ts",
+      }),
+      makeResult({
+        name: "helperutils.ts",
+        relativePath: "src/helperutils.ts",
+        path: "/ws/src/helperutils.ts",
+      }),
     ];
     render(
       <FileSearchResults

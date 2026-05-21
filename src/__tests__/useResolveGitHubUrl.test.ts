@@ -63,8 +63,11 @@ describe("useResolveGitHubUrl", () => {
 
     const { result } = renderHook(() => useResolveGitHubUrl());
 
-    // Start first request (don't await)
-    const firstResult = act(() => result.current.resolve("/ws/repos/repo/src/foo.ts"));
+    // Start first request (don't await) — capture promise inside sync act callback to avoid async-act warning
+    let firstResult!: Promise<string | null>;
+    act(() => {
+      firstResult = result.current.resolve("/ws/repos/repo/src/foo.ts");
+    });
 
     // Start second request before first resolves
     const secondResult = await act(() => result.current.resolve("/ws/repos/repo/src/bar.ts"));
