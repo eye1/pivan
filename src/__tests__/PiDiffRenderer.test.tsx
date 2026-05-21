@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import { render } from "@testing-library/react";
 import { DiffRenderer } from "../components/PiDiffRenderer";
 
-
 describe("DiffRenderer", () => {
   it("renders pi CLI format diffs", () => {
     const content = "+ 1 new line\n- 2 old line\n  3 context\n  ...";

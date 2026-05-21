@@ -1,13 +1,13 @@
-import type {MutableRefObject} from "react";
-import {useCallback, useEffect, useMemo, useRef, useState} from "react";
-import {DiffEditor} from "@monaco-editor/react";
-import type {CockpitDiffSelection, CockpitTurn} from "../types";
-import {inferLanguage} from "../parsers";
-import {formatTurnClock, relativeTime, workspaceRelativePath} from "../utils";
-import {EmptyState} from "../sharedComponents";
-import {cockpitDiffKey, cockpitDiffModelPaths, DIFF_EDIT_WINDOW_SIZE} from "../lib/cockpit";
-import {useEditWindow} from "../hooks/useEditWindow";
-import {type ComposerState, InlineCommentComposer} from "./InlineCommentComposer";
+import type { MutableRefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { DiffEditor } from "@monaco-editor/react";
+import type { CockpitDiffSelection, CockpitTurn } from "../types";
+import { inferLanguage } from "../parsers";
+import { formatTurnClock, relativeTime, workspaceRelativePath } from "../utils";
+import { EmptyState } from "../sharedComponents";
+import { cockpitDiffKey, cockpitDiffModelPaths, DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
+import { useEditWindow } from "../hooks/useEditWindow";
+import { type ComposerState, InlineCommentComposer } from "./InlineCommentComposer";
 
 // ComposerHost — owns composer state, keyed by selection to auto-reset
 function ComposerHost({
