@@ -118,7 +118,9 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         <details className="pi-entry-collapsible" open={isPendingTool}>
           <summary className="pi-entry-summary">
             <span>🔧</span> <strong>{entry.name}:</strong>{" "}
-            <span className="dimmed">{formatToolInput(entry.name, entry.input) || truncateJson(entry.input, 80)}</span>
+            <span className="dimmed">
+              {formatToolInput(entry.name, entry.input) || truncateJson(entry.input, 80)}
+            </span>
             {isPendingTool && <LiveTimer />}
           </summary>
           <div className="pi-entry-body">
@@ -158,12 +160,12 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                     }
                   };
                   const onKeyDown = (e: KeyboardEvent) => {
-                    if (e.key === 'Escape' && editor.hasWidgetFocus()) {
-                      (domNode.querySelector('textarea') as HTMLElement)?.blur();
+                    if (e.key === "Escape" && editor.hasWidgetFocus()) {
+                      (domNode.querySelector("textarea") as HTMLElement)?.blur();
                     }
                   };
-                  domNode.addEventListener('wheel', onWheel, { passive: false });
-                  domNode.addEventListener('keydown', onKeyDown);
+                  domNode.addEventListener("wheel", onWheel, { passive: false });
+                  domNode.addEventListener("keydown", onKeyDown);
                 }}
                 options={{
                   readOnly: true,
@@ -212,8 +214,8 @@ export const ActivityEntry = React.memo(function ActivityEntry({
     case "tool-call-streaming": {
       // Show plain-text preview of the streaming tool call args.
       // Try to extract the "content" field from the partial args JSON.
-      const partialText = extractStreamingPreview((entry as any).partialArgs as string);
-      const toolName = (entry as any).name || "tool";
+      const partialText = extractStreamingPreview(entry.partialArgs);
+      const toolName = entry.name || "tool";
       return (
         <details open className="pi-entry-collapsible">
           <summary className="pi-entry-summary">

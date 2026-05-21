@@ -191,18 +191,18 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid]) return;
       const log = state.sessions[sid].activityLog;
       // Find existing streaming entry for this tool call and update it
-      let existing: PiRpcActivityEntry | null = null;
+      let existing: (PiRpcActivityEntry & { type: "tool-call-streaming" }) | null = null;
       for (let i = log.length - 1; i >= 0; i--) {
-        if (log[i].type === "tool-call-streaming" && (log[i] as any).id === id) {
-          existing = log[i] as any as PiRpcActivityEntry;
+        const entry = log[i];
+        if (entry.type === "tool-call-streaming" && entry.id === id) {
+          existing = entry;
           break;
         }
       }
       if (existing) {
-        const ex = existing as any;
-        ex.partialArgs = input;
-        ex.name = name || ex.name;
-        ex.ts = Date.now();
+        existing.partialArgs = input;
+        existing.name = name || existing.name;
+        existing.ts = Date.now();
       } else {
         addActivity(state.sessions[sid], {
           type: "tool-call-streaming",

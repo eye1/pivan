@@ -125,7 +125,7 @@ impl PiRpcSessionHandle {
                             "type": "set_thinking_level",
                             "level": level
                         });
-                        return self.write_stdin(&serde_json::to_string(&rpc_cmd).map_err(|e| e.to_string())?);
+                        self.write_stdin(&serde_json::to_string(&rpc_cmd).map_err(|e| e.to_string())?)
                     }
                     "compactionEnabled" => {
                         let enabled = value.as_bool().unwrap_or(true);
@@ -133,7 +133,7 @@ impl PiRpcSessionHandle {
                             "type": "set_auto_compaction",
                             "enabled": enabled
                         });
-                        return self.write_stdin(&serde_json::to_string(&rpc_cmd).map_err(|e| e.to_string())?);
+                        self.write_stdin(&serde_json::to_string(&rpc_cmd).map_err(|e| e.to_string())?)
                     }
                     "retryEnabled" => {
                         let enabled = value.as_bool().unwrap_or(true);
@@ -141,21 +141,21 @@ impl PiRpcSessionHandle {
                             "type": "set_auto_retry",
                             "enabled": enabled
                         });
-                        return self.write_stdin(&serde_json::to_string(&rpc_cmd).map_err(|e| e.to_string())?);
+                        self.write_stdin(&serde_json::to_string(&rpc_cmd).map_err(|e| e.to_string())?)
                     }
                     // File-based only: hideThinking, enableSkillCommands, autoResizeImages, blockImages
                     _ => {
-                        return Err(format!("set_setting({key}) handled at Tauri command level"))
+                        Err(format!("set_setting({key}) handled at Tauri command level"))
                     }
                 }
             }
 
             // File-based operations — handled by pi_rpc_send_raw Tauri command
             "get_settings" | "list_sessions" | "get_extensions" => {
-                return Err(format!("{cmd_type} handled at Tauri command level"))
+                Err(format!("{cmd_type} handled at Tauri command level"))
             }
 
-            _ => return self.write_stdin(json),
+            _ => self.write_stdin(json),
         }
     }
 
@@ -532,7 +532,7 @@ fn read_session_meta(path: &Path) -> (String, String, String) {
         use std::io::BufRead;
         let reader = std::io::BufReader::new(file);
         let mut latest_line_ts: Option<String> = None;
-        for line in reader.lines().flatten() {
+        for line in reader.lines().map_while(Result::ok) {
             if let Ok(val) = serde_json::from_str::<JsonValue>(&line) {
                 let entry_type = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
                 // Track the most recent timestamp from any entry

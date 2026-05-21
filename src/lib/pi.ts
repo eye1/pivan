@@ -125,7 +125,8 @@ export function extractStreamingPreview(argsJson: string): string {
   if (!argsJson) return "...";
   // Try "content" field (write/edit tools)
   const contentMatch = argsJson.match(/"content"\s*:\s*"((?:[^"\\]|\\.)*)/);
-  if (contentMatch) return contentMatch[1].replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\"/g, '"');
+  if (contentMatch)
+    return contentMatch[1].replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\"/g, '"');
   // Try "command" field (bash tool)
   const cmdMatch = argsJson.match(/"command"\s*:\s*"((?:[^"\\]|\\.)*)/);
   if (cmdMatch) return cmdMatch[1];

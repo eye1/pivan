@@ -22,8 +22,11 @@ export function TabEditorPane({ tab, markdownMode }: { tab: OpenTab; markdownMod
   const dispatch = useAppDispatch();
 
   // Local content — managed by Monaco in uncontrolled mode.
-  // The autosave reads from editorRef.current.getValue() directly.
+  // The autosave reads from mountedEditor.getValue() directly.
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
+
+  // Stable onMount — captures editor instance without mutating refs inside callback.
+  const [mountedEditor, setMountedEditor] = useState<MonacoEditor | null>(null);
 
   // Autosave timer — fires 350ms after last change.
   const autosaveTimerRef = useRef<number | null>(null);
@@ -31,13 +34,12 @@ export function TabEditorPane({ tab, markdownMode }: { tab: OpenTab; markdownMod
     if (tab.isReadOnly || tab.kind === "live-cockpit" || tab.kind === "agent-diff") return;
     if (autosaveTimerRef.current !== null) clearTimeout(autosaveTimerRef.current);
     autosaveTimerRef.current = window.setTimeout(() => {
-      const editor = editorRef.current;
-      if (editor) {
-        const content = editor.getValue();
+      if (mountedEditor) {
+        const content = mountedEditor.getValue();
         dispatch(saveTabContent({ tabId: tab.id, path: tab.path, content }));
       }
     }, 750);
-  }, [tab.id, tab.path, tab.isReadOnly, tab.kind, dispatch]);
+  }, [tab.id, tab.path, tab.isReadOnly, tab.kind, dispatch, mountedEditor]);
 
   // Initial autosave schedule on mount
   useEffect(() => {
@@ -67,7 +69,7 @@ export function TabEditorPane({ tab, markdownMode }: { tab: OpenTab; markdownMod
     if (!tab.isDirty && !tab.isReadOnly) {
       // Safety: only setValue if content differs from live editor content
       if (editorContentRef.current !== tab.content) {
-        editorRef.current?.setValue(tab.content);
+        mountedEditor?.setValue(tab.content);
         editorContentRef.current = tab.content;
       }
     }
@@ -115,17 +117,15 @@ export function TabEditorPane({ tab, markdownMode }: { tab: OpenTab; markdownMod
     [editorOptions],
   );
 
-  // Stable onMount — stores editor ref without creating a new function each render.
   const handleEditorMount = useCallback((editor: Parameters<OnMount>[0]) => {
-    /* editorRef assignment happens in onMount callback, not during render */
-    editorRef.current = editor;
+    setMountedEditor(editor);
   }, []);
 
   // Markdown scroll sync — registered in a separate effect so onMount stays stable.
   const markdownScrollSyncRegistered = useRef(false);
   useEffect(() => {
     if (!tab.isMarkdown) return;
-    const editor = editorRef.current;
+    const editor = mountedEditor;
     if (!editor || markdownScrollSyncRegistered.current) return;
     markdownScrollSyncRegistered.current = true;
     const disposable = editor.onDidScrollChange(() => {
@@ -181,15 +181,11 @@ export function TabEditorPane({ tab, markdownMode }: { tab: OpenTab; markdownMod
     setIsWhatsLeftExpanded((current) => !current);
   }, []);
 
-  // Monaco editor ref (single editor per instance)
-  const editorRef = useRef<MonacoEditor | null>(null);
-
   // Dictation injector
   useEffect(() => {
     return registerMonacoInjector((text: string) => {
-      const editor = editorRef.current;
-      if (editor) {
-        editor.trigger("keyboard", "type", { text });
+      if (mountedEditor) {
+        mountedEditor.trigger("keyboard", "type", { text });
       }
     });
   }, []);

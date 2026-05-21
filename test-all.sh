@@ -9,7 +9,7 @@ npm test
 
 echo ""
 echo "━━━ Backend (Rust) ━━━"
-cargo test
+cargo test --manifest-path src-tauri/Cargo.toml
 
 echo ""
 echo "━━━ Python hooks ━━━"

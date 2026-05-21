@@ -95,18 +95,19 @@ describe("formatToolInput", () => {
 
 describe("extractStreamingPreview", () => {
   it("extracts content field from partial JSON", () => {
-    expect(extractStreamingPreview('{"file_path":"/f.ts","content":"hello world"'))
-      .toBe("hello world");
+    expect(extractStreamingPreview('{"file_path":"/f.ts","content":"hello world"')).toBe(
+      "hello world",
+    );
   });
 
   it("unescapes newlines in content", () => {
-    expect(extractStreamingPreview('{"content":"line1\\nline2"'))
-      .toBe("line1\nline2");
+    expect(extractStreamingPreview('{"content":"line1\\nline2"')).toBe("line1\nline2");
   });
 
   it("extracts command field from bash partial JSON", () => {
-    expect(extractStreamingPreview('{"command":"sleep 5 && echo done"'))
-      .toBe("sleep 5 && echo done");
+    expect(extractStreamingPreview('{"command":"sleep 5 && echo done"')).toBe(
+      "sleep 5 && echo done",
+    );
   });
 
   it("falls back to raw JSON for unrecognised fields", () => {

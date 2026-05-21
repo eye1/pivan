@@ -432,7 +432,9 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
                   >
                     <summary className="pi-entry-summary">
                       <span>🔧</span> <strong>{tu.name}:</strong>{" "}
-                      <span className="dimmed">{formatToolInput(tu.name, tu.input) || truncateJson(tu.input, 80)}</span>
+                      <span className="dimmed">
+                        {formatToolInput(tu.name, tu.input) || truncateJson(tu.input, 80)}
+                      </span>
                     </summary>
                     <div className="pi-entry-body">
                       {isWriteTool && tu.input ? (
@@ -465,12 +467,12 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
                               }
                             };
                             const onKeyDown = (e: KeyboardEvent) => {
-                              if (e.key === 'Escape' && editor.hasWidgetFocus()) {
-                                (domNode.querySelector('textarea') as HTMLElement)?.blur();
+                              if (e.key === "Escape" && editor.hasWidgetFocus()) {
+                                (domNode.querySelector("textarea") as HTMLElement)?.blur();
                               }
                             };
-                            domNode.addEventListener('wheel', onWheel, { passive: false });
-                            domNode.addEventListener('keydown', onKeyDown);
+                            domNode.addEventListener("wheel", onWheel, { passive: false });
+                            domNode.addEventListener("keydown", onKeyDown);
                           }}
                           options={{
                             readOnly: true,
@@ -514,7 +516,8 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
             const isUser = entry.type === "user-input";
             if (!isUser) stepCount++;
             // Collapse entries older than 20 steps (except user messages and streaming)
-            const collapse = !isUser && totalSteps > 50 && stepCount <= totalSteps - 50 && !isStreaming;
+            const collapse =
+              !isUser && totalSteps > 50 && stepCount <= totalSteps - 50 && !isStreaming;
             // Check if this tool-use entry has no matching result (pending)
             const isPendingTool =
               entry.type === "tool-use" &&
