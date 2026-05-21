@@ -4,7 +4,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import type { MarkdownMode, OpenTab } from "../types";
 import { isExternalUrl, resolveMarkdownPath } from "../parsers";
-import { formatError } from "../lib/formatError";
+import { formatError } from "../lib/format";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import { saveTabContent, openFile } from "../store/thunks/tabsThunks";
 import { tabContentDirtied } from "../store/slices/tabsSlice";
@@ -12,9 +12,9 @@ import {
   isMarkdownSplitMode,
   shouldRenderMarkdownEditorPane,
   shouldRenderMarkdownPreviewPane,
-} from "../lib/markdownTabRender";
+} from "../lib/editor";
 import { MarkdownPreviewPane } from "../components/MarkdownPreviewPane";
-import { registerMonacoInjector } from "../lib/dictationService";
+import { registerMonacoInjector } from "../lib/dictation";
 
 type MonacoEditor = Parameters<OnMount>[0];
 

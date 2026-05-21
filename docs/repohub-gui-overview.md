@@ -66,9 +66,8 @@ repohub-gui/src/
 │   ├── ReviewPanel.tsx, StructuredChecklistPane.tsx, StructuredTracePane.tsx,
 │   └── TaskBucket.tsx, TaskContextMenu.tsx
 ├── lib/                   ← pure non-React logic modules
-│   ├── agentDiffWindow.ts, cockpitDiffModel.ts, dictationService.ts,
-│   ├── diffModelPaths.ts, markdownTabRender.ts, reviewComments.ts,
-│   └── reviewSubmission.ts, terminalKeyEncoding.ts
+│   ├── cockpit.ts, dictation.ts, editor.ts, format.ts,
+│   ├── pi.ts, review.ts
 ├── harness/               ← event types, reaction planner, activity tracking (pure logic, no UI)
 ├── parsers/               ← markdown parsing, path helpers, status extraction (pure functions)
 ├── hooks/                 ← custom React hooks (one lifecycle per file, no cross-cutting)
@@ -342,7 +341,7 @@ Edit tool calls have their diff computed inline in Rust (`compute_edit_diff`) fr
 | `src/store/slices/piRpcSlice.ts` | Redux slice — multi-session state, activity log, per-session status |
 | `src/services/piRpc.ts` | Typed Tauri invoke wrappers |
 | `src/hooks/usePiRpcEvents.ts` | Event listener setup — routes responses to setters, built-in autocomplete |
-| `src/lib/piCommandRouter.ts` | Pure function — maps /slash commands to RPC actions |
+| `src/lib/pi.ts` | Pure function — maps /slash commands to RPC actions, diff parser, panel utils |
 | `src/App.css` | Styles — pi-panel, diff rendering, markdown theme, status bar, tree, autocomplete |
 
 ---

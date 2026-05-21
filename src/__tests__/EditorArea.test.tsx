@@ -70,7 +70,7 @@ vi.mock("../components/MarkdownPreviewPane", () => ({
   ),
 }));
 
-vi.mock("../lib/markdownTabRender", () => ({
+vi.mock("../lib/editor", () => ({
   isMarkdownSplitMode: vi.fn(() => false),
   resolveTabMarkdownMode: vi.fn(() => "source" as MarkdownMode),
   shouldRenderMarkdownEditorPane: vi.fn(() => true),
@@ -88,7 +88,7 @@ vi.mock("../utils", () => ({
   relativeTime: vi.fn(() => "1m ago"),
 }));
 
-vi.mock("../lib/diffModelPaths", () => ({
+vi.mock("../lib/cockpit", () => ({
   agentDiffKey: vi.fn(() => "agent-diff-key"),
   agentDiffModelPaths: vi.fn(() => ({ originalModelPath: "orig", modifiedModelPath: "mod" })),
   gitDiffKey: vi.fn(() => "git-diff-key"),
@@ -96,7 +96,7 @@ vi.mock("../lib/diffModelPaths", () => ({
   DIFF_WINDOW_SIZE: 5,
 }));
 
-vi.mock("../lib/formatError", () => ({
+vi.mock("../lib/format", () => ({
   formatError: vi.fn(() => "mock error"),
 }));
 

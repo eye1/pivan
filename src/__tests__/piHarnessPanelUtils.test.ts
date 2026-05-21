@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { truncateJson, isDiffContent } from "../lib/piHarnessPanelUtils";
+import { truncateJson, isDiffContent } from "../lib/pi";
 
 describe("truncateJson", () => {
   it("returns short strings unchanged", () => {

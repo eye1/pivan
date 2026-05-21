@@ -15,7 +15,7 @@ import {
 } from "../slices/workspaceSlice";
 import { userSelectionCleared } from "../slices/selectionSlice";
 import { workspaceErrorSet, sidebarViewChanged } from "../slices/uiPrefsSlice";
-import { formatError } from "../../lib/formatError";
+import { formatError } from "../../lib/format";
 
 export const loadWorkspaceFromCurrentDirectory = createAsyncThunk<void, void>(
   "workspace/loadFromCurrentDirectory",

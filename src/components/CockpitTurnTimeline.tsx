@@ -1,7 +1,7 @@
 import type { CockpitDiffSelection, CockpitTurn, EditRecord } from "../types";
 import { formatTurnClock, relativeTime } from "../utils";
 import { EmptyState } from "../sharedComponents";
-import { getTurnFiles } from "../lib/cockpitTurnHelpers";
+import { getTurnFiles } from "../lib/cockpit";
 
 // CockpitTurnTimeline
 

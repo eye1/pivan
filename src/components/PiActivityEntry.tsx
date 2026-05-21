@@ -4,8 +4,8 @@ import remarkGfm from "remark-gfm";
 import Editor from "@monaco-editor/react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { DiffRenderer } from "./PiDiffRenderer";
-import { isDiffContent } from "../lib/piHarnessPanelUtils";
-import { truncateJson } from "../lib/piHarnessPanelUtils";
+import { isDiffContent } from "../lib/pi";
+import { truncateJson } from "../lib/pi";
 import { inferLanguage } from "../parsers";
 
 // ── Safe link component ──

@@ -1,5 +1,5 @@
 import { DiffEditor } from "@monaco-editor/react";
-import { parseEditDiff } from "../lib/piEditDiffParser";
+import { parseEditDiff } from "../lib/pi";
 
 /**
  * Renders a pi CLI edit diff with Monaco's DiffEditor for character-level highlighting.

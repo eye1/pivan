@@ -6,7 +6,7 @@ import {
   deleteWorkspaceEntry,
 } from "../../services/workspace";
 import { normalizeNewFileName } from "../../parsers";
-import { formatError } from "../../lib/formatError";
+import { formatError } from "../../lib/format";
 import { workspaceErrorSet } from "../slices/uiPrefsSlice";
 import { userTabClosed, userTabActivated } from "../slices/tabsSlice";
 import { gitDiffPathSelected } from "../slices/gitSlice";

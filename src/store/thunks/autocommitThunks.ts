@@ -3,7 +3,7 @@ import type { RootState } from "../store";
 import { joinPath } from "../../parsers";
 import { createWorkspaceFile, writeWorkspaceFile } from "../../services/workspace";
 import { autoCommitSet, workspaceErrorSet } from "../slices/uiPrefsSlice";
-import { formatError } from "../../lib/formatError";
+import { formatError } from "../../lib/format";
 
 const SETTINGS_FILE = ".repohub-gui-settings.json";
 

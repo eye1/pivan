@@ -11,9 +11,9 @@ import type {
 
 // ── Lib utilities ──
 
-import { truncateJson, isDiffContent } from "../lib/piHarnessPanelUtils";
-import { routePiCommand } from "../lib/piCommandRouter";
-import type { PiCommandAction } from "../lib/piCommandRouter";
+import { truncateJson, isDiffContent } from "../lib/pi";
+import { routePiCommand } from "../lib/pi";
+import type { PiCommandAction } from "../lib/pi";
 import { inferLanguage } from "../parsers";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
@@ -32,7 +32,7 @@ import {
 } from "../store/slices/piRpcSlice";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 
-import { formatRelativeTime } from "../lib/formatTime";
+import { formatRelativeTime } from "../lib/format";
 
 // ── Extracted sub-components ──
 

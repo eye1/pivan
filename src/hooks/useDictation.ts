@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { injectText } from "../lib/dictationService";
+import { injectText } from "../lib/dictation";
 import { startDictation, stopDictation } from "../services/dictation";
-import { onDictationResult, onDictationError, onToggleDictation } from "../lib/dictationEvents";
+import { onDictationResult, onDictationError, onToggleDictation } from "../lib/dictation";
 
 export type DictationState =
   | { kind: "idle" }

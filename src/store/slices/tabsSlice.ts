@@ -2,7 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { MarkdownMode, OpenTab, AgentDiffTab, EditRecord } from "../../types";
 import { buildTabId } from "../../parsers/path-helpers";
 import { inferLanguage } from "../../parsers/path-helpers";
-import { initialWindowStart } from "../../lib/agentDiffWindow";
+import { initialWindowStart } from "../../lib/cockpit";
 
 // Tabs slice — owns open tabs, active tab, markdown mode settings.
 // Largest slice (~400 LOC). Editor content per-keystroke stays local (A4);

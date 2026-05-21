@@ -48,9 +48,9 @@ import {
   parseTraceDocument,
   resolveMarkdownPath,
 } from "../parsers";
-import { clamp } from "../lib/utils";
-import { withGlobalDrag } from "../lib/dragResize";
-import { formatError } from "../lib/formatError";
+import { clamp } from "../lib/format";
+import { withGlobalDrag } from "../lib/editor";
+import { formatError } from "../lib/format";
 import { EmptyState, MarkdownContent } from "../sharedComponents";
 import {
   TaskStatusCockpitMeta,
@@ -58,12 +58,12 @@ import {
 } from "../components/StructuredChecklistPane";
 import { TracePreviewPane } from "../components/StructuredTracePane";
 import { CockpitTurnTimeline } from "../components/CockpitTurnTimeline";
-import { getVisibleTurns } from "../lib/cockpitTurnHelpers";
+import { getVisibleTurns } from "../lib/cockpit";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { ReviewPanel } from "../components/ReviewPanel";
 import { workspaceRelativePath } from "../utils";
 import { terminalWrite } from "../services/terminal";
-import { formatReviewMessage } from "../lib/reviewSubmission";
+import { formatReviewMessage } from "../lib/review";
 
 // TaskCockpitPane — main live cockpit surface.
 // After T063.3: consumes Redux directly via useAppSelector/useAppDispatch.

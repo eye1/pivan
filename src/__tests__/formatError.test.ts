@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatError } from "../lib/formatError";
+import { formatError } from "../lib/format";
 
 // ---------------------------------------------------------------------------
 // formatError

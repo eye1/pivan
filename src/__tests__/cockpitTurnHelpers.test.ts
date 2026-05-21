@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isHarnessReviewPath, getTurnFiles, getVisibleTurns } from "../lib/cockpitTurnHelpers";
+import { isHarnessReviewPath, getTurnFiles, getVisibleTurns } from "../lib/cockpit";
 import type { CockpitTurn } from "../types";
 
 // ---------------------------------------------------------------------------

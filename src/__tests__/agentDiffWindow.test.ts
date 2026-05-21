@@ -3,7 +3,7 @@ import {
   DIFF_EDIT_WINDOW_SIZE,
   computeEditWindow,
   initialWindowStart,
-} from "../lib/agentDiffWindow";
+} from "../lib/cockpit";
 
 // ---------------------------------------------------------------------------
 // DIFF_EDIT_WINDOW_SIZE

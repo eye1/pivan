@@ -13,7 +13,7 @@ import {
   gitDiffLoadFailed,
 } from "../slices/gitSlice";
 import { workspaceErrorSet } from "../slices/uiPrefsSlice";
-import { formatError } from "../../lib/formatError";
+import { formatError } from "../../lib/format";
 
 export const loadAllGitStatus = createAsyncThunk<void, { background?: boolean } | undefined>(
   "git/loadAllStatus",

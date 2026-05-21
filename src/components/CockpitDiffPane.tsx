@@ -5,9 +5,9 @@ import type { CockpitDiffSelection, CockpitTurn } from "../types";
 import { inferLanguage } from "../parsers";
 import { formatTurnClock, relativeTime, workspaceRelativePath } from "../utils";
 import { EmptyState } from "../sharedComponents";
-import { DIFF_EDIT_WINDOW_SIZE } from "../lib/agentDiffWindow";
+import { DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
 import { useEditWindow } from "../hooks/useEditWindow";
-import { cockpitDiffKey, cockpitDiffModelPaths } from "../lib/cockpitDiffModel";
+import { cockpitDiffKey, cockpitDiffModelPaths } from "../lib/cockpit";
 import { InlineCommentComposer, type ComposerState } from "./InlineCommentComposer";
 
 // ComposerHost — owns composer state, keyed by selection to auto-reset

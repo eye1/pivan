@@ -20,7 +20,7 @@ import { fileOpened } from "../slices/recentsSlice";
 import { userCockpitShown, userCockpitHidden, workspaceErrorSet } from "../slices/uiPrefsSlice";
 import { selectCockpitVisible } from "../selectors/uiPrefsSelectors";
 import { LIVE_COCKPIT_TAB_ID } from "../../types";
-import { formatError } from "../../lib/formatError";
+import { formatError } from "../../lib/format";
 import { noteFileSaved } from "../recentlySaved";
 
 export const openFile = createAsyncThunk<

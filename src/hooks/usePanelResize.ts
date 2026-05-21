@@ -1,6 +1,6 @@
 import { type MouseEvent as ReactMouseEvent, type RefObject } from "react";
-import { clamp } from "../lib/utils";
-import { withGlobalDrag } from "../lib/dragResize";
+import { clamp } from "../lib/format";
+import { withGlobalDrag } from "../lib/editor";
 
 // usePanelResize — drag-resize panel logic extracted from App.tsx
 //

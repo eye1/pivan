@@ -3,7 +3,7 @@ import type { RootState } from "../store";
 import type { CockpitDiffSelection } from "../../types";
 import { selectTurns } from "./harnessSelectors";
 import { selectCockpitDiffSelection } from "./sessionsSelectors";
-import { getVisibleTurns } from "../../lib/cockpitTurnHelpers";
+import { getVisibleTurns } from "../../lib/cockpit";
 
 export const selectCockpitTaskPath = createSelector(
   [(s: RootState) => s.harness.liveTerminalSessionId, (s: RootState) => s.sessions.byId],

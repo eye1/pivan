@@ -4,7 +4,7 @@ import {
   registerMonacoInjector,
   registerTerminalInjector,
   _resetInjectionState,
-} from "../lib/dictationService";
+} from "../lib/dictation";
 
 // NOTE: injectText relies on document.activeElement and DOM.
 // We test the inter-chunk space tracking logic by stubbing the injection paths.
@@ -221,7 +221,7 @@ describe("dictationService", () => {
     it("getNativeInputValueSetter is called when injecting into input element", async () => {
       // Force a fresh module load so internal caches are empty
       vi.resetModules();
-      const freshMod = await import("../lib/dictationService");
+      const freshMod = await import("../lib/dictation");
       freshMod._resetInjectionState();
 
       document.body.innerHTML = "";

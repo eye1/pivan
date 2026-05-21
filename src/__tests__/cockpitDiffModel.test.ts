@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { cockpitDiffKey, cockpitDiffModelPaths } from "../lib/cockpitDiffModel";
+import { cockpitDiffKey, cockpitDiffModelPaths } from "../lib/cockpit";
 
 describe("cockpitDiffKey", () => {
   it("produces consistent key strings", () => {

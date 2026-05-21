@@ -4,7 +4,7 @@ import type { FileSearchResult } from "../types";
 import { searchWorkspaceFiles } from "../services/workspace";
 import { useAppDispatch } from "../store/hooks";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
-import { formatError } from "../lib/formatError";
+import { formatError } from "../lib/format";
 
 export function useFileSearch({ enabled }: { enabled: boolean }) {
   const [isFileSearchVisible, setIsFileSearchVisible] = useState(false);

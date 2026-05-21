@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { formatError } from "../lib/formatError";
+import { formatError } from "../lib/format";
 
 export type CommitNotice = { tone: "success" | "error" | "info"; message: string };
 

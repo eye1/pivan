@@ -27,7 +27,7 @@ import { DiffEditor } from "@monaco-editor/react";
 import type { AgentDiffTab, EditRecord, MarkdownMode } from "../types";
 import { inferLanguage } from "../parsers";
 import { EmptyState } from "../sharedComponents";
-import { resolveTabMarkdownMode } from "../lib/markdownTabRender";
+import { resolveTabMarkdownMode } from "../lib/editor";
 
 import { TaskCockpitPane } from "./TaskCockpitPane";
 import { TabEditorPane } from "./TabEditorPane";
@@ -40,7 +40,7 @@ import {
   gitDiffKey,
   gitDiffModelPaths,
   DIFF_WINDOW_SIZE,
-} from "../lib/diffModelPaths";
+} from "../lib/cockpit";
 
 export function AgentDiffViewer({
   tab,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { encodeModifiedEnterSequence } from "../lib/terminalKeyEncoding";
+import { encodeModifiedEnterSequence } from "../lib/editor";
 
 describe("encodeModifiedEnterSequence", () => {
   it("returns null for plain Enter", () => {

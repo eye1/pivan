@@ -20,7 +20,7 @@ import { sessionEnded as sessionsSessionEnded } from "../store/slices/sessionsSl
 import type { TerminalOutputEvent, TerminalExitEvent } from "../types";
 import { formatTerminalSessionLabel } from "../parsers";
 import { closeTerminalSession, createTerminalSession, terminalWrite } from "../services/terminal";
-import { registerTerminalInjector } from "../lib/dictationService";
+import { registerTerminalInjector } from "../lib/dictation";
 import { useXtermTerminal } from "../hooks/useXtermTerminal";
 
 import {

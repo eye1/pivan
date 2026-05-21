@@ -4,8 +4,8 @@ import {
   agentDiffModelPaths,
   gitDiffKey,
   gitDiffModelPaths,
-} from "../lib/diffModelPaths";
-import { cockpitDiffModelPaths } from "../lib/cockpitDiffModel";
+} from "../lib/cockpit";
+import { cockpitDiffModelPaths } from "../lib/cockpit";
 
 // ---------------------------------------------------------------------------
 // Monaco model isolation — regression guard (T039)
