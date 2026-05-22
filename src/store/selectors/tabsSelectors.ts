@@ -4,8 +4,8 @@ import type { OpenTab, LiveCockpitTab } from "../../types";
 import { LIVE_COCKPIT_TAB_ID } from "../../types";
 import { selectCockpitVisible } from "./uiPrefsSelectors";
 
-export const selectTabsById = (s: RootState) => s.tabs.byId;
-export const selectTabsOrder = (s: RootState) => s.tabs.order;
+const selectTabsById = (s: RootState) => s.tabs.byId;
+const selectTabsOrder = (s: RootState) => s.tabs.order;
 export const selectActiveTabId = (s: RootState) => s.tabs.activeTabId;
 
 export const selectOpenTabs = createSelector(
@@ -28,7 +28,7 @@ const COCKPIT_MARKER_TAB: LiveCockpitTab = {
   kind: "live-cockpit" as const,
 };
 
-export const selectLiveCockpitTab = createSelector(
+const selectLiveCockpitTab = createSelector(
   [selectCockpitVisible],
   (visible): LiveCockpitTab | null => (visible ? COCKPIT_MARKER_TAB : null),
 );
@@ -42,8 +42,6 @@ export const selectVisibleTabs = createSelector(
   },
 );
 
-export const selectIsLiveCockpitOpen = selectCockpitVisible;
-
 export const selectActiveTab = createSelector(
   [selectTabsById, selectActiveTabId, selectLiveCockpitTab],
   (byId, activeId, cockpitTab) => {
@@ -51,10 +49,3 @@ export const selectActiveTab = createSelector(
     return byId[activeId] ?? (cockpitTab && cockpitTab.id === activeId ? cockpitTab : null);
   },
 );
-
-export const selectMarkdownModeForTab =
-  (tabId: string | null) =>
-  (s: RootState): string => {
-    if (!tabId) return s.tabs.globalMarkdownMode;
-    return s.tabs.markdownModeByTabId[tabId] ?? s.tabs.globalMarkdownMode;
-  };

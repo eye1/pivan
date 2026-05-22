@@ -87,7 +87,7 @@ export function normalizeChecklistHeading(heading: string) {
     .toLowerCase();
 }
 
-export function parseChecklistItems(content: string): ParsedChecklistItem[] {
+function parseChecklistItems(content: string): ParsedChecklistItem[] {
   const lines = content.split("\n");
   const root: ParsedChecklistItem[] = [];
   const stack: Array<{ indent: number; item: ParsedChecklistItem }> = [];
@@ -133,7 +133,7 @@ function reindexRootChecklistItems(items: ParsedChecklistItem[]) {
   return items.map((item, index) => ({ ...item, sourceIndex: index }));
 }
 
-export function parseChecklistSectionItems(content: string): ParsedChecklistItem[] {
+function parseChecklistSectionItems(content: string): ParsedChecklistItem[] {
   const lines = content.split("\n");
   const root: ParsedChecklistItem[] = [];
   let freeformLines: string[] = [];
@@ -199,7 +199,7 @@ export function summarizeChecklistItems(items: ParsedChecklistItem[]) {
   return { total, checked };
 }
 
-export function isChecklistItemComplete(item: ParsedChecklistItem): boolean {
+function isChecklistItemComplete(item: ParsedChecklistItem): boolean {
   if (item.children.length > 0) {
     return item.children.every(isChecklistItemComplete);
   }

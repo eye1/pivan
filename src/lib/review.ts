@@ -47,14 +47,6 @@ export function clearTurnComments(state: ReviewComment[], turnId: string): Revie
   return state.filter((c) => c.turnId !== turnId);
 }
 
-export function clearAllComments(): ReviewComment[] {
-  return [];
-}
-
-export function resetCommentIdCounter(): void {
-  nextIdCounter = 1;
-}
-
 // ── reviewSubmission — prompt formatter for review messages ──
 
 import type { CockpitTurn } from "../types";

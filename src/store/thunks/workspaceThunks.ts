@@ -9,7 +9,6 @@ import {
   directoryLoaded,
   directoryLoadStarted,
   expandedPathsSet,
-  directoryToggled,
   directoryExpandedStateSynced,
   projectSelectedPathSet,
 } from "../slices/workspaceSlice";
@@ -121,24 +120,6 @@ export const revealTaskPathInProjectBrowser = createAsyncThunk<void, { taskPath:
     if (taskPath) {
       await dispatch(revealFileInProjectBrowser({ filePath: taskPath })).unwrap();
     }
-  },
-);
-
-// toggleDirectory — expand or collapse a directory node in the project tree.
-// Dispatched by Sidebar's project tree panel when a directory is clicked.
-
-export const toggleDirectory = createAsyncThunk<void, { path: string }>(
-  "workspace/toggleDirectory",
-  async ({ path }, { dispatch, getState }) => {
-    const state = getState() as RootState;
-    const expandedPaths = state.workspace.expandedPaths;
-    const isExpanded = expandedPaths.includes(path);
-    if (isExpanded) {
-      dispatch(expandedPathsSet(expandedPaths.filter((item) => item !== path)));
-      return;
-    }
-    await dispatch(ensureDirectoryLoaded({ path })).unwrap();
-    dispatch(directoryToggled(path));
   },
 );
 

@@ -152,7 +152,7 @@ export const {
   cockpitContentLoaded,
 } = sessionsSlice.actions;
 
-export const sessionsLogDigest = (state: SessionsState): Record<string, unknown> => ({
+const sessionsLogDigest = (state: SessionsState): Record<string, unknown> => ({
   "sessions.count": Object.keys(state.byId).length,
 });
 

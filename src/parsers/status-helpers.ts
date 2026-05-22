@@ -35,14 +35,14 @@ export function computeEpicProgressPercent(tasks: TaskSummary[]) {
   return Math.round(total / tasks.length);
 }
 
-export function normalizeTaskProgressPercent(task: TaskSummary) {
+function normalizeTaskProgressPercent(task: TaskSummary) {
   if (typeof task.progressPercent === "number") return task.progressPercent;
   if (isDoneTask(task)) return 100;
   if (isActiveTask(task)) return 50;
   return 0;
 }
 
-export function isTodoTask(task: TaskSummary) {
+function isTodoTask(task: TaskSummary) {
   const status = task.statusText?.toLowerCase() ?? "";
   return (
     !status ||

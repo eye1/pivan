@@ -65,7 +65,7 @@ function appendEditToTurnFile(
   };
 }
 
-export function reduceSessionActivity(
+function reduceSessionActivity(
   activity: SessionActivity,
   sessionId: number,
   event: SessionActivityEvent,

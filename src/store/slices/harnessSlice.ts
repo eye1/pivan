@@ -12,7 +12,7 @@ import { sessionsSlice } from "./sessionsSlice";
 // active/live terminal session IDs. After T063.4, also owns the terminal
 // session list.
 
-export type SessionActivityBySession = Record<number, SessionActivity>;
+type SessionActivityBySession = Record<number, SessionActivity>;
 
 export interface HarnessState {
   sessionStatuses: Record<number, AgentStatus>;
@@ -161,7 +161,7 @@ export const {
 } = harnessSlice.actions;
 
 /** Log digest: what changed in harness state after an action. */
-export const harnessLogDigest = (state: HarnessState): Record<string, unknown> => ({
+const harnessLogDigest = (state: HarnessState): Record<string, unknown> => ({
   "harness.activeSessions": Object.keys(state.sessionStatuses).length,
   "harness.liveSessionId": state.liveTerminalSessionId,
   "harness.activitySessions": Object.keys(state.sessionActivity).length,

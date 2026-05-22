@@ -9,7 +9,7 @@ import { initialWindowStart } from "../../lib/cockpit";
 // only saved content lives here. Autosave dispatches `contentSaved` with
 // full content. `contentLoaded` on open/refresh from disk.
 
-export interface TabsState {
+interface TabsState {
   byId: Record<string, OpenTab>;
   order: string[];
   activeTabId: string | null;
@@ -185,7 +185,6 @@ export const {
   tabContentLoaded,
   tabContentSaved,
   tabMarkdownModeChanged,
-  globalMarkdownModeChanged,
   gitDiffTabOpened,
   agentDiffTabOpened,
   agentDiffTabUpdated,

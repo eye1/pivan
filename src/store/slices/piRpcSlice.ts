@@ -381,5 +381,3 @@ export const {
   messageFinalized,
   sessionRemoved,
 } = piRpcSlice.actions;
-
-export default piRpcSlice.reducer;

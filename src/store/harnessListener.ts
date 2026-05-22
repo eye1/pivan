@@ -49,11 +49,3 @@ export async function startHarnessListener(
 
   return startPromise;
 }
-
-/** Stop the listener. Called on HMR teardown or app shutdown. */
-export function stopHarnessListener(): void {
-  if (unlistenFn) {
-    unlistenFn();
-    unlistenFn = null;
-  }
-}

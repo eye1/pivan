@@ -111,7 +111,7 @@ export async function startFileWatcherListener(
   return startPromise;
 }
 
-export function stopFileWatcherListener(): void {
+function stopFileWatcherListener(): void {
   if (unlistenFileFn) {
     unlistenFileFn();
     unlistenFileFn = null;

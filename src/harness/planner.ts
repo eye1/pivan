@@ -7,7 +7,7 @@ import { resolveHarnessEventRoute, type HarnessEventRoute } from "./events";
 // plan: which pre-route actions to apply (agent status changes) and which
 // route to dispatch for side-effect execution.
 
-export type PreRouteAction =
+type PreRouteAction =
   | { kind: "agent-busy"; sessionId: number; note: string | null }
   | { kind: "agent-idle"; sessionId: number }
   | { kind: "agent-awaiting-input"; sessionId: number };

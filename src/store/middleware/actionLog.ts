@@ -56,7 +56,7 @@ export function registerSliceLogDigest(
 const payloadSerializers = new Map<string, (payload: unknown) => Record<string, unknown>>();
 
 /** Register a payload serializer for action type prefixes. */
-export function registerPayloadSerializer(
+function registerPayloadSerializer(
   typePrefix: string,
   serializer: (payload: unknown) => Record<string, unknown>,
 ) {

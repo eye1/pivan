@@ -9,7 +9,7 @@ import { inferLanguage } from "../parsers";
 
 // ── Safe link component ──
 
-export const SafeLink: Components["a"] = ({ href, children, ...rest }) => {
+const SafeLink: Components["a"] = ({ href, children, ...rest }) => {
   const url = String(href ?? "");
   if (url.startsWith("file://")) {
     return <span className="pi-safelink">{children}</span>;

@@ -14,7 +14,7 @@ export type EpicSummary = {
   statusText: string | null;
   tasks: TaskSummary[];
 };
-export type LockInfo = {
+type LockInfo = {
   owner: string;
   started: string;
 };
@@ -31,7 +31,7 @@ export type TaskSummary = {
   lock: LockInfo | null;
 };
 
-export type RepoSummary = {
+type RepoSummary = {
   name: string;
   path: string;
   isGitRepo: boolean;
@@ -78,7 +78,7 @@ export type MultiRepoGitStatus = GitRepoStatus[];
 
 export type AgentStatus = "busy" | "idle" | "awaiting-input" | "unknown";
 
-export type HarnessEventType =
+type HarnessEventType =
   | "session-ended"
   | "file-editing"
   | "file-edited"
@@ -212,18 +212,6 @@ export type AgentDiffTab = BaseTab & {
 };
 
 export type OpenTab = ProjectFileTab | TaskArtifactTab | LiveCockpitTab | GitDiffTab | AgentDiffTab;
-
-export type CreateEntryRequest = {
-  parentPath: string;
-  kind: "directory" | "md" | "txt";
-  value: string;
-};
-
-export type DeleteEntryRequest = {
-  parentPath: string;
-  targetPath: string;
-  kind: "file" | "directory";
-};
 
 export type ParsedChecklistItem = {
   text: string;

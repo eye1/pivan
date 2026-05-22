@@ -43,18 +43,18 @@ export function parseTraceDocument(content: string): ParsedTraceDocument {
   };
 }
 
-export function extractTraceEntryHeading(line: string) {
+function extractTraceEntryHeading(line: string) {
   const headingMatch = line.match(/^#{2,6}\s+(.+)$/);
   if (!headingMatch) return null;
   const heading = headingMatch[1].trim();
   return isLikelyTraceEntryHeading(heading) ? heading : null;
 }
 
-export function isLikelyTraceEntryHeading(heading: string) {
+function isLikelyTraceEntryHeading(heading: string) {
   return /^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?\s+—\s+.+$/.test(heading);
 }
 
-export function sanitizeTraceIntro(intro: string) {
+function sanitizeTraceIntro(intro: string) {
   return intro
     .split("\n")
     .filter((line) => {
@@ -83,7 +83,7 @@ export function buildNewestFirstTraceEntries(entries: ParsedTraceEntry[]) {
   });
 }
 
-export function normalizeTraceTimestamp(timestamp: string | null) {
+function normalizeTraceTimestamp(timestamp: string | null) {
   if (!timestamp) return null;
   return timestamp.length === 10 ? `${timestamp} 00:00` : timestamp;
 }

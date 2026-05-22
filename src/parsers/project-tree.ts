@@ -19,15 +19,6 @@ export function buildProjectTree(
   }));
 }
 
-export function findProjectTreeNode(data: ProjectTreeNode[], id: string): ProjectTreeNode | null {
-  for (const node of data) {
-    if (node.id === id) return node;
-    const childMatch = findProjectTreeNode(node.children, id);
-    if (childMatch) return childMatch;
-  }
-  return null;
-}
-
 export function buildAncestorPaths(rootPath: string, targetPath: string) {
   if (!targetPath.startsWith(rootPath)) return [rootPath];
 

@@ -78,7 +78,7 @@ export function MarkdownContent({
   );
 }
 
-export function WorkspaceMarkdownImage({
+function WorkspaceMarkdownImage({
   baseFilePath,
   src,
   alt,

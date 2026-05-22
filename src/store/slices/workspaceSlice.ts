@@ -55,14 +55,6 @@ export const workspaceSlice = createSlice({
         state.loadingDirectories.push(action.payload);
       }
     },
-    directoryToggled(state, action: PayloadAction<string>) {
-      const idx = state.expandedPaths.indexOf(action.payload);
-      if (idx >= 0) {
-        state.expandedPaths.splice(idx, 1);
-      } else {
-        state.expandedPaths.push(action.payload);
-      }
-    },
     expandedPathsSet(state, action: PayloadAction<string[]>) {
       state.expandedPaths = action.payload;
     },
@@ -85,7 +77,6 @@ export const {
   summaryRefreshed,
   directoryLoaded,
   directoryLoadStarted,
-  directoryToggled,
   expandedPathsSet,
   directoryExpandedStateSynced,
   projectSelectedPathSet,

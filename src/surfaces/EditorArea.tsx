@@ -39,7 +39,7 @@ import {
   DIFF_WINDOW_SIZE,
 } from "../lib/cockpit";
 
-export function AgentDiffViewer({
+function AgentDiffViewer({
   tab,
   onSelectEdit,
   onShiftWindow,
@@ -119,7 +119,7 @@ export function AgentDiffViewer({
   );
 }
 
-export function DiffViewerPane({
+function DiffViewerPane({
   selectedDiffPath,
   originalContent,
   modifiedContent,

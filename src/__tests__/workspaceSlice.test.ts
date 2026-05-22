@@ -148,29 +148,6 @@ describe("workspaceSlice — directoryLoadStarted", () => {
 });
 
 // ---------------------------------------------------------------------------
-// directoryToggled
-// ---------------------------------------------------------------------------
-
-describe("workspaceSlice — directoryToggled", () => {
-  it("adds path when not expanded", () => {
-    const state = reducer(undefined, actions.directoryToggled("/src/lib"));
-    expect(state.expandedPaths).toContain("/src/lib");
-  });
-
-  it("removes path when already expanded", () => {
-    const prev: WorkspaceState = {
-      summary: null,
-      directoryEntries: {},
-      expandedPaths: ["/src", "/src/lib"],
-      loadingDirectories: [],
-      projectSelectedPath: null,
-    };
-    const state = reducer(prev, actions.directoryToggled("/src/lib"));
-    expect(state.expandedPaths).toEqual(["/src"]);
-  });
-});
-
-// ---------------------------------------------------------------------------
 // expandedPathsSet
 // ---------------------------------------------------------------------------
 

@@ -2,18 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { computeEditWindow, DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
 import type { EditRecord } from "../types";
 
-export interface EditWindowResult {
-  visibleEdits: EditRecord[];
-  olderCount: number;
-  newerCount: number;
-  original: string;
-  modified: string;
-  selectedEditIdx?: number | "total";
-  setSelectedEditIdx?: (v: number | "total") => void;
-  windowStart?: number;
-  setWindowStart?: (v: number) => void;
-}
-
 /**
  * Shared edit-window hook for both CockpitDiffPane (internal state) and
  * AgentDiffViewer (external state via tab props).
