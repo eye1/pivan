@@ -71,8 +71,7 @@ export function isDoneTask(task: TaskSummary) {
   return status.startsWith("✅") || status.startsWith("❌") || status.includes("cancelled");
 }
 
-/** @public exported for unit tests */
-export function isCancelledTask(task: TaskSummary) {
+function isCancelledTask(task: TaskSummary) {
   const status = task.statusText?.toLowerCase() ?? "";
   return status.startsWith("❌") || status.includes("cancelled");
 }

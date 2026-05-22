@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   isDoneTask,
   isActiveTask,
-  isCancelledTask,
   compactStatus,
   statusToneClass,
   isOngoingEpic,
@@ -144,31 +143,13 @@ describe("computeEpicProgressPercent", () => {
     ];
     expect(computeEpicProgressPercent(tasks)).toBe(0);
   });
-});
 
-// ═══════════════════════════════════════════════════════════════════
-// isCancelledTask
-// ═══════════════════════════════════════════════════════════════════
-
-describe("isCancelledTask", () => {
-  it("returns true for ❌ prefix", () => {
-    expect(isCancelledTask(makeTaskSummary({ statusText: "❌ Cancelled" }))).toBe(true);
-  });
-
-  it("returns true for 'cancelled' substring", () => {
-    expect(isCancelledTask(makeTaskSummary({ statusText: "Task cancelled" }))).toBe(true);
-  });
-
-  it("returns false for ✅ Done", () => {
-    expect(isCancelledTask(makeTaskSummary({ statusText: "✅ Done" }))).toBe(false);
-  });
-
-  it("returns false for 🟡 In progress", () => {
-    expect(isCancelledTask(makeTaskSummary({ statusText: "🟡 In progress" }))).toBe(false);
-  });
-
-  it("returns false for null statusText", () => {
-    expect(isCancelledTask(makeTaskSummary({ statusText: null }))).toBe(false);
+  it("excludes tasks with 'cancelled' in status text", () => {
+    const tasks: TaskSummary[] = [
+      makeTaskSummary({ statusText: "Task cancelled", progressPercent: 0 }),
+      makeTaskSummary({ statusText: "✅ Done", progressPercent: 100 }),
+    ];
+    expect(computeEpicProgressPercent(tasks)).toBe(100);
   });
 });
 
