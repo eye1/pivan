@@ -48,8 +48,6 @@ pub struct PiRpcEventPayload {
     pub command: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data: Option<serde_json::Value>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub edit_diff: Option<String>,
 }
 
 /// A handle to a running pi RPC session. Stores stdin for command writing.
@@ -205,7 +203,7 @@ pub enum PiRpcEvent {
     ThinkingDelta(String),
     ThinkingEnd,
     MessageEnd,
-    ToolUse { id: String, name: String, input: serde_json::Value, edit_diff: Option<String> },
+    ToolUse { id: String, name: String, input: serde_json::Value },
     ToolResult { tool_use_id: String, content: String, is_error: bool },
     ToolCallStart { content_index: usize, tool_name: String },
     ToolCallDelta { content_index: usize, delta: String },
@@ -314,13 +312,7 @@ pub fn map_raw_event(raw: &str) -> PiRpcEvent {
             let id = val["toolCallId"].as_str().unwrap_or("").to_string();
             let name = val["toolName"].as_str().unwrap_or("tool").to_string();
             let input = val["args"].clone();
-            // Compute inline diff for edit tool calls from oldText/newText in args
-            let edit_diff = if name == "edit" {
-                compute_edit_diff(&input)
-            } else {
-                None
-            };
-            PiRpcEvent::ToolUse { id, name, input, edit_diff }
+            PiRpcEvent::ToolUse { id, name, input }
         }
         "tool_execution_end" => {
             let tool_use_id = val["toolCallId"].as_str().unwrap_or("").to_string();
@@ -641,32 +633,6 @@ pub fn list_sessions_json() -> Result<String, String> {
         .unwrap_or_else(|_| "{\"sessions\":[]}".to_string()))
 }
 
-/// Simple line diff from edit tool args (oldText → newText).
-fn compute_edit_diff(args: &JsonValue) -> Option<String> {
-    let edits = args.get("edits").and_then(|e| e.as_array())?;
-    if edits.is_empty() { return None; }
-    let mut out = String::new();
-    let fp = args.get("file_path").and_then(|v| v.as_str()).unwrap_or("");
-    if !fp.is_empty() { out.push_str(&format!("── {fp}\n")); }
-    for (i, edit) in edits.iter().enumerate() {
-        let old = edit.get("oldText").and_then(|v| v.as_str()).unwrap_or("");
-        let new = edit.get("newText").and_then(|v| v.as_str()).unwrap_or("");
-        if old.is_empty() && new.is_empty() { continue; }
-        if edits.len() > 1 { out.push_str(&format!("── edit {}\n", i + 1)); }
-        let old_lines: Vec<&str> = old.split('\n').collect();
-        let new_lines: Vec<&str> = new.split('\n').collect();
-        let w = old_lines.len().max(new_lines.len()).to_string().len().max(1);
-        for (j, line) in old_lines.iter().enumerate() {
-            out.push_str(&format!("-{}{} {line}\n", " ".repeat(w - (j + 1).to_string().len()), j + 1));
-        }
-        for (j, line) in new_lines.iter().enumerate() {
-            out.push_str(&format!("+{}{} {line}\n", " ".repeat(w - (j + 1).to_string().len()), j + 1));
-        }
-    }
-    if out.is_empty() { return None; }
-    Some(out.trim_end().to_string())
-}
-
 /// Resolve the pi binary path. Checks PATH, then known nvm/global locations.
 fn which_pi() -> Result<String, String> {
     // Try `which pi` first
@@ -800,13 +766,12 @@ fn run_event_loop(
                             });
                         }
 
-                        PiRpcEvent::ToolUse { id, name, input, edit_diff } => {
+                        PiRpcEvent::ToolUse { id, name, input } => {
                             emit_event(&app, "pi-rpc:tool-use", PiRpcEventPayload {
                                 session_id: sid.clone(),
                                 id: Some(id.clone()),
                                 name: Some(name.clone()),
                                 input: Some(input.clone()),
-                                edit_diff: edit_diff.clone(),
                                 ..Default::default()
                             });
                         }
