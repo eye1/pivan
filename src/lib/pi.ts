@@ -164,21 +164,19 @@ export interface CommandEntry {
 
 /**
  * Merge builtin, RPC, and claude commands deterministically.
- * RPC and claude commands override builtins by name.
- * Result is sorted alphabetically by name.
+ * Source priority for duplicate names: claude-command > rpc > builtin.
+ * Result is de-duplicated by command name and sorted alphabetically.
  */
 export function mergeCommands(
   builtins: CommandEntry[],
   rpcCommands: CommandEntry[],
   claudeCommands: CommandEntry[],
 ): CommandEntry[] {
-  const rpcNames = new Set(rpcCommands.map((x) => x.name));
-  const claudeNames = new Set(claudeCommands.map((x) => x.name));
-  return [
-    ...builtins.filter((b) => !rpcNames.has(b.name) && !claudeNames.has(b.name)),
-    ...rpcCommands,
-    ...claudeCommands,
-  ].sort((a, b) => a.name.localeCompare(b.name));
+  const byName = new Map<string, CommandEntry>();
+  for (const command of builtins) byName.set(command.name, command);
+  for (const command of rpcCommands) byName.set(command.name, command);
+  for (const command of claudeCommands) byName.set(command.name, command);
+  return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // ── buildTree — flatten linear chains into single-depth display items ──

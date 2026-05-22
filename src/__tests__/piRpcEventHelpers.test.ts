@@ -1,0 +1,144 @@
+import { describe, expect, it, vi } from "vitest";
+import { mergeCommands, type CommandEntry } from "../lib/pi";
+import { rememberToolInfo, takeToolInfo } from "../lib/piRpcToolMetadata";
+import { handlePiRpcResponse } from "../hooks/piRpcResponseHandlers";
+import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
+
+vi.mock("../services/piRpcRefresh", () => ({
+  refreshPiRpcCommands: vi.fn(),
+  refreshPiRpcSessionSnapshot: vi.fn(),
+}));
+
+function makeSetters(): PiRpcEventSetters {
+  return {
+    setCurrentModel: vi.fn(),
+    setContextPct: vi.fn(),
+    setSessionCost: vi.fn(),
+    setTurnCount: vi.fn(),
+    setAvailableModels: vi.fn(),
+    setAllCommands: vi.fn(),
+    setResumeSessions: vi.fn(),
+    setInputText: vi.fn(),
+    setSettingsData: vi.fn(),
+    setTreeEntries: vi.fn(),
+    setIsCompacting: vi.fn(),
+    inputRef: { current: null },
+  };
+}
+
+const builtins: CommandEntry[] = [
+  { name: "compact", description: "Compact", source: "builtin" },
+  { name: "fork", description: "Fork", source: "builtin" },
+  { name: "model", description: "Model", source: "builtin" },
+];
+
+describe("Pi RPC command-source helpers", () => {
+  it("normalizes RPC commands with stable defaults through response routing", () => {
+    let rpcCommands: CommandEntry[] = [];
+    handlePiRpcResponse({
+      payload: {
+        sessionId: "s1",
+        command: "get_commands",
+        data: { commands: [{ name: "browse" }, { name: "fork", description: "RPC fork" }] },
+      },
+      sessionId: "s1",
+      dispatch: vi.fn(),
+      setters: makeSetters(),
+      setRpcCommands: (commands) => {
+        rpcCommands = commands;
+      },
+    });
+
+    expect(rpcCommands).toEqual([
+      { name: "browse", description: "", source: "" },
+      { name: "fork", description: "RPC fork", source: "" },
+    ]);
+  });
+
+  it("derives the same merged commands when claude commands arrive before or after RPC commands", () => {
+    const claudeCommands = [
+      { name: "rh-task", description: "Task workflow", source: "claude-command" },
+    ];
+    const rpcPayload = {
+      sessionId: "s1",
+      command: "get_commands",
+      data: { commands: [{ name: "browse", description: "Browse", source: "rpc" }] },
+    };
+
+    let rpcFirst: CommandEntry[] = [];
+    handlePiRpcResponse({
+      payload: rpcPayload,
+      sessionId: "s1",
+      dispatch: vi.fn(),
+      setters: makeSetters(),
+      setRpcCommands: (commands) => {
+        rpcFirst = commands;
+      },
+    });
+    const afterRpcThenClaude = mergeCommands(builtins, rpcFirst, claudeCommands);
+
+    let rpcSecond: CommandEntry[] = [];
+    const beforeRpcThenAfter = mergeCommands(builtins, rpcSecond, claudeCommands);
+    handlePiRpcResponse({
+      payload: rpcPayload,
+      sessionId: "s1",
+      dispatch: vi.fn(),
+      setters: makeSetters(),
+      setRpcCommands: (commands) => {
+        rpcSecond = commands;
+      },
+    });
+    const afterClaudeThenRpc = mergeCommands(builtins, rpcSecond, claudeCommands);
+
+    expect(beforeRpcThenAfter.map((command) => command.name)).toEqual([
+      "compact",
+      "fork",
+      "model",
+      "rh-task",
+    ]);
+    expect(afterRpcThenClaude).toEqual(afterClaudeThenRpc);
+    expect(afterClaudeThenRpc.map((command) => command.name)).toEqual([
+      "browse",
+      "compact",
+      "fork",
+      "model",
+      "rh-task",
+    ]);
+  });
+
+  it("deduplicates by command name with priority claude-command over rpc over builtin", () => {
+    const merged = mergeCommands(
+      builtins,
+      [{ name: "fork", description: "RPC fork", source: "rpc" }],
+      [{ name: "fork", description: "Workspace fork", source: "claude-command" }],
+    );
+
+    expect(merged.filter((command) => command.name === "fork")).toEqual([
+      { name: "fork", description: "Workspace fork", source: "claude-command" },
+    ]);
+  });
+});
+
+describe("Pi RPC tool metadata helpers", () => {
+  it("keeps interleaved tool metadata keyed by tool-use id", () => {
+    const toolInfoById = new Map<string, { name: string; filePath?: string }>();
+
+    rememberToolInfo(toolInfoById, {
+      id: "tool-write",
+      name: "write",
+      input: { file_path: "src/a.ts", content: "one" },
+    });
+    rememberToolInfo(toolInfoById, {
+      id: "tool-bash",
+      name: "bash",
+      input: { command: "npm test" },
+    });
+
+    expect(takeToolInfo(toolInfoById, "tool-write")).toEqual({
+      name: "write",
+      filePath: "src/a.ts",
+    });
+    expect(takeToolInfo(toolInfoById, "tool-bash")).toEqual({ name: "bash" });
+    expect(toolInfoById.size).toBe(0);
+  });
+});

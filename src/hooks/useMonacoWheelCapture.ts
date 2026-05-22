@@ -56,6 +56,64 @@ function attachReadOnlyMonacoCapture(
   };
 }
 
+function attachReadOnlyDiffMonacoCapture(
+  diffEditor: editor.IStandaloneDiffEditor,
+  domNode: HTMLElement,
+): () => void {
+  const originalEditor = diffEditor.getOriginalEditor();
+  const modifiedEditor = diffEditor.getModifiedEditor();
+  let wheelCaptureActive = false;
+
+  const setWheelCaptureActive = (active: boolean) => {
+    wheelCaptureActive = active;
+    if (active) {
+      modifiedEditor.focus();
+    }
+  };
+
+  const setSharedScrollTop = (top: number) => {
+    originalEditor.setScrollTop(top);
+    modifiedEditor.setScrollTop(top);
+  };
+
+  const onWheel = (e: WheelEvent) => {
+    if (wheelCaptureActive) {
+      e.preventDefault();
+      e.stopPropagation();
+      setSharedScrollTop(modifiedEditor.getScrollTop() + e.deltaY);
+    }
+  };
+
+  const onMouseDown = () => {
+    setWheelCaptureActive(true);
+  };
+
+  const onDocumentMouseDown = (e: MouseEvent) => {
+    if (e.target instanceof Node && !domNode.contains(e.target)) {
+      setWheelCaptureActive(false);
+    }
+  };
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === "Escape" && wheelCaptureActive) {
+      setWheelCaptureActive(false);
+      (domNode.querySelector("textarea") as HTMLElement | null)?.blur();
+    }
+  };
+
+  domNode.addEventListener("wheel", onWheel, { passive: false });
+  domNode.addEventListener("mousedown", onMouseDown);
+  domNode.addEventListener("keydown", onKeyDown);
+  document.addEventListener("mousedown", onDocumentMouseDown, true);
+
+  return () => {
+    domNode.removeEventListener("wheel", onWheel);
+    domNode.removeEventListener("mousedown", onMouseDown);
+    domNode.removeEventListener("keydown", onKeyDown);
+    document.removeEventListener("mousedown", onDocumentMouseDown, true);
+  };
+}
+
 /**
  * Hook wrapper around attachReadOnlyMonacoCapture for use in component onMount callbacks.
  * Returns a callback suitable for Monaco Editor's `onMount` prop.
@@ -66,5 +124,15 @@ export function useMonacoWheelCapture() {
     if (!domNode) return;
     const cleanup = attachReadOnlyMonacoCapture(editor, domNode as HTMLElement);
     editor.onDidDispose(cleanup);
+  }, []);
+}
+
+/** Returns a callback suitable for Monaco DiffEditor's `onMount` prop. */
+export function useMonacoDiffWheelCapture() {
+  return useCallback((diffEditor: editor.IStandaloneDiffEditor) => {
+    const domNode = diffEditor.getContainerDomNode();
+    if (!domNode) return;
+    const cleanup = attachReadOnlyDiffMonacoCapture(diffEditor, domNode as HTMLElement);
+    diffEditor.onDidDispose(cleanup);
   }, []);
 }

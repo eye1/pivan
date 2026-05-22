@@ -155,7 +155,9 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
 
     // Keep current-turn text/thinking in raw <pre> mode for the whole turn.
     const isStreaming =
-      isRunning && isInLatestTurn && (entry.type === "text" || entry.type === "thinking");
+      isRunning &&
+      isInLatestTurn &&
+      (entry.type === "text" || (entry.type === "thinking" && !entry.complete));
 
     // Keep the latest turn open, and keep roughly the latest 30 visible
     // non-user entries open across turn boundaries before collapsing backlog.

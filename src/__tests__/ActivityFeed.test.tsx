@@ -61,4 +61,17 @@ describe("ActivityFeed", () => {
     expect(container.querySelectorAll(".pi-entry-markdown")).toHaveLength(1);
     expect(container.querySelectorAll(".pi-entry-pre")).toHaveLength(2);
   });
+
+  it("renders completed thinking as markdown before the whole turn ends", () => {
+    const log: PiRpcActivityEntry[] = [
+      { type: "user-input", text: "second", ts: 3 },
+      { type: "thinking", delta: "**done thinking**", ts: 5, complete: true },
+      { type: "text", delta: "streaming text", ts: 6 },
+    ];
+
+    const { container } = renderFeed(log, true);
+
+    expect(container.querySelectorAll(".pi-entry-markdown")).toHaveLength(1);
+    expect(container.querySelectorAll(".pi-entry-pre")).toHaveLength(1);
+  });
 });

@@ -10,6 +10,7 @@ import {
   turnAborted,
   textReceived,
   thinkingReceived,
+  thinkingEnded,
   toolCallUpdate,
   toolUseStarted,
   toolUseEnded,
@@ -237,6 +238,34 @@ describe("piRpcSlice — thinkingReceived", () => {
     state = reduce(state, thinkingReceived({ sessionId: "s1", delta: "think" }));
     expect(state.sessions["s1"].activityLog).toHaveLength(2);
     expect(state.sessions["s1"].activityLog[1].type).toBe("thinking");
+  });
+
+  it("marks the latest thinking entry complete on thinkingEnded", () => {
+    let state = withSession({ s1: emptySession() });
+    state = reduce(state, thinkingReceived({ sessionId: "s1", delta: "first" }));
+    state = reduce(state, thinkingEnded("s1"));
+
+    const thinking = state.sessions["s1"].activityLog[0];
+    expect(thinking.type).toBe("thinking");
+    expect((thinking as { complete?: boolean }).complete).toBe(true);
+  });
+
+  it("starts a new thinking entry after the previous thinking entry completed", () => {
+    let state = withSession({ s1: emptySession() });
+    state = reduce(state, thinkingReceived({ sessionId: "s1", delta: "first" }));
+    state = reduce(state, thinkingEnded("s1"));
+    state = reduce(state, thinkingReceived({ sessionId: "s1", delta: "second" }));
+
+    const log = state.sessions["s1"].activityLog;
+    expect(log).toHaveLength(2);
+    expect((log[0] as { complete?: boolean }).complete).toBe(true);
+    expect((log[1] as { delta: string; complete?: boolean }).delta).toBe("second");
+    expect((log[1] as { complete?: boolean }).complete).toBeUndefined();
+  });
+
+  it("thinkingEnded is no-op for unknown session", () => {
+    const state = reduce(emptyState, thinkingEnded("nonexistent"));
+    expect(state.sessions).toEqual({});
   });
 
   it("is no-op for unknown session", () => {

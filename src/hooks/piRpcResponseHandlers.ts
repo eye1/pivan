@@ -1,0 +1,148 @@
+import type { AppDispatch } from "../store/store";
+import { clearActivity, turnIdle } from "../store/slices/piRpcSlice";
+import type { AvailableModel, PiRpcResponsePayload, TreeEntry } from "../types/piRpc";
+import type { PiRpcEventSetters } from "./usePiRpcEvents";
+import { refreshPiRpcCommands, refreshPiRpcSessionSnapshot } from "../services/piRpcRefresh";
+
+interface CommandEntry {
+  name: string;
+  description: string;
+  source: string;
+}
+
+export type SetRpcCommands = (commands: CommandEntry[]) => void;
+
+function normalizeRpcCommands(
+  commands: Array<{ name: string; description?: string; source?: string }> | undefined,
+): CommandEntry[] {
+  return (commands ?? []).map((x) => ({
+    name: x.name,
+    description: x.description ?? "",
+    source: x.source ?? "",
+  }));
+}
+
+function formatModelLabel(
+  model: { provider?: string; id?: string; modelId?: string } | null | undefined,
+) {
+  if (!model?.provider) return null;
+  const modelId = model.id ?? model.modelId;
+  return modelId ? `${model.provider}/${modelId}` : null;
+}
+
+export function handlePiRpcResponse({
+  payload,
+  sessionId,
+  dispatch,
+  setters,
+  setRpcCommands,
+}: {
+  payload: PiRpcResponsePayload;
+  sessionId: string;
+  dispatch: AppDispatch;
+  setters: PiRpcEventSetters;
+  setRpcCommands: SetRpcCommands;
+}): void {
+  const { command, data } = payload;
+
+  if (command === "get_state") {
+    const state = data as {
+      model?: { provider?: string; id?: string; modelId?: string } | null;
+      tokensUsed?: number;
+      contextWindow?: number;
+      cost?: number;
+      messageCount?: number;
+    };
+    const modelLabel = formatModelLabel(state?.model);
+    if (modelLabel) setters.setCurrentModel(modelLabel);
+    if (typeof state?.cost === "number") setters.setSessionCost(state.cost);
+    if (typeof state?.messageCount === "number") setters.setTurnCount(state.messageCount);
+    const used = state?.tokensUsed ?? 0;
+    const ctx = state?.contextWindow ?? 0;
+    setters.setContextPct(ctx > 0 ? Math.round((used / ctx) * 100) : 0);
+    return;
+  }
+
+  if (command === "set_model") {
+    const modelLabel = formatModelLabel(data as { provider?: string; id?: string } | null);
+    if (modelLabel) setters.setCurrentModel(modelLabel);
+    return;
+  }
+
+  if (command === "get_available_models") {
+    const models = data as { models?: AvailableModel[] };
+    if (models?.models) setters.setAvailableModels(models.models);
+    return;
+  }
+
+  if (command === "get_commands") {
+    const commands = data as {
+      commands?: Array<{ name: string; description?: string; source?: string }>;
+    };
+    setRpcCommands(normalizeRpcCommands(commands?.commands));
+    return;
+  }
+
+  if (command === "list_sessions") {
+    const sessions = data as {
+      sessions?: Array<{ id: string; path: string; label: string; timestamp: string }>;
+    };
+    if (sessions?.sessions) setters.setResumeSessions(sessions.sessions);
+    return;
+  }
+
+  if (command === "resume_session" || command === "switch_session" || command === "new_session") {
+    dispatch(clearActivity(sessionId));
+    dispatch(turnIdle(sessionId));
+    setters.setInputText("");
+    setters.inputRef.current?.focus();
+    return;
+  }
+
+  if (command === "get_session_stats") {
+    const stats = data as {
+      tokens?: { input?: number; output?: number; total?: number };
+      cost?: number;
+      contextUsage?: { tokens?: number; contextWindow?: number; percent?: number };
+      assistantMessages?: number;
+    };
+    if (typeof stats?.cost === "number") setters.setSessionCost(stats.cost);
+    setters.setContextPct(stats?.contextUsage?.percent ?? 0);
+    if (typeof stats?.assistantMessages === "number") {
+      setters.setTurnCount(stats.assistantMessages);
+    }
+    return;
+  }
+
+  if (command === "get_settings") {
+    const settings = data as { settings?: Record<string, unknown> };
+    if (settings?.settings) setters.setSettingsData(settings.settings);
+    return;
+  }
+
+  if (command === "set_setting") {
+    const setting = data as { key?: string; value?: unknown };
+    if (setting?.key) {
+      setters.setSettingsData((prev) => (prev ? { ...prev, [setting.key!]: setting.value } : null));
+      refreshPiRpcCommands(sessionId);
+    }
+    return;
+  }
+
+  if (command === "get_session_tree") {
+    const tree = data as { entries?: TreeEntry[] };
+    if (tree?.entries) setters.setTreeEntries(tree.entries);
+    return;
+  }
+
+  if (command === "clone") {
+    dispatch(clearActivity(sessionId));
+    return;
+  }
+
+  if (command === "compact") {
+    setters.setIsCompacting(false);
+    refreshPiRpcSessionSnapshot(sessionId);
+    return;
+  }
+}

@@ -2,8 +2,15 @@ import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "rea
 import { type UnlistenFn } from "@tauri-apps/api/event";
 import type { AppDispatch } from "../store/store";
 import type { AvailableModel, TreeEntry } from "../types/piRpc";
-import { piRpcSendRaw } from "../services/piRpc";
 import { mergeCommands } from "../lib/pi";
+import { rememberToolInfo, takeToolInfo, type PiRpcToolInfoMap } from "../lib/piRpcToolMetadata";
+import {
+  refreshPiRpcCommands,
+  refreshPiRpcSessionSnapshot,
+  refreshPiRpcSettings,
+  refreshPiRpcStats,
+} from "../services/piRpcRefresh";
+import { handlePiRpcResponse } from "./piRpcResponseHandlers";
 import {
   onPiRpcStatus,
   onPiRpcText,
@@ -27,11 +34,11 @@ import {
   turnIdle,
   textReceived,
   thinkingReceived,
+  thinkingEnded,
   toolCallUpdate,
   toolUseStarted,
   toolUseEnded,
   questionReceived,
-  clearActivity,
 } from "../store/slices/piRpcSlice";
 
 export interface PiRpcEventSetters {
@@ -73,7 +80,7 @@ export function usePiRpcEvents(
   /** Guard: only dispatch turnRunning once per turn (not on every streaming token). */
   const turnActiveRef = useRef(false);
   /** Track tool metadata by tool use ID for reliable tool-result annotation. */
-  const toolInfoMapRef = useRef<Map<string, { name: string; filePath?: string }>>(new Map());
+  const toolInfoMapRef = useRef<PiRpcToolInfoMap>(new Map());
   /** Command sources as explicit state so merge is deterministic regardless of event order. */
   const [claudeCommands, setClaudeCommands] = useState<
     Array<{ name: string; description: string; source: string }>
@@ -126,8 +133,7 @@ export function usePiRpcEvents(
           if (st === "connected") {
             dispatch(sessionConnected(payload.sessionId));
             // Fetch initial state now that the session is connected
-            void piRpcSendRaw(payload.sessionId, JSON.stringify({ type: "get_state" }));
-            void piRpcSendRaw(payload.sessionId, JSON.stringify({ type: "get_session_stats" }));
+            refreshPiRpcSessionSnapshot(payload.sessionId);
           } else if (st === "disconnected") {
             turnActiveRef.current = false;
             dispatch(sessionDisconnected(payload.sessionId));
@@ -135,8 +141,7 @@ export function usePiRpcEvents(
             turnActiveRef.current = false;
             dispatch(turnIdle(payload.sessionId));
             // Refresh state after each turn (model may have changed)
-            void piRpcSendRaw(payload.sessionId, JSON.stringify({ type: "get_state" }));
-            void piRpcSendRaw(payload.sessionId, JSON.stringify({ type: "get_session_stats" }));
+            refreshPiRpcSessionSnapshot(payload.sessionId);
           } else if (message) {
             turnActiveRef.current = false;
             dispatch(sessionError({ sessionId: payload.sessionId, message }));
@@ -169,14 +174,15 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcThinkingEnd((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          void piRpcSendRaw(sid, JSON.stringify({ type: "get_session_stats" }));
+          dispatch(thinkingEnded(payload.sessionId));
+          refreshPiRpcStats(sid);
         }),
       );
 
       listeners.push(
         await onPiRpcMessageEnd((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          void piRpcSendRaw(sid, JSON.stringify({ type: "get_session_stats" }));
+          refreshPiRpcStats(sid);
         }),
       );
 
@@ -188,9 +194,7 @@ export function usePiRpcEvents(
             dispatch(turnRunning(payload.sessionId));
           }
           // Track tool metadata keyed by tool use ID for reliable result annotation
-          const input = payload.input as Record<string, unknown> | undefined;
-          const filePath = (input?.file_path as string) ?? (input?.path as string) ?? undefined;
-          toolInfoMapRef.current.set(payload.id, { name: payload.name, filePath });
+          rememberToolInfo(toolInfoMapRef.current, payload);
           dispatch(
             toolUseStarted({
               sessionId: payload.sessionId,
@@ -219,8 +223,7 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcToolResult((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          const toolInfo = toolInfoMapRef.current.get(payload.toolUseId);
-          toolInfoMapRef.current.delete(payload.toolUseId);
+          const toolInfo = takeToolInfo(toolInfoMapRef.current, payload.toolUseId);
           dispatch(
             toolUseEnded({
               sessionId: payload.sessionId,
@@ -231,7 +234,7 @@ export function usePiRpcEvents(
               filePath: toolInfo?.filePath,
             }),
           );
-          void piRpcSendRaw(sid, JSON.stringify({ type: "get_session_stats" }));
+          refreshPiRpcStats(sid);
         }),
       );
 
@@ -256,101 +259,20 @@ export function usePiRpcEvents(
           if (cancelled || payload.sessionId !== sid) return;
           turnActiveRef.current = false;
           dispatch(turnIdle(payload.sessionId));
-          void piRpcSendRaw(payload.sessionId, JSON.stringify({ type: "get_state" }));
-          void piRpcSendRaw(payload.sessionId, JSON.stringify({ type: "get_session_stats" }));
+          refreshPiRpcSessionSnapshot(payload.sessionId);
         }),
       );
 
       listeners.push(
         await onPiRpcResponse((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          const { command, data } = payload;
-
-          if (command === "get_state") {
-            const s = data as {
-              model?: { provider?: string; id?: string; modelId?: string } | null;
-              tokensUsed?: number;
-              contextWindow?: number;
-              cost?: number;
-              messageCount?: number;
-            };
-            if (s?.model) {
-              const provider = s.model.provider;
-              const modelId = s.model.id ?? s.model.modelId;
-              if (provider && modelId) {
-                setters.setCurrentModel(`${provider}/${modelId}`);
-              }
-            }
-            if (typeof s?.cost === "number") setters.setSessionCost(s.cost);
-            if (typeof s?.messageCount === "number") {
-              setters.setTurnCount(s.messageCount);
-            }
-            const used = s?.tokensUsed ?? 0;
-            const ctx = s?.contextWindow ?? 0;
-            setters.setContextPct(ctx > 0 ? Math.round((used / ctx) * 100) : 0);
-          } else if (command === "set_model") {
-            const m = data as { provider?: string; id?: string } | null;
-            if (m?.provider && m?.id) setters.setCurrentModel(`${m.provider}/${m.id}`);
-          } else if (command === "get_available_models") {
-            const m = data as { models?: AvailableModel[] };
-            if (m?.models) setters.setAvailableModels(m.models);
-          } else if (command === "get_commands") {
-            const c = data as {
-              commands?: Array<{ name: string; description?: string; source?: string }>;
-            };
-            setRpcCommands(
-              (c?.commands ?? []).map((x) => ({
-                name: x.name,
-                description: x.description ?? "",
-                source: x.source ?? "",
-              })),
-            );
-          } else if (command === "list_sessions") {
-            const s = data as {
-              sessions?: Array<{ id: string; path: string; label: string; timestamp: string }>;
-            };
-            if (s?.sessions) setters.setResumeSessions(s.sessions);
-          } else if (
-            command === "resume_session" ||
-            command === "switch_session" ||
-            command === "new_session"
-          ) {
-            dispatch(clearActivity(sessionId));
-            dispatch(turnIdle(sessionId));
-            setters.setInputText("");
-            setters.inputRef.current?.focus();
-          } else if (command === "get_session_stats") {
-            const stats = data as {
-              tokens?: { input?: number; output?: number; total?: number };
-              cost?: number;
-              contextUsage?: { tokens?: number; contextWindow?: number; percent?: number };
-              assistantMessages?: number;
-            };
-            if (typeof stats?.cost === "number") setters.setSessionCost(stats.cost);
-            const pct = stats?.contextUsage?.percent ?? 0;
-            setters.setContextPct(pct);
-            if (typeof stats?.assistantMessages === "number") {
-              setters.setTurnCount(stats.assistantMessages);
-            }
-          } else if (command === "get_settings") {
-            const s = data as { settings?: Record<string, unknown> };
-            if (s?.settings) setters.setSettingsData(s.settings);
-          } else if (command === "set_setting") {
-            const s = data as { key?: string; value?: unknown };
-            if (s?.key) {
-              setters.setSettingsData((prev) => (prev ? { ...prev, [s.key!]: s.value } : null));
-              void piRpcSendRaw(sid, JSON.stringify({ type: "get_commands" }));
-            }
-          } else if (command === "get_session_tree") {
-            const t = data as { entries?: TreeEntry[] };
-            if (t?.entries) setters.setTreeEntries(t.entries);
-          } else if (command === "clone") {
-            dispatch(clearActivity(sessionId));
-          } else if (command === "compact") {
-            setters.setIsCompacting(false);
-            void piRpcSendRaw(sid, JSON.stringify({ type: "get_state" }));
-            void piRpcSendRaw(sid, JSON.stringify({ type: "get_session_stats" }));
-          }
+          handlePiRpcResponse({
+            payload,
+            sessionId,
+            dispatch,
+            setters,
+            setRpcCommands,
+          });
         }),
       );
 
@@ -371,10 +293,9 @@ export function usePiRpcEvents(
       );
 
       if (!cancelled) {
-        void piRpcSendRaw(sid, JSON.stringify({ type: "get_state" }));
-        void piRpcSendRaw(sid, JSON.stringify({ type: "get_session_stats" }));
-        void piRpcSendRaw(sid, JSON.stringify({ type: "get_commands" }));
-        void piRpcSendRaw(sid, JSON.stringify({ type: "get_settings" }));
+        refreshPiRpcSessionSnapshot(sid);
+        refreshPiRpcCommands(sid);
+        refreshPiRpcSettings(sid);
       }
     };
 

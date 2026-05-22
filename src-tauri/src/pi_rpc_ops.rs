@@ -193,6 +193,12 @@ impl RpcGlobalState {
 
 // ── Event mapping ──
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum PiRpcSkippedReason {
+    Internal,
+    FireAndForget,
+}
+
 #[derive(Debug)]
 pub enum PiRpcEvent {
     TextDelta(String),
@@ -208,6 +214,7 @@ pub enum PiRpcEvent {
     Done,
     Response { command: String, data: serde_json::Value, #[allow(dead_code)] success: bool },
     Error(String),
+    Skipped(PiRpcSkippedReason),
 }
 
 /// Map a raw JSONL line to a typed PiRpcEvent.
@@ -240,16 +247,16 @@ pub fn map_raw_event(raw: &str) -> PiRpcEvent {
                     "text_delta" => {
                         let delta = assistant_event.get("delta").and_then(|v| v.as_str()).unwrap_or("").to_string();
                         if delta.is_empty() {
-                            PiRpcEvent::Error("internal".into())
+                            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
                         } else {
                             PiRpcEvent::TextDelta(delta)
                         }
                     }
-                    "thinking_start" => PiRpcEvent::Error("internal".into()),
+                    "thinking_start" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
                     "thinking_delta" => {
                         let delta = assistant_event.get("delta").and_then(|v| v.as_str()).unwrap_or("").to_string();
                         if delta.is_empty() {
-                            PiRpcEvent::Error("internal".into())
+                            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
                         } else {
                             PiRpcEvent::ThinkingDelta(delta)
                         }
@@ -281,7 +288,7 @@ pub fn map_raw_event(raw: &str) -> PiRpcEvent {
                         let content_index = assistant_event.get("contentIndex").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
                         let delta = assistant_event.get("delta").and_then(|v| v.as_str()).unwrap_or("").to_string();
                         if delta.is_empty() {
-                            PiRpcEvent::Error("internal".into())
+                            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
                         } else {
                             PiRpcEvent::ToolCallDelta { content_index, delta }
                         }
@@ -296,13 +303,13 @@ pub fn map_raw_event(raw: &str) -> PiRpcEvent {
                                 .unwrap_or_else(|| "{}".to_string());
                             PiRpcEvent::ToolCallEnd { content_index, tool_call_id, tool_name, args_json }
                         } else {
-                            PiRpcEvent::Error("internal".into())
+                            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
                         }
                     }
-                    _ => PiRpcEvent::Error("internal".into()),
+                    _ => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
                 }
             } else {
-                PiRpcEvent::Error("internal".into())
+                PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
             }
         }
         "tool_execution_start" => {
@@ -356,7 +363,7 @@ pub fn map_raw_event(raw: &str) -> PiRpcEvent {
                     }
                 }
                 // Fire-and-forget: setStatus, notify, setWidget — skip them
-                _ => PiRpcEvent::Error("fire-and-forget".into()),
+                _ => PiRpcEvent::Skipped(PiRpcSkippedReason::FireAndForget),
             }
         }
         "agent_end" => {
@@ -373,11 +380,27 @@ pub fn map_raw_event(raw: &str) -> PiRpcEvent {
         }
         "response" => {
             // Already handled above; this is a fallback for malformed responses
-            PiRpcEvent::Error("internal".into())
+            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
         }
         "message_end" => PiRpcEvent::MessageEnd,
         // Other events (turn_start, turn_end, message_start, agent_start, compaction_*, auto_retry_*) — ignore
-        _ => PiRpcEvent::Error("internal".into()),
+        _ => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
+    }
+}
+
+fn is_skipped_event(event: &PiRpcEvent) -> bool {
+    matches!(
+        event,
+        PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
+            | PiRpcEvent::Skipped(PiRpcSkippedReason::FireAndForget)
+    )
+}
+
+fn stable_tool_call_update_id(tool_call_id: &str) -> Option<String> {
+    if tool_call_id.is_empty() {
+        None
+    } else {
+        Some(tool_call_id.to_string())
     }
 }
 
@@ -710,10 +733,9 @@ fn run_event_loop(
 
                     let event = map_raw_event(trimmed);
 
-                    // Skip internal/fire-and-forget events
-                    match &event {
-                        PiRpcEvent::Error(e) if e == "internal" || e == "fire-and-forget" => continue,
-                        _ => {}
+                    // Skip internal/fire-and-forget control-flow events
+                    if is_skipped_event(&event) {
+                        continue;
                     }
 
                     match &event {
@@ -835,20 +857,18 @@ fn run_event_loop(
                         PiRpcEvent::ToolCallDelta { content_index, delta } => {
                             let entry = tool_call_acc.entry(*content_index).or_insert_with(|| (String::new(), String::new(), String::new()));
                             entry.0.push_str(delta);
-                            // Emit incremental update so frontend shows streaming preview
-                            // Use the stable tool_call_id from ToolCallStart when available
-                            let stable_id = if !entry.2.is_empty() {
-                                entry.2.clone()
-                            } else {
-                                format!("pending-{content_index}")
-                            };
-                            emit_event(&app, "pi-rpc:toolcall-update", PiRpcEventPayload {
-                                session_id: sid.clone(),
-                                id: Some(stable_id),
-                                name: Some(String::new()),
-                                input: Some(serde_json::Value::String(entry.0.clone())),
-                                ..Default::default()
-                            });
+                            // Emit incremental update only when we have the stable tool_call_id
+                            // from ToolCallStart. Deltas that arrive before a start are still
+                            // accumulated and emitted with the final ToolCallEnd id.
+                            if let Some(stable_id) = stable_tool_call_update_id(&entry.2) {
+                                emit_event(&app, "pi-rpc:toolcall-update", PiRpcEventPayload {
+                                    session_id: sid.clone(),
+                                    id: Some(stable_id),
+                                    name: Some(String::new()),
+                                    input: Some(serde_json::Value::String(entry.0.clone())),
+                                    ..Default::default()
+                                });
+                            }
                         }
                         PiRpcEvent::ToolCallEnd { content_index, tool_call_id, tool_name, args_json } => {
                             // Use the accumulated delta JSON if we have it; fall back to args_json from toolcall_end
@@ -875,6 +895,7 @@ fn run_event_loop(
                             });
                             emit_status(&app, &sid, "error");
                         }
+                        PiRpcEvent::Skipped(_) => {}
                     }
                 }
                 Err(e) => {
@@ -1041,8 +1062,8 @@ mod tests {
     fn test_map_internal_event_skipped() {
         let raw = r#"{"type":"agent_start"}"#;
         match map_raw_event(raw) {
-            PiRpcEvent::Error(msg) => assert_eq!(msg, "internal"),
-            other => panic!("Expected Error('internal'), got {:?}", other),
+            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal) => {},
+            other => panic!("Expected Skipped(Internal), got {:?}", other),
         }
     }
 
@@ -1090,11 +1111,17 @@ mod tests {
 
     #[test]
     fn test_map_fire_and_forget_extension_ui_request() {
-        // setStatus, notify, setWidget are fire-and-forget — should produce Error("fire-and-forget")
+        // setStatus, notify, setWidget are fire-and-forget — should be explicitly skipped
         let raw = r#"{"type":"extension_ui_request","id":"q1","method":"setStatus","status":"ok"}"#;
         match map_raw_event(raw) {
-            PiRpcEvent::Error(msg) => assert_eq!(msg, "fire-and-forget"),
-            other => panic!("Expected Error('fire-and-forget'), got {:?}", other),
+            PiRpcEvent::Skipped(PiRpcSkippedReason::FireAndForget) => {},
+            other => panic!("Expected Skipped(FireAndForget), got {:?}", other),
         }
+    }
+
+    #[test]
+    fn test_stable_tool_call_update_id_uses_real_id_only() {
+        assert_eq!(stable_tool_call_update_id("call_42"), Some("call_42".to_string()));
+        assert_eq!(stable_tool_call_update_id(""), None);
     }
 }
