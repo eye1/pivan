@@ -25,6 +25,7 @@ export function withGlobalDrag(
 
 // ── markdownTabRender — per-tab markdown rendering rules ──
 
+/** @public default markdown render mode */
 export const DEFAULT_MARKDOWN_MODE: MarkdownMode = "preview";
 
 export function resolveTabMarkdownMode(

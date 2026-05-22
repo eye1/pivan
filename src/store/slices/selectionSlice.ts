@@ -7,6 +7,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 // `taskOpened` is the atomic action — epic + task + browsed are set together
 // from a workspace lookup performed by the `openTask` thunk.
 
+/** @public */
 export interface SelectionState {
   epicId: string | null;
   taskPath: string | null;
@@ -60,6 +61,5 @@ export const selectionSlice = createSlice({
 export const {
   epicSelected,
   taskOpened: userTaskOpened,
-  taskBrowsed,
   selectionCleared: userSelectionCleared,
 } = selectionSlice.actions;

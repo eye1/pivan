@@ -36,7 +36,7 @@ import {
   agentDiffModelPaths,
   gitDiffKey,
   gitDiffModelPaths,
-  DIFF_WINDOW_SIZE,
+  DIFF_EDIT_WINDOW_SIZE,
 } from "../lib/cockpit";
 
 function AgentDiffViewer({
@@ -61,7 +61,10 @@ function AgentDiffViewer({
     <div className="agent-diff-viewer">
       <div className="agent-diff-edit-tabs">
         {olderCount > 0 && (
-          <button className="agent-diff-overflow" onClick={() => onShiftWindow(-DIFF_WINDOW_SIZE)}>
+          <button
+            className="agent-diff-overflow"
+            onClick={() => onShiftWindow(-DIFF_EDIT_WINDOW_SIZE)}
+          >
             ◄ +{olderCount} older
           </button>
         )}
@@ -78,7 +81,10 @@ function AgentDiffViewer({
           );
         })}
         {newerCount > 0 && (
-          <button className="agent-diff-overflow" onClick={() => onShiftWindow(DIFF_WINDOW_SIZE)}>
+          <button
+            className="agent-diff-overflow"
+            onClick={() => onShiftWindow(DIFF_EDIT_WINDOW_SIZE)}
+          >
             +{newerCount} newer ►
           </button>
         )}
@@ -453,7 +459,7 @@ export function EditorArea() {
                       const current = tab.agentDiffWindowStart;
                       const next = Math.max(
                         0,
-                        Math.min(edits.length - DIFF_WINDOW_SIZE, current + delta),
+                        Math.min(edits.length - DIFF_EDIT_WINDOW_SIZE, current + delta),
                       );
                       dispatch(
                         agentDiffTabUpdated({

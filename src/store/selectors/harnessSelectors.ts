@@ -1,16 +1,11 @@
 import type { RootState } from "../store";
-import type { AgentStatus, SessionActivity } from "../../types";
+import type { SessionActivity } from "../../types";
 
 export const selectSessionStatuses = (s: RootState) => s.harness.sessionStatuses;
-export const selectSessionActivity = (s: RootState) => s.harness.sessionActivity;
 export const selectActiveTerminalSessionId = (s: RootState) => s.harness.activeTerminalSessionId;
 export const selectLiveTerminalSessionId = (s: RootState) => s.harness.liveTerminalSessionId;
 
-export const selectSessionStatus =
-  (sessionId: number) =>
-  (s: RootState): AgentStatus =>
-    s.harness.sessionStatuses[sessionId] ?? "unknown";
-
+/** @public used internally by selectTurns and selectEditingFilePath */
 export const selectCurrentSessionActivity = (s: RootState): SessionActivity | null => {
   const sid = s.harness.liveTerminalSessionId;
   if (sid === null) return null;

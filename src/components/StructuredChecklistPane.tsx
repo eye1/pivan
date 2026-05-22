@@ -31,6 +31,7 @@ export function TaskStatusCockpitMeta({ task }: { task: TaskSummary }) {
 
 // ChecklistSummaryBadge
 
+/** @public sub-component rendered by StructuredChecklistPane */
 export function ChecklistSummaryBadge({ items }: { items: ParsedChecklistItem[] }) {
   const summary = summarizeChecklistItems(items);
   if (summary.total === 0) return <span className="checklist-summary-badge">Narrative</span>;
@@ -43,6 +44,7 @@ export function ChecklistSummaryBadge({ items }: { items: ParsedChecklistItem[] 
 
 // ChecklistItemTree
 
+/** @public sub-component rendered by StructuredChecklistPane */
 export function ChecklistItemTree({
   items,
   compact = false,
@@ -91,6 +93,7 @@ export function ChecklistItemTree({
 
 // ChecklistPhaseCard
 
+/** @public sub-component rendered by StructuredChecklistPane */
 export function ChecklistPhaseCard({ item, index }: { item: ParsedChecklistItem; index: number }) {
   const progress = summarizeChecklistItems(item.children.length > 0 ? item.children : [item]);
   const isDone = progress.total > 0 && progress.checked === progress.total;

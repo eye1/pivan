@@ -3,7 +3,6 @@ import {
   selectionSlice,
   epicSelected,
   userTaskOpened,
-  taskBrowsed,
   userSelectionCleared,
 } from "../store/slices/selectionSlice";
 import type { SelectionState } from "../store/slices/selectionSlice";
@@ -48,12 +47,6 @@ describe("selectionSlice", () => {
       userTaskOpened({ epicId: "E0001", taskPath: "/t/T001", browsedPath: "/other" }),
     );
     expect(s.browsedPath).toBe("/other");
-  });
-
-  it("taskBrowsed sets browsed path", () => {
-    const s = reduce(empty, taskBrowsed("/t/T001"));
-    expect(s.browsedPath).toBe("/t/T001");
-    expect(s.taskPath).toBeNull(); // only browsed changed
   });
 
   it("selectionCleared resets all", () => {

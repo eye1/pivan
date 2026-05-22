@@ -9,6 +9,7 @@ export interface Notification {
   message: string;
 }
 
+/** @public */
 export interface UiPrefsState {
   sidebarView: SidebarView;
   sidebarWidth: number;

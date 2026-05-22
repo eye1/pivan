@@ -1,10 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
   selectSessionStatuses,
-  selectSessionActivity,
   selectActiveTerminalSessionId,
   selectLiveTerminalSessionId,
-  selectSessionStatus,
   selectCurrentSessionActivity,
   selectEditingNowPath,
   selectTurns,
@@ -17,7 +15,6 @@ import {
   agentIdle,
   userLiveSessionChanged,
 } from "../store/slices/harnessSlice";
-import { sessionCreated } from "../store/slices/sessionsSlice";
 import type { RootState } from "../store/store";
 
 function getState(): RootState {
@@ -33,20 +30,12 @@ describe("harnessSelectors — default state", () => {
     expect(selectSessionStatuses(getState())).toEqual({});
   });
 
-  it("selectSessionActivity returns empty object", () => {
-    expect(selectSessionActivity(getState())).toEqual({});
-  });
-
   it("selectActiveTerminalSessionId returns null", () => {
     expect(selectActiveTerminalSessionId(getState())).toBeNull();
   });
 
   it("selectLiveTerminalSessionId returns null", () => {
     expect(selectLiveTerminalSessionId(getState())).toBeNull();
-  });
-
-  it("selectSessionStatus returns 'unknown' for missing session", () => {
-    expect(selectSessionStatus(1)(getState())).toBe("unknown");
   });
 
   it("selectCurrentSessionActivity returns null when no live session", () => {
@@ -73,7 +62,6 @@ describe("harnessSelectors — default state", () => {
 describe("harnessSelectors — populated state", () => {
   function makePopulatedStore() {
     const store = createTestStore();
-    store.dispatch(sessionCreated(1));
     store.dispatch(userLiveSessionChanged(1));
     store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "editing" }));
     store.dispatch(
@@ -87,11 +75,6 @@ describe("harnessSelectors — populated state", () => {
     store.dispatch(agentIdle({ sessionId: 1, now: 2000 }));
     return store;
   }
-
-  it("selectSessionStatus returns agent status", () => {
-    const store = makePopulatedStore();
-    expect(selectSessionStatus(1)(store.getState() as RootState)).toBe("idle");
-  });
 
   it("selectCurrentSessionActivity returns activity for live session", () => {
     const store = makePopulatedStore();
@@ -123,16 +106,8 @@ describe("harnessSelectors — populated state", () => {
 // ---------------------------------------------------------------------------
 
 describe("harnessSelectors — edge cases", () => {
-  it("selectSessionStatus returns 'unknown' for non-existent session in populated state", () => {
-    const store = createTestStore();
-    store.dispatch(sessionCreated(1));
-    store.dispatch(userLiveSessionChanged(1));
-    expect(selectSessionStatus(999)(store.getState() as RootState)).toBe("unknown");
-  });
-
   it("selectCurrentSessionActivity returns null when live session has no activity", () => {
     const store = createTestStore();
-    store.dispatch(sessionCreated(1));
     store.dispatch(userLiveSessionChanged(1));
     // No activity dispatched — sessionActivity[1] is undefined
     expect(selectCurrentSessionActivity(store.getState() as RootState)).toBeNull();

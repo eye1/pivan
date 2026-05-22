@@ -5,7 +5,7 @@ import {
   fileEdited,
   userLiveSessionChanged,
 } from "../store/slices/harnessSlice";
-import { sessionCreated, cockpitDiffSelected } from "../store/slices/sessionsSlice";
+import { cockpitDiffSelected } from "../store/slices/sessionsSlice";
 import {
   selectVisibleTurnsForLiveSession,
   selectDesiredCockpitDiff,
@@ -21,7 +21,6 @@ import type { EnhancedStore } from "@reduxjs/toolkit";
 function createStore() {
   const store = createTestStore();
   // Set up live session context: session 1 is the live session
-  store.dispatch(sessionCreated(1));
   store.dispatch(userLiveSessionChanged(1));
   return store;
 }

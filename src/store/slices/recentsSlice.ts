@@ -21,6 +21,7 @@ export interface RecentsEntry {
   position: ViewPosition | null;
 }
 
+/** @public */
 export interface RecentsState {
   entries: RecentsEntry[];
 }
@@ -61,4 +62,4 @@ export const recentsSlice = createSlice({
   },
 });
 
-export const { fileOpened, positionSaved } = recentsSlice.actions;
+export const { fileOpened } = recentsSlice.actions;

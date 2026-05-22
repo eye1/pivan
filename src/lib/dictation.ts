@@ -124,6 +124,7 @@ export function injectText(text: string): void {
   injectIntoDomElement(finalText);
 }
 
+/** @public test utility — resets injection state between test runs */
 export function _resetInjectionState() {
   lastInjectedEndsNeedsSpace = false;
 }

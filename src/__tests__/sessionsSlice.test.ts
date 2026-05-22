@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   sessionsSlice,
-  sessionCreated,
   sessionEnded,
   taskRemembered,
   cockpitDiffSelected,
@@ -26,7 +25,7 @@ function reduce(
 
 // Helper to seed a session with comments + diff selection + task path
 function seedFullSession(state: SessionsState, sid: number = 1): SessionsState {
-  let s = reduce(state, sessionCreated(sid));
+  let s = reduce(state, sessionEnded(sid));
   s = reduce(s, taskRemembered({ sessionId: sid, taskPath: "/ws/epics/E0001/T001" }));
   s = reduce(
     s,
@@ -50,22 +49,8 @@ function seedFullSession(state: SessionsState, sid: number = 1): SessionsState {
 // ---------------------------------------------------------------------------
 
 describe("sessionsSlice — session lifecycle", () => {
-  it("sessionCreated creates empty session", () => {
-    const s = reduce(emptyState, sessionCreated(1));
-    expect(s.byId[1]).toBeDefined();
-    expect(s.byId[1].taskPath).toBeNull();
-    expect(s.byId[1].reviewComments).toEqual([]);
-  });
-
-  it("sessionCreated is idempotent", () => {
-    let s = reduce(emptyState, sessionCreated(1));
-    s = reduce(s, taskRemembered({ sessionId: 1, taskPath: "/t" }));
-    s = reduce(s, sessionCreated(1)); // second create should not wipe
-    expect(s.byId[1].taskPath).toBe("/t");
-  });
-
   it("sessionEnded removes all session state", () => {
-    let s = reduce(emptyState, sessionCreated(1));
+    let s = reduce(emptyState, sessionEnded(1));
     s = reduce(s, taskRemembered({ sessionId: 1, taskPath: "/t" }));
     s = reduce(s, sessionEnded(1));
     expect(s.byId[1]).toBeUndefined();

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { recentsSlice, fileOpened, positionSaved } from "../store/slices/recentsSlice";
+import { recentsSlice, fileOpened } from "../store/slices/recentsSlice";
 import type { RecentsState } from "../store/slices/recentsSlice";
 
 const { reducer } = recentsSlice;
@@ -61,48 +61,3 @@ describe("recentsSlice — fileOpened", () => {
 });
 
 // ---------------------------------------------------------------------------
-// positionSaved
-// ---------------------------------------------------------------------------
-
-describe("recentsSlice — positionSaved", () => {
-  it("saves position for an entry in recents", () => {
-    let state = reducer(undefined, fileOpened({ path: "/a/file.md", source: "project" }));
-    state = reducer(
-      state,
-      positionSaved({
-        path: "/a/file.md",
-        position: { scrollTop: 100, cursorLine: 5, cursorColumn: 3 },
-      }),
-    );
-    expect(state.entries[0].position).toEqual({
-      scrollTop: 100,
-      cursorLine: 5,
-      cursorColumn: 3,
-    });
-  });
-
-  it("no-ops when path not in recents", () => {
-    const state = reducer(
-      undefined,
-      positionSaved({
-        path: "/nonexistent.md",
-        position: { scrollTop: 0, cursorLine: 1, cursorColumn: 0 },
-      }),
-    );
-    expect(state.entries).toHaveLength(0);
-  });
-
-  it("preserves position when deduplicating", () => {
-    let state = reducer(undefined, fileOpened({ path: "/a/file.md", source: "project" }));
-    state = reducer(
-      state,
-      positionSaved({
-        path: "/a/file.md",
-        position: { scrollTop: 50, cursorLine: 3, cursorColumn: 0 },
-      }),
-    );
-    // Re-open same path — position should reset to null
-    state = reducer(state, fileOpened({ path: "/a/file.md", source: "project" }));
-    expect(state.entries[0].position).toBeNull();
-  });
-});

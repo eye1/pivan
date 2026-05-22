@@ -14,6 +14,7 @@ import { sessionsSlice } from "./sessionsSlice";
 
 type SessionActivityBySession = Record<number, SessionActivity>;
 
+/** @public */
 export interface HarnessState {
   sessionStatuses: Record<number, AgentStatus>;
   sessionActivity: SessionActivityBySession;

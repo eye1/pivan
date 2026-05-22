@@ -10,7 +10,7 @@ import {
   fileEdited,
   userLiveSessionChanged,
 } from "../store/slices/harnessSlice";
-import { sessionsSlice, sessionCreated } from "../store/slices/sessionsSlice";
+import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
 
 // ---------------------------------------------------------------------------
@@ -24,8 +24,8 @@ function createStore() {
       sessions: sessionsSlice.reducer,
     },
   });
-  store.dispatch(sessionCreated(1));
   store.dispatch(userLiveSessionChanged(1));
+  store.dispatch(sessionsSlice.actions.sessionCreated(1));
   return store;
 }
 

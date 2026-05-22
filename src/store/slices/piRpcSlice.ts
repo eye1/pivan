@@ -34,6 +34,7 @@ export type PiRpcSessionState = {
   finalizedTextIdx: number;
 };
 
+/** @public */
 export interface PiRpcState {
   sessions: Record<string, PiRpcSessionState>;
   activeSessionId: string | null;

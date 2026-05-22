@@ -1,6 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { MultiRepoGitStatus } from "../../types";
 
+/** @public Redux slice state type — public API of this slice */
 export interface GitState {
   allReposGitStatus: MultiRepoGitStatus | null;
   selectedDiffPath: string | null;

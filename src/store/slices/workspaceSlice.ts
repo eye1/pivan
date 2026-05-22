@@ -15,6 +15,7 @@ function areDirectoryEntriesEqual(a: FileTreeEntry[] | undefined, b: FileTreeEnt
   });
 }
 
+/** @public */
 export interface WorkspaceState {
   summary: WsSummary | null;
   directoryEntries: Record<string, FileTreeEntry[]>;

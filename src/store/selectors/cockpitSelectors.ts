@@ -38,6 +38,7 @@ export const selectCockpitTrace = createSelector(
 // Cockpit diff auto-select policy (T065)
 // ---------------------------------------------------------------------------
 
+/** @public used internally by other cockpit selectors */
 export const selectVisibleTurnsForLiveSession = createSelector([selectTurns], (turns) =>
   getVisibleTurns(turns),
 );

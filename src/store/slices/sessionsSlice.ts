@@ -140,7 +140,6 @@ export const sessionsSlice = createSlice({
 });
 
 export const {
-  sessionCreated,
   sessionEnded,
   taskRemembered,
   cockpitDiffSelected,

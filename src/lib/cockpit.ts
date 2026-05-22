@@ -3,6 +3,7 @@ import type { CockpitTurn, CockpitTurnFile } from "../types";
 // ── agentDiffWindow — shared diff-edit-window pagination helpers ──
 
 /** Number of edit tabs visible at one time in the edit-window strip. */
+/** @public window size for diff edit navigation */
 export const DIFF_EDIT_WINDOW_SIZE = 5;
 
 export function computeEditWindow<T>(
@@ -38,6 +39,7 @@ export function cockpitDiffModelPaths(turnId: string, editIdx: number | "total",
 
 // ── cockpitTurnHelpers — harness-path filtering and turn file helpers ──
 
+/** @public used internally by getCockpitDiffFiles */
 export function isHarnessReviewPath(path: string): boolean {
   return (
     /\/epics\//.test(path) ||
@@ -59,8 +61,6 @@ export function getVisibleTurns(turns: CockpitTurn[]): CockpitTurn[] {
 }
 
 // ── diffModelPaths — model-path generators for Monaco diff editors ──
-
-export const DIFF_WINDOW_SIZE = DIFF_EDIT_WINDOW_SIZE;
 
 export function agentDiffKey(tabId: string, editIdx: number | "total"): string {
   return `${tabId}:${String(editIdx)}`;

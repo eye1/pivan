@@ -1,18 +1,11 @@
 {
-  "$schema": "https://unpkg.com/knip@6/schema.json",
   "ignore": [
     "src/__tests__/factories/**",
     "src/__tests__/setup.ts",
-    "src/__tests__/test-utils.tsx"
+    "src/__tests__/test-utils.tsx",
+    "src-tauri/target/**"
   ],
   "ignoreDependencies": [
     "@tauri-apps/plugin-fs"
-  ],
-  "rules": {
-    "files": "error",
-    "dependencies": "error",
-    "exports": "warn",
-    "types": "warn",
-    "duplicates": "error"
-  }
+  ]
 }
