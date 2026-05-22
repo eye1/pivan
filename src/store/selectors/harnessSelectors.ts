@@ -5,8 +5,7 @@ export const selectSessionStatuses = (s: RootState) => s.harness.sessionStatuses
 export const selectActiveTerminalSessionId = (s: RootState) => s.harness.activeTerminalSessionId;
 export const selectLiveTerminalSessionId = (s: RootState) => s.harness.liveTerminalSessionId;
 
-/** @public used internally by selectTurns, selectEditingFilePath */
-export const selectCurrentSessionActivity = (s: RootState): SessionActivity | null => {
+const selectCurrentSessionActivity = (s: RootState): SessionActivity | null => {
   const sid = s.harness.liveTerminalSessionId;
   if (sid === null) return null;
   return s.harness.sessionActivity[sid] ?? null;

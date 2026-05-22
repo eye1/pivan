@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_MARKDOWN_MODE,
   isMarkdownSplitMode,
   resolveTabMarkdownMode,
   shouldRenderMarkdownEditorPane,
@@ -22,12 +21,12 @@ describe("resolveTabMarkdownMode", () => {
   });
 
   it("falls back to the default mode when the tab has no entry", () => {
-    expect(resolveTabMarkdownMode(tab("missing"), {})).toBe(DEFAULT_MARKDOWN_MODE);
-    expect(resolveTabMarkdownMode(tab("missing"), { other: "split" })).toBe(DEFAULT_MARKDOWN_MODE);
+    expect(resolveTabMarkdownMode(tab("missing"), {})).toBe("preview");
+    expect(resolveTabMarkdownMode(tab("missing"), { other: "split" })).toBe("preview");
   });
 
   it("default mode is 'preview' (matches useTabs.ts default)", () => {
-    expect(DEFAULT_MARKDOWN_MODE).toBe("preview");
+    expect(resolveTabMarkdownMode(tab("any"), {})).toBe("preview");
   });
 
   it("returns DIFFERENT modes for two tabs with different entries — the property the T042-v2 bug violated", () => {

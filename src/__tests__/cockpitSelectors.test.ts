@@ -6,10 +6,7 @@ import {
   userLiveSessionChanged,
 } from "../store/slices/harnessSlice";
 import { cockpitDiffSelected } from "../store/slices/sessionsSlice";
-import {
-  selectVisibleTurnsForLiveSession,
-  selectDesiredCockpitDiff,
-} from "../store/selectors/cockpitSelectors";
+import { selectDesiredCockpitDiff } from "../store/selectors/cockpitSelectors";
 import { createTestStore } from "./factories/store";
 import type { RootState } from "../store/store";
 import type { EnhancedStore } from "@reduxjs/toolkit";
@@ -48,25 +45,7 @@ function seedTurns(
 }
 
 // ---------------------------------------------------------------------------
-// selectVisibleTurnsForLiveSession
-// ---------------------------------------------------------------------------
-
-describe("selectVisibleTurnsForLiveSession", () => {
-  it("returns empty array when no turns", () => {
-    const store = createStore();
-    expect(selectVisibleTurnsForLiveSession(store.getState() as RootState)).toEqual([]);
-  });
-
-  it("returns turns that have at least one file with edits", () => {
-    const store = seedTurns(createStore());
-    const turns = selectVisibleTurnsForLiveSession(store.getState() as RootState);
-    expect(turns.length).toBe(1);
-    expect(turns[0].turnId).toBeDefined();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// selectDesiredCockpitDiff
+// selectDesiredCockpitDiff (also covers private selectVisibleTurnsForLiveSession)
 // ---------------------------------------------------------------------------
 
 describe("selectDesiredCockpitDiff", () => {

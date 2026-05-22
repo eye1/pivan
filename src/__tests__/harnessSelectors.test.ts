@@ -3,7 +3,6 @@ import {
   selectSessionStatuses,
   selectActiveTerminalSessionId,
   selectLiveTerminalSessionId,
-  selectCurrentSessionActivity,
   selectEditingNowPath,
   selectTurns,
   selectTerminalSessions,
@@ -36,10 +35,6 @@ describe("harnessSelectors — default state", () => {
 
   it("selectLiveTerminalSessionId returns null", () => {
     expect(selectLiveTerminalSessionId(getState())).toBeNull();
-  });
-
-  it("selectCurrentSessionActivity returns null when no live session", () => {
-    expect(selectCurrentSessionActivity(getState())).toBeNull();
   });
 
   it("selectEditingNowPath returns null when no activity", () => {
@@ -76,13 +71,6 @@ describe("harnessSelectors — populated state", () => {
     return store;
   }
 
-  it("selectCurrentSessionActivity returns activity for live session", () => {
-    const store = makePopulatedStore();
-    const activity = selectCurrentSessionActivity(store.getState() as RootState);
-    expect(activity).not.toBeNull();
-    expect(activity!.turns.length).toBeGreaterThanOrEqual(1);
-  });
-
   it("selectTurns returns turns when session has activity", () => {
     const store = makePopulatedStore();
     const turns = selectTurns(store.getState() as RootState);
@@ -106,10 +94,12 @@ describe("harnessSelectors — populated state", () => {
 // ---------------------------------------------------------------------------
 
 describe("harnessSelectors — edge cases", () => {
-  it("selectCurrentSessionActivity returns null when live session has no activity", () => {
+  it("selectTurns returns empty array when live session has no activity", () => {
     const store = createTestStore();
     store.dispatch(userLiveSessionChanged(1));
-    // No activity dispatched — sessionActivity[1] is undefined
-    expect(selectCurrentSessionActivity(store.getState() as RootState)).toBeNull();
+    // No activity dispatched — sessionActivity[1] is undefined,
+    // tested via public selectTurns / selectEditingNowPath
+    expect(selectTurns(store.getState() as RootState)).toEqual([]);
+    expect(selectEditingNowPath(store.getState() as RootState)).toBeNull();
   });
 });

@@ -3,7 +3,6 @@ import type { CockpitTurn, CockpitTurnFile } from "../types";
 // ── agentDiffWindow — shared diff-edit-window pagination helpers ──
 
 /** Number of edit tabs visible at one time in the edit-window strip. */
-/** @public window size for diff edit navigation */
 export const DIFF_EDIT_WINDOW_SIZE = 5;
 
 export function computeEditWindow<T>(
