@@ -107,12 +107,12 @@ describe("resolveHarnessEventRoute — live-task-event guard", () => {
     expect(resolveHarnessEventRoute(event, null, LIVE)).toBe("skip");
   });
 
-  it("routes files-updated when session matches live", () => {
+  it("skips files-updated now that artifact refreshes are file-watcher driven", () => {
     const event = makeHarnessGuiEvent({
       eventType: "files-updated",
       guiTerminalSessionId: String(LIVE),
     });
-    expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("live-task-event");
+    expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("skip");
   });
 
   it("skips files-updated from background session", () => {
@@ -128,7 +128,7 @@ describe("resolveHarnessEventRoute — live-task-event guard", () => {
 // resolveHarnessEventRoute — agent-status events (T027)
 // Agent-status events bypass this router (handled before calling it in
 // handleHarnessEvent), so they must not accidentally match session-ended /
-// file-editing / file-edited. They should reach live-task-event or skip.
+// file-editing / file-edited.
 // ---------------------------------------------------------------------------
 
 describe("resolveHarnessEventRoute — agent-status events not misrouted", () => {
@@ -141,10 +141,10 @@ describe("resolveHarnessEventRoute — agent-status events not misrouted", () =>
     }
   });
 
-  it("agent-status events from live session route as live-task-event", () => {
+  it("agent-status events from live session are skipped by router", () => {
     for (const eventType of AGENT_STATUS_TYPES) {
       const event = makeHarnessGuiEvent({ eventType, guiTerminalSessionId: String(LIVE) });
-      expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("live-task-event");
+      expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("skip");
     }
   });
 
@@ -164,7 +164,7 @@ describe("resolveHarnessEventRoute — agent-status events not misrouted", () =>
 // route (and thus trigger a diff refresh) vs which routes bypass it.
 // ---------------------------------------------------------------------------
 
-describe("resolveHarnessEventRoute — diff-refresh trigger events route to live-task-event", () => {
+describe("resolveHarnessEventRoute — task activation is the only live-task-event trigger", () => {
   // task-activated routes for any active session (special promotion logic)
   it("task-activated from live session routes to live-task-event", () => {
     const event = makeHarnessGuiEvent({
@@ -182,19 +182,19 @@ describe("resolveHarnessEventRoute — diff-refresh trigger events route to live
     expect(resolveHarnessEventRoute(event, BG, LIVE)).toBe("live-task-event");
   });
 
-  const otherDiffRefreshEventTypes = [
+  const fileWatcherDrivenEventTypes = [
     "files-updated",
     "checkpoint-created",
     "phase-updated",
   ] as const;
 
-  for (const eventType of otherDiffRefreshEventTypes) {
-    it(`${eventType} from live session routes to live-task-event`, () => {
+  for (const eventType of fileWatcherDrivenEventTypes) {
+    it(`${eventType} from live session is skipped`, () => {
       const event = makeHarnessGuiEvent({ eventType, guiTerminalSessionId: String(LIVE) });
-      expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("live-task-event");
+      expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("skip");
     });
 
-    it(`${eventType} from background session is skipped (onFileActivity does not fire)`, () => {
+    it(`${eventType} from background session is skipped`, () => {
       const event = makeHarnessGuiEvent({ eventType, guiTerminalSessionId: String(BG) });
       expect(resolveHarnessEventRoute(event, BG, LIVE)).toBe("skip");
     });
@@ -229,16 +229,10 @@ describe("resolveHarnessEventRoute — early-return events do not reach live-tas
     expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("file-edited");
   });
 
-  // Agent-status events (agent-busy, agent-idle, agent-awaiting-input)
-  // are handled before resolveHarnessEventRoute is called in handleHarnessEvent,
-  // so they never invoke onFileActivity regardless of what the router returns.
-  // The router itself routes them to live-task-event if from the live session,
-  // confirming that the early-return guard in handleHarnessEvent is what prevents
-  // spurious diff refreshes on every agent heartbeat.
-  it("agent-status events from live session route to live-task-event in the router (but handleHarnessEvent returns early before calling it)", () => {
+  it("agent-status events from live session are skipped by router", () => {
     for (const eventType of ["agent-busy", "agent-idle", "agent-awaiting-input"] as const) {
       const event = makeHarnessGuiEvent({ eventType, guiTerminalSessionId: String(LIVE) });
-      expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("live-task-event");
+      expect(resolveHarnessEventRoute(event, LIVE, LIVE)).toBe("skip");
     }
   });
 

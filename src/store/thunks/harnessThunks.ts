@@ -116,6 +116,25 @@ const processLiveTaskEvent = createAsyncThunk<
 // Main thunk — dispatches to the correct route handler
 // ---------------------------------------------------------------------------
 
+export const processPiRpcFileEdited = createAsyncThunk<
+  void,
+  { sessionId: number; filePath: string; diffPayload: NonNullable<HarnessGuiEvent["diffPayload"]> }
+>("harness/processPiRpcFileEdited", async ({ sessionId, filePath, diffPayload }, { dispatch }) => {
+  const now = Date.now();
+  dispatch(fileEdited({ sessionId, filePaths: [filePath], now, diffPayload }));
+  await dispatch(refreshTouchedFiles([filePath])).unwrap();
+});
+
+export const refreshLiveCockpitContentForTouchedFiles = createAsyncThunk<void, string[]>(
+  "harness/refreshLiveCockpitContentForTouchedFiles",
+  async (filePaths, { dispatch, getState }) => {
+    const state = getState() as RootState;
+    const sessionId = state.harness.liveTerminalSessionId;
+    if (sessionId === null) return;
+    await dispatch(refreshCockpitContentIfTouched({ sessionId, filePaths })).unwrap();
+  },
+);
+
 export const processHarnessEvent = createAsyncThunk<
   void,
   { event: HarnessGuiEvent; plan: HarnessEventPlan }

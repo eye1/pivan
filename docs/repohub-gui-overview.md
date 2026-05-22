@@ -24,20 +24,20 @@ The operator's workflow is: open the app, select a task in the sidebar, run Clau
 
 The production `.app` bundle is self-contained. The user's system only needs:
 
-| Requirement | Why |
-|---|---|
+| Requirement                                                        | Why                                                  |
+| ------------------------------------------------------------------ | ---------------------------------------------------- |
 | **pi CLI** (`pi` in PATH or under `~/.nvm/versions/node/*/bin/pi`) | Pi Harness panel spawns `pi --mode rpc` subprocesses |
-| **git** (`git` in PATH) | Git diff panel, commit-and-push, branch detection |
-| **macOS** | Primary target platform |
+| **git** (`git` in PATH)                                            | Git diff panel, commit-and-push, branch detection    |
+| **macOS**                                                          | Primary target platform                              |
 
 ### Development
 
 Additional tooling required to build from source:
 
-| Requirement | Why |
-|---|---|
+| Requirement                           | Why                                                            |
+| ------------------------------------- | -------------------------------------------------------------- |
 | **Node.js + npm** (via nvm or system) | Vite dev server, TypeScript compilation, frontend dependencies |
-| **Rust + Cargo** (stable) | Tauri backend compilation |
+| **Rust + Cargo** (stable)             | Tauri backend compilation                                      |
 
 ---
 
@@ -87,25 +87,25 @@ repohub-gui/src-tauri/src/
 
 **Frontend:**
 
-| Category | Rule |
-|---|---|
-| `App.tsx` | Shell composition + cross-surface wiring only. No domain state, no transport logic, no lifecycle ownership. |
-| `surfaces/` | One surface per file. Compose sub-components from `components/`; don't own their internals. |
+| Category      | Rule                                                                                                            |
+| ------------- | --------------------------------------------------------------------------------------------------------------- |
+| `App.tsx`     | Shell composition + cross-surface wiring only. No domain state, no transport logic, no lifecycle ownership.     |
+| `surfaces/`   | One surface per file. Compose sub-components from `components/`; don't own their internals.                     |
 | `components/` | Sub-components scoped to specific surfaces. Single responsibility. Don't absorb lifecycle from parent surfaces. |
-| `lib/` | Pure non-React logic. **No `import React`, no JSX.** Enforced by grep at task close. |
-| `hooks/` | One React lifecycle per file. Never own UI rendering or Tauri transport. |
-| `harness/` | Pure event logic: types, classification, reaction planning, activity tracking. No UI, no side effects. |
-| `parsers/` | Pure parsing functions. No React, no Tauri transport. |
-| `services/` | Typed `invoke()` wrappers only. No React state, no orchestration. |
+| `lib/`        | Pure non-React logic. **No `import React`, no JSX.** Enforced by grep at task close.                            |
+| `hooks/`      | One React lifecycle per file. Never own UI rendering or Tauri transport.                                        |
+| `harness/`    | Pure event logic: types, classification, reaction planning, activity tracking. No UI, no side effects.          |
+| `parsers/`    | Pure parsing functions. No React, no Tauri transport.                                                           |
+| `services/`   | Typed `invoke()` wrappers only. No React state, no orchestration.                                               |
 
 **Rust:**
 
-| Category | Rule |
-|---|---|
-| `lib.rs` | Bootstrap, plugin wiring, thin command delegation. No domain implementations. |
-| `*_ops.rs` | One domain per file (workspace, git, terminal). No cross-domain imports between ops files. |
-| `harness_bridge.rs` | Bridge HTTP server only. No PTY lifecycle, no workspace CRUD. |
-| `task_metadata.rs` | Task metadata parsing helpers only. |
+| Category            | Rule                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------ |
+| `lib.rs`            | Bootstrap, plugin wiring, thin command delegation. No domain implementations.              |
+| `*_ops.rs`          | One domain per file (workspace, git, terminal). No cross-domain imports between ops files. |
+| `harness_bridge.rs` | Bridge HTTP server only. No PTY lifecycle, no workspace CRUD.                              |
+| `task_metadata.rs`  | Task metadata parsing helpers only.                                                        |
 
 ### Practical guardrails
 
@@ -116,7 +116,7 @@ repohub-gui/src-tauri/src/
 - New `invoke()` calls go through `services/`, never raw in components.
 - New pure logic ships with a Vitest test in `__tests__/`.
 
-**When to update this section:** only when a new *category* of code appears (a new directory with its own ownership boundary) or a boundary rule changes. Adding a new hook, component, or parser file of an existing type does not require a doc update.
+**When to update this section:** only when a new _category_ of code appears (a new directory with its own ownership boundary) or a boundary rule changes. Adding a new hook, component, or parser file of an existing type does not require a doc update.
 
 ### Running the app
 
@@ -148,6 +148,7 @@ ps aux | grep "tauri dev" | grep -v grep
 **Do NOT launch the binary directly** (`src-tauri/target/debug/repohub-gui`) — the Vite dev server won't be running and the webview will be blank. Always use `npx tauri dev`.
 
 **Check log:**
+
 ```bash
 grep -E "Running target|error\[" /tmp/tauri-dev.log | tail -5
 ```
@@ -191,23 +192,23 @@ The sidebar and terminal heights are user-resizable and persisted to `localStora
 
 ### Sidebar views
 
-| View | Purpose |
-|---|---|
-| `tasks` | Epic/task tree with status badges. Tasks can be clicked to open their artifacts. |
-| `project` | File browser with expand/collapse and fuzzy file search. |
-| `diff` | Git diff panel — changed file list + Monaco diff editor against HEAD. |
+| View      | Purpose                                                                          |
+| --------- | -------------------------------------------------------------------------------- |
+| `tasks`   | Epic/task tree with status badges. Tasks can be clicked to open their artifacts. |
+| `project` | File browser with expand/collapse and fuzzy file search.                         |
+| `diff`    | Git diff panel — changed file list + Monaco diff editor against HEAD.            |
 
 ### Editor tabs
 
 Tabs use a discriminated union (`OpenTab` in `types.ts`) with a `kind` discriminant that drives all render branches in `EditorArea.tsx`:
 
-| kind | Behavior |
-|---|---|
-| `project-file` | Normal editable file. Autosaves to disk after a short debounce. Can be dirtied. |
-| `task-artifact` | Opened from the task sidebar. Read-only markdown. |
-| `live-cockpit` | The live cockpit. Singleton (`id = "task-cockpit:live"`). Read-only structured surface. |
-| `git-diff` | Git working-tree diff against HEAD for a specific file. |
-| `agent-diff` | Per-file agent edit diff opened from the cockpit turn timeline. Carries edit records and window state. |
+| kind            | Behavior                                                                                               |
+| --------------- | ------------------------------------------------------------------------------------------------------ |
+| `project-file`  | Normal editable file. Autosaves to disk after a short debounce. Can be dirtied.                        |
+| `task-artifact` | Opened from the task sidebar. Read-only markdown.                                                      |
+| `live-cockpit`  | The live cockpit. Singleton (`id = "task-cockpit:live"`). Read-only structured surface.                |
+| `git-diff`      | Git working-tree diff against HEAD for a specific file.                                                |
+| `agent-diff`    | Per-file agent edit diff opened from the cockpit turn timeline. Carries edit records and window state. |
 
 **Invariant:** all `OpenTab` rendering and branching must use `kind` for type narrowing, never string matching on `id`. Adding a new tab variant means adding a new member to the union + a new render branch — not a new string constant.
 
@@ -216,6 +217,7 @@ Tabs use a discriminated union (`OpenTab` in `types.ts`) with a `kind` discrimin
 The cockpit is the primary monitoring surface. It is a singleton tab — only one exists at a time regardless of how many tasks or sessions are active. It re-targets to a different task rather than opening additional tabs.
 
 It renders two panels side by side:
+
 - **Left — structured checklist**: parses `checklist.md` using `parseChecklistDocument()` and displays a collapsible "What's left" section plus a phase-by-phase progress breakdown.
 - **Right — structured trace timeline**: parses `trace.md` using `parseTraceDocument()` and shows the most recent checkpoint entry at the top.
 
@@ -253,25 +255,25 @@ The full canonical event catalog lives at [`content/bridge-event-matrix.md`](bri
 
 **Pre-route events** (session-level status, gated only on session existence):
 
-| Event | Effect |
-|---|---|
-| `agent-busy` | Session status → busy, starts new turn |
-| `agent-idle` | Session status → idle, closes current turn |
-| `agent-awaiting-input` | Session status → awaiting-input |
+| Event                  | Effect                                     |
+| ---------------------- | ------------------------------------------ |
+| `agent-busy`           | Session status → busy, starts new turn     |
+| `agent-idle`           | Session status → idle, closes current turn |
+| `agent-awaiting-input` | Session status → awaiting-input            |
 
-**Live-session events** (gated on `guiTerminalSessionId` matching `liveTerminalSessionId`):
+**Live-session events:**
 
-Per A14, harness events never navigate UI — they only write per-session data. The cockpit, sidebar, active tab, and live-session pointer are all user-driven.
+Per A14, most harness events never navigate UI — they only write per-session data. `task-activated` is the one semantic selection event; if the user preference is enabled it may auto-open the cockpit.
 
-| Event | Task memory | Per-session content | Side effects |
-|---|---|---|---|
-| `task-activated` | `taskRemembered(taskPath)` | `loadCockpitContent` populates `cockpitChecklistContent` / `cockpitTraceContent` for that session | Refreshes touched files; refreshes workspace summary if needed |
-| `checkpoint-created` | `taskRemembered(taskPath)` if present | `refreshCockpitContentIfTouched` re-reads checklist/trace if their paths match | Refreshes touched open tabs |
-| `session-updated` | Same as `checkpoint-created` | Same as `checkpoint-created` | Same as `checkpoint-created` |
-| `files-updated` | Same as `checkpoint-created` | Same as `checkpoint-created` | Same as `checkpoint-created` |
-| `file-editing` | None | None | Sets `editingNowPath` in per-session activity |
-| `file-edited` | None | None | Records edit in turn files with before/after diff |
-| `session-ended` | `taskRemembered(null)` | Clears cockpit content fields for that session | Clears session status/activity (via cross-slice extraReducer) |
+| Event                | Task memory                | Per-session content                                                                               | Side effects                                                                                                       |
+| -------------------- | -------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `task-activated`     | `taskRemembered(taskPath)` | `loadCockpitContent` populates `cockpitChecklistContent` / `cockpitTraceContent` for that session | Refreshes touched files; refreshes workspace summary if needed; may auto-open cockpit if the preference is enabled |
+| `checkpoint-created` | Deprecated/ignored         | File watcher refreshes cockpit checklist/trace if touched                                         | Deprecated/ignored                                                                                                 |
+| `session-updated`    | Deprecated/ignored         | File watcher refreshes cockpit checklist/trace if touched                                         | Deprecated/ignored                                                                                                 |
+| `files-updated`      | Deprecated/ignored         | File watcher refreshes cockpit checklist/trace if touched                                         | Deprecated/ignored                                                                                                 |
+| `file-editing`       | None                       | None                                                                                              | Sets `editingNowPath` in per-session activity                                                                      |
+| `file-edited`        | None                       | None                                                                                              | Records edit in turn files with before/after diff                                                                  |
+| `session-ended`      | `taskRemembered(null)`     | Clears cockpit content fields for that session                                                    | Clears session status/activity (via cross-slice extraReducer)                                                      |
 
 No event type opens, hides, retargets, or activates any UI surface. The user opens the cockpit when they want to look at it; the cockpit then renders whatever the live session's per-session state currently holds.
 
@@ -282,7 +284,7 @@ Dirty (unsaved) editor tabs are never overwritten by a refresh. Only clean tabs 
 Harness event handling is split into two layers to keep the reaction logic pure and testable:
 
 1. **Planner** (`harness/planner.ts`) — a pure function `planHarnessEvent(event, liveSessionId)` that returns a `HarnessEventPlan`: which pre-route agent-status actions to apply, and which route to dispatch. No side effects, no React, fully covered by unit tests.
-2. **Executor** (`store/thunks/harnessThunks.ts` → `processHarnessEvent`) — a Redux thunk that receives the plan and dispatches per-session data writes (`agentBusy`, `agentIdle`, `taskRemembered`, `taskActivated`, `cockpitContentLoaded`, `fileEditing`, `fileEdited`, `sessionEnded`) plus IO sub-thunks (`refreshWorkspaceSummary`, `refreshTouchedFiles`, `loadCockpitContent`, `refreshCockpitContentIfTouched`).
+2. **Executor** (`store/thunks/harnessThunks.ts` → `processHarnessEvent`) — a Redux thunk that receives the plan and dispatches per-session data writes (`agentBusy`, `agentIdle`, `taskRemembered`, `taskActivated`, `cockpitContentLoaded`, `fileEditing`, `fileEdited`, `sessionEnded`) plus IO sub-thunks (`refreshWorkspaceSummary`, `refreshTouchedFiles`, `loadCockpitContent`). File-watcher events call `refreshLiveCockpitContentForTouchedFiles` to refresh loaded cockpit checklist/trace content when task artifacts change.
 
 The planner never touches Redux or Tauri transport. The executor (post-T057) only writes per-session data — no `userTabActivated`, no `userLiveSessionChanged`, no `userTaskOpened`, no cockpit visibility actions. UI state changes come exclusively from user gestures. New event types require a change to the planner's `resolveHarnessEventRoute` + a new private route-handler thunk in `harnessThunks.ts` + tests; UI surfaces re-derive automatically from the per-session writes via selectors.
 
@@ -311,6 +313,7 @@ The Pi panel replaces the raw pi CLI terminal with a structured activity feed. T
 ### Command translation
 
 The Rust `send_raw()` layer translates legacy sidecar commands to pi RPC equivalents transparently:
+
 - `resume_session` → `switch_session`, `session_branch` → `fork`, `session_info` → `get_session_stats`
 - `get_session_tree` → `get_fork_messages` (flat list; tree reconstruction not needed)
 - `thinkingLevel` setting → `set_thinking_level`, `compactionEnabled` → `set_auto_compaction`, `retryEnabled` → `set_auto_retry`
@@ -319,9 +322,9 @@ The Rust `send_raw()` layer translates legacy sidecar commands to pi RPC equival
 
 Settings not available via RPC (`hideThinking`, `enableSkillCommands`, `autoResizeImages`, `blockImages`) and session listing are handled directly by the Rust backend reading/writing `~/.pi/agent/settings.json` and `~/.pi/agent/sessions/`.
 
-### Edit diff
+### Edit locations
 
-Edit tool calls have their diff computed inline in Rust (`compute_edit_diff`) from the `oldText`/`newText` in the tool args, producing `-`/`+` line diff output.
+Pi RPC `edit` / `write` tool calls are also a cockpit data source. Rust captures before-content at `tool_execution_start`, then on `tool_execution_end` emits RPC-native `pi-rpc:file-editing` / `pi-rpc:file-edited` events with whole-file before/after content plus optional structured hunk metadata. The hunk metadata records exact 1-indexed original-file line ranges for uniquely matched `oldText` replacements and write/new-file ranges for `write` calls. The frontend records those facts into the existing cockpit session activity model without opening/focusing UI. `.pi/extensions/repohub-gui-bridge.ts` no longer emits artifact refresh events or non-artifact edit/diff bridge events; the terminal session id remains available for explicit workspace-script lifecycle events such as `scripts/rh-lock.py` emitting `task-activated`. Matching bridge `file-edited` records are still de-duplicated as a compatibility guard for older/stale hybrid sessions.
 
 ### PiHarnessPanel (`src/surfaces/PiHarnessPanel.tsx`)
 
@@ -334,15 +337,15 @@ Edit tool calls have their diff computed inline in Rust (`compute_edit_diff`) fr
 
 ### Key files
 
-| File | Purpose |
-|---|---|
-| `src-tauri/src/pi_rpc_ops.rs` | RPC subprocess manager — spawn, event parsing, command translation, edit diff, gap closure |
-| `src/surfaces/PiHarnessPanel.tsx` | Full panel component — activity feed, modals, keyboard, scroll |
-| `src/store/slices/piRpcSlice.ts` | Redux slice — multi-session state, activity log, per-session status |
-| `src/services/piRpc.ts` | Typed Tauri invoke wrappers |
-| `src/hooks/usePiRpcEvents.ts` | Event listener setup — routes responses to setters, built-in autocomplete |
-| `src/lib/pi.ts` | Pure function — maps /slash commands to RPC actions, diff parser, panel utils |
-| `src/App.css` | Styles — pi-panel, diff rendering, markdown theme, status bar, tree, autocomplete |
+| File                              | Purpose                                                                                                |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `src-tauri/src/pi_rpc_ops.rs`     | RPC subprocess manager — spawn, event parsing, command translation, edit-location capture, gap closure |
+| `src/surfaces/PiHarnessPanel.tsx` | Full panel component — activity feed, modals, keyboard, scroll                                         |
+| `src/store/slices/piRpcSlice.ts`  | Redux slice — multi-session state, activity log, per-session status                                    |
+| `src/services/piRpc.ts`           | Typed Tauri invoke wrappers                                                                            |
+| `src/hooks/usePiRpcEvents.ts`     | Event listener setup — routes responses to setters, built-in autocomplete                              |
+| `src/lib/pi.ts`                   | Pure function — maps /slash commands to RPC actions, diff parser, panel utils                          |
+| `src/App.css`                     | Styles — pi-panel, diff rendering, markdown theme, status bar, tree, autocomplete                      |
 
 ---
 
@@ -359,6 +362,7 @@ At startup, the Rust backend starts an HTTP server on `127.0.0.1` (tries ports 4
 The harness side reads this file before each emission and no-ops if it is missing (GUI not running).
 
 **Endpoints:**
+
 - `GET /health` — returns the bridge status JSON
 - `POST /api/harness/event` — accepts `HarnessGuiEvent` JSON
 
@@ -366,13 +370,13 @@ The harness side reads this file before each emission and no-ops if it is missin
 
 Located in the workspace (not inside `repohub-gui/`):
 
-| Path | Purpose |
-|---|---|
-| `.claude/bin/rh-gui-emit` | Core emitter. Reads `.repohub-gui-bridge.json`, POSTs the event. Called by both harness bridges. |
-| `.claude/bin/rh-gui-emit-claude` | Claude Code Bash-tool wrapper. Strips `RH_GUI_TERMINAL_SESSION_ID` when stdin is not a TTY (i.e. invoked as a subprocess tool, not interactively) to prevent Bash tool calls from impersonating a live GUI terminal session. |
-| `.pi/extensions/repohub-gui-bridge.ts` | pi harness bridge — see below. |
-| `.claude/hooks/rh-gui-bridge-prompt.py` | Claude Code `UserPromptSubmit` hook — saves prompt text to temp file for PostToolUse correlation. |
-| `.claude/hooks/rh-gui-bridge-tool.py` | Claude Code `PostToolUse` hook — fires on Write/Edit/Read of task artifacts, resolves event type from saved prompt, emits via `rh-gui-emit`. |
+| Path                                    | Purpose                                                                                                                                                                                                                      |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.claude/bin/rh-gui-emit`               | Core emitter. Reads `.repohub-gui-bridge.json`, POSTs the event. Called by both harness bridges.                                                                                                                             |
+| `.claude/bin/rh-gui-emit-claude`        | Claude Code Bash-tool wrapper. Strips `RH_GUI_TERMINAL_SESSION_ID` when stdin is not a TTY (i.e. invoked as a subprocess tool, not interactively) to prevent Bash tool calls from impersonating a live GUI terminal session. |
+| `.pi/extensions/repohub-gui-bridge.ts`  | pi harness bridge — see below.                                                                                                                                                                                               |
+| `.claude/hooks/rh-gui-bridge-prompt.py` | Claude Code `UserPromptSubmit` hook — saves prompt text to temp file for PostToolUse correlation.                                                                                                                            |
+| `.claude/hooks/rh-gui-bridge-tool.py`   | Claude Code `PostToolUse` hook — emits `.lock` task activation and non-artifact `file-edited` events via `rh-gui-emit`; task artifact refreshes are file-watcher driven.                                                     |
 
 The canonical bridge event schema and event matrix are maintained at the epic level: [`content/bridge-event-matrix.md`](bridge-event-matrix.md).
 
@@ -380,7 +384,7 @@ The key env var threading: the shell session gets `RH_GUI_TERMINAL_SESSION_ID` f
 
 ### pi bridge (`.pi/extensions/repohub-gui-bridge.ts`)
 
-Hooks into pi's extension API (`agent_start`, `agent_end`, `input`, `tool_call`, `tool_result`, `session_shutdown`). Follows a two-step pattern: captures the user prompt on `input`, then resolves the event type and emits on `tool_result` when a file is actually touched (not speculatively — avoids stale-state races). Also emits pre-write `file-editing` signals on `tool_call` with before/after diff payloads on `tool_result` for non-artifact files.
+Hooks into pi's extension API (`agent_start`, `agent_end`, `input`, `tool_call`, `session_shutdown`). Emits `task-activated` for `.lock` writes and session lifecycle signals. Task artifact refreshes are file-watcher driven. Non-artifact edit/diff cockpit events were removed from the pi extension bridge; Pi RPC emits those natively and Claude Code hooks keep their own bridge diff path.
 
 ### Claude Code bridge (`.claude/hooks/`)
 
@@ -418,19 +422,18 @@ This is intentional: restoring stale task selection from a previous session crea
 
 **What does survive a restart** is pure UI preference — things that have no correct/incorrect value and don't interact with session logic:
 
-| Key | What it stores |
-|---|---|
-| `repohub-gui.sidebar-view` | Last active sidebar tab (`tasks` / `project` / `diff`) |
-| `repohub-gui.follow-harness` | Whether live-follow is enabled |
-| `repohub-gui.hide-done` | Whether done tasks are hidden in the sidebar |
-| `repohub-gui.window-bounds` | Window position, size, maximize/fullscreen state |
-| `repohub-gui.sidebar-width` | Sidebar panel width in pixels |
-| `repohub-gui.terminal-height` | Terminal panel height in pixels |
+| Key                           | What it stores                                         |
+| ----------------------------- | ------------------------------------------------------ |
+| `repohub-gui.sidebar-view`    | Last active sidebar tab (`tasks` / `project` / `diff`) |
+| `repohub-gui.follow-harness`  | Whether live-follow is enabled                         |
+| `repohub-gui.hide-done`       | Whether done tasks are hidden in the sidebar           |
+| `repohub-gui.window-bounds`   | Window position, size, maximize/fullscreen state       |
+| `repohub-gui.sidebar-width`   | Sidebar panel width in pixels                          |
+| `repohub-gui.terminal-height` | Terminal panel height in pixels                        |
 
 Nothing in this table is task-path or epic-selection data. If you find yourself adding a new key that stores "what task the user was on", that is a signal the feature should be driven by a harness event instead.
 
 ---
-
 
 ## What this document intentionally omits
 

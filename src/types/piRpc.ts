@@ -14,8 +14,11 @@ export interface PiRpcTextPayload {
   delta: string;
 }
 
+import type { BridgeDiffPayload } from "../types";
+
 export interface PiRpcToolUsePayload {
   sessionId: string;
+  bridgeSessionId?: number;
   id: string;
   name: string;
   input: unknown;
@@ -23,9 +26,28 @@ export interface PiRpcToolUsePayload {
 
 export interface PiRpcToolResultPayload {
   sessionId: string;
+  bridgeSessionId?: number;
   toolUseId: string;
   content: string;
   isError: boolean;
+  diffPayload?: BridgeDiffPayload;
+}
+
+export interface PiRpcFileEditingPayload {
+  sessionId: string;
+  bridgeSessionId: number;
+  toolUseId: string;
+  name: string;
+  filePath: string;
+}
+
+export interface PiRpcFileEditedPayload {
+  sessionId: string;
+  bridgeSessionId: number;
+  toolUseId: string;
+  name: string;
+  filePath: string;
+  diffPayload: BridgeDiffPayload;
 }
 
 export interface PiRpcToolCallUpdatePayload {

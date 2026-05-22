@@ -196,7 +196,74 @@ registerPayloadSerializer("harness/fileEdited", (payload: unknown) => {
   };
 });
 
-registerPayloadSerializer("git/allReposGitStatusLoaded", (payload: unknown) => {
+// ── piRpc/* — streaming/tool payloads can be cumulative or full-file content ──
+
+registerPayloadSerializer("piRpc/textReceived", (payload: unknown) => {
+  const p = payload as { sessionId?: string; delta?: string };
+  return { sessionId: p.sessionId ?? "?", deltaLen: p.delta?.length ?? 0 };
+});
+
+registerPayloadSerializer("piRpc/thinkingReceived", (payload: unknown) => {
+  const p = payload as { sessionId?: string; delta?: string };
+  return { sessionId: p.sessionId ?? "?", deltaLen: p.delta?.length ?? 0 };
+});
+
+registerPayloadSerializer("piRpc/toolCallUpdate", (payload: unknown) => {
+  const p = payload as { sessionId?: string; id?: string; name?: string; input?: string };
+  return {
+    sessionId: p.sessionId ?? "?",
+    id: p.id ?? "?",
+    name: p.name ?? "?",
+    inputLen: p.input?.length ?? 0,
+  };
+});
+
+function summarizePiToolInput(input: unknown): Record<string, unknown> {
+  const p = input as Record<string, unknown> | undefined;
+  const edits = Array.isArray(p?.edits) ? p.edits : undefined;
+  return {
+    path: (p?.path as string | undefined) ?? (p?.file_path as string | undefined) ?? null,
+    commandLen: (p?.command as string | undefined)?.length ?? 0,
+    contentLen: (p?.content as string | undefined)?.length ?? 0,
+    editCount: edits?.length ?? (p?.oldText || p?.old_text ? 1 : 0),
+  };
+}
+
+registerPayloadSerializer("piRpc/toolUseStarted", (payload: unknown) => {
+  const p = payload as { sessionId?: string; id?: string; name?: string; input?: unknown };
+  return {
+    sessionId: p.sessionId ?? "?",
+    id: p.id ?? "?",
+    name: p.name ?? "?",
+    input: summarizePiToolInput(p.input),
+  };
+});
+
+registerPayloadSerializer("piRpc/toolUseEnded", (payload: unknown) => {
+  const p = payload as {
+    sessionId?: string;
+    toolUseId?: string;
+    content?: string;
+    isError?: boolean;
+    toolName?: string;
+    filePath?: string;
+    diffPayload?: { before?: string; after?: string; hunks?: unknown[] };
+  };
+  return {
+    sessionId: p.sessionId ?? "?",
+    toolUseId: p.toolUseId ?? "?",
+    toolName: p.toolName ?? null,
+    filePath: p.filePath ?? null,
+    isError: Boolean(p.isError),
+    contentLen: p.content?.length ?? 0,
+    hasDiff: p.diffPayload != null,
+    beforeLen: p.diffPayload?.before?.length ?? 0,
+    afterLen: p.diffPayload?.after?.length ?? 0,
+    hunkCount: p.diffPayload?.hunks?.length ?? 0,
+  };
+});
+
+function summarizeRepoStatuses(payload: unknown): Record<string, unknown> {
   const repos = Array.isArray(payload) ? payload : [];
   return {
     repoCount: repos.length,
@@ -209,7 +276,10 @@ registerPayloadSerializer("git/allReposGitStatusLoaded", (payload: unknown) => {
       };
     }),
   };
-});
+}
+
+registerPayloadSerializer("git/allReposGitStatusLoaded", summarizeRepoStatuses);
+registerPayloadSerializer("git/allReposGitStatusRefreshed", summarizeRepoStatuses);
 
 function serializePayload(type: string, payload: unknown): Record<string, unknown> {
   for (const [prefix, serializer] of payloadSerializers) {

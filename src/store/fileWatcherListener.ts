@@ -5,6 +5,7 @@ import { computeFileWatchRoutes } from "./fileWatcherRoutes";
 import { refreshOpenCleanTabsFromDisk } from "./thunks/tabsThunks";
 import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "./thunks/workspaceThunks";
 import { loadAllGitStatus, loadDiff } from "./thunks/gitThunks";
+import { refreshLiveCockpitContentForTouchedFiles } from "./thunks/harnessThunks";
 import { wasRecentlySaved } from "./recentlySaved";
 
 interface TauriFileWatchEvent {
@@ -31,6 +32,7 @@ export async function startFileWatcherListener(
     stopFileWatcherListener();
 
     const schedules = new Map<string, ReturnType<typeof setTimeout>>();
+    const cockpitRefreshPaths = new Set<string>();
 
     const coalescedDispatch = (targetName: string, fn: () => void, delayMs = 50) => {
       const existing = schedules.get(targetName);
@@ -54,6 +56,15 @@ export async function startFileWatcherListener(
       if (skipDownstream) return;
 
       const routes = computeFileWatchRoutes(event, getState());
+
+      if (eventKind === "file-changed") {
+        cockpitRefreshPaths.add(payload.path);
+        coalescedDispatch("refreshLiveCockpitContent", () => {
+          const paths = [...cockpitRefreshPaths];
+          cockpitRefreshPaths.clear();
+          dispatch(refreshLiveCockpitContentForTouchedFiles(paths));
+        });
+      }
 
       if (routes.refreshTabs) {
         coalescedDispatch("refreshTabs", () => {

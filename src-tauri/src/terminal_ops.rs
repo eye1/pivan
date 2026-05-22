@@ -41,8 +41,8 @@ pub(crate) struct TerminalState {
     next_id: AtomicU32,
     sessions: Mutex<HashMap<u32, TerminalSession>>,
     /// RPC session mapping: numeric pseudo-terminal ID → UUID string.
-    /// The numeric ID is set as RH_GUI_TERMINAL_SESSION_ID on the RPC process
-    /// so bridge events carry a numeric ID that the sessions slice can use.
+    /// The numeric ID is used by native Pi RPC events and by explicit
+    /// rh-gui-emit lifecycle events from workspace scripts such as rh-lock.py.
     rpc_sessions: Mutex<HashMap<u32, String>>,
 }
 

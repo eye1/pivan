@@ -1,4 +1,10 @@
-import type { BridgeDiffPayload, CockpitTurn, CockpitTurnFile, SessionActivity } from "../types";
+import type {
+  BridgeDiffPayload,
+  CockpitTurn,
+  CockpitTurnFile,
+  EditRecord,
+  SessionActivity,
+} from "../types";
 
 const EDIT_HISTORY_CAP = 20;
 
@@ -47,21 +53,51 @@ function ensureCurrentTurn(
   };
 }
 
+function editRecordFromDiffPayload(now: number, diffPayload: BridgeDiffPayload): EditRecord {
+  return {
+    ts: now,
+    before: diffPayload.before,
+    after: diffPayload.after,
+    ...(diffPayload.source ? { source: diffPayload.source } : {}),
+    ...(diffPayload.toolCallId ? { toolCallId: diffPayload.toolCallId } : {}),
+    ...(diffPayload.toolName ? { toolName: diffPayload.toolName } : {}),
+    ...(diffPayload.hunks ? { hunks: diffPayload.hunks } : {}),
+  };
+}
+
+function mergeEditRecord(previousEdits: EditRecord[], nextEdit: EditRecord): EditRecord[] {
+  const last = previousEdits[previousEdits.length - 1];
+  if (last && last.before === nextEdit.before && last.after === nextEdit.after) {
+    return [
+      ...previousEdits.slice(0, -1),
+      {
+        ...last,
+        ts: Math.max(last.ts, nextEdit.ts),
+        source: nextEdit.source ?? last.source,
+        toolCallId: nextEdit.toolCallId ?? last.toolCallId,
+        toolName: nextEdit.toolName ?? last.toolName,
+        hunks: nextEdit.hunks ?? last.hunks,
+      },
+    ];
+  }
+  return [...previousEdits, nextEdit];
+}
+
 function appendEditToTurnFile(
   turnFile: CockpitTurnFile | undefined,
   path: string,
   now: number,
   diffPayload?: BridgeDiffPayload,
 ): CockpitTurnFile {
-  const nextEdit = diffPayload
-    ? [{ ts: now, before: diffPayload.before, after: diffPayload.after }]
-    : [];
   const previousEdits = turnFile?.edits ?? [];
+  const edits = diffPayload
+    ? mergeEditRecord(previousEdits, editRecordFromDiffPayload(now, diffPayload))
+    : previousEdits;
   return {
     path,
     firstEditTs: turnFile?.firstEditTs ?? now,
     lastEditTs: now,
-    edits: [...previousEdits, ...nextEdit].slice(-EDIT_HISTORY_CAP),
+    edits: edits.slice(-EDIT_HISTORY_CAP),
   };
 }
 

@@ -92,15 +92,38 @@ type HarnessEventType =
   | "phase-updated"
   | "auto-commit-error";
 
+type EditSource = "harness-bridge" | "pi-rpc";
+
+type EditHunk = {
+  toolCallId?: string;
+  toolName?: string;
+  path: string;
+  beforeStartLine: number | null;
+  beforeEndLine: number | null;
+  afterStartLine: number | null;
+  afterEndLine: number | null;
+  oldText: string;
+  newText: string;
+  matchStatus?: "exact" | "missing" | "ambiguous" | "not-applied" | "write" | string;
+};
+
 export type BridgeDiffPayload = {
   before: string;
   after: string;
+  source?: EditSource;
+  toolCallId?: string;
+  toolName?: string;
+  hunks?: EditHunk[];
 };
 
 export type EditRecord = {
   ts: number;
   before: string;
   after: string;
+  source?: EditSource;
+  toolCallId?: string;
+  toolName?: string;
+  hunks?: EditHunk[];
 };
 
 export type CockpitTurnFile = {

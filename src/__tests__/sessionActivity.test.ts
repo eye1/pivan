@@ -135,6 +135,77 @@ describe("applySessionActivityEvent", () => {
     expect(activity.turns).toHaveLength(1);
   });
 
+  it("records Pi RPC hunk metadata on diff-backed edits", () => {
+    let map = emptyMap();
+    map = applySessionActivityEvent(map, SESSION_ID, {
+      type: "file-edited",
+      filePaths: ["/src/lib.ts"],
+      now: TS1,
+      diffPayload: {
+        before: "a\nb\n",
+        after: "a\nB\n",
+        source: "pi-rpc",
+        toolCallId: "call_1",
+        toolName: "edit",
+        hunks: [
+          {
+            toolCallId: "call_1",
+            toolName: "edit",
+            path: "/src/lib.ts",
+            beforeStartLine: 2,
+            beforeEndLine: 2,
+            afterStartLine: 2,
+            afterEndLine: 2,
+            oldText: "b",
+            newText: "B",
+            matchStatus: "exact",
+          },
+        ],
+      },
+    });
+
+    const edit = getActivity(map, SESSION_ID).turns[0]!.files["/src/lib.ts"]!.edits[0]!;
+    expect(edit.source).toBe("pi-rpc");
+    expect(edit.toolCallId).toBe("call_1");
+    expect(edit.hunks?.[0]?.beforeStartLine).toBe(2);
+  });
+
+  it("merges duplicate before/after edit records and preserves richer hunk metadata", () => {
+    let map = emptyMap();
+    map = applySessionActivityEvent(map, SESSION_ID, {
+      type: "file-edited",
+      filePaths: ["/src/lib.ts"],
+      now: TS1,
+      diffPayload: { before: "old", after: "new" },
+    });
+    map = applySessionActivityEvent(map, SESSION_ID, {
+      type: "file-edited",
+      filePaths: ["/src/lib.ts"],
+      now: TS1 + 1,
+      diffPayload: {
+        before: "old",
+        after: "new",
+        source: "pi-rpc",
+        hunks: [
+          {
+            path: "/src/lib.ts",
+            beforeStartLine: 1,
+            beforeEndLine: 1,
+            afterStartLine: 1,
+            afterEndLine: 1,
+            oldText: "old",
+            newText: "new",
+          },
+        ],
+      },
+    });
+
+    const edits = getActivity(map, SESSION_ID).turns[0]!.files["/src/lib.ts"]!.edits;
+    expect(edits).toHaveLength(1);
+    expect(edits[0]!.source).toBe("pi-rpc");
+    expect(edits[0]!.hunks).toHaveLength(1);
+  });
+
   it("handles multiple sessions independently", () => {
     let map = emptyMap();
     map = applySessionActivityEvent(map, 1, { type: "agent-busy", now: TS1, note: "s1" });

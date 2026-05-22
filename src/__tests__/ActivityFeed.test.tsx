@@ -9,6 +9,22 @@ vi.mock("@monaco-editor/react", () => ({
       {value}
     </div>
   ),
+  DiffEditor: ({
+    original,
+    modified,
+    language,
+    height,
+  }: {
+    original: string;
+    modified: string;
+    language?: string;
+    height?: number;
+  }) => (
+    <div data-testid="monaco-diff-editor" data-language={language} data-height={height}>
+      <span>{original}</span>
+      <span>{modified}</span>
+    </div>
+  ),
 }));
 
 function renderFeed(activityLog: PiRpcActivityEntry[], isRunning = false) {
@@ -84,6 +100,73 @@ describe("ActivityFeed", () => {
     expect(container.textContent).toContain("Read");
     expect(container.textContent).toContain("src/App.tsx");
     expect(getByTestId("monaco-editor").getAttribute("data-language")).toBe("typescript");
+  });
+
+  it("keeps pending edit tools visibly active with an input diff preview", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-use",
+        id: "edit-pending",
+        name: "edit",
+        input: { path: "src/App.tsx", oldText: "old", newText: "new" },
+        ts: 1,
+      },
+    ];
+
+    const { container, getByTestId } = renderFeed(log, true);
+
+    expect(container.textContent).toContain("editing…");
+    expect(getByTestId("monaco-diff-editor").getAttribute("data-language")).toBe("typescript");
+  });
+
+  it("renders edit tool results from full-file diff payloads when available", () => {
+    const before = Array.from({ length: 120 }, (_, i) => (i === 59 ? "old" : `line ${i + 1}`)).join(
+      "\n",
+    );
+    const after = Array.from({ length: 120 }, (_, i) => (i === 59 ? "new" : `line ${i + 1}`)).join(
+      "\n",
+    );
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-use",
+        id: "edit-1",
+        name: "edit",
+        input: { path: "src/App.tsx", oldText: "old", newText: "new" },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "edit-1",
+        content: "ok",
+        isError: false,
+        diffPayload: {
+          before,
+          after,
+          source: "pi-rpc",
+          hunks: [
+            {
+              path: "src/App.tsx",
+              beforeStartLine: 60,
+              beforeEndLine: 60,
+              afterStartLine: 60,
+              afterEndLine: 60,
+              oldText: "old",
+              newText: "new",
+              matchStatus: "exact",
+            },
+          ],
+        },
+        ts: 2,
+      },
+    ];
+
+    const { getByTestId } = renderFeed(log, false);
+
+    const diff = getByTestId("monaco-diff-editor");
+    expect(diff.getAttribute("data-language")).toBe("typescript");
+    expect(diff.getAttribute("data-height")).toBe("126");
+    expect(diff.textContent).toContain("line 59\nold\nline 61");
+    expect(diff.textContent).toContain("line 59\nnew\nline 61");
   });
 
   it("renders bash tool summaries with command and result metadata", () => {

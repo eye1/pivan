@@ -93,10 +93,7 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
       );
       if (resultIdx !== -1) {
         skip.add(resultIdx);
-        const tr = activityLog[resultIdx] as PiRpcActivityEntry & {
-          content: string;
-          isError: boolean;
-        };
+        const tr = activityLog[resultIdx] as Extract<PiRpcActivityEntry, { type: "tool-result" }>;
         const isEditTool = tu.name === "edit";
         const isWriteTool = tu.name === "write";
         const isReadTool = tu.name === "read";
@@ -124,7 +121,13 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
               <span className="pi-tool-meta">{tr.isError ? "error" : resultMeta}</span>
             </summary>
             <div className="pi-entry-body pi-tool-body">
-              {isWriteTool && tu.input ? (
+              {(isEditTool || isWriteTool) && tu.input && tr.diffPayload ? (
+                <EditDiffViewer
+                  input={tu.input}
+                  filePath={toolFilePath}
+                  diffPayload={tr.diffPayload}
+                />
+              ) : isWriteTool && tu.input ? (
                 <Editor
                   height={Math.min(
                     400,

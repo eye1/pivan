@@ -8,6 +8,8 @@ import type {
   PiRpcTextPayload,
   PiRpcToolUsePayload,
   PiRpcToolResultPayload,
+  PiRpcFileEditingPayload,
+  PiRpcFileEditedPayload,
   PiRpcQuestionPayload,
   PiRpcErrorPayload,
   PiRpcDonePayload,
@@ -50,6 +52,18 @@ export function onPiRpcToolResult(
   handler: (payload: PiRpcToolResultPayload) => void,
 ): Promise<UnlistenFn> {
   return listen<PiRpcToolResultPayload>("pi-rpc:tool-result", (e) => handler(e.payload));
+}
+
+export function onPiRpcFileEditing(
+  handler: (payload: PiRpcFileEditingPayload) => void,
+): Promise<UnlistenFn> {
+  return listen<PiRpcFileEditingPayload>("pi-rpc:file-editing", (e) => handler(e.payload));
+}
+
+export function onPiRpcFileEdited(
+  handler: (payload: PiRpcFileEditedPayload) => void,
+): Promise<UnlistenFn> {
+  return listen<PiRpcFileEditedPayload>("pi-rpc:file-edited", (e) => handler(e.payload));
 }
 
 export function onPiRpcToolCallUpdate(

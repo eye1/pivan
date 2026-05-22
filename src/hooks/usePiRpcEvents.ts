@@ -19,6 +19,8 @@ import {
   onPiRpcMessageEnd,
   onPiRpcToolUse,
   onPiRpcToolResult,
+  onPiRpcFileEditing,
+  onPiRpcFileEdited,
   onPiRpcQuestion,
   onPiRpcDone,
   onPiRpcResponse,
@@ -40,6 +42,8 @@ import {
   toolUseEnded,
   questionReceived,
 } from "../store/slices/piRpcSlice";
+import { fileEditing } from "../store/slices/harnessSlice";
+import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
 
 export interface PiRpcEventSetters {
   /** Data-only setters (no UI visibility mutations — A14 compliant) */
@@ -209,6 +213,10 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcToolCallUpdate((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
+          if (!turnActiveRef.current) {
+            turnActiveRef.current = true;
+            dispatch(turnRunning(payload.sessionId));
+          }
           dispatch(
             toolCallUpdate({
               sessionId: payload.sessionId,
@@ -232,9 +240,30 @@ export function usePiRpcEvents(
               isError: Boolean(payload.isError),
               toolName: toolInfo?.name,
               filePath: toolInfo?.filePath,
+              diffPayload: payload.diffPayload,
             }),
           );
           refreshPiRpcStats(sid);
+        }),
+      );
+
+      listeners.push(
+        await onPiRpcFileEditing((payload) => {
+          if (cancelled || payload.sessionId !== sid) return;
+          dispatch(fileEditing({ sessionId: payload.bridgeSessionId, path: payload.filePath }));
+        }),
+      );
+
+      listeners.push(
+        await onPiRpcFileEdited((payload) => {
+          if (cancelled || payload.sessionId !== sid) return;
+          dispatch(
+            processPiRpcFileEdited({
+              sessionId: payload.bridgeSessionId,
+              filePath: payload.filePath,
+              diffPayload: payload.diffPayload,
+            }),
+          );
         }),
       );
 

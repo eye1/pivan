@@ -3,6 +3,7 @@ import ReactMarkdown, { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import Editor from "@monaco-editor/react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import { EditDiffViewer } from "./PiEditDiffViewer";
 import { extractStreamingPreview, formatToolResultMeta, getToolDisplayInfo } from "../lib/pi";
 import { inferLanguage } from "../parsers";
 import { useMonacoWheelCapture } from "../hooks/useMonacoWheelCapture";
@@ -92,18 +93,23 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       // Tools that show editable diffs stay open; all others collapsed
       const toolDisplay = getToolDisplayInfo(entry.name, entry.input);
       const isEditTool = entry.name === "edit" || entry.name === "write";
-      // The actual diff comes through the paired tool-result, so just show a summary here
+      // Until the result arrives, keep file tools visibly active and show the best
+      // available preview from the tool input. The final result replaces this with
+      // full-file before/after payloads when available.
       if (isEditTool) {
         const raw = entry.input as Record<string, unknown> | undefined;
         const editsList = Array.isArray(raw?.edits)
           ? (raw!.edits as Record<string, unknown>[])
           : raw?.edit
             ? [raw.edit as Record<string, unknown>]
-            : null;
+            : raw?.oldText || raw?.old_text
+              ? [raw]
+              : null;
         const filePath = (raw?.file_path as string) ?? (raw?.path as string) ?? "";
         const editCount = editsList ? editsList.length : 0;
+        const content = (raw?.content as string | undefined) ?? "";
         return (
-          <details className="pi-entry-collapsible" open>
+          <details className="pi-entry-collapsible pi-tool-entry" open>
             <summary className="pi-entry-summary pi-tool-summary">
               <span className="pi-tool-icon">{toolDisplay.icon}</span>
               <strong>{toolDisplay.label}</strong>
@@ -113,7 +119,46 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                   {editCount} {editCount === 1 ? "edit" : "edits"}
                 </span>
               )}
+              {isPendingTool && isRunning ? (
+                <>
+                  <span className="pi-tool-meta">
+                    {entry.name === "write" ? "writing" : "editing"}…
+                  </span>
+                  <LiveTimer />
+                </>
+              ) : null}
             </summary>
+            <div className="pi-entry-body pi-tool-body">
+              {entry.name === "write" ? (
+                <Editor
+                  height={Math.min(240, Math.max(100, content.split("\n").length * 18))}
+                  defaultLanguage={inferLanguage(filePath)}
+                  value={content}
+                  theme="vs-dark"
+                  onMount={attachMonacoCapture}
+                  options={{
+                    readOnly: true,
+                    minimap: { enabled: false },
+                    wordWrap: "on",
+                    scrollbar: {
+                      verticalScrollbarSize: 6,
+                      horizontalScrollbarSize: 6,
+                      useShadows: false,
+                      handleMouseWheel: false,
+                    },
+                    overviewRulerLanes: 0,
+                    hideCursorInOverviewRuler: true,
+                    fontSize: 12,
+                    lineNumbers: "on",
+                    folding: false,
+                    automaticLayout: true,
+                    scrollBeyondLastLine: false,
+                  }}
+                />
+              ) : (
+                <EditDiffViewer input={entry.input} filePath={filePath} />
+              )}
+            </div>
           </details>
         );
       }
@@ -144,8 +189,9 @@ export const ActivityEntry = React.memo(function ActivityEntry({
     }
 
     case "tool-result": {
-      // Use Monaco for write tool results with syntax highlighting
+      // Use Monaco for file-backed tool results with syntax highlighting/diffs.
       const isWriteResult = entry.toolName === "write" && entry.filePath;
+      const isFileDiffResult = Boolean(entry.diffPayload && entry.filePath);
       const language = isWriteResult ? inferLanguage(entry.filePath!) : undefined;
       return (
         <details className="pi-entry-collapsible" open={!collapsed}>
@@ -160,7 +206,13 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             </span>
           </summary>
           <div className="pi-entry-body">
-            {isWriteResult ? (
+            {isFileDiffResult ? (
+              <EditDiffViewer
+                input={{}}
+                filePath={entry.filePath!}
+                diffPayload={entry.diffPayload}
+              />
+            ) : isWriteResult ? (
               <Editor
                 height={Math.min(400, Math.max(100, entry.content.split("\n").length * 18))}
                 defaultLanguage={language}

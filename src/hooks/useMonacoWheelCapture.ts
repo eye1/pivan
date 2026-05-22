@@ -17,12 +17,17 @@ function attachReadOnlyMonacoCapture(
   let wheelCaptureActive = false;
 
   const onWheel = (e: WheelEvent) => {
-    if (wheelCaptureActive) {
-      e.preventDefault();
-      e.stopPropagation();
-      const target = editor.getScrollTop() + e.deltaY;
-      editor.setScrollTop(target);
+    if (!wheelCaptureActive) {
+      // Keep the outer activity/feed scroller in charge until the user clicks
+      // inside Monaco. Do not preventDefault: browser/default scrolling should
+      // continue on the nearest scrollable ancestor.
+      e.stopImmediatePropagation();
+      return;
     }
+    e.preventDefault();
+    e.stopPropagation();
+    const target = editor.getScrollTop() + e.deltaY;
+    editor.setScrollTop(target);
   };
 
   const onMouseDown = () => {
@@ -43,13 +48,13 @@ function attachReadOnlyMonacoCapture(
     }
   };
 
-  domNode.addEventListener("wheel", onWheel, { passive: false });
+  domNode.addEventListener("wheel", onWheel, { passive: false, capture: true });
   domNode.addEventListener("mousedown", onMouseDown);
   domNode.addEventListener("keydown", onKeyDown);
   document.addEventListener("mousedown", onDocumentMouseDown, true);
 
   return () => {
-    domNode.removeEventListener("wheel", onWheel);
+    domNode.removeEventListener("wheel", onWheel, true);
     domNode.removeEventListener("mousedown", onMouseDown);
     domNode.removeEventListener("keydown", onKeyDown);
     document.removeEventListener("mousedown", onDocumentMouseDown, true);
@@ -77,11 +82,16 @@ function attachReadOnlyDiffMonacoCapture(
   };
 
   const onWheel = (e: WheelEvent) => {
-    if (wheelCaptureActive) {
-      e.preventDefault();
-      e.stopPropagation();
-      setSharedScrollTop(modifiedEditor.getScrollTop() + e.deltaY);
+    if (!wheelCaptureActive) {
+      // Keep the outer activity/feed scroller in charge until the user clicks
+      // inside Monaco. Do not preventDefault: browser/default scrolling should
+      // continue on the nearest scrollable ancestor.
+      e.stopImmediatePropagation();
+      return;
     }
+    e.preventDefault();
+    e.stopPropagation();
+    setSharedScrollTop(modifiedEditor.getScrollTop() + e.deltaY);
   };
 
   const onMouseDown = () => {
@@ -101,13 +111,13 @@ function attachReadOnlyDiffMonacoCapture(
     }
   };
 
-  domNode.addEventListener("wheel", onWheel, { passive: false });
+  domNode.addEventListener("wheel", onWheel, { passive: false, capture: true });
   domNode.addEventListener("mousedown", onMouseDown);
   domNode.addEventListener("keydown", onKeyDown);
   document.addEventListener("mousedown", onDocumentMouseDown, true);
 
   return () => {
-    domNode.removeEventListener("wheel", onWheel);
+    domNode.removeEventListener("wheel", onWheel, true);
     domNode.removeEventListener("mousedown", onMouseDown);
     domNode.removeEventListener("keydown", onKeyDown);
     document.removeEventListener("mousedown", onDocumentMouseDown, true);

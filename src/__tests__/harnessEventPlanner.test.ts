@@ -175,10 +175,10 @@ describe("planHarnessEvent — task-activated", () => {
 });
 
 // ---------------------------------------------------------------------------
-// planHarnessEvent — artifact events (live-task-event, gated on live session)
+// planHarnessEvent — artifact events are file-watcher driven
 // ---------------------------------------------------------------------------
 
-describe("planHarnessEvent — artifact events route to live-task-event (session gated)", () => {
+describe("planHarnessEvent — artifact events are skipped", () => {
   const artifactEventTypes = [
     "files-updated",
     "checkpoint-created",
@@ -187,10 +187,10 @@ describe("planHarnessEvent — artifact events route to live-task-event (session
   ] as const;
 
   for (const eventType of artifactEventTypes) {
-    it(`${eventType} from live session → live-task-event`, () => {
+    it(`${eventType} from live session → skip`, () => {
       const event = makeHarnessGuiEvent({ eventType, guiTerminalSessionId: String(LIVE) });
       const plan = planHarnessEvent(event, LIVE);
-      expect(plan.route).toBe("live-task-event");
+      expect(plan.route).toBe("skip");
     });
 
     it(`${eventType} from background session → skip`, () => {
@@ -229,8 +229,8 @@ describe("planHarnessEvent — eventSessionId", () => {
 // planHarnessEvent — unknown event types
 // ---------------------------------------------------------------------------
 
-describe("planHarnessEvent — unknown event types fall through to live-task-event", () => {
-  it("unknown type from live session → live-task-event (router default)", () => {
+describe("planHarnessEvent — unknown event types are skipped", () => {
+  it("unknown type from live session → skip", () => {
     // TypeScript would reject unknown types at compile time now that (string & {})
     // is gone, but runtime could still receive them from Rust bridge.
     const event = makeHarnessGuiEvent({
@@ -238,7 +238,7 @@ describe("planHarnessEvent — unknown event types fall through to live-task-eve
       guiTerminalSessionId: String(LIVE),
     });
     const plan = planHarnessEvent(event, LIVE);
-    expect(plan.route).toBe("live-task-event");
+    expect(plan.route).toBe("skip");
     expect(plan.preRouteActions).toHaveLength(0);
   });
 });

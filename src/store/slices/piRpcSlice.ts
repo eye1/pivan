@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import type { BridgeDiffPayload } from "../../types";
 
 // ── Types ──
 
@@ -11,6 +12,7 @@ export type PiRpcActivityEntry =
       toolUseId: string;
       toolName?: string;
       filePath?: string;
+      diffPayload?: BridgeDiffPayload;
       content: string;
       isError: boolean;
       ts: number;
@@ -254,9 +256,18 @@ export const piRpcSlice = createSlice({
         isError: boolean;
         toolName?: string;
         filePath?: string;
+        diffPayload?: BridgeDiffPayload;
       }>,
     ) {
-      const { sessionId: sid, toolUseId, content, isError, toolName, filePath } = action.payload;
+      const {
+        sessionId: sid,
+        toolUseId,
+        content,
+        isError,
+        toolName,
+        filePath,
+        diffPayload,
+      } = action.payload;
       if (!state.sessions[sid]) return;
       addActivity(state.sessions[sid], {
         type: "tool-result",
@@ -266,6 +277,7 @@ export const piRpcSlice = createSlice({
         ts: Date.now(),
         ...(toolName ? { toolName } : {}),
         ...(filePath ? { filePath } : {}),
+        ...(diffPayload ? { diffPayload } : {}),
       });
     },
 

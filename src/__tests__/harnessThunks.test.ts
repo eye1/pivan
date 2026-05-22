@@ -12,6 +12,7 @@ import {
   _processFileEditing,
   _processFileEdited,
   _processLiveTaskEvent,
+  refreshLiveCockpitContentForTouchedFiles,
 } from "../store/thunks/harnessThunks";
 import { selectVisibleTabs } from "../store/selectors/tabsSelectors";
 import { selectCockpitTaskPath } from "../store/selectors/cockpitSelectors";
@@ -424,7 +425,7 @@ describe("processLiveTaskEvent (T064 handler)", () => {
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toContain("# Test checklist");
   });
 
-  it("non-task-activated: refreshes cockpit if cockpit files touched", async () => {
+  it("file watcher refreshes live cockpit if cockpit files touched", async () => {
     const store = createStore();
     setupLiveSession(store, 1);
     // Pre-load cockpit content so refreshCockpitContentIfTouched has a
@@ -443,20 +444,7 @@ describe("processLiveTaskEvent (T064 handler)", () => {
     mockReadFile.mockResolvedValue("# refreshed content");
 
     await store.dispatch(
-      _processLiveTaskEvent({
-        event: {
-          version: 1,
-          eventType: "file-edited",
-          taskPath: null,
-          filePaths: [TASK_PATH + "/v1/checklist.md"],
-          primaryPath: TASK_PATH + "/v1/checklist.md",
-          note: null,
-          harnessSessionId: "/ws/sessions/1.jsonl",
-          harnessSessionLabel: "session-1.jsonl",
-          guiTerminalSessionId: "1",
-        },
-        plan: liveTaskEventPlan(1, "file-edited"),
-      }),
+      refreshLiveCockpitContentForTouchedFiles([TASK_PATH + "/v1/checklist.md"]),
     );
 
     const state = store.getState() as RootState;

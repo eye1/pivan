@@ -5,6 +5,20 @@ import { getTurnFiles } from "../lib/cockpit";
 
 // CockpitTurnTimeline
 
+function editHunkSummary(edits: EditRecord[]): string | null {
+  const hunks = edits.flatMap((edit) => edit.hunks ?? []);
+  if (hunks.length === 0) return null;
+  const firstExact = hunks.find((hunk) => hunk.beforeStartLine !== null);
+  const lineLabel = firstExact
+    ? ` · L${firstExact.beforeStartLine}${
+        firstExact.beforeEndLine && firstExact.beforeEndLine !== firstExact.beforeStartLine
+          ? `–${firstExact.beforeEndLine}`
+          : ""
+      }`
+    : "";
+  return `${hunks.length} hunk${hunks.length === 1 ? "" : "s"}${lineLabel}`;
+}
+
 function shouldShowPromptPreview(promptPreview: string | null): boolean {
   if (!promptPreview) return false;
   const normalized = promptPreview.trim().toLowerCase();
@@ -83,8 +97,9 @@ export function CockpitTurnTimeline({
                         <span className="task-cockpit-turn-file-meta">
                           {file.edits.length > 0
                             ? `${file.edits.length} edit${file.edits.length === 1 ? "" : "s"}`
-                            : "touched"}{" "}
-                          · {relativeTime(file.lastEditTs)}
+                            : "touched"}
+                          {editHunkSummary(file.edits) ? ` · ${editHunkSummary(file.edits)}` : ""} ·{" "}
+                          {relativeTime(file.lastEditTs)}
                         </span>
                       </button>
                       <div className="task-cockpit-turn-file-actions">

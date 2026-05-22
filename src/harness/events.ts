@@ -25,8 +25,16 @@ export function resolveHarnessEventRoute(
   // auto-commit-error is routed unconditionally — the user always needs to know
   if (event.eventType === "auto-commit-error") return "auto-commit-error";
 
+  if (
+    event.eventType === "checkpoint-created" ||
+    event.eventType === "session-updated" ||
+    event.eventType === "files-updated"
+  ) {
+    return "skip";
+  }
+
   if (liveTerminalSessionId === null) return "skip";
   if (event.guiTerminalSessionId !== String(liveTerminalSessionId)) return "skip";
 
-  return "live-task-event";
+  return "skip";
 }
