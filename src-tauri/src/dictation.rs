@@ -52,38 +52,22 @@ pub fn preload_model() -> Option<Arc<Mutex<WhisperContext>>> {
 }
 
 pub fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), String> {
-    eprintln!(
-        "[dictation] start_dictation called, running={}",
-        m.running.load(Ordering::Relaxed)
-    );
-
     if m.running.load(Ordering::Relaxed) {
-        eprintln!("[dictation] already running, ignoring");
         return Ok(()); // silently ignore duplicate start
     }
 
     // Check if model is loaded
     if !m.is_loaded() {
-        eprintln!("[dictation] model not loaded yet, please retry in a moment");
         return Err("Model is still loading, please retry in a moment".into());
     }
 
-    eprintln!("[dictation] setting up cpal audio capture");
     // Set up cpal audio capture
     let host = cpal::default_host();
     let device = host.default_input_device().ok_or("No microphone found")?;
 
-    eprintln!("[dictation] mic: {}", device.name().unwrap_or_default());
-
     let config = device
         .default_input_config()
         .map_err(|e| format!("Failed to get mic config: {}", e))?;
-    eprintln!(
-        "[dictation] mic config: {:?}, channels={}, sample_rate={}",
-        config.sample_format(),
-        config.channels(),
-        config.sample_rate().0
-    );
 
     let channels = config.channels() as usize;
     let sample_rate = config.sample_rate().0;
@@ -91,7 +75,6 @@ pub fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), S
     let running = m.running.clone();
     let audio_buf = m.audio_buffer.clone();
 
-    eprintln!("[dictation] building audio stream...");
     let stream = match config.sample_format() {
         cpal::SampleFormat::F32 => {
             device.build_input_stream(
@@ -119,11 +102,9 @@ pub fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), S
     }
     .map_err(|e| format!("Failed to open microphone: {}", e))?;
 
-    eprintln!("[dictation] playing stream...");
     stream
         .play()
         .map_err(|e| format!("Failed to start audio: {}", e))?;
-    eprintln!("[dictation] stream playing, spawning transcription thread...");
 
     m.stream = Some(stream);
     m.running.store(true, Ordering::Relaxed);
@@ -267,10 +248,7 @@ pub fn stop_dictation(m: &mut DictationManager) {
     }
 }
 
-fn process_chunk(state: &mut WhisperState, samples: &[f32], sample_rate: u32, app: &AppHandle) {
-    let dur = samples.len() as f32 / sample_rate as f32;
-    eprintln!("[dictation] chunk {:.1}s", dur);
-
+fn process_chunk(state: &mut WhisperState, samples: &[f32], _sample_rate: u32, app: &AppHandle) {
     let mut params = FullParams::new(SamplingStrategy::Greedy { best_of: 1 });
     params.set_n_threads(2);
     params.set_language(Some("en"));
@@ -312,7 +290,6 @@ fn process_chunk(state: &mut WhisperState, samples: &[f32], sample_rate: u32, ap
     full_text = clean_whisper_output(&full_text);
 
     if !full_text.is_empty() {
-        eprintln!("[dictation] → \"{}\"", full_text);
         #[derive(serde::Serialize, Clone)]
         struct DR {
             text: String,

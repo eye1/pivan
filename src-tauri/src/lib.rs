@@ -377,17 +377,9 @@ fn pi_rpc_close_session(
 
 #[tauri::command]
 fn start_dictation(app: AppHandle, state: State<DictationState>) -> Result<(), String> {
-    eprintln!("[dictation] Tauri command: start_dictation called");
-    let mut manager = match state.lock() {
-        Ok(guard) => {
-            eprintln!("[dictation] Tauri command: state locked successfully");
-            guard
-        }
-        Err(_) => {
-            eprintln!("[dictation] Tauri command: FAILED to lock state");
-            return Err("Failed to lock dictation state".into());
-        }
-    };
+    let mut manager = state
+        .lock()
+        .map_err(|_| "Failed to lock dictation state".to_string())?;
     dictation::start_dictation(&mut manager, app)
 }
 

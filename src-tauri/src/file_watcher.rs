@@ -52,12 +52,6 @@ impl FileWatcher {
             .watch(&root, RecursiveMode::Recursive)
             .map_err(|e| format!("Failed to watch {}: {}", root.display(), e))?;
 
-        eprintln!(
-            "[file_watcher] Watching {} (recursive, {}ms debounce)",
-            root.display(),
-            DEBOUNCE_WINDOW_MS
-        );
-
         Ok(FileWatcher {
             _debouncer: debouncer,
         })
