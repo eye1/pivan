@@ -125,6 +125,7 @@ export function injectText(text: string): void {
 }
 
 /** @public test utility — resets injection state between test runs */
+/** @public test utility — resets injection state between test runs */
 export function _resetInjectionState() {
   lastInjectedEndsNeedsSpace = false;
 }

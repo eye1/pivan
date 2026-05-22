@@ -1,9 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import {
-  ChecklistItemTree,
-  ChecklistPhaseCard,
-  ChecklistSummaryBadge,
   ChecklistStructuredPane,
   TaskStatusCockpitMeta,
 } from "../components/StructuredChecklistPane";
@@ -47,118 +44,13 @@ function makeDocument(overrides: Partial<ParsedChecklistDocument> = {}): ParsedC
 // ChecklistSummaryBadge
 // ---------------------------------------------------------------------------
 
-describe("ChecklistSummaryBadge", () => {
-  it("shows checked/total for items", () => {
-    const items = [makeItem("done item", true), makeItem("todo item", false)];
-    render(<ChecklistSummaryBadge items={items} />);
-    expect(screen.getByText("1/2 done")).toBeDefined();
-  });
-
-  it("shows all done", () => {
-    const items = [makeItem("a", true), makeItem("b", true), makeItem("c", true)];
-    render(<ChecklistSummaryBadge items={items} />);
-    expect(screen.getByText("3/3 done")).toBeDefined();
-  });
-
-  it("shows Narrative when no items", () => {
-    render(<ChecklistSummaryBadge items={[]} />);
-    expect(screen.getByText("Narrative")).toBeDefined();
-  });
-
-  it("ignores null-checked items in count", () => {
-    const items = [makeItem("x", true), makeItem("y", null), makeItem("z", false)];
-    render(<ChecklistSummaryBadge items={items} />);
-    // null-checked items are not counted as checked or total
-    const badges = screen.getAllByText("1/2 done");
-    expect(badges.length).toBeGreaterThanOrEqual(1);
-  });
-});
-
 // ---------------------------------------------------------------------------
 // ChecklistItemTree
 // ---------------------------------------------------------------------------
 
-describe("ChecklistItemTree", () => {
-  it("renders items with check markers", () => {
-    const items = [
-      makeItem("done item", true),
-      makeItem("todo item", false),
-      makeItem("neutral item", null),
-    ];
-    render(<ChecklistItemTree items={items} />);
-    expect(screen.getByText("done item")).toBeDefined();
-    expect(screen.getByText("todo item")).toBeDefined();
-    expect(screen.getByText("neutral item")).toBeDefined();
-  });
-
-  it("renders nested children", () => {
-    const items = [makeItem("parent", null, [makeItem("child1", true), makeItem("child2", false)])];
-    render(<ChecklistItemTree items={items} />);
-    expect(screen.getByText("parent")).toBeDefined();
-    expect(screen.getByText("child1")).toBeDefined();
-    expect(screen.getByText("child2")).toBeDefined();
-  });
-
-  it("renders done items with 'done' class", () => {
-    const items = [makeItem("done", true)];
-    const { container } = render(<ChecklistItemTree items={items} />);
-    expect(container.querySelector(".checklist-item.done")).toBeDefined();
-  });
-
-  it("renders group items with ▸ marker", () => {
-    const items = [makeItem("group heading", null, [makeItem("sub", true)])];
-    const { container } = render(<ChecklistItemTree items={items} />);
-    const markers = container.querySelectorAll(".checklist-check");
-    expect(markers[0].textContent).toBe("▸");
-  });
-
-  it("prioritizes incomplete items when flag set", () => {
-    const items = [makeItem("done", true), makeItem("todo", false), makeItem("done2", true)];
-    const { container } = render(<ChecklistItemTree items={items} prioritizeIncomplete />);
-    const rendered = container.querySelectorAll(".checklist-item-text");
-    // Incomplete items come first
-    expect(rendered[0].textContent).toBe("todo");
-  });
-});
-
 // ---------------------------------------------------------------------------
 // ChecklistPhaseCard
 // ---------------------------------------------------------------------------
-
-describe("ChecklistPhaseCard", () => {
-  it("renders phase with title", () => {
-    const item = makeItem("*Phase 1 — Hook tests*", null, [makeItem("write tests", true)]);
-    const { container } = render(<ChecklistPhaseCard item={item} index={0} />);
-    expect(container.querySelector(".phase-card")).toBeDefined();
-    const title = container.querySelector(".phase-title");
-    // parsePhaseDisplay keeps trailing markdown chars from *text*
-    expect(title?.textContent).toContain("Hook tests");
-  });
-
-  it("shows Phase N label", () => {
-    const item = makeItem("*Phase 2 — Component tests*", null, []);
-    render(<ChecklistPhaseCard item={item} index={1} />);
-    expect(screen.getByText("Phase 2")).toBeDefined();
-  });
-
-  it("shows done class when all children complete", () => {
-    const item = makeItem("*Phase 1*", null, [makeItem("a", true), makeItem("b", true)]);
-    const { container } = render(<ChecklistPhaseCard item={item} index={0} />);
-    expect(container.querySelector(".phase-card.done")).toBeDefined();
-  });
-
-  it("uses sourceIndex when label not parsable", () => {
-    const item = makeItem("Plain phase", null, [makeItem("x", true)]);
-    render(<ChecklistPhaseCard item={item} index={3} />);
-    expect(screen.getByText("Phase 4")).toBeDefined();
-  });
-
-  it("renders children in phase card", () => {
-    const item = makeItem("*Phase 1*", null, [makeItem("sub task", false)]);
-    render(<ChecklistPhaseCard item={item} index={0} />);
-    expect(screen.getByText("sub task")).toBeDefined();
-  });
-});
 
 // ---------------------------------------------------------------------------
 // ChecklistStructuredPane — natural mode

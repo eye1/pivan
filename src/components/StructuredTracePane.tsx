@@ -6,7 +6,7 @@ import { MarkdownContent } from "../sharedComponents";
 // TraceEntryCard
 
 /** @public sub-component rendered by StructuredTracePane */
-export function TraceEntryCard({
+function TraceEntryCard({
   tab,
   entry,
   isLatest,

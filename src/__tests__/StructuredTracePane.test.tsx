@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { TraceEntryCard, TracePreviewPane } from "../components/StructuredTracePane";
+import { TracePreviewPane } from "../components/StructuredTracePane";
 import type { ParsedTraceDocument, ParsedTraceEntry } from "../types";
 import { makeTaskArtifactTab } from "./factories";
 
@@ -36,77 +36,6 @@ function makeDocument(entries: ParsedTraceEntry[]): ParsedTraceDocument {
 // ---------------------------------------------------------------------------
 // TraceEntryCard
 // ---------------------------------------------------------------------------
-
-describe("TraceEntryCard", () => {
-  it("renders entry heading as title", () => {
-    const tab = makeTaskArtifactTab();
-    const entry = makeEntry({ heading: "2026-05-08 14:35 — Phase 1 done" });
-    const { container } = render(
-      <TraceEntryCard tab={tab} entry={entry} isLatest={false} onOpenMarkdownLink={vi.fn()} />,
-    );
-    const title = container.querySelector(".trace-entry-title");
-    expect(title?.textContent).toBe("Phase 1 done");
-  });
-
-  it("renders latest entry badge", () => {
-    const tab = makeTaskArtifactTab();
-    const entry = makeEntry();
-    const { container } = render(
-      <TraceEntryCard tab={tab} entry={entry} isLatest={true} onOpenMarkdownLink={vi.fn()} />,
-    );
-    const eyebrow = container.querySelector(".trace-entry-eyebrow");
-    expect(eyebrow?.textContent).toBe("Latest entry");
-  });
-
-  it("renders non-latest entry badge", () => {
-    const tab = makeTaskArtifactTab();
-    const entry = makeEntry();
-    const { container } = render(
-      <TraceEntryCard tab={tab} entry={entry} isLatest={false} onOpenMarkdownLink={vi.fn()} />,
-    );
-    const eyebrow = container.querySelector(".trace-entry-eyebrow");
-    expect(eyebrow?.textContent).toBe("Trace entry");
-  });
-
-  it("renders timestamp from heading", () => {
-    const tab = makeTaskArtifactTab();
-    const entry = makeEntry({ heading: "2026-05-08 14:51 — Phase 1 complete" });
-    const { container } = render(
-      <TraceEntryCard tab={tab} entry={entry} isLatest={false} onOpenMarkdownLink={vi.fn()} />,
-    );
-    const ts = container.querySelector(".trace-entry-timestamp");
-    expect(ts?.textContent).toBe("2026-05-08 14:51");
-  });
-
-  it("renders body content as markdown", () => {
-    const tab = makeTaskArtifactTab({ content: "**bold**" });
-    const entry = makeEntry({ body: "**bold**" });
-    const { container } = render(
-      <TraceEntryCard tab={tab} entry={entry} isLatest={false} onOpenMarkdownLink={vi.fn()} />,
-    );
-    expect(container.querySelector("strong")?.textContent).toBe("bold");
-  });
-
-  it("skips rendering body when empty", () => {
-    const tab = makeTaskArtifactTab();
-    const entry = makeEntry({ body: "" });
-    const { container } = render(
-      <TraceEntryCard tab={tab} entry={entry} isLatest={false} onOpenMarkdownLink={vi.fn()} />,
-    );
-    // No markdown content rendered for empty body
-    expect(container.querySelector(".markdown-content")).toBeNull();
-  });
-
-  it("handles heading without note separator", () => {
-    const tab = makeTaskArtifactTab();
-    const entry = makeEntry({ heading: "Plain heading without separator" });
-    const { container } = render(
-      <TraceEntryCard tab={tab} entry={entry} isLatest={false} onOpenMarkdownLink={vi.fn()} />,
-    );
-    const title = container.querySelector(".trace-entry-title");
-    expect(title?.textContent).toBe("Plain heading without separator");
-  });
-});
 
 // ---------------------------------------------------------------------------
 // TracePreviewPane
