@@ -18,7 +18,6 @@ import {
   userInputSent,
   clearActivity,
   clearError,
-  messageFinalized,
   sessionRemoved,
 } from "../store/slices/piRpcSlice";
 import type { PiRpcState, PiRpcSessionState } from "../store/slices/piRpcSlice";
@@ -44,7 +43,6 @@ function emptySession(): PiRpcSessionState {
     textBuffer: "",
     thinkingBuffer: "",
     error: null,
-    finalizedTextIdx: -1,
   };
 }
 
@@ -128,7 +126,6 @@ describe("piRpcSlice — turn lifecycle", () => {
         thinkingBuffer: "old think",
         currentToolUse: { id: "t1", name: "bash", input: { cmd: "ls" } },
         activeQuestion: { id: "q1", method: "questionnaire", params: {} },
-        finalizedTextIdx: 5,
       },
     });
     state = reduce(state, turnRunning("s1"));
@@ -138,7 +135,6 @@ describe("piRpcSlice — turn lifecycle", () => {
     expect(state.sessions["s1"].thinkingBuffer).toBe("");
     expect(state.sessions["s1"].currentToolUse).toBeNull();
     expect(state.sessions["s1"].activeQuestion).toBeNull();
-    expect(state.sessions["s1"].finalizedTextIdx).toBe(-1);
   });
 
   it("turnRunning is no-op for unknown session", () => {
@@ -619,45 +615,6 @@ describe("piRpcSlice — clearError", () => {
 });
 
 // ---------------------------------------------------------------------------
-// messageFinalized
-// ---------------------------------------------------------------------------
-
-describe("piRpcSlice — messageFinalized", () => {
-  it("sets finalizedTextIdx to the index of the last text entry", () => {
-    let state = withSession({
-      s1: {
-        ...emptySession(),
-        finalizedTextIdx: -1,
-        activityLog: [
-          { type: "text", delta: "Hello", ts: 1000 },
-          { type: "thinking", delta: "...", ts: 1001 },
-          { type: "text", delta: " world", ts: 1002 },
-        ],
-      },
-    });
-    state = reduce(state, messageFinalized("s1"));
-    expect(state.sessions["s1"].finalizedTextIdx).toBe(2);
-  });
-
-  it("finalizedTextIdx stays -1 when no text entries exist", () => {
-    let state = withSession({
-      s1: {
-        ...emptySession(),
-        finalizedTextIdx: -1,
-        activityLog: [{ type: "thinking", delta: "think", ts: 1000 }],
-      },
-    });
-    state = reduce(state, messageFinalized("s1"));
-    expect(state.sessions["s1"].finalizedTextIdx).toBe(-1);
-  });
-
-  it("is no-op for unknown session", () => {
-    const state = reduce(emptyState, messageFinalized("nonexistent"));
-    expect(state.sessions).toEqual({});
-  });
-});
-
-// ---------------------------------------------------------------------------
 // sessionError
 // ---------------------------------------------------------------------------
 
@@ -811,7 +768,6 @@ describe("piRpcSlice — edge cases", () => {
       userInputSent({ sessionId: "s1", text: "x" }),
       clearActivity("s1"),
       clearError("s1"),
-      messageFinalized("s1"),
     ];
     for (const action of actions) {
       const result = reduce(state, action);

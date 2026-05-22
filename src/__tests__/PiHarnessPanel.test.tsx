@@ -4,8 +4,8 @@
  * Covers: render without crash in connected/idle/running states,
  * status bar elements, and basic UI structure.
  */
-import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
 import { createTestStore } from "./factories";
@@ -90,7 +90,6 @@ function renderPanel(opts: RenderOptions = {}) {
           textBuffer: "",
           thinkingBuffer: "",
           error: null,
-          finalizedTextIdx: -1,
         },
       },
       activeSessionId: "s1",
@@ -109,6 +108,13 @@ function renderPanel(opts: RenderOptions = {}) {
 // ---------------------------------------------------------------------------
 // Smoke — PiHarnessPanel renders without crash
 // ---------------------------------------------------------------------------
+
+beforeEach(() => {
+  mockSendInput.mockReset();
+  mockSendAnswer.mockReset();
+  mockSendAbort.mockReset();
+  mockSendRaw.mockReset();
+});
 
 describe("PiHarnessPanel — smoke", () => {
   it("renders without crash in idle state", () => {
@@ -150,9 +156,18 @@ describe("PiHarnessPanel — status bar", () => {
     expect(textarea).toBeDefined();
   });
 
-  it("renders the send/abort button area", () => {
-    renderPanel();
-    const btnArea = document.querySelector(".pi-input-actions");
-    expect(btnArea).toBeDefined();
+  it("dispatches running state immediately on send and disables the button", () => {
+    const { store } = renderPanel();
+    const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;
+    const sendButton = screen.getByRole("button", { name: "Send" });
+
+    fireEvent.change(textarea, { target: { value: "hello pi" } });
+    expect(sendButton).not.toHaveAttribute("disabled");
+
+    fireEvent.click(sendButton);
+
+    expect(mockSendInput).toHaveBeenCalledWith("s1", "hello pi");
+    expect(store.getState().piRpc.sessions.s1.isRunning).toBe(true);
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
   });
 });

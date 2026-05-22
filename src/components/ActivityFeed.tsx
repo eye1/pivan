@@ -16,32 +16,45 @@ import { inferLanguage } from "../parsers";
 interface ActivityFeedProps {
   activityLog: PiRpcActivityEntry[];
   isRunning: boolean;
-  lastTextIdx: number;
-  lastThinkingIdx: number;
-  finalizedTextIdx: number;
   hideThinking?: boolean;
 }
 
-export function ActivityFeed({
-  activityLog,
-  isRunning,
-  lastTextIdx,
-  lastThinkingIdx,
-  finalizedTextIdx,
-  hideThinking,
-}: ActivityFeedProps) {
+export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityFeedProps) {
   if (activityLog.length === 0) return null;
 
   const rendered: React.ReactNode[] = [];
   const skip = new Set<number>();
 
-  // Count total non-user entries for collapse threshold
-  let totalSteps = 0;
-  for (const e of activityLog) {
-    if (e.type !== "user-input") totalSteps++;
+  let latestUserInputIdx = -1;
+  for (let i = activityLog.length - 1; i >= 0; i--) {
+    if (activityLog[i].type === "user-input") {
+      latestUserInputIdx = i;
+      break;
+    }
   }
+  const currentTurnStartIdx = latestUserInputIdx === -1 ? 0 : latestUserInputIdx;
 
-  let stepCount = 0;
+  const visibleNonUserIndexes: number[] = [];
+  const preScanSkip = new Set<number>();
+  for (let i = 0; i < activityLog.length; i++) {
+    if (preScanSkip.has(i)) continue;
+    const entry = activityLog[i];
+    if (entry.type === "thinking" && hideThinking) continue;
+    if (entry.type === "tool-use" && "id" in entry) {
+      const resultIdx = activityLog.findIndex(
+        (e, j) =>
+          j > i && e.type === "tool-result" && e.toolUseId === entry.id && !preScanSkip.has(j),
+      );
+      if (resultIdx !== -1) {
+        preScanSkip.add(resultIdx);
+      }
+    }
+    if (entry.type !== "user-input") {
+      visibleNonUserIndexes.push(i);
+    }
+  }
+  const recentVisibleNonUserIndexes = new Set(visibleNonUserIndexes.slice(-30));
+
   for (let i = 0; i < activityLog.length; i++) {
     if (skip.has(i)) continue;
     const entry = activityLog[i];
@@ -148,16 +161,17 @@ export function ActivityFeed({
     // ── Hide thinking if setting enabled ──
     if (entry.type === "thinking" && hideThinking) continue;
 
-    // ── Streaming indicator ──
-    const isStreaming =
-      isRunning &&
-      ((entry.type === "text" && i === lastTextIdx && i > finalizedTextIdx) ||
-        (entry.type === "thinking" && i === lastThinkingIdx));
-
-    // ── Collapse old entries ──
     const isUser = entry.type === "user-input";
-    if (!isUser) stepCount++;
-    const collapse = !isUser && totalSteps > 50 && stepCount <= totalSteps - 50 && !isStreaming;
+    const isInLatestTurn = i >= currentTurnStartIdx;
+
+    // Keep current-turn text/thinking in raw <pre> mode for the whole turn.
+    const isStreaming =
+      isRunning && isInLatestTurn && (entry.type === "text" || entry.type === "thinking");
+
+    // Keep the latest turn open, and keep roughly the latest 30 visible
+    // non-user entries open across turn boundaries before collapsing backlog.
+    const collapse =
+      !isUser && !isInLatestTurn && !recentVisibleNonUserIndexes.has(i) && !isStreaming;
 
     // ── Pending tool detection (only when session is running) ──
     const isPendingTool =

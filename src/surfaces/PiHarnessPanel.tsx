@@ -257,6 +257,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
 
       // Send as regular prompt
       dispatch(userInputSent({ sessionId, text }));
+      dispatch(turnRunning(sessionId));
       void piRpcSendInput(sessionId, text);
     },
     [dispatch, inputText, isRunning, isCompacting, sessionId, onRename, executeAction],
@@ -293,20 +294,6 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
     },
     [dispatch, activeQuestion, sessionId],
   );
-
-  // ── Streaming entry indices ──
-  const lastTextIdx = useMemo(() => {
-    for (let i = activityLog.length - 1; i >= 0; i--) {
-      if (activityLog[i].type === "text") return i;
-    }
-    return -1;
-  }, [activityLog]);
-  const lastThinkingIdx = useMemo(() => {
-    for (let i = activityLog.length - 1; i >= 0; i--) {
-      if (activityLog[i].type === "thinking") return i;
-    }
-    return -1;
-  }, [activityLog]);
 
   return (
     <div className="pi-panel">
@@ -401,9 +388,6 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
         <ActivityFeed
           activityLog={activityLog}
           isRunning={isRunning}
-          lastTextIdx={lastTextIdx}
-          lastThinkingIdx={lastThinkingIdx}
-          finalizedTextIdx={sessionState?.finalizedTextIdx ?? -1}
           hideThinking={settingsData?.hideThinking as boolean | undefined}
         />
       </div>

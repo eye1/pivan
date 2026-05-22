@@ -3481,13 +3481,15 @@ code {
   border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.06);
   padding: 6px 8px;
-  overflow-x: auto;
+  overflow-x: hidden;
+  white-space: pre-wrap;
 }
 
 .pi-dl {
   margin: 0;
   padding: 0 2px;
-  white-space: pre;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: 13px;
   line-height: 1.4;
 }

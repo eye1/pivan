@@ -31,7 +31,6 @@ export type PiRpcSessionState = {
   textBuffer: string;
   thinkingBuffer: string;
   error: string | null;
-  finalizedTextIdx: number;
 };
 
 /** @public */
@@ -53,7 +52,6 @@ const createInitialSessionState = (sessionId: string): PiRpcSessionState => ({
   textBuffer: "",
   thinkingBuffer: "",
   error: null,
-  finalizedTextIdx: -1,
 });
 
 const initialState: PiRpcState = {
@@ -131,7 +129,6 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].thinkingBuffer = "";
       state.sessions[sid].currentToolUse = null;
       state.sessions[sid].activeQuestion = null;
-      state.sessions[sid].finalizedTextIdx = -1;
     },
 
     turnIdle(state, action: PayloadAction<string>) {
@@ -335,20 +332,6 @@ export const piRpcSlice = createSlice({
       }
     },
 
-    messageFinalized(state, action: PayloadAction<string>) {
-      const sid = action.payload;
-      const session = state.sessions[sid];
-      if (!session) return;
-      // Mark last text entry as finalized so it renders as markdown
-      const log = session.activityLog;
-      for (let i = log.length - 1; i >= 0; i--) {
-        if (log[i].type === "text") {
-          session.finalizedTextIdx = i;
-          break;
-        }
-      }
-    },
-
     sessionRemoved(state, action: PayloadAction<string>) {
       const sid = action.payload;
       delete state.sessions[sid];
@@ -379,6 +362,5 @@ export const {
   userInputSent,
   clearActivity,
   clearError,
-  messageFinalized,
   sessionRemoved,
 } = piRpcSlice.actions;

@@ -31,7 +31,6 @@ import {
   toolUseEnded,
   questionReceived,
   clearActivity,
-  messageFinalized,
 } from "../store/slices/piRpcSlice";
 
 export interface PiRpcEventSetters {
@@ -143,7 +142,6 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcMessageEnd((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          dispatch(messageFinalized(sid));
           void piRpcSendRaw(sid, JSON.stringify({ type: "get_session_stats" }));
         }),
       );
