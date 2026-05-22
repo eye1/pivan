@@ -178,20 +178,6 @@ export function formatToolResultMeta(content: string): string {
   return `${lines} ${lines === 1 ? "line" : "lines"} · ${chars} ${chars === 1 ? "char" : "chars"}`;
 }
 
-/** Extract a streaming preview from partial tool args JSON string. */
-export function extractStreamingPreview(argsJson: string): string {
-  if (!argsJson) return "...";
-  // Try "content" field (write/edit tools)
-  const contentMatch = argsJson.match(/"content"\s*:\s*"((?:[^"\\]|\\.)*)/);
-  if (contentMatch)
-    return contentMatch[1].replace(/\\n/g, "\n").replace(/\\t/g, "\t").replace(/\\"/g, '"');
-  // Try "command" field (bash tool)
-  const cmdMatch = argsJson.match(/"command"\s*:\s*"((?:[^"\\]|\\.)*)/);
-  if (cmdMatch) return cmdMatch[1];
-  // Fallback: raw accumulated JSON
-  return argsJson;
-}
-
 // ── Command merge — deterministic merge from three sources ──
 
 export interface CommandEntry {

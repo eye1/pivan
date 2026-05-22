@@ -4,9 +4,10 @@ import remarkGfm from "remark-gfm";
 import Editor from "@monaco-editor/react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { EditDiffViewer } from "./PiEditDiffViewer";
-import { extractStreamingPreview, formatToolResultMeta, getToolDisplayInfo } from "../lib/pi";
+import { formatToolResultMeta, getToolDisplayInfo } from "../lib/pi";
 import { inferLanguage } from "../parsers";
 import { useMonacoWheelCapture } from "../hooks/useMonacoWheelCapture";
+import { StreamingToolCallCard } from "./StreamingToolCallCard";
 
 // ── Safe link component ──
 
@@ -191,7 +192,10 @@ export const ActivityEntry = React.memo(function ActivityEntry({
     case "tool-result": {
       // Use Monaco for file-backed tool results with syntax highlighting/diffs.
       const isWriteResult = entry.toolName === "write" && entry.filePath;
-      const isFileDiffResult = Boolean(entry.diffPayload && entry.filePath);
+      const isEmptyPreviousWrite = isWriteResult && entry.diffPayload?.before === "";
+      const isFileDiffResult = Boolean(
+        entry.diffPayload && entry.filePath && !isEmptyPreviousWrite,
+      );
       const language = isWriteResult ? inferLanguage(entry.filePath!) : undefined;
       return (
         <details className="pi-entry-collapsible" open={!collapsed}>
@@ -214,9 +218,22 @@ export const ActivityEntry = React.memo(function ActivityEntry({
               />
             ) : isWriteResult ? (
               <Editor
-                height={Math.min(400, Math.max(100, entry.content.split("\n").length * 18))}
+                height={Math.min(
+                  400,
+                  Math.max(
+                    100,
+                    (isEmptyPreviousWrite && entry.diffPayload
+                      ? entry.diffPayload.after
+                      : entry.content
+                    ).split("\n").length * 18,
+                  ),
+                )}
                 defaultLanguage={language}
-                value={entry.content}
+                value={
+                  isEmptyPreviousWrite && entry.diffPayload
+                    ? entry.diffPayload.after
+                    : entry.content
+                }
                 theme="vs-dark"
                 onMount={attachMonacoCapture}
                 options={{
@@ -262,26 +279,15 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         </div>
       );
 
-    case "tool-call-streaming": {
-      // Show plain-text preview of the streaming tool call args.
-      // Try to extract the "content" field from the partial args JSON.
-      const partialText = extractStreamingPreview(entry.partialArgs);
-      const toolName = entry.name || "tool";
-      const toolDisplay = getToolDisplayInfo(toolName, entry.partialArgs);
+    case "tool-call-streaming":
       return (
-        <details open className="pi-entry-collapsible">
-          <summary className="pi-entry-summary pi-tool-summary">
-            <span className="pi-tool-icon">{toolDisplay.icon}</span>
-            <strong>{toolDisplay.label}</strong>
-            <span className="pi-tool-detail pi-tool-detail-text">streaming...</span>
-            {isRunning && <LiveTimer />}
-          </summary>
-          <div className="pi-entry-body">
-            <pre className="pi-entry-pre">{partialText}</pre>
-          </div>
-        </details>
+        <StreamingToolCallCard
+          name={entry.name}
+          partialArgs={entry.partialArgs}
+          isRunning={isRunning}
+          liveTimer={<LiveTimer />}
+        />
       );
-    }
 
     case "status":
       return (

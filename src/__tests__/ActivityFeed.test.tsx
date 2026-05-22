@@ -119,6 +119,37 @@ describe("ActivityFeed", () => {
     expect(getByTestId("monaco-diff-editor").getAttribute("data-language")).toBe("typescript");
   });
 
+  it("renders new-file write results as normal editor instead of empty-before diff", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-use",
+        id: "write-1",
+        name: "write",
+        input: { path: "src/new.ts", content: "const x = 1;" },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "write-1",
+        content: "ok",
+        isError: false,
+        diffPayload: {
+          before: "",
+          after: "const x = 1;",
+          source: "pi-rpc",
+          toolName: "write",
+          hunks: [],
+        },
+        ts: 2,
+      },
+    ];
+
+    const { queryByTestId, getByTestId } = renderFeed(log, false);
+
+    expect(queryByTestId("monaco-diff-editor")).toBeNull();
+    expect(getByTestId("monaco-editor").textContent).toContain("const x = 1;");
+  });
+
   it("renders edit tool results from full-file diff payloads when available", () => {
     const before = Array.from({ length: 120 }, (_, i) => (i === 59 ? "old" : `line ${i + 1}`)).join(
       "\n",
@@ -180,6 +211,62 @@ describe("ActivityFeed", () => {
     expect(container.querySelector(".pi-tool-bash")).not.toBeNull();
     expect(container.querySelector(".pi-bash-command")?.textContent).toBe("$ npm test");
     expect(container.textContent).toContain("2 lines · 7 chars");
+  });
+
+  it("renders streaming bash tool calls as command cards", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-call-streaming",
+        id: "s1",
+        name: "bash",
+        partialArgs: '{"command":"npm test',
+        ts: 1,
+      },
+    ];
+
+    const { container } = renderFeed(log, true);
+
+    expect(container.querySelector(".pi-tool-bash")).not.toBeNull();
+    expect(container.querySelector(".pi-bash-command")?.textContent).toBe("$ npm test");
+    expect(container.textContent).toContain("streaming…");
+  });
+
+  it("renders streaming write tool calls with Monaco content preview", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-call-streaming",
+        id: "s1",
+        name: "write",
+        partialArgs: '{"path":"src/new.ts","content":"const x = 1;',
+        ts: 1,
+      },
+    ];
+
+    const { container, getByTestId } = renderFeed(log, true);
+
+    expect(container.querySelector(".pi-tool-write")).not.toBeNull();
+    expect(container.textContent).toContain("src/new.ts");
+    expect(getByTestId("monaco-editor").textContent).toContain("const x = 1;");
+  });
+
+  it("renders streaming edit tool calls with snippet diff preview", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-call-streaming",
+        id: "s1",
+        name: "edit",
+        partialArgs: '{"path":"src/App.tsx","oldText":"old","newText":"new',
+        ts: 1,
+      },
+    ];
+
+    const { container, getByTestId } = renderFeed(log, true);
+
+    expect(container.querySelector(".pi-tool-edit")).not.toBeNull();
+    expect(container.textContent).toContain("src/App.tsx");
+    expect(container.textContent).toContain("1 edit");
+    expect(getByTestId("monaco-diff-editor").textContent).toContain("old");
+    expect(getByTestId("monaco-diff-editor").textContent).toContain("new");
   });
 
   it("renders completed thinking as markdown before the whole turn ends", () => {

@@ -104,6 +104,7 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
         const toolDetail =
           toolDisplay.detail || formatToolInput(tu.name, tu.input) || truncateJson(tu.input, 80);
         const resultMeta = formatToolResultMeta(tr.content);
+        const isEmptyPreviousWrite = isWriteTool && tr.diffPayload?.before === "";
         rendered.push(
           <details
             key={i}
@@ -121,7 +122,19 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
               <span className="pi-tool-meta">{tr.isError ? "error" : resultMeta}</span>
             </summary>
             <div className="pi-entry-body pi-tool-body">
-              {(isEditTool || isWriteTool) && tu.input && tr.diffPayload ? (
+              {isEmptyPreviousWrite && tr.diffPayload ? (
+                <Editor
+                  height={Math.min(
+                    400,
+                    Math.max(100, tr.diffPayload.after.split("\n").length * 18),
+                  )}
+                  defaultLanguage={inferLanguage(toolFilePath)}
+                  value={tr.diffPayload.after}
+                  theme="vs-dark"
+                  onMount={attachMonacoCapture}
+                  options={READONLY_EDITOR_OPTIONS}
+                />
+              ) : (isEditTool || isWriteTool) && tu.input && tr.diffPayload ? (
                 <EditDiffViewer
                   input={tu.input}
                   filePath={toolFilePath}

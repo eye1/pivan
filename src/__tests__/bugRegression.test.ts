@@ -11,8 +11,10 @@ import {
   mergeCommands,
   truncateJson,
   formatToolInput,
-  extractStreamingPreview,
 } from "../lib/pi";
+import { parseStreamingToolArgs } from "../lib/piStreamingToolArgs";
+
+const extractStreamingPreview = (argsJson: string) => parseStreamingToolArgs("", argsJson).preview;
 
 // ---------------------------------------------------------------------------
 // routePiCommand — all known commands + edge cases

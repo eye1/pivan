@@ -2,11 +2,13 @@ import { describe, it, expect } from "vitest";
 import {
   truncateJson,
   formatToolInput,
-  extractStreamingPreview,
   routePiCommand,
   getToolDisplayInfo,
   formatToolResultMeta,
 } from "../lib/pi";
+import { parseStreamingToolArgs } from "../lib/piStreamingToolArgs";
+
+const extractStreamingPreview = (argsJson: string) => parseStreamingToolArgs("", argsJson).preview;
 
 describe("truncateJson", () => {
   it("returns short strings unchanged", () => {
