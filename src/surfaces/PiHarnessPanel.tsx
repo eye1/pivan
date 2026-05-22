@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { type UnlistenFn } from "@tauri-apps/api/event";
 
 // ── Types ──
 
@@ -74,7 +73,6 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
   const [inputText, setInputText] = useState("");
   const [autoScroll, setAutoScroll] = useState(true);
   const activityFeedRef = useRef<HTMLDivElement | null>(null);
-  const unlistenersRef = useRef<UnlistenFn[]>([]);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
 
   // ── Session-scoped data state (written by harness events only) ──
@@ -187,7 +185,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
     }),
     [],
   );
-  usePiRpcEvents(sessionId, dispatch, rpcSetters, unlistenersRef);
+  usePiRpcEvents(sessionId, dispatch, rpcSetters);
 
   // ── Auto-scroll ──
   useEffect(() => {

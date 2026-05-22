@@ -11,6 +11,27 @@ import { ActivityEntry } from "./PiActivityEntry";
 import { EditDiffViewer } from "./PiEditDiffViewer";
 import { formatToolInput, truncateJson } from "../lib/pi";
 import { inferLanguage } from "../parsers";
+import { useMonacoWheelCapture } from "../hooks/useMonacoWheelCapture";
+
+/** Shared Monaco read-only options used by write/edit renderers. */
+const READONLY_EDITOR_OPTIONS = {
+  readOnly: true,
+  minimap: { enabled: false },
+  wordWrap: "on" as const,
+  scrollbar: {
+    verticalScrollbarSize: 6,
+    horizontalScrollbarSize: 6,
+    useShadows: false,
+    handleMouseWheel: false,
+  },
+  overviewRulerLanes: 0,
+  hideCursorInOverviewRuler: true,
+  fontSize: 12,
+  lineNumbers: "off" as const,
+  folding: false,
+  automaticLayout: true,
+  scrollBeyondLastLine: false,
+};
 
 interface ActivityFeedProps {
   activityLog: PiRpcActivityEntry[];
@@ -19,6 +40,8 @@ interface ActivityFeedProps {
 }
 
 export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityFeedProps) {
+  const attachMonacoCapture = useMonacoWheelCapture();
+
   if (activityLog.length === 0) return null;
 
   const rendered: React.ReactNode[] = [];
@@ -102,43 +125,8 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
                   )}
                   value={((tu.input as Record<string, unknown>).content as string) || ""}
                   theme="vs-dark"
-                  onMount={(editor) => {
-                    const domNode = editor.getDomNode();
-                    if (!domNode) return;
-                    const onWheel = (e: WheelEvent) => {
-                      if (editor.hasWidgetFocus()) {
-                        e.preventDefault();
-                        e.stopPropagation();
-                        const target = editor.getScrollTop() + e.deltaY;
-                        editor.setScrollTop(target);
-                      }
-                    };
-                    const onKeyDown = (e: KeyboardEvent) => {
-                      if (e.key === "Escape" && editor.hasWidgetFocus()) {
-                        (domNode.querySelector("textarea") as HTMLElement)?.blur();
-                      }
-                    };
-                    domNode.addEventListener("wheel", onWheel, { passive: false });
-                    domNode.addEventListener("keydown", onKeyDown);
-                  }}
-                  options={{
-                    readOnly: true,
-                    minimap: { enabled: false },
-                    wordWrap: "on",
-                    scrollbar: {
-                      verticalScrollbarSize: 6,
-                      horizontalScrollbarSize: 6,
-                      useShadows: false,
-                      handleMouseWheel: false,
-                    },
-                    overviewRulerLanes: 0,
-                    hideCursorInOverviewRuler: true,
-                    fontSize: 12,
-                    lineNumbers: "off",
-                    folding: false,
-                    automaticLayout: true,
-                    scrollBeyondLastLine: false,
-                  }}
+                  onMount={attachMonacoCapture}
+                  options={READONLY_EDITOR_OPTIONS}
                 />
               ) : isEditTool && tu.input ? (
                 <EditDiffViewer

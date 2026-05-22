@@ -1,8 +1,9 @@
-import { useEffect, useRef, type MutableRefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { type UnlistenFn } from "@tauri-apps/api/event";
 import type { AppDispatch } from "../store/store";
 import type { AvailableModel, TreeEntry } from "../types/piRpc";
 import { piRpcSendRaw } from "../services/piRpc";
+import { mergeCommands } from "../lib/pi";
 import {
   onPiRpcStatus,
   onPiRpcText,
@@ -68,14 +69,47 @@ export function usePiRpcEvents(
   sessionId: string,
   dispatch: AppDispatch,
   setters: PiRpcEventSetters,
-  unlistenersRef: MutableRefObject<UnlistenFn[]>,
 ) {
   /** Guard: only dispatch turnRunning once per turn (not on every streaming token). */
   const turnActiveRef = useRef(false);
-  /** Track current tool name + file path for tool-result syntax highlighting. */
-  const currentToolInfoRef = useRef<{ name: string; filePath?: string } | null>(null);
-  /** Accumulate claude commands from pi-rpc:claude-commands events (arrives separately from get_commands). */
-  const claudeCmdsRef = useRef<Array<{ name: string; description: string; source: string }>>([]);
+  /** Track tool metadata by tool use ID for reliable tool-result annotation. */
+  const toolInfoMapRef = useRef<Map<string, { name: string; filePath?: string }>>(new Map());
+  /** Command sources as explicit state so merge is deterministic regardless of event order. */
+  const [claudeCommands, setClaudeCommands] = useState<
+    Array<{ name: string; description: string; source: string }>
+  >([]);
+  const [rpcCommands, setRpcCommands] = useState<
+    Array<{ name: string; description: string; source: string }>
+  >([]);
+
+  // Built-in commands always available (sidecar includes them; RPC only returns extensions)
+  const builtins = useMemo(
+    () => [
+      { name: "compact", description: "Compact session context", source: "builtin" },
+      { name: "fork", description: "Browse and fork session entries", source: "builtin" },
+      { name: "login", description: "Login (CLI only — use terminal)", source: "builtin" },
+      { name: "logout", description: "Logout (CLI only — use terminal)", source: "builtin" },
+      { name: "model", description: "Select model", source: "builtin" },
+      { name: "name", description: "Rename session tab", source: "builtin" },
+      { name: "new", description: "Start a new session", source: "builtin" },
+      { name: "resume", description: "Resume a past session", source: "builtin" },
+      { name: "settings", description: "Open settings", source: "builtin" },
+    ],
+    [],
+  );
+
+  // Derive merged commands deterministically from all three sources
+  const allCommands = useMemo(
+    () => mergeCommands(builtins, rpcCommands, claudeCommands),
+    [builtins, rpcCommands, claudeCommands],
+  );
+
+  // Sync merged commands to parent whenever they change
+  useEffect(() => {
+    if (allCommands.length > 0) {
+      setters.setAllCommands(allCommands);
+    }
+  }, [allCommands, setters]);
 
   useEffect(() => {
     const sid = sessionId;
@@ -153,10 +187,10 @@ export function usePiRpcEvents(
             turnActiveRef.current = true;
             dispatch(turnRunning(payload.sessionId));
           }
-          // Track tool info for tool-result syntax highlighting
+          // Track tool metadata keyed by tool use ID for reliable result annotation
           const input = payload.input as Record<string, unknown> | undefined;
           const filePath = (input?.file_path as string) ?? (input?.path as string) ?? undefined;
-          currentToolInfoRef.current = { name: payload.name, filePath };
+          toolInfoMapRef.current.set(payload.id, { name: payload.name, filePath });
           dispatch(
             toolUseStarted({
               sessionId: payload.sessionId,
@@ -185,7 +219,8 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcToolResult((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          const toolInfo = currentToolInfoRef.current;
+          const toolInfo = toolInfoMapRef.current.get(payload.toolUseId);
+          toolInfoMapRef.current.delete(payload.toolUseId);
           dispatch(
             toolUseEnded({
               sessionId: payload.sessionId,
@@ -196,7 +231,6 @@ export function usePiRpcEvents(
               filePath: toolInfo?.filePath,
             }),
           );
-          currentToolInfoRef.current = null;
           void piRpcSendRaw(sid, JSON.stringify({ type: "get_session_stats" }));
         }),
       );
@@ -264,37 +298,13 @@ export function usePiRpcEvents(
             const c = data as {
               commands?: Array<{ name: string; description?: string; source?: string }>;
             };
-            // Built-in commands always available (sidecar includes them; RPC only returns extensions)
-            const builtins = [
-              { name: "compact", description: "Compact session context", source: "builtin" },
-              { name: "fork", description: "Browse and fork session entries", source: "builtin" },
-              { name: "login", description: "Login (CLI only — use terminal)", source: "builtin" },
-              {
-                name: "logout",
-                description: "Logout (CLI only — use terminal)",
-                source: "builtin",
-              },
-              { name: "model", description: "Select model", source: "builtin" },
-              { name: "name", description: "Rename session tab", source: "builtin" },
-              { name: "new", description: "Start a new session", source: "builtin" },
-              { name: "resume", description: "Resume a past session", source: "builtin" },
-              { name: "settings", description: "Open settings", source: "builtin" },
-            ];
-            const rpcCmds = (c?.commands ?? []).map((x) => ({
-              name: x.name,
-              description: x.description ?? "",
-              source: x.source ?? "",
-            }));
-            // Merge builtins + RPC commands + claude commands (claude arrives separately via pi-rpc:claude-commands)
-            const claudeCmds = claudeCmdsRef.current;
-            const rpcNames = new Set(rpcCmds.map((x) => x.name));
-            const claudeNames = new Set(claudeCmds.map((x) => x.name));
-            const merged = [
-              ...builtins.filter((b) => !rpcNames.has(b.name) && !claudeNames.has(b.name)),
-              ...rpcCmds,
-              ...claudeCmds,
-            ].sort((a, b) => a.name.localeCompare(b.name));
-            setters.setAllCommands(merged);
+            setRpcCommands(
+              (c?.commands ?? []).map((x) => ({
+                name: x.name,
+                description: x.description ?? "",
+                source: x.source ?? "",
+              })),
+            );
           } else if (command === "list_sessions") {
             const s = data as {
               sessions?: Array<{ id: string; path: string; label: string; timestamp: string }>;
@@ -356,12 +366,11 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcClaudeCommands((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          claudeCmdsRef.current = payload.commands ?? [];
+          setClaudeCommands(payload.commands ?? []);
         }),
       );
 
       if (!cancelled) {
-        unlistenersRef.current = listeners;
         void piRpcSendRaw(sid, JSON.stringify({ type: "get_state" }));
         void piRpcSendRaw(sid, JSON.stringify({ type: "get_session_stats" }));
         void piRpcSendRaw(sid, JSON.stringify({ type: "get_commands" }));
@@ -375,5 +384,5 @@ export function usePiRpcEvents(
       cancelled = true;
       listeners.forEach((u) => u());
     };
-  }, [sessionId, dispatch, setters, unlistenersRef]);
+  }, [sessionId, dispatch, setters]);
 }

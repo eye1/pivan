@@ -1,16 +1,20 @@
 import { DiffEditor } from "@monaco-editor/react";
 import { buildEditDiffModels } from "../lib/pi";
+import { inferLanguage } from "../parsers";
 
 /**
  * Renders an edit tool diff directly from the tool input using Monaco's DiffEditor.
  */
 export function EditDiffViewer({ input, filePath }: { input: unknown; filePath: string }) {
   const { original, modified } = buildEditDiffModels(input);
-  const language = filePath ? (filePath.split(".").pop()?.toLowerCase() ?? "text") : "text";
-  const lineCount = Math.max(original.split("\n").length, modified.split("\n").length);
+  const language = inferLanguage(filePath) || "text";
+  const originalLines = original.split("\n").length;
+  const modifiedLines = modified.split("\n").length;
+  // Inline diff mode shows both old + new interleaved, so height is proportional to total content
+  const totalLines = originalLines + modifiedLines;
   return (
     <DiffEditor
-      height={Math.min(400, Math.max(80, lineCount * 19))}
+      height={Math.min(700, Math.max(180, totalLines * 10))}
       original={original}
       modified={modified}
       language={language}
@@ -77,6 +81,7 @@ export function EditDiffViewer({ input, filePath }: { input: unknown; filePath: 
         hideCursorInOverviewRuler: true,
         fontSize: 12,
         automaticLayout: true,
+        wordWrap: "on",
         renderSideBySide: false,
         scrollBeyondLastLine: false,
       }}

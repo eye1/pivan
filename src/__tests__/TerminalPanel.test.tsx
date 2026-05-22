@@ -113,7 +113,7 @@ function createStore(overrides: Record<string, unknown> = {}) {
         highlightedTaskPath: null,
         browsedTaskScope: null,
       },
-      piRpc: { sessions: {}, activeSessionId: null },
+      piRpc: { sessions: {} },
       ...overrides,
     } as any,
   });

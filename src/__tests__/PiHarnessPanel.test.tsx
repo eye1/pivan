@@ -85,14 +85,10 @@ function renderPanel(opts: RenderOptions = {}) {
           isRunning,
           status: sessionStatus,
           activityLog: [],
-          currentToolUse: null,
           activeQuestion: null,
-          textBuffer: "",
-          thinkingBuffer: "",
           error: null,
         },
       },
-      activeSessionId: "s1",
     },
   });
 

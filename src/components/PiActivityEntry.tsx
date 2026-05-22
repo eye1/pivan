@@ -5,6 +5,7 @@ import Editor from "@monaco-editor/react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { formatToolInput, extractStreamingPreview, truncateJson } from "../lib/pi";
 import { inferLanguage } from "../parsers";
+import { useMonacoWheelCapture } from "../hooks/useMonacoWheelCapture";
 
 // ── Safe link component ──
 
@@ -41,6 +42,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   isPendingTool,
   isRunning,
 }: EntryProps) {
+  const attachMonacoCapture = useMonacoWheelCapture();
   switch (entry.type) {
     case "text":
       if (isStreaming) {
@@ -88,8 +90,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
 
     case "tool-use": {
       // Tools that show editable diffs stay open; all others collapsed
-      const isEditTool =
-        entry.name === "edit" || entry.name === "write" || entry.name === "replace";
+      const isEditTool = entry.name === "edit" || entry.name === "write";
       // The actual diff comes through the paired tool-result, so just show a summary here
       if (isEditTool) {
         const raw = entry.input as Record<string, unknown> | undefined;
@@ -148,28 +149,11 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                 defaultLanguage={language}
                 value={entry.content}
                 theme="vs-dark"
-                onMount={(editor) => {
-                  const domNode = editor.getDomNode();
-                  if (!domNode) return;
-                  const onWheel = (e: WheelEvent) => {
-                    if (editor.hasWidgetFocus()) {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      const target = editor.getScrollTop() + e.deltaY;
-                      editor.setScrollTop(target);
-                    }
-                  };
-                  const onKeyDown = (e: KeyboardEvent) => {
-                    if (e.key === "Escape" && editor.hasWidgetFocus()) {
-                      (domNode.querySelector("textarea") as HTMLElement)?.blur();
-                    }
-                  };
-                  domNode.addEventListener("wheel", onWheel, { passive: false });
-                  domNode.addEventListener("keydown", onKeyDown);
-                }}
+                onMount={attachMonacoCapture}
                 options={{
                   readOnly: true,
                   minimap: { enabled: false },
+                  wordWrap: "on",
                   scrollbar: {
                     verticalScrollbarSize: 6,
                     horizontalScrollbarSize: 6,

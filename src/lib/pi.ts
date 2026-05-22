@@ -154,6 +154,33 @@ export function extractStreamingPreview(argsJson: string): string {
   return argsJson;
 }
 
+// ── Command merge — deterministic merge from three sources ──
+
+export interface CommandEntry {
+  name: string;
+  description: string;
+  source: string;
+}
+
+/**
+ * Merge builtin, RPC, and claude commands deterministically.
+ * RPC and claude commands override builtins by name.
+ * Result is sorted alphabetically by name.
+ */
+export function mergeCommands(
+  builtins: CommandEntry[],
+  rpcCommands: CommandEntry[],
+  claudeCommands: CommandEntry[],
+): CommandEntry[] {
+  const rpcNames = new Set(rpcCommands.map((x) => x.name));
+  const claudeNames = new Set(claudeCommands.map((x) => x.name));
+  return [
+    ...builtins.filter((b) => !rpcNames.has(b.name) && !claudeNames.has(b.name)),
+    ...rpcCommands,
+    ...claudeCommands,
+  ].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 // ── buildTree — flatten linear chains into single-depth display items ──
 
 import type { TreeEntry } from "../types/piRpc";

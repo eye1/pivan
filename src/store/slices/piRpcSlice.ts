@@ -26,17 +26,13 @@ export type PiRpcSessionState = {
   isRunning: boolean;
   status: "disconnected" | "connecting" | "connected" | "idle" | "running" | "error";
   activityLog: PiRpcActivityEntry[];
-  currentToolUse: { id: string; name: string; input: unknown } | null;
   activeQuestion: { id: string; method: string; params: unknown } | null;
-  textBuffer: string;
-  thinkingBuffer: string;
   error: string | null;
 };
 
 /** @public */
 export interface PiRpcState {
   sessions: Record<string, PiRpcSessionState>;
-  activeSessionId: string | null;
 }
 
 // ── Initial state ──
@@ -47,16 +43,12 @@ const createInitialSessionState = (sessionId: string): PiRpcSessionState => ({
   isRunning: false,
   status: "disconnected",
   activityLog: [],
-  currentToolUse: null,
   activeQuestion: null,
-  textBuffer: "",
-  thinkingBuffer: "",
   error: null,
 });
 
 const initialState: PiRpcState = {
   sessions: {},
-  activeSessionId: null,
 };
 
 // ── Helpers ──
@@ -82,7 +74,6 @@ export const piRpcSlice = createSlice({
         state.sessions[sid] = createInitialSessionState(sid);
       }
       state.sessions[sid].status = "connecting";
-      state.activeSessionId = sid;
     },
 
     sessionConnected(state, action: PayloadAction<string>) {
@@ -125,9 +116,6 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid]) return;
       state.sessions[sid].isRunning = true;
       state.sessions[sid].status = "running";
-      state.sessions[sid].textBuffer = "";
-      state.sessions[sid].thinkingBuffer = "";
-      state.sessions[sid].currentToolUse = null;
       state.sessions[sid].activeQuestion = null;
     },
 
@@ -136,8 +124,6 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid]) return;
       state.sessions[sid].isRunning = false;
       state.sessions[sid].status = "idle";
-      state.sessions[sid].textBuffer = "";
-      state.sessions[sid].thinkingBuffer = "";
     },
 
     turnAborted(state, action: PayloadAction<string>) {
@@ -145,8 +131,6 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid]) return;
       state.sessions[sid].isRunning = false;
       state.sessions[sid].status = "idle";
-      state.sessions[sid].textBuffer = "";
-      state.sessions[sid].thinkingBuffer = "";
       addActivity(state.sessions[sid], {
         type: "status",
         status: "Operation aborted",
@@ -158,7 +142,6 @@ export const piRpcSlice = createSlice({
       const { sessionId: sid, delta } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
-      session.textBuffer += delta;
       // Accumulate into last text entry instead of creating per-delta entries
       const log = session.activityLog;
       const lastEntry = log.length > 0 ? log[log.length - 1] : null;
@@ -173,7 +156,6 @@ export const piRpcSlice = createSlice({
       const { sessionId: sid, delta } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
-      session.thinkingBuffer += delta;
       // Accumulate into last thinking entry instead of creating per-delta entries
       const log = session.activityLog;
       const lastEntry = log.length > 0 ? log[log.length - 1] : null;
@@ -235,7 +217,6 @@ export const piRpcSlice = createSlice({
       if (!state.sessions[sid]) return;
       // Ignore tool events arriving after abort
       if (!state.sessions[sid].isRunning) return;
-      state.sessions[sid].currentToolUse = { id, name, input };
       // Remove all streaming entries — full tool-use replaces them
       const slog = state.sessions[sid].activityLog;
       for (let i = slog.length - 1; i >= 0; i--) {
@@ -265,7 +246,6 @@ export const piRpcSlice = createSlice({
     ) {
       const { sessionId: sid, toolUseId, content, isError, toolName, filePath } = action.payload;
       if (!state.sessions[sid]) return;
-      state.sessions[sid].currentToolUse = null;
       addActivity(state.sessions[sid], {
         type: "tool-result",
         toolUseId,
@@ -318,8 +298,6 @@ export const piRpcSlice = createSlice({
       const sid = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].activityLog = [];
-      state.sessions[sid].textBuffer = "";
-      state.sessions[sid].thinkingBuffer = "";
       state.sessions[sid].error = null;
     },
 
@@ -333,11 +311,6 @@ export const piRpcSlice = createSlice({
     sessionRemoved(state, action: PayloadAction<string>) {
       const sid = action.payload;
       delete state.sessions[sid];
-      if (state.activeSessionId === sid) {
-        // Switch to another session or clear
-        const keys = Object.keys(state.sessions);
-        state.activeSessionId = keys.length > 0 ? keys[keys.length - 1] : null;
-      }
     },
   },
 });

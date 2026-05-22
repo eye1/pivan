@@ -28,7 +28,6 @@ import type { PiRpcState, PiRpcSessionState } from "../store/slices/piRpcSlice";
 
 const emptyState: PiRpcState = {
   sessions: {},
-  activeSessionId: null,
 };
 
 function emptySession(): PiRpcSessionState {
@@ -38,16 +37,13 @@ function emptySession(): PiRpcSessionState {
     isRunning: false,
     status: "disconnected",
     activityLog: [],
-    currentToolUse: null,
     activeQuestion: null,
-    textBuffer: "",
-    thinkingBuffer: "",
     error: null,
   };
 }
 
 function withSession(sessions: Record<string, PiRpcSessionState>): PiRpcState {
-  return { sessions, activeSessionId: null };
+  return { sessions };
 }
 
 function reduce(
@@ -67,14 +63,12 @@ describe("piRpcSlice — session lifecycle", () => {
     expect(state.sessions["s1"]).toBeDefined();
     expect(state.sessions["s1"].status).toBe("connecting");
     expect(state.sessions["s1"].isConnected).toBe(false);
-    expect(state.activeSessionId).toBe("s1");
   });
 
   it("sessionConnecting reuses existing session and updates status", () => {
     let state = withSession({ s1: { ...emptySession(), status: "disconnected" } });
     state = reduce(state, sessionConnecting("s1"));
     expect(state.sessions["s1"].status).toBe("connecting");
-    expect(state.activeSessionId).toBe("s1");
   });
 
   it("sessionConnected sets isConnected and adds status entry", () => {
@@ -122,18 +116,12 @@ describe("piRpcSlice — turn lifecycle", () => {
       s1: {
         ...emptySession(),
         status: "idle",
-        textBuffer: "old",
-        thinkingBuffer: "old think",
-        currentToolUse: { id: "t1", name: "bash", input: { cmd: "ls" } },
         activeQuestion: { id: "q1", method: "questionnaire", params: {} },
       },
     });
     state = reduce(state, turnRunning("s1"));
     expect(state.sessions["s1"].isRunning).toBe(true);
     expect(state.sessions["s1"].status).toBe("running");
-    expect(state.sessions["s1"].textBuffer).toBe("");
-    expect(state.sessions["s1"].thinkingBuffer).toBe("");
-    expect(state.sessions["s1"].currentToolUse).toBeNull();
     expect(state.sessions["s1"].activeQuestion).toBeNull();
   });
 
@@ -148,15 +136,11 @@ describe("piRpcSlice — turn lifecycle", () => {
         ...emptySession(),
         isRunning: true,
         status: "running",
-        textBuffer: "hello",
-        thinkingBuffer: "think",
       },
     });
     state = reduce(state, turnIdle("s1"));
     expect(state.sessions["s1"].isRunning).toBe(false);
     expect(state.sessions["s1"].status).toBe("idle");
-    expect(state.sessions["s1"].textBuffer).toBe("");
-    expect(state.sessions["s1"].thinkingBuffer).toBe("");
   });
 
   it("turnIdle is no-op for unknown session", () => {
@@ -166,13 +150,11 @@ describe("piRpcSlice — turn lifecycle", () => {
 
   it("turnAborted sets isRunning=false, status=idle, clears buffers, adds abort activity", () => {
     let state = withSession({
-      s1: { ...emptySession(), isRunning: true, status: "running", textBuffer: "hello" },
+      s1: { ...emptySession(), isRunning: true, status: "running" },
     });
     state = reduce(state, turnAborted("s1"));
     expect(state.sessions["s1"].isRunning).toBe(false);
     expect(state.sessions["s1"].status).toBe("idle");
-    expect(state.sessions["s1"].textBuffer).toBe("");
-    expect(state.sessions["s1"].thinkingBuffer).toBe("");
     const lastEntry = state.sessions["s1"].activityLog[0];
     expect(lastEntry.type).toBe("status");
     expect((lastEntry as { status: string }).status).toBe("Operation aborted");
@@ -192,7 +174,6 @@ describe("piRpcSlice — textReceived", () => {
   it("adds a new text entry when activity log is empty", () => {
     let state = withSession({ s1: emptySession() });
     state = reduce(state, textReceived({ sessionId: "s1", delta: "Hello" }));
-    expect(state.sessions["s1"].textBuffer).toBe("Hello");
     const log = state.sessions["s1"].activityLog;
     expect(log).toHaveLength(1);
     expect(log[0].type).toBe("text");
@@ -203,7 +184,6 @@ describe("piRpcSlice — textReceived", () => {
     let state = withSession({ s1: emptySession() });
     state = reduce(state, textReceived({ sessionId: "s1", delta: "Hello" }));
     state = reduce(state, textReceived({ sessionId: "s1", delta: " world" }));
-    expect(state.sessions["s1"].textBuffer).toBe("Hello world");
     const log = state.sessions["s1"].activityLog;
     expect(log).toHaveLength(1);
     expect((log[0] as { delta: string }).delta).toBe("Hello world");
@@ -215,7 +195,6 @@ describe("piRpcSlice — textReceived", () => {
     state = reduce(state, thinkingReceived({ sessionId: "s1", delta: "think" }));
     // Then a text entry — should create new
     state = reduce(state, textReceived({ sessionId: "s1", delta: "response" }));
-    expect(state.sessions["s1"].textBuffer).toBe("response");
     const log = state.sessions["s1"].activityLog;
     expect(log).toHaveLength(2);
     expect(log[0].type).toBe("thinking");
@@ -237,7 +216,6 @@ describe("piRpcSlice — thinkingReceived", () => {
   it("adds a new thinking entry when activity log is empty", () => {
     let state = withSession({ s1: emptySession() });
     state = reduce(state, thinkingReceived({ sessionId: "s1", delta: "Hmm" }));
-    expect(state.sessions["s1"].thinkingBuffer).toBe("Hmm");
     const log = state.sessions["s1"].activityLog;
     expect(log).toHaveLength(1);
     expect(log[0].type).toBe("thinking");
@@ -248,7 +226,6 @@ describe("piRpcSlice — thinkingReceived", () => {
     let state = withSession({ s1: emptySession() });
     state = reduce(state, thinkingReceived({ sessionId: "s1", delta: "Hmm" }));
     state = reduce(state, thinkingReceived({ sessionId: "s1", delta: "..." }));
-    expect(state.sessions["s1"].thinkingBuffer).toBe("Hmm...");
     const log = state.sessions["s1"].activityLog;
     expect(log).toHaveLength(1);
     expect((log[0] as { delta: string }).delta).toBe("Hmm...");
@@ -356,11 +333,6 @@ describe("piRpcSlice — toolUseStarted", () => {
     expect(log[0].type).toBe("tool-use");
     expect((log[0] as { id: string; name: string; input: unknown }).id).toBe("t1");
     expect((log[0] as { input: unknown }).input).toEqual({ command: "ls" });
-    expect(state.sessions["s1"].currentToolUse).toEqual({
-      id: "t1",
-      name: "bash",
-      input: { command: "ls" },
-    });
   });
 
   it("removes all streaming entries across tool IDs", () => {
@@ -405,7 +377,6 @@ describe("piRpcSlice — toolUseEnded", () => {
       s1: {
         ...emptySession(),
         isRunning: true,
-        currentToolUse: { id: "t1", name: "bash", input: { command: "ls" } },
         activityLog: [
           { type: "tool-use", id: "t1", name: "bash", input: { command: "ls" }, ts: 1000 },
         ],
@@ -415,7 +386,6 @@ describe("piRpcSlice — toolUseEnded", () => {
       state,
       toolUseEnded({ sessionId: "s1", toolUseId: "t1", content: "file.txt", isError: false }),
     );
-    expect(state.sessions["s1"].currentToolUse).toBeNull();
     const log = state.sessions["s1"].activityLog;
     expect(log).toHaveLength(2);
     const result = log[1];
@@ -466,6 +436,53 @@ describe("piRpcSlice — toolUseEnded", () => {
       toolUseEnded({ sessionId: "nonexistent", toolUseId: "t1", content: "x", isError: false }),
     );
     expect(state.sessions).toEqual({});
+  });
+
+  it("interleaved tool results receive correct metadata from their tool-use", () => {
+    // Simulate: write starts, bash starts, write ends, bash ends
+    // Each result should get the correct tool name from its paired tool-use
+    let state = withSession({ s1: { ...emptySession(), isRunning: true } });
+
+    // Start write tool (t1)
+    state = reduce(
+      state,
+      toolUseStarted({ sessionId: "s1", id: "t1", name: "write", input: { path: "/f.txt" } }),
+    );
+    // Start bash tool (t2)
+    state = reduce(
+      state,
+      toolUseStarted({ sessionId: "s1", id: "t2", name: "bash", input: { command: "ls" } }),
+    );
+    // End write tool first
+    state = reduce(
+      state,
+      toolUseEnded({
+        sessionId: "s1",
+        toolUseId: "t1",
+        content: "ok",
+        isError: false,
+        toolName: "write",
+        filePath: "/f.txt",
+      }),
+    );
+    // End bash tool second
+    state = reduce(
+      state,
+      toolUseEnded({
+        sessionId: "s1",
+        toolUseId: "t2",
+        content: "file1.txt",
+        isError: false,
+        toolName: "bash",
+      }),
+    );
+    // Both results are in the log — verify correct metadata per result
+    const results = state.sessions["s1"].activityLog.filter((e) => e.type === "tool-result");
+    expect(results).toHaveLength(2);
+    expect((results[0] as { toolUseId: string; toolName?: string }).toolUseId).toBe("t1");
+    expect((results[0] as { toolName?: string }).toolName).toBe("write");
+    expect((results[1] as { toolUseId: string; toolName?: string }).toolUseId).toBe("t2");
+    expect((results[1] as { toolName?: string }).toolName).toBe("bash");
   });
 });
 
@@ -563,15 +580,11 @@ describe("piRpcSlice — user input and activity clear", () => {
       s1: {
         ...emptySession(),
         activityLog: [{ type: "text", delta: "hello", ts: 1000 }],
-        textBuffer: "hello",
-        thinkingBuffer: "think",
         error: "some error",
       },
     });
     state = reduce(state, clearActivity("s1"));
     expect(state.sessions["s1"].activityLog).toEqual([]);
-    expect(state.sessions["s1"].textBuffer).toBe("");
-    expect(state.sessions["s1"].thinkingBuffer).toBe("");
     expect(state.sessions["s1"].error).toBeNull();
   });
 
@@ -629,43 +642,12 @@ describe("piRpcSlice — sessionError", () => {
   });
 });
 
-// ---------------------------------------------------------------------------
-// sessionRemoved
-// ---------------------------------------------------------------------------
-
-describe("piRpcSlice — sessionRemoved", () => {
-  it("removes the session and falls back to another active session", () => {
-    let state: PiRpcState = {
-      sessions: {
-        s1: emptySession(),
-        s2: { ...emptySession(), sessionId: "s2" },
-      },
-      activeSessionId: "s1",
-    };
-    state = reduce(state, sessionRemoved("s1"));
-    expect(state.sessions["s1"]).toBeUndefined();
-    expect(state.sessions["s2"]).toBeDefined();
-    expect(state.activeSessionId).toBe("s2");
-  });
-
-  it("clears activeSessionId when the last session is removed", () => {
-    let state: PiRpcState = {
-      sessions: { s1: emptySession() },
-      activeSessionId: "s1",
-    };
-    state = reduce(state, sessionRemoved("s1"));
-    expect(state.sessions).toEqual({});
-    expect(state.activeSessionId).toBeNull();
-  });
-
-  it("keeps activeSessionId when removing a non-active session", () => {
-    let state: PiRpcState = {
-      sessions: { s1: emptySession(), s2: { ...emptySession(), sessionId: "s2" } },
-      activeSessionId: "s2",
-    };
-    state = reduce(state, sessionRemoved("s1"));
-    expect(state.activeSessionId).toBe("s2");
-  });
+it("clears activeSessionId when the last session is removed", () => {
+  let state: PiRpcState = {
+    sessions: { s1: emptySession() },
+  };
+  state = reduce(state, sessionRemoved("s1"));
+  expect(state.sessions).toEqual({});
 });
 
 // ---------------------------------------------------------------------------
@@ -774,33 +756,17 @@ describe("piRpcSlice — edge cases", () => {
     expect(afterUpdate.sessions["s1"].activityLog).toEqual([]);
   });
 
-  it("concurrent tool calls: toolUseEnded after toolUseStarted for a different tool clears currentToolUse", () => {
-    let state = withSession({ s1: { ...emptySession(), isRunning: true } });
-    state = reduce(
-      state,
-      toolUseStarted({ sessionId: "s1", id: "t1", name: "bash", input: { command: "ls" } }),
-    );
-    state = reduce(
-      state,
-      toolUseEnded({ sessionId: "s1", toolUseId: "t1", content: "x", isError: false }),
-    );
-    expect(state.sessions["s1"].currentToolUse).toBeNull();
-  });
-
   it("multiple sessions: operations on one session do not affect another", () => {
     let state: PiRpcState = {
       sessions: {
         s1: { ...emptySession(), sessionId: "s1", status: "idle" },
         s2: { ...emptySession(), sessionId: "s2", status: "connected" },
       },
-      activeSessionId: "s2",
     };
     state = reduce(state, turnRunning("s1"));
     expect(state.sessions["s1"].status).toBe("running");
     expect(state.sessions["s2"].status).toBe("connected");
     state = reduce(state, textReceived({ sessionId: "s1", delta: "hi" }));
-    expect(state.sessions["s1"].textBuffer).toBe("hi");
-    expect(state.sessions["s2"].textBuffer).toBe("");
     state = reduce(state, sessionError({ sessionId: "s1", message: "err" }));
     expect(state.sessions["s1"].status).toBe("error");
     expect(state.sessions["s2"].status).toBe("connected");

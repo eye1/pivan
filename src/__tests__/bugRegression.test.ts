@@ -1,13 +1,14 @@
 /**
  * Bug-cluster regression tests for pure utility functions.
  *
- * Covers: routePiCommand and edit diff model derivation
+ * Covers: routePiCommand, buildEditDiffModels, mergeCommands
  * (planHarnessEvent is already extensively covered in harnessEventPlanner.test.ts)
  */
 import { describe, it, expect, vi } from "vitest";
 import {
   routePiCommand,
   buildEditDiffModels,
+  mergeCommands,
   truncateJson,
   formatToolInput,
   extractStreamingPreview,
@@ -315,5 +316,70 @@ describe("extractStreamingPreview", () => {
   it("handles escape sequences in content", () => {
     const preview = extractStreamingPreview('{"content": "line1\\nline2');
     expect(preview).toBe("line1\nline2");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// mergeCommands — deterministic command merge from 3 sources
+// ---------------------------------------------------------------------------
+
+describe("mergeCommands", () => {
+  const builtins = [
+    { name: "compact", description: "Compact", source: "builtin" },
+    { name: "fork", description: "Fork", source: "builtin" },
+    { name: "model", description: "Model", source: "builtin" },
+  ];
+
+  it("returns builtins-only when rpc and claude are empty", () => {
+    const result = mergeCommands(builtins, [], []);
+    expect(result).toHaveLength(3);
+    expect(result.map((c) => c.name)).toEqual(["compact", "fork", "model"]);
+  });
+
+  it("merges rpc commands alongside builtins", () => {
+    const rpc = [{ name: "browse", description: "Browse", source: "rpc" }];
+    const result = mergeCommands(builtins, rpc, []);
+    expect(result).toHaveLength(4);
+    expect(result.map((c) => c.name)).toEqual(["browse", "compact", "fork", "model"]);
+  });
+
+  it("rpc command overrides builtin with same name", () => {
+    const rpc = [{ name: "fork", description: "Override", source: "rpc" }];
+    const result = mergeCommands(builtins, rpc, []);
+    expect(result).toHaveLength(3);
+    const fork = result.find((c) => c.name === "fork");
+    expect(fork?.source).toBe("rpc");
+    expect(fork?.description).toBe("Override");
+  });
+
+  it("claude commands are included and override builtins", () => {
+    const claude = [{ name: "compact", description: "Claude compact", source: "claude-command" }];
+    const result = mergeCommands(builtins, [], claude);
+    expect(result).toHaveLength(3);
+    const compact = result.find((c) => c.name === "compact");
+    expect(compact?.source).toBe("claude-command");
+  });
+
+  it("produces same result regardless of parameter order", () => {
+    // Simulates claude-commands arriving before vs after get_commands
+    const rpc = [{ name: "browse", description: "Browse", source: "rpc" }];
+    const claude = [{ name: "audit", description: "Audit", source: "claude-command" }];
+    // The function signature order is fixed; the "order" test verifies that
+    // swapping which source has a given name doesn't change the merge result.
+    const result1 = mergeCommands(builtins, rpc, claude);
+    const result2 = mergeCommands(builtins, claude, rpc);
+    // Same set of names regardless of rpc vs claude placement
+    const names1 = result1.map((c) => c.name).sort();
+    const names2 = result2.map((c) => c.name).sort();
+    expect(names1).toEqual(names2);
+  });
+
+  it("sorts output alphabetically", () => {
+    const rpc = [{ name: "zzz", description: "z", source: "rpc" }];
+    const claude = [{ name: "aaa", description: "a", source: "claude-command" }];
+    const result = mergeCommands(builtins, rpc, claude);
+    const names = result.map((c) => c.name);
+    expect(names[0]).toBe("aaa");
+    expect(names[names.length - 1]).toBe("zzz");
   });
 });
