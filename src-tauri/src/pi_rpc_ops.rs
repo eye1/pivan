@@ -596,9 +596,7 @@ fn input_path(input: &serde_json::Value) -> Option<PathBuf> {
     if path.is_absolute() {
         Some(path)
     } else {
-        current_workspace_root()
-            .ok()
-            .map(|root| PathBuf::from(root).join(path))
+        current_workspace_root().ok().map(|root| root.join(path))
     }
 }
 
