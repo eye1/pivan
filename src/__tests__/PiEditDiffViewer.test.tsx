@@ -15,7 +15,12 @@ import { EditDiffViewer } from "../components/PiEditDiffViewer";
 
 describe("EditDiffViewer", () => {
   it("configures sticky wheel-capture behavior and prevents scroll beyond the last line", () => {
-    render(<EditDiffViewer filePath="src/example.ts" diffText={"-old\n+new"} />);
+    render(
+      <EditDiffViewer
+        filePath="src/example.ts"
+        input={{ edits: [{ oldText: "old", newText: "new" }] }}
+      />,
+    );
 
     expect(diffEditorMock).toHaveBeenCalled();
     const props = diffEditorMock.mock.calls[0]?.[0] as unknown as {

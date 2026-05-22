@@ -1,11 +1,11 @@
 import { DiffEditor } from "@monaco-editor/react";
-import { parseEditDiff } from "../lib/pi";
+import { buildEditDiffModels } from "../lib/pi";
 
 /**
- * Renders a pi CLI edit diff with Monaco's DiffEditor for character-level highlighting.
+ * Renders an edit tool diff directly from the tool input using Monaco's DiffEditor.
  */
-export function EditDiffViewer({ diffText, filePath }: { diffText: string; filePath: string }) {
-  const { original, modified } = parseEditDiff(diffText);
+export function EditDiffViewer({ input, filePath }: { input: unknown; filePath: string }) {
+  const { original, modified } = buildEditDiffModels(input);
   const language = filePath ? (filePath.split(".").pop()?.toLowerCase() ?? "text") : "text";
   const lineCount = Math.max(original.split("\n").length, modified.split("\n").length);
   return (

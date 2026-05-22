@@ -1,14 +1,13 @@
 /**
  * Bug-cluster regression tests for pure utility functions.
  *
- * Covers: routePiCommand, isDiffContent, parseEditDiff
+ * Covers: routePiCommand and edit diff model derivation
  * (planHarnessEvent is already extensively covered in harnessEventPlanner.test.ts)
  */
 import { describe, it, expect, vi } from "vitest";
 import {
   routePiCommand,
-  isDiffContent,
-  parseEditDiff,
+  buildEditDiffModels,
   truncateJson,
   formatToolInput,
   extractStreamingPreview,
@@ -183,109 +182,46 @@ describe("routePiCommand", () => {
 });
 
 // ---------------------------------------------------------------------------
-// isDiffContent — diff detection
+// buildEditDiffModels — derive Monaco inputs from edit tool args
 // ---------------------------------------------------------------------------
 
-describe("isDiffContent", () => {
-  it("returns true for unified diff hunks", () => {
-    const text = `@@ -1,5 +1,5 @@
- context line
--old line
-+new line
- context line`;
-    expect(isDiffContent(text)).toBe(true);
+describe("buildEditDiffModels", () => {
+  it("maps single edit old/new text into original/modified", () => {
+    const result = buildEditDiffModels({
+      edits: [{ oldText: "line A", newText: "line B" }],
+    });
+    expect(result.original).toBe("line A");
+    expect(result.modified).toBe("line B");
   });
 
-  it("returns true for content with + and - numbered lines", () => {
-    const text = `+1 added line
--2 removed line
- context`;
-    expect(isDiffContent(text)).toBe(true);
-  });
-
-  it("returns false for single line with diff marker (minimum 2 lines required)", () => {
-    expect(isDiffContent("+1  console.log('added')")).toBe(false);
-  });
-
-  it("returns false for plain text under 2 lines", () => {
-    expect(isDiffContent("hello")).toBe(false);
-  });
-
-  it("returns false for plain text with no diff markers", () => {
-    expect(isDiffContent("line one\nline two\nline three")).toBe(false);
-  });
-
-  it("returns true for content with @@ hunk headers", () => {
-    // Even without +/- lines, @@ headers indicate a diff
-    const text = "@@ -10,3 +10,4 @@\nsome context here";
-    expect(isDiffContent(text)).toBe(true);
-  });
-
-  it("detects real pi edit diff output", () => {
-    const text = `  1  unchanged line
--  2  old version of the line
-+  2  new version of the line
-  3  another unchanged line`;
-    expect(isDiffContent(text)).toBe(true);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// parseEditDiff — diff parsing
-// ---------------------------------------------------------------------------
-
-describe("parseEditDiff", () => {
-  it("separates removed lines into original and added lines into modified", () => {
-    const diff = `-  line A
-+  line B
-   context`;
-    const result = parseEditDiff(diff);
-    expect(result.original).toBe("line A\ncontext");
-    expect(result.modified).toBe("line B\ncontext");
-  });
-
-  it("preserves context lines in both original and modified", () => {
-    const diff = `  context 1
-   context 2
--  removed
-+  added`;
-    const result = parseEditDiff(diff);
-    expect(result.original).toBe("context 1\ncontext 2\nremoved");
-    expect(result.modified).toBe("context 1\ncontext 2\nadded");
-  });
-
-  it("handles empty diff", () => {
-    const result = parseEditDiff("");
+  it("returns empty strings when edits are missing", () => {
+    const result = buildEditDiffModels({ path: "/tmp/x.ts" });
     expect(result.original).toBe("");
     expect(result.modified).toBe("");
   });
 
-  it("handles diff with only context lines (no changes)", () => {
-    const diff = "  line 1\n  line 2\n  line 3";
-    const result = parseEditDiff(diff);
-    expect(result.original).toBe("line 1\nline 2\nline 3");
-    expect(result.modified).toBe("line 1\nline 2\nline 3");
+  it("adds stable separators when multiple edits are present", () => {
+    const result = buildEditDiffModels({
+      edits: [
+        { oldText: "first old", newText: "first new" },
+        { oldText: "second old", newText: "second new" },
+      ],
+    });
+    expect(result.original).toContain("── edit 1");
+    expect(result.original).toContain("first old");
+    expect(result.original).toContain("── edit 2");
+    expect(result.modified).toContain("first new");
+    expect(result.modified).toContain("second new");
   });
 
-  it("handles diff with only additions", () => {
-    const diff = "  context\n+  new line";
-    const result = parseEditDiff(diff);
-    expect(result.original).toBe("context");
-    expect(result.modified).toBe("context\nnew line");
-  });
+  it("preserves empty-side additions/removals", () => {
+    const addition = buildEditDiffModels({ edits: [{ oldText: "", newText: "added" }] });
+    expect(addition.original).toBe("");
+    expect(addition.modified).toBe("added");
 
-  it("handles diff with only removals", () => {
-    const diff = "  context\n-  old line";
-    const result = parseEditDiff(diff);
-    expect(result.original).toBe("context\nold line");
-    expect(result.modified).toBe("context");
-  });
-
-  it("handles lines without the expected space/prefix pattern", () => {
-    const diff = "this line has no prefix\n  valid context\n+  added line";
-    const result = parseEditDiff(diff);
-    expect(result.original).toBe("this line has no prefix\nvalid context");
-    expect(result.modified).toBe("this line has no prefix\nvalid context\nadded line");
+    const removal = buildEditDiffModels({ edits: [{ oldText: "removed", newText: "" }] });
+    expect(removal.original).toBe("removed");
+    expect(removal.modified).toBe("");
   });
 });
 

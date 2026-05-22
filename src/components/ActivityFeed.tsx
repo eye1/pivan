@@ -8,9 +8,8 @@ import React from "react";
 import Editor from "@monaco-editor/react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { ActivityEntry } from "./PiActivityEntry";
-import { DiffRenderer } from "./PiDiffRenderer";
 import { EditDiffViewer } from "./PiEditDiffViewer";
-import { isDiffContent, formatToolInput, truncateJson } from "../lib/pi";
+import { formatToolInput, truncateJson } from "../lib/pi";
 import { inferLanguage } from "../parsers";
 
 interface ActivityFeedProps {
@@ -65,7 +64,6 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
         id: string;
         name: string;
         input: unknown;
-        editDiff?: string;
       };
       const resultIdx = activityLog.findIndex(
         (e, j) => j > i && e.type === "tool-result" && e.toolUseId === tu.id && !skip.has(j),
@@ -76,10 +74,8 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
           content: string;
           isError: boolean;
         };
-        const isDiff = isDiffContent(tr.content);
         const isEditTool = tu.name === "edit";
         const isWriteTool = tu.name === "write";
-        const editDiffRaw = tu.editDiff as string | undefined;
         rendered.push(
           <details key={i} className="pi-entry-collapsible" open={isEditTool || isWriteTool}>
             <summary className="pi-entry-summary">
@@ -144,10 +140,15 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
                     scrollBeyondLastLine: false,
                   }}
                 />
-              ) : editDiffRaw ? (
-                <EditDiffViewer diffText={editDiffRaw} filePath="" />
-              ) : isDiff ? (
-                <DiffRenderer content={tr.content} />
+              ) : isEditTool && tu.input ? (
+                <EditDiffViewer
+                  input={tu.input}
+                  filePath={
+                    ((tu.input as Record<string, unknown>).file_path as string) ??
+                    ((tu.input as Record<string, unknown>).path as string) ??
+                    ""
+                  }
+                />
               ) : (
                 <pre className="pi-entry-pre">{tr.content}</pre>
               )}

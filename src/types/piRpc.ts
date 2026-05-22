@@ -19,7 +19,6 @@ export interface PiRpcToolUsePayload {
   id: string;
   name: string;
   input: unknown;
-  editDiff?: string;
 }
 
 export interface PiRpcToolResultPayload {

@@ -75,28 +75,41 @@ export function routePiCommand(
   }
 }
 
-// ── piEditDiffParser — parse pi CLI diff format for Monaco DiffEditor ──
+// ── piEditDiffParser — derive Monaco diff content directly from edit tool input ──
 
-export function parseEditDiff(diffText: string): { original: string; modified: string } {
-  const origLines: string[] = [];
-  const modLines: string[] = [];
-  for (const line of diffText.split("\n")) {
-    const m = line.match(/^([+\- ])\s*\d*\s*(.*)$/);
-    if (m) {
-      const marker = m[1];
-      const text = m[2];
-      if (marker === "-") origLines.push(text);
-      else if (marker === "+") modLines.push(text);
-      else {
-        origLines.push(text);
-        modLines.push(text);
-      }
-    } else {
-      origLines.push(line);
-      modLines.push(line);
-    }
+export function buildEditDiffModels(input: unknown): { original: string; modified: string } {
+  const args = input as { edits?: Array<{ oldText?: string; newText?: string }> } | undefined;
+  const edits = Array.isArray(args?.edits) ? args.edits : [];
+  if (edits.length === 0) {
+    return { original: "", modified: "" };
   }
-  return { original: origLines.join("\n"), modified: modLines.join("\n") };
+
+  const originalParts: string[] = [];
+  const modifiedParts: string[] = [];
+
+  edits.forEach((edit, index) => {
+    const oldText = edit.oldText ?? "";
+    const newText = edit.newText ?? "";
+
+    if (edits.length > 1) {
+      const label = `── edit ${index + 1}`;
+      originalParts.push(label);
+      modifiedParts.push(label);
+    }
+
+    originalParts.push(oldText);
+    modifiedParts.push(newText);
+
+    if (index < edits.length - 1) {
+      originalParts.push("");
+      modifiedParts.push("");
+    }
+  });
+
+  return {
+    original: originalParts.join("\n"),
+    modified: modifiedParts.join("\n"),
+  };
 }
 
 // ── piHarnessPanelUtils — pure utilities for the Pi Harness Panel ──
@@ -139,15 +152,6 @@ export function extractStreamingPreview(argsJson: string): string {
   if (cmdMatch) return cmdMatch[1];
   // Fallback: raw accumulated JSON
   return argsJson;
-}
-
-export function isDiffContent(text: string): boolean {
-  const lines = text.split("\n");
-  if (lines.length < 2) return false;
-  const changed = lines.filter((l) => /^[+-]\s*\d/.test(l));
-  if (changed.length >= 1) return true;
-  const hunks = lines.filter((l) => l.startsWith("@@"));
-  return hunks.length > 0;
 }
 
 // ── buildTree — flatten linear chains into single-depth display items ──

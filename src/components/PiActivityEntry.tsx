@@ -3,8 +3,7 @@ import ReactMarkdown, { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import Editor from "@monaco-editor/react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
-import { DiffRenderer } from "./PiDiffRenderer";
-import { isDiffContent, formatToolInput, extractStreamingPreview, truncateJson } from "../lib/pi";
+import { formatToolInput, extractStreamingPreview, truncateJson } from "../lib/pi";
 import { inferLanguage } from "../parsers";
 
 // ── Safe link component ──
@@ -133,14 +132,13 @@ export const ActivityEntry = React.memo(function ActivityEntry({
     }
 
     case "tool-result": {
-      const isDiff = isDiffContent(entry.content);
       // Use Monaco for write tool results with syntax highlighting
-      const isWriteResult = entry.toolName === "write" && entry.filePath && !isDiff;
+      const isWriteResult = entry.toolName === "write" && entry.filePath;
       const language = isWriteResult ? inferLanguage(entry.filePath!) : undefined;
       return (
         <details className="pi-entry-collapsible" open={!collapsed}>
           <summary className="pi-entry-summary">
-            🔧 Tool Result{isDiff ? " (diff)" : ""}
+            🔧 Tool Result
             {isWriteResult ? ` (write: ${entry.filePath})` : ""}
           </summary>
           <div className="pi-entry-body">
@@ -187,8 +185,6 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                   scrollBeyondLastLine: false,
                 }}
               />
-            ) : isDiff ? (
-              <DiffRenderer content={entry.content} />
             ) : (
               <pre className="pi-entry-pre">{entry.content}</pre>
             )}

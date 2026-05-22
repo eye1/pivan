@@ -380,22 +380,6 @@ describe("piRpcSlice — toolUseStarted", () => {
     expect(log[0].type).toBe("tool-use");
   });
 
-  it("stores editDiff in the activity entry when provided", () => {
-    let state = withSession({ s1: { ...emptySession(), isRunning: true } });
-    state = reduce(
-      state,
-      toolUseStarted({
-        sessionId: "s1",
-        id: "t1",
-        name: "edit",
-        input: { old: "a", new: "b" },
-        editDiff: "-a\n+b",
-      }),
-    );
-    const logEntry = state.sessions["s1"].activityLog[0];
-    expect((logEntry as { editDiff?: string }).editDiff).toBe("-a\n+b");
-  });
-
   it("ignores when session is not running (abort during streaming)", () => {
     let state = withSession({ s1: { ...emptySession(), isRunning: false } });
     state = reduce(state, toolUseStarted({ sessionId: "s1", id: "t1", name: "bash", input: {} }));

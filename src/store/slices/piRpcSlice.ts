@@ -5,7 +5,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 export type PiRpcActivityEntry =
   | { type: "text"; delta: string; ts: number }
   | { type: "thinking"; delta: string; ts: number }
-  | { type: "tool-use"; id: string; name: string; input: unknown; editDiff?: string; ts: number }
+  | { type: "tool-use"; id: string; name: string; input: unknown; ts: number }
   | {
       type: "tool-result";
       toolUseId: string;
@@ -229,10 +229,9 @@ export const piRpcSlice = createSlice({
         id: string;
         name: string;
         input: unknown;
-        editDiff?: string;
       }>,
     ) {
-      const { sessionId: sid, id, name, input, editDiff } = action.payload;
+      const { sessionId: sid, id, name, input } = action.payload;
       if (!state.sessions[sid]) return;
       // Ignore tool events arriving after abort
       if (!state.sessions[sid].isRunning) return;
@@ -249,7 +248,6 @@ export const piRpcSlice = createSlice({
         id: id,
         name,
         input,
-        editDiff,
         ts: Date.now(),
       });
     },

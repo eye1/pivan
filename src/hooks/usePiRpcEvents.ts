@@ -163,7 +163,6 @@ export function usePiRpcEvents(
               id: payload.id,
               name: payload.name,
               input: payload.input,
-              editDiff: payload.editDiff,
             }),
           );
         }),
