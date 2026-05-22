@@ -30,9 +30,10 @@ export function groupTasksByStatus(tasks: TaskSummary[]) {
 }
 
 export function computeEpicProgressPercent(tasks: TaskSummary[]) {
-  if (tasks.length === 0) return 0;
-  const total = tasks.reduce((sum, task) => sum + normalizeTaskProgressPercent(task), 0);
-  return Math.round(total / tasks.length);
+  const active = tasks.filter((t) => !isCancelledTask(t));
+  if (active.length === 0) return 0;
+  const total = active.reduce((sum, task) => sum + normalizeTaskProgressPercent(task), 0);
+  return Math.round(total / active.length);
 }
 
 function normalizeTaskProgressPercent(task: TaskSummary) {
@@ -68,6 +69,11 @@ export function isActiveTask(task: TaskSummary) {
 export function isDoneTask(task: TaskSummary) {
   const status = task.statusText?.toLowerCase() ?? "";
   return status.startsWith("✅") || status.startsWith("❌") || status.includes("cancelled");
+}
+
+export function isCancelledTask(task: TaskSummary) {
+  const status = task.statusText?.toLowerCase() ?? "";
+  return status.startsWith("❌") || status.includes("cancelled");
 }
 
 export function compactStatus(statusText: string | null) {
