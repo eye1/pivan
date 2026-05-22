@@ -205,7 +205,7 @@ pub enum PiRpcEvent {
     ToolCallDelta { content_index: usize, delta: String },
     ToolCallEnd { content_index: usize, tool_call_id: String, tool_name: String, args_json: String },
     Question { id: String, method: String, title: Option<String>, options: Option<Vec<String>>, message: Option<String> },
-    Done { output_text: Option<String> },
+    Done,
     Response { command: String, data: serde_json::Value, #[allow(dead_code)] success: bool },
     Error(String),
 }
@@ -360,26 +360,7 @@ pub fn map_raw_event(raw: &str) -> PiRpcEvent {
             }
         }
         "agent_end" => {
-            let output_text = val.get("messages")
-                .and_then(|m| m.as_array())
-                .map(|arr| {
-                    arr.iter()
-                        .filter(|msg| msg.get("role").and_then(|v| v.as_str()) == Some("assistant"))
-                        .filter_map(|msg| {
-                            msg.get("content").and_then(|c| c.as_array())
-                                .map(|blocks| {
-                                    blocks.iter()
-                                        .filter(|b| b.get("type").and_then(|v| v.as_str()) == Some("text"))
-                                        .filter_map(|b| b.get("text").and_then(|v| v.as_str()))
-                                        .collect::<Vec<_>>()
-                                        .join("")
-                                })
-                        })
-                        .collect::<Vec<_>>()
-                        .join("\n")
-                })
-                .unwrap_or_default();
-            PiRpcEvent::Done { output_text: Some(output_text) }
+            PiRpcEvent::Done
         }
         "error" | "extension_error" => {
             let msg = val.get("error")
@@ -792,7 +773,7 @@ fn run_event_loop(
                                 ..Default::default()
                             });
                         }
-                        PiRpcEvent::Done { .. } => {
+                        PiRpcEvent::Done => {
                             emit_event(&app, "pi-rpc:done", PiRpcEventPayload {
                                 session_id: sid.clone(),
                                 ..Default::default()
@@ -1029,9 +1010,7 @@ mod tests {
     fn test_map_agent_end() {
         let raw = r#"{"type":"agent_end","messages":[{"role":"assistant","content":[{"type":"text","text":"Done"}]}]}"#;
         match map_raw_event(raw) {
-            PiRpcEvent::Done { output_text, .. } => {
-                assert_eq!(output_text.unwrap(), "Done");
-            }
+            PiRpcEvent::Done => {},
             other => panic!("Expected Done, got {:?}", other),
         }
     }
