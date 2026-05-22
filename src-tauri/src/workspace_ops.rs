@@ -62,10 +62,14 @@ pub(crate) fn read_workspace_file(path: String) -> Result<String, String> {
 
     let size = file_path.metadata().map(|m| m.len()).unwrap_or(0);
     if size > MAX_FILE_SIZE {
-        return Err(format!("File too large to open ({} MB)", size / 1024 / 1024));
+        return Err(format!(
+            "File too large to open ({} MB)",
+            size / 1024 / 1024
+        ));
     }
 
-    fs::read_to_string(&file_path).map_err(|err| format!("Failed to read {}: {}", file_path.display(), err))
+    fs::read_to_string(&file_path)
+        .map_err(|err| format!("Failed to read {}: {}", file_path.display(), err))
 }
 
 pub(crate) fn read_workspace_asset_data_url(path: String) -> Result<String, String> {
@@ -78,10 +82,14 @@ pub(crate) fn read_workspace_asset_data_url(path: String) -> Result<String, Stri
 
     let size = file_path.metadata().map(|m| m.len()).unwrap_or(0);
     if size > MAX_FILE_SIZE {
-        return Err(format!("File too large to open ({} MB)", size / 1024 / 1024));
+        return Err(format!(
+            "File too large to open ({} MB)",
+            size / 1024 / 1024
+        ));
     }
 
-    let bytes = fs::read(&file_path).map_err(|err| format!("Failed to read {}: {}", file_path.display(), err))?;
+    let bytes = fs::read(&file_path)
+        .map_err(|err| format!("Failed to read {}: {}", file_path.display(), err))?;
     let mime_type = infer_asset_mime_type(&file_path);
     let encoded = base64::engine::general_purpose::STANDARD.encode(bytes);
 
@@ -107,7 +115,10 @@ pub(crate) fn open_workspace_path_in_default_app(path: String) -> Result<(), Str
     if status.success() {
         Ok(())
     } else {
-        Err(format!("Default app open command failed for {}", file_path.display()))
+        Err(format!(
+            "Default app open command failed for {}",
+            file_path.display()
+        ))
     }
 }
 
@@ -145,13 +156,20 @@ pub(crate) fn write_workspace_file(path: String, content: String) -> Result<(), 
         return Err(format!("Not a file: {}", file_path.display()));
     }
     if content.len() as u64 > MAX_FILE_SIZE {
-        return Err(format!("Content too large to write ({} MB)", content.len() / 1024 / 1024));
+        return Err(format!(
+            "Content too large to write ({} MB)",
+            content.len() / 1024 / 1024
+        ));
     }
 
-    fs::write(&file_path, content).map_err(|err| format!("Failed to write {}: {}", file_path.display(), err))
+    fs::write(&file_path, content)
+        .map_err(|err| format!("Failed to write {}: {}", file_path.display(), err))
 }
 
-pub(crate) fn create_workspace_directory(parent_path: String, name: String) -> Result<String, String> {
+pub(crate) fn create_workspace_directory(
+    parent_path: String,
+    name: String,
+) -> Result<String, String> {
     let workspace_root = current_workspace_root()?;
     let parent_directory = ensure_workspace_path_allow_missing(&workspace_root, &parent_path)?;
     let validated_name = validate_new_entry_name(&name)?;
@@ -161,7 +179,8 @@ pub(crate) fn create_workspace_directory(parent_path: String, name: String) -> R
     }
 
     let new_directory = parent_directory.join(validated_name);
-    fs::create_dir(&new_directory).map_err(|err| format!("Failed to create {}: {}", new_directory.display(), err))?;
+    fs::create_dir(&new_directory)
+        .map_err(|err| format!("Failed to create {}: {}", new_directory.display(), err))?;
 
     Ok(new_directory.display().to_string())
 }
@@ -199,8 +218,13 @@ pub(crate) fn delete_workspace_entry(path: String) -> Result<(), String> {
     }
 
     if target_path.is_dir() {
-        fs::remove_dir_all(&target_path)
-            .map_err(|err| format!("Failed to delete directory {}: {}", target_path.display(), err))?;
+        fs::remove_dir_all(&target_path).map_err(|err| {
+            format!(
+                "Failed to delete directory {}: {}",
+                target_path.display(),
+                err
+            )
+        })?;
     } else if target_path.is_file() {
         fs::remove_file(&target_path)
             .map_err(|err| format!("Failed to delete file {}: {}", target_path.display(), err))?;
@@ -215,12 +239,12 @@ pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
     // Collect candidate directories to check.
     // When launched from Finder, current_dir() might not be within the workspace.
     let mut candidates: Vec<PathBuf> = Vec::new();
-    
+
     // 1. Current directory (works when launched from terminal in the workspace)
     if let Ok(dir) = env::current_dir() {
         candidates.push(dir);
     }
-    
+
     // 2. Executable's directory (works when .app is near the workspace)
     if let Ok(mut exe_path) = env::current_exe() {
         // Pop to get the directory containing the executable
@@ -230,17 +254,17 @@ pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
             candidates.push(ancestor.to_path_buf());
         }
     }
-    
+
     // 3. Environment variable override
     if let Ok(root) = env::var("KM_REPO_TASKS_ROOT") {
         candidates.push(PathBuf::from(root));
     }
-    
+
     // 4. Common development locations (check HOME env var)
     if let Ok(home) = env::var("HOME") {
         candidates.push(PathBuf::from(home).join("IdeaProjects/km-repo-tasks"));
     }
-    
+
     // Deduplicate and check each candidate
     let mut seen = std::collections::HashSet::new();
     for candidate in &candidates {
@@ -250,7 +274,7 @@ pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
             }
         }
     }
-    
+
     Err("Could not resolve km-repo-tasks workspace root. Set KM_REPO_TASKS_ROOT environment variable.".to_string())
 }
 
@@ -272,7 +296,10 @@ pub(crate) fn ensure_workspace_path(
     })?;
 
     if !canonical.starts_with(&canonical_root) {
-        return Err(format!("Path is outside workspace root: {}", canonical.display()));
+        return Err(format!(
+            "Path is outside workspace root: {}",
+            canonical.display()
+        ));
     }
 
     Ok(canonical)
@@ -283,7 +310,10 @@ fn scan_workspace(root_path: PathBuf) -> Result<WorkspaceSummary, String> {
         return Err(format!("Workspace does not exist: {}", root_path.display()));
     }
     if !root_path.is_dir() {
-        return Err(format!("Workspace is not a directory: {}", root_path.display()));
+        return Err(format!(
+            "Workspace is not a directory: {}",
+            root_path.display()
+        ));
     }
 
     let epics = scan_epics(&root_path.join("epics"))?;
@@ -321,7 +351,10 @@ pub(crate) fn ensure_workspace_path_allow_missing(
         .map_err(|err| format!("Failed to resolve path {}: {}", normalized.display(), err))?;
 
     if !canonical_parent.starts_with(&canonical_root) {
-        return Err(format!("Path is outside workspace root: {}", normalized.display()));
+        return Err(format!(
+            "Path is outside workspace root: {}",
+            normalized.display()
+        ));
     }
 
     Ok(normalized)
@@ -363,8 +396,18 @@ fn collect_workspace_file_search_results(
 
             // T073: a single unreadable directory must not kill the entire search.
             // Log the error and continue — we already have partial results.
-            if let Err(err) = collect_workspace_file_search_results(workspace_root, &entry_path, query, max_results, results) {
-                eprintln!("[search_workspace_files] skipping directory {}: {}", entry_path.display(), err);
+            if let Err(err) = collect_workspace_file_search_results(
+                workspace_root,
+                &entry_path,
+                query,
+                max_results,
+                results,
+            ) {
+                eprintln!(
+                    "[search_workspace_files] skipping directory {}: {}",
+                    entry_path.display(),
+                    err
+                );
             }
             continue;
         }
@@ -441,7 +484,9 @@ fn resolve_workspace_root(start_dir: &Path) -> Result<PathBuf, String> {
 }
 
 fn is_workspace_root(path: &Path) -> bool {
-    path.join("epics").is_dir() && path.join("CLAUDE.md").is_file() && path.join("README.md").is_file()
+    path.join("epics").is_dir()
+        && path.join("CLAUDE.md").is_file()
+        && path.join("README.md").is_file()
 }
 
 fn scan_epics(epics_root: &Path) -> Result<Vec<EpicSummary>, String> {
@@ -572,11 +617,26 @@ mod tests {
 
     #[test]
     fn test_split_prefixed_name() {
-        assert_eq!(split_prefixed_name("E0007-repohub-gui", '-'), ("E0007".to_string(), "repohub-gui".to_string()));
-        assert_eq!(split_prefixed_name("T001-mvp-spec", '-'), ("T001".to_string(), "mvp-spec".to_string()));
-        assert_eq!(split_prefixed_name("nodelimiter", '-'), ("nodelimiter".to_string(), "".to_string()));
-        assert_eq!(split_prefixed_name("", '-'), ("".to_string(), "".to_string()));
-        assert_eq!(split_prefixed_name("a-b-c", '-'), ("a".to_string(), "b-c".to_string()));
+        assert_eq!(
+            split_prefixed_name("E0007-repohub-gui", '-'),
+            ("E0007".to_string(), "repohub-gui".to_string())
+        );
+        assert_eq!(
+            split_prefixed_name("T001-mvp-spec", '-'),
+            ("T001".to_string(), "mvp-spec".to_string())
+        );
+        assert_eq!(
+            split_prefixed_name("nodelimiter", '-'),
+            ("nodelimiter".to_string(), "".to_string())
+        );
+        assert_eq!(
+            split_prefixed_name("", '-'),
+            ("".to_string(), "".to_string())
+        );
+        assert_eq!(
+            split_prefixed_name("a-b-c", '-'),
+            ("a".to_string(), "b-c".to_string())
+        );
     }
 
     #[test]
@@ -586,14 +646,26 @@ mod tests {
         assert_eq!(infer_asset_mime_type(Path::new("photo.jpeg")), "image/jpeg");
         assert_eq!(infer_asset_mime_type(Path::new("anim.gif")), "image/gif");
         assert_eq!(infer_asset_mime_type(Path::new("icon.webp")), "image/webp");
-        assert_eq!(infer_asset_mime_type(Path::new("graphic.svg")), "image/svg+xml");
+        assert_eq!(
+            infer_asset_mime_type(Path::new("graphic.svg")),
+            "image/svg+xml"
+        );
         assert_eq!(infer_asset_mime_type(Path::new("image.bmp")), "image/bmp");
-        assert_eq!(infer_asset_mime_type(Path::new("favicon.ico")), "image/x-icon");
+        assert_eq!(
+            infer_asset_mime_type(Path::new("favicon.ico")),
+            "image/x-icon"
+        );
         assert_eq!(infer_asset_mime_type(Path::new("photo.avif")), "image/avif");
         assert_eq!(infer_asset_mime_type(Path::new("scan.tif")), "image/tiff");
         assert_eq!(infer_asset_mime_type(Path::new("scan.tiff")), "image/tiff");
-        assert_eq!(infer_asset_mime_type(Path::new("file.txt")), "application/octet-stream");
-        assert_eq!(infer_asset_mime_type(Path::new("noextension")), "application/octet-stream");
+        assert_eq!(
+            infer_asset_mime_type(Path::new("file.txt")),
+            "application/octet-stream"
+        );
+        assert_eq!(
+            infer_asset_mime_type(Path::new("noextension")),
+            "application/octet-stream"
+        );
         // Case-insensitive
         assert_eq!(infer_asset_mime_type(Path::new("IMAGE.PNG")), "image/png");
     }
@@ -616,14 +688,23 @@ mod tests {
     #[test]
     fn test_normalize_workspace_candidate_relative() {
         let workspace = Path::new("/home/user/workspace");
-        assert_eq!(normalize_workspace_candidate(workspace, "epics/E0007"), PathBuf::from("/home/user/workspace/epics/E0007"));
-        assert_eq!(normalize_workspace_candidate(workspace, "CLAUDE.md"), PathBuf::from("/home/user/workspace/CLAUDE.md"));
+        assert_eq!(
+            normalize_workspace_candidate(workspace, "epics/E0007"),
+            PathBuf::from("/home/user/workspace/epics/E0007")
+        );
+        assert_eq!(
+            normalize_workspace_candidate(workspace, "CLAUDE.md"),
+            PathBuf::from("/home/user/workspace/CLAUDE.md")
+        );
     }
 
     #[test]
     fn test_normalize_workspace_candidate_absolute() {
         let workspace = Path::new("/home/user/workspace");
-        assert_eq!(normalize_workspace_candidate(workspace, "/tmp/file.txt"), PathBuf::from("/tmp/file.txt"));
+        assert_eq!(
+            normalize_workspace_candidate(workspace, "/tmp/file.txt"),
+            PathBuf::from("/tmp/file.txt")
+        );
     }
 
     // -----------------------------------------------------------------------
@@ -663,7 +744,10 @@ mod tests {
     fn test_validate_new_entry_name_valid() {
         assert_eq!(validate_new_entry_name("file.txt").unwrap(), "file.txt");
         assert_eq!(validate_new_entry_name("  trimmed  ").unwrap(), "trimmed");
-        assert_eq!(validate_new_entry_name("my-document.md").unwrap(), "my-document.md");
+        assert_eq!(
+            validate_new_entry_name("my-document.md").unwrap(),
+            "my-document.md"
+        );
     }
 
     #[test]
@@ -693,7 +777,10 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let epic_md = dir.path().join("epic.md");
         fs::write(&epic_md, "# Epic\n\n**Status:** 🟡 In progress\n").unwrap();
-        assert_eq!(read_epic_status(&epic_md), Some("🟡 In progress".to_string()));
+        assert_eq!(
+            read_epic_status(&epic_md),
+            Some("🟡 In progress".to_string())
+        );
     }
 
     #[test]
@@ -717,7 +804,11 @@ mod tests {
     fn test_read_task_lock_valid() {
         let dir = tempfile::tempdir().unwrap();
         let lock_path = dir.path().join(".lock");
-        fs::write(&lock_path, r#"{"owner":"km-test","started":"2026-05-08T12:00:00Z"}"#).unwrap();
+        fs::write(
+            &lock_path,
+            r#"{"owner":"km-test","started":"2026-05-08T12:00:00Z"}"#,
+        )
+        .unwrap();
         let lock = read_task_lock(&lock_path).unwrap();
         assert_eq!(lock.owner, "km-test");
     }
@@ -767,16 +858,26 @@ mod tests {
         // Create a task with checklist
         let task_dir = epic_dir.join("T001-mvp-spec");
         fs::create_dir_all(&task_dir).unwrap();
-        fs::write(task_dir.join("checklist.md"), "## Status: ✅ Done\n**Progress:** 100%\n").unwrap();
+        fs::write(
+            task_dir.join("checklist.md"),
+            "## Status: ✅ Done\n**Progress:** 100%\n",
+        )
+        .unwrap();
 
         let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
         assert_eq!(summary.epics.len(), 1);
         assert_eq!(summary.epics[0].id, "E0007");
         assert_eq!(summary.epics[0].slug, "repohub-gui");
-        assert_eq!(summary.epics[0].status_text, Some("🟡 In progress".to_string()));
+        assert_eq!(
+            summary.epics[0].status_text,
+            Some("🟡 In progress".to_string())
+        );
         assert_eq!(summary.epics[0].tasks.len(), 1);
         assert_eq!(summary.epics[0].tasks[0].id, "T001");
-        assert_eq!(summary.epics[0].tasks[0].status_text, Some("✅ Done".to_string()));
+        assert_eq!(
+            summary.epics[0].tasks[0].status_text,
+            Some("✅ Done".to_string())
+        );
         assert_eq!(summary.epics[0].tasks[0].progress_percent, Some(100));
     }
 
@@ -792,7 +893,11 @@ mod tests {
         let task_dir = epic_dir.join("T001-mvp-spec");
         fs::create_dir_all(&task_dir).unwrap();
         fs::write(task_dir.join("checklist.md"), "## Status: 🟡 In progress\n").unwrap();
-        fs::write(task_dir.join(".lock"), r#"{"owner":"km-test","started":"2026-05-08T12:00:00Z"}"#).unwrap();
+        fs::write(
+            task_dir.join(".lock"),
+            r#"{"owner":"km-test","started":"2026-05-08T12:00:00Z"}"#,
+        )
+        .unwrap();
 
         let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
         let lock = summary.epics[0].tasks[0].lock.as_ref().unwrap();

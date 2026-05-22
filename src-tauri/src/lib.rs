@@ -104,7 +104,6 @@ struct GitRepoStatus {
     files: Vec<GitChangedFile>,
 }
 
-
 #[tauri::command]
 fn scan_current_workspace() -> Result<WorkspaceSummary, String> {
     workspace_ops::scan_current_workspace()
@@ -131,7 +130,10 @@ fn open_workspace_path_in_default_app(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn search_workspace_files(query: String, limit: Option<usize>) -> Result<Vec<FileSearchResult>, String> {
+fn search_workspace_files(
+    query: String,
+    limit: Option<usize>,
+) -> Result<Vec<FileSearchResult>, String> {
     workspace_ops::search_workspace_files(query, limit)
 }
 
@@ -146,7 +148,11 @@ fn create_workspace_directory(parent_path: String, name: String) -> Result<Strin
 }
 
 #[tauri::command]
-fn create_workspace_file(parent_path: String, name: String, content: Option<String>) -> Result<String, String> {
+fn create_workspace_file(
+    parent_path: String,
+    name: String,
+    content: Option<String>,
+) -> Result<String, String> {
     workspace_ops::create_workspace_file(parent_path, name, content)
 }
 
@@ -221,7 +227,13 @@ fn pi_rpc_start_session(
     let terminal_state: State<TerminalState> = app.state();
     let numeric_id = terminal_state.register_rpc_session(&session_id);
 
-    pi_rpc_ops::spawn_rpc_session(&session_id, session_prompt.as_deref(), app, state.0.clone(), numeric_id)?;
+    pi_rpc_ops::spawn_rpc_session(
+        &session_id,
+        session_prompt.as_deref(),
+        app,
+        state.0.clone(),
+        numeric_id,
+    )?;
     Ok(numeric_id)
 }
 
@@ -253,10 +265,7 @@ fn pi_rpc_send_answer(
 }
 
 #[tauri::command]
-fn pi_rpc_send_abort(
-    session_id: String,
-    state: State<RpcGlobalState>,
-) -> Result<(), String> {
+fn pi_rpc_send_abort(session_id: String, state: State<RpcGlobalState>) -> Result<(), String> {
     let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
     let handle = sessions
         .get_mut(&session_id)
@@ -281,11 +290,14 @@ fn pi_rpc_send_raw(
             "get_settings" => {
                 let content = pi_rpc_ops::read_settings_json()?;
                 let settings = pi_rpc_ops::parse_settings_response(&content);
-                let _ = app.emit("pi-rpc:response", serde_json::json!({
-                    "sessionId": session_id,
-                    "command": "get_settings",
-                    "data": settings,
-                }));
+                let _ = app.emit(
+                    "pi-rpc:response",
+                    serde_json::json!({
+                        "sessionId": session_id,
+                        "command": "get_settings",
+                        "data": settings,
+                    }),
+                );
                 return Ok(());
             }
             "set_setting" => {
@@ -294,23 +306,29 @@ fn pi_rpc_send_raw(
                 let key = val.get("key").and_then(|v| v.as_str()).unwrap_or("");
                 let value = val.get("value").cloned().unwrap_or(serde_json::Value::Null);
                 pi_rpc_ops::write_settings_key(key, &value)?;
-                let _ = app.emit("pi-rpc:response", serde_json::json!({
-                    "sessionId": session_id,
-                    "command": "set_setting",
-                    "success": true,
-                    "data": { "key": key, "value": value },
-                }));
+                let _ = app.emit(
+                    "pi-rpc:response",
+                    serde_json::json!({
+                        "sessionId": session_id,
+                        "command": "set_setting",
+                        "success": true,
+                        "data": { "key": key, "value": value },
+                    }),
+                );
                 return Ok(());
             }
             "list_sessions" => {
                 let content = pi_rpc_ops::list_sessions_json()?;
                 let sessions_data: serde_json::Value = serde_json::from_str(&content)
                     .map_err(|e| format!("Failed to parse sessions: {e}"))?;
-                let _ = app.emit("pi-rpc:response", serde_json::json!({
-                    "sessionId": session_id,
-                    "command": "list_sessions",
-                    "data": sessions_data,
-                }));
+                let _ = app.emit(
+                    "pi-rpc:response",
+                    serde_json::json!({
+                        "sessionId": session_id,
+                        "command": "list_sessions",
+                        "data": sessions_data,
+                    }),
+                );
                 return Ok(());
             }
             "get_commands" => {
@@ -319,10 +337,13 @@ fn pi_rpc_send_raw(
                 if let Ok(ws_root) = crate::workspace_ops::current_workspace_root() {
                     let ws_path = std::path::Path::new(&ws_root);
                     let claude_cmds = crate::pi_rpc_ops::scan_claude_commands(ws_path);
-                    let _ = app.emit("pi-rpc:claude-commands", serde_json::json!({
-                        "sessionId": session_id,
-                        "commands": claude_cmds,
-                    }));
+                    let _ = app.emit(
+                        "pi-rpc:claude-commands",
+                        serde_json::json!({
+                            "sessionId": session_id,
+                            "commands": claude_cmds,
+                        }),
+                    );
                 }
                 // Fall through to handle.send_raw so pi also returns extension commands
             }
@@ -361,7 +382,7 @@ fn start_dictation(app: AppHandle, state: State<DictationState>) -> Result<(), S
         Ok(guard) => {
             eprintln!("[dictation] Tauri command: state locked successfully");
             guard
-        },
+        }
         Err(_) => {
             eprintln!("[dictation] Tauri command: FAILED to lock state");
             return Err("Failed to lock dictation state".into());
@@ -372,9 +393,7 @@ fn start_dictation(app: AppHandle, state: State<DictationState>) -> Result<(), S
 
 #[tauri::command]
 fn stop_dictation(state: State<DictationState>) -> Result<(), String> {
-    let mut manager = state
-        .lock()
-        .map_err(|_| "Failed to lock dictation state")?;
+    let mut manager = state.lock().map_err(|_| "Failed to lock dictation state")?;
     dictation::stop_dictation(&mut manager);
     Ok(())
 }
@@ -399,9 +418,10 @@ pub fn run() {
                     .build()?;
                 menu.append(&app_submenu)?;
 
-                let dictation_item = tauri::menu::MenuItemBuilder::with_id("toggle-dictation", "Start Dictation")
-                    .accelerator("CmdOrCtrl+Shift+D")
-                    .build(app)?;
+                let dictation_item =
+                    tauri::menu::MenuItemBuilder::with_id("toggle-dictation", "Start Dictation")
+                        .accelerator("CmdOrCtrl+Shift+D")
+                        .build(app)?;
 
                 let edit_submenu = tauri::menu::SubmenuBuilder::new(app, "Edit")
                     .cut()
@@ -441,7 +461,8 @@ pub fn run() {
             // Start the filesystem watcher (replaces the 3s polling interval in the frontend).
             // The watcher runs on its own internal thread and emits `file-changed` / `directory-changed`
             // Tauri events on filesystem activity. Managed state lifetime = app lifetime.
-            let fw = file_watcher::FileWatcher::start(workspace_root.clone(), app.handle().clone())?;
+            let fw =
+                file_watcher::FileWatcher::start(workspace_root.clone(), app.handle().clone())?;
             app.manage(fw);
 
             let bridge_state = app.state::<HarnessBridgeState>();

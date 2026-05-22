@@ -1,5 +1,5 @@
 use notify::RecursiveMode;
-use notify_debouncer_mini::{new_debouncer, DebouncedEvent, DebounceEventResult};
+use notify_debouncer_mini::{new_debouncer, DebounceEventResult, DebouncedEvent};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -67,7 +67,10 @@ impl FileWatcher {
 fn is_ignored(path: &Path) -> bool {
     for pattern in IGNORE_PATTERNS {
         if let Some(dir_name) = pattern.strip_suffix('/') {
-            if path.components().any(|c| c.as_os_str() == std::ffi::OsStr::new(dir_name)) {
+            if path
+                .components()
+                .any(|c| c.as_os_str() == std::ffi::OsStr::new(dir_name))
+            {
                 return true;
             }
         } else if let Some(file_name) = path.file_name() {

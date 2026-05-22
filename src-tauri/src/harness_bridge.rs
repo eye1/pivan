@@ -241,7 +241,10 @@ mod tests {
     fn test_json_response_content_type_header() {
         let value = json!({"ok": true});
         let response = json_response(&value);
-        let content_type = response.headers().iter().find(|h| h.field.equiv("Content-Type"));
+        let content_type = response
+            .headers()
+            .iter()
+            .find(|h| h.field.equiv("Content-Type"));
         assert!(content_type.is_some());
         assert_eq!(content_type.unwrap().value.as_str(), "application/json");
     }
@@ -361,20 +364,18 @@ pub fn acquire_single_instance_lock() -> SingleInstanceGuard {
                 let _ = writeln!(file, "{}", pid);
                 return SingleInstanceGuard { path: lock_path };
             }
-            Err(_) => {
-                match read_pid_from_lock(&lock_path) {
-                    Some(pid) if is_process_alive(pid) => {
-                        eprintln!(
-                            "repohub-gui is already running (PID {}). Only one instance allowed.",
-                            pid
-                        );
-                        std::process::exit(1);
-                    }
-                    _ => {
-                        let _ = fs::remove_file(&lock_path);
-                    }
+            Err(_) => match read_pid_from_lock(&lock_path) {
+                Some(pid) if is_process_alive(pid) => {
+                    eprintln!(
+                        "repohub-gui is already running (PID {}). Only one instance allowed.",
+                        pid
+                    );
+                    std::process::exit(1);
                 }
-            }
+                _ => {
+                    let _ = fs::remove_file(&lock_path);
+                }
+            },
         }
     }
 }

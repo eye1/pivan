@@ -11,8 +11,12 @@
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "lint": "eslint src/",
-    "format": "prettier --check src/",
-    "format:fix": "prettier --write src/"
+    "format": "npm run format:js && npm run format:rust",
+    "format:fix": "npm run format:js:fix && npm run format:rust:fix",
+    "format:js": "prettier --check src/",
+    "format:js:fix": "prettier --write src/",
+    "format:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml -- --check",
+    "format:rust:fix": "cargo fmt --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {
     "@monaco-editor/react": "^4.7.0",

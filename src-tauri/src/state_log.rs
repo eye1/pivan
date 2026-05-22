@@ -31,10 +31,7 @@ pub fn init_state_log(workspace_root: &str) -> Result<(), String> {
 /// Writes are serialised via `WRITE_LOCK` — concurrent dispatches never interleave
 /// their `writeln!` calls, preventing blank lines from partial overwrites.
 #[tauri::command]
-pub async fn append_state_log_line(
-    workspace_root: String,
-    line: String,
-) -> Result<(), String> {
+pub async fn append_state_log_line(workspace_root: String, line: String) -> Result<(), String> {
     if !cfg!(debug_assertions) {
         return Ok(());
     }
@@ -54,7 +51,9 @@ pub async fn append_state_log_line(
     }
 
     // Serialise writes: concurrent async invocations must not interleave.
-    let _guard = WRITE_LOCK.lock().map_err(|e| format!("Log lock error: {}", e))?;
+    let _guard = WRITE_LOCK
+        .lock()
+        .map_err(|e| format!("Log lock error: {}", e))?;
 
     let mut file = fs::OpenOptions::new()
         .create(true)
@@ -63,7 +62,8 @@ pub async fn append_state_log_line(
         .map_err(|e| format!("Failed to open log file: {}", e))?;
 
     writeln!(file, "{}", line).map_err(|e| format!("Failed to write log line: {}", e))?;
-    file.flush().map_err(|e| format!("Failed to flush log: {}", e))?;
+    file.flush()
+        .map_err(|e| format!("Failed to flush log: {}", e))?;
 
     Ok(())
 }
@@ -80,16 +80,14 @@ fn rotate_log_file(log_dir: &Path, today: &str) -> Result<(), String> {
     loop {
         let rotated = log_dir.join(format!("{}.{}.jsonl", today, n));
         if !rotated.exists() {
-            fs::rename(&current, &rotated)
-                .map_err(|e| format!("Failed to rotate log: {}", e))?;
+            fs::rename(&current, &rotated).map_err(|e| format!("Failed to rotate log: {}", e))?;
             break;
         }
         n += 1;
         if n > 999 {
             let ts = chrono::Local::now().format("%H%M%S").to_string();
             let rotated = log_dir.join(format!("{}.{}.jsonl", today, ts));
-            fs::rename(&current, &rotated)
-                .map_err(|e| format!("Failed to rotate log: {}", e))?;
+            fs::rename(&current, &rotated).map_err(|e| format!("Failed to rotate log: {}", e))?;
             break;
         }
     }

@@ -50,7 +50,10 @@ impl TerminalState {
     /// Register an RPC session with a new numeric pseudo-terminal ID.
     /// Returns the assigned numeric ID.
     pub(crate) fn register_rpc_session(&self, uuid: &str) -> u32 {
-        let numeric_id = self.next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        let numeric_id = self
+            .next_id
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            + 1;
         if let Ok(mut sessions) = self.rpc_sessions.lock() {
             sessions.insert(numeric_id, uuid.to_string());
         }
@@ -66,7 +69,8 @@ impl TerminalState {
 
     /// Check if a numeric RPC session ID is registered.
     pub(crate) fn has_rpc_session(&self, numeric_id: u32) -> bool {
-        self.rpc_sessions.lock()
+        self.rpc_sessions
+            .lock()
             .map(|sessions| sessions.contains_key(&numeric_id))
             .unwrap_or(false)
     }
@@ -132,7 +136,8 @@ pub(crate) fn create_terminal_session(
                 Ok(0) => {
                     if !pending_utf8.is_empty() {
                         let data = String::from_utf8_lossy(&pending_utf8).to_string();
-                        let _ = app.emit("terminal-output", TerminalOutputEvent { session_id, data });
+                        let _ =
+                            app.emit("terminal-output", TerminalOutputEvent { session_id, data });
                         pending_utf8.clear();
                     }
                     let _ = app.emit("terminal-exit", TerminalExitEvent { session_id });
@@ -142,7 +147,8 @@ pub(crate) fn create_terminal_session(
                     let (data, remainder) = decode_terminal_utf8(&pending_utf8, &buffer[..count]);
                     pending_utf8 = remainder;
                     if !data.is_empty() {
-                        let _ = app.emit("terminal-output", TerminalOutputEvent { session_id, data });
+                        let _ =
+                            app.emit("terminal-output", TerminalOutputEvent { session_id, data });
                     }
                 }
                 Err(_) => {
@@ -330,7 +336,6 @@ mod tests {
         assert_eq!(data, "abcd");
         assert!(pending.is_empty());
     }
-
 }
 
 fn decode_terminal_utf8(pending: &[u8], chunk: &[u8]) -> (String, Vec<u8>) {

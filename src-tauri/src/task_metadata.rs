@@ -13,9 +13,10 @@ pub fn read_task_status(checklist_path: &Path) -> (Option<String>, Option<String
             .map(|value| value.trim().to_string())
     });
 
-    let progress_text = content
-        .lines()
-        .find_map(|line| line.strip_prefix("**Progress:** ").map(|value| value.trim().to_string()));
+    let progress_text = content.lines().find_map(|line| {
+        line.strip_prefix("**Progress:** ")
+            .map(|value| value.trim().to_string())
+    });
 
     let progress_percent = progress_text.as_deref().and_then(parse_progress_percent);
 
@@ -98,11 +99,7 @@ mod tests {
     fn test_read_task_status_done() {
         let dir = tempfile::tempdir().unwrap();
         let checklist = dir.path().join("checklist.md");
-        fs::write(
-            &checklist,
-            "## Status: ✅ Done\n**Progress:** 100%\n",
-        )
-        .unwrap();
+        fs::write(&checklist, "## Status: ✅ Done\n**Progress:** 100%\n").unwrap();
 
         let (status, _progress_text, progress_percent) = read_task_status(&checklist);
         assert_eq!(status.as_deref(), Some("✅ Done"));

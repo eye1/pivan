@@ -5,8 +5,8 @@ use std::sync::OnceLock;
 
 use rayon::prelude::*;
 
-use crate::{GitChangedFile, GitRepoStatus};
 use crate::workspace_ops::{current_workspace_root, ensure_workspace_path_allow_missing};
+use crate::{GitChangedFile, GitRepoStatus};
 
 pub fn list_all_git_changes() -> Result<Vec<GitRepoStatus>, String> {
     let workspace_root = current_workspace_root()?;
@@ -23,7 +23,13 @@ pub fn read_git_head_file(path: String) -> Result<Option<String>, String> {
 
     let relative_path = file_path
         .strip_prefix(&repo_root)
-        .map_err(|err| format!("Failed to resolve repo-relative path {}: {}", file_path.display(), err))?
+        .map_err(|err| {
+            format!(
+                "Failed to resolve repo-relative path {}: {}",
+                file_path.display(),
+                err
+            )
+        })?
         .to_string_lossy()
         .to_string();
 
@@ -71,7 +77,13 @@ pub fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
 
     let relative_path = target_path
         .strip_prefix(&repo_root)
-        .map_err(|err| format!("Failed to resolve repo-relative path {}: {}", target_path.display(), err))?
+        .map_err(|err| {
+            format!(
+                "Failed to resolve repo-relative path {}: {}",
+                target_path.display(),
+                err
+            )
+        })?
         .to_string_lossy()
         .replace('\\', "/");
 
@@ -80,7 +92,10 @@ pub fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
     }
 
     let mode = if target_path.is_dir() { "tree" } else { "blob" };
-    Ok(Some(format!("{}/{}/{}/{}", base_url, mode, branch, relative_path)))
+    Ok(Some(format!(
+        "{}/{}/{}/{}",
+        base_url, mode, branch, relative_path
+    )))
 }
 
 pub fn commit_and_push_all(path: String, message: Option<String>) -> Result<String, String> {
@@ -156,12 +171,22 @@ fn list_all_git_changes_from_root(workspace_root: &Path) -> Result<Vec<GitRepoSt
 
     // Collect candidate repo entries first (directory read is sequential and fast).
     let candidates: Vec<(PathBuf, String)> = fs::read_dir(&repos_dir)
-        .map_err(|err| format!("Failed to read repos directory {}: {}", repos_dir.display(), err))?
+        .map_err(|err| {
+            format!(
+                "Failed to read repos directory {}: {}",
+                repos_dir.display(),
+                err
+            )
+        })?
         .filter_map(|entry| entry.ok())
         .filter(|entry| entry.path().is_dir())
         .filter_map(|entry| {
             let name = entry.file_name().to_string_lossy().to_string();
-            if name.is_empty() { None } else { Some((entry.path(), name)) }
+            if name.is_empty() {
+                None
+            } else {
+                Some((entry.path(), name))
+            }
         })
         .collect();
 
@@ -235,7 +260,10 @@ fn resolve_git_root(path: &Path) -> Result<Option<PathBuf>, String> {
     Ok(Some(PathBuf::from(repo_root)))
 }
 
-fn build_repo_status(repo_root: &Path, display_prefix: Option<&str>) -> Result<GitRepoStatus, String> {
+fn build_repo_status(
+    repo_root: &Path,
+    display_prefix: Option<&str>,
+) -> Result<GitRepoStatus, String> {
     let branch = run_git(repo_root, ["rev-parse", "--abbrev-ref", "HEAD"])
         .ok()
         .map(|value| value.trim().to_string())
@@ -261,8 +289,14 @@ fn collect_non_empty_repo_status(
     Ok(Some(status))
 }
 
-fn collect_git_changes(repo_root: &Path, display_prefix: Option<&str>) -> Result<Vec<GitChangedFile>, String> {
-    let status_output = run_git(repo_root, ["status", "--porcelain=v1", "--untracked-files=all"])?;
+fn collect_git_changes(
+    repo_root: &Path,
+    display_prefix: Option<&str>,
+) -> Result<Vec<GitChangedFile>, String> {
+    let status_output = run_git(
+        repo_root,
+        ["status", "--porcelain=v1", "--untracked-files=all"],
+    )?;
 
     let mut files = Vec::new();
     for line in status_output.lines() {
@@ -483,7 +517,10 @@ mod tests {
         assert_eq!(statuses.len(), 1);
         assert_eq!(statuses[0].repo_root, canonical_display(&repo_path));
         assert_eq!(statuses[0].files.len(), 1);
-        assert_eq!(statuses[0].files[0].repo_relative_path, "km-payment/src/main.ts");
+        assert_eq!(
+            statuses[0].files[0].repo_relative_path,
+            "km-payment/src/main.ts"
+        );
     }
 
     #[test]
@@ -502,8 +539,14 @@ mod tests {
         assert_eq!(statuses[0].repo_root, canonical_display(workspace.path()));
         assert_eq!(statuses[1].repo_root, canonical_display(&km_alpha));
         assert_eq!(statuses[2].repo_root, canonical_display(&km_zeta));
-        assert_eq!(statuses[1].files[0].repo_relative_path, "km-alpha/src/main.ts");
-        assert_eq!(statuses[2].files[0].repo_relative_path, "km-zeta/src/main.ts");
+        assert_eq!(
+            statuses[1].files[0].repo_relative_path,
+            "km-alpha/src/main.ts"
+        );
+        assert_eq!(
+            statuses[2].files[0].repo_relative_path,
+            "km-zeta/src/main.ts"
+        );
     }
 
     #[test]
