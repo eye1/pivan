@@ -4,7 +4,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 
 export type PiRpcActivityEntry =
   | { type: "text"; delta: string; ts: number }
-  | { type: "thinking"; delta: string; ts: number }
+  | { type: "thinking"; delta: string; ts: number; complete?: boolean }
   | { type: "tool-use"; id: string; name: string; input: unknown; ts: number }
   | {
       type: "tool-result";
@@ -156,13 +156,25 @@ export const piRpcSlice = createSlice({
       const { sessionId: sid, delta } = action.payload;
       const session = state.sessions[sid];
       if (!session) return;
-      // Accumulate into last thinking entry instead of creating per-delta entries
+      // Accumulate into last incomplete thinking entry instead of creating per-delta entries
       const log = session.activityLog;
       const lastEntry = log.length > 0 ? log[log.length - 1] : null;
-      if (lastEntry && lastEntry.type === "thinking") {
+      if (lastEntry && lastEntry.type === "thinking" && !lastEntry.complete) {
         lastEntry.delta += delta;
       } else {
         addActivity(session, { type: "thinking", delta, ts: Date.now() });
+      }
+    },
+
+    thinkingEnded(state, action: PayloadAction<string>) {
+      const session = state.sessions[action.payload];
+      if (!session) return;
+      for (let i = session.activityLog.length - 1; i >= 0; i--) {
+        const entry = session.activityLog[i];
+        if (entry.type === "thinking") {
+          entry.complete = true;
+          return;
+        }
       }
     },
 
@@ -325,6 +337,7 @@ export const {
   turnAborted,
   textReceived,
   thinkingReceived,
+  thinkingEnded,
   toolCallUpdate,
   toolUseStarted,
   toolUseEnded,
