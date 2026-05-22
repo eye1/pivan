@@ -9,7 +9,7 @@ import Editor from "@monaco-editor/react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { ActivityEntry } from "./PiActivityEntry";
 import { EditDiffViewer } from "./PiEditDiffViewer";
-import { formatToolInput, truncateJson } from "../lib/pi";
+import { formatToolInput, formatToolResultMeta, getToolDisplayInfo, truncateJson } from "../lib/pi";
 import { inferLanguage } from "../parsers";
 import { useMonacoWheelCapture } from "../hooks/useMonacoWheelCapture";
 
@@ -99,44 +99,60 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
         };
         const isEditTool = tu.name === "edit";
         const isWriteTool = tu.name === "write";
+        const isReadTool = tu.name === "read";
+        const isBashTool = tu.name === "bash";
+        const toolInput = tu.input as Record<string, unknown>;
+        const toolFilePath = (toolInput?.file_path as string) ?? (toolInput?.path as string) ?? "";
+        const toolDisplay = getToolDisplayInfo(tu.name, tu.input);
+        const toolDetail =
+          toolDisplay.detail || formatToolInput(tu.name, tu.input) || truncateJson(tu.input, 80);
+        const resultMeta = formatToolResultMeta(tr.content);
         rendered.push(
-          <details key={i} className="pi-entry-collapsible" open={isEditTool || isWriteTool}>
-            <summary className="pi-entry-summary">
-              <span>🔧</span> <strong>{tu.name}:</strong>{" "}
-              <span className="dimmed">
-                {formatToolInput(tu.name, tu.input) || truncateJson(tu.input, 80)}
-              </span>
+          <details
+            key={i}
+            className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}${tr.isError ? " pi-tool-error" : ""}`}
+            open={isEditTool || isWriteTool}
+          >
+            <summary className="pi-entry-summary pi-tool-summary">
+              <span className="pi-tool-icon">{toolDisplay.icon}</span>
+              <strong>{toolDisplay.label}</strong>
+              {toolDetail && (
+                <span className={`pi-tool-detail pi-tool-detail-${toolDisplay.detailKind}`}>
+                  {toolDetail}
+                </span>
+              )}
+              <span className="pi-tool-meta">{tr.isError ? "error" : resultMeta}</span>
             </summary>
-            <div className="pi-entry-body">
+            <div className="pi-entry-body pi-tool-body">
               {isWriteTool && tu.input ? (
                 <Editor
                   height={Math.min(
                     400,
-                    Math.max(
-                      100,
-                      (((tu.input as Record<string, unknown>).content as string) || "").split("\n")
-                        .length * 18,
-                    ),
+                    Math.max(100, ((toolInput.content as string) || "").split("\n").length * 18),
                   )}
-                  defaultLanguage={inferLanguage(
-                    ((tu.input as Record<string, unknown>).file_path as string) ??
-                      ((tu.input as Record<string, unknown>).path as string) ??
-                      "",
-                  )}
-                  value={((tu.input as Record<string, unknown>).content as string) || ""}
+                  defaultLanguage={inferLanguage(toolFilePath)}
+                  value={(toolInput.content as string) || ""}
+                  theme="vs-dark"
+                  onMount={attachMonacoCapture}
+                  options={READONLY_EDITOR_OPTIONS}
+                />
+              ) : isReadTool ? (
+                <Editor
+                  height={Math.min(400, Math.max(100, tr.content.split("\n").length * 18))}
+                  defaultLanguage={inferLanguage(toolFilePath)}
+                  value={tr.content}
                   theme="vs-dark"
                   onMount={attachMonacoCapture}
                   options={READONLY_EDITOR_OPTIONS}
                 />
               ) : isEditTool && tu.input ? (
-                <EditDiffViewer
-                  input={tu.input}
-                  filePath={
-                    ((tu.input as Record<string, unknown>).file_path as string) ??
-                    ((tu.input as Record<string, unknown>).path as string) ??
-                    ""
-                  }
-                />
+                <EditDiffViewer input={tu.input} filePath={toolFilePath} />
+              ) : isBashTool ? (
+                <div className="pi-bash-result">
+                  {toolDetail && <pre className="pi-bash-command">$ {toolDetail}</pre>}
+                  <div className="pi-tool-result-label">Result · {resultMeta}</div>
+                  <pre className="pi-entry-pre">{tr.content}</pre>
+                </div>
               ) : (
                 <pre className="pi-entry-pre">{tr.content}</pre>
               )}

@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { truncateJson, formatToolInput, extractStreamingPreview, routePiCommand } from "../lib/pi";
+import {
+  truncateJson,
+  formatToolInput,
+  extractStreamingPreview,
+  routePiCommand,
+  getToolDisplayInfo,
+  formatToolResultMeta,
+} from "../lib/pi";
 
 describe("truncateJson", () => {
   it("returns short strings unchanged", () => {
@@ -64,6 +71,44 @@ describe("formatToolInput", () => {
 
   it("returns empty string when field missing", () => {
     expect(formatToolInput("bash", {})).toBe("");
+  });
+});
+
+describe("getToolDisplayInfo", () => {
+  it("formats bash as a code-style command summary", () => {
+    expect(getToolDisplayInfo("bash", { command: "npm test" })).toEqual({
+      icon: "$",
+      label: "Bash",
+      detail: "npm test",
+      detailKind: "code",
+      className: "pi-tool-bash",
+    });
+  });
+
+  it("formats read as a path summary", () => {
+    expect(getToolDisplayInfo("read", { path: "src/App.tsx" })).toMatchObject({
+      icon: "📖",
+      label: "Read",
+      detail: "src/App.tsx",
+      detailKind: "path",
+    });
+  });
+
+  it("falls back for unknown tools", () => {
+    expect(getToolDisplayInfo("custom", { value: 1 })).toMatchObject({
+      icon: "🔧",
+      label: "custom",
+      detailKind: "json",
+      className: "pi-tool-custom",
+    });
+  });
+});
+
+describe("formatToolResultMeta", () => {
+  it("formats line and character counts", () => {
+    expect(formatToolResultMeta("a\nbc")).toBe("2 lines · 4 chars");
+    expect(formatToolResultMeta("x")).toBe("1 line · 1 char");
+    expect(formatToolResultMeta("")).toBe("0 lines · 0 chars");
   });
 });
 

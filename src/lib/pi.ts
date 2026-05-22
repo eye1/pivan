@@ -140,6 +140,44 @@ export function formatToolInput(name: string, input: unknown): string {
   }
 }
 
+export interface ToolDisplayInfo {
+  icon: string;
+  label: string;
+  detail: string;
+  detailKind: "code" | "path" | "text" | "json";
+  className: string;
+}
+
+const TOOL_LABELS: Record<
+  string,
+  { icon: string; label: string; detailKind: ToolDisplayInfo["detailKind"]; className: string }
+> = {
+  bash: { icon: "$", label: "Bash", detailKind: "code", className: "pi-tool-bash" },
+  read: { icon: "📖", label: "Read", detailKind: "path", className: "pi-tool-read" },
+  write: { icon: "✍️", label: "Write", detailKind: "path", className: "pi-tool-write" },
+  edit: { icon: "✂️", label: "Edit", detailKind: "path", className: "pi-tool-edit" },
+  grep: { icon: "🔎", label: "Grep", detailKind: "text", className: "pi-tool-grep" },
+  task: { icon: "🤖", label: "Task", detailKind: "text", className: "pi-tool-task" },
+};
+
+export function getToolDisplayInfo(name: string, input: unknown): ToolDisplayInfo {
+  const known = TOOL_LABELS[name];
+  const detail = formatToolInput(name, input) || truncateJson(input, 80);
+  return {
+    icon: known?.icon ?? "🔧",
+    label: (known?.label ?? name) || "Tool",
+    detail,
+    detailKind: known?.detailKind ?? (detail.startsWith("{") ? "json" : "text"),
+    className: known?.className ?? `pi-tool-${name || "unknown"}`,
+  };
+}
+
+export function formatToolResultMeta(content: string): string {
+  const lines = content.length === 0 ? 0 : content.split("\n").length;
+  const chars = content.length;
+  return `${lines} ${lines === 1 ? "line" : "lines"} · ${chars} ${chars === 1 ? "char" : "chars"}`;
+}
+
 /** Extract a streaming preview from partial tool args JSON string. */
 export function extractStreamingPreview(argsJson: string): string {
   if (!argsJson) return "...";

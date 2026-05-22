@@ -3,7 +3,7 @@ import ReactMarkdown, { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import Editor from "@monaco-editor/react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
-import { formatToolInput, extractStreamingPreview, truncateJson } from "../lib/pi";
+import { extractStreamingPreview, formatToolResultMeta, getToolDisplayInfo } from "../lib/pi";
 import { inferLanguage } from "../parsers";
 import { useMonacoWheelCapture } from "../hooks/useMonacoWheelCapture";
 
@@ -90,6 +90,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
 
     case "tool-use": {
       // Tools that show editable diffs stay open; all others collapsed
+      const toolDisplay = getToolDisplayInfo(entry.name, entry.input);
       const isEditTool = entry.name === "edit" || entry.name === "write";
       // The actual diff comes through the paired tool-result, so just show a summary here
       if (isEditTool) {
@@ -103,13 +104,13 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         const editCount = editsList ? editsList.length : 0;
         return (
           <details className="pi-entry-collapsible" open>
-            <summary className="pi-entry-summary">
-              <span>🔧</span> <strong>{entry.name}:</strong>
-              {filePath && <span className="dimmed"> {filePath}</span>}
+            <summary className="pi-entry-summary pi-tool-summary">
+              <span className="pi-tool-icon">{toolDisplay.icon}</span>
+              <strong>{toolDisplay.label}</strong>
+              {filePath && <span className="pi-tool-detail pi-tool-detail-path">{filePath}</span>}
               {editCount > 0 && (
-                <span className="dimmed">
-                  {" "}
-                  ({editCount} {editCount === 1 ? "edit" : "edits"})
+                <span className="pi-tool-meta">
+                  {editCount} {editCount === 1 ? "edit" : "edits"}
                 </span>
               )}
             </summary>
@@ -117,16 +118,26 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         );
       }
       return (
-        <details className="pi-entry-collapsible" open={isPendingTool}>
-          <summary className="pi-entry-summary">
-            <span>🔧</span> <strong>{entry.name}:</strong>{" "}
-            <span className="dimmed">
-              {formatToolInput(entry.name, entry.input) || truncateJson(entry.input, 80)}
-            </span>
+        <details
+          className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}`}
+          open={isPendingTool}
+        >
+          <summary className="pi-entry-summary pi-tool-summary">
+            <span className="pi-tool-icon">{toolDisplay.icon}</span>
+            <strong>{toolDisplay.label}</strong>
+            {toolDisplay.detail && (
+              <span className={`pi-tool-detail pi-tool-detail-${toolDisplay.detailKind}`}>
+                {toolDisplay.detail}
+              </span>
+            )}
             {isPendingTool && isRunning && <LiveTimer />}
           </summary>
-          <div className="pi-entry-body">
-            <pre className="pi-entry-pre">{JSON.stringify(entry.input, null, 2)}</pre>
+          <div className="pi-entry-body pi-tool-body">
+            {entry.name === "bash" && toolDisplay.detail ? (
+              <pre className="pi-bash-command">$ {toolDisplay.detail}</pre>
+            ) : (
+              <pre className="pi-entry-pre">{JSON.stringify(entry.input, null, 2)}</pre>
+            )}
           </div>
         </details>
       );
@@ -138,9 +149,15 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       const language = isWriteResult ? inferLanguage(entry.filePath!) : undefined;
       return (
         <details className="pi-entry-collapsible" open={!collapsed}>
-          <summary className="pi-entry-summary">
-            🔧 Tool Result
-            {isWriteResult ? ` (write: ${entry.filePath})` : ""}
+          <summary className="pi-entry-summary pi-tool-summary">
+            <span className="pi-tool-icon">{isWriteResult ? "✍️" : "🔧"}</span>
+            <strong>{isWriteResult ? "Write result" : "Tool result"}</strong>
+            {isWriteResult && (
+              <span className="pi-tool-detail pi-tool-detail-path">{entry.filePath}</span>
+            )}
+            <span className="pi-tool-meta">
+              {entry.isError ? "error" : formatToolResultMeta(entry.content)}
+            </span>
           </summary>
           <div className="pi-entry-body">
             {isWriteResult ? (
@@ -198,11 +215,13 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       // Try to extract the "content" field from the partial args JSON.
       const partialText = extractStreamingPreview(entry.partialArgs);
       const toolName = entry.name || "tool";
+      const toolDisplay = getToolDisplayInfo(toolName, entry.partialArgs);
       return (
         <details open className="pi-entry-collapsible">
-          <summary className="pi-entry-summary">
-            <span>🔧</span> <strong>{toolName}:</strong>{" "}
-            <span className="dimmed">streaming...</span>
+          <summary className="pi-entry-summary pi-tool-summary">
+            <span className="pi-tool-icon">{toolDisplay.icon}</span>
+            <strong>{toolDisplay.label}</strong>
+            <span className="pi-tool-detail pi-tool-detail-text">streaming...</span>
             {isRunning && <LiveTimer />}
           </summary>
           <div className="pi-entry-body">

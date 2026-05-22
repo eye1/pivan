@@ -4,7 +4,11 @@ import { ActivityFeed } from "../components/ActivityFeed";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 
 vi.mock("@monaco-editor/react", () => ({
-  default: () => null,
+  default: ({ value, defaultLanguage }: { value: string; defaultLanguage?: string }) => (
+    <div data-testid="monaco-editor" data-language={defaultLanguage}>
+      {value}
+    </div>
+  ),
 }));
 
 function renderFeed(activityLog: PiRpcActivityEntry[], isRunning = false) {
@@ -60,6 +64,39 @@ describe("ActivityFeed", () => {
 
     expect(container.querySelectorAll(".pi-entry-markdown")).toHaveLength(1);
     expect(container.querySelectorAll(".pi-entry-pre")).toHaveLength(2);
+  });
+
+  it("renders read tool results in Monaco when opened", () => {
+    const log: PiRpcActivityEntry[] = [
+      { type: "tool-use", id: "read-1", name: "read", input: { path: "src/App.tsx" }, ts: 1 },
+      {
+        type: "tool-result",
+        toolUseId: "read-1",
+        content: "const app = true;",
+        isError: false,
+        ts: 2,
+      },
+    ];
+
+    const { container, getByTestId } = renderFeed(log, false);
+
+    expect(container.querySelector(".pi-tool-read")).not.toBeNull();
+    expect(container.textContent).toContain("Read");
+    expect(container.textContent).toContain("src/App.tsx");
+    expect(getByTestId("monaco-editor").getAttribute("data-language")).toBe("typescript");
+  });
+
+  it("renders bash tool summaries with command and result metadata", () => {
+    const log: PiRpcActivityEntry[] = [
+      { type: "tool-use", id: "bash-1", name: "bash", input: { command: "npm test" }, ts: 1 },
+      { type: "tool-result", toolUseId: "bash-1", content: "ok\ndone", isError: false, ts: 2 },
+    ];
+
+    const { container } = renderFeed(log, false);
+
+    expect(container.querySelector(".pi-tool-bash")).not.toBeNull();
+    expect(container.querySelector(".pi-bash-command")?.textContent).toBe("$ npm test");
+    expect(container.textContent).toContain("2 lines · 7 chars");
   });
 
   it("renders completed thinking as markdown before the whole turn ends", () => {
