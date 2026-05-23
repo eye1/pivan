@@ -10,12 +10,12 @@ use crate::{GitChangedFile, GitRepoStatus};
 
 static GIT_SYNC_LOCK: Mutex<()> = Mutex::new(());
 
-pub fn list_all_git_changes() -> Result<Vec<GitRepoStatus>, String> {
+pub(crate) fn list_all_git_changes() -> Result<Vec<GitRepoStatus>, String> {
     let workspace_root = current_workspace_root()?;
     list_all_git_changes_from_root(&workspace_root)
 }
 
-pub fn read_git_head_file(path: String) -> Result<Option<String>, String> {
+pub(crate) fn read_git_head_file(path: String) -> Result<Option<String>, String> {
     let workspace_root = current_workspace_root()?;
     let file_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
     let repo_root = match resolve_git_root(&file_path)? {
@@ -55,7 +55,7 @@ pub fn read_git_head_file(path: String) -> Result<Option<String>, String> {
     }
 }
 
-pub fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
+pub(crate) fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
     let workspace_root = current_workspace_root()?;
     let target_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
     let repo_root = match resolve_git_root(&target_path)? {
@@ -100,7 +100,7 @@ pub fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
     )))
 }
 
-pub fn commit_and_push_all(path: String, message: Option<String>) -> Result<String, String> {
+pub(crate) fn commit_and_push_all(path: String, message: Option<String>) -> Result<String, String> {
     let workspace_root = current_workspace_root()?;
     let target_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
     let repo_root = match resolve_git_root(&target_path)? {
@@ -140,7 +140,7 @@ pub fn commit_and_push_all(path: String, message: Option<String>) -> Result<Stri
     ))
 }
 
-pub fn sync_workspace_on_pi_start() -> Result<String, String> {
+pub(crate) fn sync_workspace_on_pi_start() -> Result<String, String> {
     let _guard = GIT_SYNC_LOCK
         .lock()
         .map_err(|e| format!("Git sync lock error: {e}"))?;
@@ -149,7 +149,7 @@ pub fn sync_workspace_on_pi_start() -> Result<String, String> {
     sync_pull_rebase(&workspace_root)
 }
 
-pub fn sync_workspace_on_pi_turn_done() -> Result<String, String> {
+pub(crate) fn sync_workspace_on_pi_turn_done() -> Result<String, String> {
     let _guard = GIT_SYNC_LOCK
         .lock()
         .map_err(|e| format!("Git sync lock error: {e}"))?;

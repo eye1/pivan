@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::Path;
 
-pub fn read_task_status(checklist_path: &Path) -> (Option<String>, Option<String>, Option<u8>) {
+pub(crate) fn read_task_status(checklist_path: &Path) -> (Option<String>, Option<String>, Option<u8>) {
     let content = match fs::read_to_string(checklist_path) {
         Ok(content) => content,
         Err(_) => return (None, None, None),
@@ -23,7 +23,7 @@ pub fn read_task_status(checklist_path: &Path) -> (Option<String>, Option<String
     (status_text, progress_text, progress_percent)
 }
 
-pub fn find_latest_version_name(task_path: &Path) -> Result<Option<String>, String> {
+pub(crate) fn find_latest_version_name(task_path: &Path) -> Result<Option<String>, String> {
     let mut versions = fs::read_dir(task_path)
         .map_err(|err| format!("Failed to read {}: {}", task_path.display(), err))?
         .collect::<Result<Vec<_>, _>>()

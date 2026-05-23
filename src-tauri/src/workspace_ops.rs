@@ -607,6 +607,21 @@ fn read_task_lock(lock_path: &Path) -> Option<LockInfo> {
     serde_json::from_str::<LockInfo>(&content).ok()
 }
 
+fn validate_new_entry_name(name: &str) -> Result<&str, String> {
+    let trimmed = name.trim();
+    if trimmed.is_empty() {
+        return Err("Name cannot be empty".to_string());
+    }
+    if trimmed == "." || trimmed == ".." {
+        return Err("Invalid name".to_string());
+    }
+    if trimmed.contains('/') || trimmed.contains('\\') {
+        return Err("Name cannot contain path separators".to_string());
+    }
+
+    Ok(trimmed)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -978,19 +993,4 @@ mod tests {
         // Will fail because current_workspace_root() resolves real workspace
         // Let's test the pure path instead via read_directory on the temp root
     }
-}
-
-fn validate_new_entry_name(name: &str) -> Result<&str, String> {
-    let trimmed = name.trim();
-    if trimmed.is_empty() {
-        return Err("Name cannot be empty".to_string());
-    }
-    if trimmed == "." || trimmed == ".." {
-        return Err("Invalid name".to_string());
-    }
-    if trimmed.contains('/') || trimmed.contains('\\') {
-        return Err("Name cannot contain path separators".to_string());
-    }
-
-    Ok(trimmed)
 }

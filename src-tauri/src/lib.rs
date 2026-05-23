@@ -15,7 +15,7 @@ use state_log::{append_state_log_line, init_state_log};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use workspace_ops::current_workspace_root;
 
-pub type DictationState = std::sync::Mutex<dictation::DictationManager>;
+pub(crate) type DictationState = std::sync::Mutex<dictation::DictationManager>;
 
 #[cfg(test)]
 pub(crate) mod test_support {

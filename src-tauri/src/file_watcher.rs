@@ -31,12 +31,12 @@ struct FileWatchEvent {
 }
 
 /// Owns the debouncer; dropping stops the internal watcher thread.
-pub struct FileWatcher {
+pub(crate) struct FileWatcher {
     _debouncer: notify_debouncer_mini::Debouncer<notify::RecommendedWatcher>,
 }
 
 impl FileWatcher {
-    pub fn start(workspace_root: PathBuf, app_handle: AppHandle) -> Result<Self, String> {
+    pub(crate) fn start(workspace_root: PathBuf, app_handle: AppHandle) -> Result<Self, String> {
         let root = workspace_root.clone();
 
         let mut debouncer = new_debouncer(

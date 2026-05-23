@@ -16,78 +16,78 @@ const MAX_RPC_DIFF_PAYLOAD_BYTES: usize = 200 * 1024;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct PiRpcEventPayload {
-    pub session_id: String,
+pub(crate) struct PiRpcEventPayload {
+    pub(crate) session_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub bridge_session_id: Option<u32>,
+    pub(crate) bridge_session_id: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub delta: Option<String>,
+    pub(crate) delta: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<String>,
+    pub(crate) id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub name: Option<String>,
+    pub(crate) name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub input: Option<serde_json::Value>,
+    pub(crate) input: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub tool_use_id: Option<String>,
+    pub(crate) tool_use_id: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub content: Option<String>,
+    pub(crate) content: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub is_error: Option<bool>,
+    pub(crate) is_error: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub method: Option<String>,
+    pub(crate) method: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub title: Option<String>,
+    pub(crate) title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub options: Option<Vec<String>>,
+    pub(crate) options: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub message: Option<String>,
+    pub(crate) message: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub status: Option<String>,
+    pub(crate) status: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub command: Option<String>,
+    pub(crate) command: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub data: Option<serde_json::Value>,
+    pub(crate) data: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub file_path: Option<String>,
+    pub(crate) file_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub diff_payload: Option<PiRpcDiffPayload>,
+    pub(crate) diff_payload: Option<PiRpcDiffPayload>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct PiRpcEditHunk {
-    pub tool_call_id: Option<String>,
-    pub tool_name: String,
-    pub path: String,
-    pub before_start_line: Option<usize>,
-    pub before_end_line: Option<usize>,
-    pub after_start_line: Option<usize>,
-    pub after_end_line: Option<usize>,
-    pub old_text: String,
-    pub new_text: String,
-    pub match_status: String,
+pub(crate) struct PiRpcEditHunk {
+    pub(crate) tool_call_id: Option<String>,
+    pub(crate) tool_name: String,
+    pub(crate) path: String,
+    pub(crate) before_start_line: Option<usize>,
+    pub(crate) before_end_line: Option<usize>,
+    pub(crate) after_start_line: Option<usize>,
+    pub(crate) after_end_line: Option<usize>,
+    pub(crate) old_text: String,
+    pub(crate) new_text: String,
+    pub(crate) match_status: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct PiRpcDiffPayload {
-    pub before: String,
-    pub after: String,
-    pub source: String,
-    pub tool_call_id: Option<String>,
-    pub tool_name: String,
-    pub hunks: Vec<PiRpcEditHunk>,
+pub(crate) struct PiRpcDiffPayload {
+    pub(crate) before: String,
+    pub(crate) after: String,
+    pub(crate) source: String,
+    pub(crate) tool_call_id: Option<String>,
+    pub(crate) tool_name: String,
+    pub(crate) hunks: Vec<PiRpcEditHunk>,
 }
 
 /// A handle to a running pi RPC session. Stores stdin for command writing.
 /// The stdout reader runs in a background event loop thread.
-pub struct PiRpcSessionHandle {
-    pub stdin: ChildStdin,
+pub(crate) struct PiRpcSessionHandle {
+    pub(crate) stdin: ChildStdin,
 }
 
 impl PiRpcSessionHandle {
-    pub fn send_prompt(&mut self, message: &str) -> Result<(), String> {
+    pub(crate) fn send_prompt(&mut self, message: &str) -> Result<(), String> {
         let payload = serde_json::json!({
             "type": "prompt",
             "message": message
@@ -97,7 +97,7 @@ impl PiRpcSessionHandle {
 
     /// Send an arbitrary JSON string to pi's stdin.
     /// Translates known sidecar commands to RPC equivalents.
-    pub fn send_raw(&mut self, json: &str) -> Result<(), String> {
+    pub(crate) fn send_raw(&mut self, json: &str) -> Result<(), String> {
         // Parse to determine command type
         let val: JsonValue =
             serde_json::from_str(json).map_err(|e| format!("Invalid JSON: {e}"))?;
@@ -213,7 +213,7 @@ impl PiRpcSessionHandle {
         Ok(())
     }
 
-    pub fn send_answer(&mut self, id: &str, value: &str) -> Result<(), String> {
+    pub(crate) fn send_answer(&mut self, id: &str, value: &str) -> Result<(), String> {
         let payload = serde_json::json!({
             "type": "extension_ui_response",
             "id": id,
@@ -231,7 +231,7 @@ impl PiRpcSessionHandle {
         Ok(())
     }
 
-    pub fn send_abort(&mut self) -> Result<(), String> {
+    pub(crate) fn send_abort(&mut self) -> Result<(), String> {
         let payload = serde_json::json!({"type": "abort"});
         writeln!(
             self.stdin,
@@ -248,10 +248,10 @@ impl PiRpcSessionHandle {
 
 // ── Global state ──
 
-pub struct RpcGlobalState(pub Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>);
+pub(crate) struct RpcGlobalState(pub(crate) Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>);
 
 impl RpcGlobalState {
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         RpcGlobalState(Arc::new(Mutex::new(HashMap::new())))
     }
 }
@@ -259,13 +259,13 @@ impl RpcGlobalState {
 // ── Event mapping ──
 
 #[derive(Debug, PartialEq, Eq)]
-pub enum PiRpcSkippedReason {
+pub(crate) enum PiRpcSkippedReason {
     Internal,
     FireAndForget,
 }
 
 #[derive(Debug)]
-pub enum PiRpcEvent {
+pub(crate) enum PiRpcEvent {
     TextDelta(String),
     ThinkingDelta(String),
     ThinkingEnd,
@@ -314,7 +314,7 @@ pub enum PiRpcEvent {
 }
 
 /// Map a raw JSONL line to a typed PiRpcEvent.
-pub fn map_raw_event(raw: &str) -> PiRpcEvent {
+pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
     // Handle response type events (synchronous command responses)
     if let Ok(val) = serde_json::from_str::<serde_json::Value>(raw.trim()) {
         if val.get("type").and_then(|v| v.as_str()) == Some("response") {
@@ -875,7 +875,7 @@ fn finalize_pending_file_edit(pending: PendingFileEdit) -> Result<PiRpcDiffPaylo
 // ── Spawn + event loop ──
 
 /// Spawn a pi session via native pi --mode rpc.
-pub fn spawn_rpc_session<R: Runtime>(
+pub(crate) fn spawn_rpc_session<R: Runtime>(
     session_id: &str,
     session_prompt: Option<&str>,
     app_handle: AppHandle<R>,
@@ -920,7 +920,7 @@ fn pi_agent_dir() -> Result<std::path::PathBuf, String> {
     Ok(Path::new(&home).join(".pi/agent"))
 }
 
-pub fn read_settings_json() -> Result<String, String> {
+pub(crate) fn read_settings_json() -> Result<String, String> {
     let settings_path = pi_agent_dir()?.join("settings.json");
     fs::read_to_string(&settings_path).map_err(|e| format!("Failed to read settings.json: {e}"))
 }
@@ -935,7 +935,7 @@ fn frontend_to_settings_key(key: &str) -> &str {
     }
 }
 
-pub fn write_settings_key(key: &str, value: &JsonValue) -> Result<(), String> {
+pub(crate) fn write_settings_key(key: &str, value: &JsonValue) -> Result<(), String> {
     let settings_path = pi_agent_dir()?.join("settings.json");
     let content = fs::read_to_string(&settings_path).unwrap_or_else(|_| "{}".to_string());
     let mut settings: JsonValue = serde_json::from_str(&content).unwrap_or(serde_json::json!({}));
@@ -950,7 +950,7 @@ pub fn write_settings_key(key: &str, value: &JsonValue) -> Result<(), String> {
     Ok(())
 }
 
-pub fn parse_settings_response(raw: &str) -> JsonValue {
+pub(crate) fn parse_settings_response(raw: &str) -> JsonValue {
     let settings: JsonValue = serde_json::from_str(raw).unwrap_or(serde_json::json!({}));
     serde_json::json!({
         "settings": {
@@ -1095,7 +1095,7 @@ fn collect_sessions(dir: &Path) -> Vec<JsonValue> {
     top
 }
 
-pub fn list_sessions_json() -> Result<String, String> {
+pub(crate) fn list_sessions_json() -> Result<String, String> {
     let sessions_dir = pi_agent_dir()?.join("sessions");
     if !sessions_dir.exists() {
         return Ok(
@@ -1553,7 +1553,7 @@ fn run_event_loop<R: Runtime>(
 
 /// Scan .claude/commands/ for workspace slash commands (rh-* prefixed .md files).
 /// Parses the first H1 heading as the command description.
-pub fn scan_claude_commands(workspace_root: &Path) -> Vec<serde_json::Value> {
+pub(crate) fn scan_claude_commands(workspace_root: &Path) -> Vec<serde_json::Value> {
     let dir = workspace_root.join(".claude/commands");
     if !dir.exists() {
         return vec![];
@@ -1639,14 +1639,15 @@ mod tests {
             .spawn()
             .unwrap();
 
-        {
+        let result = {
             let stdin = child.stdin.take().unwrap();
             let mut handle = PiRpcSessionHandle { stdin };
-            f(&mut handle)?;
-        }
+            f(&mut handle)
+        };
 
         let status = child.wait().unwrap();
         assert!(status.success());
+        result?;
         Ok(fs::read_to_string(output_path).unwrap())
     }
 

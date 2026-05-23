@@ -9,7 +9,7 @@ use whisper_rs::{
     FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters, WhisperState,
 };
 
-pub struct DictationManager {
+pub(crate) struct DictationManager {
     running: Arc<AtomicBool>,
     stream: Option<cpal::Stream>,
     audio_buffer: Arc<Mutex<Vec<f32>>>,
@@ -42,7 +42,7 @@ impl Default for DictationManager {
     }
 }
 
-pub fn preload_model() -> Option<Arc<Mutex<WhisperContext>>> {
+pub(crate) fn preload_model() -> Option<Arc<Mutex<WhisperContext>>> {
     // Load the model (no mutex needed)
     get_model_path().ok().and_then(|path| {
         WhisperContext::new_with_params(&path, WhisperContextParameters::default())
@@ -51,7 +51,7 @@ pub fn preload_model() -> Option<Arc<Mutex<WhisperContext>>> {
     })
 }
 
-pub fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), String> {
+pub(crate) fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), String> {
     if m.running.load(Ordering::Relaxed) {
         return Ok(()); // silently ignore duplicate start
     }
@@ -238,7 +238,7 @@ pub fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), S
     Ok(())
 }
 
-pub fn stop_dictation(m: &mut DictationManager) {
+pub(crate) fn stop_dictation(m: &mut DictationManager) {
     m.running.store(false, Ordering::Relaxed);
     if let Some(stream) = m.stream.take() {
         drop(stream);
