@@ -326,7 +326,30 @@ localStorage.setItem("repohub-gui.state-log", "force-off");  // disable in dev
 
 - **File path:** `<workspace_root>/.repohub-gui-state-log/<YYYY-MM-DD>.jsonl`
 - **Rotation:** when current file exceeds 10 MB, rename to `<date>.<N>.jsonl`
-- **Agent debugging recipe:** `tail .repohub-gui-state-log/$(date +%F).jsonl` or `scripts/repohub-state-tail.sh [N]`
+- **Streaming coalescing:** high-frequency pi RPC stream actions (`piRpc/toolCallUpdate`, `piRpc/textReceived`, `piRpc/thinkingReceived`) are window-coalesced before writing JSONL. The log keeps one summary entry per short burst instead of one line per token/chunk.
+- **Primary use:** developer/agent debugging of runtime behaviour, event ordering, and noisy/offender action types.
+- **Tail active log:** `tail .repohub-gui-state-log/$(date +%F).jsonl` or `scripts/repohub-state-tail.sh [N]`
+
+**Quick offender scan (top action types by bytes in newest log):**
+```bash
+python3 - <<'PY'
+import collections, json, pathlib
+files = sorted(pathlib.Path('.repohub-gui-state-log').glob('*.jsonl'), key=lambda p: p.stat().st_mtime)
+if not files:
+    raise SystemExit('No state log files found')
+path = files[-1]
+counts = collections.Counter()
+bytes_by_type = collections.Counter()
+for line in path.open():
+    obj = json.loads(line)
+    t = obj.get('type', '?')
+    counts[t] += 1
+    bytes_by_type[t] += len(line)
+print(path)
+for t, n in bytes_by_type.most_common(12):
+    print(f"{t}\tlines={counts[t]}\tbytes={n}")
+PY
+```
 
 ---
 

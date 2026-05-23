@@ -38,8 +38,47 @@ function getAppSessionId(): string {
 /** Workspace root path — set on first `workspace/loaded` action. */
 let workspaceRoot: string | null = null;
 
-/** Duration tracking: timestamp of the previous action. */
-let prevTs = 0;
+/** Duration tracking: performance timestamp of the previous emitted log entry. */
+let prevPerfTs = 0;
+
+const TOOL_CALL_UPDATE_COALESCE_MS = 250;
+const STREAM_TEXT_COALESCE_MS = 300;
+
+type ActionLogEntry = {
+  ts: string;
+  appSessionId: string;
+  type: string;
+  payload: Record<string, unknown>;
+  digest: Record<string, unknown>;
+  duration_ms_since_prev: number;
+};
+
+type BufferedToolCallUpdate = {
+  sessionId: string;
+  id: string;
+  name: string;
+  inputLenStart: number;
+  inputLenEnd: number;
+  updateCount: number;
+  firstNow: number;
+  lastNow: number;
+  digest: Record<string, unknown>;
+  timeoutId: ReturnType<typeof setTimeout> | null;
+};
+
+type BufferedStreamText = {
+  type: "piRpc/textReceived" | "piRpc/thinkingReceived";
+  sessionId: string;
+  deltaLenTotal: number;
+  chunkCount: number;
+  firstNow: number;
+  lastNow: number;
+  digest: Record<string, unknown>;
+  timeoutId: ReturnType<typeof setTimeout> | null;
+};
+
+const bufferedToolCallUpdates = new Map<string, BufferedToolCallUpdate>();
+const bufferedStreamText = new Map<string, BufferedStreamText>();
 
 /** Per-slice digest functions, registered by slice. */
 const sliceDigests = new Map<string, (state: unknown) => Record<string, unknown>>();
@@ -327,6 +366,20 @@ function shouldSkip(actionType: string): boolean {
   return EXCLUDED_PATTERNS.some((p) => actionType.startsWith(p));
 }
 
+function toolCallBufferKey(sessionId: string, id: string): string {
+  return `${sessionId}::${id}`;
+}
+
+function streamTextBufferKey(type: BufferedStreamText["type"], sessionId: string): string {
+  return `${type}::${sessionId}`;
+}
+
+function clearBufferedTimeout(timeoutId: ReturnType<typeof setTimeout> | null) {
+  if (timeoutId !== null) {
+    clearTimeout(timeoutId);
+  }
+}
+
 async function flushLogLine(line: string) {
   if (!workspaceRoot) return; // Buffer not yet ready — workspace/loaded hasn't fired
   try {
@@ -336,10 +389,195 @@ async function flushLogLine(line: string) {
   }
 }
 
+function emitLogEntry(
+  type: string,
+  payload: Record<string, unknown>,
+  digest: Record<string, unknown>,
+  now = Date.now(),
+  perfNow = performance.now(),
+) {
+  const entry: ActionLogEntry = {
+    ts: localISOString(now),
+    appSessionId: getAppSessionId(),
+    type,
+    payload,
+    digest,
+    duration_ms_since_prev: prevPerfTs > 0 ? Math.round(perfNow - prevPerfTs) : 0,
+  };
+  prevPerfTs = perfNow;
+  void flushLogLine(JSON.stringify(entry));
+}
+
+function flushBufferedToolCallUpdate(key: string, perfNow = performance.now()) {
+  const buffered = bufferedToolCallUpdates.get(key);
+  if (!buffered) return;
+  clearBufferedTimeout(buffered.timeoutId);
+  bufferedToolCallUpdates.delete(key);
+  emitLogEntry(
+    "piRpc/toolCallUpdate",
+    {
+      sessionId: buffered.sessionId,
+      id: buffered.id,
+      name: buffered.name,
+      inputLenStart: buffered.inputLenStart,
+      inputLenEnd: buffered.inputLenEnd,
+      updateCount: buffered.updateCount,
+      windowMs: Math.max(0, buffered.lastNow - buffered.firstNow),
+    },
+    buffered.digest,
+    buffered.lastNow,
+    perfNow,
+  );
+}
+
+function flushBufferedStreamText(key: string, perfNow = performance.now()) {
+  const buffered = bufferedStreamText.get(key);
+  if (!buffered) return;
+  clearBufferedTimeout(buffered.timeoutId);
+  bufferedStreamText.delete(key);
+  emitLogEntry(
+    buffered.type,
+    {
+      sessionId: buffered.sessionId,
+      deltaLenTotal: buffered.deltaLenTotal,
+      chunkCount: buffered.chunkCount,
+      windowMs: Math.max(0, buffered.lastNow - buffered.firstNow),
+    },
+    buffered.digest,
+    buffered.lastNow,
+    perfNow,
+  );
+}
+
+function queueBufferedToolCallUpdate(
+  payload: unknown,
+  digest: Record<string, unknown>,
+  now = Date.now(),
+) {
+  const p = payload as { sessionId?: string; id?: string; name?: string; input?: string };
+  const sessionId = p.sessionId ?? "?";
+  const id = p.id ?? "?";
+  const key = toolCallBufferKey(sessionId, id);
+  const inputLen = p.input?.length ?? 0;
+  const existing = bufferedToolCallUpdates.get(key);
+
+  if (existing) {
+    existing.name = p.name || existing.name;
+    existing.inputLenEnd = inputLen;
+    existing.updateCount += 1;
+    existing.lastNow = now;
+    existing.digest = digest;
+    clearBufferedTimeout(existing.timeoutId);
+    existing.timeoutId = setTimeout(
+      () => flushBufferedToolCallUpdate(key),
+      TOOL_CALL_UPDATE_COALESCE_MS,
+    );
+    return;
+  }
+
+  bufferedToolCallUpdates.set(key, {
+    sessionId,
+    id,
+    name: p.name ?? "",
+    inputLenStart: inputLen,
+    inputLenEnd: inputLen,
+    updateCount: 1,
+    firstNow: now,
+    lastNow: now,
+    digest,
+    timeoutId: setTimeout(() => flushBufferedToolCallUpdate(key), TOOL_CALL_UPDATE_COALESCE_MS),
+  });
+}
+
+function queueBufferedStreamText(
+  type: BufferedStreamText["type"],
+  payload: unknown,
+  digest: Record<string, unknown>,
+  now = Date.now(),
+) {
+  const p = payload as { sessionId?: string; delta?: string };
+  const sessionId = p.sessionId ?? "?";
+  const key = streamTextBufferKey(type, sessionId);
+  const deltaLen = p.delta?.length ?? 0;
+  const existing = bufferedStreamText.get(key);
+
+  if (existing) {
+    existing.deltaLenTotal += deltaLen;
+    existing.chunkCount += 1;
+    existing.lastNow = now;
+    existing.digest = digest;
+    clearBufferedTimeout(existing.timeoutId);
+    existing.timeoutId = setTimeout(() => flushBufferedStreamText(key), STREAM_TEXT_COALESCE_MS);
+    return;
+  }
+
+  bufferedStreamText.set(key, {
+    type,
+    sessionId,
+    deltaLenTotal: deltaLen,
+    chunkCount: 1,
+    firstNow: now,
+    lastNow: now,
+    digest,
+    timeoutId: setTimeout(() => flushBufferedStreamText(key), STREAM_TEXT_COALESCE_MS),
+  });
+}
+
+function extractSessionId(payload: unknown): string | null {
+  if (typeof payload === "string") return payload;
+  if (
+    payload &&
+    typeof payload === "object" &&
+    typeof (payload as { sessionId?: unknown }).sessionId === "string"
+  ) {
+    return (payload as { sessionId: string }).sessionId;
+  }
+  return null;
+}
+
+function flushRelatedBufferedEntries(
+  actionType: string,
+  payload: unknown,
+  perfNow = performance.now(),
+) {
+  const sessionId = extractSessionId(payload);
+  if (sessionId && actionType !== "piRpc/textReceived") {
+    flushBufferedStreamText(streamTextBufferKey("piRpc/textReceived", sessionId), perfNow);
+  }
+  if (sessionId && actionType !== "piRpc/thinkingReceived") {
+    flushBufferedStreamText(streamTextBufferKey("piRpc/thinkingReceived", sessionId), perfNow);
+  }
+
+  if (actionType === "piRpc/toolUseStarted") {
+    const p = payload as { sessionId?: string; id?: string };
+    flushBufferedToolCallUpdate(toolCallBufferKey(p.sessionId ?? "?", p.id ?? "?"), perfNow);
+    return;
+  }
+
+  if (actionType === "piRpc/toolUseEnded") {
+    const p = payload as { sessionId?: string; toolUseId?: string };
+    flushBufferedToolCallUpdate(toolCallBufferKey(p.sessionId ?? "?", p.toolUseId ?? "?"), perfNow);
+  }
+}
+
+export function __resetActionLogStateForTests() {
+  for (const buffered of bufferedToolCallUpdates.values()) {
+    clearBufferedTimeout(buffered.timeoutId);
+  }
+  for (const buffered of bufferedStreamText.values()) {
+    clearBufferedTimeout(buffered.timeoutId);
+  }
+  bufferedToolCallUpdates.clear();
+  bufferedStreamText.clear();
+  appSessionId = null;
+  workspaceRoot = null;
+  prevPerfTs = 0;
+}
+
 export const actionLogMiddleware: Middleware<object, RootState> =
   (storeApi) => (next) => (action) => {
     const actionObj = action as { type: string; payload?: unknown };
-    const tStart = performance.now();
+    const perfNow = performance.now();
 
     const result = next(action);
 
@@ -354,23 +592,32 @@ export const actionLogMiddleware: Middleware<object, RootState> =
     }
 
     try {
-      const now = Date.now();
-      const durationMs = prevTs > 0 ? Math.round(performance.now() - prevTs) : 0;
-      prevTs = tStart;
-
-      const payload = serializePayload(actionObj.type, actionObj.payload);
       const digest = buildDigest(storeApi.getState());
+      const now = Date.now();
 
-      const entry = {
-        ts: localISOString(now),
-        appSessionId: getAppSessionId(),
-        type: actionObj.type,
-        payload,
+      if (actionObj.type === "piRpc/toolCallUpdate") {
+        queueBufferedToolCallUpdate(actionObj.payload, digest, now);
+        return result;
+      }
+
+      if (actionObj.type === "piRpc/textReceived") {
+        queueBufferedStreamText("piRpc/textReceived", actionObj.payload, digest, now);
+        return result;
+      }
+
+      if (actionObj.type === "piRpc/thinkingReceived") {
+        queueBufferedStreamText("piRpc/thinkingReceived", actionObj.payload, digest, now);
+        return result;
+      }
+
+      flushRelatedBufferedEntries(actionObj.type, actionObj.payload, perfNow);
+      emitLogEntry(
+        actionObj.type,
+        serializePayload(actionObj.type, actionObj.payload),
         digest,
-        duration_ms_since_prev: durationMs,
-      };
-
-      void flushLogLine(JSON.stringify(entry));
+        now,
+        perfNow,
+      );
     } catch {
       // Never throw from middleware.
     }

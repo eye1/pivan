@@ -51,7 +51,7 @@ cargo llvm-cov --manifest-path src-tauri/Cargo.toml --summary-only
 | Doc | What |
 |---|---|
 | [docs/repohub-gui-overview.md](docs/repohub-gui-overview.md) | Architecture, codebase map, ownership rules |
-| [docs/state-architecture.md](docs/state-architecture.md) | Redux slices, A1–A15 rules, selectors, testing |
+| [docs/state-architecture.md](docs/state-architecture.md) | Redux slices, A1–A15 rules, selectors, testing, and the dev-only action/state log |
 | [docs/bridge-event-matrix.md](docs/bridge-event-matrix.md) | Harness bridge events, payloads, routing |
 | [docs/checklist-schema.md](docs/checklist-schema.md) | Checklist parsing schema |
 | [../epics/E0007-repohub-gui/epic.md](../epics/E0007-repohub-gui/epic.md) | Epic scope, policies, future plans |
