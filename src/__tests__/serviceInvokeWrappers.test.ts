@@ -57,7 +57,7 @@ describe("service invoke wrappers", () => {
     await expect(resolveGitHubUrl("/repo/file.ts")).resolves.toBe("https://github.com/org/repo");
     await expect(commitAndPushAll("/repo", "message")).resolves.toBe("done");
     await expect(syncWorkspaceOnPiStart()).resolves.toBe("pulled");
-    await expect(syncWorkspaceOnPiTurnDone(true)).resolves.toBe("synced");
+    await expect(syncWorkspaceOnPiTurnDone(true, ["/repo/README.md"])).resolves.toBe("synced");
 
     expect(mockInvoke).toHaveBeenNthCalledWith(1, "list_all_git_changes");
     expect(mockInvoke).toHaveBeenNthCalledWith(2, "read_git_head_file", { path: "/repo/file.ts" });
@@ -69,6 +69,7 @@ describe("service invoke wrappers", () => {
     expect(mockInvoke).toHaveBeenNthCalledWith(5, "sync_workspace_on_pi_start");
     expect(mockInvoke).toHaveBeenNthCalledWith(6, "sync_workspace_on_pi_turn_done", {
       autoCommitEnabled: true,
+      pendingPaths: ["/repo/README.md"],
     });
   });
 

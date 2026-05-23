@@ -13,6 +13,9 @@ function makeState(overrides: Partial<GitState> = {}): GitState {
     isLoadingAllReposGitStatus: false,
     isLoadingDiff: false,
     diffNotice: null,
+    pendingGitSyncPaths: [],
+    isGitSyncRunning: false,
+    lastGitSyncAttemptAt: null,
     ...overrides,
   };
 }
@@ -27,6 +30,9 @@ describe("gitSlice — initial state", () => {
     expect(state.isLoadingAllReposGitStatus).toBe(false);
     expect(state.isLoadingDiff).toBe(false);
     expect(state.diffNotice).toBeNull();
+    expect(state.pendingGitSyncPaths).toEqual([]);
+    expect(state.isGitSyncRunning).toBe(false);
+    expect(state.lastGitSyncAttemptAt).toBeNull();
   });
 });
 
@@ -217,5 +223,40 @@ describe("gitSlice — diff actions", () => {
   it("gitDiffNoticeSet updates the diff notice", () => {
     const state = reducer(undefined, actions.gitDiffNoticeSet("custom notice"));
     expect(state.diffNotice).toBe("custom notice");
+  });
+});
+
+describe("gitSlice — pending native git sync", () => {
+  it("gitSyncPathMarked stores each path once", () => {
+    const once = reducer(undefined, actions.gitSyncPathMarked("/ws/README.md"));
+    const twice = reducer(once, actions.gitSyncPathMarked("/ws/README.md"));
+    expect(twice.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
+  });
+
+  it("gitSyncStarted records running state and attempt time", () => {
+    const state = reducer(undefined, actions.gitSyncStarted({ attemptedAt: 123 }));
+    expect(state.isGitSyncRunning).toBe(true);
+    expect(state.lastGitSyncAttemptAt).toBe(123);
+  });
+
+  it("gitSyncSucceeded clears only flushed paths", () => {
+    const state = reducer(
+      makeState({
+        pendingGitSyncPaths: ["/ws/README.md", "/ws/repohub-gui/src/App.tsx"],
+        isGitSyncRunning: true,
+      }),
+      actions.gitSyncSucceeded({ paths: ["/ws/README.md"] }),
+    );
+    expect(state.pendingGitSyncPaths).toEqual(["/ws/repohub-gui/src/App.tsx"]);
+    expect(state.isGitSyncRunning).toBe(false);
+  });
+
+  it("gitSyncFailed clears running state without clearing pending paths", () => {
+    const state = reducer(
+      makeState({ pendingGitSyncPaths: ["/ws/README.md"], isGitSyncRunning: true }),
+      actions.gitSyncFailed(),
+    );
+    expect(state.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
+    expect(state.isGitSyncRunning).toBe(false);
   });
 });

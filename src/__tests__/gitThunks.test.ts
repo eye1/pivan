@@ -1,36 +1,54 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { configureStore } from "@reduxjs/toolkit";
-import { gitSlice } from "../store/slices/gitSlice";
+import { gitSlice, gitSyncPathMarked } from "../store/slices/gitSlice";
 import { tabsSlice } from "../store/slices/tabsSlice";
 import { workspaceSlice, workspaceLoaded } from "../store/slices/workspaceSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
-import { loadAllGitStatus, commitAndPushRepo } from "../store/thunks/gitThunks";
+import {
+  loadAllGitStatus,
+  commitAndPushRepo,
+  flushPendingGitSync,
+} from "../store/thunks/gitThunks";
 
-const { mockListAllGitChanges, mockReadGitHeadFile, mockCommitAndPushAll, mockReadWorkspaceFile } =
-  vi.hoisted(() => ({
-    mockListAllGitChanges: vi.fn(),
-    mockReadGitHeadFile: vi.fn(),
-    mockCommitAndPushAll: vi.fn(),
-    mockReadWorkspaceFile: vi.fn(),
-  }));
+const {
+  mockListAllGitChanges,
+  mockReadGitHeadFile,
+  mockCommitAndPushAll,
+  mockSyncWorkspaceOnPiTurnDone,
+  mockReadWorkspaceFile,
+} = vi.hoisted(() => ({
+  mockListAllGitChanges: vi.fn(),
+  mockReadGitHeadFile: vi.fn(),
+  mockCommitAndPushAll: vi.fn(),
+  mockSyncWorkspaceOnPiTurnDone: vi.fn(),
+  mockReadWorkspaceFile: vi.fn(),
+}));
 
 vi.mock("../services/git", () => ({
   listAllGitChanges: () => mockListAllGitChanges(),
   readGitHeadFile: (path: string) => mockReadGitHeadFile(path),
   commitAndPushAll: (path: string, message?: string) => mockCommitAndPushAll(path, message),
+  syncWorkspaceOnPiTurnDone: (autoCommitEnabled: boolean, pendingPaths: string[]) =>
+    mockSyncWorkspaceOnPiTurnDone(autoCommitEnabled, pendingPaths),
 }));
 
 vi.mock("../services/workspace", () => ({
   readWorkspaceFile: (path: string) => mockReadWorkspaceFile(path),
 }));
 
-function createStore() {
+function createStore(autoCommitEnabled = false) {
   const store = configureStore({
     reducer: {
       git: gitSlice.reducer,
       tabs: tabsSlice.reducer,
       workspace: workspaceSlice.reducer,
       uiPrefs: uiPrefsSlice.reducer,
+    },
+    preloadedState: {
+      uiPrefs: {
+        ...uiPrefsSlice.reducer(undefined, { type: "@@INIT" }),
+        autoCommitEnabled,
+      },
     },
   });
 
@@ -105,6 +123,61 @@ describe("gitThunks", () => {
     const state = store.getState();
     expect(state.git.isLoadingAllReposGitStatus).toBe(false);
     expect(state.uiPrefs.workspaceError).toContain("load all git status");
+  });
+
+  it("flushPendingGitSync skips native sync when no paths are eligible", async () => {
+    const store = createStore(false);
+    store.dispatch(gitSyncPathMarked("/ws/repohub-gui/src/App.tsx"));
+
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+
+    expect(mockSyncWorkspaceOnPiTurnDone).not.toHaveBeenCalled();
+    expect(store.getState().git.pendingGitSyncPaths).toEqual(["/ws/repohub-gui/src/App.tsx"]);
+  });
+
+  it("flushPendingGitSync sends harness paths while auto-commit is off and clears them on success", async () => {
+    mockSyncWorkspaceOnPiTurnDone.mockResolvedValue("Pushed 1 workspace commit(s).");
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore(false);
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
+    store.dispatch(gitSyncPathMarked("/ws/repohub-gui/src/App.tsx"));
+
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+
+    expect(mockSyncWorkspaceOnPiTurnDone).toHaveBeenCalledWith(false, ["/ws/README.md"]);
+    expect(store.getState().git.pendingGitSyncPaths).toEqual(["/ws/repohub-gui/src/App.tsx"]);
+    expect(store.getState().git.isGitSyncRunning).toBe(false);
+  });
+
+  it("flushPendingGitSync sends all non-repos workspace paths while auto-commit is on", async () => {
+    mockSyncWorkspaceOnPiTurnDone.mockResolvedValue("Pushed 1 workspace commit(s).");
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore(true);
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
+    store.dispatch(gitSyncPathMarked("/ws/repohub-gui/src/App.tsx"));
+    store.dispatch(gitSyncPathMarked("/ws/repos/km-payment/src/index.ts"));
+
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+
+    expect(mockSyncWorkspaceOnPiTurnDone).toHaveBeenCalledWith(true, [
+      "/ws/README.md",
+      "/ws/repohub-gui/src/App.tsx",
+    ]);
+    expect(store.getState().git.pendingGitSyncPaths).toEqual(["/ws/repos/km-payment/src/index.ts"]);
+  });
+
+  it("flushPendingGitSync keeps paths pending and pushes a notification on failure", async () => {
+    mockSyncWorkspaceOnPiTurnDone.mockRejectedValue(new Error("push failed"));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore(false);
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
+
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+
+    expect(store.getState().git.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
+    expect(store.getState().uiPrefs.notifications[0]?.message).toBe(
+      "Pi git sync failed: push failed",
+    );
   });
 
   it("commitAndPushRepo refreshes all-repo status and diff content", async () => {

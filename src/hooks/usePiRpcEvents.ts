@@ -51,8 +51,8 @@ import {
 import { taskRemembered } from "../store/slices/sessionsSlice";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
 import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
-import { loadAllGitStatus } from "../store/thunks/gitThunks";
-import { syncWorkspaceOnPiStart, syncWorkspaceOnPiTurnDone } from "../services/git";
+import { flushPendingGitSync, loadAllGitStatus } from "../store/thunks/gitThunks";
+import { syncWorkspaceOnPiStart } from "../services/git";
 
 export interface PiRpcEventSetters {
   /** Data-only setters (no UI visibility mutations — A14 compliant) */
@@ -88,7 +88,7 @@ export interface PiRpcEventSetters {
 export function usePiRpcEvents(
   sessionId: string,
   cockpitSessionId: number | null,
-  autoCommitEnabled: boolean,
+  _autoCommitEnabled: boolean,
   pendingPromptPreviewRef: MutableRefObject<string | null>,
   dispatch: AppDispatch,
   setters: PiRpcEventSetters,
@@ -169,11 +169,12 @@ export function usePiRpcEvents(
     };
 
     const runGitSync = (phase: "start" | "turn-done") => {
-      const op =
-        phase === "start"
-          ? syncWorkspaceOnPiStart
-          : () => syncWorkspaceOnPiTurnDone(autoCommitEnabled);
-      void op()
+      if (phase === "turn-done") {
+        void dispatch(flushPendingGitSync({ sessionId: sid }));
+        return;
+      }
+
+      void syncWorkspaceOnPiStart()
         .then((message) => {
           if (message.startsWith("⚠️")) {
             notifyGitSyncIssue(message);
@@ -397,5 +398,5 @@ export function usePiRpcEvents(
       cancelled = true;
       listeners.forEach((u) => u());
     };
-  }, [sessionId, cockpitSessionId, autoCommitEnabled, pendingPromptPreviewRef, dispatch, setters]);
+  }, [sessionId, cockpitSessionId, _autoCommitEnabled, pendingPromptPreviewRef, dispatch, setters]);
 }

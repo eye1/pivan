@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -148,12 +149,15 @@ pub(crate) fn sync_workspace_on_pi_start() -> Result<String, String> {
     sync_pull_rebase(&workspace_root)
 }
 
-pub(crate) fn sync_workspace_on_pi_turn_done(auto_commit_enabled: bool) -> Result<String, String> {
+pub(crate) fn sync_workspace_on_pi_turn_done(
+    auto_commit_enabled: bool,
+    pending_paths: Vec<String>,
+) -> Result<String, String> {
     let _guard = GIT_SYNC_LOCK
         .lock()
         .map_err(|e| format!("Git sync lock error: {e}"))?;
     let workspace_root = current_workspace_root()?;
-    commit_and_push_workspace(&workspace_root, auto_commit_enabled)
+    commit_and_push_workspace(&workspace_root, auto_commit_enabled, &pending_paths)
 }
 
 fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
@@ -194,29 +198,25 @@ fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
 fn commit_and_push_workspace(
     workspace_root: &Path,
     auto_commit_enabled: bool,
+    pending_paths: &[String],
 ) -> Result<String, String> {
     let repo_root = resolve_git_root(workspace_root)?
         .ok_or_else(|| "No git repository found for workspace sync.".to_string())?;
+    let pending_rel_paths = pending_repo_relative_paths(workspace_root, &repo_root, pending_paths);
+    if pending_rel_paths.is_empty() {
+        return Ok("No pending watcher changes; git sync skipped.".to_string());
+    }
+
     let status = workspace_status_lines(&repo_root)?;
+    let selected_paths =
+        eligible_status_paths_for_sync(&status, &pending_rel_paths, auto_commit_enabled);
     let mut committed_files = 0usize;
 
-    if !status.is_empty() {
-        if auto_commit_enabled {
-            run_git_command(&repo_root, ["add", "-A", "--", ":!repos/"])?;
-            committed_files = status.len();
-        } else {
-            let selected_paths: Vec<String> = status
-                .iter()
-                .filter_map(|line| status_line_path(line))
-                .filter(|rel| is_harness_path(rel))
-                .collect();
-            if !selected_paths.is_empty() {
-                git_add_paths(&repo_root, &selected_paths)?;
-                committed_files = selected_paths.len();
-            }
-        }
+    if !selected_paths.is_empty() {
+        git_add_paths(&repo_root, &selected_paths)?;
+        committed_files = selected_paths.len();
 
-        if committed_files > 0 && has_staged_changes(&repo_root)? {
+        if has_staged_changes(&repo_root)? {
             let sync_user = run_git(&repo_root, ["config", "user.name"])
                 .ok()
                 .map(|s| s.trim().to_string())
@@ -241,6 +241,49 @@ fn commit_and_push_workspace(
         push_with_rebase_retry(&repo_root)?;
         Ok(format!("Pushed {unpushed} workspace commit(s)."))
     }
+}
+
+fn pending_repo_relative_paths(
+    workspace_root: &Path,
+    repo_root: &Path,
+    pending_paths: &[String],
+) -> HashSet<String> {
+    pending_paths
+        .iter()
+        .filter_map(|path| pending_path_to_repo_relative(workspace_root, repo_root, path))
+        .filter(|rel| !rel.starts_with("repos/"))
+        .collect()
+}
+
+fn pending_path_to_repo_relative(
+    workspace_root: &Path,
+    repo_root: &Path,
+    pending_path: &str,
+) -> Option<String> {
+    let path = Path::new(pending_path);
+    let absolute_path = if path.is_absolute() {
+        path.to_path_buf()
+    } else {
+        workspace_root.join(path)
+    };
+    absolute_path
+        .strip_prefix(repo_root)
+        .ok()
+        .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+        .filter(|rel| !rel.is_empty())
+}
+
+fn eligible_status_paths_for_sync(
+    status: &[String],
+    pending_rel_paths: &HashSet<String>,
+    auto_commit_enabled: bool,
+) -> Vec<String> {
+    status
+        .iter()
+        .filter_map(|line| status_line_path(line))
+        .filter(|rel| pending_rel_paths.contains(rel))
+        .filter(|rel| auto_commit_enabled || is_harness_path(rel))
+        .collect()
 }
 
 fn workspace_has_dirty_changes(repo_root: &Path) -> Result<bool, String> {
@@ -760,6 +803,72 @@ mod tests {
         assert!(is_harness_path("README.md"));
         assert!(!is_harness_path("repohub-gui/src/App.tsx"));
         assert!(!is_harness_path("repos/km-payment/src/index.ts"));
+    }
+
+    #[test]
+    fn test_eligible_status_paths_for_sync_requires_pending_paths() {
+        let status = vec![" M README.md".to_string()];
+        let pending = HashSet::new();
+
+        let selected = eligible_status_paths_for_sync(&status, &pending, false);
+
+        assert!(selected.is_empty());
+    }
+
+    #[test]
+    fn test_eligible_status_paths_for_sync_harness_only_when_auto_commit_off() {
+        let status = vec![
+            " M README.md".to_string(),
+            " M repohub-gui/src/App.tsx".to_string(),
+        ];
+        let pending = HashSet::from([
+            "README.md".to_string(),
+            "repohub-gui/src/App.tsx".to_string(),
+        ]);
+
+        let selected = eligible_status_paths_for_sync(&status, &pending, false);
+
+        assert_eq!(selected, vec!["README.md".to_string()]);
+    }
+
+    #[test]
+    fn test_eligible_status_paths_for_sync_all_pending_workspace_when_auto_commit_on() {
+        let status = vec![
+            " M README.md".to_string(),
+            " M repohub-gui/src/App.tsx".to_string(),
+            " M repohub-gui/src/main.tsx".to_string(),
+        ];
+        let pending = HashSet::from([
+            "README.md".to_string(),
+            "repohub-gui/src/App.tsx".to_string(),
+        ]);
+
+        let selected = eligible_status_paths_for_sync(&status, &pending, true);
+
+        assert_eq!(
+            selected,
+            vec![
+                "README.md".to_string(),
+                "repohub-gui/src/App.tsx".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn test_pending_repo_relative_paths_excludes_repos_and_keeps_missing_paths() {
+        let workspace_root = Path::new("/ws");
+        let repo_root = Path::new("/ws");
+        let pending = vec![
+            "/ws/README.md".to_string(),
+            "/ws/tmp/deleted.md".to_string(),
+            "/ws/repos/km-payment/src/index.ts".to_string(),
+        ];
+
+        let rels = pending_repo_relative_paths(workspace_root, repo_root, &pending);
+
+        assert!(rels.contains("README.md"));
+        assert!(rels.contains("tmp/deleted.md"));
+        assert!(!rels.contains("repos/km-payment/src/index.ts"));
     }
 
     #[test]

@@ -21,6 +21,6 @@ export function syncWorkspaceOnPiStart() {
   return invoke<string>("sync_workspace_on_pi_start");
 }
 
-export function syncWorkspaceOnPiTurnDone(autoCommitEnabled: boolean) {
-  return invoke<string>("sync_workspace_on_pi_turn_done", { autoCommitEnabled });
+export function syncWorkspaceOnPiTurnDone(autoCommitEnabled: boolean, pendingPaths: string[]) {
+  return invoke<string>("sync_workspace_on_pi_turn_done", { autoCommitEnabled, pendingPaths });
 }

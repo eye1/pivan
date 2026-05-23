@@ -77,14 +77,14 @@ Task artifact writes do not need explicit agent events. The Rust file watcher em
 
 ## Native git sync
 
-Git behavior needed by the GUI is native:
+Git behavior needed by the GUI is native and watcher-gated:
 
 - Pi RPC connect calls `sync_workspace_on_pi_start` to fetch/pull-rebase when safe.
-- Pi RPC turn completion, error, or disconnect calls `sync_workspace_on_pi_turn_done` to commit eligible workspace changes and push unpushed commits.
+- File-watcher `file-changed` events classify changed paths as harness/control eligible, full-workspace eligible, or ignored. `repos/`, build outputs, git internals, and other noisy/generated paths are excluded from workspace-level native sync.
+- Pi RPC turn completion, error, or disconnect dispatches `flushPendingGitSync`; it calls `sync_workspace_on_pi_turn_done` only when file-watcher-observed pending paths are eligible for the current auto-commit mode.
+- With auto-commit off, only pending harness/control paths are passed to native sync. With auto-commit on, all pending non-`repos/` workspace paths are passed. Deleted/missing paths remain valid pending paths so tracked removals can be staged.
 - The GUI passes its persisted `uiPrefs.autoCommitEnabled` value into native sync; there is no workspace-level `.repohub-gui-settings.json` coordination file.
-- Failures surface as persistent GUI notifications (`notificationPush`).
-
-T114 will further gate this native sync by file-watcher-observed pending changes so lifecycle events flush only when relevant files changed.
+- Successful sync clears flushed pending paths and refreshes git status. Failed sync keeps paths pending for retry and surfaces a persistent GUI notification (`notificationPush`). Skipped no-op syncs are quiet.
 
 ---
 

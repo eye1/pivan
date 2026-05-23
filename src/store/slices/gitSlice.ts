@@ -10,6 +10,9 @@ export interface GitState {
   isLoadingAllReposGitStatus: boolean;
   isLoadingDiff: boolean;
   diffNotice: string | null;
+  pendingGitSyncPaths: string[];
+  isGitSyncRunning: boolean;
+  lastGitSyncAttemptAt: number | null;
 }
 
 const initialState: GitState = {
@@ -20,6 +23,9 @@ const initialState: GitState = {
   isLoadingAllReposGitStatus: false,
   isLoadingDiff: false,
   diffNotice: null,
+  pendingGitSyncPaths: [],
+  isGitSyncRunning: false,
+  lastGitSyncAttemptAt: null,
 };
 
 /**
@@ -120,6 +126,31 @@ export const gitSlice = createSlice({
     gitDiffNoticeSet(state, action: PayloadAction<string | null>) {
       state.diffNotice = action.payload;
     },
+
+    /** File watcher observed a workspace path that may need native git sync. */
+    gitSyncPathMarked(state, action: PayloadAction<string>) {
+      if (!state.pendingGitSyncPaths.includes(action.payload)) {
+        state.pendingGitSyncPaths.push(action.payload);
+      }
+    },
+
+    /** Native git sync attempt started for currently eligible pending paths. */
+    gitSyncStarted(state, action: PayloadAction<{ attemptedAt: number }>) {
+      state.isGitSyncRunning = true;
+      state.lastGitSyncAttemptAt = action.payload.attemptedAt;
+    },
+
+    /** Native git sync finished successfully; flushed paths are no longer pending. */
+    gitSyncSucceeded(state, action: PayloadAction<{ paths: string[] }>) {
+      state.isGitSyncRunning = false;
+      const cleared = new Set(action.payload.paths);
+      state.pendingGitSyncPaths = state.pendingGitSyncPaths.filter((path) => !cleared.has(path));
+    },
+
+    /** Native git sync failed; keep paths pending so a later lifecycle boundary can retry. */
+    gitSyncFailed(state) {
+      state.isGitSyncRunning = false;
+    },
   },
 });
 
@@ -133,4 +164,8 @@ export const {
   gitDiffLoadFailed,
   gitDiffPathSelected,
   gitDiffNoticeSet,
+  gitSyncPathMarked,
+  gitSyncStarted,
+  gitSyncSucceeded,
+  gitSyncFailed,
 } = gitSlice.actions;

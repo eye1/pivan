@@ -5,10 +5,12 @@ import { computeFileWatchRoutes } from "./fileWatcherRoutes";
 import { refreshOpenCleanTabsFromDisk } from "./thunks/tabsThunks";
 import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "./thunks/workspaceThunks";
 import { loadAllGitStatus, loadDiff } from "./thunks/gitThunks";
+import { gitSyncPathMarked } from "./slices/gitSlice";
 import {
   processTaskActivatedForLivePiRpcSession,
   refreshLiveCockpitContentForTouchedFiles,
 } from "./thunks/harnessThunks";
+import { classifyGitSyncPath } from "../lib/gitSync";
 import { wasRecentlySaved } from "./recentlySaved";
 
 interface TauriFileWatchEvent {
@@ -53,6 +55,7 @@ export async function startFileWatcherListener(
 
     const schedules = new Map<string, ReturnType<typeof setTimeout>>();
     const cockpitRefreshPaths = new Set<string>();
+    const pendingGitSyncPaths = new Set<string>();
 
     const coalescedDispatch = (targetName: string, fn: () => void, delayMs = 50) => {
       const existing = schedules.get(targetName);
@@ -69,9 +72,23 @@ export async function startFileWatcherListener(
     const handleEvent = (eventKind: FileWatchEventKind, payload: TauriFileWatchEvent) => {
       const event: FileWatchEvent = { kind: eventKind, path: payload.path, subKind: payload.kind };
 
+      if (eventKind === "file-changed") {
+        const workspaceRoot = getState().workspace.summary?.root ?? null;
+        const classification = classifyGitSyncPath(payload.path, workspaceRoot);
+        if (classification.className !== "ignored") {
+          pendingGitSyncPaths.add(classification.path);
+          coalescedDispatch("markPendingGitSyncPaths", () => {
+            const paths = [...pendingGitSyncPaths];
+            pendingGitSyncPaths.clear();
+            paths.forEach((path) => dispatch(gitSyncPathMarked(path)));
+          });
+        }
+      }
+
       // Skip git refresh + directory reload + tab refresh for files we just
       // saved. The content on disk matches what the editor holds — nothing
-      // changed externally that needs re-loading.
+      // changed externally that needs re-loading. Pending native sync tracking
+      // intentionally happens above so GUI-saved files can still be committed.
       const skipDownstream = wasRecentlySaved(payload.path);
       if (skipDownstream) return;
 

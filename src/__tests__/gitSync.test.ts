@@ -1,0 +1,46 @@
+import { describe, expect, it } from "vitest";
+import { classifyGitSyncPath } from "../lib/gitSync";
+
+const ROOT = "/ws";
+
+describe("gitSync path classification", () => {
+  it("classifies harness/control files", () => {
+    expect(classifyGitSyncPath(`${ROOT}/README.md`, ROOT).className).toBe("harness");
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/v1/checklist.md`, ROOT).className).toBe(
+      "harness",
+    );
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/.lock`, ROOT).className).toBe("harness");
+    expect(classifyGitSyncPath(`${ROOT}/.claude/commands/rh-task.md`, ROOT).className).toBe(
+      "harness",
+    );
+  });
+
+  it("classifies ordinary non-repos workspace files as workspace eligible", () => {
+    const result = classifyGitSyncPath(`${ROOT}/repohub-gui/src/App.tsx`, ROOT);
+    expect(result).toEqual({
+      path: `${ROOT}/repohub-gui/src/App.tsx`,
+      relativePath: "repohub-gui/src/App.tsx",
+      className: "workspace",
+    });
+  });
+
+  it("ignores repos, generated, outside-workspace, and workspace-root paths", () => {
+    expect(classifyGitSyncPath(`${ROOT}/repos/km-payment/src/index.ts`, ROOT).className).toBe(
+      "ignored",
+    );
+    expect(
+      classifyGitSyncPath(`${ROOT}/repohub-gui/node_modules/vite/index.js`, ROOT).className,
+    ).toBe("ignored");
+    expect(
+      classifyGitSyncPath(`${ROOT}/repohub-gui/src-tauri/target/debug/app`, ROOT).className,
+    ).toBe("ignored");
+    expect(classifyGitSyncPath(`/other/file.ts`, ROOT).className).toBe("ignored");
+    expect(classifyGitSyncPath(ROOT, ROOT).className).toBe("ignored");
+  });
+
+  it("treats deleted or missing path strings as classifiable without filesystem access", () => {
+    const result = classifyGitSyncPath(`${ROOT}/tmp/deleted-note.md`, ROOT);
+    expect(result.className).toBe("workspace");
+    expect(result.relativePath).toBe("tmp/deleted-note.md");
+  });
+});

@@ -142,7 +142,7 @@ Seven slices. One file per slice, single-responsibility.
 | `sessionsSlice` | per-session `{taskPath, cockpitDiffSelection, reviewComments, overallByTurn}` | `useCockpitSessionState`, `useReviewComments`, legacy session task-path maps |
 | `selectionSlice` | `epicId`, `taskPath`, `browsedPath` | `useSelectionState` |
 | `tabsSlice` | `openTabs`, `activeTabId`, per-tab `markdownMode` | `useTabs` (state portion) |
-| `gitSlice` | `allReposGitStatus`, `selectedDiffPath`, `diffOriginalContent`, `diffModifiedContent`, loading/notice state | `useGitDiff` (state portion) |
+| `gitSlice` | `allReposGitStatus`, `selectedDiffPath`, `diffOriginalContent`, `diffModifiedContent`, `pendingGitSyncPaths`, `isGitSyncRunning`, loading/notice state | `useGitDiff` (state portion) + native git sync gating |
 | `workspaceSlice` | `workspace`, `directoryEntries`, `expandedPaths`, `loadingDirectories` | `useWorkspaceTree` (state portion) |
 | `uiPrefsSlice` | `sidebarView`, `sidebarWidth`, `piPanelHeight`, `hideDone`, `isCockpitRailExpanded`, `activeCockpitRailPanel`, `sidebarHidden`, `cockpitRailWidth`, `cockpitVisible`, `autoCommitEnabled`, `workspaceError` | `useUiPreferences`, `useAutocommitMode`, App.tsx local `useState` cells |
 
@@ -176,6 +176,8 @@ Seven slices. One file per slice, single-responsibility.
 | `openTabs` | `tabs` | ❌ | Cross-component (App + EditorArea + harness listener file refresh) |
 | `activeTabId` | `tabs` | ❌ | Cross-component (App + EditorArea) |
 | `allReposGitStatus` | `git` | ❌ | Async lifecycle (multi-repo diff scan), cross-component (Sidebar diff + per-repo commit refresh) |
+| `pendingGitSyncPaths` | `git` | ❌ | File-watcher-observed paths that can trigger native Pi lifecycle git sync when eligible |
+| `isGitSyncRunning` / `lastGitSyncAttemptAt` | `git` | ❌ | Native git sync in-flight/retry state for watcher-gated Pi lifecycle flushes |
 | `selectedDiffPath` | `git` | ❌ | Cross-component (Sidebar diff + EditorArea diff viewer) |
 | `diffOriginalContent` | `git` | ❌ | Async lifecycle (git diff load) |
 | `diffModifiedContent` | `git` | ❌ | Async lifecycle (git diff load) |
@@ -386,6 +388,7 @@ burst writes (e.g. `git checkout` of 50 files) into one trailing-edge dispatch p
 
 | Event + match | Dispatch |
 |---|---|
+| non-noisy `file-changed` under workspace root but outside `repos/` | `gitSyncPathMarked()` (debounced/coalesced pending native sync path) |
 | `file-changed` on a tab's underlying path | `refreshOpenCleanTabsFromDisk()` |
 | `file-changed` on `epics/**/checklist.md`, `plan.md`, `trace.md` | `refreshWorkspaceSummary()` |
 | `file-changed` on any path in workspace while Diff is open | `loadAllGitStatus()` |
@@ -396,10 +399,13 @@ burst writes (e.g. `git checkout` of 50 files) into one trailing-edge dispatch p
 ### A14 conformance
 
 The file-watcher listener follows A14 identically to the harness listener: dispatches only
-per-domain data writes (workspace, tabs, git). UI-state actions (`userTabActivated`, `userTabClosed`,
+per-domain data writes (workspace, tabs, git). Pending native sync tracking is a git-domain fact:
+file changes mark `git.pendingGitSyncPaths`, while Pi lifecycle events call a git thunk that flushes
+only eligible pending paths. UI-state actions (`userTabActivated`, `userTabClosed`,
 `userLiveSessionChanged`, `userTaskOpened`, `userSelectionCleared`, `userCockpitShown`, `userCockpitHidden`)
 are forbidden. Failures from file-watcher-triggered IO may surface via the
-`workspaceErrorSet` carve-out (audit Finding 1).
+`workspaceErrorSet` carve-out (audit Finding 1), and native git sync failures surface as persistent
+notifications.
 
 ### Action log impact
 

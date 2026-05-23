@@ -168,7 +168,7 @@ The Rust backend resolves the workspace root from `cwd` at startup by walking up
 - **Tasks** — every `T**/` inside each epic becomes a `TaskSummary` (id, slug, path, status/progress parsed from `checklist.md`, latest version folder name)
 - **Repos** — every subfolder of `repos/` becomes a `RepoSummary`
 
-The GUI re-scans the workspace on startup, window focus, and file-watcher events. The Rust file watcher is the canonical refresh source for task artifacts, open clean tabs, project tree changes, and git status refreshes.
+The GUI re-scans the workspace on startup, window focus, and file-watcher events. The Rust file watcher is the canonical refresh source for task artifacts, open clean tabs, project tree changes, git status refreshes, and pending native git sync path tracking.
 
 **Parsing rule:** `checklist.md` status is read from the first line matching `**Status:** ...` or `## Status: ...`. Progress percent is parsed from the first number in the `**Progress:** ...` line.
 
@@ -260,6 +260,7 @@ The full canonical event catalog lives at [`integration-event-sources.md`](integ
 | `pi-rpc:file-edited` | Records before/after edit facts and hunk metadata; refreshes touched open tabs |
 | `.lock` file watcher event | Activates task for the live registered Pi RPC cockpit session and loads checklist/trace |
 | task artifact file watcher event | Refreshes loaded cockpit checklist/trace content |
+| non-noisy file watcher event | Marks a pending native git sync path; Pi lifecycle flushes commit/push only when eligible pending paths exist |
 
 No external event type opens, hides, retargets, or activates any UI surface. The user opens the cockpit when they want to look at it; the cockpit then renders whatever the live session's per-session state currently holds.
 
@@ -270,7 +271,7 @@ Dirty (unsaved) editor tabs are never overwritten by a refresh. Only clean tabs 
 There is no HTTP harness planner/executor path. Cockpit facts are written by two native flows:
 
 1. **Pi RPC listener** (`hooks/usePiRpcEvents.ts`) — subscribes to typed `pi-rpc:*` Tauri events and writes Pi panel state plus cockpit turn/file activity for the numeric Pi RPC cockpit session.
-2. **File watcher listener** (`store/fileWatcherListener.ts`) — refreshes open files/workspace summaries and activates tasks from `.lock` changes only for live registered Pi RPC cockpit sessions.
+2. **File watcher listener** (`store/fileWatcherListener.ts`) — refreshes open files/workspace summaries, tracks pending native git sync paths, and activates tasks from `.lock` changes only for live registered Pi RPC cockpit sessions.
 
 `store/thunks/harnessThunks.ts` now contains shared cockpit IO thunks: Pi RPC file-edited refresh, Pi RPC `.lock` task activation, and live cockpit checklist/trace refresh. UI state changes come exclusively from user gestures; the event flows write domain facts only.
 

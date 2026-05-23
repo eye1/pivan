@@ -1,5 +1,10 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import { listAllGitChanges, readGitHeadFile, commitAndPushAll } from "../../services/git";
+import {
+  listAllGitChanges,
+  readGitHeadFile,
+  commitAndPushAll,
+  syncWorkspaceOnPiTurnDone,
+} from "../../services/git";
 import { readWorkspaceFile } from "../../services/workspace";
 import type { OpenTab } from "../../types";
 import type { RootState } from "../store";
@@ -11,8 +16,12 @@ import {
   gitDiffLoadStarted,
   gitDiffLoaded,
   gitDiffLoadFailed,
+  gitSyncStarted,
+  gitSyncSucceeded,
+  gitSyncFailed,
 } from "../slices/gitSlice";
-import { workspaceErrorSet } from "../slices/uiPrefsSlice";
+import { notificationPush, workspaceErrorSet } from "../slices/uiPrefsSlice";
+import { selectEligiblePendingGitSyncPaths } from "../selectors/gitSelectors";
 import { formatError } from "../../lib/format";
 
 export const loadAllGitStatus = createAsyncThunk<void, { background?: boolean } | undefined>(
@@ -77,6 +86,47 @@ export const loadDiff = createAsyncThunk<void, { path: string; openTabs?: OpenTa
       const msg = formatError(error, `load diff for ${path}`);
       dispatch(gitDiffLoadFailed(msg));
       dispatch(workspaceErrorSet(msg));
+    }
+  },
+);
+
+export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>(
+  "git/flushPendingGitSync",
+  async ({ sessionId }, { dispatch, getState }) => {
+    const state = getState() as RootState;
+    if (state.git.isGitSyncRunning) return;
+
+    const pendingPaths = selectEligiblePendingGitSyncPaths(state);
+    if (pendingPaths.length === 0) return;
+
+    dispatch(gitSyncStarted({ attemptedAt: Date.now() }));
+    try {
+      const message = await syncWorkspaceOnPiTurnDone(
+        state.uiPrefs.autoCommitEnabled,
+        pendingPaths,
+      );
+      dispatch(gitSyncSucceeded({ paths: pendingPaths }));
+      if (message.startsWith("⚠️")) {
+        dispatch(
+          notificationPush({
+            id: `pi-git-sync:${sessionId}:${Date.now()}`,
+            type: "warning",
+            message,
+          }),
+        );
+      }
+      await dispatch(loadAllGitStatus({ background: true }));
+    } catch (error) {
+      dispatch(gitSyncFailed());
+      const message = error instanceof Error ? error.message : String(error);
+      dispatch(
+        notificationPush({
+          id: `pi-git-sync:${sessionId}:${Date.now()}`,
+          type: "error",
+          message: `Pi git sync failed: ${message}`,
+        }),
+      );
+      await dispatch(loadAllGitStatus({ background: true }));
     }
   },
 );
