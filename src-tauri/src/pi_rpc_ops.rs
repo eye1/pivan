@@ -895,14 +895,8 @@ pub fn spawn_rpc_session<R: Runtime>(
         .stderr(Stdio::piped())
         .current_dir(&workspace_root);
 
-    // RPC-mode sessions emit edit/diff cockpit facts through internal Tauri
-    // events. Keep RH_GUI_TERMINAL_SESSION_ID so explicit workspace scripts
-    // such as scripts/rh-lock.py can still emit special task lifecycle events
-    // (task-activated) through rh-gui-emit with the correct session identity.
-    command.env("RH_GUI_TERMINAL_SESSION_ID", numeric_id.to_string());
-    if cfg!(debug_assertions) {
-        command.env("REPOHUB_GUI_DEV", "1");
-    }
+    // RPC-mode sessions emit all cockpit facts through internal Tauri events;
+    // no embedded-terminal HTTP bridge environment is injected.
 
     let child = command
         .spawn()

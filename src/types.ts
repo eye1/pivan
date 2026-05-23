@@ -76,23 +76,9 @@ export type GitRepoStatus = {
 
 export type MultiRepoGitStatus = GitRepoStatus[];
 
-export type AgentStatus = "busy" | "idle" | "awaiting-input" | "unknown";
+export type AgentStatus = "busy" | "idle" | "unknown";
 
-type HarnessEventType =
-  | "session-ended"
-  | "file-editing"
-  | "file-edited"
-  | "task-activated"
-  | "agent-busy"
-  | "agent-idle"
-  | "agent-awaiting-input"
-  | "checkpoint-created"
-  | "session-updated"
-  | "files-updated"
-  | "phase-updated"
-  | "auto-commit-error";
-
-type EditSource = "harness-bridge" | "pi-rpc";
+type EditSource = "pi-rpc";
 
 type EditHunk = {
   toolCallId?: string;
@@ -147,34 +133,6 @@ export type SessionActivity = {
   editingNowPath: string | null;
   currentTurnId: string | null;
   turns: CockpitTurn[];
-};
-
-export type HarnessGuiEvent = {
-  version: number;
-  eventType: HarnessEventType;
-  taskPath: string | null;
-  filePaths: string[];
-  primaryPath: string | null;
-  note: string | null;
-  harnessSessionId: string | null;
-  harnessSessionLabel: string | null;
-  guiTerminalSessionId?: string | null;
-  diffPayload?: BridgeDiffPayload;
-};
-
-export type TerminalSessionInfo = {
-  id: number;
-  cwd: string;
-  shell: string;
-};
-
-export type TerminalOutputEvent = {
-  sessionId: number;
-  data: string;
-};
-
-export type TerminalExitEvent = {
-  sessionId: number;
 };
 
 export type CockpitDiffSelection = {

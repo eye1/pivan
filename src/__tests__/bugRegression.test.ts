@@ -2,7 +2,7 @@
  * Bug-cluster regression tests for pure utility functions.
  *
  * Covers: routePiCommand, buildEditDiffModels, mergeCommands
- * (planHarnessEvent is already extensively covered in harnessEventPlanner.test.ts)
+ * (Pi RPC-native cockpit activation is covered in harnessThunks.test.ts)
  */
 import { describe, it, expect, vi } from "vitest";
 import {

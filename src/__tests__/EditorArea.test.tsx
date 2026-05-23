@@ -148,11 +148,12 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
       cockpitVisible: false,
     },
     harness: {
-      activeTerminalSessionId: null,
       liveTerminalSessionId: null,
       sessionStatuses: {},
       sessionActivity: {},
-      sessionsList: [],
+      piRpcSessionIds: [],
+      piRpcSessionIdByBridgeId: {},
+      lastTaskActivatedAt: null,
     },
     sessions: { byId: {} },
     git: {

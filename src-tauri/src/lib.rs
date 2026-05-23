@@ -1,23 +1,18 @@
 mod dictation;
 mod file_watcher;
 mod git_ops;
-pub mod harness_bridge;
 mod pi_rpc_ops;
+mod session_id_ops;
+pub mod single_instance;
 mod state_log;
 mod task_metadata;
-mod terminal_ops;
 mod workspace_ops;
 
-use serde::{Deserialize, Serialize};
-use std::fs;
-use std::sync::atomic::AtomicBool;
-use std::sync::Arc;
-use tauri::{AppHandle, Emitter, Manager, Runtime, State};
-
-use harness_bridge::{start_harness_bridge, HarnessBridgeState};
 use pi_rpc_ops::RpcGlobalState;
+use serde::{Deserialize, Serialize};
+use session_id_ops::SessionIdState;
 use state_log::{append_state_log_line, init_state_log};
-use terminal_ops::{TerminalSessionInfo, TerminalState};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use workspace_ops::current_workspace_root;
 
 pub type DictationState = std::sync::Mutex<dictation::DictationManager>;
@@ -215,36 +210,13 @@ fn commit_and_push_all(path: String, message: Option<String>) -> Result<String, 
 }
 
 #[tauri::command]
-fn create_terminal_session(
-    cwd: Option<String>,
-    app: AppHandle,
-    state: State<TerminalState>,
-) -> Result<TerminalSessionInfo, String> {
-    terminal_ops::create_terminal_session(cwd, app, state)
+fn sync_workspace_on_pi_start() -> Result<String, String> {
+    git_ops::sync_workspace_on_pi_start()
 }
 
 #[tauri::command]
-fn terminal_write(
-    session_id: u32,
-    data: String,
-    state: State<TerminalState>,
-) -> Result<(), String> {
-    terminal_ops::terminal_write(session_id, data, state)
-}
-
-#[tauri::command]
-fn resize_terminal_session(
-    session_id: u32,
-    cols: u16,
-    rows: u16,
-    state: State<TerminalState>,
-) -> Result<(), String> {
-    terminal_ops::resize_terminal_session(session_id, cols, rows, state)
-}
-
-#[tauri::command]
-fn close_terminal_session(session_id: u32, state: State<TerminalState>) -> Result<(), String> {
-    terminal_ops::close_terminal_session(session_id, state)
+fn sync_workspace_on_pi_turn_done() -> Result<String, String> {
+    git_ops::sync_workspace_on_pi_turn_done()
 }
 
 // ── Pi RPC commands ──
@@ -255,9 +227,9 @@ fn pi_rpc_start_session_inner<R: Runtime>(
     app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
-    // Register in TerminalState to get a numeric pseudo-terminal ID for bridge events.
-    let terminal_state: State<TerminalState> = app.state();
-    let numeric_id = terminal_state.register_rpc_session(&session_id);
+    // Register in SessionIdState to get a numeric cockpit session ID.
+    let session_id_state: State<SessionIdState> = app.state();
+    let numeric_id = session_id_state.register_rpc_session(&session_id);
 
     pi_rpc_ops::spawn_rpc_session(
         &session_id,
@@ -417,9 +389,9 @@ fn pi_rpc_close_session_inner<R: Runtime>(
     let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
     sessions.remove(&session_id);
 
-    // Unregister from TerminalState so stale bridge events are rejected.
-    if let Some(terminal_state) = app.try_state::<TerminalState>() {
-        terminal_state.remove_rpc_session(&session_id);
+    // Unregister from SessionIdState so stale cockpit session IDs are rejected.
+    if let Some(session_id_state) = app.try_state::<SessionIdState>() {
+        session_id_state.remove_rpc_session(&session_id);
     }
 
     Ok(())
@@ -495,8 +467,7 @@ pub fn run() {
                 let _ = app.emit("toggle-dictation", ());
             }
         })
-        .manage(TerminalState::default())
-        .manage(HarnessBridgeState::new(Arc::new(AtomicBool::new(true))))
+        .manage(SessionIdState::default())
         .manage(DictationState::default())
         .manage(RpcGlobalState::new())
         .setup(|app| {
@@ -516,16 +487,6 @@ pub fn run() {
                 file_watcher::FileWatcher::start(workspace_root.clone(), app.handle().clone())?;
             app.manage(fw);
 
-            let bridge_state = app.state::<HarnessBridgeState>();
-            let running = bridge_state.running.clone();
-            let status = start_harness_bridge(app.handle().clone(), workspace_root, running)?;
-            let bridge_state = app.state::<HarnessBridgeState>();
-            let mut current = bridge_state
-                .status
-                .lock()
-                .map_err(|_| "Failed to lock harness bridge state".to_string())?;
-            *current = Some(status);
-
             // Pre-load whisper model on a background thread (don't block setup)
             let handle = app.handle().clone();
             std::thread::spawn(move || {
@@ -540,23 +501,6 @@ pub fn run() {
                 }
             });
             Ok(())
-        })
-        .on_window_event(|_window, event| {
-            if let tauri::WindowEvent::Destroyed = event {
-                // Graceful shutdown: signal the bridge thread to stop and join it.
-                let app_handle = _window.app_handle();
-                if let Some(bridge_state) = app_handle.try_state::<HarnessBridgeState>() {
-                    bridge_state.shutdown();
-                }
-                if let Ok(root) = current_workspace_root() {
-                    let bridge_name = if cfg!(debug_assertions) {
-                        ".repohub-gui-bridge-dev.json"
-                    } else {
-                        ".repohub-gui-bridge.json"
-                    };
-                    let _ = fs::remove_file(root.join(bridge_name));
-                }
-            }
         })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_fs::init())
@@ -576,10 +520,8 @@ pub fn run() {
             read_git_head_file,
             resolve_git_hub_url,
             commit_and_push_all,
-            create_terminal_session,
-            terminal_write,
-            resize_terminal_session,
-            close_terminal_session,
+            sync_workspace_on_pi_start,
+            sync_workspace_on_pi_turn_done,
             pi_rpc_start_session,
             pi_rpc_send_input,
             pi_rpc_send_answer,
@@ -684,8 +626,7 @@ mod tests {
 
     fn test_app() -> tauri::App<MockRuntime> {
         mock_builder()
-            .manage(TerminalState::default())
-            .manage(HarnessBridgeState::new(Arc::new(AtomicBool::new(true))))
+            .manage(SessionIdState::default())
             .manage(DictationState::default())
             .manage(RpcGlobalState::new())
             .build(mock_context(noop_assets()))
@@ -1006,7 +947,7 @@ mod tests {
         .unwrap();
 
         assert_eq!(numeric_id, 1);
-        assert!(app.state::<TerminalState>().has_rpc_session(numeric_id));
+        assert!(app.state::<SessionIdState>().has_rpc_session(numeric_id));
         assert!(app
             .state::<RpcGlobalState>()
             .0
@@ -1037,15 +978,15 @@ mod tests {
             first_line,
             serde_json::json!({"type":"prompt","message":"hello from start"})
         );
-        assert!(!app.state::<TerminalState>().has_rpc_session(numeric_id));
+        assert!(!app.state::<SessionIdState>().has_rpc_session(numeric_id));
     }
 
     #[test]
     fn pi_rpc_close_session_removes_rpc_session_and_terminal_registration() {
         let app = test_app();
         let capture = insert_capture_session(&app, "s5");
-        let numeric_id = app.state::<TerminalState>().register_rpc_session("s5");
-        assert!(app.state::<TerminalState>().has_rpc_session(numeric_id));
+        let numeric_id = app.state::<SessionIdState>().register_rpc_session("s5");
+        assert!(app.state::<SessionIdState>().has_rpc_session(numeric_id));
 
         pi_rpc_close_session_inner(
             "s5".to_string(),
@@ -1060,7 +1001,7 @@ mod tests {
             .lock()
             .unwrap()
             .contains_key("s5"));
-        assert!(!app.state::<TerminalState>().has_rpc_session(numeric_id));
+        assert!(!app.state::<SessionIdState>().has_rpc_session(numeric_id));
 
         let output = finish_capture(&app, capture);
         assert_eq!(output, "");

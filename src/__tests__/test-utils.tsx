@@ -26,7 +26,6 @@ export {
   makeAgentDiffTab,
 } from "./factories";
 export { makeCockpitTurn, makeTurnFile, makeEditRecord, makeTurnWithFiles } from "./factories";
-export { makeHarnessGuiEvent } from "./factories";
 export { makeWorkspaceSummary } from "./factories";
 
 // ---------------------------------------------------------------------------
@@ -102,7 +101,7 @@ type UnlistenFn = () => void;
  * Usage:
  *   const { mockEmit } = mockTauriEvent();
  *   // In your test, trigger an event:
- *   mockEmit("harness-activity", { type: "agent-busy", ... });
+ *   mockEmit("file-changed", { path: "/ws/file.ts", kind: "modified" });
  */
 export function mockTauriEvent() {
   const listeners = new Map<string, Set<EventCallback<unknown>>>();

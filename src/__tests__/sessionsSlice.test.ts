@@ -1,7 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
   sessionsSlice,
-  sessionEnded,
   taskRemembered,
   cockpitDiffSelected,
   reviewCommentAdded,
@@ -25,8 +24,7 @@ function reduce(
 
 // Helper to seed a session with comments + diff selection + task path
 function seedFullSession(state: SessionsState, sid: number = 1): SessionsState {
-  let s = reduce(state, sessionEnded(sid));
-  s = reduce(s, taskRemembered({ sessionId: sid, taskPath: "/ws/epics/E0001/T001" }));
+  let s = reduce(state, taskRemembered({ sessionId: sid, taskPath: "/ws/epics/E0001/T001" }));
   s = reduce(
     s,
     cockpitDiffSelected({ sessionId: sid, selection: { turnId: "t1", path: "/a.ts" } }),
@@ -47,15 +45,6 @@ function seedFullSession(state: SessionsState, sid: number = 1): SessionsState {
 }
 
 // ---------------------------------------------------------------------------
-
-describe("sessionsSlice — session lifecycle", () => {
-  it("sessionEnded removes all session state", () => {
-    let s = reduce(emptyState, sessionEnded(1));
-    s = reduce(s, taskRemembered({ sessionId: 1, taskPath: "/t" }));
-    s = reduce(s, sessionEnded(1));
-    expect(s.byId[1]).toBeUndefined();
-  });
-});
 
 describe("sessionsSlice — task remembered", () => {
   it("sets task path", () => {
@@ -143,40 +132,15 @@ describe("sessionsSlice — overall comment", () => {
   });
 });
 
-describe("sessionsSlice — cross-slice cleanup regression (audit §7.3)", () => {
-  it("sessionEnded clears ALL per-session state: task path, diff selection, comments, overall", () => {
-    let s = seedFullSession(emptyState, 1);
-    // Verify everything is set
-    expect(s.byId[1].taskPath).toBe("/ws/epics/E0001/T001");
-    expect(s.byId[1].cockpitDiffSelection).toBeDefined();
-    expect(s.byId[1].reviewComments).toHaveLength(1);
-    expect(s.byId[1].overallByTurn["t1"]).toBe("LGTM");
-
-    // End session — should delete ALL in one dispatch
-    s = reduce(s, sessionEnded(1));
-    expect(s.byId[1]).toBeUndefined();
-    // No leaked state — the entire entry is gone
-    expect(Object.keys(s.byId)).toHaveLength(0);
-  });
-
-  it("sessionEnded for one session does NOT affect another session", () => {
+describe("sessionsSlice — multi-session isolation", () => {
+  it("updates for one session do NOT affect another session", () => {
     let s = seedFullSession(emptyState, 1);
     s = seedFullSession(s, 2);
-    s = reduce(s, sessionEnded(1));
+    s = reduce(s, taskRemembered({ sessionId: 1, taskPath: null }));
 
-    expect(s.byId[1]).toBeUndefined();
-    // Session 2 untouched
+    expect(s.byId[1].taskPath).toBeNull();
     expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T001");
     expect(s.byId[2].reviewComments).toHaveLength(1);
     expect(s.byId[2].overallByTurn["t1"]).toBe("LGTM");
-  });
-});
-
-describe("sessionsSlice — harnessSlice reacts to sessions/sessionEnded", () => {
-  it("sessions/sessionEnded action is exported for cross-slice use", () => {
-    // Verify the action creator exists and produces the right type
-    const action = sessionEnded(42);
-    expect(action.type).toBe("sessions/sessionEnded");
-    expect(action.payload).toBe(42);
   });
 });

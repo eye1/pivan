@@ -3,13 +3,13 @@ import {
   harnessSlice,
   agentBusy,
   agentIdle,
-  agentAwaitingInput,
   fileEditing,
   fileEdited,
   taskActivated,
   harnessSessionEnded,
-  activeSessionChanged,
   userLiveSessionChanged,
+  piRpcSessionRegistered,
+  piRpcSessionUnregistered,
 } from "../store/slices/harnessSlice";
 import type { HarnessState } from "../store/slices/harnessSlice";
 
@@ -20,9 +20,9 @@ import type { HarnessState } from "../store/slices/harnessSlice";
 const emptyState: HarnessState = {
   sessionStatuses: {},
   sessionActivity: {},
-  activeTerminalSessionId: null,
   liveTerminalSessionId: null,
-  sessionsList: [],
+  piRpcSessionIds: [],
+  piRpcSessionIdByBridgeId: {},
   lastTaskActivatedAt: null,
 };
 
@@ -84,19 +84,12 @@ describe("harnessSlice — agent status", () => {
     expect(state.sessionActivity[1]).toBeDefined();
   });
 
-  it("agentAwaitingInput sets status", () => {
-    const state = reduce(emptyState, agentAwaitingInput({ sessionId: 1 }));
-    expect(state.sessionStatuses[1]).toBe("awaiting-input");
-  });
-
   it("multiple agent status transitions in sequence", () => {
     let state = reduce(emptyState);
     state = reduce(state, agentBusy({ sessionId: 1, now: 1000 }));
     expect(state.sessionStatuses[1]).toBe("busy");
     state = reduce(state, agentIdle({ sessionId: 1, now: 2000 }));
     expect(state.sessionStatuses[1]).toBe("idle");
-    state = reduce(state, agentAwaitingInput({ sessionId: 1 }));
-    expect(state.sessionStatuses[1]).toBe("awaiting-input");
   });
 });
 
@@ -155,20 +148,24 @@ describe("harnessSlice — task activated resets activity", () => {
 });
 
 describe("harnessSlice — session ID management", () => {
-  it("activeSessionChanged updates active terminal session ID", () => {
-    const state = reduce(emptyState, activeSessionChanged(2));
-    expect(state.activeTerminalSessionId).toBe(2);
-  });
-
-  it("activeSessionChanged handles null", () => {
-    let state = reduce(emptyState, activeSessionChanged(1));
-    state = reduce(state, activeSessionChanged(null));
-    expect(state.activeTerminalSessionId).toBeNull();
-  });
-
-  it("liveSessionChanged updates live terminal session ID", () => {
+  it("liveSessionChanged updates live cockpit session ID", () => {
     const state = reduce(emptyState, userLiveSessionChanged(3));
     expect(state.liveTerminalSessionId).toBe(3);
+  });
+
+  it("registers and unregisters Pi RPC cockpit session IDs", () => {
+    let state = reduce(
+      emptyState,
+      piRpcSessionRegistered({ bridgeSessionId: 3, rpcSessionId: "sid-3" }),
+    );
+    expect(state.piRpcSessionIds).toEqual([3]);
+    expect(state.piRpcSessionIdByBridgeId[3]).toBe("sid-3");
+
+    state = reduce(state, userLiveSessionChanged(3));
+    state = reduce(state, piRpcSessionUnregistered(3));
+    expect(state.piRpcSessionIds).toEqual([]);
+    expect(state.piRpcSessionIdByBridgeId[3]).toBeUndefined();
+    expect(state.liveTerminalSessionId).toBeNull();
   });
 });
 
@@ -176,12 +173,12 @@ describe("harnessSlice — multi-session isolation", () => {
   it("statuses in one session do not affect another", () => {
     let state = reduce(emptyState);
     state = reduce(state, agentBusy({ sessionId: 1, now: 1000 }));
-    state = reduce(state, agentAwaitingInput({ sessionId: 2 }));
+    state = reduce(state, agentIdle({ sessionId: 2, now: 1000 }));
     expect(state.sessionStatuses[1]).toBe("busy");
-    expect(state.sessionStatuses[2]).toBe("awaiting-input");
+    expect(state.sessionStatuses[2]).toBe("idle");
     state = reduce(state, agentIdle({ sessionId: 1, now: 2000 }));
     expect(state.sessionStatuses[1]).toBe("idle");
-    expect(state.sessionStatuses[2]).toBe("awaiting-input");
+    expect(state.sessionStatuses[2]).toBe("idle");
   });
 
   it("sessionEnded for one session does not clear another", () => {

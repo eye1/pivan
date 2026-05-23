@@ -68,35 +68,13 @@ describe("CockpitTurnTimeline", () => {
     expect(titles[2].textContent).toContain("Turn 1");
   });
 
-  it("renders prompt preview when meaningful", () => {
+  it("does not render prompt preview/user message in the cockpit turn list", () => {
     const turns = [
       makeCockpitTurn({
         turnId: "turn-1",
         promptPreview: "Fix the bug in the parser",
         files: {
           "src/parser.ts": makeTurnFile("/ws/src/parser.ts", 1),
-        },
-      }),
-    ];
-    render(
-      <CockpitTurnTimeline
-        turns={turns}
-        selected={null}
-        onSelect={vi.fn()}
-        onRevealFile={vi.fn()}
-        onOpenAgentDiffTab={vi.fn()}
-      />,
-    );
-    expect(screen.getByText("Fix the bug in the parser")).toBeDefined();
-  });
-
-  it("hides generic prompt previews", () => {
-    const turns = [
-      makeCockpitTurn({
-        turnId: "turn-1",
-        promptPreview: "Agent started",
-        files: {
-          "src/foo.ts": makeTurnFile("/ws/src/foo.ts", 1),
         },
       }),
     ];
@@ -109,6 +87,7 @@ describe("CockpitTurnTimeline", () => {
         onOpenAgentDiffTab={vi.fn()}
       />,
     );
+    expect(screen.queryByText("Fix the bug in the parser")).toBeNull();
     expect(container.querySelector(".task-cockpit-turn-prompt")).toBeNull();
   });
 

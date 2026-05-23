@@ -1,10 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import {
-  injectText,
-  registerMonacoInjector,
-  registerTerminalInjector,
-  _resetInjectionState,
-} from "../lib/dictation";
+import { injectText, registerMonacoInjector, _resetInjectionState } from "../lib/dictation";
 
 // NOTE: injectText relies on document.activeElement and DOM.
 // We test the inter-chunk space tracking logic by stubbing the injection paths.
@@ -14,13 +9,6 @@ describe("dictationService", () => {
     it("registerMonacoInjector returns a cleanup function", () => {
       const fn = (_text: string) => {};
       const unregister = registerMonacoInjector(fn);
-      expect(typeof unregister).toBe("function");
-      unregister();
-    });
-
-    it("registerTerminalInjector returns a cleanup function", () => {
-      const fn = (_text: string) => {};
-      const unregister = registerTerminalInjector(fn);
       expect(typeof unregister).toBe("function");
       unregister();
     });
@@ -127,7 +115,6 @@ describe("dictationService", () => {
       _resetInjectionState();
       // Unregister any injectors that may have been set up by other tests
       registerMonacoInjector(() => {});
-      registerTerminalInjector(() => {});
       // Manually unset the overridden activeElement property so focus() works
       delete (document as unknown as Record<string, unknown>).activeElement;
     });
@@ -181,7 +168,7 @@ describe("dictationService", () => {
     });
   });
 
-  describe("isMonacoFocused / isTerminalFocused", () => {
+  describe("isMonacoFocused", () => {
     it("injects via monaco when monaco is focused", () => {
       _resetInjectionState();
       const calls: string[] = [];
@@ -197,23 +184,6 @@ describe("dictationService", () => {
 
       injectText("code");
       expect(calls).toEqual(["code"]);
-    });
-
-    it("injects via terminal when xterm is focused", () => {
-      _resetInjectionState();
-      const calls: string[] = [];
-      registerTerminalInjector((text) => calls.push(text));
-
-      const xtermDiv = document.createElement("div");
-      xtermDiv.className = "xterm";
-      document.body.appendChild(xtermDiv);
-      Object.defineProperty(document, "activeElement", {
-        value: xtermDiv,
-        configurable: true,
-      });
-
-      injectText("ls -la");
-      expect(calls).toEqual(["ls -la"]);
     });
   });
 

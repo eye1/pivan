@@ -24,7 +24,7 @@ export interface UiPrefsState {
   /** T083 — recents picker modal visibility; purely user-driven */
   recentsPickerVisible: boolean;
   autoCommitEnabled: boolean;
-  /** T084 — auto-open cockpit on task-activated harness event (user preference). */
+  /** T084 — auto-open cockpit on Pi RPC task activation (user preference). */
   autoOpenCockpit: boolean;
   /** T084 — persistent notifications (not auto-cleared by thunks). */
   notifications: Notification[];

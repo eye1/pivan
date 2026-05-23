@@ -41,6 +41,7 @@ import { ActivityFeed } from "../components/ActivityFeed";
 
 interface PiHarnessPanelProps {
   sessionId: string;
+  bridgeSessionId?: number | null;
   focusCounter?: number;
   onRename?: (name: string) => void;
 }
@@ -68,12 +69,18 @@ function acSourceClass(source: string): string {
  * A14-compliant: harness events write data only; UI visibility is derived
  * from data presence or user gestures. Tauri transport lives in services.
  */
-export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessPanelProps) {
+export function PiHarnessPanel({
+  sessionId,
+  bridgeSessionId,
+  focusCounter,
+  onRename,
+}: PiHarnessPanelProps) {
   const dispatch = useAppDispatch();
   const [inputText, setInputText] = useState("");
   const [autoScroll, setAutoScroll] = useState(true);
   const activityFeedRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const pendingCockpitPromptRef = useRef<string | null>(null);
 
   // ── Session-scoped data state (written by harness events only) ──
   const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
@@ -185,7 +192,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
     }),
     [],
   );
-  usePiRpcEvents(sessionId, dispatch, rpcSetters);
+  usePiRpcEvents(sessionId, bridgeSessionId ?? null, pendingCockpitPromptRef, dispatch, rpcSetters);
 
   // ── Auto-scroll ──
   useEffect(() => {
@@ -254,6 +261,7 @@ export function PiHarnessPanel({ sessionId, focusCounter, onRename }: PiHarnessP
       }
 
       // Send as regular prompt
+      pendingCockpitPromptRef.current = text;
       dispatch(userInputSent({ sessionId, text }));
       dispatch(turnRunning(sessionId));
       void piRpcSendInput(sessionId, text);

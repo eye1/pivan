@@ -47,19 +47,11 @@ function getNativeTextareaValueSetter(): (this: HTMLTextAreaElement, value: stri
 }
 
 let monacoInjector: TextInjector | null = null;
-let terminalInjector: TextInjector | null = null;
 
 export function registerMonacoInjector(fn: TextInjector): () => void {
   monacoInjector = fn;
   return () => {
     monacoInjector = null;
-  };
-}
-
-export function registerTerminalInjector(fn: TextInjector): () => void {
-  terminalInjector = fn;
-  return () => {
-    terminalInjector = null;
   };
 }
 
@@ -69,11 +61,6 @@ function isMonacoFocused(): boolean {
     el !== null &&
     (el.closest(".monaco-editor") !== null || el.closest(".monaco-diff-editor") !== null)
   );
-}
-
-function isTerminalFocused(): boolean {
-  const el = document.activeElement;
-  return el !== null && el.closest(".xterm") !== null;
 }
 
 function injectIntoDomElement(text: string): boolean {
@@ -115,10 +102,6 @@ export function injectText(text: string): void {
   lastInjectedEndsNeedsSpace = needsTrailingSpace(text);
   if (isMonacoFocused() && monacoInjector) {
     monacoInjector(finalText);
-    return;
-  }
-  if (isTerminalFocused() && terminalInjector) {
-    terminalInjector(finalText);
     return;
   }
   injectIntoDomElement(finalText);

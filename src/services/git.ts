@@ -16,3 +16,11 @@ export function resolveGitHubUrl(path: string) {
 export function commitAndPushAll(path: string, message?: string) {
   return invoke<string>("commit_and_push_all", { path, message });
 }
+
+export function syncWorkspaceOnPiStart() {
+  return invoke<string>("sync_workspace_on_pi_start");
+}
+
+export function syncWorkspaceOnPiTurnDone() {
+  return invoke<string>("sync_workspace_on_pi_turn_done");
+}

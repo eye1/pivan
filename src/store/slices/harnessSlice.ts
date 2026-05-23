@@ -1,12 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type {
-  AgentStatus,
-  BridgeDiffPayload,
-  SessionActivity,
-  TerminalSessionInfo,
-} from "../../types";
+import type { AgentStatus, BridgeDiffPayload, SessionActivity } from "../../types";
 import { applySessionActivityEvent } from "../../harness/activity";
-import { sessionsSlice } from "./sessionsSlice";
 
 // Harness slice — owns agent activity state, session statuses, and the
 // active/live terminal session IDs. After T063.4, also owns the terminal
@@ -18,19 +12,21 @@ type SessionActivityBySession = Record<number, SessionActivity>;
 export interface HarnessState {
   sessionStatuses: Record<number, AgentStatus>;
   sessionActivity: SessionActivityBySession;
-  activeTerminalSessionId: number | null;
   liveTerminalSessionId: number | null;
-  sessionsList: TerminalSessionInfo[];
-  /** Timestamp of the last task-activated harness event (domain fact for UI reactions). */
+  /** Numeric cockpit session IDs assigned to native Pi RPC tabs. */
+  piRpcSessionIds: number[];
+  /** Pi RPC UUID keyed by numeric cockpit session ID. */
+  piRpcSessionIdByBridgeId: Record<number, string>;
+  /** Timestamp of the last task activation event (domain fact for UI reactions). */
   lastTaskActivatedAt: number | null;
 }
 
 const initialState: HarnessState = {
   sessionStatuses: {},
   sessionActivity: {},
-  activeTerminalSessionId: null,
   liveTerminalSessionId: null,
-  sessionsList: [],
+  piRpcSessionIds: [],
+  piRpcSessionIdByBridgeId: {},
   lastTaskActivatedAt: null,
 };
 
@@ -57,14 +53,6 @@ export const harnessSlice = createSlice({
       state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
         type: "agent-idle",
         now,
-      });
-    },
-
-    agentAwaitingInput(state, action: PayloadAction<{ sessionId: number }>) {
-      const { sessionId } = action.payload;
-      state.sessionStatuses[sessionId] = "awaiting-input";
-      state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
-        type: "agent-awaiting-input",
       });
     },
 
@@ -110,55 +98,45 @@ export const harnessSlice = createSlice({
       });
     },
 
-    activeSessionChanged(state, action: PayloadAction<number | null>) {
-      state.activeTerminalSessionId = action.payload;
-    },
-
     liveSessionChanged(state, action: PayloadAction<number | null>) {
       state.liveTerminalSessionId = action.payload;
     },
 
-    // Terminal session lifecycle — added in T063.4
-    terminalSessionCreated(state, action: PayloadAction<TerminalSessionInfo>) {
-      state.sessionsList.push(action.payload);
-      state.activeTerminalSessionId = action.payload.id;
-      state.liveTerminalSessionId = action.payload.id;
-    },
-    terminalSessionClosed(state, action: PayloadAction<number>) {
-      const sid = action.payload;
-      state.sessionsList = state.sessionsList.filter((s) => s.id !== sid);
-      if (state.activeTerminalSessionId === sid) {
-        state.activeTerminalSessionId =
-          state.sessionsList[state.sessionsList.length - 1]?.id ?? null;
+    piRpcSessionRegistered(
+      state,
+      action: PayloadAction<number | { bridgeSessionId: number; rpcSessionId: string }>,
+    ) {
+      const bridgeSessionId =
+        typeof action.payload === "number" ? action.payload : action.payload.bridgeSessionId;
+      if (!state.piRpcSessionIds.includes(bridgeSessionId)) {
+        state.piRpcSessionIds.push(bridgeSessionId);
       }
+      if (typeof action.payload !== "number") {
+        state.piRpcSessionIdByBridgeId[bridgeSessionId] = action.payload.rpcSessionId;
+      }
+    },
+
+    piRpcSessionUnregistered(state, action: PayloadAction<number>) {
+      const sid = action.payload;
+      state.piRpcSessionIds = state.piRpcSessionIds.filter((id) => id !== sid);
+      delete state.piRpcSessionIdByBridgeId[sid];
       if (state.liveTerminalSessionId === sid) {
-        state.liveTerminalSessionId = state.sessionsList[state.sessionsList.length - 1]?.id ?? null;
+        state.liveTerminalSessionId = null;
       }
     },
-  },
-  extraReducers: (builder) => {
-    // Cross-slice cleanup: when sessionsSlice removes a session, clean up
-    // the corresponding harness status and activity entries.
-    builder.addCase(sessionsSlice.actions.sessionEnded, (state, action) => {
-      const sid = action.payload;
-      delete state.sessionStatuses[sid];
-      delete state.sessionActivity[sid];
-    });
   },
 });
 
 export const {
   agentBusy,
   agentIdle,
-  agentAwaitingInput,
   fileEditing,
   fileEdited,
   taskActivated,
   harnessSessionEnded,
-  activeSessionChanged,
   liveSessionChanged: userLiveSessionChanged,
-  terminalSessionCreated,
-  terminalSessionClosed,
+  piRpcSessionRegistered,
+  piRpcSessionUnregistered,
 } = harnessSlice.actions;
 
 /** Log digest: what changed in harness state after an action. */
@@ -166,6 +144,7 @@ const harnessLogDigest = (state: HarnessState): Record<string, unknown> => ({
   "harness.activeSessions": Object.keys(state.sessionStatuses).length,
   "harness.liveSessionId": state.liveTerminalSessionId,
   "harness.activitySessions": Object.keys(state.sessionActivity).length,
+  "harness.piRpcSessions": state.piRpcSessionIds.length,
 });
 
 // Register digest with the action log middleware so harness state appears in log entries.

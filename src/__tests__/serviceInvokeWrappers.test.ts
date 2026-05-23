@@ -4,13 +4,9 @@ import {
   readGitHeadFile,
   resolveGitHubUrl,
   commitAndPushAll,
+  syncWorkspaceOnPiStart,
+  syncWorkspaceOnPiTurnDone,
 } from "../services/git";
-import {
-  createTerminalSession,
-  terminalWrite,
-  resizeTerminalSession,
-  closeTerminalSession,
-} from "../services/terminal";
 import {
   scanCurrentWorkspace,
   readWorkspaceDirectory,
@@ -51,6 +47,8 @@ describe("service invoke wrappers", () => {
     mockInvoke.mockResolvedValueOnce("head");
     mockInvoke.mockResolvedValueOnce("https://github.com/org/repo");
     mockInvoke.mockResolvedValueOnce("done");
+    mockInvoke.mockResolvedValueOnce("pulled");
+    mockInvoke.mockResolvedValueOnce("synced");
 
     await expect(listAllGitChanges()).resolves.toEqual([
       { repoRoot: "/repo", branch: "main", files: [] },
@@ -58,6 +56,8 @@ describe("service invoke wrappers", () => {
     await expect(readGitHeadFile("/repo/file.ts")).resolves.toBe("head");
     await expect(resolveGitHubUrl("/repo/file.ts")).resolves.toBe("https://github.com/org/repo");
     await expect(commitAndPushAll("/repo", "message")).resolves.toBe("done");
+    await expect(syncWorkspaceOnPiStart()).resolves.toBe("pulled");
+    await expect(syncWorkspaceOnPiTurnDone()).resolves.toBe("synced");
 
     expect(mockInvoke).toHaveBeenNthCalledWith(1, "list_all_git_changes");
     expect(mockInvoke).toHaveBeenNthCalledWith(2, "read_git_head_file", { path: "/repo/file.ts" });
@@ -66,31 +66,8 @@ describe("service invoke wrappers", () => {
       path: "/repo",
       message: "message",
     });
-  });
-
-  it("calls terminal commands with the expected payloads", async () => {
-    mockInvoke.mockResolvedValueOnce({ id: 7, cwd: "/ws", shell: "/bin/zsh" });
-    mockInvoke.mockResolvedValueOnce(undefined);
-    mockInvoke.mockResolvedValueOnce(undefined);
-    mockInvoke.mockResolvedValueOnce(undefined);
-
-    await expect(createTerminalSession("/ws")).resolves.toEqual({
-      id: 7,
-      cwd: "/ws",
-      shell: "/bin/zsh",
-    });
-    await expect(terminalWrite(7, "ls\n")).resolves.toBeUndefined();
-    await expect(resizeTerminalSession(7, 120, 40)).resolves.toBeUndefined();
-    await expect(closeTerminalSession(7)).resolves.toBeUndefined();
-
-    expect(mockInvoke).toHaveBeenNthCalledWith(1, "create_terminal_session", { cwd: "/ws" });
-    expect(mockInvoke).toHaveBeenNthCalledWith(2, "terminal_write", { sessionId: 7, data: "ls\n" });
-    expect(mockInvoke).toHaveBeenNthCalledWith(3, "resize_terminal_session", {
-      sessionId: 7,
-      cols: 120,
-      rows: 40,
-    });
-    expect(mockInvoke).toHaveBeenNthCalledWith(4, "close_terminal_session", { sessionId: 7 });
+    expect(mockInvoke).toHaveBeenNthCalledWith(5, "sync_workspace_on_pi_start");
+    expect(mockInvoke).toHaveBeenNthCalledWith(6, "sync_workspace_on_pi_turn_done");
   });
 
   it("calls workspace commands with the expected payloads", async () => {

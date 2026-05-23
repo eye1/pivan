@@ -5,7 +5,10 @@ import { computeFileWatchRoutes } from "./fileWatcherRoutes";
 import { refreshOpenCleanTabsFromDisk } from "./thunks/tabsThunks";
 import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "./thunks/workspaceThunks";
 import { loadAllGitStatus, loadDiff } from "./thunks/gitThunks";
-import { refreshLiveCockpitContentForTouchedFiles } from "./thunks/harnessThunks";
+import {
+  processTaskActivatedForLivePiRpcSession,
+  refreshLiveCockpitContentForTouchedFiles,
+} from "./thunks/harnessThunks";
 import { wasRecentlySaved } from "./recentlySaved";
 
 interface TauriFileWatchEvent {
@@ -16,6 +19,23 @@ interface TauriFileWatchEvent {
 let unlistenFileFn: UnlistenFn | null = null;
 let unlistenDirFn: UnlistenFn | null = null;
 let startPromise: Promise<() => void> | null = null;
+
+function normalizePath(path: string): string {
+  return path.replace(/\\/g, "/");
+}
+
+function deriveTaskPathFromLockPath(path: string, state: RootState): string | null {
+  const normalized = normalizePath(path);
+  if (!normalized.endsWith("/.lock")) return null;
+  const root = state.workspace.summary?.root;
+  if (!root) return null;
+  const normalizedRoot = normalizePath(root).replace(/\/$/, "");
+  const prefix = `${normalizedRoot}/epics/`;
+  if (!normalized.startsWith(prefix)) return null;
+  const relParts = normalized.slice(prefix.length).split("/");
+  if (relParts.length !== 3 || relParts[2] !== ".lock") return null;
+  return `${normalizedRoot}/epics/${relParts[0]}/${relParts[1]}`;
+}
 
 /** Wider debounce for git status (runs across all repos — expensive). */
 const GIT_DEBOUNCE_MS = 200;
@@ -64,6 +84,13 @@ export async function startFileWatcherListener(
           cockpitRefreshPaths.clear();
           dispatch(refreshLiveCockpitContentForTouchedFiles(paths));
         });
+
+        const taskPath = deriveTaskPathFromLockPath(payload.path, getState());
+        if (taskPath) {
+          dispatch(
+            processTaskActivatedForLivePiRpcSession({ taskPath, filePaths: [payload.path] }),
+          );
+        }
       }
 
       if (routes.refreshTabs) {

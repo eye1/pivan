@@ -47,10 +47,6 @@ export const sessionsSlice = createSlice({
       }
     },
 
-    sessionEnded(state, action: PayloadAction<number>) {
-      delete state.byId[action.payload];
-    },
-
     taskRemembered(state, action: PayloadAction<{ sessionId: number; taskPath: string | null }>) {
       const session = ensureSession(state, action.payload.sessionId);
       session.taskPath = action.payload.taskPath;
@@ -140,7 +136,6 @@ export const sessionsSlice = createSlice({
 });
 
 export const {
-  sessionEnded,
   taskRemembered,
   cockpitDiffSelected,
   reviewCommentAdded,

@@ -351,11 +351,9 @@ function buildDigest(state: RootState): Record<string, unknown> {
 //   file list already visible in the preceding surface-level action. Skipping it
 //   eliminates ~70% of log entries during active agent sessions.
 //
-// • `harness/process` — T064 per-handler thunk lifecycle actions (pending/fulfilled/rejected
-//   for processSessionEnded, processFileEditing, processFileEdited, processLiveTaskEvent).
-//   These are internal plumbing dispatched by `processHarnessEvent`; their lifecycle
-//   actions carry no debugging insight beyond what the surface-level actions
-//   (agentBusy, agentIdle, agentAwaitingInput, fileEdited, etc.) already provide.
+// • `harness/process` — internal Pi RPC cockpit thunk lifecycle actions
+//   (pending/fulfilled/rejected) that carry no debugging insight beyond the
+//   surface-level actions (taskActivated, fileEdited, etc.) already provide.
 const EXCLUDED_PATTERNS: string[] = [
   "harness/refreshTouchedFiles",
   "harness/process",

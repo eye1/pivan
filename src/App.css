@@ -1301,18 +1301,6 @@ code {
   gap: 8px;
 }
 
-.approval-needed-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 8px;
-  border-radius: 999px;
-  border: 1px solid rgba(245, 158, 11, 0.5);
-  background: rgba(245, 158, 11, 0.14);
-  color: #f7c46a;
-  font-size: 11px;
-  white-space: nowrap;
-}
-
 .agent-activity-dot {
   flex-shrink: 0;
   width: 7px;
@@ -1493,7 +1481,6 @@ code {
 .task-cockpit-turn-meta,
 .task-cockpit-turn-file-meta,
 .task-cockpit-diff-subtitle,
-.task-cockpit-turn-prompt,
 .task-cockpit-turn-empty {
   color: var(--text-soft);
   font-size: 11px;
@@ -1516,14 +1503,6 @@ code {
 
 .task-cockpit-turn-status.complete {
   color: var(--text-soft);
-}
-
-.task-cockpit-turn-prompt {
-  margin-top: 6px;
-  padding: 8px;
-  border-radius: 8px;
-  background: rgba(78, 81, 87, 0.18);
-  line-height: 1.4;
 }
 
 .task-cockpit-turn-files {
@@ -2470,32 +2449,6 @@ code {
   overflow: auto;
 }
 
-.terminal-add-button {
-  flex-shrink: 0;
-  width: 100%;
-  padding: 3px 0;
-  margin-top: 4px;
-  background: transparent;
-  border: 1px dashed #393b40;
-  border-radius: 6px;
-  color: var(--text-muted);
-  font-size: 14px;
-  cursor: pointer;
-  transition:
-    color 120ms,
-    border-color 120ms;
-}
-
-.terminal-add-button:hover:not(:disabled) {
-  color: var(--text-main);
-  border-color: var(--text-muted);
-}
-
-.terminal-add-button:disabled {
-  opacity: 0.3;
-  cursor: default;
-}
-
 .terminal-tab-button {
   padding: 5px 6px;
   background: #313336;
@@ -2551,12 +2504,6 @@ code {
   background: #22c55e;
 }
 
-.terminal-tab-status-awaiting-input .terminal-tab-status-dot {
-  display: block;
-  background: #3b82f6;
-  animation: status-pulse 1.2s ease-in-out infinite;
-}
-
 .terminal-tab-status-unknown .terminal-tab-status-dot {
   display: none;
 }
@@ -2598,16 +2545,6 @@ code {
 
 .terminal-session.hidden {
   display: none;
-}
-
-.terminal-canvas {
-  flex: 1;
-  min-height: 0;
-  position: relative;
-  border: 1px solid #393b40;
-  border-radius: 8px;
-  overflow: hidden;
-  background: #1e1f22;
 }
 
 .terminal-placeholder {

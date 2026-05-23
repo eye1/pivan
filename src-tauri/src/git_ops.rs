@@ -1,12 +1,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 
 use rayon::prelude::*;
 
 use crate::workspace_ops::{current_workspace_root, ensure_workspace_path_allow_missing};
 use crate::{GitChangedFile, GitRepoStatus};
+
+static GIT_SYNC_LOCK: Mutex<()> = Mutex::new(());
 
 pub fn list_all_git_changes() -> Result<Vec<GitRepoStatus>, String> {
     let workspace_root = current_workspace_root()?;
@@ -136,6 +138,250 @@ pub fn commit_and_push_all(path: String, message: Option<String>) -> Result<Stri
         file_label,
         subject.trim()
     ))
+}
+
+pub fn sync_workspace_on_pi_start() -> Result<String, String> {
+    let _guard = GIT_SYNC_LOCK
+        .lock()
+        .map_err(|e| format!("Git sync lock error: {e}"))?;
+    let workspace_root = current_workspace_root()?;
+    ensure_auto_commit_settings(&workspace_root)?;
+    sync_pull_rebase(&workspace_root)
+}
+
+pub fn sync_workspace_on_pi_turn_done() -> Result<String, String> {
+    let _guard = GIT_SYNC_LOCK
+        .lock()
+        .map_err(|e| format!("Git sync lock error: {e}"))?;
+    let workspace_root = current_workspace_root()?;
+    ensure_auto_commit_settings(&workspace_root)?;
+    commit_and_push_workspace(&workspace_root)
+}
+
+fn ensure_auto_commit_settings(workspace_root: &Path) -> Result<(), String> {
+    let settings_path = workspace_root.join(".repohub-gui-settings.json");
+    if settings_path.exists() {
+        return Ok(());
+    }
+    fs::write(&settings_path, "{\"autoCommitEnabled\": false}\n")
+        .map_err(|err| format!("Failed to initialize {}: {}", settings_path.display(), err))
+}
+
+fn auto_commit_enabled(workspace_root: &Path) -> bool {
+    let settings_path = workspace_root.join(".repohub-gui-settings.json");
+    let content = fs::read_to_string(settings_path).unwrap_or_default();
+    !content.contains("\"autoCommitEnabled\": false")
+        && !content.contains("\"autoCommitEnabled\" : false")
+}
+
+fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
+    let repo_root = resolve_git_root(workspace_root)?
+        .ok_or_else(|| "No git repository found for workspace sync.".to_string())?;
+
+    run_git_command(&repo_root, ["fetch", "origin", "main", "--quiet"])?;
+    let local = run_git(&repo_root, ["rev-parse", "HEAD"])?;
+    let remote = run_git(&repo_root, ["rev-parse", "origin/main"])?;
+    let behind = if local.trim() == remote.trim() {
+        0
+    } else {
+        run_git(&repo_root, ["rev-list", "--count", "HEAD..origin/main"])?
+            .trim()
+            .parse::<u32>()
+            .unwrap_or(0)
+    };
+
+    if behind == 0 {
+        return Ok("Workspace already up to date.".to_string());
+    }
+
+    if workspace_has_dirty_changes(&repo_root)? {
+        return Ok(format!(
+            "⚠️ Workspace is {behind} commit(s) behind; native pull skipped because local files are dirty."
+        ));
+    }
+
+    match run_git_command(&repo_root, ["pull", "--rebase", "origin", "main"]) {
+        Ok(()) => Ok(format!("Pulled {behind} remote commit(s).")),
+        Err(err) => {
+            let _ = run_git_command(&repo_root, ["rebase", "--abort"]);
+            Err(err)
+        }
+    }
+}
+
+fn commit_and_push_workspace(workspace_root: &Path) -> Result<String, String> {
+    let repo_root = resolve_git_root(workspace_root)?
+        .ok_or_else(|| "No git repository found for workspace sync.".to_string())?;
+    let status = workspace_status_lines(&repo_root)?;
+    let mut committed_files = 0usize;
+
+    if !status.is_empty() {
+        if auto_commit_enabled(workspace_root) {
+            run_git_command(&repo_root, ["add", "-A", "--", ":!repos/"])?;
+            committed_files = status.len();
+        } else {
+            let selected_paths: Vec<String> = status
+                .iter()
+                .filter_map(|line| status_line_path(line))
+                .filter(|rel| is_harness_path(rel))
+                .collect();
+            if !selected_paths.is_empty() {
+                git_add_paths(&repo_root, &selected_paths)?;
+                committed_files = selected_paths.len();
+            }
+        }
+
+        if committed_files > 0 && has_staged_changes(&repo_root)? {
+            let sync_user = run_git(&repo_root, ["config", "user.name"])
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "unknown".to_string());
+            let message = format!("sync({sync_user}): pi session changes");
+            run_git_command_dynamic(
+                &repo_root,
+                &["commit".to_string(), "-m".to_string(), message],
+            )?;
+        }
+    }
+
+    let unpushed = unpushed_commit_count(&repo_root)?;
+    if unpushed == 0 {
+        if committed_files == 0 {
+            Ok("Workspace clean; nothing to push.".to_string())
+        } else {
+            Ok("Workspace changes committed locally; nothing to push.".to_string())
+        }
+    } else {
+        push_with_rebase_retry(&repo_root)?;
+        Ok(format!("Pushed {unpushed} workspace commit(s)."))
+    }
+}
+
+fn workspace_has_dirty_changes(repo_root: &Path) -> Result<bool, String> {
+    Ok(!workspace_status_lines(repo_root)?.is_empty())
+}
+
+fn workspace_status_lines(repo_root: &Path) -> Result<Vec<String>, String> {
+    let output = run_git(
+        repo_root,
+        ["status", "--porcelain=v1", "--untracked-files=all"],
+    )?;
+    Ok(output
+        .lines()
+        .filter(|line| !line.is_empty())
+        .filter(|line| match status_line_path(line) {
+            Some(path) => !path.starts_with("repos/"),
+            None => true,
+        })
+        .map(|line| line.to_string())
+        .collect())
+}
+
+fn status_line_path(line: &str) -> Option<String> {
+    if line.len() < 4 {
+        return None;
+    }
+    Some(
+        line[3..]
+            .trim()
+            .split(" -> ")
+            .last()
+            .unwrap_or("")
+            .trim_end_matches('/')
+            .to_string(),
+    )
+    .filter(|path| !path.is_empty())
+}
+
+fn is_harness_path(rel: &str) -> bool {
+    rel == "CLAUDE.md"
+        || rel == "README.md"
+        || rel == "SETUP.md"
+        || rel == "MEMORY.md"
+        || rel == "repos.md"
+        || rel == ".claude/settings.json"
+        || rel == ".repohub-gui-settings.json"
+        || rel.starts_with(".claude/commands/")
+        || rel.starts_with(".claude/hooks/")
+        || rel.ends_with("/checklist.md")
+        || rel.ends_with("/plan.md")
+        || rel.ends_with("/trace.md")
+        || rel.ends_with("/epic.md")
+        || rel.ends_with("/INDEX.md")
+        || rel.ends_with("/.lock")
+}
+
+fn git_add_paths(repo_root: &Path, paths: &[String]) -> Result<(), String> {
+    let (existing_paths, missing_paths): (Vec<String>, Vec<String>) = paths
+        .iter()
+        .cloned()
+        .partition(|path| repo_root.join(path).exists());
+
+    if !existing_paths.is_empty() {
+        let mut args = vec!["add".to_string(), "-A".to_string(), "--".to_string()];
+        args.extend(existing_paths);
+        run_git_command_dynamic(repo_root, &args)?;
+    }
+
+    if !missing_paths.is_empty() {
+        // Missing paths from `git status --porcelain` represent tracked deletes
+        // or already-staged deletes. `git add -- <missing-file>` can fail with
+        // "pathspec ... did not match any files", so stage/keep the deletion via
+        // `git rm --cached --ignore-unmatch` instead. This also treats stale
+        // removed hook sentinel files as non-fatal during native Pi git sync.
+        let mut args = vec![
+            "rm".to_string(),
+            "--cached".to_string(),
+            "--ignore-unmatch".to_string(),
+            "--".to_string(),
+        ];
+        args.extend(missing_paths);
+        run_git_command_dynamic(repo_root, &args)?;
+    }
+
+    Ok(())
+}
+
+fn has_staged_changes(repo_root: &Path) -> Result<bool, String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(repo_root)
+        .args(["diff", "--cached", "--quiet"])
+        .output()
+        .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))?;
+    Ok(!output.status.success())
+}
+
+fn unpushed_commit_count(repo_root: &Path) -> Result<u32, String> {
+    Ok(
+        run_git(repo_root, ["rev-list", "--count", "origin/main..HEAD"])?
+            .trim()
+            .parse::<u32>()
+            .unwrap_or(0),
+    )
+}
+
+fn push_with_rebase_retry(repo_root: &Path) -> Result<(), String> {
+    let mut last_err = None;
+    for attempt in 1..=3 {
+        match run_git_command(repo_root, ["push", "origin", "main"]) {
+            Ok(()) => return Ok(()),
+            Err(err) => last_err = Some(err),
+        }
+        if attempt == 3 {
+            break;
+        }
+        let _ = run_git_command(repo_root, ["fetch", "origin", "main", "--quiet"]);
+        match run_git_command(repo_root, ["pull", "--rebase", "origin", "main"]) {
+            Ok(()) => {}
+            Err(_) => {
+                let _ = run_git_command(repo_root, ["rebase", "--abort"]);
+                break;
+            }
+        }
+    }
+    Err(last_err.unwrap_or_else(|| format!("Git push failed in {}", repo_root.display())))
 }
 
 /// Thread pool for parallel repo scanning. Created once, reused across all scans.
@@ -332,6 +578,21 @@ fn run_git_command<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<
         .output()
         .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))?;
 
+    git_command_result(repo_root, output)
+}
+
+fn run_git_command_dynamic(repo_root: &Path, args: &[String]) -> Result<(), String> {
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(repo_root)
+        .args(args)
+        .output()
+        .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))?;
+
+    git_command_result(repo_root, output)
+}
+
+fn git_command_result(repo_root: &Path, output: std::process::Output) -> Result<(), String> {
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(if stderr.is_empty() {
@@ -491,6 +752,43 @@ mod tests {
         let repo_root = Path::new("/tmp/test-repo");
         let files = parse_git_status_line(repo_root, "", None).unwrap();
         assert!(files.is_empty());
+    }
+
+    #[test]
+    fn test_status_line_path_handles_renames() {
+        assert_eq!(
+            status_line_path("R  old.rs -> new.rs"),
+            Some("new.rs".to_string())
+        );
+        assert_eq!(
+            status_line_path(" M src/main.rs"),
+            Some("src/main.rs".to_string())
+        );
+        assert_eq!(status_line_path(" M"), None);
+    }
+
+    #[test]
+    fn test_is_harness_path_classification() {
+        assert!(is_harness_path(
+            "epics/E0007-repohub-gui/T111-task/v3/checklist.md"
+        ));
+        assert!(is_harness_path(".claude/commands/rh-task.md"));
+        assert!(is_harness_path("README.md"));
+        assert!(!is_harness_path("repohub-gui/src/App.tsx"));
+        assert!(!is_harness_path("repos/km-payment/src/index.ts"));
+    }
+
+    #[test]
+    fn test_git_add_paths_handles_missing_deleted_files() {
+        let workspace = init_workspace(false);
+        fs::write(workspace.path().join("remove-me.md"), "tracked\n").unwrap();
+        git_commit_all(workspace.path(), "add remove-me");
+        fs::remove_file(workspace.path().join("remove-me.md")).unwrap();
+
+        git_add_paths(workspace.path(), &["remove-me.md".to_string()]).unwrap();
+
+        let staged = run_git(workspace.path(), ["diff", "--cached", "--name-status"]).unwrap();
+        assert!(staged.contains("D\tremove-me.md"));
     }
 
     // -----------------------------------------------------------------------

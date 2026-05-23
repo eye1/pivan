@@ -1,6 +1,5 @@
 import { useRef, type RefObject } from "react";
 import { type TreeApi } from "react-arborist";
-import "@xterm/xterm/css/xterm.css";
 import "./App.css";
 import { useAppDispatch, useAppSelector } from "./store/hooks";
 import type { RootState } from "./store/store";

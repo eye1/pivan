@@ -16,8 +16,9 @@ vi.mock("../store/hooks", () => ({
       harness: {
         sessionStatuses: {},
         sessionActivity: {},
-        activeTerminalSessionId: null,
         liveTerminalSessionId: null,
+        piRpcSessionIds: [],
+        piRpcSessionIdByBridgeId: {},
       },
       sessions: { byId: {} },
       selection: { epicId: null, taskPath: null, browsedPath: null },
@@ -56,19 +57,18 @@ vi.mock("../store/slices/harnessSlice", () => ({
   harnessSessionEnded: vi.fn(() => ({ type: "harness/harnessSessionEnded", payload: {} })),
   agentBusy: vi.fn(() => ({ type: "harness/agentBusy", payload: {} })),
   agentIdle: vi.fn(() => ({ type: "harness/agentIdle", payload: {} })),
-  agentAwaitingInput: vi.fn(() => ({ type: "harness/agentAwaitingInput", payload: {} })),
   fileEditing: vi.fn(() => ({ type: "harness/fileEditing", payload: {} })),
   fileEdited: vi.fn(() => ({ type: "harness/fileEdited", payload: {} })),
   taskActivated: vi.fn(() => ({ type: "harness/taskActivated", payload: {} })),
-  activeSessionChanged: vi.fn(() => ({ type: "harness/activeSessionChanged", payload: {} })),
   liveSessionChanged: vi.fn(() => ({ type: "harness/liveSessionChanged", payload: {} })),
   harnessSlice: {
     reducer: (s: unknown) =>
       s ?? {
         sessionStatuses: {},
         sessionActivity: {},
-        activeTerminalSessionId: null,
         liveTerminalSessionId: null,
+        piRpcSessionIds: [],
+        piRpcSessionIdByBridgeId: {},
       },
   },
 }));
@@ -175,20 +175,6 @@ vi.mock("../hooks/useTabs", () => ({
     openGitDiffTab: vi.fn(),
     openAgentDiffTab: vi.fn(),
     updateAgentDiffTab: vi.fn(),
-  }),
-}));
-
-vi.mock("../hooks/useTerminalHarness", () => ({
-  useTerminalHarness: () => ({
-    activeTerminalSessionId: null,
-    setActiveTerminalSessionId: vi.fn(),
-    liveTerminalSessionId: null,
-    setLiveTerminalSessionId: vi.fn(),
-    sessionStatuses: {},
-    terminalSessionTaskPaths: {},
-    setTerminalSessionTaskPaths: vi.fn(),
-    editingNowPath: null,
-    turns: [],
   }),
 }));
 

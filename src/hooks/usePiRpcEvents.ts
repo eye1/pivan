@@ -42,8 +42,17 @@ import {
   toolUseEnded,
   questionReceived,
 } from "../store/slices/piRpcSlice";
-import { fileEditing } from "../store/slices/harnessSlice";
+import {
+  agentBusy,
+  agentIdle,
+  fileEditing,
+  harnessSessionEnded,
+} from "../store/slices/harnessSlice";
+import { taskRemembered } from "../store/slices/sessionsSlice";
+import { notificationPush } from "../store/slices/uiPrefsSlice";
 import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
+import { loadAllGitStatus } from "../store/thunks/gitThunks";
+import { syncWorkspaceOnPiStart, syncWorkspaceOnPiTurnDone } from "../services/git";
 
 export interface PiRpcEventSetters {
   /** Data-only setters (no UI visibility mutations — A14 compliant) */
@@ -78,6 +87,8 @@ export interface PiRpcEventSetters {
  */
 export function usePiRpcEvents(
   sessionId: string,
+  bridgeSessionId: number | null,
+  pendingPromptPreviewRef: MutableRefObject<string | null>,
   dispatch: AppDispatch,
   setters: PiRpcEventSetters,
 ) {
@@ -124,10 +135,62 @@ export function usePiRpcEvents(
 
   useEffect(() => {
     const sid = sessionId;
+    const cockpitSid = bridgeSessionId;
     const listeners: UnlistenFn[] = [];
     let cancelled = false;
     /* Reset turn guard on session switch */
     turnActiveRef.current = false;
+
+    const markCockpitBusy = (note: string | null = null) => {
+      if (cockpitSid === null) return;
+      dispatch(agentBusy({ sessionId: cockpitSid, now: Date.now(), note }));
+    };
+
+    const markCockpitIdle = () => {
+      if (cockpitSid === null) return;
+      dispatch(agentIdle({ sessionId: cockpitSid, now: Date.now() }));
+    };
+
+    const clearCockpitSession = () => {
+      if (cockpitSid === null) return;
+      dispatch(harnessSessionEnded({ sessionId: cockpitSid }));
+      dispatch(taskRemembered({ sessionId: cockpitSid, taskPath: null }));
+    };
+
+    const notifyGitSyncIssue = (message: string) => {
+      dispatch(
+        notificationPush({
+          id: `pi-git-sync:${sid}:${Date.now()}`,
+          type: message.startsWith("⚠️") ? "warning" : "error",
+          message,
+        }),
+      );
+    };
+
+    const runGitSync = (phase: "start" | "turn-done") => {
+      const op = phase === "start" ? syncWorkspaceOnPiStart : syncWorkspaceOnPiTurnDone;
+      void op()
+        .then((message) => {
+          if (message.startsWith("⚠️")) {
+            notifyGitSyncIssue(message);
+          }
+          void dispatch(loadAllGitStatus({ background: true }));
+        })
+        .catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          notifyGitSyncIssue(`Pi git sync failed: ${message}`);
+          void dispatch(loadAllGitStatus({ background: true }));
+        });
+    };
+
+    const ensureTurnRunning = () => {
+      if (turnActiveRef.current) return;
+      turnActiveRef.current = true;
+      dispatch(turnRunning(sid));
+      const promptPreview = pendingPromptPreviewRef.current;
+      pendingPromptPreviewRef.current = null;
+      markCockpitBusy(promptPreview);
+    };
 
     const setupListeners = async () => {
       listeners.push(
@@ -136,18 +199,23 @@ export function usePiRpcEvents(
           const { status: st, message } = payload;
           if (st === "connected") {
             dispatch(sessionConnected(payload.sessionId));
+            runGitSync("start");
             // Fetch initial state now that the session is connected
             refreshPiRpcSessionSnapshot(payload.sessionId);
           } else if (st === "disconnected") {
             turnActiveRef.current = false;
+            runGitSync("turn-done");
             dispatch(sessionDisconnected(payload.sessionId));
+            clearCockpitSession();
           } else if (st === "idle") {
             turnActiveRef.current = false;
             dispatch(turnIdle(payload.sessionId));
+            markCockpitIdle();
             // Refresh state after each turn (model may have changed)
             refreshPiRpcSessionSnapshot(payload.sessionId);
           } else if (message) {
             turnActiveRef.current = false;
+            runGitSync("turn-done");
             dispatch(sessionError({ sessionId: payload.sessionId, message }));
           }
         }),
@@ -156,10 +224,7 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcText((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          if (!turnActiveRef.current) {
-            turnActiveRef.current = true;
-            dispatch(turnRunning(payload.sessionId));
-          }
+          ensureTurnRunning();
           dispatch(textReceived({ sessionId: payload.sessionId, delta: payload.delta }));
         }),
       );
@@ -167,10 +232,7 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcThinking((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          if (!turnActiveRef.current) {
-            turnActiveRef.current = true;
-            dispatch(turnRunning(payload.sessionId));
-          }
+          ensureTurnRunning();
           dispatch(thinkingReceived({ sessionId: payload.sessionId, delta: payload.delta }));
         }),
       );
@@ -193,10 +255,7 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcToolUse((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          if (!turnActiveRef.current) {
-            turnActiveRef.current = true;
-            dispatch(turnRunning(payload.sessionId));
-          }
+          ensureTurnRunning();
           // Track tool metadata keyed by tool use ID for reliable result annotation
           rememberToolInfo(toolInfoMapRef.current, payload);
           dispatch(
@@ -213,10 +272,7 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcToolCallUpdate((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          if (!turnActiveRef.current) {
-            turnActiveRef.current = true;
-            dispatch(turnRunning(payload.sessionId));
-          }
+          ensureTurnRunning();
           dispatch(
             toolCallUpdate({
               sessionId: payload.sessionId,
@@ -288,6 +344,8 @@ export function usePiRpcEvents(
           if (cancelled || payload.sessionId !== sid) return;
           turnActiveRef.current = false;
           dispatch(turnIdle(payload.sessionId));
+          markCockpitIdle();
+          runGitSync("turn-done");
           refreshPiRpcSessionSnapshot(payload.sessionId);
         }),
       );
@@ -310,6 +368,7 @@ export function usePiRpcEvents(
           if (cancelled || payload.sessionId !== sid) return;
           turnActiveRef.current = false;
           setters.setIsCompacting(false);
+          runGitSync("turn-done");
           dispatch(sessionError({ sessionId: payload.sessionId, message: payload.message }));
         }),
       );
@@ -334,5 +393,5 @@ export function usePiRpcEvents(
       cancelled = true;
       listeners.forEach((u) => u());
     };
-  }, [sessionId, dispatch, setters]);
+  }, [sessionId, bridgeSessionId, pendingPromptPreviewRef, dispatch, setters]);
 }

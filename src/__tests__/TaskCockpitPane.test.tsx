@@ -58,9 +58,9 @@ vi.mock("../hooks/useCockpitAutoSelect", () => ({
   useCockpitAutoSelect: vi.fn(() => null),
 }));
 
-// Mock terminal service
-vi.mock("../services/terminal", () => ({
-  terminalWrite: vi.fn(() => Promise.resolve()),
+// Mock Pi RPC service
+vi.mock("../services/piRpc", () => ({
+  piRpcSendInput: vi.fn(() => Promise.resolve()),
 }));
 
 // ---------------------------------------------------------------------------
@@ -72,9 +72,9 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
     harness: {
       sessionStatuses: {},
       sessionActivity: {},
-      activeTerminalSessionId: null,
       liveTerminalSessionId: null,
-      sessionsList: [],
+      piRpcSessionIds: [],
+      piRpcSessionIdByBridgeId: {},
       lastTaskActivatedAt: null,
       ...((overrides.harness as object) ?? {}),
     },

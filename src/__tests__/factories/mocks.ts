@@ -54,7 +54,7 @@ export function mockParsers() {
 }
 
 /**
- * Mock Tauri service modules — workspace, git, terminal, harness listener.
+ * Mock Tauri service modules — workspace and git.
  * Use before component tests that import service-backed hooks.
  */
 export function mockTauriServices() {
@@ -72,17 +72,5 @@ export function mockTauriServices() {
   vi.mock("../../services/git", () => ({
     getGitStatus: vi.fn(() => Promise.resolve({ branch: "main", status: {} })),
     getGitDiff: vi.fn(() => Promise.resolve("")),
-  }));
-
-  vi.mock("../../services/terminal", () => ({
-    spawnTerminal: vi.fn(() => Promise.resolve({ sessionId: 1 })),
-    killTerminal: vi.fn(() => Promise.resolve()),
-    sendInput: vi.fn(() => Promise.resolve()),
-    resizeTerminal: vi.fn(() => Promise.resolve()),
-  }));
-
-  vi.mock("../../store/harnessListener", () => ({
-    startHarnessListener: vi.fn(),
-    stopHarnessListener: vi.fn(),
   }));
 }

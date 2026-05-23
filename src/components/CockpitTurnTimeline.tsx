@@ -19,14 +19,6 @@ function editHunkSummary(edits: EditRecord[]): string | null {
   return `${hunks.length} hunk${hunks.length === 1 ? "" : "s"}${lineLabel}`;
 }
 
-function shouldShowPromptPreview(promptPreview: string | null): boolean {
-  if (!promptPreview) return false;
-  const normalized = promptPreview.trim().toLowerCase();
-  return (
-    normalized.length > 0 && normalized !== "agent started" && normalized !== "resuming after retry"
-  );
-}
-
 export function CockpitTurnTimeline({
   turns,
   selected,
@@ -74,9 +66,6 @@ export function CockpitTurnTimeline({
                 {turn.status === "in_progress" ? "live" : "done"}
               </span>
             </div>
-            {shouldShowPromptPreview(turn.promptPreview) ? (
-              <div className="task-cockpit-turn-prompt">{turn.promptPreview}</div>
-            ) : null}
             <div className="task-cockpit-turn-files">
               {files.length > 0 ? (
                 files.map((file) => {

@@ -14,17 +14,27 @@ import {
   toolUseEnded,
   questionReceived,
 } from "../store/slices/piRpcSlice";
-import { fileEditing } from "../store/slices/harnessSlice";
+import {
+  agentBusy,
+  agentIdle,
+  fileEditing,
+  harnessSessionEnded,
+} from "../store/slices/harnessSlice";
+import { taskRemembered } from "../store/slices/sessionsSlice";
+import { notificationPush } from "../store/slices/uiPrefsSlice";
 import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 
-const { handlers, unlisten, mockProcessPiRpcFileEdited } = vi.hoisted(() => ({
-  handlers: {} as Record<string, ((payload: any) => void) | undefined>,
-  unlisten: vi.fn(),
-  mockProcessPiRpcFileEdited: vi.fn((payload) => ({
-    type: "harness/processPiRpcFileEdited",
-    payload,
-  })),
-}));
+const { handlers, unlisten, mockProcessPiRpcFileEdited, mockSyncOnStart, mockSyncOnDone } =
+  vi.hoisted(() => ({
+    handlers: {} as Record<string, ((payload: any) => void) | undefined>,
+    unlisten: vi.fn(),
+    mockSyncOnStart: vi.fn(() => Promise.resolve("Workspace already up to date.")),
+    mockSyncOnDone: vi.fn(() => Promise.resolve("Workspace clean; nothing to push.")),
+    mockProcessPiRpcFileEdited: vi.fn((payload) => ({
+      type: "harness/processPiRpcFileEdited",
+      payload,
+    })),
+  }));
 
 vi.mock("../services/piRpcEvents", () => {
   const subscribe = (name: string) =>
@@ -63,6 +73,15 @@ vi.mock("../store/thunks/harnessThunks", () => ({
   processPiRpcFileEdited: (payload: unknown) => mockProcessPiRpcFileEdited(payload),
 }));
 
+vi.mock("../store/thunks/gitThunks", () => ({
+  loadAllGitStatus: (payload: unknown) => ({ type: "git/loadAllStatus", payload }),
+}));
+
+vi.mock("../services/git", () => ({
+  syncWorkspaceOnPiStart: () => mockSyncOnStart(),
+  syncWorkspaceOnPiTurnDone: () => mockSyncOnDone(),
+}));
+
 import {
   refreshPiRpcCommands,
   refreshPiRpcSessionSnapshot,
@@ -93,17 +112,22 @@ async function flush() {
   });
 }
 
+const pendingPromptRef = { current: null as string | null };
+
 describe("usePiRpcEvents", () => {
   beforeEach(() => {
+    pendingPromptRef.current = null;
     vi.clearAllMocks();
     Object.keys(handlers).forEach((key) => delete handlers[key]);
+    mockSyncOnStart.mockResolvedValue("Workspace already up to date.");
+    mockSyncOnDone.mockResolvedValue("Workspace clean; nothing to push.");
   });
 
   it("subscribes, seeds builtins, and refreshes initial pi-rpc state", async () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", dispatch as never, setters));
+    renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
     await flush();
 
     const setAllCommandsMock = setters.setAllCommands as unknown as Mock;
@@ -139,7 +163,8 @@ describe("usePiRpcEvents", () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", dispatch as never, setters));
+    pendingPromptRef.current = "hello prompt";
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -186,8 +211,15 @@ describe("usePiRpcEvents", () => {
       handlers.status?.({ sessionId: "sid-1", status: "disconnected" });
     });
 
+    await flush();
+
+    expect(mockSyncOnStart).toHaveBeenCalledTimes(1);
+    expect(mockSyncOnDone).toHaveBeenCalledTimes(3);
     expect(dispatch).toHaveBeenCalledWith(sessionConnected("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(
+      agentBusy({ sessionId: 3, now: expect.any(Number), note: "hello prompt" }),
+    );
     expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "hello" }));
     expect(dispatch).toHaveBeenCalledWith(thinkingReceived({ sessionId: "sid-1", delta: "hmm" }));
     expect(dispatch).toHaveBeenCalledWith(thinkingEnded("sid-1"));
@@ -229,18 +261,45 @@ describe("usePiRpcEvents", () => {
       }),
     );
     expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
     expect(dispatch).toHaveBeenCalledWith(sessionError({ sessionId: "sid-1", message: "boom" }));
     expect(dispatch).toHaveBeenCalledWith(sessionDisconnected("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(harnessSessionEnded({ sessionId: 3 }));
+    expect(dispatch).toHaveBeenCalledWith(taskRemembered({ sessionId: 3, taskPath: null }));
     expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
     expect(refreshPiRpcStats).toHaveBeenCalled();
     expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+  });
+
+  it("surfaces native Pi git sync failures as persistent notifications", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+    mockSyncOnStart.mockRejectedValue(new Error("fetch failed"));
+
+    renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.status?.({ sessionId: "sid-1", status: "connected" });
+    });
+    await flush();
+
+    expect(dispatch).toHaveBeenCalledWith(
+      notificationPush({
+        id: expect.stringMatching(/^pi-git-sync:sid-1:/),
+        type: "error",
+        message: "Pi git sync failed: fetch failed",
+      }),
+    );
   });
 
   it("cleans up registered listeners on unmount", async () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
 
-    const { unmount } = renderHook(() => usePiRpcEvents("sid-1", dispatch as never, setters));
+    const { unmount } = renderHook(() =>
+      usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters),
+    );
     await flush();
     unmount();
 

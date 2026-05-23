@@ -11,6 +11,7 @@ import {
 } from "../store/selectors/cockpitSelectors";
 import {
   selectLiveTerminalSessionId,
+  selectLivePiRpcSessionId,
   selectEditingNowPath,
   selectTurns,
 } from "../store/selectors/harnessSelectors";
@@ -61,7 +62,7 @@ import { getVisibleTurns } from "../lib/cockpit";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { ReviewPanel } from "../components/ReviewPanel";
 import { workspaceRelativePath } from "../utils";
-import { terminalWrite } from "../services/terminal";
+import { piRpcSendInput } from "../services/piRpc";
 import { formatReviewMessage } from "../lib/review";
 
 // TaskCockpitPane — main live cockpit surface.
@@ -97,9 +98,9 @@ export function TaskCockpitPane() {
 
   // --- Agent / harness ---
   const liveTerminalSessionId = useAppSelector(selectLiveTerminalSessionId);
+  const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
   const editingNowPath = useAppSelector(selectEditingNowPath);
   const turns = useAppSelector(selectTurns);
-  const sessionStatuses = useAppSelector((s: RootState) => s.harness.sessionStatuses);
 
   // --- Auto-commit and auto-open toggles moved to Sidebar files section header (T092) ---
 
@@ -206,29 +207,29 @@ export function TaskCockpitPane() {
   // T065 — cockpit diff auto-select policy extracted to selector + hook
   useCockpitAutoSelect(liveTerminalSessionId);
 
-  // Submit review handler — targets the turn's original terminal session
+  // Submit review handler — sends review feedback to the live Pi RPC session.
   const handleSubmitReview = useCallback(
     async (overallBody: string) => {
       const turnId = cockpitDiffSelection?.turnId;
-      if (!turnId) return;
+      if (!turnId || !livePiRpcSessionId) return;
 
       const turnComments = commentsForSelectedTurn(turnId);
       const turn = turns.find((t) => t.turnId === turnId);
       if (!turn) return;
 
-      const targetSessionId = turn.guiTerminalSessionId;
       const formatted = formatReviewMessage(turn, turnComments, workspaceRoot ?? "", overallBody);
 
       try {
-        await terminalWrite(targetSessionId, formatted);
+        await piRpcSendInput(livePiRpcSessionId, formatted);
         if (liveTerminalSessionId !== null)
           dispatch(turnCommentsCleared({ sessionId: liveTerminalSessionId, turnId }));
-      } catch {
-        // submission error handled by caller
+      } catch (error) {
+        dispatch(workspaceErrorSet(formatError(error, "submit review to Pi")));
       }
     },
     [
       cockpitDiffSelection,
+      livePiRpcSessionId,
       commentsForSelectedTurn,
       turns,
       workspaceRoot,
@@ -273,10 +274,6 @@ export function TaskCockpitPane() {
           ) : null}
         </div>
         <div className="task-cockpit-actions">
-          {liveTerminalSessionId !== null &&
-          sessionStatuses[liveTerminalSessionId] === "awaiting-input" ? (
-            <span className="approval-needed-chip">Approval/input needed</span>
-          ) : null}
           <button
             className="secondary-button compact-button"
             onClick={() =>

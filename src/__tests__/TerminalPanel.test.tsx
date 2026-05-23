@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
@@ -13,52 +13,27 @@ import { workspaceSlice } from "../store/slices/workspaceSlice";
 import { selectionSlice } from "../store/slices/selectionSlice";
 import { piRpcSlice } from "../store/slices/piRpcSlice";
 
-// ---------------------------------------------------------------------------
-// Mocks
-// ---------------------------------------------------------------------------
-
-vi.mock("@tauri-apps/api/window", () => ({
-  getCurrentWindow: () => ({
-    onFocusChanged: vi.fn(() => Promise.resolve(() => {})),
-  }),
-}));
-
-vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn(() => Promise.resolve(() => {})),
+const { mockPiRpcStartSession, mockPiRpcCloseSession } = vi.hoisted(() => ({
+  mockPiRpcStartSession: vi.fn(() => Promise.resolve(7)),
+  mockPiRpcCloseSession: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn(() => Promise.resolve()),
 }));
 
-vi.mock("../services/terminal", () => ({
-  createTerminalSession: vi.fn(() => Promise.resolve({ id: 1, cwd: "/ws", shell: "/bin/zsh" })),
-  closeTerminalSession: vi.fn(() => Promise.resolve()),
+vi.mock("../services/piRpc", () => ({
+  piRpcStartSession: (...args: unknown[]) => mockPiRpcStartSession(...args),
+  piRpcCloseSession: (...args: unknown[]) => mockPiRpcCloseSession(...args),
+  piRpcSendInput: vi.fn(() => Promise.resolve()),
+  piRpcSendAnswer: vi.fn(() => Promise.resolve()),
+  piRpcSendAbort: vi.fn(() => Promise.resolve()),
+  piRpcSendRaw: vi.fn(() => Promise.resolve()),
 }));
 
-vi.mock("../hooks/useXtermTerminal", () => ({
-  useXtermTerminal: () => ({
-    openTerminal: vi.fn(),
-    closeTerminal: vi.fn(),
-    writeOutput: vi.fn(),
-    refitTerminal: vi.fn(),
-    focusTerminal: vi.fn(),
-    disposeAll: vi.fn(),
-  }),
+vi.mock("../hooks/usePiRpcEvents", () => ({
+  usePiRpcEvents: vi.fn(),
 }));
-
-vi.mock("../parsers", async () => {
-  const actual = await vi.importActual<typeof import("../parsers")>("../parsers");
-  return {
-    ...actual,
-    formatTerminalSessionLabel: (id: number) => `Terminal ${id}`,
-    resolveTerminalCwd: vi.fn((_root: string | null) => "/ws"),
-  };
-});
-
-// ---------------------------------------------------------------------------
-// Store
-// ---------------------------------------------------------------------------
 
 function createStore(overrides: Record<string, unknown> = {}) {
   return configureStore({
@@ -88,30 +63,32 @@ function createStore(overrides: Record<string, unknown> = {}) {
         activeCockpitRailPanel: "checklist",
         cockpitRailWidth: 280,
         autoCommitEnabled: false,
+        autoOpenCockpit: true,
+        notifications: [],
         workspaceError: null,
         sidebarHidden: false,
         cockpitVisible: false,
+        recentsPickerVisible: false,
       },
       harness: {
         sessionStatuses: {},
         sessionActivity: {},
-        activeTerminalSessionId: null,
         liveTerminalSessionId: null,
-        sessionsList: [],
+        piRpcSessionIds: [],
+        piRpcSessionIdByBridgeId: {},
+        lastTaskActivatedAt: null,
       },
       sessions: { byId: {} },
       workspace: {
-        summary: { root: "/ws", name: "test", epics: [], lastScannedAt: null },
+        summary: { root: "/ws", epics: [], repos: [] },
         directoryEntries: {},
         expandedPaths: [],
         loadingDirectories: [],
       },
       selection: {
-        selectedEpicId: null,
-        selectedTaskPath: null,
-        browsedTaskPath: null,
-        highlightedTaskPath: null,
-        browsedTaskScope: null,
+        epicId: null,
+        taskPath: null,
+        browsedPath: null,
       },
       piRpc: { sessions: {} },
       ...overrides,
@@ -120,37 +97,49 @@ function createStore(overrides: Record<string, unknown> = {}) {
 }
 
 function renderTerminalPanel(store = createStore()) {
-  return render(React.createElement(Provider, { store }, React.createElement(TerminalPanel)));
+  return {
+    store,
+    ...render(React.createElement(Provider, { store }, React.createElement(TerminalPanel))),
+  };
 }
-
-// ---------------------------------------------------------------------------
-// Tests
-// ---------------------------------------------------------------------------
 
 describe("TerminalPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockPiRpcStartSession.mockResolvedValue(7);
   });
 
-  it("renders placeholder when no sessions exist", () => {
+  it("renders Pi placeholder when no sessions exist", () => {
     renderTerminalPanel();
-    expect(screen.getByText("$ no terminal session")).toBeDefined();
+    expect(screen.getByText("No Pi session open")).toBeDefined();
   });
 
-  it("renders create terminal button", () => {
+  it("renders Pi session button", () => {
     renderTerminalPanel();
-    const button = screen.getByTitle("New terminal (+)");
+    const button = screen.getByTitle("New Pi Harness Session");
     expect(button).toBeDefined();
-    expect(button.textContent).toBe("＋");
+    expect(button.textContent).toBe("🤖");
   });
 
-  it("disables create terminal button when no workspace root", () => {
+  it("disables Pi session button when no workspace root", () => {
     const store = createStore({
       workspace: { summary: null, directoryEntries: {}, expandedPaths: [], loadingDirectories: [] },
     });
     renderTerminalPanel(store);
-    const button = screen.getByTitle("New terminal (+)");
+    const button = screen.getByTitle("New Pi Harness Session");
     expect((button as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it("opens a Pi tab and registers its cockpit session ID", async () => {
+    const { store } = renderTerminalPanel();
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+
+    await waitFor(() => expect(mockPiRpcStartSession).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByText("Pi 1")).toBeDefined());
+
+    const state = store.getState() as any;
+    expect(state.harness.piRpcSessionIds).toEqual([7]);
+    expect(state.harness.liveTerminalSessionId).toBe(7);
   });
 
   it("renders without crashing with no workspace", () => {
@@ -159,10 +148,5 @@ describe("TerminalPanel", () => {
     });
     const { container } = renderTerminalPanel(store);
     expect(container.querySelector(".terminal-panel-body")).toBeDefined();
-  });
-
-  it("renders terminal tab list structure", () => {
-    const { container } = renderTerminalPanel();
-    expect(container.querySelector(".terminal-placeholder")).toBeDefined();
   });
 });

@@ -45,9 +45,9 @@ The cockpit doesn't live in `tabs.byId`. It's a synthetic tab appended by `selec
 
 ### A14 — Harness updates per-session data; user updates UI state. The two layers never cross. (T057)
 
-Harness events (`processHarnessEvent`) write **only** to per-session slices (`harnessSlice.sessionStatuses`, `sessionsSlice.cockpit*`, `sessionsSlice.taskPath`). They never dispatch into UI-state actions (`tabActivated`, `liveSessionChanged`, `taskOpened`, `selectionCleared`, `cockpitShown`, `cockpitHidden`).
+Native Pi RPC and file-watcher events write **only** to per-session/domain slices (`harnessSlice.sessionStatuses`, `harnessSlice.sessionActivity`, `sessionsSlice.cockpit*`, `sessionsSlice.taskPath`, workspace/tabs/git slices). They never dispatch into UI-state actions (`tabActivated`, `liveSessionChanged`, `taskOpened`, `selectionCleared`, `cockpitShown`, `cockpitHidden`).
 
-The user controls cockpit visibility (`uiPrefsSlice.cockpitVisible`), active tab (`tabsSlice.activeTabId`), live session (`harnessSlice.liveTerminalSessionId`), and sidebar selection (`selectionSlice.*`) — through direct UI gestures. Harness events write data in the background regardless of visibility; when the user opens the cockpit, selectors derive current state from `sessions.byId[liveSid]`.
+The user controls cockpit visibility (`uiPrefsSlice.cockpitVisible`), active tab (`tabsSlice.activeTabId`), live session (`harnessSlice.liveTerminalSessionId`), and sidebar selection (`selectionSlice.*`) — through direct UI gestures. Native events write data in the background regardless of visibility; when the user opens the cockpit, selectors derive current state from `sessions.byId[liveSid]`.
 
 #### A14.1 — Slice-field-must-have-reader subrule
 
@@ -92,11 +92,11 @@ export const selectLiveCockpitTab = createSelector(
 // (no tab-object field reads; no harness-can-mutate-this path)
 ```
 
-`processHarnessEvent` dispatches zero UI-state actions. The harness writes per-session data into `sessionsSlice`; selectors derive cockpit content from `sessions.byId[liveSid]`. The user opens/closes via `cockpitVisible`. Two layers, never crossing.
+Pi RPC/file-watcher event handlers dispatch zero UI-state actions. They write per-session data into `sessionsSlice`; selectors derive cockpit content from `sessions.byId[liveSid]`. The user opens/closes via `cockpitVisible`. Two layers, never crossing.
 
 ### A15 — Controlled-view pattern: view libraries are driven one-way from Redux (T080)
 
-View libraries that maintain internal state (react-arborist, Monaco Editor, xterm.js) are **controlled views**: Redux is the single source of truth for domain state; the view library is a projection of that state.
+View libraries that maintain internal state (react-arborist, Monaco Editor) are **controlled views**: Redux is the single source of truth for domain state; the view library is a projection of that state.
 
 **The pattern:**
 1. Redux owns the relevant state (e.g. `workspace.expandedPaths`, `tabs.content`).
@@ -138,7 +138,7 @@ Seven slices. One file per slice, single-responsibility.
 
 | Slice | Owns | Replaces |
 |---|---|---|
-| `harnessSlice` | `sessionStatuses`, `sessionActivity`, `activeTerminalSessionId`, `liveTerminalSessionId` | `useTerminalHarness` (state portion) + `harness/activity.ts` |
+| `harnessSlice` | `sessionStatuses`, `sessionActivity`, `liveTerminalSessionId`, `piRpcSessionIds`, `piRpcSessionIdByBridgeId` | Pi RPC cockpit/session activity state + `harness/activity.ts` |
 | `sessionsSlice` | per-session `{taskPath, cockpitDiffSelection, reviewComments, overallByTurn}` | `useCockpitSessionState`, `useReviewComments`, `terminalSessionTaskPaths` |
 | `selectionSlice` | `epicId`, `taskPath`, `browsedPath` | `useSelectionState` |
 | `tabsSlice` | `openTabs`, `activeTabId`, per-tab `markdownMode` | `useTabs` (state portion) |
@@ -165,11 +165,11 @@ Seven slices. One file per slice, single-responsibility.
 | `workspaceError` | `uiPrefs` | ❌ | Cross-component error banner + ~22 dispatch sites (thunks, hooks) |
 | `isCockpitRailExpanded` | `uiPrefs` | ❌ | Cross-component (App + EditorArea cockpit rail) |
 | `activeCockpitRailPanel` | `uiPrefs` | ❌ | Cross-component (App + EditorArea panel selection) |
-| `sessionStatuses` | `harness` | ❌ | Cross-component (TerminalPanel + liveAgentStatus) |
-| `sessionActivity` | `harness` | ❌ | Async lifecycle (agent events), cross-component (editingNowPath, turns) |
-| `activeTerminalSessionId` | `harness` | ❌ | Cross-component (TerminalPanel + session sync) |
-| `liveTerminalSessionId` | `harness` | ❌ | Cross-component (TerminalPanel + live-follow gating) |
-| `sessionsList` | `harness` | ❌ | T063 — terminal session registry (id, cwd, shell). Cross-component (TerminalPanel + cockpit). |
+| `sessionStatuses` | `harness` | ❌ | Cross-component (Pi session panel + live cockpit status) |
+| `sessionActivity` | `harness` | ❌ | Async lifecycle (Pi RPC events), cross-component (editingNowPath, turns) |
+| `liveTerminalSessionId` | `harness` | ❌ | Numeric Pi RPC cockpit session ID for live-follow gating |
+| `piRpcSessionIds` | `harness` | ❌ | Registered numeric Pi RPC cockpit session IDs for `.lock` activation gating |
+| `piRpcSessionIdByBridgeId` | `harness` | ❌ | Maps numeric cockpit session ID → Pi RPC UUID for review feedback submission |
 | `selectedEpicId` | `selection` | ❌ | Cross-component (Sidebar + App grouping + workspace refresh) |
 | `selectedTaskPath` | `selection` | ❌ | Cross-component (Sidebar + EditorArea + cockpit) |
 | `browsedTaskPath` | `selection` | ❌ | Cross-component (Sidebar highlight + workspace refresh) |
@@ -182,7 +182,7 @@ Seven slices. One file per slice, single-responsibility.
 | `workspace` | `workspace` | ❌ | Cross-component (entire app — Sidebar, EditorArea, cockpit, harness) |
 | `directoryEntries` | `workspace` | ❌ | Cross-component (project tree + file ops) |
 | `expandedPaths` | `workspace` | ❌ | Cross-component (project tree + reveal operations) |
-| `per-session taskPath` | `sessions` | ❌ | Async lifecycle (harness events), cross-component (TerminalPanel + syncTask) |
+| `per-session taskPath` | `sessions` | ❌ | Async lifecycle (file-watcher task activation), cross-component (Pi panel + cockpit) |
 | `per-session diffSelection` | `sessions` | ❌ | Cross-component (cockpit diff + EditorArea) |
 | `per-session reviewComments` | `sessions` | ❌ | Async lifecycle (operator review), cross-component (cockpit + EditorArea) |
 | `per-session overallByTurn` | `sessions` | ❌ | Async lifecycle (operator review), cross-component (cockpit) |
@@ -201,7 +201,6 @@ Seven slices. One file per slice, single-responsibility.
 | `commitAndPush` notice/in-flight | `useCommitAndPushAction` `useState` | Single button's notice + busy state |
 | `panelResize` drag state | `usePanelResize` `useState` | Drag-in-progress, not persistent state |
 | `resolveGitHubUrl` result | `useResolveGitHubUrl` `useState` | Derived async; no state to share |
-| `xterm` imperative handles | `useXtermTerminal` `useRef` | Imperative xterm wrapper; doesn't fit Redux |
 | `monacoEditorsRef`, `monacoViewStatesRef` | `EditorArea` `useRef` | Imperative editor handles |
 | Editor tab `content` per-keystroke | `EditorArea` `useState` | Local-first, debounced to `tabs/contentSaved` thunk |
 
@@ -267,11 +266,10 @@ Some actions concern multiple slices. Use `extraReducers` + `createAction` for a
 ## Side Effects
 
 - Tauri `invoke` calls go inside thunks (`createAsyncThunk`).
-- Tauri event subscriptions live in dedicated listener modules under `src/store/`:
-  - `harnessListener.ts` — subscribes to `harness-activity`, dispatches `processHarnessEvent` thunk.
-  - `fileWatcherListener.ts` — subscribes to `file-changed` and `directory-changed`, dispatches per-route thunks via `computeFileWatchRoutes`.
-  - `TerminalPanel.tsx` — subscribes to `terminal-output` and `terminal-exit` directly because those events are component-scoped (xterm writes to a DOM ref).
-  Listener modules are started from `App.tsx` useEffect at app boot. They are not RTK listener middleware; they are plain async modules that wrap `listen<T>(...)` and return an unlisten function.
+- Tauri event subscriptions live in dedicated listener/hook modules:
+  - `fileWatcherListener.ts` — subscribes to `file-changed` and `directory-changed`, dispatches per-route thunks via `computeFileWatchRoutes` and Pi RPC `.lock` task activation.
+  - `usePiRpcEvents.ts` — subscribes to typed `pi-rpc:*` events for the active Pi panel session and writes Pi panel/cockpit facts.
+  The file-watcher listener starts from `App.tsx` useEffect at app boot. These modules are not RTK listener middleware; they are plain async wrappers around `listen<T>(...)` and return unlisten functions.
 - No redux-saga. Not justified by the complexity here.
 
 ---
@@ -380,8 +378,8 @@ __pycache__/  .pytest_cache/  .idea/  .vscode/  .DS_Store  .next/  build/
 
 ### Frontend listener (`src/store/fileWatcherListener.ts`)
 
-Mirrors `harnessListener.ts` shape: single Tauri event subscription, promise-serialised
-StrictMode safety, plan-and-dispatch pattern. 50ms per-dispatch-target coalesce collapses
+Single Tauri event subscription with promise-serialised StrictMode safety and a
+plan-and-dispatch pattern. 50ms per-dispatch-target coalesce collapses
 burst writes (e.g. `git checkout` of 50 files) into one trailing-edge dispatch per thunk.
 
 **Routing table (event → thunk):**

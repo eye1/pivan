@@ -82,9 +82,8 @@ mockTauriServices();
 
 ### `event.ts`
 
-| Function                          | Returns           | Purpose              |
-| --------------------------------- | ----------------- | -------------------- |
-| `makeHarnessGuiEvent(overrides?)` | `HarnessGuiEvent` | Harness-to-GUI event |
+| Function | Returns | Purpose |
+| -------- | ------- | ------- |
 
 ### `workspace.ts`
 

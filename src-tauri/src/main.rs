@@ -3,6 +3,6 @@
 
 fn main() {
     // Single-instance guard — exits immediately if another instance is running.
-    let _guard = repohub_gui_lib::harness_bridge::acquire_single_instance_lock();
+    let _guard = repohub_gui_lib::single_instance::acquire_single_instance_lock();
     repohub_gui_lib::run()
 }

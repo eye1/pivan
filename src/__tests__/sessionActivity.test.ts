@@ -121,20 +121,6 @@ describe("applySessionActivityEvent", () => {
     expect(map[SESSION_ID]).toBeUndefined();
   });
 
-  it("agent-awaiting-input preserves current activity", () => {
-    let map = emptyMap();
-    map = applySessionActivityEvent(map, SESSION_ID, {
-      type: "agent-busy",
-      now: TS1,
-      note: "waiting",
-    });
-    map = applySessionActivityEvent(map, SESSION_ID, { type: "agent-awaiting-input" });
-
-    const activity = getActivity(map, SESSION_ID);
-    expect(activity.currentTurnId).not.toBeNull();
-    expect(activity.turns).toHaveLength(1);
-  });
-
   it("records Pi RPC hunk metadata on diff-backed edits", () => {
     let map = emptyMap();
     map = applySessionActivityEvent(map, SESSION_ID, {

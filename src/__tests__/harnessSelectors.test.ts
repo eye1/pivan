@@ -1,11 +1,9 @@
 import { describe, it, expect } from "vitest";
 import {
-  selectSessionStatuses,
-  selectActiveTerminalSessionId,
   selectLiveTerminalSessionId,
+  selectLivePiRpcSessionId,
   selectEditingNowPath,
   selectTurns,
-  selectTerminalSessions,
 } from "../store/selectors/harnessSelectors";
 import { createTestStore } from "./factories/store";
 import {
@@ -13,6 +11,7 @@ import {
   fileEdited,
   agentIdle,
   userLiveSessionChanged,
+  piRpcSessionRegistered,
 } from "../store/slices/harnessSlice";
 import type { RootState } from "../store/store";
 
@@ -20,21 +19,13 @@ function getState(): RootState {
   return createTestStore().getState() as RootState;
 }
 
-// ---------------------------------------------------------------------------
-// Default / empty state
-// ---------------------------------------------------------------------------
-
 describe("harnessSelectors — default state", () => {
-  it("selectSessionStatuses returns empty object", () => {
-    expect(selectSessionStatuses(getState())).toEqual({});
-  });
-
-  it("selectActiveTerminalSessionId returns null", () => {
-    expect(selectActiveTerminalSessionId(getState())).toBeNull();
-  });
-
   it("selectLiveTerminalSessionId returns null", () => {
     expect(selectLiveTerminalSessionId(getState())).toBeNull();
+  });
+
+  it("selectLivePiRpcSessionId returns null", () => {
+    expect(selectLivePiRpcSessionId(getState())).toBeNull();
   });
 
   it("selectEditingNowPath returns null when no activity", () => {
@@ -44,19 +35,12 @@ describe("harnessSelectors — default state", () => {
   it("selectTurns returns empty array when no activity", () => {
     expect(selectTurns(getState())).toEqual([]);
   });
-
-  it("selectTerminalSessions returns empty array", () => {
-    expect(selectTerminalSessions(getState())).toEqual([]);
-  });
 });
-
-// ---------------------------------------------------------------------------
-// Populated state — simulate session with turns
-// ---------------------------------------------------------------------------
 
 describe("harnessSelectors — populated state", () => {
   function makePopulatedStore() {
     const store = createTestStore();
+    store.dispatch(piRpcSessionRegistered({ bridgeSessionId: 1, rpcSessionId: "sid-1" }));
     store.dispatch(userLiveSessionChanged(1));
     store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "editing" }));
     store.dispatch(
@@ -77,28 +61,22 @@ describe("harnessSelectors — populated state", () => {
     expect(turns.length).toBe(1);
   });
 
-  it("selectEditingNowPath returns null after agent idle (no file being edited)", () => {
+  it("selectEditingNowPath returns null after agent idle", () => {
     const store = makePopulatedStore();
-    // After agentIdle, editingNowPath is cleared
     expect(selectEditingNowPath(store.getState() as RootState)).toBeNull();
   });
 
-  it("selectLiveTerminalSessionId returns 1", () => {
+  it("selectLiveTerminalSessionId and selectLivePiRpcSessionId return live Pi session", () => {
     const store = makePopulatedStore();
     expect(selectLiveTerminalSessionId(store.getState() as RootState)).toBe(1);
+    expect(selectLivePiRpcSessionId(store.getState() as RootState)).toBe("sid-1");
   });
 });
-
-// ---------------------------------------------------------------------------
-// Edge cases
-// ---------------------------------------------------------------------------
 
 describe("harnessSelectors — edge cases", () => {
   it("selectTurns returns empty array when live session has no activity", () => {
     const store = createTestStore();
     store.dispatch(userLiveSessionChanged(1));
-    // No activity dispatched — sessionActivity[1] is undefined,
-    // tested via public selectTurns / selectEditingNowPath
     expect(selectTurns(store.getState() as RootState)).toEqual([]);
     expect(selectEditingNowPath(store.getState() as RootState)).toBeNull();
   });
