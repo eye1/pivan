@@ -1,0 +1,208 @@
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { clearActivity, turnIdle } from "../store/slices/piRpcSlice";
+import { handlePiRpcResponse } from "../hooks/piRpcResponseHandlers";
+import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
+import { refreshPiRpcCommands, refreshPiRpcSessionSnapshot } from "../services/piRpcRefresh";
+
+vi.mock("../services/piRpcRefresh", () => ({
+  refreshPiRpcCommands: vi.fn(),
+  refreshPiRpcSessionSnapshot: vi.fn(),
+}));
+
+function makeSetters(): PiRpcEventSetters {
+  return {
+    setCurrentModel: vi.fn(),
+    setContextPct: vi.fn(),
+    setSessionCost: vi.fn(),
+    setTurnCount: vi.fn(),
+    setAvailableModels: vi.fn(),
+    setAllCommands: vi.fn(),
+    setResumeSessions: vi.fn(),
+    setInputText: vi.fn(),
+    setSettingsData: vi.fn(),
+    setTreeEntries: vi.fn(),
+    setIsCompacting: vi.fn(),
+    inputRef: { current: { focus: vi.fn() } as unknown as HTMLTextAreaElement },
+  };
+}
+
+describe("handlePiRpcResponse extra branches", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("maps get_state and set_model data into model/cost/context setters", () => {
+    const setters = makeSetters();
+    handlePiRpcResponse({
+      payload: {
+        sessionId: "sid-1",
+        command: "get_state",
+        data: {
+          model: { provider: "openai", modelId: "gpt-5" },
+          tokensUsed: 50,
+          contextWindow: 200,
+          cost: 1.25,
+          messageCount: 7,
+        },
+      },
+      sessionId: "sid-1",
+      dispatch: vi.fn(),
+      setters,
+      setRpcCommands: vi.fn(),
+    });
+
+    expect(setters.setCurrentModel).toHaveBeenCalledWith("openai/gpt-5");
+    expect(setters.setSessionCost).toHaveBeenCalledWith(1.25);
+    expect(setters.setTurnCount).toHaveBeenCalledWith(7);
+    expect(setters.setContextPct).toHaveBeenCalledWith(25);
+
+    handlePiRpcResponse({
+      payload: {
+        sessionId: "sid-1",
+        command: "set_model",
+        data: { provider: "anthropic", id: "sonnet" },
+      },
+      sessionId: "sid-1",
+      dispatch: vi.fn(),
+      setters,
+      setRpcCommands: vi.fn(),
+    });
+    expect(setters.setCurrentModel).toHaveBeenCalledWith("anthropic/sonnet");
+  });
+
+  it("handles available models, sessions, settings, and session tree payloads", () => {
+    const setters = makeSetters();
+    handlePiRpcResponse({
+      payload: {
+        sessionId: "sid-1",
+        command: "get_available_models",
+        data: { models: [{ provider: "openai", id: "gpt-5" }] },
+      },
+      sessionId: "sid-1",
+      dispatch: vi.fn(),
+      setters,
+      setRpcCommands: vi.fn(),
+    });
+    expect(setters.setAvailableModels).toHaveBeenCalledWith([{ provider: "openai", id: "gpt-5" }]);
+
+    handlePiRpcResponse({
+      payload: {
+        sessionId: "sid-1",
+        command: "list_sessions",
+        data: { sessions: [{ id: "s2", path: "/tmp/s2", label: "two", timestamp: "now" }] },
+      },
+      sessionId: "sid-1",
+      dispatch: vi.fn(),
+      setters,
+      setRpcCommands: vi.fn(),
+    });
+    expect(setters.setResumeSessions).toHaveBeenCalledWith([
+      { id: "s2", path: "/tmp/s2", label: "two", timestamp: "now" },
+    ]);
+
+    handlePiRpcResponse({
+      payload: {
+        sessionId: "sid-1",
+        command: "get_settings",
+        data: { settings: { autoRetry: true } },
+      },
+      sessionId: "sid-1",
+      dispatch: vi.fn(),
+      setters,
+      setRpcCommands: vi.fn(),
+    });
+    expect(setters.setSettingsData).toHaveBeenCalledWith({ autoRetry: true });
+
+    handlePiRpcResponse({
+      payload: {
+        sessionId: "sid-1",
+        command: "get_session_tree",
+        data: {
+          entries: [
+            {
+              id: "m1",
+              parentId: null,
+              type: "message",
+              role: "user",
+              text: "hi",
+              isCurrent: true,
+            },
+          ],
+        },
+      },
+      sessionId: "sid-1",
+      dispatch: vi.fn(),
+      setters,
+      setRpcCommands: vi.fn(),
+    });
+    expect(setters.setTreeEntries).toHaveBeenCalled();
+  });
+
+  it("handles resume/switch/new session flows and stats/compact/clone branches", () => {
+    const setters = makeSetters();
+    const dispatch = vi.fn();
+
+    for (const command of ["resume_session", "switch_session", "new_session"]) {
+      handlePiRpcResponse({
+        payload: { sessionId: "sid-1", command, data: {} },
+        sessionId: "sid-1",
+        dispatch,
+        setters,
+        setRpcCommands: vi.fn(),
+      });
+    }
+
+    expect(dispatch).toHaveBeenCalledWith(clearActivity("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
+    expect(setters.setInputText).toHaveBeenCalledWith("");
+    expect(setters.inputRef.current?.focus).toHaveBeenCalled();
+
+    handlePiRpcResponse({
+      payload: {
+        sessionId: "sid-1",
+        command: "get_session_stats",
+        data: { cost: 2.5, contextUsage: { percent: 40 }, assistantMessages: 9 },
+      },
+      sessionId: "sid-1",
+      dispatch,
+      setters,
+      setRpcCommands: vi.fn(),
+    });
+    expect(setters.setSessionCost).toHaveBeenCalledWith(2.5);
+    expect(setters.setContextPct).toHaveBeenCalledWith(40);
+    expect(setters.setTurnCount).toHaveBeenCalledWith(9);
+
+    handlePiRpcResponse({
+      payload: {
+        sessionId: "sid-1",
+        command: "set_setting",
+        data: { key: "autoRetry", value: false },
+      },
+      sessionId: "sid-1",
+      dispatch,
+      setters,
+      setRpcCommands: vi.fn(),
+    });
+    expect(setters.setSettingsData).toHaveBeenCalledWith(expect.any(Function));
+    expect(refreshPiRpcCommands).toHaveBeenCalledWith("sid-1");
+
+    handlePiRpcResponse({
+      payload: { sessionId: "sid-1", command: "clone", data: {} },
+      sessionId: "sid-1",
+      dispatch,
+      setters,
+      setRpcCommands: vi.fn(),
+    });
+    expect(dispatch).toHaveBeenCalledWith(clearActivity("sid-1"));
+
+    handlePiRpcResponse({
+      payload: { sessionId: "sid-1", command: "compact", data: {} },
+      sessionId: "sid-1",
+      dispatch,
+      setters,
+      setRpcCommands: vi.fn(),
+    });
+    expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
+    expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+  });
+});

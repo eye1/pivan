@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use std::fs;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 
 use harness_bridge::{start_harness_bridge, HarnessBridgeState};
 use pi_rpc_ops::RpcGlobalState;
@@ -21,6 +21,39 @@ use terminal_ops::{TerminalSessionInfo, TerminalState};
 use workspace_ops::current_workspace_root;
 
 pub type DictationState = std::sync::Mutex<dictation::DictationManager>;
+
+#[cfg(test)]
+pub(crate) mod test_support {
+    use std::ffi::OsString;
+    use std::path::Path;
+    use std::sync::{Mutex, MutexGuard, OnceLock};
+
+    pub(crate) fn env_guard() -> MutexGuard<'static, ()> {
+        static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+        LOCK.get_or_init(|| Mutex::new(()))
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    pub(crate) struct HomeGuard(Option<OsString>);
+
+    impl HomeGuard {
+        pub(crate) fn set(path: &Path) -> Self {
+            let previous = std::env::var_os("HOME");
+            std::env::set_var("HOME", path);
+            Self(previous)
+        }
+    }
+
+    impl Drop for HomeGuard {
+        fn drop(&mut self) {
+            match &self.0 {
+                Some(previous) => std::env::set_var("HOME", previous),
+                None => std::env::remove_var("HOME"),
+            }
+        }
+    }
+}
 
 const MAX_FILE_SIZE: u64 = 50 * 1024 * 1024; // 50 MB — guard against reading huge binaries over IPC
 
@@ -216,11 +249,10 @@ fn close_terminal_session(session_id: u32, state: State<TerminalState>) -> Resul
 
 // ── Pi RPC commands ──
 
-#[tauri::command]
-fn pi_rpc_start_session(
+fn pi_rpc_start_session_inner<R: Runtime>(
     session_id: String,
     session_prompt: Option<String>,
-    app: AppHandle,
+    app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
     // Register in TerminalState to get a numeric pseudo-terminal ID for bridge events.
@@ -235,6 +267,16 @@ fn pi_rpc_start_session(
         numeric_id,
     )?;
     Ok(numeric_id)
+}
+
+#[tauri::command]
+fn pi_rpc_start_session(
+    session_id: String,
+    session_prompt: Option<String>,
+    app: AppHandle,
+    state: State<RpcGlobalState>,
+) -> Result<u32, String> {
+    pi_rpc_start_session_inner(session_id, session_prompt, app, state)
 }
 
 #[tauri::command]
@@ -276,11 +318,10 @@ fn pi_rpc_send_abort(session_id: String, state: State<RpcGlobalState>) -> Result
     Ok(())
 }
 
-#[tauri::command]
-fn pi_rpc_send_raw(
+fn pi_rpc_send_raw_inner<R: Runtime>(
     session_id: String,
     json: String,
-    app: AppHandle,
+    app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
     // Parse the command type to handle file-based gap commands at the Tauri level
@@ -359,9 +400,18 @@ fn pi_rpc_send_raw(
 }
 
 #[tauri::command]
-fn pi_rpc_close_session(
+fn pi_rpc_send_raw(
     session_id: String,
+    json: String,
     app: AppHandle,
+    state: State<RpcGlobalState>,
+) -> Result<(), String> {
+    pi_rpc_send_raw_inner(session_id, json, app, state)
+}
+
+fn pi_rpc_close_session_inner<R: Runtime>(
+    session_id: String,
+    app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<(), String> {
     let mut sessions = state.0.lock().map_err(|e| format!("Lock error: {e}"))?;
@@ -373,6 +423,15 @@ fn pi_rpc_close_session(
     }
 
     Ok(())
+}
+
+#[tauri::command]
+fn pi_rpc_close_session(
+    session_id: String,
+    app: AppHandle,
+    state: State<RpcGlobalState>,
+) -> Result<(), String> {
+    pi_rpc_close_session_inner(session_id, app, state)
 }
 
 #[tauri::command]
@@ -564,4 +623,446 @@ fn set_app_dock_icon() {}
 #[tauri::command]
 fn log_metric(msg: String) {
     eprintln!("[metric] {msg}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::pi_rpc_ops::PiRpcSessionHandle;
+    use crate::test_support::{env_guard, HomeGuard};
+    use std::ffi::OsString;
+    use std::path::PathBuf;
+    use std::process::{Child, Stdio};
+    use std::sync::{Arc, Mutex};
+    use tauri::test::{mock_builder, mock_context, noop_assets, MockRuntime};
+    use tauri::Listener;
+
+    struct EnvVarGuard {
+        key: &'static str,
+        previous: Option<OsString>,
+    }
+
+    struct CwdGuard(PathBuf);
+
+    impl CwdGuard {
+        fn set(path: &std::path::Path) -> Self {
+            let previous = std::env::current_dir().unwrap();
+            std::env::set_current_dir(path).unwrap();
+            Self(previous)
+        }
+    }
+
+    impl Drop for CwdGuard {
+        fn drop(&mut self) {
+            std::env::set_current_dir(&self.0).unwrap();
+        }
+    }
+
+    impl EnvVarGuard {
+        fn set(key: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
+            let previous = std::env::var_os(key);
+            std::env::set_var(key, value);
+            Self { key, previous }
+        }
+    }
+
+    impl Drop for EnvVarGuard {
+        fn drop(&mut self) {
+            match &self.previous {
+                Some(previous) => std::env::set_var(self.key, previous),
+                None => std::env::remove_var(self.key),
+            }
+        }
+    }
+
+    struct CaptureSession {
+        _dir: tempfile::TempDir,
+        session_id: String,
+        output_path: PathBuf,
+        child: Child,
+    }
+
+    fn test_app() -> tauri::App<MockRuntime> {
+        mock_builder()
+            .manage(TerminalState::default())
+            .manage(HarnessBridgeState::new(Arc::new(AtomicBool::new(true))))
+            .manage(DictationState::default())
+            .manage(RpcGlobalState::new())
+            .build(mock_context(noop_assets()))
+            .unwrap()
+    }
+
+    fn insert_capture_session(app: &tauri::App<MockRuntime>, session_id: &str) -> CaptureSession {
+        let dir = tempfile::tempdir().unwrap();
+        let output_path = dir.path().join("stdin.jsonl");
+        let mut child = std::process::Command::new("python3")
+            .args([
+                "-c",
+                "import pathlib, sys; pathlib.Path(sys.argv[1]).write_bytes(sys.stdin.buffer.read())",
+                output_path.to_str().unwrap(),
+            ])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+
+        let stdin = child.stdin.take().unwrap();
+        app.state::<RpcGlobalState>()
+            .0
+            .lock()
+            .unwrap()
+            .insert(session_id.to_string(), PiRpcSessionHandle { stdin });
+
+        CaptureSession {
+            _dir: dir,
+            session_id: session_id.to_string(),
+            output_path,
+            child,
+        }
+    }
+
+    fn finish_capture(app: &tauri::App<MockRuntime>, capture: CaptureSession) -> String {
+        app.state::<RpcGlobalState>()
+            .0
+            .lock()
+            .unwrap()
+            .remove(&capture.session_id);
+        let status = capture.child.wait_with_output().unwrap();
+        assert!(status.status.success());
+        std::fs::read_to_string(capture.output_path).unwrap()
+    }
+
+    fn collect_event_payloads(
+        app: &tauri::App<MockRuntime>,
+        event_name: &'static str,
+    ) -> (Arc<Mutex<Vec<String>>>, tauri::EventId) {
+        let payloads = Arc::new(Mutex::new(Vec::new()));
+        let copy = payloads.clone();
+        let id = app.listen_any(event_name, move |event| {
+            copy.lock().unwrap().push(event.payload().to_string());
+        });
+        (payloads, id)
+    }
+
+    #[test]
+    fn pi_rpc_send_input_answer_and_abort_forward_payloads() {
+        let app = test_app();
+        let capture = insert_capture_session(&app, "s1");
+
+        pi_rpc_send_input(
+            "s1".to_string(),
+            "hello".to_string(),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap();
+        pi_rpc_send_answer(
+            "s1".to_string(),
+            "q1".to_string(),
+            "yes".to_string(),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap();
+        pi_rpc_send_abort("s1".to_string(), app.state::<RpcGlobalState>()).unwrap();
+
+        assert!(app
+            .state::<RpcGlobalState>()
+            .0
+            .lock()
+            .unwrap()
+            .contains_key("s1"));
+
+        let output = finish_capture(&app, capture);
+        let lines: Vec<serde_json::Value> = output
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(
+            lines[0],
+            serde_json::json!({"type":"prompt","message":"hello"})
+        );
+        assert_eq!(
+            lines[1],
+            serde_json::json!({"type":"extension_ui_response","id":"q1","value":"yes"})
+        );
+        assert_eq!(lines[2], serde_json::json!({"type":"abort"}));
+    }
+
+    #[test]
+    fn pi_rpc_send_input_answer_and_abort_error_when_session_missing() {
+        let app = test_app();
+
+        let err = pi_rpc_send_input(
+            "missing".to_string(),
+            "hello".to_string(),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap_err();
+        assert!(err.contains("Session missing not found"));
+
+        let err = pi_rpc_send_answer(
+            "missing".to_string(),
+            "q1".to_string(),
+            "yes".to_string(),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap_err();
+        assert!(err.contains("Session missing not found"));
+
+        let err =
+            pi_rpc_send_abort("missing".to_string(), app.state::<RpcGlobalState>()).unwrap_err();
+        assert!(err.contains("Session missing not found"));
+    }
+
+    #[test]
+    fn pi_rpc_send_raw_get_settings_emits_response() {
+        let _env = env_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let agent_dir = dir.path().join(".pi/agent");
+        std::fs::create_dir_all(&agent_dir).unwrap();
+        std::fs::write(
+            agent_dir.join("settings.json"),
+            "{\"defaultThinkingLevel\":\"high\",\"retryEnabled\":false}",
+        )
+        .unwrap();
+        let app = test_app();
+        let (payloads, id) = collect_event_payloads(&app, "pi-rpc:response");
+
+        pi_rpc_send_raw_inner(
+            "s1".to_string(),
+            serde_json::json!({"type":"get_settings"}).to_string(),
+            app.handle().clone(),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap();
+        app.unlisten(id);
+
+        let payloads = payloads.lock().unwrap();
+        assert_eq!(payloads.len(), 1);
+        let event: serde_json::Value = serde_json::from_str(&payloads[0]).unwrap();
+        assert_eq!(event["sessionId"], "s1");
+        assert_eq!(event["command"], "get_settings");
+        assert_eq!(event["data"]["settings"]["thinkingLevel"], "high");
+        assert_eq!(event["data"]["settings"]["retryEnabled"], false);
+    }
+
+    #[test]
+    fn pi_rpc_send_raw_set_setting_writes_file_and_emits_response() {
+        let _env = env_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let agent_dir = dir.path().join(".pi/agent");
+        std::fs::create_dir_all(&agent_dir).unwrap();
+        let app = test_app();
+        let (payloads, id) = collect_event_payloads(&app, "pi-rpc:response");
+
+        pi_rpc_send_raw_inner(
+            "s2".to_string(),
+            serde_json::json!({"type":"set_setting","key":"hideThinking","value":true}).to_string(),
+            app.handle().clone(),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap();
+        app.unlisten(id);
+
+        let written = std::fs::read_to_string(agent_dir.join("settings.json")).unwrap();
+        let json: serde_json::Value = serde_json::from_str(&written).unwrap();
+        assert_eq!(json["hideThinkingBlock"], true);
+
+        let payloads = payloads.lock().unwrap();
+        assert_eq!(payloads.len(), 1);
+        let event: serde_json::Value = serde_json::from_str(&payloads[0]).unwrap();
+        assert_eq!(event["sessionId"], "s2");
+        assert_eq!(event["command"], "set_setting");
+        assert_eq!(event["success"], true);
+        assert_eq!(event["data"]["key"], "hideThinking");
+        assert_eq!(event["data"]["value"], true);
+    }
+
+    #[test]
+    fn pi_rpc_send_raw_list_sessions_emits_sorted_response() {
+        let _env = env_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let sessions_dir = dir.path().join(".pi/agent/sessions/archive");
+        std::fs::create_dir_all(&sessions_dir).unwrap();
+        std::fs::write(
+            sessions_dir.join("old.jsonl"),
+            "{\"type\":\"session\",\"timestamp\":\"2026-05-23T06:00:00Z\"}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            sessions_dir.join("new.jsonl"),
+            "{\"type\":\"session\",\"timestamp\":\"2026-05-23T06:05:00Z\"}\n",
+        )
+        .unwrap();
+        let app = test_app();
+        let (payloads, id) = collect_event_payloads(&app, "pi-rpc:response");
+
+        pi_rpc_send_raw_inner(
+            "s3".to_string(),
+            serde_json::json!({"type":"list_sessions"}).to_string(),
+            app.handle().clone(),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap();
+        app.unlisten(id);
+
+        let payloads = payloads.lock().unwrap();
+        let event: serde_json::Value = serde_json::from_str(&payloads[0]).unwrap();
+        let sessions = event["data"]["sessions"].as_array().unwrap();
+        assert_eq!(sessions[0]["id"], "new");
+        assert_eq!(sessions[1]["id"], "old");
+    }
+
+    #[test]
+    fn pi_rpc_send_raw_get_commands_emits_claude_commands_and_forwards_raw() {
+        let _env = env_guard();
+        let workspace = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(workspace.path().join("epics")).unwrap();
+        std::fs::create_dir_all(workspace.path().join(".claude/commands")).unwrap();
+        std::fs::write(workspace.path().join("CLAUDE.md"), "# test\n").unwrap();
+        std::fs::write(
+            workspace.path().join(".claude/commands/rh-sample.md"),
+            "# Sample command\n\nbody",
+        )
+        .unwrap();
+        let _root = EnvVarGuard::set("KM_REPO_TASKS_ROOT", workspace.path());
+        let _cwd = CwdGuard::set(workspace.path());
+        let app = test_app();
+        let capture = insert_capture_session(&app, "s4");
+        let (payloads, id) = collect_event_payloads(&app, "pi-rpc:claude-commands");
+        let raw = serde_json::json!({"type":"get_commands"}).to_string();
+
+        pi_rpc_send_raw_inner(
+            "s4".to_string(),
+            raw.clone(),
+            app.handle().clone(),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap();
+        app.unlisten(id);
+
+        let output = finish_capture(&app, capture);
+        assert_eq!(output.trim(), raw);
+
+        let payloads = payloads.lock().unwrap();
+        assert_eq!(payloads.len(), 1);
+        let event: serde_json::Value = serde_json::from_str(&payloads[0]).unwrap();
+        assert_eq!(event["sessionId"], "s4");
+        let commands = event["commands"].as_array().unwrap();
+        assert!(!commands.is_empty());
+        assert!(commands
+            .iter()
+            .any(|command| command["source"] == "claude-command"));
+    }
+
+    #[test]
+    fn pi_rpc_send_raw_errors_when_session_missing_for_forwarded_command() {
+        let app = test_app();
+
+        let err = pi_rpc_send_raw_inner(
+            "missing".to_string(),
+            serde_json::json!({"type":"prompt","message":"hi"}).to_string(),
+            app.handle().clone(),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap_err();
+
+        assert!(err.contains("Session missing not found"));
+    }
+
+    #[test]
+    fn pi_rpc_start_session_registers_rpc_session_and_sends_initial_prompt() {
+        let _env = env_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let bin_dir = dir.path().join("bin");
+        std::fs::create_dir_all(&bin_dir).unwrap();
+        let fake_pi = bin_dir.join("pi");
+        let capture_path = dir.path().join("prompt.jsonl");
+        std::fs::write(
+            &fake_pi,
+            format!(
+                "#!/usr/bin/env python3\nimport os, pathlib, sys\npathlib.Path({:?}).write_bytes(sys.stdin.buffer.read())\n",
+                capture_path.to_string_lossy()
+            ),
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = std::fs::metadata(&fake_pi).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&fake_pi, perms).unwrap();
+        }
+        let _path = EnvVarGuard::set("PATH", format!("{}:/usr/bin:/bin", bin_dir.display()));
+        let app = test_app();
+
+        let numeric_id = pi_rpc_start_session_inner(
+            "s-start".to_string(),
+            Some("hello from start".to_string()),
+            app.handle().clone(),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap();
+
+        assert_eq!(numeric_id, 1);
+        assert!(app.state::<TerminalState>().has_rpc_session(numeric_id));
+        assert!(app
+            .state::<RpcGlobalState>()
+            .0
+            .lock()
+            .unwrap()
+            .contains_key("s-start"));
+
+        std::thread::sleep(std::time::Duration::from_millis(700));
+
+        pi_rpc_close_session_inner(
+            "s-start".to_string(),
+            app.handle().clone(),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap();
+
+        for _ in 0..20 {
+            if capture_path.exists() {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+
+        let written = std::fs::read_to_string(&capture_path).unwrap();
+        let first_line: serde_json::Value =
+            serde_json::from_str(written.lines().next().unwrap()).unwrap();
+        assert_eq!(
+            first_line,
+            serde_json::json!({"type":"prompt","message":"hello from start"})
+        );
+        assert!(!app.state::<TerminalState>().has_rpc_session(numeric_id));
+    }
+
+    #[test]
+    fn pi_rpc_close_session_removes_rpc_session_and_terminal_registration() {
+        let app = test_app();
+        let capture = insert_capture_session(&app, "s5");
+        let numeric_id = app.state::<TerminalState>().register_rpc_session("s5");
+        assert!(app.state::<TerminalState>().has_rpc_session(numeric_id));
+
+        pi_rpc_close_session_inner(
+            "s5".to_string(),
+            app.handle().clone(),
+            app.state::<RpcGlobalState>(),
+        )
+        .unwrap();
+
+        assert!(!app
+            .state::<RpcGlobalState>()
+            .0
+            .lock()
+            .unwrap()
+            .contains_key("s5"));
+        assert!(!app.state::<TerminalState>().has_rpc_session(numeric_id));
+
+        let output = finish_capture(&app, capture);
+        assert_eq!(output, "");
+    }
 }

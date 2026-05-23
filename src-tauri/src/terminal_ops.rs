@@ -336,6 +336,34 @@ mod tests {
         assert_eq!(data, "abcd");
         assert!(pending.is_empty());
     }
+
+    #[test]
+    fn test_decode_invalid_utf8_is_lossy_and_clears_remainder() {
+        let (data, remainder) = decode_terminal_utf8(b"ok ", &[0xF0, 0x28, 0x8C, 0x28]);
+        assert!(data.starts_with("ok "));
+        assert!(data.contains('�'));
+        assert!(remainder.is_empty());
+    }
+
+    #[test]
+    fn test_rpc_session_registration_and_removal() {
+        let state = TerminalState::default();
+
+        let first = state.register_rpc_session("uuid-1");
+        let second = state.register_rpc_session("uuid-2");
+
+        assert_eq!(first, 1);
+        assert_eq!(second, 2);
+        assert!(state.has_rpc_session(first));
+        assert!(state.has_rpc_session(second));
+
+        state.remove_rpc_session("uuid-1");
+        assert!(!state.has_rpc_session(first));
+        assert!(state.has_rpc_session(second));
+
+        state.remove_rpc_session("missing");
+        assert!(state.has_rpc_session(second));
+    }
 }
 
 fn decode_terminal_utf8(pending: &[u8], chunk: &[u8]) -> (String, Vec<u8>) {

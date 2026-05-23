@@ -34,6 +34,18 @@ python3 -m pytest ../.claude/hooks/tests/   # Python hooks (75)
 python3 -m pytest ../scripts/tests/         # Workspace scripts (110)
 ```
 
+## Coverage reports
+
+GitHub Actions also publishes the frontend and Rust coverage summaries in the job summary.
+
+```bash
+# Frontend coverage summary
+npm run test:coverage
+
+# Rust coverage summary
+cargo llvm-cov --manifest-path src-tauri/Cargo.toml --summary-only
+```
+
 ## Docs
 
 | Doc | What |

@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::{Arc, Mutex};
-use tauri::{AppHandle, Emitter};
+use tauri::{AppHandle, Emitter, Runtime};
 
 use crate::workspace_ops::current_workspace_root;
 
@@ -557,7 +557,7 @@ fn streaming_tool_call_update_id(tool_call_id: &str, content_index: usize) -> St
 
 // ── Event emission helper ──
 
-fn emit_status(app: &AppHandle, session_id: &str, status: &str) {
+fn emit_status<R: Runtime>(app: &AppHandle<R>, session_id: &str, status: &str) {
     let _ = app.emit(
         "pi-rpc:status",
         PiRpcEventPayload {
@@ -568,7 +568,7 @@ fn emit_status(app: &AppHandle, session_id: &str, status: &str) {
     );
 }
 
-fn emit_event(app: &AppHandle, event: &str, payload: PiRpcEventPayload) {
+fn emit_event<R: Runtime>(app: &AppHandle<R>, event: &str, payload: PiRpcEventPayload) {
     let _ = app.emit(event, payload);
 }
 
@@ -875,10 +875,10 @@ fn finalize_pending_file_edit(pending: PendingFileEdit) -> Result<PiRpcDiffPaylo
 // ── Spawn + event loop ──
 
 /// Spawn a pi session via native pi --mode rpc.
-pub fn spawn_rpc_session(
+pub fn spawn_rpc_session<R: Runtime>(
     session_id: &str,
     session_prompt: Option<&str>,
-    app_handle: AppHandle,
+    app_handle: AppHandle<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     numeric_id: u32,
 ) -> Result<(), String> {
@@ -1160,11 +1160,11 @@ fn which_pi() -> Result<String, String> {
 
 /// Internal: run the stdout event loop for a spawned child process.
 /// Shared by both sidecar and native RPC spawn paths.
-fn run_event_loop(
+fn run_event_loop<R: Runtime>(
     session_id: &str,
     session_prompt: Option<&str>,
     mut child: std::process::Child,
-    app_handle: AppHandle,
+    app_handle: AppHandle<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     numeric_id: u32,
 ) -> Result<(), String> {
@@ -1604,6 +1604,61 @@ pub fn scan_claude_commands(workspace_root: &Path) -> Vec<serde_json::Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{env_guard, HomeGuard};
+    use std::ffi::OsString;
+    use tempfile::tempdir;
+
+    struct EnvVarGuard {
+        key: &'static str,
+        previous: Option<OsString>,
+    }
+
+    impl EnvVarGuard {
+        fn set(key: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
+            let previous = std::env::var_os(key);
+            std::env::set_var(key, value);
+            Self { key, previous }
+        }
+    }
+
+    impl Drop for EnvVarGuard {
+        fn drop(&mut self) {
+            match &self.previous {
+                Some(previous) => std::env::set_var(self.key, previous),
+                None => std::env::remove_var(self.key),
+            }
+        }
+    }
+
+    fn capture_handle_output(
+        f: impl FnOnce(&mut PiRpcSessionHandle) -> Result<(), String>,
+    ) -> Result<String, String> {
+        let dir = tempdir().unwrap();
+        let output_path = dir.path().join("stdin.jsonl");
+        let mut child = std::process::Command::new("python3")
+            .args([
+                "-c",
+                "import pathlib, sys; pathlib.Path(sys.argv[1]).write_bytes(sys.stdin.buffer.read())",
+                output_path.to_str().unwrap(),
+            ])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+
+        {
+            let stdin = child.stdin.take().unwrap();
+            let mut handle = PiRpcSessionHandle { stdin };
+            f(&mut handle)?;
+        }
+
+        let status = child.wait().unwrap();
+        assert!(status.success());
+        Ok(fs::read_to_string(output_path).unwrap())
+    }
+
+    fn capture_send_raw_output(input: &str) -> Result<String, String> {
+        capture_handle_output(|handle| handle.send_raw(input))
+    }
 
     #[test]
     fn test_map_text_delta() {
@@ -1853,5 +1908,505 @@ mod tests {
         assert_eq!(hunks[0].after_start_line, Some(1));
         assert_eq!(hunks[0].after_end_line, Some(3));
         assert_eq!(hunks[0].match_status, "write");
+    }
+
+    #[test]
+    fn test_send_raw_translates_resume_session() {
+        let output =
+            capture_send_raw_output(r#"{"type":"resume_session","sessionPath":"/tmp/s1.jsonl"}"#)
+                .unwrap();
+        let json: JsonValue = serde_json::from_str(output.trim()).unwrap();
+        assert_eq!(json["type"], "switch_session");
+        assert_eq!(json["sessionPath"], "/tmp/s1.jsonl");
+    }
+
+    #[test]
+    fn test_send_raw_translates_session_branch_and_settings() {
+        let output =
+            capture_send_raw_output(r#"{"type":"session_branch","entryId":"msg-1"}"#).unwrap();
+        let json: JsonValue = serde_json::from_str(output.trim()).unwrap();
+        assert_eq!(json["type"], "fork");
+        assert_eq!(json["entryId"], "msg-1");
+
+        let output = capture_send_raw_output(
+            r#"{"type":"set_setting","key":"compactionEnabled","value":false}"#,
+        )
+        .unwrap();
+        let json: JsonValue = serde_json::from_str(output.trim()).unwrap();
+        assert_eq!(json["type"], "set_auto_compaction");
+        assert_eq!(json["enabled"], false);
+
+        let output =
+            capture_send_raw_output(r#"{"type":"set_setting","key":"retryEnabled","value":false}"#)
+                .unwrap();
+        let json: JsonValue = serde_json::from_str(output.trim()).unwrap();
+        assert_eq!(json["type"], "set_auto_retry");
+        assert_eq!(json["enabled"], false);
+
+        let output = capture_send_raw_output(
+            r#"{"type":"set_setting","key":"thinkingLevel","value":"high"}"#,
+        )
+        .unwrap();
+        let json: JsonValue = serde_json::from_str(output.trim()).unwrap();
+        assert_eq!(json["type"], "set_thinking_level");
+        assert_eq!(json["level"], "high");
+    }
+
+    #[test]
+    fn test_send_raw_translates_get_session_tree() {
+        let output = capture_send_raw_output(r#"{"type":"get_session_tree"}"#).unwrap();
+        let json: JsonValue = serde_json::from_str(output.trim()).unwrap();
+        assert_eq!(json, serde_json::json!({"type":"get_fork_messages"}));
+    }
+
+    #[test]
+    fn test_send_raw_passes_through_direct_commands() {
+        let output = capture_send_raw_output(r#"{"type":"get_state"}"#).unwrap();
+        let json: JsonValue = serde_json::from_str(output.trim()).unwrap();
+        assert_eq!(json, serde_json::json!({"type":"get_state"}));
+
+        let output = capture_send_raw_output(r#"{"type":"session_info"}"#).unwrap();
+        let json: JsonValue = serde_json::from_str(output.trim()).unwrap();
+        assert_eq!(json, serde_json::json!({"type":"get_session_stats"}));
+    }
+
+    #[test]
+    fn test_send_prompt_answer_and_abort_write_expected_payloads() {
+        let output = capture_handle_output(|handle| {
+            handle.send_prompt("hello")?;
+            handle.send_answer("q-1", "yes")?;
+            handle.send_abort()?;
+            Ok(())
+        })
+        .unwrap();
+        let lines: Vec<JsonValue> = output
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+
+        assert_eq!(
+            lines[0],
+            serde_json::json!({"type":"prompt","message":"hello"})
+        );
+        assert_eq!(
+            lines[1],
+            serde_json::json!({"type":"extension_ui_response","id":"q-1","value":"yes"})
+        );
+        assert_eq!(lines[2], serde_json::json!({"type":"abort"}));
+    }
+
+    #[test]
+    fn test_send_raw_rejects_invalid_or_tauri_level_commands() {
+        let dir = tempdir().unwrap();
+        let output_path = dir.path().join("stdin.jsonl");
+        let mut child = std::process::Command::new("python3")
+            .args([
+                "-c",
+                "import pathlib, sys; pathlib.Path(sys.argv[1]).write_bytes(sys.stdin.buffer.read())",
+                output_path.to_str().unwrap(),
+            ])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+
+        {
+            let stdin = child.stdin.take().unwrap();
+            let mut handle = PiRpcSessionHandle { stdin };
+            assert!(handle
+                .send_raw("not json")
+                .unwrap_err()
+                .contains("Invalid JSON"));
+            assert!(handle
+                .send_raw(r#"{"type":"reload"}"#)
+                .unwrap_err()
+                .contains("reload is not available in RPC mode"));
+            assert!(handle
+                .send_raw(r#"{"type":"get_settings"}"#)
+                .unwrap_err()
+                .contains("handled at Tauri command level"));
+            assert!(handle
+                .send_raw(r#"{"type":"set_setting","key":"hideThinking","value":true}"#)
+                .unwrap_err()
+                .contains("handled at Tauri command level"));
+        }
+
+        let status = child.wait().unwrap();
+        assert!(status.success());
+        assert_eq!(fs::read_to_string(output_path).unwrap(), "");
+    }
+
+    #[test]
+    fn test_map_response_event() {
+        let raw = r#"{"type":"response","command":"get_state","data":{"sessionId":"abc"},"success":true}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::Response {
+                command,
+                data,
+                success,
+            } => {
+                assert_eq!(command, "get_state");
+                assert_eq!(data["sessionId"], "abc");
+                assert!(success);
+            }
+            other => panic!("Expected Response, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_question_confirm_and_input() {
+        let confirm =
+            r#"{"type":"extension_ui_request","id":"q2","method":"confirm","message":"Proceed?"}"#;
+        match map_raw_event(confirm) {
+            PiRpcEvent::Question {
+                id,
+                method,
+                message,
+                ..
+            } => {
+                assert_eq!(id, "q2");
+                assert_eq!(method, "confirm");
+                assert_eq!(message.as_deref(), Some("Proceed?"));
+            }
+            other => panic!("Expected confirm Question, got {:?}", other),
+        }
+
+        let input = r#"{"type":"extension_ui_request","id":"q3","method":"input","placeholder":"Type here"}"#;
+        match map_raw_event(input) {
+            PiRpcEvent::Question {
+                id,
+                method,
+                message,
+                ..
+            } => {
+                assert_eq!(id, "q3");
+                assert_eq!(method, "input");
+                assert_eq!(message.as_deref(), Some("Type here"));
+            }
+            other => panic!("Expected input Question, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_toolcall_delta_and_end() {
+        let delta = r#"{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","contentIndex":2,"delta":"{\"path\":\"a\"}"}}"#;
+        match map_raw_event(delta) {
+            PiRpcEvent::ToolCallDelta {
+                content_index,
+                delta,
+            } => {
+                assert_eq!(content_index, 2);
+                assert_eq!(delta, "{\"path\":\"a\"}");
+            }
+            other => panic!("Expected ToolCallDelta, got {:?}", other),
+        }
+
+        let end = r#"{"type":"message_update","assistantMessageEvent":{"type":"toolcall_end","contentIndex":2,"toolCall":{"id":"call_9","name":"write","input":{"path":"notes.md","content":"hello"}}}}"#;
+        match map_raw_event(end) {
+            PiRpcEvent::ToolCallEnd {
+                content_index,
+                tool_call_id,
+                tool_name,
+                args_json,
+            } => {
+                assert_eq!(content_index, 2);
+                assert_eq!(tool_call_id, "call_9");
+                assert_eq!(tool_name, "write");
+                assert!(args_json.contains("notes.md"));
+            }
+            other => panic!("Expected ToolCallEnd, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_frontend_to_settings_key_maps_aliases() {
+        assert_eq!(
+            frontend_to_settings_key("thinkingLevel"),
+            "defaultThinkingLevel"
+        );
+        assert_eq!(
+            frontend_to_settings_key("hideThinking"),
+            "hideThinkingBlock"
+        );
+        assert_eq!(
+            frontend_to_settings_key("autoResizeImages"),
+            "imageAutoResize"
+        );
+        assert_eq!(frontend_to_settings_key("blockImages"), "blockImages");
+    }
+
+    #[test]
+    fn test_read_settings_json_reads_agent_file() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let agent_dir = dir.path().join(".pi/agent");
+        fs::create_dir_all(&agent_dir).unwrap();
+        fs::write(agent_dir.join("settings.json"), "{\"retryEnabled\":false}").unwrap();
+
+        let raw = read_settings_json().unwrap();
+
+        assert_eq!(raw, "{\"retryEnabled\":false}");
+    }
+
+    #[test]
+    fn test_read_settings_json_errors_when_missing() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+
+        let err = read_settings_json().unwrap_err();
+
+        assert!(err.contains("Failed to read settings.json"));
+    }
+
+    #[test]
+    fn test_parse_settings_response_defaults() {
+        let parsed = parse_settings_response("{}");
+        let settings = &parsed["settings"];
+
+        assert_eq!(settings["thinkingLevel"], "medium");
+        assert_eq!(settings["compactionEnabled"], true);
+        assert_eq!(settings["retryEnabled"], true);
+        assert_eq!(settings["hideThinking"], false);
+        assert_eq!(settings["enableSkillCommands"], true);
+        assert_eq!(settings["autoResizeImages"], true);
+        assert_eq!(settings["blockImages"], false);
+        assert_eq!(settings["thinkingLevels"].as_array().unwrap().len(), 6);
+    }
+
+    #[test]
+    fn test_parse_settings_response_maps_values() {
+        let parsed = parse_settings_response(
+            r#"{"defaultThinkingLevel":"high","compactionEnabled":false,"retryEnabled":false,"hideThinkingBlock":true,"enableSkillCommands":false,"imageAutoResize":false,"blockImages":true}"#,
+        );
+        let settings = &parsed["settings"];
+
+        assert_eq!(settings["thinkingLevel"], "high");
+        assert_eq!(settings["compactionEnabled"], false);
+        assert_eq!(settings["retryEnabled"], false);
+        assert_eq!(settings["hideThinking"], true);
+        assert_eq!(settings["enableSkillCommands"], false);
+        assert_eq!(settings["autoResizeImages"], false);
+        assert_eq!(settings["blockImages"], true);
+    }
+
+    #[test]
+    fn test_parse_settings_response_invalid_json_falls_back_to_defaults() {
+        let parsed = parse_settings_response("not json");
+        assert_eq!(parsed["settings"]["thinkingLevel"], "medium");
+        assert_eq!(parsed["settings"]["retryEnabled"], true);
+    }
+
+    #[test]
+    fn test_write_settings_key_creates_and_updates_mapped_file() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let agent_dir = dir.path().join(".pi/agent");
+        fs::create_dir_all(&agent_dir).unwrap();
+
+        write_settings_key("thinkingLevel", &serde_json::json!("xhigh")).unwrap();
+        write_settings_key("blockImages", &serde_json::json!(true)).unwrap();
+
+        let written = fs::read_to_string(agent_dir.join("settings.json")).unwrap();
+        let json: JsonValue = serde_json::from_str(&written).unwrap();
+        assert_eq!(json["defaultThinkingLevel"], "xhigh");
+        assert_eq!(json["blockImages"], true);
+    }
+
+    #[test]
+    fn test_read_session_meta_uses_first_user_message_and_last_timestamp() {
+        let dir = tempdir().unwrap();
+        let session_path = dir.path().join("session-1.jsonl");
+        let long_text = "a".repeat(130);
+        let lines = [
+            r#"{"type":"session","timestamp":"2026-05-23T06:00:00Z"}"#.to_string(),
+            r#"{"type":"message","timestamp":"2026-05-23T06:01:00Z","message":{"role":"assistant","content":"ignored"}}"#.to_string(),
+            format!(
+                "{{\"type\":\"message\",\"timestamp\":\"2026-05-23T06:02:00Z\",\"message\":{{\"role\":\"user\",\"content\":[{{\"text\":\"{}\"}}]}}}}",
+                long_text
+            ),
+            r#"{"type":"tool_execution_end","timestamp":"2026-05-23T06:03:00Z"}"#.to_string(),
+        ];
+        fs::write(&session_path, lines.join("\n")).unwrap();
+
+        let (label, created_ts, last_ts) = read_session_meta(&session_path);
+
+        assert_eq!(created_ts, "2026-05-23T06:00:00Z");
+        assert_eq!(last_ts, "2026-05-23T06:03:00Z");
+        assert_eq!(label.chars().count(), 121);
+        assert!(label.ends_with('…'));
+    }
+
+    #[test]
+    fn test_read_session_meta_falls_back_to_filename_and_created_timestamp() {
+        let dir = tempdir().unwrap();
+        let session_path = dir.path().join("fallback.jsonl");
+        fs::write(
+            &session_path,
+            "{\"type\":\"session\",\"timestamp\":\"2026-05-23T06:00:00Z\"}\n{\"type\":\"message\",\"message\":{\"role\":\"assistant\",\"content\":\"ignored\"}}\n",
+        )
+        .unwrap();
+
+        let (label, created_ts, last_ts) = read_session_meta(&session_path);
+
+        assert_eq!(label, "fallback");
+        assert_eq!(created_ts, "2026-05-23T06:00:00Z");
+        assert_eq!(last_ts, "2026-05-23T06:00:00Z");
+    }
+
+    #[test]
+    fn test_collect_sessions_recurses_sorts_and_limits_to_30() {
+        let dir = tempdir().unwrap();
+        let nested = dir.path().join("nested");
+        fs::create_dir_all(&nested).unwrap();
+
+        for i in 0..32 {
+            let file_path = if i % 2 == 0 {
+                dir.path().join(format!("s{:02}.jsonl", i))
+            } else {
+                nested.join(format!("s{:02}.jsonl", i))
+            };
+            fs::write(
+                &file_path,
+                format!(
+                    "{{\"type\":\"session\",\"timestamp\":\"2026-05-23T06:{:02}:00Z\"}}\n",
+                    i
+                ),
+            )
+            .unwrap();
+        }
+
+        let sessions = collect_sessions(dir.path());
+
+        assert_eq!(sessions.len(), 30);
+        assert_eq!(sessions[0]["id"], "s31");
+        assert_eq!(sessions[29]["id"], "s02");
+    }
+
+    #[test]
+    fn test_list_sessions_json_returns_empty_when_directory_missing() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+
+        let raw = list_sessions_json().unwrap();
+        let json: JsonValue = serde_json::from_str(&raw).unwrap();
+        assert_eq!(json["sessions"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn test_list_sessions_json_returns_sorted_sessions() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let sessions_dir = dir.path().join(".pi/agent/sessions/archive");
+        fs::create_dir_all(&sessions_dir).unwrap();
+
+        fs::write(
+            sessions_dir.join("old.jsonl"),
+            "{\"type\":\"session\",\"timestamp\":\"2026-05-23T06:00:00Z\"}\n",
+        )
+        .unwrap();
+        fs::write(
+            sessions_dir.join("new.jsonl"),
+            "{\"type\":\"session\",\"timestamp\":\"2026-05-23T06:05:00Z\"}\n",
+        )
+        .unwrap();
+
+        let raw = list_sessions_json().unwrap();
+        let json: JsonValue = serde_json::from_str(&raw).unwrap();
+        let sessions = json["sessions"].as_array().unwrap();
+
+        assert_eq!(sessions.len(), 2);
+        assert_eq!(sessions[0]["id"], "new");
+        assert_eq!(sessions[1]["id"], "old");
+    }
+
+    #[test]
+    fn test_scan_claude_commands_reads_h1_and_skips_non_markdown() {
+        let dir = tempdir().unwrap();
+        let commands_dir = dir.path().join(".claude/commands");
+        fs::create_dir_all(&commands_dir).unwrap();
+        fs::write(commands_dir.join("rh-task.md"), "# Task runner\n\nbody").unwrap();
+        fs::write(commands_dir.join("rh-empty.md"), "no heading").unwrap();
+        fs::write(commands_dir.join("notes.txt"), "# ignore").unwrap();
+
+        let commands = scan_claude_commands(dir.path());
+
+        assert_eq!(commands.len(), 2);
+        assert!(commands.iter().any(|command| {
+            command["name"] == "rh-task"
+                && command["description"] == "Task runner"
+                && command["source"] == "claude-command"
+        }));
+        assert!(commands
+            .iter()
+            .any(|command| { command["name"] == "rh-empty" && command["description"] == "" }));
+    }
+
+    #[test]
+    fn test_which_pi_prefers_path_hit() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let fake_bin = dir.path().join("pi");
+        fs::write(&fake_bin, "#!/bin/sh\nexit 0\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = fs::metadata(&fake_bin).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(&fake_bin, perms).unwrap();
+        }
+        let _path = EnvVarGuard::set("PATH", format!("{}:/usr/bin:/bin", dir.path().display()));
+
+        let resolved = which_pi().unwrap();
+
+        assert_eq!(resolved, fake_bin.to_string_lossy());
+    }
+
+    #[test]
+    fn test_which_pi_falls_back_to_latest_nvm_path() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let _path = EnvVarGuard::set("PATH", "/usr/bin:/bin");
+        let v20 = dir.path().join(".nvm/versions/node/v20.0.0/bin");
+        let v22 = dir.path().join(".nvm/versions/node/v22.0.0/bin");
+        fs::create_dir_all(&v20).unwrap();
+        fs::create_dir_all(&v22).unwrap();
+        fs::write(v20.join("pi"), "").unwrap();
+        fs::write(v22.join("pi"), "").unwrap();
+
+        let resolved = which_pi().unwrap();
+
+        assert_eq!(resolved, v22.join("pi").to_string_lossy());
+    }
+
+    #[test]
+    fn test_which_pi_falls_back_to_local_bin_candidate() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let _path = EnvVarGuard::set("PATH", "/usr/bin:/bin");
+        let local_bin = dir.path().join(".local/bin");
+        fs::create_dir_all(&local_bin).unwrap();
+        fs::write(local_bin.join("pi"), "").unwrap();
+
+        let resolved = which_pi().unwrap();
+
+        assert_eq!(resolved, local_bin.join("pi").to_string_lossy());
+    }
+
+    #[test]
+    fn test_which_pi_errors_when_no_candidates_exist() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let _path = EnvVarGuard::set("PATH", "/usr/bin:/bin");
+
+        let err = which_pi().unwrap_err();
+
+        assert!(err.contains("pi binary not found"));
     }
 }

@@ -1,0 +1,249 @@
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import {
+  sessionConnected,
+  sessionDisconnected,
+  sessionError,
+  textReceived,
+  thinkingReceived,
+  thinkingEnded,
+  turnIdle,
+  turnRunning,
+  toolCallUpdate,
+  toolUseStarted,
+  toolUseEnded,
+  questionReceived,
+} from "../store/slices/piRpcSlice";
+import { fileEditing } from "../store/slices/harnessSlice";
+import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
+
+const { handlers, unlisten, mockProcessPiRpcFileEdited } = vi.hoisted(() => ({
+  handlers: {} as Record<string, ((payload: any) => void) | undefined>,
+  unlisten: vi.fn(),
+  mockProcessPiRpcFileEdited: vi.fn((payload) => ({
+    type: "harness/processPiRpcFileEdited",
+    payload,
+  })),
+}));
+
+vi.mock("../services/piRpcEvents", () => {
+  const subscribe = (name: string) =>
+    vi.fn(async (cb: (payload: any) => void) => {
+      handlers[name] = cb;
+      return unlisten;
+    });
+
+  return {
+    onPiRpcStatus: subscribe("status"),
+    onPiRpcText: subscribe("text"),
+    onPiRpcThinking: subscribe("thinking"),
+    onPiRpcThinkingEnd: subscribe("thinkingEnd"),
+    onPiRpcMessageEnd: subscribe("messageEnd"),
+    onPiRpcToolUse: subscribe("toolUse"),
+    onPiRpcToolResult: subscribe("toolResult"),
+    onPiRpcFileEditing: subscribe("fileEditing"),
+    onPiRpcFileEdited: subscribe("fileEdited"),
+    onPiRpcQuestion: subscribe("question"),
+    onPiRpcDone: subscribe("done"),
+    onPiRpcResponse: subscribe("response"),
+    onPiRpcError: subscribe("error"),
+    onPiRpcToolCallUpdate: subscribe("toolCallUpdate"),
+    onPiRpcClaudeCommands: subscribe("claudeCommands"),
+  };
+});
+
+vi.mock("../services/piRpcRefresh", () => ({
+  refreshPiRpcCommands: vi.fn(),
+  refreshPiRpcSessionSnapshot: vi.fn(),
+  refreshPiRpcSettings: vi.fn(),
+  refreshPiRpcStats: vi.fn(),
+}));
+
+vi.mock("../store/thunks/harnessThunks", () => ({
+  processPiRpcFileEdited: (payload: unknown) => mockProcessPiRpcFileEdited(payload),
+}));
+
+import {
+  refreshPiRpcCommands,
+  refreshPiRpcSessionSnapshot,
+  refreshPiRpcSettings,
+  refreshPiRpcStats,
+} from "../services/piRpcRefresh";
+
+function makeSetters(): PiRpcEventSetters {
+  return {
+    setCurrentModel: vi.fn(),
+    setContextPct: vi.fn(),
+    setSessionCost: vi.fn(),
+    setTurnCount: vi.fn(),
+    setAvailableModels: vi.fn(),
+    setAllCommands: vi.fn(),
+    setResumeSessions: vi.fn(),
+    setInputText: vi.fn(),
+    setSettingsData: vi.fn(),
+    setTreeEntries: vi.fn(),
+    setIsCompacting: vi.fn(),
+    inputRef: { current: { focus: vi.fn() } as unknown as HTMLTextAreaElement },
+  };
+}
+
+async function flush() {
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
+describe("usePiRpcEvents", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    Object.keys(handlers).forEach((key) => delete handlers[key]);
+  });
+
+  it("subscribes, seeds builtins, and refreshes initial pi-rpc state", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", dispatch as never, setters));
+    await flush();
+
+    const setAllCommandsMock = setters.setAllCommands as unknown as Mock;
+    expect(setAllCommandsMock).toHaveBeenCalled();
+    const initialCommands =
+      setAllCommandsMock.mock.calls[setAllCommandsMock.mock.calls.length - 1]?.[0] ?? [];
+    expect(initialCommands.map((c: { name: string }) => c.name)).toContain("compact");
+    expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+    expect(refreshPiRpcCommands).toHaveBeenCalledWith("sid-1");
+    expect(refreshPiRpcSettings).toHaveBeenCalledWith("sid-1");
+
+    act(() => {
+      handlers.response?.({
+        sessionId: "sid-1",
+        command: "get_commands",
+        data: { commands: [{ name: "browse", description: "Browse", source: "rpc" }] },
+      });
+      handlers.claudeCommands?.({
+        sessionId: "sid-1",
+        commands: [{ name: "rh-task", description: "Task", source: "claude-command" }],
+      });
+    });
+    await flush();
+
+    const mergedCommands =
+      setAllCommandsMock.mock.calls[setAllCommandsMock.mock.calls.length - 1]?.[0] ?? [];
+    expect(mergedCommands.map((c: { name: string }) => c.name)).toEqual(
+      expect.arrayContaining(["browse", "compact", "rh-task"]),
+    );
+  });
+
+  it("dispatches session, streaming, tool, file, question, done, and error events", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.status?.({ sessionId: "sid-1", status: "connected" });
+      handlers.text?.({ sessionId: "sid-1", delta: "hello" });
+      handlers.thinking?.({ sessionId: "sid-1", delta: "hmm" });
+      handlers.thinkingEnd?.({ sessionId: "sid-1" });
+      handlers.messageEnd?.({ sessionId: "sid-1" });
+      handlers.toolUse?.({
+        sessionId: "sid-1",
+        id: "tool-1",
+        name: "write",
+        input: { path: "src/a.ts" },
+      });
+      handlers.toolCallUpdate?.({
+        sessionId: "sid-1",
+        id: "tool-1",
+        name: "write",
+        input: "partial",
+      });
+      handlers.toolResult?.({
+        sessionId: "sid-1",
+        toolUseId: "tool-1",
+        content: "ok",
+        isError: false,
+      });
+      handlers.fileEditing?.({ sessionId: "sid-1", bridgeSessionId: 3, filePath: "src/a.ts" });
+      handlers.fileEdited?.({
+        sessionId: "sid-1",
+        bridgeSessionId: 3,
+        filePath: "src/a.ts",
+        diffPayload: { before: "a", after: "b" },
+      });
+      handlers.question?.({
+        sessionId: "sid-1",
+        id: "q-1",
+        method: "select",
+        title: "Pick",
+        options: ["a"],
+        message: "m",
+      });
+      handlers.done?.({ sessionId: "sid-1" });
+      handlers.error?.({ sessionId: "sid-1", message: "boom" });
+      handlers.status?.({ sessionId: "sid-1", status: "disconnected" });
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(sessionConnected("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "hello" }));
+    expect(dispatch).toHaveBeenCalledWith(thinkingReceived({ sessionId: "sid-1", delta: "hmm" }));
+    expect(dispatch).toHaveBeenCalledWith(thinkingEnded("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(
+      toolUseStarted({
+        sessionId: "sid-1",
+        id: "tool-1",
+        name: "write",
+        input: { path: "src/a.ts" },
+      }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(
+      toolCallUpdate({ sessionId: "sid-1", id: "tool-1", name: "write", input: "partial" }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(
+      toolUseEnded({
+        sessionId: "sid-1",
+        toolUseId: "tool-1",
+        content: "ok",
+        isError: false,
+        toolName: "write",
+        filePath: "src/a.ts",
+        diffPayload: undefined,
+      }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(fileEditing({ sessionId: 3, path: "src/a.ts" }));
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "harness/processPiRpcFileEdited",
+      payload: { sessionId: 3, filePath: "src/a.ts", diffPayload: { before: "a", after: "b" } },
+    });
+    expect(dispatch).toHaveBeenCalledWith(
+      questionReceived({
+        sessionId: "sid-1",
+        id: "q-1",
+        method: "select",
+        title: "Pick",
+        options: ["a"],
+        message: "m",
+      }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(sessionError({ sessionId: "sid-1", message: "boom" }));
+    expect(dispatch).toHaveBeenCalledWith(sessionDisconnected("sid-1"));
+    expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
+    expect(refreshPiRpcStats).toHaveBeenCalled();
+    expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+  });
+
+  it("cleans up registered listeners on unmount", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    const { unmount } = renderHook(() => usePiRpcEvents("sid-1", dispatch as never, setters));
+    await flush();
+    unmount();
+
+    expect(unlisten).toHaveBeenCalled();
+  });
+});

@@ -331,6 +331,50 @@ mod tests {
         std::fs::write(&lock_path, "not-a-pid").unwrap();
         assert_eq!(read_pid_from_lock(&lock_path), None);
     }
+
+    #[test]
+    fn test_write_harness_bridge_file_atomic_writes_expected_dev_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let status = HarnessBridgeStatus {
+            port: 4567,
+            url: "http://127.0.0.1:4567".to_string(),
+            version: 1,
+        };
+
+        write_harness_bridge_file_atomic(dir.path(), &status).unwrap();
+
+        let bridge_name = if cfg!(debug_assertions) {
+            ".repohub-gui-bridge-dev.json"
+        } else {
+            ".repohub-gui-bridge.json"
+        };
+        let written = std::fs::read_to_string(dir.path().join(bridge_name)).unwrap();
+        let parsed: HarnessBridgeStatus = serde_json::from_str(&written).unwrap();
+        assert_eq!(parsed.port, 4567);
+        assert_eq!(parsed.url, "http://127.0.0.1:4567");
+    }
+
+    #[test]
+    fn test_single_instance_guard_drop_removes_lock_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let lock_path = dir.path().join("repohub-gui.lock");
+        std::fs::write(&lock_path, "123\n").unwrap();
+
+        {
+            let _guard = SingleInstanceGuard {
+                path: lock_path.clone(),
+            };
+            assert!(lock_path.exists());
+        }
+
+        assert!(!lock_path.exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_is_process_alive_for_current_pid() {
+        assert!(is_process_alive(std::process::id()));
+    }
 }
 
 fn json_response<T: Serialize>(value: &T) -> Response<std::io::Cursor<Vec<u8>>> {

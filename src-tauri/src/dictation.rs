@@ -351,6 +351,24 @@ fn get_model_path() -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{env_guard, HomeGuard};
+    use std::path::PathBuf;
+
+    struct CwdGuard(PathBuf);
+
+    impl CwdGuard {
+        fn set(path: &std::path::Path) -> Self {
+            let previous = std::env::current_dir().unwrap();
+            std::env::set_current_dir(path).unwrap();
+            Self(previous)
+        }
+    }
+
+    impl Drop for CwdGuard {
+        fn drop(&mut self) {
+            std::env::set_current_dir(&self.0).unwrap();
+        }
+    }
 
     #[test]
     fn clean_removes_bracketed_content() {
@@ -399,5 +417,73 @@ mod tests {
             clean_whisper_output("[Music] hello (laughing) [BLANK_AUDIO] (coughing) world"),
             "hello world"
         );
+    }
+
+    #[test]
+    fn default_manager_is_not_loaded() {
+        let manager = DictationManager::default();
+        assert!(!manager.is_loaded());
+    }
+
+    #[test]
+    fn stop_dictation_clears_running_flag_and_buffer() {
+        let mut manager = DictationManager::default();
+        manager.running.store(true, Ordering::Relaxed);
+        manager.audio_buffer.lock().unwrap().extend([0.1, 0.2, 0.3]);
+
+        stop_dictation(&mut manager);
+
+        assert!(!manager.running.load(Ordering::Relaxed));
+        assert!(manager.audio_buffer.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn get_model_path_finds_model_in_home_directory() {
+        let _env_guard = env_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let model_path = dir.path().join("ggml-base.en.bin");
+        std::fs::write(&model_path, b"model").unwrap();
+
+        let resolved = get_model_path().unwrap();
+
+        assert_eq!(resolved, model_path.to_string_lossy());
+    }
+
+    #[test]
+    fn get_model_path_returns_error_when_no_model_exists() {
+        let _env_guard = env_guard();
+        let dir = tempfile::tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+
+        let err = get_model_path().unwrap_err();
+
+        assert!(err.contains("Whisper model not found"));
+    }
+
+    #[test]
+    fn get_model_path_prefers_current_directory_before_home() {
+        let _env_guard = env_guard();
+        let cwd = tempfile::tempdir().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let _cwd = CwdGuard::set(cwd.path());
+        let _home = HomeGuard::set(home.path());
+        std::fs::write(cwd.path().join("ggml-small.en.bin"), b"cwd-model").unwrap();
+        std::fs::write(home.path().join("ggml-base.en.bin"), b"home-model").unwrap();
+
+        let resolved = get_model_path().unwrap();
+
+        assert_eq!(resolved, "ggml-small.en.bin");
+    }
+
+    #[test]
+    fn preload_model_returns_none_when_model_is_missing() {
+        let _env_guard = env_guard();
+        let cwd = tempfile::tempdir().unwrap();
+        let home = tempfile::tempdir().unwrap();
+        let _cwd = CwdGuard::set(cwd.path());
+        let _home = HomeGuard::set(home.path());
+
+        assert!(preload_model().is_none());
     }
 }

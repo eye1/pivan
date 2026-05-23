@@ -114,3 +114,134 @@ fn prune_old_logs(log_dir: &Path) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::thread;
+    use std::time::Duration;
+    use tempfile::tempdir;
+
+    fn today() -> String {
+        chrono::Local::now().format("%Y-%m-%d").to_string()
+    }
+
+    #[test]
+    fn append_state_log_line_writes_jsonl_entry() {
+        let dir = tempdir().unwrap();
+        tauri::async_runtime::block_on(append_state_log_line(
+            dir.path().display().to_string(),
+            "{\"kind\":\"test\"}".to_string(),
+        ))
+        .unwrap();
+
+        let log_path = dir
+            .path()
+            .join(".repohub-gui-state-log")
+            .join(format!("{}.jsonl", today()));
+        let content = fs::read_to_string(log_path).unwrap();
+        assert_eq!(content, "{\"kind\":\"test\"}\n");
+    }
+
+    #[test]
+    fn append_state_log_line_rotates_when_current_file_is_oversized() {
+        let dir = tempdir().unwrap();
+        let log_dir = dir.path().join(".repohub-gui-state-log");
+        fs::create_dir_all(&log_dir).unwrap();
+        let date = today();
+        let current = log_dir.join(format!("{}.jsonl", date));
+        fs::write(&current, vec![b'x'; (MAX_LOG_SIZE as usize) + 1]).unwrap();
+
+        tauri::async_runtime::block_on(append_state_log_line(
+            dir.path().display().to_string(),
+            "after-rotate".to_string(),
+        ))
+        .unwrap();
+
+        assert!(log_dir.join(format!("{}.1.jsonl", date)).exists());
+        assert_eq!(fs::read_to_string(current).unwrap(), "after-rotate\n");
+    }
+
+    #[test]
+    fn rotate_log_file_uses_next_available_suffix() {
+        let dir = tempdir().unwrap();
+        let date = today();
+        let current = dir.path().join(format!("{}.jsonl", date));
+        let first_rotated = dir.path().join(format!("{}.1.jsonl", date));
+        fs::write(&current, "current").unwrap();
+        fs::write(&first_rotated, "older").unwrap();
+
+        rotate_log_file(dir.path(), &date).unwrap();
+
+        assert!(!current.exists());
+        assert_eq!(
+            fs::read_to_string(dir.path().join(format!("{}.2.jsonl", date))).unwrap(),
+            "current"
+        );
+        assert_eq!(fs::read_to_string(first_rotated).unwrap(), "older");
+    }
+
+    #[test]
+    fn rotate_log_file_is_noop_when_current_file_is_missing() {
+        let dir = tempdir().unwrap();
+        rotate_log_file(dir.path(), &today()).unwrap();
+    }
+
+    #[test]
+    fn prune_old_logs_keeps_latest_jsonl_files_only() {
+        let dir = tempdir().unwrap();
+        for index in 0..(MAX_LOG_FILES + 2) {
+            fs::write(
+                dir.path().join(format!("2026-05-{:02}.jsonl", index)),
+                format!("{index}"),
+            )
+            .unwrap();
+            thread::sleep(Duration::from_millis(5));
+        }
+        fs::write(dir.path().join("keep.txt"), "not-a-log").unwrap();
+
+        prune_old_logs(dir.path());
+
+        let mut remaining: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().to_string())
+            .collect();
+        remaining.sort();
+
+        assert_eq!(
+            remaining
+                .iter()
+                .filter(|name| name.ends_with(".jsonl"))
+                .count(),
+            MAX_LOG_FILES
+        );
+        assert!(remaining.contains(&"keep.txt".to_string()));
+        assert!(!remaining.contains(&"2026-05-00.jsonl".to_string()));
+        assert!(!remaining.contains(&"2026-05-01.jsonl".to_string()));
+    }
+
+    #[test]
+    fn init_state_log_prunes_existing_log_directory() {
+        let dir = tempdir().unwrap();
+        let log_dir = dir.path().join(".repohub-gui-state-log");
+        fs::create_dir_all(&log_dir).unwrap();
+        for index in 0..(MAX_LOG_FILES + 1) {
+            fs::write(
+                log_dir.join(format!("2026-06-{:02}.jsonl", index)),
+                format!("{index}"),
+            )
+            .unwrap();
+            thread::sleep(Duration::from_millis(5));
+        }
+
+        init_state_log(&dir.path().display().to_string()).unwrap();
+
+        let count = fs::read_dir(&log_dir)
+            .unwrap()
+            .flatten()
+            .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "jsonl"))
+            .count();
+        assert_eq!(count, MAX_LOG_FILES);
+    }
+}

@@ -1,0 +1,56 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  refreshPiRpcCommands,
+  refreshPiRpcSettings,
+  refreshPiRpcSessionSnapshot,
+  refreshPiRpcStats,
+} from "../services/piRpcRefresh";
+
+const { mockSendRaw } = vi.hoisted(() => ({
+  mockSendRaw: vi.fn(),
+}));
+
+vi.mock("../services/piRpc", () => ({
+  piRpcSendRaw: (sessionId: string, json: string) => mockSendRaw(sessionId, json),
+}));
+
+describe("piRpcRefresh helpers", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("requests session stats", () => {
+    refreshPiRpcStats("sid-1");
+    expect(mockSendRaw).toHaveBeenCalledWith(
+      "sid-1",
+      JSON.stringify({ type: "get_session_stats" }),
+    );
+  });
+
+  it("refreshes session snapshot with state first, then stats", () => {
+    refreshPiRpcSessionSnapshot("sid-2");
+
+    expect(mockSendRaw).toHaveBeenNthCalledWith(1, "sid-2", JSON.stringify({ type: "get_state" }));
+    expect(mockSendRaw).toHaveBeenNthCalledWith(
+      2,
+      "sid-2",
+      JSON.stringify({ type: "get_session_stats" }),
+    );
+  });
+
+  it("requests commands and settings", () => {
+    refreshPiRpcCommands("sid-3");
+    refreshPiRpcSettings("sid-3");
+
+    expect(mockSendRaw).toHaveBeenNthCalledWith(
+      1,
+      "sid-3",
+      JSON.stringify({ type: "get_commands" }),
+    );
+    expect(mockSendRaw).toHaveBeenNthCalledWith(
+      2,
+      "sid-3",
+      JSON.stringify({ type: "get_settings" }),
+    );
+  });
+});
