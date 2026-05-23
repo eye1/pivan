@@ -58,9 +58,8 @@ describe("actionLog middleware", () => {
     invokeMock.mockClear();
   });
 
-  afterEach(async () => {
-    const actionLog = (await import("../store/middleware/actionLog")) as ActionLogModule;
-    actionLog.__resetActionLogStateForTests();
+  afterEach(() => {
+    vi.clearAllTimers();
     invokeMock.mockReset();
     vi.useRealTimers();
     vi.resetModules();
@@ -195,9 +194,8 @@ describe("registerSliceLogDigest", () => {
     vi.useFakeTimers();
   });
 
-  afterEach(async () => {
-    const actionLog = (await import("../store/middleware/actionLog")) as ActionLogModule;
-    actionLog.__resetActionLogStateForTests();
+  afterEach(() => {
+    vi.clearAllTimers();
     vi.useRealTimers();
     vi.resetModules();
   });

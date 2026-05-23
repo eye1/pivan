@@ -560,20 +560,6 @@ function flushRelatedBufferedEntries(
   }
 }
 
-export function __resetActionLogStateForTests() {
-  for (const buffered of bufferedToolCallUpdates.values()) {
-    clearBufferedTimeout(buffered.timeoutId);
-  }
-  for (const buffered of bufferedStreamText.values()) {
-    clearBufferedTimeout(buffered.timeoutId);
-  }
-  bufferedToolCallUpdates.clear();
-  bufferedStreamText.clear();
-  appSessionId = null;
-  workspaceRoot = null;
-  prevPerfTs = 0;
-}
-
 export const actionLogMiddleware: Middleware<object, RootState> =
   (storeApi) => (next) => (action) => {
     const actionObj = action as { type: string; payload?: unknown };
