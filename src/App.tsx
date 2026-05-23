@@ -12,7 +12,7 @@ import { selectWorkspaceError, selectSidebarHidden } from "./store/selectors/uiP
 import type { ProjectTreeNode } from "./types";
 import { Sidebar } from "./surfaces/Sidebar";
 import { EditorArea } from "./surfaces/EditorArea";
-import { TerminalPanel } from "./surfaces/TerminalPanel";
+import { PiSessionPanel } from "./surfaces/PiSessionPanel";
 
 import { useFileSearch } from "./hooks/useFileSearch";
 import { useWorkspaceAutoRefresh } from "./hooks/useWorkspaceAutoRefresh";
@@ -36,10 +36,10 @@ function App() {
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
   const {
     sidebarWidth,
-    terminalHeight,
+    piPanelHeight,
     workspaceLayoutRef,
     startSidebarResize,
-    startTerminalResize,
+    startPiPanelResize,
   } = useShellLayout();
 
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
@@ -96,7 +96,7 @@ function App() {
         className="workspace-layout"
         style={{
           ["--sidebar-width" as string]: `${sidebarWidth}px`,
-          ["--terminal-height" as string]: `${terminalHeight}px`,
+          ["--pi-panel-height" as string]: `${piPanelHeight}px`,
         }}
       >
         <div className={`top-layout${sidebarHidden ? " sidebar-collapsed" : ""}`}>
@@ -145,14 +145,14 @@ function App() {
 
         <div
           className="panel-resizer horizontal-resizer"
-          onMouseDown={startTerminalResize}
+          onMouseDown={startPiPanelResize}
           role="separator"
           aria-orientation="horizontal"
-          aria-label="Resize terminal"
+          aria-label="Resize Pi session panel"
         />
 
         <section className="panel bottom-panel">
-          <TerminalPanel />
+          <PiSessionPanel />
         </section>
       </main>
 

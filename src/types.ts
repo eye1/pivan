@@ -93,7 +93,7 @@ type EditHunk = {
   matchStatus?: "exact" | "missing" | "ambiguous" | "not-applied" | "write" | string;
 };
 
-export type BridgeDiffPayload = {
+export type PiRpcDiffPayload = {
   before: string;
   after: string;
   source?: EditSource;
@@ -121,7 +121,7 @@ export type CockpitTurnFile = {
 
 export type CockpitTurn = {
   turnId: string;
-  guiTerminalSessionId: number;
+  cockpitSessionId: number;
   startedTs: number;
   endedTs: number | null;
   status: "in_progress" | "complete";

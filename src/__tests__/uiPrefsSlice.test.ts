@@ -27,7 +27,7 @@ describe("uiPrefsSlice — initial state", () => {
     const state = reducer(undefined, { type: "@@INIT" });
     expect(state.sidebarView).toBe("tasks");
     expect(state.sidebarWidth).toBe(310);
-    expect(state.terminalHeight).toBe(260);
+    expect(state.piPanelHeight).toBe(260);
     expect(state.hideDone).toBe(false);
     expect(state.isCockpitRailExpanded).toBe(true);
     expect(state.activeCockpitRailPanel).toBe("checklist");
@@ -63,14 +63,14 @@ describe("uiPrefsSlice — sidebarWidthChanged", () => {
 });
 
 // ---------------------------------------------------------------------------
-// terminalHeightChanged
+// piPanelHeightChanged
 // ---------------------------------------------------------------------------
 
-describe("uiPrefsSlice — terminalHeightChanged", () => {
-  it("updates terminal height and persists", () => {
-    const state = reducer(undefined, actions.terminalHeightChanged(350));
-    expect(state.terminalHeight).toBe(350);
-    expect(localStorage.setItem).toHaveBeenCalledWith("repohub-gui.terminal-height", "350");
+describe("uiPrefsSlice — piPanelHeightChanged", () => {
+  it("updates Pi panel height and persists", () => {
+    const state = reducer(undefined, actions.piPanelHeightChanged(350));
+    expect(state.piPanelHeight).toBe(350);
+    expect(localStorage.setItem).toHaveBeenCalledWith("repohub-gui.pi-panel-height", "350");
   });
 });
 
@@ -88,7 +88,7 @@ describe("uiPrefsSlice — hideDoneToggled", () => {
     const prev: UiPrefsState = {
       sidebarView: "tasks",
       sidebarWidth: 310,
-      terminalHeight: 260,
+      piPanelHeight: 260,
       hideDone: true,
       isCockpitRailExpanded: true,
       activeCockpitRailPanel: "checklist",
@@ -166,7 +166,7 @@ describe("uiPrefsSlice — cockpit visibility", () => {
     const prev: UiPrefsState = {
       sidebarView: "tasks",
       sidebarWidth: 310,
-      terminalHeight: 260,
+      piPanelHeight: 260,
       hideDone: false,
       isCockpitRailExpanded: true,
       activeCockpitRailPanel: "checklist",
@@ -189,9 +189,10 @@ describe("uiPrefsSlice — cockpit visibility", () => {
 // ---------------------------------------------------------------------------
 
 describe("uiPrefsSlice — autoCommitSet", () => {
-  it("enables auto commit", () => {
+  it("enables auto commit and persists GUI-owned preference", () => {
     const state = reducer(undefined, actions.autoCommitSet(true));
     expect(state.autoCommitEnabled).toBe(true);
+    expect(localStorage.setItem).toHaveBeenCalledWith("repohub-gui.auto-commit-enabled", "true");
   });
 });
 
@@ -209,7 +210,7 @@ describe("uiPrefsSlice — workspaceErrorSet", () => {
     const prev: UiPrefsState = {
       sidebarView: "tasks",
       sidebarWidth: 310,
-      terminalHeight: 260,
+      piPanelHeight: 260,
       hideDone: false,
       isCockpitRailExpanded: true,
       activeCockpitRailPanel: "checklist",

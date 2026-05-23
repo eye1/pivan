@@ -16,9 +16,9 @@ vi.mock("../store/hooks", () => ({
       harness: {
         sessionStatuses: {},
         sessionActivity: {},
-        liveTerminalSessionId: null,
+        liveCockpitSessionId: null,
         piRpcSessionIds: [],
-        piRpcSessionIdByBridgeId: {},
+        piRpcSessionIdByCockpitId: {},
       },
       sessions: { byId: {} },
       selection: { epicId: null, taskPath: null, browsedPath: null },
@@ -36,7 +36,7 @@ vi.mock("../store/hooks", () => ({
       uiPrefs: {
         sidebarView: "tasks",
         sidebarWidth: 310,
-        terminalHeight: 260,
+        piPanelHeight: 260,
         hideDone: false,
         isCockpitRailExpanded: true,
         activeCockpitRailPanel: "checklist",
@@ -66,9 +66,9 @@ vi.mock("../store/slices/harnessSlice", () => ({
       s ?? {
         sessionStatuses: {},
         sessionActivity: {},
-        liveTerminalSessionId: null,
+        liveCockpitSessionId: null,
         piRpcSessionIds: [],
-        piRpcSessionIdByBridgeId: {},
+        piRpcSessionIdByCockpitId: {},
       },
   },
 }));
@@ -113,8 +113,8 @@ vi.mock("../hooks/useUiPreferences", () => ({
     setSidebarView: vi.fn(),
     sidebarWidth: 310,
     setSidebarWidth: vi.fn(),
-    terminalHeight: 260,
-    setTerminalHeight: vi.fn(),
+    piPanelHeight: 260,
+    setPiPanelHeight: vi.fn(),
     hideDone: false,
     setHideDone: vi.fn(),
     isCockpitRailExpanded: true,
@@ -196,7 +196,7 @@ vi.mock("../hooks/useCockpitSessionState", () => ({
 vi.mock("../hooks/usePanelResize", () => ({
   usePanelResize: () => ({
     startSidebarResize: vi.fn(),
-    startTerminalResize: vi.fn(),
+    startPiPanelResize: vi.fn(),
   }),
 }));
 
@@ -212,8 +212,8 @@ vi.mock("../surfaces/EditorArea", () => ({
   EditorArea: () => null,
 }));
 
-vi.mock("../surfaces/TerminalPanel", () => ({
-  TerminalPanel: () => null,
+vi.mock("../surfaces/PiSessionPanel", () => ({
+  PiSessionPanel: () => null,
 }));
 
 describe("App", () => {

@@ -14,7 +14,7 @@ export function ReviewPanel({
   onDeleteComment,
   onSubmitReview,
   onNavigateToComment,
-  liveTerminalSessionId,
+  liveCockpitSessionId,
 }: {
   comments: ReviewComment[];
   turns: CockpitTurn[];
@@ -25,7 +25,7 @@ export function ReviewPanel({
   onDeleteComment: (id: string) => void;
   onSubmitReview: (overallBody: string) => void;
   onNavigateToComment: (filePath: string, lineStart: number) => void;
-  liveTerminalSessionId: number | null;
+  liveCockpitSessionId: number | null;
 }) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState("");
@@ -38,7 +38,7 @@ export function ReviewPanel({
 
   const turnInProgress = turn?.status === "in_progress";
   const hasContent = inlineComments.length > 0 || overallBody.trim().length > 0;
-  const canSubmit = hasContent && !turnInProgress && liveTerminalSessionId !== null;
+  const canSubmit = hasContent && !turnInProgress && liveCockpitSessionId !== null;
 
   // Group inline comments by file
   const byFile = new Map<string, ReviewComment[]>();
@@ -182,9 +182,9 @@ export function ReviewPanel({
 
           {/* Submit button */}
           <div className="review-panel-submit">
-            {!liveTerminalSessionId ? (
+            {!liveCockpitSessionId ? (
               <div className="review-panel-error">
-                No live agent terminal — focus an agent terminal first.
+                No live Pi session — focus a Pi session first.
               </div>
             ) : null}
             {turnInProgress ? (
@@ -199,8 +199,8 @@ export function ReviewPanel({
                   ? "Add at least one comment"
                   : turnInProgress
                     ? "Agent still working"
-                    : !liveTerminalSessionId
-                      ? "No live terminal"
+                    : !liveCockpitSessionId
+                      ? "No live Pi session"
                       : ""
               }
             >

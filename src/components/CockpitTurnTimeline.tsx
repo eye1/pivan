@@ -36,7 +36,7 @@ export function CockpitTurnTimeline({
     return (
       <EmptyState
         title="No reviewable turns yet"
-        body="Run the agent in this terminal session until file diffs are captured to populate reviewable turns."
+        body="Run the agent in this Pi session until file diffs are captured to populate reviewable turns."
       />
     );
   }

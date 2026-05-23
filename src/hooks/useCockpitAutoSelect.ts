@@ -12,14 +12,14 @@ function sameSelection(a: CockpitDiffSelection | null, b: CockpitDiffSelection |
 }
 
 /** Watches selectDesiredCockpitDiff and dispatches cockpitDiffSelected when desired ≠ current. */
-export function useCockpitAutoSelect(liveTerminalSessionId: number | null) {
+export function useCockpitAutoSelect(liveCockpitSessionId: number | null) {
   const dispatch = useAppDispatch();
   const desired = useAppSelector(selectDesiredCockpitDiff);
   const current = useAppSelector(selectCockpitDiffSelection);
 
   useEffect(() => {
-    if (liveTerminalSessionId === null) return;
+    if (liveCockpitSessionId === null) return;
     if (sameSelection(desired, current)) return;
-    dispatch(cockpitDiffSelected({ sessionId: liveTerminalSessionId, selection: desired }));
-  }, [desired, current, liveTerminalSessionId, dispatch]);
+    dispatch(cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection: desired }));
+  }, [desired, current, liveCockpitSessionId, dispatch]);
 }

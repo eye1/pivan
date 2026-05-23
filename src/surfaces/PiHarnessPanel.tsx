@@ -41,7 +41,7 @@ import { ActivityFeed } from "../components/ActivityFeed";
 
 interface PiHarnessPanelProps {
   sessionId: string;
-  bridgeSessionId?: number | null;
+  cockpitSessionId?: number | null;
   focusCounter?: number;
   onRename?: (name: string) => void;
 }
@@ -66,12 +66,12 @@ function acSourceClass(source: string): string {
  * Pi Harness Panel — displays live pi agent activity in a structured feed
  * with an input bar for sending messages to the pi session.
  *
- * A14-compliant: harness events write data only; UI visibility is derived
+ * A14-compliant: Pi RPC events write data only; UI visibility is derived
  * from data presence or user gestures. Tauri transport lives in services.
  */
 export function PiHarnessPanel({
   sessionId,
-  bridgeSessionId,
+  cockpitSessionId,
   focusCounter,
   onRename,
 }: PiHarnessPanelProps) {
@@ -82,7 +82,7 @@ export function PiHarnessPanel({
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingCockpitPromptRef = useRef<string | null>(null);
 
-  // ── Session-scoped data state (written by harness events only) ──
+  // ── Session-scoped data state (written by Pi RPC events only) ──
   const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
   const [currentModel, setCurrentModel] = useState<string | null>(null);
   const [contextPct, setContextPct] = useState<number>(0);
@@ -150,6 +150,7 @@ export function PiHarnessPanel({
   const status = sessionState?.status ?? "disconnected";
   const activityLog = useMemo(() => sessionState?.activityLog ?? [], [sessionState?.activityLog]);
   const error = sessionState?.error ?? null;
+  const autoCommitEnabled = useAppSelector((s: RootState) => s.uiPrefs.autoCommitEnabled);
 
   // ── Focus input when parent signals ──
   useEffect(() => {
@@ -192,7 +193,14 @@ export function PiHarnessPanel({
     }),
     [],
   );
-  usePiRpcEvents(sessionId, bridgeSessionId ?? null, pendingCockpitPromptRef, dispatch, rpcSetters);
+  usePiRpcEvents(
+    sessionId,
+    cockpitSessionId ?? null,
+    autoCommitEnabled,
+    pendingCockpitPromptRef,
+    dispatch,
+    rpcSetters,
+  );
 
   // ── Auto-scroll ──
   useEffect(() => {

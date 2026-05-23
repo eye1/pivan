@@ -55,7 +55,7 @@ function seedTurn(store: AppStore) {
 // ---------------------------------------------------------------------------
 
 describe("useCockpitAutoSelect", () => {
-  it("does not dispatch when liveTerminalSessionId is null", () => {
+  it("does not dispatch when liveCockpitSessionId is null", () => {
     const store = createStore();
     seedTurn(store);
 

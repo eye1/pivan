@@ -28,11 +28,11 @@ describe("usePanelResize", () => {
     vi.clearAllMocks();
   });
 
-  it("returns startSidebarResize and startTerminalResize handlers", () => {
+  it("returns startSidebarResize and startPiPanelResize handlers", () => {
     const ref = { current: document.createElement("div") };
     const { result } = renderHook(() => usePanelResize(ref, 320, vi.fn(), 260, vi.fn()));
     expect(result.current.startSidebarResize).toBeInstanceOf(Function);
-    expect(result.current.startTerminalResize).toBeInstanceOf(Function);
+    expect(result.current.startPiPanelResize).toBeInstanceOf(Function);
   });
 
   it("startSidebarResize sets cursor and body userSelect", () => {
@@ -96,7 +96,7 @@ describe("usePanelResize", () => {
     window.dispatchEvent(new MouseEvent("mouseup"));
   });
 
-  it("startTerminalResize sets row-resize cursor", () => {
+  it("startPiPanelResize sets row-resize cursor", () => {
     const ref = { current: document.createElement("div") };
     vi.spyOn(ref.current, "getBoundingClientRect").mockReturnValue({
       left: 0,
@@ -112,7 +112,7 @@ describe("usePanelResize", () => {
     const { result } = renderHook(() => usePanelResize(ref, 320, vi.fn(), 260, vi.fn()));
 
     act(() => {
-      result.current.startTerminalResize({
+      result.current.startPiPanelResize({
         preventDefault: vi.fn(),
         clientY: 540,
       } as unknown as React.MouseEvent<HTMLDivElement>);

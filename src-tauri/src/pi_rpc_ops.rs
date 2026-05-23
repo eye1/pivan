@@ -19,7 +19,7 @@ const MAX_RPC_DIFF_PAYLOAD_BYTES: usize = 200 * 1024;
 pub(crate) struct PiRpcEventPayload {
     pub(crate) session_id: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) bridge_session_id: Option<u32>,
+    pub(crate) cockpit_session_id: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) delta: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -896,7 +896,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
         .current_dir(&workspace_root);
 
     // RPC-mode sessions emit all cockpit facts through internal Tauri events;
-    // no embedded-terminal HTTP bridge environment is injected.
+    // no embedded-terminal HTTP event-ingestion environment is injected.
 
     let child = command
         .spawn()
@@ -1267,7 +1267,7 @@ fn run_event_loop<R: Runtime>(
                                     "pi-rpc:file-editing",
                                     PiRpcEventPayload {
                                         session_id: sid.clone(),
-                                        bridge_session_id: Some(numeric_id),
+                                        cockpit_session_id: Some(numeric_id),
                                         tool_use_id: Some(id.clone()),
                                         name: Some(name.clone()),
                                         file_path: Some(pending.path.to_string_lossy().to_string()),
@@ -1281,7 +1281,7 @@ fn run_event_loop<R: Runtime>(
                                 "pi-rpc:tool-use",
                                 PiRpcEventPayload {
                                     session_id: sid.clone(),
-                                    bridge_session_id: Some(numeric_id),
+                                    cockpit_session_id: Some(numeric_id),
                                     id: Some(id.clone()),
                                     name: Some(name.clone()),
                                     input: Some(input.clone()),
@@ -1305,7 +1305,7 @@ fn run_event_loop<R: Runtime>(
                                             "pi-rpc:file-edited",
                                             PiRpcEventPayload {
                                                 session_id: sid.clone(),
-                                                bridge_session_id: Some(numeric_id),
+                                                cockpit_session_id: Some(numeric_id),
                                                 tool_use_id: Some(tool_use_id.clone()),
                                                 name: Some(diff_payload.tool_name.clone()),
                                                 file_path: Some(file_path),
@@ -1321,7 +1321,7 @@ fn run_event_loop<R: Runtime>(
                                 "pi-rpc:tool-result",
                                 PiRpcEventPayload {
                                     session_id: sid.clone(),
-                                    bridge_session_id: Some(numeric_id),
+                                    cockpit_session_id: Some(numeric_id),
                                     tool_use_id: Some(tool_use_id.clone()),
                                     content: Some(content.clone()),
                                     is_error: Some(*is_error),

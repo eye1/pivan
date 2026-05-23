@@ -10,7 +10,7 @@ vi.mock("../utils", () => ({
 function makeTurn(overrides: Partial<CockpitTurn> = {}): CockpitTurn {
   return {
     turnId: "turn-1",
-    guiTerminalSessionId: 1,
+    cockpitSessionId: 1,
     startedTs: 1000000,
     endedTs: 1001000,
     status: "complete",

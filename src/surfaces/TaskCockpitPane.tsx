@@ -10,7 +10,7 @@ import {
   selectCockpitTrace,
 } from "../store/selectors/cockpitSelectors";
 import {
-  selectLiveTerminalSessionId,
+  selectLiveCockpitSessionId,
   selectLivePiRpcSessionId,
   selectEditingNowPath,
   selectTurns,
@@ -97,7 +97,7 @@ export function TaskCockpitPane() {
   const cockpitRailWidth = useAppSelector(selectCockpitRailWidth);
 
   // --- Agent / harness ---
-  const liveTerminalSessionId = useAppSelector(selectLiveTerminalSessionId);
+  const liveCockpitSessionId = useAppSelector(selectLiveCockpitSessionId);
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
   const editingNowPath = useAppSelector(selectEditingNowPath);
   const turns = useAppSelector(selectTurns);
@@ -128,11 +128,11 @@ export function TaskCockpitPane() {
 
   const handleSetOverallForTurn = useCallback(
     (turnId: string | null, body: string) => {
-      if (turnId && liveTerminalSessionId !== null) {
-        dispatch(overallCommentSet({ sessionId: liveTerminalSessionId, turnId, body }));
+      if (turnId && liveCockpitSessionId !== null) {
+        dispatch(overallCommentSet({ sessionId: liveCockpitSessionId, turnId, body }));
       }
     },
-    [dispatch, liveTerminalSessionId],
+    [dispatch, liveCockpitSessionId],
   );
 
   // --- Markdown navigation ---
@@ -205,7 +205,7 @@ export function TaskCockpitPane() {
   const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
   const visibleTurns = useMemo(() => getVisibleTurns(turns), [turns]);
   // T065 — cockpit diff auto-select policy extracted to selector + hook
-  useCockpitAutoSelect(liveTerminalSessionId);
+  useCockpitAutoSelect(liveCockpitSessionId);
 
   // Submit review handler — sends review feedback to the live Pi RPC session.
   const handleSubmitReview = useCallback(
@@ -221,8 +221,8 @@ export function TaskCockpitPane() {
 
       try {
         await piRpcSendInput(livePiRpcSessionId, formatted);
-        if (liveTerminalSessionId !== null)
-          dispatch(turnCommentsCleared({ sessionId: liveTerminalSessionId, turnId }));
+        if (liveCockpitSessionId !== null)
+          dispatch(turnCommentsCleared({ sessionId: liveCockpitSessionId, turnId }));
       } catch (error) {
         dispatch(workspaceErrorSet(formatError(error, "submit review to Pi")));
       }
@@ -233,7 +233,7 @@ export function TaskCockpitPane() {
       commentsForSelectedTurn,
       turns,
       workspaceRoot,
-      liveTerminalSessionId,
+      liveCockpitSessionId,
       dispatch,
     ],
   );
@@ -327,8 +327,8 @@ export function TaskCockpitPane() {
             turns={visibleTurns}
             selected={cockpitDiffSelection}
             onSelect={(selection) => {
-              if (liveTerminalSessionId !== null)
-                dispatch(cockpitDiffSelected({ sessionId: liveTerminalSessionId, selection }));
+              if (liveCockpitSessionId !== null)
+                dispatch(cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection }));
             }}
             onRevealFile={(filePath) => dispatch(revealFileInProjectBrowser({ filePath }))}
             onOpenAgentDiffTab={(path, edits) => dispatch(agentDiffTabOpened({ path, edits }))}
@@ -340,16 +340,16 @@ export function TaskCockpitPane() {
             selection={cockpitDiffSelection}
             turns={visibleTurns}
             onAddComment={(params) => {
-              if (liveTerminalSessionId !== null)
-                dispatch(addReviewComment({ sessionId: liveTerminalSessionId, ...params }));
+              if (liveCockpitSessionId !== null)
+                dispatch(addReviewComment({ sessionId: liveCockpitSessionId, ...params }));
             }}
             onUpdateComment={(id, body) => {
-              if (liveTerminalSessionId !== null)
-                dispatch(reviewCommentUpdated({ sessionId: liveTerminalSessionId, id, body }));
+              if (liveCockpitSessionId !== null)
+                dispatch(reviewCommentUpdated({ sessionId: liveCockpitSessionId, id, body }));
             }}
             onDeleteComment={(id) => {
-              if (liveTerminalSessionId !== null)
-                dispatch(reviewCommentDeleted({ sessionId: liveTerminalSessionId, id }));
+              if (liveCockpitSessionId !== null)
+                dispatch(reviewCommentDeleted({ sessionId: liveCockpitSessionId, id }));
             }}
           />
         </section>
@@ -422,7 +422,7 @@ export function TaskCockpitPane() {
                 !task || !checklistTab || !structuredChecklist ? (
                   <EmptyState
                     title="No live task"
-                    body="Select or activate a task in the live terminal session to populate the cockpit."
+                    body="Select or activate a task in the live Pi session to populate the cockpit."
                   />
                 ) : structuredChecklist.hasStructuredSurface ? (
                   <ChecklistStructuredPane
@@ -488,27 +488,25 @@ export function TaskCockpitPane() {
                     handleSetOverallForTurn(cockpitDiffSelection?.turnId ?? null, body)
                   }
                   onUpdateComment={(id, body) => {
-                    if (liveTerminalSessionId !== null)
-                      dispatch(
-                        reviewCommentUpdated({ sessionId: liveTerminalSessionId, id, body }),
-                      );
+                    if (liveCockpitSessionId !== null)
+                      dispatch(reviewCommentUpdated({ sessionId: liveCockpitSessionId, id, body }));
                   }}
                   onDeleteComment={(id) => {
-                    if (liveTerminalSessionId !== null)
-                      dispatch(reviewCommentDeleted({ sessionId: liveTerminalSessionId, id }));
+                    if (liveCockpitSessionId !== null)
+                      dispatch(reviewCommentDeleted({ sessionId: liveCockpitSessionId, id }));
                   }}
                   onSubmitReview={handleSubmitReview}
                   onNavigateToComment={(filePath, _lineStart) => {
-                    if (cockpitDiffSelection && liveTerminalSessionId !== null) {
+                    if (cockpitDiffSelection && liveCockpitSessionId !== null) {
                       dispatch(
                         cockpitDiffSelected({
-                          sessionId: liveTerminalSessionId,
+                          sessionId: liveCockpitSessionId,
                           selection: { turnId: cockpitDiffSelection.turnId, path: filePath },
                         }),
                       );
                     }
                   }}
-                  liveTerminalSessionId={liveTerminalSessionId}
+                  liveCockpitSessionId={liveCockpitSessionId}
                 />
               ) : null}
             </section>

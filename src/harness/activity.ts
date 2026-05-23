@@ -1,5 +1,5 @@
 import type {
-  BridgeDiffPayload,
+  PiRpcDiffPayload,
   CockpitTurn,
   CockpitTurnFile,
   EditRecord,
@@ -13,7 +13,7 @@ export type SessionActivityBySession = Record<number, SessionActivity>;
 export type SessionActivityEvent =
   | { type: "agent-busy"; now: number; note?: string | null }
   | { type: "file-editing"; path: string | null }
-  | { type: "file-edited"; filePaths: string[]; now: number; diffPayload?: BridgeDiffPayload }
+  | { type: "file-edited"; filePaths: string[]; now: number; diffPayload?: PiRpcDiffPayload }
   | { type: "agent-idle"; now: number }
   | { type: "task-activated" }
   | { type: "session-ended" };
@@ -29,7 +29,7 @@ function createEmptySessionActivity(): SessionActivity {
 function createTurn(sessionId: number, now: number, promptPreview: string | null): CockpitTurn {
   return {
     turnId: `turn-${sessionId}-${now}`,
-    guiTerminalSessionId: sessionId,
+    cockpitSessionId: sessionId,
     startedTs: now,
     endedTs: null,
     status: "in_progress",
@@ -52,7 +52,7 @@ function ensureCurrentTurn(
   };
 }
 
-function editRecordFromDiffPayload(now: number, diffPayload: BridgeDiffPayload): EditRecord {
+function editRecordFromDiffPayload(now: number, diffPayload: PiRpcDiffPayload): EditRecord {
   return {
     ts: now,
     before: diffPayload.before,
@@ -86,7 +86,7 @@ function appendEditToTurnFile(
   turnFile: CockpitTurnFile | undefined,
   path: string,
   now: number,
-  diffPayload?: BridgeDiffPayload,
+  diffPayload?: PiRpcDiffPayload,
 ): CockpitTurnFile {
   const previousEdits = turnFile?.edits ?? [];
   const edits = diffPayload

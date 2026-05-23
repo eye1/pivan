@@ -18,7 +18,7 @@ export function makeTurnFile(path: string, editCount = 1): CockpitTurnFile {
 export function makeCockpitTurn(overrides: Partial<CockpitTurn> = {}): CockpitTurn {
   return {
     turnId: "turn-1",
-    guiTerminalSessionId: 42,
+    cockpitSessionId: 42,
     startedTs: 1000,
     endedTs: 2000,
     status: "complete",

@@ -1,15 +1,15 @@
 import type { RootState } from "../store";
 import type { SessionActivity } from "../../types";
 
-export const selectLiveTerminalSessionId = (s: RootState) => s.harness.liveTerminalSessionId;
+export const selectLiveCockpitSessionId = (s: RootState) => s.harness.liveCockpitSessionId;
 export const selectLivePiRpcSessionId = (s: RootState): string | null => {
-  const sid = s.harness.liveTerminalSessionId;
+  const sid = s.harness.liveCockpitSessionId;
   if (sid === null) return null;
-  return s.harness.piRpcSessionIdByBridgeId?.[sid] ?? null;
+  return s.harness.piRpcSessionIdByCockpitId?.[sid] ?? null;
 };
 
 const selectCurrentSessionActivity = (s: RootState): SessionActivity | null => {
-  const sid = s.harness.liveTerminalSessionId;
+  const sid = s.harness.liveCockpitSessionId;
   if (sid === null) return null;
   return s.harness.sessionActivity[sid] ?? null;
 };

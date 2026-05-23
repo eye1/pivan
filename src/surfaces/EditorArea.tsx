@@ -410,11 +410,11 @@ export function EditorArea() {
                   <strong>Files</strong> keep the workspace direct and editable.
                 </li>
                 <li>
-                  <strong>Terminal</strong> is the operating surface for <code>/rh-task</code>,{" "}
-                  <code>/rh-checkpoint</code>, and the harness flow.
+                  <strong>Pi sessions</strong> are the GUI-integrated agent surface for the harness
+                  flow.
                 </li>
                 <li>
-                  <strong>Cockpit</strong> is the main live-follow surface for the active terminal
+                  <strong>Cockpit</strong> is the main live-follow surface for the active Pi
                   session, showing the task state when one is known.
                 </li>
               </ul>

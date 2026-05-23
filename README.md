@@ -49,7 +49,7 @@ cargo llvm-cov --manifest-path src-tauri/Cargo.toml --summary-only
 |---|---|
 | [docs/repohub-gui-overview.md](docs/repohub-gui-overview.md) | Architecture, codebase map, ownership rules |
 | [docs/state-architecture.md](docs/state-architecture.md) | Redux slices, A1–A15 rules, selectors, testing, and the dev-only action/state log |
-| [docs/bridge-event-matrix.md](docs/bridge-event-matrix.md) | Pi RPC/file-watcher event sources and removed bridge boundaries |
+| [docs/integration-event-sources.md](docs/integration-event-sources.md) | Pi RPC, file-watcher, and native-git event sources |
 | [docs/checklist-schema.md](docs/checklist-schema.md) | Checklist parsing schema |
 | [../epics/E0007-repohub-gui/epic.md](../epics/E0007-repohub-gui/epic.md) | Epic scope, policies, future plans |
 

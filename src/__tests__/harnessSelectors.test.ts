@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  selectLiveTerminalSessionId,
+  selectLiveCockpitSessionId,
   selectLivePiRpcSessionId,
   selectEditingNowPath,
   selectTurns,
@@ -20,8 +20,8 @@ function getState(): RootState {
 }
 
 describe("harnessSelectors — default state", () => {
-  it("selectLiveTerminalSessionId returns null", () => {
-    expect(selectLiveTerminalSessionId(getState())).toBeNull();
+  it("selectLiveCockpitSessionId returns null", () => {
+    expect(selectLiveCockpitSessionId(getState())).toBeNull();
   });
 
   it("selectLivePiRpcSessionId returns null", () => {
@@ -40,7 +40,7 @@ describe("harnessSelectors — default state", () => {
 describe("harnessSelectors — populated state", () => {
   function makePopulatedStore() {
     const store = createTestStore();
-    store.dispatch(piRpcSessionRegistered({ bridgeSessionId: 1, rpcSessionId: "sid-1" }));
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 1, rpcSessionId: "sid-1" }));
     store.dispatch(userLiveSessionChanged(1));
     store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "editing" }));
     store.dispatch(
@@ -66,9 +66,9 @@ describe("harnessSelectors — populated state", () => {
     expect(selectEditingNowPath(store.getState() as RootState)).toBeNull();
   });
 
-  it("selectLiveTerminalSessionId and selectLivePiRpcSessionId return live Pi session", () => {
+  it("selectLiveCockpitSessionId and selectLivePiRpcSessionId return live Pi session", () => {
     const store = makePopulatedStore();
-    expect(selectLiveTerminalSessionId(store.getState() as RootState)).toBe(1);
+    expect(selectLiveCockpitSessionId(store.getState() as RootState)).toBe(1);
     expect(selectLivePiRpcSessionId(store.getState() as RootState)).toBe("sid-1");
   });
 });

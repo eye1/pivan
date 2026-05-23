@@ -6,12 +6,12 @@ import { selectCockpitDiffSelection } from "./sessionsSelectors";
 import { getVisibleTurns } from "../../lib/cockpit";
 
 export const selectCockpitTaskPath = createSelector(
-  [(s: RootState) => s.harness.liveTerminalSessionId, (s: RootState) => s.sessions.byId],
+  [(s: RootState) => s.harness.liveCockpitSessionId, (s: RootState) => s.sessions.byId],
   (liveSid, byId) => (liveSid !== null ? (byId[liveSid]?.taskPath ?? null) : null),
 );
 
 export const selectCockpitChecklist = createSelector(
-  [(s: RootState) => s.harness.liveTerminalSessionId, (s: RootState) => s.sessions.byId],
+  [(s: RootState) => s.harness.liveCockpitSessionId, (s: RootState) => s.sessions.byId],
   (liveSid, byId) => {
     if (liveSid === null) return { path: null, content: "" };
     const session = byId[liveSid];
@@ -23,7 +23,7 @@ export const selectCockpitChecklist = createSelector(
 );
 
 export const selectCockpitTrace = createSelector(
-  [(s: RootState) => s.harness.liveTerminalSessionId, (s: RootState) => s.sessions.byId],
+  [(s: RootState) => s.harness.liveCockpitSessionId, (s: RootState) => s.sessions.byId],
   (liveSid, byId) => {
     if (liveSid === null) return { path: null, content: null };
     const session = byId[liveSid];

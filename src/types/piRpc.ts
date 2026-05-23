@@ -1,6 +1,6 @@
 /**
  * Pi RPC event payload types.
- * Shared between the Rust bridge, Tauri event listeners, and the PiHarnessPanel surface.
+ * Shared between the Rust Pi RPC integration, Tauri event listeners, and the PiHarnessPanel surface.
  */
 
 export interface PiRpcStatusPayload {
@@ -14,11 +14,11 @@ export interface PiRpcTextPayload {
   delta: string;
 }
 
-import type { BridgeDiffPayload } from "../types";
+import type { PiRpcDiffPayload } from "../types";
 
 export interface PiRpcToolUsePayload {
   sessionId: string;
-  bridgeSessionId?: number;
+  cockpitSessionId?: number;
   id: string;
   name: string;
   input: unknown;
@@ -26,16 +26,16 @@ export interface PiRpcToolUsePayload {
 
 export interface PiRpcToolResultPayload {
   sessionId: string;
-  bridgeSessionId?: number;
+  cockpitSessionId?: number;
   toolUseId: string;
   content: string;
   isError: boolean;
-  diffPayload?: BridgeDiffPayload;
+  diffPayload?: PiRpcDiffPayload;
 }
 
 export interface PiRpcFileEditingPayload {
   sessionId: string;
-  bridgeSessionId: number;
+  cockpitSessionId: number;
   toolUseId: string;
   name: string;
   filePath: string;
@@ -43,11 +43,11 @@ export interface PiRpcFileEditingPayload {
 
 export interface PiRpcFileEditedPayload {
   sessionId: string;
-  bridgeSessionId: number;
+  cockpitSessionId: number;
   toolUseId: string;
   name: string;
   filePath: string;
-  diffPayload: BridgeDiffPayload;
+  diffPayload: PiRpcDiffPayload;
 }
 
 export interface PiRpcToolCallUpdatePayload {

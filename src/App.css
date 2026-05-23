@@ -371,7 +371,7 @@ code {
 
 .workspace-layout {
   --sidebar-width: 320px;
-  --terminal-height: 260px;
+  --pi-panel-height: 260px;
   display: flex;
   flex-direction: column;
   gap: 1px;
@@ -412,7 +412,7 @@ code {
 }
 
 .bottom-panel {
-  height: var(--terminal-height);
+  height: var(--pi-panel-height);
 }
 
 .panel {
@@ -2419,14 +2419,14 @@ code {
   margin-bottom: 12px;
 }
 
-.terminal-panel-body {
+.pi-session-panel-body {
   display: flex;
   flex-direction: column;
   min-height: 0;
   background: #26282c;
 }
 
-.terminal-layout {
+.pi-session-layout {
   display: grid;
   grid-template-columns: 108px minmax(0, 1fr);
   gap: 4px;
@@ -2434,13 +2434,13 @@ code {
   min-height: 0;
 }
 
-.terminal-tab-column {
+.pi-session-tab-column {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
 
-.terminal-tab-list {
+.pi-session-tab-list {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -2449,12 +2449,12 @@ code {
   overflow: auto;
 }
 
-.terminal-tab-button {
+.pi-session-tab-button {
   padding: 5px 6px;
   background: #313336;
 }
 
-.terminal-tab-main {
+.pi-session-tab-main {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -2462,7 +2462,7 @@ code {
   min-width: 0;
 }
 
-.terminal-tab-label {
+.pi-session-tab-label {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -2485,7 +2485,7 @@ code {
   }
 }
 
-.terminal-tab-status-dot {
+.pi-session-tab-status-dot {
   display: none;
   width: 7px;
   height: 7px;
@@ -2493,22 +2493,22 @@ code {
   flex-shrink: 0;
 }
 
-.terminal-tab-status-busy .terminal-tab-status-dot {
+.pi-session-tab-status-busy .pi-session-tab-status-dot {
   display: block;
   background: #3b82f6;
   animation: status-pulse 1.2s ease-in-out infinite;
 }
 
-.terminal-tab-status-idle .terminal-tab-status-dot {
+.pi-session-tab-status-idle .pi-session-tab-status-dot {
   display: block;
   background: #22c55e;
 }
 
-.terminal-tab-status-unknown .terminal-tab-status-dot {
+.pi-session-tab-status-unknown .pi-session-tab-status-dot {
   display: none;
 }
 
-.terminal-session-stack {
+.pi-session-stack {
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -2535,7 +2535,7 @@ code {
   min-height: 0;
 }
 
-.terminal-session {
+.pi-session {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -2543,22 +2543,22 @@ code {
   height: 100%;
 }
 
-.terminal-session.hidden {
+.pi-session.hidden {
   display: none;
 }
 
-.terminal-placeholder {
+.pi-session-placeholder {
   font-family: "SFMono-Regular", ui-monospace, Menlo, monospace;
   font-size: 13px;
   color: #c2c5cc;
   background: #26282c;
 }
 
-.terminal-line {
+.pi-session-line {
   line-height: 1.8;
 }
 
-.terminal-line.prompt {
+.pi-session-line.prompt {
   color: #89cc8e;
 }
 
@@ -3340,7 +3340,7 @@ code {
 
 /* ── Default markdown ── */
 
-/* ── Terminal-style markdown ── */
+/* ── Console-style markdown ── */
 
 .pi-entry-markdown {
   font-size: 13px;
@@ -3362,7 +3362,7 @@ code {
   margin-bottom: 0;
 }
 
-/* Headings — terminal-style with # markers */
+/* Headings — console-style with # markers */
 .pi-entry-markdown h1,
 .pi-entry-markdown h2,
 .pi-entry-markdown h3,
@@ -3587,7 +3587,7 @@ code {
   color: var(--text-dim);
 }
 
-/* Pi open button in terminal toolbar */
+/* Pi open button in Pi panel toolbar */
 .pi-open-button {
   flex-shrink: 0;
   width: 100%;

@@ -68,7 +68,7 @@ export function routePiCommand(
     case "logout":
       return {
         type: "error",
-        message: `/${cmd} is only supported in CLI mode. Manage auths via the terminal.`,
+        message: `/${cmd} is only supported in CLI mode. Manage auths via the external pi CLI.`,
       };
     default:
       return { type: "send-prompt" };

@@ -137,7 +137,7 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
     uiPrefs: {
       sidebarView: "tasks",
       sidebarWidth: 280,
-      terminalHeight: 250,
+      piPanelHeight: 250,
       hideDone: false,
       isCockpitRailExpanded: false,
       activeCockpitRailPanel: "checklist",
@@ -148,11 +148,11 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
       cockpitVisible: false,
     },
     harness: {
-      liveTerminalSessionId: null,
+      liveCockpitSessionId: null,
       sessionStatuses: {},
       sessionActivity: {},
       piRpcSessionIds: [],
-      piRpcSessionIdByBridgeId: {},
+      piRpcSessionIdByCockpitId: {},
       lastTaskActivatedAt: null,
     },
     sessions: { byId: {} },

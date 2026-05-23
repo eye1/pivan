@@ -72,9 +72,9 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
     harness: {
       sessionStatuses: {},
       sessionActivity: {},
-      liveTerminalSessionId: null,
+      liveCockpitSessionId: null,
       piRpcSessionIds: [],
-      piRpcSessionIdByBridgeId: {},
+      piRpcSessionIdByCockpitId: {},
       lastTaskActivatedAt: null,
       ...((overrides.harness as object) ?? {}),
     },
@@ -136,7 +136,7 @@ describe("TaskCockpitPane — with data", () => {
   it("renders with a task path in selection state", () => {
     renderCockpit({
       harness: {
-        liveTerminalSessionId: 1,
+        liveCockpitSessionId: 1,
       },
       sessions: {
         byId: {

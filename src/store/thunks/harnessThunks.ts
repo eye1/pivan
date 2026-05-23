@@ -1,6 +1,6 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
-import type { BridgeDiffPayload, WorkspaceSummary } from "../../types";
+import type { PiRpcDiffPayload, WorkspaceSummary } from "../../types";
 import { fileEdited, taskActivated } from "../slices/harnessSlice";
 import { taskRemembered, cockpitContentLoaded } from "../slices/sessionsSlice";
 import { toggleCockpit } from "./tabsThunks";
@@ -11,7 +11,7 @@ import { refreshWorkspaceSummary } from "./workspaceThunks";
 
 export const processPiRpcFileEdited = createAsyncThunk<
   void,
-  { sessionId: number; filePath: string; diffPayload: BridgeDiffPayload }
+  { sessionId: number; filePath: string; diffPayload: PiRpcDiffPayload }
 >("harness/processPiRpcFileEdited", async ({ sessionId, filePath, diffPayload }, { dispatch }) => {
   const now = Date.now();
   dispatch(fileEdited({ sessionId, filePaths: [filePath], now, diffPayload }));
@@ -25,7 +25,7 @@ export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
   "harness/processTaskActivatedForLivePiRpcSession",
   async ({ taskPath, filePaths = [] }, { dispatch, getState }) => {
     const state = getState() as RootState;
-    const targetSessionId = state.harness.liveTerminalSessionId;
+    const targetSessionId = state.harness.liveCockpitSessionId;
     if (targetSessionId === null) return;
     if (!state.harness.piRpcSessionIds.includes(targetSessionId)) return;
 
@@ -63,7 +63,7 @@ export const refreshLiveCockpitContentForTouchedFiles = createAsyncThunk<void, s
   "harness/refreshLiveCockpitContentForTouchedFiles",
   async (filePaths, { dispatch, getState }) => {
     const state = getState() as RootState;
-    const sessionId = state.harness.liveTerminalSessionId;
+    const sessionId = state.harness.liveCockpitSessionId;
     if (sessionId === null) return;
     await dispatch(refreshCockpitContentIfTouched({ sessionId, filePaths })).unwrap();
   },

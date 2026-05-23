@@ -13,7 +13,7 @@ export interface Notification {
 export interface UiPrefsState {
   sidebarView: SidebarView;
   sidebarWidth: number;
-  terminalHeight: number;
+  piPanelHeight: number;
   hideDone: boolean;
   isCockpitRailExpanded: boolean;
   activeCockpitRailPanel: CockpitRailPanel;
@@ -48,7 +48,7 @@ function persistPref<T>(key: string, value: T) {
 const initialState: UiPrefsState = {
   sidebarView: "tasks" as SidebarView, // default to Tasks tab on restart
   sidebarWidth: loadPref<number>("repohub-gui.sidebar-width", 310),
-  terminalHeight: loadPref<number>("repohub-gui.terminal-height", 260),
+  piPanelHeight: loadPref<number>("repohub-gui.pi-panel-height", 260),
   hideDone: loadPref<boolean>("repohub-gui.hide-done", false),
   isCockpitRailExpanded: true,
   activeCockpitRailPanel: "checklist",
@@ -56,7 +56,7 @@ const initialState: UiPrefsState = {
   cockpitRailWidth: loadPref<number>("repohub-gui.cockpit-rail-width", 280),
   cockpitVisible: false, // not persisted — ephemeral UI state
   recentsPickerVisible: false, // not persisted — ephemeral UI state
-  autoCommitEnabled: false,
+  autoCommitEnabled: loadPref<boolean>("repohub-gui.auto-commit-enabled", false),
   autoOpenCockpit: true,
   notifications: [],
   workspaceError: null,
@@ -73,9 +73,9 @@ export const uiPrefsSlice = createSlice({
       state.sidebarWidth = action.payload;
       persistPref("repohub-gui.sidebar-width", action.payload);
     },
-    terminalHeightChanged(state, action: PayloadAction<number>) {
-      state.terminalHeight = action.payload;
-      persistPref("repohub-gui.terminal-height", action.payload);
+    piPanelHeightChanged(state, action: PayloadAction<number>) {
+      state.piPanelHeight = action.payload;
+      persistPref("repohub-gui.pi-panel-height", action.payload);
     },
     hideDoneToggled(state) {
       state.hideDone = !state.hideDone;
@@ -113,6 +113,7 @@ export const uiPrefsSlice = createSlice({
     },
     autoCommitSet(state, action: PayloadAction<boolean>) {
       state.autoCommitEnabled = action.payload;
+      persistPref("repohub-gui.auto-commit-enabled", action.payload);
     },
     /** T084 — user toggles auto-open cockpit preference */
     autoOpenCockpitSet(state, action: PayloadAction<boolean>) {
@@ -141,7 +142,7 @@ export const uiPrefsSlice = createSlice({
 export const {
   sidebarViewChanged,
   sidebarWidthChanged,
-  terminalHeightChanged,
+  piPanelHeightChanged,
   hideDoneToggled,
   cockpitRailExpandedSet,
   cockpitRailPanelSet,

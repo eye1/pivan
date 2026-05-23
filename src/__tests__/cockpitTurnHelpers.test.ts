@@ -70,7 +70,7 @@ describe("getTurnFiles", () => {
   it("filters out harness paths", () => {
     const turn: CockpitTurn = {
       turnId: "turn-1",
-      guiTerminalSessionId: 1,
+      cockpitSessionId: 1,
       startedTs: 1000,
       endedTs: 2000,
       status: "complete",
@@ -98,7 +98,7 @@ describe("getTurnFiles", () => {
   it("sorts by lastEditTs descending", () => {
     const turn: CockpitTurn = {
       turnId: "turn-1",
-      guiTerminalSessionId: 1,
+      cockpitSessionId: 1,
       startedTs: 1000,
       endedTs: 2000,
       status: "complete",
@@ -133,7 +133,7 @@ describe("getTurnFiles", () => {
   it("returns empty for all-harness turn", () => {
     const turn: CockpitTurn = {
       turnId: "turn-1",
-      guiTerminalSessionId: 1,
+      cockpitSessionId: 1,
       startedTs: 1000,
       endedTs: null,
       status: "in_progress",
@@ -159,7 +159,7 @@ describe("getTurnFiles", () => {
   it("returns empty array for turn with no files", () => {
     const turn: CockpitTurn = {
       turnId: "turn-1",
-      guiTerminalSessionId: 1,
+      cockpitSessionId: 1,
       startedTs: 1000,
       endedTs: null,
       status: "in_progress",
@@ -179,7 +179,7 @@ describe("getVisibleTurns", () => {
     const turns: CockpitTurn[] = [
       {
         turnId: "t1",
-        guiTerminalSessionId: 1,
+        cockpitSessionId: 1,
         startedTs: 1000,
         endedTs: 2000,
         status: "complete",
@@ -195,7 +195,7 @@ describe("getVisibleTurns", () => {
       },
       {
         turnId: "t2",
-        guiTerminalSessionId: 1,
+        cockpitSessionId: 1,
         startedTs: 1000,
         endedTs: 2000,
         status: "complete",
@@ -219,7 +219,7 @@ describe("getVisibleTurns", () => {
     const turns: CockpitTurn[] = [
       {
         turnId: "t1",
-        guiTerminalSessionId: 1,
+        cockpitSessionId: 1,
         startedTs: 1000,
         endedTs: 2000,
         status: "complete",
@@ -242,7 +242,7 @@ describe("getVisibleTurns", () => {
     const turns: CockpitTurn[] = [
       {
         turnId: "t1",
-        guiTerminalSessionId: 1,
+        cockpitSessionId: 1,
         startedTs: 1000,
         endedTs: 2000,
         status: "complete",

@@ -87,7 +87,8 @@ export interface PiRpcEventSetters {
  */
 export function usePiRpcEvents(
   sessionId: string,
-  bridgeSessionId: number | null,
+  cockpitSessionId: number | null,
+  autoCommitEnabled: boolean,
   pendingPromptPreviewRef: MutableRefObject<string | null>,
   dispatch: AppDispatch,
   setters: PiRpcEventSetters,
@@ -109,8 +110,8 @@ export function usePiRpcEvents(
     () => [
       { name: "compact", description: "Compact session context", source: "builtin" },
       { name: "fork", description: "Browse and fork session entries", source: "builtin" },
-      { name: "login", description: "Login (CLI only — use terminal)", source: "builtin" },
-      { name: "logout", description: "Logout (CLI only — use terminal)", source: "builtin" },
+      { name: "login", description: "Login (CLI only — use external pi CLI)", source: "builtin" },
+      { name: "logout", description: "Logout (CLI only — use external pi CLI)", source: "builtin" },
       { name: "model", description: "Select model", source: "builtin" },
       { name: "name", description: "Rename session tab", source: "builtin" },
       { name: "new", description: "Start a new session", source: "builtin" },
@@ -135,7 +136,7 @@ export function usePiRpcEvents(
 
   useEffect(() => {
     const sid = sessionId;
-    const cockpitSid = bridgeSessionId;
+    const cockpitSid = cockpitSessionId;
     const listeners: UnlistenFn[] = [];
     let cancelled = false;
     /* Reset turn guard on session switch */
@@ -168,7 +169,10 @@ export function usePiRpcEvents(
     };
 
     const runGitSync = (phase: "start" | "turn-done") => {
-      const op = phase === "start" ? syncWorkspaceOnPiStart : syncWorkspaceOnPiTurnDone;
+      const op =
+        phase === "start"
+          ? syncWorkspaceOnPiStart
+          : () => syncWorkspaceOnPiTurnDone(autoCommitEnabled);
       void op()
         .then((message) => {
           if (message.startsWith("⚠️")) {
@@ -306,7 +310,7 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcFileEditing((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          dispatch(fileEditing({ sessionId: payload.bridgeSessionId, path: payload.filePath }));
+          dispatch(fileEditing({ sessionId: payload.cockpitSessionId, path: payload.filePath }));
         }),
       );
 
@@ -315,7 +319,7 @@ export function usePiRpcEvents(
           if (cancelled || payload.sessionId !== sid) return;
           dispatch(
             processPiRpcFileEdited({
-              sessionId: payload.bridgeSessionId,
+              sessionId: payload.cockpitSessionId,
               filePath: payload.filePath,
               diffPayload: payload.diffPayload,
             }),
@@ -393,5 +397,5 @@ export function usePiRpcEvents(
       cancelled = true;
       listeners.forEach((u) => u());
     };
-  }, [sessionId, bridgeSessionId, pendingPromptPreviewRef, dispatch, setters]);
+  }, [sessionId, cockpitSessionId, autoCommitEnabled, pendingPromptPreviewRef, dispatch, setters]);
 }

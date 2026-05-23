@@ -4,7 +4,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
-import { TerminalPanel } from "../surfaces/TerminalPanel";
+import { PiSessionPanel } from "../surfaces/PiSessionPanel";
 import { tabsSlice } from "../store/slices/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
@@ -57,7 +57,7 @@ function createStore(overrides: Record<string, unknown> = {}) {
       uiPrefs: {
         sidebarView: "tasks",
         sidebarWidth: 280,
-        terminalHeight: 300,
+        piPanelHeight: 300,
         hideDone: false,
         isCockpitRailExpanded: false,
         activeCockpitRailPanel: "checklist",
@@ -73,9 +73,9 @@ function createStore(overrides: Record<string, unknown> = {}) {
       harness: {
         sessionStatuses: {},
         sessionActivity: {},
-        liveTerminalSessionId: null,
+        liveCockpitSessionId: null,
         piRpcSessionIds: [],
-        piRpcSessionIdByBridgeId: {},
+        piRpcSessionIdByCockpitId: {},
         lastTaskActivatedAt: null,
       },
       sessions: { byId: {} },
@@ -96,26 +96,26 @@ function createStore(overrides: Record<string, unknown> = {}) {
   });
 }
 
-function renderTerminalPanel(store = createStore()) {
+function renderPiSessionPanel(store = createStore()) {
   return {
     store,
-    ...render(React.createElement(Provider, { store }, React.createElement(TerminalPanel))),
+    ...render(React.createElement(Provider, { store }, React.createElement(PiSessionPanel))),
   };
 }
 
-describe("TerminalPanel", () => {
+describe("PiSessionPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockPiRpcStartSession.mockResolvedValue(7);
   });
 
   it("renders Pi placeholder when no sessions exist", () => {
-    renderTerminalPanel();
+    renderPiSessionPanel();
     expect(screen.getByText("No Pi session open")).toBeDefined();
   });
 
   it("renders Pi session button", () => {
-    renderTerminalPanel();
+    renderPiSessionPanel();
     const button = screen.getByTitle("New Pi Harness Session");
     expect(button).toBeDefined();
     expect(button.textContent).toBe("🤖");
@@ -125,13 +125,13 @@ describe("TerminalPanel", () => {
     const store = createStore({
       workspace: { summary: null, directoryEntries: {}, expandedPaths: [], loadingDirectories: [] },
     });
-    renderTerminalPanel(store);
+    renderPiSessionPanel(store);
     const button = screen.getByTitle("New Pi Harness Session");
     expect((button as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("opens a Pi tab and registers its cockpit session ID", async () => {
-    const { store } = renderTerminalPanel();
+    const { store } = renderPiSessionPanel();
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
 
     await waitFor(() => expect(mockPiRpcStartSession).toHaveBeenCalled());
@@ -139,14 +139,14 @@ describe("TerminalPanel", () => {
 
     const state = store.getState() as any;
     expect(state.harness.piRpcSessionIds).toEqual([7]);
-    expect(state.harness.liveTerminalSessionId).toBe(7);
+    expect(state.harness.liveCockpitSessionId).toBe(7);
   });
 
   it("renders without crashing with no workspace", () => {
     const store = createStore({
       workspace: { summary: null, directoryEntries: {}, expandedPaths: [], loadingDirectories: [] },
     });
-    const { container } = renderTerminalPanel(store);
-    expect(container.querySelector(".terminal-panel-body")).toBeDefined();
+    const { container } = renderPiSessionPanel(store);
+    expect(container.querySelector(".pi-session-panel-body")).toBeDefined();
   });
 });

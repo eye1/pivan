@@ -20,9 +20,9 @@ import type { HarnessState } from "../store/slices/harnessSlice";
 const emptyState: HarnessState = {
   sessionStatuses: {},
   sessionActivity: {},
-  liveTerminalSessionId: null,
+  liveCockpitSessionId: null,
   piRpcSessionIds: [],
-  piRpcSessionIdByBridgeId: {},
+  piRpcSessionIdByCockpitId: {},
   lastTaskActivatedAt: null,
 };
 
@@ -150,22 +150,22 @@ describe("harnessSlice — task activated resets activity", () => {
 describe("harnessSlice — session ID management", () => {
   it("liveSessionChanged updates live cockpit session ID", () => {
     const state = reduce(emptyState, userLiveSessionChanged(3));
-    expect(state.liveTerminalSessionId).toBe(3);
+    expect(state.liveCockpitSessionId).toBe(3);
   });
 
   it("registers and unregisters Pi RPC cockpit session IDs", () => {
     let state = reduce(
       emptyState,
-      piRpcSessionRegistered({ bridgeSessionId: 3, rpcSessionId: "sid-3" }),
+      piRpcSessionRegistered({ cockpitSessionId: 3, rpcSessionId: "sid-3" }),
     );
     expect(state.piRpcSessionIds).toEqual([3]);
-    expect(state.piRpcSessionIdByBridgeId[3]).toBe("sid-3");
+    expect(state.piRpcSessionIdByCockpitId[3]).toBe("sid-3");
 
     state = reduce(state, userLiveSessionChanged(3));
     state = reduce(state, piRpcSessionUnregistered(3));
     expect(state.piRpcSessionIds).toEqual([]);
-    expect(state.piRpcSessionIdByBridgeId[3]).toBeUndefined();
-    expect(state.liveTerminalSessionId).toBeNull();
+    expect(state.piRpcSessionIdByCockpitId[3]).toBeUndefined();
+    expect(state.liveCockpitSessionId).toBeNull();
   });
 });
 

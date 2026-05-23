@@ -29,7 +29,9 @@ const { handlers, unlisten, mockProcessPiRpcFileEdited, mockSyncOnStart, mockSyn
     handlers: {} as Record<string, ((payload: any) => void) | undefined>,
     unlisten: vi.fn(),
     mockSyncOnStart: vi.fn(() => Promise.resolve("Workspace already up to date.")),
-    mockSyncOnDone: vi.fn(() => Promise.resolve("Workspace clean; nothing to push.")),
+    mockSyncOnDone: vi.fn((_autoCommitEnabled: boolean) =>
+      Promise.resolve("Workspace clean; nothing to push."),
+    ),
     mockProcessPiRpcFileEdited: vi.fn((payload) => ({
       type: "harness/processPiRpcFileEdited",
       payload,
@@ -79,7 +81,7 @@ vi.mock("../store/thunks/gitThunks", () => ({
 
 vi.mock("../services/git", () => ({
   syncWorkspaceOnPiStart: () => mockSyncOnStart(),
-  syncWorkspaceOnPiTurnDone: () => mockSyncOnDone(),
+  syncWorkspaceOnPiTurnDone: (autoCommitEnabled: boolean) => mockSyncOnDone(autoCommitEnabled),
 }));
 
 import {
@@ -127,7 +129,9 @@ describe("usePiRpcEvents", () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
 
-    renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
+    renderHook(() =>
+      usePiRpcEvents("sid-1", null, false, pendingPromptRef, dispatch as never, setters),
+    );
     await flush();
 
     const setAllCommandsMock = setters.setAllCommands as unknown as Mock;
@@ -164,7 +168,9 @@ describe("usePiRpcEvents", () => {
     const setters = makeSetters();
 
     pendingPromptRef.current = "hello prompt";
-    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    renderHook(() =>
+      usePiRpcEvents("sid-1", 3, true, pendingPromptRef, dispatch as never, setters),
+    );
     await flush();
 
     act(() => {
@@ -191,10 +197,10 @@ describe("usePiRpcEvents", () => {
         content: "ok",
         isError: false,
       });
-      handlers.fileEditing?.({ sessionId: "sid-1", bridgeSessionId: 3, filePath: "src/a.ts" });
+      handlers.fileEditing?.({ sessionId: "sid-1", cockpitSessionId: 3, filePath: "src/a.ts" });
       handlers.fileEdited?.({
         sessionId: "sid-1",
-        bridgeSessionId: 3,
+        cockpitSessionId: 3,
         filePath: "src/a.ts",
         diffPayload: { before: "a", after: "b" },
       });
@@ -215,6 +221,7 @@ describe("usePiRpcEvents", () => {
 
     expect(mockSyncOnStart).toHaveBeenCalledTimes(1);
     expect(mockSyncOnDone).toHaveBeenCalledTimes(3);
+    expect(mockSyncOnDone).toHaveBeenCalledWith(true);
     expect(dispatch).toHaveBeenCalledWith(sessionConnected("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(
@@ -276,7 +283,9 @@ describe("usePiRpcEvents", () => {
     const setters = makeSetters();
     mockSyncOnStart.mockRejectedValue(new Error("fetch failed"));
 
-    renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
+    renderHook(() =>
+      usePiRpcEvents("sid-1", null, false, pendingPromptRef, dispatch as never, setters),
+    );
     await flush();
 
     act(() => {
@@ -298,7 +307,7 @@ describe("usePiRpcEvents", () => {
     const setters = makeSetters();
 
     const { unmount } = renderHook(() =>
-      usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters),
+      usePiRpcEvents("sid-1", null, false, pendingPromptRef, dispatch as never, setters),
     );
     await flush();
     unmount();

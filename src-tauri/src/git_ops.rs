@@ -145,33 +145,15 @@ pub(crate) fn sync_workspace_on_pi_start() -> Result<String, String> {
         .lock()
         .map_err(|e| format!("Git sync lock error: {e}"))?;
     let workspace_root = current_workspace_root()?;
-    ensure_auto_commit_settings(&workspace_root)?;
     sync_pull_rebase(&workspace_root)
 }
 
-pub(crate) fn sync_workspace_on_pi_turn_done() -> Result<String, String> {
+pub(crate) fn sync_workspace_on_pi_turn_done(auto_commit_enabled: bool) -> Result<String, String> {
     let _guard = GIT_SYNC_LOCK
         .lock()
         .map_err(|e| format!("Git sync lock error: {e}"))?;
     let workspace_root = current_workspace_root()?;
-    ensure_auto_commit_settings(&workspace_root)?;
-    commit_and_push_workspace(&workspace_root)
-}
-
-fn ensure_auto_commit_settings(workspace_root: &Path) -> Result<(), String> {
-    let settings_path = workspace_root.join(".repohub-gui-settings.json");
-    if settings_path.exists() {
-        return Ok(());
-    }
-    fs::write(&settings_path, "{\"autoCommitEnabled\": false}\n")
-        .map_err(|err| format!("Failed to initialize {}: {}", settings_path.display(), err))
-}
-
-fn auto_commit_enabled(workspace_root: &Path) -> bool {
-    let settings_path = workspace_root.join(".repohub-gui-settings.json");
-    let content = fs::read_to_string(settings_path).unwrap_or_default();
-    !content.contains("\"autoCommitEnabled\": false")
-        && !content.contains("\"autoCommitEnabled\" : false")
+    commit_and_push_workspace(&workspace_root, auto_commit_enabled)
 }
 
 fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
@@ -209,14 +191,17 @@ fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
     }
 }
 
-fn commit_and_push_workspace(workspace_root: &Path) -> Result<String, String> {
+fn commit_and_push_workspace(
+    workspace_root: &Path,
+    auto_commit_enabled: bool,
+) -> Result<String, String> {
     let repo_root = resolve_git_root(workspace_root)?
         .ok_or_else(|| "No git repository found for workspace sync.".to_string())?;
     let status = workspace_status_lines(&repo_root)?;
     let mut committed_files = 0usize;
 
     if !status.is_empty() {
-        if auto_commit_enabled(workspace_root) {
+        if auto_commit_enabled {
             run_git_command(&repo_root, ["add", "-A", "--", ":!repos/"])?;
             committed_files = status.len();
         } else {
@@ -301,7 +286,6 @@ fn is_harness_path(rel: &str) -> bool {
         || rel == "MEMORY.md"
         || rel == "repos.md"
         || rel == ".claude/settings.json"
-        || rel == ".repohub-gui-settings.json"
         || rel.starts_with(".claude/commands/")
         || rel.starts_with(".claude/hooks/")
         || rel.ends_with("/checklist.md")

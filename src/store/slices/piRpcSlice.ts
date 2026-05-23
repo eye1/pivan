@@ -1,5 +1,5 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { BridgeDiffPayload } from "../../types";
+import type { PiRpcDiffPayload } from "../../types";
 
 // ── Types ──
 
@@ -12,7 +12,7 @@ export type PiRpcActivityEntry =
       toolUseId: string;
       toolName?: string;
       filePath?: string;
-      diffPayload?: BridgeDiffPayload;
+      diffPayload?: PiRpcDiffPayload;
       content: string;
       isError: boolean;
       ts: number;
@@ -256,7 +256,7 @@ export const piRpcSlice = createSlice({
         isError: boolean;
         toolName?: string;
         filePath?: string;
-        diffPayload?: BridgeDiffPayload;
+        diffPayload?: PiRpcDiffPayload;
       }>,
     ) {
       const {

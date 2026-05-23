@@ -28,7 +28,7 @@ Forgetting any site broke the invariant. Each fix added fragility.
 **After T056** — derived in one selector:
 ```ts
 export const selectLiveCockpitTab = createSelector(
-  [selectSelectedTaskPath, (s) => s.harness.liveTerminalSessionId, (s) => s.harness.sessionStatuses],
+  [selectSelectedTaskPath, (s) => s.harness.liveCockpitSessionId, (s) => s.harness.sessionStatuses],
   (taskPath, liveSid, statuses) => {
     if (!taskPath || liveSid === null || !statuses[liveSid]) return null;
     return makeCockpitTab(taskPath, /* content from sessionsSlice */);
@@ -47,7 +47,7 @@ The cockpit doesn't live in `tabs.byId`. It's a synthetic tab appended by `selec
 
 Native Pi RPC and file-watcher events write **only** to per-session/domain slices (`harnessSlice.sessionStatuses`, `harnessSlice.sessionActivity`, `sessionsSlice.cockpit*`, `sessionsSlice.taskPath`, workspace/tabs/git slices). They never dispatch into UI-state actions (`tabActivated`, `liveSessionChanged`, `taskOpened`, `selectionCleared`, `cockpitShown`, `cockpitHidden`).
 
-The user controls cockpit visibility (`uiPrefsSlice.cockpitVisible`), active tab (`tabsSlice.activeTabId`), live session (`harnessSlice.liveTerminalSessionId`), and sidebar selection (`selectionSlice.*`) — through direct UI gestures. Native events write data in the background regardless of visibility; when the user opens the cockpit, selectors derive current state from `sessions.byId[liveSid]`.
+The user controls cockpit visibility (`uiPrefsSlice.cockpitVisible`), active tab (`tabsSlice.activeTabId`), live session (`harnessSlice.liveCockpitSessionId`), and sidebar selection (`selectionSlice.*`) — through direct UI gestures. Native events write data in the background regardless of visibility; when the user opens the cockpit, selectors derive current state from `sessions.byId[liveSid]`.
 
 #### A14.1 — Slice-field-must-have-reader subrule
 
@@ -55,7 +55,7 @@ Every slice field added or kept must have at least **one selector or component r
 
 #### A14.2 — Event contract: what external events may and may not do
 
-Four rules define the boundary between external events (harness, file watcher, terminal) and UI state. This is a consolidated restatement of A13 + A14 — it's the quick reference to check before adding a new event handler or listener.
+Four rules define the boundary between external events (Pi RPC, file watcher, native git) and UI state. This is a consolidated restatement of A13 + A14 — it's the quick reference to check before adding a new event handler or listener.
 
 1. **External events may write domain/session facts only.** They may dispatch per-session data writes (`harnessSlice.sessionStatuses`, `sessionsSlice.*`, `workspaceSlice.*`, `tabsSlice.*` for content, `gitSlice.*`). They must never dispatch UI intent actions.
 2. **External events must not dispatch UI intent actions.** Forbidden in any listener or harness thunk: `tabActivated`, `tabClosed`, `liveSessionChanged`, `taskOpened`, `selectionCleared`, `cockpitShown`, `cockpitHidden`.
@@ -66,7 +66,7 @@ Violating this contract is the most common path to Redux event-clusterfuck. Addi
 
 #### A14 worked example: cockpit visibility (before → after T057)
 
-**Before T057** — harness events mutated UI state at multiple sites:
+**Before T057** — external agent events mutated UI state at multiple sites:
 - Pre-route: `dispatch(tabActivated(LIVE_COCKPIT_TAB_ID))` when agent started
 - Post-`task-activated`: `dispatch(tabActivated(LIVE_COCKPIT_TAB_ID))` to show cockpit
 - Post-`task-activated`: `dispatch(liveSessionChanged(eventSessionId))` cross-session jump
@@ -138,13 +138,13 @@ Seven slices. One file per slice, single-responsibility.
 
 | Slice | Owns | Replaces |
 |---|---|---|
-| `harnessSlice` | `sessionStatuses`, `sessionActivity`, `liveTerminalSessionId`, `piRpcSessionIds`, `piRpcSessionIdByBridgeId` | Pi RPC cockpit/session activity state + `harness/activity.ts` |
-| `sessionsSlice` | per-session `{taskPath, cockpitDiffSelection, reviewComments, overallByTurn}` | `useCockpitSessionState`, `useReviewComments`, `terminalSessionTaskPaths` |
+| `harnessSlice` | `sessionStatuses`, `sessionActivity`, `liveCockpitSessionId`, `piRpcSessionIds`, `piRpcSessionIdByCockpitId` | Pi RPC cockpit/session activity state + `harness/activity.ts` |
+| `sessionsSlice` | per-session `{taskPath, cockpitDiffSelection, reviewComments, overallByTurn}` | `useCockpitSessionState`, `useReviewComments`, legacy session task-path maps |
 | `selectionSlice` | `epicId`, `taskPath`, `browsedPath` | `useSelectionState` |
 | `tabsSlice` | `openTabs`, `activeTabId`, per-tab `markdownMode` | `useTabs` (state portion) |
 | `gitSlice` | `allReposGitStatus`, `selectedDiffPath`, `diffOriginalContent`, `diffModifiedContent`, loading/notice state | `useGitDiff` (state portion) |
 | `workspaceSlice` | `workspace`, `directoryEntries`, `expandedPaths`, `loadingDirectories` | `useWorkspaceTree` (state portion) |
-| `uiPrefsSlice` | `sidebarView`, `sidebarWidth`, `terminalHeight`, `hideDone`, `isCockpitRailExpanded`, `activeCockpitRailPanel`, `sidebarHidden`, `cockpitRailWidth`, `cockpitVisible`, `autoCommitEnabled`, `workspaceError` | `useUiPreferences`, `useAutocommitMode`, App.tsx local `useState` cells |
+| `uiPrefsSlice` | `sidebarView`, `sidebarWidth`, `piPanelHeight`, `hideDone`, `isCockpitRailExpanded`, `activeCockpitRailPanel`, `sidebarHidden`, `cockpitRailWidth`, `cockpitVisible`, `autoCommitEnabled`, `workspaceError` | `useUiPreferences`, `useAutocommitMode`, App.tsx local `useState` cells |
 
 ---
 
@@ -156,20 +156,20 @@ Seven slices. One file per slice, single-responsibility.
 |---|---|---|---|
 | `sidebarView` | `uiPrefs` | ❌ | Cross-component (Sidebar + revealFileInProjectBrowser). Defaults to "tasks" on restart. |
 | `sidebarWidth` | `uiPrefs` | ✅ localStorage | Persisted, cross-component (App + usePanelResize) |
-| `terminalHeight` | `uiPrefs` | ✅ localStorage | Persisted, cross-component (App + usePanelResize) |
+| `piPanelHeight` | `uiPrefs` | ✅ localStorage | Persisted, cross-component (App + usePanelResize) |
 | `hideDone` | `uiPrefs` | ✅ localStorage | Persisted, cross-component (Sidebar + App grouping) |
 | `sidebarHidden` | `uiPrefs` | ✅ localStorage | Persisted across reload, cross-component (App layout + resizer) |
 | `cockpitRailWidth` | `uiPrefs` | ✅ localStorage | Persisted, cross-component (App + EditorArea layout) |
-| `autoCommitEnabled` | `uiPrefs` | ✅ filesystem | Persisted, cross-component (App + EditorArea) |
+| `autoCommitEnabled` | `uiPrefs` | ✅ localStorage | GUI-owned persisted preference passed explicitly to native git sync; no workspace settings file |
 | `cockpitVisible` | `uiPrefs` | ❌ | T057 — user-driven cockpit visibility. Harness events never touch it. Cross-component (App + EditorArea + selectors). Not persisted across restarts. |
 | `workspaceError` | `uiPrefs` | ❌ | Cross-component error banner + ~22 dispatch sites (thunks, hooks) |
 | `isCockpitRailExpanded` | `uiPrefs` | ❌ | Cross-component (App + EditorArea cockpit rail) |
 | `activeCockpitRailPanel` | `uiPrefs` | ❌ | Cross-component (App + EditorArea panel selection) |
 | `sessionStatuses` | `harness` | ❌ | Cross-component (Pi session panel + live cockpit status) |
 | `sessionActivity` | `harness` | ❌ | Async lifecycle (Pi RPC events), cross-component (editingNowPath, turns) |
-| `liveTerminalSessionId` | `harness` | ❌ | Numeric Pi RPC cockpit session ID for live-follow gating |
+| `liveCockpitSessionId` | `harness` | ❌ | Numeric Pi RPC cockpit session ID for live-follow gating |
 | `piRpcSessionIds` | `harness` | ❌ | Registered numeric Pi RPC cockpit session IDs for `.lock` activation gating |
-| `piRpcSessionIdByBridgeId` | `harness` | ❌ | Maps numeric cockpit session ID → Pi RPC UUID for review feedback submission |
+| `piRpcSessionIdByCockpitId` | `harness` | ❌ | Maps numeric cockpit session ID → Pi RPC UUID for review feedback submission |
 | `selectedEpicId` | `selection` | ❌ | Cross-component (Sidebar + App grouping + workspace refresh) |
 | `selectedTaskPath` | `selection` | ❌ | Cross-component (Sidebar + EditorArea + cockpit) |
 | `browsedTaskPath` | `selection` | ❌ | Cross-component (Sidebar highlight + workspace refresh) |
@@ -276,7 +276,7 @@ Some actions concern multiple slices. Use `extraReducers` + `createAction` for a
 
 ## localStorage Persistence
 
-Persistable uiPrefs (`sidebarView`, `sidebarWidth`, `terminalHeight`, `hideDone`, `sidebarHidden`, `cockpitRailWidth`, `cockpitVisible`) are written to `localStorage` inline inside their reducer bodies in `uiPrefsSlice.ts`. The writes use a `persistPref(key, value)` helper defined at the top of the slice file. Initial state reads via `loadPref<T>(key, fallback)` at the top of the slice.
+Persistable uiPrefs (`sidebarWidth`, `piPanelHeight`, `hideDone`, `sidebarHidden`, `cockpitRailWidth`, `autoCommitEnabled`) are written to `localStorage` inline inside their reducer bodies in `uiPrefsSlice.ts`. The writes use a `persistPref(key, value)` helper defined at the top of the slice file. Initial state reads via `loadPref<T>(key, fallback)` at the top of the slice.
 
 Inline `localStorage.setItem` in a reducer is a Redux purity nit, but localStorage is synchronous and deterministic; reducers stay observably pure for state transitions. The pattern is intentional — no custom persistence middleware is needed.
 
@@ -449,15 +449,15 @@ export const selectDesiredCockpitDiff = createSelector(
 );
 
 // hooks/useCockpitAutoSelect.ts
-export function useCockpitAutoSelect(liveTerminalSessionId: number | null) {
+export function useCockpitAutoSelect(liveCockpitSessionId: number | null) {
   const dispatch = useAppDispatch();
   const desired = useAppSelector(selectDesiredCockpitDiff);
   const current = useAppSelector(selectCockpitDiffSelection);
   useEffect(() => {
-    if (liveTerminalSessionId === null) return;
+    if (liveCockpitSessionId === null) return;
     if (sameSelection(desired, current)) return;
-    dispatch(cockpitDiffSelected({ sessionId: liveTerminalSessionId, selection: desired }));
-  }, [desired, current, liveTerminalSessionId, dispatch]);
+    dispatch(cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection: desired }));
+  }, [desired, current, liveCockpitSessionId, dispatch]);
 }
 ```
 

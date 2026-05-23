@@ -14,7 +14,7 @@ RepoHub GUI is a macOS desktop application built with Tauri 2. It gives the oper
 - viewing task artifacts (checklist, plan, trace) for the active task
 - running Pi RPC harness sessions in GUI tabs
 - watching git diffs for changed files
-- following live Pi RPC harness events in real-time (live cockpit)
+- following live Pi RPC activity in real-time (live cockpit)
 
 The operator's workflow is: open the app, select a task in the sidebar, run pi in the Pi Harness panel, and watch the live cockpit update as the agent progresses.
 
@@ -58,7 +58,7 @@ repohub-gui/src/
 ├── surfaces/              ← one surface component per file
 │   ├── Sidebar.tsx        ← left panel surface
 │   ├── EditorArea.tsx     ← center panel surface
-│   ├── TerminalPanel.tsx  ← Pi RPC session panel surface
+│   ├── PiSessionPanel.tsx  ← Pi RPC session panel surface
 │   └── TaskCockpitPane.tsx← cockpit surface (composes sub-panes)
 ├── components/            ← sub-components scoped to specific surfaces
 │   ├── CockpitDiffPane.tsx, CockpitTurnTimeline.tsx, DiffFileListItem.tsx,
@@ -104,7 +104,7 @@ repohub-gui/src-tauri/src/
 | Category            | Rule                                                                                       |
 | ------------------- | ------------------------------------------------------------------------------------------ |
 | `lib.rs`            | Bootstrap, plugin wiring, thin command delegation. No domain implementations.              |
-| `*_ops.rs`          | One domain per file (workspace, git, terminal, Pi RPC). No cross-domain imports between ops files. |
+| `*_ops.rs`          | One domain per file (workspace, git, Pi RPC, dictation, etc.). No cross-domain imports between ops files. |
 | `single_instance.rs` | Single-instance lock only.                                                                  |
 | `task_metadata.rs`  | Task metadata parsing helpers only.                                                        |
 
@@ -168,7 +168,7 @@ The Rust backend resolves the workspace root from `cwd` at startup by walking up
 - **Tasks** — every `T**/` inside each epic becomes a `TaskSummary` (id, slug, path, status/progress parsed from `checklist.md`, latest version folder name)
 - **Repos** — every subfolder of `repos/` becomes a `RepoSummary`
 
-The GUI re-scans the workspace on window focus and when harness events arrive. It does not watch the filesystem directly; re-scans are triggered by explicit events.
+The GUI re-scans the workspace on startup, window focus, and file-watcher events. The Rust file watcher is the canonical refresh source for task artifacts, open clean tabs, project tree changes, and git status refreshes.
 
 **Parsing rule:** `checklist.md` status is read from the first line matching `**Status:** ...` or `## Status: ...`. Progress percent is parsed from the first number in the `**Progress:** ...` line.
 
@@ -240,17 +240,17 @@ There is no embedded-terminal GUI/backend support: no PTY commands, no xterm sur
 
 ### Session → task mapping
 
-The cockpit is keyed by `harness.liveTerminalSessionId` (a numeric Pi RPC cockpit session ID). `TerminalPanel` is Pi-only and marks a Pi tab as the live session when selected.
+The cockpit is keyed by `harness.liveCockpitSessionId` (a numeric Pi RPC cockpit session ID). `PiSessionPanel` is Pi-only and marks a Pi tab as the live session when selected.
 
 The GUI remembers which task belongs to a Pi RPC cockpit session in `sessionsSlice.byId[sid].taskPath`. Task activation is file-watcher driven: a changed `epics/<epic>/<task>/.lock` path is converted to a task path, then applied only if the current live session is a registered Pi RPC cockpit session.
 
-Clicking a Pi tab dispatches `userLiveSessionChanged(sid)` — a single fact — and that's it. The cockpit body re-derives via selectors keyed on `liveTerminalSessionId`, so it shows the new session's per-session content automatically. The sidebar selection and active tab do **not** follow the Pi tab click (post-T057 strict separation — see A14 in `state-architecture.md`).
+Clicking a Pi tab dispatches `userLiveSessionChanged(sid)` — a single fact — and that's it. The cockpit body re-derives via selectors keyed on `liveCockpitSessionId`, so it shows the new session's per-session content automatically. The sidebar selection and active tab do **not** follow the Pi tab click (post-T057 strict separation — see A14 in `state-architecture.md`).
 
-The cockpit itself is a singleton tab whose visibility is controlled by `uiPrefsSlice.cockpitVisible` (user-driven only). When visible, its content is a pure projection of `(liveTerminalSessionId, sessions.byId)`.
+The cockpit itself is a singleton tab whose visibility is controlled by `uiPrefsSlice.cockpitVisible` (user-driven only). When visible, its content is a pure projection of `(liveCockpitSessionId, sessions.byId)`.
 
 ### Event reaction summary
 
-The full canonical event catalog lives at [`bridge-event-matrix.md`](bridge-event-matrix.md). The supported flow is Pi RPC + file watcher only:
+The full canonical event catalog lives at [`integration-event-sources.md`](integration-event-sources.md). The supported flow is Pi RPC + file watcher only:
 
 | Source | Effect |
 | ------ | ------ |
@@ -333,9 +333,9 @@ Pi RPC `edit` / `write` tool calls are also a cockpit data source. Rust captures
 
 ---
 
-## Removed embedded-terminal and HTTP bridge runtime
+## Removed embedded-terminal and legacy HTTP integration runtime
 
-RepoHub GUI no longer starts a local harness HTTP bridge and no longer writes `.repohub-gui-bridge*.json` discovery files. `.claude/bin/rh-gui-emit`, `harness-activity`, `HarnessGuiEvent`, and `RH_GUI_TERMINAL_SESSION_ID` are removed from the supported runtime.
+RepoHub GUI no longer starts a local HTTP event ingestor and no longer writes `.repohub-gui-bridge*.json` discovery files. `.claude/bin/rh-gui-emit`, `harness-activity`, `HarnessGuiEvent`, and `RH_GUI_TERMINAL_SESSION_ID` are removed from the supported runtime.
 
 Embedded terminal GUI/backend support is also removed: there are no PTY Tauri commands, xterm dependencies, terminal tabs, or terminal output events. Use the Pi Harness Panel for GUI-integrated agent work.
 
@@ -355,14 +355,14 @@ This is intentional: restoring stale task selection from a previous session crea
 
 | Key                           | What it stores                                         |
 | ----------------------------- | ------------------------------------------------------ |
-| `repohub-gui.sidebar-view`    | Last active sidebar tab (`tasks` / `project` / `diff`) |
-| `repohub-gui.follow-harness`  | Whether live-follow is enabled                         |
-| `repohub-gui.hide-done`       | Whether done tasks are hidden in the sidebar           |
-| `repohub-gui.window-bounds`   | Window position, size, maximize/fullscreen state       |
-| `repohub-gui.sidebar-width`   | Sidebar panel width in pixels                          |
-| `repohub-gui.terminal-height` | Terminal panel height in pixels                        |
+| `repohub-gui.auto-commit-enabled` | Whether GUI-native auto-commit is enabled              |
+| `repohub-gui.hide-done`           | Whether done tasks are hidden in the sidebar           |
+| `repohub-gui.sidebar-hidden`      | Whether the sidebar is collapsed                       |
+| `repohub-gui.sidebar-width`       | Sidebar panel width in pixels                          |
+| `repohub-gui.cockpit-rail-width`  | Cockpit rail width in pixels                           |
+| `repohub-gui.pi-panel-height`     | Pi session panel height in pixels                      |
 
-Nothing in this table is task-path or epic-selection data. If you find yourself adding a new key that stores "what task the user was on", that is a signal the feature should be driven by a harness event instead.
+Nothing in this table is task-path or epic-selection data. If you find yourself adding a new key that stores "what task the user was on", that is a signal the feature should be driven by live Pi RPC/file-watcher facts instead.
 
 ---
 
@@ -386,5 +386,5 @@ For decisions that shaped the current design, read the `plan.md` / `trace.md` of
 3. `INDEX.md` — which tasks are done, in-progress, or proposed
 4. Active task's `checklist.md` + `v1/plan.md` — what to do and how
 5. Use the directory structure + ownership rules above to find the right file — `ls src/hooks/` or `ls src/parsers/` for specifics
-6. `repohub-gui/src-tauri/src/lib.rs` — Rust backend commands and bridge server
-7. If the task touches harness events, bridge code, or live-follow: [`bridge-event-matrix.md`](bridge-event-matrix.md) — canonical event catalog, payload shapes, routing rules
+6. `repohub-gui/src-tauri/src/lib.rs` — Rust backend commands and Tauri command setup
+7. If the task touches Pi RPC events, file-watcher task activation, native git sync, or live-follow: [`integration-event-sources.md`](integration-event-sources.md) — canonical event-source catalog, payload shapes, and routing rules

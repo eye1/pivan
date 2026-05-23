@@ -145,7 +145,7 @@ export function CockpitDiffPane({
     windowStart === undefined ||
     !setWindowStart;
 
-  // Composer control — bridged via ref to keyed child
+  // Composer control — forwarded via ref to keyed child
   const composerControlRef = useRef<{
     openComposer: (line: number, top: number) => void;
   } | null>(null);

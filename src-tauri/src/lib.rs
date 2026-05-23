@@ -215,8 +215,8 @@ fn sync_workspace_on_pi_start() -> Result<String, String> {
 }
 
 #[tauri::command]
-fn sync_workspace_on_pi_turn_done() -> Result<String, String> {
-    git_ops::sync_workspace_on_pi_turn_done()
+fn sync_workspace_on_pi_turn_done(auto_commit_enabled: bool) -> Result<String, String> {
+    git_ops::sync_workspace_on_pi_turn_done(auto_commit_enabled)
 }
 
 // ── Pi RPC commands ──

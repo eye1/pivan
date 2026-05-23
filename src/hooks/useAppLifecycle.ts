@@ -7,7 +7,7 @@ import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
 export function useAppLifecycle() {
   const dispatch = useAppDispatch();
 
-  // T083 — Cmd+E shortcut for recents picker (capture phase so it works with terminal focused)
+  // T083 — Cmd+E shortcut for recents picker (capture phase so it works with Pi input focused)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "e") {

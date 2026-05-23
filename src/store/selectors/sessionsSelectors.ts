@@ -2,7 +2,7 @@ import type { RootState } from "../store";
 import type { CockpitDiffSelection, ReviewComment } from "../../types";
 
 function liveSid(s: RootState): number | null {
-  return s.harness.liveTerminalSessionId;
+  return s.harness.liveCockpitSessionId;
 }
 
 const selectLiveSession = (s: RootState) => {

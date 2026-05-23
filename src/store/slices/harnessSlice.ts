@@ -1,10 +1,9 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { AgentStatus, BridgeDiffPayload, SessionActivity } from "../../types";
+import type { AgentStatus, PiRpcDiffPayload, SessionActivity } from "../../types";
 import { applySessionActivityEvent } from "../../harness/activity";
 
 // Harness slice — owns agent activity state, session statuses, and the
-// active/live terminal session IDs. After T063.4, also owns the terminal
-// session list.
+// active/live Pi cockpit session IDs.
 
 type SessionActivityBySession = Record<number, SessionActivity>;
 
@@ -12,11 +11,11 @@ type SessionActivityBySession = Record<number, SessionActivity>;
 export interface HarnessState {
   sessionStatuses: Record<number, AgentStatus>;
   sessionActivity: SessionActivityBySession;
-  liveTerminalSessionId: number | null;
+  liveCockpitSessionId: number | null;
   /** Numeric cockpit session IDs assigned to native Pi RPC tabs. */
   piRpcSessionIds: number[];
   /** Pi RPC UUID keyed by numeric cockpit session ID. */
-  piRpcSessionIdByBridgeId: Record<number, string>;
+  piRpcSessionIdByCockpitId: Record<number, string>;
   /** Timestamp of the last task activation event (domain fact for UI reactions). */
   lastTaskActivatedAt: number | null;
 }
@@ -24,9 +23,9 @@ export interface HarnessState {
 const initialState: HarnessState = {
   sessionStatuses: {},
   sessionActivity: {},
-  liveTerminalSessionId: null,
+  liveCockpitSessionId: null,
   piRpcSessionIds: [],
-  piRpcSessionIdByBridgeId: {},
+  piRpcSessionIdByCockpitId: {},
   lastTaskActivatedAt: null,
 };
 
@@ -70,7 +69,7 @@ export const harnessSlice = createSlice({
         sessionId: number;
         filePaths: string[];
         now: number;
-        diffPayload?: BridgeDiffPayload;
+        diffPayload?: PiRpcDiffPayload;
       }>,
     ) {
       const { sessionId, filePaths, now, diffPayload } = action.payload;
@@ -99,29 +98,29 @@ export const harnessSlice = createSlice({
     },
 
     liveSessionChanged(state, action: PayloadAction<number | null>) {
-      state.liveTerminalSessionId = action.payload;
+      state.liveCockpitSessionId = action.payload;
     },
 
     piRpcSessionRegistered(
       state,
-      action: PayloadAction<number | { bridgeSessionId: number; rpcSessionId: string }>,
+      action: PayloadAction<number | { cockpitSessionId: number; rpcSessionId: string }>,
     ) {
-      const bridgeSessionId =
-        typeof action.payload === "number" ? action.payload : action.payload.bridgeSessionId;
-      if (!state.piRpcSessionIds.includes(bridgeSessionId)) {
-        state.piRpcSessionIds.push(bridgeSessionId);
+      const cockpitSessionId =
+        typeof action.payload === "number" ? action.payload : action.payload.cockpitSessionId;
+      if (!state.piRpcSessionIds.includes(cockpitSessionId)) {
+        state.piRpcSessionIds.push(cockpitSessionId);
       }
       if (typeof action.payload !== "number") {
-        state.piRpcSessionIdByBridgeId[bridgeSessionId] = action.payload.rpcSessionId;
+        state.piRpcSessionIdByCockpitId[cockpitSessionId] = action.payload.rpcSessionId;
       }
     },
 
     piRpcSessionUnregistered(state, action: PayloadAction<number>) {
       const sid = action.payload;
       state.piRpcSessionIds = state.piRpcSessionIds.filter((id) => id !== sid);
-      delete state.piRpcSessionIdByBridgeId[sid];
-      if (state.liveTerminalSessionId === sid) {
-        state.liveTerminalSessionId = null;
+      delete state.piRpcSessionIdByCockpitId[sid];
+      if (state.liveCockpitSessionId === sid) {
+        state.liveCockpitSessionId = null;
       }
     },
   },
@@ -142,7 +141,7 @@ export const {
 /** Log digest: what changed in harness state after an action. */
 const harnessLogDigest = (state: HarnessState): Record<string, unknown> => ({
   "harness.activeSessions": Object.keys(state.sessionStatuses).length,
-  "harness.liveSessionId": state.liveTerminalSessionId,
+  "harness.liveSessionId": state.liveCockpitSessionId,
   "harness.activitySessions": Object.keys(state.sessionActivity).length,
   "harness.piRpcSessions": state.piRpcSessionIds.length,
 });

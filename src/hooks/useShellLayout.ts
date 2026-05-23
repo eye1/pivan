@@ -1,35 +1,35 @@
 import { useRef } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { sidebarWidthChanged, terminalHeightChanged } from "../store/slices/uiPrefsSlice";
+import { sidebarWidthChanged, piPanelHeightChanged } from "../store/slices/uiPrefsSlice";
 import { usePanelResize } from "./usePanelResize";
 import type { RootState } from "../store/store";
 
 /**
  * Bundles shell layout state and resize wiring.
  *
- * Returns CSS-variable-ready `sidebarWidth`/`terminalHeight`,
+ * Returns CSS-variable-ready `sidebarWidth`/`piPanelHeight`,
  * the `workspaceLayoutRef` for the main layout container, and
- * `startSidebarResize`/`startTerminalResize` mouse handlers.
+ * `startSidebarResize`/`startPiPanelResize` mouse handlers.
  */
 export function useShellLayout() {
   const dispatch = useAppDispatch();
   const sidebarWidth = useAppSelector((s: RootState) => s.uiPrefs.sidebarWidth);
-  const terminalHeight = useAppSelector((s: RootState) => s.uiPrefs.terminalHeight);
+  const piPanelHeight = useAppSelector((s: RootState) => s.uiPrefs.piPanelHeight);
   const workspaceLayoutRef = useRef<HTMLElement | null>(null);
 
-  const { startSidebarResize, startTerminalResize } = usePanelResize(
+  const { startSidebarResize, startPiPanelResize } = usePanelResize(
     workspaceLayoutRef,
     sidebarWidth,
     (w: number) => dispatch(sidebarWidthChanged(w)),
-    terminalHeight,
-    (h: number) => dispatch(terminalHeightChanged(h)),
+    piPanelHeight,
+    (h: number) => dispatch(piPanelHeightChanged(h)),
   );
 
   return {
     sidebarWidth,
-    terminalHeight,
+    piPanelHeight,
     workspaceLayoutRef,
     startSidebarResize,
-    startTerminalResize,
+    startPiPanelResize,
   };
 }

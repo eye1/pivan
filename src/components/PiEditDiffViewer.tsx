@@ -1,7 +1,7 @@
 import { useCallback } from "react";
 import { DiffEditor } from "@monaco-editor/react";
 import type { editor } from "monaco-editor";
-import type { BridgeDiffPayload } from "../types";
+import type { PiRpcDiffPayload } from "../types";
 import { buildEditDiffModels } from "../lib/pi";
 import { inferLanguage } from "../parsers";
 import { useMonacoDiffWheelCapture } from "../hooks/useMonacoWheelCapture";
@@ -18,7 +18,7 @@ function modelLineCount(content: string): number {
   return withoutTrailingBlankLines.split("\n").length;
 }
 
-function hunkLineCount(hunk: NonNullable<BridgeDiffPayload["hunks"]>[number]): number {
+function hunkLineCount(hunk: NonNullable<PiRpcDiffPayload["hunks"]>[number]): number {
   const beforeLines =
     hunk.beforeStartLine !== null && hunk.beforeEndLine !== null
       ? hunk.beforeEndLine - hunk.beforeStartLine + 1
@@ -33,7 +33,7 @@ function hunkLineCount(hunk: NonNullable<BridgeDiffPayload["hunks"]>[number]): n
 function computePiDiffViewerHeight(
   original: string,
   modified: string,
-  diffPayload?: BridgeDiffPayload,
+  diffPayload?: PiRpcDiffPayload,
 ): number {
   const visibleLines = diffPayload?.hunks?.length
     ? diffPayload.hunks.reduce((sum, hunk) => sum + hunkLineCount(hunk) + HUNK_CONTEXT_LINES, 0)
@@ -54,7 +54,7 @@ export function EditDiffViewer({
 }: {
   input: unknown;
   filePath: string;
-  diffPayload?: BridgeDiffPayload;
+  diffPayload?: PiRpcDiffPayload;
 }) {
   const attachMonacoCapture = useMonacoDiffWheelCapture();
   const fallbackModels = buildEditDiffModels(input);

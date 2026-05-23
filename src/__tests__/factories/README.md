@@ -64,7 +64,7 @@ const turnWithFiles = makeTurnWithFiles(["/a.ts", "/b.ts"]);
 | ------------------------ | ---------------------------------------------------------------- |
 | `mockSharedComponents()` | Mocks EmptyState, TaskProgressBar, MarkdownRenderer, ErrorBanner |
 | `mockParsers()`          | Mocks checklist-parser and trace-parser modules                  |
-| `mockTauriServices()`    | Mocks workspace, git, terminal, and harness listener services    |
+| `mockTauriServices()`    | Mocks workspace, git, Pi session, and harness listener services  |
 
 ```ts
 import { mockParsers, mockTauriServices } from "./factories/mocks";

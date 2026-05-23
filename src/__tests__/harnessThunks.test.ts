@@ -101,7 +101,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toContain("# Test checklist");
   });
 
-  it("does not activate a task for a plain embedded terminal session", async () => {
+  it("does not activate a task for a plain embedded Pi session", async () => {
     const store = createStore();
     store.dispatch({ type: "sessions/sessionCreated", payload: 1 });
     store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
