@@ -31,7 +31,10 @@ pub(crate) fn init_state_log(workspace_root: &str) -> Result<(), String> {
 /// Writes are serialised via `WRITE_LOCK` — concurrent dispatches never interleave
 /// their `writeln!` calls, preventing blank lines from partial overwrites.
 #[tauri::command]
-pub(crate) async fn append_state_log_line(workspace_root: String, line: String) -> Result<(), String> {
+pub(crate) async fn append_state_log_line(
+    workspace_root: String,
+    line: String,
+) -> Result<(), String> {
     if !cfg!(debug_assertions) {
         return Ok(());
     }

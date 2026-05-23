@@ -1,7 +1,9 @@
 use std::fs;
 use std::path::Path;
 
-pub(crate) fn read_task_status(checklist_path: &Path) -> (Option<String>, Option<String>, Option<u8>) {
+pub(crate) fn read_task_status(
+    checklist_path: &Path,
+) -> (Option<String>, Option<String>, Option<u8>) {
     let content = match fs::read_to_string(checklist_path) {
         Ok(content) => content,
         Err(_) => return (None, None, None),
