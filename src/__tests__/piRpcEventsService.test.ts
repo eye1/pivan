@@ -71,10 +71,12 @@ describe("piRpcEvents service wrappers", () => {
     async (_label, subscribe, eventName, payload) => {
       const handler = vi.fn();
       const unlisten = vi.fn();
-      mockListen.mockImplementationOnce((_: string, callback: (event: { payload: unknown }) => void) => {
-        callback({ payload });
-        return Promise.resolve(unlisten);
-      });
+      mockListen.mockImplementationOnce(
+        (_: string, callback: (event: { payload: unknown }) => void) => {
+          callback({ payload });
+          return Promise.resolve(unlisten);
+        },
+      );
 
       const result = await subscribe(handler as never);
 
