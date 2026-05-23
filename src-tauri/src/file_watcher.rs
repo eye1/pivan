@@ -58,7 +58,30 @@ impl FileWatcher {
     }
 }
 
+fn is_git_metadata_path(path: &Path) -> bool {
+    let components: Vec<String> = path
+        .components()
+        .map(|component| component.as_os_str().to_string_lossy().to_string())
+        .collect();
+
+    let Some(git_idx) = components.iter().position(|component| component == ".git") else {
+        return false;
+    };
+    let rest = &components[git_idx + 1..];
+    if rest.is_empty() {
+        return false;
+    }
+
+    matches!(rest, [name] if name == "index" || name == "HEAD" || name == "packed-refs")
+        || matches!(rest, [dir, ..] if dir == "refs")
+        || matches!(rest, [dir, name] if dir == "logs" && name == "HEAD")
+}
+
 fn is_ignored(path: &Path) -> bool {
+    if is_git_metadata_path(path) {
+        return false;
+    }
+
     for pattern in IGNORE_PATTERNS {
         if let Some(dir_name) = pattern.strip_suffix('/') {
             if path
@@ -97,12 +120,16 @@ fn emit_event_for_path(event: &DebouncedEvent, app_handle: &AppHandle) {
     }
 
     // Stat at event time: debouncer loses the original EventKind.
-    let (event_name, kind) = match path.try_exists() {
+    let (mut event_name, kind) = match path.try_exists() {
         Ok(true) if path.is_dir() => ("directory-changed", "modified"),
         Ok(true) => ("file-changed", "modified"),
         Ok(false) => ("file-changed", "deleted"),
         Err(_) => return,
     };
+
+    if is_git_metadata_path(path) {
+        event_name = "git-metadata-changed";
+    }
 
     let payload = FileWatchEvent {
         path: path.display().to_string(),
@@ -124,9 +151,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn ignore_git_directory() {
+    fn selected_git_metadata_is_not_ignored() {
+        assert!(!is_ignored(Path::new("/ws/.git/index")));
+        assert!(!is_ignored(Path::new("/ws/.git/HEAD")));
+        assert!(!is_ignored(Path::new("/ws/.git/packed-refs")));
+        assert!(!is_ignored(Path::new("/ws/.git/refs/heads/main")));
+        assert!(!is_ignored(Path::new("/ws/.git/logs/HEAD")));
+        assert!(!is_ignored(Path::new("/ws/repos/foo/.git/index")));
+        assert!(!is_ignored(Path::new("/ws/repos/foo/.git/refs/heads/dev")));
+    }
+
+    #[test]
+    fn noisy_git_directory_paths_are_ignored() {
         assert!(is_ignored(Path::new("/ws/.git/objects/abc")));
         assert!(is_ignored(Path::new("/ws/repos/foo/.git/config")));
+        assert!(is_ignored(Path::new("/ws/repos/foo/.git/hooks/pre-commit")));
         assert!(is_ignored(Path::new("/ws/.git")));
     }
 

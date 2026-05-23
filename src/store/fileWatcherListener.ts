@@ -20,6 +20,7 @@ interface TauriFileWatchEvent {
 
 let unlistenFileFn: UnlistenFn | null = null;
 let unlistenDirFn: UnlistenFn | null = null;
+let unlistenGitMetadataFn: UnlistenFn | null = null;
 let startPromise: Promise<() => void> | null = null;
 
 function normalizePath(path: string): string {
@@ -41,6 +42,8 @@ function deriveTaskPathFromLockPath(path: string, state: RootState): string | nu
 
 /** Wider debounce for git status (runs across all repos — expensive). */
 const GIT_DEBOUNCE_MS = 200;
+/** Debounce git metadata bursts from commits/rebases/checkouts across root + repos/*. */
+const GIT_METADATA_DEBOUNCE_MS = 1000;
 
 export async function startFileWatcherListener(
   dispatch: AppDispatch,
@@ -67,6 +70,23 @@ export async function startFileWatcherListener(
           fn();
         }, delayMs),
       );
+    };
+
+    const refreshGitFromMetadata = () => {
+      dispatch(loadAllGitStatus({ background: true }));
+      const selectedDiffPath = getState().git.selectedDiffPath;
+      if (selectedDiffPath) {
+        dispatch(
+          loadDiff({
+            path: selectedDiffPath,
+            openTabs: Object.values(getState().tabs.byId),
+          }),
+        );
+      }
+    };
+
+    const handleGitMetadataEvent = () => {
+      coalescedDispatch("refreshGitFromMetadata", refreshGitFromMetadata, GIT_METADATA_DEBOUNCE_MS);
     };
 
     const handleEvent = (eventKind: FileWatchEventKind, payload: TauriFileWatchEvent) => {
@@ -158,8 +178,14 @@ export async function startFileWatcherListener(
       handleEvent("directory-changed", event.payload);
     });
 
+    const unlistenGitMetadata = await listen<TauriFileWatchEvent>(
+      "git-metadata-changed",
+      handleGitMetadataEvent,
+    );
+
     unlistenFileFn = unlistenFile;
     unlistenDirFn = unlistenDir;
+    unlistenGitMetadataFn = unlistenGitMetadata;
     return () => stopFileWatcherListener();
   })();
 
@@ -174,5 +200,9 @@ function stopFileWatcherListener(): void {
   if (unlistenDirFn) {
     unlistenDirFn();
     unlistenDirFn = null;
+  }
+  if (unlistenGitMetadataFn) {
+    unlistenGitMetadataFn();
+    unlistenGitMetadataFn = null;
   }
 }

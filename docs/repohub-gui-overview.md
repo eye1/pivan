@@ -168,7 +168,7 @@ The Rust backend resolves the workspace root from `cwd` at startup by walking up
 - **Tasks** — every `T**/` inside each epic becomes a `TaskSummary` (id, slug, path, status/progress parsed from `checklist.md`, latest version folder name)
 - **Repos** — every subfolder of `repos/` becomes a `RepoSummary`
 
-The GUI re-scans the workspace on startup, window focus, and file-watcher events. The Rust file watcher is the canonical refresh source for task artifacts, open clean tabs, project tree changes, git status refreshes, and pending native git sync path tracking.
+The GUI re-scans the workspace on startup, window focus, and file-watcher events. The Rust file watcher is the canonical refresh source for task artifacts, open clean tabs, project tree changes, git status refreshes, selected `.git` metadata changes, and pending native git sync path tracking.
 
 **Parsing rule:** `checklist.md` status is read from the first line matching `**Status:** ...` or `## Status: ...`. Progress percent is parsed from the first number in the `**Progress:** ...` line.
 
@@ -261,6 +261,7 @@ The full canonical event catalog lives at [`integration-event-sources.md`](integ
 | `.lock` file watcher event | Activates task for the live registered Pi RPC cockpit session and loads checklist/trace |
 | task artifact file watcher event | Refreshes loaded cockpit checklist/trace content |
 | non-noisy file watcher event | Marks a pending native git sync path; Pi lifecycle flushes commit/push only when eligible pending paths exist |
+| `.git` metadata watcher event | Debounced git status and selected-diff refresh after commits, checkouts, rebases, resets, and branch changes |
 
 No external event type opens, hides, retargets, or activates any UI surface. The user opens the cockpit when they want to look at it; the cockpit then renders whatever the live session's per-session state currently holds.
 

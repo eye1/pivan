@@ -7,7 +7,7 @@ RepoHub GUI has three native, supported runtime data sources:
 | Source | Transport | Purpose |
 |---|---|---|
 | Pi RPC subprocess | Tauri `pi-rpc:*` events from `src-tauri/src/pi_rpc_ops.rs` | Pi panel activity, cockpit turn boundaries, edit/write cockpit diffs, question UI, session status |
-| File watcher | Tauri `file-changed` / `directory-changed` events from `src-tauri/src/file_watcher.rs` | Open-tab refresh, workspace/task summary refresh, task artifact refresh, `.lock` task activation for live Pi RPC cockpit sessions |
+| File watcher | Tauri `file-changed` / `directory-changed` / `git-metadata-changed` events from `src-tauri/src/file_watcher.rs` | Open-tab refresh, workspace/task summary refresh, task artifact refresh, `.lock` task activation for live Pi RPC cockpit sessions, git status/diff refresh after commits/branch changes |
 | Native git operations | Tauri commands from `src-tauri/src/git_ops.rs` | Pull on Pi connect, commit/push on Pi lifecycle flush, manual commit/push, persistent failure notifications |
 
 User gestures remain the only source of UI intent actions such as active tab changes, cockpit visibility, sidebar selection, and live Pi session selection.
@@ -64,7 +64,7 @@ A `.lock` write outside a live registered Pi RPC cockpit session does not activa
 
 ---
 
-## File watcher artifact refresh
+## File watcher artifact and git metadata refresh
 
 Task artifact writes do not need explicit agent events. The Rust file watcher emits `file-changed` / `directory-changed`, and the frontend file-watcher listener refreshes:
 
@@ -72,6 +72,8 @@ Task artifact writes do not need explicit agent events. The Rust file watcher em
 - workspace/task summary when task artifacts change;
 - loaded live cockpit checklist/trace content when the touched path matches the active cockpit task;
 - git status/diff views when relevant files change.
+
+Git commits, checkouts, resets, rebases, and branch changes may only touch `.git` metadata, not working-tree files. The watcher therefore allows a narrow low-noise subset of `.git` paths in the workspace root repo and nested `repos/*` repos — `.git/index`, `.git/HEAD`, `.git/packed-refs`, `.git/refs/**`, and `.git/logs/HEAD` — and emits `git-metadata-changed`. The frontend debounces those events for 1000ms, then refreshes multi-repo git status and the selected diff content. Other `.git` internals such as objects, hooks, and config remain ignored.
 
 ---
 

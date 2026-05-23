@@ -364,7 +364,7 @@ routes each event to existing thunks. No polling. No new Redux actions or reduce
 
 - **Crate:** `notify-debouncer-mini` (100ms per-path debounce window).
 - **Startup:** backend-only, once at app init in `lib.rs::setup()`. No runtime workspace switch.
-- **Events:** `file-changed { path, kind }` and `directory-changed { path, kind }`.
+- **Events:** `file-changed { path, kind }`, `directory-changed { path, kind }`, and `git-metadata-changed { path, kind }`.
 - **Symlinks:** followed (the `notify` default).
 - **Tear-down:** drop of managed state on app close stops the watcher thread.
 
@@ -378,6 +378,8 @@ directories or matching these file names:
 __pycache__/  .pytest_cache/  .idea/  .vscode/  .DS_Store  .next/  build/
 ```
 
+`.git/` has a narrow exception for metadata that changes git status/diff without touching working-tree files. The watcher emits `git-metadata-changed` for `.git/index`, `.git/HEAD`, `.git/packed-refs`, `.git/refs/**`, and `.git/logs/HEAD` in the workspace root repo and nested `repos/*` repos. Noisy internals such as `.git/objects/**`, hooks, and config remain ignored.
+
 ### Frontend listener (`src/store/fileWatcherListener.ts`)
 
 Single Tauri event subscription with promise-serialised StrictMode safety and a
@@ -389,6 +391,7 @@ burst writes (e.g. `git checkout` of 50 files) into one trailing-edge dispatch p
 | Event + match | Dispatch |
 |---|---|
 | non-noisy `file-changed` under workspace root but outside `repos/` | `gitSyncPathMarked()` (debounced/coalesced pending native sync path) |
+| `git-metadata-changed` for allowed `.git` metadata | 1000ms-debounced `loadAllGitStatus({ background: true })` + selected diff reload |
 | `file-changed` on a tab's underlying path | `refreshOpenCleanTabsFromDisk()` |
 | `file-changed` on `epics/**/checklist.md`, `plan.md`, `trace.md` | `refreshWorkspaceSummary()` |
 | `file-changed` on any path in workspace while Diff is open | `loadAllGitStatus()` |

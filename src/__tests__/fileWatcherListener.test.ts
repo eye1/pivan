@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startFileWatcherListener } from "../store/fileWatcherListener";
 import { gitSyncPathMarked } from "../store/slices/gitSlice";
 
-const { handlers, unlisten } = vi.hoisted(() => ({
+const { handlers, unlisten, mockLoadAllGitStatus, mockLoadDiff } = vi.hoisted(() => ({
   handlers: {} as Record<
     string,
     ((event: { payload: { path: string; kind: string } }) => void) | undefined
   >,
   unlisten: vi.fn(),
+  mockLoadAllGitStatus: vi.fn((payload) => ({ type: "git/loadAllStatus", payload })),
+  mockLoadDiff: vi.fn((payload) => ({ type: "git/loadDiff", payload })),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -23,13 +25,19 @@ vi.mock("../store/recentlySaved", () => ({
   wasRecentlySaved: () => false,
 }));
 
-function state() {
+vi.mock("../store/thunks/gitThunks", () => ({
+  loadAllGitStatus: (payload: unknown) => mockLoadAllGitStatus(payload),
+  loadDiff: (payload: unknown) => mockLoadDiff(payload),
+}));
+
+function state(overrides: Record<string, unknown> = {}) {
   return {
     tabs: { byId: {} },
     workspace: { summary: { root: "/ws", epics: [], repos: [] }, expandedPaths: [] },
     harness: { liveCockpitSessionId: null, piRpcSessionIds: [] },
     sessions: { byId: {} },
     git: { selectedDiffPath: null },
+    ...overrides,
   } as never;
 }
 
@@ -56,6 +64,41 @@ describe("fileWatcherListener pending git sync tracking", () => {
     expect(
       dispatch.mock.calls.filter(([action]) => action.type === gitSyncPathMarked.type),
     ).toHaveLength(1);
+    stop();
+  });
+
+  it("debounces git metadata events for 1000ms and refreshes status plus selected diff", async () => {
+    const dispatch = vi.fn();
+    const getState = () =>
+      state({
+        tabs: { byId: { diff: { id: "diff", kind: "git-diff", path: "/ws/README.md" } } },
+        git: { selectedDiffPath: "/ws/README.md" },
+      });
+    const stop = await startFileWatcherListener(dispatch as never, getState);
+
+    handlers["git-metadata-changed"]?.({ payload: { path: "/ws/.git/index", kind: "modified" } });
+    handlers["git-metadata-changed"]?.({
+      payload: { path: "/ws/repos/foo/.git/refs/heads/main", kind: "modified" },
+    });
+    await vi.advanceTimersByTimeAsync(999);
+    expect(mockLoadAllGitStatus).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(mockLoadAllGitStatus).toHaveBeenCalledTimes(1);
+    expect(mockLoadAllGitStatus).toHaveBeenCalledWith({ background: true });
+    expect(mockLoadDiff).toHaveBeenCalledWith({
+      path: "/ws/README.md",
+      openTabs: expect.any(Array),
+    });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "git/loadAllStatus",
+      payload: { background: true },
+    });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "git/loadDiff",
+      payload: { path: "/ws/README.md", openTabs: expect.any(Array) },
+    });
     stop();
   });
 
