@@ -13,6 +13,7 @@ Usage:
   scripts/dev_bridge.sh open-pi-session
   scripts/dev_bridge.sh send-pi-input <text>
   scripts/dev_bridge.sh dispatch '<redux-action-json>'
+  scripts/dev_bridge.sh click-selector '<css-selector>' [index]
   scripts/dev_bridge.sh raw '<command-json>'
 
 Examples:
@@ -20,6 +21,7 @@ Examples:
   scripts/dev_bridge.sh open-pi-session
   scripts/dev_bridge.sh send-pi-input 'Say smoke ok and stop.'
   scripts/dev_bridge.sh dispatch '{"type":"uiPrefs/sidebarHiddenSet","payload":true}'
+  scripts/dev_bridge.sh click-selector '.agent-diff-edit-tab' 0
 USAGE
 }
 
@@ -46,6 +48,10 @@ case "${1:-}" in
   dispatch)
     if [ $# -ne 2 ]; then usage >&2; exit 2; fi
     python3 -c 'import json,sys; print(json.dumps({"type":"dispatch","action":json.loads(sys.argv[1])}))' "$2" | while IFS= read -r json; do post_json "$json"; done
+    ;;
+  click-selector)
+    if [ $# -lt 2 ] || [ $# -gt 3 ]; then usage >&2; exit 2; fi
+    python3 -c 'import json,sys; print(json.dumps({"type":"click-selector","selector":sys.argv[1],"index":int(sys.argv[2])}))' "$2" "${3:-0}" | while IFS= read -r json; do post_json "$json"; done
     ;;
   raw)
     if [ $# -ne 2 ]; then usage >&2; exit 2; fi

@@ -3421,6 +3421,96 @@ code {
   padding-right: 10px;
 }
 
+.diff-editor-pane > .pi-static-diff,
+.codemirror-diff-viewer,
+.read-only-diff-viewer,
+.react-diff-viewer-cockpit {
+  height: 100%;
+  max-height: none;
+  border: 0;
+  border-radius: 0;
+}
+
+.codemirror-diff-viewer,
+.read-only-diff-viewer,
+.react-diff-viewer-cockpit {
+  overflow: auto;
+  background: #101114;
+}
+
+.read-only-diff-viewer table,
+.react-diff-viewer-cockpit table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.read-only-diff-viewer pre {
+  margin: 0;
+  white-space: pre;
+}
+
+.read-only-diff-empty-side {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.read-only-diff-line.removed {
+  color: #d8dbe2;
+  background: rgba(248, 81, 73, 0.16);
+}
+
+.read-only-diff-line.added {
+  color: #d8dbe2;
+  background: rgba(63, 185, 80, 0.14);
+}
+
+.read-only-diff-gutter {
+  width: 50px;
+  min-width: 50px;
+  padding: 0 8px;
+  color: #7d8590;
+  text-align: right;
+  user-select: none;
+  background: #101114;
+}
+
+.read-only-diff-line.removed .read-only-diff-gutter {
+  background: rgba(248, 81, 73, 0.22);
+}
+
+.read-only-diff-line.added .read-only-diff-gutter {
+  background: rgba(63, 185, 80, 0.2);
+}
+
+.read-only-diff-marker {
+  width: 28px;
+  min-width: 28px;
+  color: #7d8590;
+  text-align: center;
+  user-select: none;
+}
+
+.read-only-diff-text {
+  padding: 0 10px 0 0;
+}
+
+.read-only-diff-too-large {
+  margin: 24px;
+  padding: 16px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.read-only-diff-too-large-title {
+  margin-bottom: 6px;
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
 /* ── Default markdown ── */
 
 /* ── Console-style markdown ── */

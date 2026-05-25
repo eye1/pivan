@@ -1,13 +1,12 @@
-import type { MutableRefObject } from "react";
+import type { MouseEvent, MutableRefObject } from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { DiffEditor } from "@monaco-editor/react";
 import type { CockpitDiffSelection, CockpitTurn } from "../types";
-import { inferLanguage } from "../parsers";
 import { formatTurnClock, relativeTime, workspaceRelativePath } from "../utils";
 import { EmptyState } from "../sharedComponents";
-import { cockpitDiffKey, cockpitDiffModelPaths, DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
+import { DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
 import { useEditWindow } from "../hooks/useEditWindow";
 import { type ComposerState, InlineCommentComposer } from "./InlineCommentComposer";
+import { ReadOnlyDiffViewer } from "./ReadOnlyDiffViewer";
 
 // ComposerHost — owns composer state, keyed by selection to auto-reset
 function ComposerHost({
@@ -145,9 +144,7 @@ export function CockpitDiffPane({
       : typeof selectedEditIdx === "number"
         ? edits[selectedEditIdx]
         : undefined;
-  const diffVersion = selectedEdit
-    ? `${edits.length}:${selectedEdit.ts}:${original.length}:${modified.length}`
-    : "empty";
+  const useReactDiffHunkDiff = selectedEdit?.source === "pi-rpc-tool-result-diff";
   // Cockpit always uses internal mode — these are always defined
   const noDiff =
     selectedEditIdx === undefined ||
@@ -161,26 +158,15 @@ export function CockpitDiffPane({
   } | null>(null);
   const composerKey = `${selection?.turnId ?? "none"}:${selection?.path ?? "none"}`;
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const handleDiffMount = useCallback((_editor: any, monaco: any) => {
-    const modifiedEditor = _editor.getModifiedEditor();
-    modifiedEditor.onMouseDown(
-      (e: { target?: { type?: unknown; position?: { lineNumber?: number } } }) => {
-        const targetType = e.target?.type;
-        if (
-          targetType !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN &&
-          targetType !== monaco.editor.MouseTargetType.GUTTER_LINE_NUMBERS
-        ) {
-          return;
-        }
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const line = (e.target as any)?.position?.lineNumber as number | undefined;
-        if (!line) return;
-        const top = modifiedEditor.getTopForLineNumber(line) - modifiedEditor.getScrollTop();
-        composerControlRef.current?.openComposer(line, top);
-      },
-    );
-  }, []);
+  const diffPaneRef = useRef<HTMLDivElement | null>(null);
+  const handleModifiedLineNumberClick = useCallback(
+    (line: number, event: MouseEvent<HTMLTableCellElement>) => {
+      const paneTop = diffPaneRef.current?.getBoundingClientRect().top ?? 0;
+      const cellTop = event.currentTarget.getBoundingClientRect().top;
+      composerControlRef.current?.openComposer(line, Math.max(0, cellTop - paneTop));
+    },
+    [],
+  );
 
   // Early returns — after all hooks
   if (noDiff) return null;
@@ -264,34 +250,23 @@ export function CockpitDiffPane({
           </button>
         ) : null}
       </div>
-      <div className="editor-pane diff-editor-pane" style={{ position: "relative" }}>
+      <div
+        ref={diffPaneRef}
+        className="editor-pane diff-editor-pane"
+        style={{ position: "relative" }}
+      >
         {isViewingLatest ? (
           <div className="review-gutter-hint">Click line numbers to add review comments</div>
         ) : null}
-        <DiffEditor
-          key={cockpitDiffKey(selection.turnId, selectedEditIdx, selection.path, diffVersion)}
-          height="100%"
+        <ReadOnlyDiffViewer
           original={original}
           modified={modified}
-          {...cockpitDiffModelPaths(selection.turnId, selectedEditIdx, selection.path, diffVersion)}
-          language={inferLanguage(selectedFile.file.path)}
-          theme="vs-dark"
-          onMount={handleDiffMount}
-          options={{
-            readOnly: true,
-            renderSideBySide: false,
-            renderIndicators: true,
-            ignoreTrimWhitespace: false,
-            hideUnchangedRegions: { enabled: true, minimumLineCount: 1, contextLineCount: 3 },
-            minimap: { enabled: false },
-            scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6, useShadows: false },
-            overviewRulerLanes: 0,
-            hideCursorInOverviewRuler: true,
-            scrollBeyondLastLine: false,
-            scrollBeyondLastColumn: 0,
-            fontSize: 13,
-            automaticLayout: true,
-          }}
+          splitView={false}
+          className={useReactDiffHunkDiff ? "react-diff-viewer-cockpit" : undefined}
+          testId={
+            useReactDiffHunkDiff ? "react-diff-viewer-cockpit" : "cockpit-read-only-diff-viewer"
+          }
+          onModifiedLineNumberClick={isViewingLatest ? handleModifiedLineNumberClick : undefined}
         />
         <ComposerHost
           key={composerKey}

@@ -2233,7 +2233,7 @@ mod tests {
     }
 
     #[test]
-    fn test_diff_payload_from_pi_tool_diff_builds_monaco_hunk_models() {
+    fn test_diff_payload_from_pi_tool_diff_builds_static_hunk_models() {
         let pending = PendingFileEdit {
             tool_call_id: "call_1".to_string(),
             tool_name: "edit".to_string(),

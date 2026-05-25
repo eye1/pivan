@@ -286,7 +286,6 @@ export function PiHarnessPanel({
   );
 
   useEffect(() => {
-    if (!import.meta.env.DEV) return;
     const listener = (event: Event) => {
       const detail = (event as CustomEvent<{ sessionId?: string; text?: string }>).detail;
       if (detail?.sessionId !== sessionId || !detail.text) return;

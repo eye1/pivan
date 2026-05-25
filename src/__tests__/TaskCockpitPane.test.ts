@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { getVisibleTurns, isHarnessReviewPath } from "../lib/cockpit";
-import { cockpitDiffKey, cockpitDiffModelPaths } from "../lib/cockpit";
 import { makeCockpitTurn } from "./factories";
 
 describe("getVisibleTurns", () => {
@@ -108,98 +107,5 @@ describe("getVisibleTurns", () => {
     expect(
       getVisibleTurns([newerVisibleTurn, hiddenTurn, olderVisibleTurn]).map((turn) => turn.turnId),
     ).toEqual(["turn-newer", "turn-older"]);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// cockpitDiffKey — diff model isolation (T039 regression guard)
-//
-// The DiffEditor key must change whenever turnId, editIdx, or path changes.
-// If it stays stable when content changes, Monaco reuses the stale model
-// and hideUnchangedRegions stays expanded — the whole-file regression.
-// ---------------------------------------------------------------------------
-
-describe("cockpitDiffKey", () => {
-  it("is stable for identical inputs", () => {
-    expect(cockpitDiffKey("t1", 0, "/src/App.tsx")).toBe(cockpitDiffKey("t1", 0, "/src/App.tsx"));
-  });
-
-  it("changes when turnId changes", () => {
-    expect(cockpitDiffKey("t1", 0, "/src/App.tsx")).not.toBe(
-      cockpitDiffKey("t2", 0, "/src/App.tsx"),
-    );
-  });
-
-  it("changes when editIdx changes", () => {
-    expect(cockpitDiffKey("t1", 0, "/src/App.tsx")).not.toBe(
-      cockpitDiffKey("t1", 1, "/src/App.tsx"),
-    );
-  });
-
-  it("changes when editIdx switches to total", () => {
-    expect(cockpitDiffKey("t1", 0, "/src/App.tsx")).not.toBe(
-      cockpitDiffKey("t1", "total", "/src/App.tsx"),
-    );
-  });
-
-  it("changes when path changes", () => {
-    expect(cockpitDiffKey("t1", 0, "/src/App.tsx")).not.toBe(
-      cockpitDiffKey("t1", 0, "/src/Sidebar.tsx"),
-    );
-  });
-
-  it("all three dimensions are distinct", () => {
-    const keys = new Set([
-      cockpitDiffKey("t1", 0, "/a.ts"),
-      cockpitDiffKey("t2", 0, "/a.ts"),
-      cockpitDiffKey("t1", 1, "/a.ts"),
-      cockpitDiffKey("t1", "total", "/a.ts"),
-      cockpitDiffKey("t1", 0, "/b.ts"),
-    ]);
-    expect(keys.size).toBe(5);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// cockpitDiffModelPaths — original and modified use different URIs
-//
-// If both sides share a URI, Monaco merges their view state and one side's
-// expanded regions bleed into the other — causing the whole-file regression.
-// ---------------------------------------------------------------------------
-
-describe("cockpitDiffModelPaths", () => {
-  it("originalModelPath and modifiedModelPath are different", () => {
-    const { originalModelPath, modifiedModelPath } = cockpitDiffModelPaths("t1", 0, "/src/App.tsx");
-    expect(originalModelPath).not.toBe(modifiedModelPath);
-  });
-
-  it("paths change when turnId changes", () => {
-    const a = cockpitDiffModelPaths("t1", 0, "/src/App.tsx");
-    const b = cockpitDiffModelPaths("t2", 0, "/src/App.tsx");
-    expect(a.originalModelPath).not.toBe(b.originalModelPath);
-    expect(a.modifiedModelPath).not.toBe(b.modifiedModelPath);
-  });
-
-  it("paths change when editIdx changes", () => {
-    const a = cockpitDiffModelPaths("t1", 0, "/src/App.tsx");
-    const b = cockpitDiffModelPaths("t1", 1, "/src/App.tsx");
-    expect(a.originalModelPath).not.toBe(b.originalModelPath);
-    expect(a.modifiedModelPath).not.toBe(b.modifiedModelPath);
-  });
-
-  it("paths change when path changes", () => {
-    const a = cockpitDiffModelPaths("t1", 0, "/src/App.tsx");
-    const b = cockpitDiffModelPaths("t1", 0, "/src/Sidebar.tsx");
-    expect(a.originalModelPath).not.toBe(b.originalModelPath);
-    expect(a.modifiedModelPath).not.toBe(b.modifiedModelPath);
-  });
-
-  it("key matches model path dimensions — all three change together", () => {
-    const key1 = cockpitDiffKey("t1", 0, "/a.ts");
-    const key2 = cockpitDiffKey("t1", 1, "/a.ts");
-    const paths1 = cockpitDiffModelPaths("t1", 0, "/a.ts");
-    const paths2 = cockpitDiffModelPaths("t1", 1, "/a.ts");
-    expect(key1).not.toBe(key2);
-    expect(paths1.modifiedModelPath).not.toBe(paths2.modifiedModelPath);
   });
 });

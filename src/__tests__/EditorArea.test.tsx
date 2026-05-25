@@ -57,7 +57,22 @@ vi.mock("../hooks/useDictation", () => ({
 
 vi.mock("@monaco-editor/react", () => ({
   default: () => <div data-testid="mock-editor" />,
-  DiffEditor: () => <div data-testid="mock-diff-editor" />,
+}));
+
+vi.mock("../components/ReadOnlyDiffViewer", () => ({
+  ReadOnlyDiffViewer: (props: {
+    original: string;
+    modified: string;
+    splitView?: boolean;
+    testId?: string;
+  }) => (
+    <div
+      data-testid={props.testId ?? "mock-read-only-diff-viewer"}
+      data-original={props.original}
+      data-modified={props.modified}
+      data-split-view={String(props.splitView)}
+    />
+  ),
 }));
 
 vi.mock("../surfaces/TaskCockpitPane", () => ({
@@ -89,11 +104,17 @@ vi.mock("../utils", () => ({
 }));
 
 vi.mock("../lib/cockpit", () => ({
-  agentDiffKey: vi.fn(() => "agent-diff-key"),
-  agentDiffModelPaths: vi.fn(() => ({ originalModelPath: "orig", modifiedModelPath: "mod" })),
-  gitDiffKey: vi.fn(() => "git-diff-key"),
-  gitDiffModelPaths: vi.fn(() => ({ originalModelPath: "orig", modifiedModelPath: "mod" })),
-  DIFF_WINDOW_SIZE: 5,
+  DIFF_EDIT_WINDOW_SIZE: 5,
+  computeEditWindow: (edits: unknown[], windowStart: number) => {
+    const visibleEdits = edits.slice(windowStart, windowStart + 5);
+    return {
+      visibleEdits,
+      windowEnd: windowStart + visibleEdits.length,
+      olderCount: windowStart,
+      newerCount: Math.max(0, edits.length - windowStart - visibleEdits.length),
+    };
+  },
+  initialWindowStart: () => 0,
 }));
 
 vi.mock("../lib/format", () => ({
@@ -236,5 +257,90 @@ describe("EditorArea component", () => {
     expect(panels).toHaveLength(2);
     expect(panels[0].className).toContain("is-active");
     expect(panels[1].className).toContain("is-inactive");
+  });
+
+  it("renders git diff tabs with the shared read-only diff viewer", () => {
+    const tab = {
+      ...makeProjectFileTab({
+        id: "git-diff:/ws/file.ts",
+        name: "file.ts (diff)",
+        path: "/ws/file.ts",
+      }),
+      kind: "git-diff" as const,
+      isReadOnly: true,
+    };
+    const state = makeTabStoreState([tab], tab.id);
+    state.git = {
+      ...state.git,
+      selectedDiffPath: "/ws/file.ts",
+      diffOriginalContent: "old git",
+      diffModifiedContent: "new git",
+    };
+    const store = createTestStore(state);
+
+    renderEditorArea(store);
+
+    const diff = screen.getByTestId("git-read-only-diff-viewer");
+    expect(diff.getAttribute("data-original")).toBe("old git");
+    expect(diff.getAttribute("data-modified")).toBe("new git");
+    expect(diff.getAttribute("data-split-view")).toBe("true");
+  });
+
+  it("renders agent diff tabs with the shared read-only diff viewer", () => {
+    const tab = {
+      ...makeProjectFileTab({
+        id: "agent-diff:/ws/file.ts",
+        name: "file.ts diff",
+        path: "/ws/file.ts",
+      }),
+      kind: "agent-diff" as const,
+      isReadOnly: true,
+      agentDiffEdits: [
+        { ts: 1000, before: "old agent", after: "new agent", source: "pi-rpc" as const },
+      ],
+      agentDiffSelectedIndex: 0,
+      agentDiffWindowStart: 0,
+    };
+    const store = createTestStore(makeTabStoreState([tab], tab.id));
+
+    renderEditorArea(store);
+
+    const diff = screen.getByTestId("agent-read-only-diff-viewer");
+    expect(diff.getAttribute("data-original")).toBe("old agent");
+    expect(diff.getAttribute("data-modified")).toBe("new agent");
+    expect(diff.getAttribute("data-split-view")).toBe("true");
+  });
+
+  it("does not keep heavy read-only diff DOM mounted for inactive diff tabs", () => {
+    const activeTab = {
+      ...makeProjectFileTab({
+        id: "git-diff:/ws/active.ts",
+        name: "active.ts (diff)",
+        path: "/ws/active.ts",
+      }),
+      kind: "git-diff" as const,
+      isReadOnly: true,
+    };
+    const inactiveTab = {
+      ...makeProjectFileTab({
+        id: "git-diff:/ws/inactive.ts",
+        name: "inactive.ts (diff)",
+        path: "/ws/inactive.ts",
+      }),
+      kind: "git-diff" as const,
+      isReadOnly: true,
+    };
+    const state = makeTabStoreState([activeTab, inactiveTab], activeTab.id);
+    state.git = {
+      ...state.git,
+      selectedDiffPath: "/ws/active.ts",
+      diffOriginalContent: "old active",
+      diffModifiedContent: "new active",
+    };
+    const store = createTestStore(state);
+
+    renderEditorArea(store);
+
+    expect(screen.getAllByTestId("git-read-only-diff-viewer")).toHaveLength(1);
   });
 });

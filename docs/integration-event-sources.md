@@ -108,7 +108,7 @@ These legacy names are retained here only as migration references; no supported 
 
 ## Dev bridge smoke control
 
-For manual/agent-driven smoke tests, RepoHub GUI exposes a debug-only local HTTP bridge that emits Tauri events into the live app. Use it to open cockpit, create Pi sessions, send Pi input, dispatch Redux setup actions, and capture targeted Tauri window screenshots. See [dev-bridge.md](dev-bridge.md).
+For manual/agent-driven smoke tests, RepoHub GUI exposes a local HTTP bridge that emits Tauri events into the live app. Dev builds enable it by default; production builds require explicit opt-in with `REPOHUB_SMOKE_BRIDGE=1`. Use it to open cockpit, create Pi sessions, send Pi input, dispatch Redux setup actions, and capture targeted Tauri window screenshots. See [dev-bridge.md](dev-bridge.md).
 
 ---
 

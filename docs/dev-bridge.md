@@ -1,19 +1,43 @@
-# RepoHub GUI — Dev Bridge and Screenshot Smoke Tests
+# RepoHub GUI — Bridge and Screenshot Smoke Tests
 
-The dev bridge is a **debug-only** local HTTP control surface for driving the live Tauri app from CLI scripts. Use it for smoke tests, visual review loops, and setting up Redux/UI state without manual clicking.
+The bridge is a local HTTP control surface for driving the live Tauri app from CLI scripts. Use it for smoke tests, visual review loops, production-memory checks, and setting up Redux/UI state without manual clicking.
 
-It is intentionally local-only and development-only:
+It is intentionally local and opt-in:
 
-- Rust bridge code is gated by `debug_assertions`; release builds are no-op.
 - It binds only to `127.0.0.1`.
-- Disable it with `REPOHUB_DEV_BRIDGE=0`.
-- Change the port with `REPOHUB_DEV_BRIDGE_PORT`; default is `17654`.
+- Dev builds enable it by default; disable with `REPOHUB_DEV_BRIDGE=0`.
+- Production builds disable it by default; enable only for smoke runs with `REPOHUB_SMOKE_BRIDGE=1` or `REPOHUB_DEV_BRIDGE=1`.
+- Change the port with `REPOHUB_DEV_BRIDGE_PORT` or `REPOHUB_SMOKE_BRIDGE_PORT`; default is `17654`.
 
-## Start the app
+## Start the app with bridge enabled
+
+### Dev build
 
 ```bash
 cd repohub-gui
 nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
+```
+
+### Production build
+
+First build the app:
+
+```bash
+cd repohub-gui
+./build-prod.sh
+```
+
+Then launch the app binary directly so the bridge environment is inherited:
+
+```bash
+scripts/launch_prod_smoke_bridge.sh
+```
+
+Do **not** use `REPOHUB_SMOKE_BRIDGE=1 open "RepoHub GUI.app"` for smoke runs; LaunchServices is not reliable for passing shell env vars into the app. The helper script runs:
+
+```bash
+REPOHUB_SMOKE_BRIDGE=1 \
+  "src-tauri/target/release/bundle/macos/RepoHub GUI.app/Contents/MacOS/repohub-gui"
 ```
 
 Confirm the bridge is up:
@@ -41,6 +65,7 @@ scripts/dev_bridge.sh toggle-cockpit
 scripts/dev_bridge.sh open-pi-session
 scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
 scripts/dev_bridge.sh dispatch '{"type":"uiPrefs/sidebarHiddenSet","payload":true}'
+scripts/dev_bridge.sh click-selector '.agent-diff-edit-tab' 0
 scripts/dev_bridge.sh raw '{"type":"open-cockpit"}'
 ```
 
@@ -93,6 +118,15 @@ scripts/dev_bridge.sh dispatch '{"type":"uiPrefs/sidebarHiddenSet","payload":tru
 
 The bridge does not validate Redux action names beyond requiring `action.type`; invalid actions are accepted by the bridge but ignored by Redux reducers.
 
+### `click-selector`
+
+Click a DOM element by CSS selector and zero-based index. Use this only for smoke tests where no semantic bridge command exists yet.
+
+```bash
+scripts/dev_bridge.sh click-selector '.task-cockpit-turn-file-main' 0
+scripts/dev_bridge.sh click-selector '.agent-diff-edit-tab' 1
+```
+
 ### `raw`
 
 Send any command JSON directly:
@@ -100,6 +134,24 @@ Send any command JSON directly:
 ```bash
 scripts/dev_bridge.sh raw '{"type":"open-cockpit"}'
 ```
+
+## Production memory smoke loop
+
+A quick production-memory smoke sequence:
+
+```bash
+cd repohub-gui
+./build-prod.sh
+scripts/launch_prod_smoke_bridge.sh
+scripts/dev_bridge.sh health
+scripts/dev_bridge.sh open-cockpit
+scripts/dev_bridge.sh open-pi-session
+sleep 3
+scripts/dev_bridge.sh send-pi-input '/name ProdSmoke'
+scripts/capture_app_window.sh /tmp/repohub-gui-prod-smoke.png
+```
+
+For memory snapshots, use the toolbar memory badge or the `get_memory_snapshot` Tauri command wrapper if available from the test harness.
 
 ## Screenshot capture
 
@@ -158,18 +210,34 @@ Frontend:
 - `src/services/devBridgeEvents.ts` wraps the Tauri event subscription
 - `src/hooks/useDevBridge.ts` handles global Redux/cockpit commands
 - `src/surfaces/PiSessionPanel.tsx` handles Pi-tab-local commands (`open-pi-session`, `send-pi-input` routing)
-- `src/surfaces/PiHarnessPanel.tsx` receives `send-pi-input` via a dev-only DOM event and calls the normal send path
+- `src/surfaces/PiHarnessPanel.tsx` receives `send-pi-input` via a bridge DOM event and calls the normal send path
 
 Scripts:
 
 - `scripts/dev_bridge.sh`
+- `scripts/launch_prod_smoke_bridge.sh`
 - `scripts/capture_app_window.sh`
 - `scripts/window_id.swift`
 - `scripts/smoke_pi_bridge.sh`
 
+## Future smoke-test automation
+
+Prefer semantic bridge commands over moving state into Redux just to make it scriptable. Redux `dispatch` is an escape hatch for setup/debugging; primary happy-path smoke tests should use user-intent commands such as `open-cockpit`, `open-pi-session`, `send-pi-input`, `select-cockpit-file`, or similar future commands.
+
+The main missing pieces for stronger automated smoke tests are `wait-*` and `assert-*` commands, for example:
+
+- `wait-for-pi-idle`
+- `wait-for-cockpit-turn`
+- `assert-text`
+- `assert-selector`
+- `assert-memory-below`
+
+Adding these would make bridge-driven smoke flows more test-like without forcing local component state into Redux or bypassing real user behavior.
+
 ## Caveats
 
-- The bridge is for dev/smoke control, not production automation.
+- The bridge is for smoke/control loops, not always-on production automation.
+- Production bridge use must be explicitly opt-in per launch.
 - Pi tab state is local React state in `PiSessionPanel`, so not everything can be done via pure Redux dispatch.
 - `send-pi-input` requires an active Pi session and may still depend on model/API availability unless the input is a local slash command such as `/name`.
 - Screenshots review current live Tauri state; browser/Vite preview screenshots are not equivalent.

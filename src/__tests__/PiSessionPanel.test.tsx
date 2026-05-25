@@ -35,6 +35,10 @@ vi.mock("../hooks/usePiRpcEvents", () => ({
   usePiRpcEvents: vi.fn(),
 }));
 
+vi.mock("../services/devBridgeEvents", () => ({
+  onDevBridgeCommand: vi.fn(() => Promise.resolve(() => undefined)),
+}));
+
 function createStore(overrides: Record<string, unknown> = {}) {
   return configureStore({
     reducer: {
@@ -135,11 +139,34 @@ describe("PiSessionPanel", () => {
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
 
     await waitFor(() => expect(mockPiRpcStartSession).toHaveBeenCalled());
-    await waitFor(() => expect(screen.getByText("Pi 1")).toBeDefined());
+    await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
 
     const state = store.getState() as any;
     expect(state.harness.piRpcSessionIds).toEqual([7]);
     expect(state.harness.liveCockpitSessionId).toBe(7);
+  });
+
+  it("clears Pi RPC and cockpit Redux state when a Pi tab is closed", async () => {
+    const { store } = renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+
+    await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
+
+    store.dispatch(harnessSlice.actions.agentBusy({ sessionId: 7, now: 123, note: "busy" }));
+    store.dispatch(sessionsSlice.actions.taskRemembered({ sessionId: 7, taskPath: "/ws/task" }));
+
+    fireEvent.click(screen.getByText("×"));
+
+    await waitFor(() => expect(mockPiRpcCloseSession).toHaveBeenCalled());
+    await waitFor(() => expect(screen.getByText("No Pi session open")).toBeDefined());
+
+    const state = store.getState() as any;
+    expect(state.piRpc.sessions).toEqual({});
+    expect(state.harness.piRpcSessionIds).toEqual([]);
+    expect(state.harness.piRpcSessionIdByCockpitId).toEqual({});
+    expect(state.harness.liveCockpitSessionId).toBe(null);
+    expect(state.harness.sessionActivity[7]).toBeUndefined();
+    expect(state.sessions.byId[7].taskPath).toBe(null);
   });
 
   it("renders without crashing with no workspace", () => {

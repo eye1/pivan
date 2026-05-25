@@ -10,7 +10,6 @@ export function useDevBridge() {
   const cockpitVisible = useAppSelector(selectCockpitVisible);
 
   useEffect(() => {
-    if (!import.meta.env.DEV) return;
     let cancelled = false;
     let unlisten: (() => void) | null = null;
 
@@ -35,6 +34,20 @@ export function useDevBridge() {
         case "send-pi-input":
           // PiSessionPanel owns Pi tab local state, so these are handled there.
           break;
+        case "click-selector": {
+          if (!command.selector) {
+            console.warn("[dev-bridge] click-selector requires selector");
+            return;
+          }
+          const index = command.index ?? 0;
+          const target = document.querySelectorAll<HTMLElement>(command.selector).item(index);
+          if (!target) {
+            console.warn("[dev-bridge] click-selector target not found", command);
+            return;
+          }
+          target.click();
+          break;
+        }
         default:
           console.warn("[dev-bridge] unknown command", command);
       }

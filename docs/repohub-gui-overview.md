@@ -335,9 +335,9 @@ Pi RPC `edit` / `write` tool calls are also a cockpit data source. For successfu
 
 ---
 
-## Dev bridge and screenshot smoke tests
+## Bridge and screenshot smoke tests
 
-RepoHub GUI has a debug-only local HTTP bridge for CLI-driven smoke tests and visual review setup. See [dev-bridge.md](dev-bridge.md) for commands and scripts.
+RepoHub GUI has a local HTTP bridge for CLI-driven smoke tests, production-memory checks, and visual review setup. Dev builds enable it by default; production builds require explicit opt-in (`REPOHUB_SMOKE_BRIDGE=1`). See [dev-bridge.md](dev-bridge.md) for commands and scripts.
 
 Quick path:
 
@@ -350,7 +350,7 @@ scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
 scripts/capture_app_window.sh /tmp/repohub-gui-smoke.png
 ```
 
-The bridge is local/dev-only (`127.0.0.1:${REPOHUB_DEV_BRIDGE_PORT:-17654}`), emits `repohub-dev-bridge` Tauri events, and is disabled in release builds. It complements Redux tests because Pi tab state is partly local React state in `PiSessionPanel`.
+The bridge is local-only (`127.0.0.1:${REPOHUB_DEV_BRIDGE_PORT:-17654}`), emits `repohub-dev-bridge` Tauri events, and production builds keep it disabled unless launched with `REPOHUB_SMOKE_BRIDGE=1`. It complements Redux tests because Pi tab state is partly local React state in `PiSessionPanel`.
 
 ---
 

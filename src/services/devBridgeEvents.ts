@@ -5,7 +5,8 @@ export type DevBridgeCommand =
   | { type: "open-cockpit" }
   | { type: "toggle-cockpit" }
   | { type: "open-pi-session" }
-  | { type: "send-pi-input"; text?: string; sessionId?: string };
+  | { type: "send-pi-input"; text?: string; sessionId?: string }
+  | { type: "click-selector"; selector?: string; index?: number };
 
 export function onDevBridgeCommand(
   handler: (payload: DevBridgeCommand) => void,

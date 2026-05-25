@@ -1,26 +1,18 @@
-#[cfg(debug_assertions)]
 use serde_json::Value as JsonValue;
-#[cfg(debug_assertions)]
 use std::io::{Read, Write};
-#[cfg(debug_assertions)]
 use std::net::{TcpListener, TcpStream};
-#[cfg(debug_assertions)]
 use std::thread;
-#[cfg(debug_assertions)]
-use tauri::Emitter;
-use tauri::{AppHandle, Runtime};
+use tauri::{AppHandle, Emitter, Runtime};
 
-#[cfg(debug_assertions)]
 const DEFAULT_PORT: u16 = 17654;
-#[cfg(debug_assertions)]
 const MAX_BODY_BYTES: usize = 64 * 1024;
 
-#[cfg(debug_assertions)]
 pub(crate) fn start<R: Runtime>(app: AppHandle<R>) {
-    if std::env::var("REPOHUB_DEV_BRIDGE").ok().as_deref() == Some("0") {
+    if !is_bridge_enabled() {
         return;
     }
     let port = std::env::var("REPOHUB_DEV_BRIDGE_PORT")
+        .or_else(|_| std::env::var("REPOHUB_SMOKE_BRIDGE_PORT"))
         .ok()
         .and_then(|raw| raw.parse::<u16>().ok())
         .unwrap_or(DEFAULT_PORT);
@@ -43,10 +35,34 @@ pub(crate) fn start<R: Runtime>(app: AppHandle<R>) {
     });
 }
 
-#[cfg(not(debug_assertions))]
-pub(crate) fn start<R: Runtime>(_app: AppHandle<R>) {}
+fn is_bridge_enabled() -> bool {
+    let dev_bridge = std::env::var("REPOHUB_DEV_BRIDGE").ok();
+    let smoke_bridge = std::env::var("REPOHUB_SMOKE_BRIDGE").ok();
+    bridge_enabled_for_env(
+        cfg!(debug_assertions),
+        dev_bridge.as_deref(),
+        smoke_bridge.as_deref(),
+    )
+}
 
-#[cfg(debug_assertions)]
+fn bridge_enabled_for_env(
+    debug_build: bool,
+    dev_bridge: Option<&str>,
+    smoke_bridge: Option<&str>,
+) -> bool {
+    if debug_build {
+        return dev_bridge != Some("0");
+    }
+    is_truthy(smoke_bridge) || is_truthy(dev_bridge)
+}
+
+fn is_truthy(value: Option<&str>) -> bool {
+    matches!(
+        value,
+        Some("1" | "true" | "TRUE" | "yes" | "YES" | "on" | "ON")
+    )
+}
+
 fn handle_stream<R: Runtime>(app: &AppHandle<R>, mut stream: TcpStream) {
     match read_request(&mut stream).and_then(|request| handle_request(app, request)) {
         Ok(response) => {
@@ -67,14 +83,12 @@ fn handle_stream<R: Runtime>(app: &AppHandle<R>, mut stream: TcpStream) {
     }
 }
 
-#[cfg(debug_assertions)]
 struct Request {
     method: String,
     path: String,
     body: Vec<u8>,
 }
 
-#[cfg(debug_assertions)]
 fn read_request(stream: &mut TcpStream) -> Result<Request, (u16, String)> {
     let mut buffer = Vec::new();
     let mut temp = [0_u8; 1024];
@@ -138,12 +152,10 @@ fn read_request(stream: &mut TcpStream) -> Result<Request, (u16, String)> {
     })
 }
 
-#[cfg(debug_assertions)]
 fn find_header_end(buffer: &[u8]) -> Option<usize> {
     buffer.windows(4).position(|window| window == b"\r\n\r\n")
 }
 
-#[cfg(debug_assertions)]
 fn handle_request<R: Runtime>(
     app: &AppHandle<R>,
     request: Request,
@@ -183,18 +195,39 @@ fn handle_request<R: Runtime>(
     ))
 }
 
-#[cfg(debug_assertions)]
 fn empty_response(status: u16) -> String {
     format!(
         "HTTP/1.1 {status} OK\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
     )
 }
 
-#[cfg(debug_assertions)]
 fn json_response(status: u16, body: &JsonValue) -> String {
     let text = body.to_string();
     format!(
         "HTTP/1.1 {status} OK\r\nContent-Type: application/json\r\nAccess-Control-Allow-Origin: *\r\nAccess-Control-Allow-Methods: GET, POST, OPTIONS\r\nAccess-Control-Allow-Headers: Content-Type\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
         text.len(), text
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bridge_enabled_for_env;
+
+    #[test]
+    fn bridge_enabled_by_default_only_for_debug_builds() {
+        assert!(bridge_enabled_for_env(true, None, None));
+        assert!(!bridge_enabled_for_env(false, None, None));
+    }
+
+    #[test]
+    fn debug_bridge_can_be_disabled() {
+        assert!(!bridge_enabled_for_env(true, Some("0"), None));
+    }
+
+    #[test]
+    fn release_bridge_requires_explicit_opt_in() {
+        assert!(bridge_enabled_for_env(false, None, Some("1")));
+        assert!(bridge_enabled_for_env(false, Some("true"), None));
+        assert!(!bridge_enabled_for_env(false, Some("0"), Some("0")));
+    }
 }

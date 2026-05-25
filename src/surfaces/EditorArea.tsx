@@ -20,32 +20,27 @@ import { userRecentsPickerShown, autoOpenCockpitSet } from "../store/slices/uiPr
 import { persistAutoCommitPref } from "../store/thunks/autocommitThunks";
 import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
-import { DiffEditor } from "@monaco-editor/react";
 import type { AgentDiffTab, EditRecord, MarkdownMode } from "../types";
-import { inferLanguage } from "../parsers";
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
 
 import { TaskCockpitPane } from "./TaskCockpitPane";
 import { TabEditorPane } from "./TabEditorPane";
 import { MemoryIndicator } from "../components/MemoryIndicator";
+import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
 import { relativeTime } from "../utils";
 
 import { useEditWindow } from "../hooks/useEditWindow";
-import {
-  agentDiffKey,
-  agentDiffModelPaths,
-  gitDiffKey,
-  gitDiffModelPaths,
-  DIFF_EDIT_WINDOW_SIZE,
-} from "../lib/cockpit";
+import { DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
 
 function AgentDiffViewer({
   tab,
+  isActive,
   onSelectEdit,
   onShiftWindow,
 }: {
   tab: AgentDiffTab;
+  isActive: boolean;
   onSelectEdit: (idx: number | "total") => void;
   onShiftWindow: (delta: number) => void;
 }) {
@@ -57,6 +52,10 @@ function AgentDiffViewer({
     selectedEditIndex,
     windowStart,
   );
+
+  if (!isActive) {
+    return <div className="agent-diff-viewer agent-diff-viewer--inactive" />;
+  }
 
   return (
     <div className="agent-diff-viewer">
@@ -99,27 +98,12 @@ function AgentDiffViewer({
         )}
       </div>
       <div className="editor-pane diff-editor-pane">
-        <DiffEditor
-          key={agentDiffKey(tab.id, selectedEditIndex)}
-          height="100%"
+        <ReadOnlyDiffViewer
+          key={`agent-diff:${tab.id}:${String(selectedEditIndex)}`}
           original={original}
           modified={modified}
-          {...agentDiffModelPaths(tab.id, selectedEditIndex)}
-          language={inferLanguage(tab.path)}
-          theme="vs-dark"
-          options={{
-            readOnly: true,
-            renderSideBySide: true,
-            hideUnchangedRegions: { enabled: true },
-            minimap: { enabled: false },
-            scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6, useShadows: false },
-            overviewRulerLanes: 0,
-            hideCursorInOverviewRuler: true,
-            scrollBeyondLastLine: false,
-            scrollBeyondLastColumn: 0,
-            fontSize: 13,
-            automaticLayout: true,
-          }}
+          splitView
+          testId="agent-read-only-diff-viewer"
         />
       </div>
     </div>
@@ -132,13 +116,19 @@ function DiffViewerPane({
   modifiedContent,
   diffNotice,
   isLoadingDiff,
+  isActive,
 }: {
   selectedDiffPath: string | null;
   originalContent: string | null;
   modifiedContent: string | null;
   diffNotice: string | null;
   isLoadingDiff: boolean;
+  isActive: boolean;
 }) {
+  if (!isActive) {
+    return <div className="diff-viewer-pane diff-viewer-pane--inactive" />;
+  }
+
   return isLoadingDiff ? (
     <EmptyState title="Loading diff" body="Preparing HEAD vs working-tree comparison…" />
   ) : selectedDiffPath ? (
@@ -149,27 +139,12 @@ function DiffViewerPane({
         </div>
       ) : null}
       <div className="editor-pane diff-editor-pane">
-        <DiffEditor
-          key={gitDiffKey(selectedDiffPath)}
-          height="100%"
+        <ReadOnlyDiffViewer
+          key={`git-diff:${selectedDiffPath}`}
           original={originalContent ?? ""}
           modified={modifiedContent ?? ""}
-          {...gitDiffModelPaths(selectedDiffPath)}
-          language={inferLanguage(selectedDiffPath)}
-          theme="vs-dark"
-          options={{
-            readOnly: true,
-            renderSideBySide: true,
-            hideUnchangedRegions: { enabled: true },
-            minimap: { enabled: false },
-            scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6, useShadows: false },
-            overviewRulerLanes: 0,
-            hideCursorInOverviewRuler: true,
-            scrollBeyondLastLine: false,
-            scrollBeyondLastColumn: 0,
-            fontSize: 13,
-            automaticLayout: true,
-          }}
+          splitView
+          testId="git-read-only-diff-viewer"
         />
       </div>
     </div>
@@ -449,6 +424,7 @@ export function EditorArea() {
                 {tab.kind === "agent-diff" ? (
                   <AgentDiffViewer
                     tab={tab}
+                    isActive={isActive}
                     onSelectEdit={(idx) =>
                       dispatch(
                         agentDiffTabUpdated({
@@ -479,6 +455,7 @@ export function EditorArea() {
                     modifiedContent={diffModifiedContent}
                     diffNotice={diffNotice}
                     isLoadingDiff={isLoadingDiff}
+                    isActive={isActive}
                   />
                 ) : tab.kind === "live-cockpit" ? (
                   <TaskCockpitPane />

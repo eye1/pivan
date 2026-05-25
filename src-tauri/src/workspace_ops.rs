@@ -2,7 +2,7 @@ use base64::Engine;
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::Command;
 
 use crate::{
@@ -335,6 +335,16 @@ pub(crate) fn ensure_workspace_path_allow_missing(
         return ensure_workspace_path(workspace_root, requested_path);
     }
 
+    if normalized
+        .components()
+        .any(|component| matches!(component, Component::ParentDir))
+    {
+        return Err(format!(
+            "Path is outside workspace root: {}",
+            normalized.display()
+        ));
+    }
+
     let canonical_root = workspace_root.canonicalize().map_err(|err| {
         format!(
             "Failed to resolve workspace root {}: {}",
@@ -343,14 +353,21 @@ pub(crate) fn ensure_workspace_path_allow_missing(
         )
     })?;
 
-    let parent = normalized
-        .parent()
-        .ok_or_else(|| format!("Failed to resolve parent for path {}", normalized.display()))?;
-    let canonical_parent = parent
+    let mut existing_ancestor = normalized.as_path();
+    while !existing_ancestor.exists() {
+        existing_ancestor = existing_ancestor.parent().ok_or_else(|| {
+            format!(
+                "Failed to resolve existing ancestor for path {}",
+                normalized.display()
+            )
+        })?;
+    }
+
+    let canonical_ancestor = existing_ancestor
         .canonicalize()
         .map_err(|err| format!("Failed to resolve path {}: {}", normalized.display(), err))?;
 
-    if !canonical_parent.starts_with(&canonical_root) {
+    if !canonical_ancestor.starts_with(&canonical_root) {
         return Err(format!(
             "Path is outside workspace root: {}",
             normalized.display()
@@ -720,6 +737,31 @@ mod tests {
             normalize_workspace_candidate(workspace, "/tmp/file.txt"),
             PathBuf::from("/tmp/file.txt")
         );
+    }
+
+    #[test]
+    fn test_ensure_workspace_path_allow_missing_accepts_missing_parent_chain_inside_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("epics")).unwrap();
+        let missing = dir
+            .path()
+            .join("epics/E0010/content/example-pipelines/deleted.yaml");
+
+        let resolved =
+            ensure_workspace_path_allow_missing(dir.path(), &missing.display().to_string())
+                .unwrap();
+
+        assert_eq!(resolved, missing);
+    }
+
+    #[test]
+    fn test_ensure_workspace_path_allow_missing_rejects_parent_dir_escape() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("epics")).unwrap();
+
+        let result = ensure_workspace_path_allow_missing(dir.path(), "../outside/deleted.yaml");
+
+        assert!(result.is_err());
     }
 
     // -----------------------------------------------------------------------

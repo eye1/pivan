@@ -507,11 +507,18 @@ fn normalize_git_hub_remote(remote: &str) -> Option<String> {
 }
 
 fn resolve_git_root(path: &Path) -> Result<Option<PathBuf>, String> {
-    let working_dir = if path.is_dir() {
+    let mut working_dir = if path.is_dir() {
         path.to_path_buf()
     } else {
         path.parent().unwrap_or(path).to_path_buf()
     };
+
+    while !working_dir.exists() {
+        let Some(parent) = working_dir.parent() else {
+            return Ok(None);
+        };
+        working_dir = parent.to_path_buf();
+    }
 
     let output = Command::new("git")
         .arg("-C")
@@ -852,6 +859,18 @@ mod tests {
                 "repohub-gui/src/App.tsx".to_string()
             ]
         );
+    }
+
+    #[test]
+    fn test_resolve_git_root_accepts_missing_parent_chain_inside_repo() {
+        let workspace = init_workspace(false);
+        let deleted_path = workspace
+            .path()
+            .join("epics/E0010/content/example-pipelines/deleted.yaml");
+
+        let repo_root = resolve_git_root(&deleted_path).unwrap().unwrap();
+
+        assert_eq!(repo_root, workspace.path().canonicalize().unwrap());
     }
 
     #[test]

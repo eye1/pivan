@@ -57,10 +57,7 @@ export function registerMonacoInjector(fn: TextInjector): () => void {
 
 function isMonacoFocused(): boolean {
   const el = document.activeElement;
-  return (
-    el !== null &&
-    (el.closest(".monaco-editor") !== null || el.closest(".monaco-diff-editor") !== null)
-  );
+  return el !== null && el.closest(".monaco-editor") !== null;
 }
 
 function injectIntoDomElement(text: string): boolean {

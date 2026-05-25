@@ -22,30 +22,6 @@ export function initialWindowStart(editCount: number): number {
   return Math.max(0, editCount - DIFF_EDIT_WINDOW_SIZE);
 }
 
-// ── cockpitDiffModel — cockpit diff model key + path helpers ──
-
-export function cockpitDiffKey(
-  turnId: string,
-  editIdx: number | "total",
-  path: string,
-  version?: string,
-): string {
-  return `${turnId}:${String(editIdx)}:${version ?? "v0"}:${path}`;
-}
-
-export function cockpitDiffModelPaths(
-  turnId: string,
-  editIdx: number | "total",
-  path: string,
-  version?: string,
-) {
-  const segment = `${turnId}/${String(editIdx)}/${version ?? "v0"}/${path}`;
-  return {
-    originalModelPath: `cockpit-original://${segment}`,
-    modifiedModelPath: `cockpit-modified://${segment}`,
-  };
-}
-
 // ── cockpitTurnHelpers — harness-path filtering and turn file helpers ──
 
 /** @public used internally by getCockpitDiffFiles */
@@ -67,29 +43,4 @@ export function getTurnFiles(turn: CockpitTurn): CockpitTurnFile[] {
 
 export function getVisibleTurns(turns: CockpitTurn[]): CockpitTurn[] {
   return turns.filter((turn) => getTurnFiles(turn).some((file) => file.edits.length > 0));
-}
-
-// ── diffModelPaths — model-path generators for Monaco diff editors ──
-
-export function agentDiffKey(tabId: string, editIdx: number | "total"): string {
-  return `${tabId}:${String(editIdx)}`;
-}
-
-export function agentDiffModelPaths(tabId: string, editIdx: number | "total") {
-  const segment = `${tabId}/${String(editIdx)}`;
-  return {
-    originalModelPath: `agent-diff-original://${segment}`,
-    modifiedModelPath: `agent-diff-modified://${segment}`,
-  };
-}
-
-export function gitDiffKey(path: string): string {
-  return `git-diff:${path}`;
-}
-
-export function gitDiffModelPaths(path: string) {
-  return {
-    originalModelPath: `git-diff-original://${path}`,
-    modifiedModelPath: `git-diff-modified://${path}`,
-  };
 }

@@ -5,7 +5,9 @@ import {
   userLiveSessionChanged,
   piRpcSessionRegistered,
   piRpcSessionUnregistered,
+  harnessSessionEnded,
 } from "../store/slices/harnessSlice";
+import { taskRemembered } from "../store/slices/sessionsSlice";
 import { selectPiStatuses } from "../store/selectors/piRpcSelectors";
 import { piRpcStartSession, piRpcCloseSession } from "../services/piRpc";
 import {
@@ -94,6 +96,8 @@ export function PiSessionPanel() {
 
       await piRpcCloseSession(sessionId);
       if (closingCockpitSessionId !== null && closingCockpitSessionId !== undefined) {
+        dispatch(harnessSessionEnded({ sessionId: closingCockpitSessionId }));
+        dispatch(taskRemembered({ sessionId: closingCockpitSessionId, taskPath: null }));
         dispatch(piRpcSessionUnregistered(closingCockpitSessionId));
       }
       dispatch(sessionDisconnected(sessionId));
@@ -103,7 +107,6 @@ export function PiSessionPanel() {
   );
 
   useEffect(() => {
-    if (!import.meta.env.DEV) return;
     let cancelled = false;
     let unlisten: (() => void) | null = null;
 

@@ -75,7 +75,7 @@ export function routePiCommand(
   }
 }
 
-// ── piEditDiffParser — derive Monaco diff content directly from edit tool input ──
+// ── piEditDiffParser — derive static diff content directly from edit tool input ──
 
 export function buildEditDiffModels(input: unknown): { original: string; modified: string } {
   const args = input as { edits?: Array<{ oldText?: string; newText?: string }> } | undefined;
