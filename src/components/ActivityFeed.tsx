@@ -5,33 +5,11 @@
  * streaming indicators, and special-case rendering for edit/write tools.
  */
 import React from "react";
-import Editor from "@monaco-editor/react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { ActivityEntry } from "./PiActivityEntry";
-import { EditDiffViewer } from "./PiEditDiffViewer";
+import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
+import { PiReadFileReference } from "./PiReadFileReference";
 import { formatToolInput, formatToolResultMeta, getToolDisplayInfo, truncateJson } from "../lib/pi";
-import { inferLanguage } from "../parsers";
-import { useMonacoWheelCapture } from "../hooks/useMonacoWheelCapture";
-
-/** Shared Monaco read-only options used by write/edit renderers. */
-const READONLY_EDITOR_OPTIONS = {
-  readOnly: true,
-  minimap: { enabled: false },
-  wordWrap: "on" as const,
-  scrollbar: {
-    verticalScrollbarSize: 6,
-    horizontalScrollbarSize: 6,
-    useShadows: false,
-    handleMouseWheel: false,
-  },
-  overviewRulerLanes: 0,
-  hideCursorInOverviewRuler: true,
-  fontSize: 12,
-  lineNumbers: "off" as const,
-  folding: false,
-  automaticLayout: true,
-  scrollBeyondLastLine: false,
-};
 
 interface ActivityFeedProps {
   activityLog: PiRpcActivityEntry[];
@@ -40,8 +18,6 @@ interface ActivityFeedProps {
 }
 
 export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityFeedProps) {
-  const attachMonacoCapture = useMonacoWheelCapture();
-
   if (activityLog.length === 0) return null;
 
   const rendered: React.ReactNode[] = [];
@@ -103,7 +79,7 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
         const toolDisplay = getToolDisplayInfo(tu.name, tu.input);
         const toolDetail =
           toolDisplay.detail || formatToolInput(tu.name, tu.input) || truncateJson(tu.input, 80);
-        const resultMeta = formatToolResultMeta(tr.content);
+        const resultMeta = tr.resultMeta ?? formatToolResultMeta(tr.content);
         const isEmptyPreviousWrite = isWriteTool && tr.diffPayload?.before === "";
         rendered.push(
           <details
@@ -123,46 +99,22 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
             </summary>
             <div className="pi-entry-body pi-tool-body">
               {isEmptyPreviousWrite && tr.diffPayload ? (
-                <Editor
-                  height={Math.min(
-                    400,
-                    Math.max(100, tr.diffPayload.after.split("\n").length * 18),
-                  )}
-                  defaultLanguage={inferLanguage(toolFilePath)}
-                  value={tr.diffPayload.after}
-                  theme="vs-dark"
-                  onMount={attachMonacoCapture}
-                  options={READONLY_EDITOR_OPTIONS}
-                />
+                <PiCodePreview content={tr.diffPayload.after} filePath={toolFilePath} />
               ) : (isEditTool || isWriteTool) && tu.input && tr.diffPayload ? (
-                <EditDiffViewer
+                <PiStaticDiffViewer
                   input={tu.input}
                   filePath={toolFilePath}
                   diffPayload={tr.diffPayload}
                 />
               ) : isWriteTool && tu.input ? (
-                <Editor
-                  height={Math.min(
-                    400,
-                    Math.max(100, ((toolInput.content as string) || "").split("\n").length * 18),
-                  )}
-                  defaultLanguage={inferLanguage(toolFilePath)}
-                  value={(toolInput.content as string) || ""}
-                  theme="vs-dark"
-                  onMount={attachMonacoCapture}
-                  options={READONLY_EDITOR_OPTIONS}
+                <PiCodePreview
+                  content={(toolInput.content as string) || ""}
+                  filePath={toolFilePath}
                 />
-              ) : isReadTool ? (
-                <Editor
-                  height={Math.min(400, Math.max(100, tr.content.split("\n").length * 18))}
-                  defaultLanguage={inferLanguage(toolFilePath)}
-                  value={tr.content}
-                  theme="vs-dark"
-                  onMount={attachMonacoCapture}
-                  options={READONLY_EDITOR_OPTIONS}
-                />
+              ) : isReadTool && toolFilePath ? (
+                <PiReadFileReference filePath={toolFilePath} meta={resultMeta} />
               ) : isEditTool && tu.input ? (
-                <EditDiffViewer input={tu.input} filePath={toolFilePath} />
+                <PiStaticDiffViewer input={tu.input} filePath={toolFilePath} />
               ) : isBashTool ? (
                 <div className="pi-bash-result">
                   {toolDetail && <pre className="pi-bash-command">$ {toolDetail}</pre>}

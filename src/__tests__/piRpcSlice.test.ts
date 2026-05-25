@@ -444,6 +444,52 @@ describe("piRpcSlice — toolUseEnded", () => {
     expect((result as { filePath?: string }).filePath).toBe("/f.txt");
   });
 
+  it("omits successful read file contents while preserving path and result metadata", () => {
+    let state = withSession({ s1: { ...emptySession(), isRunning: true } });
+    state = reduce(
+      state,
+      toolUseEnded({
+        sessionId: "s1",
+        toolUseId: "read-1",
+        content: "line one\nline two",
+        isError: false,
+        toolName: "read",
+        filePath: "src/App.tsx",
+      }),
+    );
+    const result = state.sessions["s1"].activityLog[0];
+    expect((result as { content: string }).content).toBe("");
+    expect((result as { toolName?: string }).toolName).toBe("read");
+    expect((result as { filePath?: string }).filePath).toBe("src/App.tsx");
+    expect((result as { resultMeta?: string }).resultMeta).toBe("2 lines · 17 chars");
+  });
+
+  it("infers read metadata from the matching tool-use before omitting contents", () => {
+    let state = withSession({
+      s1: {
+        ...emptySession(),
+        isRunning: true,
+        activityLog: [
+          { type: "tool-use", id: "read-1", name: "read", input: { path: "src/App.tsx" }, ts: 1 },
+        ],
+      },
+    });
+    state = reduce(
+      state,
+      toolUseEnded({
+        sessionId: "s1",
+        toolUseId: "read-1",
+        content: "line one\nline two",
+        isError: false,
+      }),
+    );
+    const result = state.sessions["s1"].activityLog[1];
+    expect((result as { content: string }).content).toBe("");
+    expect((result as { toolName?: string }).toolName).toBe("read");
+    expect((result as { filePath?: string }).filePath).toBe("src/App.tsx");
+    expect((result as { resultMeta?: string }).resultMeta).toBe("2 lines · 17 chars");
+  });
+
   it("marks errors with isError=true", () => {
     let state = withSession({ s1: { ...emptySession(), isRunning: true } });
     state = reduce(
@@ -680,12 +726,11 @@ it("clears activeSessionId when the last session is removed", () => {
 });
 
 // ---------------------------------------------------------------------------
-// MAX_ACTIVITY_LOG trimming
+// Activity log viewport compaction
 // ---------------------------------------------------------------------------
 
-describe("piRpcSlice — MAX_ACTIVITY_LOG trimming (200)", () => {
-  it("trims the activity log to max 200 entries", () => {
-    // Fill with 200 non-text entries, then add one more — length must be capped
+describe("piRpcSlice — activity log viewport compaction", () => {
+  it("keeps all activity entries and compacts only entries older than the latest 100", () => {
     let state = withSession({
       s1: {
         ...emptySession(),
@@ -696,24 +741,27 @@ describe("piRpcSlice — MAX_ACTIVITY_LOG trimming (200)", () => {
         })),
       },
     });
+
     state = reduce(state, textReceived({ sessionId: "s1", delta: "overflow" }));
+
     const log = state.sessions["s1"].activityLog;
-    // Max length enforced — should not exceed 200
-    expect(log.length).toBeLessThanOrEqual(200);
-    // The new entry (overflow) must be present
+    expect(log).toHaveLength(201);
+    expect(log.slice(0, 101).every((entry) => entry.type === "compact")).toBe(true);
+    expect(log.slice(101).every((entry) => entry.type !== "compact")).toBe(true);
     const lastEntry = log[log.length - 1];
     expect(lastEntry.type).toBe("text");
     expect((lastEntry as { delta: string }).delta).toBe("overflow");
   });
 
-  it("keeps all entries when below 200", () => {
+  it("does not compact entries while the latest full window has 100 entries", () => {
     let state = withSession({ s1: { ...emptySession(), activityLog: [] } });
     for (let i = 0; i < 50; i++) {
       state = reduce(state, textReceived({ sessionId: "s1", delta: `m${i}` }));
       state = reduce(state, thinkingReceived({ sessionId: "s1", delta: "..." }));
     }
     const log = state.sessions["s1"].activityLog;
-    expect(log.length).toBeLessThanOrEqual(200);
+    expect(log).toHaveLength(100);
+    expect(log.every((entry) => entry.type !== "compact")).toBe(true);
   });
 });
 

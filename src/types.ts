@@ -78,7 +78,7 @@ export type MultiRepoGitStatus = GitRepoStatus[];
 
 export type AgentStatus = "busy" | "idle" | "unknown";
 
-type EditSource = "pi-rpc";
+type EditSource = "pi-rpc" | "pi-rpc-tool-result-diff";
 
 type EditHunk = {
   toolCallId?: string;

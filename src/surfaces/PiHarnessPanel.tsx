@@ -10,7 +10,13 @@ import { routePiCommand } from "../lib/pi";
 import type { PiCommandAction } from "../lib/pi";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
-import { piRpcSendInput, piRpcSendAnswer, piRpcSendAbort, piRpcSendRaw } from "../services/piRpc";
+import {
+  piRpcLoadSessionActivity,
+  piRpcSendInput,
+  piRpcSendAnswer,
+  piRpcSendAbort,
+  piRpcSendRaw,
+} from "../services/piRpc";
 import {
   sessionError,
   turnAborted,
@@ -19,6 +25,7 @@ import {
   userInputSent,
   clearActivity,
   clearError,
+  activityLoaded,
 } from "../store/slices/piRpcSlice";
 
 import { formatRelativeTime } from "../lib/format";
@@ -92,6 +99,7 @@ export function PiHarnessPanel({
   const [resumeSessions, setResumeSessions] = useState<
     Array<{ id: string; path: string; label: string; timestamp: string }>
   >([]);
+  const [activeSessionPath, setActiveSessionPath] = useState<string | null>(null);
   const [allCommands, setAllCommands] = useState<
     Array<{ name: string; description: string; source: string }>
   >([]);
@@ -276,6 +284,17 @@ export function PiHarnessPanel({
     },
     [dispatch, inputText, isRunning, isCompacting, sessionId, onRename, executeAction],
   );
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    const listener = (event: Event) => {
+      const detail = (event as CustomEvent<{ sessionId?: string; text?: string }>).detail;
+      if (detail?.sessionId !== sessionId || !detail.text) return;
+      handleSend(detail.text);
+    };
+    window.addEventListener("repohub-dev-bridge-send-pi-input", listener);
+    return () => window.removeEventListener("repohub-dev-bridge-send-pi-input", listener);
+  }, [handleSend, sessionId]);
 
   // ── Handle key events ──
   const handleKeyDown = useCallback(
@@ -517,6 +536,14 @@ export function PiHarnessPanel({
           }}
           onSelect={(item) => {
             const s = item as (typeof resumeSessions)[0];
+            setActiveSessionPath(s.path);
+            void piRpcLoadSessionActivity(s.path)
+              .then((history) => {
+                dispatch(activityLoaded({ sessionId, entries: history.entries }));
+              })
+              .catch((error: unknown) => {
+                console.warn("Failed to load Pi session activity", error);
+              });
             void piRpcSendRaw(
               sessionId,
               JSON.stringify({ type: "resume_session", sessionPath: s.path }),
@@ -547,7 +574,18 @@ export function PiHarnessPanel({
         <SessionTreeModal
           entries={treeEntries}
           onBranch={(entryId) => {
-            dispatch(clearActivity(sessionId));
+            if (activeSessionPath) {
+              void piRpcLoadSessionActivity(activeSessionPath, entryId)
+                .then((history) => {
+                  dispatch(activityLoaded({ sessionId, entries: history.entries }));
+                })
+                .catch((error: unknown) => {
+                  console.warn("Failed to load fork base activity", error);
+                  dispatch(clearActivity(sessionId));
+                });
+            } else {
+              dispatch(clearActivity(sessionId));
+            }
             void piRpcSendRaw(sessionId, JSON.stringify({ type: "session_branch", entryId }));
             setUserClosedTree(true);
             setTreeEntries([]);

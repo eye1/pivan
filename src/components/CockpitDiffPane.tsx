@@ -125,6 +125,7 @@ export function CockpitDiffPane({
     return turn && file ? { turn, file } : null;
   }, [selection, turns]);
   const edits = selectedFile?.file.edits ?? [];
+  const canShowTotalDiff = !edits.some((edit) => edit.source === "pi-rpc-tool-result-diff");
   const {
     visibleEdits,
     olderCount,
@@ -135,9 +136,18 @@ export function CockpitDiffPane({
     setSelectedEditIdx,
     windowStart,
     setWindowStart,
-  } = useEditWindow(edits);
+  } = useEditWindow(edits, undefined, undefined, { allowTotal: canShowTotalDiff });
 
   const isViewingLatest = selectedEditIdx === "total" || selectedEditIdx === edits.length - 1;
+  const selectedEdit =
+    selectedEditIdx === "total"
+      ? edits[edits.length - 1]
+      : typeof selectedEditIdx === "number"
+        ? edits[selectedEditIdx]
+        : undefined;
+  const diffVersion = selectedEdit
+    ? `${edits.length}:${selectedEdit.ts}:${original.length}:${modified.length}`
+    : "empty";
   // Cockpit always uses internal mode — these are always defined
   const noDiff =
     selectedEditIdx === undefined ||
@@ -245,7 +255,7 @@ export function CockpitDiffPane({
             +{newerCount} newer ►
           </button>
         ) : null}
-        {edits.length > 1 ? (
+        {edits.length > 1 && canShowTotalDiff ? (
           <button
             className={`agent-diff-edit-tab total${selectedEditIdx === "total" ? " active" : ""}`}
             onClick={() => setSelectedEditIdx("total")}
@@ -259,17 +269,19 @@ export function CockpitDiffPane({
           <div className="review-gutter-hint">Click line numbers to add review comments</div>
         ) : null}
         <DiffEditor
-          key={cockpitDiffKey(selection.turnId, selectedEditIdx, selection.path)}
+          key={cockpitDiffKey(selection.turnId, selectedEditIdx, selection.path, diffVersion)}
           height="100%"
           original={original}
           modified={modified}
-          {...cockpitDiffModelPaths(selection.turnId, selectedEditIdx, selection.path)}
+          {...cockpitDiffModelPaths(selection.turnId, selectedEditIdx, selection.path, diffVersion)}
           language={inferLanguage(selectedFile.file.path)}
           theme="vs-dark"
           onMount={handleDiffMount}
           options={{
             readOnly: true,
             renderSideBySide: false,
+            renderIndicators: true,
+            ignoreTrimWhitespace: false,
             hideUnchangedRegions: { enabled: true, minimumLineCount: 1, contextLineCount: 3 },
             minimap: { enabled: false },
             scrollbar: { verticalScrollbarSize: 6, horizontalScrollbarSize: 6, useShadows: false },

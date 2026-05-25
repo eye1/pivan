@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
 import {
@@ -14,6 +14,7 @@ import {
   sessionDisconnected,
   sessionRemoved,
 } from "../store/slices/piRpcSlice";
+import { onDevBridgeCommand } from "../services/devBridgeEvents";
 import { PiHarnessPanel } from "./PiHarnessPanel";
 
 interface PiTabInfo {
@@ -47,7 +48,7 @@ export function PiSessionPanel() {
   }, []);
 
   const openPiTab = useCallback(() => {
-    if (!workspaceRoot) return;
+    if (!workspaceRoot) return null;
     piTabCounter += 1;
     const sid = `pi-session-${crypto.randomUUID()}`;
     const label = `Pi ${piTabCounter}`;
@@ -63,6 +64,7 @@ export function PiSessionPanel() {
       dispatch(userLiveSessionChanged(cockpitSessionId));
       setPiFocusCounter((c) => c + 1);
     });
+    return sid;
   }, [dispatch, workspaceRoot]);
 
   const selectPiTab = useCallback(
@@ -99,6 +101,40 @@ export function PiSessionPanel() {
     },
     [dispatch, piTabs],
   );
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return;
+    let cancelled = false;
+    let unlisten: (() => void) | null = null;
+
+    void onDevBridgeCommand((command) => {
+      if (cancelled) return;
+      if (command.type === "open-pi-session") {
+        openPiTab();
+        return;
+      }
+      if (command.type === "send-pi-input") {
+        const targetSessionId = command.sessionId ?? activePiSessionId;
+        if (!targetSessionId || !command.text?.trim()) {
+          console.warn("[dev-bridge] send-pi-input requires an active Pi session and text");
+          return;
+        }
+        window.dispatchEvent(
+          new CustomEvent("repohub-dev-bridge-send-pi-input", {
+            detail: { sessionId: targetSessionId, text: command.text },
+          }),
+        );
+      }
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlisten = fn;
+    });
+
+    return () => {
+      cancelled = true;
+      unlisten?.();
+    };
+  }, [activePiSessionId, openPiTab]);
 
   const showPlaceholder = piTabs.length === 0;
 

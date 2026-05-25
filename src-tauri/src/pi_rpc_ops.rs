@@ -279,6 +279,7 @@ pub(crate) enum PiRpcEvent {
         tool_use_id: String,
         content: String,
         is_error: bool,
+        details: Option<serde_json::Value>,
     },
     ToolCallStart {
         content_index: usize,
@@ -374,34 +375,36 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
                     "thinking_end" => PiRpcEvent::ThinkingEnd,
                     // toolcall_start/delta/end are internal message-update events.
                     "toolcall_start" => {
-                        // Try to get the tool id and name from the message content blocks
-                        let mut tool_call_id = String::new();
-                        let tool_name = val
-                            .get("message")
-                            .and_then(|m| m.get("content"))
-                            .and_then(|c| c.as_array())
-                            .and_then(|blocks| {
-                                blocks.iter().find_map(|b| {
-                                    if b.get("type").and_then(|v| v.as_str()) == Some("tool_use") {
-                                        // Extract both id and name
-                                        tool_call_id = b
-                                            .get("id")
-                                            .and_then(|v| v.as_str())
-                                            .unwrap_or("")
-                                            .to_string();
-                                        b.get("name")
-                                            .and_then(|v| v.as_str())
-                                            .map(|s| s.to_string())
-                                    } else {
-                                        None
-                                    }
-                                })
-                            })
-                            .unwrap_or_default();
                         let content_index = assistant_event
                             .get("contentIndex")
                             .and_then(|v| v.as_u64())
                             .unwrap_or(0) as usize;
+                        // The message content array may contain multiple tool_use blocks. Match
+                        // by assistantMessageEvent.contentIndex; taking the first tool_use can
+                        // associate streamed edit args with a previous read/bash call.
+                        let (tool_call_id, tool_name) = val
+                            .get("message")
+                            .and_then(|m| m.get("content"))
+                            .and_then(|c| c.as_array())
+                            .and_then(|blocks| blocks.get(content_index))
+                            .filter(|block| {
+                                block.get("type").and_then(|v| v.as_str()) == Some("tool_use")
+                            })
+                            .map(|block| {
+                                (
+                                    block
+                                        .get("id")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("")
+                                        .to_string(),
+                                    block
+                                        .get("name")
+                                        .and_then(|v| v.as_str())
+                                        .unwrap_or("")
+                                        .to_string(),
+                                )
+                            })
+                            .unwrap_or_else(|| (String::new(), String::new()));
                         PiRpcEvent::ToolCallStart {
                             content_index,
                             tool_name,
@@ -480,10 +483,15 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
                 .unwrap_or("")
                 .to_string();
             let is_error = val["isError"].as_bool().unwrap_or(false);
+            let details = val
+                .get("result")
+                .and_then(|result| result.get("details"))
+                .cloned();
             PiRpcEvent::ToolResult {
                 tool_use_id,
                 content,
                 is_error,
+                details,
             }
         }
         "extension_ui_request" => {
@@ -553,6 +561,28 @@ fn streaming_tool_call_update_id(tool_call_id: &str, content_index: usize) -> St
     } else {
         tool_call_id.to_string()
     }
+}
+
+fn final_tool_call_args_and_name(
+    accumulated: Option<(String, String, String)>,
+    tool_name: &str,
+    args_json: &str,
+) -> (String, String) {
+    let (acc_json, acc_name, _) = accumulated.unwrap_or_default();
+    let final_args_available = !args_json.is_empty() && args_json != "{}";
+    let final_name_available = !tool_name.is_empty() && tool_name != "tool";
+
+    let args = if final_args_available {
+        args_json.to_string()
+    } else {
+        acc_json
+    };
+    let name = if final_name_available {
+        tool_name.to_string()
+    } else {
+        acc_name
+    };
+    (args, name)
 }
 
 // ── Event emission helper ──
@@ -821,6 +851,122 @@ fn pending_file_edit(
         before,
         input: input.clone(),
     })
+}
+
+fn pending_file_edit_from_args_json(
+    tool_call_id: &str,
+    tool_name: &str,
+    args_json: &str,
+) -> Option<PendingFileEdit> {
+    let input = serde_json::from_str::<serde_json::Value>(args_json).ok()?;
+    pending_file_edit(tool_call_id, tool_name, &input)
+}
+
+fn parse_pi_tool_diff_line(line: &str) -> Option<(char, Option<usize>, String)> {
+    let marker = line.chars().next()?;
+    if marker != '+' && marker != '-' && marker != ' ' {
+        return None;
+    }
+    let rest = line.get(marker.len_utf8()..)?.trim_start();
+    if rest == "..." {
+        return Some((marker, None, "…".to_string()));
+    }
+    let (line_no_raw, content) = rest.split_once(' ').unwrap_or((rest, ""));
+    let line_no = line_no_raw.parse::<usize>().ok();
+    Some((marker, line_no, content.to_string()))
+}
+
+fn diff_payload_from_pi_tool_diff(
+    pending: PendingFileEdit,
+    diff: &str,
+) -> Result<PiRpcDiffPayload, String> {
+    let path = pending.path.to_string_lossy().to_string();
+    let mut before_lines = Vec::new();
+    let mut after_lines = Vec::new();
+    let mut before_start_line = None;
+    let mut before_end_line = None;
+    let mut after_start_line = None;
+    let mut after_end_line = None;
+
+    for line in diff.lines() {
+        let Some((marker, line_no, content)) = parse_pi_tool_diff_line(line) else {
+            continue;
+        };
+        match marker {
+            '-' => {
+                if before_start_line.is_none() {
+                    before_start_line = line_no;
+                }
+                before_end_line = line_no.or(before_end_line);
+                before_lines.push(content);
+            }
+            '+' => {
+                if after_start_line.is_none() {
+                    after_start_line = line_no;
+                }
+                after_end_line = line_no.or(after_end_line);
+                after_lines.push(content);
+            }
+            ' ' => {
+                if before_start_line.is_none() {
+                    before_start_line = line_no;
+                }
+                if after_start_line.is_none() {
+                    after_start_line = line_no;
+                }
+                before_end_line = line_no.or(before_end_line);
+                after_end_line = line_no.or(after_end_line);
+                before_lines.push(content.clone());
+                after_lines.push(content);
+            }
+            _ => {}
+        }
+    }
+
+    let before = before_lines.join("\n");
+    let after = after_lines.join("\n");
+    if before.is_empty() && after.is_empty() {
+        return Err("Pi tool diff did not contain parseable lines".to_string());
+    }
+    if before.len() + after.len() > MAX_RPC_DIFF_PAYLOAD_BYTES {
+        return Err("Pi RPC edit diff payload exceeds size cap".to_string());
+    }
+
+    let hunk = PiRpcEditHunk {
+        tool_call_id: Some(pending.tool_call_id.clone()),
+        tool_name: pending.tool_name.clone(),
+        path: path.clone(),
+        before_start_line,
+        before_end_line,
+        after_start_line,
+        after_end_line,
+        old_text: before.clone(),
+        new_text: after.clone(),
+        match_status: "pi-tool-diff".to_string(),
+    };
+
+    Ok(PiRpcDiffPayload {
+        before,
+        after,
+        source: "pi-rpc-tool-result-diff".to_string(),
+        tool_call_id: Some(pending.tool_call_id),
+        tool_name: pending.tool_name,
+        hunks: vec![hunk],
+    })
+}
+
+fn finalized_edit_diff_payload(
+    pending: PendingFileEdit,
+    details: Option<&serde_json::Value>,
+) -> Result<PiRpcDiffPayload, String> {
+    if pending.tool_name == "edit" {
+        let diff = details
+            .and_then(|value| value.get("diff"))
+            .and_then(|value| value.as_str())
+            .ok_or_else(|| "Pi edit result did not include details.diff".to_string())?;
+        return diff_payload_from_pi_tool_diff(pending, diff);
+    }
+    finalize_pending_file_edit(pending)
 }
 
 fn finalize_pending_file_edit(pending: PendingFileEdit) -> Result<PiRpcDiffPayload, String> {
@@ -1109,6 +1255,149 @@ pub(crate) fn list_sessions_json() -> Result<String, String> {
     )
 }
 
+fn message_content_text(content: &JsonValue) -> String {
+    if let Some(s) = content.as_str() {
+        return s.to_string();
+    }
+    content
+        .as_array()
+        .map(|blocks| {
+            blocks
+                .iter()
+                .filter_map(|block| block.get("text").and_then(|v| v.as_str()))
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .unwrap_or_default()
+}
+
+fn block_text(block: &JsonValue, key: &str) -> String {
+    block
+        .get(key)
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string()
+}
+
+fn session_activity_ts(message: &JsonValue, fallback: usize) -> u64 {
+    message
+        .get("timestamp")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(fallback as u64)
+}
+
+/// Load a compact GUI activity history from a durable pi session `.jsonl` file.
+///
+/// This is intentionally presentation-oriented: the session file remains the
+/// durable source of truth, while Redux receives only bounded activity entries.
+pub(crate) fn load_session_activity(
+    path: &Path,
+    max_entries: usize,
+    stop_message_id: Option<&str>,
+) -> Result<JsonValue, String> {
+    let file = fs::File::open(path)
+        .map_err(|e| format!("Failed to open session history {}: {e}", path.display()))?;
+    let reader = BufReader::new(file);
+    let mut entries: Vec<JsonValue> = Vec::new();
+
+    for (line_index, line) in reader.lines().enumerate() {
+        let raw = match line {
+            Ok(raw) => raw,
+            Err(_) => continue,
+        };
+        let val: JsonValue = match serde_json::from_str(&raw) {
+            Ok(val) => val,
+            Err(_) => continue,
+        };
+        if val.get("type").and_then(|v| v.as_str()) != Some("message") {
+            continue;
+        }
+        let message_id = val.get("id").and_then(|v| v.as_str()).unwrap_or("");
+        let should_stop = stop_message_id.is_some_and(|stop_id| stop_id == message_id);
+        let message = val.get("message").unwrap_or(&JsonValue::Null);
+        let ts = session_activity_ts(message, line_index + 1);
+        let role = message.get("role").and_then(|v| v.as_str()).unwrap_or("");
+        match role {
+            "user" => {
+                let text = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
+                if !text.is_empty() {
+                    entries.push(serde_json::json!({
+                        "type": "user-input",
+                        "text": text,
+                        "ts": ts,
+                    }));
+                }
+            }
+            "assistant" => {
+                if let Some(blocks) = message.get("content").and_then(|v| v.as_array()) {
+                    for block in blocks {
+                        match block.get("type").and_then(|v| v.as_str()).unwrap_or("") {
+                            "thinking" => {
+                                let delta = block_text(block, "thinking");
+                                if !delta.is_empty() {
+                                    entries.push(serde_json::json!({
+                                        "type": "thinking",
+                                        "delta": delta,
+                                        "complete": true,
+                                        "ts": ts,
+                                    }));
+                                }
+                            }
+                            "text" => {
+                                let delta = block_text(block, "text");
+                                if !delta.is_empty() {
+                                    entries.push(serde_json::json!({
+                                        "type": "text",
+                                        "delta": delta,
+                                        "ts": ts,
+                                    }));
+                                }
+                            }
+                            "toolCall" => {
+                                let id = block.get("id").and_then(|v| v.as_str()).unwrap_or("");
+                                let name =
+                                    block.get("name").and_then(|v| v.as_str()).unwrap_or("tool");
+                                let input =
+                                    block.get("arguments").cloned().unwrap_or(JsonValue::Null);
+                                entries.push(serde_json::json!({
+                                    "type": "tool-use",
+                                    "id": id,
+                                    "name": name,
+                                    "input": input,
+                                    "ts": ts,
+                                }));
+                            }
+                            _ => {}
+                        }
+                    }
+                }
+            }
+            "toolResult" => {
+                let content =
+                    message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
+                entries.push(serde_json::json!({
+                    "type": "tool-result",
+                    "toolUseId": message.get("toolCallId").and_then(|v| v.as_str()).unwrap_or(""),
+                    "toolName": message.get("toolName").and_then(|v| v.as_str()).unwrap_or("tool"),
+                    "content": content,
+                    "isError": message.get("isError").and_then(|v| v.as_bool()).unwrap_or(false),
+                    "ts": ts,
+                }));
+            }
+            _ => {}
+        }
+        if should_stop {
+            break;
+        }
+    }
+
+    let start = entries.len().saturating_sub(max_entries);
+    Ok(serde_json::json!({
+        "sessionPath": path.to_string_lossy(),
+        "entries": entries.into_iter().skip(start).collect::<Vec<_>>(),
+    }))
+}
+
 /// Resolve the pi binary path. Checks PATH, then known nvm/global locations.
 fn which_pi() -> Result<String, String> {
     // Try `which pi` first
@@ -1274,7 +1563,7 @@ fn run_event_loop<R: Runtime>(
                                         ..Default::default()
                                     },
                                 );
-                                pending_file_edits.insert(id.clone(), pending);
+                                pending_file_edits.entry(id.clone()).or_insert(pending);
                             }
                             emit_event(
                                 &app,
@@ -1293,12 +1582,15 @@ fn run_event_loop<R: Runtime>(
                             tool_use_id,
                             content,
                             is_error,
+                            details,
                         } => {
                             let mut diff_payload_for_tool_result = None;
                             if let Some(pending) = pending_file_edits.remove(tool_use_id) {
                                 if !*is_error {
                                     let file_path = pending.path.to_string_lossy().to_string();
-                                    if let Ok(diff_payload) = finalize_pending_file_edit(pending) {
+                                    if let Ok(diff_payload) =
+                                        finalized_edit_diff_payload(pending, details.as_ref())
+                                    {
                                         diff_payload_for_tool_result = Some(diff_payload.clone());
                                         emit_event(
                                             &app,
@@ -1465,31 +1757,32 @@ fn run_event_loop<R: Runtime>(
                             tool_name,
                             args_json,
                         } => {
-                            // Use the accumulated delta JSON if we have it; fall back to args_json from toolcall_end
-                            let (final_args, acc_tool_name) = if let Some((acc_json, name, _)) =
-                                tool_call_acc.remove(content_index)
-                            {
-                                let args = if !acc_json.is_empty() {
-                                    acc_json
-                                } else {
-                                    args_json.clone()
-                                };
-                                let name = if !name.is_empty() {
-                                    name
-                                } else {
-                                    tool_name.clone()
-                                };
-                                (args, name)
-                            } else {
-                                (args_json.clone(), tool_name.clone())
-                            };
+                            // Prefer the finalized toolCall payload for pre-execution capture.
+                            // The streamed accumulator is only a fallback: deltas can be partial,
+                            // and an earlier bug could attach their name to the wrong content block.
+                            let (final_args, final_tool_name) = final_tool_call_args_and_name(
+                                tool_call_acc.remove(content_index),
+                                tool_name,
+                                args_json,
+                            );
+                            if !tool_call_id.is_empty() {
+                                if let Some(pending) = pending_file_edit_from_args_json(
+                                    tool_call_id,
+                                    &final_tool_name,
+                                    &final_args,
+                                ) {
+                                    pending_file_edits
+                                        .entry(tool_call_id.clone())
+                                        .or_insert(pending);
+                                }
+                            }
                             emit_event(
                                 &app,
                                 "pi-rpc:toolcall-update",
                                 PiRpcEventPayload {
                                     session_id: sid.clone(),
                                     id: Some(tool_call_id.clone()),
-                                    name: Some(acc_tool_name),
+                                    name: Some(final_tool_name),
                                     input: Some(serde_json::Value::String(final_args)),
                                     ..Default::default()
                                 },
@@ -1690,16 +1983,18 @@ mod tests {
 
     #[test]
     fn test_map_tool_result() {
-        let raw = r#"{"type":"tool_execution_end","toolCallId":"call_1","result":{"content":[{"type":"text","text":"total 42"}]},"isError":false}"#;
+        let raw = r#"{"type":"tool_execution_end","toolCallId":"call_1","result":{"content":[{"type":"text","text":"total 42"}],"details":{"diff":"-1 old\n+1 new"}},"isError":false}"#;
         match map_raw_event(raw) {
             PiRpcEvent::ToolResult {
                 tool_use_id,
                 content,
                 is_error,
+                details,
             } => {
                 assert_eq!(tool_use_id, "call_1");
                 assert_eq!(content, "total 42");
                 assert!(!is_error);
+                assert_eq!(details.unwrap()["diff"], "-1 old\n+1 new");
             }
             other => panic!("Expected ToolResult, got {:?}", other),
         }
@@ -1794,6 +2089,38 @@ mod tests {
             }
             other => panic!("Expected ToolCallStart, got {:?}", other),
         }
+    }
+
+    #[test]
+    fn test_map_toolcall_start_uses_content_index_not_first_tool_use() {
+        let raw = r#"{"type":"message_update","message":{"content":[{"type":"tool_use","id":"call_read","name":"read"},{"type":"tool_use","id":"call_edit","name":"edit"}]},"assistantMessageEvent":{"type":"toolcall_start","contentIndex":1}}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::ToolCallStart {
+                content_index,
+                tool_name,
+                tool_call_id,
+            } => {
+                assert_eq!(content_index, 1);
+                assert_eq!(tool_name, "edit");
+                assert_eq!(tool_call_id, "call_edit");
+            }
+            other => panic!("Expected ToolCallStart, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_final_tool_call_prefers_authoritative_end_payload() {
+        let accumulated = Some((
+            "{\"path\":\"partial".to_string(),
+            "read".to_string(),
+            "call_read".to_string(),
+        ));
+        let args_json = r#"{"path":"file.md","oldText":"a","newText":"b"}"#;
+
+        let (args, name) = final_tool_call_args_and_name(accumulated, "edit", args_json);
+
+        assert_eq!(name, "edit");
+        assert_eq!(args, args_json);
     }
 
     #[test]
@@ -1903,6 +2230,61 @@ mod tests {
         assert_eq!(hunks[0].after_start_line, Some(1));
         assert_eq!(hunks[0].after_end_line, Some(3));
         assert_eq!(hunks[0].match_status, "write");
+    }
+
+    #[test]
+    fn test_diff_payload_from_pi_tool_diff_builds_monaco_hunk_models() {
+        let pending = PendingFileEdit {
+            tool_call_id: "call_1".to_string(),
+            tool_name: "edit".to_string(),
+            path: PathBuf::from("/tmp/example.md"),
+            before: None,
+            input: serde_json::json!({"path":"/tmp/example.md"}),
+        };
+        let diff = " 8 before context\n-9 old value\n+9 new value\n 10 after context\n   ...\n 42 later context";
+
+        let payload = diff_payload_from_pi_tool_diff(pending, diff).unwrap();
+
+        assert_eq!(payload.source, "pi-rpc-tool-result-diff");
+        assert_eq!(
+            payload.before,
+            "before context\nold value\nafter context\n…\nlater context"
+        );
+        assert_eq!(
+            payload.after,
+            "before context\nnew value\nafter context\n…\nlater context"
+        );
+        assert_eq!(payload.hunks[0].before_start_line, Some(8));
+        assert_eq!(payload.hunks[0].before_end_line, Some(42));
+        assert_eq!(payload.hunks[0].after_start_line, Some(8));
+        assert_eq!(payload.hunks[0].after_end_line, Some(42));
+        assert_eq!(payload.hunks[0].match_status, "pi-tool-diff");
+    }
+
+    #[test]
+    fn test_pending_file_edit_from_toolcall_end_captures_before_pre_mutation() {
+        let dir = tempdir().unwrap();
+        let path = dir.path().join("drawer.md");
+        let before = "The promotion came with a tiny tie that reads figurative.\n";
+        let after = "The promotion came with a tiny fez that reads figurative.\n";
+        fs::write(&path, before).unwrap();
+
+        let args_json = serde_json::json!({
+            "path": path,
+            "oldText": "tiny tie",
+            "newText": "tiny fez"
+        })
+        .to_string();
+        let pending = pending_file_edit_from_args_json("call_1", "edit", &args_json).unwrap();
+
+        fs::write(&pending.path, after).unwrap();
+        let payload = finalize_pending_file_edit(pending).unwrap();
+
+        assert_eq!(payload.before, before);
+        assert_eq!(payload.after, after);
+        assert_eq!(payload.hunks[0].before_start_line, Some(1));
+        assert_eq!(payload.hunks[0].after_start_line, Some(1));
+        assert_eq!(payload.hunks[0].match_status, "exact");
     }
 
     #[test]

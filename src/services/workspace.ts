@@ -1,6 +1,19 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { FileSearchResult, FileTreeEntry, WorkspaceSummary } from "../types";
 
+export interface MemorySnapshot {
+  appPid: number;
+  appRssKb: number;
+  webContentCount: number;
+  webContentTotalRssKb: number;
+  webContentLargestRssKb: number;
+  totalRssKb: number;
+}
+
+export function getMemorySnapshot() {
+  return invoke<MemorySnapshot>("get_memory_snapshot");
+}
+
 export function scanCurrentWorkspace() {
   return invoke<WorkspaceSummary>("scan_current_workspace");
 }

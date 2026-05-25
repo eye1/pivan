@@ -54,11 +54,13 @@ describe("selectDesiredCockpitDiff", () => {
     expect(selectDesiredCockpitDiff(store.getState() as RootState)).toBeNull();
   });
 
-  it("returns null when no current selection exists (auto-follow removed)", () => {
+  it("auto-selects newest edited file when no current selection exists", () => {
     const store = seedTurns(createStore());
-    // With no current selection, selector returns null (no auto-follow)
-    const result = selectDesiredCockpitDiff(store.getState() as RootState);
-    expect(result).toBeNull();
+    const state = store.getState() as RootState;
+    const newestTurn = state.harness.sessionActivity[1]?.turns[0];
+    expect(newestTurn).toBeDefined();
+    const result = selectDesiredCockpitDiff(state);
+    expect(result).toEqual({ turnId: newestTurn!.turnId, path: "/a.ts" });
   });
 
   it("keeps current selection when selection is still valid", () => {
@@ -77,34 +79,32 @@ describe("selectDesiredCockpitDiff", () => {
     expect(result).toEqual(validSelection);
   });
 
-  it("clears to null when current selection is invalid (turn gone)", () => {
+  it("falls back to newest edited file when current selection is invalid (turn gone)", () => {
     const store = seedTurns(createStore());
+    const state = store.getState() as RootState;
+    const newestTurn = state.harness.sessionActivity[1]?.turns[0];
+    expect(newestTurn).toBeDefined();
 
-    // Set an invalid selection
     store.dispatch(cockpitDiffSelected({ sessionId: 1, selection: { turnId: "gone", path: "x" } }));
 
     const result = selectDesiredCockpitDiff(store.getState() as RootState);
-    expect(result).toBeNull();
+    expect(result).toEqual({ turnId: newestTurn!.turnId, path: "/a.ts" });
   });
 
-  it("clears to null when current selection file is gone", () => {
+  it("falls back to newest edited file when current selection file is gone", () => {
     const store = seedTurns(createStore());
-
-    // Get the turnId from the live turn
     const state = store.getState() as RootState;
-    const turns = state.harness.sessionActivity[1]?.turns ?? [];
-    const newestTurn = turns[0];
+    const newestTurn = state.harness.sessionActivity[1]?.turns[0];
     expect(newestTurn).toBeDefined();
 
-    // Set selection with valid turnId but invalid file path
     store.dispatch(
       cockpitDiffSelected({
         sessionId: 1,
-        selection: { turnId: newestTurn.turnId, path: "missing.ts" },
+        selection: { turnId: newestTurn!.turnId, path: "missing.ts" },
       }),
     );
 
     const result = selectDesiredCockpitDiff(store.getState() as RootState);
-    expect(result).toBeNull();
+    expect(result).toEqual({ turnId: newestTurn!.turnId, path: "/a.ts" });
   });
 });

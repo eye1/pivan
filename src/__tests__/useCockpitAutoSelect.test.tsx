@@ -66,17 +66,18 @@ describe("useCockpitAutoSelect", () => {
     expect(state.sessions.byId[1]?.cockpitDiffSelection).toBeNull();
   });
 
-  it("no auto-selection when no current selection (auto-follow removed)", () => {
+  it("auto-selects newest edited file when no current selection exists", () => {
     const store = createStore();
     seedTurn(store);
+    const before = store.getState();
+    const newest = before.harness.sessionActivity[1]?.turns[0];
+    expect(newest).toBeDefined();
 
-    // No current selection → desired is null (auto-follow removed)
-    // → sameSelection(null, null) → true → no dispatch
     renderHook(() => useCockpitAutoSelect(1), { wrapper: wrapper(store) });
 
     const state = store.getState();
     const selection = state.sessions.byId[1]?.cockpitDiffSelection;
-    expect(selection).toBeNull();
+    expect(selection).toEqual({ turnId: newest!.turnId, path: "/a.ts" });
   });
 
   it("does not dispatch when desired === current", () => {

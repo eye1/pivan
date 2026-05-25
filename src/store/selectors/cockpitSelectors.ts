@@ -3,7 +3,7 @@ import type { RootState } from "../store";
 import type { CockpitDiffSelection } from "../../types";
 import { selectTurns } from "./harnessSelectors";
 import { selectCockpitDiffSelection } from "./sessionsSelectors";
-import { getVisibleTurns } from "../../lib/cockpit";
+import { getTurnFiles, getVisibleTurns } from "../../lib/cockpit";
 
 export const selectCockpitTaskPath = createSelector(
   [(s: RootState) => s.harness.liveCockpitSessionId, (s: RootState) => s.sessions.byId],
@@ -46,7 +46,7 @@ const selectVisibleTurnsForLiveSession = createSelector([selectTurns], (turns) =
  * Pure derivation of the desired cockpit diff selection given current state:
  * - No turns → null
  * - Current selection still valid → keep current
- * - Current selection invalid or absent → null
+ * - Current selection invalid/absent → newest edited file
  */
 export const selectDesiredCockpitDiff = createSelector(
   [selectVisibleTurnsForLiveSession, selectCockpitDiffSelection],
@@ -56,6 +56,8 @@ export const selectDesiredCockpitDiff = createSelector(
       const sel = turns.find((t) => t.turnId === currentSelection.turnId);
       if (sel && sel.files[currentSelection.path]) return currentSelection;
     }
-    return null;
+    const newestTurn = turns[0];
+    const newestFile = newestTurn ? getTurnFiles(newestTurn)[0] : null;
+    return newestTurn && newestFile ? { turnId: newestTurn.turnId, path: newestFile.path } : null;
   },
 );

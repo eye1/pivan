@@ -24,12 +24,22 @@ export function initialWindowStart(editCount: number): number {
 
 // ── cockpitDiffModel — cockpit diff model key + path helpers ──
 
-export function cockpitDiffKey(turnId: string, editIdx: number | "total", path: string): string {
-  return `${turnId}:${String(editIdx)}:${path}`;
+export function cockpitDiffKey(
+  turnId: string,
+  editIdx: number | "total",
+  path: string,
+  version?: string,
+): string {
+  return `${turnId}:${String(editIdx)}:${version ?? "v0"}:${path}`;
 }
 
-export function cockpitDiffModelPaths(turnId: string, editIdx: number | "total", path: string) {
-  const segment = `${turnId}/${String(editIdx)}/${path}`;
+export function cockpitDiffModelPaths(
+  turnId: string,
+  editIdx: number | "total",
+  path: string,
+  version?: string,
+) {
+  const segment = `${turnId}/${String(editIdx)}/${version ?? "v0"}/${path}`;
   return {
     originalModelPath: `cockpit-original://${segment}`,
     modifiedModelPath: `cockpit-modified://${segment}`,

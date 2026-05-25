@@ -1,40 +1,13 @@
 import type React from "react";
-import Editor from "@monaco-editor/react";
-import { EditDiffViewer } from "./PiEditDiffViewer";
+import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { getToolDisplayInfo } from "../lib/pi";
 import { parseStreamingToolArgs } from "../lib/piStreamingToolArgs";
-import { useMonacoWheelCapture } from "../hooks/useMonacoWheelCapture";
-import { inferLanguage } from "../parsers";
-
-const STREAMING_EDITOR_OPTIONS = {
-  readOnly: true,
-  minimap: { enabled: false },
-  wordWrap: "on" as const,
-  scrollbar: {
-    verticalScrollbarSize: 6,
-    horizontalScrollbarSize: 6,
-    useShadows: false,
-    handleMouseWheel: false,
-  },
-  overviewRulerLanes: 0,
-  hideCursorInOverviewRuler: true,
-  fontSize: 12,
-  lineNumbers: "on" as const,
-  folding: false,
-  automaticLayout: true,
-  scrollBeyondLastLine: false,
-};
 
 interface StreamingToolCallCardProps {
   name: string;
   partialArgs: string;
   isRunning?: boolean;
   liveTimer: React.ReactNode;
-}
-
-function previewHeight(content: string): number {
-  const lines = content ? content.split("\n").length : 1;
-  return Math.min(180, Math.max(90, lines * 18 + 24));
 }
 
 function compactPreview(text: string): string {
@@ -48,7 +21,6 @@ export function StreamingToolCallCard({
   isRunning,
   liveTimer,
 }: StreamingToolCallCardProps) {
-  const attachMonacoCapture = useMonacoWheelCapture();
   const summary = parseStreamingToolArgs(name, partialArgs);
   const displayName = name || (summary.kind === "fallback" ? "tool" : summary.kind);
   const toolDisplay = getToolDisplayInfo(displayName, summary.parsed ?? partialArgs);
@@ -73,14 +45,7 @@ export function StreamingToolCallCard({
           <pre className="pi-bash-command">$ {summary.command || summary.preview}</pre>
         ) : summary.kind === "write" ? (
           summary.content ? (
-            <Editor
-              height={previewHeight(summary.content)}
-              defaultLanguage={inferLanguage(path)}
-              value={summary.content}
-              theme="vs-dark"
-              onMount={attachMonacoCapture}
-              options={STREAMING_EDITOR_OPTIONS}
-            />
+            <PiCodePreview content={summary.content} filePath={path} maxChars={8_000} />
           ) : (
             <div className="pi-entry pi-entry-status">
               <span className="pi-entry-body muted">
@@ -90,7 +55,7 @@ export function StreamingToolCallCard({
           )
         ) : summary.kind === "edit" ? (
           summary.edits.length > 0 ? (
-            <EditDiffViewer input={editInput} filePath={path} />
+            <PiStaticDiffViewer input={editInput} filePath={path} />
           ) : (
             <div className="pi-entry pi-entry-status">
               <span className="pi-entry-body muted">

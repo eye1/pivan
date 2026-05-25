@@ -16,8 +16,10 @@ export function useEditWindow(
   edits: EditRecord[],
   externalSelectedIdx?: number | "total",
   externalWindowStart?: number,
+  options: { allowTotal?: boolean } = {},
 ) {
   const isExternal = externalSelectedIdx !== undefined && externalWindowStart !== undefined;
+  const allowTotal = options.allowTotal ?? true;
 
   const [internalSelectedIdx, setInternalSelectedIdx] = useState<number | "total">(0);
   const [internalWindowStart, setInternalWindowStart] = useState(0);
@@ -29,23 +31,27 @@ export function useEditWindow(
     const key = `${edits.length}`;
     if (key === prevEditKeyRef.current) return;
     prevEditKeyRef.current = key;
-    setInternalSelectedIdx(edits.length > 1 ? "total" : 0);
+    setInternalSelectedIdx(
+      allowTotal && edits.length > 1 ? "total" : Math.max(0, edits.length - 1),
+    );
     setInternalWindowStart(Math.max(0, edits.length - DIFF_EDIT_WINDOW_SIZE));
-  }, [edits.length, isExternal]);
+  }, [allowTotal, edits.length, isExternal]);
 
   const selectedEditIdx = isExternal ? externalSelectedIdx! : internalSelectedIdx;
+  const effectiveSelectedEditIdx =
+    !allowTotal && selectedEditIdx === "total" ? edits.length - 1 : selectedEditIdx;
   const windowStart = isExternal ? externalWindowStart! : internalWindowStart;
 
   const { visibleEdits, olderCount, newerCount } = computeEditWindow(edits, windowStart);
 
   const original =
-    selectedEditIdx === "total"
+    effectiveSelectedEditIdx === "total"
       ? (edits[0]?.before ?? "")
-      : (edits[selectedEditIdx as number]?.before ?? "");
+      : (edits[effectiveSelectedEditIdx as number]?.before ?? "");
   const modified =
-    selectedEditIdx === "total"
+    effectiveSelectedEditIdx === "total"
       ? (edits[edits.length - 1]?.after ?? "")
-      : (edits[selectedEditIdx as number]?.after ?? "");
+      : (edits[effectiveSelectedEditIdx as number]?.after ?? "");
 
   if (isExternal) {
     return { visibleEdits, olderCount, newerCount, original, modified };

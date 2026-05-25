@@ -95,18 +95,18 @@ repohub-gui/src-tauri/src/
 | `components/` | Sub-components scoped to specific surfaces. Single responsibility. Don't absorb lifecycle from parent surfaces. |
 | `lib/`        | Pure non-React logic. **No `import React`, no JSX.** Enforced by grep at task close.                            |
 | `hooks/`      | One React lifecycle per file. Never own UI rendering or Tauri transport.                                        |
-| `harness/`    | Pure cockpit/session activity logic. No UI, no side effects.                                                   |
+| `harness/`    | Pure cockpit/session activity logic. No UI, no side effects.                                                    |
 | `parsers/`    | Pure parsing functions. No React, no Tauri transport.                                                           |
 | `services/`   | Typed `invoke()` wrappers only. No React state, no orchestration.                                               |
 
 **Rust:**
 
-| Category            | Rule                                                                                       |
-| ------------------- | ------------------------------------------------------------------------------------------ |
-| `lib.rs`            | Bootstrap, plugin wiring, thin command delegation. No domain implementations.              |
-| `*_ops.rs`          | One domain per file (workspace, git, Pi RPC, dictation, etc.). No cross-domain imports between ops files. |
-| `single_instance.rs` | Single-instance lock only.                                                                  |
-| `task_metadata.rs`  | Task metadata parsing helpers only.                                                        |
+| Category             | Rule                                                                                                      |
+| -------------------- | --------------------------------------------------------------------------------------------------------- |
+| `lib.rs`             | Bootstrap, plugin wiring, thin command delegation. No domain implementations.                             |
+| `*_ops.rs`           | One domain per file (workspace, git, Pi RPC, dictation, etc.). No cross-domain imports between ops files. |
+| `single_instance.rs` | Single-instance lock only.                                                                                |
+| `task_metadata.rs`   | Task metadata parsing helpers only.                                                                       |
 
 ### Practical guardrails
 
@@ -252,16 +252,16 @@ The cockpit itself is a singleton tab whose visibility is controlled by `uiPrefs
 
 The full canonical event catalog lives at [`integration-event-sources.md`](integration-event-sources.md). The supported flow is Pi RPC + file watcher only:
 
-| Source | Effect |
-| ------ | ------ |
-| Pi prompt send / first RPC activity | Starts Pi panel running state and starts a cockpit turn with prompt preview when available |
-| `pi-rpc:done` / idle | Closes the current cockpit turn |
-| `pi-rpc:file-editing` | Sets cockpit `editingNowPath` |
-| `pi-rpc:file-edited` | Records before/after edit facts and hunk metadata; refreshes touched open tabs |
-| `.lock` file watcher event | Activates task for the live registered Pi RPC cockpit session and loads checklist/trace |
-| task artifact file watcher event | Refreshes loaded cockpit checklist/trace content |
-| non-noisy file watcher event | Marks a pending native git sync path; Pi lifecycle flushes commit/push only when eligible pending paths exist |
-| `.git` metadata watcher event | Debounced git status and selected-diff refresh after commits, checkouts, rebases, resets, and branch changes |
+| Source                              | Effect                                                                                                        |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Pi prompt send / first RPC activity | Starts Pi panel running state and starts a cockpit turn with prompt preview when available                    |
+| `pi-rpc:done` / idle                | Closes the current cockpit turn                                                                               |
+| `pi-rpc:file-editing`               | Sets cockpit `editingNowPath`                                                                                 |
+| `pi-rpc:file-edited`                | Records before/after edit facts and hunk metadata; refreshes touched open tabs                                |
+| `.lock` file watcher event          | Activates task for the live registered Pi RPC cockpit session and loads checklist/trace                       |
+| task artifact file watcher event    | Refreshes loaded cockpit checklist/trace content                                                              |
+| non-noisy file watcher event        | Marks a pending native git sync path; Pi lifecycle flushes commit/push only when eligible pending paths exist |
+| `.git` metadata watcher event       | Debounced git status and selected-diff refresh after commits, checkouts, rebases, resets, and branch changes  |
 
 No external event type opens, hides, retargets, or activates any UI surface. The user opens the cockpit when they want to look at it; the cockpit then renders whatever the live session's per-session state currently holds.
 
@@ -310,7 +310,7 @@ Settings not available via RPC (`hideThinking`, `enableSkillCommands`, `autoResi
 
 ### Edit locations
 
-Pi RPC `edit` / `write` tool calls are also a cockpit data source. Rust captures before-content at `tool_execution_start`, then on `tool_execution_end` emits RPC-native `pi-rpc:file-editing` / `pi-rpc:file-edited` events with whole-file before/after content plus optional structured hunk metadata. The hunk metadata records exact 1-indexed original-file line ranges for uniquely matched `oldText` replacements and write/new-file ranges for `write` calls. The frontend records those facts into the existing cockpit session activity model without opening/focusing UI. Task activation is handled by `.lock` file-watcher events scoped to the live registered Pi RPC cockpit session.
+Pi RPC `edit` / `write` tool calls are also a cockpit data source. For successful `edit`, Rust uses Pi's own `tool_execution_end.result.details.diff` as the canonical race-free diff source, converts the line-numbered hunk/context diff into before/after models, and feeds those to the existing Monaco cockpit diff. These hunk-sourced edit records use `source: "pi-rpc-tool-result-diff"`; cockpit hides `∑ total` for them because they are not full-file models. `write` still uses the RPC file-edit finalizer path. The frontend records these facts into the existing cockpit session activity model without opening/focusing UI. Task activation is handled by `.lock` file-watcher events scoped to the live registered Pi RPC cockpit session.
 
 ### PiHarnessPanel (`src/surfaces/PiHarnessPanel.tsx`)
 
@@ -335,6 +335,25 @@ Pi RPC `edit` / `write` tool calls are also a cockpit data source. Rust captures
 
 ---
 
+## Dev bridge and screenshot smoke tests
+
+RepoHub GUI has a debug-only local HTTP bridge for CLI-driven smoke tests and visual review setup. See [dev-bridge.md](dev-bridge.md) for commands and scripts.
+
+Quick path:
+
+```bash
+cd repohub-gui
+scripts/dev_bridge.sh health
+scripts/dev_bridge.sh open-cockpit
+scripts/dev_bridge.sh open-pi-session
+scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
+scripts/capture_app_window.sh /tmp/repohub-gui-smoke.png
+```
+
+The bridge is local/dev-only (`127.0.0.1:${REPOHUB_DEV_BRIDGE_PORT:-17654}`), emits `repohub-dev-bridge` Tauri events, and is disabled in release builds. It complements Redux tests because Pi tab state is partly local React state in `PiSessionPanel`.
+
+---
+
 ## Removed embedded-terminal and legacy HTTP integration runtime
 
 RepoHub GUI no longer starts a local HTTP event ingestor and no longer writes `.repohub-gui-bridge*.json` discovery files. `.claude/bin/rh-gui-emit`, `harness-activity`, `HarnessGuiEvent`, and `RH_GUI_TERMINAL_SESSION_ID` are removed from the supported runtime.
@@ -355,14 +374,14 @@ This is intentional: restoring stale task selection from a previous session crea
 
 **What does survive a restart** is pure UI preference — things that have no correct/incorrect value and don't interact with session logic:
 
-| Key                           | What it stores                                         |
-| ----------------------------- | ------------------------------------------------------ |
-| `repohub-gui.auto-commit-enabled` | Whether GUI-native auto-commit is enabled              |
-| `repohub-gui.hide-done`           | Whether done tasks are hidden in the sidebar           |
-| `repohub-gui.sidebar-hidden`      | Whether the sidebar is collapsed                       |
-| `repohub-gui.sidebar-width`       | Sidebar panel width in pixels                          |
-| `repohub-gui.cockpit-rail-width`  | Cockpit rail width in pixels                           |
-| `repohub-gui.pi-panel-height`     | Pi session panel height in pixels                      |
+| Key                               | What it stores                               |
+| --------------------------------- | -------------------------------------------- |
+| `repohub-gui.auto-commit-enabled` | Whether GUI-native auto-commit is enabled    |
+| `repohub-gui.hide-done`           | Whether done tasks are hidden in the sidebar |
+| `repohub-gui.sidebar-hidden`      | Whether the sidebar is collapsed             |
+| `repohub-gui.sidebar-width`       | Sidebar panel width in pixels                |
+| `repohub-gui.cockpit-rail-width`  | Cockpit rail width in pixels                 |
+| `repohub-gui.pi-panel-height`     | Pi session panel height in pixels            |
 
 Nothing in this table is task-path or epic-selection data. If you find yourself adding a new key that stores "what task the user was on", that is a signal the feature should be driven by live Pi RPC/file-watcher facts instead.
 

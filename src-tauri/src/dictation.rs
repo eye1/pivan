@@ -17,14 +17,26 @@ pub(crate) struct DictationManager {
 }
 
 impl DictationManager {
-    /// Set the loaded whisper context (called after preload)
-    pub(crate) fn set_ctx(&mut self, ctx: Arc<Mutex<WhisperContext>>) {
-        self.ctx = Some(ctx);
-    }
-
-    /// Check if model is loaded
+    /// Check if model is loaded.
+    #[cfg(test)]
     pub(crate) fn is_loaded(&self) -> bool {
         self.ctx.is_some()
+    }
+
+    /// Load Whisper only when dictation is actually requested. Keeping this
+    /// lazy avoids a ~500 MB backend baseline for sessions that never use mic.
+    pub(crate) fn ensure_loaded(&mut self) -> Result<(), String> {
+        if self.ctx.is_none() {
+            self.ctx = Some(load_model()?);
+        }
+        Ok(())
+    }
+
+    /// Drop the Whisper context after dictation stops so the backend can return
+    /// to a low-memory baseline. Any in-flight transcription thread holds its
+    /// own Arc clone until it exits.
+    pub(crate) fn unload(&mut self) {
+        self.ctx = None;
     }
 }
 
@@ -42,13 +54,11 @@ impl Default for DictationManager {
     }
 }
 
-pub(crate) fn preload_model() -> Option<Arc<Mutex<WhisperContext>>> {
-    // Load the model (no mutex needed)
-    get_model_path().ok().and_then(|path| {
-        WhisperContext::new_with_params(&path, WhisperContextParameters::default())
-            .ok()
-            .map(|ctx| Arc::new(Mutex::new(ctx)))
-    })
+fn load_model() -> Result<Arc<Mutex<WhisperContext>>, String> {
+    let path = get_model_path()?;
+    WhisperContext::new_with_params(&path, WhisperContextParameters::default())
+        .map(|ctx| Arc::new(Mutex::new(ctx)))
+        .map_err(|err| format!("Failed to load Whisper model: {err}"))
 }
 
 pub(crate) fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Result<(), String> {
@@ -56,10 +66,7 @@ pub(crate) fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Resul
         return Ok(()); // silently ignore duplicate start
     }
 
-    // Check if model is loaded
-    if !m.is_loaded() {
-        return Err("Model is still loading, please retry in a moment".into());
-    }
+    m.ensure_loaded()?;
 
     // Set up cpal audio capture
     let host = cpal::default_host();
@@ -246,6 +253,7 @@ pub(crate) fn stop_dictation(m: &mut DictationManager) {
     if let Ok(mut buf) = m.audio_buffer.lock() {
         buf.clear();
     }
+    m.unload();
 }
 
 fn process_chunk(state: &mut WhisperState, samples: &[f32], _sample_rate: u32, app: &AppHandle) {
@@ -477,13 +485,13 @@ mod tests {
     }
 
     #[test]
-    fn preload_model_returns_none_when_model_is_missing() {
+    fn load_model_returns_error_when_model_is_missing() {
         let _env_guard = env_guard();
         let cwd = tempfile::tempdir().unwrap();
         let home = tempfile::tempdir().unwrap();
         let _cwd = CwdGuard::set(cwd.path());
         let _home = HomeGuard::set(home.path());
 
-        assert!(preload_model().is_none());
+        assert!(load_model().is_err());
     }
 }

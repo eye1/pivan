@@ -28,6 +28,7 @@ import { resolveTabMarkdownMode } from "../lib/editor";
 
 import { TaskCockpitPane } from "./TaskCockpitPane";
 import { TabEditorPane } from "./TabEditorPane";
+import { MemoryIndicator } from "../components/MemoryIndicator";
 import { relativeTime } from "../utils";
 
 import { useEditWindow } from "../hooks/useEditWindow";
@@ -380,6 +381,8 @@ export function EditorArea() {
         >
           ⚙
         </button>
+
+        <MemoryIndicator />
       </div>
 
       <div className="panel-body editor-surface">

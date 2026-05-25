@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 
 export function piRpcStartSession(sessionId: string, sessionPrompt?: string): Promise<number> {
   return invoke<number>("pi_rpc_start_session", {
@@ -25,6 +26,16 @@ export function piRpcSendAbort(sessionId: string): Promise<void> {
 
 export function piRpcSendRaw(sessionId: string, json: string): Promise<void> {
   return invoke<void>("pi_rpc_send_raw", { sessionId, json });
+}
+
+export function piRpcLoadSessionActivity(
+  sessionPath: string,
+  stopMessageId?: string,
+): Promise<{ sessionPath: string; entries: PiRpcActivityEntry[] }> {
+  return invoke<{ sessionPath: string; entries: PiRpcActivityEntry[] }>(
+    "pi_rpc_load_session_activity",
+    { sessionPath, stopMessageId: stopMessageId ?? null },
+  );
 }
 
 export function piRpcCloseSession(sessionId: string): Promise<void> {

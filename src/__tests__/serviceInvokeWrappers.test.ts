@@ -8,6 +8,7 @@ import {
   syncWorkspaceOnPiTurnDone,
 } from "../services/git";
 import {
+  getMemorySnapshot,
   scanCurrentWorkspace,
   readWorkspaceDirectory,
   searchWorkspaceFiles,
@@ -74,6 +75,7 @@ describe("service invoke wrappers", () => {
   });
 
   it("calls workspace commands with the expected payloads", async () => {
+    mockInvoke.mockResolvedValueOnce({ appPid: 1, appRssKb: 100, webContentCount: 1 });
     mockInvoke.mockResolvedValueOnce({ root: "/ws", epics: [], repos: [] });
     mockInvoke.mockResolvedValueOnce([
       { name: "epics", path: "/ws/epics", isDirectory: true, isFile: false },
@@ -89,6 +91,11 @@ describe("service invoke wrappers", () => {
     mockInvoke.mockResolvedValueOnce("data:image/png;base64,abc");
     mockInvoke.mockResolvedValueOnce(undefined);
 
+    await expect(getMemorySnapshot()).resolves.toEqual({
+      appPid: 1,
+      appRssKb: 100,
+      webContentCount: 1,
+    });
     await expect(scanCurrentWorkspace()).resolves.toEqual({ root: "/ws", epics: [], repos: [] });
     await expect(readWorkspaceDirectory("/ws")).resolves.toEqual([
       { name: "epics", path: "/ws/epics", isDirectory: true, isFile: false },
@@ -108,30 +115,31 @@ describe("service invoke wrappers", () => {
     );
     await expect(writeWorkspaceFile("/ws/README.md", "updated")).resolves.toBeUndefined();
 
-    expect(mockInvoke).toHaveBeenNthCalledWith(1, "scan_current_workspace");
-    expect(mockInvoke).toHaveBeenNthCalledWith(2, "read_workspace_directory", { path: "/ws" });
-    expect(mockInvoke).toHaveBeenNthCalledWith(3, "search_workspace_files", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(1, "get_memory_snapshot");
+    expect(mockInvoke).toHaveBeenNthCalledWith(2, "scan_current_workspace");
+    expect(mockInvoke).toHaveBeenNthCalledWith(3, "read_workspace_directory", { path: "/ws" });
+    expect(mockInvoke).toHaveBeenNthCalledWith(4, "search_workspace_files", {
       query: "readme",
       limit: 5,
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(4, "create_workspace_directory", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(5, "create_workspace_directory", {
       parentPath: "/ws",
       name: "new-dir",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(5, "create_workspace_file", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(6, "create_workspace_file", {
       parentPath: "/ws",
       name: "new-file.md",
       content: "body",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(6, "delete_workspace_entry", { path: "/ws/old.md" });
-    expect(mockInvoke).toHaveBeenNthCalledWith(7, "open_workspace_path_in_default_app", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(7, "delete_workspace_entry", { path: "/ws/old.md" });
+    expect(mockInvoke).toHaveBeenNthCalledWith(8, "open_workspace_path_in_default_app", {
       path: "/ws/README.md",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(8, "read_workspace_file", { path: "/ws/README.md" });
-    expect(mockInvoke).toHaveBeenNthCalledWith(9, "read_workspace_asset_data_url", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(9, "read_workspace_file", { path: "/ws/README.md" });
+    expect(mockInvoke).toHaveBeenNthCalledWith(10, "read_workspace_asset_data_url", {
       path: "/ws/logo.png",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(10, "write_workspace_file", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(11, "write_workspace_file", {
       path: "/ws/README.md",
       content: "updated",
     });

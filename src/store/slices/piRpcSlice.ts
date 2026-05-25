@@ -16,11 +16,22 @@ export type PiRpcActivityEntry =
       content: string;
       isError: boolean;
       ts: number;
+      resultMeta?: string;
     }
   | { type: "question"; id: string; method: string; label: string; options?: string[]; ts: number }
   | { type: "user-input"; text: string; ts: number }
   | { type: "status"; status: string; ts: number }
-  | { type: "tool-call-streaming"; id: string; name: string; partialArgs: string; ts: number };
+  | { type: "tool-call-streaming"; id: string; name: string; partialArgs: string; ts: number }
+  | {
+      type: "compact";
+      id: string;
+      title: string;
+      detail?: string;
+      meta?: string;
+      originalType: string;
+      ts: number;
+      hydrateRef?: { sessionPath: string; lineNumber?: number; messageId?: string };
+    };
 
 export type PiRpcSessionState = {
   sessionId: string;
@@ -55,13 +66,145 @@ const initialState: PiRpcState = {
 
 // ── Helpers ──
 
-const MAX_ACTIVITY_LOG = 200;
+const FULL_ACTIVITY_WINDOW = 100;
+const STREAMING_TOOL_ARGS_PREVIEW_CHARS = 8_000;
+const COMPACT_DETAIL_CHARS = 180;
+
+function textSummary(text: string, maxChars = COMPACT_DETAIL_CHARS): string {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxChars) return normalized;
+  return `${normalized.slice(0, maxChars)}…`;
+}
+
+function byteLength(value: unknown): number {
+  if (typeof value === "string") return value.length;
+  try {
+    return JSON.stringify(value).length;
+  } catch {
+    return 0;
+  }
+}
+
+function lineCharMeta(text: string): string {
+  const lines = text.length === 0 ? 0 : text.split("\n").length;
+  return `${lines} ${lines === 1 ? "line" : "lines"} · ${text.length} chars`;
+}
+
+function toolInputPath(input: unknown): string {
+  const raw = input as Record<string, unknown> | undefined;
+  if (!raw) return "";
+  return (raw.file_path as string) ?? (raw.path as string) ?? "";
+}
+
+function toolInputDetail(input: unknown): string {
+  const raw = input as Record<string, unknown> | undefined;
+  if (!raw) return "";
+  const path = toolInputPath(input);
+  const command = raw.command as string | undefined;
+  return path || command || textSummary(JSON.stringify(input));
+}
+
+function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
+  if (entry.type === "compact") return entry;
+  switch (entry.type) {
+    case "text":
+      return {
+        type: "compact",
+        id: `text:${entry.ts}`,
+        title: "Assistant",
+        detail: textSummary(entry.delta),
+        meta: lineCharMeta(entry.delta),
+        originalType: entry.type,
+        ts: entry.ts,
+      };
+    case "thinking":
+      return {
+        type: "compact",
+        id: `thinking:${entry.ts}`,
+        title: "Thinking",
+        detail: textSummary(entry.delta),
+        meta: lineCharMeta(entry.delta),
+        originalType: entry.type,
+        ts: entry.ts,
+      };
+    case "tool-use":
+      return {
+        type: "compact",
+        id: `tool-use:${entry.id}`,
+        title: `Tool: ${entry.name}`,
+        detail: toolInputDetail(entry.input),
+        meta: `input ${byteLength(entry.input)} chars`,
+        originalType: entry.type,
+        ts: entry.ts,
+      };
+    case "tool-result": {
+      const diffMeta = entry.diffPayload?.hunks?.length
+        ? ` · ${entry.diffPayload.hunks.length} hunks`
+        : "";
+      return {
+        type: "compact",
+        id: `tool-result:${entry.toolUseId}:${entry.ts}`,
+        title: entry.toolName ? `Result: ${entry.toolName}` : "Tool result",
+        detail: entry.filePath || textSummary(entry.content),
+        meta: `${entry.isError ? "error" : (entry.resultMeta ?? lineCharMeta(entry.content))}${diffMeta}`,
+        originalType: entry.type,
+        ts: entry.ts,
+      };
+    }
+    case "question":
+      return {
+        type: "compact",
+        id: `question:${entry.id}`,
+        title: "Question",
+        detail: entry.label,
+        meta: entry.method,
+        originalType: entry.type,
+        ts: entry.ts,
+      };
+    case "user-input":
+      return {
+        type: "compact",
+        id: `user:${entry.ts}`,
+        title: "User",
+        detail: textSummary(entry.text),
+        meta: lineCharMeta(entry.text),
+        originalType: entry.type,
+        ts: entry.ts,
+      };
+    case "status":
+      return {
+        type: "compact",
+        id: `status:${entry.ts}`,
+        title: "Status",
+        detail: entry.status,
+        originalType: entry.type,
+        ts: entry.ts,
+      };
+    case "tool-call-streaming":
+      return {
+        type: "compact",
+        id: `streaming:${entry.id}`,
+        title: `Streaming: ${entry.name || "tool"}`,
+        detail: textSummary(entry.partialArgs),
+        meta: `${entry.partialArgs.length} chars`,
+        originalType: entry.type,
+        ts: entry.ts,
+      };
+  }
+}
+
+function compactHistoricalActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntry[] {
+  const compactUntil = Math.max(0, log.length - FULL_ACTIVITY_WINDOW);
+  return log.map((entry, index) => (index < compactUntil ? compactActivityEntry(entry) : entry));
+}
+
+function trimAndCompactActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntry[] {
+  return compactHistoricalActivity(log);
+}
 
 function addActivity(session: PiRpcSessionState, entry: PiRpcActivityEntry): void {
   session.activityLog.push(entry);
-  if (session.activityLog.length > MAX_ACTIVITY_LOG) {
-    session.activityLog = session.activityLog.slice(-MAX_ACTIVITY_LOG);
-  }
+  session.activityLog = trimAndCompactActivity(session.activityLog);
 }
 
 // ── Slice ──
@@ -203,8 +346,12 @@ export const piRpcSlice = createSlice({
           break;
         }
       }
+      const previewInput =
+        input.length > STREAMING_TOOL_ARGS_PREVIEW_CHARS
+          ? `${input.slice(0, STREAMING_TOOL_ARGS_PREVIEW_CHARS)}…`
+          : input;
       if (existing) {
-        existing.partialArgs = input;
+        existing.partialArgs = previewInput;
         existing.name = name || existing.name;
         existing.ts = Date.now();
       } else {
@@ -212,7 +359,7 @@ export const piRpcSlice = createSlice({
           type: "tool-call-streaming",
           id,
           name: name || "",
-          partialArgs: input,
+          partialArgs: previewInput,
           ts: Date.now(),
         });
       }
@@ -268,16 +415,25 @@ export const piRpcSlice = createSlice({
         filePath,
         diffPayload,
       } = action.payload;
-      if (!state.sessions[sid]) return;
-      addActivity(state.sessions[sid], {
+      const session = state.sessions[sid];
+      if (!session) return;
+      const matchingToolUse = session.activityLog.find(
+        (entry): entry is Extract<PiRpcActivityEntry, { type: "tool-use" }> =>
+          entry.type === "tool-use" && entry.id === toolUseId,
+      );
+      const resolvedToolName = toolName ?? matchingToolUse?.name;
+      const resolvedFilePath = filePath ?? toolInputPath(matchingToolUse?.input);
+      const omitReadContent = resolvedToolName === "read" && Boolean(resolvedFilePath) && !isError;
+      addActivity(session, {
         type: "tool-result",
         toolUseId,
-        content,
+        content: omitReadContent ? "" : content,
         isError,
         ts: Date.now(),
-        ...(toolName ? { toolName } : {}),
-        ...(filePath ? { filePath } : {}),
+        ...(resolvedToolName ? { toolName: resolvedToolName } : {}),
+        ...(resolvedFilePath ? { filePath: resolvedFilePath } : {}),
         ...(diffPayload ? { diffPayload } : {}),
+        ...(omitReadContent ? { resultMeta: lineCharMeta(content) } : {}),
       });
     },
 
@@ -318,6 +474,16 @@ export const piRpcSlice = createSlice({
       addActivity(state.sessions[sid], { type: "user-input", text, ts: Date.now() });
     },
 
+    activityLoaded(
+      state,
+      action: PayloadAction<{ sessionId: string; entries: PiRpcActivityEntry[] }>,
+    ) {
+      const { sessionId: sid, entries } = action.payload;
+      if (!state.sessions[sid]) return;
+      state.sessions[sid].activityLog = trimAndCompactActivity(entries);
+      state.sessions[sid].error = null;
+    },
+
     clearActivity(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
@@ -356,6 +522,7 @@ export const {
   questionReceived,
   questionAnswered,
   userInputSent,
+  activityLoaded,
   clearActivity,
   clearError,
   sessionRemoved,

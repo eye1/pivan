@@ -45,13 +45,14 @@ cargo llvm-cov --manifest-path src-tauri/Cargo.toml --summary-only
 
 ## Docs
 
-| Doc | What |
-|---|---|
-| [docs/repohub-gui-overview.md](docs/repohub-gui-overview.md) | Architecture, codebase map, ownership rules |
-| [docs/state-architecture.md](docs/state-architecture.md) | Redux slices, A1–A15 rules, selectors, testing, and the dev-only action/state log |
-| [docs/integration-event-sources.md](docs/integration-event-sources.md) | Pi RPC, file-watcher, and native-git event sources |
-| [docs/checklist-schema.md](docs/checklist-schema.md) | Checklist parsing schema |
-| [../epics/E0007-repohub-gui/epic.md](../epics/E0007-repohub-gui/epic.md) | Epic scope, policies, future plans |
+| Doc                                                                      | What                                                                              |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| [docs/repohub-gui-overview.md](docs/repohub-gui-overview.md)             | Architecture, codebase map, ownership rules                                       |
+| [docs/state-architecture.md](docs/state-architecture.md)                 | Redux slices, A1–A15 rules, selectors, testing, and the dev-only action/state log |
+| [docs/integration-event-sources.md](docs/integration-event-sources.md)   | Pi RPC, file-watcher, and native-git event sources                                |
+| [docs/dev-bridge.md](docs/dev-bridge.md)                                 | Debug-only HTTP bridge and screenshot smoke-test workflow                         |
+| [docs/checklist-schema.md](docs/checklist-schema.md)                     | Checklist parsing schema                                                          |
+| [../epics/E0007-repohub-gui/epic.md](../epics/E0007-repohub-gui/epic.md) | Epic scope, policies, future plans                                                |
 
 ## Stack
 

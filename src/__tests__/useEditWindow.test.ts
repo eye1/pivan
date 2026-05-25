@@ -27,6 +27,16 @@ describe("useEditWindow (internal mode)", () => {
     expect(result.current.selectedEditIdx).toBe("total");
   });
 
+  it("defaults to latest edit when total mode is disabled", () => {
+    const edits = makeEdits(3);
+    const { result } = renderHook(() =>
+      useEditWindow(edits, undefined, undefined, { allowTotal: false }),
+    );
+    expect(result.current.selectedEditIdx).toBe(2);
+    expect(result.current.original).toBe("before 2");
+    expect(result.current.modified).toBe("after 2");
+  });
+
   it("defaults to index 0 for single-edit files", () => {
     const edits = makeEdits(1);
     const { result } = renderHook(() => useEditWindow(edits));

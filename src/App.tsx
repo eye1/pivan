@@ -25,6 +25,7 @@ import { DeleteEntryModal } from "./components/DeleteEntryModal";
 import { RecentsPickerModal } from "./components/RecentsPickerModal";
 import { useShellLayout } from "./hooks/useShellLayout";
 import { useAppLifecycle } from "./hooks/useAppLifecycle";
+import { useDevBridge } from "./hooks/useDevBridge";
 
 function App() {
   const dispatch = useAppDispatch();
@@ -61,6 +62,7 @@ function App() {
   useDiffPathSync();
   useFileSearchAutoFocus(isFileSearchVisible, fileSearchInputRef);
   useAppLifecycle();
+  useDevBridge();
 
   // Render
 

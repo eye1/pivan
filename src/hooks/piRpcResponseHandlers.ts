@@ -92,7 +92,9 @@ export function handlePiRpcResponse({
   }
 
   if (command === "resume_session" || command === "switch_session" || command === "new_session") {
-    dispatch(clearActivity(sessionId));
+    if (command === "new_session") {
+      dispatch(clearActivity(sessionId));
+    }
     dispatch(turnIdle(sessionId));
     setters.setInputText("");
     setters.inputRef.current?.focus();

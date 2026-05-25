@@ -85,6 +85,13 @@ describe("agent-diff and cockpit-diff model paths never collide", () => {
     expect(agentPaths.originalModelPath).not.toBe(cockpitPaths.originalModelPath);
     expect(agentPaths.modifiedModelPath).not.toBe(cockpitPaths.modifiedModelPath);
   });
+
+  it("cockpit model paths can include a content version to force fresh diff models", () => {
+    const before = cockpitDiffModelPaths("turn-1", "total", "/src/App.tsx", "1:100:10:20");
+    const after = cockpitDiffModelPaths("turn-1", "total", "/src/App.tsx", "2:200:10:40");
+    expect(before.originalModelPath).not.toBe(after.originalModelPath);
+    expect(before.modifiedModelPath).not.toBe(after.modifiedModelPath);
+  });
 });
 
 describe("git diff model paths", () => {

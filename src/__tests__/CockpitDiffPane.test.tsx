@@ -83,7 +83,7 @@ describe("cockpitDiffModelPaths", () => {
   it("key matches model path dimensions", () => {
     const paths = cockpitDiffModelPaths("turn-1", 2, "dir/file.ts");
     // Both original and modified paths contain the key's identifying segment
-    const segment = "turn-1/2/dir/file.ts";
+    const segment = "turn-1/2/v0/dir/file.ts";
     expect(paths.originalModelPath).toContain(segment);
     expect(paths.modifiedModelPath).toContain(segment);
   });
@@ -93,8 +93,19 @@ describe("cockpitDiffModelPaths", () => {
 // CockpitDiffPane component rendering
 // ---------------------------------------------------------------------------
 
+const { mockDiffEditor } = vi.hoisted(() => ({
+  mockDiffEditor: vi.fn((props: { original: string; modified: string; options?: unknown }) => (
+    <div
+      data-testid="mock-diff-editor"
+      data-original={props.original}
+      data-modified={props.modified}
+      data-options={JSON.stringify(props.options)}
+    />
+  )),
+}));
+
 vi.mock("@monaco-editor/react", () => ({
-  DiffEditor: () => <div data-testid="mock-diff-editor" />,
+  DiffEditor: mockDiffEditor,
 }));
 
 const { mockSetSelectedEditIdx, mockSetWindowStart } = vi.hoisted(() => ({
@@ -103,13 +114,19 @@ const { mockSetSelectedEditIdx, mockSetWindowStart } = vi.hoisted(() => ({
 }));
 
 vi.mock("../hooks/useEditWindow", () => ({
-  useEditWindow: (edits: EditRecord[]) => ({
+  useEditWindow: (
+    edits: EditRecord[],
+    _externalSelectedIdx?: number | "total",
+    _externalWindowStart?: number,
+    options: { allowTotal?: boolean } = {},
+  ) => ({
     visibleEdits: edits.slice(0, 5),
     olderCount: 0,
     newerCount: Math.max(0, edits.length - 5),
     original: "original content",
     modified: "modified content",
-    selectedEditIdx: edits.length > 1 ? "total" : 0,
+    selectedEditIdx:
+      options.allowTotal === false ? Math.max(0, edits.length - 1) : edits.length > 1 ? "total" : 0,
     setSelectedEditIdx: mockSetSelectedEditIdx,
     windowStart: 0,
     setWindowStart: mockSetWindowStart,
@@ -126,12 +143,16 @@ vi.mock("../utils", () => ({
   workspaceRelativePath: vi.fn(() => "repohub-gui/src/App.tsx"),
 }));
 
-function makeTurnWithEdits(editCount: number): CockpitTurn {
+function makeTurnWithEdits(editCount: number, source?: EditRecord["source"]): CockpitTurn {
+  const file = makeTurnFile("/ws/repohub-gui/src/App.tsx", editCount);
+  if (source) {
+    file.edits = file.edits.map((edit) => ({ ...edit, source }));
+  }
   return makeCockpitTurn({
     turnId: "turn-1",
     startedTs: 1000,
     files: {
-      "/ws/repohub-gui/src/App.tsx": makeTurnFile("/ws/repohub-gui/src/App.tsx", editCount),
+      "/ws/repohub-gui/src/App.tsx": file,
     },
   });
 }
@@ -177,10 +198,26 @@ describe("CockpitDiffPane component", () => {
       path: "/ws/repohub-gui/src/App.tsx",
     };
     render(<CockpitDiffPane {...defaultProps} selection={selection} turns={[turn]} />);
-    // Should show the diff editor
-    expect(screen.getByTestId("mock-diff-editor")).toBeDefined();
+    const diff = screen.getByTestId("mock-diff-editor");
+    expect(diff).toBeDefined();
+    expect(diff.getAttribute("data-original")).toBe("original content");
+    expect(diff.getAttribute("data-modified")).toBe("modified content");
+    expect(diff.getAttribute("data-options")).toContain('"renderSideBySide":false');
+    expect(diff.getAttribute("data-options")).toContain('"renderIndicators":true');
+    expect(diff.getAttribute("data-options")).toContain("hideUnchangedRegions");
+    expect(diff.getAttribute("data-options")).toContain("contextLineCount");
     // Should show the total button for multi-edit files
     expect(screen.getByText("∑ total")).toBeDefined();
+  });
+
+  it("hides total button for hunk-sourced Pi tool-result diffs", () => {
+    const turn = makeTurnWithEdits(3, "pi-rpc-tool-result-diff");
+    const selection: CockpitDiffSelection = {
+      turnId: "turn-1",
+      path: "/ws/repohub-gui/src/App.tsx",
+    };
+    render(<CockpitDiffPane {...defaultProps} selection={selection} turns={[turn]} />);
+    expect(screen.queryByText("∑ total")).toBeNull();
   });
 
   it("shows newer overflow button when more than 5 edits", () => {

@@ -1,12 +1,10 @@
 import React from "react";
 import ReactMarkdown, { Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import Editor from "@monaco-editor/react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
-import { EditDiffViewer } from "./PiEditDiffViewer";
+import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
+import { PiReadFileReference } from "./PiReadFileReference";
 import { formatToolResultMeta, getToolDisplayInfo } from "../lib/pi";
-import { inferLanguage } from "../parsers";
-import { useMonacoWheelCapture } from "../hooks/useMonacoWheelCapture";
 import { StreamingToolCallCard } from "./StreamingToolCallCard";
 
 // ── Safe link component ──
@@ -44,7 +42,6 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   isPendingTool,
   isRunning,
 }: EntryProps) {
-  const attachMonacoCapture = useMonacoWheelCapture();
   switch (entry.type) {
     case "text":
       if (isStreaming) {
@@ -131,33 +128,9 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             </summary>
             <div className="pi-entry-body pi-tool-body">
               {entry.name === "write" ? (
-                <Editor
-                  height={Math.min(240, Math.max(100, content.split("\n").length * 18))}
-                  defaultLanguage={inferLanguage(filePath)}
-                  value={content}
-                  theme="vs-dark"
-                  onMount={attachMonacoCapture}
-                  options={{
-                    readOnly: true,
-                    minimap: { enabled: false },
-                    wordWrap: "on",
-                    scrollbar: {
-                      verticalScrollbarSize: 6,
-                      horizontalScrollbarSize: 6,
-                      useShadows: false,
-                      handleMouseWheel: false,
-                    },
-                    overviewRulerLanes: 0,
-                    hideCursorInOverviewRuler: true,
-                    fontSize: 12,
-                    lineNumbers: "on",
-                    folding: false,
-                    automaticLayout: true,
-                    scrollBeyondLastLine: false,
-                  }}
-                />
+                <PiCodePreview content={content} filePath={filePath} />
               ) : (
-                <EditDiffViewer input={entry.input} filePath={filePath} />
+                <PiStaticDiffViewer input={entry.input} filePath={filePath} />
               )}
             </div>
           </details>
@@ -190,70 +163,45 @@ export const ActivityEntry = React.memo(function ActivityEntry({
     }
 
     case "tool-result": {
-      // Use Monaco for file-backed tool results with syntax highlighting/diffs.
+      // Use lightweight previews for file-backed tool results in the activity stream.
       const isWriteResult = entry.toolName === "write" && entry.filePath;
+      const isReadResult = entry.toolName === "read" && entry.filePath;
       const isEmptyPreviousWrite = isWriteResult && entry.diffPayload?.before === "";
       const isFileDiffResult = Boolean(
         entry.diffPayload && entry.filePath && !isEmptyPreviousWrite,
       );
-      const language = isWriteResult ? inferLanguage(entry.filePath!) : undefined;
+      const resultMeta = entry.resultMeta ?? formatToolResultMeta(entry.content);
       return (
         <details className="pi-entry-collapsible" open={!collapsed}>
           <summary className="pi-entry-summary pi-tool-summary">
-            <span className="pi-tool-icon">{isWriteResult ? "✍️" : "🔧"}</span>
-            <strong>{isWriteResult ? "Write result" : "Tool result"}</strong>
-            {isWriteResult && (
+            <span className="pi-tool-icon">
+              {isWriteResult ? "✍️" : isReadResult ? "📖" : "🔧"}
+            </span>
+            <strong>
+              {isWriteResult ? "Write result" : isReadResult ? "Read result" : "Tool result"}
+            </strong>
+            {(isWriteResult || isReadResult) && (
               <span className="pi-tool-detail pi-tool-detail-path">{entry.filePath}</span>
             )}
-            <span className="pi-tool-meta">
-              {entry.isError ? "error" : formatToolResultMeta(entry.content)}
-            </span>
+            <span className="pi-tool-meta">{entry.isError ? "error" : resultMeta}</span>
           </summary>
           <div className="pi-entry-body">
-            {isFileDiffResult ? (
-              <EditDiffViewer
+            {isReadResult ? (
+              <PiReadFileReference filePath={entry.filePath!} meta={resultMeta} />
+            ) : isFileDiffResult ? (
+              <PiStaticDiffViewer
                 input={{}}
                 filePath={entry.filePath!}
                 diffPayload={entry.diffPayload}
               />
             ) : isWriteResult ? (
-              <Editor
-                height={Math.min(
-                  400,
-                  Math.max(
-                    100,
-                    (isEmptyPreviousWrite && entry.diffPayload
-                      ? entry.diffPayload.after
-                      : entry.content
-                    ).split("\n").length * 18,
-                  ),
-                )}
-                defaultLanguage={language}
-                value={
+              <PiCodePreview
+                content={
                   isEmptyPreviousWrite && entry.diffPayload
                     ? entry.diffPayload.after
                     : entry.content
                 }
-                theme="vs-dark"
-                onMount={attachMonacoCapture}
-                options={{
-                  readOnly: true,
-                  minimap: { enabled: false },
-                  wordWrap: "on",
-                  scrollbar: {
-                    verticalScrollbarSize: 6,
-                    horizontalScrollbarSize: 6,
-                    useShadows: false,
-                    handleMouseWheel: false,
-                  },
-                  overviewRulerLanes: 0,
-                  hideCursorInOverviewRuler: true,
-                  fontSize: 12,
-                  lineNumbers: "off",
-                  folding: false,
-                  automaticLayout: true,
-                  scrollBeyondLastLine: false,
-                }}
+                filePath={entry.filePath!}
               />
             ) : (
               <pre className="pi-entry-pre">{entry.content}</pre>
@@ -294,6 +242,20 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         <div className="pi-entry pi-entry-status">
           <span className="pi-entry-body muted">{entry.status}</span>
         </div>
+      );
+
+    case "compact":
+      return (
+        <details open={!collapsed} className="pi-entry-collapsible pi-entry-compact">
+          <summary className="pi-entry-summary pi-tool-summary">
+            <span className="pi-tool-icon">◦</span>
+            <strong>{entry.title}</strong>
+            {entry.detail ? (
+              <span className="pi-tool-detail pi-tool-detail-text">{entry.detail}</span>
+            ) : null}
+            {entry.meta ? <span className="pi-tool-meta">{entry.meta}</span> : null}
+          </summary>
+        </details>
       );
 
     default:
