@@ -1,7 +1,7 @@
 /**
  * Test store factory — createTestStore().
  *
- * Returns a typed Redux store with all 8 slices pre-configured, matching
+ * Returns a typed Redux store with all app slices pre-configured, matching
  * the production config in store/store.ts. Accepts optional preloaded state
  * for per-test seeding.
  */
@@ -16,6 +16,7 @@ import { uiPrefsSlice } from "../../store/slices/uiPrefsSlice";
 import { recentsSlice } from "../../store/slices/recentsSlice";
 import { modalSlice } from "../../store/slices/modalSlice";
 import { piRpcSlice } from "../../store/slices/piRpcSlice";
+import { diffRecordsSlice } from "../../store/slices/diffRecordsSlice";
 import type { RootState } from "../../store/store";
 
 const ALL_REDUCERS = {
@@ -29,12 +30,13 @@ const ALL_REDUCERS = {
   recents: recentsSlice.reducer,
   modal: modalSlice.reducer,
   piRpc: piRpcSlice.reducer,
+  diffRecords: diffRecordsSlice.reducer,
 };
 
 /**
  * Create a test Redux store.
  *
- * Includes all 8 slices by default (matching production). Pass
+ * Includes all slices by default (matching production). Pass
  * `preloadedState` to seed slices before tests. The returned store is a
  * plain EnhancedStore — wrap with <Provider> for component tests, or
  * call `store.getState()` / `store.dispatch()` directly for selector/reducer

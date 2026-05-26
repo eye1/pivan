@@ -1,148 +1,13 @@
 import type { MouseEvent } from "react";
-import { diffLines, type Change } from "diff";
-
-const DEFAULT_MAX_RENDERABLE_LINES = 20_000;
-const DEFAULT_MAX_RENDERABLE_CHARS = 1_500_000;
-
-type DiffRowKind = "equal" | "removed" | "added" | "changed";
-
-type DiffRow = {
-  kind: DiffRowKind;
-  oldLineNumber: number | null;
-  newLineNumber: number | null;
-  oldText: string;
-  newText: string;
-};
-
-function lineCount(value: string): number {
-  return value.length === 0 ? 0 : value.split("\n").length;
-}
-
-function displayLines(value: string): string[] {
-  const lines = value.split("\n");
-  if (lines.length > 1 && lines[lines.length - 1] === "") {
-    return lines.slice(0, -1);
-  }
-  return lines;
-}
-
-function changeLines(change: Change): string[] {
-  return displayLines(change.value);
-}
-
-function buildDiffRows(original: string, modified: string): DiffRow[] {
-  const changes = diffLines(original, modified);
-  const rows: DiffRow[] = [];
-  let oldLineNumber = 1;
-  let newLineNumber = 1;
-
-  for (let index = 0; index < changes.length; index += 1) {
-    const change = changes[index];
-    const lines = changeLines(change);
-
-    if (change.removed && changes[index + 1]?.added) {
-      const addedChange = changes[index + 1];
-      const removedLines = lines;
-      const addedLines = changeLines(addedChange);
-      const maxLines = Math.max(removedLines.length, addedLines.length);
-      for (let lineIndex = 0; lineIndex < maxLines; lineIndex += 1) {
-        const hasOld = lineIndex < removedLines.length;
-        const hasNew = lineIndex < addedLines.length;
-        rows.push({
-          kind: hasOld && hasNew ? "changed" : hasOld ? "removed" : "added",
-          oldLineNumber: hasOld ? oldLineNumber : null,
-          newLineNumber: hasNew ? newLineNumber : null,
-          oldText: hasOld ? removedLines[lineIndex] : "",
-          newText: hasNew ? addedLines[lineIndex] : "",
-        });
-        if (hasOld) oldLineNumber += 1;
-        if (hasNew) newLineNumber += 1;
-      }
-      index += 1;
-      continue;
-    }
-
-    if (change.removed) {
-      lines.forEach((line) => {
-        rows.push({
-          kind: "removed",
-          oldLineNumber,
-          newLineNumber: null,
-          oldText: line,
-          newText: "",
-        });
-        oldLineNumber += 1;
-      });
-      continue;
-    }
-
-    if (change.added) {
-      lines.forEach((line) => {
-        rows.push({
-          kind: "added",
-          oldLineNumber: null,
-          newLineNumber,
-          oldText: "",
-          newText: line,
-        });
-        newLineNumber += 1;
-      });
-      continue;
-    }
-
-    lines.forEach((line) => {
-      rows.push({
-        kind: "equal",
-        oldLineNumber,
-        newLineNumber,
-        oldText: line,
-        newText: line,
-      });
-      oldLineNumber += 1;
-      newLineNumber += 1;
-    });
-  }
-
-  return rows;
-}
-
-function rowIsChanged(row: DiffRow): boolean {
-  return row.kind !== "equal";
-}
-
-function rowsWithContext(rows: DiffRow[], extraLinesSurroundingDiff: number): DiffRow[] {
-  if (rows.length === 0 || rows.every((row) => !rowIsChanged(row))) return rows;
-  const keep = new Set<number>();
-  rows.forEach((row, index) => {
-    if (!rowIsChanged(row)) return;
-    const start = Math.max(0, index - extraLinesSurroundingDiff);
-    const end = Math.min(rows.length - 1, index + extraLinesSurroundingDiff);
-    for (let keepIndex = start; keepIndex <= end; keepIndex += 1) keep.add(keepIndex);
-  });
-
-  const result: DiffRow[] = [];
-  let previousKept = -1;
-  Array.from(keep)
-    .sort((left, right) => left - right)
-    .forEach((index) => {
-      if (previousKept >= 0 && index > previousKept + 1) {
-        result.push({
-          kind: "equal",
-          oldLineNumber: null,
-          newLineNumber: null,
-          oldText: "…",
-          newText: "…",
-        });
-      }
-      result.push(rows[index]);
-      previousKept = index;
-    });
-  return result;
-}
-
-function lineClass(kind: DiffRowKind): string {
-  return `read-only-diff-line ${kind}`;
-}
+import { DiffTable } from "./DiffTable";
+import {
+  buildDiffRows,
+  DEFAULT_DIFF_MAX_RENDERABLE_CHARS,
+  DEFAULT_DIFF_MAX_RENDERABLE_LINES,
+  displayLines,
+  lineCount,
+  rowsWithContext,
+} from "../lib/diffRows";
 
 function clickableNewLineProps(
   lineNumber: number | null,
@@ -200,109 +65,6 @@ function EmptySideDiff({
   );
 }
 
-function SplitDiff({
-  rows,
-  onModifiedLineNumberClick,
-}: {
-  rows: DiffRow[];
-  onModifiedLineNumberClick?: (line: number, event: MouseEvent<HTMLTableCellElement>) => void;
-}) {
-  return (
-    <table className="read-only-diff-static read-only-diff-static--split">
-      <tbody>
-        {rows.map((row, index) => {
-          const oldChanged = row.kind === "removed" || row.kind === "changed";
-          const newChanged = row.kind === "added" || row.kind === "changed";
-          return (
-            <tr key={index} className={lineClass(row.kind)}>
-              <td
-                className={`read-only-diff-gutter read-only-diff-old-side${oldChanged ? " changed" : ""}`}
-              >
-                {row.oldLineNumber ?? ""}
-              </td>
-              <td
-                className={`read-only-diff-marker read-only-diff-old-side${oldChanged ? " changed" : ""}`}
-              >
-                {oldChanged ? "−" : ""}
-              </td>
-              <td
-                className={`read-only-diff-text read-only-diff-text-old read-only-diff-old-side${oldChanged ? " changed" : ""}`}
-              >
-                <pre>{row.oldText}</pre>
-              </td>
-              <td
-                className={`read-only-diff-gutter read-only-diff-new-side${newChanged ? " changed" : ""}`}
-                {...clickableNewLineProps(row.newLineNumber, onModifiedLineNumberClick)}
-              >
-                {row.newLineNumber ?? ""}
-              </td>
-              <td
-                className={`read-only-diff-marker read-only-diff-new-side${newChanged ? " changed" : ""}`}
-              >
-                {newChanged ? "+" : ""}
-              </td>
-              <td
-                className={`read-only-diff-text read-only-diff-text-new read-only-diff-new-side${newChanged ? " changed" : ""}`}
-              >
-                <pre>{row.newText}</pre>
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}
-
-function UnifiedDiff({
-  rows,
-  onModifiedLineNumberClick,
-}: {
-  rows: DiffRow[];
-  onModifiedLineNumberClick?: (line: number, event: MouseEvent<HTMLTableCellElement>) => void;
-}) {
-  const unifiedRows = rows.flatMap((row): DiffRow[] => {
-    if (row.kind !== "changed") return [row];
-    return [
-      { ...row, kind: "removed", newLineNumber: null, newText: "" },
-      { ...row, kind: "added", oldLineNumber: null, oldText: "" },
-    ];
-  });
-
-  return (
-    <table className="read-only-diff-static read-only-diff-static--unified">
-      <tbody>
-        {unifiedRows.map((row, index) => {
-          const text = row.kind === "removed" ? row.oldText : row.newText;
-          const marker =
-            row.oldLineNumber === null && row.newLineNumber === null
-              ? ""
-              : row.kind === "removed"
-                ? "−"
-                : row.kind === "added"
-                  ? "+"
-                  : " ";
-          return (
-            <tr key={index} className={lineClass(row.kind)}>
-              <td className="read-only-diff-gutter">{row.oldLineNumber ?? ""}</td>
-              <td
-                className="read-only-diff-gutter"
-                {...clickableNewLineProps(row.newLineNumber, onModifiedLineNumberClick)}
-              >
-                {row.newLineNumber ?? ""}
-              </td>
-              <td className="read-only-diff-marker">{marker}</td>
-              <td className="read-only-diff-text">
-                <pre>{text}</pre>
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
-  );
-}
-
 export function ReadOnlyDiffViewer({
   original,
   modified,
@@ -310,8 +72,8 @@ export function ReadOnlyDiffViewer({
   extraLinesSurroundingDiff = 3,
   className,
   testId = "read-only-diff-viewer",
-  maxRenderableLines = DEFAULT_MAX_RENDERABLE_LINES,
-  maxRenderableChars = DEFAULT_MAX_RENDERABLE_CHARS,
+  maxRenderableLines = DEFAULT_DIFF_MAX_RENDERABLE_LINES,
+  maxRenderableChars = DEFAULT_DIFF_MAX_RENDERABLE_CHARS,
   onModifiedLineNumberClick,
 }: {
   original: string;
@@ -368,11 +130,11 @@ export function ReadOnlyDiffViewer({
 
   return (
     <div className={rootClassName} data-testid={testId}>
-      {effectiveSplitView ? (
-        <SplitDiff rows={rows} onModifiedLineNumberClick={onModifiedLineNumberClick} />
-      ) : (
-        <UnifiedDiff rows={rows} onModifiedLineNumberClick={onModifiedLineNumberClick} />
-      )}
+      <DiffTable
+        rows={rows}
+        mode={effectiveSplitView ? "split" : "unified"}
+        onModifiedLineNumberClick={onModifiedLineNumberClick}
+      />
     </div>
   );
 }

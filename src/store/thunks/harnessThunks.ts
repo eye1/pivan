@@ -1,7 +1,9 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
 import type { PiRpcDiffPayload, WorkspaceSummary } from "../../types";
+import { diffRecordFromPiRpcPayload } from "../../lib/diffRecords";
 import { fileEdited, taskActivated } from "../slices/harnessSlice";
+import { diffRecordUpserted } from "../slices/diffRecordsSlice";
 import { taskRemembered, cockpitContentLoaded } from "../slices/sessionsSlice";
 import { toggleCockpit } from "./tabsThunks";
 import { findTaskForPath, joinPath } from "../../parsers";
@@ -11,12 +13,39 @@ import { refreshWorkspaceSummary } from "./workspaceThunks";
 
 export const processPiRpcFileEdited = createAsyncThunk<
   void,
-  { sessionId: number; filePath: string; diffPayload: PiRpcDiffPayload }
->("harness/processPiRpcFileEdited", async ({ sessionId, filePath, diffPayload }, { dispatch }) => {
-  const now = Date.now();
-  dispatch(fileEdited({ sessionId, filePaths: [filePath], now, diffPayload }));
-  await dispatch(refreshTouchedFiles([filePath])).unwrap();
-});
+  {
+    sessionId: number;
+    filePath: string;
+    diffPayload: PiRpcDiffPayload;
+    rpcSessionId?: string;
+    toolCallId?: string;
+    toolName?: string;
+  }
+>(
+  "harness/processPiRpcFileEdited",
+  async (
+    { sessionId, filePath, diffPayload, rpcSessionId, toolCallId, toolName },
+    { dispatch, getState },
+  ) => {
+    const now = Date.now();
+    const state = getState() as RootState;
+    const turnId =
+      state.harness.sessionActivity[sessionId]?.currentTurnId ?? `turn-${sessionId}-${now}`;
+    const record = diffRecordFromPiRpcPayload({
+      sessionId,
+      rpcSessionId,
+      turnId,
+      path: filePath,
+      now,
+      diffPayload,
+      toolCallId,
+      toolName,
+    });
+    dispatch(diffRecordUpserted(record));
+    dispatch(fileEdited({ sessionId, filePaths: [filePath], now, diffRecordId: record.id }));
+    await dispatch(refreshTouchedFiles([filePath])).unwrap();
+  },
+);
 
 export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
   void,

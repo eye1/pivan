@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { PiReadFileReference } from "./PiReadFileReference";
+import { LazyActivityDetails } from "./LazyActivityDetails";
 import { formatToolResultMeta, getToolDisplayInfo } from "../lib/pi";
 import { StreamingToolCallCard } from "./StreamingToolCallCard";
 
@@ -107,25 +108,30 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         const editCount = editsList ? editsList.length : 0;
         const content = (raw?.content as string | undefined) ?? "";
         return (
-          <details className="pi-entry-collapsible pi-tool-entry" open>
-            <summary className="pi-entry-summary pi-tool-summary">
-              <span className="pi-tool-icon">{toolDisplay.icon}</span>
-              <strong>{toolDisplay.label}</strong>
-              {filePath && <span className="pi-tool-detail pi-tool-detail-path">{filePath}</span>}
-              {editCount > 0 && (
-                <span className="pi-tool-meta">
-                  {editCount} {editCount === 1 ? "edit" : "edits"}
-                </span>
-              )}
-              {isPendingTool && isRunning ? (
-                <>
+          <LazyActivityDetails
+            className="pi-entry-collapsible pi-tool-entry"
+            summaryClassName="pi-entry-summary pi-tool-summary"
+            summary={
+              <>
+                <span className="pi-tool-icon">{toolDisplay.icon}</span>
+                <strong>{toolDisplay.label}</strong>
+                {filePath && <span className="pi-tool-detail pi-tool-detail-path">{filePath}</span>}
+                {editCount > 0 && (
                   <span className="pi-tool-meta">
-                    {entry.name === "write" ? "writing" : "editing"}…
+                    {editCount} {editCount === 1 ? "edit" : "edits"}
                   </span>
-                  <LiveTimer />
-                </>
-              ) : null}
-            </summary>
+                )}
+                {isPendingTool && isRunning ? (
+                  <>
+                    <span className="pi-tool-meta">
+                      {entry.name === "write" ? "writing" : "editing"}…
+                    </span>
+                    <LiveTimer />
+                  </>
+                ) : null}
+              </>
+            }
+          >
             <div className="pi-entry-body pi-tool-body">
               {entry.name === "write" ? (
                 <PiCodePreview content={content} filePath={filePath} />
@@ -133,7 +139,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                 <PiStaticDiffViewer input={entry.input} filePath={filePath} />
               )}
             </div>
-          </details>
+          </LazyActivityDetails>
         );
       }
       return (
@@ -170,21 +176,29 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       const isFileDiffResult = Boolean(
         entry.diffPayload && entry.filePath && !isEmptyPreviousWrite,
       );
+      const hasFilePath = Boolean(entry.filePath);
       const resultMeta = entry.resultMeta ?? formatToolResultMeta(entry.content);
       return (
-        <details className="pi-entry-collapsible" open={!collapsed}>
-          <summary className="pi-entry-summary pi-tool-summary">
-            <span className="pi-tool-icon">
-              {isWriteResult ? "✍️" : isReadResult ? "📖" : "🔧"}
-            </span>
-            <strong>
-              {isWriteResult ? "Write result" : isReadResult ? "Read result" : "Tool result"}
-            </strong>
-            {(isWriteResult || isReadResult) && (
-              <span className="pi-tool-detail pi-tool-detail-path">{entry.filePath}</span>
-            )}
-            <span className="pi-tool-meta">{entry.isError ? "error" : resultMeta}</span>
-          </summary>
+        <LazyActivityDetails
+          className="pi-entry-collapsible"
+          summaryClassName="pi-entry-summary pi-tool-summary"
+          defaultOpen={!isFileDiffResult && !collapsed}
+          lazy={isFileDiffResult}
+          summary={
+            <>
+              <span className="pi-tool-icon">
+                {isWriteResult ? "✍️" : isReadResult ? "📖" : "🔧"}
+              </span>
+              <strong>
+                {isWriteResult ? "Write result" : isReadResult ? "Read result" : "Tool result"}
+              </strong>
+              {hasFilePath && (
+                <span className="pi-tool-detail pi-tool-detail-path">{entry.filePath}</span>
+              )}
+              <span className="pi-tool-meta">{entry.isError ? "error" : resultMeta}</span>
+            </>
+          }
+        >
           <div className="pi-entry-body">
             {isReadResult ? (
               <PiReadFileReference filePath={entry.filePath!} meta={resultMeta} />
@@ -207,7 +221,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
               <pre className="pi-entry-pre">{entry.content}</pre>
             )}
           </div>
-        </details>
+        </LazyActivityDetails>
       );
     }
 

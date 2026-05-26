@@ -70,14 +70,16 @@ export const harnessSlice = createSlice({
         filePaths: string[];
         now: number;
         diffPayload?: PiRpcDiffPayload;
+        diffRecordId?: string;
       }>,
     ) {
-      const { sessionId, filePaths, now, diffPayload } = action.payload;
+      const { sessionId, filePaths, now, diffPayload, diffRecordId } = action.payload;
       state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
         type: "file-edited",
         filePaths,
         now,
         diffPayload,
+        diffRecordId,
       });
     },
 

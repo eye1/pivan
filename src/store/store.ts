@@ -9,6 +9,7 @@ import { uiPrefsSlice } from "./slices/uiPrefsSlice";
 import { recentsSlice } from "./slices/recentsSlice";
 import { modalSlice } from "./slices/modalSlice";
 import { piRpcSlice } from "./slices/piRpcSlice";
+import { diffRecordsSlice } from "./slices/diffRecordsSlice";
 import { actionLogMiddleware } from "./middleware/actionLog";
 
 /**
@@ -30,6 +31,7 @@ export const store = configureStore({
     recents: recentsSlice.reducer,
     modal: modalSlice.reducer,
     piRpc: piRpcSlice.reducer,
+    diffRecords: diffRecordsSlice.reducer,
   },
   middleware: (getDefaultMiddleware) => {
     const chain = getDefaultMiddleware();

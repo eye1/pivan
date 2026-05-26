@@ -5,6 +5,7 @@ import { addComment, updateComment, deleteComment, clearTurnComments } from "../
 export interface SessionState {
   taskPath: string | null;
   cockpitDiffSelection: CockpitDiffSelection | null;
+  cockpitFollowLatest: boolean;
   reviewComments: ReviewComment[];
   overallByTurn: Record<string, string>;
   cockpitChecklistPath: string | null;
@@ -21,6 +22,7 @@ function createEmptySession(): SessionState {
   return {
     taskPath: null,
     cockpitDiffSelection: null,
+    cockpitFollowLatest: true,
     reviewComments: [],
     overallByTurn: {},
     cockpitChecklistPath: null,
@@ -54,10 +56,22 @@ export const sessionsSlice = createSlice({
 
     cockpitDiffSelected(
       state,
-      action: PayloadAction<{ sessionId: number; selection: CockpitDiffSelection | null }>,
+      action: PayloadAction<{
+        sessionId: number;
+        selection: CockpitDiffSelection | null;
+        source?: "auto" | "user";
+      }>,
     ) {
       const session = ensureSession(state, action.payload.sessionId);
       session.cockpitDiffSelection = action.payload.selection;
+      if (action.payload.source === "user" && action.payload.selection) {
+        session.cockpitFollowLatest = false;
+      }
+    },
+
+    cockpitFollowLatestSet(state, action: PayloadAction<{ sessionId: number; enabled: boolean }>) {
+      const session = ensureSession(state, action.payload.sessionId);
+      session.cockpitFollowLatest = action.payload.enabled;
     },
 
     reviewCommentAdded(
@@ -138,6 +152,7 @@ export const sessionsSlice = createSlice({
 export const {
   taskRemembered,
   cockpitDiffSelected,
+  cockpitFollowLatestSet,
   reviewCommentAdded,
   reviewCommentUpdated,
   reviewCommentDeleted,

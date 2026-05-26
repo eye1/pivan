@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import type { CockpitDiffSelection, CockpitTurn, EditRecord } from "../types";
 import { makeCockpitTurn, makeTurnFile } from "./factories";
@@ -141,6 +141,27 @@ describe("CockpitDiffPane component", () => {
     render(<CockpitDiffPane {...defaultProps} selection={selection} turns={[turn]} />);
     expect(screen.queryByText("∑ total")).toBeNull();
     expect(screen.getByTestId("pi-tool-diff-cockpit")).toBeDefined();
+  });
+
+  it("renders and toggles the follow-latest affordance", () => {
+    const turn = makeTurnWithEdits(1);
+    const selection: CockpitDiffSelection = {
+      turnId: "turn-1",
+      path: "/ws/repohub-gui/src/App.tsx",
+    };
+    const onFollowLatestChange = vi.fn();
+    render(
+      <CockpitDiffPane
+        {...defaultProps}
+        selection={selection}
+        turns={[turn]}
+        followLatest={false}
+        onFollowLatestChange={onFollowLatestChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("Pinned"));
+    expect(onFollowLatestChange).toHaveBeenCalledWith(true);
   });
 
   it("shows newer overflow button when more than 5 edits", () => {

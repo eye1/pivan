@@ -17,6 +17,7 @@ import {
 } from "../store/selectors/harnessSelectors";
 import {
   selectCockpitDiffSelection,
+  selectCockpitFollowLatest,
   selectCommentsForLiveSession,
   selectOverallByTurnForLiveSession,
 } from "../store/selectors/sessionsSelectors";
@@ -28,6 +29,7 @@ import {
 } from "../store/thunks/workspaceThunks";
 import {
   cockpitDiffSelected,
+  cockpitFollowLatestSet,
   reviewCommentUpdated,
   reviewCommentDeleted,
   turnCommentsCleared,
@@ -106,6 +108,7 @@ export function TaskCockpitPane() {
 
   // --- Cockpit diff + sessions ---
   const cockpitDiffSelection = useAppSelector(selectCockpitDiffSelection);
+  const cockpitFollowLatest = useAppSelector(selectCockpitFollowLatest);
   const commentsForLiveSession = useAppSelector(selectCommentsForLiveSession);
   const overallByTurnForLiveSession = useAppSelector(selectOverallByTurnForLiveSession);
 
@@ -328,7 +331,13 @@ export function TaskCockpitPane() {
             selected={cockpitDiffSelection}
             onSelect={(selection) => {
               if (liveCockpitSessionId !== null)
-                dispatch(cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection }));
+                dispatch(
+                  cockpitDiffSelected({
+                    sessionId: liveCockpitSessionId,
+                    selection,
+                    source: "user",
+                  }),
+                );
             }}
             onRevealFile={(filePath) => dispatch(revealFileInProjectBrowser({ filePath }))}
             onOpenAgentDiffTab={(path, edits) => dispatch(agentDiffTabOpened({ path, edits }))}
@@ -350,6 +359,11 @@ export function TaskCockpitPane() {
             onDeleteComment={(id) => {
               if (liveCockpitSessionId !== null)
                 dispatch(reviewCommentDeleted({ sessionId: liveCockpitSessionId, id }));
+            }}
+            followLatest={cockpitFollowLatest}
+            onFollowLatestChange={(enabled) => {
+              if (liveCockpitSessionId !== null)
+                dispatch(cockpitFollowLatestSet({ sessionId: liveCockpitSessionId, enabled }));
             }}
           />
         </section>
@@ -502,6 +516,7 @@ export function TaskCockpitPane() {
                         cockpitDiffSelected({
                           sessionId: liveCockpitSessionId,
                           selection: { turnId: cockpitDiffSelection.turnId, path: filePath },
+                          source: "user",
                         }),
                       );
                     }

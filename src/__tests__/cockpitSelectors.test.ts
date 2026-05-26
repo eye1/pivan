@@ -5,7 +5,7 @@ import {
   fileEdited,
   userLiveSessionChanged,
 } from "../store/slices/harnessSlice";
-import { cockpitDiffSelected } from "../store/slices/sessionsSlice";
+import { cockpitDiffSelected, cockpitFollowLatestSet } from "../store/slices/sessionsSlice";
 import { selectDesiredCockpitDiff } from "../store/selectors/cockpitSelectors";
 import { createTestStore } from "./factories/store";
 import type { RootState } from "../store/store";
@@ -106,5 +106,110 @@ describe("selectDesiredCockpitDiff", () => {
 
     const result = selectDesiredCockpitDiff(store.getState() as RootState);
     expect(result).toEqual({ turnId: newestTurn!.turnId, path: "/a.ts" });
+  });
+
+  it("follows newest file when follow-latest is enabled", () => {
+    const store = createStore();
+    store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "first" }));
+    store.dispatch(
+      fileEdited({
+        sessionId: 1,
+        filePaths: ["/old.ts"],
+        now: 1100,
+        diffPayload: { before: "old", after: "new" },
+      }),
+    );
+    store.dispatch(agentIdle({ sessionId: 1, now: 1200 }));
+    const oldTurn = (store.getState() as RootState).harness.sessionActivity[1]?.turns[0];
+    store.dispatch(
+      cockpitDiffSelected({
+        sessionId: 1,
+        selection: { turnId: oldTurn!.turnId, path: "/old.ts" },
+      }),
+    );
+
+    store.dispatch(agentBusy({ sessionId: 1, now: 2000, note: "second" }));
+    store.dispatch(
+      fileEdited({
+        sessionId: 1,
+        filePaths: ["/new.ts"],
+        now: 2100,
+        diffPayload: { before: "old", after: "new" },
+      }),
+    );
+
+    const newestTurn = (store.getState() as RootState).harness.sessionActivity[1]?.turns[0];
+    expect(selectDesiredCockpitDiff(store.getState() as RootState)).toEqual({
+      turnId: newestTurn!.turnId,
+      path: "/new.ts",
+    });
+  });
+
+  it("keeps a manually pinned different file when follow-latest is disabled", () => {
+    const store = createStore();
+    store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "first" }));
+    store.dispatch(
+      fileEdited({
+        sessionId: 1,
+        filePaths: ["/old.ts"],
+        now: 1100,
+        diffPayload: { before: "old", after: "new" },
+      }),
+    );
+    store.dispatch(agentIdle({ sessionId: 1, now: 1200 }));
+    const oldTurn = (store.getState() as RootState).harness.sessionActivity[1]?.turns[0];
+    const oldSelection = { turnId: oldTurn!.turnId, path: "/old.ts" };
+    store.dispatch(cockpitDiffSelected({ sessionId: 1, selection: oldSelection }));
+    store.dispatch(cockpitFollowLatestSet({ sessionId: 1, enabled: false }));
+
+    store.dispatch(agentBusy({ sessionId: 1, now: 2000, note: "second" }));
+    store.dispatch(
+      fileEdited({
+        sessionId: 1,
+        filePaths: ["/new.ts"],
+        now: 2100,
+        diffPayload: { before: "old", after: "new" },
+      }),
+    );
+
+    expect(selectDesiredCockpitDiff(store.getState() as RootState)).toEqual(oldSelection);
+  });
+
+  it("follows a manually pinned file when a newer diff for the same path arrives", () => {
+    const store = createStore();
+    store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "first" }));
+    store.dispatch(
+      fileEdited({
+        sessionId: 1,
+        filePaths: ["/same.ts"],
+        now: 1100,
+        diffPayload: { before: "old", after: "new" },
+      }),
+    );
+    store.dispatch(agentIdle({ sessionId: 1, now: 1200 }));
+    const oldTurn = (store.getState() as RootState).harness.sessionActivity[1]?.turns[0];
+    store.dispatch(
+      cockpitDiffSelected({
+        sessionId: 1,
+        selection: { turnId: oldTurn!.turnId, path: "/same.ts" },
+      }),
+    );
+    store.dispatch(cockpitFollowLatestSet({ sessionId: 1, enabled: false }));
+
+    store.dispatch(agentBusy({ sessionId: 1, now: 2000, note: "second" }));
+    store.dispatch(
+      fileEdited({
+        sessionId: 1,
+        filePaths: ["/same.ts"],
+        now: 2100,
+        diffPayload: { before: "new", after: "newer" },
+      }),
+    );
+    const newestTurn = (store.getState() as RootState).harness.sessionActivity[1]?.turns[0];
+
+    expect(selectDesiredCockpitDiff(store.getState() as RootState)).toEqual({
+      turnId: newestTurn!.turnId,
+      path: "/same.ts",
+    });
   });
 });

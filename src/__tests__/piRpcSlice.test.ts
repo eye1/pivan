@@ -444,6 +444,26 @@ describe("piRpcSlice — toolUseEnded", () => {
     expect((result as { filePath?: string }).filePath).toBe("/f.txt");
   });
 
+  it("stores diffRecordId instead of duplicating diffPayload when a record reference is provided", () => {
+    let state = withSession({ s1: { ...emptySession(), isRunning: true } });
+    state = reduce(
+      state,
+      toolUseEnded({
+        sessionId: "s1",
+        toolUseId: "t1",
+        content: "ok",
+        isError: false,
+        toolName: "edit",
+        filePath: "/f.txt",
+        diffRecordId: "pi:1:t1:/f.txt",
+        diffPayload: { before: "old", after: "new" },
+      }),
+    );
+    const result = state.sessions["s1"].activityLog[0];
+    expect((result as { diffRecordId?: string }).diffRecordId).toBe("pi:1:t1:/f.txt");
+    expect((result as { diffPayload?: unknown }).diffPayload).toBeUndefined();
+  });
+
   it("omits successful read file contents while preserving path and result metadata", () => {
     let state = withSession({ s1: { ...emptySession(), isRunning: true } });
     state = reduce(

@@ -13,6 +13,7 @@ import {
   userLiveSessionChanged,
   piRpcSessionRegistered,
 } from "../store/slices/harnessSlice";
+import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 import type { RootState } from "../store/store";
 
 function getState(): RootState {
@@ -70,6 +71,39 @@ describe("harnessSelectors — populated state", () => {
     const store = makePopulatedStore();
     expect(selectLiveCockpitSessionId(store.getState() as RootState)).toBe(1);
     expect(selectLivePiRpcSessionId(store.getState() as RootState)).toBe("sid-1");
+  });
+
+  it("selectTurns hydrates edit payloads from diff records", () => {
+    const store = createTestStore();
+    store.dispatch(userLiveSessionChanged(1));
+    store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "editing" }));
+    store.dispatch(
+      diffRecordUpserted({
+        id: "pi:1:tool-1:/a.ts",
+        source: "pi-rpc-tool-result-diff",
+        path: "/a.ts",
+        createdTs: 1100,
+        before: "old from record",
+        after: "new from record",
+        sessionId: 1,
+        turnId: "turn-1-1000",
+        toolCallId: "tool-1",
+        toolName: "edit",
+      }),
+    );
+    store.dispatch(
+      fileEdited({
+        sessionId: 1,
+        filePaths: ["/a.ts"],
+        now: 1100,
+        diffRecordId: "pi:1:tool-1:/a.ts",
+      }),
+    );
+
+    const edit = selectTurns(store.getState() as RootState)[0].files["/a.ts"].edits[0];
+    expect(edit.before).toBe("old from record");
+    expect(edit.after).toBe("new from record");
+    expect(edit.toolCallId).toBe("tool-1");
   });
 });
 

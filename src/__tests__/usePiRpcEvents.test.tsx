@@ -249,13 +249,21 @@ describe("usePiRpcEvents", () => {
         isError: false,
         toolName: "write",
         filePath: "src/a.ts",
+        diffRecordId: undefined,
         diffPayload: undefined,
       }),
     );
     expect(dispatch).toHaveBeenCalledWith(fileEditing({ sessionId: 3, path: "src/a.ts" }));
     expect(dispatch).toHaveBeenCalledWith({
       type: "harness/processPiRpcFileEdited",
-      payload: { sessionId: 3, filePath: "src/a.ts", diffPayload: { before: "a", after: "b" } },
+      payload: {
+        sessionId: 3,
+        filePath: "src/a.ts",
+        diffPayload: { before: "a", after: "b" },
+        rpcSessionId: "sid-1",
+        toolCallId: undefined,
+        toolName: undefined,
+      },
     });
     expect(dispatch).toHaveBeenCalledWith(
       questionReceived({
@@ -280,6 +288,58 @@ describe("usePiRpcEvents", () => {
     expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
     expect(refreshPiRpcStats).toHaveBeenCalled();
     expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+  });
+
+  it("routes tool-result diffs into the hook-owned cockpit session", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() =>
+      usePiRpcEvents("sid-1", 7, true, pendingPromptRef, dispatch as never, setters),
+    );
+    await flush();
+
+    act(() => {
+      handlers.toolUse?.({
+        sessionId: "sid-1",
+        id: "tool-1",
+        name: "edit",
+        input: { path: "src/a.ts" },
+      });
+      handlers.toolResult?.({
+        sessionId: "sid-1",
+        cockpitSessionId: 999,
+        toolUseId: "tool-1",
+        content: "ok",
+        isError: false,
+        diffPayload: { before: "const value = 8;", after: "const value = 9;" },
+      });
+    });
+    await flush();
+
+    expect(dispatch).toHaveBeenCalledWith(
+      toolUseEnded({
+        sessionId: "sid-1",
+        toolUseId: "tool-1",
+        content: "ok",
+        isError: false,
+        toolName: "edit",
+        filePath: "src/a.ts",
+        diffRecordId: "pi:7:tool-1:src/a.ts",
+        diffPayload: undefined,
+      }),
+    );
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "harness/processPiRpcFileEdited",
+      payload: {
+        sessionId: 7,
+        filePath: "src/a.ts",
+        diffPayload: { before: "const value = 8;", after: "const value = 9;" },
+        rpcSessionId: "sid-1",
+        toolCallId: "tool-1",
+        toolName: "edit",
+      },
+    });
   });
 
   it("surfaces native Pi git sync failures as persistent notifications", async () => {

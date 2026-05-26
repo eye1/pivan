@@ -23,6 +23,14 @@ describe("ReadOnlyDiffViewer", () => {
     expect(screen.getByText("new")).toBeDefined();
   });
 
+  it("renders inline character highlights for changed lines", () => {
+    render(<ReadOnlyDiffViewer original={"const value = 8;"} modified={"const value = 9;"} />);
+
+    const viewer = screen.getByTestId("read-only-diff-viewer");
+    expect(viewer.querySelector(".read-only-diff-inline.old")?.textContent).toBe("8");
+    expect(viewer.querySelector(".read-only-diff-inline.new")?.textContent).toBe("9");
+  });
+
   it("uses a static empty-side fallback so deletions render as removed lines", () => {
     render(<ReadOnlyDiffViewer original={"removed\ncontent"} modified="" splitView />);
 

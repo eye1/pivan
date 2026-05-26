@@ -20,6 +20,8 @@ export function useCockpitAutoSelect(liveCockpitSessionId: number | null) {
   useEffect(() => {
     if (liveCockpitSessionId === null) return;
     if (sameSelection(desired, current)) return;
-    dispatch(cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection: desired }));
+    dispatch(
+      cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection: desired, source: "auto" }),
+    );
   }, [desired, current, liveCockpitSessionId, dispatch]);
 }

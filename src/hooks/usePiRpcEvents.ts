@@ -3,6 +3,7 @@ import { type UnlistenFn } from "@tauri-apps/api/event";
 import type { AppDispatch } from "../store/store";
 import type { AvailableModel, TreeEntry } from "../types/piRpc";
 import { mergeCommands } from "../lib/pi";
+import { buildPiRpcDiffRecordId } from "../lib/diffRecords";
 import { rememberToolInfo, takeToolInfo, type PiRpcToolInfoMap } from "../lib/piRpcToolMetadata";
 import {
   refreshPiRpcCommands,
@@ -141,6 +142,9 @@ export function usePiRpcEvents(
     let cancelled = false;
     /* Reset turn guard on session switch */
     turnActiveRef.current = false;
+
+    const resolveCockpitSessionId = (payloadCockpitSessionId?: number): number | null =>
+      cockpitSid ?? payloadCockpitSessionId ?? null;
 
     const markCockpitBusy = (note: string | null = null) => {
       if (cockpitSid === null) return;
@@ -293,6 +297,15 @@ export function usePiRpcEvents(
         await onPiRpcToolResult((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
           const toolInfo = takeToolInfo(toolInfoMapRef.current, payload.toolUseId);
+          const resultCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
+          const diffRecordId =
+            payload.diffPayload && resultCockpitSessionId !== null && toolInfo?.filePath
+              ? buildPiRpcDiffRecordId({
+                  sessionId: resultCockpitSessionId,
+                  toolCallId: payload.toolUseId,
+                  path: toolInfo.filePath,
+                })
+              : undefined;
           dispatch(
             toolUseEnded({
               sessionId: payload.sessionId,
@@ -301,9 +314,22 @@ export function usePiRpcEvents(
               isError: Boolean(payload.isError),
               toolName: toolInfo?.name,
               filePath: toolInfo?.filePath,
-              diffPayload: payload.diffPayload,
+              diffRecordId,
+              diffPayload: diffRecordId ? undefined : payload.diffPayload,
             }),
           );
+          if (payload.diffPayload && resultCockpitSessionId !== null && toolInfo?.filePath) {
+            dispatch(
+              processPiRpcFileEdited({
+                sessionId: resultCockpitSessionId,
+                filePath: toolInfo.filePath,
+                diffPayload: payload.diffPayload,
+                rpcSessionId: payload.sessionId,
+                toolCallId: payload.toolUseId,
+                toolName: toolInfo.name,
+              }),
+            );
+          }
           refreshPiRpcStats(sid);
         }),
       );
@@ -311,18 +337,25 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcFileEditing((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
-          dispatch(fileEditing({ sessionId: payload.cockpitSessionId, path: payload.filePath }));
+          const targetCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
+          if (targetCockpitSessionId === null) return;
+          dispatch(fileEditing({ sessionId: targetCockpitSessionId, path: payload.filePath }));
         }),
       );
 
       listeners.push(
         await onPiRpcFileEdited((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
+          const targetCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
+          if (targetCockpitSessionId === null) return;
           dispatch(
             processPiRpcFileEdited({
-              sessionId: payload.cockpitSessionId,
+              sessionId: targetCockpitSessionId,
               filePath: payload.filePath,
               diffPayload: payload.diffPayload,
+              rpcSessionId: payload.sessionId,
+              toolCallId: payload.toolUseId,
+              toolName: payload.name,
             }),
           );
         }),

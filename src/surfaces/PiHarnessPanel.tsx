@@ -42,6 +42,7 @@ import { SettingsModal } from "../components/PiSettingsModal";
 import { usePiRpcEvents } from "../hooks/usePiRpcEvents";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { usePiAutocomplete } from "../hooks/usePiAutocomplete";
+import { selectPiRpcActivityLogForSession } from "../store/selectors/piRpcSelectors";
 import { ActivityFeed } from "../components/ActivityFeed";
 
 // ── Main component ──
@@ -156,7 +157,9 @@ export function PiHarnessPanel({
   const isRunning = sessionState?.isRunning ?? false;
   const isConnected = sessionState?.isConnected ?? false;
   const status = sessionState?.status ?? "disconnected";
-  const activityLog = useMemo(() => sessionState?.activityLog ?? [], [sessionState?.activityLog]);
+  const activityLog = useAppSelector((s: RootState) =>
+    selectPiRpcActivityLogForSession(s, sessionId),
+  );
   const error = sessionState?.error ?? null;
   const autoCommitEnabled = useAppSelector((s: RootState) => s.uiPrefs.autoCommitEnabled);
 

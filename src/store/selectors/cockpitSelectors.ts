@@ -2,7 +2,7 @@ import { createSelector } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
 import type { CockpitDiffSelection } from "../../types";
 import { selectTurns } from "./harnessSelectors";
-import { selectCockpitDiffSelection } from "./sessionsSelectors";
+import { selectCockpitDiffSelection, selectCockpitFollowLatest } from "./sessionsSelectors";
 import { getTurnFiles, getVisibleTurns } from "../../lib/cockpit";
 
 export const selectCockpitTaskPath = createSelector(
@@ -45,19 +45,31 @@ const selectVisibleTurnsForLiveSession = createSelector([selectTurns], (turns) =
 /**
  * Pure derivation of the desired cockpit diff selection given current state:
  * - No turns → null
- * - Current selection still valid → keep current
  * - Current selection invalid/absent → newest edited file
+ * - Follow-latest enabled → newest edited file
+ * - Manual pinned selection → keep current, except follow the same file to its newest turn
  */
 export const selectDesiredCockpitDiff = createSelector(
-  [selectVisibleTurnsForLiveSession, selectCockpitDiffSelection],
-  (turns, currentSelection): CockpitDiffSelection | null => {
+  [selectVisibleTurnsForLiveSession, selectCockpitDiffSelection, selectCockpitFollowLatest],
+  (turns, currentSelection, followLatest): CockpitDiffSelection | null => {
     if (turns.length === 0) return null;
-    if (currentSelection) {
-      const sel = turns.find((t) => t.turnId === currentSelection.turnId);
-      if (sel && sel.files[currentSelection.path]) return currentSelection;
-    }
+
     const newestTurn = turns[0];
     const newestFile = newestTurn ? getTurnFiles(newestTurn)[0] : null;
-    return newestTurn && newestFile ? { turnId: newestTurn.turnId, path: newestFile.path } : null;
+    const newestSelection =
+      newestTurn && newestFile ? { turnId: newestTurn.turnId, path: newestFile.path } : null;
+    if (!newestSelection) return null;
+
+    if (!currentSelection) return newestSelection;
+
+    const selectedTurn = turns.find((t) => t.turnId === currentSelection.turnId);
+    const currentStillValid = Boolean(selectedTurn?.files[currentSelection.path]);
+    if (!currentStillValid) return newestSelection;
+
+    if (followLatest) return newestSelection;
+
+    if (newestSelection.path === currentSelection.path) return newestSelection;
+
+    return currentSelection;
   },
 );

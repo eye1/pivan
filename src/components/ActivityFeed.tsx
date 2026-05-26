@@ -9,6 +9,7 @@ import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { ActivityEntry } from "./PiActivityEntry";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { PiReadFileReference } from "./PiReadFileReference";
+import { LazyActivityDetails } from "./LazyActivityDetails";
 import { formatToolInput, formatToolResultMeta, getToolDisplayInfo, truncateJson } from "../lib/pi";
 
 interface ActivityFeedProps {
@@ -82,21 +83,24 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
         const resultMeta = tr.resultMeta ?? formatToolResultMeta(tr.content);
         const isEmptyPreviousWrite = isWriteTool && tr.diffPayload?.before === "";
         rendered.push(
-          <details
+          <LazyActivityDetails
             key={i}
             className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}${tr.isError ? " pi-tool-error" : ""}`}
-            open={isEditTool || isWriteTool}
+            summaryClassName="pi-entry-summary pi-tool-summary"
+            lazy={isEditTool || isWriteTool}
+            summary={
+              <>
+                <span className="pi-tool-icon">{toolDisplay.icon}</span>
+                <strong>{toolDisplay.label}</strong>
+                {toolDetail && (
+                  <span className={`pi-tool-detail pi-tool-detail-${toolDisplay.detailKind}`}>
+                    {toolDetail}
+                  </span>
+                )}
+                <span className="pi-tool-meta">{tr.isError ? "error" : resultMeta}</span>
+              </>
+            }
           >
-            <summary className="pi-entry-summary pi-tool-summary">
-              <span className="pi-tool-icon">{toolDisplay.icon}</span>
-              <strong>{toolDisplay.label}</strong>
-              {toolDetail && (
-                <span className={`pi-tool-detail pi-tool-detail-${toolDisplay.detailKind}`}>
-                  {toolDetail}
-                </span>
-              )}
-              <span className="pi-tool-meta">{tr.isError ? "error" : resultMeta}</span>
-            </summary>
             <div className="pi-entry-body pi-tool-body">
               {isEmptyPreviousWrite && tr.diffPayload ? (
                 <PiCodePreview content={tr.diffPayload.after} filePath={toolFilePath} />
@@ -125,7 +129,7 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
                 <pre className="pi-entry-pre">{tr.content}</pre>
               )}
             </div>
-          </details>,
+          </LazyActivityDetails>,
         );
         continue;
       }

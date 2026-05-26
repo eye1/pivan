@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { render } from "@testing-library/react";
+import { fireEvent, render } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { ActivityFeed } from "../components/ActivityFeed";
@@ -89,7 +89,7 @@ describe("ActivityFeed", () => {
     expect(container.textContent).not.toContain("const app = true");
   });
 
-  it("keeps pending edit tools visibly active with an input diff preview", () => {
+  it("keeps pending edit tool diffs collapsed by default", () => {
     const log: PiRpcActivityEntry[] = [
       {
         type: "tool-use",
@@ -100,9 +100,12 @@ describe("ActivityFeed", () => {
       },
     ];
 
-    const { container, getByTestId } = renderFeed(log, true);
+    const { container, getByTestId, queryByTestId } = renderFeed(log, true);
 
     expect(container.textContent).toContain("editing…");
+    expect(container.querySelector("details.pi-tool-entry")?.hasAttribute("open")).toBe(false);
+    expect(queryByTestId("pi-static-diff")).toBeNull();
+    fireEvent.click(container.querySelector("summary.pi-tool-summary")!);
     expect(getByTestId("pi-static-diff").getAttribute("data-language")).toBe("typescript");
   });
 
@@ -131,10 +134,50 @@ describe("ActivityFeed", () => {
       },
     ];
 
-    const { queryByTestId, getByTestId } = renderFeed(log, false);
+    const { container, queryByTestId, getByTestId } = renderFeed(log, false);
 
     expect(queryByTestId("pi-static-diff")).toBeNull();
+    expect(queryByTestId("pi-code-preview")).toBeNull();
+    fireEvent.click(container.querySelector("summary.pi-tool-summary")!);
     expect(getByTestId("pi-code-preview").textContent).toContain("const x = 1;");
+  });
+
+  it("renders standalone edit tool-result summaries with file path and lazy diff body", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-result",
+        toolUseId: "edit-standalone",
+        toolName: "edit",
+        filePath: "src/App.tsx",
+        content: "ok",
+        isError: false,
+        diffPayload: {
+          before: "const value = 8;",
+          after: "const value = 9;",
+          source: "pi-rpc-tool-result-diff",
+          hunks: [
+            {
+              path: "src/App.tsx",
+              beforeStartLine: 1,
+              beforeEndLine: 1,
+              afterStartLine: 1,
+              afterEndLine: 1,
+              oldText: "const value = 8;",
+              newText: "const value = 9;",
+            },
+          ],
+        },
+        ts: 1,
+      },
+    ];
+
+    const { container, getByTestId, queryByTestId } = renderFeed(log, false);
+
+    expect(container.textContent).toContain("src/App.tsx");
+    expect(container.textContent).toContain("Tool result");
+    expect(queryByTestId("pi-static-diff")).toBeNull();
+    fireEvent.click(container.querySelector("summary.pi-tool-summary")!);
+    expect(getByTestId("pi-static-diff").textContent).toContain("const value");
   });
 
   it("renders edit tool results from full-file diff payloads when available", () => {
@@ -178,8 +221,11 @@ describe("ActivityFeed", () => {
       },
     ];
 
-    const { getByTestId } = renderFeed(log, false);
+    const { container, getByTestId, queryByTestId } = renderFeed(log, false);
 
+    expect(container.querySelector("details.pi-tool-entry")?.hasAttribute("open")).toBe(false);
+    expect(queryByTestId("pi-static-diff")).toBeNull();
+    fireEvent.click(container.querySelector("summary.pi-tool-summary")!);
     const diff = getByTestId("pi-static-diff");
     expect(diff.getAttribute("data-language")).toBe("typescript");
     expect(diff.textContent).toContain("@@ -60 +60 @@");

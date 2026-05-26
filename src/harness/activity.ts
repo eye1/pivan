@@ -13,7 +13,13 @@ export type SessionActivityBySession = Record<number, SessionActivity>;
 export type SessionActivityEvent =
   | { type: "agent-busy"; now: number; note?: string | null }
   | { type: "file-editing"; path: string | null }
-  | { type: "file-edited"; filePaths: string[]; now: number; diffPayload?: PiRpcDiffPayload }
+  | {
+      type: "file-edited";
+      filePaths: string[];
+      now: number;
+      diffPayload?: PiRpcDiffPayload;
+      diffRecordId?: string;
+    }
   | { type: "agent-idle"; now: number }
   | { type: "task-activated" }
   | { type: "session-ended" };
@@ -52,15 +58,20 @@ function ensureCurrentTurn(
   };
 }
 
-function editRecordFromDiffPayload(now: number, diffPayload: PiRpcDiffPayload): EditRecord {
+function editRecordFromDiffPayload(
+  now: number,
+  diffPayload?: PiRpcDiffPayload,
+  diffRecordId?: string,
+): EditRecord {
   return {
     ts: now,
-    before: diffPayload.before,
-    after: diffPayload.after,
-    ...(diffPayload.source ? { source: diffPayload.source } : {}),
-    ...(diffPayload.toolCallId ? { toolCallId: diffPayload.toolCallId } : {}),
-    ...(diffPayload.toolName ? { toolName: diffPayload.toolName } : {}),
-    ...(diffPayload.hunks ? { hunks: diffPayload.hunks } : {}),
+    before: diffPayload?.before ?? "",
+    after: diffPayload?.after ?? "",
+    ...(diffRecordId ? { diffRecordId } : {}),
+    ...(diffPayload?.source ? { source: diffPayload.source } : {}),
+    ...(diffPayload?.toolCallId ? { toolCallId: diffPayload.toolCallId } : {}),
+    ...(diffPayload?.toolName ? { toolName: diffPayload.toolName } : {}),
+    ...(diffPayload?.hunks ? { hunks: diffPayload.hunks } : {}),
   };
 }
 
@@ -72,6 +83,7 @@ function mergeEditRecord(previousEdits: EditRecord[], nextEdit: EditRecord): Edi
       {
         ...last,
         ts: Math.max(last.ts, nextEdit.ts),
+        diffRecordId: nextEdit.diffRecordId ?? last.diffRecordId,
         source: nextEdit.source ?? last.source,
         toolCallId: nextEdit.toolCallId ?? last.toolCallId,
         toolName: nextEdit.toolName ?? last.toolName,
@@ -87,11 +99,13 @@ function appendEditToTurnFile(
   path: string,
   now: number,
   diffPayload?: PiRpcDiffPayload,
+  diffRecordId?: string,
 ): CockpitTurnFile {
   const previousEdits = turnFile?.edits ?? [];
-  const edits = diffPayload
-    ? mergeEditRecord(previousEdits, editRecordFromDiffPayload(now, diffPayload))
-    : previousEdits;
+  const edits =
+    diffPayload || diffRecordId
+      ? mergeEditRecord(previousEdits, editRecordFromDiffPayload(now, diffPayload, diffRecordId))
+      : previousEdits;
   return {
     path,
     firstEditTs: turnFile?.firstEditTs ?? now,
@@ -137,6 +151,7 @@ function reduceSessionActivity(
               path,
               event.now,
               event.diffPayload && event.filePaths.length === 1 ? event.diffPayload : undefined,
+              event.filePaths.length === 1 ? event.diffRecordId : undefined,
             );
           }
           return { ...turn, files: nextFiles };

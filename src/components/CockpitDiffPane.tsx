@@ -104,6 +104,8 @@ export function CockpitDiffPane({
   onAddComment,
   onUpdateComment,
   onDeleteComment,
+  followLatest = true,
+  onFollowLatestChange,
 }: {
   selection: CockpitDiffSelection | null;
   turns: CockpitTurn[];
@@ -116,6 +118,8 @@ export function CockpitDiffPane({
   }) => void;
   onUpdateComment: (id: string, body: string) => void;
   onDeleteComment: (id: string) => void;
+  followLatest?: boolean;
+  onFollowLatestChange?: (enabled: boolean) => void;
 }) {
   const selectedFile = useMemo(() => {
     if (!selection) return null;
@@ -204,6 +208,15 @@ export function CockpitDiffPane({
             ) : null}
           </div>
         </div>
+        {onFollowLatestChange ? (
+          <button
+            className={`secondary-button compact-button${followLatest ? " active" : ""}`}
+            onClick={() => onFollowLatestChange(!followLatest)}
+            title={followLatest ? "Following latest streamed diff" : "Manual diff pinned"}
+          >
+            {followLatest ? "Following latest" : "Pinned"}
+          </button>
+        ) : null}
       </div>
       <div className="agent-diff-edit-tabs">
         {olderCount > 0 ? (

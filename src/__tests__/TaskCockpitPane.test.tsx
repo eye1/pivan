@@ -147,6 +147,7 @@ describe("TaskCockpitPane — with data", () => {
             cockpitTracePath: "/ws/epics/E0007/T001-test/v1/trace.md",
             cockpitTraceContent: "# Test Trace",
             cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
             reviewComments: {},
             overallByTurn: {},
           },

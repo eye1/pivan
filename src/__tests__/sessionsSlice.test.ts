@@ -3,6 +3,7 @@ import {
   sessionsSlice,
   taskRemembered,
   cockpitDiffSelected,
+  cockpitFollowLatestSet,
   reviewCommentAdded,
   reviewCommentUpdated,
   reviewCommentDeleted,
@@ -71,6 +72,25 @@ describe("sessionsSlice — cockpit diff selection", () => {
     let s = reduce(emptyState, cockpitDiffSelected({ sessionId: 1, selection: sel }));
     s = reduce(s, cockpitDiffSelected({ sessionId: 1, selection: null }));
     expect(s.byId[1].cockpitDiffSelection).toBeNull();
+  });
+
+  it("disables follow-latest only for explicit user selections", () => {
+    const sel = { turnId: "t1", path: "/a.ts" };
+    let s = reduce(
+      emptyState,
+      cockpitDiffSelected({ sessionId: 1, selection: sel, source: "auto" }),
+    );
+    expect(s.byId[1].cockpitFollowLatest).toBe(true);
+
+    s = reduce(s, cockpitDiffSelected({ sessionId: 1, selection: sel, source: "user" }));
+    expect(s.byId[1].cockpitFollowLatest).toBe(false);
+  });
+
+  it("sets follow-latest explicitly", () => {
+    let s = reduce(emptyState, cockpitFollowLatestSet({ sessionId: 1, enabled: false }));
+    expect(s.byId[1].cockpitFollowLatest).toBe(false);
+    s = reduce(s, cockpitFollowLatestSet({ sessionId: 1, enabled: true }));
+    expect(s.byId[1].cockpitFollowLatest).toBe(true);
   });
 });
 

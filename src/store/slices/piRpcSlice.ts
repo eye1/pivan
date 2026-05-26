@@ -12,6 +12,7 @@ export type PiRpcActivityEntry =
       toolUseId: string;
       toolName?: string;
       filePath?: string;
+      diffRecordId?: string;
       diffPayload?: PiRpcDiffPayload;
       content: string;
       isError: boolean;
@@ -403,6 +404,7 @@ export const piRpcSlice = createSlice({
         isError: boolean;
         toolName?: string;
         filePath?: string;
+        diffRecordId?: string;
         diffPayload?: PiRpcDiffPayload;
       }>,
     ) {
@@ -413,6 +415,7 @@ export const piRpcSlice = createSlice({
         isError,
         toolName,
         filePath,
+        diffRecordId,
         diffPayload,
       } = action.payload;
       const session = state.sessions[sid];
@@ -432,7 +435,8 @@ export const piRpcSlice = createSlice({
         ts: Date.now(),
         ...(resolvedToolName ? { toolName: resolvedToolName } : {}),
         ...(resolvedFilePath ? { filePath: resolvedFilePath } : {}),
-        ...(diffPayload ? { diffPayload } : {}),
+        ...(diffRecordId ? { diffRecordId } : {}),
+        ...(diffPayload && !diffRecordId ? { diffPayload } : {}),
         ...(omitReadContent ? { resultMeta: lineCharMeta(content) } : {}),
       });
     },

@@ -78,9 +78,9 @@ export type MultiRepoGitStatus = GitRepoStatus[];
 
 export type AgentStatus = "busy" | "idle" | "unknown";
 
-type EditSource = "pi-rpc" | "pi-rpc-tool-result-diff";
+export type EditSource = "pi-rpc" | "pi-rpc-tool-result-diff";
 
-type EditHunk = {
+export type EditHunk = {
   toolCallId?: string;
   toolName?: string;
   path: string;
@@ -106,10 +106,71 @@ export type EditRecord = {
   ts: number;
   before: string;
   after: string;
+  diffRecordId?: DiffRecordId;
   source?: EditSource;
   toolCallId?: string;
   toolName?: string;
   hunks?: EditHunk[];
+};
+
+export type DiffRecordId = string;
+
+export type DiffRecordSource =
+  | "git-working-tree"
+  | "pi-rpc-tool-result-diff"
+  | "pi-rpc-write-finalizer"
+  | "pi-rpc-input-preview";
+
+export type DiffRecord = {
+  id: DiffRecordId;
+  source: DiffRecordSource;
+  path: string;
+  createdTs: number;
+  before: string;
+  after: string;
+  sessionId?: number;
+  rpcSessionId?: string;
+  turnId?: string;
+  toolCallId?: string;
+  toolName?: string;
+  hunks?: EditHunk[];
+  meta?: {
+    isNewFile?: boolean;
+    isDeleted?: boolean;
+    notice?: string | null;
+  };
+};
+
+export type CompactDiffRecordPreview = {
+  id: DiffRecordId;
+  path: string;
+  source: DiffRecordSource;
+  createdTs: number;
+  beforeLineCount: number;
+  afterLineCount: number;
+  beforeCharCount: number;
+  afterCharCount: number;
+  hunkCount: number;
+};
+
+export type DiffTimelineEntry = {
+  id: DiffRecordId;
+  path: string;
+  source: DiffRecordSource;
+  createdTs: number;
+  turnId: string | null;
+  toolCallId: string | null;
+  toolName: string | null;
+};
+
+export type CockpitDiffRecordProjection = {
+  turnId: string;
+  path: string;
+  diffRecordId: DiffRecordId;
+  ts: number;
+  source: DiffRecordSource;
+  toolCallId: string | null;
+  toolName: string | null;
 };
 
 export type CockpitTurnFile = {
