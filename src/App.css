@@ -3424,7 +3424,7 @@ code {
 .diff-editor-pane > .pi-static-diff,
 .codemirror-diff-viewer,
 .read-only-diff-viewer,
-.react-diff-viewer-cockpit {
+.pi-tool-diff-cockpit {
   height: 100%;
   max-height: none;
   border: 0;
@@ -3433,13 +3433,13 @@ code {
 
 .codemirror-diff-viewer,
 .read-only-diff-viewer,
-.react-diff-viewer-cockpit {
+.pi-tool-diff-cockpit {
   overflow: auto;
   background: #101114;
 }
 
 .read-only-diff-viewer table,
-.react-diff-viewer-cockpit table {
+.pi-tool-diff-cockpit table {
   width: 100%;
   border-collapse: collapse;
 }
@@ -3449,12 +3449,51 @@ code {
   white-space: pre;
 }
 
-.read-only-diff-empty-side {
+.read-only-diff-empty-side,
+.read-only-diff-static {
   width: 100%;
   border-collapse: collapse;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 13px;
   line-height: 1.35;
+}
+
+.read-only-diff-static--split {
+  table-layout: fixed;
+}
+
+.read-only-diff-static--split .read-only-diff-text {
+  overflow: hidden;
+  max-width: 0;
+}
+
+.read-only-diff-static--split .read-only-diff-text pre {
+  display: block;
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: clip;
+}
+
+.read-only-diff-static--split .read-only-diff-line.removed,
+.read-only-diff-static--split .read-only-diff-line.added,
+.read-only-diff-static--split .read-only-diff-line.changed {
+  background: transparent;
+}
+
+.read-only-diff-static--split .read-only-diff-old-side.changed {
+  background: rgba(248, 81, 73, 0.16);
+}
+
+.read-only-diff-static--split .read-only-diff-new-side.changed {
+  background: rgba(63, 185, 80, 0.14);
+}
+
+.read-only-diff-static--split .read-only-diff-gutter.read-only-diff-old-side.changed {
+  background: rgba(248, 81, 73, 0.22);
+}
+
+.read-only-diff-static--split .read-only-diff-gutter.read-only-diff-new-side.changed {
+  background: rgba(63, 185, 80, 0.2);
 }
 
 .read-only-diff-line.removed {
@@ -3465,6 +3504,11 @@ code {
 .read-only-diff-line.added {
   color: #d8dbe2;
   background: rgba(63, 185, 80, 0.14);
+}
+
+.read-only-diff-line.changed {
+  color: #d8dbe2;
+  background: rgba(210, 153, 34, 0.14);
 }
 
 .read-only-diff-gutter {
@@ -3483,6 +3527,10 @@ code {
 
 .read-only-diff-line.added .read-only-diff-gutter {
   background: rgba(63, 185, 80, 0.2);
+}
+
+.read-only-diff-line.changed .read-only-diff-gutter {
+  background: rgba(210, 153, 34, 0.18);
 }
 
 .read-only-diff-marker {

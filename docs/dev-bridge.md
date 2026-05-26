@@ -60,10 +60,17 @@ Use `scripts/dev_bridge.sh` instead of hand-writing `curl` for routine operation
 
 ```bash
 scripts/dev_bridge.sh health
+scripts/dev_bridge.sh get-state
+scripts/dev_bridge.sh get-memory
+scripts/dev_bridge.sh get-dom-stats
 scripts/dev_bridge.sh open-cockpit
 scripts/dev_bridge.sh toggle-cockpit
 scripts/dev_bridge.sh open-pi-session
 scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
+scripts/dev_bridge.sh open-git-diff '/Users/me/km-repo-tasks/README.md'
+scripts/dev_bridge.sh close-all-diff-tabs
+scripts/dev_bridge.sh assert-selector '.tab-panel-inner.is-active'
+scripts/dev_bridge.sh wait-for-text 'SmokeBridge' 5000
 scripts/dev_bridge.sh dispatch '{"type":"uiPrefs/sidebarHiddenSet","payload":true}'
 scripts/dev_bridge.sh click-selector '.agent-diff-edit-tab' 0
 scripts/dev_bridge.sh raw '{"type":"open-cockpit"}'
@@ -72,6 +79,60 @@ scripts/dev_bridge.sh raw '{"type":"open-cockpit"}'
 ## Supported commands
 
 All commands are sent as JSON to `POST /command`.
+
+`POST /command` now returns a structured command result. The backend injects a `requestId`, emits the command to the frontend, waits for the frontend handler to report completion, and returns:
+
+```json
+{
+  "ok": true,
+  "accepted": "get-state",
+  "requestId": "bridge-...",
+  "result": { "ok": true, "tabCount": 3 }
+}
+```
+
+If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f` exits non-zero. If no frontend result arrives before `responseTimeoutMs`/`timeoutMs`, the bridge returns HTTP `504`.
+
+### `get-state`
+
+Return a compact app-state snapshot useful for scripted smoke checks.
+
+```bash
+scripts/dev_bridge.sh get-state
+```
+
+Result includes active tab id, cockpit visibility, selected git diff path, tab count, and a compact list of open tabs.
+
+### `get-memory`
+
+Return the same memory snapshot used by the toolbar memory badge.
+
+```bash
+scripts/dev_bridge.sh get-memory
+```
+
+Result shape:
+
+```json
+{
+  "memory": {
+    "appPid": 123,
+    "appRssKb": 100000,
+    "webContentCount": 1,
+    "webContentTotalRssKb": 300000,
+    "webContentLargestRssKb": 300000,
+    "totalRssKb": 400000
+  }
+}
+```
+
+### `get-dom-stats`
+
+Return a small DOM census for smoke/memory diagnostics, including total element count, active/inactive tab panels, and rendered read-only diff viewer counts.
+
+```bash
+scripts/dev_bridge.sh get-dom-stats
+```
 
 ### `open-cockpit`
 
@@ -107,6 +168,59 @@ scripts/dev_bridge.sh send-pi-input 'Smoke test: reply with exactly repohub gui 
 ```
 
 If no Pi session is active, call `open-pi-session` first.
+
+### `open-git-diff`
+
+Open or activate a read-only git diff tab for a changed file path. The path may be absolute or workspace-relative, matching the normal git diff tab action.
+
+```bash
+scripts/dev_bridge.sh open-git-diff '/Users/me/km-repo-tasks/repohub-gui/src/App.tsx'
+scripts/dev_bridge.sh wait-for-selector '[data-testid="git-read-only-diff-viewer"]' 5000
+```
+
+### `close-active-tab` / `close-all-diff-tabs`
+
+Close the currently active tab or all git/agent diff tabs. These are useful for memory smoke loops that need to check cleanup after opening many diffs.
+
+```bash
+scripts/dev_bridge.sh close-active-tab
+scripts/dev_bridge.sh close-all-diff-tabs
+```
+
+### `assert-selector`
+
+Assert that a CSS selector exists. Optional second argument is zero-based index.
+
+```bash
+scripts/dev_bridge.sh assert-selector '.tab-panel-inner.is-active'
+scripts/dev_bridge.sh assert-selector '.agent-diff-edit-tab' 1
+```
+
+### `wait-for-selector`
+
+Poll until a CSS selector exists or timeout elapses. Arguments: selector, timeout milliseconds (default `5000`), optional zero-based index.
+
+```bash
+scripts/dev_bridge.sh wait-for-selector '[data-testid="git-read-only-diff-viewer"]' 5000
+```
+
+### `assert-text`
+
+Assert that text appears in the document, or inside an optional selector.
+
+```bash
+scripts/dev_bridge.sh assert-text 'SmokeBridge'
+scripts/dev_bridge.sh assert-text 'File missing in working tree' '.diff-viewer-pane'
+```
+
+### `wait-for-text`
+
+Poll until text appears in the document, or inside an optional selector. Arguments: text, timeout milliseconds (default `5000`), optional selector.
+
+```bash
+scripts/dev_bridge.sh wait-for-text 'SmokeBridge' 5000
+scripts/dev_bridge.sh wait-for-text 'File missing in working tree' 5000 '.diff-viewer-pane'
+```
 
 ### `dispatch`
 
@@ -151,7 +265,11 @@ scripts/dev_bridge.sh send-pi-input '/name ProdSmoke'
 scripts/capture_app_window.sh /tmp/repohub-gui-prod-smoke.png
 ```
 
-For memory snapshots, use the toolbar memory badge or the `get_memory_snapshot` Tauri command wrapper if available from the test harness.
+For memory snapshots, use the toolbar memory badge or the bridge:
+
+```bash
+scripts/dev_bridge.sh get-memory
+```
 
 ## Screenshot capture
 
@@ -224,15 +342,21 @@ Scripts:
 
 Prefer semantic bridge commands over moving state into Redux just to make it scriptable. Redux `dispatch` is an escape hatch for setup/debugging; primary happy-path smoke tests should use user-intent commands such as `open-cockpit`, `open-pi-session`, `send-pi-input`, `select-cockpit-file`, or similar future commands.
 
-The main missing pieces for stronger automated smoke tests are `wait-*` and `assert-*` commands, for example:
+Current bridge-driven smoke flows should prefer the semantic commands above and use Redux `dispatch` only as an escape hatch. Useful AI-agent patterns:
+
+```bash
+scripts/dev_bridge.sh open-git-diff "$PWD/src/App.tsx"
+scripts/dev_bridge.sh wait-for-selector '[data-testid="git-read-only-diff-viewer"]' 5000
+scripts/dev_bridge.sh get-memory
+scripts/dev_bridge.sh assert-text 'src/App.tsx' '.editor-tab.active'
+```
+
+Remaining useful future additions:
 
 - `wait-for-pi-idle`
 - `wait-for-cockpit-turn`
-- `assert-text`
-- `assert-selector`
 - `assert-memory-below`
-
-Adding these would make bridge-driven smoke flows more test-like without forcing local component state into Redux or bypassing real user behavior.
+- `close-tab-by-id`
 
 ## Caveats
 

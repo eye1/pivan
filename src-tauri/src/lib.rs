@@ -245,6 +245,14 @@ fn parse_ps_memory_snapshot(raw: &str, app_pid: u32) -> MemorySnapshot {
 }
 
 #[tauri::command]
+fn complete_dev_bridge_command(
+    request_id: String,
+    result: serde_json::Value,
+) -> Result<(), String> {
+    dev_bridge::complete_command(request_id, result)
+}
+
+#[tauri::command]
 fn get_memory_snapshot() -> Result<MemorySnapshot, String> {
     let app_pid = std::process::id();
     let output = Command::new("ps")
@@ -641,6 +649,7 @@ pub fn run() {
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .invoke_handler(tauri::generate_handler![
+            complete_dev_bridge_command,
             get_memory_snapshot,
             scan_current_workspace,
             read_workspace_directory,

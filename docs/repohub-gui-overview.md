@@ -197,7 +197,7 @@ The sidebar and bottom Pi panel heights are user-resizable and persisted to `loc
 | --------- | -------------------------------------------------------------------------------- |
 | `tasks`   | Epic/task tree with status badges. Tasks can be clicked to open their artifacts. |
 | `project` | File browser with expand/collapse and fuzzy file search.                         |
-| `diff`    | Git diff panel — changed file list + Monaco diff editor against HEAD.            |
+| `diff`    | Git diff panel — changed file list + static read-only diff against HEAD.         |
 
 ### Editor tabs
 

@@ -140,7 +140,7 @@ describe("CockpitDiffPane component", () => {
     };
     render(<CockpitDiffPane {...defaultProps} selection={selection} turns={[turn]} />);
     expect(screen.queryByText("∑ total")).toBeNull();
-    expect(screen.getByTestId("react-diff-viewer-cockpit")).toBeDefined();
+    expect(screen.getByTestId("pi-tool-diff-cockpit")).toBeDefined();
   });
 
   it("shows newer overflow button when more than 5 edits", () => {

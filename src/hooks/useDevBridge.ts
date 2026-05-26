@@ -1,56 +1,232 @@
 import { useEffect } from "react";
 import type { UnknownAction } from "@reduxjs/toolkit";
-import { onDevBridgeCommand } from "../services/devBridgeEvents";
+import {
+  onDevBridgeCommand,
+  reportDevBridgeResult,
+  type DevBridgeCommand,
+  type DevBridgeResult,
+} from "../services/devBridgeEvents";
+import { getMemorySnapshot } from "../services/workspace";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
+import { selectActiveTabId, selectOpenTabs } from "../store/selectors/tabsSelectors";
+import { selectSelectedDiffPath } from "../store/selectors/gitSelectors";
+import { gitDiffTabOpened, userTabClosed } from "../store/slices/tabsSlice";
 import { toggleCockpit } from "../store/thunks/tabsThunks";
+
+const DEFAULT_WAIT_TIMEOUT_MS = 5_000;
+const WAIT_POLL_MS = 50;
+
+function sleep(ms: number) {
+  return new Promise((resolve) => window.setTimeout(resolve, ms));
+}
+
+function selectorTarget(selector: string, index = 0): HTMLElement | null {
+  return document.querySelectorAll<HTMLElement>(selector).item(index);
+}
+
+function pageText(selector?: string): string {
+  const root = selector ? document.querySelector<HTMLElement>(selector) : document.body;
+  return root?.innerText ?? "";
+}
+
+async function waitUntil(
+  predicate: () => boolean,
+  timeoutMs = DEFAULT_WAIT_TIMEOUT_MS,
+): Promise<boolean> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() <= deadline) {
+    if (predicate()) return true;
+    await sleep(WAIT_POLL_MS);
+  }
+  return predicate();
+}
+
+function topCounts(values: string[], limit = 12) {
+  const counts = new Map<string, number>();
+  values.forEach((value) => counts.set(value, (counts.get(value) ?? 0) + 1));
+  return Array.from(counts.entries())
+    .sort((left, right) => right[1] - left[1])
+    .slice(0, limit)
+    .map(([name, count]) => ({ name, count }));
+}
+
+function getDomStats() {
+  const allElements = Array.from(document.querySelectorAll<HTMLElement>("*"));
+  const classNames = allElements.flatMap((element) => Array.from(element.classList));
+  return {
+    totalElements: allElements.length,
+    tabPanels: document.querySelectorAll(".tab-panel-inner").length,
+    activeTabPanels: document.querySelectorAll(".tab-panel-inner.is-active").length,
+    inactiveTabPanels: document.querySelectorAll(".tab-panel-inner.is-inactive").length,
+    readOnlyDiffViewers: document.querySelectorAll("[data-testid$='read-only-diff-viewer']").length,
+    gitDiffViewers: document.querySelectorAll("[data-testid='git-read-only-diff-viewer']").length,
+    agentDiffViewers: document.querySelectorAll("[data-testid='agent-read-only-diff-viewer']")
+      .length,
+    reactDiffTables: document.querySelectorAll("table").length,
+    styleTags: document.querySelectorAll("style").length,
+    emotionStyleTags: document.querySelectorAll("style[data-emotion]").length,
+    topTags: topCounts(allElements.map((element) => element.tagName.toLowerCase())),
+    topClasses: topCounts(classNames),
+  };
+}
+
+function serializeTabs(openTabs: ReturnType<typeof selectOpenTabs>) {
+  return openTabs.map((tab) => ({
+    id: tab.id,
+    kind: tab.kind,
+    path: tab.path,
+    name: tab.name,
+    isDirty: tab.isDirty,
+  }));
+}
+
+function fail(message: string, extra: Record<string, unknown> = {}): DevBridgeResult {
+  console.warn(`[dev-bridge] ${message}`, extra);
+  return { ok: false, error: message, ...extra };
+}
 
 export function useDevBridge() {
   const dispatch = useAppDispatch();
   const cockpitVisible = useAppSelector(selectCockpitVisible);
+  const activeTabId = useAppSelector(selectActiveTabId);
+  const openTabs = useAppSelector(selectOpenTabs);
+  const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
 
   useEffect(() => {
     let cancelled = false;
     let unlisten: (() => void) | null = null;
 
-    void onDevBridgeCommand((command) => {
-      if (cancelled) return;
+    const handleCommand = async (command: DevBridgeCommand): Promise<DevBridgeResult | null> => {
       switch (command.type) {
         case "dispatch": {
           if (!command.action?.type) {
-            console.warn("[dev-bridge] dispatch command requires action.type");
-            return;
+            return fail("dispatch command requires action.type");
           }
           dispatch(command.action as UnknownAction);
-          break;
+          return { ok: true, dispatched: command.action.type };
         }
         case "open-cockpit":
           if (!cockpitVisible) void dispatch(toggleCockpit());
-          break;
+          return { ok: true, cockpitVisible: true };
         case "toggle-cockpit":
           void dispatch(toggleCockpit());
-          break;
+          return { ok: true, toggled: "cockpit" };
         case "open-pi-session":
         case "send-pi-input":
-          // PiSessionPanel owns Pi tab local state, so these are handled there.
-          break;
+          // PiSessionPanel owns Pi tab local state, so these commands report there.
+          return null;
         case "click-selector": {
           if (!command.selector) {
-            console.warn("[dev-bridge] click-selector requires selector");
-            return;
+            return fail("click-selector requires selector");
           }
           const index = command.index ?? 0;
-          const target = document.querySelectorAll<HTMLElement>(command.selector).item(index);
+          const target = selectorTarget(command.selector, index);
           if (!target) {
-            console.warn("[dev-bridge] click-selector target not found", command);
-            return;
+            return fail("click-selector target not found", { selector: command.selector, index });
           }
           target.click();
-          break;
+          return { ok: true, selector: command.selector, index };
+        }
+        case "get-state":
+          return {
+            ok: true,
+            activeTabId,
+            cockpitVisible,
+            selectedDiffPath,
+            tabCount: openTabs.length,
+            tabs: serializeTabs(openTabs),
+          };
+        case "get-memory":
+          return { ok: true, memory: await getMemorySnapshot() };
+        case "get-dom-stats":
+          return { ok: true, dom: getDomStats() };
+        case "open-git-diff": {
+          if (!command.path) {
+            return fail("open-git-diff requires path");
+          }
+          dispatch(gitDiffTabOpened({ path: command.path }));
+          return { ok: true, path: command.path };
+        }
+        case "close-active-tab": {
+          if (!activeTabId) {
+            return { ok: true, closed: 0 };
+          }
+          dispatch(userTabClosed(activeTabId));
+          return { ok: true, closed: 1, tabId: activeTabId };
+        }
+        case "close-all-diff-tabs": {
+          const diffTabIds = openTabs
+            .filter((tab) => tab.kind === "git-diff" || tab.kind === "agent-diff")
+            .map((tab) => tab.id);
+          diffTabIds.forEach((tabId) => dispatch(userTabClosed(tabId)));
+          return { ok: true, closed: diffTabIds.length, tabIds: diffTabIds };
+        }
+        case "assert-selector": {
+          if (!command.selector) {
+            return fail("assert-selector requires selector");
+          }
+          const index = command.index ?? 0;
+          const found = Boolean(selectorTarget(command.selector, index));
+          return found
+            ? { ok: true, selector: command.selector, index }
+            : fail("selector not found", { selector: command.selector, index });
+        }
+        case "assert-text": {
+          if (!command.text) {
+            return fail("assert-text requires text");
+          }
+          const found = pageText(command.selector).includes(command.text);
+          return found
+            ? { ok: true, text: command.text, selector: command.selector ?? null }
+            : fail("text not found", { text: command.text, selector: command.selector ?? null });
+        }
+        case "wait-for-selector": {
+          if (!command.selector) {
+            return fail("wait-for-selector requires selector");
+          }
+          const index = command.index ?? 0;
+          const found = await waitUntil(
+            () => Boolean(selectorTarget(command.selector!, index)),
+            command.timeoutMs,
+          );
+          return found
+            ? { ok: true, selector: command.selector, index }
+            : fail("selector wait timed out", { selector: command.selector, index });
+        }
+        case "wait-for-text": {
+          if (!command.text) {
+            return fail("wait-for-text requires text");
+          }
+          const found = await waitUntil(
+            () => pageText(command.selector).includes(command.text!),
+            command.timeoutMs,
+          );
+          return found
+            ? { ok: true, text: command.text, selector: command.selector ?? null }
+            : fail("text wait timed out", {
+                text: command.text,
+                selector: command.selector ?? null,
+              });
         }
         default:
-          console.warn("[dev-bridge] unknown command", command);
+          return fail("unknown command", { command });
       }
+    };
+
+    void onDevBridgeCommand((command) => {
+      if (cancelled) return;
+      void handleCommand(command)
+        .then((result) => {
+          if (result === null) return;
+          void reportDevBridgeResult(command.requestId, result);
+        })
+        .catch((error: unknown) => {
+          void reportDevBridgeResult(command.requestId, {
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        });
     }).then((fn) => {
       if (cancelled) fn();
       else unlisten = fn;
@@ -60,5 +236,5 @@ export function useDevBridge() {
       cancelled = true;
       unlisten?.();
     };
-  }, [cockpitVisible, dispatch]);
+  }, [activeTabId, cockpitVisible, dispatch, openTabs, selectedDiffPath]);
 }

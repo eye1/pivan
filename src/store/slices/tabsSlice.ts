@@ -104,6 +104,13 @@ export const tabsSlice = createSlice({
     gitDiffTabOpened(state, action: PayloadAction<{ path: string }>) {
       const { path } = action.payload;
       const tabId = buildTabId(path, "git-diff");
+      if (state.byId[tabId]) {
+        if (state.activeTabId !== tabId) {
+          state.previousActiveTabId = state.activeTabId;
+          state.activeTabId = tabId;
+        }
+        return;
+      }
       const name = `${path.split("/").pop() ?? path} (diff)`;
       const tab: OpenTab = {
         id: tabId,
@@ -119,7 +126,7 @@ export const tabsSlice = createSlice({
         isReadOnly: true,
         kind: "git-diff",
       };
-      if (!state.byId[tabId]) state.order.push(tabId);
+      state.order.push(tabId);
       state.byId[tabId] = tab;
       state.previousActiveTabId = state.activeTabId;
       state.activeTabId = tabId;

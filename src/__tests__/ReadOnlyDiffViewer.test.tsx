@@ -1,66 +1,31 @@
-import type { MouseEvent } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
 
-const { mockReactDiffViewer } = vi.hoisted(() => ({
-  mockReactDiffViewer: vi.fn(
-    (props: {
-      oldValue: string;
-      newValue: string;
-      splitView?: boolean;
-      showDiffOnly?: boolean;
-      hideSummary?: boolean;
-      disableWorker?: boolean;
-      extraLinesSurroundingDiff?: number;
-      onLineNumberClick?: (lineId: string, event: MouseEvent<HTMLTableCellElement>) => void;
-    }) => (
-      <div
-        data-testid="mock-react-diff-viewer"
-        data-old={props.oldValue}
-        data-new={props.newValue}
-        data-split={String(props.splitView)}
-        data-show-diff-only={String(props.showDiffOnly)}
-        data-hide-summary={String(props.hideSummary)}
-        data-disable-worker={String(props.disableWorker)}
-        data-extra-lines={String(props.extraLinesSurroundingDiff)}
-      >
-        <table>
-          <tbody>
-            <tr>
-              <td onClick={(event) => props.onLineNumberClick?.("R7", event)}>7</td>
-              <td onClick={(event) => props.onLineNumberClick?.("L2", event)}>2</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    ),
-  ),
-}));
-
-vi.mock("react-diff-viewer-continued", () => ({
-  default: mockReactDiffViewer,
-  DiffMethod: { WORDS_WITH_SPACE: "WORDS_WITH_SPACE" },
-}));
-
 describe("ReadOnlyDiffViewer", () => {
-  it("renders react-diff-viewer with read-only defaults", () => {
-    render(<ReadOnlyDiffViewer original="old" modified="new" splitView={false} />);
+  it("renders a static side-by-side diff for non-empty changes", () => {
+    render(<ReadOnlyDiffViewer original={"same\nold"} modified={"same\nnew"} splitView />);
 
-    const diff = screen.getByTestId("mock-react-diff-viewer");
-    expect(diff.getAttribute("data-old")).toBe("old");
-    expect(diff.getAttribute("data-new")).toBe("new");
-    expect(diff.getAttribute("data-split")).toBe("false");
-    expect(diff.getAttribute("data-show-diff-only")).toBe("true");
-    expect(diff.getAttribute("data-hide-summary")).toBe("true");
-    expect(diff.getAttribute("data-disable-worker")).toBe("true");
-    expect(diff.getAttribute("data-extra-lines")).toBe("3");
+    const viewer = screen.getByTestId("read-only-diff-viewer");
+    expect(viewer.className).toContain("read-only-diff-viewer--split");
+    expect(screen.getByText("old")).toBeDefined();
+    expect(screen.getByText("new")).toBeDefined();
+    expect(viewer.querySelector(".read-only-diff-static--split")).toBeDefined();
+  });
+
+  it("renders a unified static diff when splitView is false", () => {
+    render(<ReadOnlyDiffViewer original={"same\nold"} modified={"same\nnew"} splitView={false} />);
+
+    const viewer = screen.getByTestId("read-only-diff-viewer");
+    expect(viewer.className).toContain("read-only-diff-viewer--unified");
+    expect(viewer.querySelector(".read-only-diff-static--unified")).toBeDefined();
+    expect(screen.getByText("old")).toBeDefined();
+    expect(screen.getByText("new")).toBeDefined();
   });
 
   it("uses a static empty-side fallback so deletions render as removed lines", () => {
     render(<ReadOnlyDiffViewer original={"removed\ncontent"} modified="" splitView />);
 
-    expect(screen.queryByTestId("mock-react-diff-viewer")).toBeNull();
     expect(screen.getByTestId("read-only-diff-empty-side")).toBeDefined();
     expect(screen.getByText("removed")).toBeDefined();
     expect(screen.getByText("content")).toBeDefined();
@@ -78,7 +43,6 @@ describe("ReadOnlyDiffViewer", () => {
       />,
     );
 
-    expect(screen.queryByTestId("mock-react-diff-viewer")).toBeNull();
     expect(screen.getByTestId("read-only-diff-empty-side")).toBeDefined();
     expect(screen.getByText("added")).toBeDefined();
     expect(screen.getByText("content")).toBeDefined();
@@ -97,23 +61,23 @@ describe("ReadOnlyDiffViewer", () => {
     );
 
     expect(screen.getByText("Diff too large for inline preview")).toBeDefined();
-    expect(screen.queryByTestId("mock-react-diff-viewer")).toBeNull();
+    expect(screen.queryByTestId("read-only-diff-empty-side")).toBeNull();
+    expect(screen.queryByText("a")).toBeNull();
   });
 
-  it("routes modified line-number clicks and ignores original line clicks", () => {
+  it("routes modified line-number clicks in normal split diffs", () => {
     const onModifiedLineNumberClick = vi.fn();
     render(
       <ReadOnlyDiffViewer
-        original="old"
-        modified="new"
+        original={"line 1\nold"}
+        modified={"line 1\nnew"}
         onModifiedLineNumberClick={onModifiedLineNumberClick}
       />,
     );
 
-    fireEvent.click(screen.getByText("7"));
-    fireEvent.click(screen.getByText("2"));
+    fireEvent.click(screen.getAllByText("2")[1]);
 
     expect(onModifiedLineNumberClick).toHaveBeenCalledTimes(1);
-    expect(onModifiedLineNumberClick.mock.calls[0][0]).toBe(7);
+    expect(onModifiedLineNumberClick.mock.calls[0][0]).toBe(2);
   });
 });

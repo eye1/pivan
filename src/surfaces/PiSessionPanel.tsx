@@ -16,7 +16,7 @@ import {
   sessionDisconnected,
   sessionRemoved,
 } from "../store/slices/piRpcSlice";
-import { onDevBridgeCommand } from "../services/devBridgeEvents";
+import { onDevBridgeCommand, reportDevBridgeResult } from "../services/devBridgeEvents";
 import { PiHarnessPanel } from "./PiHarnessPanel";
 
 interface PiTabInfo {
@@ -113,13 +113,16 @@ export function PiSessionPanel() {
     void onDevBridgeCommand((command) => {
       if (cancelled) return;
       if (command.type === "open-pi-session") {
-        openPiTab();
+        const sessionId = openPiTab();
+        void reportDevBridgeResult(command.requestId, { ok: true, sessionId });
         return;
       }
       if (command.type === "send-pi-input") {
         const targetSessionId = command.sessionId ?? activePiSessionId;
         if (!targetSessionId || !command.text?.trim()) {
-          console.warn("[dev-bridge] send-pi-input requires an active Pi session and text");
+          const error = "send-pi-input requires an active Pi session and text";
+          console.warn(`[dev-bridge] ${error}`);
+          void reportDevBridgeResult(command.requestId, { ok: false, error });
           return;
         }
         window.dispatchEvent(
@@ -127,6 +130,11 @@ export function PiSessionPanel() {
             detail: { sessionId: targetSessionId, text: command.text },
           }),
         );
+        void reportDevBridgeResult(command.requestId, {
+          ok: true,
+          sessionId: targetSessionId,
+          textLength: command.text.length,
+        });
       }
     }).then((fn) => {
       if (cancelled) fn();

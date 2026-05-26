@@ -1,15 +1,44 @@
+import { invoke } from "@tauri-apps/api/core";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 
-export type DevBridgeCommand =
-  | { type: "dispatch"; action?: { type?: string; payload?: unknown } }
-  | { type: "open-cockpit" }
-  | { type: "toggle-cockpit" }
-  | { type: "open-pi-session" }
-  | { type: "send-pi-input"; text?: string; sessionId?: string }
-  | { type: "click-selector"; selector?: string; index?: number };
+export type DevBridgeResult = {
+  ok: boolean;
+  [key: string]: unknown;
+};
+
+type RequestFields = {
+  requestId?: string;
+  timeoutMs?: number;
+  responseTimeoutMs?: number;
+};
+
+export type DevBridgeCommand = RequestFields &
+  (
+    | { type: "dispatch"; action?: { type?: string; payload?: unknown } }
+    | { type: "open-cockpit" }
+    | { type: "toggle-cockpit" }
+    | { type: "open-pi-session" }
+    | { type: "send-pi-input"; text?: string; sessionId?: string }
+    | { type: "click-selector"; selector?: string; index?: number }
+    | { type: "get-state" }
+    | { type: "get-memory" }
+    | { type: "get-dom-stats" }
+    | { type: "open-git-diff"; path?: string }
+    | { type: "close-active-tab" }
+    | { type: "close-all-diff-tabs" }
+    | { type: "assert-selector"; selector?: string; index?: number }
+    | { type: "assert-text"; text?: string; selector?: string }
+    | { type: "wait-for-selector"; selector?: string; index?: number; timeoutMs?: number }
+    | { type: "wait-for-text"; text?: string; selector?: string; timeoutMs?: number }
+  );
 
 export function onDevBridgeCommand(
   handler: (payload: DevBridgeCommand) => void,
 ): Promise<UnlistenFn> {
   return listen<DevBridgeCommand>("repohub-dev-bridge", (event) => handler(event.payload));
+}
+
+export function reportDevBridgeResult(requestId: string | undefined, result: DevBridgeResult) {
+  if (!requestId) return Promise.resolve();
+  return invoke<void>("complete_dev_bridge_command", { requestId, result });
 }

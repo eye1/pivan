@@ -144,7 +144,7 @@ export function CockpitDiffPane({
       : typeof selectedEditIdx === "number"
         ? edits[selectedEditIdx]
         : undefined;
-  const useReactDiffHunkDiff = selectedEdit?.source === "pi-rpc-tool-result-diff";
+  const usePiToolHunkDiff = selectedEdit?.source === "pi-rpc-tool-result-diff";
   // Cockpit always uses internal mode — these are always defined
   const noDiff =
     selectedEditIdx === undefined ||
@@ -262,10 +262,8 @@ export function CockpitDiffPane({
           original={original}
           modified={modified}
           splitView={false}
-          className={useReactDiffHunkDiff ? "react-diff-viewer-cockpit" : undefined}
-          testId={
-            useReactDiffHunkDiff ? "react-diff-viewer-cockpit" : "cockpit-read-only-diff-viewer"
-          }
+          className={usePiToolHunkDiff ? "pi-tool-diff-cockpit" : undefined}
+          testId={usePiToolHunkDiff ? "pi-tool-diff-cockpit" : "cockpit-read-only-diff-viewer"}
           onModifiedLineNumberClick={isViewingLatest ? handleModifiedLineNumberClick : undefined}
         />
         <ComposerHost

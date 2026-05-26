@@ -1,35 +1,92 @@
 #!/usr/bin/env bash
 set -eu
 
-PORT=${REPOHUB_DEV_BRIDGE_PORT:-17654}
+PORT=${REPOHUB_DEV_BRIDGE_PORT:-${REPOHUB_SMOKE_BRIDGE_PORT:-17654}}
 URL="http://127.0.0.1:${PORT}"
 
 usage() {
   cat <<'USAGE'
 Usage:
   scripts/dev_bridge.sh health
+  scripts/dev_bridge.sh get-state
+  scripts/dev_bridge.sh get-memory
+  scripts/dev_bridge.sh get-dom-stats
   scripts/dev_bridge.sh open-cockpit
   scripts/dev_bridge.sh toggle-cockpit
   scripts/dev_bridge.sh open-pi-session
   scripts/dev_bridge.sh send-pi-input <text>
+  scripts/dev_bridge.sh open-git-diff <path>
+  scripts/dev_bridge.sh close-active-tab
+  scripts/dev_bridge.sh close-all-diff-tabs
   scripts/dev_bridge.sh dispatch '<redux-action-json>'
   scripts/dev_bridge.sh click-selector '<css-selector>' [index]
+  scripts/dev_bridge.sh assert-selector '<css-selector>' [index]
+  scripts/dev_bridge.sh assert-text <text> [css-selector]
+  scripts/dev_bridge.sh wait-for-selector '<css-selector>' [timeout-ms] [index]
+  scripts/dev_bridge.sh wait-for-text <text> [timeout-ms] [css-selector]
   scripts/dev_bridge.sh raw '<command-json>'
 
 Examples:
+  scripts/dev_bridge.sh get-state
+  scripts/dev_bridge.sh get-memory
+  scripts/dev_bridge.sh get-dom-stats
   scripts/dev_bridge.sh open-cockpit
   scripts/dev_bridge.sh open-pi-session
   scripts/dev_bridge.sh send-pi-input 'Say smoke ok and stop.'
+  scripts/dev_bridge.sh open-git-diff '/abs/path/to/file.ts'
+  scripts/dev_bridge.sh assert-selector '.tab-panel-inner.is-active'
+  scripts/dev_bridge.sh wait-for-text 'SmokeBridge' 5000
   scripts/dev_bridge.sh dispatch '{"type":"uiPrefs/sidebarHiddenSet","payload":true}'
   scripts/dev_bridge.sh click-selector '.agent-diff-edit-tab' 0
 USAGE
 }
 
 post_json() {
-  curl -fsS -X POST "$URL/command" \
+  tmp_body=$(mktemp "${TMPDIR:-/tmp}/repohub-bridge.XXXXXX")
+  status=$(curl -sS -o "$tmp_body" -w '%{http_code}' -X POST "$URL/command" \
     -H 'Content-Type: application/json' \
-    --data-binary "$1"
+    --data-binary "$1") || {
+      code=$?
+      cat "$tmp_body"
+      rm -f "$tmp_body"
+      printf '\n'
+      exit "$code"
+    }
+  cat "$tmp_body"
+  rm -f "$tmp_body"
   printf '\n'
+  case "$status" in
+    2*) ;;
+    *) exit 22 ;;
+  esac
+}
+
+json_type() {
+  python3 -c 'import json,sys; print(json.dumps({"type":sys.argv[1]}))' "$1"
+}
+
+json_with_path() {
+  python3 -c 'import json,sys; print(json.dumps({"type":sys.argv[1],"path":sys.argv[2]}))' "$1" "$2"
+}
+
+json_selector() {
+  python3 -c 'import json,sys; print(json.dumps({"type":sys.argv[1],"selector":sys.argv[2],"index":int(sys.argv[3])}))' "$1" "$2" "$3"
+}
+
+json_wait_selector() {
+  python3 -c 'import json,sys; timeout=int(sys.argv[3]); print(json.dumps({"type":"wait-for-selector","selector":sys.argv[1],"timeoutMs":timeout,"responseTimeoutMs":timeout+1000,"index":int(sys.argv[2])}))' "$1" "$2" "$3"
+}
+
+json_text() {
+  python3 -c 'import json,sys; payload={"type":sys.argv[1],"text":sys.argv[2]};
+if len(sys.argv) > 3 and sys.argv[3]: payload["selector"] = sys.argv[3]
+print(json.dumps(payload))' "$1" "$2" "${3:-}"
+}
+
+json_wait_text() {
+  python3 -c 'import json,sys; timeout=int(sys.argv[2]); payload={"type":"wait-for-text","text":sys.argv[1],"timeoutMs":timeout,"responseTimeoutMs":timeout+1000};
+if len(sys.argv) > 3 and sys.argv[3]: payload["selector"] = sys.argv[3]
+print(json.dumps(payload))' "$1" "$2" "${3:-}"
 }
 
 case "${1:-}" in
@@ -37,8 +94,12 @@ case "${1:-}" in
     curl -fsS "$URL/health"
     printf '\n'
     ;;
-  open-cockpit|toggle-cockpit|open-pi-session)
-    post_json "{\"type\":\"$1\"}"
+  get-state|get-memory|get-dom-stats|open-cockpit|toggle-cockpit|open-pi-session|close-active-tab|close-all-diff-tabs)
+    json_type "$1" | while IFS= read -r json; do post_json "$json"; done
+    ;;
+  open-git-diff)
+    if [ $# -ne 2 ]; then usage >&2; exit 2; fi
+    json_with_path "$1" "$2" | while IFS= read -r json; do post_json "$json"; done
     ;;
   send-pi-input)
     shift
@@ -49,9 +110,21 @@ case "${1:-}" in
     if [ $# -ne 2 ]; then usage >&2; exit 2; fi
     python3 -c 'import json,sys; print(json.dumps({"type":"dispatch","action":json.loads(sys.argv[1])}))' "$2" | while IFS= read -r json; do post_json "$json"; done
     ;;
-  click-selector)
+  click-selector|assert-selector)
     if [ $# -lt 2 ] || [ $# -gt 3 ]; then usage >&2; exit 2; fi
-    python3 -c 'import json,sys; print(json.dumps({"type":"click-selector","selector":sys.argv[1],"index":int(sys.argv[2])}))' "$2" "${3:-0}" | while IFS= read -r json; do post_json "$json"; done
+    json_selector "$1" "$2" "${3:-0}" | while IFS= read -r json; do post_json "$json"; done
+    ;;
+  assert-text)
+    if [ $# -lt 2 ] || [ $# -gt 3 ]; then usage >&2; exit 2; fi
+    json_text "$1" "$2" "${3:-}" | while IFS= read -r json; do post_json "$json"; done
+    ;;
+  wait-for-selector)
+    if [ $# -lt 2 ] || [ $# -gt 4 ]; then usage >&2; exit 2; fi
+    json_wait_selector "$2" "${4:-0}" "${3:-5000}" | while IFS= read -r json; do post_json "$json"; done
+    ;;
+  wait-for-text)
+    if [ $# -lt 2 ] || [ $# -gt 4 ]; then usage >&2; exit 2; fi
+    json_wait_text "$2" "${3:-5000}" "${4:-}" | while IFS= read -r json; do post_json "$json"; done
     ;;
   raw)
     if [ $# -ne 2 ]; then usage >&2; exit 2; fi

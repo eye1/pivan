@@ -1,11 +1,29 @@
 use serde_json::Value as JsonValue;
+use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::thread;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Runtime};
 
 const DEFAULT_PORT: u16 = 17654;
 const MAX_BODY_BYTES: usize = 64 * 1024;
+const DEFAULT_RESPONSE_TIMEOUT_MS: u64 = 10_000;
+const MAX_RESPONSE_TIMEOUT_MS: u64 = 120_000;
+
+struct PendingCommand {
+    result: Mutex<Option<JsonValue>>,
+    ready: Condvar,
+}
+
+static NEXT_REQUEST_ID: AtomicU64 = AtomicU64::new(1);
+static PENDING_COMMANDS: OnceLock<Mutex<HashMap<String, Arc<PendingCommand>>>> = OnceLock::new();
+
+fn pending_commands() -> &'static Mutex<HashMap<String, Arc<PendingCommand>>> {
+    PENDING_COMMANDS.get_or_init(|| Mutex::new(HashMap::new()))
+}
 
 pub(crate) fn start<R: Runtime>(app: AppHandle<R>) {
     if !is_bridge_enabled() {
@@ -170,6 +188,7 @@ fn handle_request<R: Runtime>(
                 "ok": true,
                 "name": "repohub-dev-bridge",
                 "endpoints": ["GET /health", "POST /command"],
+                "resultCommands": true,
             }),
         ));
     }
@@ -177,22 +196,133 @@ fn handle_request<R: Runtime>(
         return Err((404, "expected POST /command".to_string()));
     }
 
-    let payload = serde_json::from_slice::<JsonValue>(&request.body)
+    let mut payload = serde_json::from_slice::<JsonValue>(&request.body)
         .map_err(|err| (400, format!("invalid JSON: {err}")))?;
     let command_type = payload
         .get("type")
         .and_then(|value| value.as_str())
-        .ok_or_else(|| (400, "command requires string field 'type'".to_string()))?;
+        .ok_or_else(|| (400, "command requires string field 'type'".to_string()))?
+        .to_string();
+    let request_id = payload
+        .get("requestId")
+        .and_then(|value| value.as_str())
+        .map(ToString::to_string)
+        .unwrap_or_else(next_request_id);
+    let response_timeout_ms = response_timeout_ms(&payload);
+    payload
+        .as_object_mut()
+        .ok_or_else(|| (400, "command payload must be a JSON object".to_string()))?
+        .insert(
+            "requestId".to_string(),
+            JsonValue::String(request_id.clone()),
+        );
+
+    let pending = register_pending_command(&request_id);
     app.emit("repohub-dev-bridge", payload.clone())
-        .map_err(|err| (500, format!("emit failed: {err}")))?;
+        .map_err(|err| {
+            remove_pending_command(&request_id);
+            (500, format!("emit failed: {err}"))
+        })?;
+
+    let result = wait_for_command_result(&request_id, pending, response_timeout_ms)?;
+    let status = if result.get("ok").and_then(|value| value.as_bool()) == Some(false) {
+        409
+    } else {
+        200
+    };
 
     Ok(json_response(
-        202,
+        status,
         &serde_json::json!({
-            "ok": true,
+            "ok": status == 200,
             "accepted": command_type,
+            "requestId": request_id,
+            "result": result,
         }),
     ))
+}
+
+fn next_request_id() -> String {
+    let seq = NEXT_REQUEST_ID.fetch_add(1, Ordering::Relaxed);
+    let millis = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|duration| duration.as_millis())
+        .unwrap_or(0);
+    format!("bridge-{millis}-{seq}")
+}
+
+fn response_timeout_ms(payload: &JsonValue) -> u64 {
+    payload
+        .get("responseTimeoutMs")
+        .or_else(|| payload.get("timeoutMs"))
+        .and_then(|value| value.as_u64())
+        .unwrap_or(DEFAULT_RESPONSE_TIMEOUT_MS)
+        .clamp(1, MAX_RESPONSE_TIMEOUT_MS)
+}
+
+fn register_pending_command(request_id: &str) -> Arc<PendingCommand> {
+    let pending = Arc::new(PendingCommand {
+        result: Mutex::new(None),
+        ready: Condvar::new(),
+    });
+    pending_commands()
+        .lock()
+        .expect("pending command mutex poisoned")
+        .insert(request_id.to_string(), pending.clone());
+    pending
+}
+
+fn remove_pending_command(request_id: &str) {
+    pending_commands()
+        .lock()
+        .expect("pending command mutex poisoned")
+        .remove(request_id);
+}
+
+fn wait_for_command_result(
+    request_id: &str,
+    pending: Arc<PendingCommand>,
+    timeout_ms: u64,
+) -> Result<JsonValue, (u16, String)> {
+    let guard = pending
+        .result
+        .lock()
+        .map_err(|_| (500, "pending command mutex poisoned".to_string()))?;
+    let (mut guard, wait_result) = pending
+        .ready
+        .wait_timeout_while(guard, Duration::from_millis(timeout_ms), |result| {
+            result.is_none()
+        })
+        .map_err(|_| (500, "pending command mutex poisoned".to_string()))?;
+    let result = guard.take();
+    drop(guard);
+    remove_pending_command(request_id);
+
+    if let Some(result) = result {
+        return Ok(result);
+    }
+    let reason = if wait_result.timed_out() {
+        format!("command {request_id} timed out after {timeout_ms}ms")
+    } else {
+        format!("command {request_id} completed without result")
+    };
+    Err((504, reason))
+}
+
+pub(crate) fn complete_command(request_id: String, result: JsonValue) -> Result<(), String> {
+    let pending = pending_commands()
+        .lock()
+        .map_err(|_| "pending command mutex poisoned".to_string())?
+        .get(&request_id)
+        .cloned()
+        .ok_or_else(|| format!("unknown dev bridge requestId: {request_id}"))?;
+    let mut guard = pending
+        .result
+        .lock()
+        .map_err(|_| "pending command mutex poisoned".to_string())?;
+    *guard = Some(result);
+    pending.ready.notify_all();
+    Ok(())
 }
 
 fn empty_response(status: u16) -> String {
