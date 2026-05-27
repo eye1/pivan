@@ -20,6 +20,13 @@ export type DevBridgeCommand = RequestFields &
     | { type: "open-pi-session" }
     | { type: "send-pi-input"; text?: string; sessionId?: string }
     | { type: "click-selector"; selector?: string; index?: number }
+    | {
+        type: "scroll-selector";
+        selector?: string;
+        index?: number;
+        scrollTop?: number;
+        scrollLeft?: number;
+      }
     | { type: "get-state" }
     | { type: "get-memory" }
     | { type: "get-dom-stats" }

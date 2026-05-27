@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------------------
 // editorAreaInvariants — fitness-function tests pinning EditorArea + CSS
-// architectural rules. Post-T069: TabEditorPane extracted, but multi-tab
-// in-memory rendering preserved (each tab lives until closed, editors persist).
+// architectural rules. Post-T118: TabEditorPane remains extracted, but only the
+// active heavyweight editor/diff body mounts; inactive tabs live as metadata.
 // ---------------------------------------------------------------------------
 
 import { describe, expect, it } from "vitest";
@@ -38,16 +38,20 @@ describe("TabEditorPane extraction (T069)", () => {
     expect(tabEditorPaneSource).not.toContain("eslint-disable");
   });
 
-  it("EditorArea renders TabEditorPane keyed by tab.id for multi-tab persistence", () => {
-    expect(editorAreaSource).toContain("<TabEditorPane key={tab.id}");
+  it("EditorArea renders a single active TabEditorPane with captured view state", () => {
+    expect(editorAreaSource).toContain("<TabEditorPane");
+    expect(editorAreaSource).toContain("viewState={activeTabEditorViewState}");
   });
 
-  it("EditorArea uses orderedTabs.map for content rendering (tabs stay in DOM)", () => {
-    expect(editorAreaSource).toContain("orderedTabs.map((tab) =>");
+  it("EditorArea does not map every open tab into mounted content panels", () => {
+    expect(editorAreaSource).not.toContain("orderedTabs.map((tab) =>");
+    expect(editorAreaSource).not.toContain("allVisibleTabs.map((tab) =>");
   });
 
-  it("each tab derives its own markdown mode via resolveTabMarkdownMode", () => {
-    expect(editorAreaSource).toContain("resolveTabMarkdownMode(tab, markdownModes)");
+  it("the active tab derives its markdown mode from tab id with path fallback", () => {
+    expect(editorAreaSource).toContain(
+      "resolveTabMarkdownMode(activeTab, markdownModes, markdownModesByPath)",
+    );
   });
 
   it("EditorArea reads markdownModes from Redux store", () => {
@@ -86,32 +90,22 @@ describe("markdown split-view scroll-sync (in TabEditorPane)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Tabs-in-memory CSS strategy (Monaco container must never go 0×0)
+// Active-only heavy surface strategy (inactive tabs release DOM/resources)
 // ---------------------------------------------------------------------------
 
-describe("tabs-in-memory hide strategy", () => {
-  it("uses tab-panel-inner with is-active / is-inactive classes", () => {
+describe("active-only tab panel strategy", () => {
+  it("uses one active tab-panel-inner class and no inactive-retention class", () => {
     expect(appCssSource).toMatch(/\.tab-panel-inner\s*\{/);
-    expect(appCssSource).toMatch(/\.tab-panel-inner\.is-inactive\s*\{/);
+    expect(appCssSource).not.toMatch(/\.tab-panel-inner\.is-inactive\s*\{/);
     expect(appCssSource).toMatch(/\.tab-panel-inner\.is-active\s*\{/);
   });
 
-  it(".tab-panel-inner uses absolute positioning so all tabs share the surface at full size", () => {
+  it(".tab-panel-inner uses absolute positioning so the active panel fills the surface", () => {
     expect(appCssSource).toMatch(/\.tab-panel-inner\s*\{[^}]*position:\s*absolute/);
     expect(appCssSource).toMatch(/\.tab-panel-inner\s*\{[^}]*inset:\s*0/);
   });
 
-  it(".tab-panel-inner.is-inactive hides via opacity + visibility + pointer-events (NOT display:none)", () => {
-    const inactiveBlockMatch = appCssSource.match(/\.tab-panel-inner\.is-inactive\s*\{[^}]*\}/);
-    expect(inactiveBlockMatch).not.toBeNull();
-    const block = inactiveBlockMatch![0];
-    expect(block).toMatch(/opacity:\s*0/);
-    expect(block).toMatch(/visibility:\s*hidden/);
-    expect(block).toMatch(/pointer-events:\s*none/);
-    expect(block).not.toMatch(/display:\s*none/);
-  });
-
-  it(".editor-surface is position:relative so absolutely-positioned tab panels anchor correctly", () => {
+  it(".editor-surface is position:relative so the active tab panel anchors correctly", () => {
     expect(appCssSource).toMatch(/\.editor-surface\s*\{[^}]*position:\s*relative/);
   });
 });

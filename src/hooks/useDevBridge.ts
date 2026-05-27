@@ -64,6 +64,14 @@ function getDomStats() {
     agentDiffViewers: document.querySelectorAll("[data-testid='agent-read-only-diff-viewer']")
       .length,
     reactDiffTables: document.querySelectorAll("table").length,
+    markdownPreviews: Array.from(
+      document.querySelectorAll<HTMLElement>(".markdown-preview, .markdown-preview-wrapper"),
+    ).map((element) => ({
+      className: element.className,
+      scrollTop: element.scrollTop,
+      scrollHeight: element.scrollHeight,
+      clientHeight: element.clientHeight,
+    })),
     styleTags: document.querySelectorAll("style").length,
     emotionStyleTags: document.querySelectorAll("style[data-emotion]").length,
     topTags: topCounts(allElements.map((element) => element.tagName.toLowerCase())),
@@ -127,6 +135,26 @@ export function useDevBridge() {
           }
           target.click();
           return { ok: true, selector: command.selector, index };
+        }
+        case "scroll-selector": {
+          if (!command.selector) {
+            return fail("scroll-selector requires selector");
+          }
+          const index = command.index ?? 0;
+          const target = selectorTarget(command.selector, index);
+          if (!target) {
+            return fail("scroll-selector target not found", { selector: command.selector, index });
+          }
+          if (typeof command.scrollTop === "number") target.scrollTop = command.scrollTop;
+          if (typeof command.scrollLeft === "number") target.scrollLeft = command.scrollLeft;
+          target.dispatchEvent(new Event("scroll", { bubbles: true }));
+          return {
+            ok: true,
+            selector: command.selector,
+            index,
+            scrollTop: target.scrollTop,
+            scrollLeft: target.scrollLeft,
+          };
         }
         case "get-state":
           return {

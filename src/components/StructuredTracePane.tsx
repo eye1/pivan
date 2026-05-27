@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type RefObject } from "react";
 import type { OpenTab, ParsedTraceDocument, ParsedTraceEntry } from "../types";
 import { buildNewestFirstTraceEntries, parseTraceEntryHeading } from "../parsers";
 import { MarkdownContent } from "../sharedComponents";
@@ -41,14 +41,16 @@ export function TracePreviewPane({
   tab,
   document,
   onOpenMarkdownLink,
+  scrollRef,
 }: {
   tab: OpenTab;
   document: ParsedTraceDocument;
   onOpenMarkdownLink: (href: string | undefined) => void;
+  scrollRef?: RefObject<HTMLDivElement | null>;
 }) {
   const entries = useMemo(() => buildNewestFirstTraceEntries(document.entries), [document.entries]);
   return (
-    <div className="markdown-preview trace-structured-preview">
+    <div className="markdown-preview trace-structured-preview" ref={scrollRef}>
       <section className="trace-overview-bar">
         <span className="checklist-overview-chip">
           <span className="checklist-overview-label">Trace</span>

@@ -16,11 +16,7 @@ export function buildPiRpcDiffRecordId({
   return `pi:${sessionId}:${toolCallId || "unknown-tool"}:${normalizePathForId(path)}`;
 }
 
-export function buildGitDiffRecordId(path: string): string {
-  return `git:${normalizePathForId(path)}`;
-}
-
-export function diffRecordSourceFromPiPayload(
+function diffRecordSourceFromPiPayload(
   diffPayload: PiRpcDiffPayload,
   toolName?: string,
 ): DiffRecordSource {

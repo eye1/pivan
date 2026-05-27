@@ -152,8 +152,10 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
       byId,
       order: tabs.map((t) => t.id),
       activeTabId: activeTabId ?? tabs[0]?.id ?? null,
+      previousActiveTabId: null,
       markdownModeByTabId: {},
-      cockpitVisible: false,
+      markdownModeByPath: {},
+      editorViewStateByTabId: {},
     },
     uiPrefs: {
       sidebarView: "tasks",
@@ -237,7 +239,6 @@ describe("EditorArea component", () => {
     expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined();
   });
 
-  // T083 — tab strip replaced with breadcrumb; all tabs live in DOM
   it("renders breadcrumb with active file name", () => {
     const tab = makeProjectFileTab({ id: "tab-1", name: "file1.ts" });
     const store = createTestStore(makeTabStoreState([tab], tab.id));
@@ -245,18 +246,18 @@ describe("EditorArea component", () => {
     expect(screen.getByText("file1.ts")).toBeDefined();
   });
 
-  it("keeps all open tabs in DOM (T083 — tabs stay mounted)", () => {
+  it("mounts only the active tab body so inactive tabs release heavyweight DOM", () => {
     const tab1 = makeProjectFileTab({ id: "tab-1", name: "file1.ts", path: "/ws/file1.ts" });
     const tab2 = makeProjectFileTab({ id: "tab-2", name: "file2.md", path: "/ws/file2.md" });
     const store = createTestStore(makeTabStoreState([tab1, tab2], tab1.id));
     const { container } = renderEditorArea(store);
     // Breadcrumb shows active tab name only
     expect(screen.getByText("file1.ts")).toBeDefined();
-    // Both tab-panel-inner divs exist in DOM (one active, one inactive)
+    // Only the active heavyweight panel exists in DOM.
     const panels = container.querySelectorAll(".tab-panel-inner");
-    expect(panels).toHaveLength(2);
+    expect(panels).toHaveLength(1);
     expect(panels[0].className).toContain("is-active");
-    expect(panels[1].className).toContain("is-inactive");
+    expect(screen.getAllByTestId("mock-editor")).toHaveLength(1);
   });
 
   it("renders git diff tabs with the shared read-only diff viewer", () => {

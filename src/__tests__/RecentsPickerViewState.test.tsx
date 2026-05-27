@@ -1,0 +1,226 @@
+import React from "react";
+import { describe, expect, it, vi, beforeEach } from "vitest";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { createTestStore } from "./factories/store";
+import { EditorArea } from "../surfaces/EditorArea";
+import { RecentsPickerModal } from "../components/RecentsPickerModal";
+import { fileOpened } from "../store/slices/recentsSlice";
+import { tabMarkdownModeChanged, tabOpened, userTabActivated } from "../store/slices/tabsSlice";
+import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
+import type { OpenTab } from "../types";
+
+const writeWorkspaceFileMock = vi.hoisted(() => vi.fn());
+const mountedEditors = vi.hoisted(
+  () =>
+    [] as Array<{
+      defaultValue: string;
+      setSelection: ReturnType<typeof vi.fn>;
+      setPosition: ReturnType<typeof vi.fn>;
+      setScrollTop: ReturnType<typeof vi.fn>;
+      setScrollLeft: ReturnType<typeof vi.fn>;
+    }>,
+);
+
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: vi.fn(),
+}));
+
+vi.mock("../services/workspace", () => ({
+  writeWorkspaceFile: writeWorkspaceFileMock,
+  readWorkspaceFile: vi.fn(async (path: string) => `disk:${path}`),
+  readWorkspaceAssetDataUrl: vi.fn(),
+  openWorkspacePathInDefaultApp: vi.fn(),
+  getMemorySnapshot: vi.fn(async () => null),
+}));
+
+vi.mock("@monaco-editor/react", () => {
+  function MockEditor(props: { defaultValue?: string; onMount?: (editor: unknown) => void }) {
+    const { defaultValue, onMount } = props;
+    React.useEffect(() => {
+      const editor = {
+        getValue: vi.fn(() =>
+          defaultValue?.includes("content A") ? "content A dirty via cmd-e" : defaultValue,
+        ),
+        getPosition: vi.fn(() => ({ lineNumber: 17, column: 9 })),
+        getSelection: vi.fn(() => ({
+          selectionStartLineNumber: 17,
+          selectionStartColumn: 3,
+          positionLineNumber: 17,
+          positionColumn: 9,
+        })),
+        getScrollTop: vi.fn(() => 512),
+        getScrollLeft: vi.fn(() => 24),
+        setSelection: vi.fn(),
+        setPosition: vi.fn(),
+        setScrollTop: vi.fn(),
+        setScrollLeft: vi.fn(),
+        setValue: vi.fn(),
+        saveViewState: vi.fn(() => ({
+          cursorState: [{ position: { lineNumber: 17, column: 9 } }],
+        })),
+        restoreViewState: vi.fn(),
+        focus: vi.fn(),
+        onDidScrollChange: vi.fn(() => ({ dispose: vi.fn() })),
+        getScrollHeight: vi.fn(() => 1000),
+        getLayoutInfo: vi.fn(() => ({ height: 500 })),
+        trigger: vi.fn(),
+      };
+      mountedEditors.push({
+        defaultValue: defaultValue ?? "",
+        setSelection: editor.setSelection,
+        setPosition: editor.setPosition,
+        setScrollTop: editor.setScrollTop,
+        setScrollLeft: editor.setScrollLeft,
+      });
+      onMount?.(editor);
+    }, [defaultValue, onMount]);
+    return <div data-testid="mock-monaco-editor" data-default-value={defaultValue} />;
+  }
+  return { default: MockEditor };
+});
+
+vi.mock("../hooks/useDictation", () => ({
+  useDictation: () => ({
+    dictationState: { kind: "idle" },
+    toggleDictation: vi.fn(),
+  }),
+}));
+
+function makeTab(path: string, name: string, content: string, isMarkdown = false): OpenTab {
+  return {
+    id: `project:${path}`,
+    path,
+    name,
+    content,
+    savedContent: content,
+    isDirty: false,
+    language: isMarkdown ? "markdown" : "typescript",
+    isMarkdown,
+    isImage: false,
+    imageUrl: null,
+    isReadOnly: false,
+    kind: "project-file",
+  };
+}
+
+describe("Cmd+E recents tab switching preserves editor view state", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mountedEditors.length = 0;
+    writeWorkspaceFileMock.mockResolvedValue(undefined);
+    HTMLElement.prototype.scrollIntoView = vi.fn();
+  });
+
+  it("snapshots cursor/scroll on recents switch and restores them when switching back", async () => {
+    const tabA = makeTab("/tmp/t118-cmd-e-a.ts", "t118-cmd-e-a.ts", "content A\n");
+    const tabB = makeTab("/tmp/t118-cmd-e-b.ts", "t118-cmd-e-b.ts", "content B\n");
+    const store = createTestStore();
+    store.dispatch(tabOpened(tabA));
+    store.dispatch(tabOpened(tabB));
+    store.dispatch(userTabActivated(tabA.id));
+    store.dispatch(fileOpened({ path: tabB.path, source: "project" }));
+    store.dispatch(fileOpened({ path: tabA.path, source: "project" }));
+
+    render(
+      <Provider store={store}>
+        <EditorArea />
+        <RecentsPickerModal />
+      </Provider>,
+    );
+
+    expect(screen.getAllByTestId("mock-monaco-editor")).toHaveLength(1);
+    expect(screen.getByTestId("mock-monaco-editor").getAttribute("data-default-value")).toContain(
+      "content A",
+    );
+
+    act(() => {
+      store.dispatch(userRecentsPickerShown());
+    });
+    await screen.findByText("t118-cmd-e-b.ts");
+    fireEvent.click(screen.getByText("t118-cmd-e-b.ts"));
+
+    await waitFor(() => expect(store.getState().tabs.activeTabId).toBe(tabB.id));
+    expect(store.getState().tabs.editorViewStateByTabId[tabA.id]).toEqual({
+      position: { lineNumber: 17, column: 9 },
+      selection: {
+        selectionStartLineNumber: 17,
+        selectionStartColumn: 3,
+        positionLineNumber: 17,
+        positionColumn: 9,
+      },
+      scrollTop: 512,
+      scrollLeft: 24,
+      markdownPreviewScrollTop: 0,
+      markdownPreviewScrollLeft: 0,
+      monacoViewState: { cursorState: [{ position: { lineNumber: 17, column: 9 } }] },
+    });
+    expect(store.getState().tabs.byId[tabA.id]?.content).toBe("content A dirty via cmd-e");
+
+    act(() => {
+      store.dispatch(userRecentsPickerShown());
+    });
+    await screen.findByText("t118-cmd-e-a.ts");
+    fireEvent.click(screen.getByText("t118-cmd-e-a.ts"));
+
+    await waitFor(() => expect(store.getState().tabs.activeTabId).toBe(tabA.id));
+    const remountedA = await waitFor(() => {
+      const editor = mountedEditors.find((candidate) =>
+        candidate.defaultValue.includes("content A dirty via cmd-e"),
+      );
+      expect(editor).toBeTruthy();
+      return editor!;
+    });
+
+    await waitFor(() => {
+      expect(remountedA.setSelection).toHaveBeenCalledWith({
+        selectionStartLineNumber: 17,
+        selectionStartColumn: 3,
+        positionLineNumber: 17,
+        positionColumn: 9,
+      });
+      expect(remountedA.setScrollTop).toHaveBeenCalledWith(512);
+      expect(remountedA.setScrollLeft).toHaveBeenCalledWith(24);
+    });
+  });
+
+  it("preserves the selected markdown source/preview/split mode across recents switches", async () => {
+    const tabA = makeTab("/tmp/t118-cmd-e-a.md", "t118-cmd-e-a.md", "# Markdown A\n", true);
+    const tabB = makeTab("/tmp/t118-cmd-e-b.ts", "t118-cmd-e-b.ts", "content B\n");
+    const store = createTestStore();
+    store.dispatch(tabOpened(tabA));
+    store.dispatch(tabOpened(tabB));
+    store.dispatch(tabMarkdownModeChanged({ tabId: tabA.id, mode: "preview" }));
+    store.dispatch(userTabActivated(tabA.id));
+    store.dispatch(fileOpened({ path: tabB.path, source: "project" }));
+    store.dispatch(fileOpened({ path: tabA.path, source: "project" }));
+
+    render(
+      <Provider store={store}>
+        <EditorArea />
+        <RecentsPickerModal />
+      </Provider>,
+    );
+
+    expect(screen.getByText("Markdown A")).toBeDefined();
+    expect(screen.queryByTestId("mock-monaco-editor")).toBeNull();
+
+    act(() => {
+      store.dispatch(userRecentsPickerShown());
+    });
+    await screen.findByText("t118-cmd-e-b.ts");
+    fireEvent.click(screen.getByText("t118-cmd-e-b.ts"));
+    await waitFor(() => expect(store.getState().tabs.activeTabId).toBe(tabB.id));
+
+    act(() => {
+      store.dispatch(userRecentsPickerShown());
+    });
+    await screen.findByText("t118-cmd-e-a.md");
+    fireEvent.click(screen.getByText("t118-cmd-e-a.md"));
+    await waitFor(() => expect(store.getState().tabs.activeTabId).toBe(tabA.id));
+
+    expect(store.getState().tabs.markdownModeByTabId[tabA.id]).toBe("preview");
+    expect(screen.getByText("Markdown A")).toBeDefined();
+    expect(screen.queryByTestId("mock-monaco-editor")).toBeNull();
+  });
+});

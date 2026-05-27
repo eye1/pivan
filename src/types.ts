@@ -80,7 +80,7 @@ export type AgentStatus = "busy" | "idle" | "unknown";
 
 export type EditSource = "pi-rpc" | "pi-rpc-tool-result-diff";
 
-export type EditHunk = {
+type EditHunk = {
   toolCallId?: string;
   toolName?: string;
   path: string;
@@ -113,7 +113,7 @@ export type EditRecord = {
   hunks?: EditHunk[];
 };
 
-export type DiffRecordId = string;
+type DiffRecordId = string;
 
 export type DiffRecordSource =
   | "git-working-tree"
@@ -139,38 +139,6 @@ export type DiffRecord = {
     isDeleted?: boolean;
     notice?: string | null;
   };
-};
-
-export type CompactDiffRecordPreview = {
-  id: DiffRecordId;
-  path: string;
-  source: DiffRecordSource;
-  createdTs: number;
-  beforeLineCount: number;
-  afterLineCount: number;
-  beforeCharCount: number;
-  afterCharCount: number;
-  hunkCount: number;
-};
-
-export type DiffTimelineEntry = {
-  id: DiffRecordId;
-  path: string;
-  source: DiffRecordSource;
-  createdTs: number;
-  turnId: string | null;
-  toolCallId: string | null;
-  toolName: string | null;
-};
-
-export type CockpitDiffRecordProjection = {
-  turnId: string;
-  path: string;
-  diffRecordId: DiffRecordId;
-  ts: number;
-  source: DiffRecordSource;
-  toolCallId: string | null;
-  toolName: string | null;
 };
 
 export type CockpitTurnFile = {
@@ -257,6 +225,28 @@ export type AgentDiffTab = BaseTab & {
 };
 
 export type OpenTab = ProjectFileTab | TaskArtifactTab | LiveCockpitTab | GitDiffTab | AgentDiffTab;
+
+type TabEditorPosition = {
+  lineNumber: number;
+  column: number;
+};
+
+type TabEditorSelection = {
+  selectionStartLineNumber: number;
+  selectionStartColumn: number;
+  positionLineNumber: number;
+  positionColumn: number;
+};
+
+export type TabEditorViewState = {
+  position: TabEditorPosition | null;
+  selection: TabEditorSelection | null;
+  scrollTop: number;
+  scrollLeft: number;
+  markdownPreviewScrollTop: number;
+  markdownPreviewScrollLeft: number;
+  monacoViewState: unknown | null;
+};
 
 export type ParsedChecklistItem = {
   text: string;

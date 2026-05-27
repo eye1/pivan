@@ -87,8 +87,7 @@ export const diffRecordsSlice = createSlice({
   },
 });
 
-export const { diffRecordUpserted, diffRecordsUpserted, diffRecordRemoved, diffRecordsCleared } =
-  diffRecordsSlice.actions;
+export const { diffRecordUpserted } = diffRecordsSlice.actions;
 
 const diffRecordsLogDigest = (state: DiffRecordsState): Record<string, unknown> => ({
   "diffRecords.count": state.order.length,

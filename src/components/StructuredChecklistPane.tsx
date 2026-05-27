@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import type {
   OpenTab,
   ParsedChecklistDocument,
@@ -125,6 +126,7 @@ export function ChecklistStructuredPane({
   onToggleWhatsLeft,
   onOpenMarkdownLink,
   mode = "natural",
+  scrollRef,
 }: {
   tab: OpenTab;
   document: ParsedChecklistDocument;
@@ -132,6 +134,7 @@ export function ChecklistStructuredPane({
   onToggleWhatsLeft: () => void;
   onOpenMarkdownLink: (href: string | undefined) => void;
   mode?: "natural" | "cockpit";
+  scrollRef?: RefObject<HTMLDivElement | null>;
 }) {
   const introSection = document.intro.trim() ? (
     <section key="__intro" className="checklist-panel checklist-markdown-panel">
@@ -273,7 +276,7 @@ export function ChecklistStructuredPane({
         });
 
   return (
-    <div className="markdown-preview checklist-structured-preview">
+    <div className="markdown-preview checklist-structured-preview" ref={scrollRef}>
       {mode === "natural" ? introSection : null}
       {mainSections.map(renderSection)}
     </div>

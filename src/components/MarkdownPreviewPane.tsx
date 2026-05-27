@@ -47,6 +47,7 @@ export function MarkdownPreviewPane({
         onToggleWhatsLeft={onToggleWhatsLeft}
         onOpenMarkdownLink={onOpenMarkdownLink}
         mode="natural"
+        scrollRef={containerRef}
       />
     );
   }
@@ -57,14 +58,15 @@ export function MarkdownPreviewPane({
         tab={tab}
         document={structuredTrace}
         onOpenMarkdownLink={onOpenMarkdownLink}
+        scrollRef={containerRef}
       />
     );
   }
 
   return (
-    <div className="markdown-preview-wrapper">
+    <div className="markdown-preview-wrapper" ref={containerRef}>
       <MarkdownSearchBar containerRef={containerRef} />
-      <div className="markdown-preview" ref={containerRef}>
+      <div className="markdown-preview">
         <MarkdownContent tab={tab} content={tab.content} onOpenMarkdownLink={onOpenMarkdownLink} />
       </div>
     </div>

@@ -144,6 +144,17 @@ registerPayloadSerializer("tabs/tabContentSaved", (payload: unknown) => {
   return { tabId: p.tabId ?? "?", contentLen: p.content?.length ?? 0 };
 });
 
+// ── tabs/tabEditorSnapshotCaptured — full inactive-buffer content ──
+
+registerPayloadSerializer("tabs/tabEditorSnapshotCaptured", (payload: unknown) => {
+  const p = payload as { tabId?: string; content?: string; viewState?: unknown };
+  return {
+    tabId: p.tabId ?? "?",
+    contentLen: p.content?.length ?? 0,
+    hasViewState: Boolean(p.viewState),
+  };
+});
+
 // ── tabs/tabsRefreshedFromDisk — array of full OpenTab objects ──
 
 registerPayloadSerializer("tabs/tabsRefreshedFromDisk", (payload: unknown) => {

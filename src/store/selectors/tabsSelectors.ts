@@ -6,6 +6,7 @@ import { selectCockpitVisible } from "./uiPrefsSelectors";
 
 const selectTabsById = (s: RootState) => s.tabs.byId;
 const selectTabsOrder = (s: RootState) => s.tabs.order;
+const selectEditorViewStateByTabId = (s: RootState) => s.tabs.editorViewStateByTabId;
 export const selectActiveTabId = (s: RootState) => s.tabs.activeTabId;
 
 export const selectOpenTabs = createSelector(
@@ -48,4 +49,9 @@ export const selectActiveTab = createSelector(
     if (!activeId) return null;
     return byId[activeId] ?? (cockpitTab && cockpitTab.id === activeId ? cockpitTab : null);
   },
+);
+
+export const selectActiveTabEditorViewState = createSelector(
+  [selectEditorViewStateByTabId, selectActiveTabId],
+  (viewStates, activeId) => (activeId ? (viewStates[activeId] ?? null) : null),
 );

@@ -1,10 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DiffRecord } from "../types";
 import {
-  diffRecordRemoved,
-  diffRecordsCleared,
   diffRecordsSlice,
-  diffRecordsUpserted,
   diffRecordUpserted,
   type DiffRecordsState,
 } from "../store/slices/diffRecordsSlice";
@@ -59,7 +56,7 @@ describe("diffRecordsSlice", () => {
   it("upserts multiple records without duplicate order entries", () => {
     const state = reduce(
       emptyState(),
-      diffRecordsUpserted([
+      diffRecordsSlice.actions.diffRecordsUpserted([
         record(),
         record({ id: "git:/src/a.ts", source: "git-working-tree", sessionId: undefined }),
         record({ after: "newer" }),
@@ -73,12 +70,12 @@ describe("diffRecordsSlice", () => {
   it("removes records from all indexes", () => {
     let state = reduce(
       emptyState(),
-      diffRecordsUpserted([
+      diffRecordsSlice.actions.diffRecordsUpserted([
         record(),
         record({ id: "pi:1:tool-2:/src/a.ts", toolCallId: "tool-2", createdTs: 1200 }),
       ]),
     );
-    state = reduce(state, diffRecordRemoved("pi:1:tool-1:/src/a.ts"));
+    state = reduce(state, diffRecordsSlice.actions.diffRecordRemoved("pi:1:tool-1:/src/a.ts"));
 
     expect(state.byId["pi:1:tool-1:/src/a.ts"]).toBeUndefined();
     expect(state.order).toEqual(["pi:1:tool-2:/src/a.ts"]);
@@ -88,7 +85,7 @@ describe("diffRecordsSlice", () => {
 
   it("clears all records and indexes", () => {
     const seeded = reduce(emptyState(), diffRecordUpserted(record()));
-    const state = reduce(seeded, diffRecordsCleared());
+    const state = reduce(seeded, diffRecordsSlice.actions.diffRecordsCleared());
 
     expect(state).toEqual(emptyState());
   });

@@ -5,6 +5,7 @@ import {
   selectVisibleTabs,
   selectActiveTab,
   selectActiveTabId,
+  selectActiveTabEditorViewState,
 } from "../store/selectors/tabsSelectors";
 import {
   selectSelectedDiffPath,
@@ -23,7 +24,6 @@ import type { RootState } from "../store/store";
 import type { AgentDiffTab, EditRecord, MarkdownMode } from "../types";
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
-
 import { TaskCockpitPane } from "./TaskCockpitPane";
 import { TabEditorPane } from "./TabEditorPane";
 import { MemoryIndicator } from "../components/MemoryIndicator";
@@ -169,6 +169,7 @@ export function EditorArea() {
   const activeTab = useAppSelector(selectActiveTab);
 
   const markdownModes = useAppSelector((s: RootState) => s.tabs.markdownModeByTabId);
+  const markdownModesByPath = useAppSelector((s: RootState) => s.tabs.markdownModeByPath ?? {});
 
   // Git diff
   const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
@@ -194,8 +195,8 @@ export function EditorArea() {
       activeTab.kind === "agent-diff"
     )
       return "preview";
-    return markdownModes[activeTab.id] ?? "preview";
-  }, [activeTab, markdownModes]);
+    return resolveTabMarkdownMode(activeTab, markdownModes, markdownModesByPath);
+  }, [activeTab, markdownModes, markdownModesByPath]);
 
   // T083 — breadcrumb: filename from tab name, trail is workspace-relative directory path
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? "");
@@ -214,12 +215,7 @@ export function EditorArea() {
     return { filename, trail };
   }, [activeTab, workspaceRoot]);
 
-  // T083 — keep all tabs mounted in DOM (preserves editor/preview state)
-  const orderedTabs = useMemo(() => {
-    const cockpitTabs = allVisibleTabs.filter((tab) => tab.id === "task-cockpit:live");
-    const otherTabs = allVisibleTabs.filter((tab) => tab.id !== "task-cockpit:live");
-    return [...cockpitTabs, ...otherTabs];
-  }, [allVisibleTabs]);
+  const activeTabEditorViewState = useAppSelector(selectActiveTabEditorViewState);
 
   return (
     <section className="panel editor-panel">
@@ -361,7 +357,7 @@ export function EditorArea() {
       </div>
 
       <div className="panel-body editor-surface">
-        {orderedTabs.length === 0 ? (
+        {allVisibleTabs.length === 0 ? (
           <div className="welcome-grid minimal-welcome">
             <div className="content-card welcome-hero-card minimal-welcome-card">
               <div className="hero-title">RepoHub GUI</div>
@@ -412,70 +408,70 @@ export function EditorArea() {
               </div>
             </div>
           </div>
-        ) : (
-          orderedTabs.map((tab) => {
-            const isActive = tab.id === activeTabId;
-            const tabMarkdownMode = resolveTabMarkdownMode(tab, markdownModes);
-            return (
-              <div
-                key={tab.id}
-                className={`tab-panel-inner ${isActive ? "is-active" : "is-inactive"}`}
-              >
-                {tab.kind === "agent-diff" ? (
-                  <AgentDiffViewer
-                    tab={tab}
-                    isActive={isActive}
-                    onSelectEdit={(idx) =>
-                      dispatch(
-                        agentDiffTabUpdated({
-                          tabId: tab.id,
-                          patch: { agentDiffSelectedIndex: idx },
-                        }),
-                      )
-                    }
-                    onShiftWindow={(delta) => {
-                      const edits = tab.agentDiffEdits;
-                      const current = tab.agentDiffWindowStart;
-                      const next = Math.max(
-                        0,
-                        Math.min(edits.length - DIFF_EDIT_WINDOW_SIZE, current + delta),
-                      );
-                      dispatch(
-                        agentDiffTabUpdated({
-                          tabId: tab.id,
-                          patch: { agentDiffWindowStart: next },
-                        }),
-                      );
-                    }}
-                  />
-                ) : tab.kind === "git-diff" ? (
-                  <DiffViewerPane
-                    selectedDiffPath={selectedDiffPath}
-                    originalContent={diffOriginalContent}
-                    modifiedContent={diffModifiedContent}
-                    diffNotice={diffNotice}
-                    isLoadingDiff={isLoadingDiff}
-                    isActive={isActive}
-                  />
-                ) : tab.kind === "live-cockpit" ? (
-                  <TaskCockpitPane />
-                ) : tab.isImage ? (
-                  <div className="image-preview-surface">
-                    {tab.imageUrl ? (
-                      <img className="image-preview" src={tab.imageUrl} alt={tab.name} />
-                    ) : (
-                      <EmptyState
-                        title="Image unavailable"
-                        body="The image preview could not be prepared."
-                      />
-                    )}
-                  </div>
+        ) : activeTab ? (
+          <div key={activeTab.id} className="tab-panel-inner is-active">
+            {activeTab.kind === "agent-diff" ? (
+              <AgentDiffViewer
+                tab={activeTab}
+                isActive
+                onSelectEdit={(idx) =>
+                  dispatch(
+                    agentDiffTabUpdated({
+                      tabId: activeTab.id,
+                      patch: { agentDiffSelectedIndex: idx },
+                    }),
+                  )
+                }
+                onShiftWindow={(delta) => {
+                  const edits = activeTab.agentDiffEdits;
+                  const current = activeTab.agentDiffWindowStart;
+                  const next = Math.max(
+                    0,
+                    Math.min(edits.length - DIFF_EDIT_WINDOW_SIZE, current + delta),
+                  );
+                  dispatch(
+                    agentDiffTabUpdated({
+                      tabId: activeTab.id,
+                      patch: { agentDiffWindowStart: next },
+                    }),
+                  );
+                }}
+              />
+            ) : activeTab.kind === "git-diff" ? (
+              <DiffViewerPane
+                selectedDiffPath={selectedDiffPath}
+                originalContent={diffOriginalContent}
+                modifiedContent={diffModifiedContent}
+                diffNotice={diffNotice}
+                isLoadingDiff={isLoadingDiff}
+                isActive
+              />
+            ) : activeTab.kind === "live-cockpit" ? (
+              <TaskCockpitPane />
+            ) : activeTab.isImage ? (
+              <div className="image-preview-surface">
+                {activeTab.imageUrl ? (
+                  <img className="image-preview" src={activeTab.imageUrl} alt={activeTab.name} />
                 ) : (
-                  <TabEditorPane key={tab.id} tab={tab} markdownMode={tabMarkdownMode} />
+                  <EmptyState
+                    title="Image unavailable"
+                    body="The image preview could not be prepared."
+                  />
                 )}
               </div>
-            );
-          })
+            ) : (
+              <TabEditorPane
+                tab={activeTab}
+                markdownMode={markdownMode}
+                viewState={activeTabEditorViewState}
+              />
+            )}
+          </div>
+        ) : (
+          <EmptyState
+            title="No active tab"
+            body="Choose a recent file or open a file from the sidebar."
+          />
         )}
       </div>
     </section>

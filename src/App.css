@@ -1749,27 +1749,15 @@ code {
   min-height: 0;
 }
 
-/* tabs-in-memory: every open tab stays mounted at full size at all times.
-   We CANNOT use display:none on inactive tabs — it makes the Monaco container
-   0×0, which causes @monaco-editor/react to dispose the underlying Monaco
-   editor instance. When the tab becomes visible again, Monaco is recreated
-   from scratch with no scroll/cursor state.
-   Solution: all panels stack absolutely at full size; inactive ones are
-   visually hidden with opacity+visibility but keep their layout dimensions
-   so Monaco never sees 0×0 and never disposes. */
+/* The editor surface mounts only the active heavyweight tab body. Inactive file
+   and diff tabs remain as lightweight Redux metadata; their Monaco/diff DOM is
+   released and rebuilt from snapshots or canonical diff records on activation. */
 .tab-panel-inner {
   position: absolute;
   inset: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-}
-
-.tab-panel-inner.is-inactive {
-  opacity: 0;
-  visibility: hidden;
-  pointer-events: none;
-  z-index: 0;
 }
 
 .tab-panel-inner.is-active {
@@ -1798,6 +1786,8 @@ code {
 
 .markdown-layout {
   flex: 1;
+  min-height: 0;
+  overflow: hidden;
   display: grid;
   grid-template-columns: 1fr;
   gap: 4px;
@@ -1818,15 +1808,25 @@ code {
   min-height: 0;
   min-width: 0;
   flex: 1;
+  overflow: auto;
 }
 
 .markdown-preview {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
   border: 0;
   border-radius: 10px;
   background: #2b2d30;
   padding: 8px;
   overflow: auto;
   color: var(--text-main);
+}
+
+.markdown-preview-wrapper > .markdown-preview {
+  flex: 0 0 auto;
+  height: auto;
+  overflow: visible;
 }
 
 /* ---- MD preview search bar ---- */

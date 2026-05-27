@@ -1,5 +1,11 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { MarkdownMode, OpenTab, AgentDiffTab, EditRecord } from "../../types";
+import type {
+  MarkdownMode,
+  OpenTab,
+  AgentDiffTab,
+  EditRecord,
+  TabEditorViewState,
+} from "../../types";
 import { buildTabId } from "../../parsers/path-helpers";
 import { inferLanguage } from "../../parsers/path-helpers";
 import { initialWindowStart } from "../../lib/cockpit";
@@ -15,6 +21,8 @@ interface TabsState {
   activeTabId: string | null;
   previousActiveTabId: string | null;
   markdownModeByTabId: Record<string, MarkdownMode>;
+  markdownModeByPath: Record<string, MarkdownMode>;
+  editorViewStateByTabId: Record<string, TabEditorViewState>;
   globalMarkdownMode: MarkdownMode;
 }
 
@@ -24,6 +32,8 @@ const initialState: TabsState = {
   activeTabId: null,
   previousActiveTabId: null,
   markdownModeByTabId: {},
+  markdownModeByPath: {},
+  editorViewStateByTabId: {},
   globalMarkdownMode: "source",
 };
 
@@ -46,6 +56,8 @@ export const tabsSlice = createSlice({
     tabClosed(state, action: PayloadAction<string>) {
       const tabId = action.payload;
       delete state.byId[tabId];
+      delete state.markdownModeByTabId[tabId];
+      delete state.editorViewStateByTabId[tabId];
       state.order = state.order.filter((id) => id !== tabId);
       if (state.activeTabId === tabId) {
         state.activeTabId =
@@ -79,20 +91,48 @@ export const tabsSlice = createSlice({
       tab.isDirty = false;
     },
 
-    /** Content saved to disk (autosave). Sets only savedContent + isDirty — tab.content
-     *  is already the same value (the user typed it in the editor). Not touching
-     *  content prevents the content-sync useEffect from firing an unnecessary
-     *  setValue() that would reset cursor position to top. */
+    /** Content saved to disk (autosave). Also snapshots tab.content so an inactive
+     *  released editor can be reconstructed from Redux without losing edits. */
     tabContentSaved(state, action: PayloadAction<{ tabId: string; content: string }>) {
       const tab = state.byId[action.payload.tabId];
       if (!tab) return;
+      tab.content = action.payload.content;
       tab.savedContent = action.payload.content;
       tab.isDirty = false;
     },
 
-    /** Per-tab markdown mode changed. */
+    /** Snapshot the active Monaco editor before it is released. This preserves
+     *  dirty buffer text plus cursor/scroll state while the heavy editor DOM is
+     *  unmounted. */
+    tabEditorSnapshotCaptured(
+      state,
+      action: PayloadAction<{
+        tabId: string;
+        content: string;
+        viewState: TabEditorViewState | null;
+      }>,
+    ) {
+      const tab = state.byId[action.payload.tabId];
+      if (!tab) return;
+      tab.content = action.payload.content;
+      if (!tab.isReadOnly) {
+        tab.isDirty = action.payload.content !== tab.savedContent;
+      }
+      if (action.payload.viewState) {
+        state.editorViewStateByTabId[action.payload.tabId] = action.payload.viewState;
+      } else {
+        delete state.editorViewStateByTabId[action.payload.tabId];
+      }
+    },
+
+    /** Per-tab markdown mode changed. Also remember by path so Cmd+E/close/reopen
+     *  can restore the user's source/preview/split choice for markdown files. */
     tabMarkdownModeChanged(state, action: PayloadAction<{ tabId: string; mode: MarkdownMode }>) {
       state.markdownModeByTabId[action.payload.tabId] = action.payload.mode;
+      const tab = state.byId[action.payload.tabId];
+      if (tab?.isMarkdown) {
+        state.markdownModeByPath[tab.path] = action.payload.mode;
+      }
     },
 
     /** Global markdown mode changed (applies to new tabs). */
@@ -191,6 +231,7 @@ export const {
   tabContentDirtied,
   tabContentLoaded,
   tabContentSaved,
+  tabEditorSnapshotCaptured,
   tabMarkdownModeChanged,
   gitDiffTabOpened,
   agentDiffTabOpened,

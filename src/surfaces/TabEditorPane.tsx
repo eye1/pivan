@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react";
 import { useAppDispatch } from "../store/hooks";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import Editor, { type OnMount } from "@monaco-editor/react";
-import type { MarkdownMode, OpenTab } from "../types";
+import type { MarkdownMode, OpenTab, TabEditorViewState } from "../types";
 import { isExternalUrl, resolveMarkdownPath } from "../parsers";
 import { formatError } from "../lib/format";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import { saveTabContent, openFile } from "../store/thunks/tabsThunks";
-import { tabContentDirtied } from "../store/slices/tabsSlice";
+import { tabContentDirtied, tabEditorSnapshotCaptured } from "../store/slices/tabsSlice";
 import {
   isMarkdownSplitMode,
   shouldRenderMarkdownEditorPane,
@@ -17,18 +17,93 @@ import { MarkdownPreviewPane } from "../components/MarkdownPreviewPane";
 import { registerMonacoInjector } from "../lib/dictation";
 
 type MonacoEditor = Parameters<OnMount>[0];
+type MonacoViewState = Parameters<MonacoEditor["restoreViewState"]>[0];
 
-export function TabEditorPane({ tab, markdownMode }: { tab: OpenTab; markdownMode: MarkdownMode }) {
+type MonacoSelectionLike = NonNullable<ReturnType<MonacoEditor["getSelection"]>>;
+
+function captureEditorViewState(
+  editor: MonacoEditor,
+): Omit<TabEditorViewState, "markdownPreviewScrollTop" | "markdownPreviewScrollLeft"> {
+  const position = editor.getPosition();
+  const selection = editor.getSelection();
+  return {
+    position: position ? { lineNumber: position.lineNumber, column: position.column } : null,
+    selection: selection
+      ? {
+          selectionStartLineNumber: selection.selectionStartLineNumber,
+          selectionStartColumn: selection.selectionStartColumn,
+          positionLineNumber: selection.positionLineNumber,
+          positionColumn: selection.positionColumn,
+        }
+      : null,
+    scrollTop: editor.getScrollTop(),
+    scrollLeft: editor.getScrollLeft(),
+    monacoViewState: editor.saveViewState?.() ?? null,
+  };
+}
+
+function emptyEditorViewState(): TabEditorViewState {
+  return {
+    position: null,
+    selection: null,
+    scrollTop: 0,
+    scrollLeft: 0,
+    markdownPreviewScrollTop: 0,
+    markdownPreviewScrollLeft: 0,
+    monacoViewState: null,
+  };
+}
+
+function restoreEditorViewState(editor: MonacoEditor, viewState: TabEditorViewState): void {
+  editor.restoreViewState?.(viewState.monacoViewState as MonacoViewState);
+  editor.setScrollTop(viewState.scrollTop);
+  editor.setScrollLeft(viewState.scrollLeft);
+  if (viewState.selection) {
+    editor.setSelection(viewState.selection as MonacoSelectionLike);
+  }
+  if (viewState.position) {
+    editor.setPosition(viewState.position);
+  }
+  editor.focus();
+}
+
+function restorePreviewScroll(preview: HTMLDivElement, viewState: TabEditorViewState): void {
+  preview.scrollTop = viewState.markdownPreviewScrollTop;
+  preview.scrollLeft = viewState.markdownPreviewScrollLeft;
+}
+
+export function TabEditorPane({
+  tab,
+  markdownMode,
+  viewState,
+}: {
+  tab: OpenTab;
+  markdownMode: MarkdownMode;
+  viewState?: TabEditorViewState | null;
+}) {
   const dispatch = useAppDispatch();
 
   // Local content — managed by Monaco in uncontrolled mode.
   // The autosave reads from mountedEditor.getValue() directly.
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
 
-  // Stable onMount — captures editor instance without mutating refs inside callback.
+  // Stable onMount — captures the active singleton editor instance.
   const [mountedEditor, setMountedEditor] = useState<MonacoEditor | null>(null);
+  const mountedEditorRef = useRef<MonacoEditor | null>(null);
+  const latestTabRef = useRef(tab);
+  const latestViewStateRef = useRef<TabEditorViewState | null>(viewState ?? null);
+  // Markdown preview scroll ref for sync-scrolling and preview-only restore.
+  const markdownPreviewRef = useRef<HTMLDivElement | null>(null);
+  const latestPreviewScrollRef = useRef<{ scrollTop: number; scrollLeft: number } | null>(null);
+  const cancelPendingPreviewRestoreRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    latestTabRef.current = tab;
+  }, [tab]);
+  useEffect(() => {
+    latestViewStateRef.current = viewState ?? null;
+  }, [viewState]);
 
-  // Autosave timer — fires 350ms after last change.
+  // Autosave timer — fires 750ms after last change.
   const autosaveTimerRef = useRef<number | null>(null);
   const scheduleAutosave = useCallback(() => {
     if (tab.isReadOnly || tab.kind === "live-cockpit" || tab.kind === "agent-diff") return;
@@ -118,8 +193,166 @@ export function TabEditorPane({ tab, markdownMode }: { tab: OpenTab; markdownMod
   );
 
   const handleEditorMount = useCallback((editor: Parameters<OnMount>[0]) => {
+    mountedEditorRef.current = editor;
+    editorContentRef.current = latestTabRef.current.content;
     setMountedEditor(editor);
   }, []);
+
+  const captureEditorSnapshot = useCallback(() => {
+    const editor = mountedEditorRef.current;
+    const preview = markdownPreviewRef.current;
+    const currentTab = latestTabRef.current;
+    if (!editor && !preview) return null;
+    const previousViewState = latestViewStateRef.current;
+    const editorViewState = editor
+      ? captureEditorViewState(editor)
+      : (previousViewState ?? emptyEditorViewState());
+    const previousPreviewScrollTop = previousViewState?.markdownPreviewScrollTop ?? 0;
+    const previousPreviewScrollLeft = previousViewState?.markdownPreviewScrollLeft ?? 0;
+    const latestPreviewScroll = latestPreviewScrollRef.current;
+    const previewScrollTop = latestPreviewScroll?.scrollTop ?? preview?.scrollTop;
+    const previewScrollLeft = latestPreviewScroll?.scrollLeft ?? preview?.scrollLeft;
+    const capturedViewState: TabEditorViewState = {
+      ...editorViewState,
+      markdownPreviewScrollTop:
+        previewScrollTop === undefined
+          ? previousPreviewScrollTop
+          : previewScrollTop === 0 && previousPreviewScrollTop > 0 && !latestPreviewScroll
+            ? previousPreviewScrollTop
+            : previewScrollTop,
+      markdownPreviewScrollLeft:
+        previewScrollLeft === undefined
+          ? previousPreviewScrollLeft
+          : previewScrollLeft === 0 && previousPreviewScrollLeft > 0 && !latestPreviewScroll
+            ? previousPreviewScrollLeft
+            : previewScrollLeft,
+    };
+    const content = editor ? editor.getValue() : currentTab.content;
+    dispatch(
+      tabEditorSnapshotCaptured({
+        tabId: currentTab.id,
+        content,
+        viewState: capturedViewState,
+      }),
+    );
+    latestViewStateRef.current = capturedViewState;
+    return { content, tab: currentTab, hasEditor: Boolean(editor) };
+  }, [dispatch]);
+
+  const previewScrollSnapshotFrameRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!tab.isMarkdown || !shouldRenderMarkdownPreviewPane(markdownMode)) return;
+    const preview = markdownPreviewRef.current;
+    if (!preview) return;
+
+    const flushPreviewScrollSnapshot = () => {
+      previewScrollSnapshotFrameRef.current = null;
+      captureEditorSnapshot();
+    };
+    const handlePreviewScroll = () => {
+      cancelPendingPreviewRestoreRef.current();
+      latestPreviewScrollRef.current = {
+        scrollTop: preview.scrollTop,
+        scrollLeft: preview.scrollLeft,
+      };
+      if (previewScrollSnapshotFrameRef.current !== null) return;
+      previewScrollSnapshotFrameRef.current = window.requestAnimationFrame(
+        flushPreviewScrollSnapshot,
+      );
+    };
+
+    preview.addEventListener("scroll", handlePreviewScroll, { passive: true });
+    return () => {
+      preview.removeEventListener("scroll", handlePreviewScroll);
+      if (previewScrollSnapshotFrameRef.current !== null) {
+        window.cancelAnimationFrame(previewScrollSnapshotFrameRef.current);
+        previewScrollSnapshotFrameRef.current = null;
+        captureEditorSnapshot();
+      }
+    };
+  }, [captureEditorSnapshot, markdownMode, tab.id, tab.isMarkdown]);
+
+  // Before releasing the active editor, snapshot text + view state and flush a
+  // pending dirty buffer to disk so inactive tabs do not depend on mounted Monaco.
+  useLayoutEffect(() => {
+    return () => {
+      const snapshot = captureEditorSnapshot();
+      if (autosaveTimerRef.current !== null) {
+        clearTimeout(autosaveTimerRef.current);
+        autosaveTimerRef.current = null;
+      }
+      mountedEditorRef.current = null;
+      if (snapshot?.hasEditor && snapshot.content !== snapshot.tab.savedContent) {
+        dispatch(
+          saveTabContent({
+            tabId: snapshot.tab.id,
+            path: snapshot.tab.path,
+            content: snapshot.content,
+          }),
+        );
+      }
+    };
+  }, [captureEditorSnapshot, dispatch]);
+
+  // Restore cursor/selection/scroll after Monaco has mounted and laid out the
+  // replacement active file. A short tick avoids racing model creation.
+  useEffect(() => {
+    if (!mountedEditor || !viewState) return;
+    const timeouts: number[] = [];
+    const frames: number[] = [];
+    const restore = (remainingFrames: number) => {
+      restoreEditorViewState(mountedEditor, viewState);
+      if (remainingFrames <= 0) return;
+      frames.push(window.requestAnimationFrame(() => restore(remainingFrames - 1)));
+    };
+    timeouts.push(window.setTimeout(() => restore(3), 0));
+    timeouts.push(window.setTimeout(() => restore(1), 150));
+    timeouts.push(window.setTimeout(() => restore(0), 350));
+    return () => {
+      timeouts.forEach((timeout) => clearTimeout(timeout));
+      frames.forEach((frame) => window.cancelAnimationFrame(frame));
+    };
+  }, [mountedEditor, tab.id, viewState]);
+
+  // Restore markdown preview scroll independently from Monaco. This covers
+  // preview-only mode, where no editor is mounted to carry view state. Restore
+  // only once per tab/mode mount; live preview scroll snapshots update Redux and
+  // must not cause repeated restore effects that fight the user's scrolling.
+  useEffect(() => {
+    if (!shouldRenderMarkdownPreviewPane(markdownMode)) return;
+    const stateToRestore = latestViewStateRef.current;
+    if (!stateToRestore) return;
+
+    const timeouts: number[] = [];
+    const frames: number[] = [];
+    let cancelled = false;
+    const cancelRestore = () => {
+      cancelled = true;
+      timeouts.forEach((timeout) => clearTimeout(timeout));
+      frames.forEach((frame) => window.cancelAnimationFrame(frame));
+      cancelPendingPreviewRestoreRef.current = () => {};
+    };
+    cancelPendingPreviewRestoreRef.current = cancelRestore;
+
+    const restore = (remainingFrames: number) => {
+      if (cancelled) return;
+      const preview = markdownPreviewRef.current;
+      if (preview) {
+        restorePreviewScroll(preview, stateToRestore);
+        latestPreviewScrollRef.current = {
+          scrollTop: stateToRestore.markdownPreviewScrollTop,
+          scrollLeft: stateToRestore.markdownPreviewScrollLeft,
+        };
+      }
+      if (remainingFrames <= 0) return;
+      frames.push(window.requestAnimationFrame(() => restore(remainingFrames - 1)));
+    };
+    timeouts.push(window.setTimeout(() => restore(3), 0));
+    timeouts.push(window.setTimeout(() => restore(1), 150));
+    timeouts.push(window.setTimeout(() => restore(1), 500));
+    timeouts.push(window.setTimeout(() => restore(0), 1_000));
+    return cancelRestore;
+  }, [markdownMode, tab.id]);
 
   // Markdown scroll sync — registered in a separate effect so onMount stays stable.
   const markdownScrollSyncRegistered = useRef(false);
@@ -173,9 +406,6 @@ export function TabEditorPane({ tab, markdownMode }: { tab: OpenTab; markdownMod
     },
     [tab.path, tab.kind, dispatch],
   );
-
-  // Markdown preview scroll ref for sync-scrolling
-  const markdownPreviewRef = useRef<HTMLDivElement | null>(null);
 
   const handleToggleWhatsLeft = useCallback(() => {
     setIsWhatsLeftExpanded((current) => !current);

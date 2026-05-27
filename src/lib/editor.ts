@@ -28,10 +28,11 @@ export function withGlobalDrag(
 const DEFAULT_MARKDOWN_MODE: MarkdownMode = "preview";
 
 export function resolveTabMarkdownMode(
-  tab: Pick<OpenTab, "id">,
+  tab: Pick<OpenTab, "id"> & Partial<Pick<OpenTab, "path">>,
   modes: Record<string, MarkdownMode>,
+  modesByPath: Record<string, MarkdownMode> = {},
 ): MarkdownMode {
-  return modes[tab.id] ?? DEFAULT_MARKDOWN_MODE;
+  return modes[tab.id] ?? (tab.path ? modesByPath[tab.path] : undefined) ?? DEFAULT_MARKDOWN_MODE;
 }
 
 export function shouldRenderMarkdownEditorPane(mode: MarkdownMode): boolean {
