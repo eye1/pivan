@@ -50,6 +50,7 @@ import {
   harnessSessionEnded,
 } from "../store/slices/harnessSlice";
 import { taskRemembered } from "../store/slices/sessionsSlice";
+import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
 import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
 import { flushPendingGitSync, loadAllGitStatus } from "../store/thunks/gitThunks";
@@ -160,6 +161,7 @@ export function usePiRpcEvents(
       if (cockpitSid === null) return;
       dispatch(harnessSessionEnded({ sessionId: cockpitSid }));
       dispatch(taskRemembered({ sessionId: cockpitSid, taskPath: null }));
+      dispatch(diffRecordsClearedForSession(cockpitSid));
     };
 
     const notifyGitSyncIssue = (message: string) => {

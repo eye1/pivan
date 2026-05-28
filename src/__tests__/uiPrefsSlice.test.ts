@@ -97,7 +97,6 @@ describe("uiPrefsSlice — hideDoneToggled", () => {
       cockpitVisible: false,
       recentsPickerVisible: false,
       autoCommitEnabled: false,
-      autoOpenCockpit: true,
       notifications: [],
       workspaceError: null,
     };
@@ -175,7 +174,6 @@ describe("uiPrefsSlice — cockpit visibility", () => {
       cockpitVisible: true,
       recentsPickerVisible: false,
       autoCommitEnabled: false,
-      autoOpenCockpit: true,
       notifications: [],
       workspaceError: null,
     };
@@ -219,7 +217,6 @@ describe("uiPrefsSlice — workspaceErrorSet", () => {
       cockpitVisible: false,
       recentsPickerVisible: false,
       autoCommitEnabled: false,
-      autoOpenCockpit: true,
       notifications: [],
       workspaceError: "stale error",
     };

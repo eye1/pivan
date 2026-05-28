@@ -23,7 +23,6 @@ const DEFAULT_UI_PREFS: UiPrefsState = {
   workspaceError: null,
   notifications: [],
   recentsPickerVisible: false,
-  autoOpenCockpit: true,
 };
 
 function createStore(autoCommitEnabled = false) {

@@ -12,7 +12,7 @@ import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
 import { selectActiveTabId, selectOpenTabs } from "../store/selectors/tabsSelectors";
 import { selectSelectedDiffPath } from "../store/selectors/gitSelectors";
 import { gitDiffTabOpened, userTabClosed } from "../store/slices/tabsSlice";
-import { toggleCockpit } from "../store/thunks/tabsThunks";
+import { userToggleCockpit } from "../store/thunks/tabsThunks";
 
 const DEFAULT_WAIT_TIMEOUT_MS = 5_000;
 const WAIT_POLL_MS = 50;
@@ -115,10 +115,10 @@ export function useDevBridge() {
           return { ok: true, dispatched: command.action.type };
         }
         case "open-cockpit":
-          if (!cockpitVisible) void dispatch(toggleCockpit());
+          if (!cockpitVisible) void dispatch(userToggleCockpit());
           return { ok: true, cockpitVisible: true };
         case "toggle-cockpit":
-          void dispatch(toggleCockpit());
+          void dispatch(userToggleCockpit());
           return { ok: true, toggled: "cockpit" };
         case "open-pi-session":
         case "send-pi-input":

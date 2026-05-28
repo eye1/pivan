@@ -73,6 +73,16 @@ describe("ReadOnlyDiffViewer", () => {
     expect(screen.queryByText("a")).toBeNull();
   });
 
+  it("fails closed before row-building for the documented default large-line limit", () => {
+    const original = Array.from({ length: 10_001 }, (_, idx) => `old ${idx}`).join("\n");
+    const modified = Array.from({ length: 10_001 }, (_, idx) => `new ${idx}`).join("\n");
+
+    render(<ReadOnlyDiffViewer original={original} modified={modified} />);
+
+    expect(screen.getByText("Diff too large for inline preview")).toBeDefined();
+    expect(screen.queryByText("old 0")).toBeNull();
+  });
+
   it("routes modified line-number clicks in normal split diffs", () => {
     const onModifiedLineNumberClick = vi.fn();
     render(

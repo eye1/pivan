@@ -14,7 +14,7 @@ import {
   shouldRenderMarkdownPreviewPane,
 } from "../lib/editor";
 import { MarkdownPreviewPane } from "../components/MarkdownPreviewPane";
-import { registerMonacoInjector } from "../lib/dictation";
+import { registerMonacoInjector } from "../hooks/dictationTextInjection";
 
 type MonacoEditor = Parameters<OnMount>[0];
 type MonacoViewState = Parameters<MonacoEditor["restoreViewState"]>[0];

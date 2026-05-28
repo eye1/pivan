@@ -75,7 +75,6 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
       liveCockpitSessionId: null,
       piRpcSessionIds: [],
       piRpcSessionIdByCockpitId: {},
-      lastTaskActivatedAt: null,
       ...((overrides.harness as object) ?? {}),
     },
     sessions: {

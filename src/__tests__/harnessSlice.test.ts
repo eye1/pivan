@@ -23,7 +23,6 @@ const emptyState: HarnessState = {
   liveCockpitSessionId: null,
   piRpcSessionIds: [],
   piRpcSessionIdByCockpitId: {},
-  lastTaskActivatedAt: null,
 };
 
 function reduce(

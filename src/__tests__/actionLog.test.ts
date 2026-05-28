@@ -158,6 +158,41 @@ describe("actionLog middleware", () => {
     });
   });
 
+  it("redacts known content-bearing payloads", async () => {
+    const { store } = await createTestStore();
+
+    store.dispatch({
+      type: "tabs/tabContentSaved",
+      payload: { tabId: "project:/secret.md", content: "SECRET full file content" },
+    });
+
+    expect(parseEntry()).toMatchObject({
+      type: "tabs/tabContentSaved",
+      payload: { tabId: "project:/secret.md", contentLen: 24 },
+    });
+    expect(JSON.stringify(parseEntry().payload)).not.toContain("SECRET");
+  });
+
+  it("summarizes unknown payloads instead of dumping raw content", async () => {
+    const { store } = await createTestStore();
+
+    store.dispatch({
+      type: "unknown/contentAction",
+      payload: { path: "/ws/secret.md", content: "SECRET full file content", nested: { value: 1 } },
+    });
+
+    expect(parseEntry()).toMatchObject({
+      type: "unknown/contentAction",
+      payload: {
+        payloadType: "object",
+        keys: ["path", "content", "nested"],
+        keyCount: 3,
+        sizeEstimate: expect.any(Number),
+      },
+    });
+    expect(JSON.stringify(parseEntry().payload)).not.toContain("SECRET");
+  });
+
   it("coalesces piRpc/thinkingReceived chunks and flushes them on thinkingEnded", async () => {
     const { store } = await createTestStore();
 

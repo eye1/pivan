@@ -4,7 +4,7 @@ import { tabsSlice } from "../store/slices/tabsSlice";
 import { workspaceSlice, workspaceLoaded } from "../store/slices/workspaceSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { recentsSlice } from "../store/slices/recentsSlice";
-import { openFile, toggleCockpit, saveTabContent } from "../store/thunks/tabsThunks";
+import { openFile, userToggleCockpit, saveTabContent } from "../store/thunks/tabsThunks";
 import { makeWorkspaceSummary } from "./factories";
 import type { RootState } from "../store/store";
 
@@ -112,14 +112,14 @@ describe("tabsThunks — openFile", () => {
 });
 
 // ---------------------------------------------------------------------------
-// toggleCockpit
+// userToggleCockpit
 // ---------------------------------------------------------------------------
 
-describe("tabsThunks — toggleCockpit", () => {
+describe("tabsThunks — userToggleCockpit", () => {
   it("shows cockpit when hidden", async () => {
     const store = createStore();
 
-    await store.dispatch(toggleCockpit());
+    await store.dispatch(userToggleCockpit());
 
     const state = store.getState() as RootState;
     expect(state.uiPrefs.cockpitVisible).toBe(true);
@@ -140,7 +140,7 @@ describe("tabsThunks — toggleCockpit", () => {
       },
     });
 
-    await store.dispatch(toggleCockpit());
+    await store.dispatch(userToggleCockpit());
 
     const state = store.getState() as RootState;
     expect(state.uiPrefs.cockpitVisible).toBe(false);
@@ -165,7 +165,7 @@ describe("tabsThunks — toggleCockpit", () => {
       },
     });
 
-    await store.dispatch(toggleCockpit());
+    await store.dispatch(userToggleCockpit());
     const state = store.getState() as RootState;
     expect(state.uiPrefs.cockpitVisible).toBe(false);
     expect(state.tabs.activeTabId).toBe("tab-1");

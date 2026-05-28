@@ -7,8 +7,10 @@ import reactHooks from "eslint-plugin-react-hooks";
  *
  * Enforces A14.2 event contract: external event handlers (harness thunks,
  * harness listener, file watcher listener) must never dispatch UI intent
- * actions. UI intent actions follow the naming convention: "user" prefix
- * (e.g. userTabActivated, userCockpitShown, userSelectionCleared).
+ * actions or user-gesture thunks. UI intent actions follow the naming
+ * convention: "user" prefix (e.g. userTabActivated, userCockpitShown,
+ * userSelectionCleared). Known user-gesture thunks such as userToggleCockpit are
+ * equally forbidden in external-event paths.
  *
  * UI changes must be derived through selectors (A13). Only user gestures may
  * dispatch UI intent actions (A14).
@@ -24,6 +26,17 @@ const noHarnessUiDispatch = {
   },
   create(context) {
     const UI_INTENT_PATTERN = /^user[A-Z]/;
+    const UI_INTENT_THUNKS = new Set(["userToggleCockpit"]);
+
+    function getDispatchedCallName(node) {
+      if (node.type !== "CallExpression") return null;
+      if (node.callee.type === "Identifier") return node.callee.name;
+      return null;
+    }
+
+    function isForbiddenDispatchName(name) {
+      return UI_INTENT_PATTERN.test(name) || UI_INTENT_THUNKS.has(name);
+    }
 
     return {
       CallExpression(node) {
@@ -33,14 +46,11 @@ const noHarnessUiDispatch = {
           node.arguments.length > 0
         ) {
           const firstArg = node.arguments[0];
-          if (
-            firstArg.type === "CallExpression" &&
-            firstArg.callee.type === "Identifier" &&
-            UI_INTENT_PATTERN.test(firstArg.callee.name)
-          ) {
+          const dispatchedName = getDispatchedCallName(firstArg);
+          if (dispatchedName && isForbiddenDispatchName(dispatchedName)) {
             context.report({
               node,
-              message: `Harness event handler must not dispatch UI intent action "${firstArg.callee.name}". External events write domain facts only — UI changes must be derived through selectors (A14.2 event contract).`,
+              message: `Harness event handler must not dispatch UI intent action/thunk "${dispatchedName}". External events write domain facts only — UI changes must be derived through selectors (A14.2 event contract).`,
             });
           }
         }

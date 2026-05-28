@@ -331,17 +331,46 @@ function summarizeRepoStatuses(payload: unknown): Record<string, unknown> {
 registerPayloadSerializer("git/allReposGitStatusLoaded", summarizeRepoStatuses);
 registerPayloadSerializer("git/allReposGitStatusRefreshed", summarizeRepoStatuses);
 
+function estimatePayloadSize(payload: unknown): number {
+  if (typeof payload === "string") return payload.length;
+  try {
+    return JSON.stringify(payload).length;
+  } catch {
+    return 0;
+  }
+}
+
+function summarizeUnknownPayload(payload: unknown): Record<string, unknown> {
+  if (payload === undefined || payload === null) return {};
+  if (Array.isArray(payload)) {
+    return {
+      payloadType: "array",
+      itemCount: payload.length,
+      sizeEstimate: estimatePayloadSize(payload),
+    };
+  }
+  if (typeof payload === "object") {
+    const keys = Object.keys(payload as Record<string, unknown>);
+    return {
+      payloadType: "object",
+      keys: keys.slice(0, 20),
+      keyCount: keys.length,
+      sizeEstimate: estimatePayloadSize(payload),
+    };
+  }
+  return {
+    payloadType: typeof payload,
+    sizeEstimate: estimatePayloadSize(payload),
+  };
+}
+
 function serializePayload(type: string, payload: unknown): Record<string, unknown> {
   for (const [prefix, serializer] of payloadSerializers) {
     if (type.startsWith(prefix)) {
       return serializer(payload);
     }
   }
-  // Default: log full payload
-  if (payload !== undefined && payload !== null) {
-    return payload as Record<string, unknown>;
-  }
-  return {};
+  return summarizeUnknownPayload(payload);
 }
 
 function buildDigest(state: RootState): Record<string, unknown> {

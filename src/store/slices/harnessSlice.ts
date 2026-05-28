@@ -16,8 +16,6 @@ export interface HarnessState {
   piRpcSessionIds: number[];
   /** Pi RPC UUID keyed by numeric cockpit session ID. */
   piRpcSessionIdByCockpitId: Record<number, string>;
-  /** Timestamp of the last task activation event (domain fact for UI reactions). */
-  lastTaskActivatedAt: number | null;
 }
 
 const initialState: HarnessState = {
@@ -26,7 +24,6 @@ const initialState: HarnessState = {
   liveCockpitSessionId: null,
   piRpcSessionIds: [],
   piRpcSessionIdByCockpitId: {},
-  lastTaskActivatedAt: null,
 };
 
 export const harnessSlice = createSlice({
@@ -84,8 +81,7 @@ export const harnessSlice = createSlice({
     },
 
     taskActivated(state, action: PayloadAction<{ sessionId: number; now?: number }>) {
-      const { sessionId, now } = action.payload;
-      state.lastTaskActivatedAt = now ?? Date.now();
+      const { sessionId } = action.payload;
       state.sessionActivity = applySessionActivityEvent(state.sessionActivity, sessionId, {
         type: "task-activated",
       });

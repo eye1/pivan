@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { injectText, registerMonacoInjector, _resetInjectionState } from "../lib/dictation";
+import { injectText, registerMonacoInjector, _resetInjectionState } from "../hooks/dictationTextInjection";
 
 // NOTE: injectText relies on document.activeElement and DOM.
 // We test the inter-chunk space tracking logic by stubbing the injection paths.
@@ -191,7 +191,7 @@ describe("dictationService", () => {
     it("getNativeInputValueSetter is called when injecting into input element", async () => {
       // Force a fresh module load so internal caches are empty
       vi.resetModules();
-      const freshMod = await import("../lib/dictation");
+      const freshMod = await import("../hooks/dictationTextInjection");
       freshMod._resetInjectionState();
 
       document.body.innerHTML = "";

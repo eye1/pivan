@@ -5,7 +5,6 @@ import { diffRecordFromPiRpcPayload } from "../../lib/diffRecords";
 import { fileEdited, taskActivated } from "../slices/harnessSlice";
 import { diffRecordUpserted } from "../slices/diffRecordsSlice";
 import { taskRemembered, cockpitContentLoaded } from "../slices/sessionsSlice";
-import { toggleCockpit } from "./tabsThunks";
 import { findTaskForPath, joinPath } from "../../parsers";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../../services/workspace";
 import { tabsRefreshedFromDisk } from "../slices/tabsSlice";
@@ -78,10 +77,6 @@ export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
     );
     dispatch(taskActivated({ sessionId: targetSessionId }));
 
-    const stateAfter = getState() as RootState;
-    if (stateAfter.uiPrefs.autoOpenCockpit && !stateAfter.uiPrefs.cockpitVisible) {
-      dispatch(toggleCockpit());
-    }
     await dispatch(loadCockpitContent({ sessionId: targetSessionId }))
       .unwrap()
       .catch(() => {});

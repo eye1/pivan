@@ -1,9 +1,9 @@
-# RepoHub GUI — State Architecture (post-T053)
+# RepoHub GUI — State Architecture
 
-**Date:** 2026-05-10
-**Task:** T053 — Redux State Architecture Migration (V3 consistency pass)
+**Date:** 2026-05-27
+**Task:** T119 — Architecture violations cleanup (current state map refresh)
 
-This document is the canonical reference for the Redux Toolkit state architecture established in T053. Future agents making state-touching changes should consult this before implementation.
+This document is the canonical reference for the Redux Toolkit state architecture established in T053 and reconciled in T119. Future agents making state-touching changes should consult this before implementation and update the slice/boundary tables when state is added or removed.
 
 ---
 
@@ -140,17 +140,21 @@ View libraries that maintain internal state (react-arborist, Monaco Editor) are 
 
 ## Slice Boundaries
 
-Seven slices. One file per slice, single-responsibility.
+Current Redux store slices. One file per slice, single-responsibility.
 
-| Slice            | Owns                                                                                                                                                                                                        | Replaces                                                                     |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `harnessSlice`   | `sessionStatuses`, `sessionActivity`, `liveCockpitSessionId`, `piRpcSessionIds`, `piRpcSessionIdByCockpitId`                                                                                                | Pi RPC cockpit/session activity state + `harness/activity.ts`                |
-| `sessionsSlice`  | per-session `{taskPath, cockpitDiffSelection, reviewComments, overallByTurn}`                                                                                                                               | `useCockpitSessionState`, `useReviewComments`, legacy session task-path maps |
-| `selectionSlice` | `epicId`, `taskPath`, `browsedPath`                                                                                                                                                                         | `useSelectionState`                                                          |
-| `tabsSlice`      | `openTabs`, `activeTabId`, per-tab `markdownMode`                                                                                                                                                           | `useTabs` (state portion)                                                    |
-| `gitSlice`       | `allReposGitStatus`, `selectedDiffPath`, `diffOriginalContent`, `diffModifiedContent`, `pendingGitSyncPaths`, `isGitSyncRunning`, loading/notice state                                                      | `useGitDiff` (state portion) + native git sync gating                        |
-| `workspaceSlice` | `workspace`, `directoryEntries`, `expandedPaths`, `loadingDirectories`                                                                                                                                      | `useWorkspaceTree` (state portion)                                           |
-| `uiPrefsSlice`   | `sidebarView`, `sidebarWidth`, `piPanelHeight`, `hideDone`, `isCockpitRailExpanded`, `activeCockpitRailPanel`, `sidebarHidden`, `cockpitRailWidth`, `cockpitVisible`, `autoCommitEnabled`, `workspaceError` | `useUiPreferences`, `useAutocommitMode`, App.tsx local `useState` cells      |
+| Slice            | Owns                                                                                                                                                                                                                                                                           | Replaces / reason                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| `harnessSlice`   | `sessionStatuses`, `sessionActivity`, `liveCockpitSessionId`, `piRpcSessionIds`, `piRpcSessionIdByCockpitId`                                                                                                                                                                   | Pi RPC cockpit/session activity state + `harness/activity.ts`                      |
+| `sessionsSlice`  | per-cockpit-session `{taskPath, cockpitDiffSelection, cockpitFollowLatest, reviewComments, overallByTurn, cockpitChecklist*, cockpitTrace*}`                                                                                                                                   | `useCockpitSessionState`, `useReviewComments`, legacy session task-path maps       |
+| `selectionSlice` | `epicId`, `taskPath`, `browsedPath`                                                                                                                                                                                                                                            | `useSelectionState`                                                                |
+| `tabsSlice`      | `openTabs`, `activeTabId`, per-tab/per-path `markdownMode`                                                                                                                                                                                                                     | `useTabs` (state portion)                                                          |
+| `gitSlice`       | `allReposGitStatus`, `selectedDiffPath`, `diffOriginalContent`, `diffModifiedContent`, `pendingGitSyncPaths`, `isGitSyncRunning`, loading/notice state                                                                                                                         | `useGitDiff` (state portion) + native git sync gating                              |
+| `workspaceSlice` | `workspace`, `directoryEntries`, `expandedPaths`, `loadingDirectories`, `projectSelectedPath`                                                                                                                                                                                   | `useWorkspaceTree` (state portion), controlled project tree selection              |
+| `uiPrefsSlice`   | `sidebarView`, `sidebarWidth`, `piPanelHeight`, `hideDone`, `isCockpitRailExpanded`, `activeCockpitRailPanel`, `sidebarHidden`, `cockpitRailWidth`, `cockpitVisible`, `recentsPickerVisible`, `autoCommitEnabled`, `notifications`, `workspaceError`                          | `useUiPreferences`, `useAutocommitMode`, App.tsx local `useState` cells            |
+| `recentsSlice`   | bounded recent file entries and ordering                                                                                                                                                                                                                                      | cross-surface recent file picker data                                              |
+| `modalSlice`     | create/delete file-entry modal requests                                                                                                                                                                                                                                       | create/delete modal state formerly local to sidebar                                |
+| `piRpcSlice`     | Pi RPC session connection/running status, activity log, active questions, error state                                                                                                                                                                                          | Pi Harness panel runtime state                                                     |
+| `diffRecordsSlice` | full edit/diff records keyed by id plus `bySessionId`/`byPath` indexes; session-scoped records are cleared on Pi cockpit session close/disconnect                                                                                                                           | shared full before/after payload store for cockpit/Pi activity without duplication |
 
 ---
 
@@ -167,8 +171,10 @@ Seven slices. One file per slice, single-responsibility.
 | `sidebarHidden`                             | `uiPrefs`   | ✅ localStorage | Persisted across reload, cross-component (App layout + resizer)                                                                                      |
 | `cockpitRailWidth`                          | `uiPrefs`   | ✅ localStorage | Persisted, cross-component (App + EditorArea layout)                                                                                                 |
 | `autoCommitEnabled`                         | `uiPrefs`   | ✅ localStorage | GUI-owned persisted preference passed explicitly to native git sync; no workspace settings file                                                      |
-| `cockpitVisible`                            | `uiPrefs`   | ❌              | T057 — user-driven cockpit visibility. Harness events never touch it. Cross-component (App + EditorArea + selectors). Not persisted across restarts. |
-| `workspaceError`                            | `uiPrefs`   | ❌              | Cross-component error banner + ~22 dispatch sites (thunks, hooks)                                                                                    |
+| `cockpitVisible`                            | `uiPrefs`   | ❌              | T057/T119 — user-driven cockpit visibility. Harness/file-watcher/Pi events never touch it. Cross-component (App + EditorArea + selectors). Not persisted across restarts. |
+| `recentsPickerVisible`                      | `uiPrefs`   | ❌              | User-driven Cmd+E modal visibility, read by recents picker selectors/components.                                                                      |
+| `notifications`                             | `uiPrefs`   | ❌              | Persistent GUI notifications for native git sync and similar operator-visible failures.                                                               |
+| `workspaceError`                            | `uiPrefs`   | ❌              | Cross-component error banner + dispatch sites (thunks, hooks)                                                                                        |
 | `isCockpitRailExpanded`                     | `uiPrefs`   | ❌              | Cross-component (App + EditorArea cockpit rail)                                                                                                      |
 | `activeCockpitRailPanel`                    | `uiPrefs`   | ❌              | Cross-component (App + EditorArea panel selection)                                                                                                   |
 | `sessionStatuses`                           | `harness`   | ❌              | Cross-component (Pi session panel + live cockpit status)                                                                                             |
@@ -190,17 +196,22 @@ Seven slices. One file per slice, single-responsibility.
 | `workspace`                                 | `workspace` | ❌              | Cross-component (entire app — Sidebar, EditorArea, cockpit, harness)                                                                                 |
 | `directoryEntries`                          | `workspace` | ❌              | Cross-component (project tree + file ops)                                                                                                            |
 | `expandedPaths`                             | `workspace` | ❌              | Cross-component (project tree + reveal operations)                                                                                                   |
+| `projectSelectedPath`                       | `workspace` | ❌              | Controlled-view selection for project tree reveal/file creation flows.                                                                                |
 | `per-session taskPath`                      | `sessions`  | ❌              | Async lifecycle (file-watcher task activation), cross-component (Pi panel + cockpit)                                                                 |
 | `per-session diffSelection`                 | `sessions`  | ❌              | Cross-component (cockpit diff + EditorArea)                                                                                                          |
 | `per-session reviewComments`                | `sessions`  | ❌              | Async lifecycle (operator review), cross-component (cockpit + EditorArea)                                                                            |
 | `per-session overallByTurn`                 | `sessions`  | ❌              | Async lifecycle (operator review), cross-component (cockpit)                                                                                         |
+| `per-session cockpit checklist/trace content` | `sessions` | ❌              | Async lifecycle (task activation/artifact refresh), cross-component (cockpit checklist + trace panes)                                                  |
+| `recents entries`                           | `recents`   | ❌              | Cross-component recently opened files list and picker ranking.                                                                                       |
+| `createEntryRequest` / `deleteEntryRequest` | `modal`     | ❌              | Sidebar starts create/delete flows; modal components render/clear the request; thunks consume it.                                                    |
+| `piRpc.sessions[*].status/activityLog/activeQuestion/error` | `piRpc` | ❌ | Pi Harness panel runtime state; selectors/components render status, activity, active questions, and diff payloads.                                    |
+| `diffRecords.byId/order/bySessionId/byPath` | `diffRecords` | ❌            | Full before/after edit records shared by cockpit and Pi activity; session-scoped cleanup runs on Pi close/disconnect.                                |
 
 ### Local-state — deliberately not in Redux (single-component, no persistence)
 
 | Value                                                      | Hook / Component                    | Why local                                                                     |
 | ---------------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------- |
 | `isWhatsLeftExpanded`                                      | `App.tsx` `useState`                | Single-component toggle                                                       |
-| `createEntryRequest`, `deleteEntryRequest`                 | `useFileEntryActions` `useReducer`  | Mutually-exclusive modal state, local to one component                        |
 | `fileSearchQuery`, `fileSearchResults`, `isSearchingFiles` | `useFileSearch` `useState`          | Debounced view-only, no cross-component readers                               |
 | `isFileSearchVisible`                                      | `useFileSearch` `useState`          | View-only search panel toggle                                                 |
 | `expandedRepoRoots`                                        | `Sidebar.tsx` `useState`            | Diff-view-only collapse/expand presentation state; no cross-component readers |
@@ -214,7 +225,7 @@ Seven slices. One file per slice, single-responsibility.
 
 **Out of slice (stays in `useState`/refs):**
 
-- Modal local state (`createEntryRequest`, `deleteEntryRequest`) — local to one component
+- Pi Harness local UI state (typed prompt input, model/settings/session-tree picker visibility, compaction spinner, focus counter) — local to one surface.
 - Imperative handles: `monacoEditorsRef`, `monacoViewStatesRef`, `markdownPreviewRef`, `activeTabIdRef`, `projectTreeRef`, `workspaceLayoutRef`, `fileSearchInputRef`
 - `useDictation` state machine — self-contained, no consumers
 - `useFileSearch` query/results — debounced view-only

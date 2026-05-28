@@ -99,6 +99,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.taskPath).toBe(TASK_PATH);
     expect(state.harness.sessionActivity[1]).toBeDefined();
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toContain("# Test checklist");
+    expect(state.uiPrefs.cockpitVisible).toBe(false);
   });
 
   it("does not activate a task for a plain embedded Pi session", async () => {

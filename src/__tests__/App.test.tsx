@@ -43,7 +43,6 @@ vi.mock("../store/hooks", () => ({
         sidebarHidden: false,
         cockpitRailWidth: 280,
         autoCommitEnabled: false,
-        autoOpenCockpit: true,
         notifications: [],
         workspaceError: null,
       },

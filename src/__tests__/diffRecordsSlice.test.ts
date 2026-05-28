@@ -83,6 +83,27 @@ describe("diffRecordsSlice", () => {
     expect(state.byPath["/src/a.ts"]).toEqual(["pi:1:tool-2:/src/a.ts"]);
   });
 
+  it("clears records for one session and preserves other sessions and non-session records", () => {
+    const state = reduce(
+      emptyState(),
+      diffRecordsSlice.actions.diffRecordsUpserted([
+        record(),
+        record({ id: "pi:1:tool-2:/src/b.ts", path: "/src/b.ts", toolCallId: "tool-2" }),
+        record({ id: "pi:2:tool-1:/src/c.ts", path: "/src/c.ts", sessionId: 2 }),
+        record({ id: "git:/src/a.ts", source: "git-working-tree", sessionId: undefined }),
+      ]),
+    );
+
+    const cleared = reduce(state, diffRecordsSlice.actions.diffRecordsClearedForSession(1));
+
+    expect(cleared.order).toEqual(["pi:2:tool-1:/src/c.ts", "git:/src/a.ts"]);
+    expect(cleared.bySessionId[1]).toBeUndefined();
+    expect(cleared.bySessionId[2]).toEqual(["pi:2:tool-1:/src/c.ts"]);
+    expect(cleared.byPath["/src/a.ts"]).toEqual(["git:/src/a.ts"]);
+    expect(cleared.byPath["/src/b.ts"]).toBeUndefined();
+    expect(cleared.byId["pi:1:tool-1:/src/a.ts"]).toBeUndefined();
+  });
+
   it("clears all records and indexes", () => {
     const seeded = reduce(emptyState(), diffRecordUpserted(record()));
     const state = reduce(seeded, diffRecordsSlice.actions.diffRecordsCleared());

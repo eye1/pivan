@@ -12,6 +12,7 @@ import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { workspaceSlice } from "../store/slices/workspaceSlice";
 import { selectionSlice } from "../store/slices/selectionSlice";
 import { piRpcSlice } from "../store/slices/piRpcSlice";
+import { diffRecordsSlice, diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 
 const { mockPiRpcStartSession, mockPiRpcCloseSession } = vi.hoisted(() => ({
   mockPiRpcStartSession: vi.fn(() => Promise.resolve(7)),
@@ -49,6 +50,7 @@ function createStore(overrides: Record<string, unknown> = {}) {
       workspace: workspaceSlice.reducer,
       selection: selectionSlice.reducer,
       piRpc: piRpcSlice.reducer,
+      diffRecords: diffRecordsSlice.reducer,
     },
     preloadedState: {
       tabs: {
@@ -67,7 +69,6 @@ function createStore(overrides: Record<string, unknown> = {}) {
         activeCockpitRailPanel: "checklist",
         cockpitRailWidth: 280,
         autoCommitEnabled: false,
-        autoOpenCockpit: true,
         notifications: [],
         workspaceError: null,
         sidebarHidden: false,
@@ -80,7 +81,6 @@ function createStore(overrides: Record<string, unknown> = {}) {
         liveCockpitSessionId: null,
         piRpcSessionIds: [],
         piRpcSessionIdByCockpitId: {},
-        lastTaskActivatedAt: null,
       },
       sessions: { byId: {} },
       workspace: {
@@ -95,6 +95,7 @@ function createStore(overrides: Record<string, unknown> = {}) {
         browsedPath: null,
       },
       piRpc: { sessions: {} },
+      diffRecords: { byId: {}, order: [], bySessionId: {}, byPath: {} },
       ...overrides,
     } as any,
   });
@@ -154,6 +155,18 @@ describe("PiSessionPanel", () => {
 
     store.dispatch(harnessSlice.actions.agentBusy({ sessionId: 7, now: 123, note: "busy" }));
     store.dispatch(sessionsSlice.actions.taskRemembered({ sessionId: 7, taskPath: "/ws/task" }));
+    store.dispatch(
+      diffRecordUpserted({
+        id: "pi:7:tool-1:/ws/task/file.ts",
+        source: "pi-rpc-tool-result-diff",
+        path: "/ws/task/file.ts",
+        createdTs: 123,
+        before: "old",
+        after: "new",
+        sessionId: 7,
+        turnId: "turn-7",
+      }),
+    );
 
     fireEvent.click(screen.getByText("×"));
 
@@ -167,6 +180,8 @@ describe("PiSessionPanel", () => {
     expect(state.harness.liveCockpitSessionId).toBe(null);
     expect(state.harness.sessionActivity[7]).toBeUndefined();
     expect(state.sessions.byId[7].taskPath).toBe(null);
+    expect(state.diffRecords.bySessionId[7]).toBeUndefined();
+    expect(state.diffRecords.order).toEqual([]);
   });
 
   it("renders without crashing with no workspace", () => {

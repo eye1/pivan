@@ -176,7 +176,6 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
       sessionActivity: {},
       piRpcSessionIds: [],
       piRpcSessionIdByCockpitId: {},
-      lastTaskActivatedAt: null,
     },
     sessions: { byId: {} },
     git: {

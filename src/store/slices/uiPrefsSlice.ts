@@ -24,8 +24,6 @@ export interface UiPrefsState {
   /** T083 — recents picker modal visibility; purely user-driven */
   recentsPickerVisible: boolean;
   autoCommitEnabled: boolean;
-  /** T084 — auto-open cockpit on Pi RPC task activation (user preference). */
-  autoOpenCockpit: boolean;
   /** T084 — persistent notifications (not auto-cleared by thunks). */
   notifications: Notification[];
   workspaceError: string | null;
@@ -57,7 +55,6 @@ const initialState: UiPrefsState = {
   cockpitVisible: false, // not persisted — ephemeral UI state
   recentsPickerVisible: false, // not persisted — ephemeral UI state
   autoCommitEnabled: loadPref<boolean>("repohub-gui.auto-commit-enabled", false),
-  autoOpenCockpit: true,
   notifications: [],
   workspaceError: null,
 };
@@ -115,10 +112,6 @@ export const uiPrefsSlice = createSlice({
       state.autoCommitEnabled = action.payload;
       persistPref("repohub-gui.auto-commit-enabled", action.payload);
     },
-    /** T084 — user toggles auto-open cockpit preference */
-    autoOpenCockpitSet(state, action: PayloadAction<boolean>) {
-      state.autoOpenCockpit = action.payload;
-    },
     /** T084 — push a notification (auto-commit backlog, etc.). Survives until dismissed. */
     notificationPush(state, action: PayloadAction<Notification>) {
       state.notifications.push(action.payload);
@@ -153,7 +146,6 @@ export const {
   recentsPickerShown: userRecentsPickerShown,
   recentsPickerHidden: userRecentsPickerHidden,
   autoCommitSet,
-  autoOpenCockpitSet,
   notificationPush,
   notificationDismiss,
   workspaceErrorSet,

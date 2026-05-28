@@ -78,6 +78,17 @@ export const diffRecordsSlice = createSlice({
       state.order = state.order.filter((id) => id !== action.payload);
     },
 
+    diffRecordsClearedForSession(state, action: PayloadAction<number>) {
+      const ids = state.bySessionId[action.payload] ?? [];
+      for (const id of ids) {
+        const record = state.byId[id];
+        if (!record) continue;
+        unindexRecord(state, record);
+        delete state.byId[id];
+      }
+      state.order = state.order.filter((id) => state.byId[id]);
+    },
+
     diffRecordsCleared(state) {
       state.byId = {};
       state.order = [];
@@ -87,7 +98,7 @@ export const diffRecordsSlice = createSlice({
   },
 });
 
-export const { diffRecordUpserted } = diffRecordsSlice.actions;
+export const { diffRecordUpserted, diffRecordsClearedForSession } = diffRecordsSlice.actions;
 
 const diffRecordsLogDigest = (state: DiffRecordsState): Record<string, unknown> => ({
   "diffRecords.count": state.order.length,

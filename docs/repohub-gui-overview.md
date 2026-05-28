@@ -211,6 +211,18 @@ Tabs use a discriminated union (`OpenTab` in `types.ts`) with a `kind` discrimin
 | `git-diff`      | Git working-tree diff against HEAD for a specific file.                                                |
 | `agent-diff`    | Per-file agent edit diff opened from the cockpit turn timeline. Carries edit records and window state. |
 
+### Static diff rendering limits
+
+RepoHub uses static React diff tables, not Monaco diff editors, for read-only git and agent diffs. The safety policy is:
+
+| Surface | Limit | Behavior |
+| --- | --- | --- |
+| `ReadOnlyDiffViewer` | 20,000 combined original+modified lines or 1,500,000 combined characters | Shows a "Diff too large for inline preview" note instead of building row/word diff data. |
+| `PiStaticDiffViewer` | 160 preview rows and 24,000 chars per side | Shows a truncated preview note for large Pi tool diffs. |
+| Agent edit tabs | 5 visible edit chips per window | Older/newer controls page through edit records instead of rendering all selectors at once. |
+
+Keep new diff surfaces explicit about their limits before they call `buildDiffRows()` or word-level inline diffing; large payloads should fail closed to metadata, not allocate a huge render tree.
+
 **Invariant:** all `OpenTab` rendering and branching must use `kind` for type narrowing, never string matching on `id`. Adding a new tab variant means adding a new member to the union + a new render branch — not a new string constant.
 
 ### Live cockpit (`task-cockpit:live`)

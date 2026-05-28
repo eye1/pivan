@@ -104,8 +104,8 @@ export const openTaskArtifactForTask = createAsyncThunk<
   },
 );
 
-export const toggleCockpit = createAsyncThunk<void, void>(
-  "tabs/toggleCockpit",
+export const userToggleCockpit = createAsyncThunk<void, void>(
+  "tabs/userToggleCockpit",
   async (_unused, { dispatch, getState }) => {
     const state = getState() as RootState;
     const visible = selectCockpitVisible(state);
