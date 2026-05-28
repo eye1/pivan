@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { injectText, registerMonacoInjector, _resetInjectionState } from "../hooks/dictationTextInjection";
+import {
+  injectText,
+  registerMonacoInjector,
+  _resetInjectionState,
+} from "../hooks/dictationTextInjection";
 
 // NOTE: injectText relies on document.activeElement and DOM.
 // We test the inter-chunk space tracking logic by stubbing the injection paths.
