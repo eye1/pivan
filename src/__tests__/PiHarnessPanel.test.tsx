@@ -5,10 +5,11 @@
  * status bar elements, and basic UI structure.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
 import { createTestStore } from "./factories";
+import { textReceived } from "../store/slices/piRpcSlice";
 
 // ---------------------------------------------------------------------------
 // Mocks — hoist before imports that consume them
@@ -138,6 +139,57 @@ describe("PiHarnessPanel — smoke", () => {
 // ---------------------------------------------------------------------------
 // Status bar visibility
 // ---------------------------------------------------------------------------
+
+describe("PiHarnessPanel — scroll policy", () => {
+  it("does not snap back to bottom after the user scrolls upward near the bottom", async () => {
+    const { store } = renderPanel();
+    const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+
+    Object.defineProperty(feed, "scrollHeight", { value: 1000, configurable: true });
+    Object.defineProperty(feed, "clientHeight", { value: 500, configurable: true });
+
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+
+    feed.scrollTop = 500;
+    fireEvent.scroll(feed);
+
+    feed.scrollTop = 480;
+    fireEvent.scroll(feed);
+
+    act(() => {
+      store.dispatch(textReceived({ sessionId: "s1", delta: "streamed output" }));
+    });
+
+    expect(feed.scrollTop).toBe(480);
+  });
+
+  it("resumes auto-follow when the user scrolls back to the bottom", async () => {
+    const { store } = renderPanel();
+    const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+
+    Object.defineProperty(feed, "scrollHeight", { value: 1000, configurable: true });
+    Object.defineProperty(feed, "clientHeight", { value: 500, configurable: true });
+
+    await act(async () => {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    });
+
+    feed.scrollTop = 500;
+    fireEvent.scroll(feed);
+    feed.scrollTop = 480;
+    fireEvent.scroll(feed);
+    feed.scrollTop = 500;
+    fireEvent.scroll(feed);
+
+    act(() => {
+      store.dispatch(textReceived({ sessionId: "s1", delta: "streamed output" }));
+    });
+
+    expect(feed.scrollTop).toBe(500);
+  });
+});
 
 describe("PiHarnessPanel — status bar", () => {
   it("renders the status bar container", () => {

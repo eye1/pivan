@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import {
   sessionConnected,
   sessionDisconnected,
@@ -124,6 +124,10 @@ describe("usePiRpcEvents", () => {
     vi.clearAllMocks();
     Object.keys(handlers).forEach((key) => delete handlers[key]);
     mockSyncOnStart.mockResolvedValue("Workspace already up to date.");
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("subscribes, seeds builtins, and refreshes initial pi-rpc state", async () => {
@@ -290,6 +294,37 @@ describe("usePiRpcEvents", () => {
     expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
     expect(refreshPiRpcStats).toHaveBeenCalled();
     expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+  });
+
+  it("retries Pi turn-done git sync after watcher debounce can mark edited harness files", async () => {
+    vi.useFakeTimers();
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() =>
+      usePiRpcEvents("sid-1", null, false, pendingPromptRef, dispatch as never, setters),
+    );
+    await flush();
+
+    act(() => {
+      handlers.done?.({ sessionId: "sid-1" });
+    });
+
+    expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(1);
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "git/flushPendingGitSync",
+      payload: { sessionId: "sid-1" },
+    });
+
+    act(() => {
+      vi.advanceTimersByTime(149);
+    });
+    expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+    expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(2);
   });
 
   it("routes tool-result diffs into the hook-owned cockpit session", async () => {

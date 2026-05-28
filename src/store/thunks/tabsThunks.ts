@@ -21,7 +21,7 @@ import { userCockpitShown, userCockpitHidden, workspaceErrorSet } from "../slice
 import { selectCockpitVisible } from "../selectors/uiPrefsSelectors";
 import { LIVE_COCKPIT_TAB_ID } from "../../types";
 import { formatError } from "../../lib/format";
-import { noteFileSaved } from "../recentlySaved";
+import { forgetFileSaved, noteFileSaved } from "../recentlySaved";
 
 export const openFile = createAsyncThunk<
   void,
@@ -128,12 +128,13 @@ export const saveTabContent = createAsyncThunk<
   void,
   { tabId: string; path: string; content: string }
 >("tabs/saveTabContent", async ({ tabId, path, content }, { dispatch }) => {
+  noteFileSaved(path);
   try {
     await writeWorkspaceFile(path, content);
     dispatch(tabContentSaved({ tabId, content }));
-    noteFileSaved(path);
     dispatch(workspaceErrorSet(null));
   } catch (error) {
+    forgetFileSaved(path);
     dispatch(workspaceErrorSet(formatError(error, `save file ${path}`)));
   }
 });

@@ -24,3 +24,7 @@ export function syncWorkspaceOnPiStart() {
 export function syncWorkspaceOnPiTurnDone(autoCommitEnabled: boolean, pendingPaths: string[]) {
   return invoke<string>("sync_workspace_on_pi_turn_done", { autoCommitEnabled, pendingPaths });
 }
+
+export function syncWorkspaceHarnessChanges() {
+  return invoke<string>("sync_workspace_harness_changes");
+}

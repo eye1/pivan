@@ -4,7 +4,7 @@ import type { FileWatchEvent, FileWatchEventKind } from "./fileWatcherRoutes";
 import { computeFileWatchRoutes } from "./fileWatcherRoutes";
 import { refreshOpenCleanTabsFromDisk } from "./thunks/tabsThunks";
 import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "./thunks/workspaceThunks";
-import { loadAllGitStatus, loadDiff } from "./thunks/gitThunks";
+import { loadAllGitStatus, loadDiff, runHarnessGitCleanup } from "./thunks/gitThunks";
 import { gitSyncPathMarked } from "./slices/gitSlice";
 import {
   processTaskActivatedForLivePiRpcSession,
@@ -40,10 +40,20 @@ function deriveTaskPathFromLockPath(path: string, state: RootState): string | nu
   return `${normalizedRoot}/epics/${relParts[0]}/${relParts[1]}`;
 }
 
+function isLiveCockpitArtifactPath(path: string, state: RootState): boolean {
+  const liveSessionId = state.harness.liveCockpitSessionId;
+  if (liveSessionId === null) return false;
+  const session = state.sessions.byId[liveSessionId];
+  if (!session) return false;
+  return path === session.cockpitChecklistPath || path === session.cockpitTracePath;
+}
+
 /** Wider debounce for git status (runs across all repos — expensive). */
 const GIT_DEBOUNCE_MS = 200;
 /** Debounce git metadata bursts from commits/rebases/checkouts across root + repos/*. */
 const GIT_METADATA_DEBOUNCE_MS = 1000;
+const HARNESS_CLEANUP_COOLDOWN_MS = 5 * 60 * 1000;
+let lastHarnessCleanupAttemptAt = Number.NEGATIVE_INFINITY;
 
 export async function startFileWatcherListener(
   dispatch: AppDispatch,
@@ -102,6 +112,12 @@ export async function startFileWatcherListener(
             pendingGitSyncPaths.clear();
             paths.forEach((path) => dispatch(gitSyncPathMarked(path)));
           });
+
+          const now = Date.now();
+          if (now - lastHarnessCleanupAttemptAt >= HARNESS_CLEANUP_COOLDOWN_MS) {
+            lastHarnessCleanupAttemptAt = now;
+            dispatch(runHarnessGitCleanup({ reasonPath: classification.path }));
+          }
         }
       }
 
@@ -115,12 +131,14 @@ export async function startFileWatcherListener(
       const routes = computeFileWatchRoutes(event, getState());
 
       if (eventKind === "file-changed") {
-        cockpitRefreshPaths.add(payload.path);
-        coalescedDispatch("refreshLiveCockpitContent", () => {
-          const paths = [...cockpitRefreshPaths];
-          cockpitRefreshPaths.clear();
-          dispatch(refreshLiveCockpitContentForTouchedFiles(paths));
-        });
+        if (isLiveCockpitArtifactPath(payload.path, getState())) {
+          cockpitRefreshPaths.add(payload.path);
+          coalescedDispatch("refreshLiveCockpitContent", () => {
+            const paths = [...cockpitRefreshPaths];
+            cockpitRefreshPaths.clear();
+            dispatch(refreshLiveCockpitContentForTouchedFiles(paths));
+          });
+        }
 
         const taskPath = deriveTaskPathFromLockPath(payload.path, getState());
         if (taskPath) {

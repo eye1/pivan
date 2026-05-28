@@ -2,7 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startFileWatcherListener } from "../store/fileWatcherListener";
 import { gitSyncPathMarked } from "../store/slices/gitSlice";
 
-const { handlers, unlisten, mockLoadAllGitStatus, mockLoadDiff } = vi.hoisted(() => ({
+const {
+  handlers,
+  unlisten,
+  mockLoadAllGitStatus,
+  mockLoadDiff,
+  mockRunHarnessGitCleanup,
+  mockRefreshLiveCockpitContent,
+  mockProcessTaskActivated,
+} = vi.hoisted(() => ({
   handlers: {} as Record<
     string,
     ((event: { payload: { path: string; kind: string } }) => void) | undefined
@@ -10,6 +18,18 @@ const { handlers, unlisten, mockLoadAllGitStatus, mockLoadDiff } = vi.hoisted(()
   unlisten: vi.fn(),
   mockLoadAllGitStatus: vi.fn((payload) => ({ type: "git/loadAllStatus", payload })),
   mockLoadDiff: vi.fn((payload) => ({ type: "git/loadDiff", payload })),
+  mockRunHarnessGitCleanup: vi.fn((payload) => ({
+    type: "git/runHarnessCleanup",
+    payload,
+  })),
+  mockRefreshLiveCockpitContent: vi.fn((payload) => ({
+    type: "harness/refreshLiveCockpitContentForTouchedFiles",
+    payload,
+  })),
+  mockProcessTaskActivated: vi.fn((payload) => ({
+    type: "harness/processTaskActivatedForLivePiRpcSession",
+    payload,
+  })),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -28,6 +48,13 @@ vi.mock("../store/recentlySaved", () => ({
 vi.mock("../store/thunks/gitThunks", () => ({
   loadAllGitStatus: (payload: unknown) => mockLoadAllGitStatus(payload),
   loadDiff: (payload: unknown) => mockLoadDiff(payload),
+  runHarnessGitCleanup: (payload: unknown) => mockRunHarnessGitCleanup(payload),
+}));
+
+vi.mock("../store/thunks/harnessThunks", () => ({
+  refreshLiveCockpitContentForTouchedFiles: (payload: unknown) =>
+    mockRefreshLiveCockpitContent(payload),
+  processTaskActivatedForLivePiRpcSession: (payload: unknown) => mockProcessTaskActivated(payload),
 }));
 
 function state(overrides: Record<string, unknown> = {}) {
@@ -67,6 +94,36 @@ describe("fileWatcherListener pending git sync tracking", () => {
     stop();
   });
 
+  it("runs harness cleanup opportunistically at most once per five-minute cooldown", async () => {
+    const start = Date.now() + 10 * 60 * 1000;
+    vi.setSystemTime(start);
+    const dispatch = vi.fn();
+    const stop = await startFileWatcherListener(dispatch as never, state);
+
+    handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
+    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({ reasonPath: "/ws/README.md" });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "git/runHarnessCleanup",
+      payload: { reasonPath: "/ws/README.md" },
+    });
+
+    vi.setSystemTime(start + 299_999);
+    handlers["file-changed"]?.({
+      payload: { path: "/ws/epics/E0007-demo/T001-demo/v1/trace.md", kind: "modified" },
+    });
+    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(start + 5 * 60 * 1000);
+    handlers["file-changed"]?.({
+      payload: { path: "/ws/epics/E0007-demo/T001-demo/v1/trace.md", kind: "modified" },
+    });
+    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(2);
+    expect(mockRunHarnessGitCleanup).toHaveBeenLastCalledWith({
+      reasonPath: "/ws/epics/E0007-demo/T001-demo/v1/trace.md",
+    });
+    stop();
+  });
+
   it("debounces git metadata events for 1000ms and refreshes status plus selected diff", async () => {
     const dispatch = vi.fn();
     const getState = () =>
@@ -98,6 +155,64 @@ describe("fileWatcherListener pending git sync tracking", () => {
     expect(dispatch).toHaveBeenCalledWith({
       type: "git/loadDiff",
       payload: { path: "/ws/README.md", openTabs: expect.any(Array) },
+    });
+    stop();
+  });
+
+  it("does not dispatch live cockpit refresh thunks for unrelated file changes", async () => {
+    const dispatch = vi.fn();
+    const getState = () =>
+      state({
+        harness: { liveCockpitSessionId: 7, piRpcSessionIds: [7] },
+        sessions: {
+          byId: {
+            7: {
+              cockpitChecklistPath: "/ws/epics/E0007-demo/T001-demo/v1/checklist.md",
+              cockpitTracePath: "/ws/epics/E0007-demo/T001-demo/v1/trace.md",
+            },
+          },
+        },
+      });
+    const stop = await startFileWatcherListener(dispatch as never, getState);
+
+    handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
+    await vi.advanceTimersByTimeAsync(60);
+
+    expect(mockRefreshLiveCockpitContent).not.toHaveBeenCalled();
+    expect(
+      dispatch.mock.calls.some(
+        ([action]) => action.type === "harness/refreshLiveCockpitContentForTouchedFiles",
+      ),
+    ).toBe(false);
+    stop();
+  });
+
+  it("coalesces live cockpit refresh only for the active checklist/trace paths", async () => {
+    const dispatch = vi.fn();
+    const checklistPath = "/ws/epics/E0007-demo/T001-demo/v1/checklist.md";
+    const tracePath = "/ws/epics/E0007-demo/T001-demo/v1/trace.md";
+    const getState = () =>
+      state({
+        harness: { liveCockpitSessionId: 7, piRpcSessionIds: [7] },
+        sessions: {
+          byId: {
+            7: {
+              cockpitChecklistPath: checklistPath,
+              cockpitTracePath: tracePath,
+            },
+          },
+        },
+      });
+    const stop = await startFileWatcherListener(dispatch as never, getState);
+
+    handlers["file-changed"]?.({ payload: { path: checklistPath, kind: "modified" } });
+    handlers["file-changed"]?.({ payload: { path: tracePath, kind: "modified" } });
+    await vi.advanceTimersByTimeAsync(60);
+
+    expect(mockRefreshLiveCockpitContent).toHaveBeenCalledWith([checklistPath, tracePath]);
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "harness/refreshLiveCockpitContentForTouchedFiles",
+      payload: [checklistPath, tracePath],
     });
     stop();
   });

@@ -4,16 +4,34 @@
  * But nothing has meaningfully changed — the content on disk matches the
  * editor, and the file was already tracked by git.
  *
- * Track paths that were just saved and let the listener suppress downstream
- * refreshes for a short grace window.
+ * Track paths before the editor writes them so watcher events that arrive
+ * immediately after the filesystem write cannot beat the suppression marker.
  */
 
 const recentlySaved = new Set<string>();
+const savedTimers = new Map<string, ReturnType<typeof setTimeout>>();
 const SAVED_GRACE_MS = 2000;
-/** Call from saveTabContent after a successful disk write. */
+
+/** Call from saveTabContent before writing the file to avoid watcher races. */
 export function noteFileSaved(path: string): void {
   recentlySaved.add(path);
-  setTimeout(() => recentlySaved.delete(path), SAVED_GRACE_MS);
+  const existing = savedTimers.get(path);
+  if (existing) clearTimeout(existing);
+  savedTimers.set(
+    path,
+    setTimeout(() => {
+      recentlySaved.delete(path);
+      savedTimers.delete(path);
+    }, SAVED_GRACE_MS),
+  );
+}
+
+/** Clear a pre-write marker when the save fails before touching disk. */
+export function forgetFileSaved(path: string): void {
+  recentlySaved.delete(path);
+  const existing = savedTimers.get(path);
+  if (existing) clearTimeout(existing);
+  savedTimers.delete(path);
 }
 
 /** True if the given path was saved within the grace window. */

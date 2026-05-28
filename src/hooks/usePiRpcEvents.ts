@@ -56,6 +56,8 @@ import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
 import { flushPendingGitSync, loadAllGitStatus } from "../store/thunks/gitThunks";
 import { syncWorkspaceOnPiStart } from "../services/git";
 
+const TURN_DONE_GIT_SYNC_RETRY_DELAY_MS = 150;
+
 export interface PiRpcEventSetters {
   /** Data-only setters (no UI visibility mutations — A14 compliant) */
   setCurrentModel: (model: string | null) => void;
@@ -141,6 +143,7 @@ export function usePiRpcEvents(
     const cockpitSid = cockpitSessionId;
     const listeners: UnlistenFn[] = [];
     let cancelled = false;
+    let delayedGitSyncRetry: ReturnType<typeof setTimeout> | null = null;
     /* Reset turn guard on session switch */
     turnActiveRef.current = false;
 
@@ -177,6 +180,15 @@ export function usePiRpcEvents(
     const runGitSync = (phase: "start" | "turn-done") => {
       if (phase === "turn-done") {
         void dispatch(flushPendingGitSync({ sessionId: sid }));
+        if (delayedGitSyncRetry !== null) {
+          clearTimeout(delayedGitSyncRetry);
+        }
+        delayedGitSyncRetry = setTimeout(() => {
+          delayedGitSyncRetry = null;
+          if (!cancelled) {
+            void dispatch(flushPendingGitSync({ sessionId: sid }));
+          }
+        }, TURN_DONE_GIT_SYNC_RETRY_DELAY_MS);
         return;
       }
 
@@ -431,6 +443,10 @@ export function usePiRpcEvents(
 
     return () => {
       cancelled = true;
+      if (delayedGitSyncRetry !== null) {
+        clearTimeout(delayedGitSyncRetry);
+        delayedGitSyncRetry = null;
+      }
       listeners.forEach((u) => u());
     };
   }, [sessionId, cockpitSessionId, _autoCommitEnabled, pendingPromptPreviewRef, dispatch, setters]);

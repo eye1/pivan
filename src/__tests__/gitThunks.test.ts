@@ -8,6 +8,7 @@ import {
   loadAllGitStatus,
   commitAndPushRepo,
   flushPendingGitSync,
+  runHarnessGitCleanup,
 } from "../store/thunks/gitThunks";
 
 const {
@@ -15,12 +16,14 @@ const {
   mockReadGitHeadFile,
   mockCommitAndPushAll,
   mockSyncWorkspaceOnPiTurnDone,
+  mockSyncWorkspaceHarnessChanges,
   mockReadWorkspaceFile,
 } = vi.hoisted(() => ({
   mockListAllGitChanges: vi.fn(),
   mockReadGitHeadFile: vi.fn(),
   mockCommitAndPushAll: vi.fn(),
   mockSyncWorkspaceOnPiTurnDone: vi.fn(),
+  mockSyncWorkspaceHarnessChanges: vi.fn(),
   mockReadWorkspaceFile: vi.fn(),
 }));
 
@@ -30,6 +33,7 @@ vi.mock("../services/git", () => ({
   commitAndPushAll: (path: string, message?: string) => mockCommitAndPushAll(path, message),
   syncWorkspaceOnPiTurnDone: (autoCommitEnabled: boolean, pendingPaths: string[]) =>
     mockSyncWorkspaceOnPiTurnDone(autoCommitEnabled, pendingPaths),
+  syncWorkspaceHarnessChanges: () => mockSyncWorkspaceHarnessChanges(),
 }));
 
 vi.mock("../services/workspace", () => ({
@@ -177,6 +181,32 @@ describe("gitThunks", () => {
     expect(store.getState().git.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
     expect(store.getState().uiPrefs.notifications[0]?.message).toBe(
       "Pi git sync failed: push failed",
+    );
+  });
+
+  it("runHarnessGitCleanup invokes native harness cleanup and refreshes git status quietly", async () => {
+    mockSyncWorkspaceHarnessChanges.mockResolvedValue("Pushed 1 workspace commit(s).");
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore(false);
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
+
+    expect(mockSyncWorkspaceHarnessChanges).toHaveBeenCalledTimes(1);
+    expect(mockListAllGitChanges).toHaveBeenCalledTimes(1);
+    expect(store.getState().git.isGitSyncRunning).toBe(false);
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+  });
+
+  it("runHarnessGitCleanup pushes a notification on failure", async () => {
+    mockSyncWorkspaceHarnessChanges.mockRejectedValue(new Error("push failed"));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore(false);
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
+
+    expect(store.getState().git.isGitSyncRunning).toBe(false);
+    expect(store.getState().uiPrefs.notifications[0]?.message).toBe(
+      "Harness git cleanup failed after /ws/README.md: push failed",
     );
   });
 

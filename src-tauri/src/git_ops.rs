@@ -160,6 +160,14 @@ pub(crate) fn sync_workspace_on_pi_turn_done(
     commit_and_push_workspace(&workspace_root, auto_commit_enabled, &pending_paths)
 }
 
+pub(crate) fn sync_workspace_harness_changes() -> Result<String, String> {
+    let _guard = GIT_SYNC_LOCK
+        .lock()
+        .map_err(|e| format!("Git sync lock error: {e}"))?;
+    let workspace_root = current_workspace_root()?;
+    commit_and_push_harness_changes(&workspace_root)
+}
+
 fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
     let repo_root = resolve_git_root(workspace_root)?
         .ok_or_else(|| "No git repository found for workspace sync.".to_string())?;
@@ -284,6 +292,51 @@ fn eligible_status_paths_for_sync(
         .filter(|rel| pending_rel_paths.contains(rel))
         .filter(|rel| auto_commit_enabled || is_harness_path(rel))
         .collect()
+}
+
+fn harness_status_paths_for_cleanup(status: &[String]) -> Vec<String> {
+    status
+        .iter()
+        .filter_map(|line| status_line_path(line))
+        .filter(|rel| is_harness_path(rel))
+        .collect()
+}
+
+fn commit_and_push_harness_changes(workspace_root: &Path) -> Result<String, String> {
+    let repo_root = resolve_git_root(workspace_root)?
+        .ok_or_else(|| "No git repository found for workspace sync.".to_string())?;
+    let selected_paths = harness_status_paths_for_cleanup(&workspace_status_lines(&repo_root)?);
+    let mut committed_files = 0usize;
+
+    if !selected_paths.is_empty() {
+        git_add_paths(&repo_root, &selected_paths)?;
+        committed_files = selected_paths.len();
+
+        if has_staged_changes(&repo_root)? {
+            let sync_user = run_git(&repo_root, ["config", "user.name"])
+                .ok()
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .unwrap_or_else(|| "unknown".to_string());
+            let message = format!("sync({sync_user}): harness cleanup");
+            run_git_command_dynamic(
+                &repo_root,
+                &["commit".to_string(), "-m".to_string(), message],
+            )?;
+        }
+    }
+
+    let unpushed = unpushed_commit_count(&repo_root)?;
+    if unpushed == 0 {
+        if committed_files == 0 {
+            Ok("Harness cleanup found no dirty harness files.".to_string())
+        } else {
+            Ok("Harness cleanup committed locally; nothing to push.".to_string())
+        }
+    } else {
+        push_with_rebase_retry(&repo_root)?;
+        Ok(format!("Pushed {unpushed} workspace commit(s)."))
+    }
 }
 
 fn workspace_has_dirty_changes(repo_root: &Path) -> Result<bool, String> {
@@ -858,6 +911,41 @@ mod tests {
                 "README.md".to_string(),
                 "repohub-gui/src/App.tsx".to_string()
             ]
+        );
+    }
+
+    #[test]
+    fn test_harness_status_paths_for_cleanup_selects_dirty_harness_paths_without_pending_gate() {
+        let status = vec![
+            " M README.md".to_string(),
+            " M epics/E0007-repohub-gui/T122-task/v1/trace.md".to_string(),
+            " M repohub-gui/src/App.tsx".to_string(),
+            " M repos/km-payment/src/index.ts".to_string(),
+        ];
+
+        let selected = harness_status_paths_for_cleanup(&status);
+
+        assert_eq!(
+            selected,
+            vec![
+                "README.md".to_string(),
+                "epics/E0007-repohub-gui/T122-task/v1/trace.md".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn test_harness_status_paths_for_cleanup_handles_renamed_harness_targets() {
+        let status = vec![
+            "R  old.md -> epics/E0007-repohub-gui/T122-task/v1/plan.md".to_string(),
+            "R  old.ts -> repohub-gui/src/App.tsx".to_string(),
+        ];
+
+        let selected = harness_status_paths_for_cleanup(&status);
+
+        assert_eq!(
+            selected,
+            vec!["epics/E0007-repohub-gui/T122-task/v1/plan.md".to_string()]
         );
     }
 

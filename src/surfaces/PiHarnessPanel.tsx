@@ -89,6 +89,8 @@ export function PiHarnessPanel({
   const activityFeedRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingCockpitPromptRef = useRef<string | null>(null);
+  const lastActivityScrollTopRef = useRef(0);
+  const programmaticActivityScrollRef = useRef(false);
 
   // ── Session-scoped data state (written by Pi RPC events only) ──
   const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
@@ -218,14 +220,33 @@ export function PiHarnessPanel({
     if (!autoScroll) return;
     const el = activityFeedRef.current;
     if (!el) return;
-    el.scrollTop = el.scrollHeight;
+    const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+    programmaticActivityScrollRef.current = true;
+    el.scrollTop = maxScrollTop;
+    lastActivityScrollTopRef.current = el.scrollTop;
+    const frame = window.requestAnimationFrame(() => {
+      programmaticActivityScrollRef.current = false;
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [activityLog, autoScroll, isRunning]);
 
   const handleScroll = useCallback(() => {
     const el = activityFeedRef.current;
     if (!el) return;
-    const isAtBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 50;
-    setAutoScroll(isAtBottom);
+    const previousTop = lastActivityScrollTopRef.current;
+    const currentTop = el.scrollTop;
+    lastActivityScrollTopRef.current = currentTop;
+    if (programmaticActivityScrollRef.current) return;
+
+    const distanceFromBottom = el.scrollHeight - currentTop - el.clientHeight;
+    const scrolledUp = currentTop < previousTop - 1;
+    if (scrolledUp) {
+      setAutoScroll(false);
+      return;
+    }
+    if (distanceFromBottom <= 4) {
+      setAutoScroll(true);
+    }
   }, []);
 
   // ── Execute a command action ──

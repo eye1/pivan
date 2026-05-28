@@ -4,6 +4,7 @@ import {
   readGitHeadFile,
   commitAndPushAll,
   syncWorkspaceOnPiTurnDone,
+  syncWorkspaceHarnessChanges,
 } from "../../services/git";
 import { readWorkspaceFile } from "../../services/workspace";
 import type { OpenTab } from "../../types";
@@ -124,6 +125,41 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
           id: `pi-git-sync:${sessionId}:${Date.now()}`,
           type: "error",
           message: `Pi git sync failed: ${message}`,
+        }),
+      );
+      await dispatch(loadAllGitStatus({ background: true }));
+    }
+  },
+);
+
+export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string }>(
+  "git/runHarnessCleanup",
+  async ({ reasonPath }, { dispatch, getState }) => {
+    const state = getState() as RootState;
+    if (state.git.isGitSyncRunning) return;
+
+    dispatch(gitSyncStarted({ attemptedAt: Date.now() }));
+    try {
+      const message = await syncWorkspaceHarnessChanges();
+      dispatch(gitSyncSucceeded({ paths: [] }));
+      if (message.startsWith("⚠️")) {
+        dispatch(
+          notificationPush({
+            id: `harness-git-cleanup:${Date.now()}`,
+            type: "warning",
+            message,
+          }),
+        );
+      }
+      await dispatch(loadAllGitStatus({ background: true }));
+    } catch (error) {
+      dispatch(gitSyncFailed());
+      const message = error instanceof Error ? error.message : String(error);
+      dispatch(
+        notificationPush({
+          id: `harness-git-cleanup:${Date.now()}`,
+          type: "error",
+          message: `Harness git cleanup failed after ${reasonPath}: ${message}`,
         }),
       );
       await dispatch(loadAllGitStatus({ background: true }));

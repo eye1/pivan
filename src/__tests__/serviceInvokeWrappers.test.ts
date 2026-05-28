@@ -6,6 +6,7 @@ import {
   commitAndPushAll,
   syncWorkspaceOnPiStart,
   syncWorkspaceOnPiTurnDone,
+  syncWorkspaceHarnessChanges,
 } from "../services/git";
 import {
   getMemorySnapshot,
@@ -50,6 +51,7 @@ describe("service invoke wrappers", () => {
     mockInvoke.mockResolvedValueOnce("done");
     mockInvoke.mockResolvedValueOnce("pulled");
     mockInvoke.mockResolvedValueOnce("synced");
+    mockInvoke.mockResolvedValueOnce("cleaned");
 
     await expect(listAllGitChanges()).resolves.toEqual([
       { repoRoot: "/repo", branch: "main", files: [] },
@@ -59,6 +61,7 @@ describe("service invoke wrappers", () => {
     await expect(commitAndPushAll("/repo", "message")).resolves.toBe("done");
     await expect(syncWorkspaceOnPiStart()).resolves.toBe("pulled");
     await expect(syncWorkspaceOnPiTurnDone(true, ["/repo/README.md"])).resolves.toBe("synced");
+    await expect(syncWorkspaceHarnessChanges()).resolves.toBe("cleaned");
 
     expect(mockInvoke).toHaveBeenNthCalledWith(1, "list_all_git_changes");
     expect(mockInvoke).toHaveBeenNthCalledWith(2, "read_git_head_file", { path: "/repo/file.ts" });
@@ -72,6 +75,7 @@ describe("service invoke wrappers", () => {
       autoCommitEnabled: true,
       pendingPaths: ["/repo/README.md"],
     });
+    expect(mockInvoke).toHaveBeenNthCalledWith(7, "sync_workspace_harness_changes");
   });
 
   it("calls workspace commands with the expected payloads", async () => {

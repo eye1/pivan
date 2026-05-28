@@ -22,6 +22,36 @@ Then kill + restart `npx tauri dev`.
 
 **Fix:** Same as blank window — delete `.vite` cache and restart.
 
+## Input typing freezes / action storm
+
+**Symptom:** Short UI freezes while typing or while task files are changing; state log shows repeated file-watcher, cockpit refresh, or git status actions.
+
+**Quick scan:**
+```bash
+python3 - <<'PY'
+import collections, json, pathlib
+files = sorted(pathlib.Path('.repohub-gui-state-log').glob('*.jsonl'), key=lambda p: p.stat().st_mtime)
+path = files[-1]
+counts = collections.Counter()
+for line in path.open():
+    obj = json.loads(line)
+    counts[obj.get('type', '?')] += 1
+print(path)
+for action, count in counts.most_common(15):
+    print(f'{action}\t{count}')
+PY
+```
+
+**Threshold:** Hundreds of `harness/refreshLiveCockpitContentForTouchedFiles`, `harness/refreshCockpitIfTouched`, or `git/loadAllStatus` entries during ordinary typing is a regression. Expected behavior is: live cockpit refresh dispatches only for the active checklist/trace paths, and GUI autosave marks a file as recently saved before writing so watcher downstream refreshes cannot race the save marker.
+
+**Fix pattern:** pre-filter event routes before dispatching async thunks; do not dispatch a thunk that will immediately no-op after emitting pending/fulfilled actions. For autosave watcher races, mark the path before `writeWorkspaceFile()` and clear the marker on write failure.
+
+## Pi activity feed fights manual scroll-away
+
+**Symptom:** The Pi RPC activity feed keeps snapping to the newest output when the user scrolls slightly upward near the bottom.
+
+**Fix pattern:** Treat upward user scroll as an immediate opt-out from follow-latest even when still near the bottom. Re-enable follow only when the user scrolls back to the actual bottom. Programmatic auto-scroll should be distinguished from user scroll events.
+
 ## Editor cursor jumps to top on every keystroke
 
 **Symptom:** Typing in a `.ts`/`.js` file, cursor immediately jumps to top of file.

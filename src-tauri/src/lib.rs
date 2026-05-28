@@ -237,6 +237,11 @@ fn sync_workspace_on_pi_turn_done(
     git_ops::sync_workspace_on_pi_turn_done(auto_commit_enabled, pending_paths)
 }
 
+#[tauri::command]
+fn sync_workspace_harness_changes() -> Result<String, String> {
+    git_ops::sync_workspace_harness_changes()
+}
+
 // ── Pi RPC commands ──
 
 fn pi_rpc_start_session_inner<R: Runtime>(
@@ -545,6 +550,7 @@ pub fn run() {
             commit_and_push_all,
             sync_workspace_on_pi_start,
             sync_workspace_on_pi_turn_done,
+            sync_workspace_harness_changes,
             pi_rpc_start_session,
             pi_rpc_send_input,
             pi_rpc_send_answer,
