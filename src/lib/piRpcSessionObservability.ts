@@ -1,7 +1,7 @@
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { canonicalizeDiffPath } from "./diffRecords";
 
-export type SessionReadFileStatus = "available" | "unavailable" | "unknown";
+type SessionReadFileStatus = "available" | "unavailable" | "unknown";
 
 export interface SessionReadFileEntry {
   path: string;

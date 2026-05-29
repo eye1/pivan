@@ -58,7 +58,7 @@ export function selectPiRpcActivityLogForSession(
   return hydratePiRpcActivityLog(activityLogForSession(state, sessionId), state.diffRecords.byId);
 }
 
-export const selectLivePiRpcSessionObservability = createSelector(
+const selectLivePiRpcSessionObservability = createSelector(
   [
     selectLivePiRpcSessionId,
     selectPiRpcSessions,
