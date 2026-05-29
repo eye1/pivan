@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { fireEvent, render } from "@testing-library/react";
+import { beforeEach, describe, it, expect, vi } from "vitest";
+import { act, fireEvent, render } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
 import { ActivityFeed } from "../components/ActivityFeed";
@@ -13,6 +13,43 @@ function renderFeed(activityLog: PiRpcActivityEntry[], isRunning = false) {
     </Provider>,
   );
 }
+
+const resizeObserverCallbacks: ResizeObserverCallback[] = [];
+
+class MockResizeObserver implements ResizeObserver {
+  constructor(callback: ResizeObserverCallback) {
+    resizeObserverCallbacks.push(callback);
+  }
+
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+}
+
+function setScrollMetrics(el: HTMLElement, scrollHeight: number, clientHeight: number) {
+  Object.defineProperty(el, "scrollHeight", { value: scrollHeight, configurable: true });
+  Object.defineProperty(el, "clientHeight", { value: clientHeight, configurable: true });
+}
+
+async function flushAnimationFrames(count = 2) {
+  for (let i = 0; i < count; i++) {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+}
+
+async function triggerResizeObservers() {
+  await act(async () => {
+    for (const callback of resizeObserverCallbacks) {
+      callback([], {} as ResizeObserver);
+    }
+    await flushAnimationFrames();
+  });
+}
+
+beforeEach(() => {
+  resizeObserverCallbacks.length = 0;
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+});
 
 describe("ActivityFeed", () => {
   it("does not collapse older messages before the recent-message window is exceeded", () => {
@@ -300,6 +337,94 @@ describe("ActivityFeed", () => {
     expect(container.textContent).toContain("1 edit");
     expect(getByTestId("pi-static-diff").textContent).toContain("old");
     expect(getByTestId("pi-static-diff").textContent).toContain("new");
+  });
+
+  it("auto-follows inside a growing streaming write preview while pinned", async () => {
+    const initialLog: PiRpcActivityEntry[] = [
+      {
+        type: "tool-call-streaming",
+        id: "s1",
+        name: "write",
+        partialArgs: JSON.stringify({ path: "src/new.ts", content: "line 1\n" }),
+        ts: 1,
+      },
+    ];
+    const { rerender, getByTestId } = renderFeed(initialLog, true);
+    const preview = getByTestId("pi-code-preview") as HTMLDivElement;
+
+    setScrollMetrics(preview, 400, 120);
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+    preview.scrollTop = 280;
+    fireEvent.scroll(preview);
+
+    const grownLog: PiRpcActivityEntry[] = [
+      {
+        type: "tool-call-streaming",
+        id: "s1",
+        name: "write",
+        partialArgs: JSON.stringify({
+          path: "src/new.ts",
+          content: Array.from({ length: 80 }, (_, i) => `line ${i}`).join("\n"),
+        }),
+        ts: 2,
+      },
+    ];
+    setScrollMetrics(preview, 900, 120);
+    rerender(
+      <Provider store={configureStore({ reducer: (state = {}) => state })}>
+        <ActivityFeed activityLog={grownLog} isRunning />
+      </Provider>,
+    );
+    await triggerResizeObservers();
+
+    expect(preview.scrollTop).toBe(780);
+  });
+
+  it("preserves manual scrollback inside a growing streaming write preview", async () => {
+    const initialLog: PiRpcActivityEntry[] = [
+      {
+        type: "tool-call-streaming",
+        id: "s1",
+        name: "write",
+        partialArgs: JSON.stringify({ path: "src/new.ts", content: "line 1\n" }),
+        ts: 1,
+      },
+    ];
+    const { rerender, getByTestId } = renderFeed(initialLog, true);
+    const preview = getByTestId("pi-code-preview") as HTMLDivElement;
+
+    setScrollMetrics(preview, 400, 120);
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+    preview.scrollTop = 280;
+    fireEvent.scroll(preview);
+    preview.scrollTop = 120;
+    fireEvent.scroll(preview);
+
+    const grownLog: PiRpcActivityEntry[] = [
+      {
+        type: "tool-call-streaming",
+        id: "s1",
+        name: "write",
+        partialArgs: JSON.stringify({
+          path: "src/new.ts",
+          content: Array.from({ length: 80 }, (_, i) => `line ${i}`).join("\n"),
+        }),
+        ts: 2,
+      },
+    ];
+    setScrollMetrics(preview, 900, 120);
+    rerender(
+      <Provider store={configureStore({ reducer: (state = {}) => state })}>
+        <ActivityFeed activityLog={grownLog} isRunning />
+      </Provider>,
+    );
+    await triggerResizeObservers();
+
+    expect(preview.scrollTop).toBe(120);
   });
 
   it("renders completed thinking as markdown before the whole turn ends", () => {

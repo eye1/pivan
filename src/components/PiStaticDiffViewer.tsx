@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef } from "react";
 import type { PiRpcDiffPayload } from "../types";
 import { buildEditDiffModels } from "../lib/pi";
 import { buildHunkDiffRows, buildPreviewRows } from "../lib/diffRows";
@@ -47,16 +48,102 @@ export function PiCodePreview({
   content,
   filePath,
   maxChars = MAX_PREVIEW_CHARS,
+  autoFollow = false,
 }: {
   content: string;
   filePath?: string;
   maxChars?: number;
+  autoFollow?: boolean;
 }) {
   const { text, truncated } = truncateContent(content, maxChars);
   const language = filePath ? inferLanguage(filePath) : "text";
+  const previewRef = useRef<HTMLDivElement | null>(null);
+  const contentRef = useRef<HTMLPreElement | null>(null);
+  const autoFollowRef = useRef(autoFollow);
+  const previousTextLengthRef = useRef(text.length);
+  const lastScrollTopRef = useRef(0);
+  const programmaticScrollRef = useRef(false);
+  const pendingFrameRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    autoFollowRef.current = autoFollow;
+  }, [autoFollow]);
+
+  useEffect(() => {
+    if (text.length < previousTextLengthRef.current) {
+      autoFollowRef.current = autoFollow;
+    }
+    previousTextLengthRef.current = text.length;
+  }, [autoFollow, text.length]);
+
+  const scrollToBottom = useCallback(() => {
+    const el = previewRef.current;
+    if (!el) return;
+    const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+    programmaticScrollRef.current = true;
+    el.scrollTop = maxScrollTop;
+    lastScrollTopRef.current = el.scrollTop;
+    window.requestAnimationFrame(() => {
+      programmaticScrollRef.current = false;
+    });
+  }, []);
+
+  const scheduleFollow = useCallback(() => {
+    if (!autoFollowRef.current || pendingFrameRef.current !== null) return;
+    pendingFrameRef.current = window.requestAnimationFrame(() => {
+      pendingFrameRef.current = null;
+      if (autoFollowRef.current) scrollToBottom();
+    });
+  }, [scrollToBottom]);
+
+  useEffect(() => {
+    if (autoFollow) scheduleFollow();
+  }, [autoFollow, text, truncated, scheduleFollow]);
+
+  useEffect(() => {
+    const contentEl = contentRef.current;
+    if (!contentEl || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      scheduleFollow();
+    });
+    observer.observe(contentEl);
+    return () => observer.disconnect();
+  }, [scheduleFollow]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingFrameRef.current !== null) window.cancelAnimationFrame(pendingFrameRef.current);
+    };
+  }, []);
+
+  const handleScroll = useCallback(() => {
+    const el = previewRef.current;
+    if (!el) return;
+    const previousTop = lastScrollTopRef.current;
+    const currentTop = el.scrollTop;
+    lastScrollTopRef.current = currentTop;
+    if (programmaticScrollRef.current) return;
+
+    const distanceFromBottom = el.scrollHeight - currentTop - el.clientHeight;
+    const scrolledUp = currentTop < previousTop - 1;
+    if (scrolledUp) {
+      autoFollowRef.current = false;
+      return;
+    }
+    if (distanceFromBottom <= 4) {
+      autoFollowRef.current = autoFollow;
+    }
+  }, [autoFollow]);
+
   return (
-    <div className="pi-code-preview" data-testid="pi-code-preview" data-language={language}>
-      <pre className="pi-code-preview-pre">{text}</pre>
+    <div
+      className="pi-code-preview"
+      data-testid="pi-code-preview"
+      data-language={language}
+      ref={previewRef}
+      onScroll={handleScroll}
+    >
+      <pre className="pi-code-preview-pre" ref={contentRef}>{text}</pre>
       {truncated && (
         <div className="pi-code-preview-truncated">
           Preview truncated at {maxChars.toLocaleString()} characters.

@@ -87,10 +87,13 @@ export function PiHarnessPanel({
   const [inputText, setInputText] = useState("");
   const [autoScroll, setAutoScroll] = useState(true);
   const activityFeedRef = useRef<HTMLDivElement | null>(null);
+  const activityFeedContentRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingCockpitPromptRef = useRef<string | null>(null);
   const lastActivityScrollTopRef = useRef(0);
   const programmaticActivityScrollRef = useRef(false);
+  const autoScrollRef = useRef(autoScroll);
+  const pendingAutoScrollFrameRef = useRef<number | null>(null);
 
   // ── Session-scoped data state (written by Pi RPC events only) ──
   const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
@@ -217,18 +220,51 @@ export function PiHarnessPanel({
 
   // ── Auto-scroll ──
   useEffect(() => {
-    if (!autoScroll) return;
+    autoScrollRef.current = autoScroll;
+  }, [autoScroll]);
+
+  const scrollActivityFeedToBottom = useCallback(() => {
     const el = activityFeedRef.current;
     if (!el) return;
     const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
     programmaticActivityScrollRef.current = true;
     el.scrollTop = maxScrollTop;
     lastActivityScrollTopRef.current = el.scrollTop;
-    const frame = window.requestAnimationFrame(() => {
+    window.requestAnimationFrame(() => {
       programmaticActivityScrollRef.current = false;
     });
-    return () => window.cancelAnimationFrame(frame);
-  }, [activityLog, autoScroll, isRunning]);
+  }, []);
+
+  const scheduleActivityFeedFollow = useCallback(() => {
+    if (!autoScrollRef.current || pendingAutoScrollFrameRef.current !== null) return;
+    pendingAutoScrollFrameRef.current = window.requestAnimationFrame(() => {
+      pendingAutoScrollFrameRef.current = null;
+      if (autoScrollRef.current) scrollActivityFeedToBottom();
+    });
+  }, [scrollActivityFeedToBottom]);
+
+  useEffect(() => {
+    return () => {
+      if (pendingAutoScrollFrameRef.current !== null) {
+        window.cancelAnimationFrame(pendingAutoScrollFrameRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!autoScroll) return;
+    scheduleActivityFeedFollow();
+  }, [activityLog, autoScroll, isRunning, scheduleActivityFeedFollow]);
+
+  useEffect(() => {
+    const content = activityFeedContentRef.current;
+    if (!content || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => {
+      scheduleActivityFeedFollow();
+    });
+    observer.observe(content);
+    return () => observer.disconnect();
+  }, [scheduleActivityFeedFollow]);
 
   const handleScroll = useCallback(() => {
     const el = activityFeedRef.current;
@@ -423,29 +459,31 @@ export function PiHarnessPanel({
 
       {/* Activity feed */}
       <div className="pi-activity-feed" ref={activityFeedRef} onScroll={handleScroll}>
-        {activityLog.length === 0 && status === "disconnected" && (
-          <div className="pi-placeholder">
-            <div className="pi-placeholder-title">Pi Harness Panel</div>
-            <div className="pi-placeholder-text">
-              Connecting to pi session... Type a message below to begin.
+        <div className="pi-activity-feed-content" ref={activityFeedContentRef}>
+          {activityLog.length === 0 && status === "disconnected" && (
+            <div className="pi-placeholder">
+              <div className="pi-placeholder-title">Pi Harness Panel</div>
+              <div className="pi-placeholder-text">
+                Connecting to pi session... Type a message below to begin.
+              </div>
             </div>
-          </div>
-        )}
-        {activityLog.length === 0 && status === "connecting" && (
-          <div className="pi-placeholder">
-            <div className="pi-placeholder-text">Connecting to pi...</div>
-          </div>
-        )}
-        {activityLog.length === 0 && status === "connected" && (
-          <div className="pi-placeholder">
-            <div className="pi-placeholder-text">Type a message below to start.</div>
-          </div>
-        )}
-        <ActivityFeed
-          activityLog={activityLog}
-          isRunning={isRunning}
-          hideThinking={settingsData?.hideThinking as boolean | undefined}
-        />
+          )}
+          {activityLog.length === 0 && status === "connecting" && (
+            <div className="pi-placeholder">
+              <div className="pi-placeholder-text">Connecting to pi...</div>
+            </div>
+          )}
+          {activityLog.length === 0 && status === "connected" && (
+            <div className="pi-placeholder">
+              <div className="pi-placeholder-text">Type a message below to start.</div>
+            </div>
+          )}
+          <ActivityFeed
+            activityLog={activityLog}
+            isRunning={isRunning}
+            hideThinking={settingsData?.hideThinking as boolean | undefined}
+          />
+        </div>
       </div>
 
       {/* Input bar */}

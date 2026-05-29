@@ -45,7 +45,12 @@ export function StreamingToolCallCard({
           <pre className="pi-bash-command">$ {summary.command || summary.preview}</pre>
         ) : summary.kind === "write" ? (
           summary.content ? (
-            <PiCodePreview content={summary.content} filePath={path} maxChars={8_000} />
+            <PiCodePreview
+              content={summary.content}
+              filePath={path}
+              maxChars={8_000}
+              autoFollow={isRunning}
+            />
           ) : (
             <div className="pi-entry pi-entry-status">
               <span className="pi-entry-body muted">

@@ -11,6 +11,41 @@ import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
 import { createTestStore } from "./factories";
 import { textReceived } from "../store/slices/piRpcSlice";
 
+const resizeObserverCallbacks: ResizeObserverCallback[] = [];
+
+class MockResizeObserver implements ResizeObserver {
+  readonly callback: ResizeObserverCallback;
+
+  constructor(callback: ResizeObserverCallback) {
+    this.callback = callback;
+    resizeObserverCallbacks.push(callback);
+  }
+
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+}
+
+function setFeedMetrics(feed: HTMLDivElement, scrollHeight: number, clientHeight: number) {
+  Object.defineProperty(feed, "scrollHeight", { value: scrollHeight, configurable: true });
+  Object.defineProperty(feed, "clientHeight", { value: clientHeight, configurable: true });
+}
+
+async function flushAnimationFrames(count = 2) {
+  for (let i = 0; i < count; i++) {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+}
+
+async function triggerContentResize() {
+  await act(async () => {
+    for (const callback of resizeObserverCallbacks) {
+      callback([], {} as ResizeObserver);
+    }
+    await flushAnimationFrames();
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Mocks — hoist before imports that consume them
 // ---------------------------------------------------------------------------
@@ -111,6 +146,8 @@ beforeEach(() => {
   mockSendAnswer.mockReset();
   mockSendAbort.mockReset();
   mockSendRaw.mockReset();
+  resizeObserverCallbacks.length = 0;
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
 });
 
 describe("PiHarnessPanel — smoke", () => {
@@ -145,11 +182,10 @@ describe("PiHarnessPanel — scroll policy", () => {
     const { store } = renderPanel();
     const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
 
-    Object.defineProperty(feed, "scrollHeight", { value: 1000, configurable: true });
-    Object.defineProperty(feed, "clientHeight", { value: 500, configurable: true });
+    setFeedMetrics(feed, 1000, 500);
 
     await act(async () => {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await flushAnimationFrames();
     });
 
     feed.scrollTop = 500;
@@ -169,11 +205,10 @@ describe("PiHarnessPanel — scroll policy", () => {
     const { store } = renderPanel();
     const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
 
-    Object.defineProperty(feed, "scrollHeight", { value: 1000, configurable: true });
-    Object.defineProperty(feed, "clientHeight", { value: 500, configurable: true });
+    setFeedMetrics(feed, 1000, 500);
 
     await act(async () => {
-      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+      await flushAnimationFrames();
     });
 
     feed.scrollTop = 500;
@@ -188,6 +223,44 @@ describe("PiHarnessPanel — scroll policy", () => {
     });
 
     expect(feed.scrollTop).toBe(500);
+  });
+
+  it("auto-follows when streamed tool-call content grows while pinned", async () => {
+    renderPanel({ sessionStatus: "running", isRunning: true });
+    const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+
+    setFeedMetrics(feed, 1000, 500);
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+
+    feed.scrollTop = 500;
+    fireEvent.scroll(feed);
+
+    setFeedMetrics(feed, 1400, 500);
+    await triggerContentResize();
+
+    expect(feed.scrollTop).toBe(900);
+  });
+
+  it("preserves manual scrollback when streamed content grows", async () => {
+    renderPanel({ sessionStatus: "running", isRunning: true });
+    const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+
+    setFeedMetrics(feed, 1000, 500);
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+
+    feed.scrollTop = 500;
+    fireEvent.scroll(feed);
+    feed.scrollTop = 300;
+    fireEvent.scroll(feed);
+
+    setFeedMetrics(feed, 1400, 500);
+    await triggerContentResize();
+
+    expect(feed.scrollTop).toBe(300);
   });
 });
 
