@@ -1,7 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
-import { sessionConnecting, toolUseEnded } from "../store/slices/piRpcSlice";
-import { selectPiRpcActivityLogForSession } from "../store/selectors/piRpcSelectors";
+import {
+  sessionConnecting,
+  toolUseEnded,
+  toolUseStarted,
+  turnRunning,
+  userInputSent,
+} from "../store/slices/piRpcSlice";
+import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
+import {
+  selectLiveSessionCounters,
+  selectLiveSessionReadFiles,
+  selectPiRpcActivityLogForSession,
+} from "../store/selectors/piRpcSelectors";
 import { createTestStore } from "./factories/store";
 import type { RootState } from "../store/store";
 
@@ -47,6 +58,51 @@ describe("piRpcSelectors", () => {
         toolCallId: "tool-1",
         toolName: "edit",
       },
+    });
+  });
+
+  it("selects live-session read files and counters through numeric cockpit session mapping", () => {
+    const store = createTestStore({
+      workspace: {
+        summary: { root: "/workspace", epics: [], repos: [] },
+        directoryEntries: {},
+        expandedPaths: [],
+        loadingDirectories: [],
+        projectSelectedPath: null,
+      },
+    });
+    store.dispatch(sessionConnecting("rpc-1"));
+    store.dispatch(turnRunning("rpc-1"));
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 123, rpcSessionId: "rpc-1" }));
+    store.dispatch(userLiveSessionChanged(123));
+    store.dispatch(userInputSent({ sessionId: "rpc-1", text: "read this" }));
+    store.dispatch(
+      toolUseStarted({
+        sessionId: "rpc-1",
+        id: "read-1",
+        name: "read",
+        input: { path: "src/App.tsx" },
+      }),
+    );
+    store.dispatch(
+      toolUseEnded({
+        sessionId: "rpc-1",
+        toolUseId: "read-1",
+        toolName: "read",
+        filePath: "src/App.tsx",
+        content: "hello",
+        isError: false,
+      }),
+    );
+
+    expect(selectLiveSessionCounters(store.getState() as RootState)).toMatchObject({
+      reads: 1,
+      messages: 1,
+    });
+    expect(selectLiveSessionReadFiles(store.getState() as RootState)[0]).toMatchObject({
+      path: "/workspace/src/App.tsx",
+      displayPath: "src/App.tsx",
+      readCount: 1,
     });
   });
 });

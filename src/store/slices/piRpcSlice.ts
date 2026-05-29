@@ -32,6 +32,11 @@ export type PiRpcActivityEntry =
       originalType: string;
       ts: number;
       hydrateRef?: { sessionPath: string; lineNumber?: number; messageId?: string };
+      toolUseId?: string;
+      toolName?: string;
+      filePath?: string;
+      isError?: boolean;
+      resultMeta?: string;
     };
 
 export type PiRpcSessionState = {
@@ -137,19 +142,28 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         meta: `input ${byteLength(entry.input)} chars`,
         originalType: entry.type,
         ts: entry.ts,
+        toolUseId: entry.id,
+        toolName: entry.name,
+        ...(toolInputPath(entry.input) ? { filePath: toolInputPath(entry.input) } : {}),
       };
     case "tool-result": {
       const diffMeta = entry.diffPayload?.hunks?.length
         ? ` · ${entry.diffPayload.hunks.length} hunks`
         : "";
+      const resultMeta = entry.resultMeta ?? lineCharMeta(entry.content);
       return {
         type: "compact",
         id: `tool-result:${entry.toolUseId}:${entry.ts}`,
         title: entry.toolName ? `Result: ${entry.toolName}` : "Tool result",
         detail: entry.filePath || textSummary(entry.content),
-        meta: `${entry.isError ? "error" : (entry.resultMeta ?? lineCharMeta(entry.content))}${diffMeta}`,
+        meta: `${entry.isError ? "error" : resultMeta}${diffMeta}`,
         originalType: entry.type,
         ts: entry.ts,
+        toolUseId: entry.toolUseId,
+        ...(entry.toolName ? { toolName: entry.toolName } : {}),
+        ...(entry.filePath ? { filePath: entry.filePath } : {}),
+        isError: entry.isError,
+        resultMeta,
       };
     }
     case "question":

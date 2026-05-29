@@ -10,6 +10,10 @@ import {
   selectCockpitTrace,
 } from "../store/selectors/cockpitSelectors";
 import {
+  selectLiveSessionCounters,
+  selectLiveSessionReadFiles,
+} from "../store/selectors/piRpcSelectors";
+import {
   selectLiveCockpitSessionId,
   selectLivePiRpcSessionId,
   selectEditingNowPath,
@@ -22,7 +26,7 @@ import {
   selectOverallByTurnForLiveSession,
 } from "../store/selectors/sessionsSelectors";
 import { selectCockpitRailWidth } from "../store/selectors/uiPrefsSelectors";
-import { openTaskArtifactForTask } from "../store/thunks/tabsThunks";
+import { openFile, openTaskArtifactForTask } from "../store/thunks/tabsThunks";
 import {
   revealFileInProjectBrowser,
   revealTaskPathInProjectBrowser,
@@ -63,6 +67,10 @@ import { CockpitTurnTimeline } from "../components/CockpitTurnTimeline";
 import { getVisibleTurns } from "../lib/cockpit";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { ReviewPanel } from "../components/ReviewPanel";
+import {
+  CockpitReadFilesWidget,
+  CockpitSessionCounters,
+} from "../components/CockpitSessionWidgets";
 import { workspaceRelativePath } from "../utils";
 import { piRpcSendInput } from "../services/piRpc";
 import { formatReviewMessage } from "../lib/review";
@@ -103,6 +111,8 @@ export function TaskCockpitPane() {
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
   const editingNowPath = useAppSelector(selectEditingNowPath);
   const turns = useAppSelector(selectTurns);
+  const sessionReadFiles = useAppSelector(selectLiveSessionReadFiles);
+  const sessionCounters = useAppSelector(selectLiveSessionCounters);
 
   // --- Auto-commit and auto-open toggles moved to Sidebar files section header (T092) ---
 
@@ -319,6 +329,16 @@ export function TaskCockpitPane() {
             📁 Reveal
           </button>
         </div>
+      </section>
+
+      <section className="task-cockpit-session-widgets">
+        <CockpitSessionCounters counters={sessionCounters} />
+        <CockpitReadFilesWidget
+          files={sessionReadFiles}
+          onOpenFile={(path) => dispatch(openFile({ path, source: "project" }))}
+          onRevealFile={(path) => dispatch(revealFileInProjectBrowser({ filePath: path }))}
+          onCopyPath={(path) => void navigator.clipboard?.writeText(path)}
+        />
       </section>
 
       <div

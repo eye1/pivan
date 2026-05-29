@@ -1362,6 +1362,155 @@ code {
   text-decoration: underline;
 }
 
+.task-cockpit-session-widgets {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.72fr) minmax(360px, 1.28fr);
+  gap: 10px;
+  min-height: 0;
+}
+
+.cockpit-session-widget {
+  min-width: 0;
+  border: 1px solid #393b40;
+  border-radius: 12px;
+  background: #26282c;
+  padding: 10px;
+}
+
+.cockpit-session-widget-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: flex-start;
+  margin-bottom: 8px;
+}
+
+.cockpit-session-widget-header h3 {
+  margin: 0;
+  color: var(--text-heading);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cockpit-session-widget-header p,
+.cockpit-read-files-empty,
+.cockpit-read-file-meta,
+.cockpit-session-counter-label {
+  margin: 2px 0 0;
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
+.cockpit-session-widget-count {
+  flex-shrink: 0;
+  border: 1px solid #4e5157;
+  border-radius: 999px;
+  padding: 2px 7px;
+  color: var(--text-soft);
+  font-size: 10px;
+}
+
+.cockpit-session-counter-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.cockpit-session-counter {
+  min-width: 0;
+  border: 1px solid #34363b;
+  border-radius: 8px;
+  background: #2b2d30;
+  padding: 7px 8px;
+}
+
+.cockpit-session-counter-value {
+  display: block;
+  color: var(--text-heading);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.cockpit-read-files-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 148px;
+  overflow: auto;
+}
+
+.cockpit-read-file-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "main actions"
+    "meta actions";
+  gap: 2px 8px;
+  align-items: center;
+  border: 1px solid #34363b;
+  border-radius: 8px;
+  background: #2b2d30;
+  padding: 7px 8px;
+}
+
+.cockpit-read-file-main {
+  grid-area: main;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cockpit-read-file-main:hover .cockpit-read-file-name {
+  text-decoration: underline;
+}
+
+.cockpit-read-file-name,
+.cockpit-read-file-path {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cockpit-read-file-name {
+  color: var(--text-heading);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.cockpit-read-file-path {
+  color: var(--text-soft);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+}
+
+.cockpit-read-file-meta {
+  grid-area: meta;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cockpit-read-file-actions {
+  grid-area: actions;
+  display: flex;
+  gap: 4px;
+}
+
+.cockpit-read-file-status.available {
+  color: var(--success-fg);
+}
+
+.cockpit-read-file-status.unavailable {
+  color: var(--warning-fg);
+}
+
 .agent-diff-viewer {
   display: flex;
   flex-direction: column;
@@ -1728,6 +1877,10 @@ code {
 }
 
 @media (max-width: 1400px) {
+  .task-cockpit-session-widgets {
+    grid-template-columns: 1fr;
+  }
+
   .task-cockpit-grid.review-layout,
   .task-cockpit-grid.review-layout.checklist-open {
     grid-template-columns: 1fr;
