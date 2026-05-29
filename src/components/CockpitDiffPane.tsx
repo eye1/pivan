@@ -106,6 +106,7 @@ export function CockpitDiffPane({
   onDeleteComment,
   followLatest = true,
   onFollowLatestChange,
+  workspaceRoot = null,
 }: {
   selection: CockpitDiffSelection | null;
   turns: CockpitTurn[];
@@ -120,6 +121,7 @@ export function CockpitDiffPane({
   onDeleteComment: (id: string) => void;
   followLatest?: boolean;
   onFollowLatestChange?: (enabled: boolean) => void;
+  workspaceRoot?: string | null;
 }) {
   const selectedFile = useMemo(() => {
     if (!selection) return null;
@@ -198,7 +200,7 @@ export function CockpitDiffPane({
             {selectedFile.file.path.split("/").pop() ?? selectedFile.file.path}
           </div>
           <div className="task-cockpit-diff-subtitle">
-            {workspaceRelativePath(selectedFile.file.path, null)} · turn{" "}
+            {workspaceRelativePath(selectedFile.file.path, workspaceRoot)} · turn{" "}
             {formatTurnClock(selectedFile.turn.startedTs)}
             {!isViewingLatest ? (
               <span className="review-non-latest-hint">

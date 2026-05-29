@@ -1,10 +1,10 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
 import type { PiRpcDiffPayload, WorkspaceSummary } from "../../types";
-import { diffRecordFromPiRpcPayload } from "../../lib/diffRecords";
+import { canonicalizeDiffPath, diffRecordFromPiRpcPayload } from "../../lib/diffRecords";
 import { fileEdited, taskActivated } from "../slices/harnessSlice";
-import { diffRecordUpserted } from "../slices/diffRecordsSlice";
-import { taskRemembered, cockpitContentLoaded } from "../slices/sessionsSlice";
+import { diffRecordUpserted, diffRecordsClearedForSession } from "../slices/diffRecordsSlice";
+import { taskRemembered, sessionCleared, cockpitContentLoaded } from "../slices/sessionsSlice";
 import { findTaskForPath, joinPath } from "../../parsers";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../../services/workspace";
 import { tabsRefreshedFromDisk } from "../slices/tabsSlice";
@@ -30,19 +30,22 @@ export const processPiRpcFileEdited = createAsyncThunk<
     const state = getState() as RootState;
     const turnId =
       state.harness.sessionActivity[sessionId]?.currentTurnId ?? `turn-${sessionId}-${now}`;
+    const workspaceRoot = state.workspace.summary?.root ?? null;
+    const canonicalPath = canonicalizeDiffPath(filePath, workspaceRoot);
     const record = diffRecordFromPiRpcPayload({
       sessionId,
       rpcSessionId,
       turnId,
-      path: filePath,
+      path: canonicalPath,
+      workspaceRoot,
       now,
       diffPayload,
       toolCallId,
       toolName,
     });
     dispatch(diffRecordUpserted(record));
-    dispatch(fileEdited({ sessionId, filePaths: [filePath], now, diffRecordId: record.id }));
-    await dispatch(refreshTouchedFiles([filePath])).unwrap();
+    dispatch(fileEdited({ sessionId, filePaths: [canonicalPath], now, diffRecordId: record.id }));
+    await dispatch(refreshTouchedFiles([canonicalPath])).unwrap();
   },
 );
 
@@ -69,6 +72,8 @@ export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
     if (!workspaceSnapshot) return;
 
     const taskMatch = findTaskForPath(workspaceSnapshot, taskPath);
+    dispatch(sessionCleared(targetSessionId));
+    dispatch(diffRecordsClearedForSession(targetSessionId));
     dispatch(
       taskRemembered({
         sessionId: targetSessionId,

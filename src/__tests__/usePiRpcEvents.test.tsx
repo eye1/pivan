@@ -20,7 +20,7 @@ import {
   fileEditing,
   harnessSessionEnded,
 } from "../store/slices/harnessSlice";
-import { taskRemembered } from "../store/slices/sessionsSlice";
+import { sessionCleared } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
 import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
@@ -289,7 +289,7 @@ describe("usePiRpcEvents", () => {
     });
     expect(dispatch).toHaveBeenCalledWith(sessionDisconnected("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(harnessSessionEnded({ sessionId: 3 }));
-    expect(dispatch).toHaveBeenCalledWith(taskRemembered({ sessionId: 3, taskPath: null }));
+    expect(dispatch).toHaveBeenCalledWith(sessionCleared(3));
     expect(dispatch).toHaveBeenCalledWith(diffRecordsClearedForSession(3));
     expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
     expect(refreshPiRpcStats).toHaveBeenCalled();
@@ -345,7 +345,7 @@ describe("usePiRpcEvents", () => {
       });
       handlers.toolResult?.({
         sessionId: "sid-1",
-        cockpitSessionId: 999,
+        cockpitSessionId: 7,
         toolUseId: "tool-1",
         content: "ok",
         isError: false,
@@ -377,6 +377,89 @@ describe("usePiRpcEvents", () => {
         toolName: "edit",
       },
     });
+  });
+
+  it("ignores cockpit diff payloads not owned by the hook session", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() =>
+      usePiRpcEvents("sid-1", 7, true, pendingPromptRef, dispatch as never, setters),
+    );
+    await flush();
+
+    act(() => {
+      handlers.fileEdited?.({
+        sessionId: "sid-1",
+        cockpitSessionId: 999,
+        filePath: "src/a.ts",
+        diffPayload: { before: "a", after: "b" },
+        toolUseId: "tool-1",
+        name: "edit",
+      });
+    });
+    await flush();
+
+    expect(mockProcessPiRpcFileEdited).not.toHaveBeenCalled();
+  });
+
+  it("deduplicates file-edited and tool-result diffs for the same canonical path", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() =>
+      usePiRpcEvents("sid-1", 7, true, pendingPromptRef, dispatch as never, setters, "/ws"),
+    );
+    await flush();
+
+    act(() => {
+      handlers.toolUse?.({
+        sessionId: "sid-1",
+        cockpitSessionId: 7,
+        id: "tool-1",
+        name: "edit",
+        input: { path: "src/a.ts" },
+      });
+      handlers.fileEdited?.({
+        sessionId: "sid-1",
+        cockpitSessionId: 7,
+        toolUseId: "tool-1",
+        name: "edit",
+        filePath: "/ws/src/a.ts",
+        diffPayload: { before: "a", after: "b" },
+      });
+      handlers.toolResult?.({
+        sessionId: "sid-1",
+        cockpitSessionId: 7,
+        toolUseId: "tool-1",
+        content: "ok",
+        isError: false,
+        diffPayload: { before: "a", after: "b" },
+      });
+    });
+    await flush();
+
+    expect(mockProcessPiRpcFileEdited).toHaveBeenCalledTimes(1);
+    expect(mockProcessPiRpcFileEdited).toHaveBeenCalledWith({
+      sessionId: 7,
+      filePath: "/ws/src/a.ts",
+      diffPayload: { before: "a", after: "b" },
+      rpcSessionId: "sid-1",
+      toolCallId: "tool-1",
+      toolName: "edit",
+    });
+    expect(dispatch).toHaveBeenCalledWith(
+      toolUseEnded({
+        sessionId: "sid-1",
+        toolUseId: "tool-1",
+        content: "ok",
+        isError: false,
+        toolName: "edit",
+        filePath: "src/a.ts",
+        diffRecordId: "pi:7:tool-1:/ws/src/a.ts",
+        diffPayload: undefined,
+      }),
+    );
   });
 
   it("surfaces native Pi git sync failures as persistent notifications", async () => {

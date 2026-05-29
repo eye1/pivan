@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { DiffRecord } from "../types";
+import { canonicalizeDiffPath, diffRecordFromPiRpcPayload } from "../lib/diffRecords";
 import {
   diffRecordsSlice,
   diffRecordUpserted,
@@ -27,6 +28,27 @@ function record(patch: Partial<DiffRecord> = {}): DiffRecord {
 function emptyState(): DiffRecordsState {
   return { byId: {}, order: [], bySessionId: {}, byPath: {} };
 }
+
+describe("diff record path helpers", () => {
+  it("canonicalizes relative paths against the workspace root", () => {
+    expect(canonicalizeDiffPath("src/a.ts", "/ws")).toBe("/ws/src/a.ts");
+    expect(canonicalizeDiffPath("/ws/src/a.ts", "/ws")).toBe("/ws/src/a.ts");
+  });
+
+  it("uses canonical paths for Pi RPC record identity and storage", () => {
+    const diffRecord = diffRecordFromPiRpcPayload({
+      sessionId: 1,
+      path: "src/a.ts",
+      workspaceRoot: "/ws",
+      now: 1000,
+      diffPayload: { before: "old", after: "new" },
+      toolCallId: "tool-1",
+    });
+
+    expect(diffRecord.id).toBe("pi:1:tool-1:/ws/src/a.ts");
+    expect(diffRecord.path).toBe("/ws/src/a.ts");
+  });
+});
 
 describe("diffRecordsSlice", () => {
   it("upserts a record and indexes it by session and path", () => {

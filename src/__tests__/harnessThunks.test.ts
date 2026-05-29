@@ -6,7 +6,9 @@ import { selectionSlice } from "../store/slices/selectionSlice";
 import { tabsSlice } from "../store/slices/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { workspaceSlice, workspaceLoaded } from "../store/slices/workspaceSlice";
+import { diffRecordsSlice, diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 import {
+  processPiRpcFileEdited,
   processTaskActivatedForLivePiRpcSession,
   refreshLiveCockpitContentForTouchedFiles,
 } from "../store/thunks/harnessThunks";
@@ -60,6 +62,7 @@ function createStore() {
       tabs: tabsSlice.reducer,
       uiPrefs: uiPrefsSlice.reducer,
       workspace: workspaceSlice.reducer,
+      diffRecords: diffRecordsSlice.reducer,
     },
   });
   store.dispatch(workspaceLoaded(WS));
@@ -136,6 +139,54 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
 
     const state = store.getState() as RootState;
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# refreshed content");
+  });
+
+  it("canonicalizes relative Pi edit paths to workspace paths", async () => {
+    const store = createStore();
+    setupLiveSession(store, 1);
+
+    await store.dispatch(
+      processPiRpcFileEdited({
+        sessionId: 1,
+        filePath: "src/a.ts",
+        diffPayload: { before: "old", after: "new" },
+        rpcSessionId: "sid-1",
+        toolCallId: "tool-1",
+        toolName: "edit",
+      }),
+    );
+
+    const state = store.getState() as RootState;
+    const recordId = "pi:1:tool-1:/ws/src/a.ts";
+    expect(state.diffRecords.byId[recordId]?.path).toBe("/ws/src/a.ts");
+    expect(state.harness.sessionActivity[1]?.turns[0].files["/ws/src/a.ts"]).toBeDefined();
+  });
+
+  it("clears stale session diff state when a new task activates", async () => {
+    const store = createStore();
+    setupLivePiRpcSession(store, 1);
+    store.dispatch({
+      type: "sessions/cockpitDiffSelected",
+      payload: { sessionId: 1, selection: { turnId: "old-turn", path: "/ws/old.ts" } },
+    });
+    store.dispatch(
+      diffRecordUpserted({
+        id: "pi:1:tool-1:/ws/old.ts",
+        source: "pi-rpc-tool-result-diff",
+        path: "/ws/old.ts",
+        createdTs: 1000,
+        before: "old",
+        after: "new",
+        sessionId: 1,
+      }),
+    );
+
+    await store.dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: TASK_PATH }));
+
+    const state = store.getState() as RootState;
+    expect(state.sessions.byId[1]?.taskPath).toBe(TASK_PATH);
+    expect(state.sessions.byId[1]?.cockpitDiffSelection).toBeNull();
+    expect(state.diffRecords.bySessionId[1]).toBeUndefined();
   });
 
   it("keeps cockpit visibility user-driven while content follows live session", async () => {

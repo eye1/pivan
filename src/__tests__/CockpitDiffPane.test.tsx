@@ -143,6 +143,24 @@ describe("CockpitDiffPane component", () => {
     expect(screen.getByTestId("pi-tool-diff-cockpit")).toBeDefined();
   });
 
+  it("displays cockpit diff paths relative to the workspace root", () => {
+    const turn = makeTurnWithEdits(1);
+    const selection: CockpitDiffSelection = {
+      turnId: "turn-1",
+      path: "/ws/repohub-gui/src/App.tsx",
+    };
+    render(
+      <CockpitDiffPane
+        {...defaultProps}
+        selection={selection}
+        turns={[turn]}
+        workspaceRoot="/ws"
+      />,
+    );
+
+    expect(screen.getByText(/repohub-gui\/src\/App\.tsx/)).toBeDefined();
+  });
+
   it("renders and toggles the follow-latest affordance", () => {
     const turn = makeTurnWithEdits(1);
     const selection: CockpitDiffSelection = {

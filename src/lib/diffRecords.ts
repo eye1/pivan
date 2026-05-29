@@ -1,7 +1,22 @@
 import type { DiffRecord, DiffRecordSource, EditSource, PiRpcDiffPayload } from "../types";
 
+function normalizeSlashes(path: string): string {
+  return path.replace(/\\/g, "/");
+}
+
+function trimTrailingSlash(path: string): string {
+  return path.replace(/\/+$/, "");
+}
+
+export function canonicalizeDiffPath(path: string, workspaceRoot?: string | null): string {
+  const normalized = normalizeSlashes(path).trim();
+  if (!normalized) return "unknown";
+  if (!workspaceRoot || normalized.startsWith("/")) return normalized;
+  return `${trimTrailingSlash(normalizeSlashes(workspaceRoot))}/${normalized.replace(/^\.\//, "")}`;
+}
+
 function normalizePathForId(path: string): string {
-  return path.replace(/\s+/g, " ").trim() || "unknown";
+  return canonicalizeDiffPath(path).replace(/\s+/g, " ").trim() || "unknown";
 }
 
 export function buildPiRpcDiffRecordId({
@@ -45,6 +60,7 @@ export function diffRecordFromPiRpcPayload({
   rpcSessionId,
   turnId,
   path,
+  workspaceRoot,
   now,
   diffPayload,
   toolCallId,
@@ -54,6 +70,7 @@ export function diffRecordFromPiRpcPayload({
   rpcSessionId?: string;
   turnId?: string;
   path: string;
+  workspaceRoot?: string | null;
   now: number;
   diffPayload: PiRpcDiffPayload;
   toolCallId?: string;
@@ -61,10 +78,11 @@ export function diffRecordFromPiRpcPayload({
 }): DiffRecord {
   const resolvedToolCallId = toolCallId ?? diffPayload.toolCallId;
   const resolvedToolName = toolName ?? diffPayload.toolName;
+  const canonicalPath = canonicalizeDiffPath(path, workspaceRoot);
   return {
-    id: buildPiRpcDiffRecordId({ sessionId, toolCallId: resolvedToolCallId, path }),
+    id: buildPiRpcDiffRecordId({ sessionId, toolCallId: resolvedToolCallId, path: canonicalPath }),
     source: diffRecordSourceFromPiPayload(diffPayload, resolvedToolName),
-    path,
+    path: canonicalPath,
     createdTs: now,
     before: diffPayload.before,
     after: diffPayload.after,

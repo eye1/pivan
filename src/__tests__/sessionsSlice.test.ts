@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   sessionsSlice,
   taskRemembered,
+  sessionCleared,
   cockpitDiffSelected,
   cockpitFollowLatestSet,
   reviewCommentAdded,
@@ -57,6 +58,39 @@ describe("sessionsSlice — task remembered", () => {
     let s = reduce(emptyState, taskRemembered({ sessionId: 1, taskPath: "/t" }));
     s = reduce(s, taskRemembered({ sessionId: 1, taskPath: null }));
     expect(s.byId[1].taskPath).toBeNull();
+  });
+});
+
+describe("sessionsSlice — session cleared", () => {
+  it("resets task, cockpit content, diff selection, and review state for one session", () => {
+    let s = seedFullSession(emptyState, 1);
+    s = reduce(
+      s,
+      sessionsSlice.actions.cockpitContentLoaded({
+        sessionId: 1,
+        checklistPath: "/ws/task/v1/checklist.md",
+        checklistContent: "# old",
+        tracePath: "/ws/task/v1/trace.md",
+        traceContent: "# trace",
+      }),
+    );
+    s = seedFullSession(s, 2);
+
+    s = reduce(s, sessionCleared(1));
+
+    expect(s.byId[1]).toEqual({
+      taskPath: null,
+      cockpitDiffSelection: null,
+      cockpitFollowLatest: true,
+      reviewComments: [],
+      overallByTurn: {},
+      cockpitChecklistPath: null,
+      cockpitChecklistContent: "",
+      cockpitTracePath: null,
+      cockpitTraceContent: null,
+    });
+    expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T001");
+    expect(s.byId[2].reviewComments).toHaveLength(1);
   });
 });
 

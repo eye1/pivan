@@ -7,7 +7,7 @@ import {
   piRpcSessionUnregistered,
   harnessSessionEnded,
 } from "../store/slices/harnessSlice";
-import { taskRemembered } from "../store/slices/sessionsSlice";
+import { sessionCleared } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { selectPiStatuses } from "../store/selectors/piRpcSelectors";
 import { piRpcStartSession, piRpcCloseSession } from "../services/piRpc";
@@ -98,7 +98,7 @@ export function PiSessionPanel() {
       await piRpcCloseSession(sessionId);
       if (closingCockpitSessionId !== null && closingCockpitSessionId !== undefined) {
         dispatch(harnessSessionEnded({ sessionId: closingCockpitSessionId }));
-        dispatch(taskRemembered({ sessionId: closingCockpitSessionId, taskPath: null }));
+        dispatch(sessionCleared(closingCockpitSessionId));
         dispatch(diffRecordsClearedForSession(closingCockpitSessionId));
         dispatch(piRpcSessionUnregistered(closingCockpitSessionId));
       }

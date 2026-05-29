@@ -3449,6 +3449,13 @@ code {
   border-collapse: collapse;
 }
 
+.read-only-diff-viewer--unified table,
+.read-only-diff-empty-side,
+.pi-tool-diff-cockpit table {
+  min-width: 100%;
+  width: max-content;
+}
+
 .read-only-diff-viewer pre {
   margin: 0;
   white-space: pre;

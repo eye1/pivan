@@ -99,6 +99,7 @@ describe("computeFileWatchRoutes", () => {
       ["Rust target", `${ROOT}/repohub-gui/src-tauri/target/debug/repohub-gui`],
       ["frontend dist", `${ROOT}/repohub-gui/dist/index.html`],
       ["coverage", `${ROOT}/repohub-gui/coverage/lcov.info`],
+      ["state log", `${ROOT}/.repohub-gui-state-log/2026-05-29.jsonl`],
     ])("does NOT set refreshGitData for noisy path: %s", (_label, noisyPath) => {
       expect(computeFileWatchRoutes(fileEvent(noisyPath), state()).refreshGitData).toBe(false);
     });

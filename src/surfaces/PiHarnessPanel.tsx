@@ -167,6 +167,7 @@ export function PiHarnessPanel({
   );
   const error = sessionState?.error ?? null;
   const autoCommitEnabled = useAppSelector((s: RootState) => s.uiPrefs.autoCommitEnabled);
+  const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
 
   // ── Focus input when parent signals ──
   useEffect(() => {
@@ -216,6 +217,7 @@ export function PiHarnessPanel({
     pendingCockpitPromptRef,
     dispatch,
     rpcSetters,
+    workspaceRoot,
   );
 
   // ── Auto-scroll ──

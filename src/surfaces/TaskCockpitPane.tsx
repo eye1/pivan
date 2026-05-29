@@ -341,6 +341,7 @@ export function TaskCockpitPane() {
             }}
             onRevealFile={(filePath) => dispatch(revealFileInProjectBrowser({ filePath }))}
             onOpenAgentDiffTab={(path, edits) => dispatch(agentDiffTabOpened({ path, edits }))}
+            workspaceRoot={workspaceRoot}
           />
         </section>
 
@@ -365,6 +366,7 @@ export function TaskCockpitPane() {
               if (liveCockpitSessionId !== null)
                 dispatch(cockpitFollowLatestSet({ sessionId: liveCockpitSessionId, enabled }));
             }}
+            workspaceRoot={workspaceRoot}
           />
         </section>
 

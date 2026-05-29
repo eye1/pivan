@@ -66,7 +66,14 @@ export function computeFileWatchRoutes(
     // Skip git refresh for paths that cannot affect tracked working-tree state.
     // node_modules, Rust build artifacts, frontend dist, coverage reports, and git
     // internals all produce watcher noise but are never shown in `git status`.
-    const NOISY_SEGMENTS = ["/node_modules/", "/.git/", "/target/", "/dist/", "/coverage/"];
+    const NOISY_SEGMENTS = [
+      "/node_modules/",
+      "/.git/",
+      "/target/",
+      "/dist/",
+      "/coverage/",
+      "/.repohub-gui-state-log/",
+    ];
     const isNoisyPath = NOISY_SEGMENTS.some((seg) => path.includes(seg));
     routes.refreshGitData = !isNoisyPath && event.subKind !== "deleted";
 

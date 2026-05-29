@@ -143,7 +143,9 @@ export function PiCodePreview({
       ref={previewRef}
       onScroll={handleScroll}
     >
-      <pre className="pi-code-preview-pre" ref={contentRef}>{text}</pre>
+      <pre className="pi-code-preview-pre" ref={contentRef}>
+        {text}
+      </pre>
       {truncated && (
         <div className="pi-code-preview-truncated">
           Preview truncated at {maxChars.toLocaleString()} characters.
