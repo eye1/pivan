@@ -331,20 +331,20 @@ export function TaskCockpitPane() {
         </div>
       </section>
 
-      <section className="task-cockpit-session-widgets">
-        <CockpitSessionCounters counters={sessionCounters} />
-        <CockpitReadFilesWidget
-          files={sessionReadFiles}
-          onOpenFile={(path) => dispatch(openFile({ path, source: "project" }))}
-          onRevealFile={(path) => dispatch(revealFileInProjectBrowser({ filePath: path }))}
-          onCopyPath={(path) => void navigator.clipboard?.writeText(path)}
-        />
-      </section>
-
       <div
         className={`task-cockpit-grid review-layout${isCockpitRailExpanded ? " checklist-open" : " checklist-closed"}`}
         style={{ ["--rail-width" as string]: `${cockpitRailWidth}px` }}
       >
+        <section className="task-cockpit-session-widgets">
+          <CockpitSessionCounters counters={sessionCounters} />
+          <CockpitReadFilesWidget
+            files={sessionReadFiles}
+            onOpenFile={(path) => dispatch(openFile({ path, source: "project" }))}
+            onRevealFile={(path) => dispatch(revealFileInProjectBrowser({ filePath: path }))}
+            onCopyPath={(path) => void navigator.clipboard?.writeText(path)}
+          />
+        </section>
+
         <section className="task-cockpit-column task-cockpit-timeline-column">
           <CockpitTurnTimeline
             turns={visibleTurns}
