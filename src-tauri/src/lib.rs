@@ -204,42 +204,72 @@ fn delete_workspace_entry(path: String) -> Result<(), String> {
     workspace_ops::delete_workspace_entry(path)
 }
 
-#[tauri::command]
-fn list_all_git_changes() -> Result<Vec<GitRepoStatus>, String> {
-    git_ops::list_all_git_changes()
+async fn run_git_job<T, F>(label: &'static str, job: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce() -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(job)
+        .await
+        .map_err(|err| format!("Git backend job {label} failed to join: {err}"))?
 }
 
 #[tauri::command]
-fn read_git_head_file(path: String) -> Result<Option<String>, String> {
-    git_ops::read_git_head_file(path)
+async fn list_all_git_changes() -> Result<Vec<GitRepoStatus>, String> {
+    run_git_job("list_all_git_changes", git_ops::list_all_git_changes).await
 }
 
 #[tauri::command]
-fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
-    git_ops::resolve_git_hub_url(path)
+async fn read_git_head_file(path: String) -> Result<Option<String>, String> {
+    run_git_job("read_git_head_file", move || {
+        git_ops::read_git_head_file(path)
+    })
+    .await
 }
 
 #[tauri::command]
-fn commit_and_push_all(path: String, message: Option<String>) -> Result<String, String> {
-    git_ops::commit_and_push_all(path, message)
+async fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
+    run_git_job("resolve_git_hub_url", move || {
+        git_ops::resolve_git_hub_url(path)
+    })
+    .await
 }
 
 #[tauri::command]
-fn sync_workspace_on_pi_start() -> Result<String, String> {
-    git_ops::sync_workspace_on_pi_start()
+async fn commit_and_push_all(path: String, message: Option<String>) -> Result<String, String> {
+    run_git_job("commit_and_push_all", move || {
+        git_ops::commit_and_push_all(path, message)
+    })
+    .await
 }
 
 #[tauri::command]
-fn sync_workspace_on_pi_turn_done(
+async fn sync_workspace_on_pi_start() -> Result<String, String> {
+    run_git_job(
+        "sync_workspace_on_pi_start",
+        git_ops::sync_workspace_on_pi_start,
+    )
+    .await
+}
+
+#[tauri::command]
+async fn sync_workspace_on_pi_turn_done(
     auto_commit_enabled: bool,
     pending_paths: Vec<String>,
 ) -> Result<String, String> {
-    git_ops::sync_workspace_on_pi_turn_done(auto_commit_enabled, pending_paths)
+    run_git_job("sync_workspace_on_pi_turn_done", move || {
+        git_ops::sync_workspace_on_pi_turn_done(auto_commit_enabled, pending_paths)
+    })
+    .await
 }
 
 #[tauri::command]
-fn sync_workspace_harness_changes() -> Result<String, String> {
-    git_ops::sync_workspace_harness_changes()
+async fn sync_workspace_harness_changes() -> Result<String, String> {
+    run_git_job(
+        "sync_workspace_harness_changes",
+        git_ops::sync_workspace_harness_changes,
+    )
+    .await
 }
 
 // ── Pi RPC commands ──

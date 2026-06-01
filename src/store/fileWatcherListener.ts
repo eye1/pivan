@@ -1,7 +1,7 @@
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { AppDispatch, RootState } from "./store";
 import type { FileWatchEvent, FileWatchEventKind } from "./fileWatcherRoutes";
-import { computeFileWatchRoutes } from "./fileWatcherRoutes";
+import { computeFileWatchRoutes, isGitSurfaceLive } from "./fileWatcherRoutes";
 import { refreshOpenCleanTabsFromDisk } from "./thunks/tabsThunks";
 import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "./thunks/workspaceThunks";
 import { loadAllGitStatus, loadDiff, runHarnessGitCleanup } from "./thunks/gitThunks";
@@ -12,6 +12,7 @@ import {
 } from "./thunks/harnessThunks";
 import { classifyGitSyncPath } from "../lib/gitSync";
 import { wasRecentlySaved } from "./recentlySaved";
+import { tracePerformance } from "../lib/performanceTrace";
 
 interface TauriFileWatchEvent {
   path: string;
@@ -73,17 +74,24 @@ export async function startFileWatcherListener(
     const coalescedDispatch = (targetName: string, fn: () => void, delayMs = 50) => {
       const existing = schedules.get(targetName);
       if (existing) clearTimeout(existing);
+      tracePerformance("fileWatcherSchedule", { targetName, delayMs });
       schedules.set(
         targetName,
         setTimeout(() => {
           schedules.delete(targetName);
+          const startedAt = performance.now();
           fn();
+          const durationMs = performance.now() - startedAt;
+          tracePerformance("fileWatcherDispatch", {
+            targetName,
+            durationMs: Math.round(durationMs),
+          });
         }, delayMs),
       );
     };
 
     const refreshGitFromMetadata = () => {
-      dispatch(loadAllGitStatus({ background: true }));
+      dispatch(loadAllGitStatus({ background: true, throttle: true }));
       const selectedDiffPath = getState().git.selectedDiffPath;
       if (selectedDiffPath) {
         dispatch(
@@ -95,12 +103,30 @@ export async function startFileWatcherListener(
       }
     };
 
-    const handleGitMetadataEvent = () => {
+    const handleGitMetadataEvent = (payload: TauriFileWatchEvent) => {
+      tracePerformance("fileWatcherEvent", {
+        eventKind: "git-metadata-changed",
+        path: payload.path,
+        subKind: payload.kind,
+      });
+      if (!isGitSurfaceLive(getState())) {
+        tracePerformance("fileWatcherIgnored", {
+          eventKind: "git-metadata-changed",
+          path: payload.path,
+          reason: "git-surface-not-live",
+        });
+        return;
+      }
       coalescedDispatch("refreshGitFromMetadata", refreshGitFromMetadata, GIT_METADATA_DEBOUNCE_MS);
     };
 
     const handleEvent = (eventKind: FileWatchEventKind, payload: TauriFileWatchEvent) => {
       const event: FileWatchEvent = { kind: eventKind, path: payload.path, subKind: payload.kind };
+      tracePerformance("fileWatcherEvent", {
+        eventKind,
+        path: payload.path,
+        subKind: payload.kind,
+      });
 
       if (eventKind === "file-changed") {
         const workspaceRoot = getState().workspace.summary?.root ?? null;
@@ -129,6 +155,15 @@ export async function startFileWatcherListener(
       if (skipDownstream) return;
 
       const routes = computeFileWatchRoutes(event, getState());
+      tracePerformance("fileWatcherRoutes", {
+        eventKind,
+        path: payload.path,
+        refreshTabs: routes.refreshTabs,
+        refreshWorkspaceSummary: routes.refreshWorkspaceSummary,
+        refreshGitData: routes.refreshGitData,
+        refreshDiffPath: routes.refreshDiffPath,
+        reloadDirectory: routes.reloadDirectory,
+      });
 
       if (eventKind === "file-changed") {
         if (isLiveCockpitArtifactPath(payload.path, getState())) {
@@ -161,7 +196,7 @@ export async function startFileWatcherListener(
       if (routes.refreshGitData) {
         coalescedDispatch(
           "loadAllGitStatus",
-          () => dispatch(loadAllGitStatus({ background: true })),
+          () => dispatch(loadAllGitStatus({ background: true, throttle: true })),
           GIT_DEBOUNCE_MS,
         );
       }
@@ -196,9 +231,8 @@ export async function startFileWatcherListener(
       handleEvent("directory-changed", event.payload);
     });
 
-    const unlistenGitMetadata = await listen<TauriFileWatchEvent>(
-      "git-metadata-changed",
-      handleGitMetadataEvent,
+    const unlistenGitMetadata = await listen<TauriFileWatchEvent>("git-metadata-changed", (event) =>
+      handleGitMetadataEvent(event.payload),
     );
 
     unlistenFileFn = unlistenFile;

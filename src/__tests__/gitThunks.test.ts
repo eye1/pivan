@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { configureStore } from "@reduxjs/toolkit";
 import { gitSlice, gitSyncPathMarked } from "../store/slices/gitSlice";
 import { tabsSlice } from "../store/slices/tabsSlice";
@@ -72,6 +72,10 @@ describe("gitThunks", () => {
     vi.clearAllMocks();
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("loadAllGitStatus stores grouped repo status and selects the first changed file", async () => {
     mockListAllGitChanges.mockResolvedValue([
       {
@@ -116,6 +120,23 @@ describe("gitThunks", () => {
     await store.dispatch(loadAllGitStatus({ background: true }));
     expect(loadingDuringFetch).toBe(false);
     expect(store.getState().git.isLoadingAllReposGitStatus).toBe(false);
+  });
+
+  it("throttles watcher-driven background git status refreshes to one per 10 seconds", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2030-01-01T00:00:00Z"));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(loadAllGitStatus({ background: true, throttle: true }));
+    await store.dispatch(loadAllGitStatus({ background: true, throttle: true }));
+
+    expect(mockListAllGitChanges).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(mockListAllGitChanges).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mockListAllGitChanges).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
   });
 
   it("loadAllGitStatus surfaces a workspace error on failure", async () => {

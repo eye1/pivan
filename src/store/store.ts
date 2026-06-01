@@ -35,12 +35,10 @@ export const store = configureStore({
   },
   middleware: (getDefaultMiddleware) => {
     const chain = getDefaultMiddleware();
-    // Phase 2: actionLogMiddleware registered only in dev mode.
-    if (import.meta.env.DEV) {
-      const override = globalThis.localStorage?.getItem("repohub-gui.state-log");
-      if (override !== "force-off") {
-        chain.push(actionLogMiddleware);
-      }
+    const override = globalThis.localStorage?.getItem("repohub-gui.state-log");
+    // Dev by default; release only when explicitly forced on for diagnostics.
+    if ((import.meta.env.DEV && override !== "force-off") || override === "force-on") {
+      chain.push(actionLogMiddleware);
     }
     return chain;
   },

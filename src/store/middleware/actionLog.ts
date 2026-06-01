@@ -1,5 +1,6 @@
 import type { Middleware } from "@reduxjs/toolkit";
 import { invoke } from "@tauri-apps/api/core";
+import { setPerformanceTraceWorkspaceRoot, tracePerformance } from "../../lib/performanceTrace";
 import type { RootState } from "../store";
 
 // Action log middleware — DEV MODE ONLY.
@@ -418,10 +419,18 @@ function clearBufferedTimeout(timeoutId: ReturnType<typeof setTimeout> | null) {
   }
 }
 
+function isActionLogForcedOn(): boolean {
+  return globalThis.localStorage?.getItem("repohub-gui.state-log") === "force-on";
+}
+
 async function flushLogLine(line: string) {
   if (!workspaceRoot) return; // Buffer not yet ready — workspace/loaded hasn't fired
   try {
-    await invoke("append_state_log_line", { workspaceRoot, line });
+    await invoke("append_state_log_line", {
+      workspaceRoot,
+      line,
+      force: isActionLogForcedOn(),
+    });
   } catch {
     // Never break dispatch on log failure.
   }
@@ -604,6 +613,13 @@ export const actionLogMiddleware: Middleware<object, RootState> =
     const perfNow = performance.now();
 
     const result = next(action);
+    const reducerDurationMs = performance.now() - perfNow;
+    if (reducerDurationMs >= 16) {
+      tracePerformance("reduxSlowAction", {
+        actionType: actionObj.type,
+        reducerDurationMs: Math.round(reducerDurationMs),
+      });
+    }
 
     // After reducer runs, build and flush log entry.
     if (shouldSkip(actionObj.type)) return result;
@@ -613,6 +629,7 @@ export const actionLogMiddleware: Middleware<object, RootState> =
     if (!workspaceRoot) {
       const state = storeApi.getState();
       workspaceRoot = state.workspace?.summary?.root ?? null;
+      setPerformanceTraceWorkspaceRoot(workspaceRoot);
     }
 
     try {

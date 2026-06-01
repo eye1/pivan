@@ -286,6 +286,15 @@ Some actions concern multiple slices. Use `extraReducers` + `createAction` for a
 
 ## Side Effects
 
+### Performance and event-backpressure rules
+
+- **16ms UI-frame rule:** reducers, selectors, and synchronous frontend event handlers must not do work expected to exceed one frame. If a Redux action repeatedly appears as `perf/reduxSlowAction`, split/coalesce the event or move work out of the reducer/render path.
+- **50ms backend-command rule:** Tauri commands expected to exceed ~50ms, spawn subprocesses, traverse directories recursively, parse large files, or do network work must be `async` commands and run blocking work via `tauri::async_runtime::spawn_blocking`.
+- **Backend-event rule:** work triggered by backend events (`file-changed`, `directory-changed`, `git-metadata-changed`, `pi-rpc:*`) must have explicit backpressure: coalesce, debounce, throttle, latest-only cancellation, or a bounded queue.
+- **Watcher-heavy-work rule:** file watcher routes must never dispatch unbounded expensive thunks directly. Every expensive watcher route needs a named throttle/debounce policy and tests.
+- **Manual user actions are allowed to be immediate, not blocking.** They may bypass watcher throttles, but long-running work still belongs in backend jobs and should show UI loading state.
+- Current event/performance audit: [event-performance-audit.md](event-performance-audit.md).
+
 - Tauri `invoke` calls go inside thunks (`createAsyncThunk`).
 - Tauri event subscriptions live in dedicated listener/hook modules:
   - `fileWatcherListener.ts` — subscribes to `file-changed` and `directory-changed`, dispatches per-route thunks via `computeFileWatchRoutes` and Pi RPC `.lock` task activation.
@@ -351,6 +360,22 @@ localStorage.setItem("repohub-gui.state-log", "force-off"); // disable in dev
 - **Streaming coalescing:** high-frequency pi RPC stream actions (`piRpc/toolCallUpdate`, `piRpc/textReceived`, `piRpc/thinkingReceived`) are window-coalesced before writing JSONL. The log keeps one summary entry per short burst instead of one line per token/chunk.
 - **Primary use:** developer/agent debugging of runtime behaviour, event ordering, and noisy/offender action types.
 - **Tail active log:** `tail .repohub-gui-state-log/$(date +%F).jsonl` or `scripts/repohub-state-tail.sh [N]`
+
+**Perf trace overlay (manual RCA):**
+
+For release/dev freezes, enable the low-volume perf overlay separately from full action logging:
+
+```js
+localStorage.setItem("repohub-gui.perf-trace", "on");
+// optional: full Redux action chain in release
+localStorage.setItem("repohub-gui.state-log", "force-on");
+```
+
+This writes `perf/*` JSONL lines into the same `.repohub-gui-state-log` directory, including file-watcher events/routes, scheduled watcher dispatches, git status/diff/sync durations, Redux reducer actions over 16ms, and main-thread stalls over 80ms. Summarize latest chains with:
+
+```bash
+node repohub-gui/scripts/perf-trace-graph.mjs .
+```
 
 **Quick offender scan (top action types by bytes in newest log):**
 

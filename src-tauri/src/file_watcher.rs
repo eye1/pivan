@@ -18,6 +18,7 @@ const IGNORE_PATTERNS: &[&str] = &[
     ".pytest_cache/",
     ".idea/",
     ".vscode/",
+    ".pi/",
     ".DS_Store",
     ".next/",
     "build/",
@@ -190,6 +191,7 @@ mod tests {
         assert!(is_ignored(Path::new("/ws/.pytest_cache/v/cache/nodeids")));
         assert!(is_ignored(Path::new("/ws/.idea/workspace.xml")));
         assert!(is_ignored(Path::new("/ws/.vscode/settings.json")));
+        assert!(is_ignored(Path::new("/ws/.pi/extensions/cache.json")));
     }
 
     #[test]

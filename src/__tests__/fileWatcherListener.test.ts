@@ -143,14 +143,14 @@ describe("fileWatcherListener pending git sync tracking", () => {
     await vi.advanceTimersByTimeAsync(1);
 
     expect(mockLoadAllGitStatus).toHaveBeenCalledTimes(1);
-    expect(mockLoadAllGitStatus).toHaveBeenCalledWith({ background: true });
+    expect(mockLoadAllGitStatus).toHaveBeenCalledWith({ background: true, throttle: true });
     expect(mockLoadDiff).toHaveBeenCalledWith({
       path: "/ws/README.md",
       openTabs: expect.any(Array),
     });
     expect(dispatch).toHaveBeenCalledWith({
       type: "git/loadAllStatus",
-      payload: { background: true },
+      payload: { background: true, throttle: true },
     });
     expect(dispatch).toHaveBeenCalledWith({
       type: "git/loadDiff",

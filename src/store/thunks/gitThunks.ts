@@ -24,37 +24,99 @@ import {
 import { notificationPush, workspaceErrorSet } from "../slices/uiPrefsSlice";
 import { selectEligiblePendingGitSyncPaths } from "../selectors/gitSelectors";
 import { formatError } from "../../lib/format";
+import { tracePerformance } from "../../lib/performanceTrace";
 
-export const loadAllGitStatus = createAsyncThunk<void, { background?: boolean } | undefined>(
-  "git/loadAllStatus",
-  async (arg, { dispatch }) => {
-    // Background refreshes (file-watcher triggered) skip the loading flag so the
-    // diff panel does not blink on every file save. Explicit user refreshes and
-    // post-commit reloads still show the spinner.
-    if (!arg?.background) {
-      dispatch(allReposGitLoadStarted());
+const GIT_STATUS_THROTTLE_MS = 10_000;
+let gitStatusScanInFlight = false;
+let gitStatusScanRerunRequested = false;
+let lastGitStatusScanStartedAt = Number.NEGATIVE_INFINITY;
+let scheduledGitStatusScan: ReturnType<typeof setTimeout> | null = null;
+
+export const loadAllGitStatus = createAsyncThunk<
+  void,
+  { background?: boolean; throttle?: boolean } | undefined
+>("git/loadAllStatus", async (arg, { dispatch }) => {
+  const initialBackground = Boolean(arg?.background);
+  const shouldThrottle = Boolean(arg?.throttle);
+  if (!shouldThrottle && scheduledGitStatusScan !== null) {
+    clearTimeout(scheduledGitStatusScan);
+    scheduledGitStatusScan = null;
+  }
+
+  if (shouldThrottle) {
+    const now = Date.now();
+    const remainingMs = lastGitStatusScanStartedAt + GIT_STATUS_THROTTLE_MS - now;
+    if (remainingMs > 0) {
+      if (scheduledGitStatusScan === null) {
+        tracePerformance("gitStatusThrottled", { delayMs: remainingMs });
+        scheduledGitStatusScan = setTimeout(() => {
+          scheduledGitStatusScan = null;
+          void dispatch(loadAllGitStatus({ background: true, throttle: true }));
+        }, remainingMs);
+      } else {
+        tracePerformance("gitStatusThrottleCoalesced", { delayMs: remainingMs });
+      }
+      return;
     }
-    try {
+  }
+
+  if (gitStatusScanInFlight) {
+    gitStatusScanRerunRequested = true;
+    tracePerformance("gitStatusCoalesced", { background: initialBackground });
+    return;
+  }
+
+  // Background refreshes (file-watcher triggered) skip the loading flag so the
+  // diff panel does not blink on every file save. Explicit user refreshes and
+  // post-commit reloads still show the spinner.
+  if (!initialBackground) {
+    dispatch(allReposGitLoadStarted());
+  }
+
+  gitStatusScanInFlight = true;
+  let scanCount = 0;
+  try {
+    do {
+      gitStatusScanRerunRequested = false;
+      const scanBackground = initialBackground || scanCount > 0;
+      scanCount += 1;
+      lastGitStatusScanStartedAt = Date.now();
+      const startedAt = performance.now();
+      tracePerformance("gitStatusStart", {
+        background: scanBackground,
+        throttled: shouldThrottle,
+      });
       const nextStatus = await listAllGitChanges();
-      if (arg?.background) {
+      tracePerformance("gitStatusEnd", {
+        background: scanBackground,
+        durationMs: Math.round(performance.now() - startedAt),
+        repoCount: nextStatus.length,
+        fileCount: nextStatus.reduce((total, repo) => total + repo.files.length, 0),
+      });
+      if (scanBackground) {
         dispatch(allReposGitStatusRefreshed(nextStatus));
       } else {
         dispatch(allReposGitStatusLoaded(nextStatus));
       }
       dispatch(workspaceErrorSet(null));
-    } catch (error) {
-      const msg = formatError(error, "load all git status");
-      dispatch(allReposGitStatusLoadFailed());
-      dispatch(workspaceErrorSet(msg));
-    }
-  },
-);
+    } while (gitStatusScanRerunRequested);
+  } catch (error) {
+    const msg = formatError(error, "load all git status");
+    dispatch(allReposGitStatusLoadFailed());
+    dispatch(workspaceErrorSet(msg));
+  } finally {
+    gitStatusScanInFlight = false;
+    gitStatusScanRerunRequested = false;
+  }
+});
 
 export const loadDiff = createAsyncThunk<void, { path: string; openTabs?: OpenTab[] }>(
   "git/loadDiff",
   async ({ path, openTabs = [] }, { dispatch }) => {
     dispatch(gitDiffLoadStarted(path));
     try {
+      const startedAt = performance.now();
+      tracePerformance("gitDiffStart", { path });
       const openProjectTab = openTabs.find(
         (tab) => tab.path === path && tab.kind === "project-file",
       );
@@ -78,6 +140,12 @@ export const loadDiff = createAsyncThunk<void, { path: string; openTabs?: OpenTa
       if (workingResult.status === "rejected")
         notices.push("File missing in working tree — showing deletion against HEAD.");
 
+      tracePerformance("gitDiffEnd", {
+        path,
+        durationMs: Math.round(performance.now() - startedAt),
+        originalLen: original?.length ?? 0,
+        modifiedLen: modified?.length ?? 0,
+      });
       dispatch(gitDiffLoaded({ path, original, modified }));
       if (notices.length > 0) {
         dispatch(gitDiffLoadFailed(notices.join(" ")));
@@ -102,10 +170,22 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
 
     dispatch(gitSyncStarted({ attemptedAt: Date.now() }));
     try {
+      const startedAt = performance.now();
+      tracePerformance("gitSyncStart", {
+        sessionId,
+        pathCount: pendingPaths.length,
+        autoCommitEnabled: state.uiPrefs.autoCommitEnabled,
+      });
       const message = await syncWorkspaceOnPiTurnDone(
         state.uiPrefs.autoCommitEnabled,
         pendingPaths,
       );
+      tracePerformance("gitSyncEnd", {
+        sessionId,
+        durationMs: Math.round(performance.now() - startedAt),
+        pathCount: pendingPaths.length,
+        ok: true,
+      });
       dispatch(gitSyncSucceeded({ paths: pendingPaths }));
       if (message.startsWith("⚠️")) {
         dispatch(
@@ -118,6 +198,11 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
       }
       await dispatch(loadAllGitStatus({ background: true }));
     } catch (error) {
+      tracePerformance("gitSyncEnd", {
+        sessionId,
+        pathCount: pendingPaths.length,
+        ok: false,
+      });
       dispatch(gitSyncFailed());
       const message = error instanceof Error ? error.message : String(error);
       dispatch(
@@ -140,7 +225,14 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
 
     dispatch(gitSyncStarted({ attemptedAt: Date.now() }));
     try {
+      const startedAt = performance.now();
+      tracePerformance("harnessGitCleanupStart", { reasonPath });
       const message = await syncWorkspaceHarnessChanges();
+      tracePerformance("harnessGitCleanupEnd", {
+        reasonPath,
+        durationMs: Math.round(performance.now() - startedAt),
+        ok: true,
+      });
       dispatch(gitSyncSucceeded({ paths: [] }));
       if (message.startsWith("⚠️")) {
         dispatch(
@@ -153,6 +245,7 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
       }
       await dispatch(loadAllGitStatus({ background: true }));
     } catch (error) {
+      tracePerformance("harnessGitCleanupEnd", { reasonPath, ok: false });
       dispatch(gitSyncFailed());
       const message = error instanceof Error ? error.message : String(error);
       dispatch(

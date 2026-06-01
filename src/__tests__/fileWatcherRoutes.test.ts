@@ -63,8 +63,13 @@ function state(overrides: Partial<FileWatchRouterState> = {}): FileWatchRouterSt
   return {
     tabs: { byId: {} },
     workspace: { summary: { root: ROOT }, expandedPaths: [] },
+    uiPrefs: { sidebarView: "tasks" },
     ...overrides,
   };
+}
+
+function diffState(overrides: Partial<FileWatchRouterState> = {}): FileWatchRouterState {
+  return state({ ...overrides, uiPrefs: { sidebarView: "diff" } });
 }
 
 function fileEvent(path: string, subKind = "modified"): FileWatchEvent {
@@ -88,9 +93,9 @@ function noop() {
 describe("computeFileWatchRoutes", () => {
   describe("file-changed", () => {
     it("sets refreshGitData for modified files", () => {
-      expect(computeFileWatchRoutes(fileEvent(`${ROOT}/src/main.rs`), state()).refreshGitData).toBe(
-        true,
-      );
+      expect(
+        computeFileWatchRoutes(fileEvent(`${ROOT}/src/main.rs`), diffState()).refreshGitData,
+      ).toBe(true);
     });
 
     it.each([
@@ -172,11 +177,17 @@ describe("computeFileWatchRoutes", () => {
       ).toBe(false);
     });
 
-    it("idle file (no tabs, non-epic) only sets refreshGitData", () => {
-      expect(computeFileWatchRoutes(fileEvent(`${ROOT}/src/lib.rs`), state())).toEqual({
+    it("idle file (no tabs, non-epic) only sets refreshGitData while diff surface is live", () => {
+      expect(computeFileWatchRoutes(fileEvent(`${ROOT}/src/lib.rs`), diffState())).toEqual({
         ...noop(),
         refreshGitData: true,
       });
+    });
+
+    it("does not refresh expensive git data when diff surface is not live", () => {
+      expect(computeFileWatchRoutes(fileEvent(`${ROOT}/src/lib.rs`), state()).refreshGitData).toBe(
+        false,
+      );
     });
 
     it("reloads parent directory when it is expanded", () => {

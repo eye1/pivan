@@ -22,10 +22,11 @@ pub(crate) fn init_state_log(workspace_root: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Append a JSONL line to the dev-only state log.
+/// Append a JSONL line to the state/perf log.
 ///
-/// In release builds, this is a silent no-op (gated on `cfg!(debug_assertions)`).
-/// In dev builds, writes to `<workspace_root>/.repohub-gui-state-log/<YYYY-MM-DD>.jsonl`.
+/// In release builds this is normally a silent no-op, but the frontend may pass
+/// `force: true` for explicit operator-enabled diagnostics. In dev builds it
+/// writes to `<workspace_root>/.repohub-gui-state-log/<YYYY-MM-DD>.jsonl`.
 /// Rotates the file when it exceeds 10 MB.
 ///
 /// Writes are serialised via `WRITE_LOCK` — concurrent dispatches never interleave
@@ -34,8 +35,9 @@ pub(crate) fn init_state_log(workspace_root: &str) -> Result<(), String> {
 pub(crate) async fn append_state_log_line(
     workspace_root: String,
     line: String,
+    force: Option<bool>,
 ) -> Result<(), String> {
-    if !cfg!(debug_assertions) {
+    if !cfg!(debug_assertions) && force != Some(true) {
         return Ok(());
     }
 
@@ -135,6 +137,7 @@ mod tests {
         tauri::async_runtime::block_on(append_state_log_line(
             dir.path().display().to_string(),
             "{\"kind\":\"test\"}".to_string(),
+            None,
         ))
         .unwrap();
 
@@ -158,6 +161,7 @@ mod tests {
         tauri::async_runtime::block_on(append_state_log_line(
             dir.path().display().to_string(),
             "after-rotate".to_string(),
+            None,
         ))
         .unwrap();
 

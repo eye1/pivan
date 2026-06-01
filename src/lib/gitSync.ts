@@ -17,6 +17,7 @@ const NOISY_SEGMENTS = [
   "/.pytest_cache/",
   "/.idea/",
   "/.vscode/",
+  "/.pi/",
 ];
 
 const NOISY_SUFFIXES = ["/.DS_Store"];

@@ -1,11 +1,23 @@
 // Lifecycle effects for App.tsx — keyboard shortcuts, global event listeners.
 // Extracted to satisfy the no-app-tsx-prop-relay rule: App.tsx must not call useEffect.
 import { useEffect } from "react";
-import { useAppDispatch } from "../store/hooks";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
+import type { RootState } from "../store/store";
 import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
+import {
+  setPerformanceTraceWorkspaceRoot,
+  startMainThreadStallMonitor,
+} from "../lib/performanceTrace";
 
 export function useAppLifecycle() {
   const dispatch = useAppDispatch();
+  const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
+
+  useEffect(() => {
+    setPerformanceTraceWorkspaceRoot(workspaceRoot);
+  }, [workspaceRoot]);
+
+  useEffect(() => startMainThreadStallMonitor(), []);
 
   // T083 — Cmd+E shortcut for recents picker (capture phase so it works with Pi input focused)
   useEffect(() => {

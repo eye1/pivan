@@ -23,6 +23,18 @@ export interface FileWatchRouterState {
     summary: { root: string } | null;
     expandedPaths: string[];
   };
+  uiPrefs?: {
+    sidebarView?: string;
+  };
+}
+
+function hasOpenGitDiffTab(state: FileWatchRouterState): boolean {
+  return Object.values(state.tabs.byId).some((tab) => tab.kind === "git-diff");
+}
+
+/** Git scans are expensive; only keep them live while the diff surface is actually visible. */
+export function isGitSurfaceLive(state: FileWatchRouterState): boolean {
+  return state.uiPrefs?.sidebarView === "diff" || hasOpenGitDiffTab(state);
 }
 
 /** Pure routing: maps a filesystem event to the set of thunks to dispatch. */
@@ -73,9 +85,10 @@ export function computeFileWatchRoutes(
       "/dist/",
       "/coverage/",
       "/.repohub-gui-state-log/",
+      "/.pi/",
     ];
     const isNoisyPath = NOISY_SEGMENTS.some((seg) => path.includes(seg));
-    routes.refreshGitData = !isNoisyPath && event.subKind !== "deleted";
+    routes.refreshGitData = !isNoisyPath && event.subKind !== "deleted" && isGitSurfaceLive(state);
 
     const parent = path.substring(0, path.lastIndexOf("/"));
     if (parent && state.workspace.expandedPaths.includes(parent)) {
