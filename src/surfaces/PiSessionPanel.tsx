@@ -18,6 +18,7 @@ import {
   sessionRemoved,
 } from "../store/slices/piRpcSlice";
 import { onDevBridgeCommand, reportDevBridgeResult } from "../services/devBridgeEvents";
+import { routePiCommand } from "../lib/pi";
 import { PiHarnessPanel } from "./PiHarnessPanel";
 
 interface PiTabInfo {
@@ -49,6 +50,18 @@ export function PiSessionPanel() {
       prev.map((t) => (t.sessionId === sessionId ? { ...t, label: newName } : t)),
     );
   }, []);
+
+  const promptRenamePiTab = useCallback(
+    (sessionId: string, currentName: string) => {
+      const requestedName = window.prompt("Rename Pi tab", currentName)?.trim();
+      if (!requestedName) return;
+      const action = routePiCommand(`/name ${requestedName}`, (name) =>
+        renamePiTab(sessionId, name),
+      );
+      if (action?.type === "rename") renamePiTab(sessionId, action.name);
+    },
+    [renamePiTab],
+  );
 
   const openPiTab = useCallback(() => {
     if (!workspaceRoot) return null;
@@ -171,12 +184,26 @@ export function PiSessionPanel() {
                     key={tab.sessionId}
                     className={`tree-button pi-session-tab-button ${piStatusClass}${isActive ? " active" : ""}`}
                     onClick={() => selectPiTab(tab.sessionId)}
+                    onKeyDown={(event) => {
+                      if (event.key !== "F2") return;
+                      event.preventDefault();
+                      event.stopPropagation();
+                      promptRenamePiTab(tab.sessionId, tab.label);
+                    }}
                     role="tab"
                     aria-selected={isActive}
                     title={`Pi Harness · ${tab.label}`}
                   >
                     <span className="pi-session-tab-main">
-                      <span className="pi-session-tab-label">
+                      <span
+                        className="pi-session-tab-label"
+                        title="Double-click or press F2 to rename this Pi tab"
+                        onDoubleClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          promptRenamePiTab(tab.sessionId, tab.label);
+                        }}
+                      >
                         <span className="pi-session-tab-status-dot" aria-hidden="true" />
                         <span>{tab.label}</span>
                       </span>

@@ -87,9 +87,11 @@ export function PiHarnessPanel({
   const [inputText, setInputText] = useState("");
   const [autoScroll, setAutoScroll] = useState(true);
   const activityFeedRef = useRef<HTMLDivElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const activityFeedContentRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingCockpitPromptRef = useRef<string | null>(null);
+  const lastSentInputRef = useRef<string | null>(null);
   const lastActivityScrollTopRef = useRef(0);
   const programmaticActivityScrollRef = useRef(false);
   const autoScrollRef = useRef(autoScroll);
@@ -228,13 +230,18 @@ export function PiHarnessPanel({
   const scrollActivityFeedToBottom = useCallback(() => {
     const el = activityFeedRef.current;
     if (!el) return;
-    const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
-    programmaticActivityScrollRef.current = true;
-    el.scrollTop = maxScrollTop;
-    lastActivityScrollTopRef.current = el.scrollTop;
-    window.requestAnimationFrame(() => {
-      programmaticActivityScrollRef.current = false;
-    });
+    const applyScroll = () => {
+      if (!autoScrollRef.current) return;
+      const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
+      programmaticActivityScrollRef.current = true;
+      el.scrollTop = maxScrollTop;
+      lastActivityScrollTopRef.current = el.scrollTop;
+      window.requestAnimationFrame(() => {
+        programmaticActivityScrollRef.current = false;
+      });
+    };
+    applyScroll();
+    window.requestAnimationFrame(applyScroll);
   }, []);
 
   const scheduleActivityFeedFollow = useCallback(() => {
@@ -268,21 +275,35 @@ export function PiHarnessPanel({
     return () => observer.disconnect();
   }, [scheduleActivityFeedFollow]);
 
+  useEffect(() => {
+    const textarea = inputRef.current;
+    const panel = panelRef.current;
+    if (!textarea || !panel) return;
+    const maxHeight = Math.max(32, Math.floor(panel.clientHeight * 0.5));
+    textarea.style.height = "0px";
+    const nextHeight = Math.min(textarea.scrollHeight, maxHeight);
+    textarea.style.height = `${nextHeight}px`;
+    textarea.style.overflowY = textarea.scrollHeight > maxHeight ? "auto" : "hidden";
+  }, [inputText]);
+
   const handleScroll = useCallback(() => {
     const el = activityFeedRef.current;
     if (!el) return;
     const previousTop = lastActivityScrollTopRef.current;
     const currentTop = el.scrollTop;
     lastActivityScrollTopRef.current = currentTop;
-    if (programmaticActivityScrollRef.current) return;
 
     const distanceFromBottom = el.scrollHeight - currentTop - el.clientHeight;
     const scrolledUp = currentTop < previousTop - 1;
     if (scrolledUp) {
+      autoScrollRef.current = false;
+      programmaticActivityScrollRef.current = false;
       setAutoScroll(false);
       return;
     }
+    if (programmaticActivityScrollRef.current) return;
     if (distanceFromBottom <= 4) {
+      autoScrollRef.current = true;
       setAutoScroll(true);
     }
   }, []);
@@ -330,6 +351,7 @@ export function PiHarnessPanel({
 
       const text = raw.trim();
       setInputText("");
+      lastSentInputRef.current = text;
 
       // Try command routing first
       const action = routePiCommand(text, onRename);
@@ -363,6 +385,31 @@ export function PiHarnessPanel({
       // Autocomplete navigation
       if (ac.handleAutocompleteKeyDown(e, handleSend, setInputText)) return;
 
+      if (e.key === "ArrowUp" && inputText.trim() === "" && lastSentInputRef.current) {
+        e.preventDefault();
+        setInputText(lastSentInputRef.current);
+        window.requestAnimationFrame(() => {
+          const input = inputRef.current;
+          if (!input) return;
+          input.selectionStart = input.value.length;
+          input.selectionEnd = input.value.length;
+        });
+        return;
+      }
+      if (e.key.toLowerCase() === "c" && e.ctrlKey && !e.metaKey && !e.altKey) {
+        const target = e.currentTarget as HTMLTextAreaElement;
+        const hasInputSelection = target.selectionStart !== target.selectionEnd;
+        const hasWindowSelection = Boolean(window.getSelection()?.toString());
+        if (hasInputSelection || hasWindowSelection) return;
+        e.preventDefault();
+        if (isRunning || isCompacting) {
+          void piRpcSendAbort(sessionId);
+          dispatch(turnAborted(sessionId));
+          return;
+        }
+        if (inputText.length > 0) setInputText("");
+        return;
+      }
       if (e.key === "Escape") {
         e.preventDefault();
         if (isRunning) {
@@ -376,7 +423,7 @@ export function PiHarnessPanel({
         handleSend();
       }
     },
-    [ac, handleSend, isRunning, sessionId, dispatch],
+    [ac, handleSend, inputText, isRunning, isCompacting, sessionId, dispatch],
   );
 
   // ── Answer a question ──
@@ -390,7 +437,7 @@ export function PiHarnessPanel({
   );
 
   return (
-    <div className="pi-panel">
+    <div className="pi-panel" ref={panelRef}>
       {/* Active question banner */}
       {activeQuestion && activeQuestion.method !== "select" && (
         <div className="pi-question-banner">

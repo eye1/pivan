@@ -24,6 +24,7 @@ import { sessionCleared } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
 import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
+import { diffPayloadIdentity } from "../lib/diffRecords";
 
 const { handlers, unlisten, mockProcessPiRpcFileEdited, mockFlushPendingGitSync, mockSyncOnStart } =
   vi.hoisted(() => ({
@@ -362,7 +363,7 @@ describe("usePiRpcEvents", () => {
         isError: false,
         toolName: "edit",
         filePath: "src/a.ts",
-        diffRecordId: "pi:7:tool-1:src/a.ts",
+        diffRecordId: `pi:7:tool-1:src/a.ts:${diffPayloadIdentity({ before: "const value = 8;", after: "const value = 9;" })}`,
         diffPayload: undefined,
       }),
     );
@@ -456,7 +457,7 @@ describe("usePiRpcEvents", () => {
         isError: false,
         toolName: "edit",
         filePath: "src/a.ts",
-        diffRecordId: "pi:7:tool-1:/ws/src/a.ts",
+        diffRecordId: `pi:7:tool-1:/ws/src/a.ts:${diffPayloadIdentity({ before: "a", after: "b" })}`,
         diffPayload: undefined,
       }),
     );

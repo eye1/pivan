@@ -192,6 +192,45 @@ describe("applySessionActivityEvent", () => {
     expect(edits[0]!.hunks).toHaveLength(1);
   });
 
+  it("preserves same-turn same-file diff-record edits when their record IDs differ", () => {
+    let map = emptyMap();
+    map = applySessionActivityEvent(map, SESSION_ID, {
+      type: "file-edited",
+      filePaths: ["/src/lib.ts"],
+      now: TS1,
+      diffRecordId: "pi:7:tool-1:/src/lib.ts:first",
+    });
+    map = applySessionActivityEvent(map, SESSION_ID, {
+      type: "file-edited",
+      filePaths: ["/src/lib.ts"],
+      now: TS1 + 1,
+      diffRecordId: "pi:7:tool-1:/src/lib.ts:second",
+    });
+
+    const edits = getActivity(map, SESSION_ID).turns[0]!.files["/src/lib.ts"]!.edits;
+    expect(edits).toHaveLength(2);
+    expect(edits.map((edit) => edit.diffRecordId)).toEqual([
+      "pi:7:tool-1:/src/lib.ts:first",
+      "pi:7:tool-1:/src/lib.ts:second",
+    ]);
+  });
+
+  it("deduplicates repeated notifications for the exact same diff record", () => {
+    let map = emptyMap();
+    for (let i = 0; i < 2; i += 1) {
+      map = applySessionActivityEvent(map, SESSION_ID, {
+        type: "file-edited",
+        filePaths: ["/src/lib.ts"],
+        now: TS1 + i,
+        diffRecordId: "pi:7:tool-1:/src/lib.ts:same",
+      });
+    }
+
+    const edits = getActivity(map, SESSION_ID).turns[0]!.files["/src/lib.ts"]!.edits;
+    expect(edits).toHaveLength(1);
+    expect(edits[0]!.ts).toBe(TS1 + 1);
+  });
+
   it("handles multiple sessions independently", () => {
     let map = emptyMap();
     map = applySessionActivityEvent(map, 1, { type: "agent-busy", now: TS1, note: "s1" });

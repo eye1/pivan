@@ -77,21 +77,28 @@ function editRecordFromDiffPayload(
 
 function mergeEditRecord(previousEdits: EditRecord[], nextEdit: EditRecord): EditRecord[] {
   const last = previousEdits[previousEdits.length - 1];
-  if (last && last.before === nextEdit.before && last.after === nextEdit.after) {
-    return [
-      ...previousEdits.slice(0, -1),
-      {
-        ...last,
-        ts: Math.max(last.ts, nextEdit.ts),
-        diffRecordId: nextEdit.diffRecordId ?? last.diffRecordId,
-        source: nextEdit.source ?? last.source,
-        toolCallId: nextEdit.toolCallId ?? last.toolCallId,
-        toolName: nextEdit.toolName ?? last.toolName,
-        hunks: nextEdit.hunks ?? last.hunks,
-      },
-    ];
-  }
-  return [...previousEdits, nextEdit];
+  if (!last) return [...previousEdits, nextEdit];
+
+  const canMergeByRecordId = Boolean(last.diffRecordId && nextEdit.diffRecordId);
+  const isSameRecord = canMergeByRecordId && last.diffRecordId === nextEdit.diffRecordId;
+  const canMergeByPayload = !last.diffRecordId && !nextEdit.diffRecordId;
+  const isSamePayload =
+    canMergeByPayload && last.before === nextEdit.before && last.after === nextEdit.after;
+
+  if (!isSameRecord && !isSamePayload) return [...previousEdits, nextEdit];
+
+  return [
+    ...previousEdits.slice(0, -1),
+    {
+      ...last,
+      ts: Math.max(last.ts, nextEdit.ts),
+      diffRecordId: nextEdit.diffRecordId ?? last.diffRecordId,
+      source: nextEdit.source ?? last.source,
+      toolCallId: nextEdit.toolCallId ?? last.toolCallId,
+      toolName: nextEdit.toolName ?? last.toolName,
+      hunks: nextEdit.hunks ?? last.hunks,
+    },
+  ];
 }
 
 function appendEditToTurnFile(

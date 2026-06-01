@@ -147,6 +147,32 @@ describe("PiSessionPanel", () => {
     expect(state.harness.liveCockpitSessionId).toBe(7);
   });
 
+  it("renames a Pi tab from the tab label affordance using the /name route", async () => {
+    const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("Renamed Pi");
+    renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+
+    await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
+    const previousLabel = screen.getByRole("tab").textContent?.replace("×", "");
+    fireEvent.doubleClick(screen.getByTitle("Double-click or press F2 to rename this Pi tab"));
+
+    expect(promptSpy).toHaveBeenCalledWith("Rename Pi tab", previousLabel);
+    expect(screen.getByText("Renamed Pi")).toBeDefined();
+    promptSpy.mockRestore();
+  });
+
+  it("renames a Pi tab from F2 on the tab button", async () => {
+    const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("Keyboard Pi");
+    renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+
+    await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
+    fireEvent.keyDown(screen.getByRole("tab"), { key: "F2" });
+
+    expect(screen.getByText("Keyboard Pi")).toBeDefined();
+    promptSpy.mockRestore();
+  });
+
   it("clears Pi RPC and cockpit Redux state when a Pi tab is closed", async () => {
     const { store } = renderPiSessionPanel();
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));

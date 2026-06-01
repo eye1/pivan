@@ -19,16 +19,41 @@ function normalizePathForId(path: string): string {
   return canonicalizeDiffPath(path).replace(/\s+/g, " ").trim() || "unknown";
 }
 
+function stableStringHash(value: string): string {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0).toString(36);
+}
+
+export function diffPayloadIdentity(diffPayload: PiRpcDiffPayload): string {
+  return stableStringHash(
+    JSON.stringify({
+      before: diffPayload.before,
+      after: diffPayload.after,
+      source: diffPayload.source,
+      toolCallId: diffPayload.toolCallId,
+      toolName: diffPayload.toolName,
+      hunks: diffPayload.hunks ?? null,
+    }),
+  );
+}
+
 export function buildPiRpcDiffRecordId({
   sessionId,
   toolCallId,
   path,
+  payloadIdentity,
 }: {
   sessionId: number;
   toolCallId?: string;
   path: string;
+  payloadIdentity?: string;
 }): string {
-  return `pi:${sessionId}:${toolCallId || "unknown-tool"}:${normalizePathForId(path)}`;
+  const suffix = payloadIdentity ? `:${payloadIdentity}` : "";
+  return `pi:${sessionId}:${toolCallId || "unknown-tool"}:${normalizePathForId(path)}${suffix}`;
 }
 
 function diffRecordSourceFromPiPayload(
@@ -80,7 +105,12 @@ export function diffRecordFromPiRpcPayload({
   const resolvedToolName = toolName ?? diffPayload.toolName;
   const canonicalPath = canonicalizeDiffPath(path, workspaceRoot);
   return {
-    id: buildPiRpcDiffRecordId({ sessionId, toolCallId: resolvedToolCallId, path: canonicalPath }),
+    id: buildPiRpcDiffRecordId({
+      sessionId,
+      toolCallId: resolvedToolCallId,
+      path: canonicalPath,
+      payloadIdentity: diffPayloadIdentity(diffPayload),
+    }),
     source: diffRecordSourceFromPiPayload(diffPayload, resolvedToolName),
     path: canonicalPath,
     createdTs: now,

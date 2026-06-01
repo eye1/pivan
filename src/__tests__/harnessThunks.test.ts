@@ -14,6 +14,7 @@ import {
 } from "../store/thunks/harnessThunks";
 import { selectVisibleTabs } from "../store/selectors/tabsSelectors";
 import { selectCockpitTaskPath } from "../store/selectors/cockpitSelectors";
+import { diffPayloadIdentity } from "../lib/diffRecords";
 import { makeWorkspaceSummary } from "./factories";
 import type { RootState } from "../store/store";
 
@@ -157,7 +158,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     );
 
     const state = store.getState() as RootState;
-    const recordId = "pi:1:tool-1:/ws/src/a.ts";
+    const recordId = `pi:1:tool-1:/ws/src/a.ts:${diffPayloadIdentity({ before: "old", after: "new" })}`;
     expect(state.diffRecords.byId[recordId]?.path).toBe("/ws/src/a.ts");
     expect(state.harness.sessionActivity[1]?.turns[0].files["/ws/src/a.ts"]).toBeDefined();
   });

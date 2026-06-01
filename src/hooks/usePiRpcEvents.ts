@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import { type UnlistenFn } from "@tauri-apps/api/event";
 import type { AppDispatch } from "../store/store";
+import type { PiRpcDiffPayload } from "../types";
 import type { AvailableModel, TreeEntry } from "../types/piRpc";
 import { mergeCommands } from "../lib/pi";
-import { buildPiRpcDiffRecordId, canonicalizeDiffPath } from "../lib/diffRecords";
+import {
+  buildPiRpcDiffRecordId,
+  canonicalizeDiffPath,
+  diffPayloadIdentity,
+} from "../lib/diffRecords";
 import { rememberToolInfo, takeToolInfo, type PiRpcToolInfoMap } from "../lib/piRpcToolMetadata";
 import {
   refreshPiRpcCommands,
@@ -157,11 +162,16 @@ export function usePiRpcEvents(
       return cockpitSid;
     };
 
-    const diffRecordIdForPath = (toolCallId: string | undefined, path: string): string =>
+    const diffRecordIdForPath = (
+      toolCallId: string | undefined,
+      path: string,
+      diffPayload?: PiRpcDiffPayload,
+    ): string =>
       buildPiRpcDiffRecordId({
         sessionId: cockpitSid ?? -1,
         toolCallId,
         path: canonicalizeDiffPath(path, workspaceRoot),
+        payloadIdentity: diffPayload ? diffPayloadIdentity(diffPayload) : undefined,
       });
 
     const markCockpitBusy = (note: string | null = null) => {
@@ -329,7 +339,7 @@ export function usePiRpcEvents(
           const resultCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
           const diffRecordId =
             payload.diffPayload && resultCockpitSessionId !== null && toolInfo?.filePath
-              ? diffRecordIdForPath(payload.toolUseId, toolInfo.filePath)
+              ? diffRecordIdForPath(payload.toolUseId, toolInfo.filePath, payload.diffPayload)
               : undefined;
           dispatch(
             toolUseEnded({
@@ -380,7 +390,11 @@ export function usePiRpcEvents(
           const targetCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
           if (targetCockpitSessionId === null) return;
           const canonicalPath = canonicalizeDiffPath(payload.filePath, workspaceRoot);
-          const diffRecordId = diffRecordIdForPath(payload.toolUseId, canonicalPath);
+          const diffRecordId = diffRecordIdForPath(
+            payload.toolUseId,
+            canonicalPath,
+            payload.diffPayload,
+          );
           seenFileEditedRecordIdsRef.current.add(diffRecordId);
           dispatch(
             processPiRpcFileEdited({

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { DiffRecord } from "../types";
-import { canonicalizeDiffPath, diffRecordFromPiRpcPayload } from "../lib/diffRecords";
+import {
+  canonicalizeDiffPath,
+  diffPayloadIdentity,
+  diffRecordFromPiRpcPayload,
+} from "../lib/diffRecords";
 import {
   diffRecordsSlice,
   diffRecordUpserted,
@@ -45,8 +49,32 @@ describe("diff record path helpers", () => {
       toolCallId: "tool-1",
     });
 
-    expect(diffRecord.id).toBe("pi:1:tool-1:/ws/src/a.ts");
+    expect(diffRecord.id).toBe(
+      `pi:1:tool-1:/ws/src/a.ts:${diffPayloadIdentity({ before: "old", after: "new" })}`,
+    );
     expect(diffRecord.path).toBe("/ws/src/a.ts");
+  });
+
+  it("keeps same tool/same file records distinct when the diff payload changes", () => {
+    const first = diffRecordFromPiRpcPayload({
+      sessionId: 1,
+      path: "src/a.ts",
+      workspaceRoot: "/ws",
+      now: 1000,
+      diffPayload: { before: "old", after: "new" },
+      toolCallId: "tool-1",
+    });
+    const second = diffRecordFromPiRpcPayload({
+      sessionId: 1,
+      path: "src/a.ts",
+      workspaceRoot: "/ws",
+      now: 1001,
+      diffPayload: { before: "new", after: "newer" },
+      toolCallId: "tool-1",
+    });
+
+    expect(first.id).not.toBe(second.id);
+    expect(first.path).toBe(second.path);
   });
 });
 

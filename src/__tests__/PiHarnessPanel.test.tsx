@@ -96,6 +96,7 @@ vi.mock("../hooks/usePiAutocomplete", () => ({
     autocompleteItems: [],
     autocompleteIdx: -1,
     acRef: { current: null },
+    handleAutocompleteKeyDown: vi.fn(() => false),
   })),
 }));
 
@@ -261,6 +262,69 @@ describe("PiHarnessPanel — scroll policy", () => {
     await triggerContentResize();
 
     expect(feed.scrollTop).toBe(300);
+  });
+});
+
+describe("PiHarnessPanel — input behavior", () => {
+  it("recalls the last sent command with ArrowUp when the entry is empty", () => {
+    renderPanel();
+    const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;
+
+    fireEvent.change(textarea, { target: { value: "/help" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    expect(textarea.value).toBe("");
+
+    fireEvent.keyDown(textarea, { key: "ArrowUp" });
+    expect(textarea.value).toBe("/help");
+  });
+
+  it("clears entry text on Ctrl+C when no selection or running turn exists", () => {
+    renderPanel();
+    const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "draft prompt" } });
+    textarea.selectionStart = 0;
+    textarea.selectionEnd = 0;
+
+    fireEvent.keyDown(textarea, { key: "c", ctrlKey: true });
+
+    expect(textarea.value).toBe("");
+    expect(mockSendAbort).not.toHaveBeenCalled();
+  });
+
+  it("preserves Ctrl+C copy behavior when textarea text is selected", () => {
+    renderPanel();
+    const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "selected prompt" } });
+    textarea.selectionStart = 0;
+    textarea.selectionEnd = 8;
+
+    fireEvent.keyDown(textarea, { key: "c", ctrlKey: true });
+
+    expect(textarea.value).toBe("selected prompt");
+    expect(mockSendAbort).not.toHaveBeenCalled();
+  });
+
+  it("uses Ctrl+C as interrupt while a turn is running", () => {
+    const { store } = renderPanel({ sessionStatus: "running", isRunning: true });
+    const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;
+
+    fireEvent.keyDown(textarea, { key: "c", ctrlKey: true });
+
+    expect(mockSendAbort).toHaveBeenCalledWith("s1");
+    expect(store.getState().piRpc.sessions.s1.isRunning).toBe(false);
+  });
+
+  it("grows multiline input up to half of the Pi panel height", () => {
+    renderPanel();
+    const panel = document.querySelector(".pi-panel") as HTMLDivElement;
+    const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;
+    Object.defineProperty(panel, "clientHeight", { value: 240, configurable: true });
+    Object.defineProperty(textarea, "scrollHeight", { value: 300, configurable: true });
+
+    fireEvent.change(textarea, { target: { value: "one\ntwo\nthree\nfour\nfive" } });
+
+    expect(textarea.style.height).toBe("120px");
+    expect(textarea.style.overflowY).toBe("auto");
   });
 });
 

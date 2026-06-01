@@ -3392,24 +3392,30 @@ code {
   border-left: 2px solid var(--accent-strong);
 }
 
-/* Thinking output — dimmed, subtle */
+/* Thinking output — visually distinct from assistant text */
 .pi-entry-thinking {
-  background: transparent;
-  border-left: 2px solid var(--border-subtle);
-  opacity: 0.85;
+  background: rgba(166, 139, 250, 0.08);
+  border-left: 2px dashed rgba(166, 139, 250, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(166, 139, 250, 0.08);
+}
+
+.pi-entry-thinking > .pi-entry-summary {
+  color: #c4b5fd;
+  font-style: italic;
 }
 
 .pi-entry-thinking .pi-entry-markdown {
-  color: var(--text-dim);
-  background: #121315;
-  line-height: 1.2;
+  color: #b8adcf;
+  background: rgba(166, 139, 250, 0.04);
+  line-height: 1.25;
+  font-style: italic;
 }
 
-/* Streaming thinking — dim the raw text too */
+/* Streaming thinking — dim and italicize the raw text too */
 .pi-entry-thinking .pi-entry-pre {
-  color: var(--text-dim);
+  color: #b8adcf;
   font-style: italic;
-  line-height: 1.2;
+  line-height: 1.25;
 }
 
 /* Streaming assistant — keep raw text standard */
@@ -3670,19 +3676,21 @@ code {
   line-height: 1.35;
 }
 
+.read-only-diff-viewer--split table,
 .read-only-diff-static--split {
-  table-layout: fixed;
+  min-width: 100%;
+  width: max-content;
+  table-layout: auto;
 }
 
 .read-only-diff-static--split .read-only-diff-text {
-  overflow: hidden;
-  max-width: 0;
+  min-width: 26ch;
 }
 
 .read-only-diff-static--split .read-only-diff-text pre {
   display: block;
-  overflow: hidden;
-  max-width: 100%;
+  overflow: visible;
+  max-width: none;
   text-overflow: clip;
 }
 
@@ -3994,7 +4002,6 @@ code {
 .pi-input-textarea {
   flex: 1;
   min-height: 32px;
-  max-height: 80px;
   padding: 6px 8px;
   border-radius: 8px;
   border: 1px solid var(--border-subtle);
@@ -4002,7 +4009,7 @@ code {
   color: var(--text-main);
   font-family: inherit;
   font-size: 12px;
-  resize: vertical;
+  resize: none;
   outline: none;
 }
 
