@@ -12,7 +12,7 @@ function isBrowserStorageAvailable(): boolean {
   return typeof globalThis.localStorage !== "undefined";
 }
 
-export function isPerformanceTraceEnabled(): boolean {
+function isPerformanceTraceEnabled(): boolean {
   if (!isBrowserStorageAvailable()) return false;
   const value = globalThis.localStorage.getItem(PERF_TRACE_STORAGE_KEY);
   return value === "on" || value === "force-on" || value === "1" || value === "true";

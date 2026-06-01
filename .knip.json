@@ -3,7 +3,8 @@
     "src/__tests__/factories/**",
     "src/__tests__/setup.ts",
     "src/__tests__/test-utils.tsx",
-    "src-tauri/target/**"
+    "src-tauri/target/**",
+    "scripts/perf-trace-graph.mjs"
   ],
   "ignoreDependencies": [
     "@tauri-apps/plugin-fs"
