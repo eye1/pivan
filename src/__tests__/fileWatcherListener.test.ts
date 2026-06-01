@@ -169,6 +169,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
             7: {
               cockpitChecklistPath: "/ws/epics/E0007-demo/T001-demo/v1/checklist.md",
               cockpitTracePath: "/ws/epics/E0007-demo/T001-demo/v1/trace.md",
+              cockpitPlanPath: "/ws/epics/E0007-demo/T001-demo/v1/plan.md",
             },
           },
         },
@@ -187,10 +188,11 @@ describe("fileWatcherListener pending git sync tracking", () => {
     stop();
   });
 
-  it("coalesces live cockpit refresh only for the active checklist/trace paths", async () => {
+  it("coalesces live cockpit refresh only for the active checklist/trace/plan paths", async () => {
     const dispatch = vi.fn();
     const checklistPath = "/ws/epics/E0007-demo/T001-demo/v1/checklist.md";
     const tracePath = "/ws/epics/E0007-demo/T001-demo/v1/trace.md";
+    const planPath = "/ws/epics/E0007-demo/T001-demo/v1/plan.md";
     const getState = () =>
       state({
         harness: { liveCockpitSessionId: 7, piRpcSessionIds: [7] },
@@ -199,6 +201,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
             7: {
               cockpitChecklistPath: checklistPath,
               cockpitTracePath: tracePath,
+              cockpitPlanPath: planPath,
             },
           },
         },
@@ -207,12 +210,17 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
     handlers["file-changed"]?.({ payload: { path: checklistPath, kind: "modified" } });
     handlers["file-changed"]?.({ payload: { path: tracePath, kind: "modified" } });
+    handlers["file-changed"]?.({ payload: { path: planPath, kind: "modified" } });
     await vi.advanceTimersByTimeAsync(60);
 
-    expect(mockRefreshLiveCockpitContent).toHaveBeenCalledWith([checklistPath, tracePath]);
+    expect(mockRefreshLiveCockpitContent).toHaveBeenCalledWith([
+      checklistPath,
+      tracePath,
+      planPath,
+    ]);
     expect(dispatch).toHaveBeenCalledWith({
       type: "harness/refreshLiveCockpitContentForTouchedFiles",
-      payload: [checklistPath, tracePath],
+      payload: [checklistPath, tracePath, planPath],
     });
     stop();
   });

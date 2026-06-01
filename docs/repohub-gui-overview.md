@@ -251,12 +251,16 @@ Keep new diff surfaces explicit about their limits before they call `buildDiffRo
 
 The cockpit is the primary monitoring surface. It is a singleton tab — only one exists at a time regardless of how many tasks or sessions are active. It re-targets to a different task rather than opening additional tabs.
 
-It renders two panels side by side:
+It renders selected-task cockpit tabs:
 
-- **Left — structured checklist**: parses `checklist.md` using `parseChecklistDocument()` and displays a collapsible "What's left" section plus a phase-by-phase progress breakdown.
-- **Right — structured trace timeline**: parses `trace.md` using `parseTraceDocument()` and shows the most recent checkpoint entry at the top.
+- **General** — live Pi RPC counters, files read, files touched, and recent turn context.
+- **Checklist** — parses `checklist.md` using `parseChecklistDocument()` and displays a collapsible "What's left" section plus a phase-by-phase progress breakdown.
+- **Trace** — parses `trace.md` using `parseTraceDocument()` and shows recent checkpoint history.
+- **Plan** — shows the task `plan.md` markdown in the cockpit.
+- **Diff** — shows the live cockpit turn timeline and selected edit diff.
+- **Review** — keeps the diff context plus the only cockpit-side collapsible review panel.
 
-The cockpit is read-only. Opening `checklist.md` or `trace.md` directly from the file browser opens normal markdown editor tabs, not the cockpit.
+The cockpit is read-only. Opening `checklist.md`, `trace.md`, or `plan.md` directly from the file browser opens normal markdown editor tabs, not the cockpit.
 
 **T057 — visibility model:** Cockpit visibility is a purely user-driven boolean (`uiPrefsSlice.cockpitVisible`). Harness events never auto-show or auto-hide the cockpit. When visible, content is derived from the live Pi RPC cockpit session's per-session data (`sessions.byId[liveSid]`) via selectors. When the user clicks the cockpit button, `toggleCockpit` thunk dispatches `userCockpitShown` + `userTabActivated(LIVE_COCKPIT_TAB_ID)` (open + focus = single user gesture).
 
@@ -292,8 +296,8 @@ The full canonical event catalog lives at [`integration-event-sources.md`](integ
 | `pi-rpc:done` / idle                | Closes the current cockpit turn                                                                               |
 | `pi-rpc:file-editing`               | Sets cockpit `editingNowPath`                                                                                 |
 | `pi-rpc:file-edited`                | Records before/after edit facts and hunk metadata; refreshes touched open tabs                                |
-| `.lock` file watcher event          | Activates task for the live registered Pi RPC cockpit session and loads checklist/trace                       |
-| task artifact file watcher event    | Refreshes loaded cockpit checklist/trace content                                                              |
+| `.lock` file watcher event          | Activates task for the live registered Pi RPC cockpit session and loads checklist/trace/plan                  |
+| task artifact file watcher event    | Refreshes loaded cockpit checklist/trace/plan content                                                         |
 | non-noisy file watcher event        | Marks a pending native git sync path; Pi lifecycle flushes commit/push only when eligible pending paths exist |
 | `.git` metadata watcher event       | Debounced git status and selected-diff refresh after commits, checkouts, rebases, resets, and branch changes  |
 
@@ -308,7 +312,7 @@ There is no HTTP harness planner/executor path. Cockpit facts are written by two
 1. **Pi RPC listener** (`hooks/usePiRpcEvents.ts`) — subscribes to typed `pi-rpc:*` Tauri events and writes Pi panel state plus cockpit turn/file activity for the numeric Pi RPC cockpit session.
 2. **File watcher listener** (`store/fileWatcherListener.ts`) — refreshes open files/workspace summaries, tracks pending native git sync paths, and activates tasks from `.lock` changes only for live registered Pi RPC cockpit sessions.
 
-`store/thunks/harnessThunks.ts` now contains shared cockpit IO thunks: Pi RPC file-edited refresh, Pi RPC `.lock` task activation, and live cockpit checklist/trace refresh. UI state changes come exclusively from user gestures; the event flows write domain facts only.
+`store/thunks/harnessThunks.ts` now contains shared cockpit IO thunks: Pi RPC file-edited refresh, Pi RPC `.lock` task activation, and live cockpit checklist/trace/plan refresh. UI state changes come exclusively from user gestures; the event flows write domain facts only.
 
 ---
 

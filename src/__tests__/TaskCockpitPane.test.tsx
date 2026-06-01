@@ -5,10 +5,10 @@
  * and basic UI structure.
  */
 import { describe, it, expect, vi } from "vitest";
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { TaskCockpitPane } from "../surfaces/TaskCockpitPane";
-import { createTestStore } from "./factories";
+import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factories";
 
 // ---------------------------------------------------------------------------
 // Mocks — hoist before imports that consume them
@@ -87,6 +87,12 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
       previousActiveTabId: null,
       ...((overrides.tabs as object) ?? {}),
     },
+    workspace: {
+      ...((overrides.workspace as object) ?? {}),
+    },
+    uiPrefs: {
+      ...((overrides.uiPrefs as object) ?? {}),
+    },
   };
 
   const store = createTestStore(preloadedState);
@@ -112,11 +118,15 @@ describe("TaskCockpitPane — smoke", () => {
     expect(cockpit).toBeDefined();
   });
 
-  it("renders the rail panels (checklist, trace, turns, diff, review)", () => {
+  it("renders the cockpit task tabs", () => {
     renderCockpit();
-    // The rail tabs should be present
-    const rail = document.querySelector(".cockpit-rail");
-    expect(rail).toBeDefined();
+
+    expect(screen.getByRole("button", { name: /General/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Checklist/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Trace/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Plan/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Diff/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Review/i })).toBeTruthy();
   });
 
   it("renders the sidebar section labels", () => {
@@ -133,28 +143,95 @@ describe("TaskCockpitPane — smoke", () => {
 
 describe("TaskCockpitPane — with data", () => {
   it("renders with a task path in selection state", () => {
+    const task = makeTaskSummary({
+      id: "T001",
+      slug: "test",
+      path: "/ws/epics/E0007/T001-test",
+      latestVersion: "v1",
+    });
+
     renderCockpit({
+      workspace: {
+        summary: makeWorkspaceSummary({
+          epics: [
+            {
+              id: "E0007",
+              slug: "repohub-gui",
+              path: "/ws/epics/E0007",
+              statusText: null,
+              tasks: [task],
+            },
+          ],
+        }),
+      },
       harness: {
         liveCockpitSessionId: 1,
       },
       sessions: {
         byId: {
           "1": {
-            taskPath: "/ws/epics/E0007/T001-test/v1",
+            taskPath: "/ws/epics/E0007/T001-test",
             cockpitChecklistPath: "/ws/epics/E0007/T001-test/v1/checklist.md",
             cockpitChecklistContent: "# Test Checklist\n\n- [ ] Item 1",
             cockpitTracePath: "/ws/epics/E0007/T001-test/v1/trace.md",
             cockpitTraceContent: "# Test Trace",
+            cockpitPlanPath: "/ws/epics/E0007/T001-test/v1/plan.md",
+            cockpitPlanContent: "# Test Plan",
             cockpitDiffSelection: null,
             cockpitFollowLatest: true,
-            reviewComments: {},
+            reviewComments: [],
             overallByTurn: {},
           },
         },
       },
     });
-    // Should not crash — renders with content
-    const cockpit = document.querySelector(".task-cockpit-pane");
-    expect(cockpit).toBeDefined();
+
+    expect(screen.getByText("T001 — test")).toBeTruthy();
+  });
+
+  it("switches plan into the cockpit instead of opening a separate rail", () => {
+    const task = makeTaskSummary({
+      id: "T001",
+      slug: "test",
+      path: "/ws/epics/E0007/T001-test",
+      latestVersion: "v1",
+    });
+
+    renderCockpit({
+      workspace: {
+        summary: makeWorkspaceSummary({
+          epics: [
+            {
+              id: "E0007",
+              slug: "repohub-gui",
+              path: "/ws/epics/E0007",
+              statusText: null,
+              tasks: [task],
+            },
+          ],
+        }),
+      },
+      harness: { liveCockpitSessionId: 1 },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: "/ws/epics/E0007/T001-test",
+            cockpitChecklistPath: "/ws/epics/E0007/T001-test/v1/checklist.md",
+            cockpitChecklistContent: "# Test Checklist",
+            cockpitTracePath: "/ws/epics/E0007/T001-test/v1/trace.md",
+            cockpitTraceContent: "# Test Trace",
+            cockpitPlanPath: "/ws/epics/E0007/T001-test/v1/plan.md",
+            cockpitPlanContent: "# Test Plan",
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+            reviewComments: [],
+            overallByTurn: {},
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Plan/i }));
+    expect(screen.getByTestId("markdown-content").textContent).toContain("# Test Plan");
   });
 });

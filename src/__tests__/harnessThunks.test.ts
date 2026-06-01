@@ -103,6 +103,8 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.taskPath).toBe(TASK_PATH);
     expect(state.harness.sessionActivity[1]).toBeDefined();
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toContain("# Test checklist");
+    expect(state.sessions.byId[1]?.cockpitPlanPath).toBe(`${TASK_PATH}/v1/plan.md`);
+    expect(state.sessions.byId[1]?.cockpitPlanContent).toContain("# Test checklist");
     expect(state.uiPrefs.cockpitVisible).toBe(false);
   });
 
@@ -129,17 +131,23 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
         checklistContent: "# old content",
         tracePath: null,
         traceContent: null,
+        planPath: TASK_PATH + "/v1/plan.md",
+        planContent: "# old plan",
       },
     });
 
     mockReadFile.mockResolvedValue("# refreshed content");
 
     await store.dispatch(
-      refreshLiveCockpitContentForTouchedFiles([TASK_PATH + "/v1/checklist.md"]),
+      refreshLiveCockpitContentForTouchedFiles([
+        TASK_PATH + "/v1/checklist.md",
+        TASK_PATH + "/v1/plan.md",
+      ]),
     );
 
     const state = store.getState() as RootState;
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# refreshed content");
+    expect(state.sessions.byId[1]?.cockpitPlanContent).toBe("# refreshed content");
   });
 
   it("canonicalizes relative Pi edit paths to workspace paths", async () => {

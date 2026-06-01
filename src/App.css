@@ -1362,15 +1362,6 @@ code {
   text-decoration: underline;
 }
 
-.task-cockpit-session-widgets {
-  display: grid;
-  grid-template-columns: minmax(340px, 390px) minmax(0, 1fr);
-  align-items: start;
-  gap: 8px;
-  width: 100%;
-  min-height: 0;
-}
-
 .cockpit-session-widget {
   min-width: 0;
   border: 1px solid #393b40;
@@ -1569,62 +1560,141 @@ code {
   color: var(--text-main);
 }
 
-.task-cockpit-grid {
+.task-cockpit-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  border: 1px solid #393b40;
+  border-radius: 12px;
+  background: #24262a;
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.task-cockpit-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.task-cockpit-tab:hover {
+  color: var(--text-main);
+  background: rgba(78, 81, 87, 0.14);
+}
+
+.task-cockpit-tab.active {
+  color: var(--text-heading);
+  border-color: var(--accent);
+  background: rgba(53, 116, 240, 0.14);
+}
+
+.task-cockpit-tab-badge {
+  min-width: 18px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-main);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-cockpit-tab-panel {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.task-cockpit-tab-panel > .markdown-preview,
+.task-cockpit-tab-panel .task-cockpit-plan-preview {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid #393b40;
+  border-radius: 12px;
+  background: #26282c;
+}
+
+.task-cockpit-general-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(360px, 0.95fr) minmax(320px, 0.75fr) minmax(260px, 0.8fr);
+  gap: 10px;
+  overflow: hidden;
+}
+
+.task-cockpit-general-main {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow: hidden;
+}
+
+.task-cockpit-file-activity-widget {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.task-cockpit-file-activity-widget .cockpit-read-files-list,
+.task-cockpit-general-main .cockpit-read-files-list {
+  max-height: none;
+  min-height: 0;
+}
+
+.task-cockpit-file-activity-widget .cockpit-read-files-list {
+  flex: 1;
+}
+
+.task-cockpit-general-timeline {
+  min-width: 0;
+}
+
+.task-cockpit-split-tab,
+.task-cockpit-review-tab {
   flex: 1;
   min-height: 0;
   display: grid;
   gap: 0;
+  overflow: hidden;
 }
 
-.task-cockpit-grid.review-layout > .task-cockpit-session-widgets {
-  grid-column: 1 / 3;
-  grid-row: 1;
-  margin-bottom: 10px;
+.task-cockpit-split-tab {
+  grid-template-columns: minmax(220px, 0.62fr) minmax(520px, 1.88fr);
 }
 
-.task-cockpit-grid.review-layout > .task-cockpit-timeline-column {
-  grid-column: 1;
-  grid-row: 2;
-  padding-right: 10px;
+.task-cockpit-review-tab.review-open {
+  grid-template-columns: minmax(180px, 0.55fr) minmax(480px, 1.55fr) 6px var(--rail-width, 320px);
 }
 
-.task-cockpit-grid.review-layout > .task-cockpit-diff-column {
-  grid-column: 2;
-  grid-row: 2;
-  padding-right: 2px;
-}
-
-.task-cockpit-grid.review-layout > .cockpit-rail-resizer {
-  grid-column: 3;
-  grid-row: 1 / 3;
-}
-
-.task-cockpit-grid.review-layout > .task-cockpit-rail-column {
-  grid-column: 4;
-  grid-row: 1 / 3;
-  padding-left: 0;
-}
-
-.task-cockpit-grid.review-layout {
-  grid-template-columns: minmax(180px, 0.62fr) minmax(520px, 1.88fr) 6px;
-  grid-template-rows: auto minmax(0, 1fr);
-}
-
-.task-cockpit-grid.review-layout.checklist-open {
-  grid-template-columns: minmax(180px, 0.62fr) minmax(520px, 1.88fr) 6px var(--rail-width, 280px);
+.task-cockpit-review-tab.review-closed {
+  grid-template-columns: minmax(180px, 0.55fr) minmax(520px, 1.8fr) 6px;
 }
 
 .task-cockpit-column {
   min-height: 0;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-.task-cockpit-column .markdown-preview {
-  flex: 1;
-  min-height: 0;
-  padding-left: 0;
+.task-cockpit-timeline-column {
+  padding-right: 10px;
 }
 
 .task-cockpit-timeline-list,
@@ -1640,14 +1710,10 @@ code {
   overflow: auto;
 }
 
-.task-cockpit-turn-card,
-.task-cockpit-trace-drawer {
+.task-cockpit-turn-card {
   border: 1px solid #393b40;
   border-radius: 10px;
   background: #26282c;
-}
-
-.task-cockpit-turn-card {
   padding: 10px;
 }
 
@@ -1757,35 +1823,9 @@ code {
 .task-cockpit-rail-column {
   overflow: auto;
   gap: 4px;
+  padding-left: 8px;
 }
 
-.task-cockpit-rail-column.collapsed {
-  overflow: visible;
-}
-
-.task-cockpit-rail-column.collapsed .task-cockpit-rail-controls {
-  align-items: center;
-}
-
-.task-cockpit-rail-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 0;
-}
-
-.task-cockpit-rail-column.open .task-cockpit-rail-controls {
-  flex-direction: row;
-  align-items: center;
-}
-
-.task-cockpit-rail-tabs {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-}
-
-.task-cockpit-rail-tab,
 .cockpit-rail-resizer {
   width: 1px;
   cursor: col-resize;
@@ -1845,75 +1885,24 @@ code {
   color: var(--text-main);
   background: #3a3c40;
 }
-.task-cockpit-rail-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 9px 10px;
-  border: 1px solid #393b40;
-  border-radius: 10px;
-  background: #26282c;
-  color: var(--text-main);
-  cursor: pointer;
-  text-align: center;
-  flex: 0 0 auto;
-}
 
-.task-cockpit-rail-tab.compact,
-.task-cockpit-rail-toggle.compact {
-  width: 32px;
-  height: 32px;
-  min-width: 32px;
-  padding: 0;
-  font-size: 16px;
-  line-height: 1;
-}
-
-.task-cockpit-rail-tab:hover,
-.task-cockpit-rail-toggle:hover {
-  background: rgba(78, 81, 87, 0.16);
-}
-
-.task-cockpit-rail-tab.active {
-  border-color: var(--accent);
-  background: rgba(53, 116, 240, 0.14);
-}
-
-.task-cockpit-trace-drawer {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  margin-top: 8px;
-}
-
-.task-cockpit-trace-drawer .markdown-preview {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  border-top: 1px solid #393b40;
-  border-radius: 0;
-}
-
-@media (max-width: 1400px) {
-  .task-cockpit-session-widgets {
+@media (max-width: 1500px) {
+  .task-cockpit-general-grid,
+  .task-cockpit-split-tab,
+  .task-cockpit-review-tab.review-open,
+  .task-cockpit-review-tab.review-closed {
     grid-template-columns: 1fr;
+    overflow: auto;
   }
 
-  .task-cockpit-grid.review-layout,
-  .task-cockpit-grid.review-layout.checklist-open {
-    grid-template-columns: 1fr;
-  }
-
-  .task-cockpit-grid.review-layout > .task-cockpit-session-widgets,
-  .task-cockpit-grid.review-layout > .task-cockpit-timeline-column,
-  .task-cockpit-grid.review-layout > .task-cockpit-diff-column,
-  .task-cockpit-grid.review-layout > .task-cockpit-rail-column,
-  .task-cockpit-grid.review-layout > .cockpit-rail-resizer {
-    grid-column: auto;
-    grid-row: auto;
+  .task-cockpit-timeline-column,
+  .task-cockpit-rail-column {
     padding: 0;
+  }
+
+  .cockpit-rail-resizer,
+  .cockpit-rail-show-toggle {
+    display: none;
   }
 }
 

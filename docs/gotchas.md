@@ -42,7 +42,7 @@ for action, count in counts.most_common(15):
 PY
 ```
 
-**Threshold:** Hundreds of `harness/refreshLiveCockpitContentForTouchedFiles`, `harness/refreshCockpitIfTouched`, or `git/loadAllStatus` entries during ordinary typing is a regression. Expected behavior is: live cockpit refresh dispatches only for the active checklist/trace paths, and GUI autosave marks a file as recently saved before writing so watcher downstream refreshes cannot race the save marker.
+**Threshold:** Hundreds of `harness/refreshLiveCockpitContentForTouchedFiles`, `harness/refreshCockpitIfTouched`, or `git/loadAllStatus` entries during ordinary typing is a regression. Expected behavior is: live cockpit refresh dispatches only for the active checklist/trace/plan paths, and GUI autosave marks a file as recently saved before writing so watcher downstream refreshes cannot race the save marker.
 
 **Fix pattern:** pre-filter event routes before dispatching async thunks; do not dispatch a thunk that will immediately no-op after emitting pending/fulfilled actions. For autosave watcher races, mark the path before `writeWorkspaceFile()` and clear the marker on write failure.
 

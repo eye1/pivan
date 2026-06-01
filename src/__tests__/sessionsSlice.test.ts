@@ -72,6 +72,8 @@ describe("sessionsSlice — session cleared", () => {
         checklistContent: "# old",
         tracePath: "/ws/task/v1/trace.md",
         traceContent: "# trace",
+        planPath: "/ws/task/v1/plan.md",
+        planContent: "# plan",
       }),
     );
     s = seedFullSession(s, 2);
@@ -88,6 +90,8 @@ describe("sessionsSlice — session cleared", () => {
       cockpitChecklistContent: "",
       cockpitTracePath: null,
       cockpitTraceContent: null,
+      cockpitPlanPath: null,
+      cockpitPlanContent: null,
     });
     expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T001");
     expect(s.byId[2].reviewComments).toHaveLength(1);

@@ -46,7 +46,11 @@ function isLiveCockpitArtifactPath(path: string, state: RootState): boolean {
   if (liveSessionId === null) return false;
   const session = state.sessions.byId[liveSessionId];
   if (!session) return false;
-  return path === session.cockpitChecklistPath || path === session.cockpitTracePath;
+  return (
+    path === session.cockpitChecklistPath ||
+    path === session.cockpitTracePath ||
+    path === session.cockpitPlanPath
+  );
 }
 
 /** Wider debounce for git status (runs across all repos — expensive). */

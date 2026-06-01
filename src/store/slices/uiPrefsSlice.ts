@@ -1,7 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { SidebarView } from "../../types";
 
-export type CockpitRailPanel = "checklist" | "trace" | "diff" | "review";
+export type CockpitRailPanel = "general" | "checklist" | "trace" | "plan" | "diff" | "review";
 
 export interface Notification {
   id: string;
@@ -49,7 +49,7 @@ const initialState: UiPrefsState = {
   piPanelHeight: loadPref<number>("repohub-gui.pi-panel-height", 260),
   hideDone: loadPref<boolean>("repohub-gui.hide-done", false),
   isCockpitRailExpanded: true,
-  activeCockpitRailPanel: "checklist",
+  activeCockpitRailPanel: "general",
   sidebarHidden: loadPref<boolean>("repohub-gui.sidebar-hidden", false),
   cockpitRailWidth: loadPref<number>("repohub-gui.cockpit-rail-width", 280),
   cockpitVisible: false, // not persisted — ephemeral UI state

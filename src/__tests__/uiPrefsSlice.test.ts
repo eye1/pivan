@@ -30,7 +30,7 @@ describe("uiPrefsSlice — initial state", () => {
     expect(state.piPanelHeight).toBe(260);
     expect(state.hideDone).toBe(false);
     expect(state.isCockpitRailExpanded).toBe(true);
-    expect(state.activeCockpitRailPanel).toBe("checklist");
+    expect(state.activeCockpitRailPanel).toBe("general");
     expect(state.sidebarHidden).toBe(false);
     expect(state.cockpitRailWidth).toBe(280);
     expect(state.cockpitVisible).toBe(false);

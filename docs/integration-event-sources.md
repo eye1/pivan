@@ -57,7 +57,7 @@ Task activation is file-watcher based:
   → refresh workspace summary
   → sessionsSlice.taskRemembered(sessionId, taskPath)
   → harnessSlice.taskActivated(sessionId)
-  → load cockpit checklist/trace content
+  → load cockpit checklist/trace/plan content
 ```
 
 A `.lock` write outside a live registered Pi RPC cockpit session does not activate cockpit state.
@@ -70,7 +70,7 @@ Task artifact writes do not need explicit agent events. The Rust file watcher em
 
 - clean open tabs whose backing files changed;
 - workspace/task summary when task artifacts change;
-- loaded live cockpit checklist/trace content when the touched path matches the active cockpit task;
+- loaded live cockpit checklist/trace/plan content when the touched path matches the active cockpit task;
 - git status/diff views when relevant files change.
 
 Git commits, checkouts, resets, rebases, and branch changes may only touch `.git` metadata, not working-tree files. The watcher therefore allows a narrow low-noise subset of `.git` paths in the workspace root repo and nested `repos/*` repos — `.git/index`, `.git/HEAD`, `.git/packed-refs`, `.git/refs/**`, and `.git/logs/HEAD` — and emits `git-metadata-changed`. The frontend debounces those events for 1000ms, then refreshes multi-repo git status and the selected diff content. Other `.git` internals such as objects, hooks, and config remain ignored.

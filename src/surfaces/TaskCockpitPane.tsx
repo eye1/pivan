@@ -8,6 +8,7 @@ import {
   selectCockpitTaskPath,
   selectCockpitChecklist,
   selectCockpitTrace,
+  selectCockpitPlan,
 } from "../store/selectors/cockpitSelectors";
 import {
   selectLiveSessionCounters,
@@ -54,9 +55,9 @@ import {
   parseTraceDocument,
   resolveMarkdownPath,
 } from "../parsers";
-import { clamp } from "../lib/format";
+import { joinPath } from "../parsers";
+import { clamp, formatError } from "../lib/format";
 import { withGlobalDrag } from "../lib/editor";
-import { formatError } from "../lib/format";
 import { EmptyState, MarkdownContent } from "../sharedComponents";
 import {
   TaskStatusCockpitMeta,
@@ -64,7 +65,7 @@ import {
 } from "../components/StructuredChecklistPane";
 import { TracePreviewPane } from "../components/StructuredTracePane";
 import { CockpitTurnTimeline } from "../components/CockpitTurnTimeline";
-import { getVisibleTurns } from "../lib/cockpit";
+import { getTurnFiles, getVisibleTurns } from "../lib/cockpit";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { ReviewPanel } from "../components/ReviewPanel";
 import {
@@ -76,13 +77,64 @@ import { piRpcSendInput } from "../services/piRpc";
 import { formatReviewMessage } from "../lib/review";
 
 // TaskCockpitPane — main live cockpit surface.
-// After T063.3: consumes Redux directly via useAppSelector/useAppDispatch.
-// Only isWhatsLeftExpanded is local component state; everything else is Redux.
+// T129: the cockpit is a selected-task tabbed workspace. Checklist, trace,
+// plan, diff, general session context, and review live inside cockpit tabs.
+// Review keeps the only cockpit-side collapsible rail.
+
+const COCKPIT_TABS = [
+  { id: "general", label: "General", icon: "⌁" },
+  { id: "checklist", label: "Checklist", icon: "📋" },
+  { id: "trace", label: "Trace", icon: "🕘" },
+  { id: "plan", label: "Plan", icon: "📝" },
+  { id: "diff", label: "Diff", icon: "Δ" },
+  { id: "review", label: "Review", icon: "💬" },
+] as const;
+
+type CockpitTabId = (typeof COCKPIT_TABS)[number]["id"];
+
+function isCockpitTabId(value: string): value is CockpitTabId {
+  return COCKPIT_TABS.some((tab) => tab.id === value);
+}
+
+function makeArtifactTab(
+  idPrefix: string,
+  path: string | null,
+  content: string | null,
+  fallbackName: string,
+): OpenTab | null {
+  if (!path) return null;
+  return {
+    id: `${idPrefix}:${path}`,
+    path,
+    name: path.split("/").pop() ?? fallbackName,
+    content: content ?? "",
+    savedContent: content ?? "",
+    isDirty: false,
+    language: "markdown",
+    isMarkdown: true,
+    isImage: false,
+    imageUrl: null,
+    isReadOnly: true,
+    kind: "task-artifact",
+  };
+}
+
+function fileActivitySummary(turns: ReturnType<typeof getVisibleTurns>) {
+  const byPath = new Map<string, { path: string; edits: number; latestTs: number }>();
+  for (const turn of turns) {
+    for (const file of getTurnFiles(turn)) {
+      const current = byPath.get(file.path) ?? { path: file.path, edits: 0, latestTs: 0 };
+      current.edits += file.edits.length;
+      current.latestTs = Math.max(current.latestTs, turn.endedTs ?? turn.startedTs);
+      byPath.set(file.path, current);
+    }
+  }
+  return [...byPath.values()].sort((left, right) => right.latestTs - left.latestTs);
+}
 
 export function TaskCockpitPane() {
   const dispatch = useAppDispatch();
 
-  // --- Cockpit task data ---
   const cockpitTaskPath = useAppSelector(selectCockpitTaskPath);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
   const cockpitEntry = useMemo(
@@ -101,12 +153,17 @@ export function TaskCockpitPane() {
   const tracePath = cockpitTrace.path;
   const traceContent = cockpitTrace.content;
 
-  // --- Cockpit rail UI ---
-  const isCockpitRailExpanded = useAppSelector((s: RootState) => s.uiPrefs.isCockpitRailExpanded);
+  const cockpitPlan = useAppSelector(selectCockpitPlan);
+  const planPath = cockpitPlan.path;
+  const planContent = cockpitPlan.content;
+
+  const isReviewRailExpanded = useAppSelector((s: RootState) => s.uiPrefs.isCockpitRailExpanded);
   const activeCockpitRailPanel = useAppSelector((s: RootState) => s.uiPrefs.activeCockpitRailPanel);
+  const activeCockpitTab: CockpitTabId = isCockpitTabId(activeCockpitRailPanel)
+    ? activeCockpitRailPanel
+    : "general";
   const cockpitRailWidth = useAppSelector(selectCockpitRailWidth);
 
-  // --- Agent / harness ---
   const liveCockpitSessionId = useAppSelector(selectLiveCockpitSessionId);
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
   const editingNowPath = useAppSelector(selectEditingNowPath);
@@ -114,15 +171,11 @@ export function TaskCockpitPane() {
   const sessionReadFiles = useAppSelector(selectLiveSessionReadFiles);
   const sessionCounters = useAppSelector(selectLiveSessionCounters);
 
-  // --- Auto-commit and auto-open toggles moved to Sidebar files section header (T092) ---
-
-  // --- Cockpit diff + sessions ---
   const cockpitDiffSelection = useAppSelector(selectCockpitDiffSelection);
   const cockpitFollowLatest = useAppSelector(selectCockpitFollowLatest);
   const commentsForLiveSession = useAppSelector(selectCommentsForLiveSession);
   const overallByTurnForLiveSession = useAppSelector(selectOverallByTurnForLiveSession);
 
-  // --- Computed review helpers ---
   const commentsForSelectedTurn = useCallback(
     (turnId: string | null): ReviewComment[] => {
       if (!turnId) return [];
@@ -148,7 +201,24 @@ export function TaskCockpitPane() {
     [dispatch, liveCockpitSessionId],
   );
 
-  // --- Markdown navigation ---
+  const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
+  const workspaceRoot = workspace?.root ?? null;
+
+  const checklistTab = makeArtifactTab(
+    "task-cockpit-checklist",
+    checklistPath,
+    checklistContent,
+    "checklist.md",
+  );
+  const traceTab = makeArtifactTab("task-cockpit-trace", tracePath, traceContent, "trace.md");
+  const planTab = makeArtifactTab("task-cockpit-plan", planPath, planContent, "plan.md");
+  const structuredChecklist = checklistTab ? parseChecklistDocument(checklistContent) : null;
+  const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
+  const visibleTurns = useMemo(() => getVisibleTurns(turns), [turns]);
+  const touchedFiles = useMemo(() => fileActivitySummary(visibleTurns), [visibleTurns]);
+
+  useCockpitAutoSelect(liveCockpitSessionId);
+
   const handleMarkdownLinkClick = useCallback(
     async (tabPath: string, href: string | undefined) => {
       if (!href) return;
@@ -162,9 +232,9 @@ export function TaskCockpitPane() {
         return;
       }
       const resolvedPath = resolveMarkdownPath(tabPath, href);
-      if (!resolvedPath || resolvedPath.startsWith("#")) return;
+      if (!resolvedPath || resolvedPath.startsWith("#") || !task) return;
       try {
-        await dispatch(openTaskArtifactForTask({ task: task!, fileName: resolvedPath })).unwrap();
+        await dispatch(openTaskArtifactForTask({ task, fileName: resolvedPath })).unwrap();
         dispatch(workspaceErrorSet(null));
       } catch (error) {
         dispatch(workspaceErrorSet(formatError(error, `open link ${href}`)));
@@ -173,54 +243,6 @@ export function TaskCockpitPane() {
     [dispatch, task],
   );
 
-  // --- isWhatsLeftExpanded — local component state (moved from App.tsx) ---
-  const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
-
-  // ---
-  // Existing cockpit logic (unchanged)
-  // ---
-
-  const workspaceRoot = workspace?.root ?? null;
-
-  const checklistTab: OpenTab | null = checklistPath
-    ? {
-        id: `task-cockpit-checklist:${checklistPath}`,
-        path: checklistPath,
-        name: "checklist.md",
-        content: checklistContent,
-        savedContent: checklistContent,
-        isDirty: false,
-        language: "markdown",
-        isMarkdown: true,
-        isImage: false,
-        imageUrl: null,
-        isReadOnly: true,
-        kind: "task-artifact",
-      }
-    : null;
-  const traceTab: OpenTab | null = tracePath
-    ? {
-        id: `task-cockpit-trace:${tracePath}`,
-        path: tracePath,
-        name: "trace.md",
-        content: traceContent ?? "",
-        savedContent: traceContent ?? "",
-        isDirty: false,
-        language: "markdown",
-        isMarkdown: true,
-        isImage: false,
-        imageUrl: null,
-        isReadOnly: true,
-        kind: "task-artifact",
-      }
-    : null;
-  const structuredChecklist = checklistTab ? parseChecklistDocument(checklistContent) : null;
-  const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
-  const visibleTurns = useMemo(() => getVisibleTurns(turns), [turns]);
-  // T065 — cockpit diff auto-select policy extracted to selector + hook
-  useCockpitAutoSelect(liveCockpitSessionId);
-
-  // Submit review handler — sends review feedback to the live Pi RPC session.
   const handleSubmitReview = useCallback(
     async (overallBody: string) => {
       const turnId = cockpitDiffSelection?.turnId;
@@ -251,7 +273,6 @@ export function TaskCockpitPane() {
     ],
   );
 
-  // Rail panel drag resize
   const railResizeRef = useRef<HTMLDivElement | null>(null);
 
   function startRailResize(event: React.MouseEvent<HTMLDivElement>) {
@@ -259,12 +280,347 @@ export function TaskCockpitPane() {
     const startX = event.clientX;
     const startWidth = cockpitRailWidth;
     withGlobalDrag("col-resize", (e: MouseEvent) => {
-      dispatch(cockpitRailWidthChanged(clamp(startWidth - (e.clientX - startX), 180, 600)));
+      dispatch(cockpitRailWidthChanged(clamp(startWidth - (e.clientX - startX), 220, 620)));
     });
   }
 
+  function selectDiff(selection: typeof cockpitDiffSelection) {
+    if (liveCockpitSessionId !== null) {
+      dispatch(cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection, source: "user" }));
+    }
+  }
+
+  function renderChecklistTab() {
+    if (!task || !checklistTab || !structuredChecklist) {
+      return (
+        <EmptyState
+          title="No checklist"
+          body="Select or activate a task in the live Pi session to populate the cockpit checklist."
+        />
+      );
+    }
+    if (structuredChecklist.hasStructuredSurface) {
+      return (
+        <ChecklistStructuredPane
+          tab={checklistTab}
+          document={structuredChecklist}
+          isWhatsLeftExpanded={isWhatsLeftExpanded}
+          onToggleWhatsLeft={() => setIsWhatsLeftExpanded((c) => !c)}
+          onOpenMarkdownLink={(href) => handleMarkdownLinkClick(checklistTab.path, href)}
+          mode="cockpit"
+        />
+      );
+    }
+    return (
+      <div className="markdown-preview">
+        <MarkdownContent
+          tab={checklistTab}
+          content={checklistContent}
+          onOpenMarkdownLink={(href) => handleMarkdownLinkClick(checklistTab.path, href)}
+        />
+      </div>
+    );
+  }
+
+  function renderTraceTab() {
+    if (!task) {
+      return (
+        <EmptyState
+          title="No trace"
+          body="Trace history appears here once the live session is working on a task."
+        />
+      );
+    }
+    if (traceTab && structuredTrace?.hasStructuredSurface) {
+      return (
+        <TracePreviewPane
+          tab={traceTab}
+          document={structuredTrace}
+          onOpenMarkdownLink={(href) => handleMarkdownLinkClick(traceTab.path, href)}
+        />
+      );
+    }
+    if (traceTab) {
+      return (
+        <div className="markdown-preview">
+          <MarkdownContent
+            tab={traceTab}
+            content={traceContent ?? ""}
+            onOpenMarkdownLink={(href) => handleMarkdownLinkClick(traceTab.path, href)}
+          />
+        </div>
+      );
+    }
+    return (
+      <EmptyState title="Trace unavailable" body="This task has no readable trace artifact yet." />
+    );
+  }
+
+  function renderPlanTab() {
+    if (!task) {
+      return (
+        <EmptyState
+          title="No plan"
+          body="The task plan appears here once the live session is associated with a task."
+        />
+      );
+    }
+    if (!planTab) {
+      return (
+        <EmptyState title="Plan unavailable" body="This task has no readable plan artifact yet." />
+      );
+    }
+    return (
+      <div className="markdown-preview task-cockpit-plan-preview">
+        <MarkdownContent
+          tab={planTab}
+          content={planContent ?? ""}
+          onOpenMarkdownLink={(href) => handleMarkdownLinkClick(planTab.path, href)}
+        />
+      </div>
+    );
+  }
+
+  function renderTimeline() {
+    return (
+      <CockpitTurnTimeline
+        turns={visibleTurns}
+        selected={cockpitDiffSelection}
+        onSelect={selectDiff}
+        onRevealFile={(filePath) => dispatch(revealFileInProjectBrowser({ filePath }))}
+        onOpenAgentDiffTab={(path, edits) => dispatch(agentDiffTabOpened({ path, edits }))}
+        workspaceRoot={workspaceRoot}
+      />
+    );
+  }
+
+  function renderDiffPane() {
+    return (
+      <CockpitDiffPane
+        selection={cockpitDiffSelection}
+        turns={visibleTurns}
+        onAddComment={(params) => {
+          if (liveCockpitSessionId !== null)
+            dispatch(addReviewComment({ sessionId: liveCockpitSessionId, ...params }));
+        }}
+        onUpdateComment={(id, body) => {
+          if (liveCockpitSessionId !== null)
+            dispatch(reviewCommentUpdated({ sessionId: liveCockpitSessionId, id, body }));
+        }}
+        onDeleteComment={(id) => {
+          if (liveCockpitSessionId !== null)
+            dispatch(reviewCommentDeleted({ sessionId: liveCockpitSessionId, id }));
+        }}
+        followLatest={cockpitFollowLatest}
+        onFollowLatestChange={(enabled) => {
+          if (liveCockpitSessionId !== null)
+            dispatch(cockpitFollowLatestSet({ sessionId: liveCockpitSessionId, enabled }));
+        }}
+        workspaceRoot={workspaceRoot}
+      />
+    );
+  }
+
+  function renderGeneralTab() {
+    return (
+      <div className="task-cockpit-general-grid">
+        <section className="task-cockpit-general-main">
+          <CockpitSessionCounters counters={sessionCounters} />
+          <CockpitReadFilesWidget
+            files={sessionReadFiles}
+            onOpenFile={(path) => dispatch(openFile({ path, source: "project" }))}
+            onRevealFile={(path) => dispatch(revealFileInProjectBrowser({ filePath: path }))}
+            onCopyPath={(path) => void navigator.clipboard?.writeText(path)}
+          />
+        </section>
+        <section className="cockpit-session-widget task-cockpit-file-activity-widget">
+          <div className="cockpit-session-widget-header">
+            <div>
+              <h3>Files touched</h3>
+              <p>
+                {touchedFiles.length === 0
+                  ? "No successful edit/write activity yet."
+                  : "Latest files changed by visible cockpit turns."}
+              </p>
+            </div>
+            {touchedFiles.length > 0 ? (
+              <span className="cockpit-session-widget-count">
+                {touchedFiles.length} file{touchedFiles.length === 1 ? "" : "s"}
+              </span>
+            ) : null}
+          </div>
+          {touchedFiles.length === 0 ? (
+            <div className="cockpit-read-files-empty">
+              Edited files will appear here as Pi tool calls complete.
+            </div>
+          ) : (
+            <div className="cockpit-read-files-list" aria-label="Files touched by cockpit turns">
+              {touchedFiles.map((file) => (
+                <article key={file.path} className="cockpit-read-file-row">
+                  <button
+                    className="cockpit-read-file-main"
+                    onClick={() => dispatch(openFile({ path: file.path, source: "project" }))}
+                  >
+                    <span className="cockpit-read-file-name">
+                      {file.path.split("/").pop() ?? file.path}
+                    </span>
+                    <span className="cockpit-read-file-path">
+                      {workspaceRelativePath(file.path, workspaceRoot)}
+                    </span>
+                  </button>
+                  <div className="cockpit-read-file-meta">
+                    <span>
+                      {file.edits} edit{file.edits === 1 ? "" : "s"}
+                    </span>
+                  </div>
+                  <div className="cockpit-read-file-actions">
+                    <button
+                      className="secondary-button compact-button icon-button"
+                      onClick={() => dispatch(revealFileInProjectBrowser({ filePath: file.path }))}
+                      title="Reveal in project tree"
+                    >
+                      📁
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+        <section className="task-cockpit-column task-cockpit-general-timeline">
+          {renderTimeline()}
+        </section>
+      </div>
+    );
+  }
+
+  function renderDiffTab() {
+    return (
+      <div className="task-cockpit-split-tab task-cockpit-diff-tab">
+        <section className="task-cockpit-column task-cockpit-timeline-column">
+          {renderTimeline()}
+        </section>
+        <section className="task-cockpit-column task-cockpit-diff-column">
+          {renderDiffPane()}
+        </section>
+      </div>
+    );
+  }
+
+  function renderReviewTab() {
+    return (
+      <div
+        className={`task-cockpit-review-tab${isReviewRailExpanded ? " review-open" : " review-closed"}`}
+        style={{ ["--rail-width" as string]: `${cockpitRailWidth}px` }}
+      >
+        <section className="task-cockpit-column task-cockpit-timeline-column">
+          {renderTimeline()}
+        </section>
+        <section className="task-cockpit-column task-cockpit-diff-column">
+          {renderDiffPane()}
+        </section>
+        {isReviewRailExpanded ? (
+          <>
+            <div
+              className="cockpit-rail-resizer"
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize review panel"
+              ref={railResizeRef}
+              onMouseDown={startRailResize}
+            >
+              <button
+                className="sidebar-collapse-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  dispatch(cockpitRailExpandedSet(false));
+                }}
+                title="Hide review panel"
+                aria-label="Hide review panel"
+              >
+                ▶
+              </button>
+            </div>
+            <section className="task-cockpit-column task-cockpit-rail-column open">
+              <ReviewPanel
+                comments={
+                  cockpitDiffSelection ? commentsForSelectedTurn(cockpitDiffSelection.turnId) : []
+                }
+                turns={visibleTurns}
+                cockpitDiffSelection={cockpitDiffSelection}
+                overallBody={overallForTurn(cockpitDiffSelection?.turnId ?? null)}
+                onSetOverallBody={(body) =>
+                  handleSetOverallForTurn(cockpitDiffSelection?.turnId ?? null, body)
+                }
+                onUpdateComment={(id, body) => {
+                  if (liveCockpitSessionId !== null)
+                    dispatch(reviewCommentUpdated({ sessionId: liveCockpitSessionId, id, body }));
+                }}
+                onDeleteComment={(id) => {
+                  if (liveCockpitSessionId !== null)
+                    dispatch(reviewCommentDeleted({ sessionId: liveCockpitSessionId, id }));
+                }}
+                onSubmitReview={handleSubmitReview}
+                onNavigateToComment={(filePath, _lineStart) => {
+                  if (cockpitDiffSelection && liveCockpitSessionId !== null) {
+                    dispatch(
+                      cockpitDiffSelected({
+                        sessionId: liveCockpitSessionId,
+                        selection: { turnId: cockpitDiffSelection.turnId, path: filePath },
+                        source: "user",
+                      }),
+                    );
+                  }
+                }}
+                liveCockpitSessionId={liveCockpitSessionId}
+              />
+            </section>
+          </>
+        ) : (
+          <button
+            className="cockpit-rail-show-toggle"
+            onClick={() => dispatch(cockpitRailExpandedSet(true))}
+            title="Show review panel"
+            aria-label="Show review panel"
+          >
+            ◀
+          </button>
+        )}
+      </div>
+    );
+  }
+
+  function renderActiveTab() {
+    switch (activeCockpitTab) {
+      case "checklist":
+        return renderChecklistTab();
+      case "trace":
+        return renderTraceTab();
+      case "plan":
+        return renderPlanTab();
+      case "diff":
+        return renderDiffTab();
+      case "review":
+        return renderReviewTab();
+      case "general":
+      default:
+        return renderGeneralTab();
+    }
+  }
+
+  const diffFileCount = touchedFiles.length;
+  const reviewCount = commentsForLiveSession.length;
+  const activeArtifact =
+    activeCockpitTab === "checklist"
+      ? { task, fileName: "checklist.md", enabled: Boolean(task) }
+      : activeCockpitTab === "trace"
+        ? { task, fileName: "trace.md", enabled: Boolean(task?.latestVersion) }
+        : activeCockpitTab === "plan"
+          ? { task, fileName: "plan.md", enabled: Boolean(task?.latestVersion) }
+          : null;
+
   return (
-    <div className="task-cockpit-surface">
+    <div className="task-cockpit-surface task-cockpit-pane">
       <section className="task-cockpit-header">
         <div className="task-cockpit-title-block">
           <div className="task-cockpit-title-row">
@@ -287,36 +643,37 @@ export function TaskCockpitPane() {
           ) : null}
         </div>
         <div className="task-cockpit-actions">
+          {activeArtifact?.task ? (
+            <button
+              className="secondary-button compact-button"
+              onClick={() =>
+                activeArtifact.task &&
+                dispatch(
+                  openTaskArtifactForTask({
+                    task: activeArtifact.task,
+                    fileName: activeArtifact.fileName,
+                    source: "task-cockpit",
+                  }),
+                )
+              }
+              disabled={!activeArtifact.enabled}
+            >
+              Open raw {activeArtifact.fileName}
+            </button>
+          ) : null}
           <button
             className="secondary-button compact-button"
-            onClick={() =>
-              task && dispatch(openTaskArtifactForTask({ task, fileName: "checklist.md" }))
-            }
-            disabled={!task}
-          >
-            📋 Checklist
-          </button>
-          <button
-            className="secondary-button compact-button"
-            onClick={() =>
-              task &&
-              task.latestVersion &&
-              dispatch(openTaskArtifactForTask({ task, fileName: "plan.md" }))
-            }
+            onClick={() => {
+              if (task?.latestVersion) {
+                dispatch(
+                  openFile({ path: joinPath(task.path, task.latestVersion), source: "project" }),
+                );
+              }
+            }}
             disabled={!task?.latestVersion}
+            title="Open task version folder"
           >
-            📝 Plan
-          </button>
-          <button
-            className="secondary-button compact-button"
-            onClick={() =>
-              task &&
-              task.latestVersion &&
-              dispatch(openTaskArtifactForTask({ task, fileName: "trace.md" }))
-            }
-            disabled={!task?.latestVersion}
-          >
-            🕘 Trace
+            📁 Folder
           </button>
           <button
             className="secondary-button compact-button"
@@ -326,239 +683,38 @@ export function TaskCockpitPane() {
             }}
             disabled={!task}
           >
-            📁 Reveal
+            Reveal
           </button>
         </div>
       </section>
 
-      <div
-        className={`task-cockpit-grid review-layout${isCockpitRailExpanded ? " checklist-open" : " checklist-closed"}`}
-        style={{ ["--rail-width" as string]: `${cockpitRailWidth}px` }}
-      >
-        <section className="task-cockpit-session-widgets">
-          <CockpitSessionCounters counters={sessionCounters} />
-          <CockpitReadFilesWidget
-            files={sessionReadFiles}
-            onOpenFile={(path) => dispatch(openFile({ path, source: "project" }))}
-            onRevealFile={(path) => dispatch(revealFileInProjectBrowser({ filePath: path }))}
-            onCopyPath={(path) => void navigator.clipboard?.writeText(path)}
-          />
-        </section>
-
-        <section className="task-cockpit-column task-cockpit-timeline-column">
-          <CockpitTurnTimeline
-            turns={visibleTurns}
-            selected={cockpitDiffSelection}
-            onSelect={(selection) => {
-              if (liveCockpitSessionId !== null)
-                dispatch(
-                  cockpitDiffSelected({
-                    sessionId: liveCockpitSessionId,
-                    selection,
-                    source: "user",
-                  }),
-                );
-            }}
-            onRevealFile={(filePath) => dispatch(revealFileInProjectBrowser({ filePath }))}
-            onOpenAgentDiffTab={(path, edits) => dispatch(agentDiffTabOpened({ path, edits }))}
-            workspaceRoot={workspaceRoot}
-          />
-        </section>
-
-        <section className="task-cockpit-column task-cockpit-diff-column">
-          <CockpitDiffPane
-            selection={cockpitDiffSelection}
-            turns={visibleTurns}
-            onAddComment={(params) => {
-              if (liveCockpitSessionId !== null)
-                dispatch(addReviewComment({ sessionId: liveCockpitSessionId, ...params }));
-            }}
-            onUpdateComment={(id, body) => {
-              if (liveCockpitSessionId !== null)
-                dispatch(reviewCommentUpdated({ sessionId: liveCockpitSessionId, id, body }));
-            }}
-            onDeleteComment={(id) => {
-              if (liveCockpitSessionId !== null)
-                dispatch(reviewCommentDeleted({ sessionId: liveCockpitSessionId, id }));
-            }}
-            followLatest={cockpitFollowLatest}
-            onFollowLatestChange={(enabled) => {
-              if (liveCockpitSessionId !== null)
-                dispatch(cockpitFollowLatestSet({ sessionId: liveCockpitSessionId, enabled }));
-            }}
-            workspaceRoot={workspaceRoot}
-          />
-        </section>
-
-        {isCockpitRailExpanded ? (
-          <>
-            <div
-              className="cockpit-rail-resizer"
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Resize side panel"
-              ref={railResizeRef}
-              onMouseDown={startRailResize}
+      <nav className="task-cockpit-tabs" aria-label="Cockpit task tabs">
+        {COCKPIT_TABS.map((tab) => {
+          const badge =
+            tab.id === "diff" && diffFileCount > 0
+              ? String(diffFileCount)
+              : tab.id === "review" && reviewCount > 0
+                ? String(reviewCount)
+                : null;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              className={`task-cockpit-tab${activeCockpitTab === tab.id ? " active" : ""}`}
+              onClick={() => dispatch(cockpitRailPanelSet(tab.id))}
+              aria-pressed={activeCockpitTab === tab.id}
             >
-              <button
-                className="sidebar-collapse-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  dispatch(cockpitRailExpandedSet(false));
-                }}
-                title="Hide side panel"
-                aria-label="Hide side panel"
-              >
-                ▶
-              </button>
-            </div>
+              <span aria-hidden="true">{tab.icon}</span>
+              <span>{tab.label}</span>
+              {badge ? <span className="task-cockpit-tab-badge">{badge}</span> : null}
+            </button>
+          );
+        })}
+      </nav>
 
-            <section className="task-cockpit-column task-cockpit-rail-column open">
-              <div className="task-cockpit-rail-controls">
-                {isCockpitRailExpanded ? (
-                  <div className="task-cockpit-rail-tabs">
-                    <button
-                      type="button"
-                      className={`secondary-button compact-button${activeCockpitRailPanel === "checklist" ? " active-toggle" : ""}`}
-                      onClick={() => {
-                        dispatch(cockpitRailPanelSet("checklist"));
-                        dispatch(cockpitRailExpandedSet(true));
-                      }}
-                      title="Checklist"
-                    >
-                      📋 Checklist
-                    </button>
-                    <button
-                      type="button"
-                      className={`secondary-button compact-button${activeCockpitRailPanel === "trace" ? " active-toggle" : ""}`}
-                      onClick={() => {
-                        dispatch(cockpitRailPanelSet("trace"));
-                        dispatch(cockpitRailExpandedSet(true));
-                      }}
-                      title="Trace"
-                    >
-                      🕘 Trace
-                    </button>
-                    <button
-                      type="button"
-                      className={`secondary-button compact-button${activeCockpitRailPanel === "review" ? " active-toggle" : ""}`}
-                      onClick={() => {
-                        dispatch(cockpitRailPanelSet("review"));
-                        dispatch(cockpitRailExpandedSet(true));
-                      }}
-                      title="Review"
-                    >
-                      💬 Review
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-
-              {isCockpitRailExpanded && activeCockpitRailPanel === "checklist" ? (
-                !task || !checklistTab || !structuredChecklist ? (
-                  <EmptyState
-                    title="No live task"
-                    body="Select or activate a task in the live Pi session to populate the cockpit."
-                  />
-                ) : structuredChecklist.hasStructuredSurface ? (
-                  <ChecklistStructuredPane
-                    tab={checklistTab}
-                    document={structuredChecklist}
-                    isWhatsLeftExpanded={isWhatsLeftExpanded}
-                    onToggleWhatsLeft={() => setIsWhatsLeftExpanded((c) => !c)}
-                    onOpenMarkdownLink={(href) => handleMarkdownLinkClick(checklistTab.path, href)}
-                    mode="cockpit"
-                  />
-                ) : (
-                  <div className="markdown-preview">
-                    <MarkdownContent
-                      tab={checklistTab}
-                      content={checklistContent}
-                      onOpenMarkdownLink={(href) =>
-                        handleMarkdownLinkClick(checklistTab.path, href)
-                      }
-                    />
-                  </div>
-                )
-              ) : null}
-
-              {isCockpitRailExpanded && activeCockpitRailPanel === "trace" ? (
-                <section className="task-cockpit-trace-drawer">
-                  {!task ? (
-                    <EmptyState
-                      title="No live trace"
-                      body="Trace history appears here once the live session is working on a task."
-                    />
-                  ) : traceTab && structuredTrace?.hasStructuredSurface ? (
-                    <TracePreviewPane
-                      tab={traceTab}
-                      document={structuredTrace}
-                      onOpenMarkdownLink={(href) => handleMarkdownLinkClick(tracePath!, href)}
-                    />
-                  ) : traceTab ? (
-                    <div className="markdown-preview">
-                      <MarkdownContent
-                        tab={traceTab}
-                        content={traceContent ?? ""}
-                        onOpenMarkdownLink={(href) => handleMarkdownLinkClick(tracePath!, href)}
-                      />
-                    </div>
-                  ) : (
-                    <EmptyState
-                      title="Trace unavailable"
-                      body="This task has no readable trace artifact yet."
-                    />
-                  )}
-                </section>
-              ) : null}
-
-              {isCockpitRailExpanded && activeCockpitRailPanel === "review" ? (
-                <ReviewPanel
-                  comments={
-                    cockpitDiffSelection ? commentsForSelectedTurn(cockpitDiffSelection.turnId) : []
-                  }
-                  turns={visibleTurns}
-                  cockpitDiffSelection={cockpitDiffSelection}
-                  overallBody={overallForTurn(cockpitDiffSelection?.turnId ?? null)}
-                  onSetOverallBody={(body) =>
-                    handleSetOverallForTurn(cockpitDiffSelection?.turnId ?? null, body)
-                  }
-                  onUpdateComment={(id, body) => {
-                    if (liveCockpitSessionId !== null)
-                      dispatch(reviewCommentUpdated({ sessionId: liveCockpitSessionId, id, body }));
-                  }}
-                  onDeleteComment={(id) => {
-                    if (liveCockpitSessionId !== null)
-                      dispatch(reviewCommentDeleted({ sessionId: liveCockpitSessionId, id }));
-                  }}
-                  onSubmitReview={handleSubmitReview}
-                  onNavigateToComment={(filePath, _lineStart) => {
-                    if (cockpitDiffSelection && liveCockpitSessionId !== null) {
-                      dispatch(
-                        cockpitDiffSelected({
-                          sessionId: liveCockpitSessionId,
-                          selection: { turnId: cockpitDiffSelection.turnId, path: filePath },
-                          source: "user",
-                        }),
-                      );
-                    }
-                  }}
-                  liveCockpitSessionId={liveCockpitSessionId}
-                />
-              ) : null}
-            </section>
-          </>
-        ) : (
-          <button
-            className="cockpit-rail-show-toggle"
-            onClick={() => dispatch(cockpitRailExpandedSet(true))}
-            title="Show side panel"
-            aria-label="Show side panel"
-          >
-            ◀
-          </button>
-        )}
-      </div>
+      <section className={`task-cockpit-tab-panel tab-${activeCockpitTab}`}>
+        {renderActiveTab()}
+      </section>
     </div>
   );
 }
