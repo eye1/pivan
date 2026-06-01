@@ -18,18 +18,25 @@ Desktop GUI for the RepoHub harness — macOS app built with Tauri 2 + React 19 
 pkill -f repohub-gui
 ```
 
-## Test
+## Test / guardrails
+
+The single source of truth for required CI guardrails is [`../.github/workflows/ci.yaml`](../.github/workflows/ci.yaml). Check that workflow before claiming "guardrails passed" or pushing a CI-bound change.
 
 ```bash
-# Run everything
+# Local convenience script — useful, but not CI-equivalent
 ./test-all.sh
 
-# Or individually:
-npm test                              # Frontend (Vitest)
-npm run test:coverage                 # Frontend + coverage
-cargo test                            # Backend (Rust)
-python3 -m pytest ../scripts/tests/   # Workspace scripts
+# Common individual checks:
+npm run format                        # Prettier + rustfmt
+npm run lint                          # ESLint
+npm run build                         # TypeScript + Vite build
+npm run test:coverage                 # Frontend tests + coverage
+npx knip --production                 # Dead code check
+cargo test --manifest-path src-tauri/Cargo.toml
+python3 -m pytest ../scripts/tests/ -v
 ```
+
+CI also runs macOS Rust clippy/build, Rust coverage, and `cargo +nightly udeps`; see the workflow for exact commands and runner requirements.
 
 ## Coverage reports
 

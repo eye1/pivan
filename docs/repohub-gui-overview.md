@@ -119,6 +119,28 @@ repohub-gui/src-tauri/src/
 
 **When to update this section:** only when a new _category_ of code appears (a new directory with its own ownership boundary) or a boundary rule changes. Adding a new hook, component, or parser file of an existing type does not require a doc update.
 
+### Validation guardrails — source of truth
+
+**Single source of truth:** `.github/workflows/ci.yaml` defines the required CI guardrails for changes touching RepoHub GUI, scripts, `.pi`, `.claude`, or workflow config. Before claiming "guardrails passed" or pushing a change intended to satisfy CI, check that workflow first and mirror the relevant jobs locally where practical.
+
+Current CI guardrails are:
+
+| CI job | Command(s) |
+| ------ | ---------- |
+| Lint / Format / TS Build | `cd repohub-gui && npm run format && npm run lint && npm run build` |
+| Frontend Tests / Coverage | `cd repohub-gui && npm run test:coverage` |
+| Dead Code Check | `cd repohub-gui && npx knip --production` |
+| Rust Clippy / Build | `cd repohub-gui/src-tauri && cargo clippy --all-targets -- -D warnings -W unreachable_pub && RUSTFLAGS="-D warnings -W unreachable-pub" cargo build` |
+| Rust Coverage | `cd repohub-gui && cargo llvm-cov --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json` |
+| Rust Dependencies | `cd repohub-gui && cargo +nightly udeps --manifest-path src-tauri/Cargo.toml --all-targets` |
+| Python Scripts | `python3 -m pytest scripts/tests/ -v` from the workspace root |
+
+Local helpers are **not** the source of truth:
+
+- `repohub-gui/test-all.sh` is a convenience smoke/check script and may not match GitHub Actions exactly.
+- `package.json` scripts define reusable commands, but the workflow decides which commands are required for CI.
+- If this documentation and `.github/workflows/ci.yaml` disagree, follow the workflow and update this section in the same change.
+
 ### Running the app
 
 **These commands are the canonical source of truth — also replicated in [`epics/E0007-repohub-gui/epic.md`](../../epics/E0007-repohub-gui/epic.md).** `cargo` must be in PATH (it is not on the default shell PATH when agents run commands).
