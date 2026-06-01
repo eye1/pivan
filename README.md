@@ -32,6 +32,7 @@ npm run lint                          # ESLint
 npm run build                         # TypeScript + Vite build
 npm run test:coverage                 # Frontend tests + coverage
 npx knip --production                 # Dead code check
+python3 ../scripts/check-rust-backend-guardrails.py
 cargo test --manifest-path src-tauri/Cargo.toml
 python3 -m pytest ../scripts/tests/ -v
 ```

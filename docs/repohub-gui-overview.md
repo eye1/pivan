@@ -130,7 +130,7 @@ Current CI guardrails are:
 | Lint / Format / TS Build | `cd repohub-gui && npm run format && npm run lint && npm run build` |
 | Frontend Tests / Coverage | `cd repohub-gui && npm run test:coverage` |
 | Dead Code Check | `cd repohub-gui && npx knip --production` |
-| Rust Clippy / Build | `cd repohub-gui/src-tauri && cargo clippy --all-targets -- -D warnings -W unreachable_pub && RUSTFLAGS="-D warnings -W unreachable-pub" cargo build` |
+| Rust Clippy / Build | `python3 scripts/check-rust-backend-guardrails.py && cd repohub-gui/src-tauri && cargo clippy --all-targets -- -D warnings -W unreachable_pub -D clippy::dbg_macro -D clippy::todo -D clippy::unimplemented -D clippy::await_holding_lock -D clippy::await_holding_refcell_ref && RUSTFLAGS="-D warnings -W unreachable-pub" cargo build` |
 | Rust Coverage | `cd repohub-gui && cargo llvm-cov --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json` |
 | Rust Dependencies | `cd repohub-gui && cargo +nightly udeps --manifest-path src-tauri/Cargo.toml --all-targets` |
 | Python Scripts | `python3 -m pytest scripts/tests/ -v` from the workspace root |

@@ -120,7 +120,11 @@ pub(crate) fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Resul
     let running_clone = m.running.clone();
     let audio_buf_clone = m.audio_buffer.clone();
     let app_clone = app.clone();
-    let ctx_arc = m.ctx.as_ref().unwrap().clone();
+    let ctx_arc = m
+        .ctx
+        .as_ref()
+        .ok_or("Dictation model not loaded after initialization")?
+        .clone();
 
     std::thread::spawn(move || {
         let sample_rate_usize = sample_rate as usize;
@@ -137,10 +141,13 @@ pub(crate) fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Resul
             }
             Err(poisoned) => {
                 eprintln!("[dictation] WhisperContext mutex poisoned, recovering");
-                poisoned
-                    .into_inner()
-                    .create_state()
-                    .expect("Failed to create state after recovery")
+                match poisoned.into_inner().create_state() {
+                    Ok(state) => state,
+                    Err(err) => {
+                        eprintln!("[dictation] create_state after recovery error: {}", err);
+                        return;
+                    }
+                }
             }
         };
 

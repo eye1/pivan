@@ -488,7 +488,7 @@ fn stop_dictation(state: State<DictationState>) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    if let Err(err) = tauri::Builder::default()
         .menu(|app| {
             let menu = tauri::menu::Menu::new(app)?;
             #[cfg(target_os = "macos")]
@@ -594,7 +594,9 @@ pub fn run() {
             log_metric
         ])
         .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+    {
+        eprintln!("error while running tauri application: {err}");
+    }
 }
 
 // ── macOS dock icon ──

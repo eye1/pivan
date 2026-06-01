@@ -3,7 +3,7 @@ use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Condvar, Mutex, OnceLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Emitter, Runtime};
@@ -23,6 +23,12 @@ static PENDING_COMMANDS: OnceLock<Mutex<HashMap<String, Arc<PendingCommand>>>> =
 
 fn pending_commands() -> &'static Mutex<HashMap<String, Arc<PendingCommand>>> {
     PENDING_COMMANDS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn lock_pending_commands() -> MutexGuard<'static, HashMap<String, Arc<PendingCommand>>> {
+    pending_commands()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
 pub(crate) fn start<R: Runtime>(app: AppHandle<R>) {
@@ -265,18 +271,12 @@ fn register_pending_command(request_id: &str) -> Arc<PendingCommand> {
         result: Mutex::new(None),
         ready: Condvar::new(),
     });
-    pending_commands()
-        .lock()
-        .expect("pending command mutex poisoned")
-        .insert(request_id.to_string(), pending.clone());
+    lock_pending_commands().insert(request_id.to_string(), pending.clone());
     pending
 }
 
 fn remove_pending_command(request_id: &str) {
-    pending_commands()
-        .lock()
-        .expect("pending command mutex poisoned")
-        .remove(request_id);
+    lock_pending_commands().remove(request_id);
 }
 
 fn wait_for_command_result(

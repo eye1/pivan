@@ -12,6 +12,10 @@ echo "━━━ Frontend (Vitest) ━━━"
 npm test
 
 echo ""
+echo "━━━ Backend guardrails ━━━"
+python3 "$WS/scripts/check-rust-backend-guardrails.py"
+
+echo ""
 echo "━━━ Backend (Rust) ━━━"
 cargo test --manifest-path src-tauri/Cargo.toml
 

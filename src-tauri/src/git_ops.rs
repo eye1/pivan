@@ -467,14 +467,16 @@ fn push_with_rebase_retry(repo_root: &Path) -> Result<(), String> {
 /// Thread pool for parallel repo scanning. Created once, reused across all scans.
 /// 8 threads: benchmarked as the sweet spot for 30 repos — beyond 8 the gain
 /// plateaus because OS process-spawn overhead becomes the bottleneck.
-fn git_scan_pool() -> &'static rayon::ThreadPool {
-    static POOL: OnceLock<rayon::ThreadPool> = OnceLock::new();
+fn git_scan_pool() -> Result<&'static rayon::ThreadPool, String> {
+    static POOL: OnceLock<Result<rayon::ThreadPool, String>> = OnceLock::new();
     POOL.get_or_init(|| {
         rayon::ThreadPoolBuilder::new()
             .num_threads(8)
             .build()
-            .expect("Failed to build git scan thread pool")
+            .map_err(|err| format!("Failed to build git scan thread pool: {err}"))
     })
+    .as_ref()
+    .map_err(Clone::clone)
 }
 
 fn list_all_git_changes_from_root(workspace_root: &Path) -> Result<Vec<GitRepoStatus>, String> {
@@ -517,7 +519,7 @@ fn list_all_git_changes_from_root(workspace_root: &Path) -> Result<Vec<GitRepoSt
         .collect();
 
     // Scan all repos in parallel — each call spawns 2 git subprocesses.
-    let mut nested_statuses: Vec<GitRepoStatus> = git_scan_pool().install(|| {
+    let mut nested_statuses: Vec<GitRepoStatus> = git_scan_pool()?.install(|| {
         candidates
             .par_iter()
             .filter_map(|(path, name)| {
