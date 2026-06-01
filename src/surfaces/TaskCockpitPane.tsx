@@ -13,6 +13,7 @@ import {
 import {
   selectLiveSessionCounters,
   selectLiveSessionReadFiles,
+  selectPiRpcActivityLogForSession,
 } from "../store/selectors/piRpcSelectors";
 import {
   selectLiveCockpitSessionId,
@@ -46,6 +47,7 @@ import {
   cockpitRailWidthChanged,
   workspaceErrorSet,
 } from "../store/slices/uiPrefsSlice";
+import { userInputSent, type PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { agentDiffTabOpened } from "../store/slices/tabsSlice";
 import type { OpenTab, ReviewComment, TaskSummary } from "../types";
 import {
@@ -132,6 +134,63 @@ function fileActivitySummary(turns: ReturnType<typeof getVisibleTurns>) {
   return [...byPath.values()].sort((left, right) => right.latestTs - left.latestTs);
 }
 
+type CockpitToolCallEntry = {
+  id: string;
+  name: string;
+  input: unknown;
+  ts: number;
+  result: Extract<PiRpcActivityEntry, { type: "tool-result" }> | null;
+};
+
+function toolInputPath(input: unknown): string | null {
+  const raw = input as Record<string, unknown> | undefined;
+  const path = raw?.file_path ?? raw?.path;
+  return typeof path === "string" && path ? path : null;
+}
+
+function toolInputSummary(name: string, input: unknown): string {
+  const raw = input as Record<string, unknown> | undefined;
+  const path = toolInputPath(input);
+  if (path) return path;
+  const command = raw?.command;
+  if (typeof command === "string" && command) return command;
+  if (name === "bash") return "shell command";
+  try {
+    const json = JSON.stringify(input ?? {});
+    return json.length > 120 ? `${json.slice(0, 120)}…` : json;
+  } catch {
+    return "tool input";
+  }
+}
+
+function formatToolInput(input: unknown): string {
+  try {
+    return JSON.stringify(input ?? {}, null, 2);
+  } catch {
+    return String(input ?? "");
+  }
+}
+
+function buildCockpitToolCallEntries(log: PiRpcActivityEntry[]): CockpitToolCallEntry[] {
+  const resultsByToolId = new Map<string, Extract<PiRpcActivityEntry, { type: "tool-result" }>>();
+  for (const entry of log) {
+    if (entry.type === "tool-result") resultsByToolId.set(entry.toolUseId, entry);
+  }
+  return log
+    .filter(
+      (entry): entry is Extract<PiRpcActivityEntry, { type: "tool-use" }> =>
+        entry.type === "tool-use",
+    )
+    .map((entry) => ({
+      id: entry.id,
+      name: entry.name,
+      input: entry.input,
+      ts: entry.ts,
+      result: resultsByToolId.get(entry.id) ?? null,
+    }))
+    .sort((left, right) => right.ts - left.ts);
+}
+
 export function TaskCockpitPane() {
   const dispatch = useAppDispatch();
 
@@ -170,6 +229,9 @@ export function TaskCockpitPane() {
   const turns = useAppSelector(selectTurns);
   const sessionReadFiles = useAppSelector(selectLiveSessionReadFiles);
   const sessionCounters = useAppSelector(selectLiveSessionCounters);
+  const piRpcActivityLog = useAppSelector((s: RootState) =>
+    selectPiRpcActivityLogForSession(s, livePiRpcSessionId),
+  );
 
   const cockpitDiffSelection = useAppSelector(selectCockpitDiffSelection);
   const cockpitFollowLatest = useAppSelector(selectCockpitFollowLatest);
@@ -216,6 +278,10 @@ export function TaskCockpitPane() {
   const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
   const visibleTurns = useMemo(() => getVisibleTurns(turns), [turns]);
   const touchedFiles = useMemo(() => fileActivitySummary(visibleTurns), [visibleTurns]);
+  const cockpitToolCalls = useMemo(
+    () => buildCockpitToolCallEntries(piRpcActivityLog),
+    [piRpcActivityLog],
+  );
 
   useCockpitAutoSelect(liveCockpitSessionId);
 
@@ -255,6 +321,7 @@ export function TaskCockpitPane() {
       const formatted = formatReviewMessage(turn, turnComments, workspaceRoot ?? "", overallBody);
 
       try {
+        dispatch(userInputSent({ sessionId: livePiRpcSessionId, text: formatted }));
         await piRpcSendInput(livePiRpcSessionId, formatted);
         if (liveCockpitSessionId !== null)
           dispatch(turnCommentsCleared({ sessionId: liveCockpitSessionId, turnId }));
@@ -394,6 +461,64 @@ export function TaskCockpitPane() {
     );
   }
 
+  function renderToolCalls() {
+    return (
+      <section className="cockpit-session-widget task-cockpit-tool-calls-widget">
+        <div className="cockpit-session-widget-header">
+          <div>
+            <h3>Tool calls</h3>
+            <p>
+              {cockpitToolCalls.length === 0
+                ? "Pi RPC tool calls appear here as the session runs."
+                : "Collapsed Pi RPC tool-call entries from the live session."}
+            </p>
+          </div>
+          {cockpitToolCalls.length > 0 ? (
+            <span className="cockpit-session-widget-count">
+              {cockpitToolCalls.length} call{cockpitToolCalls.length === 1 ? "" : "s"}
+            </span>
+          ) : null}
+        </div>
+        {cockpitToolCalls.length === 0 ? (
+          <div className="cockpit-read-files-empty">
+            No tool calls captured for this Pi session.
+          </div>
+        ) : (
+          <div className="task-cockpit-tool-call-list" aria-label="Pi RPC tool calls">
+            {cockpitToolCalls.map((call) => {
+              const summary = toolInputSummary(call.name, call.input);
+              const filePath = toolInputPath(call.input) ?? call.result?.filePath ?? null;
+              return (
+                <details key={call.id} className="task-cockpit-tool-call">
+                  <summary>
+                    <span className="task-cockpit-tool-call-name">{call.name}</span>
+                    <span className="task-cockpit-tool-call-summary">
+                      {filePath ? workspaceRelativePath(filePath, workspaceRoot) : summary}
+                    </span>
+                    <span
+                      className={`task-cockpit-tool-call-status${call.result?.isError ? " error" : ""}`}
+                    >
+                      {call.result ? (call.result.isError ? "error" : "done") : "running"}
+                    </span>
+                  </summary>
+                  <div className="task-cockpit-tool-call-body">
+                    <pre>{formatToolInput(call.input)}</pre>
+                    {call.result ? (
+                      <div className="task-cockpit-tool-call-result">
+                        <strong>Result</strong>
+                        <span>{call.result.resultMeta ?? call.result.content ?? "completed"}</span>
+                      </div>
+                    ) : null}
+                  </div>
+                </details>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    );
+  }
+
   function renderDiffPane() {
     return (
       <CockpitDiffPane
@@ -416,6 +541,13 @@ export function TaskCockpitPane() {
           if (liveCockpitSessionId !== null)
             dispatch(cockpitFollowLatestSet({ sessionId: liveCockpitSessionId, enabled }));
         }}
+        onOpenReview={() => {
+          dispatch(cockpitRailPanelSet("review"));
+          dispatch(cockpitRailExpandedSet(true));
+        }}
+        reviewCount={
+          cockpitDiffSelection ? commentsForSelectedTurn(cockpitDiffSelection.turnId).length : 0
+        }
         workspaceRoot={workspaceRoot}
       />
     );
@@ -487,8 +619,8 @@ export function TaskCockpitPane() {
             </div>
           )}
         </section>
-        <section className="task-cockpit-column task-cockpit-general-timeline">
-          {renderTimeline()}
+        <section className="task-cockpit-column task-cockpit-general-tool-calls">
+          {renderToolCalls()}
         </section>
       </div>
     );

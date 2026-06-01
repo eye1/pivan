@@ -98,4 +98,38 @@ describe("ReadOnlyDiffViewer", () => {
     expect(onModifiedLineNumberClick).toHaveBeenCalledTimes(1);
     expect(onModifiedLineNumberClick.mock.calls[0][0]).toBe(2);
   });
+
+  it("uses Pi tool hunk line numbers instead of re-numbering snippets from line 1", () => {
+    const onModifiedLineNumberClick = vi.fn();
+    render(
+      <ReadOnlyDiffViewer
+        original={"old value"}
+        modified={"new value"}
+        splitView={false}
+        hunkDiffPayload={{
+          before: "old value",
+          after: "new value",
+          source: "pi-rpc-tool-result-diff",
+          toolName: "edit",
+          hunks: [
+            {
+              path: "/ws/src/file.ts",
+              beforeStartLine: 41,
+              beforeEndLine: 41,
+              afterStartLine: 42,
+              afterEndLine: 42,
+              oldText: "old value",
+              newText: "new value",
+            },
+          ],
+        }}
+        onModifiedLineNumberClick={onModifiedLineNumberClick}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("42"));
+
+    expect(screen.queryByText("1")).toBeNull();
+    expect(onModifiedLineNumberClick).toHaveBeenCalledWith(42, expect.anything());
+  });
 });

@@ -10,7 +10,7 @@ RepoHub GUI has three native, supported runtime data sources:
 | File watcher          | Tauri `file-changed` / `directory-changed` / `git-metadata-changed` events from `src-tauri/src/file_watcher.rs` | Open-tab refresh, workspace/task summary refresh, task artifact refresh, `.lock` task activation for live Pi RPC cockpit sessions, git status/diff refresh after commits/branch changes |
 | Native git operations | Tauri commands from `src-tauri/src/git_ops.rs`                                                                  | Pull on Pi connect, commit/push on Pi lifecycle flush, manual commit/push, persistent failure notifications                                                                             |
 
-User gestures remain the only source of UI intent actions such as active tab changes, cockpit visibility, sidebar selection, and live Pi session selection.
+User gestures remain the only source of UI intent actions such as active tab changes, cockpit visibility, sidebar selection, and live Pi session selection. Review submissions from the cockpit are sent as normal Pi RPC prompt input and are also recorded as visible Pi RPC user-input activity for the session.
 
 ---
 

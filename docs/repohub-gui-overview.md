@@ -253,11 +253,11 @@ The cockpit is the primary monitoring surface. It is a singleton tab — only on
 
 It renders selected-task cockpit tabs:
 
-- **General** — live Pi RPC counters, files read, files touched, and recent turn context.
+- **General** — live Pi RPC counters, files read, files touched, and collapsed Pi RPC tool-call entries sourced from the live session activity log.
 - **Checklist** — parses `checklist.md` using `parseChecklistDocument()` and displays a collapsible "What's left" section plus a phase-by-phase progress breakdown.
 - **Trace** — parses `trace.md` using `parseTraceDocument()` and shows recent checkpoint history.
 - **Plan** — shows the task `plan.md` markdown in the cockpit.
-- **Diff** — shows the live cockpit turn timeline and selected edit diff.
+- **Diff** — shows the live cockpit turn timeline and selected edit diff, preserving Pi tool-result hunk line numbers when available and exposing a direct review affordance.
 - **Review** — keeps the diff context plus the only cockpit-side collapsible review panel.
 
 The cockpit is read-only. Opening `checklist.md`, `trace.md`, or `plan.md` directly from the file browser opens normal markdown editor tabs, not the cockpit.
@@ -348,7 +348,7 @@ Settings not available via RPC (`hideThinking`, `enableSkillCommands`, `autoResi
 
 ### Edit locations
 
-Pi RPC `edit` / `write` tool calls are also a cockpit data source. For successful `edit`, Rust uses Pi's own `tool_execution_end.result.details.diff` as the canonical race-free diff source, converts the line-numbered hunk/context diff into before/after models, and feeds those to the existing Monaco cockpit diff. These hunk-sourced edit records use `source: "pi-rpc-tool-result-diff"`; cockpit hides `∑ total` for them because they are not full-file models. `write` still uses the RPC file-edit finalizer path. The frontend records these facts into the existing cockpit session activity model without opening/focusing UI. Task activation is handled by `.lock` file-watcher events scoped to the live registered Pi RPC cockpit session.
+Pi RPC `edit` / `write` tool calls are also a cockpit data source. For successful `edit`, Rust uses Pi's own `tool_execution_end.result.details.diff` as the canonical race-free diff source, converts the line-numbered hunk/context diff into before/after models, and feeds those to the cockpit diff viewer. These hunk-sourced edit records use `source: "pi-rpc-tool-result-diff"`; cockpit hides `∑ total` for them because they are not full-file models, and the diff viewer renders their stored hunk line numbers instead of re-numbering snippets from line 1. `write` still uses the RPC file-edit finalizer path. The frontend records these facts into the existing cockpit session activity model without opening/focusing UI. Task activation is handled by `.lock` file-watcher events scoped to the live registered Pi RPC cockpit session.
 
 ### PiHarnessPanel (`src/surfaces/PiHarnessPanel.tsx`)
 

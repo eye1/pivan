@@ -2,12 +2,14 @@ import type { MouseEvent } from "react";
 import { DiffTable } from "./DiffTable";
 import {
   buildDiffRows,
+  buildHunkDiffRows,
   DEFAULT_DIFF_MAX_RENDERABLE_CHARS,
   DEFAULT_DIFF_MAX_RENDERABLE_LINES,
   displayLines,
   lineCount,
   rowsWithContext,
 } from "../lib/diffRows";
+import type { PiRpcDiffPayload } from "../types";
 
 function clickableNewLineProps(
   lineNumber: number | null,
@@ -75,6 +77,7 @@ export function ReadOnlyDiffViewer({
   maxRenderableLines = DEFAULT_DIFF_MAX_RENDERABLE_LINES,
   maxRenderableChars = DEFAULT_DIFF_MAX_RENDERABLE_CHARS,
   onModifiedLineNumberClick,
+  hunkDiffPayload,
 }: {
   original: string;
   modified: string;
@@ -85,6 +88,7 @@ export function ReadOnlyDiffViewer({
   maxRenderableLines?: number;
   maxRenderableChars?: number;
   onModifiedLineNumberClick?: (line: number, event: MouseEvent<HTMLTableCellElement>) => void;
+  hunkDiffPayload?: PiRpcDiffPayload;
 }) {
   const totalLines = lineCount(original) + lineCount(modified);
   const totalChars = original.length + modified.length;
@@ -110,6 +114,19 @@ export function ReadOnlyDiffViewer({
             previewing it here.
           </div>
         </div>
+      </div>
+    );
+  }
+
+  if (hunkDiffPayload?.hunks?.length) {
+    const rows = rowsWithContext(buildHunkDiffRows(hunkDiffPayload), extraLinesSurroundingDiff);
+    return (
+      <div className={rootClassName} data-testid={testId}>
+        <DiffTable
+          rows={rows}
+          mode={effectiveSplitView ? "split" : "unified"}
+          onModifiedLineNumberClick={onModifiedLineNumberClick}
+        />
       </div>
     );
   }

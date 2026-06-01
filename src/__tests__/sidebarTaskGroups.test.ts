@@ -1,0 +1,49 @@
+import { describe, expect, it } from "vitest";
+import { groupSidebarEpics } from "../lib/sidebarTaskGroups";
+import type { EpicSummary, TaskSummary } from "../types";
+
+function task(overrides: Partial<TaskSummary> = {}): TaskSummary {
+  return {
+    id: "T001",
+    slug: "task",
+    path: "/ws/epics/E0001-alpha/T001-task",
+    hasChecklist: true,
+    latestVersion: "v1",
+    statusText: "🟡 In progress",
+    progressText: "50%",
+    progressPercent: 50,
+    lock: null,
+    ...overrides,
+  };
+}
+
+function epic(overrides: Partial<EpicSummary>): EpicSummary {
+  return {
+    id: "E0001",
+    slug: "alpha",
+    path: "/ws/epics/E0001-alpha",
+    statusText: "🟡 In progress",
+    tasks: [task()],
+    ...overrides,
+  };
+}
+
+describe("sidebar task groups", () => {
+  it("sorts epics alphabetically inside each group", () => {
+    const groups = groupSidebarEpics(
+      [
+        epic({ id: "E0003", slug: "zeta", statusText: "🔵 Active", path: "/ws/zeta" }),
+        epic({ id: "E0002", slug: "alpha", statusText: "🔵 Active", path: "/ws/alpha" }),
+        epic({ id: "E0005", slug: "omega", statusText: "🟡 In progress", path: "/ws/omega" }),
+        epic({ id: "E0004", slug: "beta", statusText: "🟡 In progress", path: "/ws/beta" }),
+        epic({ id: "E0007", slug: "done-z", statusText: "✅ Done", path: "/ws/done-z" }),
+        epic({ id: "E0006", slug: "done-a", statusText: "✅ Done", path: "/ws/done-a" }),
+      ],
+      false,
+    );
+
+    expect(groups.ongoing.map((item) => item.slug)).toEqual(["alpha", "zeta"]);
+    expect(groups.activeInitiatives.map((item) => item.slug)).toEqual(["beta", "omega"]);
+    expect(groups.completedInitiatives.map((item) => item.slug)).toEqual(["done-a", "done-z"]);
+  });
+});

@@ -1,6 +1,6 @@
 import { type RefObject, useMemo, useState } from "react";
 import { type TreeApi } from "react-arborist";
-import type { EpicSummary, FileSearchResult, GitChangedFile, ProjectTreeNode } from "../types";
+import type { FileSearchResult, GitChangedFile, ProjectTreeNode } from "../types";
 import { shallowEqual } from "react-redux";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
@@ -28,13 +28,8 @@ import {
 } from "../store/thunks/workspaceThunks";
 import { commitAndPushRepo, loadAllGitStatus } from "../store/thunks/gitThunks";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
-import {
-  computeEpicProgressPercent,
-  filterVisibleTasks,
-  isCompletedEpic,
-  isOngoingEpic,
-} from "../parsers";
 import { buildProjectTree } from "../parsers";
+import { groupSidebarEpics } from "../lib/sidebarTaskGroups";
 import { EmptyState } from "../sharedComponents";
 import { FileSearchResults } from "../components/FileSearchResults";
 import { ProjectTreePanel } from "../components/ProjectTreePanel";
@@ -85,28 +80,10 @@ export function Sidebar({
   const loadingDirectories = useAppSelector((s: RootState) => s.workspace.loadingDirectories);
   const projectSelectedPath = useAppSelector((s: RootState) => s.workspace.projectSelectedPath);
 
-  const groupedEpics = useMemo(() => {
-    const epics = workspaceSummary?.epics ?? [];
-    const visibleTaskCount = (epic: EpicSummary) => filterVisibleTasks(epic.tasks, hideDone).length;
-
-    const ongoing = [...epics.filter(isOngoingEpic)]
-      .filter((epic) => !hideDone || visibleTaskCount(epic) > 0)
-      .sort(
-        (left, right) =>
-          computeEpicProgressPercent(left.tasks) - computeEpicProgressPercent(right.tasks),
-      );
-    const initiatives = epics.filter((epic) => !isOngoingEpic(epic));
-    const activeInitiatives = initiatives
-      .filter((epic) => !isCompletedEpic(epic))
-      .filter((epic) => !hideDone || visibleTaskCount(epic) > 0);
-    const completedInitiatives = initiatives.filter(isCompletedEpic);
-
-    return {
-      ongoing,
-      activeInitiatives,
-      completedInitiatives: hideDone ? [] : completedInitiatives,
-    };
-  }, [workspaceSummary, hideDone]);
+  const groupedEpics = useMemo(
+    () => groupSidebarEpics(workspaceSummary?.epics ?? [], hideDone),
+    [workspaceSummary, hideDone],
+  );
 
   const rootEntries = useMemo(
     () => (workspaceRoot ? (directoryEntries[workspaceRoot] ?? []) : []),

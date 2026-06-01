@@ -15,6 +15,7 @@ const { mockReadOnlyDiffViewer } = vi.hoisted(() => ({
       modified: string;
       splitView?: boolean;
       testId?: string;
+      hunkDiffPayload?: unknown;
       onModifiedLineNumberClick?: unknown;
     }) => (
       <div
@@ -23,6 +24,7 @@ const { mockReadOnlyDiffViewer } = vi.hoisted(() => ({
         data-modified={props.modified}
         data-split-view={String(props.splitView)}
         data-has-line-click={String(Boolean(props.onModifiedLineNumberClick))}
+        data-has-hunk-payload={String(Boolean(props.hunkDiffPayload))}
       />
     ),
   ),
@@ -132,8 +134,25 @@ describe("CockpitDiffPane component", () => {
     expect(screen.getByText("∑ total")).toBeDefined();
   });
 
-  it("hides total button and uses the read-only diff viewer for hunk-sourced Pi tool-result diffs", () => {
+  it("hides total button and passes hunk line data for hunk-sourced Pi tool-result diffs", () => {
     const turn = makeTurnWithEdits(3, "pi-rpc-tool-result-diff");
+    turn.files["/ws/repohub-gui/src/App.tsx"]!.edits = turn.files[
+      "/ws/repohub-gui/src/App.tsx"
+    ]!.edits.map((edit) => ({
+      ...edit,
+      toolName: "edit",
+      hunks: [
+        {
+          path: "/ws/repohub-gui/src/App.tsx",
+          beforeStartLine: 12,
+          beforeEndLine: 12,
+          afterStartLine: 12,
+          afterEndLine: 12,
+          oldText: "old",
+          newText: "new",
+        },
+      ],
+    }));
     const selection: CockpitDiffSelection = {
       turnId: "turn-1",
       path: "/ws/repohub-gui/src/App.tsx",
@@ -141,6 +160,9 @@ describe("CockpitDiffPane component", () => {
     render(<CockpitDiffPane {...defaultProps} selection={selection} turns={[turn]} />);
     expect(screen.queryByText("∑ total")).toBeNull();
     expect(screen.getByTestId("pi-tool-diff-cockpit")).toBeDefined();
+    expect(screen.getByTestId("pi-tool-diff-cockpit").getAttribute("data-has-hunk-payload")).toBe(
+      "true",
+    );
   });
 
   it("displays cockpit diff paths relative to the workspace root", () => {
@@ -159,6 +181,27 @@ describe("CockpitDiffPane component", () => {
     );
 
     expect(screen.getByText(/repohub-gui\/src\/App\.tsx/)).toBeDefined();
+  });
+
+  it("renders a review affordance in the diff pane header", () => {
+    const turn = makeTurnWithEdits(1);
+    const selection: CockpitDiffSelection = {
+      turnId: "turn-1",
+      path: "/ws/repohub-gui/src/App.tsx",
+    };
+    const onOpenReview = vi.fn();
+    render(
+      <CockpitDiffPane
+        {...defaultProps}
+        selection={selection}
+        turns={[turn]}
+        onOpenReview={onOpenReview}
+        reviewCount={2}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("Review (2)"));
+    expect(onOpenReview).toHaveBeenCalledTimes(1);
   });
 
   it("renders and toggles the follow-latest affordance", () => {

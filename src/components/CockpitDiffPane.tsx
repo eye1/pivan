@@ -106,6 +106,8 @@ export function CockpitDiffPane({
   onDeleteComment,
   followLatest = true,
   onFollowLatestChange,
+  onOpenReview,
+  reviewCount = 0,
   workspaceRoot = null,
 }: {
   selection: CockpitDiffSelection | null;
@@ -121,6 +123,8 @@ export function CockpitDiffPane({
   onDeleteComment: (id: string) => void;
   followLatest?: boolean;
   onFollowLatestChange?: (enabled: boolean) => void;
+  onOpenReview?: () => void;
+  reviewCount?: number;
   workspaceRoot?: string | null;
 }) {
   const selectedFile = useMemo(() => {
@@ -210,15 +214,26 @@ export function CockpitDiffPane({
             ) : null}
           </div>
         </div>
-        {onFollowLatestChange ? (
-          <button
-            className={`secondary-button compact-button${followLatest ? " active" : ""}`}
-            onClick={() => onFollowLatestChange(!followLatest)}
-            title={followLatest ? "Following latest streamed diff" : "Manual diff pinned"}
-          >
-            {followLatest ? "Following latest" : "Pinned"}
-          </button>
-        ) : null}
+        <div className="task-cockpit-diff-actions">
+          {onOpenReview ? (
+            <button
+              className="secondary-button compact-button"
+              onClick={onOpenReview}
+              title="Open review panel for the selected diff"
+            >
+              Review{reviewCount > 0 ? ` (${reviewCount})` : ""}
+            </button>
+          ) : null}
+          {onFollowLatestChange ? (
+            <button
+              className={`secondary-button compact-button${followLatest ? " active" : ""}`}
+              onClick={() => onFollowLatestChange(!followLatest)}
+              title={followLatest ? "Following latest streamed diff" : "Manual diff pinned"}
+            >
+              {followLatest ? "Following latest" : "Pinned"}
+            </button>
+          ) : null}
+        </div>
       </div>
       <div className="agent-diff-edit-tabs">
         {olderCount > 0 ? (
@@ -279,6 +294,18 @@ export function CockpitDiffPane({
           splitView={false}
           className={usePiToolHunkDiff ? "pi-tool-diff-cockpit" : undefined}
           testId={usePiToolHunkDiff ? "pi-tool-diff-cockpit" : "cockpit-read-only-diff-viewer"}
+          hunkDiffPayload={
+            usePiToolHunkDiff
+              ? {
+                  before: selectedEdit.before,
+                  after: selectedEdit.after,
+                  source: selectedEdit.source,
+                  toolCallId: selectedEdit.toolCallId,
+                  toolName: selectedEdit.toolName,
+                  hunks: selectedEdit.hunks ?? [],
+                }
+              : undefined
+          }
           onModifiedLineNumberClick={isViewingLatest ? handleModifiedLineNumberClick : undefined}
         />
         <ComposerHost

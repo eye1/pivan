@@ -4,10 +4,11 @@
  * Covers: render without crash in empty state, with checklist/trace data,
  * and basic UI structure.
  */
-import { describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, it, expect, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { TaskCockpitPane } from "../surfaces/TaskCockpitPane";
+import { piRpcSendInput } from "../services/piRpc";
 import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factories";
 
 // ---------------------------------------------------------------------------
@@ -50,7 +51,11 @@ vi.mock("../components/CockpitDiffPane", () => ({
 }));
 
 vi.mock("../components/ReviewPanel", () => ({
-  ReviewPanel: vi.fn(() => <div data-testid="review-panel" />),
+  ReviewPanel: vi.fn(({ onSubmitReview }: { onSubmitReview: (body: string) => void }) => (
+    <div data-testid="review-panel">
+      <button onClick={() => onSubmitReview("overall note")}>Submit review</button>
+    </div>
+  )),
 }));
 
 // Mock hooks
@@ -93,6 +98,17 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
     uiPrefs: {
       ...((overrides.uiPrefs as object) ?? {}),
     },
+    piRpc: {
+      sessions: {},
+      ...((overrides.piRpc as object) ?? {}),
+    },
+    diffRecords: {
+      byId: {},
+      order: [],
+      bySessionId: {},
+      byPath: {},
+      ...((overrides.diffRecords as object) ?? {}),
+    },
   };
 
   const store = createTestStore(preloadedState);
@@ -109,6 +125,10 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
 // ---------------------------------------------------------------------------
 // Smoke — renders without crash
 // ---------------------------------------------------------------------------
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 describe("TaskCockpitPane — smoke", () => {
   it("renders without crash in empty state (no task selected, no session)", () => {
@@ -233,5 +253,121 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Plan/i }));
     expect(screen.getByTestId("markdown-content").textContent).toContain("# Test Plan");
+  });
+
+  it("shows collapsed Pi RPC tool calls in the General tab instead of duplicating the turn timeline", () => {
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+            reviewComments: [],
+            overallByTurn: {},
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: [
+              {
+                type: "tool-use",
+                id: "tool-1",
+                name: "read",
+                input: { file_path: "/ws/repohub-gui/src/App.tsx" },
+                ts: 1000,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "tool-1",
+                toolName: "read",
+                filePath: "/ws/repohub-gui/src/App.tsx",
+                content: "",
+                isError: false,
+                resultMeta: "10 lines · 100 chars",
+                ts: 1001,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    expect(screen.getByText("Tool calls")).toBeTruthy();
+    expect(screen.getByText("read")).toBeTruthy();
+    expect(screen.getAllByText(/repohub-gui\/src\/App\.tsx/).length).toBeGreaterThan(0);
+    expect(screen.queryByTestId("turn-timeline")).toBeNull();
+    expect(document.querySelector(".task-cockpit-general-tool-calls")).toBeTruthy();
+  });
+
+  it("records submitted reviews as visible Pi RPC user input", async () => {
+    const turn = {
+      turnId: "turn-1",
+      cockpitSessionId: 1,
+      startedTs: 1000,
+      endedTs: 1001,
+      status: "complete" as const,
+      promptPreview: null,
+      files: {
+        "/ws/repohub-gui/src/App.tsx": {
+          path: "/ws/repohub-gui/src/App.tsx",
+          firstEditTs: 1000,
+          lastEditTs: 1001,
+          edits: [{ ts: 1001, before: "old", after: "new" }],
+        },
+      },
+    };
+
+    const { store } = renderCockpit({
+      uiPrefs: { activeCockpitRailPanel: "review", isCockpitRailExpanded: true },
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+        sessionActivity: { 1: { editingNowPath: null, currentTurnId: null, turns: [turn] } },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: { turnId: "turn-1", path: "/ws/repohub-gui/src/App.tsx" },
+            cockpitFollowLatest: true,
+            reviewComments: [],
+            overallByTurn: {},
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: [],
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByText("Submit review"));
+
+    await waitFor(() => expect(piRpcSendInput).toHaveBeenCalledTimes(1));
+    expect(store.getState().piRpc.sessions["rpc-1"]!.activityLog).toEqual(
+      expect.arrayContaining([expect.objectContaining({ type: "user-input" })]),
+    );
   });
 });
