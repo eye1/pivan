@@ -96,17 +96,22 @@ describe("applySessionActivityEvent", () => {
     expect(activity.turns[0]!.endedTs).toBe(TS1 + 10);
   });
 
-  it("task-activated resets to empty activity", () => {
+  it("task-activated preserves turns and clears transient editing state", () => {
     let map = emptyMap();
     map = applySessionActivityEvent(map, SESSION_ID, {
       type: "agent-busy",
       now: TS1,
       note: "work",
     });
+    map = applySessionActivityEvent(map, SESSION_ID, {
+      type: "file-editing",
+      path: "/ws/a.ts",
+    });
     map = applySessionActivityEvent(map, SESSION_ID, { type: "task-activated" });
 
     const activity = getActivity(map, SESSION_ID);
-    expect(activity.turns).toHaveLength(0);
+    expect(activity.turns).toHaveLength(1);
+    expect(activity.editingNowPath).toBeNull();
   });
 
   it("session-ended removes the session from the map", () => {

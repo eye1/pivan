@@ -1,0 +1,211 @@
+import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+
+type AiSessionMessageKind = "assistant" | "thinking";
+
+export interface AiSessionMessage {
+  id: string;
+  kind: AiSessionMessageKind;
+  label: string;
+  body: string;
+  preview: string;
+  ts: number;
+  isCompacted: boolean;
+}
+
+interface FailedToolCallSummary {
+  id: string;
+  name: string;
+  summary: string;
+  result: string;
+  ts: number;
+}
+
+interface SkillActivitySummary {
+  name: string;
+  path: string;
+  readCount: number;
+  lastReadTs: number;
+}
+
+export interface AiSessionContext {
+  messages: AiSessionMessage[];
+  latestAssistantMessage: AiSessionMessage | null;
+  failedToolCalls: FailedToolCallSummary[];
+  skills: SkillActivitySummary[];
+}
+
+interface ToolUseSnapshot {
+  id: string;
+  name: string;
+  input: unknown;
+  path: string | null;
+  ts: number;
+}
+
+function previewText(value: string, maxChars = 420): string {
+  const normalized = value.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxChars) return normalized;
+  return `${normalized.slice(0, maxChars).trimEnd()}…`;
+}
+
+function toolInputPath(input: unknown): string | null {
+  const raw = input as Record<string, unknown> | null | undefined;
+  const path = raw?.file_path ?? raw?.path;
+  return typeof path === "string" && path.trim() ? path : null;
+}
+
+function toolInputSummary(input: unknown): string {
+  const raw = input as Record<string, unknown> | null | undefined;
+  const path = toolInputPath(input);
+  if (path) return path;
+  const command = raw?.command;
+  if (typeof command === "string" && command.trim()) return command;
+  try {
+    const json = JSON.stringify(input ?? {});
+    return previewText(json, 160);
+  } catch {
+    return "tool input";
+  }
+}
+
+function compactToolName(entry: Extract<PiRpcActivityEntry, { type: "compact" }>): string {
+  if (entry.toolName) return entry.toolName;
+  if (entry.title.startsWith("Tool: ")) return entry.title.slice("Tool: ".length);
+  if (entry.title.startsWith("Result: ")) return entry.title.slice("Result: ".length);
+  return entry.title;
+}
+
+function skillNameFromPath(path: string | null | undefined): string | null {
+  if (!path) return null;
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  const skillIndex = parts.lastIndexOf("skills");
+  if (skillIndex === -1) return null;
+  const next = parts[skillIndex + 1];
+  if (!next || next.toLowerCase() === "skill.md") return null;
+  return next;
+}
+
+function addSkill(
+  skills: Map<string, SkillActivitySummary>,
+  path: string | null | undefined,
+  ts: number,
+): void {
+  const name = skillNameFromPath(path);
+  if (!name || !path) return;
+  const previous = skills.get(name);
+  skills.set(name, {
+    name,
+    path,
+    readCount: (previous?.readCount ?? 0) + 1,
+    lastReadTs: Math.max(previous?.lastReadTs ?? 0, ts),
+  });
+}
+
+function messageFromEntry(entry: PiRpcActivityEntry, index: number): AiSessionMessage | null {
+  if (entry.type === "text") {
+    return {
+      id: `assistant:${entry.ts}:${index}`,
+      kind: "assistant",
+      label: "Assistant",
+      body: entry.delta,
+      preview: previewText(entry.delta),
+      ts: entry.ts,
+      isCompacted: false,
+    };
+  }
+  if (entry.type === "thinking") {
+    return {
+      id: `thinking:${entry.ts}:${index}`,
+      kind: "thinking",
+      label: entry.complete ? "Thinking" : "Thinking · live",
+      body: entry.delta,
+      preview: previewText(entry.delta),
+      ts: entry.ts,
+      isCompacted: false,
+    };
+  }
+  if (
+    entry.type === "compact" &&
+    (entry.originalType === "text" || entry.originalType === "thinking")
+  ) {
+    const kind: AiSessionMessageKind = entry.originalType === "text" ? "assistant" : "thinking";
+    const body = entry.detail ?? entry.title;
+    return {
+      id: `${kind}:compact:${entry.id}:${index}`,
+      kind,
+      label: kind === "assistant" ? "Assistant" : "Thinking",
+      body,
+      preview: previewText(body),
+      ts: entry.ts,
+      isCompacted: true,
+    };
+  }
+  return null;
+}
+
+export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSessionContext {
+  const messages: AiSessionMessage[] = [];
+  const failedToolCalls: FailedToolCallSummary[] = [];
+  const toolUses = new Map<string, ToolUseSnapshot>();
+  const skills = new Map<string, SkillActivitySummary>();
+
+  activityLog.forEach((entry, index) => {
+    const message = messageFromEntry(entry, index);
+    if (message) messages.push(message);
+
+    if (entry.type === "tool-use") {
+      const path = toolInputPath(entry.input);
+      toolUses.set(entry.id, {
+        id: entry.id,
+        name: entry.name,
+        input: entry.input,
+        path,
+        ts: entry.ts,
+      });
+      if (entry.name.toLowerCase() === "read") addSkill(skills, path, entry.ts);
+      return;
+    }
+
+    if (entry.type === "tool-result") {
+      const toolUse = toolUses.get(entry.toolUseId);
+      const name = entry.toolName ?? toolUse?.name ?? "tool";
+      const path = entry.filePath ?? toolUse?.path ?? null;
+      if (name.toLowerCase() === "read") addSkill(skills, path, entry.ts);
+      if (entry.isError) {
+        failedToolCalls.push({
+          id: entry.toolUseId,
+          name,
+          summary: path ?? toolInputSummary(toolUse?.input),
+          result: previewText(entry.resultMeta ?? entry.content ?? "error", 240),
+          ts: entry.ts,
+        });
+      }
+      return;
+    }
+
+    if (entry.type === "compact" && entry.originalType === "tool-result") {
+      const name = compactToolName(entry);
+      if (name.toLowerCase() === "read") addSkill(skills, entry.filePath, entry.ts);
+      if (entry.isError) {
+        failedToolCalls.push({
+          id: entry.toolUseId ?? entry.id,
+          name,
+          summary: entry.filePath ?? entry.detail ?? "tool result",
+          result: previewText(entry.resultMeta ?? entry.meta ?? entry.detail ?? "error", 240),
+          ts: entry.ts,
+        });
+      }
+    }
+  });
+
+  const sortedMessages = messages.sort((left, right) => right.ts - left.ts);
+  const latestAssistantMessage =
+    sortedMessages.find((message) => message.kind === "assistant") ?? null;
+
+  return {
+    messages: sortedMessages,
+    latestAssistantMessage,
+    failedToolCalls: failedToolCalls.sort((left, right) => right.ts - left.ts),
+    skills: Array.from(skills.values()).sort((left, right) => right.lastReadTs - left.lastReadTs),
+  };
+}

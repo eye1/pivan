@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
-import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
+import { userAiMessagesPickerShown, userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
 import {
   setPerformanceTraceWorkspaceRoot,
   startMainThreadStallMonitor,
@@ -19,13 +19,17 @@ export function useAppLifecycle() {
 
   useEffect(() => startMainThreadStallMonitor(), []);
 
-  // T083 — Cmd+E shortcut for recents picker (capture phase so it works with Pi input focused)
+  // T083/T135 — picker shortcuts (capture phase so they work with Pi input focused)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === "e") {
         e.preventDefault();
         e.stopPropagation();
-        dispatch(userRecentsPickerShown());
+        if (e.shiftKey) {
+          dispatch(userAiMessagesPickerShown());
+        } else {
+          dispatch(userRecentsPickerShown());
+        }
       }
     };
     window.addEventListener("keydown", handleKeyDown, { capture: true });

@@ -171,7 +171,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.harness.sessionActivity[1]?.turns[0].files["/ws/src/a.ts"]).toBeDefined();
   });
 
-  it("clears stale session diff state when a new task activates", async () => {
+  it("preserves session diff records while clearing stale diff selection when a new task activates", async () => {
     const store = createStore();
     setupLivePiRpcSession(store, 1);
     store.dispatch({
@@ -195,7 +195,8 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     const state = store.getState() as RootState;
     expect(state.sessions.byId[1]?.taskPath).toBe(TASK_PATH);
     expect(state.sessions.byId[1]?.cockpitDiffSelection).toBeNull();
-    expect(state.diffRecords.bySessionId[1]).toBeUndefined();
+    expect(state.diffRecords.bySessionId[1]).toContain("pi:1:tool-1:/ws/old.ts");
+    expect(state.diffRecords.byId["pi:1:tool-1:/ws/old.ts"]?.before).toBe("old");
   });
 
   it("keeps cockpit visibility user-driven while content follows live session", async () => {

@@ -23,6 +23,8 @@ export interface UiPrefsState {
   cockpitVisible: boolean;
   /** T083 — recents picker modal visibility; purely user-driven */
   recentsPickerVisible: boolean;
+  /** T135 — AI message picker modal visibility; purely user-driven */
+  aiMessagesPickerVisible: boolean;
   autoCommitEnabled: boolean;
   /** T084 — persistent notifications (not auto-cleared by thunks). */
   notifications: Notification[];
@@ -54,6 +56,7 @@ const initialState: UiPrefsState = {
   cockpitRailWidth: loadPref<number>("repohub-gui.cockpit-rail-width", 280),
   cockpitVisible: true, // not persisted — default editor surface is the cockpit
   recentsPickerVisible: false, // not persisted — ephemeral UI state
+  aiMessagesPickerVisible: false, // not persisted — ephemeral UI state
   autoCommitEnabled: loadPref<boolean>("repohub-gui.auto-commit-enabled", false),
   notifications: [],
   workspaceError: null,
@@ -108,6 +111,14 @@ export const uiPrefsSlice = createSlice({
     recentsPickerHidden(state) {
       state.recentsPickerVisible = false;
     },
+    /** T135 — user opens AI messages picker via shortcut/button */
+    aiMessagesPickerShown(state) {
+      state.aiMessagesPickerVisible = true;
+    },
+    /** T135 — user dismisses AI messages picker */
+    aiMessagesPickerHidden(state) {
+      state.aiMessagesPickerVisible = false;
+    },
     autoCommitSet(state, action: PayloadAction<boolean>) {
       state.autoCommitEnabled = action.payload;
       persistPref("repohub-gui.auto-commit-enabled", action.payload);
@@ -145,6 +156,8 @@ export const {
   cockpitHidden: userCockpitHidden,
   recentsPickerShown: userRecentsPickerShown,
   recentsPickerHidden: userRecentsPickerHidden,
+  aiMessagesPickerShown: userAiMessagesPickerShown,
+  aiMessagesPickerHidden: userAiMessagesPickerHidden,
   autoCommitSet,
   notificationPush,
   notificationDismiss,

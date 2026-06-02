@@ -88,8 +88,13 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
     },
     tabs: {
       byId: {},
+      order: [],
       activeTabId: null,
       previousActiveTabId: null,
+      markdownModeByTabId: {},
+      markdownModeByPath: {},
+      editorViewStateByTabId: {},
+      globalMarkdownMode: "source",
       ...((overrides.tabs as object) ?? {}),
     },
     workspace: {
@@ -362,6 +367,86 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getAllByText(/repohub-gui\/src\/App\.tsx/).length).toBeGreaterThan(0);
     expect(screen.queryByTestId("turn-timeline")).toBeNull();
     expect(document.querySelector(".task-cockpit-general-tool-calls")).toBeTruthy();
+  });
+
+  it("surfaces latest assistant message, failed tools, and skills in General", () => {
+    const { store } = renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+            reviewComments: [],
+            overallByTurn: {},
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: [
+              { type: "text", delta: "Here is the latest assistant answer", ts: 1000 },
+              {
+                type: "tool-use",
+                id: "read-skill",
+                name: "read",
+                input: { path: "/ws/.claude/skills/rh-gh-git/SKILL.md" },
+                ts: 1001,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "read-skill",
+                toolName: "read",
+                filePath: "/ws/.claude/skills/rh-gh-git/SKILL.md",
+                content: "skill",
+                isError: false,
+                resultMeta: "12 lines",
+                ts: 1002,
+              },
+              {
+                type: "tool-use",
+                id: "bash-fail",
+                name: "bash",
+                input: { command: "npm test" },
+                ts: 1003,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "bash-fail",
+                toolName: "bash",
+                content: "failed with exit code 1",
+                isError: true,
+                ts: 1004,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    expect(screen.getByText("Latest assistant message")).toBeTruthy();
+    expect(screen.getByText(/Here is the latest assistant answer/)).toBeTruthy();
+    expect(screen.getByText("Failed tool calls")).toBeTruthy();
+    expect(screen.getByText(/failed with exit code 1/)).toBeTruthy();
+    expect(screen.getByText("Skills read")).toBeTruthy();
+    expect(screen.getByText("rh-gh-git")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Open message/i }));
+    const aiTab = Object.values(store.getState().tabs.byId).find(
+      (tab) => tab.kind === "ai-message",
+    );
+    expect(aiTab?.content).toContain("latest assistant answer");
   });
 
   it("shows harness files in Files touched while Diff remains review-filtered", () => {

@@ -3,7 +3,7 @@ import type { RootState } from "../store";
 import type { PiRpcDiffPayload, WorkspaceSummary } from "../../types";
 import { canonicalizeDiffPath, diffRecordFromPiRpcPayload } from "../../lib/diffRecords";
 import { fileEdited, taskActivated } from "../slices/harnessSlice";
-import { diffRecordUpserted, diffRecordsClearedForSession } from "../slices/diffRecordsSlice";
+import { diffRecordUpserted } from "../slices/diffRecordsSlice";
 import { taskRemembered, sessionCleared, cockpitContentLoaded } from "../slices/sessionsSlice";
 import { findTaskForPath, joinPath } from "../../parsers";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../../services/workspace";
@@ -73,7 +73,6 @@ export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
 
     const taskMatch = findTaskForPath(workspaceSnapshot, taskPath);
     dispatch(sessionCleared(targetSessionId));
-    dispatch(diffRecordsClearedForSession(targetSessionId));
     dispatch(
       taskRemembered({
         sessionId: targetSessionId,

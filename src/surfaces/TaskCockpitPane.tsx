@@ -47,7 +47,7 @@ import {
   workspaceErrorSet,
 } from "../store/slices/uiPrefsSlice";
 import { userInputSent, type PiRpcActivityEntry } from "../store/slices/piRpcSlice";
-import { agentDiffTabOpened } from "../store/slices/tabsSlice";
+import { agentDiffTabOpened, aiMessageTabOpened } from "../store/slices/tabsSlice";
 import type { OpenTab, ReviewComment, TaskSummary } from "../types";
 import {
   findTaskForPath,
@@ -73,6 +73,7 @@ import { CockpitReadFilesWidget } from "../components/CockpitSessionWidgets";
 import { LazyActivityDetails } from "../components/LazyActivityDetails";
 import { workspaceRelativePath } from "../utils";
 import { piRpcSendInput } from "../services/piRpc";
+import { deriveAiSessionContext, type AiSessionMessage } from "../lib/aiSessionContext";
 import { formatReviewMessage } from "../lib/review";
 
 // TaskCockpitPane — main live cockpit surface.
@@ -208,6 +209,11 @@ function CockpitToolCallBody({ call }: { call: CockpitToolCallEntry }) {
   );
 }
 
+function truncatePreview(text: string, maxChars = 560): string {
+  if (text.length <= maxChars) return text;
+  return `${text.slice(0, maxChars).trimEnd()}…`;
+}
+
 export function TaskCockpitPane() {
   const dispatch = useAppDispatch();
 
@@ -298,6 +304,13 @@ export function TaskCockpitPane() {
     () => buildCockpitToolCallEntries(piRpcActivityLog),
     [piRpcActivityLog],
   );
+  const aiSessionContext = useMemo(
+    () => deriveAiSessionContext(piRpcActivityLog),
+    [piRpcActivityLog],
+  );
+  const latestAssistantMessage = aiSessionContext.latestAssistantMessage;
+  const failedToolCalls = aiSessionContext.failedToolCalls;
+  const skillActivity = aiSessionContext.skills;
 
   useCockpitAutoSelect(liveCockpitSessionId);
 
@@ -354,6 +367,21 @@ export function TaskCockpitPane() {
       liveCockpitSessionId,
       dispatch,
     ],
+  );
+
+  const openAiMessageTab = useCallback(
+    (message: AiSessionMessage) => {
+      dispatch(
+        aiMessageTabOpened({
+          id: message.id,
+          kind: message.kind,
+          label: message.label,
+          body: message.body,
+          ts: message.ts,
+        }),
+      );
+    },
+    [dispatch],
   );
 
   const railResizeRef = useRef<HTMLDivElement | null>(null);
@@ -567,10 +595,129 @@ export function TaskCockpitPane() {
     );
   }
 
+  function renderLatestAssistantMessage() {
+    return (
+      <section className="cockpit-session-widget task-cockpit-ai-message-widget">
+        <div className="cockpit-session-widget-header">
+          <div>
+            <h3>Latest assistant message</h3>
+            <p>
+              {latestAssistantMessage
+                ? "Newest assistant output from the live Pi session."
+                : "Assistant output appears here when the session responds."}
+            </p>
+          </div>
+          {aiSessionContext.messages.length > 0 ? (
+            <span className="cockpit-session-widget-count">
+              {aiSessionContext.messages.length} msg
+              {aiSessionContext.messages.length === 1 ? "" : "s"}
+            </span>
+          ) : null}
+        </div>
+        {latestAssistantMessage ? (
+          <div className="task-cockpit-ai-message-card">
+            <pre>{truncatePreview(latestAssistantMessage.preview)}</pre>
+            <div className="task-cockpit-ai-message-actions">
+              <span>
+                {latestAssistantMessage.isCompacted ? "Summary retained" : "Full text available"}
+              </span>
+              <button
+                className="secondary-button compact-button"
+                onClick={() => openAiMessageTab(latestAssistantMessage)}
+              >
+                Open message
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="cockpit-read-files-empty">No assistant messages captured yet.</div>
+        )}
+      </section>
+    );
+  }
+
+  function renderFailedToolCalls() {
+    return (
+      <section className="cockpit-session-widget task-cockpit-failed-tools-widget">
+        <div className="cockpit-session-widget-header">
+          <div>
+            <h3>Failed tool calls</h3>
+            <p>
+              {failedToolCalls.length === 0
+                ? "No failed Pi tool calls in this session."
+                : "Errors that may need operator attention."}
+            </p>
+          </div>
+          {failedToolCalls.length > 0 ? (
+            <span className="cockpit-session-widget-count warning">
+              {failedToolCalls.length} failed
+            </span>
+          ) : null}
+        </div>
+        {failedToolCalls.length === 0 ? (
+          <div className="cockpit-read-files-empty">No failures captured.</div>
+        ) : (
+          <div className="task-cockpit-failed-tool-list">
+            {failedToolCalls.slice(0, 6).map((call) => (
+              <article key={`${call.id}:${call.ts}`} className="task-cockpit-failed-tool-row">
+                <span className="task-cockpit-tool-call-name">{call.name}</span>
+                <span className="task-cockpit-tool-call-summary">
+                  {workspaceRelativePath(call.summary, workspaceRoot)}
+                </span>
+                <span className="task-cockpit-failed-tool-result">{call.result}</span>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  function renderSkillActivity() {
+    return (
+      <section className="cockpit-session-widget task-cockpit-skills-widget">
+        <div className="cockpit-session-widget-header">
+          <div>
+            <h3>Skills read</h3>
+            <p>
+              {skillActivity.length === 0
+                ? "No skill files detected in read activity."
+                : "Skill references detected from read tool activity."}
+            </p>
+          </div>
+          {skillActivity.length > 0 ? (
+            <span className="cockpit-session-widget-count">
+              {skillActivity.length} skill{skillActivity.length === 1 ? "" : "s"}
+            </span>
+          ) : null}
+        </div>
+        {skillActivity.length === 0 ? (
+          <div className="cockpit-read-files-empty">No skills read yet.</div>
+        ) : (
+          <div className="task-cockpit-skill-list">
+            {skillActivity.map((skill) => (
+              <article key={skill.name} className="task-cockpit-skill-row">
+                <span className="cockpit-read-file-name">{skill.name}</span>
+                <span className="cockpit-read-file-path">
+                  {workspaceRelativePath(skill.path, workspaceRoot)}
+                </span>
+                <span className="cockpit-read-file-meta">
+                  {skill.readCount} read{skill.readCount === 1 ? "" : "s"}
+                </span>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  }
+
   function renderGeneralTab() {
     return (
       <div className="task-cockpit-general-grid">
         <section className="task-cockpit-general-main">
+          {renderLatestAssistantMessage()}
+          {renderFailedToolCalls()}
           <CockpitReadFilesWidget
             files={sessionReadFiles}
             onOpenFile={(path) => dispatch(openFile({ path, source: "project" }))}
@@ -633,6 +780,7 @@ export function TaskCockpitPane() {
           )}
         </section>
         <section className="task-cockpit-column task-cockpit-general-tool-calls">
+          {renderSkillActivity()}
           {renderToolCalls()}
         </section>
       </div>

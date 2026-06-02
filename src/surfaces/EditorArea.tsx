@@ -16,7 +16,7 @@ import {
 import { refreshActiveTab, userToggleCockpit } from "../store/thunks/tabsThunks";
 import { loadDiff } from "../store/thunks/gitThunks";
 import { tabMarkdownModeChanged, agentDiffTabUpdated } from "../store/slices/tabsSlice";
-import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
+import { userAiMessagesPickerShown, userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
 import { persistAutoCommitPref } from "../store/thunks/autocommitThunks";
 import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
@@ -267,7 +267,7 @@ export function EditorArea() {
           </div>
         ) : null}
 
-        {activeTab?.isMarkdown ||
+        {(activeTab?.isMarkdown && activeTab.kind !== "ai-message") ||
         activeTab?.kind === "live-cockpit" ||
         activeTab?.kind === "git-diff" ? (
           <div className="tab-strip">
@@ -317,6 +317,15 @@ export function EditorArea() {
           title="Recent files (⌘E)"
         >
           ⌘E
+        </button>
+
+        {/* AI messages shortcut */}
+        <button
+          className="editor-action-btn"
+          onClick={() => dispatch(userAiMessagesPickerShown())}
+          title="Recent AI messages (⌘⇧E)"
+        >
+          ⌘⇧E
         </button>
 
         {/* Cockpit toggle */}

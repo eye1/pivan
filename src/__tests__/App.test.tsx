@@ -42,12 +42,17 @@ vi.mock("../store/hooks", () => ({
         activeCockpitRailPanel: "checklist",
         sidebarHidden: false,
         cockpitRailWidth: 280,
+        cockpitVisible: true,
+        recentsPickerVisible: false,
+        aiMessagesPickerVisible: false,
         autoCommitEnabled: false,
         notifications: [],
         workspaceError: null,
       },
       modal: { createEntryRequest: null, deleteEntryRequest: null },
       recents: { entries: [] },
+      piRpc: { sessions: {} },
+      diffRecords: { byId: {}, order: [], bySessionId: {}, byPath: {} },
     });
   }),
 }));

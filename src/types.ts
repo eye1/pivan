@@ -224,7 +224,20 @@ export type AgentDiffTab = BaseTab & {
   agentDiffWindowStart: number;
 };
 
-export type OpenTab = ProjectFileTab | TaskArtifactTab | LiveCockpitTab | GitDiffTab | AgentDiffTab;
+/** Read-only assistant/thinking transcript message opened from cockpit/Pi session context. */
+export type AiMessageTab = BaseTab & {
+  kind: "ai-message";
+  aiMessageKind: "assistant" | "thinking";
+  aiMessageTs: number;
+};
+
+export type OpenTab =
+  | ProjectFileTab
+  | TaskArtifactTab
+  | LiveCockpitTab
+  | GitDiffTab
+  | AgentDiffTab
+  | AiMessageTab;
 
 type TabEditorPosition = {
   lineNumber: number;

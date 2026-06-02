@@ -1402,6 +1402,12 @@ code {
   font-size: 10px;
 }
 
+.cockpit-session-widget-count.warning {
+  border-color: rgba(244, 179, 80, 0.45);
+  color: var(--warning-fg);
+  background: var(--warning-bg);
+}
+
 .cockpit-read-files-list {
   display: flex;
   flex-direction: column;
@@ -1643,12 +1649,80 @@ code {
 
 .task-cockpit-general-tool-calls {
   min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 
+.task-cockpit-ai-message-widget,
+.task-cockpit-failed-tools-widget,
+.task-cockpit-skills-widget,
 .task-cockpit-tool-calls-widget {
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+.task-cockpit-ai-message-card {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.task-cockpit-ai-message-card pre {
+  max-height: 110px;
+  margin: 0;
+  overflow: auto;
+  white-space: pre-wrap;
+  color: var(--text-main);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.task-cockpit-ai-message-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
+.task-cockpit-failed-tool-list,
+.task-cockpit-skill-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  overflow: auto;
+}
+
+.task-cockpit-failed-tool-row,
+.task-cockpit-skill-row {
+  display: grid;
+  gap: 2px 8px;
+  border: 1px solid #393b40;
+  border-radius: 7px;
+  background: #2b2d30;
+  padding: 6px 7px;
+}
+
+.task-cockpit-failed-tool-row {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.task-cockpit-failed-tool-result {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--danger-fg);
+  font-size: 11px;
+}
+
+.task-cockpit-tool-calls-widget {
+  flex: 1;
 }
 
 .task-cockpit-tool-call-list {
@@ -3168,6 +3242,38 @@ code {
   font-size: 13px;
 }
 
+.ai-messages-picker-card {
+  width: min(760px, calc(100vw - 64px));
+}
+
+.ai-messages-picker-list {
+  max-height: min(520px, calc(100vh - 220px));
+}
+
+.ai-messages-picker-item {
+  align-items: stretch;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+}
+
+.ai-messages-picker-title-line {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ai-messages-picker-preview {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.35;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
 /* ── Pi Harness Panel (T086) ── */
 
 .pi-panel {
@@ -3813,6 +3919,8 @@ code {
   font-family: "SFMono-Regular", ui-monospace, Menlo, monospace;
   color: #ced0d6;
   background: #121315;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* Paragraphs */
@@ -3899,6 +4007,23 @@ code {
 
 .pi-entry-markdown li {
   margin: 0;
+}
+
+.pi-entry-markdown li > p {
+  margin: 0;
+}
+
+.pi-entry-markdown li > p:first-child {
+  display: inline;
+}
+
+.pi-entry-markdown li > p:first-child + ul,
+.pi-entry-markdown li > p:first-child + ol {
+  margin-top: 1px;
+}
+
+.pi-entry-markdown li > p + p {
+  margin-top: 2px;
 }
 
 .pi-entry-markdown li::marker {

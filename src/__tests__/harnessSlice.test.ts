@@ -132,16 +132,17 @@ describe("harnessSlice — file editing", () => {
   });
 });
 
-describe("harnessSlice — task activated resets activity", () => {
-  it("taskActivated clears turns for the session", () => {
+describe("harnessSlice — task activated preserves diff history", () => {
+  it("taskActivated keeps turns for the session and clears only transient editing state", () => {
     let state = reduce(emptyState);
     state = reduce(state, agentBusy({ sessionId: 1, now: 1000 }));
+    state = reduce(state, fileEditing({ sessionId: 1, path: "/ws/a.ts" }));
     state = reduce(state, fileEdited({ sessionId: 1, filePaths: ["/ws/a.ts"], now: 1100 }));
     expect(state.sessionActivity[1].turns.length).toBeGreaterThan(0);
 
     state = reduce(state, taskActivated({ sessionId: 1 }));
-    expect(state.sessionActivity[1].turns).toHaveLength(0);
-    expect(state.sessionActivity[1].currentTurnId).toBeNull();
+    expect(state.sessionActivity[1].turns).toHaveLength(1);
+    expect(state.sessionActivity[1].currentTurnId).not.toBeNull();
     expect(state.sessionActivity[1].editingNowPath).toBeNull();
   });
 });

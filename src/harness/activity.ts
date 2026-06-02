@@ -177,7 +177,10 @@ function reduceSessionActivity(
         ),
       };
     case "task-activated":
-      return createEmptySessionActivity();
+      return {
+        ...activity,
+        editingNowPath: null,
+      };
     case "session-ended":
       return null;
   }

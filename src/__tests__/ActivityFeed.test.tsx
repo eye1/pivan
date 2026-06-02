@@ -2,8 +2,12 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent, render } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { Provider } from "react-redux";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { ActivityFeed } from "../components/ActivityFeed";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+
+const appCssSource = readFileSync(join(resolve(__dirname, ".."), "App.css"), "utf8");
 
 function renderFeed(activityLog: PiRpcActivityEntry[], isRunning = false) {
   const store = configureStore({ reducer: (state = {}) => state });
@@ -438,5 +442,32 @@ describe("ActivityFeed", () => {
 
     expect(container.querySelectorAll(".pi-entry-markdown")).toHaveLength(1);
     expect(container.querySelectorAll(".pi-entry-pre")).toHaveLength(1);
+  });
+
+  it("keeps loose markdown lists compact in completed assistant output", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "text",
+        ts: 1,
+        delta:
+          "- **Advanced LLM auto-learn memory is now accessible**\n\n  - Active advanced card panel shows an **Auto-learn memory** box.\n  - Added buttons:\n\n    - **Open memory file**\n    - **Reveal in Finder**",
+      },
+    ];
+
+    const { container } = renderFeed(log, false);
+    const markdownBody = container.querySelector(".pi-entry-markdown");
+
+    expect(markdownBody).not.toBeNull();
+    expect(markdownBody?.querySelectorAll("li")).toHaveLength(5);
+    expect(markdownBody?.querySelector("li > p > strong")?.textContent).toContain(
+      "Advanced LLM auto-learn memory",
+    );
+    expect(markdownBody?.querySelector("pre")).toBeNull();
+
+    expect(appCssSource).toMatch(/\.pi-entry-markdown\s*\{[^}]*white-space:\s*normal;/);
+    expect(appCssSource).toMatch(/\.pi-entry-markdown li > p\s*\{[^}]*margin:\s*0;/);
+    expect(appCssSource).toMatch(
+      /\.pi-entry-markdown li > p:first-child\s*\{[^}]*display:\s*inline;/,
+    );
   });
 });
