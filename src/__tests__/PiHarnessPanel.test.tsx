@@ -192,6 +192,7 @@ describe("PiHarnessPanel — scroll policy", () => {
     feed.scrollTop = 500;
     fireEvent.scroll(feed);
 
+    fireEvent.wheel(feed, { deltaY: -20 });
     feed.scrollTop = 480;
     fireEvent.scroll(feed);
 
@@ -214,8 +215,10 @@ describe("PiHarnessPanel — scroll policy", () => {
 
     feed.scrollTop = 500;
     fireEvent.scroll(feed);
+    fireEvent.wheel(feed, { deltaY: -20 });
     feed.scrollTop = 480;
     fireEvent.scroll(feed);
+    fireEvent.wheel(feed, { deltaY: 20 });
     feed.scrollTop = 500;
     fireEvent.scroll(feed);
 
@@ -255,8 +258,51 @@ describe("PiHarnessPanel — scroll policy", () => {
 
     feed.scrollTop = 500;
     fireEvent.scroll(feed);
+    fireEvent.wheel(feed, { deltaY: -20 });
     feed.scrollTop = 300;
     fireEvent.scroll(feed);
+
+    setFeedMetrics(feed, 1400, 500);
+    await triggerContentResize();
+
+    expect(feed.scrollTop).toBe(300);
+  });
+
+  it("keeps following when content growth emits a non-user scroll-away event", async () => {
+    renderPanel({ sessionStatus: "running", isRunning: true });
+    const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+
+    setFeedMetrics(feed, 1000, 500);
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+
+    feed.scrollTop = 500;
+    fireEvent.scroll(feed);
+    feed.scrollTop = 300;
+    fireEvent.scroll(feed);
+
+    setFeedMetrics(feed, 1400, 500);
+    await triggerContentResize();
+
+    expect(feed.scrollTop).toBe(900);
+  });
+
+  it("treats scrollbar drag as user scroll-away", async () => {
+    renderPanel({ sessionStatus: "running", isRunning: true });
+    const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+
+    setFeedMetrics(feed, 1000, 500);
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+
+    feed.scrollTop = 500;
+    fireEvent.scroll(feed);
+    fireEvent.pointerDown(feed);
+    feed.scrollTop = 300;
+    fireEvent.scroll(feed);
+    fireEvent.pointerUp(window);
 
     setFeedMetrics(feed, 1400, 500);
     await triggerContentResize();

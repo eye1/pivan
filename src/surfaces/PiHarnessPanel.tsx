@@ -94,7 +94,9 @@ export function PiHarnessPanel({
   const lastSentInputRef = useRef<string | null>(null);
   const lastActivityScrollTopRef = useRef(0);
   const programmaticActivityScrollRef = useRef(false);
-  const userScrollIntentRef = useRef<"up" | "down" | null>(null);
+  const transientUserScrollIntentRef = useRef<"up" | "down" | null>(null);
+  const pointerScrollActiveRef = useRef(false);
+  const touchScrollActiveRef = useRef(false);
   const autoScrollRef = useRef(autoScroll);
   const pendingAutoScrollFrameRef = useRef<number | null>(null);
 
@@ -238,7 +240,9 @@ export function PiHarnessPanel({
       el.scrollTop = maxScrollTop;
       lastActivityScrollTopRef.current = el.scrollTop;
       window.requestAnimationFrame(() => {
-        programmaticActivityScrollRef.current = false;
+        window.requestAnimationFrame(() => {
+          programmaticActivityScrollRef.current = false;
+        });
       });
     };
     applyScroll();
@@ -254,7 +258,14 @@ export function PiHarnessPanel({
   }, [scrollActivityFeedToBottom]);
 
   useEffect(() => {
+    const endPointerScroll = () => {
+      pointerScrollActiveRef.current = false;
+    };
+    window.addEventListener("pointerup", endPointerScroll);
+    window.addEventListener("pointercancel", endPointerScroll);
     return () => {
+      window.removeEventListener("pointerup", endPointerScroll);
+      window.removeEventListener("pointercancel", endPointerScroll);
       if (pendingAutoScrollFrameRef.current !== null) {
         window.cancelAnimationFrame(pendingAutoScrollFrameRef.current);
       }
@@ -293,42 +304,62 @@ export function PiHarnessPanel({
   }, []);
 
   const handleActivityWheel = useCallback((event: React.WheelEvent<HTMLDivElement>) => {
-    if (event.deltaY < 0) userScrollIntentRef.current = "up";
-    else if (event.deltaY > 0) userScrollIntentRef.current = "down";
+    if (event.deltaY < 0) transientUserScrollIntentRef.current = "up";
+    else if (event.deltaY > 0) transientUserScrollIntentRef.current = "down";
+  }, []);
+
+  const handleActivityPointerDown = useCallback(() => {
+    pointerScrollActiveRef.current = true;
+  }, []);
+
+  const handleActivityTouchStart = useCallback(() => {
+    touchScrollActiveRef.current = true;
+  }, []);
+
+  const handleActivityTouchEnd = useCallback(() => {
+    touchScrollActiveRef.current = false;
   }, []);
 
   const handleActivityKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (["ArrowUp", "PageUp", "Home"].includes(event.key)) userScrollIntentRef.current = "up";
+    if (["ArrowUp", "PageUp", "Home"].includes(event.key)) {
+      transientUserScrollIntentRef.current = "up";
+    }
     if (["ArrowDown", "PageDown", "End", " "].includes(event.key)) {
-      userScrollIntentRef.current = "down";
+      transientUserScrollIntentRef.current = "down";
     }
   }, []);
 
   const handleScroll = useCallback(() => {
     const el = activityFeedRef.current;
     if (!el) return;
-    const previousTop = lastActivityScrollTopRef.current;
     const currentTop = el.scrollTop;
     const distanceFromBottom = el.scrollHeight - currentTop - el.clientHeight;
+    const isAtBottom = distanceFromBottom <= 4;
+    const hasUserScrollGesture = Boolean(
+      transientUserScrollIntentRef.current ||
+      pointerScrollActiveRef.current ||
+      touchScrollActiveRef.current,
+    );
 
-    const scrolledUp = currentTop < previousTop - 1;
-
-    if (programmaticActivityScrollRef.current && !scrolledUp) {
-      lastActivityScrollTopRef.current = currentTop;
-      return;
-    }
-
-    if (userScrollIntentRef.current === "up" || scrolledUp) {
-      setAutoScrollMode(false);
-      userScrollIntentRef.current = null;
-      lastActivityScrollTopRef.current = currentTop;
-      return;
-    }
-
-    if (distanceFromBottom <= 4) {
+    if (isAtBottom) {
       setAutoScrollMode(true);
-      userScrollIntentRef.current = null;
+      transientUserScrollIntentRef.current = null;
+      lastActivityScrollTopRef.current = currentTop;
+      return;
     }
+
+    if (programmaticActivityScrollRef.current && !hasUserScrollGesture) {
+      lastActivityScrollTopRef.current = currentTop;
+      return;
+    }
+
+    if (hasUserScrollGesture) {
+      setAutoScrollMode(false);
+      if (!pointerScrollActiveRef.current && !touchScrollActiveRef.current) {
+        transientUserScrollIntentRef.current = null;
+      }
+    }
+
     lastActivityScrollTopRef.current = currentTop;
   }, [setAutoScrollMode]);
 
@@ -536,6 +567,10 @@ export function PiHarnessPanel({
         ref={activityFeedRef}
         onScroll={handleScroll}
         onWheel={handleActivityWheel}
+        onPointerDown={handleActivityPointerDown}
+        onTouchStart={handleActivityTouchStart}
+        onTouchEnd={handleActivityTouchEnd}
+        onTouchCancel={handleActivityTouchEnd}
         onKeyDown={handleActivityKeyDown}
         tabIndex={0}
       >
