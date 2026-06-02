@@ -80,8 +80,3 @@ export const selectLiveSessionReadFiles = createSelector(
   [selectLivePiRpcSessionObservability],
   (observability) => observability.readFiles,
 );
-
-export const selectLiveSessionCounters = createSelector(
-  [selectLivePiRpcSessionObservability],
-  (observability) => observability.counters,
-);

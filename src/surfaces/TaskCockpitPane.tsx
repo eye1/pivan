@@ -11,7 +11,6 @@ import {
   selectCockpitPlan,
 } from "../store/selectors/cockpitSelectors";
 import {
-  selectLiveSessionCounters,
   selectLiveSessionReadFiles,
   selectPiRpcActivityLogForSession,
 } from "../store/selectors/piRpcSelectors";
@@ -70,10 +69,7 @@ import { CockpitTurnTimeline } from "../components/CockpitTurnTimeline";
 import { getTurnFiles, getVisibleTurns } from "../lib/cockpit";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { ReviewPanel } from "../components/ReviewPanel";
-import {
-  CockpitReadFilesWidget,
-  CockpitSessionCounters,
-} from "../components/CockpitSessionWidgets";
+import { CockpitReadFilesWidget } from "../components/CockpitSessionWidgets";
 import { workspaceRelativePath } from "../utils";
 import { piRpcSendInput } from "../services/piRpc";
 import { formatReviewMessage } from "../lib/review";
@@ -228,7 +224,6 @@ export function TaskCockpitPane() {
   const editingNowPath = useAppSelector(selectEditingNowPath);
   const turns = useAppSelector(selectTurns);
   const sessionReadFiles = useAppSelector(selectLiveSessionReadFiles);
-  const sessionCounters = useAppSelector(selectLiveSessionCounters);
   const piRpcActivityLog = useAppSelector((s: RootState) =>
     selectPiRpcActivityLogForSession(s, livePiRpcSessionId),
   );
@@ -557,7 +552,6 @@ export function TaskCockpitPane() {
     return (
       <div className="task-cockpit-general-grid">
         <section className="task-cockpit-general-main">
-          <CockpitSessionCounters counters={sessionCounters} />
           <CockpitReadFilesWidget
             files={sessionReadFiles}
             onOpenFile={(path) => dispatch(openFile({ path, source: "project" }))}

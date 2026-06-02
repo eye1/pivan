@@ -29,7 +29,7 @@ function epic(overrides: Partial<EpicSummary>): EpicSummary {
 }
 
 describe("sidebar task groups", () => {
-  it("sorts epics alphabetically inside each group", () => {
+  it("sorts epics by ticket number inside each group", () => {
     const groups = groupSidebarEpics(
       [
         epic({ id: "E0003", slug: "zeta", statusText: "🔵 Active", path: "/ws/zeta" }),
@@ -42,8 +42,8 @@ describe("sidebar task groups", () => {
       false,
     );
 
-    expect(groups.ongoing.map((item) => item.slug)).toEqual(["alpha", "zeta"]);
-    expect(groups.activeInitiatives.map((item) => item.slug)).toEqual(["beta", "omega"]);
-    expect(groups.completedInitiatives.map((item) => item.slug)).toEqual(["done-a", "done-z"]);
+    expect(groups.ongoing.map((item) => item.id)).toEqual(["E0002", "E0003"]);
+    expect(groups.activeInitiatives.map((item) => item.id)).toEqual(["E0004", "E0005"]);
+    expect(groups.completedInitiatives.map((item) => item.id)).toEqual(["E0006", "E0007"]);
   });
 });

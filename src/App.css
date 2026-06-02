@@ -1387,8 +1387,7 @@ code {
 
 .cockpit-session-widget-header p,
 .cockpit-read-files-empty,
-.cockpit-read-file-meta,
-.cockpit-session-counter-label {
+.cockpit-read-file-meta {
   margin: 2px 0 0;
   color: var(--text-soft);
   font-size: 11px;
@@ -1401,29 +1400,6 @@ code {
   padding: 2px 7px;
   color: var(--text-soft);
   font-size: 10px;
-}
-
-.cockpit-session-counter-grid {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 4px;
-}
-
-.cockpit-session-counter {
-  min-width: 0;
-  border: 1px solid #34363b;
-  border-radius: 7px;
-  background: #2b2d30;
-  padding: 4px 5px;
-}
-
-.cockpit-session-counter-value {
-  display: block;
-  color: var(--text-heading);
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.05;
-  font-variant-numeric: tabular-nums;
 }
 
 .cockpit-read-files-list {
@@ -1644,10 +1620,15 @@ code {
   overflow: hidden;
 }
 
-.task-cockpit-file-activity-widget {
+.task-cockpit-file-activity-widget,
+.task-cockpit-general-main .cockpit-read-files-widget {
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+.task-cockpit-general-main .cockpit-read-files-widget {
+  flex: 1;
 }
 
 .task-cockpit-file-activity-widget .cockpit-read-files-list,

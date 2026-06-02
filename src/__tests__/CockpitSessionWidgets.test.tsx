@@ -1,9 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import {
-  CockpitReadFilesWidget,
-  CockpitSessionCounters,
-} from "../components/CockpitSessionWidgets";
+import { CockpitReadFilesWidget } from "../components/CockpitSessionWidgets";
 import type { SessionReadFileEntry } from "../lib/piRpcSessionObservability";
 
 const FILE: SessionReadFileEntry = {
@@ -19,24 +16,6 @@ const FILE: SessionReadFileEntry = {
   latestMeta: "12 lines · 240 chars",
   latestRange: "offset 10 · limit 20",
 };
-
-describe("CockpitSessionCounters", () => {
-  it("renders all counter values", () => {
-    render(
-      <CockpitSessionCounters
-        counters={{ reads: 2, writes: 1, edits: 3, bash: 4, thinking: 5, messages: 6 }}
-      />,
-    );
-
-    expect(screen.getByText("Reads")).toBeInTheDocument();
-    expect(screen.getByText("Writes")).toBeInTheDocument();
-    expect(screen.getByText("Edits")).toBeInTheDocument();
-    expect(screen.getByText("Bash")).toBeInTheDocument();
-    expect(screen.getByText("Thinking")).toBeInTheDocument();
-    expect(screen.getByText("Messages")).toBeInTheDocument();
-    expect(screen.getByText("6")).toBeInTheDocument();
-  });
-});
 
 describe("CockpitReadFilesWidget", () => {
   it("renders an empty state", () => {

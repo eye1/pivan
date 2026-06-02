@@ -7,30 +7,26 @@ export type SidebarEpicGroups = {
   completedInitiatives: EpicSummary[];
 };
 
-function epicSortLabel(epic: EpicSummary): string {
-  return `${epic.slug || ""} ${epic.id}`.toLocaleLowerCase();
-}
-
-function sortEpicsAlphabetically(epics: EpicSummary[]): EpicSummary[] {
+function sortEpicsByTicketNumber(epics: EpicSummary[]): EpicSummary[] {
   return [...epics].sort((left, right) => {
-    const byLabel = epicSortLabel(left).localeCompare(epicSortLabel(right));
-    return byLabel !== 0 ? byLabel : left.path.localeCompare(right.path);
+    const byId = left.id.localeCompare(right.id, undefined, { numeric: true });
+    return byId !== 0 ? byId : left.path.localeCompare(right.path);
   });
 }
 
 export function groupSidebarEpics(epics: EpicSummary[], hideDone: boolean): SidebarEpicGroups {
   const visibleTaskCount = (epic: EpicSummary) => filterVisibleTasks(epic.tasks, hideDone).length;
 
-  const ongoing = sortEpicsAlphabetically(epics.filter(isOngoingEpic)).filter(
+  const ongoing = sortEpicsByTicketNumber(epics.filter(isOngoingEpic)).filter(
     (epic) => !hideDone || visibleTaskCount(epic) > 0,
   );
   const initiatives = epics.filter((epic) => !isOngoingEpic(epic));
-  const activeInitiatives = sortEpicsAlphabetically(
+  const activeInitiatives = sortEpicsByTicketNumber(
     initiatives
       .filter((epic) => !isCompletedEpic(epic))
       .filter((epic) => !hideDone || visibleTaskCount(epic) > 0),
   );
-  const completedInitiatives = sortEpicsAlphabetically(initiatives.filter(isCompletedEpic));
+  const completedInitiatives = sortEpicsByTicketNumber(initiatives.filter(isCompletedEpic));
 
   return {
     ongoing,

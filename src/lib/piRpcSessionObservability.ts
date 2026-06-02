@@ -17,7 +17,7 @@ export interface SessionReadFileEntry {
   latestRange: string | null;
 }
 
-export interface SessionActivityCounters {
+interface SessionActivityCounters {
   reads: number;
   writes: number;
   edits: number;

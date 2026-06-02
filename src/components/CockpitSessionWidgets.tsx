@@ -1,38 +1,5 @@
-import type {
-  SessionActivityCounters,
-  SessionReadFileEntry,
-} from "../lib/piRpcSessionObservability";
+import type { SessionReadFileEntry } from "../lib/piRpcSessionObservability";
 import { relativeTime } from "../utils";
-
-const COUNTER_LABELS: Array<{ key: keyof SessionActivityCounters; label: string }> = [
-  { key: "reads", label: "Reads" },
-  { key: "writes", label: "Writes" },
-  { key: "edits", label: "Edits" },
-  { key: "bash", label: "Bash" },
-  { key: "thinking", label: "Thinking" },
-  { key: "messages", label: "Messages" },
-];
-
-export function CockpitSessionCounters({ counters }: { counters: SessionActivityCounters }) {
-  return (
-    <section className="cockpit-session-widget cockpit-session-counters-widget">
-      <div className="cockpit-session-widget-header">
-        <div>
-          <h3>Session counters</h3>
-          <p>Stable Pi RPC activity for the live session.</p>
-        </div>
-      </div>
-      <div className="cockpit-session-counter-grid" aria-label="Live session counters">
-        {COUNTER_LABELS.map(({ key, label }) => (
-          <div key={key} className="cockpit-session-counter">
-            <span className="cockpit-session-counter-value">{counters[key]}</span>
-            <span className="cockpit-session-counter-label">{label}</span>
-          </div>
-        ))}
-      </div>
-    </section>
-  );
-}
 
 export function CockpitReadFilesWidget({
   files,

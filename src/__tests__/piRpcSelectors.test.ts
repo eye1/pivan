@@ -9,7 +9,6 @@ import {
 } from "../store/slices/piRpcSlice";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import {
-  selectLiveSessionCounters,
   selectLiveSessionReadFiles,
   selectPiRpcActivityLogForSession,
 } from "../store/selectors/piRpcSelectors";
@@ -61,7 +60,7 @@ describe("piRpcSelectors", () => {
     });
   });
 
-  it("selects live-session read files and counters through numeric cockpit session mapping", () => {
+  it("selects live-session read files through numeric cockpit session mapping", () => {
     const store = createTestStore({
       workspace: {
         summary: { root: "/workspace", epics: [], repos: [] },
@@ -95,10 +94,6 @@ describe("piRpcSelectors", () => {
       }),
     );
 
-    expect(selectLiveSessionCounters(store.getState() as RootState)).toMatchObject({
-      reads: 1,
-      messages: 1,
-    });
     expect(selectLiveSessionReadFiles(store.getState() as RootState)[0]).toMatchObject({
       path: "/workspace/src/App.tsx",
       displayPath: "src/App.tsx",
