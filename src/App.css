@@ -3685,43 +3685,58 @@ code {
   line-height: 1.35;
 }
 
-.read-only-diff-viewer--split table,
-.read-only-diff-static--split {
+.read-only-diff-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  min-width: 100%;
+}
+
+.read-only-diff-side-scroll {
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: visible;
+}
+
+.read-only-diff-side-scroll-old {
+  border-right: 1px solid var(--border-subtle);
+}
+
+.read-only-diff-static--split-side {
   min-width: 100%;
   width: max-content;
   table-layout: auto;
 }
 
-.read-only-diff-static--split .read-only-diff-text {
+.read-only-diff-static--split-side .read-only-diff-text {
   min-width: 26ch;
 }
 
-.read-only-diff-static--split .read-only-diff-text pre {
+.read-only-diff-static--split-side .read-only-diff-text pre {
   display: block;
   overflow: visible;
   max-width: none;
   text-overflow: clip;
 }
 
-.read-only-diff-static--split .read-only-diff-line.removed,
-.read-only-diff-static--split .read-only-diff-line.added,
-.read-only-diff-static--split .read-only-diff-line.changed {
+.read-only-diff-static--split-side .read-only-diff-line.removed,
+.read-only-diff-static--split-side .read-only-diff-line.added,
+.read-only-diff-static--split-side .read-only-diff-line.changed {
   background: transparent;
 }
 
-.read-only-diff-static--split .read-only-diff-old-side.changed {
+.read-only-diff-static--split-side .read-only-diff-old-side.changed {
   background: rgba(248, 81, 73, 0.16);
 }
 
-.read-only-diff-static--split .read-only-diff-new-side.changed {
+.read-only-diff-static--split-side .read-only-diff-new-side.changed {
   background: rgba(63, 185, 80, 0.14);
 }
 
-.read-only-diff-static--split .read-only-diff-gutter.read-only-diff-old-side.changed {
+.read-only-diff-static--split-side .read-only-diff-gutter.read-only-diff-old-side.changed {
   background: rgba(248, 81, 73, 0.22);
 }
 
-.read-only-diff-static--split .read-only-diff-gutter.read-only-diff-new-side.changed {
+.read-only-diff-static--split-side .read-only-diff-gutter.read-only-diff-new-side.changed {
   background: rgba(63, 185, 80, 0.2);
 }
 

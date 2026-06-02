@@ -35,6 +35,7 @@ export type PiRpcActivityEntry =
       toolUseId?: string;
       toolName?: string;
       filePath?: string;
+      diffRecordId?: string;
       isError?: boolean;
       resultMeta?: string;
     };
@@ -73,6 +74,7 @@ const initialState: PiRpcState = {
 // ── Helpers ──
 
 const FULL_ACTIVITY_WINDOW = 100;
+const DIFF_ACTIVITY_WINDOW = 1000;
 const STREAMING_TOOL_ARGS_PREVIEW_CHARS = 8_000;
 const COMPACT_DETAIL_CHARS = 180;
 
@@ -162,6 +164,7 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         toolUseId: entry.toolUseId,
         ...(entry.toolName ? { toolName: entry.toolName } : {}),
         ...(entry.filePath ? { filePath: entry.filePath } : {}),
+        ...(entry.diffRecordId ? { diffRecordId: entry.diffRecordId } : {}),
         isError: entry.isError,
         resultMeta,
       };
@@ -208,9 +211,29 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
   }
 }
 
+function isDiffActivityEntry(entry: PiRpcActivityEntry): boolean {
+  return entry.type === "tool-result" && Boolean(entry.diffRecordId || entry.diffPayload);
+}
+
 function compactHistoricalActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntry[] {
-  const compactUntil = Math.max(0, log.length - FULL_ACTIVITY_WINDOW);
-  return log.map((entry, index) => (index < compactUntil ? compactActivityEntry(entry) : entry));
+  const fullActivityStart = Math.max(0, log.length - FULL_ACTIVITY_WINDOW);
+  let diffEntriesSeenFromNewest = 0;
+  const keepRaw = new Array<boolean>(log.length).fill(false);
+
+  for (let index = log.length - 1; index >= 0; index -= 1) {
+    const entry = log[index];
+    if (index >= fullActivityStart) {
+      keepRaw[index] = true;
+    }
+    if (isDiffActivityEntry(entry)) {
+      diffEntriesSeenFromNewest += 1;
+      if (diffEntriesSeenFromNewest <= DIFF_ACTIVITY_WINDOW) {
+        keepRaw[index] = true;
+      }
+    }
+  }
+
+  return log.map((entry, index) => (keepRaw[index] ? entry : compactActivityEntry(entry)));
 }
 
 function trimAndCompactActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntry[] {

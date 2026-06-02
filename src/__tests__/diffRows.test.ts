@@ -26,7 +26,7 @@ describe("diff row builders", () => {
     expect(trimmed.map((row) => row.kind)).toEqual(["changed"]);
   });
 
-  it("builds hunk rows without running a full diff", () => {
+  it("builds hunk rows with hunk-local diff grouping and stable line numbers", () => {
     const rows = buildHunkDiffRows({
       before: "whole old file not used",
       after: "whole new file not used",
@@ -34,11 +34,11 @@ describe("diff row builders", () => {
         {
           path: "/src/a.ts",
           beforeStartLine: 10,
-          beforeEndLine: 11,
+          beforeEndLine: 12,
           afterStartLine: 12,
-          afterEndLine: 13,
-          oldText: "old1\nold2",
-          newText: "new1\nnew2",
+          afterEndLine: 14,
+          oldText: "same before\nold1\nsame after",
+          newText: "same before\nnew1\nsame after",
         },
       ],
     });
@@ -48,22 +48,29 @@ describe("diff row builders", () => {
         kind: "meta",
         oldLineNumber: null,
         newLineNumber: null,
-        oldText: "@@ -10,11 +12,13 @@",
-        newText: "@@ -10,11 +12,13 @@",
+        oldText: "@@ -10,12 +12,14 @@",
+        newText: "@@ -10,12 +12,14 @@",
       },
       {
-        kind: "changed",
+        kind: "equal",
         oldLineNumber: 10,
         newLineNumber: 12,
-        oldText: "old1",
-        newText: "new1",
+        oldText: "same before",
+        newText: "same before",
       },
       {
         kind: "changed",
         oldLineNumber: 11,
         newLineNumber: 13,
-        oldText: "old2",
-        newText: "new2",
+        oldText: "old1",
+        newText: "new1",
+      },
+      {
+        kind: "equal",
+        oldLineNumber: 12,
+        newLineNumber: 14,
+        oldText: "same after",
+        newText: "same after",
       },
     ]);
   });

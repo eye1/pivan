@@ -8,6 +8,8 @@ export interface DiffRecordsState {
   byPath: Record<string, string[]>;
 }
 
+const DIFF_RECORD_SESSION_CAP = 1000;
+
 const initialState: DiffRecordsState = {
   byId: {},
   order: [],
@@ -45,6 +47,23 @@ function indexRecord(state: DiffRecordsState, record: DiffRecord): void {
   state.byPath[record.path] = addUnique(state.byPath[record.path], record.id);
 }
 
+function removeRecordById(state: DiffRecordsState, id: string): void {
+  const record = state.byId[id];
+  if (!record) return;
+  unindexRecord(state, record);
+  delete state.byId[id];
+  state.order = state.order.filter((candidate) => candidate !== id);
+}
+
+function trimSessionDiffRecords(state: DiffRecordsState, sessionId: number): void {
+  const ids = state.bySessionId[sessionId] ?? [];
+  const extraCount = ids.length - DIFF_RECORD_SESSION_CAP;
+  if (extraCount <= 0) return;
+  for (const id of ids.slice(0, extraCount)) {
+    removeRecordById(state, id);
+  }
+}
+
 function upsertOne(state: DiffRecordsState, record: DiffRecord): void {
   const existing = state.byId[record.id];
   if (existing) {
@@ -54,6 +73,7 @@ function upsertOne(state: DiffRecordsState, record: DiffRecord): void {
   }
   state.byId[record.id] = record;
   indexRecord(state, record);
+  if (record.sessionId !== undefined) trimSessionDiffRecords(state, record.sessionId);
 }
 
 export const diffRecordsSlice = createSlice({
@@ -71,11 +91,7 @@ export const diffRecordsSlice = createSlice({
     },
 
     diffRecordRemoved(state, action: PayloadAction<string>) {
-      const record = state.byId[action.payload];
-      if (!record) return;
-      unindexRecord(state, record);
-      delete state.byId[action.payload];
-      state.order = state.order.filter((id) => id !== action.payload);
+      removeRecordById(state, action.payload);
     },
 
     diffRecordsClearedForSession(state, action: PayloadAction<number>) {

@@ -55,6 +55,55 @@ function unifiedRows(rows: DiffRow[]): RenderRow[] {
   });
 }
 
+function SplitSideTable({
+  rows,
+  side,
+  onModifiedLineNumberClick,
+}: {
+  rows: DiffRow[];
+  side: "old" | "new";
+  onModifiedLineNumberClick?: ModifiedLineClick;
+}) {
+  return (
+    <table
+      className={`read-only-diff-static read-only-diff-static--split-side read-only-diff-static--${side}`}
+    >
+      <tbody>
+        {rows.map((row, index) => {
+          const changed =
+            side === "old"
+              ? row.kind === "removed" || row.kind === "changed"
+              : row.kind === "added" || row.kind === "changed";
+          const marker = changed ? (side === "old" ? "−" : "+") : "";
+          const lineNumber = side === "old" ? row.oldLineNumber : row.newLineNumber;
+          return (
+            <tr key={index} className={lineClass(row.kind)}>
+              <td
+                className={`read-only-diff-gutter read-only-diff-${side}-side${changed ? " changed" : ""}`}
+                {...(side === "new"
+                  ? clickableNewLineProps(row.newLineNumber, onModifiedLineNumberClick)
+                  : {})}
+              >
+                {lineNumber ?? ""}
+              </td>
+              <td
+                className={`read-only-diff-marker read-only-diff-${side}-side${changed ? " changed" : ""}`}
+              >
+                {marker}
+              </td>
+              <td
+                className={`read-only-diff-text read-only-diff-text-${side} read-only-diff-${side}-side${changed ? " changed" : ""}`}
+              >
+                <pre>{renderText(row, side)}</pre>
+              </td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+}
+
 export function DiffTable({
   rows,
   mode,
@@ -66,49 +115,18 @@ export function DiffTable({
 }) {
   if (mode === "split") {
     return (
-      <table className="read-only-diff-static read-only-diff-static--split">
-        <tbody>
-          {rows.map((row, index) => {
-            const oldChanged = row.kind === "removed" || row.kind === "changed";
-            const newChanged = row.kind === "added" || row.kind === "changed";
-            return (
-              <tr key={index} className={lineClass(row.kind)}>
-                <td
-                  className={`read-only-diff-gutter read-only-diff-old-side${oldChanged ? " changed" : ""}`}
-                >
-                  {row.oldLineNumber ?? ""}
-                </td>
-                <td
-                  className={`read-only-diff-marker read-only-diff-old-side${oldChanged ? " changed" : ""}`}
-                >
-                  {oldChanged ? "−" : ""}
-                </td>
-                <td
-                  className={`read-only-diff-text read-only-diff-text-old read-only-diff-old-side${oldChanged ? " changed" : ""}`}
-                >
-                  <pre>{renderText(row, "old")}</pre>
-                </td>
-                <td
-                  className={`read-only-diff-gutter read-only-diff-new-side${newChanged ? " changed" : ""}`}
-                  {...clickableNewLineProps(row.newLineNumber, onModifiedLineNumberClick)}
-                >
-                  {row.newLineNumber ?? ""}
-                </td>
-                <td
-                  className={`read-only-diff-marker read-only-diff-new-side${newChanged ? " changed" : ""}`}
-                >
-                  {newChanged ? "+" : ""}
-                </td>
-                <td
-                  className={`read-only-diff-text read-only-diff-text-new read-only-diff-new-side${newChanged ? " changed" : ""}`}
-                >
-                  <pre>{renderText(row, "new")}</pre>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
+      <div className="read-only-diff-split-grid">
+        <div className="read-only-diff-side-scroll read-only-diff-side-scroll-old">
+          <SplitSideTable rows={rows} side="old" />
+        </div>
+        <div className="read-only-diff-side-scroll read-only-diff-side-scroll-new">
+          <SplitSideTable
+            rows={rows}
+            side="new"
+            onModifiedLineNumberClick={onModifiedLineNumberClick}
+          />
+        </div>
+      </div>
     );
   }
 

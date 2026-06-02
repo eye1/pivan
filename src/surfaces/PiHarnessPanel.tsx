@@ -94,6 +94,7 @@ export function PiHarnessPanel({
   const lastSentInputRef = useRef<string | null>(null);
   const lastActivityScrollTopRef = useRef(0);
   const programmaticActivityScrollRef = useRef(false);
+  const userScrollIntentRef = useRef<"up" | "down" | null>(null);
   const autoScrollRef = useRef(autoScroll);
   const pendingAutoScrollFrameRef = useRef<number | null>(null);
 
@@ -286,27 +287,50 @@ export function PiHarnessPanel({
     textarea.style.overflowY = textarea.scrollHeight > maxHeight ? "auto" : "hidden";
   }, [inputText]);
 
+  const setAutoScrollMode = useCallback((enabled: boolean) => {
+    autoScrollRef.current = enabled;
+    setAutoScroll(enabled);
+  }, []);
+
+  const handleActivityWheel = useCallback((event: React.WheelEvent<HTMLDivElement>) => {
+    if (event.deltaY < 0) userScrollIntentRef.current = "up";
+    else if (event.deltaY > 0) userScrollIntentRef.current = "down";
+  }, []);
+
+  const handleActivityKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (["ArrowUp", "PageUp", "Home"].includes(event.key)) userScrollIntentRef.current = "up";
+    if (["ArrowDown", "PageDown", "End", " "].includes(event.key)) {
+      userScrollIntentRef.current = "down";
+    }
+  }, []);
+
   const handleScroll = useCallback(() => {
     const el = activityFeedRef.current;
     if (!el) return;
     const previousTop = lastActivityScrollTopRef.current;
     const currentTop = el.scrollTop;
-    lastActivityScrollTopRef.current = currentTop;
-
     const distanceFromBottom = el.scrollHeight - currentTop - el.clientHeight;
+
     const scrolledUp = currentTop < previousTop - 1;
-    if (scrolledUp) {
-      autoScrollRef.current = false;
-      programmaticActivityScrollRef.current = false;
-      setAutoScroll(false);
+
+    if (programmaticActivityScrollRef.current && !scrolledUp) {
+      lastActivityScrollTopRef.current = currentTop;
       return;
     }
-    if (programmaticActivityScrollRef.current) return;
-    if (distanceFromBottom <= 4) {
-      autoScrollRef.current = true;
-      setAutoScroll(true);
+
+    if (userScrollIntentRef.current === "up" || scrolledUp) {
+      setAutoScrollMode(false);
+      userScrollIntentRef.current = null;
+      lastActivityScrollTopRef.current = currentTop;
+      return;
     }
-  }, []);
+
+    if (distanceFromBottom <= 4) {
+      setAutoScrollMode(true);
+      userScrollIntentRef.current = null;
+    }
+    lastActivityScrollTopRef.current = currentTop;
+  }, [setAutoScrollMode]);
 
   // ── Execute a command action ──
   const executeAction = useCallback(
@@ -507,7 +531,14 @@ export function PiHarnessPanel({
       )}
 
       {/* Activity feed */}
-      <div className="pi-activity-feed" ref={activityFeedRef} onScroll={handleScroll}>
+      <div
+        className="pi-activity-feed"
+        ref={activityFeedRef}
+        onScroll={handleScroll}
+        onWheel={handleActivityWheel}
+        onKeyDown={handleActivityKeyDown}
+        tabIndex={0}
+      >
         <div className="pi-activity-feed-content" ref={activityFeedContentRef}>
           {activityLog.length === 0 && status === "disconnected" && (
             <div className="pi-placeholder">

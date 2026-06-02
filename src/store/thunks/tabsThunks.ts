@@ -19,6 +19,7 @@ import {
 import { fileOpened } from "../slices/recentsSlice";
 import { userCockpitShown, userCockpitHidden, workspaceErrorSet } from "../slices/uiPrefsSlice";
 import { selectCockpitVisible } from "../selectors/uiPrefsSelectors";
+import { selectActiveTab, selectOpenTabs } from "../selectors/tabsSelectors";
 import { LIVE_COCKPIT_TAB_ID } from "../../types";
 import { formatError } from "../../lib/format";
 import { forgetFileSaved, noteFileSaved } from "../recentlySaved";
@@ -109,18 +110,25 @@ export const userToggleCockpit = createAsyncThunk<void, void>(
   async (_unused, { dispatch, getState }) => {
     const state = getState() as RootState;
     const visible = selectCockpitVisible(state);
-    if (visible) {
-      dispatch(userCockpitHidden());
-      const activeId = state.tabs.activeTabId;
-      if (activeId === LIVE_COCKPIT_TAB_ID) {
-        // Restore the tab that was active before the cockpit was opened (T083)
-        const prevId = state.tabs.previousActiveTabId;
-        dispatch(userTabActivated(prevId));
-      }
-    } else {
+    const activeTab = selectActiveTab(state);
+    const physicalTabs = selectOpenTabs(state).filter((tab) => tab.kind !== "live-cockpit");
+
+    if (!visible || activeTab?.kind !== "live-cockpit") {
       dispatch(userCockpitShown());
       dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+      return;
     }
+
+    if (physicalTabs.length === 0) {
+      dispatch(userCockpitShown());
+      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+      return;
+    }
+
+    dispatch(userCockpitHidden());
+    // Restore the tab that was active before the cockpit was opened (T083)
+    const prevId = state.tabs.previousActiveTabId;
+    dispatch(userTabActivated(prevId));
   },
 );
 

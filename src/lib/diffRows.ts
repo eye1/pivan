@@ -149,6 +149,85 @@ function lineNumber(start: number | null | undefined, index: number): number | n
   return typeof start === "number" ? start + index : null;
 }
 
+function appendChangedHunkRows(
+  rows: DiffRow[],
+  oldText: string,
+  newText: string,
+  oldStartLine: number | null,
+  newStartLine: number | null,
+): void {
+  const changes = diffLines(oldText, newText);
+  let oldOffset = 0;
+  let newOffset = 0;
+
+  for (let index = 0; index < changes.length; index += 1) {
+    const change = changes[index];
+    const lines = changeLines(change);
+
+    if (change.removed && changes[index + 1]?.added) {
+      const addedChange = changes[index + 1];
+      const removedLines = lines;
+      const addedLines = changeLines(addedChange);
+      const maxLines = Math.max(removedLines.length, addedLines.length);
+      for (let lineIndex = 0; lineIndex < maxLines; lineIndex += 1) {
+        const hasOld = lineIndex < removedLines.length;
+        const hasNew = lineIndex < addedLines.length;
+        rows.push({
+          kind: hasOld && hasNew ? "changed" : hasOld ? "removed" : "added",
+          oldLineNumber: hasOld ? lineNumber(oldStartLine, oldOffset) : null,
+          newLineNumber: hasNew ? lineNumber(newStartLine, newOffset) : null,
+          oldText: hasOld ? removedLines[lineIndex] : "",
+          newText: hasNew ? addedLines[lineIndex] : "",
+        });
+        if (hasOld) oldOffset += 1;
+        if (hasNew) newOffset += 1;
+      }
+      index += 1;
+      continue;
+    }
+
+    if (change.removed) {
+      for (const line of lines) {
+        rows.push({
+          kind: "removed",
+          oldLineNumber: lineNumber(oldStartLine, oldOffset),
+          newLineNumber: null,
+          oldText: line,
+          newText: "",
+        });
+        oldOffset += 1;
+      }
+      continue;
+    }
+
+    if (change.added) {
+      for (const line of lines) {
+        rows.push({
+          kind: "added",
+          oldLineNumber: null,
+          newLineNumber: lineNumber(newStartLine, newOffset),
+          oldText: "",
+          newText: line,
+        });
+        newOffset += 1;
+      }
+      continue;
+    }
+
+    for (const line of lines) {
+      rows.push({
+        kind: "equal",
+        oldLineNumber: lineNumber(oldStartLine, oldOffset),
+        newLineNumber: lineNumber(newStartLine, newOffset),
+        oldText: line,
+        newText: line,
+      });
+      oldOffset += 1;
+      newOffset += 1;
+    }
+  }
+}
+
 export function buildHunkDiffRows(diffPayload: PiRpcDiffPayload): DiffRow[] {
   const rows: DiffRow[] = [];
   for (const [hunkIndex, hunk] of (diffPayload.hunks ?? []).entries()) {
@@ -181,20 +260,13 @@ export function buildHunkDiffRows(diffPayload: PiRpcDiffPayload): DiffRow[] {
       newText: `@@ ${beforeLabel} ${afterLabel} @@`,
     });
 
-    const oldLines = splitPayloadLines(hunk.oldText);
-    const newLines = splitPayloadLines(hunk.newText);
-    const maxLines = Math.max(oldLines.length, newLines.length);
-    for (let index = 0; index < maxLines; index += 1) {
-      const hasOld = index < oldLines.length;
-      const hasNew = index < newLines.length;
-      rows.push({
-        kind: hasOld && hasNew ? "changed" : hasOld ? "removed" : "added",
-        oldLineNumber: hasOld ? lineNumber(hunk.beforeStartLine, index) : null,
-        newLineNumber: hasNew ? lineNumber(hunk.afterStartLine, index) : null,
-        oldText: hasOld ? oldLines[index] : "",
-        newText: hasNew ? newLines[index] : "",
-      });
-    }
+    appendChangedHunkRows(
+      rows,
+      hunk.oldText,
+      hunk.newText,
+      hunk.beforeStartLine,
+      hunk.afterStartLine,
+    );
   }
   return rows;
 }

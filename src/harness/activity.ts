@@ -6,7 +6,7 @@ import type {
   SessionActivity,
 } from "../types";
 
-const EDIT_HISTORY_CAP = 20;
+const DIFF_EDIT_HISTORY_CAP = 1000;
 
 export type SessionActivityBySession = Record<number, SessionActivity>;
 
@@ -117,7 +117,7 @@ function appendEditToTurnFile(
     path,
     firstEditTs: turnFile?.firstEditTs ?? now,
     lastEditTs: now,
-    edits: edits.slice(-EDIT_HISTORY_CAP),
+    edits: edits.slice(-DIFF_EDIT_HISTORY_CAP),
   };
 }
 

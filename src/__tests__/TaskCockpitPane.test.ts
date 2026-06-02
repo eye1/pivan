@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getVisibleTurns, isHarnessReviewPath } from "../lib/cockpit";
+import { getAllTurnFiles, getVisibleTurns, isHarnessReviewPath } from "../lib/cockpit";
 import { makeCockpitTurn } from "./factories";
 
 describe("getVisibleTurns", () => {
@@ -63,6 +63,9 @@ describe("getVisibleTurns", () => {
     ).toBe(true);
     expect(getVisibleTurns([harnessTurn, codeTurn]).map((turn) => turn.turnId)).toEqual([
       "turn-code",
+    ]);
+    expect(getAllTurnFiles(harnessTurn).map((file) => file.path)).toEqual([
+      "/workspace/epics/E0007-repohub-gui/T038-remaining-known-fixes-batch/checklist.md",
     ]);
   });
 

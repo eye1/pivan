@@ -137,7 +137,7 @@ describe("tabsThunks — userToggleCockpit", () => {
     expect(state.uiPrefs.cockpitVisible).toBe(true);
   });
 
-  it("hides cockpit when visible", async () => {
+  it("activates cockpit on first click when cockpit is visible but a file tab is active", async () => {
     const store = configureStore({
       reducer: {
         tabs: tabsSlice.reducer,
@@ -149,13 +149,45 @@ describe("tabsThunks — userToggleCockpit", () => {
         uiPrefs: { cockpitVisible: true } as unknown as ReturnType<
           typeof uiPrefsSlice.getInitialState
         >,
+        tabs: {
+          byId: {
+            "tab-1": {
+              id: "tab-1",
+              path: "/ws/readme.md",
+              name: "readme.md",
+              content: "",
+              savedContent: "",
+              isDirty: false,
+              language: "markdown",
+              isMarkdown: true,
+              isImage: false,
+              imageUrl: null,
+              isReadOnly: false,
+              kind: "project-file",
+            },
+          },
+          order: ["tab-1"],
+          activeTabId: "tab-1",
+          previousActiveTabId: null,
+        } as unknown as ReturnType<typeof tabsSlice.getInitialState>,
       },
     });
 
     await store.dispatch(userToggleCockpit());
 
     const state = store.getState() as RootState;
-    expect(state.uiPrefs.cockpitVisible).toBe(false);
+    expect(state.uiPrefs.cockpitVisible).toBe(true);
+    expect(state.tabs.activeTabId).toBe("task-cockpit:live");
+  });
+
+  it("does not hide the default cockpit when no file tabs are open", async () => {
+    const store = createStore();
+
+    await store.dispatch(userToggleCockpit());
+
+    const state = store.getState() as RootState;
+    expect(state.uiPrefs.cockpitVisible).toBe(true);
+    expect(state.tabs.activeTabId).toBe("task-cockpit:live");
   });
 
   it("restores previous tab when hiding cockpit that was active", async () => {
@@ -171,9 +203,27 @@ describe("tabsThunks — userToggleCockpit", () => {
         uiPrefs: { cockpitVisible: true } as unknown as ReturnType<
           typeof uiPrefsSlice.getInitialState
         >,
-        tabs: { activeTabId: LIVE_ID, previousActiveTabId: "tab-1" } as unknown as ReturnType<
-          typeof tabsSlice.getInitialState
-        >,
+        tabs: {
+          byId: {
+            "tab-1": {
+              id: "tab-1",
+              path: "/ws/readme.md",
+              name: "readme.md",
+              content: "",
+              savedContent: "",
+              isDirty: false,
+              language: "markdown",
+              isMarkdown: true,
+              isImage: false,
+              imageUrl: null,
+              isReadOnly: false,
+              kind: "project-file",
+            },
+          },
+          order: ["tab-1"],
+          activeTabId: LIVE_ID,
+          previousActiveTabId: "tab-1",
+        } as unknown as ReturnType<typeof tabsSlice.getInitialState>,
       },
     });
 

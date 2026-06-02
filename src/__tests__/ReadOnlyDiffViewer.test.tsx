@@ -10,7 +10,9 @@ describe("ReadOnlyDiffViewer", () => {
     expect(viewer.className).toContain("read-only-diff-viewer--split");
     expect(screen.getByText("old")).toBeDefined();
     expect(screen.getByText("new")).toBeDefined();
-    expect(viewer.querySelector(".read-only-diff-static--split")).toBeDefined();
+    expect(viewer.querySelectorAll(".read-only-diff-side-scroll")).toHaveLength(2);
+    expect(viewer.querySelector(".read-only-diff-static--old")).toBeDefined();
+    expect(viewer.querySelector(".read-only-diff-static--new")).toBeDefined();
   });
 
   it("renders a unified static diff when splitView is false", () => {

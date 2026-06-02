@@ -364,6 +364,56 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-general-tool-calls")).toBeTruthy();
   });
 
+  it("shows harness files in Files touched while Diff remains review-filtered", () => {
+    const turn = {
+      turnId: "turn-1",
+      cockpitSessionId: 1,
+      startedTs: 1000,
+      endedTs: 1001,
+      status: "complete" as const,
+      promptPreview: null,
+      files: {
+        "/ws/epics/E0007/T132-t130-follow-up-known-issues/v1/checklist.md": {
+          path: "/ws/epics/E0007/T132-t130-follow-up-known-issues/v1/checklist.md",
+          firstEditTs: 1000,
+          lastEditTs: 1001,
+          edits: [{ ts: 1001, before: "old", after: "new" }],
+        },
+        "/ws/repohub-gui/src/App.tsx": {
+          path: "/ws/repohub-gui/src/App.tsx",
+          firstEditTs: 1000,
+          lastEditTs: 1002,
+          edits: [{ ts: 1002, before: "old", after: "new" }],
+        },
+      },
+    };
+
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        sessionActivity: { 1: { editingNowPath: null, currentTurnId: null, turns: [turn] } },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+            reviewComments: [],
+            overallByTurn: {},
+          },
+        },
+      },
+    });
+
+    const filesTouched = document.querySelector(".task-cockpit-file-activity-widget");
+    expect(filesTouched?.textContent).toContain("checklist.md");
+    expect(filesTouched?.textContent).toContain("App.tsx");
+
+    fireEvent.click(screen.getByRole("button", { name: /Diff/i }));
+    expect(screen.getByTestId("turn-timeline")).toBeTruthy();
+  });
+
   it("records submitted reviews as visible Pi RPC user input", async () => {
     const turn = {
       turnId: "turn-1",

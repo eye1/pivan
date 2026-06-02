@@ -154,6 +154,28 @@ describe("diffRecordsSlice", () => {
     expect(cleared.byId["pi:1:tool-1:/src/a.ts"]).toBeUndefined();
   });
 
+  it("caps session diff records at 1000 while preserving the newest records", () => {
+    let state = emptyState();
+    for (let i = 0; i < 1005; i += 1) {
+      state = reduce(
+        state,
+        diffRecordUpserted(
+          record({
+            id: `pi:1:tool-${i}:/src/a.ts`,
+            toolCallId: `tool-${i}`,
+            createdTs: i,
+          }),
+        ),
+      );
+    }
+
+    expect(state.bySessionId[1]).toHaveLength(1000);
+    expect(state.byId["pi:1:tool-0:/src/a.ts"]).toBeUndefined();
+    expect(state.byId["pi:1:tool-4:/src/a.ts"]).toBeUndefined();
+    expect(state.byId["pi:1:tool-5:/src/a.ts"]).toBeDefined();
+    expect(state.order).toHaveLength(1000);
+  });
+
   it("clears all records and indexes", () => {
     const seeded = reduce(emptyState(), diffRecordUpserted(record()));
     const state = reduce(seeded, diffRecordsSlice.actions.diffRecordsCleared());

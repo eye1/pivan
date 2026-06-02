@@ -783,6 +783,27 @@ describe("piRpcSlice — activity log viewport compaction", () => {
     expect(log).toHaveLength(100);
     expect(log.every((entry) => entry.type !== "compact")).toBe(true);
   });
+
+  it("keeps the latest 1000 diff results raw even when older than the full activity window", () => {
+    const activityLog = Array.from({ length: 1100 }, (_, i) => ({
+      type: "tool-result" as const,
+      toolUseId: `tool-${i}`,
+      toolName: "edit",
+      filePath: `/src/file-${i}.ts`,
+      diffRecordId: `diff-${i}`,
+      content: "ok",
+      isError: false,
+      ts: i,
+    }));
+    let state = withSession({ s1: { ...emptySession(), activityLog } });
+
+    state = reduce(state, textReceived({ sessionId: "s1", delta: "overflow" }));
+
+    const log = state.sessions["s1"].activityLog;
+    expect(log).toHaveLength(1101);
+    expect(log.slice(0, 100).every((entry) => entry.type === "compact")).toBe(true);
+    expect(log.slice(100, 1100).every((entry) => entry.type === "tool-result")).toBe(true);
+  });
 });
 
 // ---------------------------------------------------------------------------

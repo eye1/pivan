@@ -66,7 +66,7 @@ import {
 } from "../components/StructuredChecklistPane";
 import { TracePreviewPane } from "../components/StructuredTracePane";
 import { CockpitTurnTimeline } from "../components/CockpitTurnTimeline";
-import { getTurnFiles, getVisibleTurns } from "../lib/cockpit";
+import { getAllTurnFiles, getTurnFiles, getVisibleTurns } from "../lib/cockpit";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { ReviewPanel } from "../components/ReviewPanel";
 import { CockpitReadFilesWidget } from "../components/CockpitSessionWidgets";
@@ -121,7 +121,7 @@ function makeArtifactTab(
 function fileActivitySummary(turns: ReturnType<typeof getVisibleTurns>) {
   const byPath = new Map<string, { path: string; edits: number; latestTs: number }>();
   for (const turn of turns) {
-    for (const file of getTurnFiles(turn)) {
+    for (const file of getAllTurnFiles(turn)) {
       const current = byPath.get(file.path) ?? { path: file.path, edits: 0, latestTs: 0 };
       current.edits += file.edits.length;
       current.latestTs = Math.max(current.latestTs, turn.endedTs ?? turn.startedTs);
@@ -293,7 +293,7 @@ export function TaskCockpitPane() {
   const structuredChecklist = checklistTab ? parseChecklistDocument(checklistContent) : null;
   const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
   const visibleTurns = useMemo(() => getVisibleTurns(turns), [turns]);
-  const touchedFiles = useMemo(() => fileActivitySummary(visibleTurns), [visibleTurns]);
+  const touchedFiles = useMemo(() => fileActivitySummary(turns), [turns]);
   const cockpitToolCalls = useMemo(
     () => buildCockpitToolCallEntries(piRpcActivityLog),
     [piRpcActivityLog],
@@ -585,7 +585,7 @@ export function TaskCockpitPane() {
               <p>
                 {touchedFiles.length === 0
                   ? "No successful edit/write activity yet."
-                  : "Latest files changed by visible cockpit turns."}
+                  : "All latest files changed by cockpit turns."}
               </p>
             </div>
             {touchedFiles.length > 0 ? (
@@ -753,7 +753,13 @@ export function TaskCockpitPane() {
     }
   }
 
-  const diffFileCount = touchedFiles.length;
+  const diffFileCount = useMemo(() => {
+    const paths = new Set<string>();
+    for (const turn of visibleTurns) {
+      for (const file of getTurnFiles(turn)) paths.add(file.path);
+    }
+    return paths.size;
+  }, [visibleTurns]);
   const reviewCount = commentsForLiveSession.length;
   const activeArtifact =
     activeCockpitTab === "checklist"
