@@ -33,7 +33,7 @@ describe("uiPrefsSlice — initial state", () => {
     expect(state.activeCockpitRailPanel).toBe("general");
     expect(state.sidebarHidden).toBe(false);
     expect(state.cockpitRailWidth).toBe(280);
-    expect(state.cockpitVisible).toBe(false);
+    expect(state.cockpitVisible).toBe(true);
     expect(state.autoCommitEnabled).toBe(false);
     expect(state.workspaceError).toBeNull();
   });

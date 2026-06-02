@@ -29,25 +29,24 @@ const COCKPIT_MARKER_TAB: LiveCockpitTab = {
   kind: "live-cockpit" as const,
 };
 
-const selectLiveCockpitTab = createSelector(
-  [selectCockpitVisible],
-  (visible): LiveCockpitTab | null => (visible ? COCKPIT_MARKER_TAB : null),
-);
-
 export const selectVisibleTabs = createSelector(
-  [selectOpenTabs, selectLiveCockpitTab],
-  (physicalTabs, cockpitTab) => {
-    if (!cockpitTab) return physicalTabs;
+  [selectOpenTabs, selectCockpitVisible],
+  (physicalTabs, cockpitVisible) => {
     const physical = physicalTabs.filter((t) => t.kind !== "live-cockpit");
-    return [...physical, cockpitTab];
+    const shouldShowCockpit = cockpitVisible || physical.length === 0;
+    return shouldShowCockpit ? [...physical, COCKPIT_MARKER_TAB] : physical;
   },
 );
 
 export const selectActiveTab = createSelector(
-  [selectTabsById, selectActiveTabId, selectLiveCockpitTab],
-  (byId, activeId, cockpitTab) => {
-    if (!activeId) return null;
-    return byId[activeId] ?? (cockpitTab && cockpitTab.id === activeId ? cockpitTab : null);
+  [selectTabsById, selectActiveTabId, selectCockpitVisible, selectOpenTabs],
+  (byId, activeId, cockpitVisible, physicalTabs) => {
+    const activePhysicalTab = activeId ? byId[activeId] : null;
+    if (activePhysicalTab) return activePhysicalTab;
+    if (activeId === LIVE_COCKPIT_TAB_ID || cockpitVisible || physicalTabs.length === 0) {
+      return COCKPIT_MARKER_TAB;
+    }
+    return null;
   },
 );
 

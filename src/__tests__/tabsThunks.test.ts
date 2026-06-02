@@ -117,7 +117,19 @@ describe("tabsThunks — openFile", () => {
 
 describe("tabsThunks — userToggleCockpit", () => {
   it("shows cockpit when hidden", async () => {
-    const store = createStore();
+    const store = configureStore({
+      reducer: {
+        tabs: tabsSlice.reducer,
+        workspace: workspaceSlice.reducer,
+        uiPrefs: uiPrefsSlice.reducer,
+        recents: recentsSlice.reducer,
+      },
+      preloadedState: {
+        uiPrefs: { cockpitVisible: false } as unknown as ReturnType<
+          typeof uiPrefsSlice.getInitialState
+        >,
+      },
+    });
 
     await store.dispatch(userToggleCockpit());
 

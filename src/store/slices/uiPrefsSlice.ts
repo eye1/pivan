@@ -52,7 +52,7 @@ const initialState: UiPrefsState = {
   activeCockpitRailPanel: "general",
   sidebarHidden: loadPref<boolean>("repohub-gui.sidebar-hidden", false),
   cockpitRailWidth: loadPref<number>("repohub-gui.cockpit-rail-width", 280),
-  cockpitVisible: false, // not persisted — ephemeral UI state
+  cockpitVisible: true, // not persisted — default editor surface is the cockpit
   recentsPickerVisible: false, // not persisted — ephemeral UI state
   autoCommitEnabled: loadPref<boolean>("repohub-gui.auto-commit-enabled", false),
   notifications: [],

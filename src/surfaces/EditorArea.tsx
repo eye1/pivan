@@ -2,7 +2,6 @@ import { useMemo, useCallback } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
   selectOpenTabs,
-  selectVisibleTabs,
   selectActiveTab,
   selectActiveTabId,
   selectActiveTabEditorViewState,
@@ -14,7 +13,7 @@ import {
   selectIsLoadingDiff,
   selectDiffNotice,
 } from "../store/selectors/gitSelectors";
-import { openFile, refreshActiveTab, userToggleCockpit } from "../store/thunks/tabsThunks";
+import { refreshActiveTab, userToggleCockpit } from "../store/thunks/tabsThunks";
 import { loadDiff } from "../store/thunks/gitThunks";
 import { tabMarkdownModeChanged, agentDiffTabUpdated } from "../store/slices/tabsSlice";
 import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
@@ -163,7 +162,6 @@ export function EditorArea() {
 
   // Tabs — from Redux
   const openTabs = useAppSelector(selectOpenTabs);
-  const allVisibleTabs = useAppSelector(selectVisibleTabs);
   const activeTabId = useAppSelector(selectActiveTabId);
   const activeTab = useAppSelector(selectActiveTab);
 
@@ -253,7 +251,7 @@ export function EditorArea() {
           ) : activeTab ? (
             <span className="breadcrumb-filename">{activeTab.name}</span>
           ) : (
-            <span className="breadcrumb-filename">Welcome</span>
+            <span className="breadcrumb-filename">Cockpit</span>
           )}
         </div>
 
@@ -334,58 +332,7 @@ export function EditorArea() {
       </div>
 
       <div className="panel-body editor-surface">
-        {allVisibleTabs.length === 0 ? (
-          <div className="welcome-grid minimal-welcome">
-            <div className="content-card welcome-hero-card minimal-welcome-card">
-              <div className="hero-title">RepoHub GUI</div>
-              <p>
-                An <strong>AI-operated execution workspace</strong> for planning, running, and
-                tracking structured work in files.
-              </p>
-              <p>
-                <strong>KISS — no fancy tools, just paper.</strong> The operator sets direction. The
-                harness holds state. The model executes. Plan in <code>plan.md</code>, log in{" "}
-                <code>trace.md</code>, track in <code>checklist.md</code>. State lives in files. Git
-                ties it together.
-              </p>
-              <ul className="welcome-bullet-list">
-                <li>
-                  Think <strong>expedition map</strong>, <strong>field notebook</strong>,{" "}
-                  <strong>aviation checklist</strong>, <strong>post-flight review</strong>.
-                </li>
-                <li>
-                  <strong>Tasks</strong> expose the working state instead of hiding it behind tool
-                  magic.
-                </li>
-                <li>
-                  <strong>Files</strong> keep the workspace direct and editable.
-                </li>
-                <li>
-                  <strong>Pi sessions</strong> are the GUI-integrated agent surface for the harness
-                  flow.
-                </li>
-                <li>
-                  <strong>Cockpit</strong> is the main live-follow surface for the active Pi
-                  session, showing the task state when one is known.
-                </li>
-              </ul>
-              <div className="artifact-actions compact-actions welcome-actions">
-                <button
-                  className="text-link-button"
-                  onClick={() => void dispatch(openFile({ path: "README.md", source: "project" }))}
-                >
-                  Open README.md
-                </button>
-                <button
-                  className="text-link-button"
-                  onClick={() => void dispatch(openFile({ path: "SETUP.md", source: "project" }))}
-                >
-                  Open SETUP.md
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : activeTab ? (
+        {activeTab ? (
           <div key={activeTab.id} className="tab-panel-inner is-active">
             {activeTab.kind === "agent-diff" ? (
               <AgentDiffViewer
@@ -445,10 +392,7 @@ export function EditorArea() {
             )}
           </div>
         ) : (
-          <EmptyState
-            title="No active tab"
-            body="Choose a recent file or open a file from the sidebar."
-          />
+          <TaskCockpitPane />
         )}
       </div>
     </section>

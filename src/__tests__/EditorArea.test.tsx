@@ -212,10 +212,11 @@ describe("EditorArea component", () => {
     vi.clearAllMocks();
   });
 
-  it("renders empty welcome state when no tabs", () => {
+  it("renders cockpit as the default surface when no tabs are open", () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
-    expect(screen.getByText("Welcome")).toBeDefined();
+    expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined();
+    expect(screen.queryByText("Welcome")).toBeNull();
   });
 
   it("renders project-file tab with editor", () => {

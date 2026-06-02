@@ -81,7 +81,7 @@ Forgetting any of these caused visibility gaps (T056 smoke bugs #1-#7). The harn
 
 ```ts
 // uiPrefsSlice — fully user-driven, persisted
-cockpitVisible: boolean; // default: false
+cockpitVisible: boolean; // default: true — cockpit replaces the old welcome screen
 userCockpitShown(); // user clicked cockpit button
 userCockpitHidden(); // user clicked cockpit close
 

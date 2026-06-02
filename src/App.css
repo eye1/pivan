@@ -1987,7 +1987,6 @@ code {
 .editor-pane,
 .markdown-layout,
 .markdown-preview,
-.welcome-grid,
 .tab-panel-inner {
   min-height: 0;
 }
@@ -2615,66 +2614,11 @@ code {
   border-color: var(--accent);
 }
 
-.compact-actions {
-  gap: 6px;
-}
-
 .active-toggle {
   border-color: transparent;
   color: var(--text-heading);
   background: rgba(78, 81, 87, 0.28);
   box-shadow: none;
-}
-
-.minimal-welcome {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.welcome-hero-card {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.minimal-welcome-card {
-  gap: 12px;
-  min-height: 100%;
-}
-
-.welcome-hero-card p {
-  line-height: 1.6;
-}
-
-.welcome-bullet-list {
-  margin: 0;
-  padding-left: 18px;
-  color: var(--text-soft);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.welcome-bullet-list li {
-  line-height: 1.5;
-}
-
-.welcome-actions {
-  gap: 10px;
-}
-
-.text-link-button {
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: var(--text-soft);
-  cursor: pointer;
-}
-
-.text-link-button:hover {
-  color: var(--text-main);
-  text-decoration: underline;
 }
 
 .task-title {
@@ -2834,8 +2778,7 @@ code {
     grid-template-columns: 0px 0px 12px minmax(0, 1fr);
   }
 
-  .markdown-layout.split,
-  .minimal-welcome {
+  .markdown-layout.split {
     grid-template-columns: 1fr;
   }
 }
