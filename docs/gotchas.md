@@ -91,13 +91,12 @@ lsof -ti:1420 | xargs kill -9
 cd repohub-gui && nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
 ```
 
-## Production build crash on launch
+## Production app launch
 
-**Symptom:** SIGABRT crash when opening `.app` or bundled binary on macOS 26.
+**Current path:** launch the built `.app` bundle:
 
-**Cause:** Known `tao` framework bug — `did_finish_launching` panics on `AEOpenDocuments` Apple Event.
-
-**Workaround:** Run the raw binary outside the bundle:
 ```bash
-repohub-gui/src-tauri/target/release/repohub-gui &
+open -n "repohub-gui/src-tauri/target/release/bundle/macos/RepoHub GUI.app"
 ```
+
+**Historical note:** Older macOS 26 / `tao` builds crashed with SIGABRT when opening the `.app` or bundled binary because `did_finish_launching` panicked on an `AEOpenDocuments` Apple Event. That workaround is stale as of 2026-06-02: `.app` launch was re-tested successfully. If a future framework regression reappears, the raw binary fallback is still `repohub-gui/src-tauri/target/release/repohub-gui`.
