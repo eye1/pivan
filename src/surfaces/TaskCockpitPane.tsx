@@ -70,6 +70,7 @@ import { getTurnFiles, getVisibleTurns } from "../lib/cockpit";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { ReviewPanel } from "../components/ReviewPanel";
 import { CockpitReadFilesWidget } from "../components/CockpitSessionWidgets";
+import { LazyActivityDetails } from "../components/LazyActivityDetails";
 import { workspaceRelativePath } from "../utils";
 import { piRpcSendInput } from "../services/piRpc";
 import { formatReviewMessage } from "../lib/review";
@@ -167,6 +168,12 @@ function formatToolInput(input: unknown): string {
   }
 }
 
+const FILE_ACTIVITY_TOOL_NAMES = new Set(["read", "edit", "write"]);
+
+function isGeneralToolCall(entry: Extract<PiRpcActivityEntry, { type: "tool-use" }>): boolean {
+  return !FILE_ACTIVITY_TOOL_NAMES.has(entry.name.toLowerCase());
+}
+
 function buildCockpitToolCallEntries(log: PiRpcActivityEntry[]): CockpitToolCallEntry[] {
   const resultsByToolId = new Map<string, Extract<PiRpcActivityEntry, { type: "tool-result" }>>();
   for (const entry of log) {
@@ -175,7 +182,7 @@ function buildCockpitToolCallEntries(log: PiRpcActivityEntry[]): CockpitToolCall
   return log
     .filter(
       (entry): entry is Extract<PiRpcActivityEntry, { type: "tool-use" }> =>
-        entry.type === "tool-use",
+        entry.type === "tool-use" && isGeneralToolCall(entry),
     )
     .map((entry) => ({
       id: entry.id,
@@ -185,6 +192,20 @@ function buildCockpitToolCallEntries(log: PiRpcActivityEntry[]): CockpitToolCall
       result: resultsByToolId.get(entry.id) ?? null,
     }))
     .sort((left, right) => right.ts - left.ts);
+}
+
+function CockpitToolCallBody({ call }: { call: CockpitToolCallEntry }) {
+  return (
+    <div className="task-cockpit-tool-call-body">
+      <pre>{formatToolInput(call.input)}</pre>
+      {call.result ? (
+        <div className="task-cockpit-tool-call-result">
+          <strong>Result</strong>
+          <span>{call.result.resultMeta ?? call.result.content ?? "completed"}</span>
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export function TaskCockpitPane() {
@@ -484,28 +505,26 @@ export function TaskCockpitPane() {
               const summary = toolInputSummary(call.name, call.input);
               const filePath = toolInputPath(call.input) ?? call.result?.filePath ?? null;
               return (
-                <details key={call.id} className="task-cockpit-tool-call">
-                  <summary>
-                    <span className="task-cockpit-tool-call-name">{call.name}</span>
-                    <span className="task-cockpit-tool-call-summary">
-                      {filePath ? workspaceRelativePath(filePath, workspaceRoot) : summary}
-                    </span>
-                    <span
-                      className={`task-cockpit-tool-call-status${call.result?.isError ? " error" : ""}`}
-                    >
-                      {call.result ? (call.result.isError ? "error" : "done") : "running"}
-                    </span>
-                  </summary>
-                  <div className="task-cockpit-tool-call-body">
-                    <pre>{formatToolInput(call.input)}</pre>
-                    {call.result ? (
-                      <div className="task-cockpit-tool-call-result">
-                        <strong>Result</strong>
-                        <span>{call.result.resultMeta ?? call.result.content ?? "completed"}</span>
-                      </div>
-                    ) : null}
-                  </div>
-                </details>
+                <LazyActivityDetails
+                  key={call.id}
+                  className="task-cockpit-tool-call"
+                  summaryClassName="task-cockpit-tool-call-summary-row"
+                  summary={
+                    <>
+                      <span className="task-cockpit-tool-call-name">{call.name}</span>
+                      <span className="task-cockpit-tool-call-summary">
+                        {filePath ? workspaceRelativePath(filePath, workspaceRoot) : summary}
+                      </span>
+                      <span
+                        className={`task-cockpit-tool-call-status${call.result?.isError ? " error" : ""}`}
+                      >
+                        {call.result ? (call.result.isError ? "error" : "done") : "running"}
+                      </span>
+                    </>
+                  }
+                >
+                  <CockpitToolCallBody call={call} />
+                </LazyActivityDetails>
               );
             })}
           </div>

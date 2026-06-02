@@ -253,7 +253,7 @@ The cockpit is the primary monitoring surface. It is a singleton tab — only on
 
 It renders selected-task cockpit tabs:
 
-- **General** — files read, files touched, and collapsed Pi RPC tool-call entries sourced from the live session activity log.
+- **General** — files read, files touched, and collapsed non-file Pi RPC tool-call entries sourced from the live session activity log. File activity tools (`read`/`edit`/`write`) stay in the file widgets and diff views. Tool-call bodies are lazy-mounted on expansion so the cockpit shares the same bounded activity dataset as the CLI without eagerly adding hidden DOM for noisy calls.
 - **Checklist** — parses `checklist.md` using `parseChecklistDocument()` and displays a collapsible "What's left" section plus a phase-by-phase progress breakdown.
 - **Trace** — parses `trace.md` using `parseTraceDocument()` and shows recent checkpoint history.
 - **Plan** — shows the task `plan.md` markdown in the cockpit.

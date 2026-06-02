@@ -255,7 +255,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByTestId("markdown-content").textContent).toContain("# Test Plan");
   });
 
-  it("shows collapsed Pi RPC tool calls in the General tab instead of duplicating the turn timeline", () => {
+  it("shows only non-file Pi RPC tool calls in the General tab", () => {
     renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
@@ -284,20 +284,58 @@ describe("TaskCockpitPane — with data", () => {
             activityLog: [
               {
                 type: "tool-use",
-                id: "tool-1",
+                id: "tool-read",
                 name: "read",
                 input: { file_path: "/ws/repohub-gui/src/App.tsx" },
                 ts: 1000,
               },
               {
                 type: "tool-result",
-                toolUseId: "tool-1",
+                toolUseId: "tool-read",
                 toolName: "read",
                 filePath: "/ws/repohub-gui/src/App.tsx",
                 content: "",
                 isError: false,
                 resultMeta: "10 lines · 100 chars",
                 ts: 1001,
+              },
+              {
+                type: "tool-use",
+                id: "tool-edit",
+                name: "edit",
+                input: { file_path: "/ws/repohub-gui/src/App.tsx" },
+                ts: 1002,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "tool-edit",
+                toolName: "edit",
+                filePath: "/ws/repohub-gui/src/App.tsx",
+                content: "edited",
+                isError: false,
+                ts: 1003,
+              },
+              {
+                type: "tool-use",
+                id: "tool-write",
+                name: "write",
+                input: { file_path: "/ws/repohub-gui/src/new.ts" },
+                ts: 1004,
+              },
+              {
+                type: "tool-use",
+                id: "tool-bash",
+                name: "bash",
+                input: { command: "npm test" },
+                ts: 1005,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "tool-bash",
+                toolName: "bash",
+                content: "passed",
+                isError: false,
+                ts: 1006,
               },
             ],
           },
@@ -306,7 +344,21 @@ describe("TaskCockpitPane — with data", () => {
     });
 
     expect(screen.getByText("Tool calls")).toBeTruthy();
-    expect(screen.getByText("read")).toBeTruthy();
+    const toolCallList = document.querySelector(".task-cockpit-tool-call-list");
+    expect(toolCallList?.textContent).toContain("bash");
+    expect(toolCallList?.textContent).toContain("npm test");
+    expect(toolCallList?.textContent).not.toContain("read");
+    expect(toolCallList?.textContent).not.toContain("edit");
+    expect(toolCallList?.textContent).not.toContain("write");
+    expect(toolCallList?.textContent).not.toContain("passed");
+    expect(screen.queryByText("Result")).toBeNull();
+
+    const summary = toolCallList?.querySelector("summary");
+    expect(summary).toBeTruthy();
+    fireEvent.click(summary!);
+    expect(screen.getByText("Result")).toBeTruthy();
+    expect(toolCallList?.textContent).toContain("passed");
+
     expect(screen.getAllByText(/repohub-gui\/src\/App\.tsx/).length).toBeGreaterThan(0);
     expect(screen.queryByTestId("turn-timeline")).toBeNull();
     expect(document.querySelector(".task-cockpit-general-tool-calls")).toBeTruthy();
