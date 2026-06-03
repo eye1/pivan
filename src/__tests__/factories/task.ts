@@ -14,6 +14,7 @@ export function makeTaskSummary(overrides: Partial<TaskSummary> = {}): TaskSumma
     progressText: "50%",
     progressPercent: 50,
     lock: null,
+    kanban: null,
     ...overrides,
   };
 }

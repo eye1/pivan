@@ -1,6 +1,32 @@
 import { describe, expect, it } from "vitest";
 import { deriveKanbanCards, groupKanbanCardsByLane } from "../lib/kanbanBoard";
 import { makeTaskSummary, makeWorkspaceSummary } from "./factories";
+import type { KanbanMetadata } from "../types";
+
+function makeKanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
+  return {
+    modeType: "Hybrid",
+    autonomyLevel: "A2",
+    ownerSession: null,
+    lastUpdated: null,
+    currentLane: "QA",
+    substate: "Running",
+    returnCount: 0,
+    targetReturnLane: null,
+    repos: ["repohub-gui"],
+    baseBranch: "origin/main",
+    featureBranch: "e0007-test",
+    pr: null,
+    deployTarget: "none",
+    guardrails: [{ label: "Tests passed", checked: true }],
+    handoffNextAction: "Use the explicit handoff.",
+    handoffResumePrompt: null,
+    handoffEvidence: null,
+    transitions: [],
+    warnings: [],
+    ...overrides,
+  };
+}
 
 function laneForTask(overrides: Parameters<typeof makeTaskSummary>[0]) {
   const [card] = deriveKanbanCards([
@@ -50,6 +76,51 @@ describe("kanbanBoard derivation", () => {
   it("maps done and cancelled tasks to Done", () => {
     expect(laneForTask({ statusText: "✅ Done" })).toBe("done");
     expect(laneForTask({ statusText: "❌ Cancelled" })).toBe("done");
+  });
+
+  it("prefers explicit kanban metadata over progress-derived lanes", () => {
+    const [card] = deriveKanbanCards([
+      {
+        id: "E0007",
+        slug: "repohub-gui",
+        path: "/ws/epics/E0007-repohub-gui",
+        statusText: "🟡 In progress",
+        tasks: [
+          makeTaskSummary({
+            progressPercent: 20,
+            kanban: makeKanbanMetadata({ currentLane: "Review/PR" }),
+          }),
+        ],
+      },
+    ]);
+
+    expect(card?.laneId).toBe("review-pr");
+    expect(card?.laneSource).toBe("explicit");
+    expect(card?.nextAction).toBe("Use the explicit handoff.");
+    expect(card?.overlays.projectionOnly).toBe(false);
+    expect(card?.guardrailsPassed).toBe(1);
+    expect(card?.guardrailsTotal).toBe(1);
+  });
+
+  it("falls back to derived lane when kanban metadata has an unrecognized lane", () => {
+    const [card] = deriveKanbanCards([
+      {
+        id: "E0007",
+        slug: "repohub-gui",
+        path: "/ws/epics/E0007-repohub-gui",
+        statusText: "🟡 In progress",
+        tasks: [
+          makeTaskSummary({
+            progressPercent: 70,
+            kanban: makeKanbanMetadata({ currentLane: "Invented lane" }),
+          }),
+        ],
+      },
+    ]);
+
+    expect(card?.laneId).toBe("qa");
+    expect(card?.laneSource).toBe("derived");
+    expect(card?.laneReason).toContain("unrecognized kanban.md lane");
   });
 
   it("derives cards with epic context and overlays", () => {

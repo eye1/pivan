@@ -31,6 +31,11 @@ function cardMatchesSearch(card: KanbanCard, query: string) {
     card.task.statusText ?? "",
     card.task.progressText ?? "",
     getKanbanLaneTitle(card.laneId),
+    card.metadata?.modeType ?? "",
+    card.metadata?.autonomyLevel ?? "",
+    card.metadata?.substate ?? "",
+    card.metadata?.featureBranch ?? "",
+    card.metadata?.pr ?? "",
   ]
     .join(" ")
     .toLowerCase();
@@ -60,6 +65,9 @@ function KanbanCardView({
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
 }) {
   const task = card.task;
+  const metadata = card.metadata;
+  const repoSummary = metadata?.repos.length ? metadata.repos.join(", ") : null;
+  const branchOrPr = [metadata?.featureBranch, metadata?.pr].filter(Boolean).join(" · ");
   return (
     <article className={selected ? "kanban-card selected" : "kanban-card"}>
       <button className="kanban-card-main" type="button" onClick={() => onOpenTask(task)}>
@@ -87,11 +95,44 @@ function KanbanCardView({
           <span className="tree-meta task-progress-label">{task.progressPercent ?? 0}%</span>
           <span className="tree-meta">{task.latestVersion ?? "no version"}</span>
         </span>
+        {metadata ? (
+          <span className="kanban-card-meta-row">
+            <span className="tree-meta">
+              Lane: {metadata.currentLane ?? getKanbanLaneTitle(card.laneId)}
+            </span>
+            <span className="tree-meta">Task status: {task.statusText ?? "unknown"}</span>
+          </span>
+        ) : null}
+        {metadata && (repoSummary || branchOrPr) ? (
+          <span className="kanban-card-meta-row">
+            {repoSummary ? <span className="tree-meta">Repo: {repoSummary}</span> : null}
+            {branchOrPr ? <span className="tree-meta">{branchOrPr}</span> : null}
+          </span>
+        ) : null}
         <span className="kanban-card-next-action">{card.nextAction}</span>
-        <span className="kanban-card-reason">Derived from {card.laneReason}</span>
+        <span className="kanban-card-reason">
+          {card.laneSource === "explicit" ? "Explicit" : "Derived"} from {card.laneReason}
+        </span>
       </button>
       <div className="kanban-card-overlays" aria-label="Card overlays">
-        <KanbanBadge tone="neutral">projection-only</KanbanBadge>
+        {card.overlays.projectionOnly ? (
+          <KanbanBadge tone="neutral">projection-only</KanbanBadge>
+        ) : (
+          <KanbanBadge tone="success">kanban.md</KanbanBadge>
+        )}
+        {metadata?.modeType ? <KanbanBadge tone="neutral">{metadata.modeType}</KanbanBadge> : null}
+        {metadata?.autonomyLevel ? (
+          <KanbanBadge tone="neutral">{metadata.autonomyLevel}</KanbanBadge>
+        ) : null}
+        {metadata?.substate ? <KanbanBadge tone="warning">{metadata.substate}</KanbanBadge> : null}
+        {card.guardrailsTotal !== null ? (
+          <KanbanBadge tone="neutral">
+            Guardrails {card.guardrailsPassed}/{card.guardrailsTotal}
+          </KanbanBadge>
+        ) : null}
+        {metadata?.warnings.length ? (
+          <KanbanBadge tone="danger">metadata warning</KanbanBadge>
+        ) : null}
         {card.overlays.blocked ? <KanbanBadge tone="danger">blocked</KanbanBadge> : null}
         {card.overlays.locked ? <KanbanBadge tone="warning">running</KanbanBadge> : null}
         <KanbanBadge tone="muted">stale unknown</KanbanBadge>
@@ -170,9 +211,9 @@ export function KanbanBoardPane({
     <div className="kanban-board-pane" data-testid="kanban-board-pane">
       <header className="kanban-board-header">
         <div>
-          <div className="section-title no-margin">Projection-only Kanban</div>
+          <div className="section-title no-margin">Kanban board</div>
           <p>
-            Derived from checklist status and progress. No lane metadata is written by this MVP.
+            Uses task-local kanban.md metadata when present; otherwise falls back to derived lanes.
           </p>
         </div>
         <div className="kanban-board-counts">

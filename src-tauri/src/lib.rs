@@ -108,6 +108,7 @@ struct TaskSummary {
     progress_text: Option<String>,
     progress_percent: Option<u8>,
     lock: Option<LockInfo>,
+    kanban: Option<task_metadata::KanbanMetadata>,
 }
 
 #[derive(Serialize)]

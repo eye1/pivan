@@ -19,6 +19,37 @@ type LockInfo = {
   started: string;
 };
 
+type KanbanGuardrail = {
+  label: string;
+  checked: boolean;
+};
+
+type KanbanTransition = {
+  raw: string;
+};
+
+export type KanbanMetadata = {
+  modeType: string | null;
+  autonomyLevel: string | null;
+  ownerSession: string | null;
+  lastUpdated: string | null;
+  currentLane: string | null;
+  substate: string | null;
+  returnCount: number | null;
+  targetReturnLane: string | null;
+  repos: string[];
+  baseBranch: string | null;
+  featureBranch: string | null;
+  pr: string | null;
+  deployTarget: string | null;
+  guardrails: KanbanGuardrail[];
+  handoffNextAction: string | null;
+  handoffResumePrompt: string | null;
+  handoffEvidence: string | null;
+  transitions: KanbanTransition[];
+  warnings: string[];
+};
+
 export type TaskSummary = {
   id: string;
   slug: string;
@@ -29,6 +60,7 @@ export type TaskSummary = {
   progressText: string | null;
   progressPercent: number | null;
   lock: LockInfo | null;
+  kanban?: KanbanMetadata | null;
 };
 
 type RepoSummary = {

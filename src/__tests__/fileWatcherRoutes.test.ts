@@ -152,7 +152,7 @@ describe("computeFileWatchRoutes", () => {
       expect(routes.refreshDiffPath).toBe(path);
     });
 
-    it("sets refreshWorkspaceSummary for *checklist.md|plan.md|trace.md inside epics/", () => {
+    it("sets refreshWorkspaceSummary for task state artifacts inside epics/", () => {
       expect(
         computeFileWatchRoutes(fileEvent(`${ROOT}/epics/E0001/T001/v1/checklist.md`), state())
           .refreshWorkspaceSummary,
@@ -163,6 +163,10 @@ describe("computeFileWatchRoutes", () => {
       ).toBe(true);
       expect(
         computeFileWatchRoutes(fileEvent(`${ROOT}/epics/E0001/T001/v1/trace.md`), state())
+          .refreshWorkspaceSummary,
+      ).toBe(true);
+      expect(
+        computeFileWatchRoutes(fileEvent(`${ROOT}/epics/E0001/T001/v1/kanban.md`), state())
           .refreshWorkspaceSummary,
       ).toBe(true);
     });

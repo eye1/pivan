@@ -1,4 +1,4 @@
-import type { EpicSummary, TaskSummary } from "../types";
+import type { EpicSummary, KanbanMetadata, TaskSummary } from "../types";
 import { isActiveTask, isDoneTask } from "../parsers/status-helpers";
 
 export type KanbanLaneId =
@@ -38,7 +38,11 @@ export type KanbanCard = {
   laneId: KanbanLaneId;
   status: KanbanCardStatus;
   laneReason: string;
+  laneSource: "explicit" | "derived";
   nextAction: string;
+  metadata: KanbanMetadata | null;
+  guardrailsPassed: number | null;
+  guardrailsTotal: number | null;
   overlays: {
     locked: boolean;
     blocked: boolean;
@@ -50,6 +54,47 @@ const LANE_BY_ID = Object.fromEntries(KANBAN_LANES.map((lane) => [lane.id, lane]
   KanbanLaneId,
   KanbanLane
 >;
+
+const LANE_ALIASES: Record<string, KanbanLaneId> = {
+  intake: "intake",
+  plan: "plan",
+  planning: "plan",
+  analysis: "analysis",
+  analyze: "analysis",
+  coding: "coding",
+  code: "coding",
+  implementation: "coding",
+  qa: "qa",
+  validation: "qa",
+  review: "review-pr",
+  "review/pr": "review-pr",
+  "review pr": "review-pr",
+  "review-pr": "review-pr",
+  pr: "review-pr",
+  integrate: "integrate",
+  integration: "integrate",
+  done: "done",
+};
+
+function normalizeLaneLabel(value: string) {
+  return value.trim().toLowerCase().replace(/\s+/g, " ");
+}
+
+function laneFromMetadata(metadata: KanbanMetadata | null): KanbanLaneId | null {
+  const lane = metadata?.currentLane;
+  if (!lane) return null;
+  return LANE_ALIASES[normalizeLaneLabel(lane)] ?? null;
+}
+
+function guardrailSummary(metadata: KanbanMetadata | null) {
+  if (!metadata || metadata.guardrails.length === 0) {
+    return { passed: null, total: null };
+  }
+  return {
+    passed: metadata.guardrails.filter((guardrail) => guardrail.checked).length,
+    total: metadata.guardrails.length,
+  };
+}
 
 function normalizedStatus(task: TaskSummary) {
   return task.statusText?.toLowerCase() ?? "";
@@ -127,7 +172,12 @@ function taskStatusCategory(task: TaskSummary): KanbanCardStatus {
 export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
   return epics.flatMap((epic) =>
     epic.tasks.map((task) => {
-      const { laneId, reason } = deriveKanbanLane(task);
+      const metadata = task.kanban ?? null;
+      const derived = deriveKanbanLane(task);
+      const explicitLane = laneFromMetadata(metadata);
+      const laneId = explicitLane ?? derived.laneId;
+      const laneSource = explicitLane ? "explicit" : "derived";
+      const { passed, total } = guardrailSummary(metadata);
       return {
         epicId: epic.id,
         epicSlug: epic.slug,
@@ -135,12 +185,21 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
         task,
         laneId,
         status: taskStatusCategory(task),
-        laneReason: reason,
-        nextAction: nextActionForLane(laneId),
+        laneReason: explicitLane
+          ? `kanban.md current lane: ${metadata?.currentLane}`
+          : metadata?.currentLane
+            ? `unrecognized kanban.md lane: ${metadata.currentLane}; fallback ${derived.reason}`
+            : derived.reason,
+        laneSource,
+        nextAction: metadata?.handoffNextAction ?? nextActionForLane(laneId),
+        metadata,
+        guardrailsPassed: passed,
+        guardrailsTotal: total,
         overlays: {
           locked: Boolean(task.lock),
-          blocked: isBlockedTask(task),
-          projectionOnly: true,
+          blocked:
+            isBlockedTask(task) || metadata?.substate?.toLowerCase().includes("blocked") === true,
+          projectionOnly: !metadata,
         },
       } satisfies KanbanCard;
     }),

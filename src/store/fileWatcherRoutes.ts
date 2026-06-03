@@ -70,7 +70,10 @@ export function computeFileWatchRoutes(
 
     const isEpicArtifact =
       path.includes("/epics/") &&
-      (path.endsWith("/checklist.md") || path.endsWith("/plan.md") || path.endsWith("/trace.md"));
+      (path.endsWith("/checklist.md") ||
+        path.endsWith("/plan.md") ||
+        path.endsWith("/trace.md") ||
+        path.endsWith("/kanban.md"));
     if (isEpicArtifact) {
       routes.refreshWorkspaceSummary = true;
     }
