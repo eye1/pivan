@@ -87,6 +87,13 @@ export const harnessSlice = createSlice({
       });
     },
 
+    sessionActivityLoaded(
+      state,
+      action: PayloadAction<{ sessionId: number; activity: SessionActivity }>,
+    ) {
+      state.sessionActivity[action.payload.sessionId] = action.payload.activity;
+    },
+
     harnessSessionEnded(state, action: PayloadAction<{ sessionId: number }>) {
       const { sessionId } = action.payload;
       delete state.sessionStatuses[sessionId];
@@ -130,6 +137,7 @@ export const {
   fileEditing,
   fileEdited,
   taskActivated,
+  sessionActivityLoaded,
   harnessSessionEnded,
   liveSessionChanged: userLiveSessionChanged,
   piRpcSessionRegistered,

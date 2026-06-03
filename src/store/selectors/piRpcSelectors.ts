@@ -1,9 +1,7 @@
 import { createSelector } from "@reduxjs/toolkit";
 import { diffRecordToPiRpcDiffPayload } from "../../lib/diffRecords";
-import { deriveSessionObservability } from "../../lib/piRpcSessionObservability";
 import type { RootState } from "../store";
 import type { PiRpcActivityEntry } from "../slices/piRpcSlice";
-import { selectLivePiRpcSessionId } from "./harnessSelectors";
 
 const selectPiRpcSessions = (s: RootState) => s.piRpc.sessions;
 const EMPTY_ACTIVITY_LOG: PiRpcActivityEntry[] = [];
@@ -57,26 +55,3 @@ export function selectPiRpcActivityLogForSession(
 ): PiRpcActivityEntry[] {
   return hydratePiRpcActivityLog(activityLogForSession(state, sessionId), state.diffRecords.byId);
 }
-
-const selectLivePiRpcSessionObservability = createSelector(
-  [
-    selectLivePiRpcSessionId,
-    selectPiRpcSessions,
-    (state: RootState) => state.diffRecords.byId,
-    (state: RootState) => state.workspace.summary?.root ?? null,
-  ],
-  (sessionId, sessions, byDiffRecordId, workspaceRoot) => {
-    const activityLog = sessionId
-      ? (sessions[sessionId]?.activityLog ?? EMPTY_ACTIVITY_LOG)
-      : EMPTY_ACTIVITY_LOG;
-    return deriveSessionObservability(
-      hydratePiRpcActivityLog(activityLog, byDiffRecordId),
-      workspaceRoot,
-    );
-  },
-);
-
-export const selectLiveSessionReadFiles = createSelector(
-  [selectLivePiRpcSessionObservability],
-  (observability) => observability.readFiles,
-);

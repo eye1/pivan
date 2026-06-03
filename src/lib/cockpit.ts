@@ -35,7 +35,7 @@ export function isHarnessReviewPath(path: string): boolean {
   );
 }
 
-export function getAllTurnFiles(turn: CockpitTurn): CockpitTurnFile[] {
+function getAllTurnFiles(turn: CockpitTurn): CockpitTurnFile[] {
   return Object.values(turn.files).sort((left, right) => right.lastEditTs - left.lastEditTs);
 }
 
@@ -44,5 +44,5 @@ export function getTurnFiles(turn: CockpitTurn): CockpitTurnFile[] {
 }
 
 export function getVisibleTurns(turns: CockpitTurn[]): CockpitTurn[] {
-  return turns.filter((turn) => getTurnFiles(turn).some((file) => file.edits.length > 0));
+  return turns.filter((turn) => getTurnFiles(turn).length > 0);
 }

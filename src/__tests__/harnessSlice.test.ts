@@ -6,6 +6,7 @@ import {
   fileEditing,
   fileEdited,
   taskActivated,
+  sessionActivityLoaded,
   harnessSessionEnded,
   userLiveSessionChanged,
   piRpcSessionRegistered,
@@ -133,6 +134,28 @@ describe("harnessSlice — file editing", () => {
 });
 
 describe("harnessSlice — task activated preserves diff history", () => {
+  it("loads resumed session activity for a cockpit session", () => {
+    const activity = {
+      editingNowPath: null,
+      currentTurnId: null,
+      turns: [
+        {
+          turnId: "resume-turn-1",
+          cockpitSessionId: 1,
+          startedTs: 1000,
+          endedTs: 1001,
+          status: "complete" as const,
+          promptPreview: "resume",
+          files: {},
+        },
+      ],
+    };
+
+    const state = reduce(emptyState, sessionActivityLoaded({ sessionId: 1, activity }));
+
+    expect(state.sessionActivity[1]).toEqual(activity);
+  });
+
   it("taskActivated keeps turns for the session and clears only transient editing state", () => {
     let state = reduce(emptyState);
     state = reduce(state, agentBusy({ sessionId: 1, now: 1000 }));

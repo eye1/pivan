@@ -29,6 +29,9 @@ import {
 } from "../store/slices/piRpcSlice";
 
 import { formatRelativeTime } from "../lib/format";
+import { deriveResumedCockpitStateFromPiActivity } from "../lib/cockpitResume";
+import { diffRecordsUpserted } from "../store/slices/diffRecordsSlice";
+import { sessionActivityLoaded } from "../store/slices/harnessSlice";
 
 // ── Extracted sub-components ──
 
@@ -716,6 +719,23 @@ export function PiHarnessPanel({
             void piRpcLoadSessionActivity(s.path)
               .then((history) => {
                 dispatch(activityLoaded({ sessionId, entries: history.entries }));
+                if (cockpitSessionId !== null && cockpitSessionId !== undefined) {
+                  const resumed = deriveResumedCockpitStateFromPiActivity({
+                    entries: history.entries,
+                    sessionId: cockpitSessionId,
+                    rpcSessionId: sessionId,
+                    workspaceRoot,
+                  });
+                  dispatch(
+                    sessionActivityLoaded({
+                      sessionId: cockpitSessionId,
+                      activity: resumed.activity,
+                    }),
+                  );
+                  if (resumed.diffRecords.length > 0) {
+                    dispatch(diffRecordsUpserted(resumed.diffRecords));
+                  }
+                }
               })
               .catch((error: unknown) => {
                 console.warn("Failed to load Pi session activity", error);

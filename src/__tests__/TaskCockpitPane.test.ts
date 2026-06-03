@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getAllTurnFiles, getVisibleTurns, isHarnessReviewPath } from "../lib/cockpit";
+import { getVisibleTurns, isHarnessReviewPath } from "../lib/cockpit";
 import { makeCockpitTurn } from "./factories";
 
 describe("getVisibleTurns", () => {
-  it("filters out turns whose files have no captured diffs", () => {
+  it("keeps touched-file placeholders even when files have no captured diffs", () => {
     const hiddenTurn = makeCockpitTurn({
       turnId: "turn-hidden",
       files: {
@@ -27,7 +27,7 @@ describe("getVisibleTurns", () => {
       },
     });
 
-    expect(getVisibleTurns([hiddenTurn, visibleTurn])).toEqual([visibleTurn]);
+    expect(getVisibleTurns([hiddenTurn, visibleTurn])).toEqual([hiddenTurn, visibleTurn]);
   });
 
   it("filters harness/task-management files out of reviewable turns", () => {
@@ -63,9 +63,6 @@ describe("getVisibleTurns", () => {
     ).toBe(true);
     expect(getVisibleTurns([harnessTurn, codeTurn]).map((turn) => turn.turnId)).toEqual([
       "turn-code",
-    ]);
-    expect(getAllTurnFiles(harnessTurn).map((file) => file.path)).toEqual([
-      "/workspace/epics/E0007-repohub-gui/T038-remaining-known-fixes-batch/checklist.md",
     ]);
   });
 
@@ -109,6 +106,6 @@ describe("getVisibleTurns", () => {
 
     expect(
       getVisibleTurns([newerVisibleTurn, hiddenTurn, olderVisibleTurn]).map((turn) => turn.turnId),
-    ).toEqual(["turn-newer", "turn-older"]);
+    ).toEqual(["turn-newer", "turn-hidden", "turn-older"]);
   });
 });

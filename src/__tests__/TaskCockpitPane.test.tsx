@@ -364,7 +364,8 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Result")).toBeTruthy();
     expect(toolCallList?.textContent).toContain("passed");
 
-    expect(screen.getAllByText(/repohub-gui\/src\/App\.tsx/).length).toBeGreaterThan(0);
+    expect(screen.queryByText("Files read")).toBeNull();
+    expect(screen.queryByText("Files touched")).toBeNull();
     expect(screen.queryByTestId("turn-timeline")).toBeNull();
     expect(document.querySelector(".task-cockpit-general-tool-calls")).toBeTruthy();
   });
@@ -396,7 +397,7 @@ describe("TaskCockpitPane — with data", () => {
             activeQuestion: null,
             error: null,
             activityLog: [
-              { type: "text", delta: "Here is the latest assistant answer", ts: 1000 },
+              { type: "text", delta: "Here is the **latest** assistant answer", ts: 1000 },
               {
                 type: "tool-use",
                 id: "read-skill",
@@ -436,7 +437,7 @@ describe("TaskCockpitPane — with data", () => {
     });
 
     expect(screen.getByText("Latest assistant message")).toBeTruthy();
-    expect(screen.getByText(/Here is the latest assistant answer/)).toBeTruthy();
+    expect(screen.getByText(/Here is the \*\*latest\*\* assistant answer/)).toBeTruthy();
     expect(screen.getByText("Failed tool calls")).toBeTruthy();
     expect(screen.getByText(/failed with exit code 1/)).toBeTruthy();
     expect(screen.getByText("Skills read")).toBeTruthy();
@@ -446,10 +447,10 @@ describe("TaskCockpitPane — with data", () => {
     const aiTab = Object.values(store.getState().tabs.byId).find(
       (tab) => tab.kind === "ai-message",
     );
-    expect(aiTab?.content).toContain("latest assistant answer");
+    expect(aiTab?.content).toContain("**latest** assistant answer");
   });
 
-  it("shows harness files in Files touched while Diff remains review-filtered", () => {
+  it("removes General file lists while Diff remains review-filtered", () => {
     const turn = {
       turnId: "turn-1",
       cockpitSessionId: 1,
@@ -491,12 +492,13 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
-    const filesTouched = document.querySelector(".task-cockpit-file-activity-widget");
-    expect(filesTouched?.textContent).toContain("checklist.md");
-    expect(filesTouched?.textContent).toContain("App.tsx");
+    expect(screen.queryByText("Files read")).toBeNull();
+    expect(screen.queryByText("Files touched")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Diff/i }));
     expect(screen.getByTestId("turn-timeline")).toBeTruthy();
+    expect(screen.getAllByText("1").length).toBeGreaterThan(0);
+    expect(screen.queryByText("checklist.md")).toBeNull();
   });
 
   it("records submitted reviews as visible Pi RPC user input", async () => {

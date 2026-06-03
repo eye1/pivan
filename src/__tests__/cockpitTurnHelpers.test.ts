@@ -215,7 +215,7 @@ describe("getVisibleTurns", () => {
     expect(visible[0].turnId).toBe("t2");
   });
 
-  it("filters turns where all files have zero diff edits", () => {
+  it("keeps turns where files have no diff edits as placeholders", () => {
     const turns: CockpitTurn[] = [
       {
         turnId: "t1",
@@ -235,7 +235,8 @@ describe("getVisibleTurns", () => {
       },
     ];
     const visible = getVisibleTurns(turns);
-    expect(visible).toHaveLength(0);
+    expect(visible).toHaveLength(1);
+    expect(visible[0].files["/ws/src/foo.ts"].edits).toHaveLength(0);
   });
 
   it("keeps turns with at least one file having diffs", () => {

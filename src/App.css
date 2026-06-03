@@ -1408,43 +1408,6 @@ code {
   background: var(--warning-bg);
 }
 
-.cockpit-read-files-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  max-height: 92px;
-  overflow: auto;
-}
-
-.cockpit-read-file-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-areas:
-    "main actions"
-    "meta actions";
-  gap: 1px 6px;
-  align-items: center;
-  border: 1px solid #34363b;
-  border-radius: 7px;
-  background: #2b2d30;
-  padding: 5px 6px;
-}
-
-.cockpit-read-file-main {
-  grid-area: main;
-  min-width: 0;
-  border: none;
-  background: transparent;
-  color: inherit;
-  padding: 0;
-  text-align: left;
-  cursor: pointer;
-}
-
-.cockpit-read-file-main:hover .cockpit-read-file-name {
-  text-decoration: underline;
-}
-
 .cockpit-read-file-name,
 .cockpit-read-file-path {
   display: block;
@@ -1470,20 +1433,6 @@ code {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.cockpit-read-file-actions {
-  grid-area: actions;
-  display: flex;
-  gap: 3px;
-}
-
-.cockpit-read-file-status.available {
-  color: var(--success-fg);
-}
-
-.cockpit-read-file-status.unavailable {
-  color: var(--warning-fg);
 }
 
 .agent-diff-viewer {
@@ -1613,7 +1562,7 @@ code {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(360px, 0.95fr) minmax(320px, 0.75fr) minmax(260px, 0.8fr);
+  grid-template-columns: minmax(380px, 1.1fr) minmax(300px, 0.9fr);
   gap: 10px;
   overflow: hidden;
 }
@@ -1624,27 +1573,6 @@ code {
   flex-direction: column;
   gap: 10px;
   overflow: hidden;
-}
-
-.task-cockpit-file-activity-widget,
-.task-cockpit-general-main .cockpit-read-files-widget {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.task-cockpit-general-main .cockpit-read-files-widget {
-  flex: 1;
-}
-
-.task-cockpit-file-activity-widget .cockpit-read-files-list,
-.task-cockpit-general-main .cockpit-read-files-list {
-  max-height: none;
-  min-height: 0;
-}
-
-.task-cockpit-file-activity-widget .cockpit-read-files-list {
-  flex: 1;
 }
 
 .task-cockpit-general-tool-calls {
@@ -1671,14 +1599,25 @@ code {
   gap: 6px;
 }
 
-.task-cockpit-ai-message-card pre {
-  max-height: 110px;
-  margin: 0;
+.task-cockpit-ai-message-markdown {
+  max-height: 150px;
   overflow: auto;
-  white-space: pre-wrap;
   color: var(--text-main);
   font-size: 12px;
   line-height: 1.35;
+}
+
+.task-cockpit-ai-message-markdown .markdown-preview {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.task-cockpit-ai-message-markdown .markdown-preview p,
+.task-cockpit-ai-message-markdown .markdown-preview ul,
+.task-cockpit-ai-message-markdown .markdown-preview ol {
+  margin-top: 0;
+  margin-bottom: 0.45em;
 }
 
 .task-cockpit-ai-message-actions {

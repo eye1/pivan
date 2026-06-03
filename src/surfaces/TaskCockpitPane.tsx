@@ -10,10 +10,7 @@ import {
   selectCockpitTrace,
   selectCockpitPlan,
 } from "../store/selectors/cockpitSelectors";
-import {
-  selectLiveSessionReadFiles,
-  selectPiRpcActivityLogForSession,
-} from "../store/selectors/piRpcSelectors";
+import { selectPiRpcActivityLogForSession } from "../store/selectors/piRpcSelectors";
 import {
   selectLiveCockpitSessionId,
   selectLivePiRpcSessionId,
@@ -66,10 +63,9 @@ import {
 } from "../components/StructuredChecklistPane";
 import { TracePreviewPane } from "../components/StructuredTracePane";
 import { CockpitTurnTimeline } from "../components/CockpitTurnTimeline";
-import { getAllTurnFiles, getTurnFiles, getVisibleTurns } from "../lib/cockpit";
+import { getTurnFiles, getVisibleTurns } from "../lib/cockpit";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { ReviewPanel } from "../components/ReviewPanel";
-import { CockpitReadFilesWidget } from "../components/CockpitSessionWidgets";
 import { LazyActivityDetails } from "../components/LazyActivityDetails";
 import { workspaceRelativePath } from "../utils";
 import { piRpcSendInput } from "../services/piRpc";
@@ -117,19 +113,6 @@ function makeArtifactTab(
     isReadOnly: true,
     kind: "task-artifact",
   };
-}
-
-function fileActivitySummary(turns: ReturnType<typeof getVisibleTurns>) {
-  const byPath = new Map<string, { path: string; edits: number; latestTs: number }>();
-  for (const turn of turns) {
-    for (const file of getAllTurnFiles(turn)) {
-      const current = byPath.get(file.path) ?? { path: file.path, edits: 0, latestTs: 0 };
-      current.edits += file.edits.length;
-      current.latestTs = Math.max(current.latestTs, turn.endedTs ?? turn.startedTs);
-      byPath.set(file.path, current);
-    }
-  }
-  return [...byPath.values()].sort((left, right) => right.latestTs - left.latestTs);
 }
 
 type CockpitToolCallEntry = {
@@ -250,7 +233,6 @@ export function TaskCockpitPane() {
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
   const editingNowPath = useAppSelector(selectEditingNowPath);
   const turns = useAppSelector(selectTurns);
-  const sessionReadFiles = useAppSelector(selectLiveSessionReadFiles);
   const piRpcActivityLog = useAppSelector((s: RootState) =>
     selectPiRpcActivityLogForSession(s, livePiRpcSessionId),
   );
@@ -299,7 +281,6 @@ export function TaskCockpitPane() {
   const structuredChecklist = checklistTab ? parseChecklistDocument(checklistContent) : null;
   const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
   const visibleTurns = useMemo(() => getVisibleTurns(turns), [turns]);
-  const touchedFiles = useMemo(() => fileActivitySummary(turns), [turns]);
   const cockpitToolCalls = useMemo(
     () => buildCockpitToolCallEntries(piRpcActivityLog),
     [piRpcActivityLog],
@@ -616,7 +597,28 @@ export function TaskCockpitPane() {
         </div>
         {latestAssistantMessage ? (
           <div className="task-cockpit-ai-message-card">
-            <pre>{truncatePreview(latestAssistantMessage.preview)}</pre>
+            <div className="task-cockpit-ai-message-markdown">
+              <MarkdownContent
+                tab={{
+                  id: `task-cockpit-ai-message-preview:${latestAssistantMessage.id}`,
+                  path: task?.path ?? "assistant-message.md",
+                  name: "assistant-message.md",
+                  content: truncatePreview(latestAssistantMessage.body),
+                  savedContent: truncatePreview(latestAssistantMessage.body),
+                  isDirty: false,
+                  language: "markdown",
+                  isMarkdown: true,
+                  isImage: false,
+                  imageUrl: null,
+                  isReadOnly: true,
+                  kind: "task-artifact",
+                }}
+                content={truncatePreview(latestAssistantMessage.body)}
+                onOpenMarkdownLink={(href) => {
+                  if (task?.path) void handleMarkdownLinkClick(task.path, href);
+                }}
+              />
+            </div>
             <div className="task-cockpit-ai-message-actions">
               <span>
                 {latestAssistantMessage.isCompacted ? "Summary retained" : "Full text available"}
@@ -718,66 +720,6 @@ export function TaskCockpitPane() {
         <section className="task-cockpit-general-main">
           {renderLatestAssistantMessage()}
           {renderFailedToolCalls()}
-          <CockpitReadFilesWidget
-            files={sessionReadFiles}
-            onOpenFile={(path) => dispatch(openFile({ path, source: "project" }))}
-            onRevealFile={(path) => dispatch(revealFileInProjectBrowser({ filePath: path }))}
-            onCopyPath={(path) => void navigator.clipboard?.writeText(path)}
-          />
-        </section>
-        <section className="cockpit-session-widget task-cockpit-file-activity-widget">
-          <div className="cockpit-session-widget-header">
-            <div>
-              <h3>Files touched</h3>
-              <p>
-                {touchedFiles.length === 0
-                  ? "No successful edit/write activity yet."
-                  : "All latest files changed by cockpit turns."}
-              </p>
-            </div>
-            {touchedFiles.length > 0 ? (
-              <span className="cockpit-session-widget-count">
-                {touchedFiles.length} file{touchedFiles.length === 1 ? "" : "s"}
-              </span>
-            ) : null}
-          </div>
-          {touchedFiles.length === 0 ? (
-            <div className="cockpit-read-files-empty">
-              Edited files will appear here as Pi tool calls complete.
-            </div>
-          ) : (
-            <div className="cockpit-read-files-list" aria-label="Files touched by cockpit turns">
-              {touchedFiles.map((file) => (
-                <article key={file.path} className="cockpit-read-file-row">
-                  <button
-                    className="cockpit-read-file-main"
-                    onClick={() => dispatch(openFile({ path: file.path, source: "project" }))}
-                  >
-                    <span className="cockpit-read-file-name">
-                      {file.path.split("/").pop() ?? file.path}
-                    </span>
-                    <span className="cockpit-read-file-path">
-                      {workspaceRelativePath(file.path, workspaceRoot)}
-                    </span>
-                  </button>
-                  <div className="cockpit-read-file-meta">
-                    <span>
-                      {file.edits} edit{file.edits === 1 ? "" : "s"}
-                    </span>
-                  </div>
-                  <div className="cockpit-read-file-actions">
-                    <button
-                      className="secondary-button compact-button icon-button"
-                      onClick={() => dispatch(revealFileInProjectBrowser({ filePath: file.path }))}
-                      title="Reveal in project tree"
-                    >
-                      📁
-                    </button>
-                  </div>
-                </article>
-              ))}
-            </div>
-          )}
         </section>
         <section className="task-cockpit-column task-cockpit-general-tool-calls">
           {renderSkillActivity()}
