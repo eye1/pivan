@@ -1681,17 +1681,34 @@ code {
 
 .task-cockpit-tool-call summary {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(88px, auto) minmax(0, 1fr) auto;
   align-items: center;
-  gap: 8px;
+  gap: 4px 8px;
   padding: 8px 10px;
   cursor: pointer;
+}
+
+.task-cockpit-tool-call-headline {
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .task-cockpit-tool-call-name {
   color: var(--text-heading);
   font-weight: 600;
   font-size: 12px;
+}
+
+.task-cockpit-tool-call-kind {
+  border-radius: 999px;
+  padding: 1px 6px;
+  background: rgba(145, 180, 255, 0.1);
+  color: #a9c4ff;
+  font-size: 9px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
 .task-cockpit-tool-call-summary {
@@ -1719,27 +1736,53 @@ code {
   background: var(--danger-bg);
 }
 
+.task-cockpit-tool-call-result-preview {
+  grid-column: 2 / 4;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+  font-size: 11px;
+}
+
+.task-cockpit-tool-call-result-preview.error {
+  color: var(--danger-fg);
+}
+
 .task-cockpit-tool-call-body {
+  display: grid;
+  gap: 8px;
   border-top: 1px solid #393b40;
   padding: 8px 10px 10px;
+}
+
+.task-cockpit-tool-call-section {
+  display: grid;
+  gap: 5px;
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
+.task-cockpit-tool-call-section strong {
+  color: var(--text-heading);
 }
 
 .task-cockpit-tool-call-body pre {
   max-height: 180px;
   margin: 0;
   overflow: auto;
+  border: 1px solid #393b40;
+  border-radius: 7px;
+  background: #202124;
+  padding: 7px;
   color: var(--text-soft);
   font-size: 11px;
+  white-space: pre-wrap;
 }
 
-.task-cockpit-tool-call-result {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 8px;
-  color: var(--text-soft);
-  font-size: 11px;
+.task-cockpit-tool-call-result.pending {
+  color: var(--text-dim);
 }
 
 .task-cockpit-split-tab,
@@ -2037,6 +2080,13 @@ code {
   border: 1px solid #393b40;
   border-radius: 12px;
   overflow: hidden;
+  background: #090a0c;
+}
+
+.editor-pane .monaco-editor,
+.editor-pane .monaco-editor-background,
+.editor-pane .monaco-editor .margin {
+  background-color: #090a0c !important;
 }
 
 .markdown-layout {
@@ -2072,10 +2122,11 @@ code {
   height: 100%;
   border: 0;
   border-radius: 10px;
-  background: #2b2d30;
-  padding: 8px;
+  background: #090a0c;
+  padding: 6px 8px;
   overflow: auto;
   color: var(--text-main);
+  line-height: 1.38;
 }
 
 .markdown-preview-wrapper > .markdown-preview {
@@ -2471,10 +2522,21 @@ code {
   color: var(--text-main);
 }
 
+.markdown-preview p,
+.markdown-preview ul,
+.markdown-preview ol,
+.markdown-preview blockquote,
+.markdown-preview pre,
+.markdown-preview table {
+  margin-top: 0;
+  margin-bottom: 0.65em;
+}
+
 .markdown-preview h1,
 .markdown-preview h2,
 .markdown-preview h3 {
-  margin-top: 1.1em;
+  margin-top: 0.85em;
+  margin-bottom: 0.35em;
 }
 
 .markdown-preview pre,

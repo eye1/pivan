@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { MarkdownPreviewPane } from "../components/MarkdownPreviewPane";
 import { makeTaskArtifactTab } from "./factories";
 
@@ -117,6 +119,16 @@ describe("MarkdownPreviewPane", () => {
       />,
     );
     expect(screen.getByTestId("markdown-content")).toBeDefined();
+  });
+
+  it("keeps the Markdown preview and Monaco editor themes black and compact", () => {
+    const appCss = readFileSync(resolve(__dirname, "../App.css"), "utf-8");
+    expect(appCss).toMatch(/\.markdown-preview\s*\{[^}]*background:\s*#090a0c;/s);
+    expect(appCss).toMatch(/\.markdown-preview\s*\{[^}]*line-height:\s*1\.38;/s);
+    expect(appCss).toMatch(/\.markdown-preview p,[\s\S]*margin-bottom:\s*0\.65em;/);
+    expect(appCss).toMatch(/\.editor-pane\s*\{[^}]*background:\s*#090a0c;/s);
+    expect(appCss).toContain(".monaco-editor-background");
+    expect(appCss).toContain("background-color: #090a0c !important");
   });
 
   it("falls back to plain markdown when parsed document has no structured surface", () => {

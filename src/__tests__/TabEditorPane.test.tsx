@@ -148,6 +148,29 @@ describe("TabEditorPane singleton lifecycle", () => {
     expect(writeWorkspaceFileMock).toHaveBeenCalledWith(tab.path, "dirty buffer");
   });
 
+  it("renders HTML files in the normal Monaco editor without an iframe preview", () => {
+    const tab = makeTab({
+      id: "project:/ws/page.html",
+      path: "/ws/page.html",
+      name: "page.html",
+      content: "<h1>Hello</h1>",
+      savedContent: "<h1>Hello</h1>",
+      language: "html",
+    });
+    const store = createTestStore();
+    store.dispatch(tabOpened(tab));
+
+    const { container } = render(
+      <Provider store={store}>
+        <TabEditorPane tab={tab} markdownMode="source" />
+      </Provider>,
+    );
+
+    expect(container.querySelectorAll("[data-testid='mock-monaco-editor']")).toHaveLength(1);
+    expect(container.querySelector(".html-preview-frame")).toBeNull();
+    expect(container.querySelector(".html-preview-pane")).toBeNull();
+  });
+
   it("captures markdown preview scroll when preview mode unmounts without Monaco", () => {
     const tab = makeTab({
       id: "project:/ws/readme.md",

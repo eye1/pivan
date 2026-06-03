@@ -144,12 +144,41 @@ function toolInputSummary(name: string, input: unknown): string {
   }
 }
 
-function formatToolInput(input: unknown): string {
+function formatToolInput(name: string, input: unknown): string {
+  const raw = input as Record<string, unknown> | undefined;
+  const command = raw?.command;
+  if (typeof command === "string" && command) return command;
+  if (name.toLowerCase() === "bash") return toolInputSummary(name, input);
   try {
     return JSON.stringify(input ?? {}, null, 2);
   } catch {
     return String(input ?? "");
   }
+}
+
+function toolCategoryLabel(name: string, input: unknown): string {
+  const raw = input as Record<string, unknown> | undefined;
+  if (name.toLowerCase() === "bash") return "shell";
+  if (typeof raw?.query === "string") return "search";
+  if (typeof raw?.url === "string") return "network";
+  if (toolInputPath(input)) return "file";
+  return "tool";
+}
+
+function formatToolResultPreview(call: CockpitToolCallEntry, maxChars = 180): string {
+  if (!call.result) return "Still running";
+  const text =
+    call.result.resultMeta ?? call.result.content ?? (call.result.isError ? "failed" : "completed");
+  return truncatePreview(text, maxChars);
+}
+
+function formatToolResultDetails(
+  result: Extract<PiRpcActivityEntry, { type: "tool-result" }>,
+): string {
+  const parts = [result.resultMeta, result.content].filter(
+    (part): part is string => typeof part === "string" && part.trim().length > 0,
+  );
+  return parts.length > 0 ? parts.join("\n\n") : result.isError ? "failed" : "completed";
 }
 
 const FILE_ACTIVITY_TOOL_NAMES = new Set(["read", "edit", "write"]);
@@ -181,13 +210,21 @@ function buildCockpitToolCallEntries(log: PiRpcActivityEntry[]): CockpitToolCall
 function CockpitToolCallBody({ call }: { call: CockpitToolCallEntry }) {
   return (
     <div className="task-cockpit-tool-call-body">
-      <pre>{formatToolInput(call.input)}</pre>
+      <div className="task-cockpit-tool-call-section">
+        <strong>Input</strong>
+        <pre>{formatToolInput(call.name, call.input)}</pre>
+      </div>
       {call.result ? (
-        <div className="task-cockpit-tool-call-result">
+        <div className="task-cockpit-tool-call-section task-cockpit-tool-call-result">
           <strong>Result</strong>
-          <span>{call.result.resultMeta ?? call.result.content ?? "completed"}</span>
+          <pre>{formatToolResultDetails(call.result)}</pre>
         </div>
-      ) : null}
+      ) : (
+        <div className="task-cockpit-tool-call-section task-cockpit-tool-call-result pending">
+          <strong>Result</strong>
+          <span>Waiting for Pi RPC result…</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -520,7 +557,12 @@ export function TaskCockpitPane() {
                   summaryClassName="task-cockpit-tool-call-summary-row"
                   summary={
                     <>
-                      <span className="task-cockpit-tool-call-name">{call.name}</span>
+                      <span className="task-cockpit-tool-call-headline">
+                        <span className="task-cockpit-tool-call-name">{call.name}</span>
+                        <span className="task-cockpit-tool-call-kind">
+                          {toolCategoryLabel(call.name, call.input)}
+                        </span>
+                      </span>
                       <span className="task-cockpit-tool-call-summary">
                         {filePath ? workspaceRelativePath(filePath, workspaceRoot) : summary}
                       </span>
@@ -528,6 +570,11 @@ export function TaskCockpitPane() {
                         className={`task-cockpit-tool-call-status${call.result?.isError ? " error" : ""}`}
                       >
                         {call.result ? (call.result.isError ? "error" : "done") : "running"}
+                      </span>
+                      <span
+                        className={`task-cockpit-tool-call-result-preview${call.result?.isError ? " error" : ""}`}
+                      >
+                        {formatToolResultPreview(call)}
                       </span>
                     </>
                   }

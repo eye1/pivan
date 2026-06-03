@@ -351,17 +351,21 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Tool calls")).toBeTruthy();
     const toolCallList = document.querySelector(".task-cockpit-tool-call-list");
     expect(toolCallList?.textContent).toContain("bash");
+    expect(toolCallList?.textContent).toContain("shell");
     expect(toolCallList?.textContent).toContain("npm test");
+    expect(toolCallList?.textContent).toContain("passed");
     expect(toolCallList?.textContent).not.toContain("read");
     expect(toolCallList?.textContent).not.toContain("edit");
     expect(toolCallList?.textContent).not.toContain("write");
-    expect(toolCallList?.textContent).not.toContain("passed");
     expect(screen.queryByText("Result")).toBeNull();
 
     const summary = toolCallList?.querySelector("summary");
     expect(summary).toBeTruthy();
     fireEvent.click(summary!);
     expect(screen.getByText("Result")).toBeTruthy();
+    const inputPre = toolCallList?.querySelector(".task-cockpit-tool-call-section pre");
+    expect(inputPre?.textContent).toBe("npm test");
+    expect(inputPre?.textContent).not.toContain("command");
     expect(toolCallList?.textContent).toContain("passed");
 
     expect(screen.queryByText("Files read")).toBeNull();
@@ -456,7 +460,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Latest assistant message")).toBeTruthy();
     expect(screen.getByText(/Here is the \*\*latest\*\* assistant answer/)).toBeTruthy();
     expect(screen.getByText("Failed tool calls")).toBeTruthy();
-    expect(screen.getByText(/failed with exit code 1/)).toBeTruthy();
+    expect(screen.getAllByText(/failed with exit code 1/).length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText("Skills & commands read")).toBeTruthy();
     expect(screen.getByText("rh-gh-git")).toBeTruthy();
     expect(screen.getByText("rh-checkpoint")).toBeTruthy();
