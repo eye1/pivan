@@ -172,10 +172,12 @@ function DiffViewerPane({
   );
 }
 
+const KANBAN_EMPTY_ANCHOR = "__kanban-empty-anchor__";
+
 export function EditorArea() {
   const dispatch = useAppDispatch();
   const { dictationState, toggleDictation } = useDictation();
-  const [showKanbanBoard, setShowKanbanBoard] = useState(false);
+  const [kanbanAnchorTabId, setKanbanAnchorTabId] = useState<string | null>(null);
   const autoCommitEnabled = useAppSelector((s: RootState) => s.uiPrefs.autoCommitEnabled);
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
@@ -184,6 +186,8 @@ export function EditorArea() {
   const openTabs = useAppSelector(selectOpenTabs);
   const activeTabId = useAppSelector(selectActiveTabId);
   const activeTab = useAppSelector(selectActiveTab);
+  const currentKanbanAnchor = activeTabId ?? KANBAN_EMPTY_ANCHOR;
+  const showKanbanBoard = kanbanAnchorTabId === currentKanbanAnchor;
 
   const markdownModes = useAppSelector((s: RootState) => s.tabs.markdownModeByTabId);
   const markdownModesByPath = useAppSelector((s: RootState) => s.tabs.markdownModeByPath ?? {});
@@ -240,15 +244,19 @@ export function EditorArea() {
 
   const activeTabEditorViewState = useAppSelector(selectActiveTabEditorViewState);
 
+  function hideKanbanBoard() {
+    setKanbanAnchorTabId(null);
+  }
+
   function openKanbanTask(task: TaskSummary) {
     void dispatch(openTaskByPath({ taskPath: task.path }));
     dispatch(userCockpitShown());
     dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-    setShowKanbanBoard(false);
+    hideKanbanBoard();
   }
 
   function openKanbanArtifact(task: TaskSummary, fileName: string) {
-    setShowKanbanBoard(false);
+    hideKanbanBoard();
     void dispatch(openTaskArtifactForTask({ task, fileName }));
   }
 
@@ -371,7 +379,7 @@ export function EditorArea() {
         {/* Kanban board toggle */}
         <button
           className={`editor-action-btn${showKanbanBoard ? " active" : ""}`}
-          onClick={() => setShowKanbanBoard((visible) => !visible)}
+          onClick={() => setKanbanAnchorTabId(showKanbanBoard ? null : currentKanbanAnchor)}
           title="Toggle Kanban board"
           aria-label="Toggle Kanban board"
         >
@@ -382,7 +390,7 @@ export function EditorArea() {
         <button
           className={`editor-action-btn${!showKanbanBoard && activeTab?.kind === "live-cockpit" ? " active" : ""}`}
           onClick={() => {
-            setShowKanbanBoard(false);
+            hideKanbanBoard();
             dispatch(userToggleCockpit());
           }}
           title="Toggle cockpit (⌘⇧K)"

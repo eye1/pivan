@@ -28,7 +28,7 @@ export const KANBAN_LANES: KanbanLane[] = [
   { id: "done", title: "Done", description: "Accepted, closed, or cancelled" },
 ];
 
-export type KanbanCardStatus = "todo" | "active" | "done";
+type KanbanCardStatus = "todo" | "active" | "done";
 
 export type KanbanCard = {
   epicId: string;
@@ -47,6 +47,11 @@ export type KanbanCard = {
     locked: boolean;
     blocked: boolean;
     projectionOnly: boolean;
+    running: boolean;
+    needsOperator: boolean;
+    qaFailed: boolean;
+    highRisk: boolean;
+    prReady: boolean;
   };
 };
 
@@ -169,6 +174,70 @@ function taskStatusCategory(task: TaskSummary): KanbanCardStatus {
   return "todo";
 }
 
+function lowerMetadataParts(metadata: KanbanMetadata | null) {
+  if (!metadata) return "";
+  return [
+    metadata.substate,
+    metadata.deployTarget,
+    metadata.handoffNextAction,
+    metadata.handoffResumePrompt,
+    metadata.handoffEvidence,
+    ...metadata.warnings,
+    ...metadata.guardrails.map((guardrail) => guardrail.label),
+  ]
+    .filter((part): part is string => typeof part === "string" && part.length > 0)
+    .join(" ")
+    .toLowerCase();
+}
+
+function deriveOverlays({
+  task,
+  metadata,
+  laneId,
+}: {
+  task: TaskSummary;
+  metadata: KanbanMetadata | null;
+  laneId: KanbanLaneId;
+}) {
+  const metadataText = lowerMetadataParts(metadata);
+  const substate = metadata?.substate?.toLowerCase() ?? "";
+  const deployTarget = metadata?.deployTarget?.toLowerCase() ?? "";
+  const blocked = isBlockedTask(task) || substate.includes("blocked");
+  const running = Boolean(task.lock) || substate.includes("running");
+  const needsOperator =
+    substate.includes("needs operator") ||
+    substate.includes("waiting external") ||
+    metadataText.includes("operator approval") ||
+    metadataText.includes("operator decision");
+  const qaFailed =
+    substate.includes("failed guardrail") ||
+    substate.includes("qa failed") ||
+    metadataText.includes("failed guardrail") ||
+    metadataText.includes("test failed") ||
+    metadataText.includes("smoke failed");
+  const highRisk =
+    deployTarget === "prod" ||
+    deployTarget === "production" ||
+    deployTarget === "staging" ||
+    (metadata?.repos.length ?? 0) > 1 ||
+    metadataText.includes("protected") ||
+    metadataText.includes("deploy") ||
+    metadataText.includes("security") ||
+    metadataText.includes("migration");
+  const prReady = laneId === "review-pr" || Boolean(metadata?.pr);
+
+  return {
+    locked: Boolean(task.lock),
+    blocked,
+    projectionOnly: !metadata,
+    running,
+    needsOperator,
+    qaFailed,
+    highRisk,
+    prReady,
+  };
+}
+
 export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
   return epics.flatMap((epic) =>
     epic.tasks.map((task) => {
@@ -195,12 +264,7 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
         metadata,
         guardrailsPassed: passed,
         guardrailsTotal: total,
-        overlays: {
-          locked: Boolean(task.lock),
-          blocked:
-            isBlockedTask(task) || metadata?.substate?.toLowerCase().includes("blocked") === true,
-          projectionOnly: !metadata,
-        },
+        overlays: deriveOverlays({ task, metadata, laneId }),
       } satisfies KanbanCard;
     }),
   );

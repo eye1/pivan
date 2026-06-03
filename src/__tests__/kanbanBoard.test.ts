@@ -149,8 +149,36 @@ describe("kanbanBoard derivation", () => {
     expect(card?.epicId).toBe("E0007");
     expect(card?.laneId).toBe("qa");
     expect(card?.overlays.locked).toBe(true);
+    expect(card?.overlays.running).toBe(true);
     expect(card?.overlays.blocked).toBe(true);
     expect(card?.overlays.projectionOnly).toBe(true);
+  });
+
+  it("derives high-signal metadata overlays", () => {
+    const [card] = deriveKanbanCards([
+      {
+        id: "E0007",
+        slug: "repohub-gui",
+        path: "/ws/epics/E0007-repohub-gui",
+        statusText: "🟡 In progress",
+        tasks: [
+          makeTaskSummary({
+            progressPercent: 80,
+            kanban: makeKanbanMetadata({
+              substate: "Failed guardrail — Needs operator",
+              deployTarget: "prod",
+              pr: "#1",
+              repos: ["repo-a", "repo-b"],
+            }),
+          }),
+        ],
+      },
+    ]);
+
+    expect(card?.overlays.needsOperator).toBe(true);
+    expect(card?.overlays.qaFailed).toBe(true);
+    expect(card?.overlays.highRisk).toBe(true);
+    expect(card?.overlays.prReady).toBe(true);
   });
 
   it("groups cards by all lanes with empty lane arrays", () => {

@@ -31,15 +31,15 @@ function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata
       { label: "Smoke passed", checked: false },
     ],
     handoffNextAction: "Review explicit metadata.",
-    handoffResumePrompt: null,
-    handoffEvidence: null,
-    transitions: [],
+    handoffResumePrompt: "Resume with the PR detail rail.",
+    handoffEvidence: "Trace entry 19:50.",
+    transitions: [{ raw: "2026-06-03 — QA → Review/PR — Ready for review." }],
     warnings: [],
     ...overrides,
   };
 }
 
-function renderBoard() {
+function renderBoard(selectedTaskPath = "/ws/epics/E0007/T140-projection-board") {
   const workspace = makeWorkspaceSummary({
     epics: [
       {
@@ -87,7 +87,7 @@ function renderBoard() {
   return render(
     <KanbanBoardPane
       workspace={workspace}
-      selectedTaskPath="/ws/epics/E0007/T140-projection-board"
+      selectedTaskPath={selectedTaskPath}
       onOpenTask={onOpenTask}
       onOpenArtifact={onOpenArtifact}
     />,
@@ -99,13 +99,16 @@ describe("KanbanBoardPane", () => {
     vi.clearAllMocks();
   });
 
-  it("renders the projection-only board and derived cards", () => {
+  it("renders the board with current-epic noise reduction by default", () => {
     renderBoard();
     expect(screen.getByTestId("kanban-board-pane")).toBeDefined();
-    expect(screen.getByText("Kanban board")).toBeDefined();
+    expect(screen.getByRole("button", { name: "Filters" }).getAttribute("aria-expanded")).toBe(
+      "false",
+    );
+    expect(screen.queryByText("Status and overlays")).toBeNull();
     expect(screen.getByText("projection-board")).toBeDefined();
     expect(screen.getByText("metadata-parser")).toBeDefined();
-    expect(screen.getByText("qa-task")).toBeDefined();
+    expect(screen.queryByText("qa-task")).toBeNull();
   });
 
   it("filters cards by search", () => {
@@ -117,14 +120,50 @@ describe("KanbanBoardPane", () => {
     expect(screen.queryByText("projection-board")).toBeNull();
   });
 
-  it("filters cards by epic", () => {
+  it("supports multi-select epic filters and all-epic expansion", () => {
     renderBoard();
-    fireEvent.change(screen.getByLabelText("Filter by epic"), { target: { value: "E0008" } });
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.click(screen.getByText("All epics"));
     expect(screen.getByText("qa-task")).toBeDefined();
-    expect(screen.queryByText("projection-board")).toBeNull();
+
+    fireEvent.click(screen.getByLabelText("Epic: E0007 — repohub-gui"));
+    expect(screen.getByText("projection-board")).toBeDefined();
+    expect(screen.queryByText("qa-task")).toBeNull();
   });
 
-  it("renders explicit kanban metadata when present", () => {
+  it("supports default done-noise reduction and explicit done opt-in", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [
+            makeTaskSummary({ id: "T001", slug: "closed-task", statusText: "✅ Done" }),
+            makeTaskSummary({ id: "T002", slug: "active-task", statusText: "🟡 In progress" }),
+          ],
+        },
+      ],
+    });
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+      />,
+    );
+
+    expect(screen.getByText("active-task")).toBeDefined();
+    expect(screen.queryByText("closed-task")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.click(screen.getByLabelText("Status: Done"));
+    expect(screen.getByText("closed-task")).toBeDefined();
+  });
+
+  it("renders explicit kanban metadata and detail rail sections", () => {
     const workspace = makeWorkspaceSummary({
       epics: [
         {
@@ -155,20 +194,27 @@ describe("KanbanBoardPane", () => {
       />,
     );
 
+    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
     const card = screen.getByText("metadata-parser").closest("article")!;
     expect(within(card).getByText("kanban.md")).toBeDefined();
     expect(within(card).getByText("Hybrid")).toBeDefined();
     expect(within(card).getByText("A2")).toBeDefined();
     expect(within(card).getByText("Needs operator")).toBeDefined();
     expect(within(card).getByText("Guardrails 1/2")).toBeDefined();
-    expect(within(card).getByText("Lane: Review/PR")).toBeDefined();
-    expect(within(card).getByText("Task status: 🟡 In progress")).toBeDefined();
-    expect(within(card).getByText("Repo: repohub-gui")).toBeDefined();
-    expect(within(card).getByText("e0007-test · #1")).toBeDefined();
     expect(within(card).getByText("Review explicit metadata.")).toBeDefined();
+
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(within(detail).getByText("Status vs lane")).toBeDefined();
+    expect(within(detail).getByText("Resume with the PR detail rail.")).toBeDefined();
+    expect(within(detail).getByText("Trace entry 19:50.")).toBeDefined();
+    expect(within(detail).getByText("e0007-test")).toBeDefined();
+    expect(
+      within(detail).getByText("2026-06-03 — QA → Review/PR — Ready for review."),
+    ).toBeDefined();
   });
 
-  it("opens cockpit and artifacts via card actions", () => {
+  it("expands cards and opens cockpit and artifacts via card actions", () => {
     renderBoard();
     fireEvent.click(screen.getByText("projection-board"));
     expect(onOpenTask).toHaveBeenCalledWith(
@@ -176,6 +222,9 @@ describe("KanbanBoardPane", () => {
     );
 
     const projectionCard = screen.getByText("projection-board").closest("article")!;
+    fireEvent.click(within(projectionCard).getByText("Expand"));
+    expect(within(projectionCard).getByText("Checklist progress")).toBeDefined();
+
     fireEvent.click(within(projectionCard).getByText("Checklist"));
     expect(onOpenArtifact).toHaveBeenCalledWith(
       expect.objectContaining({ id: "T140" }),
