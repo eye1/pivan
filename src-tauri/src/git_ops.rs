@@ -220,6 +220,30 @@ fn commit_and_push_workspace(
         &repo_root,
         eligible_status_paths_for_sync(&status, &pending_rel_paths, auto_commit_enabled),
     );
+
+    if current_branch(&repo_root)?.as_deref() != Some("main") {
+        let selected_operational_paths = selected_paths
+            .iter()
+            .filter(|rel| is_operational_state_path(rel))
+            .cloned()
+            .collect::<Vec<_>>();
+        let skipped_paths = selected_paths
+            .len()
+            .saturating_sub(selected_operational_paths.len());
+        let message = sync_operational_state_paths_to_main(
+            workspace_root,
+            &repo_root,
+            &selected_operational_paths,
+            "pi session changes",
+        )?;
+        if skipped_paths > 0 {
+            return Ok(format!(
+                "{message} ⚠️ Skipped {skipped_paths} non-operational pending path(s) on feature branch; use the task PR flow for reviewed deliverables."
+            ));
+        }
+        return Ok(message);
+    }
+
     let mut committed_files = 0usize;
 
     if !selected_paths.is_empty() {
@@ -253,6 +277,167 @@ fn commit_and_push_workspace(
     }
 }
 
+fn sync_operational_state_paths_to_main(
+    workspace_root: &Path,
+    repo_root: &Path,
+    paths: &[String],
+    reason: &str,
+) -> Result<String, String> {
+    if paths.is_empty() {
+        return Ok("No operational state changes eligible for direct main sync.".to_string());
+    }
+
+    let denied_paths: Vec<String> = paths
+        .iter()
+        .filter(|rel| !is_operational_state_path(rel))
+        .cloned()
+        .collect();
+    if !denied_paths.is_empty() {
+        return Err(format!(
+            "Direct main sync rejected non-operational path(s): {}",
+            denied_paths.join(", ")
+        ));
+    }
+
+    run_git_command(repo_root, ["fetch", "origin", "main", "--quiet"])?;
+    let temp = tempfile::tempdir()
+        .map_err(|err| format!("Failed to create main-sync temp worktree: {err}"))?;
+    let worktree_path = temp.path().join("main-worktree");
+    run_git_command_dynamic(
+        repo_root,
+        &[
+            "worktree".to_string(),
+            "add".to_string(),
+            "--detach".to_string(),
+            worktree_path.display().to_string(),
+            "origin/main".to_string(),
+        ],
+    )?;
+
+    let result = (|| {
+        apply_paths_to_sync_worktree(workspace_root, &worktree_path, paths)?;
+        let worktree_status = workspace_status_lines(&worktree_path)?;
+        let changed_paths = worktree_status
+            .iter()
+            .filter_map(|line| status_line_path(line))
+            .collect::<Vec<_>>();
+        let unexpected_paths = changed_paths
+            .iter()
+            .filter(|rel| !is_operational_state_path(rel))
+            .cloned()
+            .collect::<Vec<_>>();
+        if !unexpected_paths.is_empty() {
+            return Err(format!(
+                "Direct main sync produced denied path(s): {}",
+                unexpected_paths.join(", ")
+            ));
+        }
+        if changed_paths.is_empty() {
+            return Ok("Operational state already matches main; nothing to push.".to_string());
+        }
+
+        git_add_paths(&worktree_path, &changed_paths)?;
+        if !has_staged_changes(&worktree_path)? {
+            return Ok("Operational state already matches main; nothing to push.".to_string());
+        }
+
+        let sync_user = run_git(repo_root, ["config", "user.name"])
+            .ok()
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| "unknown".to_string());
+        let message = format!("sync({sync_user}): {reason}");
+        run_git_command_dynamic(
+            &worktree_path,
+            &["commit".to_string(), "-m".to_string(), message],
+        )?;
+        push_head_to_main_with_rebase_retry(&worktree_path)?;
+        Ok(format!(
+            "Pushed 1 operational state commit to main ({} path{}).",
+            changed_paths.len(),
+            if changed_paths.len() == 1 { "" } else { "s" }
+        ))
+    })();
+
+    let _ = run_git_command_dynamic(
+        repo_root,
+        &[
+            "worktree".to_string(),
+            "remove".to_string(),
+            "--force".to_string(),
+            worktree_path.display().to_string(),
+        ],
+    );
+    result
+}
+
+fn apply_paths_to_sync_worktree(
+    workspace_root: &Path,
+    worktree_path: &Path,
+    paths: &[String],
+) -> Result<(), String> {
+    for rel in paths {
+        let src = workspace_root.join(rel);
+        let dst = worktree_path.join(rel);
+        if src.exists() {
+            if let Some(parent) = dst.parent() {
+                fs::create_dir_all(parent).map_err(|err| {
+                    format!(
+                        "Failed to create sync directory {}: {err}",
+                        parent.display()
+                    )
+                })?;
+            }
+            fs::copy(&src, &dst).map_err(|err| {
+                format!(
+                    "Failed to copy operational state {} to sync worktree: {err}",
+                    src.display()
+                )
+            })?;
+        } else if dst.exists() {
+            fs::remove_file(&dst).map_err(|err| {
+                format!(
+                    "Failed to remove operational state {} from sync worktree: {err}",
+                    dst.display()
+                )
+            })?;
+        }
+    }
+    Ok(())
+}
+
+fn push_head_to_main_with_rebase_retry(repo_root: &Path) -> Result<(), String> {
+    let mut last_err = None;
+    for attempt in 1..=3 {
+        match run_git_command(repo_root, ["push", "origin", "HEAD:main"]) {
+            Ok(()) => return Ok(()),
+            Err(err) => last_err = Some(err),
+        }
+        if attempt == 3 {
+            break;
+        }
+        let _ = run_git_command(repo_root, ["fetch", "origin", "main", "--quiet"]);
+        match run_git_command(repo_root, ["rebase", "origin/main"]) {
+            Ok(()) => {}
+            Err(_) => {
+                let _ = run_git_command(repo_root, ["rebase", "--abort"]);
+                break;
+            }
+        }
+    }
+    Err(last_err.unwrap_or_else(|| format!("Git push failed in {}", repo_root.display())))
+}
+
+fn current_branch(repo_root: &Path) -> Result<Option<String>, String> {
+    let branch = run_git(repo_root, ["rev-parse", "--abbrev-ref", "HEAD"])?;
+    let trimmed = branch.trim();
+    if trimmed.is_empty() || trimmed == "HEAD" {
+        Ok(None)
+    } else {
+        Ok(Some(trimmed.to_string()))
+    }
+}
+
 fn pending_repo_relative_paths(
     workspace_root: &Path,
     repo_root: &Path,
@@ -278,6 +463,7 @@ fn pending_path_to_repo_relative(
     };
     absolute_path
         .strip_prefix(repo_root)
+        .or_else(|_| absolute_path.strip_prefix(workspace_root))
         .ok()
         .map(|rel| rel.to_string_lossy().replace('\\', "/"))
         .filter(|rel| !rel.is_empty())
@@ -357,37 +543,12 @@ fn commit_and_push_harness_changes(workspace_root: &Path) -> Result<String, Stri
         &repo_root,
         harness_status_paths_for_cleanup(&workspace_status_lines(&repo_root)?),
     );
-    let mut committed_files = 0usize;
-
-    if !selected_paths.is_empty() {
-        git_add_paths(&repo_root, &selected_paths)?;
-        committed_files = selected_paths.len();
-
-        if has_staged_changes(&repo_root)? {
-            let sync_user = run_git(&repo_root, ["config", "user.name"])
-                .ok()
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "unknown".to_string());
-            let message = format!("sync({sync_user}): harness cleanup");
-            run_git_command_dynamic(
-                &repo_root,
-                &["commit".to_string(), "-m".to_string(), message],
-            )?;
-        }
-    }
-
-    let unpushed = unpushed_commit_count(&repo_root)?;
-    if unpushed == 0 {
-        if committed_files == 0 {
-            Ok("Harness cleanup found no dirty harness files.".to_string())
-        } else {
-            Ok("Harness cleanup committed locally; nothing to push.".to_string())
-        }
-    } else {
-        push_with_rebase_retry(&repo_root)?;
-        Ok(format!("Pushed {unpushed} workspace commit(s)."))
-    }
+    sync_operational_state_paths_to_main(
+        workspace_root,
+        &repo_root,
+        &selected_paths,
+        "harness cleanup",
+    )
 }
 
 fn workspace_has_dirty_changes(repo_root: &Path) -> Result<bool, String> {
@@ -427,20 +588,44 @@ fn status_line_path(line: &str) -> Option<String> {
 }
 
 fn is_harness_path(rel: &str) -> bool {
-    rel == "CLAUDE.md"
-        || rel == "README.md"
-        || rel == "SETUP.md"
-        || rel == "MEMORY.md"
-        || rel == "repos.md"
-        || rel == ".claude/settings.json"
-        || rel.starts_with(".claude/commands/")
-        || rel.starts_with(".claude/hooks/")
-        || rel.ends_with("/checklist.md")
-        || rel.ends_with("/plan.md")
-        || rel.ends_with("/trace.md")
-        || rel.ends_with("/epic.md")
-        || rel.ends_with("/INDEX.md")
-        || rel.ends_with("/.lock")
+    is_operational_state_path(rel)
+}
+
+fn is_operational_state_path(rel: &str) -> bool {
+    rel == "README.md"
+        || is_epic_state_path(rel)
+        || is_task_lock_path(rel)
+        || is_versioned_task_state_path(rel)
+}
+
+fn is_epic_state_path(rel: &str) -> bool {
+    let parts: Vec<&str> = rel.split('/').collect();
+    parts.len() == 3
+        && parts[0] == "epics"
+        && parts[1].starts_with('E')
+        && matches!(parts[2], "INDEX.md" | "epic.md")
+}
+
+fn is_task_lock_path(rel: &str) -> bool {
+    let parts: Vec<&str> = rel.split('/').collect();
+    parts.len() == 4
+        && parts[0] == "epics"
+        && parts[1].starts_with('E')
+        && parts[2].starts_with('T')
+        && parts[3] == ".lock"
+}
+
+fn is_versioned_task_state_path(rel: &str) -> bool {
+    let parts: Vec<&str> = rel.split('/').collect();
+    parts.len() == 5
+        && parts[0] == "epics"
+        && parts[1].starts_with('E')
+        && parts[2].starts_with('T')
+        && parts[3]
+            .strip_prefix('v')
+            .map(|suffix| !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()))
+            .unwrap_or(false)
+        && matches!(parts[4], "checklist.md" | "trace.md" | "kanban.md")
 }
 
 fn git_add_paths(repo_root: &Path, paths: &[String]) -> Result<(), String> {
@@ -912,8 +1097,23 @@ mod tests {
         assert!(is_harness_path(
             "epics/E0007-repohub-gui/T111-task/v3/checklist.md"
         ));
-        assert!(is_harness_path(".claude/commands/rh-task.md"));
+        assert!(is_harness_path(
+            "epics/E0007-repohub-gui/T111-task/v3/trace.md"
+        ));
+        assert!(is_harness_path(
+            "epics/E0007-repohub-gui/T111-task/v3/kanban.md"
+        ));
+        assert!(is_harness_path("epics/E0007-repohub-gui/T111-task/.lock"));
+        assert!(is_harness_path("epics/E0007-repohub-gui/INDEX.md"));
+        assert!(is_harness_path("epics/E0007-repohub-gui/epic.md"));
         assert!(is_harness_path("README.md"));
+        assert!(!is_harness_path(".claude/commands/rh-task.md"));
+        assert!(!is_harness_path(
+            "epics/E0007-repohub-gui/T111-task/v3/plan.md"
+        ));
+        assert!(!is_harness_path(
+            "epics/E0007-repohub-gui/T111-task/content/spec.md"
+        ));
         assert!(!is_harness_path("repohub-gui/src/App.tsx"));
         assert!(!is_harness_path("repos/km-payment/src/index.ts"));
     }
@@ -990,7 +1190,8 @@ mod tests {
     #[test]
     fn test_harness_status_paths_for_cleanup_handles_renamed_harness_targets() {
         let status = vec![
-            "R  old.md -> epics/E0007-repohub-gui/T122-task/v1/plan.md".to_string(),
+            "R  old.md -> epics/E0007-repohub-gui/T122-task/v1/trace.md".to_string(),
+            "R  old-plan.md -> epics/E0007-repohub-gui/T122-task/v1/plan.md".to_string(),
             "R  old.ts -> repohub-gui/src/App.tsx".to_string(),
         ];
 
@@ -998,7 +1199,7 @@ mod tests {
 
         assert_eq!(
             selected,
-            vec!["epics/E0007-repohub-gui/T122-task/v1/plan.md".to_string()]
+            vec!["epics/E0007-repohub-gui/T122-task/v1/trace.md".to_string()]
         );
     }
 
@@ -1083,6 +1284,66 @@ mod tests {
 
         let staged = run_git(workspace.path(), ["diff", "--cached", "--name-status"]).unwrap();
         assert!(staged.contains("D\tremove-me.md"));
+    }
+
+    #[test]
+    fn test_feature_branch_sync_uses_main_worktree_and_skips_source() {
+        let workspace = init_workspace(false);
+        let task_dir = workspace
+            .path()
+            .join("epics/E0007-repohub-gui/T150-task/v1");
+        fs::create_dir_all(&task_dir).unwrap();
+        fs::write(task_dir.join("trace.md"), "old trace\n").unwrap();
+        let source_dir = workspace.path().join("repohub-gui/src");
+        fs::create_dir_all(&source_dir).unwrap();
+        fs::write(source_dir.join("App.tsx"), "old source\n").unwrap();
+        git_commit_all(workspace.path(), "add sync fixtures");
+        let _remote = attach_bare_origin(workspace.path());
+
+        git_ok(workspace.path(), &["checkout", "-b", "feature/t150"]);
+        fs::write(task_dir.join("trace.md"), "new trace\n").unwrap();
+        fs::write(source_dir.join("App.tsx"), "new source\n").unwrap();
+
+        let message = commit_and_push_workspace(
+            workspace.path(),
+            true,
+            &[
+                "epics/E0007-repohub-gui/T150-task/v1/trace.md".to_string(),
+                "repohub-gui/src/App.tsx".to_string(),
+            ],
+        )
+        .unwrap();
+
+        assert!(
+            message.contains("Pushed 1 operational state commit to main"),
+            "unexpected sync message: {message}"
+        );
+        assert!(message.contains("Skipped 1 non-operational pending path"));
+        assert_eq!(
+            current_branch(workspace.path()).unwrap(),
+            Some("feature/t150".to_string())
+        );
+
+        git_ok(workspace.path(), &["fetch", "origin", "main", "--quiet"]);
+        let trace_on_main = run_git(
+            workspace.path(),
+            [
+                "show",
+                "origin/main:epics/E0007-repohub-gui/T150-task/v1/trace.md",
+            ],
+        )
+        .unwrap();
+        let source_on_main = run_git(
+            workspace.path(),
+            ["show", "origin/main:repohub-gui/src/App.tsx"],
+        )
+        .unwrap();
+
+        assert_eq!(trace_on_main, "new trace\n");
+        assert_eq!(source_on_main, "old source\n");
+        let active_status = workspace_status_lines(workspace.path()).unwrap();
+        assert!(active_status.iter().any(|line| line.ends_with("trace.md")));
+        assert!(active_status.iter().any(|line| line.ends_with("App.tsx")));
     }
 
     // -----------------------------------------------------------------------
@@ -1175,6 +1436,17 @@ mod tests {
         init_git_repo(&repo_path);
         git_commit_all(&repo_path, "init nested repo");
         repo_path
+    }
+
+    fn attach_bare_origin(workspace_root: &Path) -> TempDir {
+        let remote = tempfile::tempdir().unwrap();
+        git_ok(remote.path(), &["init", "--bare"]);
+        git_ok(
+            workspace_root,
+            &["remote", "add", "origin", remote.path().to_str().unwrap()],
+        );
+        git_ok(workspace_root, &["push", "-u", "origin", "HEAD:main"]);
+        remote
     }
 
     fn init_git_repo(path: &Path) {

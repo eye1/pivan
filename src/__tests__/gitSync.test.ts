@@ -4,14 +4,34 @@ import { classifyGitSyncPath } from "../lib/gitSync";
 const ROOT = "/ws";
 
 describe("gitSync path classification", () => {
-  it("classifies harness/control files", () => {
+  it("classifies only operational state files as direct-to-main harness sync paths", () => {
     expect(classifyGitSyncPath(`${ROOT}/README.md`, ROOT).className).toBe("harness");
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/INDEX.md`, ROOT).className).toBe("harness");
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/epic.md`, ROOT).className).toBe("harness");
     expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/v1/checklist.md`, ROOT).className).toBe(
       "harness",
     );
-    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/.lock`, ROOT).className).toBe("harness");
-    expect(classifyGitSyncPath(`${ROOT}/.claude/commands/rh-task.md`, ROOT).className).toBe(
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/v1/trace.md`, ROOT).className).toBe(
       "harness",
+    );
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/v1/kanban.md`, ROOT).className).toBe(
+      "harness",
+    );
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/.lock`, ROOT).className).toBe("harness");
+  });
+
+  it("keeps reviewed deliverables out of direct-to-main harness sync", () => {
+    expect(classifyGitSyncPath(`${ROOT}/.claude/commands/rh-task.md`, ROOT).className).toBe(
+      "workspace",
+    );
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/v1/plan.md`, ROOT).className).toBe(
+      "workspace",
+    );
+    expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/content/spec.md`, ROOT).className).toBe(
+      "workspace",
+    );
+    expect(classifyGitSyncPath(`${ROOT}/repohub-gui/src/App.tsx`, ROOT).className).toBe(
+      "workspace",
     );
   });
 

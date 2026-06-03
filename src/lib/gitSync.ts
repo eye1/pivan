@@ -39,22 +39,30 @@ function workspaceRelativePath(
   return normalizedPath.slice(prefix.length);
 }
 
-function isHarnessSyncPath(relativePath: string): boolean {
+const EPIC_PATH_PREFIX = /^epics\/E[^/]+/;
+const TASK_PATH_PREFIX = /^epics\/E[^/]+\/T[^/]+/;
+
+function isOperationalStateSyncPath(relativePath: string): boolean {
   return (
-    relativePath === "CLAUDE.md" ||
     relativePath === "README.md" ||
-    relativePath === "SETUP.md" ||
-    relativePath === "MEMORY.md" ||
-    relativePath === "repos.md" ||
-    relativePath === ".claude/settings.json" ||
+    /^epics\/E[^/]+\/INDEX\.md$/.test(relativePath) ||
+    /^epics\/E[^/]+\/epic\.md$/.test(relativePath) ||
+    /^epics\/E[^/]+\/T[^/]+\/\.lock$/.test(relativePath) ||
+    /^epics\/E[^/]+\/T[^/]+\/v\d+\/(checklist|trace|kanban)\.md$/.test(relativePath)
+  );
+}
+
+function isDeniedReviewedDeliverable(relativePath: string): boolean {
+  return (
+    relativePath.startsWith("repohub-gui/") ||
+    relativePath.startsWith("scripts/") ||
+    relativePath.startsWith(".github/") ||
     relativePath.startsWith(".claude/commands/") ||
     relativePath.startsWith(".claude/hooks/") ||
-    relativePath.endsWith("/checklist.md") ||
-    relativePath.endsWith("/plan.md") ||
-    relativePath.endsWith("/trace.md") ||
-    relativePath.endsWith("/epic.md") ||
-    relativePath.endsWith("/INDEX.md") ||
-    relativePath.endsWith("/.lock")
+    relativePath.startsWith(".pi/") ||
+    (TASK_PATH_PREFIX.test(relativePath) && relativePath.includes("/content/")) ||
+    (EPIC_PATH_PREFIX.test(relativePath) && relativePath.includes("/content/")) ||
+    /^epics\/E[^/]+\/T[^/]+\/v\d+\/plan\.md$/.test(relativePath)
   );
 }
 
@@ -79,8 +87,12 @@ export function classifyGitSyncPath(
     return { path: normalizedPath, relativePath, className: "ignored" };
   }
 
-  if (isHarnessSyncPath(relativePath)) {
+  if (isOperationalStateSyncPath(relativePath)) {
     return { path: normalizedPath, relativePath, className: "harness" };
+  }
+
+  if (isDeniedReviewedDeliverable(relativePath)) {
+    return { path: normalizedPath, relativePath, className: "workspace" };
   }
 
   return { path: normalizedPath, relativePath, className: "workspace" };
