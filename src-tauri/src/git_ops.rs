@@ -216,8 +216,10 @@ fn commit_and_push_workspace(
     }
 
     let status = workspace_status_lines(&repo_root)?;
-    let selected_paths =
-        eligible_status_paths_for_sync(&status, &pending_rel_paths, auto_commit_enabled);
+    let selected_paths = filter_task_locks_without_versioned_checklist(
+        &repo_root,
+        eligible_status_paths_for_sync(&status, &pending_rel_paths, auto_commit_enabled),
+    );
     let mut committed_files = 0usize;
 
     if !selected_paths.is_empty() {
@@ -302,10 +304,59 @@ fn harness_status_paths_for_cleanup(status: &[String]) -> Vec<String> {
         .collect()
 }
 
+fn filter_task_locks_without_versioned_checklist(
+    repo_root: &Path,
+    paths: Vec<String>,
+) -> Vec<String> {
+    paths
+        .into_iter()
+        .filter(|rel| {
+            task_dir_from_lock_path(rel)
+                .map(|task_dir| task_has_versioned_checklist(repo_root, &task_dir))
+                .unwrap_or(true)
+        })
+        .collect()
+}
+
+fn task_dir_from_lock_path(rel: &str) -> Option<String> {
+    let task_dir = rel.strip_suffix("/.lock")?;
+    let mut parts = task_dir.split('/');
+    let epics = parts.next()?;
+    let epic = parts.next()?;
+    let task = parts.next()?;
+    if parts.next().is_some()
+        || epics != "epics"
+        || !epic.starts_with('E')
+        || !task.starts_with('T')
+    {
+        return None;
+    }
+    Some(task_dir.to_string())
+}
+
+fn task_has_versioned_checklist(repo_root: &Path, task_dir: &str) -> bool {
+    let task_path = repo_root.join(task_dir);
+    let Ok(entries) = fs::read_dir(task_path) else {
+        return false;
+    };
+
+    entries.filter_map(Result::ok).any(|entry| {
+        let file_name = entry.file_name().to_string_lossy().to_string();
+        file_name
+            .strip_prefix('v')
+            .map(|suffix| !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()))
+            .unwrap_or(false)
+            && entry.path().join("checklist.md").is_file()
+    })
+}
+
 fn commit_and_push_harness_changes(workspace_root: &Path) -> Result<String, String> {
     let repo_root = resolve_git_root(workspace_root)?
         .ok_or_else(|| "No git repository found for workspace sync.".to_string())?;
-    let selected_paths = harness_status_paths_for_cleanup(&workspace_status_lines(&repo_root)?);
+    let selected_paths = filter_task_locks_without_versioned_checklist(
+        &repo_root,
+        harness_status_paths_for_cleanup(&workspace_status_lines(&repo_root)?),
+    );
     let mut committed_files = 0usize;
 
     if !selected_paths.is_empty() {
@@ -948,6 +999,47 @@ mod tests {
         assert_eq!(
             selected,
             vec!["epics/E0007-repohub-gui/T122-task/v1/plan.md".to_string()]
+        );
+    }
+
+    #[test]
+    fn test_filter_task_locks_without_versioned_checklist_skips_lock_only_task() {
+        let workspace = init_workspace(false);
+        let task_dir = workspace.path().join("epics/E0007-repohub-gui/T135-task");
+        fs::create_dir_all(&task_dir).unwrap();
+        fs::write(task_dir.join(".lock"), "{}\n").unwrap();
+
+        let selected = filter_task_locks_without_versioned_checklist(
+            workspace.path(),
+            vec![
+                "epics/E0007-repohub-gui/T135-task/.lock".to_string(),
+                "README.md".to_string(),
+            ],
+        );
+
+        assert_eq!(selected, vec!["README.md".to_string()]);
+    }
+
+    #[test]
+    fn test_filter_task_locks_without_versioned_checklist_allows_lock_with_checklist() {
+        let workspace = init_workspace(false);
+        let task_dir = workspace.path().join("epics/E0007-repohub-gui/T135-task");
+        fs::create_dir_all(task_dir.join("v1")).unwrap();
+        fs::write(task_dir.join(".lock"), "{}\n").unwrap();
+        fs::write(
+            task_dir.join("v1/checklist.md"),
+            "## Status: 🟡 In progress\n",
+        )
+        .unwrap();
+
+        let selected = filter_task_locks_without_versioned_checklist(
+            workspace.path(),
+            vec!["epics/E0007-repohub-gui/T135-task/.lock".to_string()],
+        );
+
+        assert_eq!(
+            selected,
+            vec!["epics/E0007-repohub-gui/T135-task/.lock".to_string()]
         );
     }
 
