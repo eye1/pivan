@@ -3,7 +3,7 @@ import { deriveAiSessionContext } from "../lib/aiSessionContext";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 
 describe("deriveAiSessionContext", () => {
-  it("derives latest assistant message, thinking messages, failed tools, and skills", () => {
+  it("derives latest assistant message, thinking messages, failed tools, commands, and deduped context reads", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "text", delta: "First assistant reply", ts: 1000 },
       { type: "thinking", delta: "Reasoning trace", ts: 1001, complete: true },
@@ -26,10 +26,27 @@ describe("deriveAiSessionContext", () => {
       },
       {
         type: "tool-use",
+        id: "read-command",
+        name: "read",
+        input: { path: "/ws/.claude/commands/rh-checkpoint.md" },
+        ts: 1004,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "read-command",
+        toolName: "read",
+        filePath: "/ws/.claude/commands/rh-checkpoint.md",
+        content: "command",
+        isError: false,
+        resultMeta: "20 lines",
+        ts: 1005,
+      },
+      {
+        type: "tool-use",
         id: "bash-fail",
         name: "bash",
         input: { command: "npm test" },
-        ts: 1004,
+        ts: 1006,
       },
       {
         type: "tool-result",
@@ -37,9 +54,9 @@ describe("deriveAiSessionContext", () => {
         toolName: "bash",
         content: "failed with exit code 1",
         isError: true,
-        ts: 1005,
+        ts: 1007,
       },
-      { type: "text", delta: "Latest assistant reply", ts: 1006 },
+      { type: "text", delta: "Latest assistant reply", ts: 1008 },
     ];
 
     const context = deriveAiSessionContext(log);
@@ -53,7 +70,10 @@ describe("deriveAiSessionContext", () => {
     expect(context.failedToolCalls).toEqual([
       expect.objectContaining({ name: "bash", summary: "npm test" }),
     ]);
-    expect(context.skills).toEqual([expect.objectContaining({ name: "rh-gh-git", readCount: 2 })]);
+    expect(context.contextLoads).toEqual([
+      expect.objectContaining({ kind: "command", name: "rh-checkpoint", readCount: 1 }),
+      expect.objectContaining({ kind: "skill", name: "rh-gh-git", readCount: 1 }),
+    ]);
   });
 
   it("retains compacted historical message summaries", () => {

@@ -77,6 +77,62 @@ describe("deriveResumedCockpitStateFromPiActivity", () => {
     });
   });
 
+  it("prefers durable result diff payloads over input-preview reconstruction", () => {
+    const result = deriveResumedCockpitStateFromPiActivity({
+      entries: [
+        { type: "user-input", text: "edit", ts: 1000 },
+        {
+          type: "tool-use",
+          id: "edit-1",
+          name: "edit",
+          input: { path: "src/App.tsx", edits: [{ oldText: "input-old", newText: "input-new" }] },
+          ts: 1001,
+        },
+        {
+          type: "tool-result",
+          toolUseId: "edit-1",
+          toolName: "edit",
+          filePath: "/workspace/src/App.tsx",
+          content: "ok",
+          isError: false,
+          ts: 1002,
+          diffPayload: {
+            before: "line before",
+            after: "line after",
+            source: "pi-rpc-tool-result-diff",
+            toolCallId: "edit-1",
+            toolName: "edit",
+            hunks: [
+              {
+                toolCallId: "edit-1",
+                toolName: "edit",
+                path: "/workspace/src/App.tsx",
+                beforeStartLine: 41,
+                beforeEndLine: 41,
+                afterStartLine: 41,
+                afterEndLine: 41,
+                oldText: "line before",
+                newText: "line after",
+                matchStatus: "pi-tool-diff",
+              },
+            ],
+          },
+        },
+      ],
+      sessionId: 77,
+      workspaceRoot: "/workspace",
+    });
+
+    expect(result.diffRecords).toHaveLength(1);
+    expect(result.diffRecords[0]).toMatchObject({
+      source: "pi-rpc-tool-result-diff",
+      before: "line before",
+      after: "line after",
+      meta: { notice: null },
+      hunks: [expect.objectContaining({ beforeStartLine: 41, afterStartLine: 41 })],
+    });
+  });
+
   it("keeps touched-file placeholders when exact diff input is unavailable", () => {
     const result = deriveResumedCockpitStateFromPiActivity({
       entries: [

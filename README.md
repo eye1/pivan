@@ -8,15 +8,42 @@ Desktop GUI for the RepoHub harness — macOS app built with Tauri 2 + React 19 
 # Dev mode (hot reload)
 ./launch-dev.sh
 
-# Production build
-./build-prod.sh
-
-# Launch production build
+# Production rebuild + restart (preferred local prod flow)
+IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')
+if [ -n "$IDENTITY" ]; then
+  REPOHUB_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
+else
+  ./install-prod.sh --no-sign
+fi
+pkill -f "RepoHub GUI.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
 ./launch-prod.sh
 
 # Stop
 pkill -f repohub-gui
 ```
+
+## Local production install and screenshots
+
+For reliable Pi RPC screenshot smoke tests, install production builds to a stable app path and grant macOS Screen Recording to that installed app once. When an agent is asked to “rebuild and restart production,” it should use the Quick start rebuild/restart block above, not `./build-prod.sh` plus `open` against the target bundle.
+
+Install/sign manually if needed:
+
+```bash
+# Optional but recommended: use a stable local Apple Development codesign identity
+security find-identity -v -p codesigning
+REPOHUB_CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" ./install-prod.sh
+
+# Or install without signing (works, but Screen Recording permission may be less durable)
+./install-prod.sh --no-sign
+
+./launch-prod.sh
+```
+
+If `security find-identity -v -p codesigning` shows no identities, create one through Xcode → Settings → Accounts → Manage Certificates → `+` → Apple Development, then rerun `./install-prod.sh --sign "<identity name>"`.
+
+Default install path: `~/Applications/RepoHub GUI.app`. Override with `REPOHUB_PROD_APP_PATH` or `--app-path`.
+
+Why: RepoHub GUI spawns `pi --mode rpc` itself, so Pi subprocess screenshots are attributed to the app process tree. A stable installed/signed `.app` gives macOS TCC a durable identity for Screen Recording across frequent rebuilds.
 
 ## Test / guardrails
 

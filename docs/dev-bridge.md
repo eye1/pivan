@@ -20,25 +20,40 @@ nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
 
 ### Production build
 
-First build the app:
+For production smoke tests, install the app to a stable path first. If the operator asks an agent to “rebuild and restart production,” use the signed install flow and restart the installed app:
 
 ```bash
 cd repohub-gui
-./build-prod.sh
+IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')
+if [ -n "$IDENTITY" ]; then
+  REPOHUB_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
+else
+  ./install-prod.sh --no-sign
+fi
+pkill -f "RepoHub GUI.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
+./launch-prod.sh
 ```
 
-Then launch the app binary directly so the bridge environment is inherited:
+For bridge smoke after install:
+
+Default path: `~/Applications/RepoHub GUI.app`. The installer builds the release bundle unless `--skip-build` is passed, copies it to the stable path, optionally signs it with `REPOHUB_CODESIGN_IDENTITY` / `--sign`, removes quarantine metadata, and prints Screen Recording guidance. If `security find-identity -v -p codesigning` shows no identities, create one through Xcode → Settings → Accounts → Manage Certificates → `+` → Apple Development, then rerun `./install-prod.sh --sign "<identity name>"`.
+
+Then launch the installed app binary directly so the bridge environment is inherited:
 
 ```bash
 scripts/launch_prod_smoke_bridge.sh
+# optional validation without launching:
+REPOHUB_DRY_RUN=1 scripts/launch_prod_smoke_bridge.sh
 ```
 
-Do **not** use `REPOHUB_SMOKE_BRIDGE=1 open "RepoHub GUI.app"` for smoke runs; LaunchServices is not reliable for passing shell env vars into the app. The helper script runs:
+Do **not** use `REPOHUB_SMOKE_BRIDGE=1 open "RepoHub GUI.app"` for smoke runs; LaunchServices is not reliable for passing shell env vars into the app. The helper script prefers:
 
 ```bash
 REPOHUB_SMOKE_BRIDGE=1 \
-  "src-tauri/target/release/bundle/macos/RepoHub GUI.app/Contents/MacOS/repohub-gui"
+  "$HOME/Applications/RepoHub GUI.app/Contents/MacOS/repohub-gui"
 ```
+
+If the installed app is missing, it falls back to `src-tauri/target/release/bundle/macos/RepoHub GUI.app`, but that fallback is less reliable for macOS Screen Recording permission persistence across rebuilds.
 
 Confirm the bridge is up:
 
@@ -255,7 +270,7 @@ A quick production-memory smoke sequence:
 
 ```bash
 cd repohub-gui
-./build-prod.sh
+./install-prod.sh
 scripts/launch_prod_smoke_bridge.sh
 scripts/dev_bridge.sh health
 scripts/dev_bridge.sh open-cockpit
@@ -284,7 +299,7 @@ Implementation:
 - `scripts/window_id.swift` locates an on-screen Tauri window by owner/title substring (`repohub-gui` by default) and activates it.
 - `scripts/capture_app_window.sh` calls `screencapture -l <window-id>`.
 
-macOS Screen Recording permission is required for the terminal/harness running the script. If permission is missing, `screencapture` may fail or capture a blank/blocked image.
+macOS Screen Recording permission is required for the responsible process running the script. In dev-mode agent smoke runs this is usually the terminal/harness process. In production Pi RPC smoke runs, RepoHub GUI spawns `pi --mode rpc`, so screenshots initiated by Pi are attributed to the RepoHub GUI app process tree. Install production builds to a stable path with `./install-prod.sh`, preferably signed with a stable local codesign identity, then grant Screen Recording once to `RepoHub GUI` in macOS Settings → Privacy & Security.
 
 ## Smoke-test helper
 

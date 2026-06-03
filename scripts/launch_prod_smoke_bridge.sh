@@ -3,14 +3,45 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-APP_BIN="src-tauri/target/release/bundle/macos/RepoHub GUI.app/Contents/MacOS/repohub-gui"
+APP_NAME="RepoHub GUI.app"
+INSTALLED_APP="${REPOHUB_PROD_APP_PATH:-$HOME/Applications/$APP_NAME}"
+TARGET_APP="src-tauri/target/release/bundle/macos/$APP_NAME"
 PORT="${REPOHUB_SMOKE_BRIDGE_PORT:-${REPOHUB_DEV_BRIDGE_PORT:-17654}}"
 LOG="${REPOHUB_PROD_SMOKE_LOG:-/tmp/repohub-gui-prod-smoke.log}"
+DRY_RUN="${REPOHUB_DRY_RUN:-0}"
 
-if [ ! -x "$APP_BIN" ]; then
-  echo "Production app binary not found: $APP_BIN" >&2
-  echo "Run ./build-prod.sh first." >&2
+APP_BIN=""
+APP_LABEL=""
+if [ -x "$INSTALLED_APP/Contents/MacOS/repohub-gui" ]; then
+  APP_BIN="$INSTALLED_APP/Contents/MacOS/repohub-gui"
+  APP_LABEL="installed stable path"
+elif [ -x "$TARGET_APP/Contents/MacOS/repohub-gui" ]; then
+  APP_BIN="$TARGET_APP/Contents/MacOS/repohub-gui"
+  APP_LABEL="target bundle fallback"
+else
+  echo "Production app binary not found." >&2
+  echo "Checked:" >&2
+  echo "  $INSTALLED_APP/Contents/MacOS/repohub-gui" >&2
+  echo "  $TARGET_APP/Contents/MacOS/repohub-gui" >&2
+  echo "Run ./install-prod.sh for stable Screen Recording permissions, or ./build-prod.sh for target fallback." >&2
   exit 1
+fi
+
+if [ "$APP_LABEL" != "installed stable path" ]; then
+  echo "⚠️  Stable installed app not found: $INSTALLED_APP" >&2
+  echo "   Production bridge smoke will use target fallback; Screen Recording permission may be flaky." >&2
+  echo "   Preferred setup: ./install-prod.sh" >&2
+fi
+
+if [ "$DRY_RUN" = "1" ]; then
+  echo "Dry run: RepoHub GUI production smoke bridge"
+  echo "port=$PORT"
+  echo "log=$LOG"
+  echo "app=$APP_BIN"
+  echo "mode=$APP_LABEL"
+  echo "command=REPOHUB_SMOKE_BRIDGE=1 REPOHUB_SMOKE_BRIDGE_PORT=$PORT nohup $APP_BIN > $LOG 2>&1 &"
+  echo "health=http://127.0.0.1:$PORT/health"
+  exit 0
 fi
 
 # Launch the app binary directly so the smoke-bridge environment is inherited.
@@ -22,4 +53,6 @@ echo "Started RepoHub GUI production smoke bridge"
 echo "pid=$PID"
 echo "port=$PORT"
 echo "log=$LOG"
+echo "app=$APP_BIN"
+echo "mode=$APP_LABEL"
 echo "health=http://127.0.0.1:$PORT/health"

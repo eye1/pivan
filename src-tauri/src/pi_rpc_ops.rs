@@ -1299,6 +1299,7 @@ pub(crate) fn load_session_activity(
         .map_err(|e| format!("Failed to open session history {}: {e}", path.display()))?;
     let reader = BufReader::new(file);
     let mut entries: Vec<JsonValue> = Vec::new();
+    let mut tool_calls: HashMap<String, (String, JsonValue)> = HashMap::new();
 
     for (line_index, line) in reader.lines().enumerate() {
         let raw = match line {
@@ -1359,6 +1360,10 @@ pub(crate) fn load_session_activity(
                                     block.get("name").and_then(|v| v.as_str()).unwrap_or("tool");
                                 let input =
                                     block.get("arguments").cloned().unwrap_or(JsonValue::Null);
+                                if !id.is_empty() {
+                                    tool_calls
+                                        .insert(id.to_string(), (name.to_string(), input.clone()));
+                                }
                                 entries.push(serde_json::json!({
                                     "type": "tool-use",
                                     "id": id,
@@ -1375,14 +1380,51 @@ pub(crate) fn load_session_activity(
             "toolResult" => {
                 let content =
                     message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
-                entries.push(serde_json::json!({
+                let tool_call_id = message
+                    .get("toolCallId")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                let stored_tool = tool_calls.get(tool_call_id);
+                let tool_name = message
+                    .get("toolName")
+                    .and_then(|v| v.as_str())
+                    .or_else(|| stored_tool.map(|(name, _)| name.as_str()))
+                    .unwrap_or("tool");
+                let file_path = stored_tool.and_then(|(_, input)| input_path(input));
+                let details_diff = message
+                    .get("details")
+                    .and_then(|details| details.get("diff"))
+                    .and_then(|value| value.as_str());
+                let diff_payload = details_diff.and_then(|diff| {
+                    let (_, input) = stored_tool?;
+                    let path = file_path.clone()?;
+                    diff_payload_from_pi_tool_diff(
+                        PendingFileEdit {
+                            tool_call_id: tool_call_id.to_string(),
+                            tool_name: tool_name.to_string(),
+                            path,
+                            before: None,
+                            input: input.clone(),
+                        },
+                        diff,
+                    )
+                    .ok()
+                });
+                let mut entry = serde_json::json!({
                     "type": "tool-result",
-                    "toolUseId": message.get("toolCallId").and_then(|v| v.as_str()).unwrap_or(""),
-                    "toolName": message.get("toolName").and_then(|v| v.as_str()).unwrap_or("tool"),
+                    "toolUseId": tool_call_id,
+                    "toolName": tool_name,
                     "content": content,
                     "isError": message.get("isError").and_then(|v| v.as_bool()).unwrap_or(false),
                     "ts": ts,
-                }));
+                });
+                if let Some(path) = file_path {
+                    entry["filePath"] = serde_json::json!(path.to_string_lossy());
+                }
+                if let Some(payload) = diff_payload {
+                    entry["diffPayload"] = serde_json::to_value(payload).unwrap_or(JsonValue::Null);
+                }
+                entries.push(entry);
             }
             _ => {}
         }
@@ -2259,6 +2301,60 @@ mod tests {
         assert_eq!(payload.hunks[0].after_start_line, Some(8));
         assert_eq!(payload.hunks[0].after_end_line, Some(42));
         assert_eq!(payload.hunks[0].match_status, "pi-tool-diff");
+    }
+
+    #[test]
+    fn test_load_session_activity_preserves_tool_result_diff_payload() {
+        let dir = tempdir().unwrap();
+        let edited_path = dir.path().join("src.rs");
+        let session_path = dir.path().join("session.jsonl");
+        let assistant = serde_json::json!({
+            "type": "message",
+            "id": "assistant-1",
+            "message": {
+                "role": "assistant",
+                "timestamp": 1000,
+                "content": [{
+                    "type": "toolCall",
+                    "id": "call_1",
+                    "name": "edit",
+                    "arguments": {"path": edited_path, "oldText": "old", "newText": "new"}
+                }]
+            }
+        });
+        let result = serde_json::json!({
+            "type": "message",
+            "id": "result-1",
+            "message": {
+                "role": "toolResult",
+                "timestamp": 1001,
+                "toolCallId": "call_1",
+                "toolName": "edit",
+                "content": [{"type": "text", "text": "ok"}],
+                "details": {"diff": " 9 before\n-10 old\n+10 new\n 11 after"}
+            }
+        });
+        fs::write(&session_path, format!("{}\n{}\n", assistant, result)).unwrap();
+
+        let loaded = load_session_activity(&session_path, 20, None).unwrap();
+        let entries = loaded["entries"].as_array().unwrap();
+        let tool_result = entries
+            .iter()
+            .find(|entry| entry["type"] == "tool-result")
+            .unwrap();
+
+        assert_eq!(
+            tool_result["filePath"].as_str().unwrap(),
+            edited_path.to_string_lossy()
+        );
+        assert_eq!(
+            tool_result["diffPayload"]["source"],
+            "pi-rpc-tool-result-diff"
+        );
+        assert_eq!(tool_result["diffPayload"]["before"], "before\nold\nafter");
+        assert_eq!(tool_result["diffPayload"]["after"], "before\nnew\nafter");
+        assert_eq!(tool_result["diffPayload"]["hunks"][0]["beforeStartLine"], 9);
+        assert_eq!(tool_result["diffPayload"]["hunks"][0]["afterStartLine"], 9);
     }
 
     #[test]

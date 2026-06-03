@@ -332,7 +332,7 @@ export function EditorArea() {
         <button
           className={`editor-action-btn${activeTab?.kind === "live-cockpit" ? " active" : ""}`}
           onClick={() => dispatch(userToggleCockpit())}
-          title="Toggle cockpit"
+          title="Toggle cockpit (⌘⇧K)"
         >
           ⚙
         </button>

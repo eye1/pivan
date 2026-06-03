@@ -2,7 +2,10 @@ import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { selectLivePiRpcSessionId } from "../store/selectors/harnessSelectors";
 import { selectPiRpcActivityLogForSession } from "../store/selectors/piRpcSelectors";
-import { selectAiMessagesPickerVisible } from "../store/selectors/uiPrefsSelectors";
+import {
+  selectAiMessagesPickerIncludeThinking,
+  selectAiMessagesPickerVisible,
+} from "../store/selectors/uiPrefsSelectors";
 import { userAiMessagesPickerHidden } from "../store/slices/uiPrefsSlice";
 import { aiMessageTabOpened } from "../store/slices/tabsSlice";
 import { deriveAiSessionContext, type AiSessionMessage } from "../lib/aiSessionContext";
@@ -29,11 +32,18 @@ function openMessage(dispatch: ReturnType<typeof useAppDispatch>, message: AiSes
 export function AiMessagesPickerModal() {
   const dispatch = useAppDispatch();
   const visible = useAppSelector(selectAiMessagesPickerVisible);
+  const includeThinking = useAppSelector(selectAiMessagesPickerIncludeThinking);
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
   const activityLog = useAppSelector((state: RootState) =>
     selectPiRpcActivityLogForSession(state, livePiRpcSessionId),
   );
-  const messages = useMemo(() => deriveAiSessionContext(activityLog).messages, [activityLog]);
+  const messages = useMemo(
+    () =>
+      deriveAiSessionContext(activityLog).messages.filter(
+        (message) => includeThinking || message.kind === "assistant",
+      ),
+    [activityLog, includeThinking],
+  );
 
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [filterText, setFilterText] = useState("");
@@ -139,8 +149,10 @@ export function AiMessagesPickerModal() {
     >
       <div className="recents-picker-card ai-messages-picker-card">
         <div className="recents-picker-header">
-          <span className="recents-picker-title">Recent AI messages</span>
-          <span className="recents-picker-cmd">⌘⇧E</span>
+          <span className="recents-picker-title">
+            Recent AI messages{includeThinking ? " + thinking" : ""}
+          </span>
+          <span className="recents-picker-cmd">⌘⇧E toggles thinking</span>
         </div>
         <input
           ref={inputRef}
@@ -167,7 +179,11 @@ export function AiMessagesPickerModal() {
         <div className="recents-picker-list ai-messages-picker-list" ref={listRef} tabIndex={-1}>
           {entries.length === 0 ? (
             <div className="recents-picker-empty">
-              {filterText ? "No matching AI messages" : "No assistant or thinking messages yet"}
+              {filterText
+                ? "No matching AI messages"
+                : includeThinking
+                  ? "No assistant or thinking messages yet"
+                  : "No assistant messages yet"}
             </div>
           ) : (
             entries.map((entry, index) => (

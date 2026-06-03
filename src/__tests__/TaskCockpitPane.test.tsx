@@ -370,7 +370,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-general-tool-calls")).toBeTruthy();
   });
 
-  it("surfaces latest assistant message, failed tools, and skills in General", () => {
+  it("surfaces latest assistant message, failed tools, skills, and commands in General", () => {
     const { store } = renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
@@ -417,10 +417,27 @@ describe("TaskCockpitPane — with data", () => {
               },
               {
                 type: "tool-use",
+                id: "read-command",
+                name: "read",
+                input: { path: "/ws/.claude/commands/rh-checkpoint.md" },
+                ts: 1003,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "read-command",
+                toolName: "read",
+                filePath: "/ws/.claude/commands/rh-checkpoint.md",
+                content: "command",
+                isError: false,
+                resultMeta: "20 lines",
+                ts: 1004,
+              },
+              {
+                type: "tool-use",
                 id: "bash-fail",
                 name: "bash",
                 input: { command: "npm test" },
-                ts: 1003,
+                ts: 1005,
               },
               {
                 type: "tool-result",
@@ -428,7 +445,7 @@ describe("TaskCockpitPane — with data", () => {
                 toolName: "bash",
                 content: "failed with exit code 1",
                 isError: true,
-                ts: 1004,
+                ts: 1006,
               },
             ],
           },
@@ -440,8 +457,11 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText(/Here is the \*\*latest\*\* assistant answer/)).toBeTruthy();
     expect(screen.getByText("Failed tool calls")).toBeTruthy();
     expect(screen.getByText(/failed with exit code 1/)).toBeTruthy();
-    expect(screen.getByText("Skills read")).toBeTruthy();
+    expect(screen.getByText("Skills & commands read")).toBeTruthy();
     expect(screen.getByText("rh-gh-git")).toBeTruthy();
+    expect(screen.getByText("rh-checkpoint")).toBeTruthy();
+    expect(screen.getByText(/skill · 1 read/)).toBeTruthy();
+    expect(screen.getByText(/command · 1 read/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Open message/i }));
     const aiTab = Object.values(store.getState().tabs.byId).find(

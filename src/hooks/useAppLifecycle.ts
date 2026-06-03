@@ -3,7 +3,12 @@
 import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
-import { userAiMessagesPickerShown, userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
+import {
+  userAiMessagesPickerShown,
+  userAiMessagesPickerThinkingToggled,
+  userRecentsPickerShown,
+} from "../store/slices/uiPrefsSlice";
+import { userToggleCockpit } from "../store/thunks/tabsThunks";
 import {
   setPerformanceTraceWorkspaceRoot,
   startMainThreadStallMonitor,
@@ -12,6 +17,9 @@ import {
 export function useAppLifecycle() {
   const dispatch = useAppDispatch();
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
+  const aiMessagesPickerVisible = useAppSelector(
+    (s: RootState) => s.uiPrefs.aiMessagesPickerVisible,
+  );
 
   useEffect(() => {
     setPerformanceTraceWorkspaceRoot(workspaceRoot);
@@ -26,13 +34,24 @@ export function useAppLifecycle() {
         e.preventDefault();
         e.stopPropagation();
         if (e.shiftKey) {
-          dispatch(userAiMessagesPickerShown());
+          dispatch(
+            aiMessagesPickerVisible
+              ? userAiMessagesPickerThinkingToggled()
+              : userAiMessagesPickerShown(),
+          );
         } else {
           dispatch(userRecentsPickerShown());
         }
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        e.stopPropagation();
+        void dispatch(userToggleCockpit());
       }
     };
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, [dispatch]);
+  }, [aiMessagesPickerVisible, dispatch]);
 }

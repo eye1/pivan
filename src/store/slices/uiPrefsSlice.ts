@@ -25,6 +25,8 @@ export interface UiPrefsState {
   recentsPickerVisible: boolean;
   /** T135 — AI message picker modal visibility; purely user-driven */
   aiMessagesPickerVisible: boolean;
+  /** T136 v2 — repeated AI picker shortcut toggles thinking entries while picker is open */
+  aiMessagesPickerIncludeThinking: boolean;
   autoCommitEnabled: boolean;
   /** T084 — persistent notifications (not auto-cleared by thunks). */
   notifications: Notification[];
@@ -57,6 +59,7 @@ const initialState: UiPrefsState = {
   cockpitVisible: true, // not persisted — default editor surface is the cockpit
   recentsPickerVisible: false, // not persisted — ephemeral UI state
   aiMessagesPickerVisible: false, // not persisted — ephemeral UI state
+  aiMessagesPickerIncludeThinking: false, // not persisted — assistant-only by default
   autoCommitEnabled: loadPref<boolean>("repohub-gui.auto-commit-enabled", false),
   notifications: [],
   workspaceError: null,
@@ -114,10 +117,15 @@ export const uiPrefsSlice = createSlice({
     /** T135 — user opens AI messages picker via shortcut/button */
     aiMessagesPickerShown(state) {
       state.aiMessagesPickerVisible = true;
+      state.aiMessagesPickerIncludeThinking = false;
     },
     /** T135 — user dismisses AI messages picker */
     aiMessagesPickerHidden(state) {
       state.aiMessagesPickerVisible = false;
+    },
+    /** T136 v2 — user repeats Cmd+Shift+E while picker is open */
+    aiMessagesPickerThinkingToggled(state) {
+      state.aiMessagesPickerIncludeThinking = !state.aiMessagesPickerIncludeThinking;
     },
     autoCommitSet(state, action: PayloadAction<boolean>) {
       state.autoCommitEnabled = action.payload;
@@ -158,6 +166,7 @@ export const {
   recentsPickerHidden: userRecentsPickerHidden,
   aiMessagesPickerShown: userAiMessagesPickerShown,
   aiMessagesPickerHidden: userAiMessagesPickerHidden,
+  aiMessagesPickerThinkingToggled: userAiMessagesPickerThinkingToggled,
   autoCommitSet,
   notificationPush,
   notificationDismiss,

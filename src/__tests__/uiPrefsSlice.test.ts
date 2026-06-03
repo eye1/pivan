@@ -34,6 +34,9 @@ describe("uiPrefsSlice — initial state", () => {
     expect(state.sidebarHidden).toBe(false);
     expect(state.cockpitRailWidth).toBe(280);
     expect(state.cockpitVisible).toBe(true);
+    expect(state.recentsPickerVisible).toBe(false);
+    expect(state.aiMessagesPickerVisible).toBe(false);
+    expect(state.aiMessagesPickerIncludeThinking).toBe(false);
     expect(state.autoCommitEnabled).toBe(false);
     expect(state.workspaceError).toBeNull();
   });
@@ -97,6 +100,7 @@ describe("uiPrefsSlice — hideDoneToggled", () => {
       cockpitVisible: false,
       recentsPickerVisible: false,
       aiMessagesPickerVisible: false,
+      aiMessagesPickerIncludeThinking: false,
       autoCommitEnabled: false,
       notifications: [],
       workspaceError: null,
@@ -175,12 +179,38 @@ describe("uiPrefsSlice — cockpit visibility", () => {
       cockpitVisible: true,
       recentsPickerVisible: false,
       aiMessagesPickerVisible: false,
+      aiMessagesPickerIncludeThinking: false,
       autoCommitEnabled: false,
       notifications: [],
       workspaceError: null,
     };
     const state = reducer(prev, userCockpitHidden());
     expect(state.cockpitVisible).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// AI messages picker
+// ---------------------------------------------------------------------------
+
+describe("uiPrefsSlice — AI messages picker", () => {
+  it("opens assistant-only by default", () => {
+    const prev = reducer(undefined, actions.aiMessagesPickerThinkingToggled());
+    expect(prev.aiMessagesPickerIncludeThinking).toBe(true);
+
+    const state = reducer(prev, actions.aiMessagesPickerShown());
+
+    expect(state.aiMessagesPickerVisible).toBe(true);
+    expect(state.aiMessagesPickerIncludeThinking).toBe(false);
+  });
+
+  it("toggles thinking visibility while picker is open", () => {
+    const open = reducer(undefined, actions.aiMessagesPickerShown());
+    const withThinking = reducer(open, actions.aiMessagesPickerThinkingToggled());
+    const assistantOnly = reducer(withThinking, actions.aiMessagesPickerThinkingToggled());
+
+    expect(withThinking.aiMessagesPickerIncludeThinking).toBe(true);
+    expect(assistantOnly.aiMessagesPickerIncludeThinking).toBe(false);
   });
 });
 
@@ -219,6 +249,7 @@ describe("uiPrefsSlice — workspaceErrorSet", () => {
       cockpitVisible: false,
       recentsPickerVisible: false,
       aiMessagesPickerVisible: false,
+      aiMessagesPickerIncludeThinking: false,
       autoCommitEnabled: false,
       notifications: [],
       workspaceError: "stale error",

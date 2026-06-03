@@ -45,6 +45,7 @@ vi.mock("../store/hooks", () => ({
         cockpitVisible: true,
         recentsPickerVisible: false,
         aiMessagesPickerVisible: false,
+        aiMessagesPickerIncludeThinking: false,
         autoCommitEnabled: false,
         notifications: [],
         workspaceError: null,

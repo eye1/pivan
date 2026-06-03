@@ -20,7 +20,8 @@ interface FailedToolCallSummary {
   ts: number;
 }
 
-interface SkillActivitySummary {
+interface ContextLoadSummary {
+  kind: "skill" | "command";
   name: string;
   path: string;
   readCount: number;
@@ -31,7 +32,7 @@ export interface AiSessionContext {
   messages: AiSessionMessage[];
   latestAssistantMessage: AiSessionMessage | null;
   failedToolCalls: FailedToolCallSummary[];
-  skills: SkillActivitySummary[];
+  contextLoads: ContextLoadSummary[];
 }
 
 interface ToolUseSnapshot {
@@ -75,27 +76,51 @@ function compactToolName(entry: Extract<PiRpcActivityEntry, { type: "compact" }>
   return entry.title;
 }
 
-function skillNameFromPath(path: string | null | undefined): string | null {
+function contextLoadFromPath(
+  path: string | null | undefined,
+): Pick<ContextLoadSummary, "kind" | "name" | "path"> | null {
   if (!path) return null;
   const parts = path.split(/[\\/]+/).filter(Boolean);
+
   const skillIndex = parts.lastIndexOf("skills");
-  if (skillIndex === -1) return null;
-  const next = parts[skillIndex + 1];
-  if (!next || next.toLowerCase() === "skill.md") return null;
-  return next;
+  if (skillIndex !== -1) {
+    const next = parts[skillIndex + 1];
+    if (next && next.toLowerCase() !== "skill.md") {
+      return { kind: "skill", name: next, path };
+    }
+  }
+
+  const claudeIndex = parts.lastIndexOf(".claude");
+  if (claudeIndex !== -1 && parts[claudeIndex + 1] === "commands") {
+    const fileName = parts[parts.length - 1] ?? "command";
+    const name = fileName.replace(/\.md$/i, "");
+    if (name) return { kind: "command", name, path };
+  }
+
+  return null;
 }
 
-function addSkill(
-  skills: Map<string, SkillActivitySummary>,
+function readDedupKey(toolUseId: string | null | undefined, path: string): string {
+  return toolUseId ? `tool:${toolUseId}` : `path:${path}`;
+}
+
+function addContextLoad(
+  loads: Map<string, ContextLoadSummary>,
+  countedReads: Set<string>,
   path: string | null | undefined,
   ts: number,
+  toolUseId?: string | null,
 ): void {
-  const name = skillNameFromPath(path);
-  if (!name || !path) return;
-  const previous = skills.get(name);
-  skills.set(name, {
-    name,
-    path,
+  const load = contextLoadFromPath(path);
+  if (!load) return;
+  const dedupKey = readDedupKey(toolUseId, load.path);
+  if (countedReads.has(dedupKey)) return;
+  countedReads.add(dedupKey);
+
+  const summaryKey = `${load.kind}:${load.name}`;
+  const previous = loads.get(summaryKey);
+  loads.set(summaryKey, {
+    ...load,
     readCount: (previous?.readCount ?? 0) + 1,
     lastReadTs: Math.max(previous?.lastReadTs ?? 0, ts),
   });
@@ -147,7 +172,10 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
   const messages: AiSessionMessage[] = [];
   const failedToolCalls: FailedToolCallSummary[] = [];
   const toolUses = new Map<string, ToolUseSnapshot>();
-  const skills = new Map<string, SkillActivitySummary>();
+  const readToolUses: ToolUseSnapshot[] = [];
+  const readResultsSeen = new Set<string>();
+  const contextLoads = new Map<string, ContextLoadSummary>();
+  const countedContextReads = new Set<string>();
 
   activityLog.forEach((entry, index) => {
     const message = messageFromEntry(entry, index);
@@ -162,7 +190,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
         path,
         ts: entry.ts,
       });
-      if (entry.name.toLowerCase() === "read") addSkill(skills, path, entry.ts);
+      if (entry.name.toLowerCase() === "read") readToolUses.push(toolUses.get(entry.id)!);
       return;
     }
 
@@ -170,7 +198,12 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
       const toolUse = toolUses.get(entry.toolUseId);
       const name = entry.toolName ?? toolUse?.name ?? "tool";
       const path = entry.filePath ?? toolUse?.path ?? null;
-      if (name.toLowerCase() === "read") addSkill(skills, path, entry.ts);
+      if (name.toLowerCase() === "read") {
+        readResultsSeen.add(entry.toolUseId);
+        if (!entry.isError) {
+          addContextLoad(contextLoads, countedContextReads, path, entry.ts, entry.toolUseId);
+        }
+      }
       if (entry.isError) {
         failedToolCalls.push({
           id: entry.toolUseId,
@@ -185,7 +218,15 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
 
     if (entry.type === "compact" && entry.originalType === "tool-result") {
       const name = compactToolName(entry);
-      if (name.toLowerCase() === "read") addSkill(skills, entry.filePath, entry.ts);
+      if (name.toLowerCase() === "read" && !entry.isError) {
+        addContextLoad(
+          contextLoads,
+          countedContextReads,
+          entry.filePath,
+          entry.ts,
+          entry.toolUseId ?? entry.id,
+        );
+      }
       if (entry.isError) {
         failedToolCalls.push({
           id: entry.toolUseId ?? entry.id,
@@ -198,6 +239,11 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
     }
   });
 
+  for (const readUse of readToolUses) {
+    if (readResultsSeen.has(readUse.id)) continue;
+    addContextLoad(contextLoads, countedContextReads, readUse.path, readUse.ts, readUse.id);
+  }
+
   const sortedMessages = messages.sort((left, right) => right.ts - left.ts);
   const latestAssistantMessage =
     sortedMessages.find((message) => message.kind === "assistant") ?? null;
@@ -206,6 +252,8 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
     messages: sortedMessages,
     latestAssistantMessage,
     failedToolCalls: failedToolCalls.sort((left, right) => right.ts - left.ts),
-    skills: Array.from(skills.values()).sort((left, right) => right.lastReadTs - left.lastReadTs),
+    contextLoads: Array.from(contextLoads.values()).sort(
+      (left, right) => right.lastReadTs - left.lastReadTs,
+    ),
   };
 }

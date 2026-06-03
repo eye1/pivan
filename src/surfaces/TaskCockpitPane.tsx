@@ -291,7 +291,7 @@ export function TaskCockpitPane() {
   );
   const latestAssistantMessage = aiSessionContext.latestAssistantMessage;
   const failedToolCalls = aiSessionContext.failedToolCalls;
-  const skillActivity = aiSessionContext.skills;
+  const contextLoads = aiSessionContext.contextLoads;
 
   useCockpitAutoSelect(liveCockpitSessionId);
 
@@ -675,36 +675,36 @@ export function TaskCockpitPane() {
     );
   }
 
-  function renderSkillActivity() {
+  function renderContextLoads() {
     return (
       <section className="cockpit-session-widget task-cockpit-skills-widget">
         <div className="cockpit-session-widget-header">
           <div>
-            <h3>Skills read</h3>
+            <h3>Skills & commands read</h3>
             <p>
-              {skillActivity.length === 0
-                ? "No skill files detected in read activity."
-                : "Skill references detected from read tool activity."}
+              {contextLoads.length === 0
+                ? "No skill or command files detected in read activity."
+                : "Skills and slash-command docs detected from read tool activity."}
             </p>
           </div>
-          {skillActivity.length > 0 ? (
+          {contextLoads.length > 0 ? (
             <span className="cockpit-session-widget-count">
-              {skillActivity.length} skill{skillActivity.length === 1 ? "" : "s"}
+              {contextLoads.length} item{contextLoads.length === 1 ? "" : "s"}
             </span>
           ) : null}
         </div>
-        {skillActivity.length === 0 ? (
-          <div className="cockpit-read-files-empty">No skills read yet.</div>
+        {contextLoads.length === 0 ? (
+          <div className="cockpit-read-files-empty">No skills or commands read yet.</div>
         ) : (
           <div className="task-cockpit-skill-list">
-            {skillActivity.map((skill) => (
-              <article key={skill.name} className="task-cockpit-skill-row">
-                <span className="cockpit-read-file-name">{skill.name}</span>
+            {contextLoads.map((load) => (
+              <article key={`${load.kind}:${load.name}`} className="task-cockpit-skill-row">
+                <span className="cockpit-read-file-name">{load.name}</span>
                 <span className="cockpit-read-file-path">
-                  {workspaceRelativePath(skill.path, workspaceRoot)}
+                  {workspaceRelativePath(load.path, workspaceRoot)}
                 </span>
                 <span className="cockpit-read-file-meta">
-                  {skill.readCount} read{skill.readCount === 1 ? "" : "s"}
+                  {load.kind} · {load.readCount} read{load.readCount === 1 ? "" : "s"}
                 </span>
               </article>
             ))}
@@ -722,7 +722,7 @@ export function TaskCockpitPane() {
           {renderFailedToolCalls()}
         </section>
         <section className="task-cockpit-column task-cockpit-general-tool-calls">
-          {renderSkillActivity()}
+          {renderContextLoads()}
           {renderToolCalls()}
         </section>
       </div>

@@ -24,6 +24,7 @@ const DEFAULT_UI_PREFS: UiPrefsState = {
   notifications: [],
   recentsPickerVisible: false,
   aiMessagesPickerVisible: false,
+  aiMessagesPickerIncludeThinking: false,
 };
 
 function createStore(autoCommitEnabled = false) {
