@@ -1,0 +1,163 @@
+import type { EpicSummary, TaskSummary } from "../types";
+import { isActiveTask, isDoneTask } from "../parsers/status-helpers";
+
+export type KanbanLaneId =
+  | "intake"
+  | "plan"
+  | "analysis"
+  | "coding"
+  | "qa"
+  | "review-pr"
+  | "integrate"
+  | "done";
+
+export type KanbanLane = {
+  id: KanbanLaneId;
+  title: string;
+  description: string;
+};
+
+export const KANBAN_LANES: KanbanLane[] = [
+  { id: "intake", title: "Intake", description: "Captured but not ready to execute" },
+  { id: "plan", title: "Plan", description: "Scope, phases, risks, and acceptance" },
+  { id: "analysis", title: "Analysis", description: "Research and approach selection" },
+  { id: "coding", title: "Coding", description: "Implementation or artifact production" },
+  { id: "qa", title: "QA", description: "Guardrails, tests, and smoke evidence" },
+  { id: "review-pr", title: "Review/PR", description: "PR and review feedback" },
+  { id: "integrate", title: "Integrate", description: "Merge, build, deploy, and release gates" },
+  { id: "done", title: "Done", description: "Accepted, closed, or cancelled" },
+];
+
+export type KanbanCardStatus = "todo" | "active" | "done";
+
+export type KanbanCard = {
+  epicId: string;
+  epicSlug: string;
+  epicPath: string;
+  task: TaskSummary;
+  laneId: KanbanLaneId;
+  status: KanbanCardStatus;
+  laneReason: string;
+  nextAction: string;
+  overlays: {
+    locked: boolean;
+    blocked: boolean;
+    projectionOnly: boolean;
+  };
+};
+
+const LANE_BY_ID = Object.fromEntries(KANBAN_LANES.map((lane) => [lane.id, lane])) as Record<
+  KanbanLaneId,
+  KanbanLane
+>;
+
+function normalizedStatus(task: TaskSummary) {
+  return task.statusText?.toLowerCase() ?? "";
+}
+
+function isTodoLikeTask(task: TaskSummary) {
+  const status = normalizedStatus(task);
+  return (
+    !status ||
+    status.startsWith("🔴") ||
+    status.startsWith("🔵") ||
+    status.includes("not started") ||
+    status.includes("todo") ||
+    status.includes("proposed")
+  );
+}
+
+function isBlockedTask(task: TaskSummary) {
+  const status = normalizedStatus(task);
+  return status.startsWith("🔴") || status.includes("blocked");
+}
+
+function progressForLane(task: TaskSummary) {
+  if (typeof task.progressPercent === "number") return task.progressPercent;
+  if (isDoneTask(task)) return 100;
+  if (isActiveTask(task)) return 50;
+  return 0;
+}
+
+function deriveKanbanLane(task: TaskSummary): { laneId: KanbanLaneId; reason: string } {
+  if (isDoneTask(task)) {
+    return { laneId: "done", reason: "terminal task status" };
+  }
+  if (isTodoLikeTask(task)) {
+    return { laneId: "intake", reason: "todo/not-started task status" };
+  }
+
+  const progress = progressForLane(task);
+  if (progress >= 100) return { laneId: "done", reason: "100% progress" };
+  if (progress >= 95) return { laneId: "integrate", reason: "95–99% progress" };
+  if (progress >= 85) return { laneId: "review-pr", reason: "85–94% progress" };
+  if (progress >= 70) return { laneId: "qa", reason: "70–84% progress" };
+  if (progress >= 45) return { laneId: "coding", reason: "45–69% progress" };
+  if (progress >= 25) return { laneId: "analysis", reason: "25–44% progress" };
+  return { laneId: "plan", reason: "active task under 25% progress" };
+}
+
+function nextActionForLane(laneId: KanbanLaneId) {
+  switch (laneId) {
+    case "intake":
+      return "Define plan and checklist.";
+    case "plan":
+      return "Complete planning and entry criteria.";
+    case "analysis":
+      return "Record findings and implementation approach.";
+    case "coding":
+      return "Continue implementation on the task branch.";
+    case "qa":
+      return "Run guardrails and capture smoke evidence.";
+    case "review-pr":
+      return "Open/update PR and process review.";
+    case "integrate":
+      return "Confirm merge/build/deploy approvals.";
+    case "done":
+      return "Closed or cancelled.";
+  }
+}
+
+function taskStatusCategory(task: TaskSummary): KanbanCardStatus {
+  if (isDoneTask(task)) return "done";
+  if (isActiveTask(task)) return "active";
+  return "todo";
+}
+
+export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
+  return epics.flatMap((epic) =>
+    epic.tasks.map((task) => {
+      const { laneId, reason } = deriveKanbanLane(task);
+      return {
+        epicId: epic.id,
+        epicSlug: epic.slug,
+        epicPath: epic.path,
+        task,
+        laneId,
+        status: taskStatusCategory(task),
+        laneReason: reason,
+        nextAction: nextActionForLane(laneId),
+        overlays: {
+          locked: Boolean(task.lock),
+          blocked: isBlockedTask(task),
+          projectionOnly: true,
+        },
+      } satisfies KanbanCard;
+    }),
+  );
+}
+
+export function groupKanbanCardsByLane(cards: KanbanCard[]) {
+  const grouped = KANBAN_LANES.reduce(
+    (acc, lane) => ({ ...acc, [lane.id]: [] }),
+    {} as Record<KanbanLaneId, KanbanCard[]>,
+  );
+  cards.forEach((card) => {
+    grouped[card.laneId].push(card);
+  });
+  return grouped;
+}
+
+export function getKanbanLaneTitle(laneId: KanbanLaneId) {
+  return LANE_BY_ID[laneId].title;
+}

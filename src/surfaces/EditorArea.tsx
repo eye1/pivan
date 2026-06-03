@@ -1,4 +1,4 @@
-import { useMemo, useCallback } from "react";
+import { useMemo, useCallback, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
   selectOpenTabs,
@@ -13,24 +13,41 @@ import {
   selectIsLoadingDiff,
   selectDiffNotice,
 } from "../store/selectors/gitSelectors";
-import { refreshActiveTab, userToggleCockpit } from "../store/thunks/tabsThunks";
+import {
+  openTaskArtifactForTask,
+  refreshActiveTab,
+  userToggleCockpit,
+} from "../store/thunks/tabsThunks";
 import { loadDiff } from "../store/thunks/gitThunks";
-import { tabMarkdownModeChanged, agentDiffTabUpdated } from "../store/slices/tabsSlice";
-import { userAiMessagesPickerShown, userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
+import {
+  tabMarkdownModeChanged,
+  agentDiffTabUpdated,
+  userTabActivated,
+} from "../store/slices/tabsSlice";
+import {
+  userAiMessagesPickerShown,
+  userCockpitShown,
+  userRecentsPickerShown,
+} from "../store/slices/uiPrefsSlice";
 import { persistAutoCommitPref } from "../store/thunks/autocommitThunks";
 import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
-import type { AgentDiffTab, EditRecord, MarkdownMode } from "../types";
+import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
 import { TaskCockpitPane } from "./TaskCockpitPane";
 import { TabEditorPane } from "./TabEditorPane";
+import { KanbanBoardPane } from "../components/KanbanBoardPane";
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
 import { relativeTime } from "../utils";
+import { openTaskByPath } from "../store/thunks/selectionThunks";
+import { refreshWorkspaceSummary } from "../store/thunks/workspaceThunks";
+import { selectHighlightedTaskPath } from "../store/selectors/selectionSelectors";
 
 import { useEditWindow } from "../hooks/useEditWindow";
 import { DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
+import { LIVE_COCKPIT_TAB_ID } from "../types";
 
 function AgentDiffViewer({
   tab,
@@ -158,7 +175,10 @@ function DiffViewerPane({
 export function EditorArea() {
   const dispatch = useAppDispatch();
   const { dictationState, toggleDictation } = useDictation();
+  const [showKanbanBoard, setShowKanbanBoard] = useState(false);
   const autoCommitEnabled = useAppSelector((s: RootState) => s.uiPrefs.autoCommitEnabled);
+  const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
+  const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
 
   // Tabs — from Redux
   const openTabs = useAppSelector(selectOpenTabs);
@@ -176,15 +196,20 @@ export function EditorArea() {
   const isLoadingDiff = useAppSelector(selectIsLoadingDiff);
 
   const handleRefreshTab = useCallback(() => {
+    if (showKanbanBoard) {
+      dispatch(refreshWorkspaceSummary());
+      return;
+    }
     if (!activeTab) return;
     if (activeTab.kind === "git-diff") {
       dispatch(loadDiff({ path: activeTab.path, openTabs }));
       return;
     }
     dispatch(refreshActiveTab());
-  }, [dispatch, activeTab, openTabs]);
+  }, [dispatch, showKanbanBoard, activeTab, openTabs]);
 
   const markdownMode: MarkdownMode = useMemo(() => {
+    if (showKanbanBoard) return "preview";
     if (!activeTab) return "split";
     if (
       activeTab.isReadOnly ||
@@ -193,11 +218,12 @@ export function EditorArea() {
     )
       return "preview";
     return resolveTabMarkdownMode(activeTab, markdownModes, markdownModesByPath);
-  }, [activeTab, markdownModes, markdownModesByPath]);
+  }, [showKanbanBoard, activeTab, markdownModes, markdownModesByPath]);
 
   // T083 — breadcrumb: filename from tab name, trail is workspace-relative directory path
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? "");
   const breadcrumb = useMemo(() => {
+    if (showKanbanBoard) return { filename: "Kanban board", trail: "projection-only" };
     if (!activeTab || activeTab.kind === "live-cockpit") return null;
     const path = activeTab.path;
     const filename = activeTab.name;
@@ -210,16 +236,28 @@ export function EditorArea() {
     // Trail = everything except the filename
     const trail = parts.length > 1 ? parts.slice(0, -1).join("/") : "";
     return { filename, trail };
-  }, [activeTab, workspaceRoot]);
+  }, [showKanbanBoard, activeTab, workspaceRoot]);
 
   const activeTabEditorViewState = useAppSelector(selectActiveTabEditorViewState);
+
+  function openKanbanTask(task: TaskSummary) {
+    void dispatch(openTaskByPath({ taskPath: task.path }));
+    dispatch(userCockpitShown());
+    dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+    setShowKanbanBoard(false);
+  }
+
+  function openKanbanArtifact(task: TaskSummary, fileName: string) {
+    setShowKanbanBoard(false);
+    void dispatch(openTaskArtifactForTask({ task, fileName }));
+  }
 
   return (
     <section className="panel editor-panel">
       <div className="panel-header editor-tabs">
         {/* T083 — breadcrumb + actions (no tab strip) */}
         {/* Markdown mode buttons first (left), so right-side controls stay fixed */}
-        {activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" ? (
+        {!showKanbanBoard && activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" ? (
           <div className="tab-strip">
             {(activeTab.isReadOnly
               ? (["preview"] as MarkdownMode[])
@@ -255,7 +293,7 @@ export function EditorArea() {
           )}
         </div>
 
-        {activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" ? (
+        {!showKanbanBoard && activeTab?.isMarkdown && activeTab.kind !== "live-cockpit" ? (
           <div className="tab-strip">
             <button
               className="tab"
@@ -267,9 +305,11 @@ export function EditorArea() {
           </div>
         ) : null}
 
-        {(activeTab?.isMarkdown && activeTab.kind !== "ai-message") ||
-        activeTab?.kind === "live-cockpit" ||
-        activeTab?.kind === "git-diff" ? (
+        {showKanbanBoard ||
+        (!showKanbanBoard &&
+          ((activeTab?.isMarkdown && activeTab.kind !== "ai-message") ||
+            activeTab?.kind === "live-cockpit" ||
+            activeTab?.kind === "git-diff")) ? (
           <div className="tab-strip">
             <button className="tab" onClick={handleRefreshTab} title="Refresh content">
               ↺
@@ -328,10 +368,23 @@ export function EditorArea() {
           ⌘⇧E
         </button>
 
+        {/* Kanban board toggle */}
+        <button
+          className={`editor-action-btn${showKanbanBoard ? " active" : ""}`}
+          onClick={() => setShowKanbanBoard((visible) => !visible)}
+          title="Toggle Kanban board"
+          aria-label="Toggle Kanban board"
+        >
+          ▦
+        </button>
+
         {/* Cockpit toggle */}
         <button
-          className={`editor-action-btn${activeTab?.kind === "live-cockpit" ? " active" : ""}`}
-          onClick={() => dispatch(userToggleCockpit())}
+          className={`editor-action-btn${!showKanbanBoard && activeTab?.kind === "live-cockpit" ? " active" : ""}`}
+          onClick={() => {
+            setShowKanbanBoard(false);
+            dispatch(userToggleCockpit());
+          }}
           title="Toggle cockpit (⌘⇧K)"
         >
           ⚙
@@ -341,7 +394,14 @@ export function EditorArea() {
       </div>
 
       <div className="panel-body editor-surface">
-        {activeTab ? (
+        {showKanbanBoard ? (
+          <KanbanBoardPane
+            workspace={workspaceSummary}
+            selectedTaskPath={highlightedTaskPath}
+            onOpenTask={openKanbanTask}
+            onOpenArtifact={openKanbanArtifact}
+          />
+        ) : activeTab ? (
           <div key={activeTab.id} className="tab-panel-inner is-active">
             {activeTab.kind === "agent-diff" ? (
               <AgentDiffViewer

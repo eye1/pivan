@@ -1,0 +1,100 @@
+import { describe, expect, it } from "vitest";
+import { deriveKanbanCards, groupKanbanCardsByLane } from "../lib/kanbanBoard";
+import { makeTaskSummary, makeWorkspaceSummary } from "./factories";
+
+function laneForTask(overrides: Parameters<typeof makeTaskSummary>[0]) {
+  const [card] = deriveKanbanCards([
+    {
+      id: "E0007",
+      slug: "repohub-gui",
+      path: "/ws/epics/E0007-repohub-gui",
+      statusText: "🟡 In progress",
+      tasks: [makeTaskSummary(overrides)],
+    },
+  ]);
+  return card?.laneId;
+}
+
+function laneForProgress(progressPercent: number) {
+  return laneForTask({
+    statusText: "🟡 In progress",
+    progressPercent,
+    progressText: `${progressPercent}%`,
+  });
+}
+
+describe("kanbanBoard derivation", () => {
+  it.each([
+    [0, "plan"],
+    [24, "plan"],
+    [25, "analysis"],
+    [44, "analysis"],
+    [45, "coding"],
+    [69, "coding"],
+    [70, "qa"],
+    [84, "qa"],
+    [85, "review-pr"],
+    [94, "review-pr"],
+    [95, "integrate"],
+    [99, "integrate"],
+  ] as const)("maps active progress %s to %s", (progress, laneId) => {
+    expect(laneForProgress(progress)).toBe(laneId);
+  });
+
+  it("maps not-started tasks to Intake before progress bands", () => {
+    expect(
+      laneForTask({ statusText: "🟡 Not started", progressPercent: 0, progressText: "0%" }),
+    ).toBe("intake");
+  });
+
+  it("maps done and cancelled tasks to Done", () => {
+    expect(laneForTask({ statusText: "✅ Done" })).toBe("done");
+    expect(laneForTask({ statusText: "❌ Cancelled" })).toBe("done");
+  });
+
+  it("derives cards with epic context and overlays", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [
+            makeTaskSummary({
+              id: "T140",
+              slug: "projection-board",
+              path: "/ws/epics/E0007/T140",
+              statusText: "🟡 In progress — blocked by test",
+              progressPercent: 70,
+              lock: { owner: "agent", started: "2026-06-03T00:00:00Z" },
+            }),
+          ],
+        },
+      ],
+    });
+
+    const [card] = deriveKanbanCards(workspace.epics);
+    expect(card?.epicId).toBe("E0007");
+    expect(card?.laneId).toBe("qa");
+    expect(card?.overlays.locked).toBe(true);
+    expect(card?.overlays.blocked).toBe(true);
+    expect(card?.overlays.projectionOnly).toBe(true);
+  });
+
+  it("groups cards by all lanes with empty lane arrays", () => {
+    const cards = deriveKanbanCards([
+      {
+        id: "E0007",
+        slug: "repohub-gui",
+        path: "/ws/epics/E0007-repohub-gui",
+        statusText: "🟡 In progress",
+        tasks: [makeTaskSummary({ progressPercent: 70 })],
+      },
+    ]);
+    const grouped = groupKanbanCardsByLane(cards);
+    expect(grouped.qa).toHaveLength(1);
+    expect(grouped.intake).toHaveLength(0);
+    expect(grouped.done).toHaveLength(0);
+  });
+});
