@@ -182,6 +182,12 @@ function lowerMetadataParts(metadata: KanbanMetadata | null) {
     metadata.handoffNextAction,
     metadata.handoffResumePrompt,
     metadata.handoffEvidence,
+    metadata.pushback?.failedCheck,
+    metadata.pushback?.observed,
+    metadata.pushback?.expected,
+    metadata.pushback?.repro,
+    metadata.pushback?.evidence,
+    metadata.pushback?.returnCriteria,
     ...metadata.warnings,
     ...metadata.guardrails.map((guardrail) => guardrail.label),
   ]

@@ -17,6 +17,39 @@ pub(crate) struct KanbanTransition {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct KanbanPushback {
+    failed_check: Option<String>,
+    observed: Option<String>,
+    expected: Option<String>,
+    repro: Option<String>,
+    evidence: Option<String>,
+    return_criteria: Option<String>,
+}
+
+impl KanbanPushback {
+    fn empty() -> Self {
+        Self {
+            failed_check: None,
+            observed: None,
+            expected: None,
+            repro: None,
+            evidence: None,
+            return_criteria: None,
+        }
+    }
+
+    fn has_recognized_fields(&self) -> bool {
+        self.failed_check.is_some()
+            || self.observed.is_some()
+            || self.expected.is_some()
+            || self.repro.is_some()
+            || self.evidence.is_some()
+            || self.return_criteria.is_some()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct KanbanMetadata {
     mode_type: Option<String>,
     autonomy_level: Option<String>,
@@ -36,6 +69,7 @@ pub(crate) struct KanbanMetadata {
     handoff_resume_prompt: Option<String>,
     handoff_evidence: Option<String>,
     transitions: Vec<KanbanTransition>,
+    pushback: Option<KanbanPushback>,
     warnings: Vec<String>,
 }
 
@@ -60,6 +94,7 @@ impl KanbanMetadata {
             handoff_resume_prompt: None,
             handoff_evidence: None,
             transitions: Vec::new(),
+            pushback: None,
             warnings: Vec::new(),
         }
     }
@@ -83,6 +118,7 @@ impl KanbanMetadata {
             || self.handoff_resume_prompt.is_some()
             || self.handoff_evidence.is_some()
             || !self.transitions.is_empty()
+            || self.pushback.is_some()
     }
 }
 
@@ -173,8 +209,24 @@ fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
             ("handoff", "next action") => metadata.handoff_next_action = Some(value),
             ("handoff", "resume prompt") => metadata.handoff_resume_prompt = Some(value),
             ("handoff", "evidence") => metadata.handoff_evidence = Some(value),
+            ("pushback", "failed check") => pushback_mut(&mut metadata).failed_check = Some(value),
+            ("pushback", "observed") => pushback_mut(&mut metadata).observed = Some(value),
+            ("pushback", "expected") => pushback_mut(&mut metadata).expected = Some(value),
+            ("pushback", "repro") => pushback_mut(&mut metadata).repro = Some(value),
+            ("pushback", "evidence") => pushback_mut(&mut metadata).evidence = Some(value),
+            ("pushback", "return criteria") => {
+                pushback_mut(&mut metadata).return_criteria = Some(value)
+            }
             _ => {}
         }
+    }
+
+    if metadata
+        .pushback
+        .as_ref()
+        .is_some_and(|pushback| !pushback.has_recognized_fields())
+    {
+        metadata.pushback = None;
     }
 
     if !metadata.has_recognized_fields() {
@@ -184,6 +236,10 @@ fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
     }
 
     metadata
+}
+
+fn pushback_mut(metadata: &mut KanbanMetadata) -> &mut KanbanPushback {
+    metadata.pushback.get_or_insert_with(KanbanPushback::empty)
 }
 
 fn parse_field_line(line: &str) -> Option<(String, String)> {
@@ -298,6 +354,15 @@ mod tests {
 ## Transitions
 
 - 2026-06-03 19:50 — Coding → QA — tests ready.
+
+## Pushback
+
+**Failed check:** Smoke test
+**Observed:** Details stayed open.
+**Expected:** Details close.
+**Repro:** Click Details then Close.
+**Evidence:** screenshot.png
+**Return criteria:** Detail rail collapses.
 "#;
 
         let metadata = parse_kanban_metadata(content);
@@ -320,6 +385,14 @@ mod tests {
             Some("Review the PR.")
         );
         assert_eq!(metadata.transitions.len(), 1);
+        let pushback = metadata.pushback.as_ref().unwrap();
+        assert_eq!(pushback.failed_check.as_deref(), Some("Smoke test"));
+        assert_eq!(pushback.observed.as_deref(), Some("Details stayed open."));
+        assert_eq!(pushback.expected.as_deref(), Some("Details close."));
+        assert_eq!(
+            pushback.return_criteria.as_deref(),
+            Some("Detail rail collapses.")
+        );
         assert!(metadata.warnings.is_empty());
     }
 

@@ -34,6 +34,7 @@ import { persistAutoCommitPref } from "../store/thunks/autocommitThunks";
 import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
 import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
+import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
 import { TaskCockpitPane } from "./TaskCockpitPane";
@@ -44,6 +45,7 @@ import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
 import { relativeTime } from "../utils";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
 import { refreshWorkspaceSummary } from "../store/thunks/workspaceThunks";
+import { applyKanbanTransition } from "../store/thunks/kanbanThunks";
 import { selectHighlightedTaskPath } from "../store/selectors/selectionSelectors";
 
 import { useEditWindow } from "../hooks/useEditWindow";
@@ -263,6 +265,10 @@ export function EditorArea() {
     hideKanbanBoard();
   }
 
+  async function applyKanbanTransitionForTask(task: TaskSummary, request: KanbanTransitionRequest) {
+    await dispatch(applyKanbanTransition({ task, request })).unwrap();
+  }
+
   function openKanbanArtifact(task: TaskSummary, fileName: string) {
     hideKanbanBoard();
     void dispatch(openTaskArtifactForTask({ task, fileName }));
@@ -416,6 +422,7 @@ export function EditorArea() {
             selectedTaskPath={highlightedTaskPath}
             onOpenTask={openKanbanTask}
             onOpenArtifact={openKanbanArtifact}
+            onApplyTransition={applyKanbanTransitionForTask}
           />
         ) : activeTab ? (
           <div key={activeTab.id} className="tab-panel-inner is-active">

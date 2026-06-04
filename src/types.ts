@@ -28,6 +28,15 @@ type KanbanTransition = {
   raw: string;
 };
 
+type KanbanPushback = {
+  failedCheck: string | null;
+  observed: string | null;
+  expected: string | null;
+  repro: string | null;
+  evidence: string | null;
+  returnCriteria: string | null;
+};
+
 export type KanbanMetadata = {
   modeType: string | null;
   autonomyLevel: string | null;
@@ -47,6 +56,7 @@ export type KanbanMetadata = {
   handoffResumePrompt: string | null;
   handoffEvidence: string | null;
   transitions: KanbanTransition[];
+  pushback: KanbanPushback | null;
   warnings: string[];
 };
 

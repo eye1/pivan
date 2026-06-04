@@ -9,6 +9,16 @@ import {
   type KanbanLaneId,
 } from "../lib/kanbanBoard";
 import { EmptyState, TaskStatusBadge } from "../sharedComponents";
+import {
+  KANBAN_TRANSITION_LANES,
+  KANBAN_TRANSITION_SUBSTATES,
+  isReturnKanbanTransition,
+  validateKanbanTransitionRequest,
+  type KanbanPushbackInput,
+  type KanbanTransitionLane,
+  type KanbanTransitionRequest,
+  type KanbanTransitionSubstate,
+} from "../lib/kanbanTransition";
 
 const STATUS_OPTIONS = [
   { id: "todo", label: "Todo" },
@@ -24,6 +34,11 @@ const STATUS_OPTIONS = [
 
 type StatusFilter = (typeof STATUS_OPTIONS)[number]["id"];
 type Density = "comfortable" | "compact";
+
+type ApplyTransitionHandler = (
+  task: TaskSummary,
+  request: KanbanTransitionRequest,
+) => Promise<void>;
 
 function normalizeSearch(value: string) {
   return value.trim().toLowerCase();
@@ -73,6 +88,212 @@ function cardMatchesStatus(card: KanbanCard, statuses: StatusFilter[]) {
 function metadataText(value: string | number | null | undefined, fallback = "—") {
   if (value === null || value === undefined || value === "") return fallback;
   return String(value);
+}
+
+function currentLaneLabel(card: KanbanCard): string {
+  return card.metadata?.currentLane ?? getKanbanLaneTitle(card.laneId);
+}
+
+function nextLaneSuggestion(card: KanbanCard): KanbanTransitionLane {
+  const currentIndex = KANBAN_LANES.findIndex((lane) => lane.id === card.laneId);
+  const nextLane = KANBAN_LANES[Math.min(currentIndex + 1, KANBAN_LANES.length - 1)];
+  return nextLane.title as KanbanTransitionLane;
+}
+
+function emptyPushback(): KanbanPushbackInput {
+  return {
+    failedCheck: "",
+    observed: "",
+    expected: "",
+    repro: "",
+    evidence: "",
+    returnCriteria: "",
+  };
+}
+
+function KanbanTransitionModal({
+  card,
+  saving,
+  error,
+  onCancel,
+  onSubmit,
+}: {
+  card: KanbanCard;
+  saving: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onSubmit: (request: KanbanTransitionRequest) => void;
+}) {
+  const previousLane = currentLaneLabel(card);
+  const initialTargetLane = nextLaneSuggestion(card);
+  const [targetLane, setTargetLane] = useState<KanbanTransitionLane>(initialTargetLane);
+  const [substate, setSubstate] = useState<KanbanTransitionSubstate>("Ready");
+  const [reason, setReason] = useState(() => `Move ${previousLane} to ${initialTargetLane}.`);
+  const [nextAction, setNextAction] = useState(card.nextAction);
+  const [resumePrompt, setResumePrompt] = useState(card.metadata?.handoffResumePrompt ?? "");
+  const [evidence, setEvidence] = useState(card.metadata?.handoffEvidence ?? "");
+  const [pushback, setPushback] = useState<KanbanPushbackInput>(() => emptyPushback());
+
+  const isReturn = isReturnKanbanTransition(previousLane, targetLane);
+  const request: KanbanTransitionRequest = {
+    targetLane,
+    substate,
+    reason,
+    nextAction,
+    resumePrompt,
+    evidence,
+    pushback: isReturn ? pushback : undefined,
+  };
+  const validationErrors = validateKanbanTransitionRequest(previousLane, request);
+
+  function updatePushback(key: keyof KanbanPushbackInput, value: string) {
+    setPushback((current) => ({ ...current, [key]: value }));
+  }
+
+  return (
+    <div className="kanban-modal-backdrop" role="presentation">
+      <form
+        className="kanban-transition-modal"
+        aria-label="Kanban transition form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (validationErrors.length > 0 || saving) return;
+          onSubmit(request);
+        }}
+      >
+        <header className="kanban-transition-header">
+          <div>
+            <div className="section-title no-margin">Transition {card.task.id}</div>
+            <p>
+              {card.task.slug} · {previousLane} → {targetLane}
+            </p>
+          </div>
+          <button type="button" className="task-inline-link" onClick={onCancel}>
+            Cancel
+          </button>
+        </header>
+
+        <div className="kanban-transition-grid">
+          <label>
+            <span>Target lane</span>
+            <select
+              value={targetLane}
+              onChange={(event) => setTargetLane(event.target.value as KanbanTransitionLane)}
+            >
+              {KANBAN_TRANSITION_LANES.map((lane) => (
+                <option key={lane} value={lane}>
+                  {lane}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Substate</span>
+            <select
+              value={substate}
+              onChange={(event) => setSubstate(event.target.value as KanbanTransitionSubstate)}
+            >
+              {KANBAN_TRANSITION_SUBSTATES.map((state) => (
+                <option key={state} value={state}>
+                  {state}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+
+        <label className="kanban-transition-field">
+          <span>Transition reason</span>
+          <textarea value={reason} onChange={(event) => setReason(event.target.value)} />
+        </label>
+        <label className="kanban-transition-field">
+          <span>Next action</span>
+          <textarea value={nextAction} onChange={(event) => setNextAction(event.target.value)} />
+        </label>
+        <label className="kanban-transition-field">
+          <span>Resume prompt</span>
+          <textarea
+            value={resumePrompt}
+            onChange={(event) => setResumePrompt(event.target.value)}
+          />
+        </label>
+        <label className="kanban-transition-field">
+          <span>Evidence</span>
+          <textarea value={evidence} onChange={(event) => setEvidence(event.target.value)} />
+        </label>
+
+        {isReturn ? (
+          <fieldset className="kanban-pushback-fields">
+            <legend>Structured pushback</legend>
+            <label>
+              <span>Failed check</span>
+              <input
+                value={pushback.failedCheck}
+                onChange={(event) => updatePushback("failedCheck", event.target.value)}
+              />
+            </label>
+            <label>
+              <span>Observed</span>
+              <textarea
+                value={pushback.observed}
+                onChange={(event) => updatePushback("observed", event.target.value)}
+              />
+            </label>
+            <label>
+              <span>Expected</span>
+              <textarea
+                value={pushback.expected}
+                onChange={(event) => updatePushback("expected", event.target.value)}
+              />
+            </label>
+            <label>
+              <span>Repro</span>
+              <textarea
+                value={pushback.repro}
+                onChange={(event) => updatePushback("repro", event.target.value)}
+              />
+            </label>
+            <label>
+              <span>Evidence</span>
+              <textarea
+                value={pushback.evidence}
+                onChange={(event) => updatePushback("evidence", event.target.value)}
+              />
+            </label>
+            <label>
+              <span>Return criteria</span>
+              <textarea
+                value={pushback.returnCriteria}
+                onChange={(event) => updatePushback("returnCriteria", event.target.value)}
+              />
+            </label>
+          </fieldset>
+        ) : null}
+
+        {error ? <div className="kanban-transition-error">{error}</div> : null}
+        {validationErrors.length > 0 ? (
+          <ul className="kanban-transition-validation">
+            {validationErrors.map((message) => (
+              <li key={message}>{message}</li>
+            ))}
+          </ul>
+        ) : null}
+
+        <div className="kanban-transition-actions">
+          <button type="button" className="task-inline-link" onClick={onCancel} disabled={saving}>
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="task-inline-link primary"
+            disabled={saving || validationErrors.length > 0}
+          >
+            {saving ? "Writing…" : "Write transition"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
 }
 
 function KanbanBadge({ children, tone = "neutral" }: { children: ReactNode; tone?: string }) {
@@ -144,6 +365,7 @@ function KanbanCardView({
   onOpenTask,
   onOpenArtifact,
   onShowDetails,
+  onShowTransition,
   onToggleExpanded,
 }: {
   card: KanbanCard;
@@ -153,6 +375,7 @@ function KanbanCardView({
   onOpenTask: (task: TaskSummary) => void;
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
   onShowDetails: (card: KanbanCard) => void;
+  onShowTransition: (card: KanbanCard) => void;
   onToggleExpanded: (taskPath: string) => void;
 }) {
   const task = card.task;
@@ -232,6 +455,9 @@ function KanbanCardView({
         <button type="button" className="task-inline-link" onClick={() => onShowDetails(card)}>
           Details
         </button>
+        <button type="button" className="task-inline-link" onClick={() => onShowTransition(card)}>
+          Transition
+        </button>
         <button
           type="button"
           className="task-inline-link"
@@ -273,11 +499,13 @@ function KanbanDetailRail({
   onClose,
   onOpenTask,
   onOpenArtifact,
+  onShowTransition,
 }: {
   card: KanbanCard;
   onClose: () => void;
   onOpenTask: (task: TaskSummary) => void;
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
+  onShowTransition: (card: KanbanCard) => void;
 }) {
   const task = card.task;
   const metadata = card.metadata;
@@ -405,6 +633,38 @@ function KanbanDetailRail({
         )}
       </section>
 
+      {metadata?.pushback ? (
+        <section className="kanban-detail-section">
+          <h3>Structured pushback</h3>
+          <dl className="kanban-detail-grid">
+            <div>
+              <dt>Failed check</dt>
+              <dd>{metadataText(metadata.pushback.failedCheck)}</dd>
+            </div>
+            <div>
+              <dt>Observed</dt>
+              <dd>{metadataText(metadata.pushback.observed)}</dd>
+            </div>
+            <div>
+              <dt>Expected</dt>
+              <dd>{metadataText(metadata.pushback.expected)}</dd>
+            </div>
+            <div>
+              <dt>Repro</dt>
+              <dd>{metadataText(metadata.pushback.repro)}</dd>
+            </div>
+            <div>
+              <dt>Evidence</dt>
+              <dd>{metadataText(metadata.pushback.evidence)}</dd>
+            </div>
+            <div>
+              <dt>Return criteria</dt>
+              <dd>{metadataText(metadata.pushback.returnCriteria)}</dd>
+            </div>
+          </dl>
+        </section>
+      ) : null}
+
       <section className="kanban-detail-section">
         <h3>Sessions and artifacts</h3>
         <p>
@@ -413,6 +673,9 @@ function KanbanDetailRail({
             : "No active task lock in the workspace summary."}
         </p>
         <div className="kanban-detail-actions">
+          <button type="button" className="task-inline-link" onClick={() => onShowTransition(card)}>
+            Transition
+          </button>
           <button type="button" className="task-inline-link" onClick={() => onOpenTask(task)}>
             Open cockpit
           </button>
@@ -477,11 +740,13 @@ export function KanbanBoardPane({
   selectedTaskPath,
   onOpenTask,
   onOpenArtifact,
+  onApplyTransition,
 }: {
   workspace: WorkspaceSummary | null;
   selectedTaskPath: string | null;
   onOpenTask: (task: TaskSummary) => void;
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
+  onApplyTransition?: ApplyTransitionHandler;
 }) {
   const [search, setSearch] = useState("");
   const [selectedEpicIds, setSelectedEpicIds] = useState<string[]>([]);
@@ -492,6 +757,9 @@ export function KanbanBoardPane({
   const [epicFilterTouched, setEpicFilterTouched] = useState(false);
   const [expandedTaskPaths, setExpandedTaskPaths] = useState<Set<string>>(() => new Set());
   const [detailTaskPath, setDetailTaskPath] = useState<string | null>(null);
+  const [transitionTaskPath, setTransitionTaskPath] = useState<string | null>(null);
+  const [transitionSaving, setTransitionSaving] = useState(false);
+  const [transitionError, setTransitionError] = useState<string | null>(null);
 
   const allCards = useMemo(() => deriveKanbanCards(workspace?.epics ?? []), [workspace]);
   const contextualEpicId = useMemo(() => {
@@ -525,6 +793,25 @@ export function KanbanBoardPane({
     () => filteredCards.find((card) => card.task.path === detailTaskPath) ?? null,
     [detailTaskPath, filteredCards],
   );
+  const transitionCard = useMemo(
+    () => allCards.find((card) => card.task.path === transitionTaskPath) ?? null,
+    [allCards, transitionTaskPath],
+  );
+
+  async function submitTransition(request: KanbanTransitionRequest) {
+    if (!transitionCard || !onApplyTransition) return;
+    setTransitionSaving(true);
+    setTransitionError(null);
+    try {
+      await onApplyTransition(transitionCard.task, request);
+      setTransitionTaskPath(null);
+      setDetailTaskPath(transitionCard.task.path);
+    } catch (error) {
+      setTransitionError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setTransitionSaving(false);
+    }
+  }
 
   if (!workspace) {
     return (
@@ -694,6 +981,10 @@ export function KanbanBoardPane({
                         onOpenTask={onOpenTask}
                         onOpenArtifact={onOpenArtifact}
                         onShowDetails={(nextCard) => setDetailTaskPath(nextCard.task.path)}
+                        onShowTransition={(nextCard) => {
+                          setTransitionError(null);
+                          setTransitionTaskPath(nextCard.task.path);
+                        }}
                         onToggleExpanded={(taskPath) =>
                           setExpandedTaskPaths((current) => {
                             const next = new Set(current);
@@ -718,6 +1009,19 @@ export function KanbanBoardPane({
             onClose={() => setDetailTaskPath(null)}
             onOpenTask={onOpenTask}
             onOpenArtifact={onOpenArtifact}
+            onShowTransition={(nextCard) => {
+              setTransitionError(null);
+              setTransitionTaskPath(nextCard.task.path);
+            }}
+          />
+        ) : null}
+        {transitionCard && onApplyTransition ? (
+          <KanbanTransitionModal
+            card={transitionCard}
+            saving={transitionSaving}
+            error={transitionError}
+            onCancel={() => setTransitionTaskPath(null)}
+            onSubmit={(request) => void submitTransition(request)}
           />
         ) : null}
       </div>

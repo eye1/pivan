@@ -34,6 +34,7 @@ function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata
     handoffResumePrompt: "Resume with the PR detail rail.",
     handoffEvidence: "Trace entry 19:50.",
     transitions: [{ raw: "2026-06-03 — QA → Review/PR — Ready for review." }],
+    pushback: null,
     warnings: [],
     ...overrides,
   };
@@ -212,6 +213,108 @@ describe("KanbanBoardPane", () => {
     expect(
       within(detail).getByText("2026-06-03 — QA → Review/PR — Ready for review."),
     ).toBeDefined();
+  });
+
+  it("opens transition modal and submits handoff fields", async () => {
+    const onApplyTransition = vi.fn().mockResolvedValue(undefined);
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [
+            makeTaskSummary({
+              id: "T141",
+              slug: "metadata-parser",
+              path: "/ws/epics/E0007/T141-metadata-parser",
+              statusText: "🟡 In progress",
+              progressPercent: 75,
+              kanban: kanbanMetadata({ currentLane: "QA", substate: "Running" }),
+            }),
+          ],
+        },
+      ],
+    });
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onApplyTransition={onApplyTransition}
+      />,
+    );
+
+    const card = screen.getByText("metadata-parser").closest("article")!;
+    fireEvent.click(within(card).getByText("Transition"));
+    expect(screen.getByLabelText("Kanban transition form")).toBeDefined();
+
+    fireEvent.change(screen.getByLabelText("Transition reason"), {
+      target: { value: "Guardrails passed." },
+    });
+    fireEvent.change(screen.getByLabelText("Next action"), {
+      target: { value: "Open PR review." },
+    });
+    fireEvent.change(screen.getByLabelText("Resume prompt"), {
+      target: { value: "Review the PR evidence." },
+    });
+    fireEvent.change(screen.getByLabelText("Evidence"), {
+      target: { value: "Trace entry 12:00." },
+    });
+    fireEvent.click(screen.getByText("Write transition"));
+
+    expect(onApplyTransition).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "T141" }),
+      expect.objectContaining({
+        targetLane: "Review/PR",
+        substate: "Ready",
+        reason: "Guardrails passed.",
+      }),
+    );
+  });
+
+  it("requires structured pushback fields for return transitions", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [
+            makeTaskSummary({
+              id: "T141",
+              slug: "metadata-parser",
+              path: "/ws/epics/E0007/T141-metadata-parser",
+              statusText: "🟡 In progress",
+              progressPercent: 90,
+              kanban: kanbanMetadata({ currentLane: "Review/PR", substate: "Needs operator" }),
+            }),
+          ],
+        },
+      ],
+    });
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onApplyTransition={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    const card = screen.getByText("metadata-parser").closest("article")!;
+    fireEvent.click(within(card).getByText("Transition"));
+    fireEvent.change(screen.getByLabelText("Target lane"), { target: { value: "Coding" } });
+
+    expect(screen.getByText("Structured pushback")).toBeDefined();
+    expect(screen.getByText("Enter failed check.")).toBeDefined();
+    expect(screen.getByText("Enter return criteria.")).toBeDefined();
   });
 
   it("expands cards and opens cockpit and artifacts via card actions", () => {

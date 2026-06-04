@@ -23,6 +23,7 @@ function makeKanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMeta
     handoffResumePrompt: null,
     handoffEvidence: null,
     transitions: [],
+    pushback: null,
     warnings: [],
     ...overrides,
   };
