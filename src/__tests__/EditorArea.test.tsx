@@ -16,6 +16,10 @@ import { selectionSlice } from "../store/slices/selectionSlice";
 import { recentsSlice } from "../store/slices/recentsSlice";
 import { makeProjectFileTab } from "./factories";
 
+const { mockRequestHarnessGitCleanup } = vi.hoisted(() => ({
+  mockRequestHarnessGitCleanup: vi.fn(),
+}));
+
 // ---------------------------------------------------------------------------
 // Store
 // ---------------------------------------------------------------------------
@@ -119,6 +123,11 @@ vi.mock("../lib/cockpit", () => ({
 
 vi.mock("../lib/format", () => ({
   formatError: vi.fn(() => "mock error"),
+}));
+
+vi.mock("../store/harnessGitCleanupScheduler", () => ({
+  requestHarnessGitCleanup: (dispatch: unknown, reasonPath: string, options?: unknown) =>
+    mockRequestHarnessGitCleanup(dispatch, reasonPath, options),
 }));
 
 // ---------------------------------------------------------------------------
@@ -258,6 +267,25 @@ describe("EditorArea component", () => {
     expect(panels).toHaveLength(1);
     expect(panels[0].className).toContain("is-active");
     expect(screen.getAllByTestId("mock-editor")).toHaveLength(1);
+  });
+
+  it("requests guarded harness cleanup when a git diff tab becomes active", () => {
+    const tab = {
+      ...makeProjectFileTab({
+        id: "git-diff:/ws/file.ts",
+        name: "file.ts (diff)",
+        path: "/ws/file.ts",
+      }),
+      kind: "git-diff" as const,
+      isReadOnly: true,
+    };
+    const store = createTestStore(makeTabStoreState([tab], tab.id));
+
+    renderEditorArea(store);
+
+    expect(mockRequestHarnessGitCleanup).toHaveBeenCalledWith(expect.any(Function), "/ws/file.ts", {
+      bypassCooldown: true,
+    });
   });
 
   it("renders git diff tabs with the shared read-only diff viewer", () => {

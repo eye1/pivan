@@ -18,6 +18,18 @@ describe("gitSync path classification", () => {
       "harness",
     );
     expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/.lock`, ROOT).className).toBe("harness");
+    expect(
+      classifyGitSyncPath(
+        `${ROOT}/epics/E0007-repohub-gui/T150-main-state-sync-for-feature-branches/v1/checklist.md`,
+        ROOT,
+      ).className,
+    ).toBe("harness");
+    expect(
+      classifyGitSyncPath(
+        `${ROOT}/epics/E0007-repohub-gui/T150-main-state-sync-for-feature-branches/v1/trace.md`,
+        ROOT,
+      ).className,
+    ).toBe("harness");
   });
 
   it("keeps reviewed deliverables out of direct-to-main harness sync", () => {

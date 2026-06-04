@@ -13,6 +13,10 @@ import { gitSlice } from "../store/slices/gitSlice";
 import { workspaceSlice } from "../store/slices/workspaceSlice";
 import { selectionSlice } from "../store/slices/selectionSlice";
 
+const { mockRequestHarnessGitCleanup } = vi.hoisted(() => ({
+  mockRequestHarnessGitCleanup: vi.fn(),
+}));
+
 // Stub out child components and hooks that depend on Tauri
 vi.mock("../components/ProjectTreePanel", () => ({
   FileSearchResults: () => null,
@@ -33,6 +37,11 @@ vi.mock("../store/thunks/gitThunks", () => ({
     payload: path,
   })),
   loadAllGitStatus: vi.fn(() => ({ type: "git/loadAllStatus/mock" })),
+}));
+
+vi.mock("../store/harnessGitCleanupScheduler", () => ({
+  requestHarnessGitCleanup: (dispatch: unknown, reasonPath: string, options?: unknown) =>
+    mockRequestHarnessGitCleanup(dispatch, reasonPath, options),
 }));
 
 vi.mock("../sharedComponents", () => ({
@@ -131,6 +140,26 @@ describe("Sidebar", () => {
     renderSidebar();
     const taskElements = screen.getAllByText("Tasks");
     expect(taskElements.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it("requests guarded harness cleanup when the diff sidebar surface becomes active", () => {
+    const store = createStore();
+    store.dispatch(
+      workspaceSlice.actions.workspaceLoaded({
+        root: "/ws",
+        epics: [],
+        repos: [],
+      }),
+    );
+
+    renderSidebar(store);
+    expect(mockRequestHarnessGitCleanup).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Diff" }));
+
+    expect(mockRequestHarnessGitCleanup).toHaveBeenCalledWith(expect.any(Function), "/ws", {
+      bypassCooldown: true,
+    });
   });
 
   it("renders icon-only expand/collapse toggle in diff view", () => {

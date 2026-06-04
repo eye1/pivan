@@ -1,4 +1,4 @@
-import { useMemo, useCallback, useState } from "react";
+import { useMemo, useCallback, useEffect, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
   selectOpenTabs,
@@ -19,6 +19,7 @@ import {
   userToggleCockpit,
 } from "../store/thunks/tabsThunks";
 import { loadDiff } from "../store/thunks/gitThunks";
+import { requestHarnessGitCleanup } from "../store/harnessGitCleanupScheduler";
 import {
   tabMarkdownModeChanged,
   agentDiffTabUpdated,
@@ -198,6 +199,12 @@ export function EditorArea() {
   const diffModifiedContent = useAppSelector(selectDiffModifiedContent);
   const diffNotice = useAppSelector(selectDiffNotice);
   const isLoadingDiff = useAppSelector(selectIsLoadingDiff);
+  const activeGitDiffPath = activeTab?.kind === "git-diff" ? activeTab.path : null;
+
+  useEffect(() => {
+    if (!activeGitDiffPath) return;
+    requestHarnessGitCleanup(dispatch, activeGitDiffPath, { bypassCooldown: true });
+  }, [dispatch, activeGitDiffPath]);
 
   const handleRefreshTab = useCallback(() => {
     if (showKanbanBoard) {
@@ -206,6 +213,7 @@ export function EditorArea() {
     }
     if (!activeTab) return;
     if (activeTab.kind === "git-diff") {
+      requestHarnessGitCleanup(dispatch, activeTab.path, { bypassCooldown: true });
       dispatch(loadDiff({ path: activeTab.path, openTabs }));
       return;
     }

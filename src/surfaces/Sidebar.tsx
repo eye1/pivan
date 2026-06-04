@@ -1,4 +1,4 @@
-import { type RefObject, useMemo, useState } from "react";
+import { type RefObject, useEffect, useMemo, useState } from "react";
 import { type TreeApi } from "react-arborist";
 import type { FileSearchResult, GitChangedFile, ProjectTreeNode } from "../types";
 import { shallowEqual } from "react-redux";
@@ -27,6 +27,7 @@ import {
   syncDirectoryOpenState,
 } from "../store/thunks/workspaceThunks";
 import { commitAndPushRepo, loadAllGitStatus } from "../store/thunks/gitThunks";
+import { requestHarnessGitCleanup } from "../store/harnessGitCleanupScheduler";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
 import { buildProjectTree } from "../parsers";
 import { groupSidebarEpics } from "../lib/sidebarTaskGroups";
@@ -74,6 +75,11 @@ export function Sidebar({
   const reposWithChanges = useAppSelector(selectReposWithChanges, shallowEqual);
   const isLoadingAllReposGitStatus = useAppSelector(selectIsLoadingAllReposGitStatus);
   const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
+
+  useEffect(() => {
+    if (sidebarView !== "diff") return;
+    requestHarnessGitCleanup(dispatch, workspaceRoot ?? "diff-sidebar", { bypassCooldown: true });
+  }, [dispatch, sidebarView, workspaceRoot]);
 
   const directoryEntries = useAppSelector((s: RootState) => s.workspace.directoryEntries);
   const expandedPaths = useAppSelector((s: RootState) => s.workspace.expandedPaths);
@@ -413,7 +419,12 @@ export function Sidebar({
                 <div className="task-filter-row diff-header-actions">
                   <button
                     className="secondary-button compact-button icon-button"
-                    onClick={() => void dispatch(loadAllGitStatus())}
+                    onClick={() => {
+                      requestHarnessGitCleanup(dispatch, workspaceRoot ?? "diff-refresh", {
+                        bypassCooldown: true,
+                      });
+                      void dispatch(loadAllGitStatus());
+                    }}
                     title="Refresh diff"
                     aria-label="Refresh diff"
                     disabled={isLoadingAllReposGitStatus}
