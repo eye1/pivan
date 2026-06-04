@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import type { TaskSummary, WorkspaceSummary } from "../types";
+import type { MultiRepoGitStatus, TaskSummary, WorkspaceSummary } from "../types";
 import {
   deriveKanbanCards,
   getKanbanGuardrailStatus,
@@ -17,6 +17,7 @@ import {
   validateKanbanGuardrailUpdateRequest,
   type KanbanGuardrailUpdateRequest,
 } from "../lib/kanbanGuardrails";
+import { buildKanbanBranchPrSnapshot } from "../lib/kanbanBranchPr";
 import {
   KANBAN_TRANSITION_LANES,
   KANBAN_TRANSITION_SUBSTATES,
@@ -518,6 +519,7 @@ function KanbanCardView({
   onShowTransition,
   onShowGuardrail,
   onToggleExpanded,
+  allReposGitStatus,
 }: {
   card: KanbanCard;
   selected: boolean;
@@ -529,11 +531,18 @@ function KanbanCardView({
   onShowTransition: (card: KanbanCard) => void;
   onShowGuardrail: (card: KanbanCard) => void;
   onToggleExpanded: (taskPath: string) => void;
+  allReposGitStatus?: MultiRepoGitStatus | null;
 }) {
   const task = card.task;
   const metadata = card.metadata;
-  const repoSummary = metadata?.repos.length ? metadata.repos.join(", ") : null;
-  const branchOrPr = [metadata?.featureBranch, metadata?.pr].filter(Boolean).join(" · ");
+  const branchPr = buildKanbanBranchPrSnapshot(metadata, allReposGitStatus);
+  const repoSummary = branchPr.repoLabel !== "—" ? branchPr.repoLabel : null;
+  const branchOrPr = [
+    branchPr.featureBranch !== "—" ? branchPr.featureBranch : null,
+    branchPr.prLabel !== "—" ? branchPr.prLabel : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const progress = task.progressPercent ?? 0;
   const stateClasses = [
     selected ? "selected" : "",
@@ -600,6 +609,12 @@ function KanbanCardView({
               <span>{[repoSummary, branchOrPr].filter(Boolean).join(" · ")}</span>
             </div>
           ) : null}
+          <div>
+            <span className="kanban-field-label">Branch state</span>
+            <span className={`kanban-branch-state ${branchPr.dirtyTone}`}>
+              {branchPr.dirtyStateLabel}
+            </span>
+          </div>
         </div>
       ) : null}
 
@@ -657,6 +672,7 @@ function KanbanDetailRail({
   onShowTransition,
   onShowGuardrail,
   onShowGuardrailPushback,
+  allReposGitStatus,
 }: {
   card: KanbanCard;
   onClose: () => void;
@@ -665,11 +681,11 @@ function KanbanDetailRail({
   onShowTransition: (card: KanbanCard) => void;
   onShowGuardrail: (card: KanbanCard, guardrail?: KanbanGuardrail) => void;
   onShowGuardrailPushback: (card: KanbanCard, guardrail: KanbanGuardrail) => void;
+  allReposGitStatus?: MultiRepoGitStatus | null;
 }) {
   const task = card.task;
   const metadata = card.metadata;
-  const pr = metadata?.pr;
-  const isPrUrl = typeof pr === "string" && /^https?:\/\//.test(pr);
+  const branchPr = buildKanbanBranchPrSnapshot(metadata, allReposGitStatus);
 
   return (
     <aside className="kanban-detail-rail" aria-label="Kanban task detail">
@@ -746,32 +762,68 @@ function KanbanDetailRail({
         <h3>Repo / branch / PR</h3>
         <dl className="kanban-detail-grid">
           <div>
-            <dt>Repos</dt>
-            <dd>{metadata?.repos.length ? metadata.repos.join(", ") : "—"}</dd>
+            <dt>Repo</dt>
+            <dd>{branchPr.repoLabel}</dd>
           </div>
           <div>
             <dt>Base branch</dt>
-            <dd>{metadataText(metadata?.baseBranch)}</dd>
+            <dd>{branchPr.baseBranch}</dd>
           </div>
           <div>
             <dt>Feature branch</dt>
-            <dd>{metadataText(metadata?.featureBranch)}</dd>
+            <dd>{branchPr.featureBranch}</dd>
           </div>
           <div>
             <dt>PR</dt>
             <dd>
-              {isPrUrl ? (
-                <a href={pr} target="_blank" rel="noreferrer">
-                  {pr}
+              {branchPr.prHref ? (
+                <a href={branchPr.prHref} target="_blank" rel="noreferrer">
+                  {branchPr.prLabel}
                 </a>
               ) : (
-                metadataText(pr)
+                branchPr.prLabel
               )}
+              <span className="kanban-branch-muted"> · {branchPr.prStateLabel}</span>
             </dd>
           </div>
           <div>
             <dt>Deploy target</dt>
             <dd>{metadataText(metadata?.deployTarget)}</dd>
+          </div>
+          <div>
+            <dt>Dirty state</dt>
+            <dd className={`kanban-branch-state ${branchPr.dirtyTone}`}>
+              {branchPr.dirtyStateLabel}
+            </dd>
+          </div>
+          <div>
+            <dt>Matched root</dt>
+            <dd>
+              {branchPr.matchedRootLabel ?? "—"}
+              {branchPr.matchedRootKindLabel ? (
+                <span className="kanban-branch-muted"> · {branchPr.matchedRootKindLabel}</span>
+              ) : null}
+            </dd>
+          </div>
+          <div>
+            <dt>Current branch</dt>
+            <dd>{metadataText(branchPr.branchLabel)}</dd>
+          </div>
+          <div>
+            <dt>Upstream</dt>
+            <dd>{metadataText(branchPr.upstreamLabel)}</dd>
+          </div>
+          <div>
+            <dt>Ahead/behind</dt>
+            <dd>{metadataText(branchPr.aheadBehindLabel)}</dd>
+          </div>
+          <div>
+            <dt>Target confidence</dt>
+            <dd>{branchPr.targetConfidenceLabel}</dd>
+          </div>
+          <div>
+            <dt>Approval boundary</dt>
+            <dd>{branchPr.approvalBoundaryLabel}</dd>
           </div>
         </dl>
       </section>
@@ -932,6 +984,7 @@ export function KanbanBoardPane({
   onOpenArtifact,
   onApplyTransition,
   onApplyGuardrail,
+  allReposGitStatus,
 }: {
   workspace: WorkspaceSummary | null;
   selectedTaskPath: string | null;
@@ -939,6 +992,7 @@ export function KanbanBoardPane({
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
   onApplyTransition?: ApplyTransitionHandler;
   onApplyGuardrail?: ApplyGuardrailHandler;
+  allReposGitStatus?: MultiRepoGitStatus | null;
 }) {
   const [search, setSearch] = useState("");
   const [selectedEpicIds, setSelectedEpicIds] = useState<string[]>([]);
@@ -1241,6 +1295,7 @@ export function KanbanBoardPane({
                             return next;
                           })
                         }
+                        allReposGitStatus={allReposGitStatus}
                       />
                     ))
                   ) : (
@@ -1260,6 +1315,7 @@ export function KanbanBoardPane({
             onShowTransition={(nextCard) => openTransition(nextCard)}
             onShowGuardrail={(nextCard, guardrail) => openGuardrail(nextCard, guardrail)}
             onShowGuardrailPushback={openGuardrailPushback}
+            allReposGitStatus={allReposGitStatus}
           />
         ) : null}
         {transitionCard && onApplyTransition ? (

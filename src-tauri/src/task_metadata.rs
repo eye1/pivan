@@ -206,7 +206,9 @@ fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
             ("lane", "substate") => metadata.substate = Some(value),
             ("lane", "return count") => metadata.return_count = value.parse::<u32>().ok(),
             ("lane", "target return lane") => metadata.target_return_lane = Some(value),
-            ("repo/branch/pr", "repo(s)") => metadata.repos = parse_csv(&value),
+            ("repo/branch/pr", "repo(s)") | ("repo/branch/pr", "repo") => {
+                metadata.repos = parse_csv(&value)
+            }
             ("repo/branch/pr", "base branch") => metadata.base_branch = Some(value),
             ("repo/branch/pr", "feature branch") => metadata.feature_branch = Some(value),
             ("repo/branch/pr", "pr") => metadata.pr = Some(value),
@@ -465,6 +467,22 @@ mod tests {
             Some("Detail rail collapses.")
         );
         assert!(metadata.warnings.is_empty());
+    }
+
+    #[test]
+    fn test_parse_kanban_metadata_accepts_singular_repo_label() {
+        let content = r#"# Kanban
+
+## Repo/branch/PR
+
+**Repo:** repohub-gui
+**Feature branch:** e0007-t145
+"#;
+
+        let metadata = parse_kanban_metadata(content);
+
+        assert_eq!(metadata.repos, vec!["repohub-gui"]);
+        assert_eq!(metadata.feature_branch.as_deref(), Some("e0007-t145"));
     }
 
     #[test]

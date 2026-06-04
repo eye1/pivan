@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { KanbanBoardPane } from "../components/KanbanBoardPane";
 import { makeTaskSummary, makeWorkspaceSummary } from "./factories";
-import type { KanbanMetadata } from "../types";
+import type { GitRepoStatus, KanbanMetadata } from "../types";
 
 vi.mock("../services/workspace", () => ({
   readWorkspaceAssetDataUrl: vi.fn(() => Promise.resolve("data:image/png;base64,abc")),
@@ -229,6 +229,67 @@ describe("KanbanBoardPane", () => {
     expect(
       within(detail).getByText("2026-06-03 — QA → Review/PR — Ready for review."),
     ).toBeDefined();
+  });
+
+  it("renders read-only branch and PR status from git root metadata", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [
+            makeTaskSummary({
+              id: "T145",
+              slug: "branch-pr",
+              path: "/ws/epics/E0007/T145-branch-pr",
+              statusText: "🟡 In progress",
+              progressPercent: 85,
+              kanban: kanbanMetadata({
+                featureBranch: "e0007-t145",
+                pr: "https://github.com/spletnik/repohub-gui/pull/5",
+              }),
+            }),
+          ],
+        },
+      ],
+    });
+    const gitStatus: GitRepoStatus = {
+      repoRoot: "/ws/repos/_worktrees/repohub-gui/e0007-t145",
+      displayName: "repohub-gui / e0007-t145",
+      rootKind: "feature-worktree",
+      rootKindLabel: "Feature worktree",
+      repoName: "repohub-gui",
+      worktreeName: "e0007-t145",
+      branch: "e0007-t145",
+      upstream: "origin/e0007-t145",
+      aheadBy: 1,
+      behindBy: 0,
+      files: [{ path: "/ws/src/file.ts", repoRelativePath: "src/file.ts", status: "M" }],
+    };
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        allReposGitStatus={[gitStatus]}
+      />,
+    );
+
+    const card = screen.getByText("branch-pr").closest("article")!;
+    fireEvent.click(within(card).getByText("Expand"));
+    expect(within(card).getByText("1 dirty file")).toBeDefined();
+
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(within(detail).getByText(/PR recorded/)).toBeDefined();
+    expect(within(detail).getAllByText(/Feature worktree/).length).toBeGreaterThan(0);
+    expect(within(detail).getByText("origin/e0007-t145")).toBeDefined();
+    expect(within(detail).getByText("ahead 1")).toBeDefined();
+    expect(within(detail).getByText(/Read-only: push, merge, deploy/)).toBeDefined();
   });
 
   it("renders richer guardrail states and opens guardrail capture", () => {

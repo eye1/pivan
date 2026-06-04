@@ -4762,6 +4762,26 @@ code {
   overflow-wrap: anywhere;
 }
 
+.kanban-branch-state {
+  font-weight: 600;
+}
+
+.kanban-branch-state.dirty {
+  color: var(--warning-fg);
+}
+
+.kanban-branch-state.clean {
+  color: var(--success-fg);
+}
+
+.kanban-branch-state.unknown {
+  color: var(--text-soft);
+}
+
+.kanban-branch-muted {
+  color: var(--text-soft);
+}
+
 .kanban-card-next-action {
   color: var(--text-main);
   font-size: 12px;

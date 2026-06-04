@@ -7,6 +7,7 @@ import {
   selectActiveTabEditorViewState,
 } from "../store/selectors/tabsSelectors";
 import {
+  selectAllReposGitStatus,
   selectSelectedDiffPath,
   selectDiffOriginalContent,
   selectDiffModifiedContent,
@@ -185,6 +186,7 @@ export function EditorArea() {
   const autoCommitEnabled = useAppSelector((s: RootState) => s.uiPrefs.autoCommitEnabled);
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
+  const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
 
   // Tabs — from Redux
   const openTabs = useAppSelector(selectOpenTabs);
@@ -430,6 +432,7 @@ export function EditorArea() {
             selectedTaskPath={highlightedTaskPath}
             onOpenTask={openKanbanTask}
             onOpenArtifact={openKanbanArtifact}
+            allReposGitStatus={allReposGitStatus}
             onApplyTransition={applyKanbanTransitionForTask}
             onApplyGuardrail={applyKanbanGuardrailForTask}
           />
