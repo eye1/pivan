@@ -27,8 +27,24 @@ function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata
     pr: "#1",
     deployTarget: "none",
     guardrails: [
-      { label: "Tests passed", checked: true },
-      { label: "Smoke passed", checked: false },
+      {
+        label: "Tests passed",
+        checked: true,
+        status: null,
+        group: null,
+        evidence: null,
+        reason: null,
+        command: null,
+      },
+      {
+        label: "Smoke passed",
+        checked: false,
+        status: null,
+        group: null,
+        evidence: null,
+        reason: null,
+        command: null,
+      },
     ],
     handoffNextAction: "Review explicit metadata.",
     handoffResumePrompt: "Resume with the PR detail rail.",
@@ -213,6 +229,123 @@ describe("KanbanBoardPane", () => {
     expect(
       within(detail).getByText("2026-06-03 — QA → Review/PR — Ready for review."),
     ).toBeDefined();
+  });
+
+  it("renders richer guardrail states and opens guardrail capture", () => {
+    const onApplyGuardrail = vi.fn().mockResolvedValue(undefined);
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [
+            makeTaskSummary({
+              id: "T144",
+              slug: "guardrails",
+              path: "/ws/epics/E0007/T144-guardrails",
+              statusText: "🟡 In progress",
+              progressPercent: 75,
+              kanban: kanbanMetadata({
+                currentLane: "QA",
+                guardrails: [
+                  {
+                    label: "Smoke passed",
+                    checked: false,
+                    status: "failed",
+                    group: "Smoke",
+                    evidence: "trace 14:00",
+                    reason: "Detail rail stayed open",
+                    command: "scripts/dev_bridge.sh smoke",
+                  },
+                ],
+              }),
+            }),
+          ],
+        },
+      ],
+    });
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onApplyGuardrail={onApplyGuardrail}
+      />,
+    );
+
+    const card = screen.getByText("guardrails").closest("article")!;
+    expect(within(card).getByText("QA failed")).toBeDefined();
+    expect(within(card).getByText("needs smoke")).toBeDefined();
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(within(detail).getByText(/failed · Smoke · evidence: trace 14:00/)).toBeDefined();
+    expect(within(detail).getByText("Create pushback")).toBeDefined();
+
+    fireEvent.click(within(detail).getByText("Record result"));
+    expect(screen.getByLabelText("Kanban guardrail form")).toBeDefined();
+    expect(screen.getByDisplayValue("Smoke passed")).toBeDefined();
+    expect(screen.getByDisplayValue("trace 14:00")).toBeDefined();
+  });
+
+  it("prefills transition pushback from a failed guardrail", () => {
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [
+            makeTaskSummary({
+              id: "T144",
+              slug: "guardrails",
+              path: "/ws/epics/E0007/T144-guardrails",
+              statusText: "🟡 In progress",
+              progressPercent: 75,
+              kanban: kanbanMetadata({
+                currentLane: "QA",
+                guardrails: [
+                  {
+                    label: "Smoke passed",
+                    checked: false,
+                    status: "failed",
+                    group: "Smoke",
+                    evidence: "trace 14:00",
+                    reason: "Detail rail stayed open",
+                    command: "scripts/dev_bridge.sh smoke",
+                  },
+                ],
+              }),
+            }),
+          ],
+        },
+      ],
+    });
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onApplyTransition={vi.fn().mockResolvedValue(undefined)}
+      />,
+    );
+
+    const card = screen.getByText("guardrails").closest("article")!;
+    fireEvent.click(within(card).getByText("Details"));
+    fireEvent.click(
+      within(screen.getByLabelText("Kanban task detail")).getByText("Create pushback"),
+    );
+    expect(screen.getByLabelText("Kanban transition form")).toBeDefined();
+    expect(screen.getByDisplayValue("Coding")).toBeDefined();
+    expect(screen.getByDisplayValue("Smoke passed")).toBeDefined();
+    expect(screen.getByDisplayValue("Detail rail stayed open")).toBeDefined();
+    expect(screen.getByDisplayValue("scripts/dev_bridge.sh smoke")).toBeDefined();
   });
 
   it("opens transition modal and submits handoff fields", async () => {

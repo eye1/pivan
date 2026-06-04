@@ -18,7 +18,17 @@ function makeKanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMeta
     featureBranch: "e0007-test",
     pr: null,
     deployTarget: "none",
-    guardrails: [{ label: "Tests passed", checked: true }],
+    guardrails: [
+      {
+        label: "Tests passed",
+        checked: true,
+        status: null,
+        group: null,
+        evidence: null,
+        reason: null,
+        command: null,
+      },
+    ],
     handoffNextAction: "Use the explicit handoff.",
     handoffResumePrompt: null,
     handoffEvidence: null,
@@ -153,6 +163,60 @@ describe("kanbanBoard derivation", () => {
     expect(card?.overlays.running).toBe(true);
     expect(card?.overlays.blocked).toBe(true);
     expect(card?.overlays.projectionOnly).toBe(true);
+  });
+
+  it("derives richer guardrail state overlays", () => {
+    const [card] = deriveKanbanCards([
+      {
+        id: "E0007",
+        slug: "repohub-gui",
+        path: "/ws/epics/E0007-repohub-gui",
+        statusText: "🟡 In progress",
+        tasks: [
+          makeTaskSummary({
+            progressPercent: 80,
+            kanban: makeKanbanMetadata({
+              guardrails: [
+                {
+                  label: "Smoke passed",
+                  checked: false,
+                  status: "failed",
+                  group: "Smoke",
+                  evidence: "trace 12:00",
+                  reason: "Modal stayed open",
+                  command: null,
+                },
+                {
+                  label: "Rust udeps",
+                  checked: false,
+                  status: "skipped",
+                  group: "Tests",
+                  evidence: null,
+                  reason: "nightly unavailable",
+                  command: null,
+                },
+                {
+                  label: "Operator approval",
+                  checked: false,
+                  status: "needs-operator",
+                  group: "PR",
+                  evidence: null,
+                  reason: "review required",
+                  command: null,
+                },
+              ],
+            }),
+          }),
+        ],
+      },
+    ]);
+
+    expect(card?.guardrailsPassed).toBe(0);
+    expect(card?.guardrailsTotal).toBe(3);
+    expect(card?.overlays.qaFailed).toBe(true);
+    expect(card?.overlays.smokeRequired).toBe(true);
+    expect(card?.overlays.skippedGuardrail).toBe(true);
+    expect(card?.overlays.needsOperator).toBe(true);
   });
 
   it("derives high-signal metadata overlays", () => {

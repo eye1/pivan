@@ -7,6 +7,11 @@ use std::path::Path;
 pub(crate) struct KanbanGuardrail {
     label: String,
     checked: bool,
+    status: Option<String>,
+    group: Option<String>,
+    evidence: Option<String>,
+    reason: Option<String>,
+    command: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -251,11 +256,67 @@ fn parse_field_line(line: &str) -> Option<(String, String)> {
 fn parse_guardrail_line(line: &str) -> Option<KanbanGuardrail> {
     let rest = line.strip_prefix("- [")?;
     let (marker, label) = rest.split_once("]")?;
-    let checked = matches!(marker.trim(), "x" | "X");
-    Some(KanbanGuardrail {
+    let mut guardrail = KanbanGuardrail {
         label: label.trim().to_string(),
-        checked,
-    })
+        checked: matches!(marker.trim(), "x" | "X"),
+        status: None,
+        group: None,
+        evidence: None,
+        reason: None,
+        command: None,
+    };
+
+    if let Some((plain_label, metadata)) = split_guardrail_metadata(label.trim()) {
+        guardrail.label = plain_label.to_string();
+        parse_guardrail_metadata(metadata, &mut guardrail);
+    }
+
+    if guardrail.status.as_deref() == Some("passed") {
+        guardrail.checked = true;
+    }
+
+    Some(guardrail)
+}
+
+fn split_guardrail_metadata(value: &str) -> Option<(&str, &str)> {
+    value
+        .split_once(" — ")
+        .or_else(|| value.split_once(" -- "))
+        .map(|(label, metadata)| (label.trim(), metadata.trim()))
+        .filter(|(label, metadata)| !label.is_empty() && !metadata.is_empty())
+}
+
+fn parse_guardrail_metadata(metadata: &str, guardrail: &mut KanbanGuardrail) {
+    for segment in metadata.split(';') {
+        let Some((key, value)) = segment.split_once(':') else {
+            continue;
+        };
+        let value = value.trim();
+        if value.is_empty() {
+            continue;
+        }
+        match normalize_label(key).as_str() {
+            "status" => guardrail.status = normalize_guardrail_status(value),
+            "group" => guardrail.group = Some(value.to_string()),
+            "evidence" => guardrail.evidence = Some(value.to_string()),
+            "reason" => guardrail.reason = Some(value.to_string()),
+            "command" => guardrail.command = Some(value.to_string()),
+            _ => {}
+        }
+    }
+}
+
+fn normalize_guardrail_status(value: &str) -> Option<String> {
+    match normalize_label(value).as_str() {
+        "not required" | "not-required" => Some("not-required".to_string()),
+        "not started" | "not-started" | "pending" => Some("not-started".to_string()),
+        "running" => Some("running".to_string()),
+        "passed" | "pass" => Some("passed".to_string()),
+        "failed" | "fail" => Some("failed".to_string()),
+        "skipped" | "skipped with reason" | "skipped-with-reason" => Some("skipped".to_string()),
+        "needs operator" | "needs-operator" => Some("needs-operator".to_string()),
+        _ => None,
+    }
 }
 
 fn parse_bullet_line(line: &str) -> Option<String> {
@@ -342,8 +403,8 @@ mod tests {
 
 ## Guardrails
 
-- [x] Tests passed
-- [ ] Smoke passed
+- [x] Tests passed — status: passed; group: Tests; evidence: trace 12:00; command: npm test
+- [ ] Smoke passed — status: failed; group: Smoke; evidence: screenshot.png; reason: Detail rail stayed open
 
 ## Handoff
 
@@ -379,7 +440,17 @@ mod tests {
         assert_eq!(metadata.pr.as_deref(), Some("https://example.test/pr/1"));
         assert_eq!(metadata.guardrails.len(), 2);
         assert!(metadata.guardrails[0].checked);
+        assert_eq!(metadata.guardrails[0].label, "Tests passed");
+        assert_eq!(metadata.guardrails[0].status.as_deref(), Some("passed"));
+        assert_eq!(metadata.guardrails[0].group.as_deref(), Some("Tests"));
+        assert_eq!(metadata.guardrails[0].command.as_deref(), Some("npm test"));
         assert!(!metadata.guardrails[1].checked);
+        assert_eq!(metadata.guardrails[1].label, "Smoke passed");
+        assert_eq!(metadata.guardrails[1].status.as_deref(), Some("failed"));
+        assert_eq!(
+            metadata.guardrails[1].reason.as_deref(),
+            Some("Detail rail stayed open")
+        );
         assert_eq!(
             metadata.handoff_next_action.as_deref(),
             Some("Review the PR.")

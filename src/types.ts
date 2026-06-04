@@ -19,9 +19,23 @@ type LockInfo = {
   started: string;
 };
 
-type KanbanGuardrail = {
+export type KanbanGuardrailStatus =
+  | "not-required"
+  | "not-started"
+  | "running"
+  | "passed"
+  | "failed"
+  | "skipped"
+  | "needs-operator";
+
+export type KanbanGuardrail = {
   label: string;
   checked: boolean;
+  status: KanbanGuardrailStatus | null;
+  group: string | null;
+  evidence: string | null;
+  reason: string | null;
+  command: string | null;
 };
 
 type KanbanTransition = {

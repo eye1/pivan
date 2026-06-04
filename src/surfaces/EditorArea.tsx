@@ -35,6 +35,7 @@ import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
 import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
 import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
+import type { KanbanGuardrailUpdateRequest } from "../lib/kanbanGuardrails";
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
 import { TaskCockpitPane } from "./TaskCockpitPane";
@@ -45,7 +46,7 @@ import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
 import { relativeTime } from "../utils";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
 import { refreshWorkspaceSummary } from "../store/thunks/workspaceThunks";
-import { applyKanbanTransition } from "../store/thunks/kanbanThunks";
+import { applyKanbanGuardrailUpdate, applyKanbanTransition } from "../store/thunks/kanbanThunks";
 import { selectHighlightedTaskPath } from "../store/selectors/selectionSelectors";
 
 import { useEditWindow } from "../hooks/useEditWindow";
@@ -269,6 +270,13 @@ export function EditorArea() {
     await dispatch(applyKanbanTransition({ task, request })).unwrap();
   }
 
+  async function applyKanbanGuardrailForTask(
+    task: TaskSummary,
+    request: KanbanGuardrailUpdateRequest,
+  ) {
+    await dispatch(applyKanbanGuardrailUpdate({ task, request })).unwrap();
+  }
+
   function openKanbanArtifact(task: TaskSummary, fileName: string) {
     hideKanbanBoard();
     void dispatch(openTaskArtifactForTask({ task, fileName }));
@@ -423,6 +431,7 @@ export function EditorArea() {
             onOpenTask={openKanbanTask}
             onOpenArtifact={openKanbanArtifact}
             onApplyTransition={applyKanbanTransitionForTask}
+            onApplyGuardrail={applyKanbanGuardrailForTask}
           />
         ) : activeTab ? (
           <div key={activeTab.id} className="tab-panel-inner is-active">

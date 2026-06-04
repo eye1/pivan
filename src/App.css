@@ -4887,6 +4887,19 @@ code {
   overflow-wrap: anywhere;
 }
 
+.kanban-guardrail-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: 6px;
+}
+
+.kanban-guardrail-meta {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-soft);
+}
+
 .kanban-detail-list.warning {
   color: var(--danger-fg);
 }
@@ -4957,7 +4970,9 @@ code {
   letter-spacing: 0.04em;
 }
 
+.kanban-transition-field input,
 .kanban-transition-field textarea,
+.kanban-transition-grid input,
 .kanban-transition-grid select,
 .kanban-pushback-fields input,
 .kanban-pushback-fields textarea {

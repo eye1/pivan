@@ -1,4 +1,10 @@
-import type { EpicSummary, KanbanMetadata, TaskSummary } from "../types";
+import type {
+  EpicSummary,
+  KanbanGuardrail,
+  KanbanGuardrailStatus,
+  KanbanMetadata,
+  TaskSummary,
+} from "../types";
 import { isActiveTask, isDoneTask } from "../parsers/status-helpers";
 
 export type KanbanLaneId =
@@ -50,6 +56,8 @@ export type KanbanCard = {
     running: boolean;
     needsOperator: boolean;
     qaFailed: boolean;
+    smokeRequired: boolean;
+    skippedGuardrail: boolean;
     highRisk: boolean;
     prReady: boolean;
   };
@@ -91,14 +99,58 @@ function laneFromMetadata(metadata: KanbanMetadata | null): KanbanLaneId | null 
   return LANE_ALIASES[normalizeLaneLabel(lane)] ?? null;
 }
 
+export function getKanbanGuardrailStatus(guardrail: KanbanGuardrail): KanbanGuardrailStatus {
+  return guardrail.status ?? (guardrail.checked ? "passed" : "not-started");
+}
+
+export function kanbanGuardrailStatusLabel(status: KanbanGuardrailStatus) {
+  switch (status) {
+    case "not-required":
+      return "not required";
+    case "not-started":
+      return "not started";
+    case "needs-operator":
+      return "needs operator";
+    default:
+      return status;
+  }
+}
+
+function requiredGuardrails(metadata: KanbanMetadata | null) {
+  return (metadata?.guardrails ?? []).filter(
+    (guardrail) => getKanbanGuardrailStatus(guardrail) !== "not-required",
+  );
+}
+
 function guardrailSummary(metadata: KanbanMetadata | null) {
-  if (!metadata || metadata.guardrails.length === 0) {
+  const guardrails = requiredGuardrails(metadata);
+  if (guardrails.length === 0) {
     return { passed: null, total: null };
   }
   return {
-    passed: metadata.guardrails.filter((guardrail) => guardrail.checked).length,
-    total: metadata.guardrails.length,
+    passed: guardrails.filter((guardrail) => getKanbanGuardrailStatus(guardrail) === "passed")
+      .length,
+    total: guardrails.length,
   };
+}
+
+function hasGuardrailStatus(metadata: KanbanMetadata | null, statuses: KanbanGuardrailStatus[]) {
+  return (metadata?.guardrails ?? []).some((guardrail) =>
+    statuses.includes(getKanbanGuardrailStatus(guardrail)),
+  );
+}
+
+function isSmokeGuardrail(guardrail: KanbanGuardrail) {
+  const haystack = `${guardrail.group ?? ""} ${guardrail.label}`.toLowerCase();
+  return haystack.includes("smoke");
+}
+
+function needsSmoke(metadata: KanbanMetadata | null) {
+  return (metadata?.guardrails ?? []).some((guardrail) => {
+    if (!isSmokeGuardrail(guardrail)) return false;
+    const status = getKanbanGuardrailStatus(guardrail);
+    return status !== "passed" && status !== "not-required" && status !== "skipped";
+  });
 }
 
 function normalizedStatus(task: TaskSummary) {
@@ -189,7 +241,14 @@ function lowerMetadataParts(metadata: KanbanMetadata | null) {
     metadata.pushback?.evidence,
     metadata.pushback?.returnCriteria,
     ...metadata.warnings,
-    ...metadata.guardrails.map((guardrail) => guardrail.label),
+    ...metadata.guardrails.flatMap((guardrail) => [
+      guardrail.label,
+      guardrail.status,
+      guardrail.group,
+      guardrail.evidence,
+      guardrail.reason,
+      guardrail.command,
+    ]),
   ]
     .filter((part): part is string => typeof part === "string" && part.length > 0)
     .join(" ")
@@ -213,14 +272,18 @@ function deriveOverlays({
   const needsOperator =
     substate.includes("needs operator") ||
     substate.includes("waiting external") ||
+    hasGuardrailStatus(metadata, ["needs-operator"]) ||
     metadataText.includes("operator approval") ||
     metadataText.includes("operator decision");
   const qaFailed =
     substate.includes("failed guardrail") ||
     substate.includes("qa failed") ||
+    hasGuardrailStatus(metadata, ["failed"]) ||
     metadataText.includes("failed guardrail") ||
     metadataText.includes("test failed") ||
     metadataText.includes("smoke failed");
+  const smokeRequired = needsSmoke(metadata);
+  const skippedGuardrail = hasGuardrailStatus(metadata, ["skipped"]);
   const highRisk =
     deployTarget === "prod" ||
     deployTarget === "production" ||
@@ -239,6 +302,8 @@ function deriveOverlays({
     running,
     needsOperator,
     qaFailed,
+    smokeRequired,
+    skippedGuardrail,
     highRisk,
     prReady,
   };

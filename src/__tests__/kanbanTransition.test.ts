@@ -22,7 +22,17 @@ function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
     featureBranch: "e0007-test",
     pr: "#1",
     deployTarget: "none",
-    guardrails: [{ label: "Tests passed", checked: false }],
+    guardrails: [
+      {
+        label: "Tests passed",
+        checked: false,
+        status: null,
+        group: null,
+        evidence: null,
+        reason: null,
+        command: null,
+      },
+    ],
     handoffNextAction: "Run tests.",
     handoffResumePrompt: "Resume QA.",
     handoffEvidence: "trace.md",
