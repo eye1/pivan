@@ -17,6 +17,7 @@ import {
   validateKanbanGuardrailUpdateRequest,
   type KanbanGuardrailUpdateRequest,
 } from "../lib/kanbanGuardrails";
+import { buildKanbanAutonomyPolicy } from "../lib/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot } from "../lib/kanbanBranchPr";
 import {
   KANBAN_TRANSITION_LANES,
@@ -467,6 +468,7 @@ function KanbanFilterToggle({
 }
 
 function CardSignalBadges({ card }: { card: KanbanCard }) {
+  const autonomy = buildKanbanAutonomyPolicy({ metadata: card.metadata, laneId: card.laneId });
   return (
     <>
       {card.overlays.projectionOnly ? (
@@ -480,6 +482,10 @@ function CardSignalBadges({ card }: { card: KanbanCard }) {
       {card.metadata?.autonomyLevel ? (
         <KanbanBadge tone="neutral">{card.metadata.autonomyLevel}</KanbanBadge>
       ) : null}
+      {card.metadata?.modeType?.toLowerCase().includes("autonomous") ? (
+        <KanbanBadge tone="success">autonomous</KanbanBadge>
+      ) : null}
+      {autonomy.gates.length > 0 ? <KanbanBadge tone="warning">autonomy gated</KanbanBadge> : null}
       {card.metadata?.substate ? (
         <KanbanBadge tone="warning">{card.metadata.substate}</KanbanBadge>
       ) : null}
@@ -686,6 +692,11 @@ function KanbanDetailRail({
   const task = card.task;
   const metadata = card.metadata;
   const branchPr = buildKanbanBranchPrSnapshot(metadata, allReposGitStatus);
+  const autonomy = buildKanbanAutonomyPolicy({
+    metadata,
+    laneId: card.laneId,
+    branchPr,
+  });
 
   return (
     <aside className="kanban-detail-rail" aria-label="Kanban task detail">
@@ -738,6 +749,117 @@ function KanbanDetailRail({
             </dd>
           </div>
         </dl>
+      </section>
+
+      <section className="kanban-detail-section">
+        <h3>Autonomy policy</h3>
+        <dl className="kanban-detail-grid">
+          <div>
+            <dt>Mode</dt>
+            <dd>{autonomy.modeLabel}</dd>
+          </div>
+          <div>
+            <dt>Level</dt>
+            <dd>
+              {autonomy.levelLabel} · {autonomy.levelName}
+            </dd>
+          </div>
+          <div>
+            <dt>Lane persona</dt>
+            <dd>{autonomy.lanePersona}</dd>
+          </div>
+          <div>
+            <dt>Time/budget</dt>
+            <dd>{autonomy.timeBudgetLabel}</dd>
+          </div>
+          <div>
+            <dt>Scheduler state</dt>
+            <dd>{autonomy.controlReason}</dd>
+          </div>
+          <div>
+            <dt>Persona handoff</dt>
+            <dd>{autonomy.handoffTemplate}</dd>
+          </div>
+        </dl>
+        <div className="kanban-autonomy-policy-grid">
+          <div>
+            <h4>Allowed actions</h4>
+            <ul className="kanban-detail-list compact">
+              {autonomy.allowedActions.map((action) => (
+                <li key={action}>{action}</li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h4>Forbidden actions</h4>
+            <ul className="kanban-detail-list compact">
+              {autonomy.forbiddenActions.map((action) => (
+                <li key={action}>{action}</li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h4>Stop conditions</h4>
+            <ul className="kanban-detail-list compact">
+              {autonomy.stopConditions.map((condition) => (
+                <li key={condition}>{condition}</li>
+              ))}
+            </ul>
+          </div>
+          <div>
+            <h4>Eligibility gates</h4>
+            {autonomy.gates.length > 0 ? (
+              <ul className="kanban-detail-list compact warning">
+                {autonomy.gates.map((gate) => (
+                  <li key={gate}>{gate}</li>
+                ))}
+              </ul>
+            ) : (
+              <p>Eligible when a scheduler exists; no worker launches in T146.</p>
+            )}
+          </div>
+        </div>
+        <div className="kanban-autonomy-controls" aria-label="Autonomy controls">
+          <button
+            type="button"
+            className="task-inline-link"
+            disabled
+            title={autonomy.controlReason}
+          >
+            Start autonomous lane
+          </button>
+          <button
+            type="button"
+            className="task-inline-link"
+            disabled
+            title={autonomy.controlReason}
+          >
+            Resume autonomous lane
+          </button>
+          <button
+            type="button"
+            className="task-inline-link"
+            disabled
+            title="Pause requires a scheduler run to exist."
+          >
+            Pause after checkpoint
+          </button>
+          <button
+            type="button"
+            className="task-inline-link"
+            disabled
+            title="Stop requires a scheduler run to exist."
+          >
+            Stop now
+          </button>
+          <button type="button" className="task-inline-link" onClick={() => onShowTransition(card)}>
+            Escalate via transition
+          </button>
+        </div>
+        <p className="kanban-branch-muted">
+          Controls are policy-only placeholders in this task. Scheduler/Pi worker execution is
+          deferred to T147/T148.
+        </p>
       </section>
 
       <section className="kanban-detail-section">

@@ -60,6 +60,11 @@ pub(crate) struct KanbanMetadata {
     autonomy_level: Option<String>,
     owner_session: Option<String>,
     last_updated: Option<String>,
+    allowed_actions: Vec<String>,
+    forbidden_actions: Vec<String>,
+    time_budget: Option<String>,
+    stop_conditions: Vec<String>,
+    lane_persona: Option<String>,
     current_lane: Option<String>,
     substate: Option<String>,
     return_count: Option<u32>,
@@ -85,6 +90,11 @@ impl KanbanMetadata {
             autonomy_level: None,
             owner_session: None,
             last_updated: None,
+            allowed_actions: Vec::new(),
+            forbidden_actions: Vec::new(),
+            time_budget: None,
+            stop_conditions: Vec::new(),
+            lane_persona: None,
             current_lane: None,
             substate: None,
             return_count: None,
@@ -109,6 +119,11 @@ impl KanbanMetadata {
             || self.autonomy_level.is_some()
             || self.owner_session.is_some()
             || self.last_updated.is_some()
+            || !self.allowed_actions.is_empty()
+            || !self.forbidden_actions.is_empty()
+            || self.time_budget.is_some()
+            || !self.stop_conditions.is_empty()
+            || self.lane_persona.is_some()
             || self.current_lane.is_some()
             || self.substate.is_some()
             || self.return_count.is_some()
@@ -202,6 +217,23 @@ fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
             ("mode", "autonomy level") => metadata.autonomy_level = Some(value),
             ("mode", "owner/session") => metadata.owner_session = Some(value),
             ("mode", "last updated") => metadata.last_updated = Some(value),
+            ("mode", "allowed actions") | ("autonomy", "allowed actions") => {
+                metadata.allowed_actions = parse_list(&value)
+            }
+            ("mode", "forbidden actions") | ("autonomy", "forbidden actions") => {
+                metadata.forbidden_actions = parse_list(&value)
+            }
+            ("mode", "time/budget")
+            | ("mode", "time budget")
+            | ("autonomy", "time/budget")
+            | ("autonomy", "time budget") => metadata.time_budget = Some(value),
+            ("mode", "stop conditions") | ("autonomy", "stop conditions") => {
+                metadata.stop_conditions = parse_list(&value)
+            }
+            ("mode", "lane persona")
+            | ("mode", "persona")
+            | ("autonomy", "lane persona")
+            | ("autonomy", "persona") => metadata.lane_persona = Some(value),
             ("lane", "current lane") => metadata.current_lane = Some(value),
             ("lane", "substate") => metadata.substate = Some(value),
             ("lane", "return count") => metadata.return_count = value.parse::<u32>().ok(),
@@ -337,6 +369,15 @@ fn parse_csv(value: &str) -> Vec<String> {
         .collect()
 }
 
+fn parse_list(value: &str) -> Vec<String> {
+    value
+        .split([',', ';'])
+        .map(str::trim)
+        .filter(|item| !item.is_empty())
+        .map(ToString::to_string)
+        .collect()
+}
+
 fn normalize_label(value: &str) -> String {
     value.trim().to_lowercase()
 }
@@ -387,6 +428,11 @@ mod tests {
 **Autonomy level:** A2
 **Owner/session:** pi
 **Last updated:** 2026-06-03 19:50
+**Allowed actions:** Edit docs, Run local tests
+**Forbidden actions:** Merge, Deploy
+**Time/budget:** 45 min / $2
+**Stop conditions:** Guardrail fails; Branch mismatch
+**Lane persona:** Coder
 
 ## Lane
 
@@ -432,6 +478,17 @@ mod tests {
 
         assert_eq!(metadata.mode_type.as_deref(), Some("Hybrid"));
         assert_eq!(metadata.autonomy_level.as_deref(), Some("A2"));
+        assert_eq!(
+            metadata.allowed_actions,
+            vec!["Edit docs", "Run local tests"]
+        );
+        assert_eq!(metadata.forbidden_actions, vec!["Merge", "Deploy"]);
+        assert_eq!(metadata.time_budget.as_deref(), Some("45 min / $2"));
+        assert_eq!(
+            metadata.stop_conditions,
+            vec!["Guardrail fails", "Branch mismatch"]
+        );
+        assert_eq!(metadata.lane_persona.as_deref(), Some("Coder"));
         assert_eq!(metadata.current_lane.as_deref(), Some("Review/PR"));
         assert_eq!(metadata.substate.as_deref(), Some("Needs operator"));
         assert_eq!(metadata.return_count, Some(2));

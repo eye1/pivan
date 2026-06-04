@@ -195,7 +195,13 @@ describe("KanbanBoardPane", () => {
               path: "/ws/epics/E0007/T141-metadata-parser",
               statusText: "🟡 In progress",
               progressPercent: 20,
-              kanban: kanbanMetadata(),
+              kanban: kanbanMetadata({
+                allowedActions: ["Run focused tests"],
+                forbiddenActions: ["Merge PR"],
+                timeBudget: "45 min / $2",
+                stopConditions: ["Guardrail fails"],
+                lanePersona: "Integrator",
+              }),
             }),
           ],
         },
@@ -223,6 +229,16 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
     expect(within(detail).getByText("Status vs lane")).toBeDefined();
+    expect(within(detail).getByText("Autonomy policy")).toBeDefined();
+    expect(within(detail).getByText("A2 · Local implementation")).toBeDefined();
+    expect(within(detail).getByText("Integrator")).toBeDefined();
+    expect(within(detail).getByText("45 min / $2")).toBeDefined();
+    expect(within(detail).getByText(/PR\/CI\/review state/)).toBeDefined();
+    expect(within(detail).getByText("Run focused tests")).toBeDefined();
+    expect(within(detail).getByText("Merge PR")).toBeDefined();
+    expect(within(detail).getByText("Guardrail fails")).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "Start autonomous lane" })).toBeDisabled();
+    expect(within(detail).getByText("Escalate via transition")).toBeDefined();
     expect(within(detail).getByText("Resume with the PR detail rail.")).toBeDefined();
     expect(within(detail).getByText("Trace entry 19:50.")).toBeDefined();
     expect(within(detail).getByText("e0007-test")).toBeDefined();

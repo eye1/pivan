@@ -56,6 +56,11 @@ export type KanbanMetadata = {
   autonomyLevel: string | null;
   ownerSession: string | null;
   lastUpdated: string | null;
+  allowedActions?: string[];
+  forbiddenActions?: string[];
+  timeBudget?: string | null;
+  stopConditions?: string[];
+  lanePersona?: string | null;
   currentLane: string | null;
   substate: string | null;
   returnCount: number | null;
