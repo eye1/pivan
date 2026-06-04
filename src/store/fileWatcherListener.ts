@@ -58,7 +58,10 @@ const GIT_DEBOUNCE_MS = 200;
 /** Debounce git metadata bursts from commits/rebases/checkouts across root + repos/*. */
 const GIT_METADATA_DEBOUNCE_MS = 1000;
 const HARNESS_CLEANUP_COOLDOWN_MS = 5 * 60 * 1000;
+const HARNESS_CLEANUP_STARTUP_DELAY_MS = 1000;
 let lastHarnessCleanupAttemptAt = Number.NEGATIVE_INFINITY;
+let scheduledHarnessCleanup: ReturnType<typeof setTimeout> | null = null;
+let scheduledHarnessCleanupReasonPath: string | null = null;
 
 export async function startFileWatcherListener(
   dispatch: AppDispatch,
@@ -70,6 +73,7 @@ export async function startFileWatcherListener(
 
   startPromise = (async () => {
     stopFileWatcherListener();
+    lastHarnessCleanupAttemptAt = Number.NEGATIVE_INFINITY;
 
     const schedules = new Map<string, ReturnType<typeof setTimeout>>();
     const cockpitRefreshPaths = new Set<string>();
@@ -92,6 +96,41 @@ export async function startFileWatcherListener(
           });
         }, delayMs),
       );
+    };
+
+    const dispatchHarnessCleanup = (reasonPath: string) => {
+      lastHarnessCleanupAttemptAt = Date.now();
+      tracePerformance("harnessGitCleanupDispatch", { reasonPath });
+      dispatch(runHarnessGitCleanup({ reasonPath }));
+    };
+
+    const scheduleHarnessCleanup = (reasonPath: string, delayMs: number) => {
+      scheduledHarnessCleanupReasonPath = reasonPath;
+      if (scheduledHarnessCleanup !== null) {
+        clearTimeout(scheduledHarnessCleanup);
+      }
+      tracePerformance("harnessGitCleanupSchedule", { reasonPath, delayMs });
+      scheduledHarnessCleanup = setTimeout(() => {
+        scheduledHarnessCleanup = null;
+        const scheduledReasonPath = scheduledHarnessCleanupReasonPath ?? reasonPath;
+        scheduledHarnessCleanupReasonPath = null;
+        dispatchHarnessCleanup(scheduledReasonPath);
+      }, delayMs);
+    };
+
+    const requestHarnessCleanup = (reasonPath: string) => {
+      const now = Date.now();
+      const remainingMs = lastHarnessCleanupAttemptAt + HARNESS_CLEANUP_COOLDOWN_MS - now;
+      if (remainingMs <= 0) {
+        if (scheduledHarnessCleanup !== null) {
+          clearTimeout(scheduledHarnessCleanup);
+          scheduledHarnessCleanup = null;
+          scheduledHarnessCleanupReasonPath = null;
+        }
+        dispatchHarnessCleanup(reasonPath);
+        return;
+      }
+      scheduleHarnessCleanup(reasonPath, remainingMs);
     };
 
     const refreshGitFromMetadata = () => {
@@ -143,11 +182,7 @@ export async function startFileWatcherListener(
             paths.forEach((path) => dispatch(gitSyncPathMarked(path)));
           });
 
-          const now = Date.now();
-          if (now - lastHarnessCleanupAttemptAt >= HARNESS_CLEANUP_COOLDOWN_MS) {
-            lastHarnessCleanupAttemptAt = now;
-            dispatch(runHarnessGitCleanup({ reasonPath: classification.path }));
-          }
+          requestHarnessCleanup(classification.path);
         }
       }
 
@@ -239,6 +274,9 @@ export async function startFileWatcherListener(
       handleGitMetadataEvent(event.payload),
     );
 
+    const startupReasonPath = getState().workspace.summary?.root ?? "startup";
+    scheduleHarnessCleanup(startupReasonPath, HARNESS_CLEANUP_STARTUP_DELAY_MS);
+
     unlistenFileFn = unlistenFile;
     unlistenDirFn = unlistenDir;
     unlistenGitMetadataFn = unlistenGitMetadata;
@@ -249,6 +287,11 @@ export async function startFileWatcherListener(
 }
 
 function stopFileWatcherListener(): void {
+  if (scheduledHarnessCleanup !== null) {
+    clearTimeout(scheduledHarnessCleanup);
+    scheduledHarnessCleanup = null;
+    scheduledHarnessCleanupReasonPath = null;
+  }
   if (unlistenFileFn) {
     unlistenFileFn();
     unlistenFileFn = null;

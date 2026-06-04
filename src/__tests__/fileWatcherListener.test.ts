@@ -94,6 +94,22 @@ describe("fileWatcherListener pending git sync tracking", () => {
     stop();
   });
 
+  it("runs harness cleanup at startup to sweep already-dirty operational files", async () => {
+    const dispatch = vi.fn();
+    const stop = await startFileWatcherListener(dispatch as never, state);
+
+    expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(mockRunHarnessGitCleanup).toHaveBeenCalledWith({ reasonPath: "/ws" });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "git/runHarnessCleanup",
+      payload: { reasonPath: "/ws" },
+    });
+    stop();
+  });
+
   it("runs harness cleanup opportunistically at most once per five-minute cooldown", async () => {
     const start = Date.now() + 10 * 60 * 1000;
     vi.setSystemTime(start);
@@ -120,6 +136,32 @@ describe("fileWatcherListener pending git sync tracking", () => {
     expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(2);
     expect(mockRunHarnessGitCleanup).toHaveBeenLastCalledWith({
       reasonPath: "/ws/epics/E0007-demo/T001-demo/v1/trace.md",
+    });
+    stop();
+  });
+
+  it("schedules a harness cleanup for the cooldown boundary after a harness file event", async () => {
+    const start = Date.now() + 20 * 60 * 1000;
+    vi.setSystemTime(start);
+    const dispatch = vi.fn();
+    const stop = await startFileWatcherListener(dispatch as never, state);
+
+    handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
+    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(1);
+
+    vi.setSystemTime(start + 60_000);
+    handlers["file-changed"]?.({
+      payload: { path: "/ws/epics/E0007-demo/T001-demo/v1/checklist.md", kind: "modified" },
+    });
+    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(239_999);
+    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(mockRunHarnessGitCleanup).toHaveBeenCalledTimes(2);
+    expect(mockRunHarnessGitCleanup).toHaveBeenLastCalledWith({
+      reasonPath: "/ws/epics/E0007-demo/T001-demo/v1/checklist.md",
     });
     stop();
   });
