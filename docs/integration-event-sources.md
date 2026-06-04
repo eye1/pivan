@@ -31,7 +31,7 @@ These paths are intentionally absent and must not be reintroduced:
 
 ## Pi RPC cockpit events
 
-Native Pi RPC mode emits GUI-internal Tauri events directly from `repohub-gui/src-tauri/src/pi_rpc_ops.rs`.
+Native Pi RPC mode emits GUI-internal Tauri events directly from `src-tauri/src/pi_rpc_ops.rs`.
 
 | Tauri event                                                                      | Source                                               | Frontend handling                                                                                                              |
 | -------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |

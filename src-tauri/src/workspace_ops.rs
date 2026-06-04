@@ -237,15 +237,21 @@ pub(crate) fn delete_workspace_entry(path: String) -> Result<(), String> {
 
 pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
     // Collect candidate directories to check.
-    // When launched from Finder, current_dir() might not be within the workspace.
+    // RepoHub GUI source may live outside the harness/control repository, so
+    // explicit harness-root configuration must win over source-tree ancestry.
     let mut candidates: Vec<PathBuf> = Vec::new();
 
-    // 1. Current directory (works when launched from terminal in the workspace)
+    // 1. Environment variable override (preferred for split-repo dev/smoke)
+    if let Ok(root) = env::var("KM_REPO_TASKS_ROOT") {
+        candidates.push(PathBuf::from(root));
+    }
+
+    // 2. Current directory (works when launched from a nested local clone/worktree)
     if let Ok(dir) = env::current_dir() {
         candidates.push(dir);
     }
 
-    // 2. Executable's directory (works when .app is near the workspace)
+    // 3. Executable's directory (works when .app is near the workspace)
     if let Ok(mut exe_path) = env::current_exe() {
         // Pop to get the directory containing the executable
         exe_path.pop();
@@ -255,12 +261,7 @@ pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
         }
     }
 
-    // 3. Environment variable override
-    if let Ok(root) = env::var("KM_REPO_TASKS_ROOT") {
-        candidates.push(PathBuf::from(root));
-    }
-
-    // 4. Common development locations (check HOME env var)
+    // 4. Common development location fallback for Finder/Spotlight launches
     if let Ok(home) = env::var("HOME") {
         candidates.push(PathBuf::from(home).join("IdeaProjects/km-repo-tasks"));
     }

@@ -925,6 +925,7 @@ mod tests {
         std::fs::create_dir_all(workspace.path().join("epics")).unwrap();
         std::fs::create_dir_all(workspace.path().join(".claude/commands")).unwrap();
         std::fs::write(workspace.path().join("CLAUDE.md"), "# test\n").unwrap();
+        std::fs::write(workspace.path().join("README.md"), "# test\n").unwrap();
         std::fs::write(
             workspace.path().join(".claude/commands/rh-sample.md"),
             "# Sample command\n\nbody",
@@ -998,6 +999,11 @@ mod tests {
             perms.set_mode(0o755);
             std::fs::set_permissions(&fake_pi, perms).unwrap();
         }
+        let workspace = dir.path().join("workspace");
+        std::fs::create_dir_all(workspace.join("epics")).unwrap();
+        std::fs::write(workspace.join("CLAUDE.md"), "# test\n").unwrap();
+        std::fs::write(workspace.join("README.md"), "# test\n").unwrap();
+        let _root = EnvVarGuard::set("KM_REPO_TASKS_ROOT", &workspace);
         let _path = EnvVarGuard::set("PATH", format!("{}:/usr/bin:/bin", bin_dir.display()));
         let app = test_app();
 

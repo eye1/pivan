@@ -26,7 +26,7 @@ localStorage.setItem("repohub-gui.state-log", "force-on"); // optional full Redu
 Summarize latest chains:
 
 ```bash
-node repohub-gui/scripts/perf-trace-graph.mjs .
+node scripts/perf-trace-graph.mjs .
 ```
 
 The perf trace is **not temporary**. It is intentionally kept behind flags. With the flag off, trace calls are no-ops and the main-thread stall monitor is not started.

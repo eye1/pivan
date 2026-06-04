@@ -1,0 +1,186 @@
+# CI — RepoHub GUI
+# Triggered on push (any branch) only.
+
+name: CI
+
+on:
+  push:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node-checks:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: lint-format-ts
+            name: Lint / Format / TS Build
+            command: |
+              npm run format
+              npm run lint
+              npm run build
+            needs_rustfmt: true
+          - id: test-frontend
+            name: Frontend Tests / Coverage (Vitest)
+            command: npm run test:coverage
+            needs_rustfmt: false
+          - id: knip
+            name: Dead Code Check (knip)
+            command: npx knip --production
+            needs_rustfmt: false
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        if: ${{ matrix.needs_rustfmt }}
+        with:
+          toolchain: stable
+          components: rustfmt
+          rust-src-dir: src-tauri
+      - run: npm ci
+      - name: Run check
+        run: ${{ matrix.command }}
+      - name: Summary — Lint / Format / TS Build
+        if: ${{ success() && matrix.id == 'lint-format-ts' }}
+        run: |
+          echo '### Lint / Format / TS Build  :white_check_mark:' >> "$GITHUB_STEP_SUMMARY"
+          echo '' >> "$GITHUB_STEP_SUMMARY"
+          echo '| Check | Result |' >> "$GITHUB_STEP_SUMMARY"
+          echo '|-------|--------|' >> "$GITHUB_STEP_SUMMARY"
+          echo '| Prettier + rustfmt | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
+          echo '| ESLint | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
+          echo '| TypeScript | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
+      - name: Summary — Frontend Tests / Coverage
+        if: ${{ success() && matrix.id == 'test-frontend' }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+
+          with open("coverage/coverage-summary.json") as f:
+              total = json.load(f)["total"]
+
+          def row(label, key):
+              item = total[key]
+              return f"| {label} | {item['pct']:.2f}% ({item['covered']}/{item['total']}) |"
+
+          print("### Frontend Tests / Coverage  :white_check_mark:")
+          print()
+          print("| Check | Result |")
+          print("|-------|--------|")
+          print("| Vitest | :white_check_mark: Passed |")
+          print(row("Lines", "lines"))
+          print(row("Statements", "statements"))
+          print(row("Functions", "functions"))
+          print(row("Branches", "branches"))
+          PY
+      - name: Summary — Dead Code Check
+        if: ${{ success() && matrix.id == 'knip' }}
+        run: |
+          echo '### Dead Code Check  :white_check_mark:' >> "$GITHUB_STEP_SUMMARY"
+          echo '' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No unused files, exports, or types detected.' >> "$GITHUB_STEP_SUMMARY"
+
+  rust-lint-build:
+    name: Rust (Clippy / Build)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          components: clippy
+          rust-src-dir: src-tauri
+      - name: Rust backend guardrails
+        run: python3 scripts/check-rust-backend-guardrails.py
+      - name: Clippy
+        working-directory: src-tauri
+        run: >
+          cargo clippy --all-targets --
+          -D warnings
+          -W unreachable_pub
+          -D clippy::dbg_macro
+          -D clippy::todo
+          -D clippy::unimplemented
+          -D clippy::await_holding_lock
+          -D clippy::await_holding_refcell_ref
+      - name: Cargo build
+        working-directory: src-tauri
+        env:
+          RUSTFLAGS: -D warnings -W unreachable-pub
+        run: cargo build
+      - name: Summary
+        if: success()
+        run: |
+          echo '### Rust (Clippy / Build)  :white_check_mark:' >> "$GITHUB_STEP_SUMMARY"
+          echo '' >> "$GITHUB_STEP_SUMMARY"
+          echo '| Check | Result |' >> "$GITHUB_STEP_SUMMARY"
+          echo '|-------|--------|' >> "$GITHUB_STEP_SUMMARY"
+          echo '| Backend guardrails | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
+          echo '| Clippy | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
+          echo '| Cargo build | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
+
+  rust-coverage:
+    name: Rust Coverage
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: stable
+          components: llvm-tools-preview
+          rust-src-dir: src-tauri
+      - uses: taiki-e/install-action@cargo-llvm-cov
+      - name: Rust coverage
+        run: cargo llvm-cov --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json
+      - name: Summary
+        if: success()
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+
+          with open("rust-coverage-summary.json") as f:
+              totals = json.load(f)["data"][0]["totals"]
+
+          def row(label, key):
+              item = totals[key]
+              return f"| {label} | {item['percent']:.2f}% ({item['covered']}/{item['count']}) |"
+
+          print("### Rust Coverage  :white_check_mark:")
+          print()
+          print("| Check | Result |")
+          print("|-------|--------|")
+          print("| cargo llvm-cov (tests + coverage) | :white_check_mark: Passed |")
+          print(row("Coverage (regions)", "regions"))
+          print(row("Coverage (lines)", "lines"))
+          print(row("Coverage (functions)", "functions"))
+          PY
+
+  rust-udeps:
+    name: Rust Dependencies (cargo-udeps)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+        with:
+          toolchain: nightly
+          components: rust-src
+          rust-src-dir: src-tauri
+      - name: Install cargo-udeps
+        run: cargo install cargo-udeps --locked
+      - name: Run cargo-udeps
+        run: cargo +nightly udeps --manifest-path src-tauri/Cargo.toml --all-targets
+      - name: Summary
+        if: success()
+        run: |
+          echo '### Rust Dependencies (cargo-udeps)  :white_check_mark:' >> "$GITHUB_STEP_SUMMARY"
+          echo '' >> "$GITHUB_STEP_SUMMARY"
+          echo 'No unused Rust dependencies detected.' >> "$GITHUB_STEP_SUMMARY"

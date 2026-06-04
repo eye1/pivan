@@ -10,6 +10,10 @@ PORT="${REPOHUB_SMOKE_BRIDGE_PORT:-${REPOHUB_DEV_BRIDGE_PORT:-17654}}"
 LOG="${REPOHUB_PROD_SMOKE_LOG:-/tmp/repohub-gui-prod-smoke.log}"
 DRY_RUN="${REPOHUB_DRY_RUN:-0}"
 
+if [ -z "${KM_REPO_TASKS_ROOT:-}" ]; then
+  export KM_REPO_TASKS_ROOT="$HOME/IdeaProjects/km-repo-tasks"
+fi
+
 APP_BIN=""
 APP_LABEL=""
 if [ -x "$INSTALLED_APP/Contents/MacOS/repohub-gui" ]; then
@@ -39,14 +43,15 @@ if [ "$DRY_RUN" = "1" ]; then
   echo "log=$LOG"
   echo "app=$APP_BIN"
   echo "mode=$APP_LABEL"
-  echo "command=REPOHUB_SMOKE_BRIDGE=1 REPOHUB_SMOKE_BRIDGE_PORT=$PORT nohup $APP_BIN > $LOG 2>&1 &"
+  echo "harness_root=$KM_REPO_TASKS_ROOT"
+  echo "command=KM_REPO_TASKS_ROOT=$KM_REPO_TASKS_ROOT REPOHUB_SMOKE_BRIDGE=1 REPOHUB_SMOKE_BRIDGE_PORT=$PORT nohup $APP_BIN > $LOG 2>&1 &"
   echo "health=http://127.0.0.1:$PORT/health"
   exit 0
 fi
 
 # Launch the app binary directly so the smoke-bridge environment is inherited.
 # LaunchServices `open` is convenient for normal use but is not reliable for env vars.
-REPOHUB_SMOKE_BRIDGE=1 REPOHUB_SMOKE_BRIDGE_PORT="$PORT" nohup "$APP_BIN" > "$LOG" 2>&1 &
+KM_REPO_TASKS_ROOT="$KM_REPO_TASKS_ROOT" REPOHUB_SMOKE_BRIDGE=1 REPOHUB_SMOKE_BRIDGE_PORT="$PORT" nohup "$APP_BIN" > "$LOG" 2>&1 &
 PID=$!
 
 echo "Started RepoHub GUI production smoke bridge"
@@ -55,4 +60,5 @@ echo "port=$PORT"
 echo "log=$LOG"
 echo "app=$APP_BIN"
 echo "mode=$APP_LABEL"
+echo "harness_root=$KM_REPO_TASKS_ROOT"
 echo "health=http://127.0.0.1:$PORT/health"

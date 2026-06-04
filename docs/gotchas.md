@@ -10,7 +10,7 @@ Quick-reference for diagnosing common GUI issues. Read this when the app breaks 
 
 **Fix:**
 ```bash
-rm -rf repohub-gui/node_modules/.vite
+rm -rf node_modules/.vite
 ```
 Then kill + restart `npx tauri dev`.
 
@@ -88,7 +88,7 @@ PY
 ps aux | grep "target/debug/repohub-gui" | grep -v grep | awk '{print $2}' | xargs kill -9
 lsof -ti:1420 | xargs kill -9
 # Then start:
-cd repohub-gui && nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
+nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
 ```
 
 ## Production app launch
@@ -96,7 +96,7 @@ cd repohub-gui && nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
 **Current path:** launch the built `.app` bundle:
 
 ```bash
-open -n "repohub-gui/src-tauri/target/release/bundle/macos/RepoHub GUI.app"
+open -n "src-tauri/target/release/bundle/macos/RepoHub GUI.app"
 ```
 
-**Historical note:** Older macOS 26 / `tao` builds crashed with SIGABRT when opening the `.app` or bundled binary because `did_finish_launching` panicked on an `AEOpenDocuments` Apple Event. That workaround is stale as of 2026-06-02: `.app` launch was re-tested successfully. If a future framework regression reappears, the raw binary fallback is still `repohub-gui/src-tauri/target/release/repohub-gui`.
+**Historical note:** Older macOS 26 / `tao` builds crashed with SIGABRT when opening the `.app` or bundled binary because `did_finish_launching` panicked on an `AEOpenDocuments` Apple Event. That workaround is stale as of 2026-06-02: `.app` launch was re-tested successfully. If a future framework regression reappears, the raw binary fallback is still `src-tauri/target/release/repohub-gui`.

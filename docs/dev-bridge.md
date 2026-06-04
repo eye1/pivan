@@ -14,8 +14,8 @@ It is intentionally local and opt-in:
 ### Dev build
 
 ```bash
-cd repohub-gui
-nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
+# From the RepoHub GUI repo root
+KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
 ```
 
 ### Production build
@@ -23,7 +23,7 @@ nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
 For production smoke tests, install the app to a stable path first. If the operator asks an agent to “rebuild and restart production,” use the signed install flow and restart the installed app:
 
 ```bash
-cd repohub-gui
+# From the RepoHub GUI repo root
 IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')
 if [ -n "$IDENTITY" ]; then
   REPOHUB_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
@@ -31,7 +31,7 @@ else
   ./install-prod.sh --no-sign
 fi
 pkill -f "RepoHub GUI.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
-./launch-prod.sh
+KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-prod.sh
 ```
 
 For bridge smoke after install:
@@ -41,15 +41,16 @@ Default path: `~/Applications/RepoHub GUI.app`. The installer builds the release
 Then launch the installed app binary directly so the bridge environment is inherited:
 
 ```bash
-scripts/launch_prod_smoke_bridge.sh
+KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks scripts/launch_prod_smoke_bridge.sh
 # optional validation without launching:
-REPOHUB_DRY_RUN=1 scripts/launch_prod_smoke_bridge.sh
+KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks REPOHUB_DRY_RUN=1 scripts/launch_prod_smoke_bridge.sh
 ```
 
 Do **not** use `REPOHUB_SMOKE_BRIDGE=1 open "RepoHub GUI.app"` for smoke runs; LaunchServices is not reliable for passing shell env vars into the app. The helper script prefers:
 
 ```bash
-REPOHUB_SMOKE_BRIDGE=1 \
+KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks \
+  REPOHUB_SMOKE_BRIDGE=1 \
   "$HOME/Applications/RepoHub GUI.app/Contents/MacOS/repohub-gui"
 ```
 
@@ -189,7 +190,7 @@ If no Pi session is active, call `open-pi-session` first.
 Open or activate a read-only git diff tab for a changed file path. The path may be absolute or workspace-relative, matching the normal git diff tab action.
 
 ```bash
-scripts/dev_bridge.sh open-git-diff '/Users/me/km-repo-tasks/repohub-gui/src/App.tsx'
+scripts/dev_bridge.sh open-git-diff '/Users/me/km-repo-tasks/repos/repohub-gui/src/App.tsx'
 scripts/dev_bridge.sh wait-for-selector '[data-testid="git-read-only-diff-viewer"]' 5000
 ```
 
@@ -269,7 +270,7 @@ scripts/dev_bridge.sh raw '{"type":"open-cockpit"}'
 A quick production-memory smoke sequence:
 
 ```bash
-cd repohub-gui
+# From the RepoHub GUI repo root
 ./install-prod.sh
 scripts/launch_prod_smoke_bridge.sh
 scripts/dev_bridge.sh health

@@ -45,12 +45,12 @@ Additional tooling required to build from source:
 
 **Frontend:** React 19 + TypeScript + Vite. Monaco editor, react-arborist, react-markdown.
 **Backend:** Rust via Tauri 2 (Pi RPC subprocess integration, filesystem watcher, native git operations).
-**Tests:** `cd repohub-gui && npm test` (Vitest).
+**Tests:** `npm test` (Vitest).
 
 ### Directory structure
 
 ```
-repohub-gui/src/
+src/
 ├── App.tsx, App.css       ← app shell + global styles (~610 lines)
 ├── main.tsx               ← ReactDOM entry, providers
 ├── types.ts, utils.ts     ← shared types, pure utilities
@@ -74,7 +74,7 @@ repohub-gui/src/
 ├── services/              ← typed Tauri invoke() wrappers (no React state)
 └── __tests__/             ← Vitest suite, mirrors src/ structure
 
-repohub-gui/src-tauri/src/
+src-tauri/src/
 ├── lib.rs, main.rs        ← bootstrap + thin Tauri command delegation (~290 lines)
 ├── workspace_ops.rs       ← workspace CRUD
 ├── git_ops.rs             ← git status/diff
@@ -121,39 +121,38 @@ repohub-gui/src-tauri/src/
 
 ### Validation guardrails — source of truth
 
-**Single source of truth:** `.github/workflows/ci.yaml` defines the required CI guardrails for changes touching RepoHub GUI, scripts, `.pi`, `.claude`, or workflow config. Before claiming "guardrails passed" or pushing a change intended to satisfy CI, check that workflow first and mirror the relevant jobs locally where practical.
+**Single source of truth:** `.github/workflows/ci.yaml` defines the required CI guardrails for changes touching RepoHub GUI source, scripts, docs, or workflow config. Before claiming "guardrails passed" or pushing a change intended to satisfy CI, check that workflow first and mirror the relevant jobs locally where practical.
 
 Current CI guardrails are:
 
 | CI job | Command(s) |
 | ------ | ---------- |
-| Lint / Format / TS Build | `cd repohub-gui && npm run format && npm run lint && npm run build` |
-| Frontend Tests / Coverage | `cd repohub-gui && npm run test:coverage` |
-| Dead Code Check | `cd repohub-gui && npx knip --production` |
-| Rust Clippy / Build | `python3 scripts/check-rust-backend-guardrails.py && cd repohub-gui/src-tauri && cargo clippy --all-targets -- -D warnings -W unreachable_pub -D clippy::dbg_macro -D clippy::todo -D clippy::unimplemented -D clippy::await_holding_lock -D clippy::await_holding_refcell_ref && RUSTFLAGS="-D warnings -W unreachable-pub" cargo build` |
-| Rust Coverage | `cd repohub-gui && cargo llvm-cov --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json` |
-| Rust Dependencies | `cd repohub-gui && cargo +nightly udeps --manifest-path src-tauri/Cargo.toml --all-targets` |
-| Python Scripts | `python3 -m pytest scripts/tests/ -v` from the workspace root |
+| Lint / Format / TS Build | `npm run format && npm run lint && npm run build` |
+| Frontend Tests / Coverage | `npm run test:coverage` |
+| Dead Code Check | `npx knip --production` |
+| Rust Clippy / Build | `python3 scripts/check-rust-backend-guardrails.py && cd src-tauri && cargo clippy --all-targets -- -D warnings -W unreachable_pub -D clippy::dbg_macro -D clippy::todo -D clippy::unimplemented -D clippy::await_holding_lock -D clippy::await_holding_refcell_ref && RUSTFLAGS="-D warnings -W unreachable-pub" cargo build` |
+| Rust Coverage | `cargo llvm-cov --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json` |
+| Rust Dependencies | `cargo +nightly udeps --manifest-path src-tauri/Cargo.toml --all-targets` |
 
 Local helpers are **not** the source of truth:
 
-- `repohub-gui/test-all.sh` is a convenience smoke/check script and may not match GitHub Actions exactly.
+- `test-all.sh` is a convenience smoke/check script and may not match GitHub Actions exactly.
 - `package.json` scripts define reusable commands, but the workflow decides which commands are required for CI.
 - If this documentation and `.github/workflows/ci.yaml` disagree, follow the workflow and update this section in the same change.
 
 ### Running the app
 
-**These commands are the canonical source of truth — also replicated in [`epics/E0007-repohub-gui/epic.md`](../../epics/E0007-repohub-gui/epic.md).** `cargo` must be in PATH (it is not on the default shell PATH when agents run commands).
+These commands run from the RepoHub GUI source repo root. `cargo` must be in PATH (it is not on the default shell PATH when agents run commands). Set `KM_REPO_TASKS_ROOT` to the canonical harness/control workspace when running outside the embedded legacy path.
 
 ```bash
 # Start (detached — survives the CLI call)
-cd repohub-gui && nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
+KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
 ```
 
 ```bash
 # Kill + restart
 pkill -f "tauri dev" 2>/dev/null; sleep 1
-cd repohub-gui && nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
+KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
 ```
 
 ```bash
@@ -178,7 +177,7 @@ grep -E "Running target|error\[" /tmp/tauri-dev.log | tail -5
 
 **Hot reload:** Vite hot-reloads frontend changes instantly. Rust/backend changes trigger a cargo rebuild (~10–30s).
 
-The Rust backend resolves the workspace root from `cwd` at startup by walking up the directory tree looking for a directory that has `epics/`, `CLAUDE.md`, and `README.md`. No config file needed; the workspace root is the km-repo-tasks directory.
+The Rust backend resolves the harness workspace root from `KM_REPO_TASKS_ROOT` first, then by walking up from `cwd`/the executable looking for a directory that has `epics/`, `CLAUDE.md`, and `README.md`, then by trying the default local fallback `$HOME/IdeaProjects/km-repo-tasks`. The workspace root is the `km-repo-tasks` harness/control directory, not the GUI source repo.
 
 ---
 
@@ -380,7 +379,7 @@ RepoHub GUI has a local HTTP bridge for CLI-driven smoke tests, production-memor
 Quick path:
 
 ```bash
-cd repohub-gui
+# From the RepoHub GUI repo root
 scripts/dev_bridge.sh health
 scripts/dev_bridge.sh open-cockpit
 scripts/dev_bridge.sh open-pi-session
@@ -445,5 +444,5 @@ For decisions that shaped the current design, read the `plan.md` / `trace.md` of
 3. `INDEX.md` — which tasks are done, in-progress, or proposed
 4. Active task's `checklist.md` + `v1/plan.md` — what to do and how
 5. Use the directory structure + ownership rules above to find the right file — `ls src/hooks/` or `ls src/parsers/` for specifics
-6. `repohub-gui/src-tauri/src/lib.rs` — Rust backend commands and Tauri command setup
+6. `src-tauri/src/lib.rs` — Rust backend commands and Tauri command setup
 7. If the task touches Pi RPC events, file-watcher task activation, native git sync, or live-follow: [`integration-event-sources.md`](integration-event-sources.md) — canonical event-source catalog, payload shapes, and routing rules

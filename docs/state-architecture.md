@@ -376,7 +376,7 @@ localStorage.setItem("repohub-gui.state-log", "force-on");
 This writes `perf/*` JSONL lines into the same `.repohub-gui-state-log` directory, including file-watcher events/routes, scheduled watcher dispatches, git status/diff/sync durations, Redux reducer actions over 16ms, and main-thread stalls over 80ms. Summarize latest chains with:
 
 ```bash
-node repohub-gui/scripts/perf-trace-graph.mjs .
+node scripts/perf-trace-graph.mjs .
 ```
 
 **Quick offender scan (top action types by bytes in newest log):**

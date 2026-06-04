@@ -8,6 +8,10 @@ TARGET_APP="$(pwd)/src-tauri/target/release/bundle/macos/$APP_NAME"
 BINARY="$(pwd)/src-tauri/target/release/repohub-gui"
 DRY_RUN="${REPOHUB_DRY_RUN:-0}"
 
+if [ -z "${KM_REPO_TASKS_ROOT:-}" ]; then
+  export KM_REPO_TASKS_ROOT="$HOME/IdeaProjects/km-repo-tasks"
+fi
+
 launch_app() {
   app_path="$1"
   label="$2"
@@ -18,6 +22,7 @@ launch_app() {
   fi
   open -n "$app_path"
   echo "📦 App: $app_path"
+  echo "📁 Harness root: $KM_REPO_TASKS_ROOT"
   echo '⚠️  To stop: pkill -f "RepoHub GUI.app/Contents/MacOS/repohub-gui"'
 }
 
