@@ -406,7 +406,48 @@ fn sync_operational_state_paths_to_main(
             worktree_path.display().to_string(),
         ],
     );
-    result
+
+    match result {
+        Ok(message) => match clean_primary_main_checkout_after_direct_sync(repo_root) {
+            Ok(Some(cleanup_message)) => Ok(format!("{message} {cleanup_message}")),
+            Ok(None) => Ok(message),
+            Err(err) => Ok(format!(
+                "{message} ⚠️ Primary checkout cleanup failed: {err}"
+            )),
+        },
+        Err(err) => Err(err),
+    }
+}
+
+fn clean_primary_main_checkout_after_direct_sync(
+    repo_root: &Path,
+) -> Result<Option<String>, String> {
+    if current_branch(repo_root)?.as_deref() != Some("main") {
+        return Ok(None);
+    }
+
+    let status = workspace_status_lines(repo_root)?;
+    let dirty_paths = status
+        .iter()
+        .filter_map(|line| status_line_path(line))
+        .collect::<Vec<_>>();
+    let non_operational_paths = dirty_paths
+        .iter()
+        .filter(|rel| !is_operational_state_path(rel))
+        .cloned()
+        .collect::<Vec<_>>();
+    if !non_operational_paths.is_empty() {
+        return Ok(Some(format!(
+            "⚠️ Primary checkout left untouched because non-operational path(s) are dirty: {}",
+            non_operational_paths.join(", ")
+        )));
+    }
+
+    run_git_command(repo_root, ["fetch", "origin", "main", "--quiet"])?;
+    run_git_command(repo_root, ["reset", "--hard", "origin/main"])?;
+    Ok(Some(
+        "Primary checkout reset to origin/main after operational sync.".to_string(),
+    ))
 }
 
 fn apply_paths_to_sync_worktree(
@@ -663,7 +704,10 @@ fn is_versioned_task_state_path(rel: &str) -> bool {
             .strip_prefix('v')
             .map(|suffix| !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()))
             .unwrap_or(false)
-        && matches!(parts[4], "checklist.md" | "trace.md" | "kanban.md")
+        && matches!(
+            parts[4],
+            "checklist.md" | "plan.md" | "trace.md" | "kanban.md"
+        )
 }
 
 fn git_add_paths(repo_root: &Path, paths: &[String]) -> Result<(), String> {
@@ -1282,7 +1326,7 @@ mod tests {
         assert!(is_harness_path("epics/E0007-repohub-gui/epic.md"));
         assert!(is_harness_path("README.md"));
         assert!(!is_harness_path(".claude/commands/rh-task.md"));
-        assert!(!is_harness_path(
+        assert!(is_harness_path(
             "epics/E0007-repohub-gui/T111-task/v3/plan.md"
         ));
         assert!(!is_harness_path(
@@ -1373,7 +1417,10 @@ mod tests {
 
         assert_eq!(
             selected,
-            vec!["epics/E0007-repohub-gui/T122-task/v1/trace.md".to_string()]
+            vec![
+                "epics/E0007-repohub-gui/T122-task/v1/trace.md".to_string(),
+                "epics/E0007-repohub-gui/T122-task/v1/plan.md".to_string(),
+            ]
         );
     }
 
@@ -1458,6 +1505,91 @@ mod tests {
 
         let staged = run_git(workspace.path(), ["diff", "--cached", "--name-status"]).unwrap();
         assert!(staged.contains("D\tremove-me.md"));
+    }
+
+    #[test]
+    fn test_direct_main_sync_cleans_primary_checkout_when_only_operational_paths_are_dirty() {
+        let workspace = init_workspace(false);
+        let task_dir = workspace
+            .path()
+            .join("epics/E0007-repohub-gui/T153-task/v1");
+        fs::create_dir_all(&task_dir).unwrap();
+        fs::write(task_dir.join("trace.md"), "old trace\n").unwrap();
+        git_commit_all(workspace.path(), "add trace fixture");
+        let _remote = attach_bare_origin(workspace.path());
+
+        fs::write(task_dir.join("trace.md"), "new trace\n").unwrap();
+
+        let message = sync_operational_state_paths_to_main(
+            workspace.path(),
+            workspace.path(),
+            &["epics/E0007-repohub-gui/T153-task/v1/trace.md".to_string()],
+            "harness cleanup",
+        )
+        .unwrap();
+
+        assert!(
+            message.contains("Pushed 1 operational state commit to main"),
+            "unexpected sync message: {message}"
+        );
+        assert!(message.contains("Primary checkout reset to origin/main"));
+        assert!(workspace_status_lines(workspace.path()).unwrap().is_empty());
+        assert_eq!(
+            fs::read_to_string(task_dir.join("trace.md")).unwrap(),
+            "new trace\n"
+        );
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap()
+        );
+    }
+
+    #[test]
+    fn test_direct_main_sync_skips_primary_cleanup_when_source_paths_are_dirty() {
+        let workspace = init_workspace(false);
+        let task_dir = workspace
+            .path()
+            .join("epics/E0007-repohub-gui/T153-task/v1");
+        fs::create_dir_all(&task_dir).unwrap();
+        fs::write(task_dir.join("trace.md"), "old trace\n").unwrap();
+        let source_dir = workspace.path().join("repohub-gui/src");
+        fs::create_dir_all(&source_dir).unwrap();
+        fs::write(source_dir.join("App.tsx"), "old source\n").unwrap();
+        git_commit_all(workspace.path(), "add mixed fixtures");
+        let _remote = attach_bare_origin(workspace.path());
+
+        fs::write(task_dir.join("trace.md"), "new trace\n").unwrap();
+        fs::write(source_dir.join("App.tsx"), "new source\n").unwrap();
+
+        let message = sync_operational_state_paths_to_main(
+            workspace.path(),
+            workspace.path(),
+            &["epics/E0007-repohub-gui/T153-task/v1/trace.md".to_string()],
+            "harness cleanup",
+        )
+        .unwrap();
+
+        assert!(message.contains("Pushed 1 operational state commit to main"));
+        assert!(message.contains("Primary checkout left untouched"));
+        let status = workspace_status_lines(workspace.path()).unwrap();
+        assert!(status.iter().any(|line| line.ends_with("trace.md")));
+        assert!(status.iter().any(|line| line.ends_with("App.tsx")));
+        git_ok(workspace.path(), &["fetch", "origin", "main", "--quiet"]);
+        let trace_on_main = run_git(
+            workspace.path(),
+            [
+                "show",
+                "origin/main:epics/E0007-repohub-gui/T153-task/v1/trace.md",
+            ],
+        )
+        .unwrap();
+        let source_on_main = run_git(
+            workspace.path(),
+            ["show", "origin/main:repohub-gui/src/App.tsx"],
+        )
+        .unwrap();
+        assert_eq!(trace_on_main, "new trace\n");
+        assert_eq!(source_on_main, "old source\n");
     }
 
     #[test]
@@ -1699,7 +1831,7 @@ mod tests {
     }
 
     fn init_git_repo(path: &Path) {
-        git_ok(path, &["init"]);
+        git_ok(path, &["init", "--initial-branch", "main"]);
         git_ok(path, &["config", "user.email", "test@example.com"]);
         git_ok(path, &["config", "user.name", "RepoHub Tests"]);
     }

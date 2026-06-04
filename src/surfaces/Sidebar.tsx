@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useMemo, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type TreeApi } from "react-arborist";
 import type { FileSearchResult, GitChangedFile, ProjectTreeNode } from "../types";
 import { shallowEqual } from "react-redux";
@@ -75,11 +75,28 @@ export function Sidebar({
   const reposWithChanges = useAppSelector(selectReposWithChanges, shallowEqual);
   const isLoadingAllReposGitStatus = useAppSelector(selectIsLoadingAllReposGitStatus);
   const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
+  const skipNextDiffEffectCleanupRef = useRef(false);
+
+  const requestDiffSurfaceCleanup = useCallback(() => {
+    requestHarnessGitCleanup(dispatch, workspaceRoot ?? "diff-sidebar", { bypassCooldown: true });
+  }, [dispatch, workspaceRoot]);
+
+  const activateDiffSidebar = useCallback(() => {
+    if (sidebarView !== "diff") {
+      skipNextDiffEffectCleanupRef.current = true;
+      requestDiffSurfaceCleanup();
+    }
+    dispatch(sidebarViewChanged("diff"));
+  }, [dispatch, requestDiffSurfaceCleanup, sidebarView]);
 
   useEffect(() => {
     if (sidebarView !== "diff") return;
-    requestHarnessGitCleanup(dispatch, workspaceRoot ?? "diff-sidebar", { bypassCooldown: true });
-  }, [dispatch, sidebarView, workspaceRoot]);
+    if (skipNextDiffEffectCleanupRef.current) {
+      skipNextDiffEffectCleanupRef.current = false;
+      return;
+    }
+    requestDiffSurfaceCleanup();
+  }, [requestDiffSurfaceCleanup, sidebarView]);
 
   const directoryEntries = useAppSelector((s: RootState) => s.workspace.directoryEntries);
   const expandedPaths = useAppSelector((s: RootState) => s.workspace.expandedPaths);
@@ -155,7 +172,7 @@ export function Sidebar({
           </button>
           <button
             className={sidebarView === "diff" ? "tab active" : "tab"}
-            onClick={() => dispatch(sidebarViewChanged("diff"))}
+            onClick={activateDiffSidebar}
           >
             Diff
           </button>

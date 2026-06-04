@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent } from "@testing-library/react";
+import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
@@ -142,7 +142,7 @@ describe("Sidebar", () => {
     expect(taskElements.length).toBeGreaterThanOrEqual(1);
   });
 
-  it("requests guarded harness cleanup when the diff sidebar surface becomes active", () => {
+  it("requests guarded harness cleanup immediately when the diff sidebar tab is clicked", () => {
     const store = createStore();
     store.dispatch(
       workspaceSlice.actions.workspaceLoaded({
@@ -157,9 +157,32 @@ describe("Sidebar", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Diff" }));
 
+    expect(mockRequestHarnessGitCleanup).toHaveBeenCalledTimes(1);
     expect(mockRequestHarnessGitCleanup).toHaveBeenCalledWith(expect.any(Function), "/ws", {
       bypassCooldown: true,
     });
+  });
+
+  it("requests guarded harness cleanup when the diff sidebar surface becomes active programmatically", async () => {
+    const store = createStore();
+    store.dispatch(
+      workspaceSlice.actions.workspaceLoaded({
+        root: "/ws",
+        epics: [],
+        repos: [],
+      }),
+    );
+
+    renderSidebar(store);
+    expect(mockRequestHarnessGitCleanup).not.toHaveBeenCalled();
+
+    store.dispatch({ type: "uiPrefs/sidebarViewChanged", payload: "diff" });
+
+    await waitFor(() =>
+      expect(mockRequestHarnessGitCleanup).toHaveBeenCalledWith(expect.any(Function), "/ws", {
+        bypassCooldown: true,
+      }),
+    );
   });
 
   it("renders icon-only expand/collapse toggle in diff view", () => {
