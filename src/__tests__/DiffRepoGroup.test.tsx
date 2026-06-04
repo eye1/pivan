@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { DiffRepoGroup } from "../components/DiffRepoGroup";
+import type { GitRepoStatus } from "../types";
 
 vi.mock("../hooks/useCommitAndPushAction", () => ({
   useCommitAndPushAction: (onCommitAndPush: () => Promise<string>) => ({
@@ -10,9 +11,17 @@ vi.mock("../hooks/useCommitAndPushAction", () => ({
   }),
 }));
 
-const repoStatus = {
+const repoStatus: GitRepoStatus = {
   repoRoot: "/ws/repos/ai-mvps",
+  displayName: "ai-mvps",
+  rootKind: "canonical-clone",
+  rootKindLabel: "Canonical clone",
+  repoName: "ai-mvps",
+  worktreeName: null,
   branch: "main",
+  upstream: "origin/main",
+  aheadBy: 1,
+  behindBy: 0,
   files: [
     {
       path: "/ws/repos/ai-mvps/README.md",
@@ -65,6 +74,8 @@ describe("DiffRepoGroup", () => {
     expect(screen.getByText("Changed")).toBeDefined();
     expect(screen.getByText("README.md")).toBeDefined();
     expect(screen.getByText("new.txt")).toBeDefined();
+    expect(screen.getByText("Canonical clone")).toBeDefined();
+    expect(screen.getByText("tracks origin/main ↑1")).toBeDefined();
   });
 
   it("hides commit action when repo is CLI-managed", () => {
@@ -82,6 +93,32 @@ describe("DiffRepoGroup", () => {
     );
 
     expect(screen.queryByText("Commit & Push")).toBeNull();
+    expect(screen.queryByText("⬆")).toBeNull();
+  });
+
+  it("renders feature worktree classification", () => {
+    render(
+      <DiffRepoGroup
+        label="repohub-gui / t152"
+        repoStatus={{
+          ...repoStatus,
+          repoRoot: "/ws/repos/_worktrees/repohub-gui/t152",
+          displayName: "repohub-gui / t152",
+          rootKind: "feature-worktree",
+          rootKindLabel: "Feature worktree",
+          repoName: "repohub-gui",
+          worktreeName: "t152",
+        }}
+        selectedDiffPath={null}
+        isExpanded={true}
+        showCommitAction={false}
+        onToggleExpanded={vi.fn()}
+        onOpenDiff={vi.fn()}
+        onCommitAndPush={vi.fn().mockResolvedValue("ok")}
+      />,
+    );
+
+    expect(screen.getByText("Feature worktree")).toBeDefined();
     expect(screen.queryByText("⬆")).toBeNull();
   });
 

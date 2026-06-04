@@ -100,9 +100,19 @@ export type GitChangedFile = {
   status: string;
 };
 
+type GitRootKind = "harness-control" | "canonical-clone" | "feature-worktree" | "external-local";
+
 export type GitRepoStatus = {
   repoRoot: string;
+  displayName: string;
+  rootKind: GitRootKind;
+  rootKindLabel: string;
+  repoName: string | null;
+  worktreeName: string | null;
   branch: string | null;
+  upstream: string | null;
+  aheadBy: number | null;
+  behindBy: number | null;
   files: GitChangedFile[];
 };
 

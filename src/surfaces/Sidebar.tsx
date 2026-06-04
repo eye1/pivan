@@ -129,9 +129,8 @@ export function Sidebar({
     );
   }
 
-  function formatRepoLabel(repoRoot: string) {
-    const baseName = repoRoot.split("/").pop() ?? repoRoot;
-    return repoRoot === workspaceRoot ? `${baseName} (harness)` : baseName;
+  function formatRepoLabel(repoStatus: (typeof reposWithChanges)[number]) {
+    return repoStatus.displayName || repoStatus.repoRoot.split("/").pop() || repoStatus.repoRoot;
   }
 
   function handleCopyTaskCommand(command: string) {
@@ -519,7 +518,7 @@ export function Sidebar({
                   {repoGroups.map(({ repoStatus, isExpanded }) => (
                     <DiffRepoGroup
                       key={repoStatus.repoRoot}
-                      label={formatRepoLabel(repoStatus.repoRoot)}
+                      label={formatRepoLabel(repoStatus)}
                       repoStatus={repoStatus}
                       selectedDiffPath={selectedDiffPath}
                       isExpanded={isExpanded}

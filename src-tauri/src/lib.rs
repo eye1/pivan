@@ -131,7 +131,15 @@ struct GitChangedFile {
 #[serde(rename_all = "camelCase")]
 struct GitRepoStatus {
     repo_root: String,
+    display_name: String,
+    root_kind: String,
+    root_kind_label: String,
+    repo_name: Option<String>,
+    worktree_name: Option<String>,
     branch: Option<String>,
+    upstream: Option<String>,
+    ahead_by: Option<u32>,
+    behind_by: Option<u32>,
     files: Vec<GitChangedFile>,
 }
 

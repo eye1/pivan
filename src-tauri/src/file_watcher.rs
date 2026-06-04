@@ -76,6 +76,8 @@ fn is_git_metadata_path(path: &Path) -> bool {
     matches!(rest, [name] if name == "index" || name == "HEAD" || name == "packed-refs")
         || matches!(rest, [dir, ..] if dir == "refs")
         || matches!(rest, [dir, name] if dir == "logs" && name == "HEAD")
+        || matches!(rest, [dir, _worktree, name] if dir == "worktrees" && (name == "index" || name == "HEAD"))
+        || matches!(rest, [dir, _worktree, logs, name] if dir == "worktrees" && logs == "logs" && name == "HEAD")
 }
 
 fn is_ignored(path: &Path) -> bool {
@@ -160,6 +162,15 @@ mod tests {
         assert!(!is_ignored(Path::new("/ws/.git/logs/HEAD")));
         assert!(!is_ignored(Path::new("/ws/repos/foo/.git/index")));
         assert!(!is_ignored(Path::new("/ws/repos/foo/.git/refs/heads/dev")));
+        assert!(!is_ignored(Path::new(
+            "/ws/repos/foo/.git/worktrees/t152/HEAD"
+        )));
+        assert!(!is_ignored(Path::new(
+            "/ws/repos/foo/.git/worktrees/t152/index"
+        )));
+        assert!(!is_ignored(Path::new(
+            "/ws/repos/foo/.git/worktrees/t152/logs/HEAD"
+        )));
     }
 
     #[test]
@@ -167,6 +178,9 @@ mod tests {
         assert!(is_ignored(Path::new("/ws/.git/objects/abc")));
         assert!(is_ignored(Path::new("/ws/repos/foo/.git/config")));
         assert!(is_ignored(Path::new("/ws/repos/foo/.git/hooks/pre-commit")));
+        assert!(is_ignored(Path::new(
+            "/ws/repos/foo/.git/worktrees/t152/gitdir"
+        )));
         assert!(is_ignored(Path::new("/ws/.git")));
     }
 

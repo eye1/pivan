@@ -1,8 +1,27 @@
 import { describe, it, expect } from "vitest";
 import { gitSlice } from "../store/slices/gitSlice";
 import type { GitState } from "../store/slices/gitSlice";
+import type { GitRepoStatus } from "../types";
 
 const { reducer, actions } = gitSlice;
+
+function makeRepoStatus(
+  overrides: Pick<GitRepoStatus, "repoRoot" | "files"> & Partial<GitRepoStatus>,
+): GitRepoStatus {
+  const name = overrides.repoRoot.split("/").pop() ?? overrides.repoRoot;
+  return {
+    displayName: name,
+    rootKind: "canonical-clone",
+    rootKindLabel: "Canonical clone",
+    repoName: name,
+    worktreeName: null,
+    branch: "main",
+    upstream: null,
+    aheadBy: null,
+    behindBy: null,
+    ...overrides,
+  };
+}
 
 function makeState(overrides: Partial<GitState> = {}): GitState {
   return {
@@ -44,16 +63,14 @@ describe("gitSlice — multi-repo status actions", () => {
 
   it("allReposGitStatusLoaded stores repo groups and picks the first file when nothing is selected", () => {
     const statuses = [
-      {
-        branch: "main",
+      makeRepoStatus({
         repoRoot: "/repo-a",
         files: [{ path: "/repo-a/a.ts", repoRelativePath: "a.ts", status: "M" as const }],
-      },
-      {
-        branch: "main",
+      }),
+      makeRepoStatus({
         repoRoot: "/repo-b",
         files: [{ path: "/repo-b/b.ts", repoRelativePath: "b.ts", status: "??" as const }],
-      },
+      }),
     ];
     const state = reducer(undefined, actions.allReposGitStatusLoaded(statuses));
     expect(state.allReposGitStatus).toEqual(statuses);
@@ -63,16 +80,14 @@ describe("gitSlice — multi-repo status actions", () => {
 
   it("keeps selectedDiffPath when the selected file still exists in another repo group", () => {
     const statuses = [
-      {
-        branch: "main",
+      makeRepoStatus({
         repoRoot: "/repo-a",
         files: [{ path: "/repo-a/a.ts", repoRelativePath: "a.ts", status: "M" as const }],
-      },
-      {
-        branch: "main",
+      }),
+      makeRepoStatus({
         repoRoot: "/repo-b",
         files: [{ path: "/repo-b/b.ts", repoRelativePath: "b.ts", status: "M" as const }],
-      },
+      }),
     ];
     const state = reducer(
       makeState({ selectedDiffPath: "/repo-b/b.ts" }),
@@ -83,11 +98,10 @@ describe("gitSlice — multi-repo status actions", () => {
 
   it("falls back to the first available file when the selected file disappears", () => {
     const statuses = [
-      {
-        branch: "main",
+      makeRepoStatus({
         repoRoot: "/repo-b",
         files: [{ path: "/repo-b/b.ts", repoRelativePath: "b.ts", status: "M" as const }],
-      },
+      }),
     ];
     const state = reducer(
       makeState({ selectedDiffPath: "/repo-a/deleted.ts" }),
@@ -106,11 +120,10 @@ describe("gitSlice — multi-repo status actions", () => {
 
   it("does not replace allReposGitStatus reference when scan returns identical data", () => {
     const statuses = [
-      {
-        branch: "main",
+      makeRepoStatus({
         repoRoot: "/repo-a",
         files: [{ path: "/repo-a/a.ts", repoRelativePath: "a.ts", status: "M" as const }],
-      },
+      }),
     ];
     const before = reducer(undefined, actions.allReposGitStatusLoaded(statuses));
     const after = reducer(before, actions.allReposGitStatusLoaded(statuses));
@@ -120,20 +133,38 @@ describe("gitSlice — multi-repo status actions", () => {
     expect(after.isLoadingAllReposGitStatus).toBe(false);
   });
 
-  it("replaces allReposGitStatus when a file status code changes", () => {
+  it("replaces allReposGitStatus when displayed repo metadata changes", () => {
     const base = [
-      {
-        branch: "main",
+      makeRepoStatus({
         repoRoot: "/repo-a",
+        branch: "main",
         files: [{ path: "/repo-a/a.ts", repoRelativePath: "a.ts", status: "M" as const }],
-      },
+      }),
     ];
     const updated = [
-      {
-        branch: "main",
+      makeRepoStatus({
+        repoRoot: "/repo-a",
+        branch: "feature",
+        files: [{ path: "/repo-a/a.ts", repoRelativePath: "a.ts", status: "M" as const }],
+      }),
+    ];
+    const before = reducer(undefined, actions.allReposGitStatusLoaded(base));
+    const after = reducer(before, actions.allReposGitStatusLoaded(updated));
+    expect(after.allReposGitStatus).not.toBe(before.allReposGitStatus);
+  });
+
+  it("replaces allReposGitStatus when a file status code changes", () => {
+    const base = [
+      makeRepoStatus({
+        repoRoot: "/repo-a",
+        files: [{ path: "/repo-a/a.ts", repoRelativePath: "a.ts", status: "M" as const }],
+      }),
+    ];
+    const updated = [
+      makeRepoStatus({
         repoRoot: "/repo-a",
         files: [{ path: "/repo-a/a.ts", repoRelativePath: "a.ts", status: "??" as const }],
-      },
+      }),
     ];
     const before = reducer(undefined, actions.allReposGitStatusLoaded(base));
     const after = reducer(before, actions.allReposGitStatusLoaded(updated));
@@ -143,21 +174,19 @@ describe("gitSlice — multi-repo status actions", () => {
 
   it("replaces allReposGitStatus when a new file is added", () => {
     const base = [
-      {
-        branch: "main",
+      makeRepoStatus({
         repoRoot: "/repo-a",
         files: [{ path: "/repo-a/a.ts", repoRelativePath: "a.ts", status: "M" as const }],
-      },
+      }),
     ];
     const updated = [
-      {
-        branch: "main",
+      makeRepoStatus({
         repoRoot: "/repo-a",
         files: [
           { path: "/repo-a/a.ts", repoRelativePath: "a.ts", status: "M" as const },
           { path: "/repo-a/b.ts", repoRelativePath: "b.ts", status: "??" as const },
         ],
-      },
+      }),
     ];
     const before = reducer(undefined, actions.allReposGitStatusLoaded(base));
     const after = reducer(before, actions.allReposGitStatusLoaded(updated));

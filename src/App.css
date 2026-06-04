@@ -685,9 +685,43 @@ code {
   background: rgba(53, 116, 240, 0.1);
 }
 
+.diff-repo-kind {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.5;
+  color: var(--text-main);
+  border: 1px solid rgba(206, 208, 214, 0.18);
+  background: rgba(206, 208, 214, 0.08);
+}
+
+.diff-repo-kind.harness-control {
+  color: var(--success-fg);
+  border-color: var(--success-border);
+  background: var(--success-bg);
+}
+
+.diff-repo-kind.feature-worktree {
+  color: var(--warning-fg);
+  border-color: var(--warning-border);
+  background: var(--warning-bg);
+}
+
 .diff-repo-branch {
   font-size: 10px;
   color: var(--text-soft);
+}
+
+.diff-repo-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-soft);
+  font-size: 10px;
+  line-height: 1.2;
+  padding-left: 22px;
 }
 
 .diff-repo-group-body {

@@ -428,7 +428,7 @@ directories or matching these file names:
 __pycache__/  .pytest_cache/  .idea/  .vscode/  .DS_Store  .next/  build/
 ```
 
-`.git/` has a narrow exception for metadata that changes git status/diff without touching working-tree files. The watcher emits `git-metadata-changed` for `.git/index`, `.git/HEAD`, `.git/packed-refs`, `.git/refs/**`, and `.git/logs/HEAD` in the workspace root repo and nested `repos/*` repos. Noisy internals such as `.git/objects/**`, hooks, and config remain ignored.
+`.git/` has a narrow exception for metadata that changes git status/diff without touching working-tree files. The watcher emits `git-metadata-changed` for `.git/index`, `.git/HEAD`, `.git/packed-refs`, `.git/refs/**`, `.git/logs/HEAD`, and worktree metadata under `.git/worktrees/<name>/HEAD`, `.git/worktrees/<name>/index`, and `.git/worktrees/<name>/logs/HEAD` in the workspace root repo and nested `repos/*` repos. Noisy internals such as `.git/objects/**`, hooks, config, and worktree `gitdir` files remain ignored.
 
 ### Frontend listener (`src/store/fileWatcherListener.ts`)
 

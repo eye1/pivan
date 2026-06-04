@@ -11,6 +11,44 @@ use crate::{GitChangedFile, GitRepoStatus};
 
 static GIT_SYNC_LOCK: Mutex<()> = Mutex::new(());
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+enum GitRootKind {
+    HarnessControl,
+    CanonicalClone,
+    FeatureWorktree,
+    ExternalLocal,
+}
+
+impl GitRootKind {
+    fn as_str(&self) -> &'static str {
+        match self {
+            GitRootKind::HarnessControl => "harness-control",
+            GitRootKind::CanonicalClone => "canonical-clone",
+            GitRootKind::FeatureWorktree => "feature-worktree",
+            GitRootKind::ExternalLocal => "external-local",
+        }
+    }
+
+    fn label(&self) -> &'static str {
+        match self {
+            GitRootKind::HarnessControl => "Harness control root",
+            GitRootKind::CanonicalClone => "Canonical clone",
+            GitRootKind::FeatureWorktree => "Feature worktree",
+            GitRootKind::ExternalLocal => "External/local repo",
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+struct GitRepoCandidate {
+    repo_root: PathBuf,
+    display_name: String,
+    root_kind: GitRootKind,
+    repo_name: Option<String>,
+    worktree_name: Option<String>,
+    display_prefix: Option<String>,
+}
+
 pub(crate) fn list_all_git_changes() -> Result<Vec<GitRepoStatus>, String> {
     let workspace_root = current_workspace_root()?;
     list_all_git_changes_from_root(&workspace_root)
@@ -720,57 +758,166 @@ fn list_all_git_changes_from_root(workspace_root: &Path) -> Result<Vec<GitRepoSt
         .canonicalize()
         .unwrap_or_else(|_| workspace_root.to_path_buf());
 
-    // Workspace root scan (sequential — single repo, no benefit from parallelism).
-    let mut statuses = Vec::new();
-    if let Some(workspace_repo_root) = resolve_git_root(&canonical_workspace_root)? {
-        if let Some(status) = collect_non_empty_repo_status(&workspace_repo_root, None)? {
-            statuses.push(status);
-        }
-    }
+    let candidates = discover_git_repo_candidates(&canonical_workspace_root)?;
 
-    let repos_dir = canonical_workspace_root.join("repos");
-    if !repos_dir.is_dir() {
-        return Ok(statuses);
-    }
-
-    // Collect candidate repo entries first (directory read is sequential and fast).
-    let candidates: Vec<(PathBuf, String)> = fs::read_dir(&repos_dir)
-        .map_err(|err| {
-            format!(
-                "Failed to read repos directory {}: {}",
-                repos_dir.display(),
-                err
-            )
-        })?
-        .filter_map(|entry| entry.ok())
-        .filter(|entry| entry.path().is_dir())
-        .filter_map(|entry| {
-            let name = entry.file_name().to_string_lossy().to_string();
-            if name.is_empty() {
-                None
-            } else {
-                Some((entry.path(), name))
-            }
-        })
-        .collect();
-
-    // Scan all repos in parallel — each call spawns 2 git subprocesses.
-    let mut nested_statuses: Vec<GitRepoStatus> = git_scan_pool()?.install(|| {
+    // Scan all repos in parallel — each call spawns git subprocesses, so cap via the shared pool.
+    let mut statuses: Vec<GitRepoStatus> = git_scan_pool()?.install(|| {
         candidates
             .par_iter()
-            .filter_map(|(path, name)| {
-                let repo_root = resolve_git_root(path).ok()??;
-                if repo_root == canonical_workspace_root {
-                    return None;
-                }
-                collect_non_empty_repo_status(&repo_root, Some(name)).ok()?
-            })
+            .filter_map(|candidate| collect_non_empty_repo_status(candidate).ok()?)
             .collect()
     });
 
-    nested_statuses.sort_by_key(repo_sort_key);
-    statuses.extend(nested_statuses);
+    statuses.sort_by_key(repo_sort_key);
     Ok(statuses)
+}
+
+fn discover_git_repo_candidates(workspace_root: &Path) -> Result<Vec<GitRepoCandidate>, String> {
+    let mut candidates = Vec::new();
+    let mut seen_roots = HashSet::new();
+
+    if let Some(workspace_repo_root) = resolve_git_root(workspace_root)? {
+        push_candidate(
+            &mut candidates,
+            &mut seen_roots,
+            GitRepoCandidate {
+                repo_root: workspace_repo_root,
+                display_name: workspace_root
+                    .file_name()
+                    .map(|name| name.to_string_lossy().to_string())
+                    .unwrap_or_else(|| "workspace".to_string()),
+                root_kind: GitRootKind::HarnessControl,
+                repo_name: workspace_root
+                    .file_name()
+                    .map(|name| name.to_string_lossy().to_string()),
+                worktree_name: None,
+                display_prefix: None,
+            },
+        );
+    }
+
+    let repos_dir = workspace_root.join("repos");
+    if !repos_dir.is_dir() {
+        return Ok(candidates);
+    }
+
+    for entry in read_sorted_dirs(&repos_dir)? {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name == "_worktrees" {
+            discover_worktree_candidates(&path, &mut candidates, &mut seen_roots)?;
+            continue;
+        }
+        if name.starts_with('_') {
+            discover_direct_repo_candidate(
+                &path,
+                &name,
+                GitRootKind::ExternalLocal,
+                &mut candidates,
+                &mut seen_roots,
+            )?;
+            continue;
+        }
+        discover_direct_repo_candidate(
+            &path,
+            &name,
+            GitRootKind::CanonicalClone,
+            &mut candidates,
+            &mut seen_roots,
+        )?;
+    }
+
+    Ok(candidates)
+}
+
+fn discover_direct_repo_candidate(
+    path: &Path,
+    name: &str,
+    root_kind: GitRootKind,
+    candidates: &mut Vec<GitRepoCandidate>,
+    seen_roots: &mut HashSet<PathBuf>,
+) -> Result<(), String> {
+    let Some(repo_root) = resolve_git_root(path)? else {
+        return Ok(());
+    };
+    if repo_root != path.canonicalize().unwrap_or_else(|_| path.to_path_buf()) {
+        return Ok(());
+    }
+    push_candidate(
+        candidates,
+        seen_roots,
+        GitRepoCandidate {
+            repo_root,
+            display_name: name.to_string(),
+            root_kind,
+            repo_name: Some(name.to_string()),
+            worktree_name: None,
+            display_prefix: Some(name.to_string()),
+        },
+    );
+    Ok(())
+}
+
+fn discover_worktree_candidates(
+    worktrees_root: &Path,
+    candidates: &mut Vec<GitRepoCandidate>,
+    seen_roots: &mut HashSet<PathBuf>,
+) -> Result<(), String> {
+    if !worktrees_root.is_dir() {
+        return Ok(());
+    }
+
+    for repo_entry in read_sorted_dirs(worktrees_root)? {
+        let repo_name = repo_entry.file_name().to_string_lossy().to_string();
+        for worktree_entry in read_sorted_dirs(&repo_entry.path())? {
+            let worktree_path = worktree_entry.path();
+            let worktree_name = worktree_entry.file_name().to_string_lossy().to_string();
+            let Some(repo_root) = resolve_git_root(&worktree_path)? else {
+                continue;
+            };
+            if repo_root != worktree_path.canonicalize().unwrap_or(worktree_path) {
+                continue;
+            }
+            push_candidate(
+                candidates,
+                seen_roots,
+                GitRepoCandidate {
+                    repo_root,
+                    display_name: format!("{repo_name} / {worktree_name}"),
+                    root_kind: GitRootKind::FeatureWorktree,
+                    repo_name: Some(repo_name.clone()),
+                    worktree_name: Some(worktree_name.clone()),
+                    display_prefix: Some(format!("{repo_name}/{worktree_name}")),
+                },
+            );
+        }
+    }
+
+    Ok(())
+}
+
+fn push_candidate(
+    candidates: &mut Vec<GitRepoCandidate>,
+    seen_roots: &mut HashSet<PathBuf>,
+    candidate: GitRepoCandidate,
+) {
+    let canonical = candidate
+        .repo_root
+        .canonicalize()
+        .unwrap_or_else(|_| candidate.repo_root.clone());
+    if seen_roots.insert(canonical) {
+        candidates.push(candidate);
+    }
+}
+
+fn read_sorted_dirs(path: &Path) -> Result<Vec<fs::DirEntry>, String> {
+    let mut entries = fs::read_dir(path)
+        .map_err(|err| format!("Failed to read {}: {}", path.display(), err))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|err| format!("Failed to enumerate {}: {}", path.display(), err))?;
+    entries.retain(|entry| entry.path().is_dir());
+    entries.sort_by_key(|entry| entry.file_name());
+    Ok(entries)
 }
 
 fn repo_sort_key(status: &GitRepoStatus) -> String {
@@ -831,33 +978,60 @@ fn resolve_git_root(path: &Path) -> Result<Option<PathBuf>, String> {
     Ok(Some(PathBuf::from(repo_root)))
 }
 
-fn build_repo_status(
-    repo_root: &Path,
-    display_prefix: Option<&str>,
-) -> Result<GitRepoStatus, String> {
-    let branch = run_git(repo_root, ["rev-parse", "--abbrev-ref", "HEAD"])
-        .ok()
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty());
+fn build_repo_status(candidate: &GitRepoCandidate) -> Result<GitRepoStatus, String> {
+    let branch = current_branch(&candidate.repo_root)?;
+    let upstream = current_upstream(&candidate.repo_root);
+    let (ahead_by, behind_by) = match upstream.as_deref() {
+        Some(_) => upstream_ahead_behind(&candidate.repo_root).unwrap_or((None, None)),
+        None => (None, None),
+    };
 
-    let files = collect_git_changes(repo_root, display_prefix)?;
+    let files = collect_git_changes(&candidate.repo_root, candidate.display_prefix.as_deref())?;
 
     Ok(GitRepoStatus {
-        repo_root: repo_root.display().to_string(),
+        repo_root: candidate.repo_root.display().to_string(),
+        display_name: candidate.display_name.clone(),
+        root_kind: candidate.root_kind.as_str().to_string(),
+        root_kind_label: candidate.root_kind.label().to_string(),
+        repo_name: candidate.repo_name.clone(),
+        worktree_name: candidate.worktree_name.clone(),
         branch,
+        upstream,
+        ahead_by,
+        behind_by,
         files,
     })
 }
 
 fn collect_non_empty_repo_status(
-    repo_root: &Path,
-    display_prefix: Option<&str>,
+    candidate: &GitRepoCandidate,
 ) -> Result<Option<GitRepoStatus>, String> {
-    let status = build_repo_status(repo_root, display_prefix)?;
+    let status = build_repo_status(candidate)?;
     if status.files.is_empty() {
         return Ok(None);
     }
     Ok(Some(status))
+}
+
+fn current_upstream(repo_root: &Path) -> Option<String> {
+    run_git(
+        repo_root,
+        ["rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}"],
+    )
+    .ok()
+    .map(|value| value.trim().to_string())
+    .filter(|value| !value.is_empty())
+}
+
+fn upstream_ahead_behind(repo_root: &Path) -> Result<(Option<u32>, Option<u32>), String> {
+    let output = run_git(
+        repo_root,
+        ["rev-list", "--left-right", "--count", "HEAD...@{u}"],
+    )?;
+    let mut parts = output.split_whitespace();
+    let ahead = parts.next().and_then(|value| value.parse::<u32>().ok());
+    let behind = parts.next().and_then(|value| value.parse::<u32>().ok());
+    Ok((ahead, behind))
 }
 
 fn collect_git_changes(
@@ -1369,6 +1543,14 @@ mod tests {
 
         assert_eq!(statuses.len(), 1);
         assert_eq!(statuses[0].repo_root, canonical_display(&repo_path));
+        assert_eq!(statuses[0].display_name, "km-payment");
+        assert_eq!(statuses[0].root_kind, "canonical-clone");
+        assert_eq!(statuses[0].root_kind_label, "Canonical clone");
+        assert_eq!(statuses[0].repo_name.as_deref(), Some("km-payment"));
+        assert_eq!(statuses[0].worktree_name, None);
+        assert_eq!(statuses[0].upstream, None);
+        assert_eq!(statuses[0].ahead_by, None);
+        assert_eq!(statuses[0].behind_by, None);
         assert_eq!(statuses[0].files.len(), 1);
         assert_eq!(
             statuses[0].files[0].repo_relative_path,
@@ -1390,6 +1572,7 @@ mod tests {
 
         assert_eq!(statuses.len(), 3);
         assert_eq!(statuses[0].repo_root, canonical_display(workspace.path()));
+        assert_eq!(statuses[0].root_kind, "harness-control");
         assert_eq!(statuses[1].repo_root, canonical_display(&km_alpha));
         assert_eq!(statuses[2].repo_root, canonical_display(&km_zeta));
         assert_eq!(
@@ -1400,6 +1583,59 @@ mod tests {
             statuses[2].files[0].repo_relative_path,
             "km-zeta/src/main.ts"
         );
+    }
+
+    #[test]
+    fn test_list_all_git_changes_from_root_includes_feature_worktree_roots() {
+        let workspace = init_workspace(true);
+        let worktree_path = init_feature_worktree_repo(workspace.path(), "repohub-gui", "t152");
+        fs::write(
+            worktree_path.join("src/App.tsx"),
+            "export const dirty = true;\n",
+        )
+        .unwrap();
+
+        let statuses = list_all_git_changes_from_root(workspace.path()).unwrap();
+
+        assert_eq!(statuses.len(), 1);
+        assert_eq!(statuses[0].repo_root, canonical_display(&worktree_path));
+        assert_eq!(statuses[0].display_name, "repohub-gui / t152");
+        assert_eq!(statuses[0].root_kind, "feature-worktree");
+        assert_eq!(statuses[0].root_kind_label, "Feature worktree");
+        assert_eq!(statuses[0].repo_name.as_deref(), Some("repohub-gui"));
+        assert_eq!(statuses[0].worktree_name.as_deref(), Some("t152"));
+        assert_eq!(
+            statuses[0].files[0].repo_relative_path,
+            "repohub-gui/t152/src/App.tsx"
+        );
+    }
+
+    #[test]
+    fn test_list_all_git_changes_from_root_ignores_non_git_repos_dirs() {
+        let workspace = init_workspace(true);
+        fs::create_dir_all(workspace.path().join("repos/not-a-repo/src")).unwrap();
+        fs::write(
+            workspace.path().join("repos/not-a-repo/src/main.ts"),
+            "dirty\n",
+        )
+        .unwrap();
+        fs::create_dir_all(
+            workspace
+                .path()
+                .join("repos/_worktrees/repohub-gui/not-a-repo/src"),
+        )
+        .unwrap();
+        fs::write(
+            workspace
+                .path()
+                .join("repos/_worktrees/repohub-gui/not-a-repo/src/main.ts"),
+            "dirty\n",
+        )
+        .unwrap();
+
+        let statuses = list_all_git_changes_from_root(workspace.path()).unwrap();
+
+        assert!(statuses.is_empty());
     }
 
     #[test]
@@ -1431,11 +1667,24 @@ mod tests {
 
     fn init_nested_repo(workspace_root: &Path, name: &str) -> PathBuf {
         let repo_path = workspace_root.join("repos").join(name);
+        init_repo_with_src(&repo_path, "src/main.ts", "console.log('clean');\n")
+    }
+
+    fn init_feature_worktree_repo(workspace_root: &Path, repo: &str, worktree: &str) -> PathBuf {
+        let repo_path = workspace_root
+            .join("repos")
+            .join("_worktrees")
+            .join(repo)
+            .join(worktree);
+        init_repo_with_src(&repo_path, "src/App.tsx", "export const clean = true;\n")
+    }
+
+    fn init_repo_with_src(repo_path: &Path, file: &str, content: &str) -> PathBuf {
         fs::create_dir_all(repo_path.join("src")).unwrap();
-        fs::write(repo_path.join("src/main.ts"), "console.log('clean');\n").unwrap();
-        init_git_repo(&repo_path);
-        git_commit_all(&repo_path, "init nested repo");
-        repo_path
+        fs::write(repo_path.join(file), content).unwrap();
+        init_git_repo(repo_path);
+        git_commit_all(repo_path, "init nested repo");
+        repo_path.to_path_buf()
     }
 
     fn attach_bare_origin(workspace_root: &Path) -> TempDir {

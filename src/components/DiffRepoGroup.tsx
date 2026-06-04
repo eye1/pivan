@@ -4,6 +4,14 @@ import type { GitChangedFile, GitRepoStatus } from "../types";
 import { useCommitAndPushAction } from "../hooks/useCommitAndPushAction";
 import { DiffFileListItem } from "./DiffFileListItem";
 
+function formatTrackingSummary(repoStatus: GitRepoStatus): string | null {
+  const parts: string[] = [];
+  if (repoStatus.upstream) parts.push(`tracks ${repoStatus.upstream}`);
+  if (repoStatus.aheadBy && repoStatus.aheadBy > 0) parts.push(`↑${repoStatus.aheadBy}`);
+  if (repoStatus.behindBy && repoStatus.behindBy > 0) parts.push(`↓${repoStatus.behindBy}`);
+  return parts.length > 0 ? parts.join(" ") : null;
+}
+
 export function DiffRepoGroup({
   label,
   repoStatus,
@@ -35,6 +43,7 @@ export function DiffRepoGroup({
 
   const { isCommittingAll, commitNotice, handleCommitAndPushAll } =
     useCommitAndPushAction(onCommitAndPush);
+  const trackingSummary = formatTrackingSummary(repoStatus);
 
   return (
     <section className={`diff-repo-group${isExpanded ? " expanded" : " collapsed"}`}>
@@ -62,8 +71,14 @@ export function DiffRepoGroup({
                 {groupedFiles.added.length > 0 ? (
                   <span className="diff-repo-pill accent">{groupedFiles.added.length} new</span>
                 ) : null}
+                <span className={`diff-repo-kind ${repoStatus.rootKind}`}>
+                  {repoStatus.rootKindLabel}
+                </span>
                 {repoStatus.branch ? (
                   <span className="diff-repo-branch">{repoStatus.branch}</span>
+                ) : null}
+                {trackingSummary ? (
+                  <span className="diff-repo-pill muted">{trackingSummary}</span>
                 ) : null}
               </span>
             </span>
@@ -95,6 +110,9 @@ export function DiffRepoGroup({
       {commitNotice ? (
         <div className={`diff-status-note ${commitNotice.tone}`}>{commitNotice.message}</div>
       ) : null}
+      <div className="diff-repo-path" title={repoStatus.repoRoot}>
+        {repoStatus.repoRoot}
+      </div>
       {isExpanded ? (
         <div className="diff-repo-group-body">
           <div className="diff-file-groups compact">

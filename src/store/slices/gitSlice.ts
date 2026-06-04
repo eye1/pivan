@@ -30,8 +30,7 @@ const initialState: GitState = {
 
 /**
  * Cheap structural equality check for multi-repo status.
- * Compares repo count → roots → per-repo file count → file paths+status codes.
- * Branch is excluded: a branch rename alone does not change the diff landscape.
+ * Compares repo count → roots → displayed root metadata → per-repo file count → file paths+status codes.
  */
 function areRepoStatusesEqual(a: MultiRepoGitStatus | null, b: MultiRepoGitStatus): boolean {
   if (a === null) return false;
@@ -39,6 +38,12 @@ function areRepoStatusesEqual(a: MultiRepoGitStatus | null, b: MultiRepoGitStatu
   return a.every((repoA, i) => {
     const repoB = b[i];
     if (repoA.repoRoot !== repoB.repoRoot) return false;
+    if (repoA.displayName !== repoB.displayName) return false;
+    if (repoA.rootKind !== repoB.rootKind) return false;
+    if (repoA.branch !== repoB.branch) return false;
+    if (repoA.upstream !== repoB.upstream) return false;
+    if (repoA.aheadBy !== repoB.aheadBy) return false;
+    if (repoA.behindBy !== repoB.behindBy) return false;
     if (repoA.files.length !== repoB.files.length) return false;
     return repoA.files.every((fileA, j) => {
       const fileB = repoB.files[j];
