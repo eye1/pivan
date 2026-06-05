@@ -55,6 +55,57 @@ impl KanbanPushback {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct KanbanScheduler {
+    run_state: Option<String>,
+    run_id: Option<String>,
+    attempt: Option<u32>,
+    controller: Option<String>,
+    pi_session: Option<String>,
+    started: Option<String>,
+    deadline: Option<String>,
+    last_heartbeat: Option<String>,
+    pause_requested: Option<String>,
+    stop_requested: Option<String>,
+    stop_reason: Option<String>,
+    last_outcome: Option<String>,
+}
+
+impl KanbanScheduler {
+    fn empty() -> Self {
+        Self {
+            run_state: None,
+            run_id: None,
+            attempt: None,
+            controller: None,
+            pi_session: None,
+            started: None,
+            deadline: None,
+            last_heartbeat: None,
+            pause_requested: None,
+            stop_requested: None,
+            stop_reason: None,
+            last_outcome: None,
+        }
+    }
+
+    fn has_recognized_fields(&self) -> bool {
+        self.run_state.is_some()
+            || self.run_id.is_some()
+            || self.attempt.is_some()
+            || self.controller.is_some()
+            || self.pi_session.is_some()
+            || self.started.is_some()
+            || self.deadline.is_some()
+            || self.last_heartbeat.is_some()
+            || self.pause_requested.is_some()
+            || self.stop_requested.is_some()
+            || self.stop_reason.is_some()
+            || self.last_outcome.is_some()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct KanbanMetadata {
     mode_type: Option<String>,
     autonomy_level: Option<String>,
@@ -80,6 +131,7 @@ pub(crate) struct KanbanMetadata {
     handoff_evidence: Option<String>,
     transitions: Vec<KanbanTransition>,
     pushback: Option<KanbanPushback>,
+    scheduler: Option<KanbanScheduler>,
     warnings: Vec<String>,
 }
 
@@ -110,6 +162,7 @@ impl KanbanMetadata {
             handoff_evidence: None,
             transitions: Vec::new(),
             pushback: None,
+            scheduler: None,
             warnings: Vec::new(),
         }
     }
@@ -139,6 +192,7 @@ impl KanbanMetadata {
             || self.handoff_evidence.is_some()
             || !self.transitions.is_empty()
             || self.pushback.is_some()
+            || self.scheduler.is_some()
     }
 }
 
@@ -256,6 +310,28 @@ fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
             ("pushback", "return criteria") => {
                 pushback_mut(&mut metadata).return_criteria = Some(value)
             }
+            ("scheduler", "run state") => scheduler_mut(&mut metadata).run_state = Some(value),
+            ("scheduler", "run id") => scheduler_mut(&mut metadata).run_id = Some(value),
+            ("scheduler", "attempt") => {
+                scheduler_mut(&mut metadata).attempt = value.parse::<u32>().ok()
+            }
+            ("scheduler", "controller") => scheduler_mut(&mut metadata).controller = Some(value),
+            ("scheduler", "pi session") => scheduler_mut(&mut metadata).pi_session = Some(value),
+            ("scheduler", "started") => scheduler_mut(&mut metadata).started = Some(value),
+            ("scheduler", "deadline") => scheduler_mut(&mut metadata).deadline = Some(value),
+            ("scheduler", "last heartbeat") => {
+                scheduler_mut(&mut metadata).last_heartbeat = Some(value)
+            }
+            ("scheduler", "pause requested") => {
+                scheduler_mut(&mut metadata).pause_requested = Some(value)
+            }
+            ("scheduler", "stop requested") => {
+                scheduler_mut(&mut metadata).stop_requested = Some(value)
+            }
+            ("scheduler", "stop reason") => scheduler_mut(&mut metadata).stop_reason = Some(value),
+            ("scheduler", "last outcome") => {
+                scheduler_mut(&mut metadata).last_outcome = Some(value)
+            }
             _ => {}
         }
     }
@@ -266,6 +342,14 @@ fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
         .is_some_and(|pushback| !pushback.has_recognized_fields())
     {
         metadata.pushback = None;
+    }
+
+    if metadata
+        .scheduler
+        .as_ref()
+        .is_some_and(|scheduler| !scheduler.has_recognized_fields())
+    {
+        metadata.scheduler = None;
     }
 
     if !metadata.has_recognized_fields() {
@@ -279,6 +363,12 @@ fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
 
 fn pushback_mut(metadata: &mut KanbanMetadata) -> &mut KanbanPushback {
     metadata.pushback.get_or_insert_with(KanbanPushback::empty)
+}
+
+fn scheduler_mut(metadata: &mut KanbanMetadata) -> &mut KanbanScheduler {
+    metadata
+        .scheduler
+        .get_or_insert_with(KanbanScheduler::empty)
 }
 
 fn parse_field_line(line: &str) -> Option<(String, String)> {
@@ -464,6 +554,21 @@ mod tests {
 
 - 2026-06-03 19:50 — Coding → QA — tests ready.
 
+## Scheduler
+
+**Run state:** running
+**Run ID:** sched-20260605-101500
+**Attempt:** 2
+**Controller:** gui-single-card-dispatcher
+**Pi session:** pi-session-123
+**Started:** 2026-06-05 10:15
+**Deadline:** 2026-06-05 10:45
+**Last heartbeat:** 2026-06-05 10:20
+**Pause requested:** no
+**Stop requested:** no
+**Stop reason:** none
+**Last outcome:** started
+
 ## Pushback
 
 **Failed check:** Smoke test
@@ -515,6 +620,26 @@ mod tests {
             Some("Review the PR.")
         );
         assert_eq!(metadata.transitions.len(), 1);
+        let scheduler = metadata.scheduler.as_ref().unwrap();
+        assert_eq!(scheduler.run_state.as_deref(), Some("running"));
+        assert_eq!(scheduler.run_id.as_deref(), Some("sched-20260605-101500"));
+        assert_eq!(scheduler.attempt, Some(2));
+        assert_eq!(
+            scheduler.controller.as_deref(),
+            Some("gui-single-card-dispatcher")
+        );
+        assert_eq!(scheduler.pi_session.as_deref(), Some("pi-session-123"));
+        assert_eq!(scheduler.started.as_deref(), Some("2026-06-05 10:15"));
+        assert_eq!(scheduler.deadline.as_deref(), Some("2026-06-05 10:45"));
+        assert_eq!(
+            scheduler.last_heartbeat.as_deref(),
+            Some("2026-06-05 10:20")
+        );
+        assert_eq!(scheduler.pause_requested.as_deref(), Some("no"));
+        assert_eq!(scheduler.stop_requested.as_deref(), Some("no"));
+        assert_eq!(scheduler.stop_reason.as_deref(), Some("none"));
+        assert_eq!(scheduler.last_outcome.as_deref(), Some("started"));
+
         let pushback = metadata.pushback.as_ref().unwrap();
         assert_eq!(pushback.failed_check.as_deref(), Some("Smoke test"));
         assert_eq!(pushback.observed.as_deref(), Some("Details stayed open."));

@@ -34,6 +34,7 @@ function makeKanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMeta
     handoffEvidence: null,
     transitions: [],
     pushback: null,
+    scheduler: null,
     warnings: [],
     ...overrides,
   };

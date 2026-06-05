@@ -14,6 +14,16 @@ import {
   type KanbanGuardrailUpdateRequest,
 } from "../../lib/kanbanGuardrails";
 import { formatError } from "../../lib/format";
+import {
+  buildKanbanSchedulerFiles,
+  buildSingleCardDispatcherPrompt,
+  createSchedulerRunId,
+  deriveSingleCardDispatcherEligibility,
+  type KanbanSchedulerRunState,
+} from "../../lib/kanbanScheduler";
+import { piRpcSendAbort, piRpcStartSession } from "../../services/piRpc";
+import { piRpcSessionRegistered } from "../slices/harnessSlice";
+import { sessionConnected, sessionConnecting } from "../slices/piRpcSlice";
 import { workspaceErrorSet } from "../slices/uiPrefsSlice";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
 
@@ -22,6 +32,16 @@ function formatTimestamp(date = new Date()) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
     date.getHours(),
   )}:${pad(date.getMinutes())}`;
+}
+
+function formatDeadline(date = new Date()) {
+  return formatTimestamp(new Date(date.getTime() + 30 * 60 * 1000));
+}
+
+function extractRpcSessionId(value: string | null | undefined) {
+  const trimmed = value?.trim();
+  if (!trimmed || trimmed === "none") return null;
+  return trimmed.split(" ")[0] || null;
 }
 
 function versionFilePath(task: TaskSummary, fileName: string) {
@@ -125,3 +145,167 @@ export const applyKanbanGuardrailUpdate = createAsyncThunk<
     return rejectWithValue(message);
   }
 });
+
+export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: TaskSummary }>(
+  "kanban/startSchedulerDispatcher",
+  async ({ task }, { dispatch, rejectWithValue }) => {
+    try {
+      const eligibility = deriveSingleCardDispatcherEligibility(task);
+      if (!eligibility.eligible) {
+        throw new Error(eligibility.reasons.join(" "));
+      }
+
+      const kanbanPath = versionFilePath(task, "kanban.md");
+      const tracePath = versionFilePath(task, "trace.md");
+      const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
+      const existingTraceContent = await readWorkspaceFile(tracePath);
+      const timestamp = formatTimestamp();
+      const deadline = formatDeadline();
+      const runId = createSchedulerRunId();
+      const attempt = (task.kanban?.scheduler?.attempt ?? 0) + 1;
+      const controller = "gui-single-card-dispatcher";
+
+      const starting = buildKanbanSchedulerFiles({
+        task,
+        existingKanbanContent,
+        existingTraceContent,
+        timestamp,
+        request: {
+          runState: "starting",
+          runId,
+          attempt,
+          controller,
+          deadline,
+          nextAction:
+            "Dispatcher run is starting; observe the Pi RPC session and stop on any forbidden action.",
+          resumePrompt: `Resume ${task.id} by checking dispatcher run ${runId} and the linked Pi RPC session.`,
+          evidence: `Dispatcher preflight passed for ${task.id}.`,
+          traceSummary: `Single-card dispatcher run ${runId} passed preflight and is starting Pi RPC session.`,
+        },
+      });
+
+      await writeKanbanAndTrace({
+        task,
+        existingKanbanContent,
+        kanbanContent: starting.kanbanContent,
+        traceContent: starting.traceContent,
+      });
+      await dispatch(refreshWorkspaceSummary()).unwrap();
+
+      const rpcSessionId = `kanban-dispatcher-${runId}`;
+      const prompt = buildSingleCardDispatcherPrompt({
+        task,
+        metadata: task.kanban ?? null,
+        runId,
+        deadline,
+      });
+
+      dispatch(sessionConnecting(rpcSessionId));
+      const cockpitSessionId = await piRpcStartSession(rpcSessionId, prompt);
+      dispatch(sessionConnected(rpcSessionId));
+      dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId }));
+
+      const latestKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
+      const latestTraceContent = await readWorkspaceFile(tracePath);
+      const running = buildKanbanSchedulerFiles({
+        task,
+        existingKanbanContent: latestKanbanContent,
+        existingTraceContent: latestTraceContent,
+        timestamp: formatTimestamp(),
+        request: {
+          runState: "running",
+          runId,
+          attempt,
+          controller,
+          piSession: `${rpcSessionId} cockpit:${cockpitSessionId}`,
+          deadline,
+          lastOutcome: "Pi RPC session started",
+          nextAction:
+            "Dispatcher run is active; use operator outcome controls when the bounded turn completes or needs intervention.",
+          resumePrompt: `Resume ${task.id} by reviewing dispatcher run ${runId} and Pi RPC session ${rpcSessionId}.`,
+          evidence: `Pi RPC cockpit session ${cockpitSessionId} started for dispatcher run ${runId}.`,
+          traceSummary: `Single-card dispatcher run ${runId} started Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId}.`,
+        },
+      });
+
+      await writeKanbanAndTrace({
+        task,
+        existingKanbanContent: latestKanbanContent,
+        kanbanContent: running.kanbanContent,
+        traceContent: running.traceContent,
+      });
+      await dispatch(refreshWorkspaceSummary()).unwrap();
+      dispatch(workspaceErrorSet(null));
+    } catch (error) {
+      const message = formatError(error, "start Kanban scheduler dispatcher");
+      dispatch(workspaceErrorSet(message));
+      return rejectWithValue(message);
+    }
+  },
+);
+
+export const recordKanbanSchedulerDispatcherOutcome = createAsyncThunk<
+  void,
+  { task: TaskSummary; runState: KanbanSchedulerRunState; outcome: string }
+>(
+  "kanban/recordSchedulerDispatcherOutcome",
+  async ({ task, runState, outcome }, { dispatch, rejectWithValue }) => {
+    try {
+      const scheduler = task.kanban?.scheduler;
+      const runId = scheduler?.runId ?? createSchedulerRunId();
+      const attempt = scheduler?.attempt ?? 1;
+      const controller = scheduler?.controller ?? "gui-single-card-dispatcher";
+      const rpcSessionId = extractRpcSessionId(scheduler?.piSession);
+      const isStopState =
+        runState === "cancelled" || runState === "timeout" || runState === "failed";
+
+      if (isStopState && rpcSessionId) {
+        await piRpcSendAbort(rpcSessionId);
+      }
+
+      const kanbanPath = versionFilePath(task, "kanban.md");
+      const tracePath = versionFilePath(task, "trace.md");
+      const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
+      const existingTraceContent = await readWorkspaceFile(tracePath);
+      const timestamp = formatTimestamp();
+      const normalizedOutcome = outcome.trim() || runState;
+      const built = buildKanbanSchedulerFiles({
+        task,
+        existingKanbanContent,
+        existingTraceContent,
+        timestamp,
+        request: {
+          runState,
+          runId,
+          attempt,
+          controller,
+          piSession: scheduler?.piSession ?? "none",
+          deadline: scheduler?.deadline ?? "none",
+          stopRequested: isStopState,
+          stopReason: isStopState ? normalizedOutcome : scheduler?.stopReason,
+          lastOutcome: normalizedOutcome,
+          nextAction:
+            runState === "succeeded"
+              ? "Review dispatcher handoff evidence and transition the card manually if appropriate."
+              : "Operator review required before another dispatcher run.",
+          resumePrompt: `Resume ${task.id} from dispatcher run ${runId}: ${normalizedOutcome}`,
+          evidence: `Dispatcher outcome recorded at ${timestamp}: ${normalizedOutcome}`,
+          traceSummary: `Single-card dispatcher run ${runId} recorded outcome ${runState}: ${normalizedOutcome}.`,
+        },
+      });
+
+      await writeKanbanAndTrace({
+        task,
+        existingKanbanContent,
+        kanbanContent: built.kanbanContent,
+        traceContent: built.traceContent,
+      });
+      await dispatch(refreshWorkspaceSummary()).unwrap();
+      dispatch(workspaceErrorSet(null));
+    } catch (error) {
+      const message = formatError(error, "record Kanban scheduler dispatcher outcome");
+      dispatch(workspaceErrorSet(message));
+      return rejectWithValue(message);
+    }
+  },
+);

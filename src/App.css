@@ -4782,6 +4782,12 @@ code {
   color: var(--text-soft);
 }
 
+.kanban-error-text {
+  color: var(--danger-fg);
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+
 .kanban-card-next-action {
   color: var(--text-main);
   font-size: 12px;

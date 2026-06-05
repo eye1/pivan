@@ -245,6 +245,11 @@ function lowerMetadataParts(metadata: KanbanMetadata | null) {
     metadata.pushback?.repro,
     metadata.pushback?.evidence,
     metadata.pushback?.returnCriteria,
+    metadata.scheduler?.runState,
+    metadata.scheduler?.runId,
+    metadata.scheduler?.controller,
+    metadata.scheduler?.piSession,
+    metadata.scheduler?.lastOutcome,
     ...metadata.warnings,
     ...metadata.guardrails.flatMap((guardrail) => [
       guardrail.label,
@@ -271,18 +276,27 @@ function deriveOverlays({
 }) {
   const metadataText = lowerMetadataParts(metadata);
   const substate = metadata?.substate?.toLowerCase() ?? "";
+  const schedulerState = metadata?.scheduler?.runState?.toLowerCase() ?? "";
   const deployTarget = metadata?.deployTarget?.toLowerCase() ?? "";
-  const blocked = isBlockedTask(task) || substate.includes("blocked");
-  const running = Boolean(task.lock) || substate.includes("running");
+  const blocked =
+    isBlockedTask(task) || substate.includes("blocked") || schedulerState === "blocked";
+  const running =
+    Boolean(task.lock) ||
+    substate.includes("running") ||
+    schedulerState === "starting" ||
+    schedulerState === "running";
   const needsOperator =
     substate.includes("needs operator") ||
     substate.includes("waiting external") ||
+    schedulerState === "needs-operator" ||
     hasGuardrailStatus(metadata, ["needs-operator"]) ||
     metadataText.includes("operator approval") ||
     metadataText.includes("operator decision");
   const qaFailed =
     substate.includes("failed guardrail") ||
     substate.includes("qa failed") ||
+    schedulerState === "failed" ||
+    schedulerState === "timeout" ||
     hasGuardrailStatus(metadata, ["failed"]) ||
     metadataText.includes("failed guardrail") ||
     metadataText.includes("test failed") ||

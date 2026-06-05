@@ -37,6 +37,7 @@ import type { RootState } from "../store/store";
 import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
 import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
 import type { KanbanGuardrailUpdateRequest } from "../lib/kanbanGuardrails";
+import type { KanbanSchedulerRunState } from "../lib/kanbanScheduler";
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
 import { TaskCockpitPane } from "./TaskCockpitPane";
@@ -47,7 +48,12 @@ import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
 import { relativeTime } from "../utils";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
 import { refreshWorkspaceSummary } from "../store/thunks/workspaceThunks";
-import { applyKanbanGuardrailUpdate, applyKanbanTransition } from "../store/thunks/kanbanThunks";
+import {
+  applyKanbanGuardrailUpdate,
+  applyKanbanTransition,
+  recordKanbanSchedulerDispatcherOutcome,
+  startKanbanSchedulerDispatcher,
+} from "../store/thunks/kanbanThunks";
 import { selectHighlightedTaskPath } from "../store/selectors/selectionSelectors";
 
 import { useEditWindow } from "../hooks/useEditWindow";
@@ -279,6 +285,18 @@ export function EditorArea() {
     await dispatch(applyKanbanGuardrailUpdate({ task, request })).unwrap();
   }
 
+  async function startKanbanDispatcherForTask(task: TaskSummary) {
+    await dispatch(startKanbanSchedulerDispatcher({ task })).unwrap();
+  }
+
+  async function recordKanbanDispatcherOutcomeForTask(
+    task: TaskSummary,
+    runState: KanbanSchedulerRunState,
+    outcome: string,
+  ) {
+    await dispatch(recordKanbanSchedulerDispatcherOutcome({ task, runState, outcome })).unwrap();
+  }
+
   function openKanbanArtifact(task: TaskSummary, fileName: string) {
     hideKanbanBoard();
     void dispatch(openTaskArtifactForTask({ task, fileName }));
@@ -435,6 +453,8 @@ export function EditorArea() {
             allReposGitStatus={allReposGitStatus}
             onApplyTransition={applyKanbanTransitionForTask}
             onApplyGuardrail={applyKanbanGuardrailForTask}
+            onStartDispatcher={startKanbanDispatcherForTask}
+            onRecordDispatcherOutcome={recordKanbanDispatcherOutcomeForTask}
           />
         ) : activeTab ? (
           <div key={activeTab.id} className="tab-panel-inner is-active">

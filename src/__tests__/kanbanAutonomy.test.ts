@@ -28,6 +28,7 @@ function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
     handoffEvidence: null,
     transitions: [],
     pushback: null,
+    scheduler: null,
     warnings: [],
     ...overrides,
   };

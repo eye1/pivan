@@ -20,6 +20,11 @@ import {
 import { buildKanbanAutonomyPolicy } from "../lib/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot } from "../lib/kanbanBranchPr";
 import {
+  deriveSingleCardDispatcherEligibility,
+  formatSchedulerRunState,
+  type KanbanSchedulerRunState,
+} from "../lib/kanbanScheduler";
+import {
   KANBAN_TRANSITION_LANES,
   KANBAN_TRANSITION_SUBSTATES,
   isReturnKanbanTransition,
@@ -55,6 +60,14 @@ type ApplyGuardrailHandler = (
   request: KanbanGuardrailUpdateRequest,
 ) => Promise<void>;
 
+type StartDispatcherHandler = (task: TaskSummary) => Promise<void>;
+
+type RecordDispatcherOutcomeHandler = (
+  task: TaskSummary,
+  runState: KanbanSchedulerRunState,
+  outcome: string,
+) => Promise<void>;
+
 type KanbanTransitionDraft = Partial<KanbanTransitionRequest> & {
   pushback?: Partial<KanbanPushbackInput>;
 };
@@ -85,6 +98,9 @@ function cardMatchesSearch(card: KanbanCard, query: string) {
     card.metadata?.featureBranch ?? "",
     card.metadata?.pr ?? "",
     card.metadata?.handoffNextAction ?? "",
+    card.metadata?.scheduler?.runState ?? "",
+    card.metadata?.scheduler?.runId ?? "",
+    card.metadata?.scheduler?.lastOutcome ?? "",
   ]
     .join(" ")
     .toLowerCase();
@@ -678,6 +694,10 @@ function KanbanDetailRail({
   onShowTransition,
   onShowGuardrail,
   onShowGuardrailPushback,
+  onStartDispatcher,
+  onRecordDispatcherOutcome,
+  dispatcherSaving,
+  dispatcherError,
   allReposGitStatus,
 }: {
   card: KanbanCard;
@@ -687,6 +707,10 @@ function KanbanDetailRail({
   onShowTransition: (card: KanbanCard) => void;
   onShowGuardrail: (card: KanbanCard, guardrail?: KanbanGuardrail) => void;
   onShowGuardrailPushback: (card: KanbanCard, guardrail: KanbanGuardrail) => void;
+  onStartDispatcher?: StartDispatcherHandler;
+  onRecordDispatcherOutcome?: RecordDispatcherOutcomeHandler;
+  dispatcherSaving: boolean;
+  dispatcherError: string | null;
   allReposGitStatus?: MultiRepoGitStatus | null;
 }) {
   const task = card.task;
@@ -697,6 +721,20 @@ function KanbanDetailRail({
     laneId: card.laneId,
     branchPr,
   });
+  const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
+  const scheduler = metadata?.scheduler ?? null;
+  const schedulerState = formatSchedulerRunState(scheduler?.runState);
+  const schedulerIsActive = schedulerState === "starting" || schedulerState === "running";
+
+  function recordDispatcherOutcome(runState: KanbanSchedulerRunState, label: string) {
+    if (!onRecordDispatcherOutcome || dispatcherSaving) return;
+    const outcome = window.prompt(
+      `Record dispatcher ${label} outcome`,
+      scheduler?.lastOutcome ?? "",
+    );
+    if (outcome === null) return;
+    void onRecordDispatcherOutcome(task, runState, outcome);
+  }
 
   return (
     <aside className="kanban-detail-rail" aria-label="Kanban task detail">
@@ -823,43 +861,117 @@ function KanbanDetailRail({
           <button
             type="button"
             className="task-inline-link"
-            disabled
-            title={autonomy.controlReason}
+            disabled={!onStartDispatcher || !dispatcherEligibility.eligible || dispatcherSaving}
+            title={
+              dispatcherEligibility.eligible
+                ? "Start one bounded Pi RPC dispatcher run for this card."
+                : dispatcherEligibility.reasons.join(" ")
+            }
+            onClick={() => void onStartDispatcher?.(task)}
           >
-            Start autonomous lane
+            Start dispatcher run
           </button>
           <button
             type="button"
             className="task-inline-link"
-            disabled
-            title={autonomy.controlReason}
+            disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
+            title="Record a successful bounded dispatcher handoff."
+            onClick={() => recordDispatcherOutcome("succeeded", "success")}
           >
-            Resume autonomous lane
+            Record success
           </button>
           <button
             type="button"
             className="task-inline-link"
-            disabled
-            title="Pause requires a scheduler run to exist."
+            disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
+            title="Record that the dispatcher needs operator input."
+            onClick={() => recordDispatcherOutcome("needs-operator", "needs-operator")}
           >
-            Pause after checkpoint
+            Needs operator
           </button>
           <button
             type="button"
             className="task-inline-link"
-            disabled
-            title="Stop requires a scheduler run to exist."
+            disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
+            title="Record a failed dispatcher run and abort the Pi RPC session if available."
+            onClick={() => recordDispatcherOutcome("failed", "failed")}
           >
-            Stop now
+            Record failure
+          </button>
+          <button
+            type="button"
+            className="task-inline-link"
+            disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
+            title="Record that the dispatcher exceeded its budget and abort the Pi RPC session if available."
+            onClick={() => recordDispatcherOutcome("timeout", "timeout")}
+          >
+            Mark timeout
+          </button>
+          <button
+            type="button"
+            className="task-inline-link"
+            disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
+            title="Abort the Pi RPC session if available and record a cancelled dispatcher run."
+            onClick={() => recordDispatcherOutcome("cancelled", "cancelled")}
+          >
+            Stop dispatcher
           </button>
           <button type="button" className="task-inline-link" onClick={() => onShowTransition(card)}>
             Escalate via transition
           </button>
         </div>
+        {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
         <p className="kanban-branch-muted">
-          Controls are policy-only placeholders in this task. Scheduler/Pi worker execution is
-          deferred to T147/T148.
+          T148 enables one GUI-owned single-card dispatcher run only. It does not launch a global
+          queue, headless daemon, merge, deploy, or bypass guardrails.
         </p>
+      </section>
+
+      <section className="kanban-detail-section">
+        <h3>Scheduler run</h3>
+        <dl className="kanban-detail-grid">
+          <div>
+            <dt>Run state</dt>
+            <dd>{schedulerState}</dd>
+          </div>
+          <div>
+            <dt>Run ID</dt>
+            <dd>{metadataText(scheduler?.runId)}</dd>
+          </div>
+          <div>
+            <dt>Attempt</dt>
+            <dd>{metadataText(scheduler?.attempt)}</dd>
+          </div>
+          <div>
+            <dt>Controller</dt>
+            <dd>{metadataText(scheduler?.controller)}</dd>
+          </div>
+          <div>
+            <dt>Pi session</dt>
+            <dd>{metadataText(scheduler?.piSession)}</dd>
+          </div>
+          <div>
+            <dt>Deadline</dt>
+            <dd>{metadataText(scheduler?.deadline)}</dd>
+          </div>
+          <div>
+            <dt>Last heartbeat</dt>
+            <dd>{metadataText(scheduler?.lastHeartbeat)}</dd>
+          </div>
+          <div>
+            <dt>Last outcome</dt>
+            <dd>{metadataText(scheduler?.lastOutcome)}</dd>
+          </div>
+        </dl>
+        {dispatcherEligibility.reasons.length > 0 ? (
+          <ul className="kanban-detail-list compact warning">
+            {dispatcherEligibility.reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="kanban-branch-muted">Eligible for one explicit dispatcher run.</p>
+        )}
       </section>
 
       <section className="kanban-detail-section">
@@ -1106,6 +1218,8 @@ export function KanbanBoardPane({
   onOpenArtifact,
   onApplyTransition,
   onApplyGuardrail,
+  onStartDispatcher,
+  onRecordDispatcherOutcome,
   allReposGitStatus,
 }: {
   workspace: WorkspaceSummary | null;
@@ -1114,6 +1228,8 @@ export function KanbanBoardPane({
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
   onApplyTransition?: ApplyTransitionHandler;
   onApplyGuardrail?: ApplyGuardrailHandler;
+  onStartDispatcher?: StartDispatcherHandler;
+  onRecordDispatcherOutcome?: RecordDispatcherOutcomeHandler;
   allReposGitStatus?: MultiRepoGitStatus | null;
 }) {
   const [search, setSearch] = useState("");
@@ -1135,6 +1251,8 @@ export function KanbanBoardPane({
   } | null>(null);
   const [guardrailSaving, setGuardrailSaving] = useState(false);
   const [guardrailError, setGuardrailError] = useState<string | null>(null);
+  const [dispatcherSaving, setDispatcherSaving] = useState(false);
+  const [dispatcherError, setDispatcherError] = useState<string | null>(null);
 
   const allCards = useMemo(() => deriveKanbanCards(workspace?.epics ?? []), [workspace]);
   const contextualEpicId = useMemo(() => {
@@ -1236,6 +1354,38 @@ export function KanbanBoardPane({
       setGuardrailError(error instanceof Error ? error.message : String(error));
     } finally {
       setGuardrailSaving(false);
+    }
+  }
+
+  async function startDispatcher(task: TaskSummary) {
+    if (!onStartDispatcher) return;
+    setDispatcherSaving(true);
+    setDispatcherError(null);
+    try {
+      await onStartDispatcher(task);
+      setDetailTaskPath(task.path);
+    } catch (error) {
+      setDispatcherError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDispatcherSaving(false);
+    }
+  }
+
+  async function recordDispatcherOutcome(
+    task: TaskSummary,
+    runState: KanbanSchedulerRunState,
+    outcome: string,
+  ) {
+    if (!onRecordDispatcherOutcome) return;
+    setDispatcherSaving(true);
+    setDispatcherError(null);
+    try {
+      await onRecordDispatcherOutcome(task, runState, outcome);
+      setDetailTaskPath(task.path);
+    } catch (error) {
+      setDispatcherError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDispatcherSaving(false);
     }
   }
 
@@ -1437,6 +1587,14 @@ export function KanbanBoardPane({
             onShowTransition={(nextCard) => openTransition(nextCard)}
             onShowGuardrail={(nextCard, guardrail) => openGuardrail(nextCard, guardrail)}
             onShowGuardrailPushback={openGuardrailPushback}
+            onStartDispatcher={onStartDispatcher ? (task) => startDispatcher(task) : undefined}
+            onRecordDispatcherOutcome={
+              onRecordDispatcherOutcome
+                ? (task, runState, outcome) => recordDispatcherOutcome(task, runState, outcome)
+                : undefined
+            }
+            dispatcherSaving={dispatcherSaving}
+            dispatcherError={dispatcherError}
             allReposGitStatus={allReposGitStatus}
           />
         ) : null}

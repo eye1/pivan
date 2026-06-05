@@ -10,6 +10,8 @@ vi.mock("../services/workspace", () => ({
 
 const onOpenTask = vi.fn();
 const onOpenArtifact = vi.fn();
+const onStartDispatcher = vi.fn(() => Promise.resolve());
+const onRecordDispatcherOutcome = vi.fn(() => Promise.resolve());
 
 function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return {
@@ -51,6 +53,7 @@ function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata
     handoffEvidence: "Trace entry 19:50.",
     transitions: [{ raw: "2026-06-03 — QA → Review/PR — Ready for review." }],
     pushback: null,
+    scheduler: null,
     warnings: [],
     ...overrides,
   };
@@ -237,7 +240,9 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByText("Run focused tests")).toBeDefined();
     expect(within(detail).getByText("Merge PR")).toBeDefined();
     expect(within(detail).getByText("Guardrail fails")).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "Start autonomous lane" })).toBeDisabled();
+    expect(within(detail).getByRole("button", { name: "Start dispatcher run" })).toBeDisabled();
+    expect(within(detail).getByText("Scheduler run")).toBeDefined();
+    expect(within(detail).getByText("Eligible for one explicit dispatcher run.")).toBeDefined();
     expect(within(detail).getByText("Escalate via transition")).toBeDefined();
     expect(within(detail).getByText("Resume with the PR detail rail.")).toBeDefined();
     expect(within(detail).getByText("Trace entry 19:50.")).toBeDefined();
@@ -245,6 +250,112 @@ describe("KanbanBoardPane", () => {
     expect(
       within(detail).getByText("2026-06-03 — QA → Review/PR — Ready for review."),
     ).toBeDefined();
+  });
+
+  it("starts a single-card dispatcher run for an eligible card", () => {
+    const dispatchableTask = makeTaskSummary({
+      id: "T148",
+      slug: "pi-rpc-scheduler-poc",
+      path: "/ws/epics/E0007/T148-pi-rpc-scheduler-poc",
+      statusText: "🟡 In progress",
+      progressPercent: 50,
+      kanban: kanbanMetadata({ currentLane: "Coding", substate: "Ready" }),
+    });
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [dispatchableTask],
+        },
+      ],
+    });
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={onStartDispatcher}
+        onRecordDispatcherOutcome={onRecordDispatcherOutcome}
+      />,
+    );
+
+    const card = screen.getByText("pi-rpc-scheduler-poc").closest("article")!;
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(within(detail).getByRole("button", { name: "Start dispatcher run" })).toBeEnabled();
+
+    fireEvent.click(within(detail).getByRole("button", { name: "Start dispatcher run" }));
+    expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask);
+  });
+
+  it("records a single-card dispatcher outcome from active run detail controls", () => {
+    const dispatchableTask = makeTaskSummary({
+      id: "T148",
+      slug: "pi-rpc-scheduler-poc",
+      path: "/ws/epics/E0007/T148-pi-rpc-scheduler-poc",
+      statusText: "🟡 In progress",
+      progressPercent: 50,
+      kanban: kanbanMetadata({
+        currentLane: "Coding",
+        substate: "Ready",
+        scheduler: {
+          runState: "running",
+          runId: "sched-1",
+          attempt: 1,
+          controller: "gui-single-card-dispatcher",
+          piSession: "kanban-dispatcher-sched-1 cockpit:7",
+          started: "2026-06-05 10:15",
+          deadline: "2026-06-05 10:45",
+          lastHeartbeat: "2026-06-05 10:20",
+          pauseRequested: "no",
+          stopRequested: "no",
+          stopReason: "none",
+          lastOutcome: "Pi RPC session started",
+        },
+      }),
+    });
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [dispatchableTask],
+        },
+      ],
+    });
+    vi.spyOn(window, "prompt").mockReturnValueOnce("handoff complete");
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={onStartDispatcher}
+        onRecordDispatcherOutcome={onRecordDispatcherOutcome}
+      />,
+    );
+
+    const card = screen.getByText("pi-rpc-scheduler-poc").closest("article")!;
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(within(detail).getByText("kanban-dispatcher-sched-1 cockpit:7")).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "Start dispatcher run" })).toBeDisabled();
+    expect(within(detail).getByRole("button", { name: "Record success" })).toBeEnabled();
+
+    fireEvent.click(within(detail).getByRole("button", { name: "Record success" }));
+    expect(onRecordDispatcherOutcome).toHaveBeenCalledWith(
+      dispatchableTask,
+      "succeeded",
+      "handoff complete",
+    );
   });
 
   it("renders read-only branch and PR status from git root metadata", () => {

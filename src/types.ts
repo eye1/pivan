@@ -51,6 +51,21 @@ type KanbanPushback = {
   returnCriteria: string | null;
 };
 
+type KanbanSchedulerMetadata = {
+  runState: string | null;
+  runId: string | null;
+  attempt: number | null;
+  controller: string | null;
+  piSession: string | null;
+  started: string | null;
+  deadline: string | null;
+  lastHeartbeat: string | null;
+  pauseRequested: string | null;
+  stopRequested: string | null;
+  stopReason: string | null;
+  lastOutcome: string | null;
+};
+
 export type KanbanMetadata = {
   modeType: string | null;
   autonomyLevel: string | null;
@@ -76,6 +91,7 @@ export type KanbanMetadata = {
   handoffEvidence: string | null;
   transitions: KanbanTransition[];
   pushback: KanbanPushback | null;
+  scheduler: KanbanSchedulerMetadata | null;
   warnings: string[];
 };
 
