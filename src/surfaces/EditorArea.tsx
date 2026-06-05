@@ -263,6 +263,24 @@ export function EditorArea() {
 
   const activeTabEditorViewState = useAppSelector(selectActiveTabEditorViewState);
 
+  const toggleKanbanBoard = useCallback(() => {
+    setKanbanAnchorTabId((current) =>
+      current === currentKanbanAnchor ? null : currentKanbanAnchor,
+    );
+  }, [currentKanbanAnchor]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "b") {
+        event.preventDefault();
+        event.stopPropagation();
+        toggleKanbanBoard();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown, { capture: true });
+    return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
+  }, [toggleKanbanBoard]);
+
   function hideKanbanBoard() {
     setKanbanAnchorTabId(null);
   }
@@ -421,8 +439,8 @@ export function EditorArea() {
         {/* Kanban board toggle */}
         <button
           className={`editor-action-btn${showKanbanBoard ? " active" : ""}`}
-          onClick={() => setKanbanAnchorTabId(showKanbanBoard ? null : currentKanbanAnchor)}
-          title="Toggle Kanban board"
+          onClick={toggleKanbanBoard}
+          title="Toggle Kanban board (⌘⇧B)"
           aria-label="Toggle Kanban board"
         >
           ▦

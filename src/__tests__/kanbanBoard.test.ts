@@ -85,6 +85,10 @@ describe("kanbanBoard derivation", () => {
     ).toBe("intake");
   });
 
+  it("keeps reserved proposed task statuses in Intake for normal Kanban view", () => {
+    expect(laneForTask({ statusText: "🔵 Proposed", progressPercent: 0 })).toBe("intake");
+  });
+
   it("maps done and cancelled tasks to Done", () => {
     expect(laneForTask({ statusText: "✅ Done" })).toBe("done");
     expect(laneForTask({ statusText: "❌ Cancelled" })).toBe("done");

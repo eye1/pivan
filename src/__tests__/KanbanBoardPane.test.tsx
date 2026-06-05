@@ -117,9 +117,10 @@ function renderBoard(selectedTaskPath = "/ws/epics/E0007/T140-projection-board")
 describe("KanbanBoardPane", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    localStorage.clear();
   });
 
-  it("renders the board with current-epic noise reduction by default", () => {
+  it("renders the board with all epics and states included by default", () => {
     renderBoard();
     expect(screen.getByTestId("kanban-board-pane")).toBeDefined();
     expect(screen.getByRole("button", { name: "Filters" }).getAttribute("aria-expanded")).toBe(
@@ -128,7 +129,7 @@ describe("KanbanBoardPane", () => {
     expect(screen.queryByText("Status and overlays")).toBeNull();
     expect(screen.getByText("projection-board")).toBeDefined();
     expect(screen.getByText("metadata-parser")).toBeDefined();
-    expect(screen.queryByText("qa-task")).toBeNull();
+    expect(screen.getByText("qa-task")).toBeDefined();
   });
 
   it("filters cards by search", () => {
@@ -140,18 +141,30 @@ describe("KanbanBoardPane", () => {
     expect(screen.queryByText("projection-board")).toBeNull();
   });
 
-  it("supports multi-select epic filters and all-epic expansion", () => {
-    renderBoard();
+  it("supports persistent elimination filters and hides filtered lanes", () => {
+    const { unmount } = renderBoard();
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    fireEvent.click(screen.getByText("All epics"));
     expect(screen.getByText("qa-task")).toBeDefined();
 
-    fireEvent.click(screen.getByLabelText("Epic: E0007 — repohub-gui"));
+    fireEvent.click(screen.getByLabelText("Epic: E0008 — other-epic"));
     expect(screen.getByText("projection-board")).toBeDefined();
     expect(screen.queryByText("qa-task")).toBeNull();
+
+    fireEvent.click(screen.getByLabelText("Lane: Plan"));
+    expect(screen.getByLabelText("Coding lane")).toBeDefined();
+    expect(screen.queryByLabelText("Plan lane")).toBeNull();
+    expect(screen.getByLabelText("Kanban lanes").style.gridTemplateColumns).toContain("repeat(7");
+
+    unmount();
+    renderBoard();
+    expect(screen.getByRole("button", { name: "Filters" }).getAttribute("aria-expanded")).toBe(
+      "true",
+    );
+    expect(screen.getByLabelText("Lane: Coding")).toBeChecked();
+    expect(screen.getByLabelText("Lane: Plan")).not.toBeChecked();
   });
 
-  it("supports default done-noise reduction and explicit done opt-in", () => {
+  it("includes done tasks by default and supports explicit done elimination", () => {
     const workspace = makeWorkspaceSummary({
       epics: [
         {
@@ -177,10 +190,10 @@ describe("KanbanBoardPane", () => {
     );
 
     expect(screen.getByText("active-task")).toBeDefined();
-    expect(screen.queryByText("closed-task")).toBeNull();
+    expect(screen.getByText("closed-task")).toBeDefined();
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.click(screen.getByLabelText("Status: Done"));
-    expect(screen.getByText("closed-task")).toBeDefined();
+    expect(screen.queryByText("closed-task")).toBeNull();
   });
 
   it("renders explicit kanban metadata and detail rail sections", () => {
@@ -222,11 +235,9 @@ describe("KanbanBoardPane", () => {
 
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
     const card = screen.getByText("metadata-parser").closest("article")!;
-    expect(within(card).getByText("kanban.md")).toBeDefined();
-    expect(within(card).getByText("Hybrid")).toBeDefined();
-    expect(within(card).getByText("A2")).toBeDefined();
-    expect(within(card).getByText("Needs operator")).toBeDefined();
-    expect(within(card).getByText("Guardrails 1/2")).toBeDefined();
+    expect(within(card).getByText("PR ready")).toBeDefined();
+    expect(within(card).queryByText("kanban.md")).toBeNull();
+    expect(within(card).queryByText("Guardrails 1/2")).toBeNull();
     expect(within(card).getByText("Review explicit metadata.")).toBeDefined();
 
     fireEvent.click(within(card).getByText("Details"));
@@ -240,8 +251,8 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByText("Run focused tests")).toBeDefined();
     expect(within(detail).getByText("Merge PR")).toBeDefined();
     expect(within(detail).getByText("Guardrail fails")).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "Start dispatcher run" })).toBeDisabled();
-    expect(within(detail).getByText("Scheduler run")).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "Run Pi dispatcher" })).toBeDisabled();
+    expect(within(detail).getByText("Pi RPC scheduler run")).toBeDefined();
     expect(within(detail).getByText("Eligible for one explicit dispatcher run.")).toBeDefined();
     expect(within(detail).getByText("Escalate via transition")).toBeDefined();
     expect(within(detail).getByText("Resume with the PR detail rail.")).toBeDefined();
@@ -285,11 +296,12 @@ describe("KanbanBoardPane", () => {
     );
 
     const card = screen.getByText("pi-rpc-scheduler-poc").closest("article")!;
+    expect(within(card).getByRole("button", { name: "Run Pi" })).toBeEnabled();
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).getByRole("button", { name: "Start dispatcher run" })).toBeEnabled();
+    expect(within(detail).getByRole("button", { name: "Run Pi dispatcher" })).toBeEnabled();
 
-    fireEvent.click(within(detail).getByRole("button", { name: "Start dispatcher run" }));
+    fireEvent.click(within(detail).getByRole("button", { name: "Run Pi dispatcher" }));
     expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask);
   });
 
@@ -347,7 +359,7 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
     expect(within(detail).getByText("kanban-dispatcher-sched-1 cockpit:7")).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "Start dispatcher run" })).toBeDisabled();
+    expect(within(detail).getByRole("button", { name: "Run Pi dispatcher" })).toBeDisabled();
     expect(within(detail).getByRole("button", { name: "Record success" })).toBeEnabled();
 
     fireEvent.click(within(detail).getByRole("button", { name: "Record success" }));
@@ -407,8 +419,7 @@ describe("KanbanBoardPane", () => {
     );
 
     const card = screen.getByText("branch-pr").closest("article")!;
-    fireEvent.click(within(card).getByText("Expand"));
-    expect(within(card).getByText("1 dirty file")).toBeDefined();
+    expect(within(card).queryByText("1 dirty file")).toBeNull();
 
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
@@ -467,7 +478,7 @@ describe("KanbanBoardPane", () => {
 
     const card = screen.getByText("guardrails").closest("article")!;
     expect(within(card).getByText("QA failed")).toBeDefined();
-    expect(within(card).getByText("needs smoke")).toBeDefined();
+    expect(within(card).queryByText("needs smoke")).toBeNull();
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
     expect(within(detail).getByText(/failed · Smoke · evidence: trace 14:00/)).toBeDefined();
@@ -570,7 +581,8 @@ describe("KanbanBoardPane", () => {
     );
 
     const card = screen.getByText("metadata-parser").closest("article")!;
-    fireEvent.click(within(card).getByText("Transition"));
+    fireEvent.click(within(card).getByText("Details"));
+    fireEvent.click(within(screen.getByLabelText("Kanban task detail")).getByText("Transition"));
     expect(screen.getByLabelText("Kanban transition form")).toBeDefined();
 
     fireEvent.change(screen.getByLabelText("Transition reason"), {
@@ -630,7 +642,8 @@ describe("KanbanBoardPane", () => {
     );
 
     const card = screen.getByText("metadata-parser").closest("article")!;
-    fireEvent.click(within(card).getByText("Transition"));
+    fireEvent.click(within(card).getByText("Details"));
+    fireEvent.click(within(screen.getByLabelText("Kanban task detail")).getByText("Transition"));
     fireEvent.change(screen.getByLabelText("Target lane"), { target: { value: "Coding" } });
 
     expect(screen.getByText("Structured pushback")).toBeDefined();
@@ -638,18 +651,23 @@ describe("KanbanBoardPane", () => {
     expect(screen.getByText("Enter return criteria.")).toBeDefined();
   });
 
-  it("expands cards and opens cockpit and artifacts via card actions", () => {
+  it("opens details from cards, cockpit explicitly, and artifacts from the detail rail", () => {
     renderBoard();
+    const projectionCard = screen.getByText("projection-board").closest("article")!;
+
     fireEvent.click(screen.getByText("projection-board"));
+    expect(screen.getByLabelText("Kanban task detail")).toBeDefined();
+    expect(onOpenTask).not.toHaveBeenCalled();
+
+    expect(within(projectionCard).queryByText("Expand")).toBeNull();
+    expect(within(projectionCard).queryByText("Checklist")).toBeNull();
+
+    fireEvent.click(within(projectionCard).getByText("Open cockpit"));
     expect(onOpenTask).toHaveBeenCalledWith(
       expect.objectContaining({ id: "T140", slug: "projection-board" }),
     );
 
-    const projectionCard = screen.getByText("projection-board").closest("article")!;
-    fireEvent.click(within(projectionCard).getByText("Expand"));
-    expect(within(projectionCard).getByText("Checklist progress")).toBeDefined();
-
-    fireEvent.click(within(projectionCard).getByText("Checklist"));
+    fireEvent.click(within(screen.getByLabelText("Kanban task detail")).getByText("Checklist"));
     expect(onOpenArtifact).toHaveBeenCalledWith(
       expect.objectContaining({ id: "T140" }),
       "checklist.md",

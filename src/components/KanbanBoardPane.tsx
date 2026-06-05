@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { MultiRepoGitStatus, TaskSummary, WorkspaceSummary } from "../types";
 import {
   deriveKanbanCards,
@@ -48,7 +48,16 @@ const STATUS_OPTIONS = [
 ] as const;
 
 type StatusFilter = (typeof STATUS_OPTIONS)[number]["id"];
-type Density = "comfortable" | "compact";
+
+const KANBAN_FILTER_PREF_KEY = "repohub-gui.kanban-filters";
+
+interface KanbanFilterPrefs {
+  selectedEpicIds: string[];
+  selectedLaneIds: KanbanLaneId[];
+  selectedStatuses: StatusFilter[];
+  filtersCollapsed: boolean;
+  epicFilterTouched: boolean;
+}
 
 type ApplyTransitionHandler = (
   task: TaskSummary,
@@ -82,6 +91,31 @@ function toggleValue<T>(values: T[], value: T) {
     : [...values, value];
 }
 
+const ALL_STATUS_IDS = STATUS_OPTIONS.map((option) => option.id);
+const ALL_LANE_IDS = KANBAN_LANES.map((lane) => lane.id);
+
+function allEpicIds(workspace: WorkspaceSummary | null) {
+  return workspace?.epics.map((epic) => epic.id) ?? [];
+}
+
+function loadKanbanFilterPrefs(): Partial<KanbanFilterPrefs> {
+  try {
+    const raw = localStorage.getItem(KANBAN_FILTER_PREF_KEY);
+    if (!raw) return {};
+    return JSON.parse(raw) as Partial<KanbanFilterPrefs>;
+  } catch {
+    return {};
+  }
+}
+
+function persistKanbanFilterPrefs(prefs: KanbanFilterPrefs) {
+  try {
+    localStorage.setItem(KANBAN_FILTER_PREF_KEY, JSON.stringify(prefs));
+  } catch {
+    // Ignore storage failures; filters still work for the current session.
+  }
+}
+
 function cardMatchesSearch(card: KanbanCard, query: string) {
   if (!query) return true;
   const haystack = [
@@ -108,7 +142,7 @@ function cardMatchesSearch(card: KanbanCard, query: string) {
 }
 
 function cardMatchesStatus(card: KanbanCard, statuses: StatusFilter[]) {
-  if (statuses.length === 0) return true;
+  if (statuses.length === 0) return false;
   return statuses.some((status) => {
     if (status === "blocked") return card.overlays.blocked;
     if (status === "running") return card.overlays.running;
@@ -476,56 +510,25 @@ function KanbanFilterToggle({
   onChange: () => void;
 }) {
   return (
-    <label className="kanban-filter-toggle">
+    <label className="kanban-filter-toggle" data-state={checked ? "on" : "off"}>
       <input type="checkbox" checked={checked} onChange={onChange} aria-label={ariaLabel} />
+      <span aria-hidden="true" className="kanban-filter-state">
+        {checked ? "✓" : "–"}
+      </span>
       <span>{label}</span>
     </label>
   );
 }
 
 function CardSignalBadges({ card }: { card: KanbanCard }) {
-  const autonomy = buildKanbanAutonomyPolicy({ metadata: card.metadata, laneId: card.laneId });
   return (
     <>
-      {card.overlays.projectionOnly ? (
-        <KanbanBadge tone="muted">projection-only</KanbanBadge>
-      ) : (
-        <KanbanBadge tone="success">kanban.md</KanbanBadge>
-      )}
-      {card.metadata?.modeType ? (
-        <KanbanBadge tone="neutral">{card.metadata.modeType}</KanbanBadge>
-      ) : null}
-      {card.metadata?.autonomyLevel ? (
-        <KanbanBadge tone="neutral">{card.metadata.autonomyLevel}</KanbanBadge>
-      ) : null}
-      {card.metadata?.modeType?.toLowerCase().includes("autonomous") ? (
-        <KanbanBadge tone="success">autonomous</KanbanBadge>
-      ) : null}
-      {autonomy.gates.length > 0 ? <KanbanBadge tone="warning">autonomy gated</KanbanBadge> : null}
-      {card.metadata?.substate ? (
-        <KanbanBadge tone="warning">{card.metadata.substate}</KanbanBadge>
-      ) : null}
       {card.overlays.blocked ? <KanbanBadge tone="danger">blocked</KanbanBadge> : null}
-      {card.overlays.running ? <KanbanBadge tone="warning">running</KanbanBadge> : null}
-      {card.overlays.needsOperator ? (
-        <KanbanBadge tone="warning">needs operator</KanbanBadge>
-      ) : null}
       {card.overlays.qaFailed ? <KanbanBadge tone="danger">QA failed</KanbanBadge> : null}
-      {card.overlays.smokeRequired ? <KanbanBadge tone="warning">needs smoke</KanbanBadge> : null}
-      {card.overlays.skippedGuardrail ? (
-        <KanbanBadge tone="warning">guardrail skipped</KanbanBadge>
-      ) : null}
-      {card.overlays.highRisk ? <KanbanBadge tone="danger">high risk</KanbanBadge> : null}
       {card.overlays.prReady ? <KanbanBadge tone="success">PR ready</KanbanBadge> : null}
-      {card.guardrailsTotal !== null ? (
-        <KanbanBadge tone="neutral">
-          Guardrails {card.guardrailsPassed}/{card.guardrailsTotal}
-        </KanbanBadge>
-      ) : null}
       {card.metadata?.warnings.length ? (
         <KanbanBadge tone="danger">metadata warning</KanbanBadge>
       ) : null}
-      <KanbanBadge tone="muted">stale unknown</KanbanBadge>
     </>
   );
 }
@@ -533,42 +536,23 @@ function CardSignalBadges({ card }: { card: KanbanCard }) {
 function KanbanCardView({
   card,
   selected,
-  expanded,
-  density,
   onOpenTask,
-  onOpenArtifact,
   onShowDetails,
-  onShowTransition,
-  onShowGuardrail,
-  onToggleExpanded,
-  allReposGitStatus,
+  onStartDispatcher,
 }: {
   card: KanbanCard;
   selected: boolean;
-  expanded: boolean;
-  density: Density;
   onOpenTask: (task: TaskSummary) => void;
-  onOpenArtifact: (task: TaskSummary, fileName: string) => void;
   onShowDetails: (card: KanbanCard) => void;
-  onShowTransition: (card: KanbanCard) => void;
-  onShowGuardrail: (card: KanbanCard) => void;
-  onToggleExpanded: (taskPath: string) => void;
-  allReposGitStatus?: MultiRepoGitStatus | null;
+  onStartDispatcher?: StartDispatcherHandler;
 }) {
   const task = card.task;
   const metadata = card.metadata;
-  const branchPr = buildKanbanBranchPrSnapshot(metadata, allReposGitStatus);
-  const repoSummary = branchPr.repoLabel !== "—" ? branchPr.repoLabel : null;
-  const branchOrPr = [
-    branchPr.featureBranch !== "—" ? branchPr.featureBranch : null,
-    branchPr.prLabel !== "—" ? branchPr.prLabel : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  const progress = task.progressPercent ?? 0;
+  const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
+  const canStartPi = Boolean(onStartDispatcher && dispatcherEligibility.eligible);
   const stateClasses = [
     selected ? "selected" : "",
-    density === "compact" ? "compact" : "",
+    "compact",
     card.overlays.blocked ? "is-blocked" : "",
     card.overlays.qaFailed ? "is-qa-failed" : "",
     card.overlays.highRisk ? "is-high-risk" : "",
@@ -580,7 +564,12 @@ function KanbanCardView({
 
   return (
     <article className={`kanban-card ${stateClasses}`} data-testid="kanban-card">
-      <button className="kanban-card-main" type="button" onClick={() => onOpenTask(task)}>
+      <button
+        className="kanban-card-main"
+        type="button"
+        title="Show Kanban details for this task"
+        onClick={() => onShowDetails(card)}
+      >
         <span className="kanban-card-title-row">
           <span className="kanban-card-task-id">{task.id}</span>
           <span className="kanban-card-title">{task.slug}</span>
@@ -611,75 +600,31 @@ function KanbanCardView({
         <CardSignalBadges card={card} />
       </div>
 
-      {expanded ? (
-        <div className="kanban-card-expanded" aria-label={`${task.id} expanded details`}>
-          <div>
-            <span className="kanban-field-label">Checklist progress</span>
-            <span>
-              {progress}% · {task.latestVersion ?? "no version"}
-            </span>
-          </div>
-          <div>
-            <span className="kanban-field-label">Lane source</span>
-            <span>
-              {card.laneSource === "explicit" ? "Explicit" : "Derived"} — {card.laneReason}
-            </span>
-          </div>
-          {repoSummary || branchOrPr ? (
-            <div>
-              <span className="kanban-field-label">Repo / branch / PR</span>
-              <span>{[repoSummary, branchOrPr].filter(Boolean).join(" · ")}</span>
-            </div>
-          ) : null}
-          <div>
-            <span className="kanban-field-label">Branch state</span>
-            <span className={`kanban-branch-state ${branchPr.dirtyTone}`}>
-              {branchPr.dirtyStateLabel}
-            </span>
-          </div>
-        </div>
-      ) : null}
-
       <div className="kanban-card-actions">
-        <button type="button" className="task-inline-link" onClick={() => onShowDetails(card)}>
+        <button
+          type="button"
+          className="task-inline-link primary"
+          onClick={() => onShowDetails(card)}
+        >
           Details
         </button>
-        <button type="button" className="task-inline-link" onClick={() => onShowTransition(card)}>
-          Transition
-        </button>
-        <button type="button" className="task-inline-link" onClick={() => onShowGuardrail(card)}>
-          Guardrail
-        </button>
+        {canStartPi ? (
+          <button
+            type="button"
+            className="task-inline-link primary"
+            title="Start one bounded Pi RPC dispatcher run"
+            onClick={() => void onStartDispatcher?.(task)}
+          >
+            Run Pi
+          </button>
+        ) : null}
         <button
           type="button"
           className="task-inline-link"
-          onClick={() => onToggleExpanded(task.path)}
+          title="Open the live cockpit/task context. If no Pi session is mapped to this task yet, the cockpit may not show session activity."
+          onClick={() => onOpenTask(task)}
         >
-          {expanded ? "Collapse" : "Expand"}
-        </button>
-        <button type="button" className="task-inline-link" onClick={() => onOpenTask(task)}>
-          Cockpit
-        </button>
-        <button
-          type="button"
-          className="task-inline-link"
-          onClick={() => onOpenArtifact(task, "checklist.md")}
-        >
-          Checklist
-        </button>
-        <button
-          type="button"
-          className="task-inline-link"
-          onClick={() => onOpenArtifact(task, "plan.md")}
-        >
-          Plan
-        </button>
-        <button
-          type="button"
-          className="task-inline-link"
-          onClick={() => onOpenArtifact(task, "trace.md")}
-        >
-          Trace
+          Open cockpit
         </button>
       </div>
     </article>
@@ -857,7 +802,7 @@ function KanbanDetailRail({
             )}
           </div>
         </div>
-        <div className="kanban-autonomy-controls" aria-label="Autonomy controls">
+        <div className="kanban-autonomy-controls" aria-label="Pi RPC dispatcher controls">
           <button
             type="button"
             className="task-inline-link"
@@ -869,7 +814,7 @@ function KanbanDetailRail({
             }
             onClick={() => void onStartDispatcher?.(task)}
           >
-            Start dispatcher run
+            Run Pi dispatcher
           </button>
           <button
             type="button"
@@ -922,13 +867,13 @@ function KanbanDetailRail({
         </div>
         {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
         <p className="kanban-branch-muted">
-          T148 enables one GUI-owned single-card dispatcher run only. It does not launch a global
-          queue, headless daemon, merge, deploy, or bypass guardrails.
+          Pi RPC actions run one GUI-owned single-card dispatcher turn only. It does not launch a
+          global queue, headless daemon, merge, deploy, or bypass guardrails.
         </p>
       </section>
 
       <section className="kanban-detail-section">
-        <h3>Scheduler run</h3>
+        <h3>Pi RPC scheduler run</h3>
         <dl className="kanban-detail-grid">
           <div>
             <dt>Run state</dt>
@@ -1148,6 +1093,10 @@ function KanbanDetailRail({
             ? `Running lock: ${task.lock.owner} since ${task.lock.started}.`
             : "No active task lock in the workspace summary."}
         </p>
+        <p className="kanban-branch-muted">
+          Card clicks open this Kanban detail rail. `Open cockpit` switches to the live cockpit/task
+          context, which only shows Pi session activity after a session is mapped to the task.
+        </p>
         <div className="kanban-detail-actions">
           <button type="button" className="task-inline-link" onClick={() => onShowTransition(card)}>
             Transition
@@ -1232,14 +1181,23 @@ export function KanbanBoardPane({
   onRecordDispatcherOutcome?: RecordDispatcherOutcomeHandler;
   allReposGitStatus?: MultiRepoGitStatus | null;
 }) {
+  const persistedFilters = useMemo(() => loadKanbanFilterPrefs(), []);
   const [search, setSearch] = useState("");
-  const [selectedEpicIds, setSelectedEpicIds] = useState<string[]>([]);
-  const [selectedLaneIds, setSelectedLaneIds] = useState<KanbanLaneId[]>([]);
-  const [selectedStatuses, setSelectedStatuses] = useState<StatusFilter[]>(["todo", "active"]);
-  const [density, setDensity] = useState<Density>("comfortable");
-  const [filtersCollapsed, setFiltersCollapsed] = useState(true);
-  const [epicFilterTouched, setEpicFilterTouched] = useState(false);
-  const [expandedTaskPaths, setExpandedTaskPaths] = useState<Set<string>>(() => new Set());
+  const [selectedEpicIds, setSelectedEpicIds] = useState<string[]>(
+    () => persistedFilters.selectedEpicIds ?? [],
+  );
+  const [selectedLaneIds, setSelectedLaneIds] = useState<KanbanLaneId[]>(
+    () => persistedFilters.selectedLaneIds ?? ALL_LANE_IDS,
+  );
+  const [selectedStatuses, setSelectedStatuses] = useState<StatusFilter[]>(
+    () => persistedFilters.selectedStatuses ?? ALL_STATUS_IDS,
+  );
+  const [filtersCollapsed, setFiltersCollapsed] = useState(
+    () => persistedFilters.filtersCollapsed ?? true,
+  );
+  const [epicFilterTouched, setEpicFilterTouched] = useState(
+    () => persistedFilters.epicFilterTouched ?? false,
+  );
   const [detailTaskPath, setDetailTaskPath] = useState<string | null>(null);
   const [transitionTaskPath, setTransitionTaskPath] = useState<string | null>(null);
   const [transitionDraft, setTransitionDraft] = useState<KanbanTransitionDraft | undefined>();
@@ -1254,7 +1212,18 @@ export function KanbanBoardPane({
   const [dispatcherSaving, setDispatcherSaving] = useState(false);
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
 
+  useEffect(() => {
+    persistKanbanFilterPrefs({
+      selectedEpicIds,
+      selectedLaneIds,
+      selectedStatuses,
+      filtersCollapsed,
+      epicFilterTouched,
+    });
+  }, [epicFilterTouched, filtersCollapsed, selectedEpicIds, selectedLaneIds, selectedStatuses]);
+
   const allCards = useMemo(() => deriveKanbanCards(workspace?.epics ?? []), [workspace]);
+
   const contextualEpicId = useMemo(() => {
     if (!workspace || !selectedTaskPath) return null;
     return (
@@ -1264,8 +1233,9 @@ export function KanbanBoardPane({
   }, [workspace, selectedTaskPath]);
 
   const effectiveSelectedEpicIds = useMemo(
-    () => (!epicFilterTouched && contextualEpicId ? [contextualEpicId] : selectedEpicIds),
-    [contextualEpicId, epicFilterTouched, selectedEpicIds],
+    () =>
+      !epicFilterTouched && selectedEpicIds.length === 0 ? allEpicIds(workspace) : selectedEpicIds,
+    [epicFilterTouched, selectedEpicIds, workspace],
   );
 
   const query = normalizeSearch(search);
@@ -1273,15 +1243,18 @@ export function KanbanBoardPane({
     () =>
       allCards.filter(
         (card) =>
-          (effectiveSelectedEpicIds.length === 0 ||
-            effectiveSelectedEpicIds.includes(card.epicId)) &&
-          (selectedLaneIds.length === 0 || selectedLaneIds.includes(card.laneId)) &&
+          effectiveSelectedEpicIds.includes(card.epicId) &&
+          selectedLaneIds.includes(card.laneId) &&
           cardMatchesStatus(card, selectedStatuses) &&
           cardMatchesSearch(card, query),
       ),
     [allCards, effectiveSelectedEpicIds, query, selectedLaneIds, selectedStatuses],
   );
   const groupedCards = useMemo(() => groupKanbanCardsByLane(filteredCards), [filteredCards]);
+  const visibleLanes = useMemo(
+    () => KANBAN_LANES.filter((lane) => selectedLaneIds.includes(lane.id)),
+    [selectedLaneIds],
+  );
   const detailCard = useMemo(
     () => filteredCards.find((card) => card.task.path === detailTaskPath) ?? null,
     [detailTaskPath, filteredCards],
@@ -1408,21 +1381,7 @@ export function KanbanBoardPane({
           placeholder="Search tasks, epics, status, branch, next action"
           aria-label="Search Kanban cards"
         />
-        <div className="kanban-density-controls" aria-label="Card density">
-          <button
-            type="button"
-            className={density === "comfortable" ? "tab active" : "tab"}
-            onClick={() => setDensity("comfortable")}
-          >
-            Comfortable
-          </button>
-          <button
-            type="button"
-            className={density === "compact" ? "tab active" : "tab"}
-            onClick={() => setDensity("compact")}
-          >
-            Compact
-          </button>
+        <div className="kanban-toolbar-actions">
           <button
             type="button"
             className="tab"
@@ -1446,10 +1405,10 @@ export function KanbanBoardPane({
             <div className="kanban-filter-row">
               <button
                 type="button"
-                className="task-inline-link"
+                className="kanban-filter-button"
                 onClick={() => {
                   setEpicFilterTouched(true);
-                  setSelectedEpicIds([]);
+                  setSelectedEpicIds(allEpicIds(workspace));
                 }}
               >
                 All epics
@@ -1457,7 +1416,7 @@ export function KanbanBoardPane({
               {contextualEpicId ? (
                 <button
                   type="button"
-                  className="task-inline-link"
+                  className="kanban-filter-button"
                   onClick={() => {
                     setEpicFilterTouched(true);
                     setSelectedEpicIds([contextualEpicId]);
@@ -1474,7 +1433,12 @@ export function KanbanBoardPane({
                   checked={effectiveSelectedEpicIds.includes(epic.id)}
                   onChange={() => {
                     setEpicFilterTouched(true);
-                    setSelectedEpicIds((values) => toggleValue(values, epic.id));
+                    setSelectedEpicIds((values) =>
+                      toggleValue(
+                        !epicFilterTouched && values.length === 0 ? allEpicIds(workspace) : values,
+                        epic.id,
+                      ),
+                    );
                   }}
                 />
               ))}
@@ -1485,8 +1449,8 @@ export function KanbanBoardPane({
             <div className="kanban-filter-row">
               <button
                 type="button"
-                className="task-inline-link"
-                onClick={() => setSelectedLaneIds([])}
+                className="kanban-filter-button"
+                onClick={() => setSelectedLaneIds(ALL_LANE_IDS)}
               >
                 All lanes
               </button>
@@ -1506,14 +1470,14 @@ export function KanbanBoardPane({
             <div className="kanban-filter-row">
               <button
                 type="button"
-                className="task-inline-link"
-                onClick={() => setSelectedStatuses([])}
+                className="kanban-filter-button"
+                onClick={() => setSelectedStatuses(ALL_STATUS_IDS)}
               >
                 All states
               </button>
               <button
                 type="button"
-                className="task-inline-link"
+                className="kanban-filter-button"
                 onClick={() => setSelectedStatuses(["todo", "active"])}
               >
                 Hide done
@@ -1533,8 +1497,14 @@ export function KanbanBoardPane({
       ) : null}
 
       <div className={`kanban-board-workspace ${detailCard ? "has-detail" : ""}`}>
-        <div className="kanban-lanes" aria-label="Kanban lanes">
-          {KANBAN_LANES.map((lane) => {
+        <div
+          className="kanban-lanes"
+          aria-label="Kanban lanes"
+          style={{
+            gridTemplateColumns: `repeat(${Math.max(visibleLanes.length, 1)}, minmax(220px, 1fr))`,
+          }}
+        >
+          {visibleLanes.map((lane) => {
             const laneCards = groupedCards[lane.id];
             return (
               <section className="kanban-lane" key={lane.id} aria-label={`${lane.title} lane`}>
@@ -1552,22 +1522,11 @@ export function KanbanBoardPane({
                         key={card.task.path}
                         card={card}
                         selected={selectedTaskPath === card.task.path}
-                        expanded={expandedTaskPaths.has(card.task.path)}
-                        density={density}
                         onOpenTask={onOpenTask}
-                        onOpenArtifact={onOpenArtifact}
                         onShowDetails={(nextCard) => setDetailTaskPath(nextCard.task.path)}
-                        onShowTransition={(nextCard) => openTransition(nextCard)}
-                        onShowGuardrail={(nextCard) => openGuardrail(nextCard)}
-                        onToggleExpanded={(taskPath) =>
-                          setExpandedTaskPaths((current) => {
-                            const next = new Set(current);
-                            if (next.has(taskPath)) next.delete(taskPath);
-                            else next.add(taskPath);
-                            return next;
-                          })
+                        onStartDispatcher={
+                          onStartDispatcher ? (task) => startDispatcher(task) : undefined
                         }
-                        allReposGitStatus={allReposGitStatus}
                       />
                     ))
                   ) : (
