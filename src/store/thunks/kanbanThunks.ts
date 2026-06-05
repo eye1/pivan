@@ -206,7 +206,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
       const deadline = formatDeadline();
       const runId = createSchedulerRunId();
       const attempt = (task.kanban?.scheduler?.attempt ?? 0) + 1;
-      const controller = "gui-single-card-dispatcher";
+      const controller = "gui-kanban-dispatcher";
 
       const starting = buildKanbanSchedulerFiles({
         task,
@@ -214,16 +214,15 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
         existingTraceContent,
         timestamp,
         request: {
-          runState: "starting",
+          runState: "preflight",
           runId,
           attempt,
           controller,
           deadline,
-          nextAction:
-            "Dispatcher run is starting; observe the Pi RPC session and stop on any forbidden action.",
-          resumePrompt: `Resume ${task.id} by checking dispatcher run ${runId} and the linked Pi RPC session.`,
+          nextAction: "Dispatcher preflight passed; the bounded Pi RPC workflow run is starting.",
+          resumePrompt: `Resume ${task.id} by checking dispatcher workflow run ${runId} and the linked Pi RPC session.`,
           evidence: `Dispatcher preflight passed for ${task.id}.`,
-          traceSummary: `Single-card dispatcher run ${runId} passed preflight and is starting Pi RPC session.`,
+          traceSummary: `Single-card dispatcher workflow run ${runId} passed preflight and is starting Pi RPC session.`,
         },
       });
 
@@ -264,10 +263,10 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
           deadline,
           lastOutcome: "Pi RPC session started",
           nextAction:
-            "Dispatcher run is active; use operator outcome controls when the bounded turn completes or needs intervention.",
-          resumePrompt: `Resume ${task.id} by reviewing dispatcher run ${runId} and Pi RPC session ${rpcSessionId}.`,
-          evidence: `Pi RPC cockpit session ${cockpitSessionId} started for dispatcher run ${runId}.`,
-          traceSummary: `Single-card dispatcher run ${runId} started Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId}.`,
+            "Dispatcher workflow run is active; use operator outcome controls when the bounded turn completes or needs intervention.",
+          resumePrompt: `Resume ${task.id} by reviewing dispatcher workflow run ${runId} and Pi RPC session ${rpcSessionId}.`,
+          evidence: `Pi RPC cockpit session ${cockpitSessionId} started for dispatcher workflow run ${runId}.`,
+          traceSummary: `Single-card dispatcher workflow run ${runId} started Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId}.`,
         },
       });
 
@@ -280,7 +279,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
       await dispatch(refreshWorkspaceSummary()).unwrap();
       dispatch(workspaceErrorSet(null));
     } catch (error) {
-      const message = formatError(error, "start Kanban scheduler dispatcher");
+      const message = formatError(error, "start Kanban dispatcher workflow");
       dispatch(workspaceErrorSet(message));
       return rejectWithValue(message);
     }
@@ -297,7 +296,7 @@ export const recordKanbanSchedulerDispatcherOutcome = createAsyncThunk<
       const scheduler = task.kanban?.scheduler;
       const runId = scheduler?.runId ?? createSchedulerRunId();
       const attempt = scheduler?.attempt ?? 1;
-      const controller = scheduler?.controller ?? "gui-single-card-dispatcher";
+      const controller = scheduler?.controller ?? "gui-kanban-dispatcher";
       const rpcSessionId = extractRpcSessionId(scheduler?.piSession);
       const isStopState =
         runState === "cancelled" || runState === "timeout" || runState === "failed";
@@ -330,10 +329,10 @@ export const recordKanbanSchedulerDispatcherOutcome = createAsyncThunk<
           nextAction:
             runState === "succeeded"
               ? "Review dispatcher handoff evidence and transition the card manually if appropriate."
-              : "Operator review required before another dispatcher run.",
-          resumePrompt: `Resume ${task.id} from dispatcher run ${runId}: ${normalizedOutcome}`,
+              : "Operator review required before another dispatcher workflow run.",
+          resumePrompt: `Resume ${task.id} from dispatcher workflow run ${runId}: ${normalizedOutcome}`,
           evidence: `Dispatcher outcome recorded at ${timestamp}: ${normalizedOutcome}`,
-          traceSummary: `Single-card dispatcher run ${runId} recorded outcome ${runState}: ${normalizedOutcome}.`,
+          traceSummary: `Single-card dispatcher workflow run ${runId} recorded outcome ${runState}: ${normalizedOutcome}.`,
         },
       });
 
@@ -346,7 +345,7 @@ export const recordKanbanSchedulerDispatcherOutcome = createAsyncThunk<
       await dispatch(refreshWorkspaceSummary()).unwrap();
       dispatch(workspaceErrorSet(null));
     } catch (error) {
-      const message = formatError(error, "record Kanban scheduler dispatcher outcome");
+      const message = formatError(error, "record Kanban dispatcher workflow outcome");
       dispatch(workspaceErrorSet(message));
       return rejectWithValue(message);
     }

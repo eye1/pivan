@@ -9,7 +9,7 @@ import { makeTaskSummary } from "./factories";
 
 function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return {
-    modeType: "Hybrid scheduler POC",
+    modeType: "Dispatcher-managed",
     autonomyLevel: "A2",
     ownerSession: "agent",
     lastUpdated: "2026-06-05 10:00",
@@ -51,7 +51,7 @@ function task(overrides: Partial<TaskSummary> = {}) {
 }
 
 describe("kanbanScheduler", () => {
-  it("allows one explicit A1/A2 non-operator lane card", () => {
+  it("allows one explicit Dispatcher-managed A1/A2 non-operator lane card", () => {
     expect(deriveSingleCardDispatcherEligibility(task())).toEqual({ eligible: true, reasons: [] });
   });
 
@@ -75,9 +75,9 @@ describe("kanbanScheduler", () => {
           ],
           scheduler: {
             runState: "running",
-            runId: "sched-1",
+            runId: "workflow-1",
             attempt: 1,
-            controller: "gui-single-card-dispatcher",
+            controller: "gui-kanban-dispatcher",
             piSession: "rpc-1",
             started: null,
             deadline: null,
@@ -96,21 +96,58 @@ describe("kanbanScheduler", () => {
     expect(blocked.reasons.join(" ")).toContain("operator-only");
     expect(blocked.reasons.join(" ")).toContain("A1 or higher");
     expect(blocked.reasons.join(" ")).toContain("failed or needs-operator guardrail");
-    expect(blocked.reasons.join(" ")).toContain("already running");
+    expect(blocked.reasons.join(" ")).toContain("already active");
   });
 
-  it("builds a bounded dispatcher prompt from task metadata", () => {
+  it("blocks monitor-mode cards until Start workflow initializes Dispatcher-managed mode", () => {
+    const blocked = deriveSingleCardDispatcherEligibility(
+      task({ kanban: metadata({ modeType: "Monitor" }) }),
+    );
+
+    expect(blocked.eligible).toBe(false);
+    expect(blocked.reasons.join(" ")).toContain("Workflow mode must be Dispatcher-managed");
+  });
+
+  it("trips a circuit breaker after repeated failed/no-progress attempts", () => {
+    const blocked = deriveSingleCardDispatcherEligibility(
+      task({
+        kanban: metadata({
+          scheduler: {
+            runState: "failed",
+            runId: "workflow-1",
+            attempt: 3,
+            controller: "gui-kanban-dispatcher",
+            piSession: "rpc-1",
+            started: null,
+            deadline: null,
+            lastHeartbeat: null,
+            pauseRequested: null,
+            stopRequested: null,
+            stopReason: "no progress",
+            lastOutcome: "no progress",
+          },
+        }),
+      }),
+    );
+
+    expect(blocked.eligible).toBe(false);
+    expect(blocked.reasons.join(" ")).toContain("Circuit breaker");
+  });
+
+  it("builds a bounded dispatcher workflow prompt from task metadata", () => {
     const prompt = buildSingleCardDispatcherPrompt({
       task: task(),
       metadata: metadata(),
-      runId: "sched-20260605-101500",
+      runId: "workflow-20260605-101500",
       deadline: "2026-06-05 10:45",
     });
 
-    expect(prompt).toContain("single-card dispatcher");
+    expect(prompt).toContain("dispatcher-managed workflow run");
+    expect(prompt).toContain("Mode: Dispatcher-managed");
+    expect(prompt).toContain("Session model: single resumable Pi RPC session");
     expect(prompt).toContain("Allowed actions: read task artifacts, update task handoff");
     expect(prompt).toContain("Forbidden actions: merge, deploy");
-    expect(prompt).toContain("Do not push, merge, deploy");
+    expect(prompt).toContain("Do not launch a queue");
   });
 
   it("writes parser-compatible Scheduler, Handoff, and trace checkpoints", () => {
@@ -121,9 +158,9 @@ describe("kanbanScheduler", () => {
       timestamp: "2026-06-05 10:15",
       request: {
         runState: "running",
-        runId: "sched-20260605-101500",
+        runId: "workflow-20260605-101500",
         attempt: 1,
-        controller: "gui-single-card-dispatcher",
+        controller: "gui-kanban-dispatcher",
         piSession: "rpc-1 cockpit:7",
         deadline: "2026-06-05 10:45",
         lastOutcome: "Pi RPC session started",
@@ -135,11 +172,14 @@ describe("kanbanScheduler", () => {
     });
 
     expect(built.kanbanContent).toContain("## Scheduler");
+    expect(built.kanbanContent).toContain("**Type:** Dispatcher-managed");
     expect(built.kanbanContent).toContain("**Run state:** running");
-    expect(built.kanbanContent).toContain("**Run ID:** sched-20260605-101500");
+    expect(built.kanbanContent).toContain("**Run ID:** workflow-20260605-101500");
+    expect(built.kanbanContent).toContain("**Controller:** gui-kanban-dispatcher");
     expect(built.kanbanContent).toContain("**Pi session:** rpc-1 cockpit:7");
+    expect(built.kanbanContent).toContain("**Substate:** Running");
     expect(built.kanbanContent).toContain("**Next action:** Observe run.");
-    expect(built.traceContent).toContain("### 2026-06-05 10:15 — Scheduler dispatcher");
+    expect(built.traceContent).toContain("### 2026-06-05 10:15 — Kanban dispatcher workflow");
     expect(built.traceContent).toContain("Dispatcher started.");
   });
 
@@ -151,9 +191,9 @@ describe("kanbanScheduler", () => {
       timestamp: "2026-06-05 10:30",
       request: {
         runState: "needs-operator",
-        runId: "sched-20260605-101500",
+        runId: "workflow-20260605-101500",
         attempt: 1,
-        controller: "gui-single-card-dispatcher",
+        controller: "gui-kanban-dispatcher",
         lastOutcome: "Worker requested merge approval.",
         nextAction: "Operator review required.",
         resumePrompt: "Resume after operator decision.",
@@ -163,7 +203,7 @@ describe("kanbanScheduler", () => {
     });
 
     expect(built.kanbanContent).toContain("## Pushback");
-    expect(built.kanbanContent).toContain("**Failed check:** Scheduler dispatcher outcome");
+    expect(built.kanbanContent).toContain("**Failed check:** Dispatcher workflow outcome");
     expect(built.kanbanContent).toContain("**Observed:** Worker requested merge approval.");
     expect(built.kanbanContent).toContain("**Return criteria:** Operator resolves the blocker");
   });
