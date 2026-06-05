@@ -10,6 +10,7 @@ vi.mock("../services/workspace", () => ({
 
 const onOpenTask = vi.fn();
 const onOpenArtifact = vi.fn();
+const onStartWorkflow = vi.fn(() => Promise.resolve());
 const onStartDispatcher = vi.fn(() => Promise.resolve());
 const onRecordDispatcherOutcome = vi.fn(() => Promise.resolve());
 
@@ -251,6 +252,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByText("Run focused tests")).toBeDefined();
     expect(within(detail).getByText("Merge PR")).toBeDefined();
     expect(within(detail).getByText("Guardrail fails")).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "Start workflow" })).toBeEnabled();
     expect(within(detail).getByRole("button", { name: "Run Pi dispatcher" })).toBeDisabled();
     expect(within(detail).getByText("Pi RPC scheduler run")).toBeDefined();
     expect(within(detail).getByText("Eligible for one explicit dispatcher run.")).toBeDefined();
@@ -261,6 +263,59 @@ describe("KanbanBoardPane", () => {
     expect(
       within(detail).getByText("2026-06-03 — QA → Review/PR — Ready for review."),
     ).toBeDefined();
+  });
+
+  it("starts workflow metadata for an existing eligible card", () => {
+    const workflowTask = makeTaskSummary({
+      id: "T157",
+      slug: "start-workflow",
+      path: "/ws/epics/E0007/T157-start-workflow",
+      statusText: "🟡 Not started",
+      progressPercent: 0,
+      latestVersion: "v1",
+    });
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [workflowTask],
+        },
+      ],
+    });
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartWorkflow={onStartWorkflow}
+      />,
+    );
+
+    const card = screen.getByText("start-workflow").closest("article")!;
+    expect(within(card).getByRole("button", { name: "Start workflow" })).toBeEnabled();
+    fireEvent.click(within(card).getByRole("button", { name: "Start workflow" }));
+    const dialog = screen.getByLabelText("Kanban start workflow form");
+    expect(dialog).toBeDefined();
+    expect(within(dialog).getByLabelText("Workflow mode")).toHaveValue("Dispatcher-managed");
+    expect(within(dialog).getByText(/does not create a new ticket/)).toBeDefined();
+
+    fireEvent.change(within(dialog).getByLabelText("Workflow mode"), {
+      target: { value: "Monitor" },
+    });
+    expect(within(dialog).getByLabelText("Workflow first step")).toHaveValue(
+      "Monitor T157 from the existing task files and live session state.",
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start workflow" }));
+
+    expect(onStartWorkflow).toHaveBeenCalledWith(
+      workflowTask,
+      expect.objectContaining({ mode: "Monitor" }),
+    );
   });
 
   it("starts a single-card dispatcher run for an eligible card", () => {
@@ -296,7 +351,7 @@ describe("KanbanBoardPane", () => {
     );
 
     const card = screen.getByText("pi-rpc-scheduler-poc").closest("article")!;
-    expect(within(card).getByRole("button", { name: "Run Pi" })).toBeEnabled();
+    expect(within(card).queryByRole("button", { name: "Run Pi" })).toBeNull();
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
     expect(within(detail).getByRole("button", { name: "Run Pi dispatcher" })).toBeEnabled();

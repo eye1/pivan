@@ -38,6 +38,7 @@ import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../typ
 import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
 import type { KanbanGuardrailUpdateRequest } from "../lib/kanbanGuardrails";
 import type { KanbanSchedulerRunState } from "../lib/kanbanScheduler";
+import type { KanbanStartWorkflowRequest } from "../lib/kanbanWorkflow";
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
 import { TaskCockpitPane } from "./TaskCockpitPane";
@@ -53,6 +54,7 @@ import {
   applyKanbanTransition,
   recordKanbanSchedulerDispatcherOutcome,
   startKanbanSchedulerDispatcher,
+  startKanbanWorkflow,
 } from "../store/thunks/kanbanThunks";
 import { selectHighlightedTaskPath } from "../store/selectors/selectionSelectors";
 
@@ -303,6 +305,13 @@ export function EditorArea() {
     await dispatch(applyKanbanGuardrailUpdate({ task, request })).unwrap();
   }
 
+  async function startKanbanWorkflowForTask(
+    task: TaskSummary,
+    request: KanbanStartWorkflowRequest,
+  ) {
+    await dispatch(startKanbanWorkflow({ task, request })).unwrap();
+  }
+
   async function startKanbanDispatcherForTask(task: TaskSummary) {
     await dispatch(startKanbanSchedulerDispatcher({ task })).unwrap();
   }
@@ -471,6 +480,7 @@ export function EditorArea() {
             allReposGitStatus={allReposGitStatus}
             onApplyTransition={applyKanbanTransitionForTask}
             onApplyGuardrail={applyKanbanGuardrailForTask}
+            onStartWorkflow={startKanbanWorkflowForTask}
             onStartDispatcher={startKanbanDispatcherForTask}
             onRecordDispatcherOutcome={recordKanbanDispatcherOutcomeForTask}
           />

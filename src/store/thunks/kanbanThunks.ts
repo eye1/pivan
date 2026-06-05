@@ -21,6 +21,11 @@ import {
   deriveSingleCardDispatcherEligibility,
   type KanbanSchedulerRunState,
 } from "../../lib/kanbanScheduler";
+import {
+  buildKanbanStartWorkflowFiles,
+  deriveStartWorkflowEligibility,
+  type KanbanStartWorkflowRequest,
+} from "../../lib/kanbanWorkflow";
 import { piRpcSendAbort, piRpcStartSession } from "../../services/piRpc";
 import { piRpcSessionRegistered } from "../slices/harnessSlice";
 import { sessionConnected, sessionConnecting } from "../slices/piRpcSlice";
@@ -141,6 +146,44 @@ export const applyKanbanGuardrailUpdate = createAsyncThunk<
     dispatch(workspaceErrorSet(null));
   } catch (error) {
     const message = formatError(error, "apply Kanban guardrail update");
+    dispatch(workspaceErrorSet(message));
+    return rejectWithValue(message);
+  }
+});
+
+export const startKanbanWorkflow = createAsyncThunk<
+  void,
+  { task: TaskSummary; request: KanbanStartWorkflowRequest }
+>("kanban/startWorkflow", async ({ task, request }, { dispatch, rejectWithValue }) => {
+  try {
+    const eligibility = deriveStartWorkflowEligibility(task);
+    if (!eligibility.eligible) {
+      throw new Error(eligibility.reasons.join(" "));
+    }
+
+    const kanbanPath = versionFilePath(task, "kanban.md");
+    const tracePath = versionFilePath(task, "trace.md");
+    const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
+    const existingTraceContent = await readWorkspaceFile(tracePath);
+    const built = buildKanbanStartWorkflowFiles({
+      task,
+      metadata: task.kanban ?? null,
+      existingKanbanContent,
+      existingTraceContent,
+      request,
+      timestamp: formatTimestamp(),
+    });
+
+    await writeKanbanAndTrace({
+      task,
+      existingKanbanContent,
+      kanbanContent: built.kanbanContent,
+      traceContent: built.traceContent,
+    });
+    await dispatch(refreshWorkspaceSummary()).unwrap();
+    dispatch(workspaceErrorSet(null));
+  } catch (error) {
+    const message = formatError(error, "start Kanban workflow");
     dispatch(workspaceErrorSet(message));
     return rejectWithValue(message);
   }
