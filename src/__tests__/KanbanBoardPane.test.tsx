@@ -253,9 +253,9 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByText("Merge PR")).toBeDefined();
     expect(within(detail).getByText("Guardrail fails")).toBeDefined();
     expect(within(detail).getByRole("button", { name: "Start workflow" })).toBeEnabled();
-    expect(within(detail).getByRole("button", { name: "Run Pi dispatcher" })).toBeDisabled();
-    expect(within(detail).getByText("Pi RPC scheduler run")).toBeDefined();
-    expect(within(detail).getByText("Eligible for one explicit dispatcher run.")).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "Start dispatcher run" })).toBeDisabled();
+    expect(within(detail).getByText("Dispatcher workflow run")).toBeDefined();
+    expect(within(detail).getByText("Workflow mode must be Dispatcher-managed.")).toBeDefined();
     expect(within(detail).getByText("Escalate via transition")).toBeDefined();
     expect(within(detail).getByText("Resume with the PR detail rail.")).toBeDefined();
     expect(within(detail).getByText("Trace entry 19:50.")).toBeDefined();
@@ -325,7 +325,11 @@ describe("KanbanBoardPane", () => {
       path: "/ws/epics/E0007/T148-pi-rpc-scheduler-poc",
       statusText: "🟡 In progress",
       progressPercent: 50,
-      kanban: kanbanMetadata({ currentLane: "Coding", substate: "Ready" }),
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        currentLane: "Coding",
+        substate: "Ready",
+      }),
     });
     const workspace = makeWorkspaceSummary({
       epics: [
@@ -354,9 +358,9 @@ describe("KanbanBoardPane", () => {
     expect(within(card).queryByRole("button", { name: "Run Pi" })).toBeNull();
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).getByRole("button", { name: "Run Pi dispatcher" })).toBeEnabled();
+    expect(within(detail).getByRole("button", { name: "Start dispatcher run" })).toBeEnabled();
 
-    fireEvent.click(within(detail).getByRole("button", { name: "Run Pi dispatcher" }));
+    fireEvent.click(within(detail).getByRole("button", { name: "Start dispatcher run" }));
     expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask);
   });
 
@@ -368,14 +372,15 @@ describe("KanbanBoardPane", () => {
       statusText: "🟡 In progress",
       progressPercent: 50,
       kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
         currentLane: "Coding",
         substate: "Ready",
         scheduler: {
           runState: "running",
-          runId: "sched-1",
+          runId: "workflow-1",
           attempt: 1,
-          controller: "gui-single-card-dispatcher",
-          piSession: "kanban-dispatcher-sched-1 cockpit:7",
+          controller: "gui-kanban-dispatcher",
+          piSession: "kanban-dispatcher-workflow-1 cockpit:7",
           started: "2026-06-05 10:15",
           deadline: "2026-06-05 10:45",
           lastHeartbeat: "2026-06-05 10:20",
@@ -413,8 +418,8 @@ describe("KanbanBoardPane", () => {
     const card = screen.getByText("pi-rpc-scheduler-poc").closest("article")!;
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).getByText("kanban-dispatcher-sched-1 cockpit:7")).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "Run Pi dispatcher" })).toBeDisabled();
+    expect(within(detail).getByText("kanban-dispatcher-workflow-1 cockpit:7")).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "Start dispatcher run" })).toBeDisabled();
     expect(within(detail).getByRole("button", { name: "Record success" })).toBeEnabled();
 
     fireEvent.click(within(detail).getByRole("button", { name: "Record success" }));

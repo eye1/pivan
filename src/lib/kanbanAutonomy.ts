@@ -203,7 +203,7 @@ export function buildKanbanAutonomyPolicy({
         ? "needs-operator"
         : "gated",
     controlReason: canDispatchWhenSchedulerExists
-      ? "Eligible by policy, but scheduler execution is not implemented in T146."
+      ? "Eligible by policy for a bounded dispatcher workflow run."
       : gates.join(" "),
   };
 }

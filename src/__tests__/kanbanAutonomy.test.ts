@@ -59,7 +59,7 @@ describe("kanbanAutonomy", () => {
     expect(policy.handoffTemplate).toContain("validation run");
     expect(policy.canDispatchWhenSchedulerExists).toBe(true);
     expect(policy.controlState).toBe("placeholder");
-    expect(policy.controlReason).toContain("scheduler execution is not implemented");
+    expect(policy.controlReason).toContain("bounded dispatcher workflow run");
   });
 
   it("gates manual, failed guardrail, and unsafe lane states", () => {

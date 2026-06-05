@@ -57,6 +57,18 @@ export type BuiltKanbanSchedulerFiles = {
 
 const OPERATOR_ONLY_LANES = new Set(["Integrate", "Done"]);
 const UNSAFE_STATUS_MARKERS = ["✅ Done", "❌ Cancelled", "🔴 Blocked"];
+const ACTIVE_DISPATCHER_STATES = new Set<KanbanSchedulerRunState>([
+  "queued",
+  "preflight",
+  "starting",
+  "running",
+  "pausing",
+  "stopping",
+  "handoff-writing",
+]);
+const OPERATOR_GATE_STATES = new Set<KanbanSchedulerRunState>(["blocked", "needs-operator"]);
+const CIRCUIT_BREAKER_STATES = new Set<KanbanSchedulerRunState>(["failed", "timeout", "cancelled"]);
+const CIRCUIT_BREAKER_ATTEMPT_LIMIT = 3;
 
 function normalizeSingleLine(value: string | null | undefined): string {
   return (value ?? "").replace(/\s+/g, " ").trim();
@@ -111,7 +123,7 @@ function baseKanbanTemplate(task: TaskSummary, timestamp: string) {
 
 ## Mode
 
-**Type:** Hybrid scheduler POC
+**Type:** Dispatcher-managed
 **Autonomy level:** A1
 **Last updated:** ${timestamp}
 
@@ -126,7 +138,7 @@ function baseKanbanTemplate(task: TaskSummary, timestamp: string) {
 
 **Next action:** Continue from the dispatcher run handoff.
 **Resume prompt:** Open the task cockpit and read the latest trace checkpoint.
-**Evidence:** Created by the single-card dispatcher POC.
+**Evidence:** Created by the single-card dispatcher workflow runtime.
 
 ## Scheduler
 
@@ -154,7 +166,7 @@ function ensureKanbanContent(task: TaskSummary, existingContent: string | null, 
 
 function appendTraceCheckpoint(existingTraceContent: string, timestamp: string, summary: string) {
   const trimmed = existingTraceContent.trimEnd();
-  const checkpoint = `### ${timestamp} — Scheduler dispatcher\n\n- ${normalizeSingleLine(summary)}\n`;
+  const checkpoint = `### ${timestamp} — Kanban dispatcher workflow\n\n- ${normalizeSingleLine(summary)}\n`;
   return `${trimmed}\n\n${checkpoint}`;
 }
 
@@ -171,12 +183,18 @@ export function deriveSingleCardDispatcherEligibility(
   const metadata = task.kanban ?? null;
   const status = task.statusText ?? "";
   const lane = metadata?.currentLane ?? "";
+  const scheduler = metadata?.scheduler;
+  const runState = normalizeSingleLine(scheduler?.runState) as KanbanSchedulerRunState;
+  const attempt = scheduler?.attempt ?? 0;
 
   if (!task.latestVersion) reasons.push("Task has no active version folder.");
   if (UNSAFE_STATUS_MARKERS.some((marker) => status.includes(marker))) {
     reasons.push(`Task lifecycle status is not dispatchable: ${status || "unknown"}.`);
   }
   if (!metadata) reasons.push("Task has no kanban.md metadata.");
+  if (metadata?.modeType !== "Dispatcher-managed") {
+    reasons.push("Workflow mode must be Dispatcher-managed.");
+  }
   if (OPERATOR_ONLY_LANES.has(lane)) reasons.push(`${lane} lane remains operator-only.`);
   if (autonomyRank(metadata) < 1) reasons.push("Autonomy level must be A1 or higher.");
   if (
@@ -187,8 +205,16 @@ export function deriveSingleCardDispatcherEligibility(
   ) {
     reasons.push("A failed or needs-operator guardrail blocks dispatch.");
   }
-  if (metadata?.scheduler?.runState === "running") {
-    reasons.push(`Scheduler run ${metadata.scheduler.runId ?? "unknown"} is already running.`);
+  if (ACTIVE_DISPATCHER_STATES.has(runState)) {
+    reasons.push(`Workflow run ${scheduler?.runId ?? "unknown"} is already active.`);
+  }
+  if (OPERATOR_GATE_STATES.has(runState)) {
+    reasons.push(`Workflow run ${scheduler?.runId ?? "unknown"} needs operator review.`);
+  }
+  if (attempt >= CIRCUIT_BREAKER_ATTEMPT_LIMIT && CIRCUIT_BREAKER_STATES.has(runState)) {
+    reasons.push(
+      `Circuit breaker: ${CIRCUIT_BREAKER_ATTEMPT_LIMIT} failed/no-progress dispatcher attempts require operator review.`,
+    );
   }
 
   return { eligible: reasons.length === 0, reasons };
@@ -215,7 +241,7 @@ export function buildSingleCardDispatcherPrompt({
     ? metadata.stopConditions.join("; ")
     : "scope ambiguity; failed guardrail; forbidden action needed";
 
-  return `You are running a bounded RepoHub Kanban single-card dispatcher turn.\n\nTask: ${task.id} ${task.slug}\nTask path: ${task.path}\nRun ID: ${runId}\nLane/persona: ${metadata?.currentLane ?? "unknown"} / ${metadata?.lanePersona ?? "dispatcher"}\nAutonomy level: ${metadata?.autonomyLevel ?? "unknown"}\nAllowed actions: ${allowed}\nForbidden actions: ${forbidden}\nDeadline: ${deadline}\nStop conditions: ${stopConditions}\n\nCanonical state files are checklist.md, plan.md, trace.md, and kanban.md in the task latest version folder.\n\nBefore doing work:\n1. Read checklist.md, plan.md, trace.md, and kanban.md.\n2. Confirm the requested work is safe and lane-scoped.\n3. Stop and ask for operator help if any forbidden action is required.\n\nFor this POC, do only a low-risk task-artifact handoff/update. Do not push, merge, deploy, change protected branches, launch additional workers, or run broad automation.\n\nBefore exit:\n1. Update trace.md with a concise outcome/evidence checkpoint.\n2. Update kanban.md Handoff with next action and resume prompt.\n3. Do not mark checklist lifecycle status done unless the operator explicitly requested task close.`;
+  return `You are running a bounded RepoHub Kanban dispatcher-managed workflow run.\n\nTask: ${task.id} ${task.slug}\nTask path: ${task.path}\nMode: Dispatcher-managed\nRun ID: ${runId}\nActive phase/lane: ${metadata?.currentLane ?? "unknown"}\nPersona: ${metadata?.lanePersona ?? "dispatcher"}\nSession model: single resumable Pi RPC session\nAutonomy level: ${metadata?.autonomyLevel ?? "unknown"}\nAllowed actions: ${allowed}\nForbidden actions: ${forbidden}\nDeadline: ${deadline}\nStop conditions: ${stopConditions}\n\nCanonical state files are checklist.md, plan.md, trace.md, and kanban.md in the task latest version folder. Task files are the source of truth; there is no hidden board record.\n\nBefore doing work:\n1. Read checklist.md, plan.md, trace.md, and kanban.md.\n2. Confirm the current phase, allowed actions, and stop conditions.\n3. Stop and ask for operator help if state is unsafe, ambiguous, or any forbidden action is required.\n\nDuring work:\n1. Do only the next bounded phase/workflow step.\n2. Keep task files canonical and concise.\n3. Do not launch a queue, spawn additional workers, auto-merge, deploy, change protected branches, or bypass guardrails.\n\nBefore exit:\n1. Append trace.md with a concise outcome/evidence checkpoint.\n2. Update kanban.md Handoff with next action, resume prompt, evidence, and risks/open questions if any.\n3. Update checklist.md only for completed task items.\n4. Do not mark lifecycle status Done unless the operator explicitly requested task close.\n5. Stop at any HITL gate.`;
 }
 
 export function buildKanbanSchedulerFiles({
@@ -235,6 +261,8 @@ export function buildKanbanSchedulerFiles({
   if (!normalizeSingleLine(request.traceSummary)) throw new Error("Trace summary is required.");
 
   const lines = ensureKanbanContent(task, existingKanbanContent, timestamp).split("\n");
+  setSectionField(lines, "Mode", "Type", "Dispatcher-managed");
+  setSectionField(lines, "Mode", "Owner/session", request.controller);
   setSectionField(lines, "Mode", "Last updated", timestamp);
   setSectionField(lines, "Scheduler", "Run state", request.runState);
   setSectionField(lines, "Scheduler", "Run ID", request.runId);
@@ -248,6 +276,7 @@ export function buildKanbanSchedulerFiles({
   setSectionField(lines, "Scheduler", "Stop requested", request.stopRequested ? "yes" : "no");
   setSectionField(lines, "Scheduler", "Stop reason", request.stopReason ?? "none");
   setSectionField(lines, "Scheduler", "Last outcome", request.lastOutcome ?? "none");
+  setSectionField(lines, "Lane", "Substate", substateForRunState(request.runState));
   setSectionField(lines, "Handoff", "Next action", request.nextAction);
   setSectionField(lines, "Handoff", "Resume prompt", request.resumePrompt);
   setSectionField(
@@ -260,7 +289,7 @@ export function buildKanbanSchedulerFiles({
   if (["needs-operator", "failed", "timeout"].includes(request.runState)) {
     const evidence = request.evidence || `Scheduler run ${request.runId}`;
     const outcome = request.lastOutcome ?? request.runState;
-    setSectionField(lines, "Pushback", "Failed check", "Scheduler dispatcher outcome");
+    setSectionField(lines, "Pushback", "Failed check", "Dispatcher workflow outcome");
     setSectionField(lines, "Pushback", "Observed", outcome);
     setSectionField(
       lines,
@@ -289,6 +318,18 @@ export function buildKanbanSchedulerFiles({
   };
 }
 
+function substateForRunState(runState: KanbanSchedulerRunState) {
+  if (["queued", "preflight", "starting", "running", "handoff-writing"].includes(runState)) {
+    return "Running";
+  }
+  if (["blocked"].includes(runState)) return "Blocked";
+  if (["needs-operator", "failed", "timeout", "cancelled"].includes(runState)) {
+    return "Needs operator";
+  }
+  if (runState === "succeeded") return "Ready";
+  return "Ready";
+}
+
 export function formatSchedulerRunState(value: string | null | undefined) {
   const normalized = normalizeSingleLine(value);
   return normalized ? normalized : "idle";
@@ -296,7 +337,7 @@ export function formatSchedulerRunState(value: string | null | undefined) {
 
 export function createSchedulerRunId(date = new Date()) {
   const pad = (value: number) => String(value).padStart(2, "0");
-  return `sched-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(
+  return `workflow-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(
     date.getHours(),
   )}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
 }

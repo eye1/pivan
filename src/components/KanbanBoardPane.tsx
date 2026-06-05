@@ -824,7 +824,9 @@ function KanbanDetailRail({
   const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
   const scheduler = metadata?.scheduler ?? null;
   const schedulerState = formatSchedulerRunState(scheduler?.runState);
-  const schedulerIsActive = schedulerState === "starting" || schedulerState === "running";
+  const schedulerIsActive = ["preflight", "starting", "running", "handoff-writing"].includes(
+    schedulerState,
+  );
 
   function recordDispatcherOutcome(runState: KanbanSchedulerRunState, label: string) {
     if (!onRecordDispatcherOutcome || dispatcherSaving) return;
@@ -945,7 +947,7 @@ function KanbanDetailRail({
             <dd>{autonomy.timeBudgetLabel}</dd>
           </div>
           <div>
-            <dt>Scheduler state</dt>
+            <dt>Dispatcher state</dt>
             <dd>{autonomy.controlReason}</dd>
           </div>
           <div>
@@ -987,7 +989,7 @@ function KanbanDetailRail({
                 ))}
               </ul>
             ) : (
-              <p>Eligible when a scheduler exists; no worker launches in T146.</p>
+              <p>Eligible for a bounded dispatcher workflow run.</p>
             )}
           </div>
         </div>
@@ -1003,7 +1005,7 @@ function KanbanDetailRail({
             }
             onClick={() => void onStartDispatcher?.(task)}
           >
-            Run Pi dispatcher
+            Start dispatcher run
           </button>
           <button
             type="button"
@@ -1056,16 +1058,16 @@ function KanbanDetailRail({
         </div>
         {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
         <p className="kanban-branch-muted">
-          Pi RPC actions run one GUI-owned single-card dispatcher turn only. It does not launch a
-          global queue, headless daemon, merge, deploy, or bypass guardrails.
+          Pi RPC actions run one GUI-owned single-card dispatcher workflow only. It does not launch
+          a global queue, headless daemon, merge, deploy, or bypass guardrails.
         </p>
       </section>
 
       <section className="kanban-detail-section">
-        <h3>Pi RPC scheduler run</h3>
+        <h3>Dispatcher workflow run</h3>
         <dl className="kanban-detail-grid">
           <div>
-            <dt>Run state</dt>
+            <dt>Workflow state</dt>
             <dd>{schedulerState}</dd>
           </div>
           <div>
@@ -1104,7 +1106,7 @@ function KanbanDetailRail({
             ))}
           </ul>
         ) : (
-          <p className="kanban-branch-muted">Eligible for one explicit dispatcher run.</p>
+          <p className="kanban-branch-muted">Eligible for one explicit dispatcher workflow run.</p>
         )}
       </section>
 
