@@ -25,6 +25,12 @@ import {
   type KanbanSchedulerRunState,
 } from "../lib/kanbanScheduler";
 import {
+  defaultStartWorkflowRequest,
+  deriveStartWorkflowEligibility,
+  type KanbanStartWorkflowRequest,
+  type KanbanWorkflowMode,
+} from "../lib/kanbanWorkflow";
+import {
   KANBAN_TRANSITION_LANES,
   KANBAN_TRANSITION_SUBSTATES,
   isReturnKanbanTransition,
@@ -67,6 +73,11 @@ type ApplyTransitionHandler = (
 type ApplyGuardrailHandler = (
   task: TaskSummary,
   request: KanbanGuardrailUpdateRequest,
+) => Promise<void>;
+
+type StartWorkflowHandler = (
+  task: TaskSummary,
+  request: KanbanStartWorkflowRequest,
 ) => Promise<void>;
 
 type StartDispatcherHandler = (task: TaskSummary) => Promise<void>;
@@ -178,6 +189,147 @@ function emptyPushback(): KanbanPushbackInput {
     evidence: "",
     returnCriteria: "",
   };
+}
+
+function KanbanStartWorkflowModal({
+  card,
+  saving,
+  error,
+  onCancel,
+  onSubmit,
+}: {
+  card: KanbanCard;
+  saving: boolean;
+  error: string | null;
+  onCancel: () => void;
+  onSubmit: (request: KanbanStartWorkflowRequest) => void;
+}) {
+  const [mode, setMode] = useState<KanbanWorkflowMode>("Dispatcher-managed");
+  const [request, setRequest] = useState(() => defaultStartWorkflowRequest(card.task, mode));
+
+  function updateMode(nextMode: KanbanWorkflowMode) {
+    setMode(nextMode);
+    setRequest(defaultStartWorkflowRequest(card.task, nextMode));
+  }
+
+  const firstStepMissing = request.firstStep.trim().length === 0;
+
+  return (
+    <div className="kanban-modal-backdrop" role="presentation">
+      <form
+        className="kanban-transition-modal"
+        aria-label="Kanban start workflow form"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (saving || firstStepMissing) return;
+          onSubmit(request);
+        }}
+      >
+        <header className="kanban-transition-header">
+          <div>
+            <div className="section-title no-margin">Start workflow for {card.task.id}</div>
+            <p>{card.task.slug} · existing task files stay canonical</p>
+          </div>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={onCancel}
+            disabled={saving}
+          >
+            Cancel
+          </button>
+        </header>
+
+        <div className="kanban-transition-grid">
+          <label>
+            <span>Mode</span>
+            <select
+              value={mode}
+              onChange={(event) => updateMode(event.target.value as KanbanWorkflowMode)}
+              disabled={saving}
+              aria-label="Workflow mode"
+            >
+              <option value="Dispatcher-managed">Dispatcher-managed</option>
+              <option value="Monitor">Monitor</option>
+            </select>
+          </label>
+          <label>
+            <span>First step</span>
+            <input
+              value={request.firstStep}
+              onChange={(event) =>
+                setRequest((current) => ({ ...current, firstStep: event.target.value }))
+              }
+              disabled={saving}
+              aria-label="Workflow first step"
+            />
+          </label>
+        </div>
+
+        <div className="kanban-transition-grid">
+          <label>
+            <span>Allowed actions</span>
+            <textarea
+              value={request.allowedActions}
+              onChange={(event) =>
+                setRequest((current) => ({ ...current, allowedActions: event.target.value }))
+              }
+              disabled={saving}
+              aria-label="Workflow allowed actions"
+            />
+          </label>
+          <label>
+            <span>Forbidden actions</span>
+            <textarea
+              value={request.forbiddenActions}
+              onChange={(event) =>
+                setRequest((current) => ({ ...current, forbiddenActions: event.target.value }))
+              }
+              disabled={saving}
+              aria-label="Workflow forbidden actions"
+            />
+          </label>
+        </div>
+
+        <label>
+          <span>Stop conditions</span>
+          <textarea
+            value={request.stopConditions}
+            onChange={(event) =>
+              setRequest((current) => ({ ...current, stopConditions: event.target.value }))
+            }
+            disabled={saving}
+            aria-label="Workflow stop conditions"
+          />
+        </label>
+
+        <p className="kanban-branch-muted">
+          This initializes workflow metadata in <code>kanban.md</code> and appends a trace
+          checkpoint. It does not create a new ticket, hidden board record, merge, deploy, or start
+          an uncontrolled queue.
+        </p>
+        {firstStepMissing ? <p className="kanban-error-text">Enter a first step.</p> : null}
+        {error ? <p className="kanban-error-text">{error}</p> : null}
+        <div className="kanban-transition-actions">
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={onCancel}
+            disabled={saving}
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            className="secondary-button compact-button"
+            disabled={saving || firstStepMissing}
+          >
+            {saving ? "Starting…" : "Start workflow"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
 }
 
 function KanbanTransitionModal({
@@ -538,18 +690,18 @@ function KanbanCardView({
   selected,
   onOpenTask,
   onShowDetails,
-  onStartDispatcher,
+  onStartWorkflow,
 }: {
   card: KanbanCard;
   selected: boolean;
   onOpenTask: (task: TaskSummary) => void;
   onShowDetails: (card: KanbanCard) => void;
-  onStartDispatcher?: StartDispatcherHandler;
+  onStartWorkflow?: (card: KanbanCard) => void;
 }) {
   const task = card.task;
   const metadata = card.metadata;
-  const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
-  const canStartPi = Boolean(onStartDispatcher && dispatcherEligibility.eligible);
+  const workflowEligibility = deriveStartWorkflowEligibility(task);
+  const canStartWorkflow = Boolean(onStartWorkflow && workflowEligibility.eligible);
   const stateClasses = [
     selected ? "selected" : "",
     "compact",
@@ -608,14 +760,14 @@ function KanbanCardView({
         >
           Details
         </button>
-        {canStartPi ? (
+        {canStartWorkflow ? (
           <button
             type="button"
-            className="task-inline-link primary"
-            title="Start one bounded Pi RPC dispatcher run"
-            onClick={() => void onStartDispatcher?.(task)}
+            className="secondary-button compact-button"
+            title="Initialize Monitor or Dispatcher-managed workflow metadata for this existing task"
+            onClick={() => onStartWorkflow?.(card)}
           >
-            Run Pi
+            Start workflow
           </button>
         ) : null}
         <button
@@ -639,6 +791,7 @@ function KanbanDetailRail({
   onShowTransition,
   onShowGuardrail,
   onShowGuardrailPushback,
+  onStartWorkflow,
   onStartDispatcher,
   onRecordDispatcherOutcome,
   dispatcherSaving,
@@ -652,6 +805,7 @@ function KanbanDetailRail({
   onShowTransition: (card: KanbanCard) => void;
   onShowGuardrail: (card: KanbanCard, guardrail?: KanbanGuardrail) => void;
   onShowGuardrailPushback: (card: KanbanCard, guardrail: KanbanGuardrail) => void;
+  onStartWorkflow?: (card: KanbanCard) => void;
   onStartDispatcher?: StartDispatcherHandler;
   onRecordDispatcherOutcome?: RecordDispatcherOutcomeHandler;
   dispatcherSaving: boolean;
@@ -666,6 +820,7 @@ function KanbanDetailRail({
     laneId: card.laneId,
     branchPr,
   });
+  const workflowEligibility = deriveStartWorkflowEligibility(task);
   const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
   const scheduler = metadata?.scheduler ?? null;
   const schedulerState = formatSchedulerRunState(scheduler?.runState);
@@ -700,10 +855,44 @@ function KanbanDetailRail({
 
       <section className="kanban-detail-section">
         <h3>Next action</h3>
-        <p>{card.nextAction}</p>
+        <p>{metadata?.handoffNextAction ?? card.nextAction}</p>
         <div className="kanban-card-overlays">
           <CardSignalBadges card={card} />
         </div>
+        <div className="kanban-detail-actions">
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            disabled={!onStartWorkflow || !workflowEligibility.eligible}
+            title={
+              workflowEligibility.eligible
+                ? "Initialize canonical workflow metadata for this existing task."
+                : workflowEligibility.reasons.join(" ")
+            }
+            onClick={() => onStartWorkflow?.(card)}
+          >
+            Start workflow
+          </button>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => onOpenTask(task)}
+          >
+            Open cockpit
+          </button>
+        </div>
+        {workflowEligibility.reasons.length > 0 ? (
+          <ul className="kanban-detail-list compact warning">
+            {workflowEligibility.reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        ) : (
+          <p className="kanban-branch-muted">
+            Start workflow initializes Monitor or Dispatcher-managed metadata in canonical task
+            files. Runtime dispatch remains bounded and explicit.
+          </p>
+        )}
       </section>
 
       <section className="kanban-detail-section">
@@ -1167,6 +1356,7 @@ export function KanbanBoardPane({
   onOpenArtifact,
   onApplyTransition,
   onApplyGuardrail,
+  onStartWorkflow,
   onStartDispatcher,
   onRecordDispatcherOutcome,
   allReposGitStatus,
@@ -1177,6 +1367,7 @@ export function KanbanBoardPane({
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
   onApplyTransition?: ApplyTransitionHandler;
   onApplyGuardrail?: ApplyGuardrailHandler;
+  onStartWorkflow?: StartWorkflowHandler;
   onStartDispatcher?: StartDispatcherHandler;
   onRecordDispatcherOutcome?: RecordDispatcherOutcomeHandler;
   allReposGitStatus?: MultiRepoGitStatus | null;
@@ -1199,6 +1390,9 @@ export function KanbanBoardPane({
     () => persistedFilters.epicFilterTouched ?? false,
   );
   const [detailTaskPath, setDetailTaskPath] = useState<string | null>(null);
+  const [workflowTaskPath, setWorkflowTaskPath] = useState<string | null>(null);
+  const [workflowSaving, setWorkflowSaving] = useState(false);
+  const [workflowError, setWorkflowError] = useState<string | null>(null);
   const [transitionTaskPath, setTransitionTaskPath] = useState<string | null>(null);
   const [transitionDraft, setTransitionDraft] = useState<KanbanTransitionDraft | undefined>();
   const [transitionSaving, setTransitionSaving] = useState(false);
@@ -1259,6 +1453,10 @@ export function KanbanBoardPane({
     () => filteredCards.find((card) => card.task.path === detailTaskPath) ?? null,
     [detailTaskPath, filteredCards],
   );
+  const workflowCard = useMemo(
+    () => allCards.find((card) => card.task.path === workflowTaskPath) ?? null,
+    [allCards, workflowTaskPath],
+  );
   const transitionCard = useMemo(
     () => allCards.find((card) => card.task.path === transitionTaskPath) ?? null,
     [allCards, transitionTaskPath],
@@ -1267,6 +1465,11 @@ export function KanbanBoardPane({
     () => allCards.find((card) => card.task.path === guardrailDraft?.taskPath) ?? null,
     [allCards, guardrailDraft?.taskPath],
   );
+
+  function openStartWorkflow(card: KanbanCard) {
+    setWorkflowError(null);
+    setWorkflowTaskPath(card.task.path);
+  }
 
   function openTransition(card: KanbanCard, draft?: KanbanTransitionDraft) {
     setTransitionError(null);
@@ -1297,6 +1500,21 @@ export function KanbanBoardPane({
         returnCriteria: `${guardrail.label} is passed or explicitly skipped with operator-approved reason.`,
       },
     });
+  }
+
+  async function submitStartWorkflow(request: KanbanStartWorkflowRequest) {
+    if (!workflowCard || !onStartWorkflow) return;
+    setWorkflowSaving(true);
+    setWorkflowError(null);
+    try {
+      await onStartWorkflow(workflowCard.task, request);
+      setWorkflowTaskPath(null);
+      setDetailTaskPath(workflowCard.task.path);
+    } catch (error) {
+      setWorkflowError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setWorkflowSaving(false);
+    }
   }
 
   async function submitTransition(request: KanbanTransitionRequest) {
@@ -1524,9 +1742,7 @@ export function KanbanBoardPane({
                         selected={selectedTaskPath === card.task.path}
                         onOpenTask={onOpenTask}
                         onShowDetails={(nextCard) => setDetailTaskPath(nextCard.task.path)}
-                        onStartDispatcher={
-                          onStartDispatcher ? (task) => startDispatcher(task) : undefined
-                        }
+                        onStartWorkflow={openStartWorkflow}
                       />
                     ))
                   ) : (
@@ -1546,6 +1762,7 @@ export function KanbanBoardPane({
             onShowTransition={(nextCard) => openTransition(nextCard)}
             onShowGuardrail={(nextCard, guardrail) => openGuardrail(nextCard, guardrail)}
             onShowGuardrailPushback={openGuardrailPushback}
+            onStartWorkflow={openStartWorkflow}
             onStartDispatcher={onStartDispatcher ? (task) => startDispatcher(task) : undefined}
             onRecordDispatcherOutcome={
               onRecordDispatcherOutcome
@@ -1555,6 +1772,15 @@ export function KanbanBoardPane({
             dispatcherSaving={dispatcherSaving}
             dispatcherError={dispatcherError}
             allReposGitStatus={allReposGitStatus}
+          />
+        ) : null}
+        {workflowCard && onStartWorkflow ? (
+          <KanbanStartWorkflowModal
+            card={workflowCard}
+            saving={workflowSaving}
+            error={workflowError}
+            onCancel={() => setWorkflowTaskPath(null)}
+            onSubmit={(request) => void submitStartWorkflow(request)}
           />
         ) : null}
         {transitionCard && onApplyTransition ? (
