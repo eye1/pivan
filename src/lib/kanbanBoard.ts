@@ -226,19 +226,13 @@ function taskStatusCategory(task: TaskSummary): KanbanCardStatus {
   return "todo";
 }
 
-function lowerMetadataParts(metadata: KanbanMetadata | null) {
+function lowerOverlaySignalParts(metadata: KanbanMetadata | null) {
   if (!metadata) return "";
   return [
     metadata.substate,
-    metadata.deployTarget,
     metadata.handoffNextAction,
     metadata.handoffResumePrompt,
     metadata.handoffEvidence,
-    metadata.timeBudget,
-    metadata.lanePersona,
-    ...(metadata.allowedActions ?? []),
-    ...(metadata.forbiddenActions ?? []),
-    ...(metadata.stopConditions ?? []),
     metadata.pushback?.failedCheck,
     metadata.pushback?.observed,
     metadata.pushback?.expected,
@@ -246,9 +240,6 @@ function lowerMetadataParts(metadata: KanbanMetadata | null) {
     metadata.pushback?.evidence,
     metadata.pushback?.returnCriteria,
     metadata.scheduler?.runState,
-    metadata.scheduler?.runId,
-    metadata.scheduler?.controller,
-    metadata.scheduler?.piSession,
     metadata.scheduler?.lastOutcome,
     ...metadata.warnings,
     ...metadata.guardrails.flatMap((guardrail) => [
@@ -274,7 +265,7 @@ function deriveOverlays({
   metadata: KanbanMetadata | null;
   laneId: KanbanLaneId;
 }) {
-  const metadataText = lowerMetadataParts(metadata);
+  const metadataText = lowerOverlaySignalParts(metadata);
   const substate = metadata?.substate?.toLowerCase() ?? "";
   const schedulerState = metadata?.scheduler?.runState?.toLowerCase() ?? "";
   const deployTarget = metadata?.deployTarget?.toLowerCase() ?? "";

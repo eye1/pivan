@@ -4967,6 +4967,21 @@ code {
   gap: 6px;
 }
 
+.kanban-advanced-controls {
+  margin-top: 8px;
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+.kanban-advanced-controls summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.kanban-advanced-controls[open] summary {
+  margin-bottom: 8px;
+}
+
 .kanban-modal-backdrop {
   position: fixed;
   inset: 0;

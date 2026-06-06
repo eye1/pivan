@@ -252,11 +252,11 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByText("Run focused tests")).toBeDefined();
     expect(within(detail).getByText("Merge PR")).toBeDefined();
     expect(within(detail).getByText("Guardrail fails")).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "Start workflow" })).toBeEnabled();
-    expect(within(detail).getByRole("button", { name: "Start dispatcher run" })).toBeDisabled();
+    expect(within(detail).queryByRole("button", { name: "Start workflow" })).toBeNull();
+    expect(within(detail).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
     expect(within(detail).getByText("Dispatcher workflow run")).toBeDefined();
     expect(within(detail).getByText("Workflow mode must be Dispatcher-managed.")).toBeDefined();
-    expect(within(detail).getByText("Escalate via transition")).toBeDefined();
+    expect(within(detail).getByText("Advanced transition tools")).toBeDefined();
     expect(within(detail).getByText("Resume with the PR detail rail.")).toBeDefined();
     expect(within(detail).getByText("Trace entry 19:50.")).toBeDefined();
     expect(within(detail).getByText("e0007-test")).toBeDefined();
@@ -316,6 +316,82 @@ describe("KanbanBoardPane", () => {
       workflowTask,
       expect.objectContaining({ mode: "Monitor" }),
     );
+  });
+
+  it("shows a clear initialized-workflow next action without false failure state", () => {
+    const initializedTask = makeTaskSummary({
+      id: "T161",
+      slug: "ci-cargo-udeps-stabilization",
+      path: "/ws/epics/E0007/T161-ci-cargo-udeps-stabilization",
+      statusText: "🟡 Not started",
+      progressPercent: 0,
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        autonomyLevel: "A1",
+        currentLane: "Plan",
+        substate: "Ready",
+        pr: null,
+        handoffNextAction: "Start T161 by reading checklist.md, plan.md, trace.md, and kanban.md.",
+        forbiddenActions:
+          "create new task records; hidden board state; merge; deploy; protected branch changes; bypass failed guardrails".split(
+            "; ",
+          ),
+        stopConditions:
+          "unclear scope; unsafe branch state; failed validation needing judgment; operator approval required".split(
+            "; ",
+          ),
+        scheduler: {
+          runState: "idle",
+          runId: null,
+          attempt: 0,
+          controller: "workflow-not-dispatched",
+          piSession: null,
+          started: null,
+          deadline: null,
+          lastHeartbeat: null,
+          pauseRequested: "no",
+          stopRequested: "no",
+          stopReason: "none",
+          lastOutcome: "Start workflow initialized",
+        },
+        guardrails: [],
+      }),
+    });
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [initializedTask],
+        },
+      ],
+    });
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartWorkflow={onStartWorkflow}
+        onStartDispatcher={onStartDispatcher}
+      />,
+    );
+
+    const card = screen.getByText("ci-cargo-udeps-stabilization").closest("article")!;
+    expect(within(card).queryByText("QA failed")).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Start workflow" })).toBeNull();
+    expect(within(card).getByRole("button", { name: "Start dispatcher run" })).toBeEnabled();
+
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(within(detail).queryByText("QA failed")).toBeNull();
+    expect(within(detail).queryByRole("button", { name: "Start workflow" })).toBeNull();
+    expect(within(detail).getByRole("button", { name: "Start dispatcher run" })).toBeEnabled();
+    expect(within(detail).getByText("Advanced dispatcher controls")).toBeDefined();
+    expect(within(detail).getByText("Advanced transition tools")).toBeDefined();
   });
 
   it("starts a single-card dispatcher run for an eligible card", () => {
@@ -642,7 +718,9 @@ describe("KanbanBoardPane", () => {
 
     const card = screen.getByText("metadata-parser").closest("article")!;
     fireEvent.click(within(card).getByText("Details"));
-    fireEvent.click(within(screen.getByLabelText("Kanban task detail")).getByText("Transition"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    fireEvent.click(within(detail).getByText("Advanced transition tools"));
+    fireEvent.click(within(detail).getByText("Open transition form"));
     expect(screen.getByLabelText("Kanban transition form")).toBeDefined();
 
     fireEvent.change(screen.getByLabelText("Transition reason"), {
@@ -703,7 +781,9 @@ describe("KanbanBoardPane", () => {
 
     const card = screen.getByText("metadata-parser").closest("article")!;
     fireEvent.click(within(card).getByText("Details"));
-    fireEvent.click(within(screen.getByLabelText("Kanban task detail")).getByText("Transition"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    fireEvent.click(within(detail).getByText("Advanced transition tools"));
+    fireEvent.click(within(detail).getByText("Open transition form"));
     fireEvent.change(screen.getByLabelText("Target lane"), { target: { value: "Coding" } });
 
     expect(screen.getByText("Structured pushback")).toBeDefined();
@@ -722,12 +802,13 @@ describe("KanbanBoardPane", () => {
     expect(within(projectionCard).queryByText("Expand")).toBeNull();
     expect(within(projectionCard).queryByText("Checklist")).toBeNull();
 
-    fireEvent.click(within(projectionCard).getByText("Open cockpit"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    fireEvent.click(within(detail).getByText("Open cockpit"));
     expect(onOpenTask).toHaveBeenCalledWith(
       expect.objectContaining({ id: "T140", slug: "projection-board" }),
     );
 
-    fireEvent.click(within(screen.getByLabelText("Kanban task detail")).getByText("Checklist"));
+    fireEvent.click(within(detail).getByText("Checklist"));
     expect(onOpenArtifact).toHaveBeenCalledWith(
       expect.objectContaining({ id: "T140" }),
       "checklist.md",
