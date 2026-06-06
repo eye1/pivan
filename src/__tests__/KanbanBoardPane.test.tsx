@@ -301,20 +301,26 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Start workflow" }));
     const dialog = screen.getByLabelText("Kanban start workflow form");
     expect(dialog).toBeDefined();
+    expect(within(dialog).getByLabelText("Workflow recipe")).toHaveValue("planning");
     expect(within(dialog).getByLabelText("Workflow mode")).toHaveValue("Dispatcher-managed");
+    expect(within(dialog).getByText(/Planning \/ task-file setup/)).toBeDefined();
     expect(within(dialog).getByText(/does not create a new ticket/)).toBeDefined();
 
-    fireEvent.change(within(dialog).getByLabelText("Workflow mode"), {
-      target: { value: "Monitor" },
+    fireEvent.change(within(dialog).getByLabelText("Workflow recipe"), {
+      target: { value: "measurement" },
     });
+    expect(within(dialog).getByLabelText("Workflow mode")).toHaveValue("Dispatcher-managed");
     expect(within(dialog).getByLabelText("Workflow first step")).toHaveValue(
-      "Monitor T157 from the existing task files and live session state.",
+      "Start T157 by measuring recent GitHub Actions runs, inspecting relevant workflow/config files read-only, and recording evidence before choosing a stabilization approach.",
     );
+    expect(
+      (within(dialog).getByLabelText("Workflow allowed actions") as HTMLTextAreaElement).value,
+    ).toContain("inspect GitHub Actions runs");
     fireEvent.click(within(dialog).getByRole("button", { name: "Start workflow" }));
 
     expect(onStartWorkflow).toHaveBeenCalledWith(
       workflowTask,
-      expect.objectContaining({ mode: "Monitor" }),
+      expect.objectContaining({ mode: "Dispatcher-managed", recipeId: "measurement" }),
     );
   });
 
@@ -345,7 +351,7 @@ describe("KanbanBoardPane", () => {
           runId: null,
           attempt: 0,
           controller: "workflow-not-dispatched",
-          piSession: null,
+          piSession: "kanban-dispatcher-workflow-1 cockpit:7",
           started: null,
           deadline: null,
           lastHeartbeat: null,
@@ -392,6 +398,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByRole("button", { name: "Start dispatcher run" })).toBeEnabled();
     expect(within(detail).getByText("Advanced dispatcher controls")).toBeDefined();
     expect(within(detail).getByText("Advanced transition tools")).toBeDefined();
+    expect(within(detail).getByText(/Linked dispatcher session/)).toBeDefined();
   });
 
   it("starts a single-card dispatcher run for an eligible card", () => {
