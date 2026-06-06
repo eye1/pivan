@@ -4856,37 +4856,11 @@ code {
   padding-top: 6px;
 }
 
-.kanban-card-actions .task-inline-link {
-  border: 0;
-  background: transparent;
-  padding: 0;
-}
-
-.kanban-detail-rail .task-inline-link {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 28px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 999px;
-  background: rgba(59, 130, 246, 0.12);
-  color: var(--text-main);
-  padding: 5px 10px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.kanban-detail-rail .task-inline-link.primary {
-  border-color: var(--accent-color, #3b82f6);
-  background: rgba(59, 130, 246, 0.22);
-  color: var(--text-heading);
-}
-
-.kanban-detail-rail .task-inline-link:hover:not(:disabled) {
-  border-color: rgba(148, 163, 184, 0.75);
-  background: rgba(59, 130, 246, 0.2);
-  color: var(--text-heading);
-  text-decoration: none;
+.kanban-card-actions .secondary-button,
+.kanban-detail-actions .secondary-button,
+.kanban-autonomy-controls .secondary-button,
+.kanban-transition-actions .secondary-button {
+  flex: 0 0 auto;
 }
 
 .kanban-detail-rail {
@@ -4991,11 +4965,6 @@ code {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.kanban-autonomy-controls .task-inline-link:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
 }
 
 .kanban-modal-backdrop {
@@ -5119,11 +5088,6 @@ code {
   gap: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--border-subtle);
-}
-
-.kanban-transition-actions .task-inline-link.primary {
-  color: var(--text-heading);
-  font-weight: 700;
 }
 
 @media (max-width: 1400px) {

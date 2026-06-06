@@ -321,7 +321,7 @@ function KanbanStartWorkflowModal({
           </button>
           <button
             type="submit"
-            className="secondary-button compact-button"
+            className="secondary-button compact-button active-toggle"
             disabled={saving || firstStepMissing}
           >
             {saving ? "Starting…" : "Start workflow"}
@@ -402,7 +402,7 @@ function KanbanTransitionModal({
               {card.task.slug} · {previousLane} → {targetLane}
             </p>
           </div>
-          <button type="button" className="task-inline-link" onClick={onCancel}>
+          <button type="button" className="secondary-button compact-button" onClick={onCancel}>
             Cancel
           </button>
         </header>
@@ -514,12 +514,17 @@ function KanbanTransitionModal({
         ) : null}
 
         <div className="kanban-transition-actions">
-          <button type="button" className="task-inline-link" onClick={onCancel} disabled={saving}>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={onCancel}
+            disabled={saving}
+          >
             Cancel
           </button>
           <button
             type="submit"
-            className="task-inline-link primary"
+            className="secondary-button compact-button active-toggle"
             disabled={saving || validationErrors.length > 0}
           >
             {saving ? "Writing…" : "Write transition"}
@@ -579,7 +584,7 @@ function KanbanGuardrailModal({
             <div className="section-title no-margin">Record guardrail for {card.task.id}</div>
             <p>{card.task.slug}</p>
           </div>
-          <button type="button" className="task-inline-link" onClick={onCancel}>
+          <button type="button" className="secondary-button compact-button" onClick={onCancel}>
             Cancel
           </button>
         </header>
@@ -630,12 +635,17 @@ function KanbanGuardrailModal({
         ) : null}
 
         <div className="kanban-transition-actions">
-          <button type="button" className="task-inline-link" onClick={onCancel} disabled={saving}>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={onCancel}
+            disabled={saving}
+          >
             Cancel
           </button>
           <button
             type="submit"
-            className="task-inline-link primary"
+            className="secondary-button compact-button active-toggle"
             disabled={saving || validationErrors.length > 0}
           >
             {saving ? "Writing…" : "Write guardrail"}
@@ -755,7 +765,7 @@ function KanbanCardView({
       <div className="kanban-card-actions">
         <button
           type="button"
-          className="task-inline-link primary"
+          className="secondary-button compact-button active-toggle"
           onClick={() => onShowDetails(card)}
         >
           Details
@@ -772,7 +782,7 @@ function KanbanCardView({
         ) : null}
         <button
           type="button"
-          className="task-inline-link"
+          className="secondary-button compact-button"
           title="Open the live cockpit/task context. If no Pi session is mapped to this task yet, the cockpit may not show session activity."
           onClick={() => onOpenTask(task)}
         >
@@ -847,7 +857,7 @@ function KanbanDetailRail({
         </div>
         <button
           type="button"
-          className="task-inline-link"
+          className="secondary-button compact-button"
           onClick={onClose}
           aria-label="Close Kanban detail"
         >
@@ -996,7 +1006,7 @@ function KanbanDetailRail({
         <div className="kanban-autonomy-controls" aria-label="Pi RPC dispatcher controls">
           <button
             type="button"
-            className="task-inline-link"
+            className="secondary-button compact-button"
             disabled={!onStartDispatcher || !dispatcherEligibility.eligible || dispatcherSaving}
             title={
               dispatcherEligibility.eligible
@@ -1009,7 +1019,7 @@ function KanbanDetailRail({
           </button>
           <button
             type="button"
-            className="task-inline-link"
+            className="secondary-button compact-button"
             disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
             title="Record a successful bounded dispatcher handoff."
             onClick={() => recordDispatcherOutcome("succeeded", "success")}
@@ -1018,7 +1028,7 @@ function KanbanDetailRail({
           </button>
           <button
             type="button"
-            className="task-inline-link"
+            className="secondary-button compact-button"
             disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
             title="Record that the dispatcher needs operator input."
             onClick={() => recordDispatcherOutcome("needs-operator", "needs-operator")}
@@ -1027,7 +1037,7 @@ function KanbanDetailRail({
           </button>
           <button
             type="button"
-            className="task-inline-link"
+            className="secondary-button compact-button danger-button"
             disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
             title="Record a failed dispatcher run and abort the Pi RPC session if available."
             onClick={() => recordDispatcherOutcome("failed", "failed")}
@@ -1036,7 +1046,7 @@ function KanbanDetailRail({
           </button>
           <button
             type="button"
-            className="task-inline-link"
+            className="secondary-button compact-button danger-button"
             disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
             title="Record that the dispatcher exceeded its budget and abort the Pi RPC session if available."
             onClick={() => recordDispatcherOutcome("timeout", "timeout")}
@@ -1045,14 +1055,18 @@ function KanbanDetailRail({
           </button>
           <button
             type="button"
-            className="task-inline-link"
+            className="secondary-button compact-button danger-button"
             disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
             title="Abort the Pi RPC session if available and record a cancelled dispatcher run."
             onClick={() => recordDispatcherOutcome("cancelled", "cancelled")}
           >
             Stop dispatcher
           </button>
-          <button type="button" className="task-inline-link" onClick={() => onShowTransition(card)}>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => onShowTransition(card)}
+          >
             Escalate via transition
           </button>
         </div>
@@ -1219,7 +1233,7 @@ function KanbanDetailRail({
                   </span>
                   <button
                     type="button"
-                    className="task-inline-link"
+                    className="secondary-button compact-button"
                     onClick={() => onShowGuardrail(card, guardrail)}
                   >
                     Record result
@@ -1227,7 +1241,7 @@ function KanbanDetailRail({
                   {status === "failed" ? (
                     <button
                       type="button"
-                      className="task-inline-link"
+                      className="secondary-button compact-button"
                       onClick={() => onShowGuardrailPushback(card, guardrail)}
                     >
                       Create pushback
@@ -1240,7 +1254,11 @@ function KanbanDetailRail({
         ) : (
           <p>No explicit guardrail metadata yet.</p>
         )}
-        <button type="button" className="task-inline-link" onClick={() => onShowGuardrail(card)}>
+        <button
+          type="button"
+          className="secondary-button compact-button"
+          onClick={() => onShowGuardrail(card)}
+        >
           Add guardrail result
         </button>
       </section>
@@ -1289,29 +1307,37 @@ function KanbanDetailRail({
           context, which only shows Pi session activity after a session is mapped to the task.
         </p>
         <div className="kanban-detail-actions">
-          <button type="button" className="task-inline-link" onClick={() => onShowTransition(card)}>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => onShowTransition(card)}
+          >
             Transition
           </button>
-          <button type="button" className="task-inline-link" onClick={() => onOpenTask(task)}>
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => onOpenTask(task)}
+          >
             Open cockpit
           </button>
           <button
             type="button"
-            className="task-inline-link"
+            className="secondary-button compact-button"
             onClick={() => onOpenArtifact(task, "checklist.md")}
           >
             Checklist
           </button>
           <button
             type="button"
-            className="task-inline-link"
+            className="secondary-button compact-button"
             onClick={() => onOpenArtifact(task, "plan.md")}
           >
             Plan
           </button>
           <button
             type="button"
-            className="task-inline-link"
+            className="secondary-button compact-button"
             onClick={() => onOpenArtifact(task, "trace.md")}
           >
             Trace
@@ -1319,7 +1345,7 @@ function KanbanDetailRail({
           {metadata ? (
             <button
               type="button"
-              className="task-inline-link"
+              className="secondary-button compact-button"
               onClick={() => onOpenArtifact(task, "kanban.md")}
             >
               kanban.md
