@@ -15,7 +15,7 @@ describe("kanbanWorkflow", () => {
       statusText: "🟡 Not started",
       latestVersion: "v1",
     });
-    const request = defaultStartWorkflowRequest(task, "Dispatcher-managed");
+    const request = defaultStartWorkflowRequest(task, "Dispatcher-managed", "planning");
 
     const built = buildKanbanStartWorkflowFiles({
       task,
@@ -32,13 +32,15 @@ describe("kanbanWorkflow", () => {
     expect(built.kanbanContent).toContain("**Run state:** idle");
     expect(built.kanbanContent).toContain("**Controller:** workflow-not-dispatched");
     expect(built.traceContent).toContain("### 2026-06-05 15:40 — Kanban start workflow");
-    expect(built.traceContent).toContain("Dispatcher-managed workflow initialized");
+    expect(built.traceContent).toContain(
+      "Dispatcher-managed workflow initialized with recipe Planning / task-file setup",
+    );
     expect(built.traceContent).toContain("no hidden Kanban board record was created");
   });
 
   it("preserves existing lane while switching to monitor mode", () => {
     const task = makeTaskSummary({ id: "T140", slug: "projection-board", latestVersion: "v1" });
-    const request = defaultStartWorkflowRequest(task, "Monitor");
+    const request = defaultStartWorkflowRequest(task, "Monitor", "monitor");
 
     const built = buildKanbanStartWorkflowFiles({
       task,
@@ -75,6 +77,30 @@ describe("kanbanWorkflow", () => {
     expect(built.kanbanContent).toContain("**Autonomy level:** A0");
     expect(built.kanbanContent).toContain("**Current lane:** QA");
     expect(built.kanbanContent).toContain("**Substate:** Monitoring");
+  });
+
+  it("builds measurement recipe with read-only CI/source inspection permissions", () => {
+    const task = makeTaskSummary({
+      id: "T161",
+      slug: "ci-cargo-udeps-stabilization",
+      latestVersion: "v1",
+    });
+    const request = defaultStartWorkflowRequest(task, "Dispatcher-managed", "measurement");
+    const built = buildKanbanStartWorkflowFiles({
+      task,
+      metadata: null,
+      existingKanbanContent: null,
+      existingTraceContent: "# Trace\n",
+      request,
+      timestamp: "2026-06-06 23:40",
+    });
+
+    expect(request.recipeId).toBe("measurement");
+    expect(built.kanbanContent).toContain("**Autonomy level:** A2");
+    expect(built.kanbanContent).toContain("**Persona:** Analyst");
+    expect(built.kanbanContent).toContain("**Current lane:** Analysis");
+    expect(built.kanbanContent).toContain("inspect GitHub Actions runs");
+    expect(built.traceContent).toContain("recipe Measurement / research");
   });
 
   it("blocks terminal or already locked tasks", () => {

@@ -148,6 +148,8 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("Allowed actions: read task artifacts, update task handoff");
     expect(prompt).toContain("Forbidden actions: merge, deploy");
     expect(prompt).toContain("Do not launch a queue");
+    expect(prompt).toContain("If you stop at any HITL/permission/safety gate");
+    expect(prompt).toContain("Scheduler Run state to needs-operator");
   });
 
   it("writes parser-compatible Scheduler, Handoff, and trace checkpoints", () => {

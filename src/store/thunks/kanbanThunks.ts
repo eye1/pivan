@@ -27,9 +27,10 @@ import {
   type KanbanStartWorkflowRequest,
 } from "../../lib/kanbanWorkflow";
 import { piRpcSendAbort, piRpcStartSession } from "../../services/piRpc";
-import { piRpcSessionRegistered } from "../slices/harnessSlice";
+import { piRpcSessionRegistered, userLiveSessionChanged } from "../slices/harnessSlice";
 import { sessionConnected, sessionConnecting } from "../slices/piRpcSlice";
 import { workspaceErrorSet } from "../slices/uiPrefsSlice";
+import { processTaskActivatedForLivePiRpcSession } from "./harnessThunks";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
 
 function formatTimestamp(date = new Date()) {
@@ -246,6 +247,8 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, prompt);
       dispatch(sessionConnected(rpcSessionId));
       dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId }));
+      dispatch(userLiveSessionChanged(cockpitSessionId));
+      await dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: task.path })).unwrap();
 
       const latestKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
       const latestTraceContent = await readWorkspaceFile(tracePath);
@@ -263,9 +266,9 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
           deadline,
           lastOutcome: "Pi RPC session started",
           nextAction:
-            "Dispatcher workflow run is active; use operator outcome controls when the bounded turn completes or needs intervention.",
-          resumePrompt: `Resume ${task.id} by reviewing dispatcher workflow run ${runId} and Pi RPC session ${rpcSessionId}.`,
-          evidence: `Pi RPC cockpit session ${cockpitSessionId} started for dispatcher workflow run ${runId}.`,
+            "Dispatcher workflow run is active in the linked Pi session; open the cockpit/session panel to watch progress, then use operator outcome controls only if the run stops without updating kanban.md.",
+          resumePrompt: `Resume ${task.id} by opening cockpit session ${cockpitSessionId} / Pi RPC session ${rpcSessionId} for dispatcher workflow run ${runId}.`,
+          evidence: `Pi RPC cockpit session ${cockpitSessionId} started for dispatcher workflow run ${runId} and was selected as the live cockpit session.`,
           traceSummary: `Single-card dispatcher workflow run ${runId} started Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId}.`,
         },
       });

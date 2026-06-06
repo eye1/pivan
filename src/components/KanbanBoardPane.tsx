@@ -25,10 +25,13 @@ import {
   type KanbanSchedulerRunState,
 } from "../lib/kanbanScheduler";
 import {
+  KANBAN_WORKFLOW_RECIPES,
   defaultStartWorkflowRequest,
   deriveStartWorkflowEligibility,
+  workflowRecipeById,
   type KanbanStartWorkflowRequest,
   type KanbanWorkflowMode,
+  type KanbanWorkflowRecipeId,
 } from "../lib/kanbanWorkflow";
 import {
   KANBAN_TRANSITION_LANES,
@@ -204,14 +207,20 @@ function KanbanStartWorkflowModal({
   onCancel: () => void;
   onSubmit: (request: KanbanStartWorkflowRequest) => void;
 }) {
+  const [recipeId, setRecipeId] = useState<KanbanWorkflowRecipeId>("planning");
   const [mode, setMode] = useState<KanbanWorkflowMode>("Dispatcher-managed");
-  const [request, setRequest] = useState(() => defaultStartWorkflowRequest(card.task, mode));
+  const [request, setRequest] = useState(() =>
+    defaultStartWorkflowRequest(card.task, "Dispatcher-managed", recipeId),
+  );
 
-  function updateMode(nextMode: KanbanWorkflowMode) {
-    setMode(nextMode);
-    setRequest(defaultStartWorkflowRequest(card.task, nextMode));
+  function updateRecipe(nextRecipeId: KanbanWorkflowRecipeId) {
+    const recipe = workflowRecipeById(nextRecipeId);
+    setRecipeId(recipe.id);
+    setMode(recipe.mode);
+    setRequest(defaultStartWorkflowRequest(card.task, recipe.mode, recipe.id));
   }
 
+  const selectedRecipe = workflowRecipeById(recipeId);
   const firstStepMissing = request.firstStep.trim().length === 0;
 
   return (
@@ -242,16 +251,23 @@ function KanbanStartWorkflowModal({
 
         <div className="kanban-transition-grid">
           <label>
-            <span>Mode</span>
+            <span>Workflow recipe</span>
             <select
-              value={mode}
-              onChange={(event) => updateMode(event.target.value as KanbanWorkflowMode)}
+              value={recipeId}
+              onChange={(event) => updateRecipe(event.target.value as KanbanWorkflowRecipeId)}
               disabled={saving}
-              aria-label="Workflow mode"
+              aria-label="Workflow recipe"
             >
-              <option value="Dispatcher-managed">Dispatcher-managed</option>
-              <option value="Monitor">Monitor</option>
+              {KANBAN_WORKFLOW_RECIPES.map((recipe) => (
+                <option key={recipe.id} value={recipe.id}>
+                  {recipe.label}
+                </option>
+              ))}
             </select>
+          </label>
+          <label>
+            <span>Mode</span>
+            <input value={mode} disabled aria-label="Workflow mode" readOnly />
           </label>
           <label>
             <span>First step</span>
@@ -265,6 +281,11 @@ function KanbanStartWorkflowModal({
             />
           </label>
         </div>
+
+        <p className="kanban-branch-muted">
+          {selectedRecipe.description} Lane: {selectedRecipe.lane}; persona:{" "}
+          {selectedRecipe.persona}; autonomy: {selectedRecipe.autonomyLevel}.
+        </p>
 
         <div className="kanban-transition-grid">
           <label>
@@ -845,6 +866,8 @@ function KanbanDetailRail({
   const schedulerIsActive = ["preflight", "starting", "running", "handoff-writing"].includes(
     schedulerState,
   );
+  const linkedPiSession =
+    scheduler?.piSession && scheduler.piSession !== "none" ? scheduler.piSession : null;
   const canStartWorkflow = Boolean(!metadata && onStartWorkflow && workflowEligibility.eligible);
   const canStartDispatcher = Boolean(
     metadata?.modeType === "Dispatcher-managed" &&
@@ -1153,6 +1176,18 @@ function KanbanDetailRail({
             <dd>{metadataText(scheduler?.lastOutcome)}</dd>
           </div>
         </dl>
+        {linkedPiSession ? (
+          <p className="kanban-branch-muted">
+            Linked dispatcher session: {linkedPiSession}. `Open cockpit` targets this live Pi
+            session after Start dispatcher run so the cockpit has task context.
+          </p>
+        ) : null}
+        {schedulerState === "needs-operator" ? (
+          <p className="kanban-branch-muted">
+            Dispatcher stopped at an operator gate. Review Last outcome and choose a broader
+            workflow recipe, record an outcome, or transition the card.
+          </p>
+        ) : null}
         {dispatcherEligibility.reasons.length > 0 ? (
           <ul className="kanban-detail-list compact warning">
             {dispatcherEligibility.reasons.map((reason) => (
