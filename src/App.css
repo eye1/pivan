@@ -4663,6 +4663,7 @@ code {
   overflow-y: auto;
 }
 
+.kanban-empty-board,
 .kanban-empty-lane {
   border: 1px dashed var(--border-subtle);
   border-radius: 10px;
@@ -4670,6 +4671,11 @@ code {
   color: var(--text-soft);
   font-size: 12px;
   text-align: center;
+}
+
+.kanban-empty-board {
+  margin: 0;
+  background: var(--bg-elevated);
 }
 
 .kanban-card {
