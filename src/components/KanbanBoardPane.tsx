@@ -698,20 +698,26 @@ function CardSignalBadges({ card }: { card: KanbanCard }) {
 function KanbanCardView({
   card,
   selected,
-  onOpenTask,
   onShowDetails,
   onStartWorkflow,
+  onStartDispatcher,
 }: {
   card: KanbanCard;
   selected: boolean;
-  onOpenTask: (task: TaskSummary) => void;
   onShowDetails: (card: KanbanCard) => void;
   onStartWorkflow?: (card: KanbanCard) => void;
+  onStartDispatcher?: (task: TaskSummary) => void;
 }) {
   const task = card.task;
   const metadata = card.metadata;
   const workflowEligibility = deriveStartWorkflowEligibility(task);
-  const canStartWorkflow = Boolean(onStartWorkflow && workflowEligibility.eligible);
+  const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
+  const canStartWorkflow = Boolean(!metadata && onStartWorkflow && workflowEligibility.eligible);
+  const canStartDispatcher = Boolean(
+    metadata?.modeType === "Dispatcher-managed" &&
+    onStartDispatcher &&
+    dispatcherEligibility.eligible,
+  );
   const stateClasses = [
     selected ? "selected" : "",
     "compact",
@@ -780,14 +786,16 @@ function KanbanCardView({
             Start workflow
           </button>
         ) : null}
-        <button
-          type="button"
-          className="secondary-button compact-button"
-          title="Open the live cockpit/task context. If no Pi session is mapped to this task yet, the cockpit may not show session activity."
-          onClick={() => onOpenTask(task)}
-        >
-          Open cockpit
-        </button>
+        {canStartDispatcher ? (
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            title="Start one bounded Pi RPC dispatcher run for this card"
+            onClick={() => onStartDispatcher?.(task)}
+          >
+            Start dispatcher run
+          </button>
+        ) : null}
       </div>
     </article>
   );
@@ -837,6 +845,13 @@ function KanbanDetailRail({
   const schedulerIsActive = ["preflight", "starting", "running", "handoff-writing"].includes(
     schedulerState,
   );
+  const canStartWorkflow = Boolean(!metadata && onStartWorkflow && workflowEligibility.eligible);
+  const canStartDispatcher = Boolean(
+    metadata?.modeType === "Dispatcher-managed" &&
+    onStartDispatcher &&
+    dispatcherEligibility.eligible &&
+    !dispatcherSaving,
+  );
 
   function recordDispatcherOutcome(runState: KanbanSchedulerRunState, label: string) {
     if (!onRecordDispatcherOutcome || dispatcherSaving) return;
@@ -872,19 +887,36 @@ function KanbanDetailRail({
           <CardSignalBadges card={card} />
         </div>
         <div className="kanban-detail-actions">
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            disabled={!onStartWorkflow || !workflowEligibility.eligible}
-            title={
-              workflowEligibility.eligible
-                ? "Initialize canonical workflow metadata for this existing task."
-                : workflowEligibility.reasons.join(" ")
-            }
-            onClick={() => onStartWorkflow?.(card)}
-          >
-            Start workflow
-          </button>
+          {!metadata ? (
+            <button
+              type="button"
+              className="secondary-button compact-button active-toggle"
+              disabled={!canStartWorkflow}
+              title={
+                workflowEligibility.eligible
+                  ? "Initialize canonical workflow metadata for this existing task."
+                  : workflowEligibility.reasons.join(" ")
+              }
+              onClick={() => onStartWorkflow?.(card)}
+            >
+              Start workflow
+            </button>
+          ) : null}
+          {metadata?.modeType === "Dispatcher-managed" ? (
+            <button
+              type="button"
+              className="secondary-button compact-button active-toggle"
+              disabled={!canStartDispatcher}
+              title={
+                dispatcherEligibility.eligible
+                  ? "Start one bounded Pi RPC dispatcher run for this card."
+                  : dispatcherEligibility.reasons.join(" ")
+              }
+              onClick={() => void onStartDispatcher?.(task)}
+            >
+              Start dispatcher run
+            </button>
+          ) : null}
           <button
             type="button"
             className="secondary-button compact-button"
@@ -893,16 +925,29 @@ function KanbanDetailRail({
             Open cockpit
           </button>
         </div>
-        {workflowEligibility.reasons.length > 0 ? (
+        {!metadata && workflowEligibility.reasons.length > 0 ? (
           <ul className="kanban-detail-list compact warning">
             {workflowEligibility.reasons.map((reason) => (
               <li key={reason}>{reason}</li>
             ))}
           </ul>
-        ) : (
+        ) : null}
+        {metadata?.modeType === "Dispatcher-managed" && dispatcherEligibility.reasons.length > 0 ? (
+          <ul className="kanban-detail-list compact warning">
+            {dispatcherEligibility.reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        ) : null}
+        {!metadata ? (
           <p className="kanban-branch-muted">
             Start workflow initializes Monitor or Dispatcher-managed metadata in canonical task
             files. Runtime dispatch remains bounded and explicit.
+          </p>
+        ) : (
+          <p className="kanban-branch-muted">
+            Workflow metadata is initialized. Use the single primary action above, or open the
+            cockpit/files below for context.
           </p>
         )}
       </section>
@@ -1003,73 +1048,68 @@ function KanbanDetailRail({
             )}
           </div>
         </div>
-        <div className="kanban-autonomy-controls" aria-label="Pi RPC dispatcher controls">
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            disabled={!onStartDispatcher || !dispatcherEligibility.eligible || dispatcherSaving}
-            title={
-              dispatcherEligibility.eligible
-                ? "Start one bounded Pi RPC dispatcher run for this card."
-                : dispatcherEligibility.reasons.join(" ")
-            }
-            onClick={() => void onStartDispatcher?.(task)}
-          >
-            Start dispatcher run
-          </button>
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
-            title="Record a successful bounded dispatcher handoff."
-            onClick={() => recordDispatcherOutcome("succeeded", "success")}
-          >
-            Record success
-          </button>
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
-            title="Record that the dispatcher needs operator input."
-            onClick={() => recordDispatcherOutcome("needs-operator", "needs-operator")}
-          >
-            Needs operator
-          </button>
-          <button
-            type="button"
-            className="secondary-button compact-button danger-button"
-            disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
-            title="Record a failed dispatcher run and abort the Pi RPC session if available."
-            onClick={() => recordDispatcherOutcome("failed", "failed")}
-          >
-            Record failure
-          </button>
-          <button
-            type="button"
-            className="secondary-button compact-button danger-button"
-            disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
-            title="Record that the dispatcher exceeded its budget and abort the Pi RPC session if available."
-            onClick={() => recordDispatcherOutcome("timeout", "timeout")}
-          >
-            Mark timeout
-          </button>
-          <button
-            type="button"
-            className="secondary-button compact-button danger-button"
-            disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
-            title="Abort the Pi RPC session if available and record a cancelled dispatcher run."
-            onClick={() => recordDispatcherOutcome("cancelled", "cancelled")}
-          >
-            Stop dispatcher
-          </button>
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            onClick={() => onShowTransition(card)}
-          >
-            Escalate via transition
-          </button>
-        </div>
+        {metadata?.modeType === "Dispatcher-managed" ? (
+          <details className="kanban-advanced-controls">
+            <summary>Advanced dispatcher controls</summary>
+            <div
+              className="kanban-autonomy-controls"
+              aria-label="Advanced Pi RPC dispatcher controls"
+            >
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
+                title="Record a successful bounded dispatcher handoff."
+                onClick={() => recordDispatcherOutcome("succeeded", "success")}
+              >
+                Record success
+              </button>
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
+                title="Record that the dispatcher needs operator input."
+                onClick={() => recordDispatcherOutcome("needs-operator", "needs-operator")}
+              >
+                Needs operator
+              </button>
+              <button
+                type="button"
+                className="secondary-button compact-button danger-button"
+                disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
+                title="Record a failed dispatcher run and abort the Pi RPC session if available."
+                onClick={() => recordDispatcherOutcome("failed", "failed")}
+              >
+                Record failure
+              </button>
+              <button
+                type="button"
+                className="secondary-button compact-button danger-button"
+                disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
+                title="Record that the dispatcher exceeded its budget and abort the Pi RPC session if available."
+                onClick={() => recordDispatcherOutcome("timeout", "timeout")}
+              >
+                Mark timeout
+              </button>
+              <button
+                type="button"
+                className="secondary-button compact-button danger-button"
+                disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
+                title="Abort the Pi RPC session if available and record a cancelled dispatcher run."
+                onClick={() => recordDispatcherOutcome("cancelled", "cancelled")}
+              >
+                Stop dispatcher
+              </button>
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                onClick={() => onShowTransition(card)}
+              >
+                Escalate via transition
+              </button>
+            </div>
+          </details>
+        ) : null}
         {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
         <p className="kanban-branch-muted">
           Pi RPC actions run one GUI-owned single-card dispatcher workflow only. It does not launch
@@ -1296,31 +1336,17 @@ function KanbanDetailRail({
       ) : null}
 
       <section className="kanban-detail-section">
-        <h3>Sessions and artifacts</h3>
+        <h3>Files and context</h3>
         <p>
           {task.lock
             ? `Running lock: ${task.lock.owner} since ${task.lock.started}.`
             : "No active task lock in the workspace summary."}
         </p>
         <p className="kanban-branch-muted">
-          Card clicks open this Kanban detail rail. `Open cockpit` switches to the live cockpit/task
-          context, which only shows Pi session activity after a session is mapped to the task.
+          File links are supporting artifacts. The task checklist remains the lifecycle source of
+          truth; `kanban.md` only stores workflow metadata when present.
         </p>
         <div className="kanban-detail-actions">
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            onClick={() => onShowTransition(card)}
-          >
-            Transition
-          </button>
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            onClick={() => onOpenTask(task)}
-          >
-            Open cockpit
-          </button>
           <button
             type="button"
             className="secondary-button compact-button"
@@ -1352,6 +1378,18 @@ function KanbanDetailRail({
             </button>
           ) : null}
         </div>
+        <details className="kanban-advanced-controls">
+          <summary>Advanced transition tools</summary>
+          <div className="kanban-detail-actions">
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              onClick={() => onShowTransition(card)}
+            >
+              Open transition form
+            </button>
+          </div>
+        </details>
       </section>
 
       <section className="kanban-detail-section">
@@ -1768,9 +1806,11 @@ export function KanbanBoardPane({
                         key={card.task.path}
                         card={card}
                         selected={selectedTaskPath === card.task.path}
-                        onOpenTask={onOpenTask}
                         onShowDetails={(nextCard) => setDetailTaskPath(nextCard.task.path)}
                         onStartWorkflow={openStartWorkflow}
+                        onStartDispatcher={
+                          onStartDispatcher ? (task) => startDispatcher(task) : undefined
+                        }
                       />
                     ))
                   ) : (

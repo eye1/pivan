@@ -167,6 +167,7 @@ export function deriveStartWorkflowEligibility(task: TaskSummary): KanbanStartWo
   const schedulerState = task.kanban?.scheduler?.runState;
 
   if (!task.latestVersion) reasons.push("Task has no active version folder.");
+  if (task.kanban) reasons.push("Workflow metadata is already initialized.");
   if (TERMINAL_STATUS_MARKERS.some((marker) => status.includes(marker))) {
     reasons.push(`Task lifecycle status is not workflow-startable: ${status || "unknown"}.`);
   }
