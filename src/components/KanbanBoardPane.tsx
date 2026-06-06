@@ -1815,6 +1815,12 @@ export function KanbanBoardPane({
         </div>
       ) : null}
 
+      {filteredCards.length === 0 ? (
+        <p className="kanban-empty-board" role="status">
+          No Kanban cards match the current filters. Clear filters or search to bring cards back.
+        </p>
+      ) : null}
+
       <div className={`kanban-board-workspace ${detailCard ? "has-detail" : ""}`}>
         <div
           className="kanban-lanes"

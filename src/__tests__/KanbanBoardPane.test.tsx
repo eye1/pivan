@@ -142,6 +142,16 @@ describe("KanbanBoardPane", () => {
     expect(screen.queryByText("projection-board")).toBeNull();
   });
 
+  it("shows a board-level empty state when filters hide every card", () => {
+    renderBoard();
+    fireEvent.change(screen.getByLabelText("Search Kanban cards"), {
+      target: { value: "no-card-matches-this" },
+    });
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "No Kanban cards match the current filters. Clear filters or search to bring cards back.",
+    );
+  });
+
   it("supports persistent elimination filters and hides filtered lanes", () => {
     const { unmount } = renderBoard();
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
