@@ -134,7 +134,7 @@ describe("kanbanScheduler", () => {
     expect(blocked.reasons.join(" ")).toContain("Circuit breaker");
   });
 
-  it("builds a bounded dispatcher workflow prompt from task metadata", () => {
+  it("builds a one-session task-run prompt from task metadata", () => {
     const prompt = buildSingleCardDispatcherPrompt({
       task: task(),
       metadata: metadata(),
@@ -142,14 +142,15 @@ describe("kanbanScheduler", () => {
       deadline: "2026-06-05 10:45",
     });
 
-    expect(prompt).toContain("dispatcher-managed workflow run");
-    expect(prompt).toContain("Mode: Dispatcher-managed");
-    expect(prompt).toContain("Session model: single resumable Pi RPC session");
+    expect(prompt).toContain("single RepoHub Kanban task-run session");
+    expect(prompt).toContain("Do not plan a workflow");
+    expect(prompt).toContain("Session model: one Pi RPC session for this task");
     expect(prompt).toContain("Allowed actions: read task artifacts, update task handoff");
     expect(prompt).toContain("Forbidden actions: merge, deploy");
-    expect(prompt).toContain("Do not launch a queue");
-    expect(prompt).toContain("If you stop at any HITL/permission/safety gate");
+    expect(prompt).toContain("Execute the next unfinished checklist/plan work directly");
+    expect(prompt).toContain("using only canonical checklist statuses");
     expect(prompt).toContain("Scheduler Run state to needs-operator");
+    expect(prompt).toContain("Do not start another worker/session");
   });
 
   it("writes parser-compatible Scheduler, Handoff, and trace checkpoints", () => {

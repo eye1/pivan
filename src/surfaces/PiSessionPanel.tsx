@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
 import {
@@ -29,6 +29,11 @@ interface PiTabInfo {
 
 let piTabCounter = 0;
 
+function labelForRegisteredPiSession(sessionId: string, cockpitSessionId: number): string {
+  if (sessionId.startsWith("kanban-task-")) return "Kanban task";
+  return `Pi ${cockpitSessionId}`;
+}
+
 /**
  * Pi session panel.
  *
@@ -40,10 +45,46 @@ export function PiSessionPanel() {
   const dispatch = useAppDispatch();
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
   const piStatuses = useAppSelector(selectPiStatuses);
+  const registeredCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
+  const rpcSessionIdByCockpitId = useAppSelector(
+    (s: RootState) => s.harness.piRpcSessionIdByCockpitId,
+  );
+  const liveCockpitSessionId = useAppSelector((s: RootState) => s.harness.liveCockpitSessionId);
+  const registeredPiTabs = useMemo(
+    () =>
+      registeredCockpitSessionIds.flatMap((cockpitSessionId) => {
+        const sessionId = rpcSessionIdByCockpitId[cockpitSessionId];
+        return sessionId ? [{ cockpitSessionId, sessionId }] : [];
+      }),
+    [registeredCockpitSessionIds, rpcSessionIdByCockpitId],
+  );
 
   const [piTabs, setPiTabs] = useState<PiTabInfo[]>([]);
   const [activePiSessionId, setActivePiSessionId] = useState<string | null>(null);
   const [piFocusCounter, setPiFocusCounter] = useState(0);
+  const displayedPiTabs = useMemo(() => {
+    const next = [...piTabs];
+    for (const registered of registeredPiTabs) {
+      const existingIndex = next.findIndex((tab) => tab.sessionId === registered.sessionId);
+      if (existingIndex >= 0) {
+        next[existingIndex] = {
+          ...next[existingIndex],
+          cockpitSessionId: registered.cockpitSessionId,
+        };
+        continue;
+      }
+      next.push({
+        sessionId: registered.sessionId,
+        cockpitSessionId: registered.cockpitSessionId,
+        label: labelForRegisteredPiSession(registered.sessionId, registered.cockpitSessionId),
+      });
+    }
+    return next;
+  }, [piTabs, registeredPiTabs]);
+  const liveRegisteredSessionId =
+    registeredPiTabs.find((tab) => tab.cockpitSessionId === liveCockpitSessionId)?.sessionId ??
+    null;
+  const effectiveActivePiSessionId = activePiSessionId ?? liveRegisteredSessionId;
 
   const renamePiTab = useCallback((sessionId: string, newName: string) => {
     setPiTabs((prev) =>
@@ -86,26 +127,30 @@ export function PiSessionPanel() {
   const selectPiTab = useCallback(
     (sessionId: string) => {
       setActivePiSessionId(sessionId);
-      const tab = piTabs.find((t) => t.sessionId === sessionId);
+      const tab = displayedPiTabs.find((t) => t.sessionId === sessionId);
       if (tab?.cockpitSessionId != null) {
         dispatch(userLiveSessionChanged(tab.cockpitSessionId));
       }
       setPiFocusCounter((c) => c + 1);
     },
-    [dispatch, piTabs],
+    [dispatch, displayedPiTabs],
   );
 
   const closePiTab = useCallback(
     async (sessionId: string) => {
-      const closingCockpitSessionId = piTabs.find(
+      const closingCockpitSessionId = displayedPiTabs.find(
         (t) => t.sessionId === sessionId,
       )?.cockpitSessionId;
-      const remaining = piTabs.filter((t) => t.sessionId !== sessionId);
+      const remainingLocal = piTabs.filter((t) => t.sessionId !== sessionId);
+      const remainingDisplayed = displayedPiTabs.filter((t) => t.sessionId !== sessionId);
 
-      setPiTabs(remaining);
+      setPiTabs(remainingLocal);
       setActivePiSessionId((prev) => {
-        if (prev !== sessionId) return prev;
-        return remaining.length > 0 ? remaining[remaining.length - 1].sessionId : null;
+        const currentActiveSessionId = prev ?? effectiveActivePiSessionId;
+        if (currentActiveSessionId !== sessionId) return prev;
+        return remainingDisplayed.length > 0
+          ? remainingDisplayed[remainingDisplayed.length - 1].sessionId
+          : null;
       });
 
       await piRpcCloseSession(sessionId);
@@ -118,7 +163,7 @@ export function PiSessionPanel() {
       dispatch(sessionDisconnected(sessionId));
       dispatch(sessionRemoved(sessionId));
     },
-    [dispatch, piTabs],
+    [dispatch, displayedPiTabs, effectiveActivePiSessionId, piTabs],
   );
 
   useEffect(() => {
@@ -133,7 +178,7 @@ export function PiSessionPanel() {
         return;
       }
       if (command.type === "send-pi-input") {
-        const targetSessionId = command.sessionId ?? activePiSessionId;
+        const targetSessionId = command.sessionId ?? effectiveActivePiSessionId;
         if (!targetSessionId || !command.text?.trim()) {
           const error = "send-pi-input requires an active Pi session and text";
           console.warn(`[dev-bridge] ${error}`);
@@ -160,18 +205,18 @@ export function PiSessionPanel() {
       cancelled = true;
       unlisten?.();
     };
-  }, [activePiSessionId, openPiTab]);
+  }, [effectiveActivePiSessionId, openPiTab]);
 
-  const showPlaceholder = piTabs.length === 0;
+  const showPlaceholder = displayedPiTabs.length === 0;
 
   return (
     <div className="panel-body pi-session-panel-body">
       <div className="pi-session-layout">
         <div className="pi-session-tab-column">
-          {piTabs.length > 0 ? (
+          {displayedPiTabs.length > 0 ? (
             <div className="pi-session-tab-list" role="tablist" aria-label="Pi sessions">
-              {piTabs.map((tab) => {
-                const isActive = activePiSessionId === tab.sessionId;
+              {displayedPiTabs.map((tab) => {
+                const isActive = effectiveActivePiSessionId === tab.sessionId;
                 const piStatus = piStatuses[tab.sessionId] ?? "disconnected";
                 const piStatusClass =
                   piStatus === "running" || piStatus === "connecting"
@@ -233,17 +278,21 @@ export function PiSessionPanel() {
         </div>
 
         <div className="pi-session-stack">
-          {piTabs.map((tab) => (
+          {displayedPiTabs.map((tab) => (
             <div
               key={tab.sessionId}
               className={
-                activePiSessionId === tab.sessionId ? "pi-session active" : "pi-session hidden"
+                effectiveActivePiSessionId === tab.sessionId
+                  ? "pi-session active"
+                  : "pi-session hidden"
               }
             >
               <PiHarnessPanel
                 sessionId={tab.sessionId}
                 cockpitSessionId={tab.cockpitSessionId}
-                focusCounter={activePiSessionId === tab.sessionId ? piFocusCounter : undefined}
+                focusCounter={
+                  effectiveActivePiSessionId === tab.sessionId ? piFocusCounter : undefined
+                }
                 onRename={(name) => renamePiTab(tab.sessionId, name)}
               />
             </div>

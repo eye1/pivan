@@ -147,6 +147,25 @@ describe("PiSessionPanel", () => {
     expect(state.harness.liveCockpitSessionId).toBe(7);
   });
 
+  it("shows externally registered Kanban Pi RPC sessions as visible tabs", async () => {
+    const { store } = renderPiSessionPanel();
+
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 11,
+        rpcSessionId: "kanban-task-workflow-20260607-120004",
+      }),
+    );
+    store.dispatch(harnessSlice.actions.liveSessionChanged(11));
+
+    await waitFor(() => expect(screen.getByRole("tab", { name: /Kanban task/ })).toBeDefined());
+    expect(screen.queryByText("No Pi session open")).toBeNull();
+    expect(screen.getByRole("tab", { name: /Kanban task/ }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(mockPiRpcStartSession).not.toHaveBeenCalled();
+  });
+
   it("renames a Pi tab from the tab label affordance using the /name route", async () => {
     const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("Renamed Pi");
     renderPiSessionPanel();

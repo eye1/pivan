@@ -21,11 +21,6 @@ import {
   deriveSingleCardDispatcherEligibility,
   type KanbanSchedulerRunState,
 } from "../../lib/kanbanScheduler";
-import {
-  buildKanbanStartWorkflowFiles,
-  deriveStartWorkflowEligibility,
-  type KanbanStartWorkflowRequest,
-} from "../../lib/kanbanWorkflow";
 import { piRpcSendAbort, piRpcStartSession } from "../../services/piRpc";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../slices/harnessSlice";
 import { sessionConnected, sessionConnecting } from "../slices/piRpcSlice";
@@ -152,44 +147,6 @@ export const applyKanbanGuardrailUpdate = createAsyncThunk<
   }
 });
 
-export const startKanbanWorkflow = createAsyncThunk<
-  void,
-  { task: TaskSummary; request: KanbanStartWorkflowRequest }
->("kanban/startWorkflow", async ({ task, request }, { dispatch, rejectWithValue }) => {
-  try {
-    const eligibility = deriveStartWorkflowEligibility(task);
-    if (!eligibility.eligible) {
-      throw new Error(eligibility.reasons.join(" "));
-    }
-
-    const kanbanPath = versionFilePath(task, "kanban.md");
-    const tracePath = versionFilePath(task, "trace.md");
-    const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
-    const existingTraceContent = await readWorkspaceFile(tracePath);
-    const built = buildKanbanStartWorkflowFiles({
-      task,
-      metadata: task.kanban ?? null,
-      existingKanbanContent,
-      existingTraceContent,
-      request,
-      timestamp: formatTimestamp(),
-    });
-
-    await writeKanbanAndTrace({
-      task,
-      existingKanbanContent,
-      kanbanContent: built.kanbanContent,
-      traceContent: built.traceContent,
-    });
-    await dispatch(refreshWorkspaceSummary()).unwrap();
-    dispatch(workspaceErrorSet(null));
-  } catch (error) {
-    const message = formatError(error, "start Kanban workflow");
-    dispatch(workspaceErrorSet(message));
-    return rejectWithValue(message);
-  }
-});
-
 export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: TaskSummary }>(
   "kanban/startSchedulerDispatcher",
   async ({ task }, { dispatch, rejectWithValue }) => {
@@ -207,7 +164,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
       const deadline = formatDeadline();
       const runId = createSchedulerRunId();
       const attempt = (task.kanban?.scheduler?.attempt ?? 0) + 1;
-      const controller = "gui-kanban-dispatcher";
+      const controller = "gui-kanban-one-click";
 
       const starting = buildKanbanSchedulerFiles({
         task,
@@ -220,10 +177,10 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
           attempt,
           controller,
           deadline,
-          nextAction: "Dispatcher preflight passed; the bounded Pi RPC workflow run is starting.",
-          resumePrompt: `Resume ${task.id} by checking dispatcher workflow run ${runId} and the linked Pi RPC session.`,
-          evidence: `Dispatcher preflight passed for ${task.id}.`,
-          traceSummary: `Single-card dispatcher workflow run ${runId} passed preflight and is starting Pi RPC session.`,
+          nextAction: "One-click task run is starting a Pi session.",
+          resumePrompt: `Resume ${task.id} by opening the linked Pi session for task run ${runId}.`,
+          evidence: `One-click task run preflight passed for ${task.id}.`,
+          traceSummary: `One-click Kanban task run ${runId} passed preflight and is starting a Pi RPC session.`,
         },
       });
 
@@ -235,7 +192,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
       });
       await dispatch(refreshWorkspaceSummary()).unwrap();
 
-      const rpcSessionId = `kanban-dispatcher-${runId}`;
+      const rpcSessionId = `kanban-task-${runId}`;
       const prompt = buildSingleCardDispatcherPrompt({
         task,
         metadata: task.kanban ?? null,
@@ -266,10 +223,10 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
           deadline,
           lastOutcome: "Pi RPC session started",
           nextAction:
-            "Dispatcher workflow run is active in the linked Pi session; open the cockpit/session panel to watch progress, then use operator outcome controls only if the run stops without updating kanban.md.",
-          resumePrompt: `Resume ${task.id} by opening cockpit session ${cockpitSessionId} / Pi RPC session ${rpcSessionId} for dispatcher workflow run ${runId}.`,
-          evidence: `Pi RPC cockpit session ${cockpitSessionId} started for dispatcher workflow run ${runId} and was selected as the live cockpit session.`,
-          traceSummary: `Single-card dispatcher workflow run ${runId} started Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId}.`,
+            "One Pi session is active for this task. Watch the Pi session panel/cockpit for progress.",
+          resumePrompt: `Resume ${task.id} by opening cockpit session ${cockpitSessionId} / Pi RPC session ${rpcSessionId} for one-click task run ${runId}.`,
+          evidence: `Pi RPC cockpit session ${cockpitSessionId} started for one-click task run ${runId} and was selected as the live cockpit session.`,
+          traceSummary: `One-click Kanban task run ${runId} started Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId}.`,
         },
       });
 
@@ -282,7 +239,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
       await dispatch(refreshWorkspaceSummary()).unwrap();
       dispatch(workspaceErrorSet(null));
     } catch (error) {
-      const message = formatError(error, "start Kanban dispatcher workflow");
+      const message = formatError(error, "start Kanban task run");
       dispatch(workspaceErrorSet(message));
       return rejectWithValue(message);
     }
