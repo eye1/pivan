@@ -31,7 +31,6 @@ import {
   userCockpitShown,
   userRecentsPickerShown,
 } from "../store/slices/uiPrefsSlice";
-import { persistAutoCommitPref } from "../store/thunks/autocommitThunks";
 import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
 import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
@@ -43,6 +42,7 @@ import { resolveTabMarkdownMode } from "../lib/editor";
 import { TaskCockpitPane } from "./TaskCockpitPane";
 import { TabEditorPane } from "./TabEditorPane";
 import { KanbanBoardPane } from "../components/KanbanBoardPane";
+import { AppSettingsModal } from "../components/AppSettingsModal";
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
 import { relativeTime } from "../utils";
@@ -189,7 +189,7 @@ export function EditorArea() {
   const dispatch = useAppDispatch();
   const { dictationState, toggleDictation } = useDictation();
   const [kanbanAnchorTabId, setKanbanAnchorTabId] = useState<string | null>(null);
-  const autoCommitEnabled = useAppSelector((s: RootState) => s.uiPrefs.autoCommitEnabled);
+  const [showAppSettings, setShowAppSettings] = useState(false);
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
@@ -385,11 +385,12 @@ export function EditorArea() {
           </div>
         ) : null}
 
-        {/* Auto-commit toggle — checkmark icon, distinct from gear/cockpit toggle */}
+        {/* App settings */}
         <button
-          className={`editor-action-btn${autoCommitEnabled ? " active" : ""}`}
-          onClick={() => dispatch(persistAutoCommitPref(!autoCommitEnabled))}
-          title={autoCommitEnabled ? "Auto-commit on" : "Auto-commit off"}
+          className={`editor-action-btn${showAppSettings ? " active" : ""}`}
+          onClick={() => setShowAppSettings(true)}
+          title="App Settings"
+          aria-label="App Settings"
         >
           <svg
             viewBox="0 0 16 16"
@@ -398,11 +399,15 @@ export function EditorArea() {
             aria-hidden="true"
             fill="none"
             stroke="currentColor"
-            strokeWidth="2"
+            strokeWidth="1.8"
             strokeLinecap="round"
-            strokeLinejoin="round"
           >
-            <path d="M3 8l3.5 3.5L13 4" />
+            <path d="M2.5 4h11" />
+            <path d="M2.5 8h11" />
+            <path d="M2.5 12h11" />
+            <circle cx="6" cy="4" r="1.4" fill="currentColor" stroke="none" />
+            <circle cx="10" cy="8" r="1.4" fill="currentColor" stroke="none" />
+            <circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none" />
           </svg>
         </button>
 
@@ -537,6 +542,8 @@ export function EditorArea() {
           <TaskCockpitPane />
         )}
       </div>
+
+      {showAppSettings ? <AppSettingsModal onClose={() => setShowAppSettings(false)} /> : null}
     </section>
   );
 }
