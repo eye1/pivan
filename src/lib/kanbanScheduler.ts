@@ -56,6 +56,13 @@ export type BuiltKanbanSchedulerFiles = {
 };
 
 const OPERATOR_ONLY_LANES = new Set(["Integrate", "Done"]);
+
+const DEFAULT_ONE_CLICK_ALLOWED_ACTIONS =
+  "read task files; lock/activate the task; inspect and edit task/source files within task scope; create task-scoped source worktree/branch when needed; run validation; run required smoke; push/open PR when task scope requires it; update checklist.md, trace.md, and kanban.md as work completes";
+const DEFAULT_ONE_CLICK_FORBIDDEN_ACTIONS =
+  "deploy; protected branch changes; bypass failed guardrails; mark lifecycle Done without completion evidence; write non-canonical checklist statuses; create unrelated task records";
+const DEFAULT_ONE_CLICK_STOP_CONDITIONS =
+  "unclear task scope; unsafe branch state; validation failure needing judgment; missing credentials/network; deploy/protected branch action required; operator approval explicitly required by task files";
 const UNSAFE_STATUS_MARKERS = ["✅ Done", "❌ Cancelled", "🔴 Blocked"];
 const ACTIVE_DISPATCHER_STATES = new Set<KanbanSchedulerRunState>([
   "queued",
@@ -124,21 +131,26 @@ function baseKanbanTemplate(task: TaskSummary, timestamp: string) {
 ## Mode
 
 **Type:** Dispatcher-managed
-**Autonomy level:** A1
+**Autonomy level:** A3
+**Owner/session:** one-click task run
 **Last updated:** ${timestamp}
+**Allowed actions:** ${DEFAULT_ONE_CLICK_ALLOWED_ACTIONS}
+**Forbidden actions:** ${DEFAULT_ONE_CLICK_FORBIDDEN_ACTIONS}
+**Stop conditions:** ${DEFAULT_ONE_CLICK_STOP_CONDITIONS}
+**Persona:** Implementer
 
 ## Lane
 
-**Current lane:** Plan
+**Current lane:** Coding
 **Substate:** Ready
 **Return count:** 0
 **Target return lane:** none
 
 ## Handoff
 
-**Next action:** Continue from the dispatcher run handoff.
-**Resume prompt:** Open the task cockpit and read the latest trace checkpoint.
-**Evidence:** Created by the single-card dispatcher workflow runtime.
+**Next action:** Start one Pi session to complete the task from canonical task files.
+**Resume prompt:** Read checklist.md, plan.md, trace.md, and kanban.md, then complete the task end-to-end.
+**Evidence:** Created by one-click Kanban task start.
 
 ## Scheduler
 
@@ -191,12 +203,11 @@ export function deriveSingleCardDispatcherEligibility(
   if (UNSAFE_STATUS_MARKERS.some((marker) => status.includes(marker))) {
     reasons.push(`Task lifecycle status is not dispatchable: ${status || "unknown"}.`);
   }
-  if (!metadata) reasons.push("Task has no kanban.md metadata.");
-  if (metadata?.modeType !== "Dispatcher-managed") {
+  if (metadata && metadata.modeType !== "Dispatcher-managed") {
     reasons.push("Workflow mode must be Dispatcher-managed.");
   }
   if (OPERATOR_ONLY_LANES.has(lane)) reasons.push(`${lane} lane remains operator-only.`);
-  if (autonomyRank(metadata) < 1) reasons.push("Autonomy level must be A1 or higher.");
+  if (metadata && autonomyRank(metadata) < 1) reasons.push("Autonomy level must be A1 or higher.");
   if (
     metadata?.guardrails.some((guardrail) => {
       const statusValue = guardrail.status ?? (guardrail.checked ? "passed" : null);
@@ -233,15 +244,15 @@ export function buildSingleCardDispatcherPrompt({
 }) {
   const allowed = metadata?.allowedActions?.length
     ? metadata.allowedActions.join(", ")
-    : "read task artifacts, update task handoff";
+    : DEFAULT_ONE_CLICK_ALLOWED_ACTIONS;
   const forbidden = metadata?.forbiddenActions?.length
     ? metadata.forbiddenActions.join(", ")
-    : "push, merge, deploy, protected branch changes, broad automation";
+    : DEFAULT_ONE_CLICK_FORBIDDEN_ACTIONS;
   const stopConditions = metadata?.stopConditions?.length
     ? metadata.stopConditions.join("; ")
-    : "scope ambiguity; failed guardrail; forbidden action needed";
+    : DEFAULT_ONE_CLICK_STOP_CONDITIONS;
 
-  return `You are running a bounded RepoHub Kanban dispatcher-managed workflow run.\n\nTask: ${task.id} ${task.slug}\nTask path: ${task.path}\nMode: Dispatcher-managed\nRun ID: ${runId}\nActive phase/lane: ${metadata?.currentLane ?? "unknown"}\nPersona: ${metadata?.lanePersona ?? "dispatcher"}\nSession model: single resumable Pi RPC session\nAutonomy level: ${metadata?.autonomyLevel ?? "unknown"}\nAllowed actions: ${allowed}\nForbidden actions: ${forbidden}\nDeadline: ${deadline}\nStop conditions: ${stopConditions}\n\nCanonical state files are checklist.md, plan.md, trace.md, and kanban.md in the task latest version folder. Task files are the source of truth; there is no hidden board record.\n\nBefore doing work:\n1. Read checklist.md, plan.md, trace.md, and kanban.md.\n2. Confirm the current phase, allowed actions, and stop conditions.\n3. Stop and ask for operator help if state is unsafe, ambiguous, or any forbidden action is required.\n\nDuring work:\n1. Do only the next bounded phase/workflow step.\n2. Keep task files canonical and concise.\n3. Do not launch a queue, spawn additional workers, auto-merge, deploy, change protected branches, or bypass guardrails.\n\nBefore exit:\n1. Append trace.md with a concise outcome/evidence checkpoint.\n2. Update kanban.md Handoff with next action, resume prompt, evidence, and risks/open questions if any.\n3. If you stop at any HITL/permission/safety gate, update kanban.md Scheduler Run state to needs-operator, Lane Substate to Needs operator, and Last outcome to the blocker reason before exiting.\n4. If you complete the bounded run successfully, update kanban.md Scheduler Run state to succeeded and Last outcome to the completed handoff summary.\n5. Update checklist.md only for completed task items.\n6. Do not mark lifecycle status Done unless the operator explicitly requested task close.\n7. Stop at any HITL gate.`;
+  return `You are the single RepoHub Kanban task-run session. Do not plan a workflow. Do not create handoff theater. Try to complete the task.\n\nTask: ${task.id} ${task.slug}\nTask path: ${task.path}\nRun ID: ${runId}\nLane: ${metadata?.currentLane ?? "Coding"}\nSession model: one Pi RPC session for this task\nDeadline: ${deadline}\n\nAllowed actions: ${allowed}\nForbidden actions: ${forbidden}\nStop conditions: ${stopConditions}\n\nCanonical files are checklist.md, plan.md, trace.md, and kanban.md in the latest version folder. They are the task truth. Kanban is only operational state.\n\nDo this, in order:\n1. Read checklist.md, plan.md, trace.md, and kanban.md.\n2. Execute the next unfinished checklist/plan work directly. If source work is needed, follow the task/epic branch and PR rules.\n3. After each meaningful change or discovery, update trace.md and checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled. Never invent statuses such as “phase complete” in the status line.\n4. Keep kanban.md current with the run state, linked session, next action, evidence, and blocker if any.\n5. Validate and smoke when the task requires it.\n6. Push/open/merge only when allowed by the task files and checks are green; never deploy or change protected branches unless explicitly approved.\n\nExit rules:\n- If the task is complete but final close needs operator confirmation, set kanban Scheduler Run state to succeeded and Lane Substate to Done evidence pending.\n- If blocked or unsafe, set Scheduler Run state to needs-operator and Lane Substate to Needs operator, with the exact blocker in Last outcome.\n- If validation fails, set Scheduler Run state to failed and Lane Substate to CI failed or Validation failed.\n- Do not start another worker/session. This is the one session.`;
 }
 
 export function buildKanbanSchedulerFiles({
@@ -262,7 +273,12 @@ export function buildKanbanSchedulerFiles({
 
   const lines = ensureKanbanContent(task, existingKanbanContent, timestamp).split("\n");
   setSectionField(lines, "Mode", "Type", "Dispatcher-managed");
+  setSectionField(lines, "Mode", "Autonomy level", "A3");
   setSectionField(lines, "Mode", "Owner/session", request.controller);
+  setSectionField(lines, "Mode", "Allowed actions", DEFAULT_ONE_CLICK_ALLOWED_ACTIONS);
+  setSectionField(lines, "Mode", "Forbidden actions", DEFAULT_ONE_CLICK_FORBIDDEN_ACTIONS);
+  setSectionField(lines, "Mode", "Stop conditions", DEFAULT_ONE_CLICK_STOP_CONDITIONS);
+  setSectionField(lines, "Mode", "Persona", "Implementer");
   setSectionField(lines, "Mode", "Last updated", timestamp);
   setSectionField(lines, "Scheduler", "Run state", request.runState);
   setSectionField(lines, "Scheduler", "Run ID", request.runId);
@@ -276,6 +292,7 @@ export function buildKanbanSchedulerFiles({
   setSectionField(lines, "Scheduler", "Stop requested", request.stopRequested ? "yes" : "no");
   setSectionField(lines, "Scheduler", "Stop reason", request.stopReason ?? "none");
   setSectionField(lines, "Scheduler", "Last outcome", request.lastOutcome ?? "none");
+  setSectionField(lines, "Lane", "Current lane", laneForRunState(request.runState));
   setSectionField(lines, "Lane", "Substate", substateForRunState(request.runState));
   setSectionField(lines, "Handoff", "Next action", request.nextAction);
   setSectionField(lines, "Handoff", "Resume prompt", request.resumePrompt);
@@ -318,15 +335,27 @@ export function buildKanbanSchedulerFiles({
   };
 }
 
+function laneForRunState(runState: KanbanSchedulerRunState) {
+  if (["queued", "preflight", "starting", "running", "handoff-writing"].includes(runState)) {
+    return "Coding";
+  }
+  if (runState === "succeeded") return "Review";
+  if (["blocked", "needs-operator", "failed", "timeout", "cancelled"].includes(runState)) {
+    return "Review";
+  }
+  return "Coding";
+}
+
 function substateForRunState(runState: KanbanSchedulerRunState) {
   if (["queued", "preflight", "starting", "running", "handoff-writing"].includes(runState)) {
     return "Running";
   }
   if (["blocked"].includes(runState)) return "Blocked";
-  if (["needs-operator", "failed", "timeout", "cancelled"].includes(runState)) {
+  if (runState === "failed") return "Validation failed";
+  if (["needs-operator", "timeout", "cancelled"].includes(runState)) {
     return "Needs operator";
   }
-  if (runState === "succeeded") return "Ready";
+  if (runState === "succeeded") return "Done evidence pending";
   return "Ready";
 }
 

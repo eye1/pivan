@@ -275,7 +275,7 @@ describe("KanbanBoardPane", () => {
     ).toBeDefined();
   });
 
-  it("starts workflow metadata for an existing eligible card", () => {
+  it("starts one task session for an existing eligible card", () => {
     const workflowTask = makeTaskSummary({
       id: "T157",
       slug: "start-workflow",
@@ -302,36 +302,19 @@ describe("KanbanBoardPane", () => {
         selectedTaskPath={null}
         onOpenTask={onOpenTask}
         onOpenArtifact={onOpenArtifact}
-        onStartWorkflow={onStartWorkflow}
+        onStartDispatcher={onStartDispatcher}
       />,
     );
 
     const card = screen.getByText("start-workflow").closest("article")!;
-    expect(within(card).getByRole("button", { name: "Start workflow" })).toBeEnabled();
-    fireEvent.click(within(card).getByRole("button", { name: "Start workflow" }));
-    const dialog = screen.getByLabelText("Kanban start workflow form");
-    expect(dialog).toBeDefined();
-    expect(within(dialog).getByLabelText("Workflow recipe")).toHaveValue("planning");
-    expect(within(dialog).getByLabelText("Workflow mode")).toHaveValue("Dispatcher-managed");
-    expect(within(dialog).getByText(/Planning \/ task-file setup/)).toBeDefined();
-    expect(within(dialog).getByText(/does not create a new ticket/)).toBeDefined();
+    expect(within(card).queryByRole("button", { name: "Start workflow" })).toBeNull();
+    expect(within(card).getByRole("button", { name: "Start task" })).toBeEnabled();
+    fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
 
-    fireEvent.change(within(dialog).getByLabelText("Workflow recipe"), {
-      target: { value: "measurement" },
-    });
-    expect(within(dialog).getByLabelText("Workflow mode")).toHaveValue("Dispatcher-managed");
-    expect(within(dialog).getByLabelText("Workflow first step")).toHaveValue(
-      "Start T157 by measuring recent GitHub Actions runs, inspecting relevant workflow/config files read-only, and recording evidence before choosing a stabilization approach.",
-    );
-    expect(
-      (within(dialog).getByLabelText("Workflow allowed actions") as HTMLTextAreaElement).value,
-    ).toContain("inspect GitHub Actions runs");
-    fireEvent.click(within(dialog).getByRole("button", { name: "Start workflow" }));
-
-    expect(onStartWorkflow).toHaveBeenCalledWith(
-      workflowTask,
-      expect.objectContaining({ mode: "Dispatcher-managed", recipeId: "measurement" }),
-    );
+    expect(onStartDispatcher).toHaveBeenCalledWith(workflowTask);
+    expect(onStartWorkflow).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText("Kanban start workflow form")).toBeNull();
+    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
   });
 
   it("shows a clear initialized-workflow next action without false failure state", () => {
@@ -391,7 +374,6 @@ describe("KanbanBoardPane", () => {
         selectedTaskPath={null}
         onOpenTask={onOpenTask}
         onOpenArtifact={onOpenArtifact}
-        onStartWorkflow={onStartWorkflow}
         onStartDispatcher={onStartDispatcher}
       />,
     );
@@ -399,13 +381,15 @@ describe("KanbanBoardPane", () => {
     const card = screen.getByText("ci-cargo-udeps-stabilization").closest("article")!;
     expect(within(card).queryByText("QA failed")).toBeNull();
     expect(within(card).queryByRole("button", { name: "Start workflow" })).toBeNull();
-    expect(within(card).getByRole("button", { name: "Start dispatcher run" })).toBeEnabled();
+    expect(within(card).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
+    expect(within(card).getByRole("button", { name: "Start task" })).toBeEnabled();
 
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
     expect(within(detail).queryByText("QA failed")).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Start workflow" })).toBeNull();
-    expect(within(detail).getByRole("button", { name: "Start dispatcher run" })).toBeEnabled();
+    expect(within(detail).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
+    expect(within(detail).getByRole("button", { name: "Start task" })).toBeEnabled();
     expect(within(detail).getByText("Advanced dispatcher controls")).toBeDefined();
     expect(within(detail).getByText("Advanced transition tools")).toBeDefined();
     expect(within(detail).getByText(/Linked dispatcher session/)).toBeDefined();
@@ -451,9 +435,9 @@ describe("KanbanBoardPane", () => {
     expect(within(card).queryByRole("button", { name: "Run Pi" })).toBeNull();
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).getByRole("button", { name: "Start dispatcher run" })).toBeEnabled();
+    expect(within(detail).getByRole("button", { name: "Start task" })).toBeEnabled();
 
-    fireEvent.click(within(detail).getByRole("button", { name: "Start dispatcher run" }));
+    fireEvent.click(within(detail).getByRole("button", { name: "Start task" }));
     expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask);
   });
 
@@ -512,7 +496,7 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
     expect(within(detail).getByText("kanban-dispatcher-workflow-1 cockpit:7")).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "Start dispatcher run" })).toBeDisabled();
+    expect(within(detail).getByRole("button", { name: "Start task" })).toBeDisabled();
     expect(within(detail).getByRole("button", { name: "Record success" })).toBeEnabled();
 
     fireEvent.click(within(detail).getByRole("button", { name: "Record success" }));
