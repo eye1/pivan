@@ -83,9 +83,9 @@ Git behavior needed by the GUI is native and watcher-gated:
 
 - Pi RPC connect calls `sync_workspace_on_pi_start` to fetch/pull-rebase when safe.
 - File-watcher `file-changed` events classify changed paths as harness/control eligible, full-workspace eligible, or ignored. `repos/`, build outputs, git internals, and other noisy/generated paths are excluded from workspace-level native sync.
-- Pi RPC turn completion, error, or disconnect dispatches `flushPendingGitSync`; it calls `sync_workspace_on_pi_turn_done` only when file-watcher-observed pending paths are eligible for the current auto-commit mode.
-- With auto-commit off, only pending harness/control paths are passed to native sync. With auto-commit on, all pending non-`repos/` workspace paths are passed. Deleted/missing paths remain valid pending paths so tracked removals can be staged.
-- The GUI passes its persisted `uiPrefs.autoCommitEnabled` value into native sync; there is no workspace-level `.repohub-gui-settings.json` coordination file.
+- Pi RPC turn completion, error, or disconnect dispatches `flushPendingGitSync`; it calls `sync_workspace_on_pi_turn_done` only when file-watcher-observed pending paths are eligible for native harness/control sync.
+- Native GUI git sync passes only pending harness/control paths. Deleted/missing paths remain valid pending paths so tracked removals can be staged.
+- RepoHub GUI no longer exposes or persists an auto-commit option. Broader worktree/source auto-commit is outside GUI ownership and can remain controlled by external hook/config mechanisms where configured; RepoHub GUI does not read or mutate those hooks.
 - Successful sync clears flushed pending paths and refreshes git status. Failed sync keeps paths pending for retry and surfaces a persistent GUI notification (`notificationPush`). Skipped no-op syncs are quiet.
 
 ---

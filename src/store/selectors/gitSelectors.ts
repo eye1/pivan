@@ -10,18 +10,12 @@ export const selectIsLoadingAllReposGitStatus = (s: RootState) => s.git.isLoadin
 export const selectIsLoadingDiff = (s: RootState) => s.git.isLoadingDiff;
 export const selectDiffNotice = (s: RootState) => s.git.diffNotice;
 const selectPendingGitSyncPaths = (s: RootState) => s.git.pendingGitSyncPaths;
-const selectAutoCommitEnabled = (s: RootState) => s.uiPrefs.autoCommitEnabled;
 const selectWorkspaceRoot = (s: RootState) => s.workspace.summary?.root ?? null;
 
 export const selectEligiblePendingGitSyncPaths = createSelector(
-  [selectPendingGitSyncPaths, selectAutoCommitEnabled, selectWorkspaceRoot],
-  (paths, autoCommitEnabled, workspaceRoot) =>
-    paths.filter((path) => {
-      const classification = classifyGitSyncPath(path, workspaceRoot);
-      if (classification.className === "ignored") return false;
-      if (autoCommitEnabled) return true;
-      return classification.className === "harness";
-    }),
+  [selectPendingGitSyncPaths, selectWorkspaceRoot],
+  (paths, workspaceRoot) =>
+    paths.filter((path) => classifyGitSyncPath(path, workspaceRoot).className === "harness"),
 );
 
 export const selectReposWithChanges = createSelector(

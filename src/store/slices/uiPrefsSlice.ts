@@ -27,7 +27,6 @@ export interface UiPrefsState {
   aiMessagesPickerVisible: boolean;
   /** T136 v2 — repeated AI picker shortcut toggles thinking entries while picker is open */
   aiMessagesPickerIncludeThinking: boolean;
-  autoCommitEnabled: boolean;
   /** T084 — persistent notifications (not auto-cleared by thunks). */
   notifications: Notification[];
   workspaceError: string | null;
@@ -60,7 +59,6 @@ const initialState: UiPrefsState = {
   recentsPickerVisible: false, // not persisted — ephemeral UI state
   aiMessagesPickerVisible: false, // not persisted — ephemeral UI state
   aiMessagesPickerIncludeThinking: false, // not persisted — assistant-only by default
-  autoCommitEnabled: loadPref<boolean>("repohub-gui.auto-commit-enabled", false),
   notifications: [],
   workspaceError: null,
 };
@@ -127,11 +125,7 @@ export const uiPrefsSlice = createSlice({
     aiMessagesPickerThinkingToggled(state) {
       state.aiMessagesPickerIncludeThinking = !state.aiMessagesPickerIncludeThinking;
     },
-    autoCommitSet(state, action: PayloadAction<boolean>) {
-      state.autoCommitEnabled = action.payload;
-      persistPref("repohub-gui.auto-commit-enabled", action.payload);
-    },
-    /** T084 — push a notification (auto-commit backlog, etc.). Survives until dismissed. */
+    /** T084 — push a notification (native git sync backlog, etc.). Survives until dismissed. */
     notificationPush(state, action: PayloadAction<Notification>) {
       state.notifications.push(action.payload);
     },
@@ -167,7 +161,6 @@ export const {
   aiMessagesPickerShown: userAiMessagesPickerShown,
   aiMessagesPickerHidden: userAiMessagesPickerHidden,
   aiMessagesPickerThinkingToggled: userAiMessagesPickerThinkingToggled,
-  autoCommitSet,
   notificationPush,
   notificationDismiss,
   workspaceErrorSet,

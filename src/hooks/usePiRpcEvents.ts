@@ -97,7 +97,6 @@ export interface PiRpcEventSetters {
 export function usePiRpcEvents(
   sessionId: string,
   cockpitSessionId: number | null,
-  _autoCommitEnabled: boolean,
   pendingPromptPreviewRef: MutableRefObject<string | null>,
   dispatch: AppDispatch,
   setters: PiRpcEventSetters,
@@ -483,13 +482,5 @@ export function usePiRpcEvents(
       }
       listeners.forEach((u) => u());
     };
-  }, [
-    sessionId,
-    cockpitSessionId,
-    _autoCommitEnabled,
-    pendingPromptPreviewRef,
-    dispatch,
-    setters,
-    workspaceRoot,
-  ]);
+  }, [sessionId, cockpitSessionId, pendingPromptPreviewRef, dispatch, setters, workspaceRoot]);
 }

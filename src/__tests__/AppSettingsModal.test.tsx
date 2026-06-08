@@ -24,18 +24,8 @@ describe("AppSettingsModal", () => {
     renderModal();
 
     expect(screen.getByRole("dialog", { name: "App Settings" })).toBeTruthy();
-    expect(screen.getByRole("checkbox", { name: /Auto-commit/i })).toBeTruthy();
+    expect(screen.queryByRole("checkbox", { name: /Auto-commit/i })).toBeNull();
     expect(screen.getByRole("checkbox", { name: /Hide completed tasks/i })).toBeTruthy();
-  });
-
-  it("toggles auto-commit through the existing uiPrefs persistence path", () => {
-    const { store } = renderModal();
-    const autoCommit = screen.getByRole("checkbox", { name: /Auto-commit/i });
-
-    fireEvent.click(autoCommit);
-
-    expect(store.getState().uiPrefs.autoCommitEnabled).toBe(true);
-    expect(localStorage.getItem("repohub-gui.auto-commit-enabled")).toBe("true");
   });
 
   it("toggles hide completed tasks through the existing uiPrefs persistence path", () => {

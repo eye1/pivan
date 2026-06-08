@@ -68,7 +68,6 @@ function createStore(overrides: Record<string, unknown> = {}) {
         isCockpitRailExpanded: false,
         activeCockpitRailPanel: "checklist",
         cockpitRailWidth: 280,
-        autoCommitEnabled: false,
         notifications: [],
         workspaceError: null,
         sidebarHidden: false,

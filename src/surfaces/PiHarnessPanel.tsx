@@ -174,7 +174,6 @@ export function PiHarnessPanel({
     selectPiRpcActivityLogForSession(s, sessionId),
   );
   const error = sessionState?.error ?? null;
-  const autoCommitEnabled = useAppSelector((s: RootState) => s.uiPrefs.autoCommitEnabled);
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
 
   // ── Focus input when parent signals ──
@@ -221,7 +220,6 @@ export function PiHarnessPanel({
   usePiRpcEvents(
     sessionId,
     cockpitSessionId ?? null,
-    autoCommitEnabled,
     pendingCockpitPromptRef,
     dispatch,
     rpcSetters,

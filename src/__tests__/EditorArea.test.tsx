@@ -178,7 +178,6 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
       isCockpitRailExpanded: false,
       activeCockpitRailPanel: "checklist",
       cockpitRailWidth: 280,
-      autoCommitEnabled: false,
       workspaceError: null,
       sidebarHidden: false,
       cockpitVisible: false,

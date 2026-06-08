@@ -266,12 +266,9 @@ async fn sync_workspace_on_pi_start() -> Result<String, String> {
 }
 
 #[tauri::command]
-async fn sync_workspace_on_pi_turn_done(
-    auto_commit_enabled: bool,
-    pending_paths: Vec<String>,
-) -> Result<String, String> {
+async fn sync_workspace_on_pi_turn_done(pending_paths: Vec<String>) -> Result<String, String> {
     run_git_job("sync_workspace_on_pi_turn_done", move || {
-        git_ops::sync_workspace_on_pi_turn_done(auto_commit_enabled, pending_paths)
+        git_ops::sync_workspace_on_pi_turn_done(pending_paths)
     })
     .await
 }
