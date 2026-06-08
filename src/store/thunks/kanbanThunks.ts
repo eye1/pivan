@@ -57,6 +57,10 @@ function kanbanPiSessionName(task: TaskSummary, runId: string) {
   return `${task.id} ${runId} ${task.slug}`;
 }
 
+function kanbanPiSessionTabLabel(task: TaskSummary) {
+  return `${task.id} ${task.slug}`;
+}
+
 function extractRpcSessionId(value: string | null | undefined) {
   const trimmed = value?.trim();
   if (!trimmed || trimmed === "none") return null;
@@ -214,6 +218,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
 
       const rpcSessionId = `kanban-task-${runId}`;
       const sessionName = kanbanPiSessionName(task, runId);
+      const sessionLabel = kanbanPiSessionTabLabel(task);
       const prompt = buildSingleCardDispatcherPrompt({
         task,
         metadata: task.kanban ?? null,
@@ -238,7 +243,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
         }),
       );
       dispatch(sessionConnected(rpcSessionId));
-      dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId }));
+      dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId, label: sessionLabel }));
       dispatch(userLiveSessionChanged(cockpitSessionId));
       await dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: task.path })).unwrap();
 
@@ -306,6 +311,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       const controller = scheduler.controller ?? "gui-kanban-one-click";
       const previousPiSession = scheduler.piSession;
       const sessionName = scheduler.piSessionName ?? kanbanPiSessionName(task, runId);
+      const sessionLabel = kanbanPiSessionTabLabel(task);
       const sessionPath =
         scheduler.piSessionPath ?? (await piRpcFindSessionPathByName(sessionName));
       if (!sessionPath) {
@@ -334,7 +340,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       await piRpcSendRaw(rpcSessionId, JSON.stringify({ type: "resume_session", sessionPath }));
       await piRpcSendInput(rpcSessionId, prompt);
       dispatch(sessionConnected(rpcSessionId));
-      dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId }));
+      dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId, label: sessionLabel }));
       dispatch(userLiveSessionChanged(cockpitSessionId));
       await dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: task.path })).unwrap();
 

@@ -16,6 +16,8 @@ export interface HarnessState {
   piRpcSessionIds: number[];
   /** Pi RPC UUID keyed by numeric cockpit session ID. */
   piRpcSessionIdByCockpitId: Record<number, string>;
+  /** Optional display labels for Pi RPC tabs keyed by numeric cockpit session ID. */
+  piRpcSessionLabelByCockpitId: Record<number, string>;
 }
 
 const initialState: HarnessState = {
@@ -24,6 +26,7 @@ const initialState: HarnessState = {
   liveCockpitSessionId: null,
   piRpcSessionIds: [],
   piRpcSessionIdByCockpitId: {},
+  piRpcSessionLabelByCockpitId: {},
 };
 
 export const harnessSlice = createSlice({
@@ -108,22 +111,31 @@ export const harnessSlice = createSlice({
 
     piRpcSessionRegistered(
       state,
-      action: PayloadAction<number | { cockpitSessionId: number; rpcSessionId: string }>,
+      action: PayloadAction<
+        number | { cockpitSessionId: number; rpcSessionId: string; label?: string | null }
+      >,
     ) {
       const cockpitSessionId =
         typeof action.payload === "number" ? action.payload : action.payload.cockpitSessionId;
+      state.piRpcSessionLabelByCockpitId ??= {};
       if (!state.piRpcSessionIds.includes(cockpitSessionId)) {
         state.piRpcSessionIds.push(cockpitSessionId);
       }
       if (typeof action.payload !== "number") {
         state.piRpcSessionIdByCockpitId[cockpitSessionId] = action.payload.rpcSessionId;
+        const label = action.payload.label?.trim();
+        if (label) {
+          state.piRpcSessionLabelByCockpitId[cockpitSessionId] = label;
+        }
       }
     },
 
     piRpcSessionUnregistered(state, action: PayloadAction<number>) {
       const sid = action.payload;
+      state.piRpcSessionLabelByCockpitId ??= {};
       state.piRpcSessionIds = state.piRpcSessionIds.filter((id) => id !== sid);
       delete state.piRpcSessionIdByCockpitId[sid];
+      delete state.piRpcSessionLabelByCockpitId[sid];
       if (state.liveCockpitSessionId === sid) {
         state.liveCockpitSessionId = null;
       }

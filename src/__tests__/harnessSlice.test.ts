@@ -24,6 +24,7 @@ const emptyState: HarnessState = {
   liveCockpitSessionId: null,
   piRpcSessionIds: [],
   piRpcSessionIdByCockpitId: {},
+  piRpcSessionLabelByCockpitId: {},
 };
 
 function reduce(
@@ -179,15 +180,21 @@ describe("harnessSlice — session ID management", () => {
   it("registers and unregisters Pi RPC cockpit session IDs", () => {
     let state = reduce(
       emptyState,
-      piRpcSessionRegistered({ cockpitSessionId: 3, rpcSessionId: "sid-3" }),
+      piRpcSessionRegistered({
+        cockpitSessionId: 3,
+        rpcSessionId: "sid-3",
+        label: "T183 kanban-pi-session-tab-task-naming",
+      }),
     );
     expect(state.piRpcSessionIds).toEqual([3]);
     expect(state.piRpcSessionIdByCockpitId[3]).toBe("sid-3");
+    expect(state.piRpcSessionLabelByCockpitId[3]).toBe("T183 kanban-pi-session-tab-task-naming");
 
     state = reduce(state, userLiveSessionChanged(3));
     state = reduce(state, piRpcSessionUnregistered(3));
     expect(state.piRpcSessionIds).toEqual([]);
     expect(state.piRpcSessionIdByCockpitId[3]).toBeUndefined();
+    expect(state.piRpcSessionLabelByCockpitId[3]).toBeUndefined();
     expect(state.liveCockpitSessionId).toBeNull();
   });
 });
