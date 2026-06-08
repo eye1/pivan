@@ -2047,21 +2047,11 @@ code {
 }
 
 @media (max-width: 1500px) {
-  .task-cockpit-general-grid,
   .task-cockpit-split-tab,
   .task-cockpit-review-tab.review-open,
   .task-cockpit-review-tab.review-closed {
     grid-template-columns: 1fr;
     overflow: auto;
-  }
-
-  .task-cockpit-general-grid {
-    grid-template-rows: none;
-    grid-template-areas:
-      "ai"
-      "context"
-      "failed"
-      "tools";
   }
 
   .task-cockpit-timeline-column,
@@ -2072,6 +2062,19 @@ code {
   .cockpit-rail-resizer,
   .cockpit-rail-show-toggle {
     display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .task-cockpit-general-grid {
+    grid-template-columns: 1fr;
+    grid-template-rows: none;
+    grid-template-areas:
+      "ai"
+      "context"
+      "failed"
+      "tools";
+    overflow: auto;
   }
 }
 
