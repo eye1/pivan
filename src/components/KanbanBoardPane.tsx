@@ -720,6 +720,7 @@ function KanbanDetailRail({
   const blockerItems = [
     ...(!metadata ? workflowEligibility.reasons : []),
     ...(metadata?.modeType === "Dispatcher-managed" ? dispatcherEligibility.reasons : []),
+    ...autonomy.gates,
     ...(metadata?.warnings ?? []),
   ];
 
@@ -804,7 +805,11 @@ function KanbanDetailRail({
               ) : (
                 branchPr.prLabel
               )}
-              <span className="kanban-branch-muted"> · {branchPr.prStateLabel}</span>
+              <span className="kanban-branch-muted">
+                {branchPr.prNumberLabel !== "—" ? ` · ${branchPr.prNumberLabel}` : ""} ·{" "}
+                {branchPr.prStateLabel}
+                {branchPr.prCiLabel !== "—" ? ` · CI ${branchPr.prCiLabel}` : ""}
+              </span>
             </dd>
           </div>
           <div>
@@ -952,6 +957,10 @@ function KanbanDetailRail({
           <div>
             <dt>Feature branch</dt>
             <dd>{branchPr.featureBranch}</dd>
+          </div>
+          <div>
+            <dt>Task backlink in PR</dt>
+            <dd>{branchPr.prTaskLinkLabel}</dd>
           </div>
           <div>
             <dt>Dirty state</dt>

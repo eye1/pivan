@@ -17,6 +17,9 @@ RepoHub GUI keeps operator-facing release notes here. Add entries while doing th
 
 ### Changed
 
+- T197 — Added structured task ↔ PR linkage for Kanban runs so task details expose PR URL/number/state/CI/task backlink and one-session PR prompts include a RepoHub task backlink section.
+  - Technical: `kanban.md` now supports `PR number`, `PR URL`, `PR state`, `PR CI`, and `PR task link` fields with checklist PR fallback parsing for older tasks.
+  - Risk/Migration: existing free-form `PR` metadata remains supported.
 - T186 — Added production app identity diagnostics and narrowed Screen Recording guidance so agents verify stable path/signature/fallback state before asking operators to re-enable an already-allowed RepoHub GUI app.
   - Technical: `scripts/prod_app_identity.sh` reports bundle id, TeamIdentifier, signing summary, and running process paths; install/launch/smoke helpers now print diagnostics and distinguish terminal-owned screenshot failures from production Pi RPC screenshot failures.
   - Risk/Migration: none.

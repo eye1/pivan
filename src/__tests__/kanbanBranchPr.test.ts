@@ -66,20 +66,32 @@ describe("kanban branch/PR snapshots", () => {
   });
 
   it("summarizes dirty state, PR metadata, tracking, and approval boundary", () => {
-    const snapshot = buildKanbanBranchPrSnapshot(metadata({ pr: "https://github.test/pr/5" }), [
-      gitStatus({
-        aheadBy: 2,
-        behindBy: 1,
-        files: [
-          { path: "/ws/a.ts", repoRelativePath: "a.ts", status: "M" },
-          { path: "/ws/b.ts", repoRelativePath: "b.ts", status: "??" },
-        ],
+    const snapshot = buildKanbanBranchPrSnapshot(
+      metadata({
+        pr: "https://github.test/pr/5",
+        prNumber: "5",
+        prState: "clean",
+        prCi: "green",
+        prTaskLink: "epics/E0007/T145-branch-pr/v1/checklist.md",
       }),
-    ]);
+      [
+        gitStatus({
+          aheadBy: 2,
+          behindBy: 1,
+          files: [
+            { path: "/ws/a.ts", repoRelativePath: "a.ts", status: "M" },
+            { path: "/ws/b.ts", repoRelativePath: "b.ts", status: "??" },
+          ],
+        }),
+      ],
+    );
 
     expect(snapshot.repoLabel).toBe("repohub-gui");
     expect(snapshot.prHref).toBe("https://github.test/pr/5");
-    expect(snapshot.prStateLabel).toBe("PR recorded");
+    expect(snapshot.prNumberLabel).toBe("#5");
+    expect(snapshot.prStateLabel).toBe("PR recorded · clean · CI green");
+    expect(snapshot.prCiLabel).toBe("green");
+    expect(snapshot.prTaskLinkLabel).toBe("epics/E0007/T145-branch-pr/v1/checklist.md");
     expect(snapshot.dirtyStateLabel).toBe("2 dirty files");
     expect(snapshot.matchedRootKindLabel).toBe("Feature worktree");
     expect(snapshot.aheadBehindLabel).toBe("ahead 2 · behind 1");
@@ -93,6 +105,8 @@ describe("kanban branch/PR snapshots", () => {
     expect(snapshot.dirtyTone).toBe("unknown");
     expect(snapshot.dirtyStateLabel).toBe("No dirty root matched in current scan");
     expect(snapshot.prStateLabel).toBe("PR pending");
+    expect(snapshot.prNumberLabel).toBe("—");
+    expect(snapshot.prCiLabel).toBe("—");
     expect(snapshot.targetConfidenceLabel).toContain("manual or clean but unconfirmed");
   });
 });

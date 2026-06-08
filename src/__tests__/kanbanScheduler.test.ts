@@ -165,6 +165,9 @@ describe("kanbanScheduler", () => {
       "Run required focused validation, full validation, and the E0007 dev-app smoke",
     );
     expect(prompt).toContain("Push the feature branch and open/update the task PR");
+    expect(prompt).toContain("record PR URL/number/state/CI");
+    expect(prompt).toContain("## RepoHub task");
+    expect(prompt).toContain("- Task: T148 — pi-rpc-scheduler-poc");
     expect(prompt).toContain(
       "Continue through merge without an operator stop only when safe auto-merge policy allows it",
     );
@@ -208,6 +211,9 @@ describe("kanbanScheduler", () => {
     expect(built.kanbanContent).toContain("**Run ID:** workflow-20260605-101500");
     expect(built.kanbanContent).toContain("**Controller:** gui-kanban-dispatcher");
     expect(built.kanbanContent).toContain("**Pi session:** rpc-1 cockpit:7");
+    expect(built.kanbanContent).toContain("## Repo/branch/PR");
+    expect(built.kanbanContent).toContain("**PR URL:** pending");
+    expect(built.kanbanContent).toContain("**PR task link:** pending");
     expect(built.kanbanContent).toContain("**Current lane:** Coding");
     expect(built.kanbanContent).toContain("**Substate:** Running");
     expect(built.kanbanContent).toContain("**Next action:** Observe run.");

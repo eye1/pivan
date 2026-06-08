@@ -139,6 +139,11 @@ pub(crate) struct KanbanMetadata {
     base_branch: Option<String>,
     feature_branch: Option<String>,
     pr: Option<String>,
+    pr_number: Option<String>,
+    pr_url: Option<String>,
+    pr_state: Option<String>,
+    pr_ci: Option<String>,
+    pr_task_link: Option<String>,
     deploy_target: Option<String>,
     guardrails: Vec<KanbanGuardrail>,
     handoff_next_action: Option<String>,
@@ -170,6 +175,11 @@ impl KanbanMetadata {
             base_branch: None,
             feature_branch: None,
             pr: None,
+            pr_number: None,
+            pr_url: None,
+            pr_state: None,
+            pr_ci: None,
+            pr_task_link: None,
             deploy_target: None,
             guardrails: Vec::new(),
             handoff_next_action: None,
@@ -200,6 +210,11 @@ impl KanbanMetadata {
             || self.base_branch.is_some()
             || self.feature_branch.is_some()
             || self.pr.is_some()
+            || self.pr_number.is_some()
+            || self.pr_url.is_some()
+            || self.pr_state.is_some()
+            || self.pr_ci.is_some()
+            || self.pr_task_link.is_some()
             || self.deploy_target.is_some()
             || !self.guardrails.is_empty()
             || self.handoff_next_action.is_some()
@@ -242,7 +257,66 @@ pub(crate) fn read_task_kanban_metadata(
     let version = latest_version?;
     let kanban_path = task_path.join(version).join("kanban.md");
     let content = fs::read_to_string(kanban_path).ok()?;
-    Some(parse_kanban_metadata(&content))
+    let mut metadata = parse_kanban_metadata(&content);
+    apply_checklist_pr_fallback(task_path, version, &mut metadata);
+    Some(metadata)
+}
+
+fn apply_checklist_pr_fallback(task_path: &Path, version: &str, metadata: &mut KanbanMetadata) {
+    if metadata.pr.is_some() || metadata.pr_url.is_some() {
+        return;
+    }
+    let checklist_path = task_path.join(version).join("checklist.md");
+    let Ok(content) = fs::read_to_string(&checklist_path) else {
+        return;
+    };
+    let Some(pr_value) = find_pr_reference(&content) else {
+        return;
+    };
+    metadata.pr = Some(pr_value.clone());
+    if pr_value.starts_with("http://") || pr_value.starts_with("https://") {
+        metadata.pr_url = Some(pr_value.clone());
+    }
+    if let Some(number) = extract_pr_number(&pr_value) {
+        metadata.pr_number = Some(format!("#{number}"));
+    }
+    if metadata.pr_task_link.is_none() {
+        metadata.pr_task_link = Some(checklist_path.to_string_lossy().to_string());
+    }
+}
+
+fn find_pr_reference(content: &str) -> Option<String> {
+    for line in content.lines() {
+        if let Some(value) = line
+            .split_whitespace()
+            .find(|part| part.contains("/pull/") && part.starts_with("http"))
+        {
+            return Some(value.trim_end_matches([')', ',', '.']).to_string());
+        }
+        let lower = line.to_lowercase();
+        if lower.trim_start().starts_with("pr:") || lower.contains(" pr #") {
+            if let Some(number) = extract_pr_number(line) {
+                return Some(format!("#{number}"));
+            }
+        }
+    }
+    None
+}
+
+fn extract_pr_number(value: &str) -> Option<String> {
+    if let Some((_, rest)) = value.split_once("/pull/") {
+        let digits: String = rest.chars().take_while(|ch| ch.is_ascii_digit()).collect();
+        if !digits.is_empty() {
+            return Some(digits);
+        }
+    }
+    if let Some((_, rest)) = value.split_once('#') {
+        let digits: String = rest.chars().take_while(|ch| ch.is_ascii_digit()).collect();
+        if !digits.is_empty() {
+            return Some(digits);
+        }
+    }
+    None
 }
 
 fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
@@ -313,6 +387,21 @@ fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
             ("repo/branch/pr", "base branch") => metadata.base_branch = Some(value),
             ("repo/branch/pr", "feature branch") => metadata.feature_branch = Some(value),
             ("repo/branch/pr", "pr") => metadata.pr = Some(value),
+            ("repo/branch/pr", "pr number") | ("repo/branch/pr", "pr #") => {
+                metadata.pr_number = Some(value)
+            }
+            ("repo/branch/pr", "pr url") | ("repo/branch/pr", "pr link") => {
+                metadata.pr_url = Some(value)
+            }
+            ("repo/branch/pr", "pr state") | ("repo/branch/pr", "merge state") => {
+                metadata.pr_state = Some(value)
+            }
+            ("repo/branch/pr", "pr ci") | ("repo/branch/pr", "ci state") => {
+                metadata.pr_ci = Some(value)
+            }
+            ("repo/branch/pr", "pr task link") | ("repo/branch/pr", "task link") => {
+                metadata.pr_task_link = Some(value)
+            }
             ("repo/branch/pr", "deploy target") => metadata.deploy_target = Some(value),
             ("handoff", "next action") => metadata.handoff_next_action = Some(value),
             ("handoff", "resume prompt") => metadata.handoff_resume_prompt = Some(value),
@@ -563,6 +652,11 @@ mod tests {
 **Base branch:** origin/main
 **Feature branch:** e0007-demo
 **PR:** https://example.test/pr/1
+**PR number:** #1
+**PR URL:** https://example.test/pr/1
+**PR state:** clean
+**PR CI:** green
+**PR task link:** epics/E0007/T001-demo/v2/checklist.md
 **Deploy target:** none
 
 ## Guardrails
@@ -633,6 +727,17 @@ mod tests {
         assert_eq!(metadata.base_branch.as_deref(), Some("origin/main"));
         assert_eq!(metadata.feature_branch.as_deref(), Some("e0007-demo"));
         assert_eq!(metadata.pr.as_deref(), Some("https://example.test/pr/1"));
+        assert_eq!(metadata.pr_number.as_deref(), Some("#1"));
+        assert_eq!(
+            metadata.pr_url.as_deref(),
+            Some("https://example.test/pr/1")
+        );
+        assert_eq!(metadata.pr_state.as_deref(), Some("clean"));
+        assert_eq!(metadata.pr_ci.as_deref(), Some("green"));
+        assert_eq!(
+            metadata.pr_task_link.as_deref(),
+            Some("epics/E0007/T001-demo/v2/checklist.md")
+        );
         assert_eq!(metadata.guardrails.len(), 2);
         assert!(metadata.guardrails[0].checked);
         assert_eq!(metadata.guardrails[0].label, "Tests passed");
@@ -758,6 +863,33 @@ mod tests {
 
         let metadata = read_task_kanban_metadata(dir.path(), Some("v1")).unwrap();
         assert_eq!(metadata.current_lane.as_deref(), Some("Coding"));
+    }
+
+    #[test]
+    fn test_read_task_kanban_metadata_falls_back_to_checklist_pr() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("v1")).unwrap();
+        fs::write(
+            dir.path().join("v1").join("kanban.md"),
+            "## Lane\n\n**Current lane:** Review/PR\n",
+        )
+        .unwrap();
+        fs::write(
+            dir.path().join("v1").join("checklist.md"),
+            "## Status: 🟡 In progress\n\nPR: https://github.com/spletnik/repohub-gui/pull/55\n",
+        )
+        .unwrap();
+
+        let metadata = read_task_kanban_metadata(dir.path(), Some("v1")).unwrap();
+        assert_eq!(
+            metadata.pr_url.as_deref(),
+            Some("https://github.com/spletnik/repohub-gui/pull/55")
+        );
+        assert_eq!(metadata.pr_number.as_deref(), Some("#55"));
+        assert!(metadata
+            .pr_task_link
+            .as_deref()
+            .is_some_and(|value| value.ends_with("v1/checklist.md")));
     }
 
     #[test]

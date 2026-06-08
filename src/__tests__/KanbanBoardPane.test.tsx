@@ -615,6 +615,10 @@ describe("KanbanBoardPane", () => {
               kanban: kanbanMetadata({
                 featureBranch: "e0007-t145",
                 pr: "https://github.com/spletnik/repohub-gui/pull/5",
+                prNumber: "5",
+                prState: "clean",
+                prCi: "green",
+                prTaskLink: "epics/E0007/T145-branch-pr/v1/checklist.md",
               }),
             }),
           ],
@@ -650,7 +654,10 @@ describe("KanbanBoardPane", () => {
 
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).getByText(/PR recorded/)).toBeDefined();
+    expect(within(detail).getByText(/PR recorded · clean · CI green/)).toBeDefined();
+    expect(
+      within(detail).getByText(/epics\/E0007\/T145-branch-pr\/v1\/checklist.md/),
+    ).toBeDefined();
     expect(within(detail).getAllByText(/Feature worktree/).length).toBeGreaterThan(0);
     expect(within(detail).getByText("origin/e0007-t145")).toBeDefined();
     expect(within(detail).getByText("ahead 1")).toBeDefined();

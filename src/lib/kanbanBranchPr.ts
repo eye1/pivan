@@ -6,7 +6,10 @@ export type KanbanBranchPrSnapshot = {
   featureBranch: string;
   prLabel: string;
   prHref: string | null;
+  prNumberLabel: string;
   prStateLabel: string;
+  prCiLabel: string;
+  prTaskLinkLabel: string;
   dirtyStateLabel: string;
   dirtyTone: "clean" | "dirty" | "unknown";
   dirtyFileCount: number | null;
@@ -37,10 +40,33 @@ function metadataFeatureBranch(metadata: KanbanMetadata | null) {
   return value;
 }
 
+function normalizedMetadataValue(value: string | null | undefined) {
+  const normalized = normalize(value);
+  if (!normalized || normalized.toLowerCase() === "none") return "";
+  return normalized;
+}
+
 function metadataPr(metadata: KanbanMetadata | null) {
-  const value = normalize(metadata?.pr);
-  if (!value || value.toLowerCase() === "none") return "";
-  return value;
+  return normalizedMetadataValue(metadata?.prUrl) || normalizedMetadataValue(metadata?.pr);
+}
+
+function metadataPrNumber(metadata: KanbanMetadata | null, prValue: string) {
+  const explicit = normalizedMetadataValue(metadata?.prNumber);
+  if (explicit) return explicit.startsWith("#") ? explicit : `#${explicit}`;
+  const match = /(?:pull\/|#)(\d+)\b/.exec(prValue);
+  return match ? `#${match[1]}` : "";
+}
+
+function metadataPrState(metadata: KanbanMetadata | null) {
+  return normalizedMetadataValue(metadata?.prState);
+}
+
+function metadataPrCi(metadata: KanbanMetadata | null) {
+  return normalizedMetadataValue(metadata?.prCi);
+}
+
+function metadataPrTaskLink(metadata: KanbanMetadata | null) {
+  return normalizedMetadataValue(metadata?.prTaskLink);
 }
 
 function firstRecordedRepo(metadata: KanbanMetadata | null) {
@@ -51,12 +77,22 @@ function isPrUrl(value: string) {
   return /^https?:\/\//i.test(value);
 }
 
-function prState(value: string) {
+function prState(value: string, explicitState: string, explicitCi: string) {
   if (!value) return { label: "No PR recorded", href: null };
   if (value.toLowerCase() === "pending") return { label: "PR pending", href: null };
-  if (isPrUrl(value)) return { label: "PR recorded", href: value };
-  if (/^#\d+/.test(value)) return { label: "PR recorded", href: null };
-  return { label: "PR metadata recorded", href: null };
+  const stateParts = [explicitState, explicitCi ? `CI ${explicitCi}` : null].filter(
+    (part): part is string => Boolean(part),
+  );
+  const label = stateParts.length > 0 ? `PR recorded · ${stateParts.join(" · ")}` : "PR recorded";
+  if (isPrUrl(value)) return { label, href: value };
+  if (/^#\d+/.test(value)) return { label, href: null };
+  return {
+    label:
+      stateParts.length > 0
+        ? `PR metadata recorded · ${stateParts.join(" · ")}`
+        : "PR metadata recorded",
+    href: null,
+  };
 }
 
 function repoMatches(status: GitRepoStatus, repoNames: string[]) {
@@ -128,7 +164,11 @@ export function buildKanbanBranchPrSnapshot(
 ): KanbanBranchPrSnapshot {
   const status = findBestKanbanGitStatus(metadata, allReposGitStatus);
   const pr = metadataPr(metadata);
-  const prInfo = prState(pr);
+  const prNumber = metadataPrNumber(metadata, pr);
+  const prStateValue = metadataPrState(metadata);
+  const prCi = metadataPrCi(metadata);
+  const taskLink = metadataPrTaskLink(metadata);
+  const prInfo = prState(pr, prStateValue, prCi);
   const dirtyFileCount = status?.files.length ?? null;
   const dirtyTone = status ? "dirty" : "unknown";
   const dirtyStateLabel = status
@@ -141,7 +181,10 @@ export function buildKanbanBranchPrSnapshot(
     featureBranch: metadataFeatureBranch(metadata) || "—",
     prLabel: pr || "—",
     prHref: prInfo.href,
+    prNumberLabel: prNumber || "—",
     prStateLabel: prInfo.label,
+    prCiLabel: prCi || "—",
+    prTaskLinkLabel: taskLink || "—",
     dirtyStateLabel,
     dirtyTone,
     dirtyFileCount,

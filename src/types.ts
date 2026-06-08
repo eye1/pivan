@@ -89,6 +89,11 @@ export type KanbanMetadata = {
   baseBranch: string | null;
   featureBranch: string | null;
   pr: string | null;
+  prNumber?: string | null;
+  prUrl?: string | null;
+  prState?: string | null;
+  prCi?: string | null;
+  prTaskLink?: string | null;
   deployTarget: string | null;
   guardrails: KanbanGuardrail[];
   handoffNextAction: string | null;
