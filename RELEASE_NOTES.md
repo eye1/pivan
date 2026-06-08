@@ -17,6 +17,9 @@ Use this section for changes that will ship in the next version. When cutting a 
 - T201 — Added explicit RepoHub GUI versioning guardrails and release-note release-cut guidance so app/package/Tauri/Cargo versions stay aligned with versioned release notes.
   - Technical: `package.json` is the version source of truth, `npm run version:check` verifies mirrored Tauri/Cargo metadata, and the Rust About metadata reads the package version injected by `build.rs`.
   - Risk/Migration: release cuts now update package, Tauri, and Cargo versions together before moving `Unreleased` notes into a dated version heading.
+- T199 — Added a `scripts/prepare_worktree.sh` bootstrap/preflight helper so task-scoped worktrees install missing local npm dependencies, check Rust readiness, and print the standard isolated dev-smoke sequence before validation.
+  - Technical: default mode mutates only the current checkout's ignored `node_modules`; `--check` provides a non-mutating preflight for agents that need to detect missing setup.
+  - Risk/Migration: none.
 - T196 — Added a richer About dialog with version/build, workspace/runtime diagnostics, support links, and a copyable diagnostic summary.
   - Technical: replaces the native macOS About menu item with an in-app dialog backed by a low-risk Tauri metadata command and service-wrapped menu event.
   - Risk/Migration: none.

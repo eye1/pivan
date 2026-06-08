@@ -134,8 +134,17 @@ Current CI guardrails are:
 | Rust Coverage | `cargo llvm-cov --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json` |
 | Rust Dependencies | `cargo +nightly udeps --manifest-path src-tauri/Cargo.toml --all-targets` |
 
+Before running validation from a fresh task-scoped worktree, run:
+
+```bash
+scripts/prepare_worktree.sh
+```
+
+It verifies Node/npm, installs the current worktree's npm dependencies only when `node_modules` or required local binaries are missing/stale, checks Rust tooling, and prints the standard isolated dev-smoke command sequence. Use `scripts/prepare_worktree.sh --check` for a non-mutating preflight.
+
 Local helpers are **not** the source of truth:
 
+- `scripts/prepare_worktree.sh` prepares the local worktree so validation can run; it does not replace CI guardrails.
 - `test-all.sh` is a convenience smoke/check script and may not match GitHub Actions exactly.
 - `package.json` scripts define reusable commands, but the workflow decides which commands are required for CI.
 - If this documentation and `.github/workflows/ci.yaml` disagree, follow the workflow and update this section in the same change.

@@ -77,6 +77,10 @@ Repo-changing tasks should update [`RELEASE_NOTES.md`](RELEASE_NOTES.md) before 
 The single source of truth for required CI guardrails is [`.github/workflows/ci.yaml`](.github/workflows/ci.yaml). Check that workflow before claiming "guardrails passed" or pushing a CI-bound change.
 
 ```bash
+# First-time task worktree setup/preflight. Installs this worktree's npm deps
+# only when node_modules or required local binaries are missing/stale.
+scripts/prepare_worktree.sh
+
 # Local convenience script — useful, but not CI-equivalent
 ./test-all.sh
 

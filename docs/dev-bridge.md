@@ -13,6 +13,13 @@ It is intentionally local and opt-in:
 
 ### Dev build
 
+Prepare a fresh task worktree before launching so `npx tauri dev`, bridge scripts, and later validation commands use local dependencies instead of failing on missing `vite`, `tauri`, `vitest`, or `prettier` binaries:
+
+```bash
+# From the RepoHub GUI repo root or task worktree
+scripts/prepare_worktree.sh
+```
+
 ```bash
 # From the RepoHub GUI repo root
 KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
