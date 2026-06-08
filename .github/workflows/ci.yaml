@@ -6,9 +6,12 @@ name: CI
 on:
   push:
 
+# Keep feature/task branches isolated from each other while still replacing stale
+# same-branch CI on repeated pushes. Main post-merge CI is never cancelled so
+# every merged PR keeps a complete validation record even during rapid merges.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   node-checks:
