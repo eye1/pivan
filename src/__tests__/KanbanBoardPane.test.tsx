@@ -132,7 +132,8 @@ describe("KanbanBoardPane", () => {
     expect(screen.queryByText("Status and overlays")).toBeNull();
     expect(screen.getByText("projection-board")).toBeDefined();
     expect(screen.getByText("metadata-parser")).toBeDefined();
-    expect(screen.getByText("qa-task")).toBeDefined();
+    const qaCard = screen.getByText("qa-task").closest("article")!;
+    expect(within(qaCard).getByText("E0008")).toBeDefined();
   });
 
   it("shows a task-specific card summary and richer tooltip", () => {
@@ -141,6 +142,7 @@ describe("KanbanBoardPane", () => {
       screen.getByText("Make the projection board easy to understand at a glance."),
     ).toBeDefined();
     const cardButton = screen.getByTitle(/About \(checklist Goal\): Make the projection board/i);
+    expect(cardButton.getAttribute("title")).toContain("Epic: E0007");
     expect(cardButton.getAttribute("title")).toContain("Lane:");
   });
 
@@ -259,7 +261,8 @@ describe("KanbanBoardPane", () => {
 
     expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
     const card = screen.getByText("metadata-parser").closest("article")!;
-    expect(within(card).getByText("PR ready")).toBeDefined();
+    expect(within(card).getByText("E0007")).toBeDefined();
+    expect(within(card).queryByText("PR ready")).toBeNull();
     expect(within(card).queryByText("kanban.md")).toBeNull();
     expect(within(card).queryByText("Guardrails 1/2")).toBeNull();
     expect(within(card).getByText(/Review explicit metadata\./)).toBeDefined();

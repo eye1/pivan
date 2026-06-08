@@ -548,7 +548,6 @@ function CardSignalBadges({
     <>
       {card.overlays.blocked ? <KanbanBadge tone="danger">blocked</KanbanBadge> : null}
       {card.overlays.qaFailed ? <KanbanBadge tone="danger">QA failed</KanbanBadge> : null}
-      {card.overlays.prReady ? <KanbanBadge tone="success">PR ready</KanbanBadge> : null}
       {traceability.resumeAvailable ? (
         <KanbanBadge tone="warning">resume available</KanbanBadge>
       ) : null}
@@ -587,7 +586,6 @@ function KanbanCardView({
     card.overlays.blocked ? "is-blocked" : "",
     card.overlays.qaFailed ? "is-qa-failed" : "",
     card.overlays.highRisk ? "is-high-risk" : "",
-    card.overlays.prReady ? "is-pr-ready" : "",
     card.overlays.running ? "is-running" : "",
   ]
     .filter(Boolean)
@@ -603,6 +601,9 @@ function KanbanCardView({
       >
         <span className="kanban-card-title-row">
           <span className="kanban-card-task-id">{task.id}</span>
+          <span className="kanban-card-epic-tag" aria-label={`Epic ${card.epicTag}`}>
+            {card.epicTag}
+          </span>
           <span className="kanban-card-title">{task.slug}</span>
           {card.overlays.locked ? (
             <span

@@ -46,6 +46,7 @@ export type KanbanCard = {
   laneReason: string;
   laneSource: "explicit" | "derived";
   nextAction: string;
+  epicTag: string;
   summary: string;
   summarySource: string;
   tooltip: string;
@@ -318,6 +319,7 @@ function buildCardTooltip({
   metadata,
   laneId,
   laneReason,
+  epicTag,
   summary,
   summarySource,
   nextAction,
@@ -326,6 +328,7 @@ function buildCardTooltip({
   metadata: KanbanMetadata | null;
   laneId: KanbanLaneId;
   laneReason: string;
+  epicTag: string;
   summary: string;
   summarySource: string;
   nextAction: string;
@@ -333,6 +336,7 @@ function buildCardTooltip({
   const detail = deriveCardDetail(task, metadata, summary);
   const lines = [
     `${task.id} · ${task.slug}`,
+    `Epic: ${epicTag}`,
     `About (${summarySource}): ${summary}`,
     detail ? `Detail (${detail.source}): ${detail.text}` : null,
     isLowSignalCardText(nextAction) ? null : `Next: ${tidyCardText(nextAction, 190)}`,
@@ -459,6 +463,7 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
             ? `unrecognized kanban.md lane: ${metadata.currentLane}; fallback ${derived.reason}`
             : derived.reason;
       const nextAction = metadata?.handoffNextAction ?? nextActionForLane(laneId);
+      const epicTag = epic.id;
       const summary = deriveCardSummary(task, metadata);
       const { passed, total } = guardrailSummary(metadata);
       return {
@@ -471,6 +476,7 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
         laneReason,
         laneSource,
         nextAction,
+        epicTag,
         summary: summary.text,
         summarySource: summary.source,
         tooltip: buildCardTooltip({
@@ -478,6 +484,7 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
           metadata,
           laneId,
           laneReason,
+          epicTag,
           summary: summary.text,
           summarySource: summary.source,
           nextAction,

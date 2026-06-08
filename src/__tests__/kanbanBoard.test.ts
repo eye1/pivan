@@ -202,6 +202,7 @@ describe("kanbanBoard derivation", () => {
 
     const [card] = deriveKanbanCards(workspace.epics);
     expect(card?.epicId).toBe("E0007");
+    expect(card?.epicTag).toBe("E0007");
     expect(card?.laneId).toBe("qa");
     expect(card?.overlays.locked).toBe(true);
     expect(card?.overlays.running).toBe(true);
