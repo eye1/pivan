@@ -81,8 +81,9 @@ function contextLoadFromPath(
 ): Pick<ContextLoadSummary, "kind" | "name" | "path"> | null {
   if (!path) return null;
   const parts = path.split(/[\\/]+/).filter(Boolean);
+  const lowerParts = parts.map((part) => part.toLowerCase());
 
-  const skillIndex = parts.lastIndexOf("skills");
+  const skillIndex = lowerParts.lastIndexOf("skills");
   if (skillIndex !== -1) {
     const next = parts[skillIndex + 1];
     if (next && next.toLowerCase() !== "skill.md") {
@@ -90,9 +91,16 @@ function contextLoadFromPath(
     }
   }
 
-  const claudeIndex = parts.lastIndexOf(".claude");
-  if (claudeIndex !== -1 && parts[claudeIndex + 1] === "commands") {
-    const fileName = parts[parts.length - 1] ?? "command";
+  const commandsIndex = lowerParts.lastIndexOf("commands");
+  const configRootIndex = Math.max(
+    lowerParts.lastIndexOf(".claude"),
+    lowerParts.lastIndexOf(".pi"),
+  );
+  const lastPart = parts[parts.length - 1] ?? "";
+  const isCommandDoc =
+    configRootIndex !== -1 && commandsIndex > configRootIndex && /\.md$/i.test(lastPart);
+  if (isCommandDoc) {
+    const fileName = lastPart || "command";
     const name = fileName.replace(/\.md$/i, "");
     if (name) return { kind: "command", name, path };
   }

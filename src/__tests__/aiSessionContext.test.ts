@@ -76,6 +76,52 @@ describe("deriveAiSessionContext", () => {
     ]);
   });
 
+  it("detects startup command and skill docs from nested config paths", () => {
+    const context = deriveAiSessionContext([
+      {
+        type: "tool-use",
+        id: "plugin-command",
+        name: "read",
+        input: {
+          path: "/Users/eyeone/.claude/plugins/marketplaces/claude-plugins-official/plugins/code-review/commands/code-review.md",
+        },
+        ts: 10,
+      },
+      {
+        type: "tool-use",
+        id: "pi-command",
+        name: "read",
+        input: { file_path: "/Users/eyeone/.pi/commands/session-audit.md" },
+        ts: 11,
+      },
+      {
+        type: "compact",
+        id: "tool-result:startup-skill:12",
+        title: "Result: read",
+        originalType: "tool-result",
+        toolUseId: "startup-skill",
+        toolName: "read",
+        filePath: "/Users/eyeone/.pi/agent/skills/agent-skill/ast-grep/skills/ast-grep/SKILL.md",
+        isError: false,
+        resultMeta: "42 lines",
+        ts: 12,
+      },
+      {
+        type: "tool-use",
+        id: "generic-read",
+        name: "read",
+        input: { path: "/workspace/src/commands/not-a-slash-command.ts" },
+        ts: 13,
+      },
+    ]);
+
+    expect(context.contextLoads).toEqual([
+      expect.objectContaining({ kind: "skill", name: "ast-grep", readCount: 1 }),
+      expect.objectContaining({ kind: "command", name: "session-audit", readCount: 1 }),
+      expect.objectContaining({ kind: "command", name: "code-review", readCount: 1 }),
+    ]);
+  });
+
   it("retains compacted historical message summaries", () => {
     const context = deriveAiSessionContext([
       {
