@@ -2,13 +2,21 @@
 
 RepoHub GUI keeps operator-facing release notes here. Add entries while doing the source change, not after the task is otherwise complete.
 
+**Current app version:** 0.1.0
+**Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
+
 ## Unreleased
+
+Use this section for changes that will ship in the next version. When cutting a release, move these bullets under `## x.y.z — YYYY-MM-DD`, update the app version metadata, and leave empty category headings under `Unreleased`.
 
 ### Added
 
 - T204 — Added a format-preserving Kanban one-session transition helper and prompt phase ladder so autonomous task runs can move cards through Coding, QA, Review/PR, and terminal gate substates without ad-hoc `kanban.md` edits.
   - Technical: adds `scripts/kanban_session_transition.py` phase presets plus scheduler prompt guidance; terminal-state verification remains read-only.
   - Risk/Migration: none.
+- T201 — Added explicit RepoHub GUI versioning guardrails and release-note release-cut guidance so app/package/Tauri/Cargo versions stay aligned with versioned release notes.
+  - Technical: `package.json` is the version source of truth, `npm run version:check` verifies mirrored Tauri/Cargo metadata, and the Rust About metadata reads the package version injected by `build.rs`.
+  - Risk/Migration: release cuts now update package, Tauri, and Cargo versions together before moving `Unreleased` notes into a dated version heading.
 - T196 — Added a richer About dialog with version/build, workspace/runtime diagnostics, support links, and a copyable diagnostic summary.
   - Technical: replaces the native macOS About menu item with an in-app dialog backed by a low-risk Tauri metadata command and service-wrapped menu event.
   - Risk/Migration: none.
@@ -44,6 +52,10 @@ RepoHub GUI keeps operator-facing release notes here. Add entries while doing th
 - T188 / PR #40 — Restored the recent AI messages picker so thinking-only sessions stay hidden by default until the operator toggles thinking on.
   - Technical: preserves the cockpit latest-message thinking fallback while making the picker’s assistant-only filter authoritative again.
   - Risk/Migration: none.
+
+## Version history
+
+No versioned release has been cut from this repository-local changelog yet. The first release cut should move applicable `Unreleased` bullets under a dated `## 0.1.0 — YYYY-MM-DD` (or the chosen next version) heading.
 
 ## Entry format
 

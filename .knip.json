@@ -4,6 +4,7 @@
     "src/__tests__/setup.ts",
     "src/__tests__/test-utils.tsx",
     "src-tauri/target/**",
+    "scripts/check-version-consistency.mjs",
     "scripts/perf-trace-graph.mjs"
   ],
   "ignoreDependencies": [

@@ -213,7 +213,9 @@ fn get_about_info() -> AboutInfo {
     AboutInfo {
         app_name: "RepoHub GUI".to_string(),
         package_name: env!("CARGO_PKG_NAME").to_string(),
-        version: env!("CARGO_PKG_VERSION").to_string(),
+        version: option_env!("REPOHUB_APP_VERSION")
+            .unwrap_or(env!("CARGO_PKG_VERSION"))
+            .to_string(),
         build_mode: build_mode.to_string(),
         commit_sha: option_env!("REPOHUB_GIT_SHA")
             .or(option_env!("GIT_COMMIT_SHA"))

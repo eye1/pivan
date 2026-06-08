@@ -3,6 +3,7 @@
 # Output: src-tauri/target/release/repohub-gui (binary)
 #         src-tauri/target/release/bundle/dmg/ (DMG installer)
 cd "$(dirname "$0")"
+npm run version:check
 echo "🔨 Building RepoHub GUI (release)..."
 PATH="$PATH:/Users/eyeone/.cargo/bin" npx tauri build
 echo "✅ Build complete"
