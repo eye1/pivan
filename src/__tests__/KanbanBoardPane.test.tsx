@@ -77,6 +77,7 @@ function renderBoard(selectedTaskPath = "/ws/epics/E0007/T140-projection-board")
             statusText: "🟡 In progress",
             progressPercent: 50,
             progressText: "50%",
+            goalText: "Make the projection board easy to understand at a glance.",
           }),
           makeTaskSummary({
             id: "T141",
@@ -132,6 +133,15 @@ describe("KanbanBoardPane", () => {
     expect(screen.getByText("projection-board")).toBeDefined();
     expect(screen.getByText("metadata-parser")).toBeDefined();
     expect(screen.getByText("qa-task")).toBeDefined();
+  });
+
+  it("shows a task-specific card summary and richer tooltip", () => {
+    renderBoard();
+    expect(
+      screen.getByText("Make the projection board easy to understand at a glance."),
+    ).toBeDefined();
+    const cardButton = screen.getByTitle(/About \(checklist Goal\): Make the projection board/i);
+    expect(cardButton.getAttribute("title")).toContain("Lane:");
   });
 
   it("filters cards by search", () => {

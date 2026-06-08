@@ -251,6 +251,54 @@ describe("kanbanBoard derivation", () => {
     expect(card?.overlays.prReady).toBe(true);
   });
 
+  it("derives card summary from task-specific canonical content before generic lane actions", () => {
+    const [card] = deriveKanbanCards([
+      {
+        id: "E0007",
+        slug: "repohub-gui",
+        path: "/ws/epics/E0007-repohub-gui",
+        statusText: "🟡 In progress",
+        tasks: [
+          makeTaskSummary({
+            slug: "kanban-card-summary-tooltip-signal",
+            progressPercent: 10,
+            goalText:
+              "Make Kanban cards explain what each task is about instead of repeating boilerplate.",
+          }),
+        ],
+      },
+    ]);
+
+    expect(card?.nextAction).toBe("Complete planning and entry criteria.");
+    expect(card?.summary).toContain("Kanban cards explain what each task is about");
+    expect(card?.summarySource).toBe("checklist Goal");
+    expect(card?.showNextAction).toBe(false);
+    expect(card?.tooltip).toContain("About (checklist Goal)");
+    expect(card?.tooltip).not.toContain("Next: Complete planning and entry criteria.");
+  });
+
+  it("falls back through notes and plan content while suppressing generic plan text", () => {
+    const [card] = deriveKanbanCards([
+      {
+        id: "E0007",
+        slug: "repohub-gui",
+        path: "/ws/epics/E0007-repohub-gui",
+        statusText: "🟡 In progress",
+        tasks: [
+          makeTaskSummary({
+            goalText: "Define plan and checklist.",
+            notesText: "Created from operator request: Show the dispatcher prompt on the card.",
+            planGoalText: "Define plan and checklist.",
+          }),
+        ],
+      },
+    ]);
+
+    expect(card?.summary).toBe("Show the dispatcher prompt on the card.");
+    expect(card?.summarySource).toBe("checklist Notes");
+    expect(card?.tooltip).toContain("Show the dispatcher prompt on the card.");
+  });
+
   it("groups cards by all lanes with empty lane arrays", () => {
     const cards = deriveKanbanCards([
       {

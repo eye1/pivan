@@ -12,6 +12,10 @@ function task(overrides: Partial<TaskSummary> = {}): TaskSummary {
     statusText: "🟡 In progress",
     progressText: "50%",
     progressPercent: 50,
+    goalText: null,
+    notesText: null,
+    planGoalText: null,
+    planSummaryText: null,
     lock: null,
     ...overrides,
   };

@@ -107,6 +107,10 @@ struct TaskSummary {
     status_text: Option<String>,
     progress_text: Option<String>,
     progress_percent: Option<u8>,
+    goal_text: Option<String>,
+    notes_text: Option<String>,
+    plan_goal_text: Option<String>,
+    plan_summary_text: Option<String>,
     lock: Option<LockInfo>,
     kanban: Option<task_metadata::KanbanMetadata>,
 }

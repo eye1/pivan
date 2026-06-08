@@ -135,6 +135,8 @@ function cardMatchesSearch(card: KanbanCard, query: string) {
     card.metadata?.substate ?? "",
     card.metadata?.featureBranch ?? "",
     card.metadata?.pr ?? "",
+    card.summary,
+    card.tooltip,
     card.metadata?.handoffNextAction ?? "",
     card.metadata?.scheduler?.runState ?? "",
     card.metadata?.scheduler?.runId ?? "",
@@ -596,7 +598,7 @@ function KanbanCardView({
       <button
         className="kanban-card-main"
         type="button"
-        title="Show Kanban details for this task"
+        title={card.tooltip}
         onClick={() => onShowDetails(card)}
       >
         <span className="kanban-card-title-row">
@@ -622,7 +624,10 @@ function KanbanCardView({
             <TaskStatusBadge task={task} />
           </span>
         </span>
-        <span className="kanban-card-next-action">{card.nextAction}</span>
+        <span className="kanban-card-summary">{card.summary}</span>
+        {card.showNextAction ? (
+          <span className="kanban-card-next-action">Next: {card.nextAction}</span>
+        ) : null}
       </button>
 
       <div className="kanban-card-overlays" aria-label="Card overlays">
@@ -739,6 +744,9 @@ function KanbanDetailRail({
       </header>
 
       <section className="kanban-detail-section">
+        <h3>About this task</h3>
+        <p>{card.summary}</p>
+        <p className="kanban-branch-muted">Summary source: {card.summarySource}</p>
         <h3>Next action</h3>
         <p>{metadata?.handoffNextAction ?? card.nextAction}</p>
         <div className="kanban-card-overlays">

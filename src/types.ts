@@ -109,6 +109,10 @@ export type TaskSummary = {
   statusText: string | null;
   progressText: string | null;
   progressPercent: number | null;
+  goalText?: string | null;
+  notesText?: string | null;
+  planGoalText?: string | null;
+  planSummaryText?: string | null;
   lock: LockInfo | null;
   kanban?: KanbanMetadata | null;
 };

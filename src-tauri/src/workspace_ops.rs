@@ -543,6 +543,86 @@ fn read_epic_status(epic_md_path: &Path) -> Option<String> {
     })
 }
 
+fn clean_task_excerpt_line(line: &str) -> Option<String> {
+    let mut cleaned = line.trim();
+    if cleaned.is_empty() || cleaned.starts_with("← ") || cleaned.starts_with('→') {
+        return None;
+    }
+    cleaned = cleaned.trim_start_matches(['-', '*', ' ']).trim();
+    if cleaned.starts_with("[ ]") || cleaned.starts_with("[x]") || cleaned.starts_with("[X]") {
+        cleaned = cleaned[3..].trim();
+    }
+    cleaned = cleaned
+        .trim_start_matches(|ch: char| ch.is_ascii_digit() || ['.', ')'].contains(&ch))
+        .trim();
+    let cleaned = cleaned
+        .replace('`', "")
+        .replace("**", "")
+        .replace("__", "")
+        .trim()
+        .to_string();
+    if cleaned.is_empty() || cleaned.starts_with('#') {
+        None
+    } else {
+        Some(cleaned)
+    }
+}
+
+fn extract_markdown_section(content: &str, heading: &str) -> Option<String> {
+    let target = format!("## {}", heading);
+    let mut in_section = false;
+    let mut lines = Vec::new();
+
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed == target {
+            in_section = true;
+            continue;
+        }
+        if in_section && trimmed.starts_with("## ") {
+            break;
+        }
+        if in_section {
+            lines.push(line);
+        }
+    }
+
+    let mut excerpt_parts = Vec::new();
+    for line in lines {
+        if let Some(cleaned) = clean_task_excerpt_line(line) {
+            excerpt_parts.push(cleaned);
+            if excerpt_parts.join(" ").chars().count() >= 220 {
+                break;
+            }
+        } else if !excerpt_parts.is_empty() {
+            break;
+        }
+    }
+
+    let excerpt = excerpt_parts.join(" ");
+    if excerpt.is_empty() {
+        None
+    } else {
+        Some(trim_excerpt(&excerpt, 220))
+    }
+}
+
+fn trim_excerpt(value: &str, max_chars: usize) -> String {
+    let mut output: String = value.chars().take(max_chars).collect();
+    if value.chars().count() > max_chars {
+        output = output
+            .trim_end_matches(|ch: char| ch.is_whitespace() || ch == ',' || ch == ';')
+            .to_string();
+        output.push('…');
+    }
+    output
+}
+
+fn read_optional_section(path: &Path, heading: &str) -> Option<String> {
+    let content = fs::read_to_string(path).ok()?;
+    extract_markdown_section(&content, heading)
+}
+
 fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
     let mut tasks = Vec::new();
 
@@ -566,6 +646,18 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
         } else {
             (None, None, None)
         };
+        let version_path = latest_version
+            .as_ref()
+            .map(|version| task_path.join(version));
+        let plan_path = version_path.as_ref().map(|path| path.join("plan.md"));
+        let goal_text = read_optional_section(&checklist_path, "Goal");
+        let notes_text = read_optional_section(&checklist_path, "Notes");
+        let plan_goal_text = plan_path
+            .as_ref()
+            .and_then(|path| read_optional_section(path, "Goal"));
+        let plan_summary_text = plan_path
+            .as_ref()
+            .and_then(|path| read_optional_section(path, "Approach"));
         let lock = read_task_lock(&task_path.join(".lock"));
         let kanban = read_task_kanban_metadata(&task_path, latest_version.as_deref());
 
@@ -578,6 +670,10 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
             status_text,
             progress_text,
             progress_percent,
+            goal_text,
+            notes_text,
+            plan_goal_text,
+            plan_summary_text,
             lock,
             kanban,
         });

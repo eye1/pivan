@@ -46,6 +46,10 @@ export type KanbanCard = {
   laneReason: string;
   laneSource: "explicit" | "derived";
   nextAction: string;
+  summary: string;
+  summarySource: string;
+  tooltip: string;
+  showNextAction: boolean;
   metadata: KanbanMetadata | null;
   guardrailsPassed: number | null;
   guardrailsTotal: number | null;
@@ -220,6 +224,124 @@ function nextActionForLane(laneId: KanbanLaneId) {
   }
 }
 
+const GENERIC_CARD_TEXT = new Set([
+  "define plan and checklist",
+  "complete planning and entry criteria",
+  "record findings and implementation approach",
+  "continue implementation on the task branch",
+  "run guardrails and capture smoke evidence",
+  "open/update pr and process review",
+  "confirm merge/build/deploy approvals",
+  "closed or cancelled",
+]);
+
+function normalizeCardText(value: string) {
+  return value
+    .trim()
+    .replace(/^created from operator request:\s*/i, "")
+    .replace(/^operator request:\s*/i, "")
+    .replace(/\s+/g, " ")
+    .replace(/[.。]+$/, "")
+    .toLowerCase();
+}
+
+function tidyCardText(value: string, maxLength = 165) {
+  const tidied = value
+    .trim()
+    .replace(/^created from operator request:\s*/i, "")
+    .replace(/^operator request:\s*/i, "")
+    .replace(/\s+/g, " ");
+  if (tidied.length <= maxLength) return tidied;
+  return `${tidied.slice(0, maxLength).trimEnd()}…`;
+}
+
+function isLowSignalCardText(value: string | null | undefined) {
+  if (!value) return true;
+  const normalized = normalizeCardText(value);
+  return (
+    normalized.length < 12 ||
+    GENERIC_CARD_TEXT.has(normalized) ||
+    /^phase \d+\b/.test(normalized) ||
+    /^define (the )?plan/.test(normalized) ||
+    /^write (the )?plan/.test(normalized)
+  );
+}
+
+function humanizeTaskSlug(slug: string) {
+  return slug
+    .replace(/[-_]+/g, " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase())
+    .trim();
+}
+
+function firstUsefulText(
+  candidates: Array<{ text: string | null | undefined; source: string }>,
+  exclude?: string,
+) {
+  const excluded = exclude ? normalizeCardText(exclude) : null;
+  for (const candidate of candidates) {
+    if (isLowSignalCardText(candidate.text)) continue;
+    const text = tidyCardText(candidate.text ?? "");
+    if (excluded && normalizeCardText(text) === excluded) continue;
+    return { text, source: candidate.source };
+  }
+  return null;
+}
+
+function deriveCardSummary(task: TaskSummary, metadata: KanbanMetadata | null) {
+  const candidates = [
+    { text: task.goalText, source: "checklist Goal" },
+    { text: task.notesText, source: "checklist Notes" },
+    { text: task.planGoalText, source: "plan Goal" },
+    { text: task.planSummaryText, source: "plan Approach" },
+    { text: metadata?.handoffNextAction, source: "Kanban next action" },
+  ];
+  return firstUsefulText(candidates) ?? { text: humanizeTaskSlug(task.slug), source: "task slug" };
+}
+
+function deriveCardDetail(task: TaskSummary, metadata: KanbanMetadata | null, summary: string) {
+  return firstUsefulText(
+    [
+      { text: metadata?.scheduler?.lastOutcome, source: "last outcome" },
+      { text: metadata?.handoffEvidence, source: "handoff evidence" },
+      { text: metadata?.handoffNextAction, source: "next action" },
+      { text: task.notesText, source: "checklist Notes" },
+      { text: task.planSummaryText, source: "plan Approach" },
+      { text: task.planGoalText, source: "plan Goal" },
+    ],
+    summary,
+  );
+}
+
+function buildCardTooltip({
+  task,
+  metadata,
+  laneId,
+  laneReason,
+  summary,
+  summarySource,
+  nextAction,
+}: {
+  task: TaskSummary;
+  metadata: KanbanMetadata | null;
+  laneId: KanbanLaneId;
+  laneReason: string;
+  summary: string;
+  summarySource: string;
+  nextAction: string;
+}) {
+  const detail = deriveCardDetail(task, metadata, summary);
+  const lines = [
+    `${task.id} · ${task.slug}`,
+    `About (${summarySource}): ${summary}`,
+    detail ? `Detail (${detail.source}): ${detail.text}` : null,
+    isLowSignalCardText(nextAction) ? null : `Next: ${tidyCardText(nextAction, 190)}`,
+    `Lane: ${metadata?.currentLane ?? getKanbanLaneTitle(laneId)} — ${laneReason}`,
+    task.statusText ? `Status: ${task.statusText}` : null,
+  ];
+  return lines.filter((line): line is string => Boolean(line)).join("\n");
+}
+
 function taskStatusCategory(task: TaskSummary): KanbanCardStatus {
   if (isDoneTask(task)) return "done";
   if (isActiveTask(task)) return "active";
@@ -327,6 +449,13 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
       const explicitLane = laneFromMetadata(metadata);
       const laneId = explicitLane ?? derived.laneId;
       const laneSource = explicitLane ? "explicit" : "derived";
+      const laneReason = explicitLane
+        ? `kanban.md current lane: ${metadata?.currentLane}`
+        : metadata?.currentLane
+          ? `unrecognized kanban.md lane: ${metadata.currentLane}; fallback ${derived.reason}`
+          : derived.reason;
+      const nextAction = metadata?.handoffNextAction ?? nextActionForLane(laneId);
+      const summary = deriveCardSummary(task, metadata);
       const { passed, total } = guardrailSummary(metadata);
       return {
         epicId: epic.id,
@@ -335,13 +464,23 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
         task,
         laneId,
         status: taskStatusCategory(task),
-        laneReason: explicitLane
-          ? `kanban.md current lane: ${metadata?.currentLane}`
-          : metadata?.currentLane
-            ? `unrecognized kanban.md lane: ${metadata.currentLane}; fallback ${derived.reason}`
-            : derived.reason,
+        laneReason,
         laneSource,
-        nextAction: metadata?.handoffNextAction ?? nextActionForLane(laneId),
+        nextAction,
+        summary: summary.text,
+        summarySource: summary.source,
+        tooltip: buildCardTooltip({
+          task,
+          metadata,
+          laneId,
+          laneReason,
+          summary: summary.text,
+          summarySource: summary.source,
+          nextAction,
+        }),
+        showNextAction:
+          !isLowSignalCardText(nextAction) &&
+          normalizeCardText(nextAction) !== normalizeCardText(summary.text),
         metadata,
         guardrailsPassed: passed,
         guardrailsTotal: total,
