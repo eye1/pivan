@@ -8,6 +8,12 @@ RepoHub GUI keeps operator-facing release notes here. Add entries while doing th
 
 - T185 — Added this release-note process pilot so RepoHub GUI changes have a standard close-time place to record operator-facing changes, technical notes, and migration/risk notes when needed.
 
+### Fixed
+
+- T188 / PR #40 — Restored the recent AI messages picker so thinking-only sessions stay hidden by default until the operator toggles thinking on.
+  - Technical: preserves the cockpit latest-message thinking fallback while making the picker’s assistant-only filter authoritative again.
+  - Risk/Migration: none.
+
 ## Entry format
 
 Use the most specific heading that applies (`Added`, `Changed`, `Fixed`, `Removed`, `Security`, or `Internal`). Keep each bullet concise and operator-facing first:
