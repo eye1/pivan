@@ -8,6 +8,7 @@ usage() {
   cat <<'USAGE'
 Usage:
   scripts/dev_bridge.sh health
+  scripts/dev_bridge.sh wait-health [timeout-ms]
   scripts/dev_bridge.sh get-state
   scripts/dev_bridge.sh get-memory
   scripts/dev_bridge.sh get-dom-stats
@@ -28,6 +29,7 @@ Usage:
   scripts/dev_bridge.sh raw '<command-json>'
 
 Examples:
+  scripts/dev_bridge.sh wait-health 60000
   scripts/dev_bridge.sh get-state
   scripts/dev_bridge.sh get-memory
   scripts/dev_bridge.sh get-dom-stats
@@ -61,6 +63,49 @@ post_json() {
     2*) ;;
     *) exit 22 ;;
   esac
+}
+
+wait_health() {
+  if [ -n "${1:-}" ]; then
+    timeout_ms=$1
+  else
+    timeout_ms=${REPOHUB_DEV_BRIDGE_WAIT_TIMEOUT_MS:-60000}
+  fi
+
+  case "$timeout_ms" in
+    ''|*[!0-9]*) echo "wait-health timeout must be a non-negative integer in milliseconds" >&2; exit 2 ;;
+  esac
+
+  deadline=$(( $(date +%s) + (timeout_ms + 999) / 1000 ))
+  echo "Waiting for dev bridge health at $URL/health (timeout ${timeout_ms}ms)..." >&2
+
+  while :; do
+    tmp_body=$(mktemp "${TMPDIR:-/tmp}/repohub-bridge-health.XXXXXX")
+    ready_body=$(mktemp "${TMPDIR:-/tmp}/repohub-bridge-ready.XXXXXX")
+    if curl -fsS --max-time 2 -o "$tmp_body" "$URL/health" >/dev/null 2>&1; then
+      ready_status=$(curl -sS --max-time 3 -o "$ready_body" -w '%{http_code}' -X POST "$URL/command" \
+        -H 'Content-Type: application/json' \
+        --data-binary '{"type":"get-state","responseTimeoutMs":1000}' 2>/dev/null || true)
+      case "$ready_status" in
+        2*)
+          cat "$tmp_body"
+          rm -f "$tmp_body" "$ready_body"
+          printf '\n'
+          exit 0
+          ;;
+      esac
+    fi
+    rm -f "$tmp_body" "$ready_body"
+
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      echo "Dev bridge did not become healthy within ${timeout_ms}ms: $URL/health" >&2
+      echo "Set REPOHUB_DEV_BRIDGE_PORT to the bridge port printed by launch-dev.sh for isolated worktrees." >&2
+      echo "The bridge must answer /health and complete a get-state command before wait-health succeeds." >&2
+      exit 1
+    fi
+
+    sleep 1
+  done
 }
 
 json_type() {
@@ -99,6 +144,10 @@ case "${1:-}" in
   health)
     curl -fsS "$URL/health"
     printf '\n'
+    ;;
+  wait-health)
+    if [ $# -gt 2 ]; then usage >&2; exit 2; fi
+    wait_health "${2:-}"
     ;;
   get-state|get-memory|get-dom-stats|open-cockpit|toggle-cockpit|open-pi-session|close-active-tab|close-all-diff-tabs)
     json_type "$1" | while IFS= read -r json; do post_json "$json"; done

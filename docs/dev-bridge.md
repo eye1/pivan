@@ -18,10 +18,19 @@ It is intentionally local and opt-in:
 KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
 ```
 
-For feature worktrees, `launch-dev.sh` prints the isolated bridge port. Use it when driving that instance:
+For feature worktrees, `launch-dev.sh` prints the isolated bridge port. Use it when driving that instance, and prefer the bounded wait helper before the first bridge command so Rust/Vite startup does not race the smoke script:
 
 ```bash
-REPOHUB_DEV_BRIDGE_PORT=<printed-port> scripts/dev_bridge.sh health
+REPOHUB_DEV_BRIDGE_PORT=<printed-port> scripts/dev_bridge.sh wait-health 60000
+```
+
+For repeatable per-task smoke runs, set all instance ports explicitly and carry the same bridge port into every bridge command:
+
+```bash
+REPOHUB_DEV_INSTANCE_ID=t191 REPOHUB_DEV_PORT=15191 REPOHUB_DEV_BRIDGE_PORT=18191 \
+  KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
+REPOHUB_DEV_BRIDGE_PORT=18191 scripts/dev_bridge.sh wait-health 60000
+REPOHUB_DEV_BRIDGE_PORT=18191 scripts/dev_bridge.sh open-cockpit
 ```
 
 ### Production build
@@ -66,8 +75,8 @@ Confirm the bridge is up:
 
 ```bash
 curl -fsS http://127.0.0.1:17654/health
-# or, for a non-default isolated dev bridge:
-REPOHUB_DEV_BRIDGE_PORT=<printed-port> scripts/dev_bridge.sh health
+# or, for a non-default isolated dev bridge, wait until startup is healthy:
+REPOHUB_DEV_BRIDGE_PORT=<printed-port> scripts/dev_bridge.sh wait-health 60000
 ```
 
 Expected response:
@@ -82,6 +91,7 @@ Use `scripts/dev_bridge.sh` instead of hand-writing `curl` for routine operation
 
 ```bash
 scripts/dev_bridge.sh health
+scripts/dev_bridge.sh wait-health 60000
 scripts/dev_bridge.sh get-state
 scripts/dev_bridge.sh get-memory
 scripts/dev_bridge.sh get-dom-stats
@@ -114,6 +124,16 @@ All commands are sent as JSON to `POST /command`.
 ```
 
 If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f` exits non-zero. If no frontend result arrives before `responseTimeoutMs`/`timeoutMs`, the bridge returns HTTP `504`.
+
+### `wait-health`
+
+Poll until `GET /health` succeeds and the frontend bridge handler completes a safe `get-state` command, or until a bounded timeout elapses. This avoids the startup window where the Rust bridge is listening but the UI has not subscribed to bridge commands yet. The port comes from `REPOHUB_DEV_BRIDGE_PORT`, then `REPOHUB_SMOKE_BRIDGE_PORT`, then default `17654`. The optional argument is a timeout in milliseconds; the default is `60000` and can be overridden with `REPOHUB_DEV_BRIDGE_WAIT_TIMEOUT_MS`.
+
+```bash
+REPOHUB_DEV_BRIDGE_PORT=18191 scripts/dev_bridge.sh wait-health 60000
+```
+
+Use `wait-health` immediately after `launch-dev.sh` and before `open-cockpit`, `get-state`, or other bridge commands. Use `health` only for an immediate one-shot backend listener check.
 
 ### `get-state`
 
@@ -279,7 +299,7 @@ A quick production-memory smoke sequence:
 # From the RepoHub GUI repo root
 ./install-prod.sh
 scripts/launch_prod_smoke_bridge.sh
-scripts/dev_bridge.sh health
+scripts/dev_bridge.sh wait-health
 scripts/dev_bridge.sh open-cockpit
 scripts/dev_bridge.sh open-pi-session
 sleep 3
@@ -312,7 +332,7 @@ macOS Screen Recording permission is required for the responsible process runnin
 
 `smoke_pi_bridge.sh` runs a minimal end-to-end GUI smoke path:
 
-1. bridge health check
+1. bounded bridge health wait
 2. open cockpit
 3. open Pi session
 4. send prompt
@@ -326,6 +346,7 @@ scripts/smoke_pi_bridge.sh /tmp/repohub-gui-smoke.png \
 For a deterministic UI-only smoke that does not call the model, use a slash command:
 
 ```bash
+scripts/dev_bridge.sh wait-health
 scripts/dev_bridge.sh open-cockpit
 scripts/dev_bridge.sh open-pi-session
 sleep 3
@@ -354,7 +375,7 @@ Frontend:
 
 Scripts:
 
-- `scripts/dev_bridge.sh`
+- `scripts/dev_bridge.sh` (`wait-health` is the standard bounded readiness gate after `launch-dev.sh`)
 - `scripts/launch_prod_smoke_bridge.sh`
 - `scripts/capture_app_window.sh`
 - `scripts/window_id.swift`

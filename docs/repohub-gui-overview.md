@@ -384,14 +384,14 @@ Quick path:
 
 ```bash
 # From the RepoHub GUI repo root
-scripts/dev_bridge.sh health
+scripts/dev_bridge.sh wait-health
 scripts/dev_bridge.sh open-cockpit
 scripts/dev_bridge.sh open-pi-session
 scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
 scripts/capture_app_window.sh /tmp/repohub-gui-smoke.png
 ```
 
-The bridge is local-only (`127.0.0.1:${REPOHUB_DEV_BRIDGE_PORT:-17654}`), emits `repohub-dev-bridge` Tauri events, and production builds keep it disabled unless launched with `REPOHUB_SMOKE_BRIDGE=1`. For parallel dev worktrees, use the bridge port printed by `launch-dev.sh` (or export `REPOHUB_DEV_BRIDGE_PORT` before running `scripts/dev_bridge.sh`) to avoid cross-talk. It complements Redux tests because Pi tab state is partly local React state in `PiSessionPanel`.
+The bridge is local-only (`127.0.0.1:${REPOHUB_DEV_BRIDGE_PORT:-17654}`), emits `repohub-dev-bridge` Tauri events, and production builds keep it disabled unless launched with `REPOHUB_SMOKE_BRIDGE=1`. For parallel dev worktrees, use the bridge port printed by `launch-dev.sh` (or export `REPOHUB_DEV_BRIDGE_PORT` before running `scripts/dev_bridge.sh`) to avoid cross-talk. After `launch-dev.sh`, run `scripts/dev_bridge.sh wait-health [timeout-ms]` before the first bridge command so smoke scripts wait for the Rust bridge and frontend command handler instead of racing startup. It complements Redux tests because Pi tab state is partly local React state in `PiSessionPanel`.
 
 ---
 
