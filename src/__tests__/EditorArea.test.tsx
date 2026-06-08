@@ -290,6 +290,17 @@ describe("EditorArea component", () => {
     expect(screen.getByText("file1.ts")).toBeDefined();
   });
 
+  it("places the About action immediately before the memory indicator", () => {
+    const store = createTestStore(makeTabStoreState([]));
+    const { container } = renderEditorArea(store);
+
+    const aboutButton = screen.getByTitle("About RepoHub GUI");
+    const memoryIndicator = container.querySelector(".memory-indicator");
+
+    expect(memoryIndicator).toBeTruthy();
+    expect(aboutButton.nextElementSibling).toBe(memoryIndicator);
+  });
+
   it("mounts only the active tab body so inactive tabs release heavyweight DOM", () => {
     const tab1 = makeProjectFileTab({ id: "tab-1", name: "file1.ts", path: "/ws/file1.ts" });
     const tab2 = makeProjectFileTab({ id: "tab-2", name: "file2.md", path: "/ws/file2.md" });

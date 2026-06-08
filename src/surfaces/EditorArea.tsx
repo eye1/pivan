@@ -414,16 +414,6 @@ export function EditorArea() {
           </div>
         ) : null}
 
-        {/* About */}
-        <button
-          className={`editor-action-btn${showAbout ? " active" : ""}`}
-          onClick={() => setShowAbout(true)}
-          title="About RepoHub GUI"
-          aria-label="About RepoHub GUI"
-        >
-          ⓘ
-        </button>
-
         {/* App settings */}
         <button
           className={`editor-action-btn${showAppSettings ? " active" : ""}`}
@@ -497,6 +487,16 @@ export function EditorArea() {
           title="Toggle cockpit (⌘⇧K)"
         >
           ⚙
+        </button>
+
+        {/* About */}
+        <button
+          className={`editor-action-btn${showAbout ? " active" : ""}`}
+          onClick={() => setShowAbout(true)}
+          title="About RepoHub GUI"
+          aria-label="About RepoHub GUI"
+        >
+          ⓘ
         </button>
 
         <MemoryIndicator />
