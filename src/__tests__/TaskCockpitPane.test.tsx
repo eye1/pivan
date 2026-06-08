@@ -541,7 +541,16 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Latest AI message")).toBeTruthy();
     expect(screen.getByText(/Here is the \*\*latest\*\* assistant answer/)).toBeTruthy();
     expect(screen.getByText("Failed tool calls")).toBeTruthy();
-    expect(screen.getAllByText(/failed with exit code 1/).length).toBeGreaterThanOrEqual(1);
+    const failedToolList = document.querySelector(".task-cockpit-failed-tool-list");
+    expect(failedToolList?.querySelector(".task-cockpit-tool-call")).toBeTruthy();
+    expect(failedToolList?.textContent).toContain("failed with exit code 1");
+    expect(screen.queryByText("Input")).toBeNull();
+    const failedSummary = failedToolList?.querySelector("summary");
+    expect(failedSummary).toBeTruthy();
+    fireEvent.click(failedSummary!);
+    expect(screen.getByText("Input")).toBeTruthy();
+    expect(screen.getByText("Result")).toBeTruthy();
+    expect(failedToolList?.textContent).toContain("npm test");
     expect(screen.getByText("Skills & commands read")).toBeTruthy();
     expect(screen.getByText("rh-gh-git")).toBeTruthy();
     expect(screen.getByText("rh-checkpoint")).toBeTruthy();

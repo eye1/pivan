@@ -63,7 +63,11 @@ import { ReviewPanel } from "../components/ReviewPanel";
 import { LazyActivityDetails } from "../components/LazyActivityDetails";
 import { workspaceRelativePath } from "../utils";
 import { piRpcSendInput } from "../services/piRpc";
-import { deriveAiSessionContext, type AiSessionMessage } from "../lib/aiSessionContext";
+import {
+  deriveAiSessionContext,
+  type AiSessionMessage,
+  type FailedToolCallSummary,
+} from "../lib/aiSessionContext";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
 import { formatReviewMessage } from "../lib/review";
 
@@ -220,6 +224,26 @@ function CockpitToolCallBody({ call }: { call: CockpitToolCallEntry }) {
           <span>Waiting for Pi RPC result…</span>
         </div>
       )}
+    </div>
+  );
+}
+
+function formatFailedToolInput(call: FailedToolCallSummary): string {
+  if (call.input !== undefined) return formatToolInput(call.name, call.input);
+  return call.summary;
+}
+
+function FailedToolCallBody({ call }: { call: FailedToolCallSummary }) {
+  return (
+    <div className="task-cockpit-tool-call-body">
+      <div className="task-cockpit-tool-call-section">
+        <strong>Input</strong>
+        <pre>{formatFailedToolInput(call)}</pre>
+      </div>
+      <div className="task-cockpit-tool-call-section task-cockpit-tool-call-result">
+        <strong>Result</strong>
+        <pre>{call.result}</pre>
+      </div>
     </div>
   );
 }
@@ -720,15 +744,33 @@ export function TaskCockpitPane() {
         {failedToolCalls.length === 0 ? (
           <div className="cockpit-read-files-empty">No failures captured.</div>
         ) : (
-          <div className="task-cockpit-failed-tool-list">
+          <div
+            className="task-cockpit-tool-call-list task-cockpit-failed-tool-list"
+            aria-label="Failed Pi RPC tool calls"
+          >
             {failedToolCalls.slice(0, 6).map((call) => (
-              <article key={`${call.id}:${call.ts}`} className="task-cockpit-failed-tool-row">
-                <span className="task-cockpit-tool-call-name">{call.name}</span>
-                <span className="task-cockpit-tool-call-summary">
-                  {workspaceRelativePath(call.summary, workspaceRoot)}
-                </span>
-                <span className="task-cockpit-failed-tool-result">{call.result}</span>
-              </article>
+              <LazyActivityDetails
+                key={`${call.id}:${call.ts}`}
+                className="task-cockpit-tool-call task-cockpit-failed-tool-call"
+                summaryClassName="task-cockpit-tool-call-summary-row"
+                summary={
+                  <>
+                    <span className="task-cockpit-tool-call-headline">
+                      <span className="task-cockpit-tool-call-name">{call.name}</span>
+                      <span className="task-cockpit-tool-call-kind">failed</span>
+                    </span>
+                    <span className="task-cockpit-tool-call-summary">
+                      {workspaceRelativePath(call.filePath ?? call.summary, workspaceRoot)}
+                    </span>
+                    <span className="task-cockpit-tool-call-status error">error</span>
+                    <span className="task-cockpit-tool-call-result-preview error">
+                      {call.result}
+                    </span>
+                  </>
+                }
+              >
+                <FailedToolCallBody call={call} />
+              </LazyActivityDetails>
             ))}
           </div>
         )}

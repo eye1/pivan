@@ -1596,12 +1596,13 @@ code {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(380px, 1.1fr) minmax(300px, 0.9fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   overflow: hidden;
 }
 
 .task-cockpit-general-main {
+  min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
@@ -1615,18 +1616,21 @@ code {
   display: flex;
   flex-direction: column;
   gap: 10px;
+  overflow: hidden;
 }
 
 .task-cockpit-ai-message-widget,
 .task-cockpit-failed-tools-widget,
 .task-cockpit-skills-widget,
 .task-cockpit-tool-calls-widget {
+  flex: 1 1 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
 }
 
 .task-cockpit-ai-message-card {
+  flex: 1;
   display: flex;
   min-height: 0;
   flex-direction: column;
@@ -1634,7 +1638,8 @@ code {
 }
 
 .task-cockpit-ai-message-markdown {
-  max-height: 150px;
+  flex: 1;
+  min-height: 0;
   overflow: auto;
   color: var(--text-main);
   font-size: 12px;
@@ -1665,13 +1670,14 @@ code {
 
 .task-cockpit-failed-tool-list,
 .task-cockpit-skill-list {
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
   gap: 5px;
   overflow: auto;
 }
 
-.task-cockpit-failed-tool-row,
 .task-cockpit-skill-row {
   display: grid;
   gap: 2px 8px;
@@ -1681,21 +1687,8 @@ code {
   padding: 6px 7px;
 }
 
-.task-cockpit-failed-tool-row {
-  grid-template-columns: auto minmax(0, 1fr);
-}
-
-.task-cockpit-failed-tool-result {
-  grid-column: 1 / -1;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--danger-fg);
-  font-size: 11px;
-}
-
-.task-cockpit-tool-calls-widget {
-  flex: 1;
+.task-cockpit-failed-tool-call {
+  border-color: rgba(239, 109, 109, 0.5);
 }
 
 .task-cockpit-tool-call-list {

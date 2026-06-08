@@ -12,12 +12,14 @@ export interface AiSessionMessage {
   isCompacted: boolean;
 }
 
-interface FailedToolCallSummary {
+export interface FailedToolCallSummary {
   id: string;
   name: string;
   summary: string;
   result: string;
   ts: number;
+  input?: unknown;
+  filePath?: string | null;
 }
 
 interface ContextLoadSummary {
@@ -219,6 +221,8 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
           summary: path ?? toolInputSummary(toolUse?.input),
           result: previewText(entry.resultMeta ?? entry.content ?? "error", 240),
           ts: entry.ts,
+          input: toolUse?.input,
+          filePath: path,
         });
       }
       return;
@@ -242,6 +246,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
           summary: entry.filePath ?? entry.detail ?? "tool result",
           result: previewText(entry.resultMeta ?? entry.meta ?? entry.detail ?? "error", 240),
           ts: entry.ts,
+          filePath: entry.filePath ?? null,
         });
       }
     }
