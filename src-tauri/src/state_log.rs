@@ -17,7 +17,7 @@ pub(crate) fn init_state_log(workspace_root: &str) -> Result<(), String> {
     if !cfg!(debug_assertions) {
         return Ok(());
     }
-    let log_dir = PathBuf::from(workspace_root).join(".repohub-gui-state-log");
+    let log_dir = state_log_dir(workspace_root);
     prune_old_logs(&log_dir);
     Ok(())
 }
@@ -42,7 +42,7 @@ pub(crate) async fn append_state_log_line(
     }
 
     let today = chrono::Local::now().format("%Y-%m-%d").to_string();
-    let log_dir = PathBuf::from(&workspace_root).join(".repohub-gui-state-log");
+    let log_dir = state_log_dir(&workspace_root);
     let log_path = log_dir.join(format!("{}.jsonl", today));
 
     // Create directory if missing.
@@ -75,6 +75,12 @@ pub(crate) async fn append_state_log_line(
 
 /// Rotate the current log file: rename `<date>.jsonl` to `<date>.<N>.jsonl`
 /// where N is the next available number.
+fn state_log_dir(workspace_root: &str) -> PathBuf {
+    std::env::var_os("REPOHUB_STATE_LOG_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(workspace_root).join(".repohub-gui-state-log"))
+}
+
 fn rotate_log_file(log_dir: &Path, today: &str) -> Result<(), String> {
     let current = log_dir.join(format!("{}.jsonl", today));
     if !current.exists() {
@@ -147,6 +153,18 @@ mod tests {
             .join(format!("{}.jsonl", today()));
         let content = fs::read_to_string(log_path).unwrap();
         assert_eq!(content, "{\"kind\":\"test\"}\n");
+    }
+
+    #[test]
+    fn state_log_dir_uses_env_override_when_set() {
+        let _env = crate::test_support::env_guard();
+        let dir = tempdir().unwrap();
+        let override_dir = dir.path().join("custom-state-log");
+        std::env::set_var("REPOHUB_STATE_LOG_DIR", &override_dir);
+
+        assert_eq!(state_log_dir("/workspace"), override_dir);
+
+        std::env::remove_var("REPOHUB_STATE_LOG_DIR");
     }
 
     #[test]

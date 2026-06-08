@@ -2,6 +2,15 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+pub fn acquire_single_instance_lock_if_enabled() -> Option<SingleInstanceGuard> {
+    if !single_instance_enabled_for_build(cfg!(debug_assertions)) {
+        eprintln!("repohub-gui dev build: single-instance lock disabled");
+        return None;
+    }
+
+    Some(acquire_single_instance_lock())
+}
+
 pub fn acquire_single_instance_lock() -> SingleInstanceGuard {
     let lock_path = single_instance_lock_path();
 
@@ -40,6 +49,10 @@ impl Drop for SingleInstanceGuard {
     fn drop(&mut self) {
         let _ = fs::remove_file(&self.path);
     }
+}
+
+fn single_instance_enabled_for_build(debug_build: bool) -> bool {
+    !debug_build
 }
 
 fn single_instance_lock_path() -> PathBuf {
@@ -98,6 +111,12 @@ mod tests {
         let lock_path = dir.path().join("test.lock");
         std::fs::write(&lock_path, "not-a-pid").unwrap();
         assert_eq!(read_pid_from_lock(&lock_path), None);
+    }
+
+    #[test]
+    fn test_single_instance_enabled_for_build_keeps_release_singleton_only() {
+        assert!(!single_instance_enabled_for_build(true));
+        assert!(single_instance_enabled_for_build(false));
     }
 
     #[test]

@@ -145,19 +145,19 @@ Local helpers are **not** the source of truth:
 These commands run from the RepoHub GUI source repo root. `cargo` must be in PATH (it is not on the default shell PATH when agents run commands). Set `KM_REPO_TASKS_ROOT` to the canonical harness/control workspace when running outside the embedded legacy path.
 
 ```bash
-# Start (detached — survives the CLI call)
-KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
+# Start an isolated dev instance (detached — survives the CLI call)
+KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
+```
+
+`launch-dev.sh` keeps the primary checkout on the familiar Vite/bridge ports (`1420` / `17654`) and assigns deterministic per-worktree ports plus a unique app identifier, window state, localStorage origin, bridge port, and per-instance state-log directory. Override explicitly when needed:
+
+```bash
+REPOHUB_DEV_INSTANCE_ID=t173 REPOHUB_DEV_PORT=15173 REPOHUB_DEV_BRIDGE_PORT=18173 ./launch-dev.sh
 ```
 
 ```bash
-# Kill + restart
-pkill -f "tauri dev" 2>/dev/null; sleep 1
-KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
-```
-
-```bash
-# Kill only
-pkill -f "tauri dev" 2>/dev/null
+# Kill one isolated dev instance using the config path printed by launch-dev.sh
+pkill -f "/tmp/repohub-gui-tauri-dev-<instance>.json" 2>/dev/null
 ```
 
 ```bash
@@ -387,7 +387,7 @@ scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
 scripts/capture_app_window.sh /tmp/repohub-gui-smoke.png
 ```
 
-The bridge is local-only (`127.0.0.1:${REPOHUB_DEV_BRIDGE_PORT:-17654}`), emits `repohub-dev-bridge` Tauri events, and production builds keep it disabled unless launched with `REPOHUB_SMOKE_BRIDGE=1`. It complements Redux tests because Pi tab state is partly local React state in `PiSessionPanel`.
+The bridge is local-only (`127.0.0.1:${REPOHUB_DEV_BRIDGE_PORT:-17654}`), emits `repohub-dev-bridge` Tauri events, and production builds keep it disabled unless launched with `REPOHUB_SMOKE_BRIDGE=1`. For parallel dev worktrees, use the bridge port printed by `launch-dev.sh` (or export `REPOHUB_DEV_BRIDGE_PORT` before running `scripts/dev_bridge.sh`) to avoid cross-talk. It complements Redux tests because Pi tab state is partly local React state in `PiSessionPanel`.
 
 ---
 

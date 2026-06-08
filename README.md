@@ -18,8 +18,12 @@ The app resolves the harness workspace through `KM_REPO_TASKS_ROOT` first, then 
 ## Quick start
 
 ```bash
-# Dev mode (hot reload)
+# Dev mode (hot reload). Primary checkout keeps 1420/17654; feature worktrees
+# get deterministic per-worktree Vite/bridge ports and a unique dev app id.
 KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
+
+# Optional explicit isolation when two launches need fixed addresses:
+REPOHUB_DEV_INSTANCE_ID=t173 REPOHUB_DEV_PORT=15173 REPOHUB_DEV_BRIDGE_PORT=18173 ./launch-dev.sh
 
 # Production rebuild + restart (preferred local prod flow)
 IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')
@@ -31,8 +35,8 @@ fi
 pkill -f "RepoHub GUI.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
 KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-prod.sh
 
-# Stop dev only
-pkill -f "tauri dev"
+# Stop one isolated dev instance using the config path printed by launch-dev.sh:
+pkill -f "/tmp/repohub-gui-tauri-dev-<instance>.json"
 ```
 
 ## Local production install and screenshots

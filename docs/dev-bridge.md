@@ -15,7 +15,13 @@ It is intentionally local and opt-in:
 
 ```bash
 # From the RepoHub GUI repo root
-KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
+KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
+```
+
+For feature worktrees, `launch-dev.sh` prints the isolated bridge port. Use it when driving that instance:
+
+```bash
+REPOHUB_DEV_BRIDGE_PORT=<printed-port> scripts/dev_bridge.sh health
 ```
 
 ### Production build
@@ -60,8 +66,8 @@ Confirm the bridge is up:
 
 ```bash
 curl -fsS http://127.0.0.1:17654/health
-# or
-scripts/dev_bridge.sh health
+# or, for a non-default isolated dev bridge:
+REPOHUB_DEV_BRIDGE_PORT=<printed-port> scripts/dev_bridge.sh health
 ```
 
 Expected response:
