@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 
 // ── Types ──
 
@@ -28,10 +29,13 @@ import {
   activityLoaded,
 } from "../store/slices/piRpcSlice";
 
-import { formatRelativeTime } from "../lib/format";
+import { formatError, formatRelativeTime } from "../lib/format";
+import { isExternalUrl, resolveMarkdownPath } from "../parsers";
 import { deriveResumedCockpitStateFromPiActivity } from "../lib/cockpitResume";
 import { diffRecordsUpserted } from "../store/slices/diffRecordsSlice";
 import { sessionActivityLoaded } from "../store/slices/harnessSlice";
+import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
+import { openFile } from "../store/thunks/tabsThunks";
 
 // ── Extracted sub-components ──
 
@@ -70,6 +74,21 @@ function acSourceClass(source: string): string {
       return "pi-ac-source-claude-command";
     default:
       return "pi-ac-source-builtin";
+  }
+}
+
+function hasExplicitUnsupportedProtocol(href: string) {
+  return (
+    /^[a-z][a-z0-9+.-]*:/i.test(href) && !/^https?:\/\//i.test(href) && !/^file:\/\//i.test(href)
+  );
+}
+
+function workspacePathFromFileUrl(href: string) {
+  try {
+    const url = new URL(href);
+    return url.protocol === "file:" ? decodeURIComponent(url.pathname) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -175,6 +194,41 @@ export function PiHarnessPanel({
   );
   const error = sessionState?.error ?? null;
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
+
+  const handleActivityMarkdownLinkClick = useCallback(
+    async (rawHref: string | undefined) => {
+      const href = rawHref?.trim();
+      if (!href || href.startsWith("#")) return;
+
+      if (isExternalUrl(href)) {
+        try {
+          await openUrl(href);
+          dispatch(workspaceErrorSet(null));
+        } catch (openError) {
+          dispatch(workspaceErrorSet(formatError(openError, `open URL ${href}`)));
+        }
+        return;
+      }
+
+      if (hasExplicitUnsupportedProtocol(href)) {
+        dispatch(workspaceErrorSet(`Unsupported Pi markdown link protocol: ${href}`));
+        return;
+      }
+
+      const resolvedPath = href.startsWith("file://")
+        ? workspacePathFromFileUrl(href)
+        : resolveMarkdownPath(`${workspaceRoot ?? ""}/__pi_rpc_activity__.md`, href);
+      if (!resolvedPath || resolvedPath.startsWith("#")) return;
+
+      try {
+        await dispatch(openFile({ path: resolvedPath, source: "project" })).unwrap();
+        dispatch(workspaceErrorSet(null));
+      } catch (openError) {
+        dispatch(workspaceErrorSet(formatError(openError, `open link ${href}`)));
+      }
+    },
+    [dispatch, workspaceRoot],
+  );
 
   // ── Focus input when parent signals ──
   useEffect(() => {
@@ -598,6 +652,7 @@ export function PiHarnessPanel({
             activityLog={activityLog}
             isRunning={isRunning}
             hideThinking={settingsData?.hideThinking as boolean | undefined}
+            onOpenMarkdownLink={handleActivityMarkdownLinkClick}
           />
         </div>
       </div>

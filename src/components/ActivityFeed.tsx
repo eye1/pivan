@@ -7,6 +7,7 @@
 import React from "react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { ActivityEntry } from "./PiActivityEntry";
+import type { PiMarkdownLinkHandler } from "./PiActivityEntry";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { PiReadFileReference } from "./PiReadFileReference";
 import { LazyActivityDetails } from "./LazyActivityDetails";
@@ -16,11 +17,17 @@ interface ActivityFeedProps {
   activityLog: PiRpcActivityEntry[];
   isRunning: boolean;
   hideThinking?: boolean;
+  onOpenMarkdownLink?: PiMarkdownLinkHandler;
 }
 
 const COMPLETED_MARKDOWN_RENDER_WINDOW = 10;
 
-export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityFeedProps) {
+export function ActivityFeed({
+  activityLog,
+  isRunning,
+  hideThinking,
+  onOpenMarkdownLink,
+}: ActivityFeedProps) {
   if (activityLog.length === 0) return null;
 
   const rendered: React.ReactNode[] = [];
@@ -189,6 +196,7 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
         isPendingTool={isPendingTool}
         isRunning={isRunning}
         renderMarkdown={recentMarkdownIndexes.has(i)}
+        onOpenMarkdownLink={onOpenMarkdownLink}
       />,
     );
   }

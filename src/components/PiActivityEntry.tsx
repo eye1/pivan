@@ -8,18 +8,43 @@ import { StreamingToolCallCard } from "./StreamingToolCallCard";
 
 // ── Simple Pi markdown renderer ──
 
-function SafeLink({ href, children }: { href: string; children: React.ReactNode }) {
-  if (href.startsWith("file://")) {
-    return <span className="pi-safelink">{children}</span>;
-  }
+export type PiMarkdownLinkHandler = (href: string | undefined) => void;
+
+function hasUnsafeProtocol(href: string) {
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer">
-      {children}
-    </a>
+    /^[a-z][a-z0-9+.-]*:/i.test(href) && !/^https?:\/\//i.test(href) && !/^file:\/\//i.test(href)
   );
 }
 
-function renderInlineMarkdown(text: string): React.ReactNode[] {
+function SafeLink({
+  href,
+  children,
+  onOpenMarkdownLink,
+}: {
+  href: string;
+  children: React.ReactNode;
+  onOpenMarkdownLink?: PiMarkdownLinkHandler;
+}) {
+  const trimmedHref = href.trim();
+  if (!trimmedHref || trimmedHref.startsWith("#") || hasUnsafeProtocol(trimmedHref)) {
+    return <span className="pi-safelink">{children}</span>;
+  }
+
+  return (
+    <button
+      type="button"
+      className="markdown-link-button pi-markdown-link-button"
+      onClick={() => onOpenMarkdownLink?.(trimmedHref)}
+    >
+      {children}
+    </button>
+  );
+}
+
+function renderInlineMarkdown(
+  text: string,
+  onOpenMarkdownLink?: PiMarkdownLinkHandler,
+): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
   const pattern = /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\))/g;
   let lastIndex = 0;
@@ -31,7 +56,7 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
     else if (match[3]) nodes.push(<code key={key}>{match[3]}</code>);
     else if (match[4] && match[5]) {
       nodes.push(
-        <SafeLink key={key} href={match[5]}>
+        <SafeLink key={key} href={match[5]} onOpenMarkdownLink={onOpenMarkdownLink}>
           {match[4]}
         </SafeLink>,
       );
@@ -42,10 +67,17 @@ function renderInlineMarkdown(text: string): React.ReactNode[] {
   return nodes;
 }
 
-function SimplePiMarkdown({ text }: { text: string }) {
+function SimplePiMarkdown({
+  text,
+  onOpenMarkdownLink,
+}: {
+  text: string;
+  onOpenMarkdownLink?: PiMarkdownLinkHandler;
+}) {
   const lines = text.split("\n");
   const blocks: React.ReactNode[] = [];
   let listItems: React.ReactNode[][] = [];
+  let codeBlock: string[] | null = null;
 
   function flushList() {
     if (listItems.length === 0) return;
@@ -60,24 +92,54 @@ function SimplePiMarkdown({ text }: { text: string }) {
     listItems = [];
   }
 
+  function flushCodeBlock() {
+    if (!codeBlock) return;
+    const key = `code:${blocks.length}`;
+    blocks.push(
+      <pre key={key} className="pi-entry-pre pi-entry-markdown-code">
+        {codeBlock.join("\n")}
+      </pre>,
+    );
+    codeBlock = null;
+  }
+
   lines.forEach((line, index) => {
+    if (/^\s*```/.test(line)) {
+      flushList();
+      if (codeBlock) flushCodeBlock();
+      else codeBlock = [];
+      return;
+    }
+
+    if (codeBlock) {
+      codeBlock.push(line);
+      return;
+    }
+
     const heading = /^(#{1,3})\s+(.+)$/.exec(line);
     const bullet = /^\s*[-*+]\s+(.+)$/.exec(line);
     if (bullet) {
-      listItems.push(renderInlineMarkdown(bullet[1]));
+      listItems.push(renderInlineMarkdown(bullet[1], onOpenMarkdownLink));
       return;
     }
     flushList();
     if (heading) {
       const Tag = heading[1].length === 1 ? "h3" : heading[1].length === 2 ? "h4" : "h5";
-      blocks.push(React.createElement(Tag, { key: index }, renderInlineMarkdown(heading[2])));
+      blocks.push(
+        React.createElement(
+          Tag,
+          { key: index },
+          renderInlineMarkdown(heading[2], onOpenMarkdownLink),
+        ),
+      );
     } else if (line.trim() === "") {
       blocks.push(<br key={index} />);
     } else {
-      blocks.push(<p key={index}>{renderInlineMarkdown(line)}</p>);
+      blocks.push(<p key={index}>{renderInlineMarkdown(line, onOpenMarkdownLink)}</p>);
     }
   });
   flushList();
+  flushCodeBlock();
   return <>{blocks}</>;
 }
 
@@ -92,11 +154,19 @@ function truncatePromptPreview(text: string, maxChars = 180): string {
   return `${normalized.slice(0, maxChars).trimEnd()}…`;
 }
 
-function PiTextBody({ text, renderMarkdown }: { text: string; renderMarkdown: boolean }) {
+function PiTextBody({
+  text,
+  renderMarkdown,
+  onOpenMarkdownLink,
+}: {
+  text: string;
+  renderMarkdown: boolean;
+  onOpenMarkdownLink?: PiMarkdownLinkHandler;
+}) {
   if (renderMarkdown) {
     return (
       <div className="pi-entry-body pi-entry-markdown">
-        <SimplePiMarkdown text={text} />
+        <SimplePiMarkdown text={text} onOpenMarkdownLink={onOpenMarkdownLink} />
       </div>
     );
   }
@@ -117,6 +187,7 @@ export interface EntryProps {
   isPendingTool?: boolean;
   isRunning?: boolean;
   renderMarkdown?: boolean;
+  onOpenMarkdownLink?: PiMarkdownLinkHandler;
 }
 
 // ── Activity entry (memoized) ──
@@ -128,6 +199,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   isPendingTool,
   isRunning,
   renderMarkdown = true,
+  onOpenMarkdownLink,
 }: EntryProps) {
   switch (entry.type) {
     case "text":
@@ -148,14 +220,22 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             summaryClassName="pi-entry-summary"
             summary="💬 Assistant"
           >
-            <PiTextBody text={entry.delta} renderMarkdown={renderMarkdown} />
+            <PiTextBody
+              text={entry.delta}
+              renderMarkdown={renderMarkdown}
+              onOpenMarkdownLink={onOpenMarkdownLink}
+            />
           </LazyActivityDetails>
         );
       }
       return (
         <details open className="pi-entry-collapsible pi-entry-assistant">
           <summary className="pi-entry-summary">💬 Assistant</summary>
-          <PiTextBody text={entry.delta} renderMarkdown={renderMarkdown} />
+          <PiTextBody
+            text={entry.delta}
+            renderMarkdown={renderMarkdown}
+            onOpenMarkdownLink={onOpenMarkdownLink}
+          />
         </details>
       );
 
@@ -177,14 +257,22 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             summaryClassName="pi-entry-summary"
             summary="💭 Thinking"
           >
-            <PiTextBody text={entry.delta} renderMarkdown={renderMarkdown} />
+            <PiTextBody
+              text={entry.delta}
+              renderMarkdown={renderMarkdown}
+              onOpenMarkdownLink={onOpenMarkdownLink}
+            />
           </LazyActivityDetails>
         );
       }
       return (
         <details open className="pi-entry-collapsible pi-entry-thinking">
           <summary className="pi-entry-summary">💭 Thinking</summary>
-          <PiTextBody text={entry.delta} renderMarkdown={renderMarkdown} />
+          <PiTextBody
+            text={entry.delta}
+            renderMarkdown={renderMarkdown}
+            onOpenMarkdownLink={onOpenMarkdownLink}
+          />
         </details>
       );
 

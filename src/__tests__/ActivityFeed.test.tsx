@@ -9,11 +9,19 @@ import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 
 const appCssSource = readFileSync(join(resolve(__dirname, ".."), "App.css"), "utf8");
 
-function renderFeed(activityLog: PiRpcActivityEntry[], isRunning = false) {
+function renderFeed(
+  activityLog: PiRpcActivityEntry[],
+  isRunning = false,
+  onOpenMarkdownLink?: (href: string | undefined) => void,
+) {
   const store = configureStore({ reducer: (state = {}) => state });
   return render(
     <Provider store={store}>
-      <ActivityFeed activityLog={activityLog} isRunning={isRunning} />
+      <ActivityFeed
+        activityLog={activityLog}
+        isRunning={isRunning}
+        onOpenMarkdownLink={onOpenMarkdownLink}
+      />
     </Provider>,
   );
 }
@@ -511,5 +519,55 @@ describe("ActivityFeed", () => {
 
     fireEvent.click(container.querySelector("summary.pi-entry-summary")!);
     expect(container.querySelector(".pi-entry-pre")?.textContent).toContain("message 1 **bold**");
+  });
+
+  it("renders external and workspace Pi markdown links as clickable buttons", () => {
+    const onOpenMarkdownLink = vi.fn();
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "text",
+        ts: 1,
+        delta:
+          "Open [external](https://example.com), [workspace](epics/E0007/README.md), and [file](file:///Users/eyeone/IdeaProjects/km-repo-tasks/README.md).",
+      },
+    ];
+
+    const { getByText } = renderFeed(log, false, onOpenMarkdownLink);
+
+    fireEvent.click(getByText("external"));
+    fireEvent.click(getByText("workspace"));
+    fireEvent.click(getByText("file"));
+
+    expect(onOpenMarkdownLink).toHaveBeenCalledTimes(3);
+    expect(onOpenMarkdownLink).toHaveBeenNthCalledWith(1, "https://example.com");
+    expect(onOpenMarkdownLink).toHaveBeenNthCalledWith(2, "epics/E0007/README.md");
+    expect(onOpenMarkdownLink).toHaveBeenNthCalledWith(
+      3,
+      "file:///Users/eyeone/IdeaProjects/km-repo-tasks/README.md",
+    );
+  });
+
+  it("does not activate unsafe or code-block Pi markdown links", () => {
+    const onOpenMarkdownLink = vi.fn();
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "text",
+        ts: 1,
+        delta:
+          "[unsafe](javascript:alert(1))\n\n```\n[code](https://example.com/code)\n```\n\n[safe](https://example.com/safe)",
+      },
+    ];
+
+    const { container, getByText } = renderFeed(log, false, onOpenMarkdownLink);
+
+    expect(getByText("unsafe").tagName).toBe("SPAN");
+    expect(container.querySelector(".pi-entry-markdown-code")?.textContent).toContain(
+      "[code](https://example.com/code)",
+    );
+
+    fireEvent.click(getByText("safe"));
+
+    expect(onOpenMarkdownLink).toHaveBeenCalledOnce();
+    expect(onOpenMarkdownLink).toHaveBeenCalledWith("https://example.com/safe");
   });
 });

@@ -69,6 +69,10 @@ vi.mock("@tauri-apps/api/event", () => ({
   emit: vi.fn(),
 }));
 
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: vi.fn(() => Promise.resolve()),
+}));
+
 // Mock sub-components to avoid deep rendering
 vi.mock("../components/PiSelectPickerModal", () => ({
   SelectPickerModal: vi.fn(() => null),
