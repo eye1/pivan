@@ -28,6 +28,9 @@ Use this section for changes that will ship in the next version. When cutting a 
 
 ### Changed
 
+- T203 — Documented the smoke evidence contract so GUI task records include a saved `tmp/screenshots/` artifact for visual changes, or an explicit skip/failure reason with bridge/DOM/operator evidence when screenshots are not useful or cannot be captured.
+  - Technical: updates bridge/overview/README guidance and makes `smoke_pi_bridge.sh` default screenshots land in repo-local `tmp/screenshots/` with timestamped names.
+  - Risk/Migration: none.
 - T200 — Documented canonical Vitest commands for full, focused, coverage, watch, and serial-debug runs so agents avoid Jest-only flags during validation.
   - Technical: adds a docs guard test that allows explicit warnings but fails runnable docs/scripts if unsupported Jest flags are reintroduced.
   - Risk/Migration: none.

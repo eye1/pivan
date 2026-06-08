@@ -113,6 +113,10 @@ Notes:
 
 CI also runs macOS Rust clippy/build, Rust coverage, and `cargo +nightly udeps`; see the workflow for exact commands and runner requirements.
 
+## Smoke evidence
+
+For GUI smoke tests, save a targeted app-window screenshot under `tmp/screenshots/` with the task ID and timestamp in the filename whenever the changed behavior has a visual surface, then record that exact path in the task checklist or trace. If screenshot capture is not applicable or fails, record why and include alternate evidence such as bridge selector/text assertions, DOM or memory snapshots, command logs, or operator-observed verification. See [docs/dev-bridge.md](docs/dev-bridge.md#smoke-evidence-contract) for the detailed contract and examples.
+
 ## Coverage reports
 
 GitHub Actions also publishes the frontend and Rust coverage summaries in the job summary.

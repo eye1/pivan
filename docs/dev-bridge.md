@@ -312,7 +312,9 @@ scripts/dev_bridge.sh open-cockpit
 scripts/dev_bridge.sh open-pi-session
 sleep 3
 scripts/dev_bridge.sh send-pi-input '/name ProdSmoke'
-scripts/capture_app_window.sh /tmp/repohub-gui-prod-smoke.png
+SCREENSHOT="tmp/screenshots/T123-prod-memory-smoke-$(date +%Y%m%d-%H%M%S).png"
+mkdir -p "$(dirname "$SCREENSHOT")"
+scripts/capture_app_window.sh "$SCREENSHOT"
 ```
 
 For memory snapshots, use the toolbar memory badge or the bridge:
@@ -326,8 +328,16 @@ scripts/dev_bridge.sh get-memory
 Use targeted app-window screenshots instead of full desktop screenshots.
 
 ```bash
-scripts/capture_app_window.sh /tmp/repohub-gui-window.png
+SCREENSHOT="tmp/screenshots/T123-window-smoke-$(date +%Y%m%d-%H%M%S).png"
+mkdir -p "$(dirname "$SCREENSHOT")"
+scripts/capture_app_window.sh "$SCREENSHOT"
 ```
+
+### Smoke evidence contract
+
+Task smoke evidence should record a saved screenshot path whenever the changed behavior has a visual surface. Use repo-local scratch paths such as `tmp/screenshots/<task-id>-<short-scenario>-<YYYYMMDD-HHMMSS>.png`; task files should quote the exact path that was produced.
+
+Screenshots can be omitted when the task is non-visual, when the screenshot would not prove the behavior better than bridge/DOM assertions, or when capture fails for a known environment reason. In those cases, record the reason and include alternate evidence such as bridge command output, selector/text assertions, DOM or memory snapshots, command logs, or explicit operator-observed verification. If production Pi RPC screenshot capture fails, include `scripts/prod_app_identity.sh` output with the failure so the next step can distinguish stable installed app identity from target-bundle fallback or changed signing state.
 
 Implementation:
 
@@ -349,7 +359,8 @@ If `scripts/capture_app_window.sh` fails from a terminal/dev-agent smoke, fix th
 5. capture window screenshot
 
 ```bash
-scripts/smoke_pi_bridge.sh /tmp/repohub-gui-smoke.png \
+SCREENSHOT="tmp/screenshots/T123-pi-bridge-smoke-$(date +%Y%m%d-%H%M%S).png"
+scripts/smoke_pi_bridge.sh "$SCREENSHOT" \
   "Smoke test: reply with exactly 'repohub gui smoke ok' and do not edit files."
 ```
 
@@ -362,7 +373,9 @@ scripts/dev_bridge.sh open-pi-session
 sleep 3
 scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
 sleep 1
-scripts/capture_app_window.sh /tmp/repohub-gui-rename-smoke.png
+SCREENSHOT="tmp/screenshots/T123-rename-smoke-$(date +%Y%m%d-%H%M%S).png"
+mkdir -p "$(dirname "$SCREENSHOT")"
+scripts/capture_app_window.sh "$SCREENSHOT"
 ```
 
 Expected visual state: cockpit is open, a Pi tab exists, and the active tab label is `SmokeBridge`.
