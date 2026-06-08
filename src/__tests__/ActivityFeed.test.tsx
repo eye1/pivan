@@ -547,6 +547,31 @@ describe("ActivityFeed", () => {
     );
   });
 
+  it("autolinks raw GitHub PR URLs in completed assistant output", () => {
+    const onOpenMarkdownLink = vi.fn();
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "text",
+        ts: 1,
+        delta: "PR merged: https://github.com/spletnik/repohub-gui/pull/64.",
+      },
+    ];
+
+    const { container, getByText } = renderFeed(log, false, onOpenMarkdownLink);
+    const rawUrl = getByText("https://github.com/spletnik/repohub-gui/pull/64");
+
+    expect(rawUrl.tagName).toBe("BUTTON");
+    expect(rawUrl.classList.contains("pi-markdown-link-button")).toBe(true);
+    expect(container.textContent).toContain("pull/64.");
+
+    fireEvent.click(rawUrl);
+
+    expect(onOpenMarkdownLink).toHaveBeenCalledOnce();
+    expect(onOpenMarkdownLink).toHaveBeenCalledWith(
+      "https://github.com/spletnik/repohub-gui/pull/64",
+    );
+  });
+
   it("does not activate unsafe or code-block Pi markdown links", () => {
     const onOpenMarkdownLink = vi.fn();
     const log: PiRpcActivityEntry[] = [
@@ -554,7 +579,7 @@ describe("ActivityFeed", () => {
         type: "text",
         ts: 1,
         delta:
-          "[unsafe](javascript:alert(1))\n\n```\n[code](https://example.com/code)\n```\n\n[safe](https://example.com/safe)",
+          "[unsafe](javascript:alert(1))\n\n```\n[code](https://example.com/code)\nraw https://example.com/code\n```\n\n[safe](https://example.com/safe)",
       },
     ];
 
@@ -562,7 +587,7 @@ describe("ActivityFeed", () => {
 
     expect(getByText("unsafe").tagName).toBe("SPAN");
     expect(container.querySelector(".pi-entry-markdown-code")?.textContent).toContain(
-      "[code](https://example.com/code)",
+      "[code](https://example.com/code)\nraw https://example.com/code",
     );
 
     fireEvent.click(getByText("safe"));

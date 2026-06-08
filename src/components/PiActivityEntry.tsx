@@ -41,12 +41,21 @@ function SafeLink({
   );
 }
 
+function splitRawUrlMatch(rawUrl: string) {
+  const trailingPunctuationMatch = /[.,;:!?]+$/.exec(rawUrl);
+  const trailingPunctuation = trailingPunctuationMatch?.[0] ?? "";
+  return {
+    href: trailingPunctuation ? rawUrl.slice(0, -trailingPunctuation.length) : rawUrl,
+    trailingPunctuation,
+  };
+}
+
 function renderInlineMarkdown(
   text: string,
   onOpenMarkdownLink?: PiMarkdownLinkHandler,
 ): React.ReactNode[] {
   const nodes: React.ReactNode[] = [];
-  const pattern = /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\))/g;
+  const pattern = /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|(https?:\/\/[^\s<>()]+))/g;
   let lastIndex = 0;
   let match: RegExpExecArray | null;
   while ((match = pattern.exec(text)) !== null) {
@@ -60,6 +69,14 @@ function renderInlineMarkdown(
           {match[4]}
         </SafeLink>,
       );
+    } else if (match[6]) {
+      const { href, trailingPunctuation } = splitRawUrlMatch(match[6]);
+      nodes.push(
+        <SafeLink key={key} href={href} onOpenMarkdownLink={onOpenMarkdownLink}>
+          {href}
+        </SafeLink>,
+      );
+      if (trailingPunctuation) nodes.push(trailingPunctuation);
     }
     lastIndex = pattern.lastIndex;
   }
