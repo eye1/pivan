@@ -326,6 +326,16 @@ export function EditorArea() {
     await dispatch(resumeKanbanSchedulerDispatcher({ task })).unwrap();
   }
 
+  function handleCockpitToggle() {
+    if (showKanbanBoard) {
+      hideKanbanBoard();
+      dispatch(userCockpitShown());
+      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+      return;
+    }
+    dispatch(userToggleCockpit());
+  }
+
   async function recordKanbanDispatcherOutcomeForTask(
     task: TaskSummary,
     runState: KanbanSchedulerRunState,
@@ -483,10 +493,7 @@ export function EditorArea() {
         {/* Cockpit toggle */}
         <button
           className={`editor-action-btn${!showKanbanBoard && activeTab?.kind === "live-cockpit" ? " active" : ""}`}
-          onClick={() => {
-            hideKanbanBoard();
-            dispatch(userToggleCockpit());
-          }}
+          onClick={handleCockpitToggle}
           title="Toggle cockpit (⌘⇧K)"
         >
           ⚙

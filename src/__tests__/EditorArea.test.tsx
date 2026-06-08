@@ -6,6 +6,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
 import { EditorArea } from "../surfaces/EditorArea";
 import type { OpenTab, MarkdownMode } from "../types";
+import { LIVE_COCKPIT_TAB_ID } from "../types";
 import { tabsSlice } from "../store/slices/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
@@ -241,6 +242,25 @@ describe("EditorArea component", () => {
     await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
     expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
     expect(store.getState().tabs.activeTabId).toBe("task-cockpit:live");
+  });
+
+  it("opens the cockpit in one click when Kanban is overlaying an active cockpit tab", async () => {
+    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
+    const state = makeTabStoreState([fileTab], LIVE_COCKPIT_TAB_ID);
+    state.tabs.previousActiveTabId = fileTab.id;
+    state.uiPrefs.cockpitVisible = true;
+    const store = createTestStore(state);
+    renderEditorArea(store);
+
+    fireEvent.click(screen.getByTitle("Toggle Kanban board (⌘⇧B)"));
+    expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
+
+    fireEvent.click(screen.getByTitle("Toggle cockpit (⌘⇧K)"));
+
+    await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
+    expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
+    expect(store.getState().uiPrefs.cockpitVisible).toBe(true);
+    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
   it("renders project-file tab with editor", () => {

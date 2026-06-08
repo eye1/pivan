@@ -49,6 +49,9 @@ Use this section for changes that will ship in the next version. When cutting a 
 
 ### Fixed
 
+- T207 — Fixed Kanban cockpit/resume regressions so the header Cockpit button opens the cockpit in one click from the Kanban board and the Resume task run action sends a literal `resume` command to the restored Pi session.
+  - Technical: treats Cockpit clicks from the Kanban overlay as explicit show/activate gestures and prefixes preserved-session resume input with `resume` plus dispatcher context.
+  - Risk/Migration: none.
 - T206 — Reverted the Pi RPC CLI edit/write activity rendering changes from T194/T205 to restore the pre-PR #49 lazy/collapsed behavior after the rich diff rendering continued to throttle the app.
   - Technical: removes automatic rich diff mounting for active/latest edit/write entries and restores the previous lightweight streaming card behavior.
   - Risk/Migration: operators lose the T194 edit-diff streaming polish, intentionally, in favor of responsiveness.
