@@ -623,6 +623,13 @@ fn read_optional_section(path: &Path, heading: &str) -> Option<String> {
     extract_markdown_section(&content, heading)
 }
 
+fn read_first_optional_section(path: &Path, headings: &[&str]) -> Option<String> {
+    let content = fs::read_to_string(path).ok()?;
+    headings
+        .iter()
+        .find_map(|heading| extract_markdown_section(&content, heading))
+}
+
 fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
     let mut tasks = Vec::new();
 
@@ -651,6 +658,8 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
             .map(|version| task_path.join(version));
         let plan_path = version_path.as_ref().map(|path| path.join("plan.md"));
         let goal_text = read_optional_section(&checklist_path, "Goal");
+        let whats_left_text =
+            read_first_optional_section(&checklist_path, &["👉 What's left", "What's left"]);
         let notes_text = read_optional_section(&checklist_path, "Notes");
         let plan_goal_text = plan_path
             .as_ref()
@@ -671,6 +680,7 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
             progress_text,
             progress_percent,
             goal_text,
+            whats_left_text,
             notes_text,
             plan_goal_text,
             plan_summary_text,

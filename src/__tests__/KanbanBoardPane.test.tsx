@@ -233,6 +233,8 @@ describe("KanbanBoardPane", () => {
               path: "/ws/epics/E0007/T141-metadata-parser",
               statusText: "🟡 In progress",
               progressPercent: 20,
+              goalText: "Make metadata easy to review from the detail rail.",
+              whatsLeftText: "Phase 4 — Open PR and capture smoke evidence.",
               kanban: kanbanMetadata({
                 allowedActions: ["Run focused tests"],
                 forbiddenActions: ["Merge PR"],
@@ -260,27 +262,39 @@ describe("KanbanBoardPane", () => {
     expect(within(card).getByText("PR ready")).toBeDefined();
     expect(within(card).queryByText("kanban.md")).toBeNull();
     expect(within(card).queryByText("Guardrails 1/2")).toBeNull();
-    expect(within(card).getByText("Review explicit metadata.")).toBeDefined();
+    expect(within(card).getByText(/Review explicit metadata\./)).toBeDefined();
 
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).getByText("Status vs lane")).toBeDefined();
+    expect(within(detail).getByText("Task brief")).toBeDefined();
+    expect(
+      within(detail).getByText("Make metadata easy to review from the detail rail."),
+    ).toBeDefined();
+    expect(
+      within(detail).getByText(/Phase 4 — Open PR and capture smoke evidence\./),
+    ).toBeDefined();
+    expect(within(detail).getByText("Operator next step")).toBeDefined();
+    expect(within(detail).getByText(/PR \/ CI \/ review state/)).toBeDefined();
+    expect(within(detail).getByText("Guardrails and blockers")).toBeDefined();
+    expect(within(detail).getByText("Review and branch context")).toBeDefined();
+    expect(within(detail).getByText("Task files")).toBeDefined();
+    expect(within(detail).queryByRole("button", { name: "Start workflow" })).toBeNull();
+    expect(within(detail).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
+    expect(within(detail).getByText("Advanced policy and scheduler metadata")).toBeDefined();
+    expect(within(detail).getByText("Raw transitions and warnings")).toBeDefined();
+    fireEvent.click(within(detail).getByText("Advanced policy and scheduler metadata"));
     expect(within(detail).getByText("Autonomy policy")).toBeDefined();
     expect(within(detail).getByText("A2 · Local implementation")).toBeDefined();
     expect(within(detail).getByText("Integrator")).toBeDefined();
     expect(within(detail).getByText("45 min / $2")).toBeDefined();
-    expect(within(detail).getByText(/PR\/CI\/review state/)).toBeDefined();
     expect(within(detail).getByText("Run focused tests")).toBeDefined();
     expect(within(detail).getByText("Merge PR")).toBeDefined();
     expect(within(detail).getByText("Guardrail fails")).toBeDefined();
-    expect(within(detail).queryByRole("button", { name: "Start workflow" })).toBeNull();
-    expect(within(detail).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
     expect(within(detail).getByText("Dispatcher workflow run")).toBeDefined();
-    expect(within(detail).getByText("Workflow mode must be Dispatcher-managed.")).toBeDefined();
-    expect(within(detail).getByText("Advanced transition tools")).toBeDefined();
     expect(within(detail).getByText("Resume with the PR detail rail.")).toBeDefined();
     expect(within(detail).getByText("Trace entry 19:50.")).toBeDefined();
     expect(within(detail).getByText("e0007-test")).toBeDefined();
+    fireEvent.click(within(detail).getByText("Raw transitions and warnings"));
     expect(
       within(detail).getByText("2026-06-03 — QA → Review/PR — Ready for review."),
     ).toBeDefined();
@@ -401,9 +415,9 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByRole("button", { name: "Start workflow" })).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
     expect(within(detail).getByRole("button", { name: "Start task" })).toBeEnabled();
-    expect(within(detail).getByText("Advanced dispatcher controls")).toBeDefined();
-    expect(within(detail).getByText("Advanced transition tools")).toBeDefined();
-    expect(within(detail).getByText(/Linked dispatcher session/)).toBeDefined();
+    expect(within(detail).getByText("Advanced policy and scheduler metadata")).toBeDefined();
+    expect(within(detail).getByText("Raw transitions and warnings")).toBeDefined();
+    expect(within(detail).getByText(/kanban-dispatcher-workflow-1 cockpit:7/)).toBeDefined();
   });
 
   it("starts a single-card dispatcher run for an eligible card", () => {
@@ -792,7 +806,7 @@ describe("KanbanBoardPane", () => {
     const card = screen.getByText("metadata-parser").closest("article")!;
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
-    fireEvent.click(within(detail).getByText("Advanced transition tools"));
+    fireEvent.click(within(detail).getByText("Raw transitions and warnings"));
     fireEvent.click(within(detail).getByText("Open transition form"));
     expect(screen.getByLabelText("Kanban transition form")).toBeDefined();
 
@@ -855,7 +869,7 @@ describe("KanbanBoardPane", () => {
     const card = screen.getByText("metadata-parser").closest("article")!;
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
-    fireEvent.click(within(detail).getByText("Advanced transition tools"));
+    fireEvent.click(within(detail).getByText("Raw transitions and warnings"));
     fireEvent.click(within(detail).getByText("Open transition form"));
     fireEvent.change(screen.getByLabelText("Target lane"), { target: { value: "Coding" } });
 
