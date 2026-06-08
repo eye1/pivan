@@ -1597,36 +1597,36 @@ code {
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-template-areas:
+    "ai context"
+    "failed tools";
   gap: 10px;
   overflow: hidden;
 }
 
-.task-cockpit-general-main {
+.task-cockpit-general-quadrant {
   min-width: 0;
   min-height: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
   overflow: hidden;
 }
 
-.task-cockpit-general-tool-calls {
-  min-width: 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  overflow: hidden;
+.task-cockpit-general-quadrant-ai {
+  grid-area: ai;
 }
 
-.task-cockpit-ai-message-widget,
-.task-cockpit-failed-tools-widget,
-.task-cockpit-skills-widget,
-.task-cockpit-tool-calls-widget {
-  flex: 1 1 0;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
+.task-cockpit-general-quadrant-context {
+  grid-area: context;
+}
+
+.task-cockpit-general-quadrant-failed {
+  grid-area: failed;
+}
+
+.task-cockpit-general-quadrant-tools {
+  grid-area: tools;
 }
 
 .task-cockpit-ai-message-card {
@@ -2053,6 +2053,15 @@ code {
   .task-cockpit-review-tab.review-closed {
     grid-template-columns: 1fr;
     overflow: auto;
+  }
+
+  .task-cockpit-general-grid {
+    grid-template-rows: none;
+    grid-template-areas:
+      "ai"
+      "context"
+      "failed"
+      "tools";
   }
 
   .task-cockpit-timeline-column,

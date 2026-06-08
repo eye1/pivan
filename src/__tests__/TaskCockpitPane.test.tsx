@@ -452,7 +452,14 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.queryByText("Files read")).toBeNull();
     expect(screen.queryByText("Files touched")).toBeNull();
     expect(screen.queryByTestId("turn-timeline")).toBeNull();
-    expect(document.querySelector(".task-cockpit-general-tool-calls")).toBeTruthy();
+    const quadrants = document.querySelectorAll(
+      ".task-cockpit-general-grid > .task-cockpit-general-quadrant",
+    );
+    expect(quadrants).toHaveLength(4);
+    expect(document.querySelector(".task-cockpit-general-quadrant-ai")).toBeTruthy();
+    expect(document.querySelector(".task-cockpit-general-quadrant-context")).toBeTruthy();
+    expect(document.querySelector(".task-cockpit-general-quadrant-failed")).toBeTruthy();
+    expect(document.querySelector(".task-cockpit-general-quadrant-tools")).toBeTruthy();
   });
 
   it("surfaces latest assistant message, failed tools, skills, and commands in General", () => {

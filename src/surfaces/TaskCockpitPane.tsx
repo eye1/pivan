@@ -556,7 +556,7 @@ export function TaskCockpitPane() {
 
   function renderToolCalls() {
     return (
-      <section className="cockpit-session-widget task-cockpit-tool-calls-widget">
+      <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-tools task-cockpit-tool-calls-widget">
         <div className="cockpit-session-widget-header">
           <div>
             <h3>Tool calls</h3>
@@ -656,7 +656,7 @@ export function TaskCockpitPane() {
 
   function renderLatestAssistantMessage() {
     return (
-      <section className="cockpit-session-widget task-cockpit-ai-message-widget">
+      <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-ai task-cockpit-ai-message-widget">
         <div className="cockpit-session-widget-header">
           <div>
             <h3>Latest AI message</h3>
@@ -725,7 +725,7 @@ export function TaskCockpitPane() {
 
   function renderFailedToolCalls() {
     return (
-      <section className="cockpit-session-widget task-cockpit-failed-tools-widget">
+      <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-failed task-cockpit-failed-tools-widget">
         <div className="cockpit-session-widget-header">
           <div>
             <h3>Failed tool calls</h3>
@@ -780,7 +780,7 @@ export function TaskCockpitPane() {
 
   function renderContextLoads() {
     return (
-      <section className="cockpit-session-widget task-cockpit-skills-widget">
+      <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-context task-cockpit-skills-widget">
         <div className="cockpit-session-widget-header">
           <div>
             <h3>Skills & commands read</h3>
@@ -819,15 +819,14 @@ export function TaskCockpitPane() {
 
   function renderGeneralTab() {
     return (
-      <div className="task-cockpit-general-grid">
-        <section className="task-cockpit-general-main">
-          {renderLatestAssistantMessage()}
-          {renderFailedToolCalls()}
-        </section>
-        <section className="task-cockpit-column task-cockpit-general-tool-calls">
-          {renderContextLoads()}
-          {renderToolCalls()}
-        </section>
+      <div
+        className="task-cockpit-general-grid"
+        aria-label="General tab four-quadrant session overview"
+      >
+        {renderLatestAssistantMessage()}
+        {renderContextLoads()}
+        {renderFailedToolCalls()}
+        {renderToolCalls()}
       </div>
     );
   }
