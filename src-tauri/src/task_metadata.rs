@@ -60,7 +60,12 @@ pub(crate) struct KanbanScheduler {
     run_id: Option<String>,
     attempt: Option<u32>,
     controller: Option<String>,
+    task_path: Option<String>,
+    version: Option<String>,
     pi_session: Option<String>,
+    pi_session_name: Option<String>,
+    pi_session_path: Option<String>,
+    continuation_of: Option<String>,
     started: Option<String>,
     deadline: Option<String>,
     last_heartbeat: Option<String>,
@@ -77,7 +82,12 @@ impl KanbanScheduler {
             run_id: None,
             attempt: None,
             controller: None,
+            task_path: None,
+            version: None,
             pi_session: None,
+            pi_session_name: None,
+            pi_session_path: None,
+            continuation_of: None,
             started: None,
             deadline: None,
             last_heartbeat: None,
@@ -93,7 +103,12 @@ impl KanbanScheduler {
             || self.run_id.is_some()
             || self.attempt.is_some()
             || self.controller.is_some()
+            || self.task_path.is_some()
+            || self.version.is_some()
             || self.pi_session.is_some()
+            || self.pi_session_name.is_some()
+            || self.pi_session_path.is_some()
+            || self.continuation_of.is_some()
             || self.started.is_some()
             || self.deadline.is_some()
             || self.last_heartbeat.is_some()
@@ -316,7 +331,18 @@ fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
                 scheduler_mut(&mut metadata).attempt = value.parse::<u32>().ok()
             }
             ("scheduler", "controller") => scheduler_mut(&mut metadata).controller = Some(value),
+            ("scheduler", "task path") => scheduler_mut(&mut metadata).task_path = Some(value),
+            ("scheduler", "version") => scheduler_mut(&mut metadata).version = Some(value),
             ("scheduler", "pi session") => scheduler_mut(&mut metadata).pi_session = Some(value),
+            ("scheduler", "pi session name") => {
+                scheduler_mut(&mut metadata).pi_session_name = Some(value)
+            }
+            ("scheduler", "pi session path") => {
+                scheduler_mut(&mut metadata).pi_session_path = Some(value)
+            }
+            ("scheduler", "continuation of") => {
+                scheduler_mut(&mut metadata).continuation_of = Some(value)
+            }
             ("scheduler", "started") => scheduler_mut(&mut metadata).started = Some(value),
             ("scheduler", "deadline") => scheduler_mut(&mut metadata).deadline = Some(value),
             ("scheduler", "last heartbeat") => {
@@ -560,7 +586,12 @@ mod tests {
 **Run ID:** sched-20260605-101500
 **Attempt:** 2
 **Controller:** gui-single-card-dispatcher
-**Pi session:** pi-session-123
+**Task path:** /ws/epics/E0007/T001-demo
+**Version:** v2
+**Pi session:** pi-session-123 cockpit:7
+**Pi session name:** T001 sched-20260605-101500
+**Pi session path:** /Users/test/.pi/agent/sessions/ws/pi-session-123.jsonl
+**Continuation of:** old-pi-session cockpit:5
 **Started:** 2026-06-05 10:15
 **Deadline:** 2026-06-05 10:45
 **Last heartbeat:** 2026-06-05 10:20
@@ -628,7 +659,27 @@ mod tests {
             scheduler.controller.as_deref(),
             Some("gui-single-card-dispatcher")
         );
-        assert_eq!(scheduler.pi_session.as_deref(), Some("pi-session-123"));
+        assert_eq!(
+            scheduler.task_path.as_deref(),
+            Some("/ws/epics/E0007/T001-demo")
+        );
+        assert_eq!(scheduler.version.as_deref(), Some("v2"));
+        assert_eq!(
+            scheduler.pi_session.as_deref(),
+            Some("pi-session-123 cockpit:7")
+        );
+        assert_eq!(
+            scheduler.pi_session_name.as_deref(),
+            Some("T001 sched-20260605-101500")
+        );
+        assert_eq!(
+            scheduler.pi_session_path.as_deref(),
+            Some("/Users/test/.pi/agent/sessions/ws/pi-session-123.jsonl")
+        );
+        assert_eq!(
+            scheduler.continuation_of.as_deref(),
+            Some("old-pi-session cockpit:5")
+        );
         assert_eq!(scheduler.started.as_deref(), Some("2026-06-05 10:15"));
         assert_eq!(scheduler.deadline.as_deref(), Some("2026-06-05 10:45"));
         assert_eq!(

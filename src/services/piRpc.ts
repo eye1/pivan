@@ -28,6 +28,10 @@ export function piRpcSendRaw(sessionId: string, json: string): Promise<void> {
   return invoke<void>("pi_rpc_send_raw", { sessionId, json });
 }
 
+export function piRpcFindSessionPathByName(name: string): Promise<string | null> {
+  return invoke<string | null>("pi_rpc_find_session_path_by_name", { name });
+}
+
 export function piRpcLoadSessionActivity(
   sessionPath: string,
   stopMessageId?: string,

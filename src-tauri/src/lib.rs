@@ -434,6 +434,11 @@ fn pi_rpc_send_raw_inner<R: Runtime>(
 }
 
 #[tauri::command]
+fn pi_rpc_find_session_path_by_name(name: String) -> Result<Option<String>, String> {
+    pi_rpc_ops::find_session_path_by_name(&name)
+}
+
+#[tauri::command]
 fn pi_rpc_send_raw(
     session_id: String,
     json: String,
@@ -594,6 +599,7 @@ pub fn run() {
             pi_rpc_send_input,
             pi_rpc_send_answer,
             pi_rpc_send_abort,
+            pi_rpc_find_session_path_by_name,
             pi_rpc_send_raw,
             pi_rpc_load_session_activity,
             pi_rpc_close_session,

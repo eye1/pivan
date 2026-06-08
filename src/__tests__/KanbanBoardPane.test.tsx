@@ -12,6 +12,7 @@ const onOpenTask = vi.fn();
 const onOpenArtifact = vi.fn();
 const onStartWorkflow = vi.fn(() => Promise.resolve());
 const onStartDispatcher = vi.fn(() => Promise.resolve());
+const onResumeDispatcher = vi.fn(() => Promise.resolve());
 const onRecordDispatcherOutcome = vi.fn(() => Promise.resolve());
 
 function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
@@ -439,6 +440,67 @@ describe("KanbanBoardPane", () => {
 
     fireEvent.click(within(detail).getByRole("button", { name: "Start task" }));
     expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask);
+  });
+
+  it("shows resume action for a recorded running session that is no longer live", () => {
+    const interruptedTask = makeTaskSummary({
+      id: "T170",
+      slug: "kanban-pi-session-traceability-resume",
+      path: "/ws/epics/E0007/T170-kanban-pi-session-traceability-resume",
+      statusText: "🟡 In progress",
+      progressPercent: 60,
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        currentLane: "Coding",
+        substate: "Running",
+        scheduler: {
+          runState: "running",
+          runId: "workflow-1",
+          attempt: 1,
+          controller: "gui-kanban-one-click",
+          piSession: "kanban-task-workflow-1 cockpit:7",
+          started: "2026-06-05 10:15",
+          deadline: "2026-06-05 10:45",
+          lastHeartbeat: "2026-06-05 10:20",
+          pauseRequested: "no",
+          stopRequested: "no",
+          stopReason: "none",
+          lastOutcome: "Pi RPC session started",
+        },
+      }),
+    });
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [interruptedTask],
+        },
+      ],
+    });
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={onStartDispatcher}
+        onResumeDispatcher={onResumeDispatcher}
+        liveCockpitSessionIds={[]}
+      />,
+    );
+
+    const card = screen.getByText("kanban-pi-session-traceability-resume").closest("article")!;
+    expect(within(card).getByText("resume available")).toBeDefined();
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
+
+    fireEvent.click(within(detail).getByRole("button", { name: "Resume task run" }));
+    expect(onResumeDispatcher).toHaveBeenCalledWith(interruptedTask);
   });
 
   it("records a single-card dispatcher outcome from active run detail controls", () => {

@@ -52,6 +52,7 @@ import {
   applyKanbanGuardrailUpdate,
   applyKanbanTransition,
   recordKanbanSchedulerDispatcherOutcome,
+  resumeKanbanSchedulerDispatcher,
   startKanbanSchedulerDispatcher,
 } from "../store/thunks/kanbanThunks";
 import { selectHighlightedTaskPath } from "../store/selectors/selectionSelectors";
@@ -193,6 +194,7 @@ export function EditorArea() {
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
+  const liveCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
 
   // Tabs — from Redux
   const openTabs = useAppSelector(selectOpenTabs);
@@ -305,6 +307,10 @@ export function EditorArea() {
 
   async function startKanbanDispatcherForTask(task: TaskSummary) {
     await dispatch(startKanbanSchedulerDispatcher({ task })).unwrap();
+  }
+
+  async function resumeKanbanDispatcherForTask(task: TaskSummary) {
+    await dispatch(resumeKanbanSchedulerDispatcher({ task })).unwrap();
   }
 
   async function recordKanbanDispatcherOutcomeForTask(
@@ -477,7 +483,9 @@ export function EditorArea() {
             onApplyTransition={applyKanbanTransitionForTask}
             onApplyGuardrail={applyKanbanGuardrailForTask}
             onStartDispatcher={startKanbanDispatcherForTask}
+            onResumeDispatcher={resumeKanbanDispatcherForTask}
             onRecordDispatcherOutcome={recordKanbanDispatcherOutcomeForTask}
+            liveCockpitSessionIds={liveCockpitSessionIds}
           />
         ) : activeTab ? (
           <div key={activeTab.id} className="tab-panel-inner is-active">

@@ -29,7 +29,12 @@ type KanbanSchedulerUpdateRequest = {
   runId: string;
   attempt: number;
   controller: string;
+  taskPath?: string | null;
+  version?: string | null;
   piSession?: string | null;
+  piSessionName?: string | null;
+  piSessionPath?: string | null;
+  continuationOf?: string | null;
   deadline?: string | null;
   lastHeartbeat?: string | null;
   pauseRequested?: boolean;
@@ -76,6 +81,9 @@ const ACTIVE_DISPATCHER_STATES = new Set<KanbanSchedulerRunState>([
 const OPERATOR_GATE_STATES = new Set<KanbanSchedulerRunState>(["blocked", "needs-operator"]);
 const CIRCUIT_BREAKER_STATES = new Set<KanbanSchedulerRunState>(["failed", "timeout", "cancelled"]);
 const CIRCUIT_BREAKER_ATTEMPT_LIMIT = 3;
+
+const DEAD_SESSION_SIGNAL =
+  "Recorded Pi RPC session is not live in the GUI; resume available by opening a clean Pi session and resuming the preserved Pi session file.";
 
 type EffectiveSchedulerRequest = KanbanSchedulerUpdateRequest & {
   terminalSubstate?: string;
@@ -325,6 +333,153 @@ export function deriveSingleCardDispatcherEligibility(
   return { eligible: reasons.length === 0, reasons };
 }
 
+type KanbanPiSessionLink = {
+  rpcSessionId: string | null;
+  cockpitSessionId: number | null;
+};
+
+export type KanbanSessionTraceability = {
+  activeRecordedRun: boolean;
+  liveLinkedSession: boolean;
+  resumeAvailable: boolean;
+  reason: string | null;
+  runId: string | null;
+  piSession: string | null;
+  piSessionName: string | null;
+  piSessionPath: string | null;
+  rpcSessionId: string | null;
+  cockpitSessionId: number | null;
+};
+
+function parseKanbanPiSessionLink(value: string | null | undefined): KanbanPiSessionLink {
+  const normalized = normalizeSingleLine(value);
+  if (!normalized || normalized === "none") return { rpcSessionId: null, cockpitSessionId: null };
+  const cockpitMatch = /(?:^|\s)cockpit:(\d+)(?:\s|$)/.exec(normalized);
+  const rpcSessionId = normalized.split(/\s+/)[0] || null;
+  return {
+    rpcSessionId,
+    cockpitSessionId: cockpitMatch ? Number(cockpitMatch[1]) : null,
+  };
+}
+
+export function deriveKanbanSessionTraceability(
+  task: TaskSummary,
+  liveCockpitSessionIds: number[] = [],
+): KanbanSessionTraceability {
+  const scheduler = task.kanban?.scheduler ?? null;
+  const runState = normalizeSingleLine(scheduler?.runState) as KanbanSchedulerRunState;
+  const piSession = normalizeSingleLine(scheduler?.piSession);
+  const link = parseKanbanPiSessionLink(piSession);
+  const activeRecordedRun = ACTIVE_DISPATCHER_STATES.has(runState);
+  const liveLinkedSession = Boolean(
+    link.cockpitSessionId !== null && liveCockpitSessionIds.includes(link.cockpitSessionId),
+  );
+  const signal = [task.kanban?.substate, scheduler?.lastOutcome, task.kanban?.handoffResumePrompt]
+    .map((value) => normalizeSingleLine(value).toLowerCase())
+    .join(" ");
+  const explicitInterrupted =
+    signal.includes("resume available") ||
+    signal.includes("not live") ||
+    signal.includes("interrupted") ||
+    signal.includes("preserved pi session");
+  const resumeAvailable = Boolean(
+    piSession && ((activeRecordedRun && !liveLinkedSession) || explicitInterrupted),
+  );
+
+  return {
+    activeRecordedRun,
+    liveLinkedSession,
+    resumeAvailable,
+    reason: resumeAvailable
+      ? activeRecordedRun && !liveLinkedSession
+        ? DEAD_SESSION_SIGNAL
+        : "Recorded run is interrupted; resume available."
+      : null,
+    runId: scheduler?.runId ?? null,
+    piSession: piSession || null,
+    piSessionName: scheduler?.piSessionName ?? null,
+    piSessionPath: scheduler?.piSessionPath ?? null,
+    rpcSessionId: link.rpcSessionId,
+    cockpitSessionId: link.cockpitSessionId,
+  };
+}
+
+export function buildKanbanResumeDispatcherPrompt({
+  task,
+  metadata,
+  runId,
+  deadline,
+  previousPiSession,
+  sessionPath,
+  rpcSessionId,
+}: {
+  task: TaskSummary;
+  metadata: KanbanMetadata | null | undefined;
+  runId: string;
+  deadline: string;
+  previousPiSession: string;
+  sessionPath: string;
+  rpcSessionId: string;
+}) {
+  return `You are continuing a preserved RepoHub Kanban Pi session after GUI/process interruption.
+
+Task: ${task.id} ${task.slug}
+Task path: ${task.path}
+Version: ${task.latestVersion ?? "latest"}
+Run ID: ${runId}
+Resumed Pi session file: ${sessionPath}
+Clean GUI Pi RPC session: ${rpcSessionId}
+Previous GUI session link: ${previousPiSession}
+Lane: ${metadata?.currentLane ?? "Coding"}
+Deadline: ${deadline}
+
+The GUI opened a clean Pi RPC shell and resumed the preserved Pi session file with /resume (resume_session). Prior Pi model context is available through the resumed Pi session; do not treat this as a brand-new replacement context.
+
+Still re-read checklist.md, plan.md, trace.md, and kanban.md in the latest version folder first, because canonical task files are the task truth and may have changed while the GUI/RPC process was gone.
+
+Summarize the current canonical state, then continue the unfinished checklist/plan work. Preserve the one-session completion contract: follow E0007 branch/worktree and PR rules before source edits, run required validation and smoke, keep trace.md/checklist.md/kanban.md current, and terminalize truthfully if blocked, unsafe, validation failed, CI failed, PR remains open, or operator approval is required.
+
+Do not start another worker/session.`;
+}
+
+export function buildMissingSessionReconciliationRequest({
+  task,
+  timestamp,
+  deadlineExceeded = false,
+}: {
+  task: TaskSummary;
+  timestamp: string;
+  deadlineExceeded?: boolean;
+}): KanbanSchedulerUpdateRequest | null {
+  const scheduler = task.kanban?.scheduler;
+  if (!scheduler?.runId || !scheduler.piSession) return null;
+  const runState = normalizeSingleLine(scheduler.runState) as KanbanSchedulerRunState;
+  if (!ACTIVE_DISPATCHER_STATES.has(runState)) return null;
+  const outcome = deadlineExceeded
+    ? `Recorded Pi RPC session ${scheduler.piSession} missed its deadline; resume requires operator review.`
+    : `Recorded Pi RPC session ${scheduler.piSession} is not live in the GUI; resume available by opening a clean Pi session and resuming the preserved Pi session file.`;
+  return {
+    runState: deadlineExceeded ? "timeout" : "needs-operator",
+    runId: scheduler.runId,
+    attempt: scheduler.attempt ?? 1,
+    controller: scheduler.controller ?? "gui-kanban-one-click",
+    taskPath: scheduler.taskPath ?? task.path,
+    version: scheduler.version ?? task.latestVersion,
+    piSession: scheduler.piSession,
+    piSessionName: scheduler.piSessionName,
+    piSessionPath: scheduler.piSessionPath,
+    deadline: scheduler.deadline,
+    lastHeartbeat: timestamp,
+    stopReason: outcome,
+    lastOutcome: outcome,
+    nextAction:
+      "Resume task run or review the interrupted Pi RPC session before starting another run.",
+    resumePrompt: `Resume ${task.id} run ${scheduler.runId} by opening a clean Pi session, issuing /resume for the preserved Pi session file, then reading checklist.md, plan.md, trace.md, and kanban.md.`,
+    evidence: outcome,
+    traceSummary: `Kanban reconciliation marked run ${scheduler.runId} as ${deadlineExceeded ? "timeout" : "interrupted"}: ${outcome}`,
+  };
+}
+
 export function buildSingleCardDispatcherPrompt({
   task,
   metadata,
@@ -379,7 +534,23 @@ export function buildKanbanSchedulerFiles({
   setSectionField(lines, "Scheduler", "Run ID", effectiveRequest.runId);
   setSectionField(lines, "Scheduler", "Attempt", String(effectiveRequest.attempt));
   setSectionField(lines, "Scheduler", "Controller", effectiveRequest.controller);
+  setSectionField(lines, "Scheduler", "Task path", effectiveRequest.taskPath ?? task.path);
+  setSectionField(
+    lines,
+    "Scheduler",
+    "Version",
+    effectiveRequest.version ?? task.latestVersion ?? "none",
+  );
   setSectionField(lines, "Scheduler", "Pi session", effectiveRequest.piSession ?? "none");
+  if (effectiveRequest.piSessionName) {
+    setSectionField(lines, "Scheduler", "Pi session name", effectiveRequest.piSessionName);
+  }
+  if (effectiveRequest.piSessionPath) {
+    setSectionField(lines, "Scheduler", "Pi session path", effectiveRequest.piSessionPath);
+  }
+  if (effectiveRequest.continuationOf) {
+    setSectionField(lines, "Scheduler", "Continuation of", effectiveRequest.continuationOf);
+  }
   setSectionField(lines, "Scheduler", "Started", timestamp);
   setSectionField(lines, "Scheduler", "Deadline", effectiveRequest.deadline ?? "none");
   setSectionField(

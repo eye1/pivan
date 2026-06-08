@@ -1139,7 +1139,13 @@ fn read_session_meta(path: &Path) -> (String, String, String) {
                         latest_line_ts = Some(ts.to_string());
                     }
                 }
-                if entry_type == "session" {
+                if entry_type == "session_info" {
+                    if let Some(name) = val.get("name").and_then(|v| v.as_str()) {
+                        if !name.trim().is_empty() {
+                            label = name.to_string();
+                        }
+                    }
+                } else if entry_type == "session" {
                     if let Some(ts) = val.get("timestamp").and_then(|v| v.as_str()) {
                         created_ts = ts.to_string();
                     }
@@ -1253,6 +1259,31 @@ pub(crate) fn list_sessions_json() -> Result<String, String> {
         serde_json::to_string(&serde_json::json!({ "sessions": sessions }))
             .unwrap_or_else(|_| "{\"sessions\":[]}".to_string()),
     )
+}
+
+pub(crate) fn find_session_path_by_name(name: &str) -> Result<Option<String>, String> {
+    let target = name.trim();
+    if target.is_empty() {
+        return Ok(None);
+    }
+    let sessions_dir = pi_agent_dir()?.join("sessions");
+    if !sessions_dir.exists() {
+        return Ok(None);
+    }
+    let sessions = collect_sessions(&sessions_dir);
+    for session in sessions {
+        let label = session
+            .get("label")
+            .and_then(|value| value.as_str())
+            .unwrap_or("");
+        if label == target {
+            return Ok(session
+                .get("path")
+                .and_then(|value| value.as_str())
+                .map(|path| path.to_string()));
+        }
+    }
+    Ok(None)
 }
 
 fn message_content_text(content: &JsonValue) -> String {

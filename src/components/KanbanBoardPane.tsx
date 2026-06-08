@@ -20,6 +20,7 @@ import {
 import { buildKanbanAutonomyPolicy } from "../lib/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot } from "../lib/kanbanBranchPr";
 import {
+  deriveKanbanSessionTraceability,
   deriveSingleCardDispatcherEligibility,
   formatSchedulerRunState,
   type KanbanSchedulerRunState,
@@ -71,6 +72,8 @@ type ApplyGuardrailHandler = (
 ) => Promise<void>;
 
 type StartDispatcherHandler = (task: TaskSummary) => Promise<void>;
+
+type ResumeDispatcherHandler = (task: TaskSummary) => Promise<void>;
 
 type RecordDispatcherOutcomeHandler = (
   task: TaskSummary,
@@ -531,12 +534,22 @@ function KanbanFilterToggle({
   );
 }
 
-function CardSignalBadges({ card }: { card: KanbanCard }) {
+function CardSignalBadges({
+  card,
+  liveCockpitSessionIds = [],
+}: {
+  card: KanbanCard;
+  liveCockpitSessionIds?: number[];
+}) {
+  const traceability = deriveKanbanSessionTraceability(card.task, liveCockpitSessionIds);
   return (
     <>
       {card.overlays.blocked ? <KanbanBadge tone="danger">blocked</KanbanBadge> : null}
       {card.overlays.qaFailed ? <KanbanBadge tone="danger">QA failed</KanbanBadge> : null}
       {card.overlays.prReady ? <KanbanBadge tone="success">PR ready</KanbanBadge> : null}
+      {traceability.resumeAvailable ? (
+        <KanbanBadge tone="warning">resume available</KanbanBadge>
+      ) : null}
       {card.metadata?.warnings.length ? (
         <KanbanBadge tone="danger">metadata warning</KanbanBadge>
       ) : null}
@@ -549,11 +562,13 @@ function KanbanCardView({
   selected,
   onShowDetails,
   onStartDispatcher,
+  liveCockpitSessionIds,
 }: {
   card: KanbanCard;
   selected: boolean;
   onShowDetails: (card: KanbanCard) => void;
   onStartDispatcher?: (task: TaskSummary) => void;
+  liveCockpitSessionIds?: number[];
 }) {
   const task = card.task;
   const metadata = card.metadata;
@@ -611,7 +626,7 @@ function KanbanCardView({
       </button>
 
       <div className="kanban-card-overlays" aria-label="Card overlays">
-        <CardSignalBadges card={card} />
+        <CardSignalBadges card={card} liveCockpitSessionIds={liveCockpitSessionIds} />
       </div>
 
       <div className="kanban-card-actions">
@@ -646,10 +661,12 @@ function KanbanDetailRail({
   onShowGuardrail,
   onShowGuardrailPushback,
   onStartDispatcher,
+  onResumeDispatcher,
   onRecordDispatcherOutcome,
   dispatcherSaving,
   dispatcherError,
   allReposGitStatus,
+  liveCockpitSessionIds,
 }: {
   card: KanbanCard;
   onClose: () => void;
@@ -659,10 +676,12 @@ function KanbanDetailRail({
   onShowGuardrail: (card: KanbanCard, guardrail?: KanbanGuardrail) => void;
   onShowGuardrailPushback: (card: KanbanCard, guardrail: KanbanGuardrail) => void;
   onStartDispatcher?: StartDispatcherHandler;
+  onResumeDispatcher?: ResumeDispatcherHandler;
   onRecordDispatcherOutcome?: RecordDispatcherOutcomeHandler;
   dispatcherSaving: boolean;
   dispatcherError: string | null;
   allReposGitStatus?: MultiRepoGitStatus | null;
+  liveCockpitSessionIds?: number[];
 }) {
   const task = card.task;
   const metadata = card.metadata;
@@ -681,6 +700,10 @@ function KanbanDetailRail({
   );
   const linkedPiSession =
     scheduler?.piSession && scheduler.piSession !== "none" ? scheduler.piSession : null;
+  const traceability = deriveKanbanSessionTraceability(task, liveCockpitSessionIds ?? []);
+  const canResumeTask = Boolean(
+    onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,
+  );
   const canStartTask = Boolean(
     onStartDispatcher &&
     !dispatcherSaving &&
@@ -719,7 +742,7 @@ function KanbanDetailRail({
         <h3>Next action</h3>
         <p>{metadata?.handoffNextAction ?? card.nextAction}</p>
         <div className="kanban-card-overlays">
-          <CardSignalBadges card={card} />
+          <CardSignalBadges card={card} liveCockpitSessionIds={liveCockpitSessionIds} />
         </div>
         <div className="kanban-detail-actions">
           <button
@@ -735,6 +758,16 @@ function KanbanDetailRail({
           >
             Start task
           </button>
+          {canResumeTask ? (
+            <button
+              type="button"
+              className="secondary-button compact-button active-toggle"
+              title={traceability.reason ?? "Start a replacement Pi RPC session for this run."}
+              onClick={() => void onResumeDispatcher?.(task)}
+            >
+              Resume task run
+            </button>
+          ) : null}
           <button
             type="button"
             className="secondary-button compact-button"
@@ -1253,8 +1286,10 @@ export function KanbanBoardPane({
   onApplyTransition,
   onApplyGuardrail,
   onStartDispatcher,
+  onResumeDispatcher,
   onRecordDispatcherOutcome,
   allReposGitStatus,
+  liveCockpitSessionIds = [],
 }: {
   workspace: WorkspaceSummary | null;
   selectedTaskPath: string | null;
@@ -1263,8 +1298,10 @@ export function KanbanBoardPane({
   onApplyTransition?: ApplyTransitionHandler;
   onApplyGuardrail?: ApplyGuardrailHandler;
   onStartDispatcher?: StartDispatcherHandler;
+  onResumeDispatcher?: ResumeDispatcherHandler;
   onRecordDispatcherOutcome?: RecordDispatcherOutcomeHandler;
   allReposGitStatus?: MultiRepoGitStatus | null;
+  liveCockpitSessionIds?: number[];
 }) {
   const persistedFilters = useMemo(() => loadKanbanFilterPrefs(), []);
   const [search, setSearch] = useState("");
@@ -1421,6 +1458,20 @@ export function KanbanBoardPane({
     setDispatcherError(null);
     try {
       await onStartDispatcher(task);
+    } catch (error) {
+      setDispatcherError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDispatcherSaving(false);
+    }
+  }
+
+  async function resumeDispatcher(task: TaskSummary) {
+    if (!onResumeDispatcher) return;
+    setDispatcherSaving(true);
+    setDispatcherError(null);
+    try {
+      await onResumeDispatcher(task);
+      setDetailTaskPath(task.path);
     } catch (error) {
       setDispatcherError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -1616,6 +1667,7 @@ export function KanbanBoardPane({
                         onStartDispatcher={
                           onStartDispatcher ? (task) => startDispatcher(task) : undefined
                         }
+                        liveCockpitSessionIds={liveCockpitSessionIds}
                       />
                     ))
                   ) : (
@@ -1636,6 +1688,7 @@ export function KanbanBoardPane({
             onShowGuardrail={(nextCard, guardrail) => openGuardrail(nextCard, guardrail)}
             onShowGuardrailPushback={openGuardrailPushback}
             onStartDispatcher={onStartDispatcher ? (task) => startDispatcher(task) : undefined}
+            onResumeDispatcher={onResumeDispatcher ? (task) => resumeDispatcher(task) : undefined}
             onRecordDispatcherOutcome={
               onRecordDispatcherOutcome
                 ? (task, runState, outcome) => recordDispatcherOutcome(task, runState, outcome)
@@ -1644,6 +1697,7 @@ export function KanbanBoardPane({
             dispatcherSaving={dispatcherSaving}
             dispatcherError={dispatcherError}
             allReposGitStatus={allReposGitStatus}
+            liveCockpitSessionIds={liveCockpitSessionIds}
           />
         ) : null}
         {transitionCard && onApplyTransition ? (

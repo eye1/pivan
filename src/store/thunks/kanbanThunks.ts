@@ -15,15 +15,29 @@ import {
 } from "../../lib/kanbanGuardrails";
 import { formatError } from "../../lib/format";
 import {
+  buildKanbanResumeDispatcherPrompt,
   buildKanbanSchedulerFiles,
+  buildMissingSessionReconciliationRequest,
   buildSingleCardDispatcherPrompt,
   createSchedulerRunId,
   deriveSingleCardDispatcherEligibility,
   type KanbanSchedulerRunState,
 } from "../../lib/kanbanScheduler";
-import { piRpcSendAbort, piRpcStartSession } from "../../services/piRpc";
+import {
+  piRpcFindSessionPathByName,
+  piRpcLoadSessionActivity,
+  piRpcSendAbort,
+  piRpcSendInput,
+  piRpcSendRaw,
+  piRpcStartSession,
+} from "../../services/piRpc";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../slices/harnessSlice";
-import { initialPromptSent, sessionConnected, sessionConnecting } from "../slices/piRpcSlice";
+import {
+  activityLoaded,
+  initialPromptSent,
+  sessionConnected,
+  sessionConnecting,
+} from "../slices/piRpcSlice";
 import { workspaceErrorSet } from "../slices/uiPrefsSlice";
 import { processTaskActivatedForLivePiRpcSession } from "./harnessThunks";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
@@ -37,6 +51,10 @@ function formatTimestamp(date = new Date()) {
 
 function formatDeadline(date = new Date()) {
   return formatTimestamp(new Date(date.getTime() + 30 * 60 * 1000));
+}
+
+function kanbanPiSessionName(task: TaskSummary, runId: string) {
+  return `${task.id} ${runId} ${task.slug}`;
 }
 
 function extractRpcSessionId(value: string | null | undefined) {
@@ -176,6 +194,8 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
           runId,
           attempt,
           controller,
+          taskPath: task.path,
+          version: task.latestVersion,
           deadline,
           nextAction: "One-click task run is starting a Pi session.",
           resumePrompt: `Resume ${task.id} by opening the linked Pi session for task run ${runId}.`,
@@ -193,6 +213,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
       await dispatch(refreshWorkspaceSummary()).unwrap();
 
       const rpcSessionId = `kanban-task-${runId}`;
+      const sessionName = kanbanPiSessionName(task, runId);
       const prompt = buildSingleCardDispatcherPrompt({
         task,
         metadata: task.kanban ?? null,
@@ -202,6 +223,10 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
 
       dispatch(sessionConnecting(rpcSessionId));
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, prompt);
+      await piRpcSendRaw(
+        rpcSessionId,
+        JSON.stringify({ type: "set_session_name", name: sessionName }),
+      );
       dispatch(
         initialPromptSent({
           sessionId: rpcSessionId,
@@ -217,6 +242,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
       dispatch(userLiveSessionChanged(cockpitSessionId));
       await dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: task.path })).unwrap();
 
+      const persistedSessionPath = await piRpcFindSessionPathByName(sessionName);
       const latestKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
       const latestTraceContent = await readWorkspaceFile(tracePath);
       const running = buildKanbanSchedulerFiles({
@@ -229,7 +255,11 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
           runId,
           attempt,
           controller,
+          taskPath: task.path,
+          version: task.latestVersion,
           piSession: `${rpcSessionId} cockpit:${cockpitSessionId}`,
+          piSessionName: sessionName,
+          piSessionPath: persistedSessionPath,
           deadline,
           lastOutcome: "Pi RPC session started",
           nextAction:
@@ -250,6 +280,101 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
       dispatch(workspaceErrorSet(null));
     } catch (error) {
       const message = formatError(error, "start Kanban task run");
+      dispatch(workspaceErrorSet(message));
+      return rejectWithValue(message);
+    }
+  },
+);
+
+export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: TaskSummary }>(
+  "kanban/resumeSchedulerDispatcher",
+  async ({ task }, { dispatch, rejectWithValue }) => {
+    try {
+      const scheduler = task.kanban?.scheduler;
+      if (!scheduler?.runId || !scheduler.piSession) {
+        throw new Error("Task has no recorded Kanban scheduler session to resume.");
+      }
+
+      const kanbanPath = versionFilePath(task, "kanban.md");
+      const tracePath = versionFilePath(task, "trace.md");
+      const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
+      const existingTraceContent = await readWorkspaceFile(tracePath);
+      const timestamp = formatTimestamp();
+      const deadline = formatDeadline();
+      const runId = scheduler.runId;
+      const attempt = scheduler.attempt ?? 1;
+      const controller = scheduler.controller ?? "gui-kanban-one-click";
+      const previousPiSession = scheduler.piSession;
+      const sessionName = scheduler.piSessionName ?? kanbanPiSessionName(task, runId);
+      const sessionPath =
+        scheduler.piSessionPath ?? (await piRpcFindSessionPathByName(sessionName));
+      if (!sessionPath) {
+        throw new Error(`Could not locate preserved Pi session file for run ${runId}.`);
+      }
+      const rpcSessionId = `kanban-task-${runId}-resume-${attempt + 1}`;
+      const reconciliationRequest = buildMissingSessionReconciliationRequest({ task, timestamp });
+      const prompt = buildKanbanResumeDispatcherPrompt({
+        task,
+        metadata: task.kanban ?? null,
+        runId,
+        deadline,
+        previousPiSession,
+        sessionPath,
+        rpcSessionId,
+      });
+
+      dispatch(sessionConnecting(rpcSessionId));
+      const cockpitSessionId = await piRpcStartSession(rpcSessionId);
+      await piRpcSendRaw(
+        rpcSessionId,
+        JSON.stringify({ type: "set_session_name", name: sessionName }),
+      );
+      const history = await piRpcLoadSessionActivity(sessionPath);
+      dispatch(activityLoaded({ sessionId: rpcSessionId, entries: history.entries }));
+      await piRpcSendRaw(rpcSessionId, JSON.stringify({ type: "resume_session", sessionPath }));
+      await piRpcSendInput(rpcSessionId, prompt);
+      dispatch(sessionConnected(rpcSessionId));
+      dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId }));
+      dispatch(userLiveSessionChanged(cockpitSessionId));
+      await dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: task.path })).unwrap();
+
+      const built = buildKanbanSchedulerFiles({
+        task,
+        existingKanbanContent,
+        existingTraceContent,
+        timestamp,
+        request: {
+          runState: "running",
+          runId,
+          attempt,
+          controller,
+          taskPath: task.path,
+          version: task.latestVersion,
+          piSession: `${rpcSessionId} cockpit:${cockpitSessionId}`,
+          piSessionName: sessionName,
+          piSessionPath: sessionPath,
+          continuationOf: previousPiSession,
+          deadline,
+          stopReason: reconciliationRequest?.lastOutcome ?? scheduler.stopReason,
+          lastOutcome: `Resumed preserved Pi session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId}.`,
+          nextAction:
+            "Preserved Pi session is resumed in a clean GUI Pi shell; continue from canonical task files.",
+          resumePrompt: `Resume ${task.id} by opening clean GUI Pi session ${rpcSessionId}, issuing /resume for ${sessionPath}, then reading checklist.md, plan.md, trace.md, and kanban.md.`,
+          evidence: `Clean GUI Pi RPC cockpit session ${cockpitSessionId} resumed preserved Pi session file ${sessionPath}; previous GUI link ${previousPiSession}.`,
+          traceSummary: `Resumed preserved Pi session for Kanban run ${runId}: clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} switched to ${sessionPath}.`,
+        },
+      });
+
+      await writeKanbanAndTrace({
+        task,
+        existingKanbanContent,
+        kanbanContent: built.kanbanContent,
+        traceContent: built.traceContent,
+      });
+      await dispatch(refreshWorkspaceSummary()).unwrap();
+      dispatch(workspaceErrorSet(null));
+    } catch (error) {
+      const message = formatError(error, "resume Kanban task run");
       dispatch(workspaceErrorSet(message));
       return rejectWithValue(message);
     }

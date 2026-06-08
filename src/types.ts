@@ -56,7 +56,12 @@ type KanbanSchedulerMetadata = {
   runId: string | null;
   attempt: number | null;
   controller: string | null;
+  taskPath?: string | null;
+  version?: string | null;
   piSession: string | null;
+  piSessionName?: string | null;
+  piSessionPath?: string | null;
+  continuationOf?: string | null;
   started: string | null;
   deadline: string | null;
   lastHeartbeat: string | null;

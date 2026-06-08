@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { KanbanMetadata, TaskSummary } from "../types";
 import {
+  buildKanbanResumeDispatcherPrompt,
   buildKanbanSchedulerFiles,
+  buildMissingSessionReconciliationRequest,
   buildSingleCardDispatcherPrompt,
+  deriveKanbanSessionTraceability,
   deriveSingleCardDispatcherEligibility,
 } from "../lib/kanbanScheduler";
 import { makeTaskSummary } from "./factories";
@@ -296,5 +299,108 @@ describe("kanbanScheduler", () => {
     expect(ciFailed.kanbanContent).toContain("**Substate:** CI failed");
     expect(validationFailed.kanbanContent).toContain("**Current lane:** Review/PR");
     expect(validationFailed.kanbanContent).toContain("**Substate:** Validation failed");
+  });
+
+  it("persists task path, version, and continuation fields for resumed runs", () => {
+    const built = buildKanbanSchedulerFiles({
+      task: task({ path: "/ws/epics/E0007/T148-pi-rpc-scheduler-poc", latestVersion: "v2" }),
+      existingKanbanContent: "# Kanban\n",
+      existingTraceContent: "# Trace\n",
+      timestamp: "2026-06-05 12:00",
+      request: {
+        runState: "running",
+        runId: "workflow-20260605-120000",
+        attempt: 1,
+        controller: "gui-kanban-one-click",
+        piSession: "kanban-task-workflow-20260605-120000-r2 cockpit:9",
+        piSessionPath: "/Users/test/.pi/agent/sessions/ws/run.jsonl",
+        continuationOf: "kanban-task-workflow-20260605-120000 cockpit:7",
+        nextAction: "Continue resumed session.",
+        resumePrompt: "Resume preserved session.",
+        evidence: "resumed cockpit 9",
+        traceSummary: "Replacement session started.",
+      },
+    });
+
+    expect(built.kanbanContent).toContain(
+      "**Task path:** /ws/epics/E0007/T148-pi-rpc-scheduler-poc",
+    );
+    expect(built.kanbanContent).toContain("**Version:** v2");
+    expect(built.kanbanContent).toContain(
+      "**Pi session path:** /Users/test/.pi/agent/sessions/ws/run.jsonl",
+    );
+    expect(built.kanbanContent).toContain(
+      "**Continuation of:** kanban-task-workflow-20260605-120000 cockpit:7",
+    );
+  });
+
+  it("derives resume availability from recorded Pi/cockpit session links", () => {
+    const runningTask = task({
+      kanban: metadata({
+        scheduler: {
+          runState: "running",
+          runId: "workflow-1",
+          attempt: 1,
+          controller: "gui-kanban-one-click",
+          piSession: "kanban-task-workflow-1 cockpit:7",
+          started: null,
+          deadline: null,
+          lastHeartbeat: "2026-06-05 10:20",
+          pauseRequested: null,
+          stopRequested: null,
+          stopReason: null,
+          lastOutcome: "Pi RPC session started",
+        },
+      }),
+    });
+
+    expect(deriveKanbanSessionTraceability(runningTask, [7]).resumeAvailable).toBe(false);
+    const missing = deriveKanbanSessionTraceability(runningTask, []);
+    expect(missing.resumeAvailable).toBe(true);
+    expect(missing.reason).toContain("not live");
+  });
+
+  it("builds missing-session reconciliation and preserved-session resume prompts", () => {
+    const interruptedTask = task({
+      kanban: metadata({
+        scheduler: {
+          runState: "running",
+          runId: "workflow-1",
+          attempt: 1,
+          controller: "gui-kanban-one-click",
+          piSession: "kanban-task-workflow-1 cockpit:7",
+          started: "2026-06-05 10:15",
+          deadline: "2026-06-05 10:45",
+          lastHeartbeat: "2026-06-05 10:20",
+          pauseRequested: "no",
+          stopRequested: "no",
+          stopReason: "none",
+          lastOutcome: "Pi RPC session started",
+        },
+      }),
+    });
+
+    const request = buildMissingSessionReconciliationRequest({
+      task: interruptedTask,
+      timestamp: "2026-06-05 10:30",
+    });
+    expect(request?.runState).toBe("needs-operator");
+    expect(request?.lastOutcome).toContain("is not live");
+    expect(request?.resumePrompt).toContain("checklist.md, plan.md, trace.md, and kanban.md");
+
+    const prompt = buildKanbanResumeDispatcherPrompt({
+      task: interruptedTask,
+      metadata: interruptedTask.kanban,
+      runId: "workflow-1",
+      deadline: "2026-06-05 11:00",
+      previousPiSession: "kanban-task-workflow-1 cockpit:7",
+      sessionPath: "/Users/test/.pi/agent/sessions/ws/workflow-1.jsonl",
+      rpcSessionId: "kanban-task-workflow-1-r2",
+    });
+    expect(prompt).toContain("continuing a preserved RepoHub Kanban Pi session");
+    expect(prompt).toContain("resumed the preserved Pi session file with /resume");
+    expect(prompt).toContain("Prior Pi model context is available");
+    expect(prompt).toContain("re-read checklist.md, plan.md, trace.md, and kanban.md");
+    expect(prompt).toContain("Preserve the one-session completion contract");
   });
 });
