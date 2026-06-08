@@ -161,7 +161,7 @@ describe("ActivityFeed", () => {
     expect(container.textContent).not.toContain("const app = true");
   });
 
-  it("keeps pending edit tool diffs collapsed by default", () => {
+  it("keeps the active pending edit tool diff expanded", () => {
     const log: PiRpcActivityEntry[] = [
       {
         type: "tool-use",
@@ -172,12 +172,10 @@ describe("ActivityFeed", () => {
       },
     ];
 
-    const { container, getByTestId, queryByTestId } = renderFeed(log, true);
+    const { container, getByTestId } = renderFeed(log, true);
 
     expect(container.textContent).toContain("editing…");
-    expect(container.querySelector("details.pi-tool-entry")?.hasAttribute("open")).toBe(false);
-    expect(queryByTestId("pi-static-diff")).toBeNull();
-    fireEvent.click(container.querySelector("summary.pi-tool-summary")!);
+    expect(container.querySelector("details.pi-tool-entry")?.hasAttribute("open")).toBe(true);
     expect(getByTestId("pi-static-diff").getAttribute("data-language")).toBe("typescript");
   });
 
@@ -206,15 +204,13 @@ describe("ActivityFeed", () => {
       },
     ];
 
-    const { container, queryByTestId, getByTestId } = renderFeed(log, false);
+    const { queryByTestId, getByTestId } = renderFeed(log, false);
 
     expect(queryByTestId("pi-static-diff")).toBeNull();
-    expect(queryByTestId("pi-code-preview")).toBeNull();
-    fireEvent.click(container.querySelector("summary.pi-tool-summary")!);
     expect(getByTestId("pi-code-preview").textContent).toContain("const x = 1;");
   });
 
-  it("renders standalone edit tool-result summaries with file path and lazy diff body", () => {
+  it("renders the latest standalone edit tool-result expanded with file path and diff body", () => {
     const log: PiRpcActivityEntry[] = [
       {
         type: "tool-result",
@@ -243,12 +239,13 @@ describe("ActivityFeed", () => {
       },
     ];
 
-    const { container, getByTestId, queryByTestId } = renderFeed(log, false);
+    const { container, getByTestId } = renderFeed(log, false);
 
     expect(container.textContent).toContain("src/App.tsx");
     expect(container.textContent).toContain("Tool result");
-    expect(queryByTestId("pi-static-diff")).toBeNull();
-    fireEvent.click(container.querySelector("summary.pi-tool-summary")!);
+    expect(container.querySelector("details.pi-entry-collapsible")?.hasAttribute("open")).toBe(
+      true,
+    );
     expect(getByTestId("pi-static-diff").textContent).toContain("const value");
   });
 
@@ -293,16 +290,67 @@ describe("ActivityFeed", () => {
       },
     ];
 
-    const { container, getByTestId, queryByTestId } = renderFeed(log, false);
+    const { container, getByTestId } = renderFeed(log, false);
 
-    expect(container.querySelector("details.pi-tool-entry")?.hasAttribute("open")).toBe(false);
-    expect(queryByTestId("pi-static-diff")).toBeNull();
-    fireEvent.click(container.querySelector("summary.pi-tool-summary")!);
+    expect(container.querySelector("details.pi-tool-entry")?.hasAttribute("open")).toBe(true);
     const diff = getByTestId("pi-static-diff");
     expect(diff.getAttribute("data-language")).toBe("typescript");
     expect(diff.textContent).toContain("@@ -60 +60 @@");
     expect(diff.textContent).toContain("old");
     expect(diff.textContent).toContain("new");
+  });
+
+  it("collapses a previous completed edit when a newer edit starts streaming", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-use",
+        id: "edit-1",
+        name: "edit",
+        input: { path: "src/one.ts", oldText: "old one", newText: "new one" },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "edit-1",
+        toolName: "edit",
+        filePath: "src/one.ts",
+        content: "ok",
+        isError: false,
+        diffPayload: {
+          before: "old one",
+          after: "new one",
+          source: "pi-rpc-tool-result-diff",
+          toolName: "edit",
+          hunks: [
+            {
+              path: "src/one.ts",
+              beforeStartLine: 1,
+              beforeEndLine: 1,
+              afterStartLine: 1,
+              afterEndLine: 1,
+              oldText: "old one",
+              newText: "new one",
+            },
+          ],
+        },
+        ts: 2,
+      },
+      {
+        type: "tool-call-streaming",
+        id: "edit-2",
+        name: "edit",
+        partialArgs: '{"path":"src/two.ts","oldText":"old two","newText":"new two',
+        ts: 3,
+      },
+    ];
+
+    const { container, getByTestId } = renderFeed(log, true);
+    const entries = Array.from(container.querySelectorAll("details.pi-tool-entry"));
+
+    expect(entries).toHaveLength(2);
+    expect(entries[0].hasAttribute("open")).toBe(false);
+    expect(entries[1].hasAttribute("open")).toBe(true);
+    expect(getByTestId("pi-static-diff").textContent).toContain("old two");
   });
 
   it("renders bash tool summaries with command and result metadata", () => {

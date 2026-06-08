@@ -8,6 +8,7 @@ interface StreamingToolCallCardProps {
   partialArgs: string;
   isRunning?: boolean;
   liveTimer: React.ReactNode;
+  defaultOpen?: boolean;
 }
 
 function compactPreview(text: string): string {
@@ -20,6 +21,7 @@ export function StreamingToolCallCard({
   partialArgs,
   isRunning,
   liveTimer,
+  defaultOpen = true,
 }: StreamingToolCallCardProps) {
   const summary = parseStreamingToolArgs(name, partialArgs);
   const displayName = name || (summary.kind === "fallback" ? "tool" : summary.kind);
@@ -32,7 +34,10 @@ export function StreamingToolCallCard({
       : "streaming…";
 
   return (
-    <details open className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}`}>
+    <details
+      open={defaultOpen ? true : undefined}
+      className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}`}
+    >
       <summary className="pi-entry-summary pi-tool-summary">
         <span className="pi-tool-icon">{toolDisplay.icon}</span>
         <strong>{toolDisplay.label}</strong>

@@ -26,6 +26,9 @@ RepoHub GUI keeps operator-facing release notes here. Add entries while doing th
 
 ### Fixed
 
+- T194 — Improved Pi RPC edit/write tool-call rendering so the active edit stays expanded, earlier edits collapse only when a newer edit starts, and completed edits show cockpit-style diff context.
+  - Technical: reuses the shared static diff row rendering with hunk/full-diff context while preserving lazy mounting and preview limits for historical/large activity.
+  - Risk/Migration: none.
 - T190 / PR #43 — Fixed Kanban-started cockpit status context so the cockpit header keeps showing the task the Pi session was started for instead of being retargeted by later heuristic activity from another task.
   - Technical: stores explicit Kanban Pi RPC session context at registration time and gives it precedence over fallback remembered task paths.
   - Risk/Migration: none.
