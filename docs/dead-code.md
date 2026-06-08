@@ -82,8 +82,8 @@ npx knip --production --trace-export <name>
 ```bash
 npx prettier --write src/
 npx eslint src/
-npx vitest run
-npx knip                  # must be clean
+npm test
+npx knip --production     # must be clean for CI parity
 ```
 
 ## Testing private functions

@@ -17,6 +17,9 @@ RepoHub GUI keeps operator-facing release notes here. Add entries while doing th
 
 ### Changed
 
+- T200 — Documented canonical Vitest commands for full, focused, coverage, watch, and serial-debug runs so agents avoid Jest-only flags during validation.
+  - Technical: adds a docs guard test that allows explicit warnings but fails runnable docs/scripts if unsupported Jest flags are reintroduced.
+  - Risk/Migration: none.
 - T197 — Added structured task ↔ PR linkage for Kanban runs so task details expose PR URL/number/state/CI/task backlink and one-session PR prompts include a RepoHub task backlink section.
   - Technical: `kanban.md` now supports `PR number`, `PR URL`, `PR state`, `PR CI`, and `PR task link` fields with checklist PR fallback parsing for older tasks.
   - Risk/Migration: existing free-form `PR` metadata remains supported.

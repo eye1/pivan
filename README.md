@@ -84,11 +84,32 @@ The single source of truth for required CI guardrails is [`.github/workflows/ci.
 npm run format                        # Prettier + rustfmt
 npm run lint                          # ESLint
 npm run build                         # TypeScript + Vite build
+npm test                              # Frontend tests (Vitest headless run)
 npm run test:coverage                 # Frontend tests + coverage
 npx knip --production                 # Dead code check
 python3 scripts/check-rust-backend-guardrails.py
 cargo test --manifest-path src-tauri/Cargo.toml
 ```
+
+### Vitest command quick reference
+
+RepoHub GUI uses Vitest, not Jest. Do not add Jest-only flags such as `--runInBand`, `--watchAll`, `--detectOpenHandles`, `--forceExit`, or `--testPathPattern` to docs, scripts, or task prompts.
+
+| Use case | Command |
+| --- | --- |
+| Full frontend suite | `npm test` |
+| Focused test files | `npm test -- src/__tests__/file.test.ts src/__tests__/other.test.tsx` |
+| Direct Vitest focused run | `npx vitest run src/__tests__/file.test.ts` |
+| Coverage | `npm run test:coverage` |
+| Watch mode while developing | `npx vitest` |
+| CI-style sharded coverage | `npx vitest run --coverage --shard=1/3 --reporter=blob --coverage.reporter=json-summary` |
+| Serial-ish debugging without Jest flags | `npx vitest run <files> --no-file-parallelism --maxWorkers=1` |
+
+Notes:
+
+- `vitest run` is already headless; the `npm test -- <paths>` form forwards path filters to Vitest.
+- `--run` is a Vitest boolean that disables watch mode; prefer the clearer `vitest run` command in docs.
+- The Vitest UI package is not installed in this repo; document headless/watch commands unless a task intentionally adds `@vitest/ui`.
 
 CI also runs macOS Rust clippy/build, Rust coverage, and `cargo +nightly udeps`; see the workflow for exact commands and runner requirements.
 

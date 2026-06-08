@@ -140,6 +140,21 @@ Local helpers are **not** the source of truth:
 - `package.json` scripts define reusable commands, but the workflow decides which commands are required for CI.
 - If this documentation and `.github/workflows/ci.yaml` disagree, follow the workflow and update this section in the same change.
 
+### Vitest commands
+
+RepoHub GUI uses Vitest 4.x via npm scripts:
+
+| Use case | Canonical command |
+| --- | --- |
+| Full frontend suite | `npm test` |
+| Focused test files | `npm test -- src/__tests__/file.test.ts src/__tests__/other.test.tsx` |
+| Direct focused run | `npx vitest run src/__tests__/file.test.ts` |
+| Coverage | `npm run test:coverage` |
+| Watch mode | `npx vitest` |
+| Serial-ish debugging | `npx vitest run <files> --no-file-parallelism --maxWorkers=1` |
+
+Do not use Jest-only flags such as `--runInBand`, `--watchAll`, `--detectOpenHandles`, `--forceExit`, or `--testPathPattern`. For Vitest concurrency control, use supported Vitest options such as `--no-file-parallelism`, `--maxWorkers`, and `--maxConcurrency`; for normal focused validation, path filters are enough.
+
 ### Release-note guidance
 
 Before closing a repo-changing task, check the repo-local release-note workflow: [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) is the operator-facing artifact, and [`release-notes.md`](release-notes.md) contains the agent close-time checklist and examples. Add an `Unreleased` entry when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs; otherwise record why no release note is needed in the task checklist or trace.
