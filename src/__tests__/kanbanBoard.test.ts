@@ -118,6 +118,45 @@ describe("kanbanBoard derivation", () => {
     expect(card?.guardrailsTotal).toBe(1);
   });
 
+  it("uses terminal checklist status to override stale non-Done kanban metadata", () => {
+    const [card] = deriveKanbanCards([
+      {
+        id: "E0007",
+        slug: "repohub-gui",
+        path: "/ws/epics/E0007-repohub-gui",
+        statusText: "🟡 In progress",
+        tasks: [
+          makeTaskSummary({
+            statusText: "✅ Done",
+            progressPercent: 100,
+            kanban: makeKanbanMetadata({
+              currentLane: "Review/PR",
+              substate: "Done evidence pending",
+              scheduler: {
+                runState: "succeeded",
+                runId: "workflow-1",
+                attempt: 1,
+                controller: "gui-kanban-one-click",
+                piSession: "kanban-task-workflow-1 cockpit:7",
+                started: "2026-06-08 12:00",
+                deadline: "2026-06-08 12:30",
+                lastHeartbeat: "2026-06-08 12:20",
+                pauseRequested: "no",
+                stopRequested: "no",
+                stopReason: "none",
+                lastOutcome: "Task finalized but stale lane remained.",
+              },
+            }),
+          }),
+        ],
+      },
+    ]);
+
+    expect(card?.laneId).toBe("done");
+    expect(card?.laneSource).toBe("derived");
+    expect(card?.laneReason).toContain("overrides stale kanban.md current lane: Review/PR");
+  });
+
   it("falls back to derived lane when kanban metadata has an unrecognized lane", () => {
     const [card] = deriveKanbanCards([
       {

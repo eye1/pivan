@@ -236,6 +236,31 @@ function setSectionField(lines: string[], sectionTitle: string, label: string, v
   lines.splice(insertAt, 0, nextLine);
 }
 
+function getSectionField(content: string, sectionTitle: string, label: string): string | null {
+  const lines = content.split("\n");
+  const range = findSectionRange(lines, sectionTitle);
+  if (!range) return null;
+  const targetPrefix = `**${label}:**`;
+  const line = lines
+    .slice(range.start + 1, range.end)
+    .find((candidate) => candidate.startsWith(targetPrefix));
+  return line ? normalizeSingleLine(line.slice(targetPrefix.length)) : null;
+}
+
+export function assertKanbanFinalizationState(kanbanContent: string) {
+  const runState = getSectionField(kanbanContent, "Scheduler", "Run state");
+  if (runState !== "succeeded") return;
+
+  const lane = getSectionField(kanbanContent, "Lane", "Current lane");
+  const substate = getSectionField(kanbanContent, "Lane", "Substate");
+  const normalizedSubstate = normalizeLabel(substate ?? "");
+  if (lane !== "Done" || !["complete", "done"].includes(normalizedSubstate)) {
+    throw new Error(
+      `Finalized Kanban runs must re-read as Current lane: Done and Substate: Complete/Done; got lane=${lane ?? "missing"}, substate=${substate ?? "missing"}.`,
+    );
+  }
+}
+
 function baseKanbanTemplate(task: TaskSummary, timestamp: string) {
   return `# Kanban Metadata — ${task.id} ${task.slug}
 
@@ -619,8 +644,11 @@ export function buildKanbanSchedulerFiles({
     );
   }
 
+  const kanbanContent = lines.join("\n").trimEnd() + "\n";
+  assertKanbanFinalizationState(kanbanContent);
+
   return {
-    kanbanContent: lines.join("\n").trimEnd() + "\n",
+    kanbanContent,
     traceContent: appendTraceCheckpoint(
       existingTraceContent,
       timestamp,
@@ -633,9 +661,8 @@ function laneForRunState(runState: KanbanSchedulerRunState) {
   if (["queued", "preflight", "starting", "running", "handoff-writing"].includes(runState)) {
     return "Coding";
   }
-  if (
-    ["succeeded", "blocked", "needs-operator", "failed", "timeout", "cancelled"].includes(runState)
-  ) {
+  if (runState === "succeeded") return "Done";
+  if (["blocked", "needs-operator", "failed", "timeout", "cancelled"].includes(runState)) {
     return "Review/PR";
   }
   return "Coding";
@@ -653,7 +680,7 @@ function substateForRunState(request: EffectiveSchedulerRequest) {
   if (["needs-operator", "timeout", "cancelled"].includes(request.runState)) {
     return "Needs operator";
   }
-  if (request.runState === "succeeded") return "Done evidence pending";
+  if (request.runState === "succeeded") return "Complete";
   return "Ready";
 }
 

@@ -336,7 +336,7 @@ function buildCardTooltip({
     `About (${summarySource}): ${summary}`,
     detail ? `Detail (${detail.source}): ${detail.text}` : null,
     isLowSignalCardText(nextAction) ? null : `Next: ${tidyCardText(nextAction, 190)}`,
-    `Lane: ${metadata?.currentLane ?? getKanbanLaneTitle(laneId)} — ${laneReason}`,
+    `Lane: ${getKanbanLaneTitle(laneId)} — ${laneReason}`,
     task.statusText ? `Status: ${task.statusText}` : null,
   ];
   return lines.filter((line): line is string => Boolean(line)).join("\n");
@@ -447,13 +447,17 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
       const metadata = task.kanban ?? null;
       const derived = deriveKanbanLane(task);
       const explicitLane = laneFromMetadata(metadata);
-      const laneId = explicitLane ?? derived.laneId;
-      const laneSource = explicitLane ? "explicit" : "derived";
-      const laneReason = explicitLane
-        ? `kanban.md current lane: ${metadata?.currentLane}`
-        : metadata?.currentLane
-          ? `unrecognized kanban.md lane: ${metadata.currentLane}; fallback ${derived.reason}`
-          : derived.reason;
+      const staleTerminalLane =
+        isDoneTask(task) && explicitLane !== null && explicitLane !== "done";
+      const laneId = staleTerminalLane ? "done" : (explicitLane ?? derived.laneId);
+      const laneSource = explicitLane && !staleTerminalLane ? "explicit" : "derived";
+      const laneReason = staleTerminalLane
+        ? `terminal task status overrides stale kanban.md current lane: ${metadata?.currentLane}`
+        : explicitLane
+          ? `kanban.md current lane: ${metadata?.currentLane}`
+          : metadata?.currentLane
+            ? `unrecognized kanban.md lane: ${metadata.currentLane}; fallback ${derived.reason}`
+            : derived.reason;
       const nextAction = metadata?.handoffNextAction ?? nextActionForLane(laneId);
       const summary = deriveCardSummary(task, metadata);
       const { passed, total } = guardrailSummary(metadata);

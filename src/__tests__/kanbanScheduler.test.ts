@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { KanbanMetadata, TaskSummary } from "../types";
 import {
+  assertKanbanFinalizationState,
   buildKanbanResumeDispatcherPrompt,
   buildKanbanSchedulerFiles,
   buildMissingSessionReconciliationRequest,
@@ -283,9 +284,18 @@ describe("kanbanScheduler", () => {
     });
 
     expect(built.kanbanContent).toContain("**Run state:** succeeded");
-    expect(built.kanbanContent).toContain("**Current lane:** Review/PR");
-    expect(built.kanbanContent).toContain("**Substate:** Done evidence pending");
+    expect(built.kanbanContent).toContain("**Current lane:** Done");
+    expect(built.kanbanContent).toContain("**Substate:** Complete");
+    expect(built.kanbanContent).not.toContain("**Current lane:** Review/PR");
     expect(built.kanbanContent).not.toContain("**Substate:** PR open");
+  });
+
+  it("rejects stale card-facing state for succeeded finalization", () => {
+    expect(() =>
+      assertKanbanFinalizationState(
+        `## Lane\n\n**Current lane:** Review/PR\n**Substate:** Done evidence pending\n\n## Scheduler\n\n**Run state:** succeeded\n`,
+      ),
+    ).toThrow(/Current lane: Done/);
   });
 
   it("keeps explicit human merge approval as an operator gate", () => {
