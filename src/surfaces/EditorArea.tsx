@@ -189,7 +189,10 @@ const KANBAN_EMPTY_ANCHOR = "__kanban-empty-anchor__";
 export function EditorArea() {
   const dispatch = useAppDispatch();
   const { dictationState, toggleDictation } = useDictation();
-  const [kanbanAnchorTabId, setKanbanAnchorTabId] = useState<string | null>(null);
+  // Kanban is the app landing surface on fresh launch/restart. Anchor it to the
+  // empty-tab state only; explicit tab/cockpit navigation changes the active
+  // anchor and therefore leaves the board without any harness-driven UI action.
+  const [kanbanAnchorTabId, setKanbanAnchorTabId] = useState<string | null>(KANBAN_EMPTY_ANCHOR);
   const [showAppSettings, setShowAppSettings] = useState(false);
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
@@ -363,7 +366,7 @@ export function EditorArea() {
           ) : activeTab ? (
             <span className="breadcrumb-filename">{activeTab.name}</span>
           ) : (
-            <span className="breadcrumb-filename">Cockpit</span>
+            <span className="breadcrumb-filename">No surface selected</span>
           )}
         </div>
 
@@ -547,7 +550,10 @@ export function EditorArea() {
             )}
           </div>
         ) : (
-          <TaskCockpitPane />
+          <EmptyState
+            title="Choose a surface"
+            body="Open the Kanban board, cockpit, or a file to continue."
+          />
         )}
       </div>
 

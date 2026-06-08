@@ -19,7 +19,7 @@ export interface UiPrefsState {
   activeCockpitRailPanel: CockpitRailPanel;
   sidebarHidden: boolean;
   cockpitRailWidth: number;
-  /** T057 — cockpit visibility is purely user-driven boolean, persisted across sessions */
+  /** T057 — cockpit visibility is purely user-driven boolean, not persisted */
   cockpitVisible: boolean;
   /** T083 — recents picker modal visibility; purely user-driven */
   recentsPickerVisible: boolean;
@@ -56,7 +56,7 @@ const initialState: UiPrefsState = {
   activeCockpitRailPanel: "general",
   sidebarHidden: loadPref<boolean>("repohub-gui.sidebar-hidden", false),
   cockpitRailWidth: loadPref<number>("repohub-gui.cockpit-rail-width", 280),
-  cockpitVisible: true, // not persisted — default editor surface is the cockpit
+  cockpitVisible: false, // not persisted — cockpit opens only through explicit user action
   recentsPickerVisible: false, // not persisted — ephemeral UI state
   aiMessagesPickerVisible: false, // not persisted — ephemeral UI state
   aiMessagesPickerIncludeThinking: false, // not persisted — assistant-only by default

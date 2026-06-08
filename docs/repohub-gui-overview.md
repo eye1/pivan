@@ -405,7 +405,7 @@ Embedded terminal GUI/backend support is also removed: there are no PTY Tauri co
 
 **Pi RPC and file-watcher facts own live cockpit state. The GUI owns nothing about the active task across restarts.**
 
-When the app starts, task selection is blank. No task or epic is pre-selected. A Pi RPC session can populate the cockpit when a `.lock` change is observed for the live registered Pi RPC cockpit session. There is no localStorage-backed restore of "what you were working on last time".
+When the app starts, task selection is blank and the editor lands on the Kanban board projection. No task or epic is pre-selected. Cockpit access is explicit through the cockpit control or user-driven Kanban task open. A Pi RPC session can populate the cockpit when a `.lock` change is observed for the live registered Pi RPC cockpit session, but native events do not open it. There is no localStorage-backed restore of "what you were working on last time".
 
 This is intentional: restoring stale task selection from a previous session creates phantom state — the GUI shows a task that no live Pi RPC session is actually running. Let live native events speak first.
 

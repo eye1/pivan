@@ -81,7 +81,7 @@ Forgetting any of these caused visibility gaps (T056 smoke bugs #1-#7). The harn
 
 ```ts
 // uiPrefsSlice — fully user-driven, persisted
-cockpitVisible: boolean; // default: true — cockpit replaces the old welcome screen
+cockpitVisible: boolean; // default: false — Kanban is the landing surface; cockpit opens by explicit user action
 userCockpitShown(); // user clicked cockpit button
 userCockpitHidden(); // user clicked cockpit close
 
@@ -171,7 +171,7 @@ Current Redux store slices. One file per slice, single-responsibility.
 | `sidebarHidden`                             | `uiPrefs`   | ✅ localStorage | Persisted across reload, cross-component (App layout + resizer)                                                                                      |
 | `cockpitRailWidth`                          | `uiPrefs`   | ✅ localStorage | Persisted, cross-component (cockpit Review tab side panel)                                                                                            |
 | `autoCommitEnabled`                         | `uiPrefs`   | ✅ localStorage | GUI-owned persisted preference passed explicitly to native git sync; no workspace settings file                                                      |
-| `cockpitVisible`                            | `uiPrefs`   | ❌              | T057/T119 — user-driven cockpit visibility. Harness/file-watcher/Pi events never touch it. Cross-component (App + EditorArea + selectors). Not persisted across restarts. |
+| `cockpitVisible`                            | `uiPrefs`   | ❌              | T057/T119/T171 — user-driven cockpit visibility. Defaults false because Kanban is the app landing surface; harness/file-watcher/Pi events never touch it. Cross-component (App + EditorArea + selectors). Not persisted across restarts. |
 | `recentsPickerVisible`                      | `uiPrefs`   | ❌              | User-driven Cmd+E modal visibility, read by recents picker selectors/components.                                                                      |
 | `aiMessagesPickerVisible`                   | `uiPrefs`   | ❌              | User-driven Cmd+Shift+E assistant/thinking message picker visibility, read by picker selectors/components.                                            |
 | `aiMessagesPickerIncludeThinking`           | `uiPrefs`   | ❌              | User-driven Cmd+Shift+E repeat toggle while the AI picker is open; defaults assistant-only on each open.                                              |

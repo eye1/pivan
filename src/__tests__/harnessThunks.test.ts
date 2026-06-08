@@ -105,7 +105,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toContain("# Test checklist");
     expect(state.sessions.byId[1]?.cockpitPlanPath).toBe(`${TASK_PATH}/v1/plan.md`);
     expect(state.sessions.byId[1]?.cockpitPlanContent).toContain("# Test checklist");
-    expect(state.uiPrefs.cockpitVisible).toBe(true);
+    expect(state.uiPrefs.cockpitVisible).toBe(false);
   });
 
   it("does not activate a task for a plain embedded Pi session", async () => {
@@ -213,7 +213,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(selectCockpitTaskPath(state)).toBe(TASK_PATH);
   });
 
-  it("selectVisibleTabs includes cockpit as the default surface when no file tabs are open", () => {
+  it("keeps cockpit out of visible tabs until the operator opens it", () => {
     const store = createStore();
     store.dispatch({
       type: "selection/taskOpened",
@@ -222,6 +222,6 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
 
     const state = store.getState() as RootState;
     const visibleTabs = selectVisibleTabs(state);
-    expect(visibleTabs.find((t) => t.kind === "live-cockpit")).toBeDefined();
+    expect(visibleTabs.find((t) => t.kind === "live-cockpit")).toBeUndefined();
   });
 });

@@ -33,17 +33,16 @@ export const selectVisibleTabs = createSelector(
   [selectOpenTabs, selectCockpitVisible],
   (physicalTabs, cockpitVisible) => {
     const physical = physicalTabs.filter((t) => t.kind !== "live-cockpit");
-    const shouldShowCockpit = cockpitVisible || physical.length === 0;
-    return shouldShowCockpit ? [...physical, COCKPIT_MARKER_TAB] : physical;
+    return cockpitVisible ? [...physical, COCKPIT_MARKER_TAB] : physical;
   },
 );
 
 export const selectActiveTab = createSelector(
-  [selectTabsById, selectActiveTabId, selectCockpitVisible, selectOpenTabs],
-  (byId, activeId, cockpitVisible, physicalTabs) => {
+  [selectTabsById, selectActiveTabId, selectCockpitVisible],
+  (byId, activeId, cockpitVisible) => {
     const activePhysicalTab = activeId ? byId[activeId] : null;
     if (activePhysicalTab) return activePhysicalTab;
-    if (activeId === LIVE_COCKPIT_TAB_ID || cockpitVisible || physicalTabs.length === 0) {
+    if (activeId === LIVE_COCKPIT_TAB_ID || cockpitVisible) {
       return COCKPIT_MARKER_TAB;
     }
     return null;

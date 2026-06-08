@@ -180,7 +180,7 @@ describe("tabsThunks — userToggleCockpit", () => {
     expect(state.tabs.activeTabId).toBe("task-cockpit:live");
   });
 
-  it("does not hide the default cockpit when no file tabs are open", async () => {
+  it("opens cockpit explicitly when no file tabs are open", async () => {
     const store = createStore();
 
     await store.dispatch(userToggleCockpit());

@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
@@ -81,6 +81,10 @@ vi.mock("../components/ReadOnlyDiffViewer", () => ({
 
 vi.mock("../surfaces/TaskCockpitPane", () => ({
   TaskCockpitPane: () => <div data-testid="mock-cockpit-pane">Cockpit</div>,
+}));
+
+vi.mock("../components/KanbanBoardPane", () => ({
+  KanbanBoardPane: () => <div data-testid="mock-kanban-board">Kanban board</div>,
 }));
 
 vi.mock("../components/MarkdownPreviewPane", () => ({
@@ -221,11 +225,23 @@ describe("EditorArea component", () => {
     vi.clearAllMocks();
   });
 
-  it("renders cockpit as the default surface when no tabs are open", () => {
+  it("renders Kanban board as the default surface when no tabs are open", () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
-    expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined();
+    expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
+    expect(screen.queryByTestId("mock-cockpit-pane")).toBeNull();
     expect(screen.queryByText("Welcome")).toBeNull();
+  });
+
+  it("keeps cockpit reachable through explicit operator action from the Kanban default", async () => {
+    const store = createTestStore(makeTabStoreState([]));
+    renderEditorArea(store);
+
+    fireEvent.click(screen.getByTitle("Toggle cockpit (⌘⇧K)"));
+
+    await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
+    expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
+    expect(store.getState().tabs.activeTabId).toBe("task-cockpit:live");
   });
 
   it("renders project-file tab with editor", () => {
