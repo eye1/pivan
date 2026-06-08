@@ -70,7 +70,7 @@ Why: RepoHub GUI spawns `pi --mode rpc` itself, so Pi subprocess screenshots are
 
 ## Release notes
 
-Repo-changing tasks should update [`RELEASE_NOTES.md`](RELEASE_NOTES.md) before task close when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs. For changes that do not need an entry, record the reason in the task checklist or trace. See [`docs/release-notes.md`](docs/release-notes.md) for the close-time agent checklist and examples.
+Repo-changing tasks should add one task-prefixed fragment under [`release-notes/unreleased/`](release-notes/unreleased/) before task close when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs. `RELEASE_NOTES.md` remains the published release log assembled during release cuts. For changes that do not need an entry, record the reason in the task checklist or trace. See [`docs/release-notes.md`](docs/release-notes.md) and [`release-notes/README.md`](release-notes/README.md) for the close-time agent checklist, fragment format, and examples.
 
 ## Test / guardrails
 

@@ -166,7 +166,7 @@ Do not use Jest-only flags such as `--runInBand`, `--watchAll`, `--detectOpenHan
 
 ### Release-note guidance
 
-Before closing a repo-changing task, check the repo-local release-note workflow: [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) is the operator-facing artifact, and [`release-notes.md`](release-notes.md) contains the agent close-time checklist and examples. Add an `Unreleased` entry when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs; otherwise record why no release note is needed in the task checklist or trace.
+Before closing a repo-changing task, check the repo-local release-note workflow: [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) is the operator-facing published artifact, [`../release-notes/unreleased/`](../release-notes/unreleased/) stores per-task fragments for parallel feature work, and [`release-notes.md`](release-notes.md) contains the agent close-time checklist and examples. Add a task-prefixed fragment when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs; otherwise record why no release note is needed in the task checklist or trace.
 
 ### Running the app
 

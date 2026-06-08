@@ -1,13 +1,13 @@
 # Release Notes
 
-RepoHub GUI keeps operator-facing release notes here. Add entries while doing the source change, not after the task is otherwise complete.
+RepoHub GUI keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
 **Current app version:** 0.1.0
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
 
-Use this section for changes that will ship in the next version. When cutting a release, move these bullets under `## x.y.z — YYYY-MM-DD`, update the app version metadata, and leave empty category headings under `Unreleased`.
+Use this section for changes that have already been promoted into the published changelog but have not shipped in a dated version yet. New feature/task branches should add fragments under `release-notes/unreleased/` instead of adding bullets here. When cutting a release, validate/copy pending fragments, move applicable bullets under `## x.y.z — YYYY-MM-DD`, update the app version metadata, delete consumed fragments, and leave empty category headings under `Unreleased`.
 
 ### Added
 
@@ -81,7 +81,7 @@ Use the most specific heading that applies (`Added`, `Changed`, `Fixed`, `Remove
 
 ## When a task needs an entry
 
-Add a release-note entry for changes that affect operators, users, install/build behavior, app workflow, task lifecycle behavior, persistence, integration contracts, public docs, or repo operation.
+Add a release-note fragment for changes that affect operators, users, install/build behavior, app workflow, task lifecycle behavior, persistence, integration contracts, public docs, or repo operation. Use `release-notes/unreleased/TNNN-short-slug.md`; release-cut work promotes reviewed fragments into this file.
 
 A task can record “no release note needed” in its checklist/trace instead of editing this file when the change is only tests, refactoring with no behavior change, chores with no repo-operation impact, or an abandoned/experimental change that does not ship.
 
