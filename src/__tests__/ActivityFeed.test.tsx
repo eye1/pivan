@@ -344,13 +344,15 @@ describe("ActivityFeed", () => {
       },
     ];
 
-    const { container, getByTestId } = renderFeed(log, true);
+    const { container, queryAllByTestId } = renderFeed(log, true);
     const entries = Array.from(container.querySelectorAll("details.pi-tool-entry"));
 
     expect(entries).toHaveLength(2);
     expect(entries[0].hasAttribute("open")).toBe(false);
     expect(entries[1].hasAttribute("open")).toBe(true);
-    expect(getByTestId("pi-static-diff").textContent).toContain("old two");
+    expect(queryAllByTestId("pi-static-diff")).toHaveLength(0);
+    expect(container.textContent).toContain("plain text · streaming…");
+    expect(container.querySelector(".pi-entry-pre")?.textContent).toContain("old two");
   });
 
   it("renders bash tool summaries with command and result metadata", () => {
@@ -402,7 +404,7 @@ describe("ActivityFeed", () => {
     expect(getByTestId("pi-code-preview").textContent).toContain("const x = 1;");
   });
 
-  it("renders streaming edit tool calls with snippet diff preview", () => {
+  it("renders streaming edit tool calls as plain text instead of rich diffs", () => {
     const log: PiRpcActivityEntry[] = [
       {
         type: "tool-call-streaming",
@@ -413,13 +415,13 @@ describe("ActivityFeed", () => {
       },
     ];
 
-    const { container, getByTestId } = renderFeed(log, true);
+    const { container, queryByTestId } = renderFeed(log, true);
 
     expect(container.querySelector(".pi-tool-edit")).not.toBeNull();
     expect(container.textContent).toContain("src/App.tsx");
-    expect(container.textContent).toContain("1 edit");
-    expect(getByTestId("pi-static-diff").textContent).toContain("old");
-    expect(getByTestId("pi-static-diff").textContent).toContain("new");
+    expect(container.textContent).toContain("plain text · streaming…");
+    expect(queryByTestId("pi-static-diff")).toBeNull();
+    expect(container.querySelector(".pi-entry-pre")?.textContent).toContain("oldText");
   });
 
   it("auto-follows inside a growing streaming write preview while pinned", async () => {

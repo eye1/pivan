@@ -1,5 +1,5 @@
 import type React from "react";
-import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
+import { PiCodePreview } from "./PiStaticDiffViewer";
 import { getToolDisplayInfo } from "../lib/pi";
 import { parseStreamingToolArgs } from "../lib/piStreamingToolArgs";
 
@@ -16,6 +16,27 @@ function compactPreview(text: string): string {
   return `${text.slice(0, 500)}…`;
 }
 
+function decodeJsonStringFragment(value: string): string {
+  const closed = value.endsWith('"');
+  const candidate = closed ? value : `${value}"`;
+  try {
+    return JSON.parse(candidate) as string;
+  } catch {
+    return value
+      .replace(/\\n/g, "\n")
+      .replace(/\\t/g, "\t")
+      .replace(/\\r/g, "\r")
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, "\\");
+  }
+}
+
+function extractStreamingPath(raw: string): string {
+  const match = raw.match(/"(?:path|file_path|filePath)"\s*:\s*"((?:[^"\\]|\\.)*)"?/);
+  if (!match) return "";
+  return decodeJsonStringFragment(`"${match[1]}${match[0].endsWith('"') ? '"' : ""}`);
+}
+
 export function StreamingToolCallCard({
   name,
   partialArgs,
@@ -23,15 +44,15 @@ export function StreamingToolCallCard({
   liveTimer,
   defaultOpen = true,
 }: StreamingToolCallCardProps) {
-  const summary = parseStreamingToolArgs(name, partialArgs);
-  const displayName = name || (summary.kind === "fallback" ? "tool" : summary.kind);
-  const toolDisplay = getToolDisplayInfo(displayName, summary.parsed ?? partialArgs);
-  const path = summary.path;
-  const editInput = { path, edits: summary.edits };
-  const metaLabel =
-    summary.kind === "edit" && summary.edits.length > 0
-      ? `${summary.edits.length} ${summary.edits.length === 1 ? "edit" : "edits"} · streaming…`
-      : "streaming…";
+  const isStreamingEdit = name === "edit";
+  const summary = isStreamingEdit ? null : parseStreamingToolArgs(name, partialArgs);
+  const displayName = name || (summary?.kind === "fallback" ? "tool" : (summary?.kind ?? "tool"));
+  const path = isStreamingEdit ? extractStreamingPath(partialArgs) : (summary?.path ?? "");
+  const toolDisplay = getToolDisplayInfo(
+    displayName,
+    path ? { path } : (summary?.parsed ?? partialArgs),
+  );
+  const metaLabel = isStreamingEdit ? "plain text · streaming…" : "streaming…";
 
   return (
     <details
@@ -46,9 +67,13 @@ export function StreamingToolCallCard({
         {isRunning ? liveTimer : null}
       </summary>
       <div className="pi-entry-body pi-tool-body">
-        {summary.kind === "bash" ? (
+        {isStreamingEdit ? (
+          <pre className="pi-entry-pre muted">
+            {compactPreview(partialArgs || "Preparing edit…")}
+          </pre>
+        ) : summary?.kind === "bash" ? (
           <pre className="pi-bash-command">$ {summary.command || summary.preview}</pre>
-        ) : summary.kind === "write" ? (
+        ) : summary?.kind === "write" ? (
           summary.content ? (
             <PiCodePreview
               content={summary.content}
@@ -63,22 +88,14 @@ export function StreamingToolCallCard({
               </span>
             </div>
           )
-        ) : summary.kind === "edit" ? (
-          summary.edits.length > 0 ? (
-            <PiStaticDiffViewer input={editInput} filePath={path} />
-          ) : (
-            <div className="pi-entry pi-entry-status">
-              <span className="pi-entry-body muted">
-                Preparing edit{path ? ` for ${path}` : ""}…
-              </span>
-            </div>
-          )
-        ) : summary.kind === "read" && path ? (
+        ) : summary?.kind === "read" && path ? (
           <div className="pi-entry pi-entry-status">
             <span className="pi-entry-body muted">Reading {path}…</span>
           </div>
         ) : (
-          <pre className="pi-entry-pre muted">{compactPreview(summary.preview)}</pre>
+          <pre className="pi-entry-pre muted">
+            {compactPreview(summary?.preview ?? partialArgs)}
+          </pre>
         )}
       </div>
     </details>

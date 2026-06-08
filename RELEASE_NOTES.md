@@ -29,6 +29,9 @@ RepoHub GUI keeps operator-facing release notes here. Add entries while doing th
 
 ### Fixed
 
+- T205 — Fixed Pi RPC CLI edit streaming performance by rendering active streaming edits as plain text instead of rebuilding rich diff tables on every streamed argument chunk.
+  - Technical: completed edit/result entries still use the static cockpit-style diff renderer; only in-flight edit tool calls use the cheap plain-text preview.
+  - Risk/Migration: none.
 - T194 — Improved Pi RPC edit/write tool-call rendering so the active edit stays expanded, earlier edits collapse only when a newer edit starts, and completed edits show cockpit-style diff context.
   - Technical: reuses the shared static diff row rendering with hunk/full-diff context while preserving lazy mounting and preview limits for historical/large activity.
   - Risk/Migration: none.
