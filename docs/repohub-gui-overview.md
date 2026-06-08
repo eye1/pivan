@@ -140,6 +140,10 @@ Local helpers are **not** the source of truth:
 - `package.json` scripts define reusable commands, but the workflow decides which commands are required for CI.
 - If this documentation and `.github/workflows/ci.yaml` disagree, follow the workflow and update this section in the same change.
 
+### Release-note guidance
+
+Before closing a repo-changing task, check the repo-local release-note workflow: [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) is the operator-facing artifact, and [`release-notes.md`](release-notes.md) contains the agent close-time checklist and examples. Add an `Unreleased` entry when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs; otherwise record why no release note is needed in the task checklist or trace.
+
 ### Running the app
 
 These commands run from the RepoHub GUI source repo root. `cargo` must be in PATH (it is not on the default shell PATH when agents run commands). Set `KM_REPO_TASKS_ROOT` to the canonical harness/control workspace when running outside the embedded legacy path.
@@ -445,5 +449,6 @@ For decisions that shaped the current design, read the `plan.md` / `trace.md` of
 3. `INDEX.md` — which tasks are done, in-progress, or proposed
 4. Active task's `checklist.md` + `v1/plan.md` — what to do and how
 5. Use the directory structure + ownership rules above to find the right file — `ls src/hooks/` or `ls src/parsers/` for specifics
-6. `src-tauri/src/lib.rs` — Rust backend commands and Tauri command setup
-7. If the task touches Pi RPC events, file-watcher task activation, native git sync, or live-follow: [`integration-event-sources.md`](integration-event-sources.md) — canonical event-source catalog, payload shapes, and routing rules
+6. Before close, check [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) and [`release-notes.md`](release-notes.md) for the release-note decision.
+7. `src-tauri/src/lib.rs` — Rust backend commands and Tauri command setup
+8. If the task touches Pi RPC events, file-watcher task activation, native git sync, or live-follow: [`integration-event-sources.md`](integration-event-sources.md) — canonical event-source catalog, payload shapes, and routing rules

@@ -6,6 +6,7 @@ RepoHub GUI keeps operator-facing release notes here. Add entries while doing th
 
 ### Added
 
+- T189 / PR #41 — Linked E0007 policy/orientation docs to the repo-local release-note workflow so future repo-changing tasks check `RELEASE_NOTES.md` before close.
 - T185 — Added this release-note process pilot so RepoHub GUI changes have a standard close-time place to record operator-facing changes, technical notes, and migration/risk notes when needed.
 
 ### Fixed
