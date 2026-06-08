@@ -42,6 +42,7 @@ import { resolveTabMarkdownMode } from "../lib/editor";
 import { TaskCockpitPane } from "./TaskCockpitPane";
 import { TabEditorPane } from "./TabEditorPane";
 import { KanbanBoardPane } from "../components/KanbanBoardPane";
+import { AboutDialog } from "../components/AboutDialog";
 import { AppSettingsModal } from "../components/AppSettingsModal";
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
@@ -56,6 +57,7 @@ import {
   startKanbanSchedulerDispatcher,
 } from "../store/thunks/kanbanThunks";
 import { selectHighlightedTaskPath } from "../store/selectors/selectionSelectors";
+import { onShowAbout } from "../services/about";
 
 import { useEditWindow } from "../hooks/useEditWindow";
 import { DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
@@ -193,6 +195,7 @@ export function EditorArea() {
   // empty-tab state only; explicit tab/cockpit navigation changes the active
   // anchor and therefore leaves the board without any harness-driven UI action.
   const [kanbanAnchorTabId, setKanbanAnchorTabId] = useState<string | null>(KANBAN_EMPTY_ANCHOR);
+  const [showAbout, setShowAbout] = useState(false);
   const [showAppSettings, setShowAppSettings] = useState(false);
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
@@ -273,6 +276,13 @@ export function EditorArea() {
       current === currentKanbanAnchor ? null : currentKanbanAnchor,
     );
   }, [currentKanbanAnchor]);
+
+  useEffect(() => {
+    const unlistenPromise = onShowAbout(() => setShowAbout(true));
+    return () => {
+      void unlistenPromise.then((unlisten) => unlisten());
+    };
+  }, []);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -393,6 +403,16 @@ export function EditorArea() {
             </button>
           </div>
         ) : null}
+
+        {/* About */}
+        <button
+          className={`editor-action-btn${showAbout ? " active" : ""}`}
+          onClick={() => setShowAbout(true)}
+          title="About RepoHub GUI"
+          aria-label="About RepoHub GUI"
+        >
+          ⓘ
+        </button>
 
         {/* App settings */}
         <button
@@ -557,6 +577,7 @@ export function EditorArea() {
         )}
       </div>
 
+      {showAbout ? <AboutDialog onClose={() => setShowAbout(false)} /> : null}
       {showAppSettings ? <AppSettingsModal onClose={() => setShowAppSettings(false)} /> : null}
     </section>
   );

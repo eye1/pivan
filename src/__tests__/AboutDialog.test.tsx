@@ -1,0 +1,121 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Provider } from "react-redux";
+import { AboutDialog } from "../components/AboutDialog";
+import { createTestStore } from "./factories/store";
+import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import type { AboutInfo } from "../services/about";
+
+const { mockGetAboutInfo, mockOpenWorkspacePath, mockOpenUrl } = vi.hoisted(() => ({
+  mockGetAboutInfo: vi.fn(),
+  mockOpenWorkspacePath: vi.fn(),
+  mockOpenUrl: vi.fn(),
+}));
+
+vi.mock("../services/about", () => ({
+  getAboutInfo: mockGetAboutInfo,
+}));
+
+vi.mock("../services/workspace", () => ({
+  openWorkspacePathInDefaultApp: mockOpenWorkspacePath,
+}));
+
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: mockOpenUrl,
+}));
+
+const ABOUT_INFO: AboutInfo = {
+  appName: "RepoHub GUI",
+  packageName: "repohub-gui",
+  version: "0.1.0",
+  buildMode: "development",
+  commitSha: null,
+  workspaceRoot: "/ws",
+  devInstanceId: "t196",
+  devPort: "15196",
+  devBridgePort: "18196",
+  os: "macos",
+  arch: "aarch64",
+  pid: 1234,
+};
+
+function renderAboutDialog() {
+  const store = createTestStore();
+  store.dispatch(
+    workspaceLoaded({
+      root: "/ws",
+      epics: [],
+      repos: [{ name: "repohub-gui", path: "/ws/repos/repohub-gui", isGitRepo: true }],
+    }),
+  );
+  const onClose = vi.fn();
+  render(
+    <Provider store={store}>
+      <AboutDialog onClose={onClose} />
+    </Provider>,
+  );
+  return { onClose };
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  mockGetAboutInfo.mockResolvedValue(ABOUT_INFO);
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: vi.fn(() => Promise.resolve()) },
+  });
+});
+
+describe("AboutDialog", () => {
+  it("renders useful app, build, workspace, and runtime details with fallbacks", async () => {
+    renderAboutDialog();
+
+    expect(screen.getByRole("dialog", { name: "RepoHub GUI" })).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
+
+    expect(screen.getByText("development")).toBeTruthy();
+    expect(screen.getByText("—")).toBeTruthy();
+    expect(screen.getByText("/ws")).toBeTruthy();
+    expect(screen.getByText("/ws/repos/repohub-gui")).toBeTruthy();
+    expect(screen.getByText("macos/aarch64 · pid 1234")).toBeTruthy();
+  });
+
+  it("copies a diagnostic summary", async () => {
+    renderAboutDialog();
+    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
+
+    await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
+    expect(String(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0])).toContain(
+      "RepoHub GUI 0.1.0",
+    );
+    expect(screen.getByText("Copied diagnostics")).toBeTruthy();
+  });
+
+  it("opens repo support links and local diagnostic paths", async () => {
+    renderAboutDialog();
+    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
+
+    fireEvent.click(screen.getByRole("button", { name: "GitHub repo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Overview doc" }));
+    fireEvent.click(screen.getByRole("button", { name: "Release notes" }));
+    fireEvent.click(screen.getByRole("button", { name: "Workspace folder" }));
+
+    expect(mockOpenUrl).toHaveBeenCalledWith("https://github.com/spletnik/repohub-gui");
+    expect(mockOpenWorkspacePath).toHaveBeenCalledWith(
+      "/ws/repos/repohub-gui/docs/repohub-gui-overview.md",
+    );
+    expect(mockOpenWorkspacePath).toHaveBeenCalledWith("/ws/repos/repohub-gui/RELEASE_NOTES.md");
+    expect(mockOpenWorkspacePath).toHaveBeenCalledWith("/ws");
+  });
+
+  it("closes from the Close button and backdrop", () => {
+    const { onClose } = renderAboutDialog();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    fireEvent.click(screen.getByRole("presentation"));
+
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+});

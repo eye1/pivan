@@ -6,6 +6,9 @@ RepoHub GUI keeps operator-facing release notes here. Add entries while doing th
 
 ### Added
 
+- T196 — Added a richer About dialog with version/build, workspace/runtime diagnostics, support links, and a copyable diagnostic summary.
+  - Technical: replaces the native macOS About menu item with an in-app dialog backed by a low-risk Tauri metadata command and service-wrapped menu event.
+  - Risk/Migration: none.
 - T191 — Added a bounded `scripts/dev_bridge.sh wait-health` helper and smoke guidance so isolated dev-app smoke scripts wait for the bridge port printed by `launch-dev.sh` before issuing UI commands.
   - Technical: `wait-health` requires both `/health` and a safe `get-state` command roundtrip; `smoke_pi_bridge.sh` now uses it and docs standardize per-instance `REPOHUB_DEV_*` port examples.
   - Risk/Migration: none.

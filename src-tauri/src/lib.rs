@@ -148,6 +148,23 @@ struct GitRepoStatus {
     files: Vec<GitChangedFile>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AboutInfo {
+    app_name: String,
+    package_name: String,
+    version: String,
+    build_mode: String,
+    commit_sha: Option<String>,
+    workspace_root: Option<String>,
+    dev_instance_id: Option<String>,
+    dev_port: Option<String>,
+    dev_bridge_port: Option<String>,
+    os: String,
+    arch: String,
+    pid: u32,
+}
+
 #[tauri::command]
 fn complete_dev_bridge_command(
     request_id: String,
@@ -159,6 +176,57 @@ fn complete_dev_bridge_command(
 #[tauri::command]
 fn get_memory_snapshot() -> Result<memory_ops::MemorySnapshot, String> {
     memory_ops::get_memory_snapshot()
+}
+
+#[tauri::command]
+fn get_about_info() -> AboutInfo {
+    let workspace_root = current_workspace_root()
+        .ok()
+        .map(|path| path.to_string_lossy().to_string());
+    let build_mode = if cfg!(debug_assertions) {
+        "development"
+    } else {
+        "production"
+    };
+    let dev_instance_id = std::env::var("REPOHUB_DEV_INSTANCE_ID").ok().or_else(|| {
+        if cfg!(debug_assertions) {
+            Some("primary".to_string())
+        } else {
+            None
+        }
+    });
+    let dev_port = std::env::var("REPOHUB_DEV_PORT").ok().or_else(|| {
+        if cfg!(debug_assertions) {
+            Some("1420".to_string())
+        } else {
+            None
+        }
+    });
+    let dev_bridge_port = std::env::var("REPOHUB_DEV_BRIDGE_PORT").ok().or_else(|| {
+        if cfg!(debug_assertions) {
+            Some("17654".to_string())
+        } else {
+            None
+        }
+    });
+
+    AboutInfo {
+        app_name: "RepoHub GUI".to_string(),
+        package_name: env!("CARGO_PKG_NAME").to_string(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
+        build_mode: build_mode.to_string(),
+        commit_sha: option_env!("REPOHUB_GIT_SHA")
+            .or(option_env!("GIT_COMMIT_SHA"))
+            .or(option_env!("VERGEN_GIT_SHA"))
+            .map(str::to_string),
+        workspace_root,
+        dev_instance_id,
+        dev_port,
+        dev_bridge_port,
+        os: std::env::consts::OS.to_string(),
+        arch: std::env::consts::ARCH.to_string(),
+        pid: std::process::id(),
+    }
 }
 
 #[tauri::command]
@@ -509,8 +577,11 @@ pub fn run() {
             let menu = tauri::menu::Menu::new(app)?;
             #[cfg(target_os = "macos")]
             {
+                let about_item =
+                    tauri::menu::MenuItemBuilder::with_id("show-about", "About RepoHub GUI")
+                        .build(app)?;
                 let app_submenu = tauri::menu::SubmenuBuilder::new(app, &app.package_info().name)
-                    .about(None)
+                    .item(&about_item)
                     .separator()
                     .services()
                     .separator()
@@ -546,6 +617,8 @@ pub fn run() {
         .on_menu_event(|app, event| {
             if event.id() == "toggle-dictation" {
                 let _ = app.emit("toggle-dictation", ());
+            } else if event.id() == "show-about" {
+                let _ = app.emit("show-about", ());
             }
         })
         .manage(SessionIdState::default())
@@ -580,6 +653,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             complete_dev_bridge_command,
             get_memory_snapshot,
+            get_about_info,
             scan_current_workspace,
             read_workspace_directory,
             read_workspace_file,
