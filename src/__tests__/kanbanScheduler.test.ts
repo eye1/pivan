@@ -157,13 +157,17 @@ describe("kanbanScheduler", () => {
       "Run required focused validation, full validation, and the E0007 dev-app smoke",
     );
     expect(prompt).toContain("Push the feature branch and open/update the task PR");
-    expect(prompt).toContain("Merge only when task files and policy explicitly allow it");
+    expect(prompt).toContain(
+      "Continue through merge without an operator stop only when safe auto-merge policy allows it",
+    );
+    expect(prompt).toContain("PR clean and non-draft, required GitHub checks green");
     expect(prompt).toContain("Execute the next unfinished checklist/plan work directly");
     expect(prompt).toContain("using only canonical checklist statuses");
     expect(prompt).toContain("Truthful terminalization rules");
     expect(prompt).toContain(
-      "Scheduler Run state needs-operator, Current lane Review/PR, Lane Substate PR open",
+      "If a PR is open/unmerged and safe auto-merge preconditions are not satisfied",
     );
+    expect(prompt).toContain("do not stop at the old PR-open merge gate");
     expect(prompt).toContain("Lane Substate CI failed");
     expect(prompt).toContain("Do not leave terminal states in Coding");
     expect(prompt).toContain("do not start another worker/session");
@@ -256,6 +260,59 @@ describe("kanbanScheduler", () => {
       "**Last outcome:** Open/unmerged PR prevents Done: Implementation validated, but PR #20 remains open and unmerged.",
     );
     expect(built.kanbanContent).not.toContain("**Substate:** Done evidence pending");
+  });
+
+  it("allows succeeded terminalization after safe auto-merge and post-merge evidence", () => {
+    const built = buildKanbanSchedulerFiles({
+      task: task(),
+      existingKanbanContent: "# Kanban\n",
+      existingTraceContent: "# Trace\n",
+      timestamp: "2026-06-05 11:05",
+      request: {
+        runState: "succeeded",
+        runId: "workflow-20260605-101500",
+        attempt: 1,
+        controller: "gui-kanban-one-click",
+        lastOutcome:
+          "PR #20 opened, safe auto-merge preconditions satisfied, merged PR #20, post-merge smoke passed.",
+        nextAction: "All lifecycle requirements complete; await operator close confirmation.",
+        resumePrompt: "Review recorded validation and smoke evidence.",
+        evidence: "PR #20 merged; CI green; validation and dev-app smoke passed.",
+        traceSummary: "Worker safely merged PR #20 and recorded post-merge smoke.",
+      },
+    });
+
+    expect(built.kanbanContent).toContain("**Run state:** succeeded");
+    expect(built.kanbanContent).toContain("**Current lane:** Review/PR");
+    expect(built.kanbanContent).toContain("**Substate:** Done evidence pending");
+    expect(built.kanbanContent).not.toContain("**Substate:** PR open");
+  });
+
+  it("keeps explicit human merge approval as an operator gate", () => {
+    const built = buildKanbanSchedulerFiles({
+      task: task(),
+      existingKanbanContent: "# Kanban\n",
+      existingTraceContent: "# Trace\n",
+      timestamp: "2026-06-05 11:10",
+      request: {
+        runState: "succeeded",
+        runId: "workflow-20260605-101500",
+        attempt: 1,
+        controller: "gui-kanban-one-click",
+        lastOutcome:
+          "Validation passed, but explicit approval required before merge by task files.",
+        nextAction: "Operator grants human merge approval.",
+        resumePrompt: "Resume after human merge approval.",
+        evidence: "Validation and smoke passed; approval gate remains.",
+        traceSummary: "Worker stopped for explicit merge approval.",
+      },
+    });
+
+    expect(built.kanbanContent).toContain("**Run state:** needs-operator");
+    expect(built.kanbanContent).toContain("**Substate:** Merge approval required");
+    expect(built.kanbanContent).toContain(
+      "**Last outcome:** Merge approval required before Done: Validation passed, but explicit approval required before merge by task files.",
+    );
   });
 
   it("keeps CI and validation failures out of Coding with specific terminal substates", () => {
