@@ -161,6 +161,13 @@ describe("kanbanScheduler", () => {
     expect(prompt).not.toContain("Forbidden actions: merge, deploy");
     expect(prompt).toContain("One-session completion contract for E0007 repo-changing tasks");
     expect(prompt).toContain("branch/worktree safety");
+    expect(prompt).toContain("scripts/kanban_session_transition.py");
+    expect(prompt).toContain(
+      "--phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done",
+    );
+    expect(prompt).toContain("Expected one-session phase ladder");
+    expect(prompt).toContain("Coding / Running");
+    expect(prompt).toContain("Review/PR / PR open");
     expect(prompt).toContain(
       "Run required focused validation, full validation, and the E0007 dev-app smoke",
     );
@@ -174,6 +181,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("PR clean and non-draft, required GitHub checks green");
     expect(prompt).toContain("Execute the next unfinished checklist/plan work directly");
     expect(prompt).toContain("using only canonical checklist statuses");
+    expect(prompt).toContain("field formatting stays parser-compatible");
     expect(prompt).toContain("Truthful terminalization rules");
     expect(prompt).toContain(
       "If a PR is open/unmerged and safe auto-merge preconditions are not satisfied",
