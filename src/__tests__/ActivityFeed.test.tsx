@@ -56,6 +56,29 @@ beforeEach(() => {
 });
 
 describe("ActivityFeed", () => {
+  it("renders the session initial prompt as a collapsed activity entry", () => {
+    const prompt = "You are the single RepoHub Kanban task-run session.\n\nTask: T175";
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "initial-prompt",
+        text: prompt,
+        source: "kanban-dispatcher",
+        runId: "workflow-1",
+        taskPath: "/ws/task",
+        ts: 1,
+      },
+    ];
+
+    const { container, getByText } = renderFeed(log, false);
+    const entry = container.querySelector(".pi-entry-initial-prompt");
+
+    expect(getByText("Initial prompt")).toBeTruthy();
+    expect(entry).not.toBeNull();
+    expect(entry?.hasAttribute("open")).toBe(false);
+    expect(container.textContent).toContain("Copy prompt");
+    expect(container.textContent).toContain(prompt);
+  });
+
   it("keeps recent completed assistant messages open as markdown", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "user-input", text: "first", ts: 1 },

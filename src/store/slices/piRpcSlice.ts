@@ -21,6 +21,15 @@ export type PiRpcActivityEntry =
     }
   | { type: "question"; id: string; method: string; label: string; options?: string[]; ts: number }
   | { type: "user-input"; text: string; ts: number }
+  | {
+      type: "initial-prompt";
+      text: string;
+      ts: number;
+      source: "kanban-dispatcher" | "manual";
+      runId?: string;
+      taskPath?: string;
+      cockpitSessionId?: number;
+    }
   | { type: "status"; status: string; ts: number }
   | { type: "tool-call-streaming"; id: string; name: string; partialArgs: string; ts: number }
   | {
@@ -184,6 +193,16 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         type: "compact",
         id: `user:${entry.ts}`,
         title: "User",
+        detail: textSummary(entry.text),
+        meta: lineCharMeta(entry.text),
+        originalType: entry.type,
+        ts: entry.ts,
+      };
+    case "initial-prompt":
+      return {
+        type: "compact",
+        id: `initial-prompt:${entry.ts}`,
+        title: "Initial prompt",
         detail: textSummary(entry.text),
         meta: lineCharMeta(entry.text),
         originalType: entry.type,
@@ -515,6 +534,30 @@ export const piRpcSlice = createSlice({
       addActivity(state.sessions[sid], { type: "user-input", text, ts: Date.now() });
     },
 
+    initialPromptSent(
+      state,
+      action: PayloadAction<{
+        sessionId: string;
+        text: string;
+        source: "kanban-dispatcher" | "manual";
+        runId?: string;
+        taskPath?: string;
+        cockpitSessionId?: number;
+      }>,
+    ) {
+      const { sessionId: sid, text, source, runId, taskPath, cockpitSessionId } = action.payload;
+      if (!state.sessions[sid]) return;
+      addActivity(state.sessions[sid], {
+        type: "initial-prompt",
+        text,
+        source,
+        ts: Date.now(),
+        ...(runId ? { runId } : {}),
+        ...(taskPath ? { taskPath } : {}),
+        ...(cockpitSessionId !== undefined ? { cockpitSessionId } : {}),
+      });
+    },
+
     activityLoaded(
       state,
       action: PayloadAction<{ sessionId: string; entries: PiRpcActivityEntry[] }>,
@@ -563,6 +606,7 @@ export const {
   questionReceived,
   questionAnswered,
   userInputSent,
+  initialPromptSent,
   activityLoaded,
   clearActivity,
   clearError,

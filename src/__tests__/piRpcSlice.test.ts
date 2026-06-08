@@ -17,6 +17,7 @@ import {
   questionReceived,
   questionAnswered,
   userInputSent,
+  initialPromptSent,
   clearActivity,
   clearError,
   sessionRemoved,
@@ -668,6 +669,31 @@ describe("piRpcSlice — user input and activity clear", () => {
   it("userInputSent is no-op for unknown session", () => {
     const state = reduce(emptyState, userInputSent({ sessionId: "nonexistent", text: "x" }));
     expect(state.sessions).toEqual({});
+  });
+
+  it("initialPromptSent captures the exact Kanban dispatcher prompt in activity", () => {
+    let state = withSession({ s1: emptySession() });
+    const text = "You are the single RepoHub Kanban task-run session.\n\nTask: T175";
+    state = reduce(
+      state,
+      initialPromptSent({
+        sessionId: "s1",
+        text,
+        source: "kanban-dispatcher",
+        runId: "workflow-1",
+        taskPath: "/ws/task",
+        cockpitSessionId: 7,
+      }),
+    );
+
+    const entry = state.sessions["s1"].activityLog[0];
+    expect(entry.type).toBe("initial-prompt");
+    expect(entry).toMatchObject({
+      text,
+      source: "kanban-dispatcher",
+      runId: "workflow-1",
+      cockpitSessionId: 7,
+    });
   });
 
   it("clearActivity empties activity log, text/thinking buffers, and error", () => {

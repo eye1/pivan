@@ -23,7 +23,7 @@ import {
 } from "../../lib/kanbanScheduler";
 import { piRpcSendAbort, piRpcStartSession } from "../../services/piRpc";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../slices/harnessSlice";
-import { sessionConnected, sessionConnecting } from "../slices/piRpcSlice";
+import { initialPromptSent, sessionConnected, sessionConnecting } from "../slices/piRpcSlice";
 import { workspaceErrorSet } from "../slices/uiPrefsSlice";
 import { processTaskActivatedForLivePiRpcSession } from "./harnessThunks";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
@@ -202,6 +202,16 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
 
       dispatch(sessionConnecting(rpcSessionId));
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, prompt);
+      dispatch(
+        initialPromptSent({
+          sessionId: rpcSessionId,
+          text: prompt,
+          source: "kanban-dispatcher",
+          runId,
+          taskPath: task.path,
+          cockpitSessionId,
+        }),
+      );
       dispatch(sessionConnected(rpcSessionId));
       dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId }));
       dispatch(userLiveSessionChanged(cockpitSessionId));

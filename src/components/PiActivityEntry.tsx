@@ -81,6 +81,17 @@ function SimplePiMarkdown({ text }: { text: string }) {
   return <>{blocks}</>;
 }
 
+function piPromptMeta(text: string): string {
+  const lines = text.length === 0 ? 0 : text.split("\n").length;
+  return `${lines} ${lines === 1 ? "line" : "lines"} · ${text.length} chars`;
+}
+
+function truncatePromptPreview(text: string, maxChars = 180): string {
+  const normalized = text.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxChars) return normalized;
+  return `${normalized.slice(0, maxChars).trimEnd()}…`;
+}
+
 function PiTextBody({ text, renderMarkdown }: { text: string; renderMarkdown: boolean }) {
   if (renderMarkdown) {
     return (
@@ -328,6 +339,35 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           <span className="pi-entry-icon">👤</span>
           <span className="pi-entry-body">{entry.text}</span>
         </div>
+      );
+
+    case "initial-prompt":
+      return (
+        <details className="pi-entry-collapsible pi-entry-initial-prompt">
+          <summary className="pi-entry-summary pi-tool-summary">
+            <span className="pi-tool-icon">🚀</span>
+            <strong>Initial prompt</strong>
+            <span className="pi-tool-detail pi-tool-detail-text">
+              {truncatePromptPreview(entry.text)}
+            </span>
+            <span className="pi-tool-meta">{piPromptMeta(entry.text)}</span>
+          </summary>
+          <div className="pi-entry-body pi-initial-prompt-body">
+            <div className="pi-initial-prompt-actions">
+              <span>
+                Exact {entry.source === "kanban-dispatcher" ? "Kanban dispatcher" : "session"}{" "}
+                prompt sent to Pi RPC{entry.runId ? ` · ${entry.runId}` : ""}.
+              </span>
+              <button
+                className="secondary-button compact-button"
+                onClick={() => void navigator.clipboard?.writeText(entry.text)}
+              >
+                Copy prompt
+              </button>
+            </div>
+            <pre className="pi-entry-pre">{entry.text}</pre>
+          </div>
+        </details>
       );
 
     case "tool-call-streaming":
