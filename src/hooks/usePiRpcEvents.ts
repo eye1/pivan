@@ -54,7 +54,7 @@ import {
   fileEditing,
   harnessSessionEnded,
 } from "../store/slices/harnessSlice";
-import { sessionCleared } from "../store/slices/sessionsSlice";
+import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
 import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
@@ -187,7 +187,7 @@ export function usePiRpcEvents(
     const clearCockpitSession = () => {
       if (cockpitSid === null) return;
       dispatch(harnessSessionEnded({ sessionId: cockpitSid }));
-      dispatch(sessionCleared(cockpitSid));
+      dispatch(cockpitSessionRemoved(cockpitSid));
       dispatch(diffRecordsClearedForSession(cockpitSid));
       seenFileEditedRecordIdsRef.current.clear();
     };

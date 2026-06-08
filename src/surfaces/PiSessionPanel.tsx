@@ -7,7 +7,7 @@ import {
   piRpcSessionUnregistered,
   harnessSessionEnded,
 } from "../store/slices/harnessSlice";
-import { sessionCleared } from "../store/slices/sessionsSlice";
+import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { selectPiStatuses } from "../store/selectors/piRpcSelectors";
 import { piRpcStartSession, piRpcCloseSession } from "../services/piRpc";
@@ -138,30 +138,35 @@ export function PiSessionPanel() {
 
   const closePiTab = useCallback(
     async (sessionId: string) => {
-      const closingCockpitSessionId = displayedPiTabs.find(
-        (t) => t.sessionId === sessionId,
-      )?.cockpitSessionId;
+      const closingTab = displayedPiTabs.find((t) => t.sessionId === sessionId);
+      const closingCockpitSessionId = closingTab?.cockpitSessionId;
       const remainingLocal = piTabs.filter((t) => t.sessionId !== sessionId);
       const remainingDisplayed = displayedPiTabs.filter((t) => t.sessionId !== sessionId);
+      const wasActive = effectiveActivePiSessionId === sessionId;
+      const nextActiveTab = wasActive
+        ? (remainingDisplayed[remainingDisplayed.length - 1] ?? null)
+        : null;
 
       setPiTabs(remainingLocal);
       setActivePiSessionId((prev) => {
         const currentActiveSessionId = prev ?? effectiveActivePiSessionId;
         if (currentActiveSessionId !== sessionId) return prev;
-        return remainingDisplayed.length > 0
-          ? remainingDisplayed[remainingDisplayed.length - 1].sessionId
-          : null;
+        return nextActiveTab?.sessionId ?? null;
       });
 
-      await piRpcCloseSession(sessionId);
       if (closingCockpitSessionId !== null && closingCockpitSessionId !== undefined) {
         dispatch(harnessSessionEnded({ sessionId: closingCockpitSessionId }));
-        dispatch(sessionCleared(closingCockpitSessionId));
+        dispatch(cockpitSessionRemoved(closingCockpitSessionId));
         dispatch(diffRecordsClearedForSession(closingCockpitSessionId));
         dispatch(piRpcSessionUnregistered(closingCockpitSessionId));
+        if (wasActive) {
+          dispatch(userLiveSessionChanged(nextActiveTab?.cockpitSessionId ?? null));
+        }
       }
       dispatch(sessionDisconnected(sessionId));
       dispatch(sessionRemoved(sessionId));
+
+      await piRpcCloseSession(sessionId);
     },
     [dispatch, displayedPiTabs, effectiveActivePiSessionId, piTabs],
   );

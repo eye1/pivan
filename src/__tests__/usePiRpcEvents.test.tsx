@@ -20,7 +20,7 @@ import {
   fileEditing,
   harnessSessionEnded,
 } from "../store/slices/harnessSlice";
-import { sessionCleared } from "../store/slices/sessionsSlice";
+import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
 import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
@@ -290,7 +290,7 @@ describe("usePiRpcEvents", () => {
     });
     expect(dispatch).toHaveBeenCalledWith(sessionDisconnected("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(harnessSessionEnded({ sessionId: 3 }));
-    expect(dispatch).toHaveBeenCalledWith(sessionCleared(3));
+    expect(dispatch).toHaveBeenCalledWith(cockpitSessionRemoved(3));
     expect(dispatch).toHaveBeenCalledWith(diffRecordsClearedForSession(3));
     expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
     expect(refreshPiRpcStats).toHaveBeenCalled();

@@ -3,6 +3,7 @@ import {
   sessionsSlice,
   taskRemembered,
   sessionCleared,
+  sessionRemoved,
   cockpitDiffSelected,
   cockpitFollowLatestSet,
   reviewCommentAdded,
@@ -93,6 +94,19 @@ describe("sessionsSlice — session cleared", () => {
       cockpitPlanPath: null,
       cockpitPlanContent: null,
     });
+    expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T001");
+    expect(s.byId[2].reviewComments).toHaveLength(1);
+  });
+});
+
+describe("sessionsSlice — session removed", () => {
+  it("deletes closed-session state without affecting other sessions", () => {
+    let s = seedFullSession(emptyState, 1);
+    s = seedFullSession(s, 2);
+
+    s = reduce(s, sessionRemoved(1));
+
+    expect(s.byId[1]).toBeUndefined();
     expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T001");
     expect(s.byId[2].reviewComments).toHaveLength(1);
   });

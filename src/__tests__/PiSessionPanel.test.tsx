@@ -224,7 +224,7 @@ describe("PiSessionPanel", () => {
     expect(state.harness.piRpcSessionIdByCockpitId).toEqual({});
     expect(state.harness.liveCockpitSessionId).toBe(null);
     expect(state.harness.sessionActivity[7]).toBeUndefined();
-    expect(state.sessions.byId[7].taskPath).toBe(null);
+    expect(state.sessions.byId[7]).toBeUndefined();
     expect(state.diffRecords.bySessionId[7]).toBeUndefined();
     expect(state.diffRecords.order).toEqual([]);
   });

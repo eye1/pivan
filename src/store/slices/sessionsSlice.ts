@@ -62,6 +62,10 @@ export const sessionsSlice = createSlice({
       state.byId[action.payload] = createEmptySession();
     },
 
+    sessionRemoved(state, action: PayloadAction<number>) {
+      delete state.byId[action.payload];
+    },
+
     cockpitDiffSelected(
       state,
       action: PayloadAction<{
@@ -164,6 +168,7 @@ export const sessionsSlice = createSlice({
 export const {
   taskRemembered,
   sessionCleared,
+  sessionRemoved,
   cockpitDiffSelected,
   cockpitFollowLatestSet,
   reviewCommentAdded,
