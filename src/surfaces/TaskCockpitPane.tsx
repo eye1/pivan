@@ -46,13 +46,7 @@ import {
 import { userInputSent, type PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { agentDiffTabOpened, aiMessageTabOpened } from "../store/slices/tabsSlice";
 import type { OpenTab, ReviewComment, TaskSummary } from "../types";
-import {
-  findTaskForPath,
-  isExternalUrl,
-  parseChecklistDocument,
-  parseTraceDocument,
-  resolveMarkdownPath,
-} from "../parsers";
+import { findTaskForPath, parseChecklistDocument, parseTraceDocument } from "../parsers";
 import { joinPath } from "../parsers";
 import { clamp, formatError } from "../lib/format";
 import { withGlobalDrag } from "../lib/editor";
@@ -70,6 +64,7 @@ import { LazyActivityDetails } from "../components/LazyActivityDetails";
 import { workspaceRelativePath } from "../utils";
 import { piRpcSendInput } from "../services/piRpc";
 import { deriveAiSessionContext, type AiSessionMessage } from "../lib/aiSessionContext";
+import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
 import { formatReviewMessage } from "../lib/review";
 
 // TaskCockpitPane — main live cockpit surface.
@@ -334,26 +329,38 @@ export function TaskCockpitPane() {
 
   const handleMarkdownLinkClick = useCallback(
     async (tabPath: string, href: string | undefined) => {
-      if (!href) return;
-      if (isExternalUrl(href)) {
+      const target = resolveMarkdownLinkTarget(tabPath, href);
+
+      if (target.type === "external") {
         try {
-          await openUrl(href);
+          await openUrl(target.href);
           dispatch(workspaceErrorSet(null));
         } catch (error) {
-          dispatch(workspaceErrorSet(formatError(error, `open URL ${href}`)));
+          dispatch(workspaceErrorSet(formatError(error, `open URL ${target.href}`)));
         }
         return;
       }
-      const resolvedPath = resolveMarkdownPath(tabPath, href);
-      if (!resolvedPath || resolvedPath.startsWith("#") || !task) return;
+
+      if (target.type === "unsupported") {
+        dispatch(workspaceErrorSet(`Unsupported markdown link protocol: ${target.href}`));
+        return;
+      }
+
+      if (target.type === "ignore") return;
+
       try {
-        await dispatch(openTaskArtifactForTask({ task, fileName: resolvedPath })).unwrap();
+        await dispatch(
+          openFile({
+            path: target.path,
+            source: tabPath.endsWith("/__pi_rpc_activity__.md") ? "project" : "task-artifact",
+          }),
+        ).unwrap();
         dispatch(workspaceErrorSet(null));
       } catch (error) {
         dispatch(workspaceErrorSet(formatError(error, `open link ${href}`)));
       }
     },
-    [dispatch, task],
+    [dispatch],
   );
 
   const handleSubmitReview = useCallback(
@@ -663,9 +670,12 @@ export function TaskCockpitPane() {
                   kind: "task-artifact",
                 }}
                 content={truncatePreview(latestAssistantMessage.body)}
-                onOpenMarkdownLink={(href) => {
-                  if (task?.path) void handleMarkdownLinkClick(task.path, href);
-                }}
+                onOpenMarkdownLink={(href) =>
+                  void handleMarkdownLinkClick(
+                    `${workspaceRoot ?? ""}/__pi_rpc_activity__.md`,
+                    href,
+                  )
+                }
               />
             </div>
             <div className="task-cockpit-ai-message-actions">

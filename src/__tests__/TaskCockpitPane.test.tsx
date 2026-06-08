@@ -7,6 +7,7 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { TaskCockpitPane } from "../surfaces/TaskCockpitPane";
 import { piRpcSendInput } from "../services/piRpc";
 import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factories";
@@ -23,9 +24,24 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 // Mock shared components
 vi.mock("../sharedComponents", () => ({
   EmptyState: vi.fn(({ title }: { title: string }) => <div data-testid="empty-state">{title}</div>),
-  MarkdownContent: vi.fn(({ content }: { content: string }) => (
-    <div data-testid="markdown-content">{content}</div>
-  )),
+  MarkdownContent: vi.fn(
+    ({
+      content,
+      onOpenMarkdownLink,
+    }: {
+      content: string;
+      onOpenMarkdownLink: (href: string) => void;
+    }) => (
+      <div data-testid="markdown-content">
+        {content}
+        {content.includes("[external]") ? (
+          <button type="button" onClick={() => onOpenMarkdownLink("https://example.com")}>
+            external
+          </button>
+        ) : null}
+      </div>
+    ),
+  ),
 }));
 
 // Mock sub-components
@@ -537,6 +553,46 @@ describe("TaskCockpitPane — with data", () => {
       (tab) => tab.kind === "ai-message",
     );
     expect(aiTab?.content).toContain("**latest** assistant answer");
+  });
+
+  it("opens links in latest assistant preview even when no task is selected", async () => {
+    renderCockpit({
+      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+            reviewComments: [],
+            overallByTurn: {},
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: [
+              { type: "text", delta: "Open [external](https://example.com)", ts: 1000 },
+            ],
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "external" }));
+
+    await waitFor(() => expect(openUrl).toHaveBeenCalledWith("https://example.com"));
   });
 
   it("removes General file lists while Diff remains review-filtered", () => {

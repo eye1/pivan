@@ -1,9 +1,9 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react";
-import { useAppDispatch } from "../store/hooks";
+import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import type { MarkdownMode, OpenTab, TabEditorViewState } from "../types";
-import { isExternalUrl, resolveMarkdownPath } from "../parsers";
+import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
 import { formatError } from "../lib/format";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import { saveTabContent, openFile } from "../store/thunks/tabsThunks";
@@ -82,6 +82,7 @@ export function TabEditorPane({
   viewState?: TabEditorViewState | null;
 }) {
   const dispatch = useAppDispatch();
+  const workspaceRoot = useAppSelector((s) => s.workspace.summary?.root ?? null);
 
   // Local content — managed by Monaco in uncontrolled mode.
   // The autosave reads from mountedEditor.getValue() directly.
@@ -380,23 +381,35 @@ export function TabEditorPane({
   // Markdown link click handler
   const handleMarkdownLinkClick = useCallback(
     async (href: string | undefined) => {
-      if (!href) return;
-      if (isExternalUrl(href)) {
+      const basePath =
+        tab.kind === "ai-message" ? `${workspaceRoot ?? ""}/__pi_rpc_activity__.md` : tab.path;
+      const target = resolveMarkdownLinkTarget(basePath, href);
+
+      if (target.type === "external") {
         try {
-          await openUrl(href);
+          await openUrl(target.href);
           dispatch(workspaceErrorSet(null));
         } catch (error) {
-          dispatch(workspaceErrorSet(formatError(error, `open URL ${href}`)));
+          dispatch(workspaceErrorSet(formatError(error, `open URL ${target.href}`)));
         }
         return;
       }
-      const resolvedPath = resolveMarkdownPath(tab.path, href);
-      if (!resolvedPath || resolvedPath.startsWith("#")) return;
+
+      if (target.type === "unsupported") {
+        dispatch(workspaceErrorSet(`Unsupported markdown link protocol: ${target.href}`));
+        return;
+      }
+
+      if (target.type === "ignore") return;
+
       try {
         await dispatch(
           openFile({
-            path: resolvedPath,
-            source: tab.kind === "project-file" ? "project" : "task-artifact",
+            path: target.path,
+            source:
+              tab.kind === "project-file" || tab.kind === "ai-message"
+                ? "project"
+                : "task-artifact",
           }),
         ).unwrap();
         dispatch(workspaceErrorSet(null));
@@ -404,7 +417,7 @@ export function TabEditorPane({
         dispatch(workspaceErrorSet(formatError(error, `open link ${href}`)));
       }
     },
-    [tab.path, tab.kind, dispatch],
+    [dispatch, tab.kind, tab.path, workspaceRoot],
   );
 
   const handleToggleWhatsLeft = useCallback(() => {

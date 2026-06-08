@@ -30,8 +30,8 @@ import {
 } from "../store/slices/piRpcSlice";
 
 import { formatError, formatRelativeTime } from "../lib/format";
-import { isExternalUrl, resolveMarkdownPath } from "../parsers";
 import { deriveResumedCockpitStateFromPiActivity } from "../lib/cockpitResume";
+import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
 import { diffRecordsUpserted } from "../store/slices/diffRecordsSlice";
 import { sessionActivityLoaded } from "../store/slices/harnessSlice";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
@@ -74,21 +74,6 @@ function acSourceClass(source: string): string {
       return "pi-ac-source-claude-command";
     default:
       return "pi-ac-source-builtin";
-  }
-}
-
-function hasExplicitUnsupportedProtocol(href: string) {
-  return (
-    /^[a-z][a-z0-9+.-]*:/i.test(href) && !/^https?:\/\//i.test(href) && !/^file:\/\//i.test(href)
-  );
-}
-
-function workspacePathFromFileUrl(href: string) {
-  try {
-    const url = new URL(href);
-    return url.protocol === "file:" ? decodeURIComponent(url.pathname) : null;
-  } catch {
-    return null;
   }
 }
 
@@ -197,34 +182,33 @@ export function PiHarnessPanel({
 
   const handleActivityMarkdownLinkClick = useCallback(
     async (rawHref: string | undefined) => {
-      const href = rawHref?.trim();
-      if (!href || href.startsWith("#")) return;
+      const target = resolveMarkdownLinkTarget(
+        `${workspaceRoot ?? ""}/__pi_rpc_activity__.md`,
+        rawHref,
+      );
 
-      if (isExternalUrl(href)) {
+      if (target.type === "external") {
         try {
-          await openUrl(href);
+          await openUrl(target.href);
           dispatch(workspaceErrorSet(null));
         } catch (openError) {
-          dispatch(workspaceErrorSet(formatError(openError, `open URL ${href}`)));
+          dispatch(workspaceErrorSet(formatError(openError, `open URL ${target.href}`)));
         }
         return;
       }
 
-      if (hasExplicitUnsupportedProtocol(href)) {
-        dispatch(workspaceErrorSet(`Unsupported Pi markdown link protocol: ${href}`));
+      if (target.type === "unsupported") {
+        dispatch(workspaceErrorSet(`Unsupported Pi markdown link protocol: ${target.href}`));
         return;
       }
 
-      const resolvedPath = href.startsWith("file://")
-        ? workspacePathFromFileUrl(href)
-        : resolveMarkdownPath(`${workspaceRoot ?? ""}/__pi_rpc_activity__.md`, href);
-      if (!resolvedPath || resolvedPath.startsWith("#")) return;
+      if (target.type === "ignore") return;
 
       try {
-        await dispatch(openFile({ path: resolvedPath, source: "project" })).unwrap();
+        await dispatch(openFile({ path: target.path, source: "project" })).unwrap();
         dispatch(workspaceErrorSet(null));
       } catch (openError) {
-        dispatch(workspaceErrorSet(formatError(openError, `open link ${href}`)));
+        dispatch(workspaceErrorSet(formatError(openError, `open link ${rawHref}`)));
       }
     },
     [dispatch, workspaceRoot],

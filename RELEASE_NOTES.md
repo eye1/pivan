@@ -49,6 +49,9 @@ Use this section for changes that will ship in the next version. When cutting a 
 - T206 — Reverted the Pi RPC CLI edit/write activity rendering changes from T194/T205 to restore the pre-PR #49 lazy/collapsed behavior after the rich diff rendering continued to throttle the app.
   - Technical: removes automatic rich diff mounting for active/latest edit/write entries and restores the previous lightweight streaming card behavior.
   - Risk/Migration: operators lose the T194 edit-diff streaming polish, intentionally, in favor of responsiveness.
+- T202 — Restored clickable Markdown links in Pi RPC assistant previews, including cockpit/latest-message surfaces with no selected task.
+  - Technical: centralizes safe link target resolution for `http(s)`, `file://`, workspace-relative, hash-only, and unsupported protocols across Pi panel, cockpit previews, and AI message tabs.
+  - Risk/Migration: none.
 - T190 / PR #43 — Fixed Kanban-started cockpit status context so the cockpit header keeps showing the task the Pi session was started for instead of being retargeted by later heuristic activity from another task.
   - Technical: stores explicit Kanban Pi RPC session context at registration time and gives it precedence over fallback remembered task paths.
   - Risk/Migration: none.
