@@ -1,6 +1,4 @@
 import React from "react";
-import ReactMarkdown, { Components } from "react-markdown";
-import remarkGfm from "remark-gfm";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { PiReadFileReference } from "./PiReadFileReference";
@@ -8,21 +6,96 @@ import { LazyActivityDetails } from "./LazyActivityDetails";
 import { formatToolResultMeta, getToolDisplayInfo } from "../lib/pi";
 import { StreamingToolCallCard } from "./StreamingToolCallCard";
 
-// ── Safe link component ──
+// ── Simple Pi markdown renderer ──
 
-const SafeLink: Components["a"] = ({ href, children, ...rest }) => {
-  const url = String(href ?? "");
-  if (url.startsWith("file://")) {
+function SafeLink({ href, children }: { href: string; children: React.ReactNode }) {
+  if (href.startsWith("file://")) {
     return <span className="pi-safelink">{children}</span>;
   }
   return (
-    <a href={url} target="_blank" rel="noopener noreferrer" {...rest}>
+    <a href={href} target="_blank" rel="noopener noreferrer">
       {children}
     </a>
   );
-};
+}
 
-const markdownComponents: Components = { a: SafeLink };
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  const pattern = /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\))/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) nodes.push(text.slice(lastIndex, match.index));
+    const key = `${match.index}:${match[0]}`;
+    if (match[2]) nodes.push(<strong key={key}>{match[2]}</strong>);
+    else if (match[3]) nodes.push(<code key={key}>{match[3]}</code>);
+    else if (match[4] && match[5]) {
+      nodes.push(
+        <SafeLink key={key} href={match[5]}>
+          {match[4]}
+        </SafeLink>,
+      );
+    }
+    lastIndex = pattern.lastIndex;
+  }
+  if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
+  return nodes;
+}
+
+function SimplePiMarkdown({ text }: { text: string }) {
+  const lines = text.split("\n");
+  const blocks: React.ReactNode[] = [];
+  let listItems: React.ReactNode[][] = [];
+
+  function flushList() {
+    if (listItems.length === 0) return;
+    const key = `list:${blocks.length}`;
+    blocks.push(
+      <ul key={key}>
+        {listItems.map((item, index) => (
+          <li key={index}>{item}</li>
+        ))}
+      </ul>,
+    );
+    listItems = [];
+  }
+
+  lines.forEach((line, index) => {
+    const heading = /^(#{1,3})\s+(.+)$/.exec(line);
+    const bullet = /^\s*[-*+]\s+(.+)$/.exec(line);
+    if (bullet) {
+      listItems.push(renderInlineMarkdown(bullet[1]));
+      return;
+    }
+    flushList();
+    if (heading) {
+      const Tag = heading[1].length === 1 ? "h3" : heading[1].length === 2 ? "h4" : "h5";
+      blocks.push(React.createElement(Tag, { key: index }, renderInlineMarkdown(heading[2])));
+    } else if (line.trim() === "") {
+      blocks.push(<br key={index} />);
+    } else {
+      blocks.push(<p key={index}>{renderInlineMarkdown(line)}</p>);
+    }
+  });
+  flushList();
+  return <>{blocks}</>;
+}
+
+function PiTextBody({ text, renderMarkdown }: { text: string; renderMarkdown: boolean }) {
+  if (renderMarkdown) {
+    return (
+      <div className="pi-entry-body pi-entry-markdown">
+        <SimplePiMarkdown text={text} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="pi-entry-body">
+      <pre className="pi-entry-pre">{text}</pre>
+    </div>
+  );
+}
 
 // ── Entry props ──
 
@@ -32,6 +105,7 @@ export interface EntryProps {
   collapsed?: boolean;
   isPendingTool?: boolean;
   isRunning?: boolean;
+  renderMarkdown?: boolean;
 }
 
 // ── Activity entry (memoized) ──
@@ -42,6 +116,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   collapsed,
   isPendingTool,
   isRunning,
+  renderMarkdown = true,
 }: EntryProps) {
   switch (entry.type) {
     case "text":
@@ -55,14 +130,21 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           </details>
         );
       }
+      if (collapsed) {
+        return (
+          <LazyActivityDetails
+            className="pi-entry-collapsible pi-entry-assistant"
+            summaryClassName="pi-entry-summary"
+            summary="💬 Assistant"
+          >
+            <PiTextBody text={entry.delta} renderMarkdown={renderMarkdown} />
+          </LazyActivityDetails>
+        );
+      }
       return (
-        <details open={!collapsed} className="pi-entry-collapsible pi-entry-assistant">
+        <details open className="pi-entry-collapsible pi-entry-assistant">
           <summary className="pi-entry-summary">💬 Assistant</summary>
-          <div className="pi-entry-body pi-entry-markdown">
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-              {entry.delta}
-            </ReactMarkdown>
-          </div>
+          <PiTextBody text={entry.delta} renderMarkdown={renderMarkdown} />
         </details>
       );
 
@@ -77,14 +159,21 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           </details>
         );
       }
+      if (collapsed) {
+        return (
+          <LazyActivityDetails
+            className="pi-entry-collapsible pi-entry-thinking"
+            summaryClassName="pi-entry-summary"
+            summary="💭 Thinking"
+          >
+            <PiTextBody text={entry.delta} renderMarkdown={renderMarkdown} />
+          </LazyActivityDetails>
+        );
+      }
       return (
-        <details open={!collapsed} className="pi-entry-collapsible pi-entry-thinking">
+        <details open className="pi-entry-collapsible pi-entry-thinking">
           <summary className="pi-entry-summary">💭 Thinking</summary>
-          <div className="pi-entry-body pi-entry-markdown">
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={markdownComponents}>
-              {entry.delta}
-            </ReactMarkdown>
-          </div>
+          <PiTextBody text={entry.delta} renderMarkdown={renderMarkdown} />
         </details>
       );
 

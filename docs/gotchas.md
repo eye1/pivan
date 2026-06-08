@@ -46,6 +46,14 @@ PY
 
 **Fix pattern:** pre-filter event routes before dispatching async thunks; do not dispatch a thunk that will immediately no-op after emitting pending/fulfilled actions. For autosave watcher races, mark the path before `writeWorkspaceFile()` and clear the marker on write failure.
 
+**Dev memory profiling:** dev builds include React/Vite dev overhead and the Redux action log by default. For memory profiling that should approximate production more closely, launch dev with action logging disabled at store creation:
+
+```bash
+VITE_REPOHUB_STATE_LOG_DEFAULT=off KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks nohup npx tauri dev > /tmp/tauri-dev.log 2>&1 &
+```
+
+Runtime overrides still work after restart: `localStorage.setItem("repohub-gui.state-log", "force-on")` or `"force-off"`.
+
 ## Pi activity feed fights manual scroll-away
 
 **Symptom:** The Pi RPC activity feed keeps snapping to the newest output when the user scrolls slightly upward near the bottom.

@@ -18,6 +18,8 @@ interface ActivityFeedProps {
   hideThinking?: boolean;
 }
 
+const COMPLETED_MARKDOWN_RENDER_WINDOW = 10;
+
 export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityFeedProps) {
   if (activityLog.length === 0) return null;
 
@@ -53,6 +55,21 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
     }
   }
   const recentVisibleNonUserIndexes = new Set(visibleNonUserIndexes.slice(-30));
+  const markdownIndexes: number[] = [];
+  for (let i = activityLog.length - 1; i >= 0; i--) {
+    const entry = activityLog[i];
+    if (entry.type === "thinking" && hideThinking) continue;
+    if (entry.type !== "text" && entry.type !== "thinking") continue;
+    const isInLatestTurn = i >= currentTurnStartIdx;
+    const isStreaming =
+      isRunning &&
+      isInLatestTurn &&
+      (entry.type === "text" || (entry.type === "thinking" && !entry.complete));
+    if (isStreaming) continue;
+    markdownIndexes.push(i);
+    if (markdownIndexes.length >= COMPLETED_MARKDOWN_RENDER_WINDOW) break;
+  }
+  const recentMarkdownIndexes = new Set(markdownIndexes);
 
   for (let i = 0; i < activityLog.length; i++) {
     if (skip.has(i)) continue;
@@ -147,10 +164,14 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
       isInLatestTurn &&
       (entry.type === "text" || (entry.type === "thinking" && !entry.complete));
 
-    // Keep the latest turn open, and keep roughly the latest 30 visible
-    // non-user entries open across turn boundaries before collapsing backlog.
-    const collapse =
-      !isUser && !isInLatestTurn && !recentVisibleNonUserIndexes.has(i) && !isStreaming;
+    // Keep only the latest completed assistant/thinking messages open as
+    // markdown. Older transcript bodies stay collapsed/lazy so history remains
+    // available without mounting every large message into the WebView DOM.
+    const isCompletedTextOrThinking =
+      (entry.type === "text" || entry.type === "thinking") && !isStreaming;
+    const collapse = isCompletedTextOrThinking
+      ? !recentMarkdownIndexes.has(i)
+      : !isUser && !isInLatestTurn && !recentVisibleNonUserIndexes.has(i) && !isStreaming;
 
     // ── Pending tool detection (only when session is running) ──
     const isPendingTool =
@@ -167,6 +188,7 @@ export function ActivityFeed({ activityLog, isRunning, hideThinking }: ActivityF
         collapsed={collapse}
         isPendingTool={isPendingTool}
         isRunning={isRunning}
+        renderMarkdown={recentMarkdownIndexes.has(i)}
       />,
     );
   }

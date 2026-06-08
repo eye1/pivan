@@ -56,7 +56,7 @@ beforeEach(() => {
 });
 
 describe("ActivityFeed", () => {
-  it("does not collapse older messages before the recent-message window is exceeded", () => {
+  it("keeps recent completed assistant messages open as markdown", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "user-input", text: "first", ts: 1 },
       { type: "text", delta: "old reply", ts: 2 },
@@ -85,8 +85,8 @@ describe("ActivityFeed", () => {
 
     expect(entries).toHaveLength(36);
     expect(entries[0].hasAttribute("open")).toBe(false);
-    expect(entries[5].hasAttribute("open")).toBe(false);
-    expect(entries[6].hasAttribute("open")).toBe(true);
+    expect(entries[25].hasAttribute("open")).toBe(false);
+    expect(entries[26].hasAttribute("open")).toBe(true);
     expect(entries[34].hasAttribute("open")).toBe(true);
     expect(entries[35].hasAttribute("open")).toBe(true);
   });
@@ -459,7 +459,7 @@ describe("ActivityFeed", () => {
 
     expect(markdownBody).not.toBeNull();
     expect(markdownBody?.querySelectorAll("li")).toHaveLength(5);
-    expect(markdownBody?.querySelector("li > p > strong")?.textContent).toContain(
+    expect(markdownBody?.querySelector("li > strong")?.textContent).toContain(
       "Advanced LLM auto-learn memory",
     );
     expect(markdownBody?.querySelector("pre")).toBeNull();
@@ -469,5 +469,24 @@ describe("ActivityFeed", () => {
     expect(appCssSource).toMatch(
       /\.pi-entry-markdown li > p:first-child\s*\{[^}]*display:\s*inline;/,
     );
+  });
+
+  it("renders markdown only for the latest ten completed assistant/thinking messages", () => {
+    const log: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, i) => ({
+      type: "text" as const,
+      ts: i + 1,
+      delta: `message ${i + 1} **bold** [link](https://example.com/${i + 1})`,
+    }));
+
+    const { container } = renderFeed(log, false);
+    const markdownBodies = Array.from(container.querySelectorAll(".pi-entry-markdown"));
+
+    expect(markdownBodies).toHaveLength(10);
+    expect(container.querySelectorAll(".pi-entry-pre")).toHaveLength(0);
+    expect(markdownBodies[0].textContent).toBe("message 3 bold link");
+    expect(markdownBodies[9].textContent).toBe("message 12 bold link");
+
+    fireEvent.click(container.querySelector("summary.pi-entry-summary")!);
+    expect(container.querySelector(".pi-entry-pre")?.textContent).toContain("message 1 **bold**");
   });
 });
