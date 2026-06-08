@@ -76,6 +76,7 @@ jobs:
           name: vitest-blob-${{ matrix.shard }}
           path: .vitest-reports/*.json
           if-no-files-found: error
+          include-hidden-files: true
 
   frontend-coverage-merge:
     name: Frontend Tests / Coverage (Vitest)
