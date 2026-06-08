@@ -37,12 +37,15 @@ export function AiMessagesPickerModal() {
   const activityLog = useAppSelector((state: RootState) =>
     selectPiRpcActivityLogForSession(state, livePiRpcSessionId),
   );
+  const allMessages = useMemo(() => deriveAiSessionContext(activityLog).messages, [activityLog]);
+  const hasThinkingMessages = useMemo(
+    () => allMessages.some((message) => message.kind === "thinking"),
+    [allMessages],
+  );
   const messages = useMemo(() => {
-    const allMessages = deriveAiSessionContext(activityLog).messages;
     if (includeThinking) return allMessages;
-    const assistantMessages = allMessages.filter((message) => message.kind === "assistant");
-    return assistantMessages.length > 0 ? assistantMessages : allMessages;
-  }, [activityLog, includeThinking]);
+    return allMessages.filter((message) => message.kind === "assistant");
+  }, [allMessages, includeThinking]);
 
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [filterText, setFilterText] = useState("");
@@ -182,7 +185,9 @@ export function AiMessagesPickerModal() {
                 ? "No matching AI messages"
                 : includeThinking
                   ? "No assistant or thinking messages yet"
-                  : "No assistant messages yet"}
+                  : hasThinkingMessages
+                    ? "No assistant messages yet — press ⌘⇧E again to include thinking"
+                    : "No assistant messages yet"}
             </div>
           ) : (
             entries.map((entry, index) => (
