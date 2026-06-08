@@ -2,21 +2,13 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { MultiRepoGitStatus, TaskSummary, WorkspaceSummary } from "../types";
 import {
   deriveKanbanCards,
-  getKanbanGuardrailStatus,
   getKanbanLaneTitle,
   groupKanbanCardsByLane,
   KANBAN_LANES,
   type KanbanCard,
-  kanbanGuardrailStatusLabel,
   type KanbanLaneId,
 } from "../lib/kanbanBoard";
 import { EmptyState, TaskStatusBadge } from "../sharedComponents";
-import type { KanbanGuardrail, KanbanGuardrailStatus } from "../types";
-import {
-  KANBAN_GUARDRAIL_STATUSES,
-  validateKanbanGuardrailUpdateRequest,
-  type KanbanGuardrailUpdateRequest,
-} from "../lib/kanbanGuardrails";
 import { buildKanbanAutonomyPolicy } from "../lib/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot } from "../lib/kanbanBranchPr";
 import {
@@ -64,11 +56,6 @@ interface KanbanFilterPrefs {
 type ApplyTransitionHandler = (
   task: TaskSummary,
   request: KanbanTransitionRequest,
-) => Promise<void>;
-
-type ApplyGuardrailHandler = (
-  task: TaskSummary,
-  request: KanbanGuardrailUpdateRequest,
 ) => Promise<void>;
 
 type StartDispatcherHandler = (task: TaskSummary) => Promise<void>;
@@ -389,127 +376,6 @@ function KanbanTransitionModal({
   );
 }
 
-function KanbanGuardrailModal({
-  card,
-  initialGuardrail,
-  saving,
-  error,
-  onCancel,
-  onSubmit,
-}: {
-  card: KanbanCard;
-  initialGuardrail?: KanbanGuardrail;
-  saving: boolean;
-  error: string | null;
-  onCancel: () => void;
-  onSubmit: (request: KanbanGuardrailUpdateRequest) => void;
-}) {
-  const [label, setLabel] = useState(initialGuardrail?.label ?? "");
-  const [status, setStatus] = useState<KanbanGuardrailStatus>(
-    initialGuardrail ? getKanbanGuardrailStatus(initialGuardrail) : "not-started",
-  );
-  const [group, setGroup] = useState(initialGuardrail?.group ?? "");
-  const [evidence, setEvidence] = useState(initialGuardrail?.evidence ?? "");
-  const [reason, setReason] = useState(initialGuardrail?.reason ?? "");
-  const [command, setCommand] = useState(initialGuardrail?.command ?? "");
-  const request: KanbanGuardrailUpdateRequest = {
-    label,
-    status,
-    group,
-    evidence,
-    reason,
-    command,
-  };
-  const validationErrors = validateKanbanGuardrailUpdateRequest(request);
-
-  return (
-    <div className="kanban-modal-backdrop" role="presentation">
-      <form
-        className="kanban-transition-modal"
-        aria-label="Kanban guardrail form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (validationErrors.length > 0 || saving) return;
-          onSubmit(request);
-        }}
-      >
-        <header className="kanban-transition-header">
-          <div>
-            <div className="section-title no-margin">Record guardrail for {card.task.id}</div>
-            <p>{card.task.slug}</p>
-          </div>
-          <button type="button" className="secondary-button compact-button" onClick={onCancel}>
-            Cancel
-          </button>
-        </header>
-
-        <label className="kanban-transition-field">
-          <span>Guardrail label</span>
-          <input value={label} onChange={(event) => setLabel(event.target.value)} />
-        </label>
-        <div className="kanban-transition-grid">
-          <label>
-            <span>State</span>
-            <select
-              value={status}
-              onChange={(event) => setStatus(event.target.value as KanbanGuardrailStatus)}
-            >
-              {KANBAN_GUARDRAIL_STATUSES.map((candidate) => (
-                <option key={candidate} value={candidate}>
-                  {kanbanGuardrailStatusLabel(candidate)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <span>Group</span>
-            <input value={group} onChange={(event) => setGroup(event.target.value)} />
-          </label>
-        </div>
-        <label className="kanban-transition-field">
-          <span>Evidence</span>
-          <textarea value={evidence} onChange={(event) => setEvidence(event.target.value)} />
-        </label>
-        <label className="kanban-transition-field">
-          <span>Reason / notes</span>
-          <textarea value={reason} onChange={(event) => setReason(event.target.value)} />
-        </label>
-        <label className="kanban-transition-field">
-          <span>Command</span>
-          <textarea value={command} onChange={(event) => setCommand(event.target.value)} />
-        </label>
-
-        {error ? <div className="kanban-transition-error">{error}</div> : null}
-        {validationErrors.length > 0 ? (
-          <ul className="kanban-transition-validation">
-            {validationErrors.map((message) => (
-              <li key={message}>{message}</li>
-            ))}
-          </ul>
-        ) : null}
-
-        <div className="kanban-transition-actions">
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            onClick={onCancel}
-            disabled={saving}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            className="secondary-button compact-button active-toggle"
-            disabled={saving || validationErrors.length > 0}
-          >
-            {saving ? "Writing…" : "Write guardrail"}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
-}
-
 function KanbanBadge({ children, tone = "neutral" }: { children: ReactNode; tone?: string }) {
   return <span className={`kanban-badge ${tone}`}>{children}</span>;
 }
@@ -664,8 +530,6 @@ function KanbanDetailRail({
   onOpenTask,
   onOpenArtifact,
   onShowTransition,
-  onShowGuardrail,
-  onShowGuardrailPushback,
   onStartDispatcher,
   onResumeDispatcher,
   onRecordDispatcherOutcome,
@@ -679,8 +543,6 @@ function KanbanDetailRail({
   onOpenTask: (task: TaskSummary) => void;
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
   onShowTransition: (card: KanbanCard) => void;
-  onShowGuardrail: (card: KanbanCard, guardrail?: KanbanGuardrail) => void;
-  onShowGuardrailPushback: (card: KanbanCard, guardrail: KanbanGuardrail) => void;
   onStartDispatcher?: StartDispatcherHandler;
   onResumeDispatcher?: ResumeDispatcherHandler;
   onRecordDispatcherOutcome?: RecordDispatcherOutcomeHandler;
@@ -871,77 +733,6 @@ function KanbanDetailRail({
           </button>
         </div>
         {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
-      </section>
-
-      <section className="kanban-detail-section">
-        <h3>Guardrails and blockers</h3>
-        {metadata?.guardrails.length ? (
-          <ul className="kanban-detail-list kanban-guardrail-list">
-            {metadata.guardrails.map((guardrail) => {
-              const status = getKanbanGuardrailStatus(guardrail);
-              return (
-                <li key={guardrail.label}>
-                  <span aria-hidden="true">{status === "passed" ? "✓" : "□"}</span>
-                  <span>
-                    <strong>{guardrail.label}</strong>
-                    <span className="kanban-guardrail-meta">
-                      {kanbanGuardrailStatusLabel(status)}
-                      {guardrail.group ? ` · ${guardrail.group}` : ""}
-                      {guardrail.evidence ? ` · evidence: ${guardrail.evidence}` : ""}
-                      {guardrail.reason ? ` · reason: ${guardrail.reason}` : ""}
-                      {guardrail.command ? ` · command: ${guardrail.command}` : ""}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    className="secondary-button compact-button"
-                    onClick={() => onShowGuardrail(card, guardrail)}
-                  >
-                    Record result
-                  </button>
-                  {status === "failed" ? (
-                    <button
-                      type="button"
-                      className="secondary-button compact-button"
-                      onClick={() => onShowGuardrailPushback(card, guardrail)}
-                    >
-                      Create pushback
-                    </button>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
-        ) : (
-          <p>No explicit guardrail metadata yet.</p>
-        )}
-        {metadata?.pushback ? (
-          <dl className="kanban-detail-grid">
-            <div>
-              <dt>Failed check</dt>
-              <dd>{metadataText(metadata.pushback.failedCheck)}</dd>
-            </div>
-            <div>
-              <dt>Return criteria</dt>
-              <dd>{metadataText(metadata.pushback.returnCriteria)}</dd>
-            </div>
-            <div>
-              <dt>Observed</dt>
-              <dd>{metadataText(metadata.pushback.observed)}</dd>
-            </div>
-            <div>
-              <dt>Expected</dt>
-              <dd>{metadataText(metadata.pushback.expected)}</dd>
-            </div>
-          </dl>
-        ) : null}
-        <button
-          type="button"
-          className="secondary-button compact-button"
-          onClick={() => onShowGuardrail(card)}
-        >
-          Add guardrail result
-        </button>
       </section>
 
       <section className="kanban-detail-section">
@@ -1303,7 +1094,6 @@ export function KanbanBoardPane({
   onOpenTask,
   onOpenArtifact,
   onApplyTransition,
-  onApplyGuardrail,
   onStartDispatcher,
   onResumeDispatcher,
   onRecordDispatcherOutcome,
@@ -1315,7 +1105,6 @@ export function KanbanBoardPane({
   onOpenTask: (task: TaskSummary) => void;
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
   onApplyTransition?: ApplyTransitionHandler;
-  onApplyGuardrail?: ApplyGuardrailHandler;
   onStartDispatcher?: StartDispatcherHandler;
   onResumeDispatcher?: ResumeDispatcherHandler;
   onRecordDispatcherOutcome?: RecordDispatcherOutcomeHandler;
@@ -1344,12 +1133,6 @@ export function KanbanBoardPane({
   const [transitionDraft, setTransitionDraft] = useState<KanbanTransitionDraft | undefined>();
   const [transitionSaving, setTransitionSaving] = useState(false);
   const [transitionError, setTransitionError] = useState<string | null>(null);
-  const [guardrailDraft, setGuardrailDraft] = useState<{
-    taskPath: string;
-    guardrail?: KanbanGuardrail;
-  } | null>(null);
-  const [guardrailSaving, setGuardrailSaving] = useState(false);
-  const [guardrailError, setGuardrailError] = useState<string | null>(null);
   const [dispatcherSaving, setDispatcherSaving] = useState(false);
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
 
@@ -1404,40 +1187,11 @@ export function KanbanBoardPane({
     () => allCards.find((card) => card.task.path === transitionTaskPath) ?? null,
     [allCards, transitionTaskPath],
   );
-  const guardrailCard = useMemo(
-    () => allCards.find((card) => card.task.path === guardrailDraft?.taskPath) ?? null,
-    [allCards, guardrailDraft?.taskPath],
-  );
 
   function openTransition(card: KanbanCard, draft?: KanbanTransitionDraft) {
     setTransitionError(null);
     setTransitionDraft(draft);
     setTransitionTaskPath(card.task.path);
-  }
-
-  function openGuardrail(card: KanbanCard, guardrail?: KanbanGuardrail) {
-    setGuardrailError(null);
-    setGuardrailDraft({ taskPath: card.task.path, guardrail });
-  }
-
-  function openGuardrailPushback(card: KanbanCard, guardrail: KanbanGuardrail) {
-    const evidence = guardrail.evidence ?? card.metadata?.handoffEvidence ?? "";
-    openTransition(card, {
-      targetLane: "Coding",
-      substate: "Failed guardrail",
-      reason: `Return for failed guardrail: ${guardrail.label}.`,
-      nextAction: `Resolve failed guardrail: ${guardrail.label}.`,
-      resumePrompt: `Resume ${card.task.id} by fixing the failed guardrail: ${guardrail.label}.`,
-      evidence,
-      pushback: {
-        failedCheck: guardrail.label,
-        observed: guardrail.reason ?? "Guardrail failed; see evidence.",
-        expected: "Guardrail passes or is explicitly waived with a reason.",
-        repro: guardrail.command ?? "Re-run the recorded guardrail command or smoke steps.",
-        evidence,
-        returnCriteria: `${guardrail.label} is passed or explicitly skipped with operator-approved reason.`,
-      },
-    });
   }
 
   async function submitTransition(request: KanbanTransitionRequest) {
@@ -1453,21 +1207,6 @@ export function KanbanBoardPane({
       setTransitionError(error instanceof Error ? error.message : String(error));
     } finally {
       setTransitionSaving(false);
-    }
-  }
-
-  async function submitGuardrail(request: KanbanGuardrailUpdateRequest) {
-    if (!guardrailCard || !onApplyGuardrail) return;
-    setGuardrailSaving(true);
-    setGuardrailError(null);
-    try {
-      await onApplyGuardrail(guardrailCard.task, request);
-      setGuardrailDraft(null);
-      setDetailTaskPath(guardrailCard.task.path);
-    } catch (error) {
-      setGuardrailError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setGuardrailSaving(false);
     }
   }
 
@@ -1704,8 +1443,6 @@ export function KanbanBoardPane({
             onOpenTask={onOpenTask}
             onOpenArtifact={onOpenArtifact}
             onShowTransition={(nextCard) => openTransition(nextCard)}
-            onShowGuardrail={(nextCard, guardrail) => openGuardrail(nextCard, guardrail)}
-            onShowGuardrailPushback={openGuardrailPushback}
             onStartDispatcher={onStartDispatcher ? (task) => startDispatcher(task) : undefined}
             onResumeDispatcher={onResumeDispatcher ? (task) => resumeDispatcher(task) : undefined}
             onRecordDispatcherOutcome={
@@ -1730,16 +1467,6 @@ export function KanbanBoardPane({
               setTransitionDraft(undefined);
             }}
             onSubmit={(request) => void submitTransition(request)}
-          />
-        ) : null}
-        {guardrailCard && guardrailDraft && onApplyGuardrail ? (
-          <KanbanGuardrailModal
-            card={guardrailCard}
-            initialGuardrail={guardrailDraft.guardrail}
-            saving={guardrailSaving}
-            error={guardrailError}
-            onCancel={() => setGuardrailDraft(null)}
-            onSubmit={(request) => void submitGuardrail(request)}
           />
         ) : null}
       </div>

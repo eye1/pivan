@@ -35,7 +35,6 @@ import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
 import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
 import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
-import type { KanbanGuardrailUpdateRequest } from "../lib/kanbanGuardrails";
 import type { KanbanSchedulerRunState } from "../lib/kanbanScheduler";
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
@@ -50,7 +49,6 @@ import { relativeTime } from "../utils";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
 import { refreshWorkspaceSummary } from "../store/thunks/workspaceThunks";
 import {
-  applyKanbanGuardrailUpdate,
   applyKanbanTransition,
   recordKanbanSchedulerDispatcherOutcome,
   resumeKanbanSchedulerDispatcher,
@@ -311,13 +309,6 @@ export function EditorArea() {
     await dispatch(applyKanbanTransition({ task, request })).unwrap();
   }
 
-  async function applyKanbanGuardrailForTask(
-    task: TaskSummary,
-    request: KanbanGuardrailUpdateRequest,
-  ) {
-    await dispatch(applyKanbanGuardrailUpdate({ task, request })).unwrap();
-  }
-
   async function startKanbanDispatcherForTask(task: TaskSummary) {
     await dispatch(startKanbanSchedulerDispatcher({ task })).unwrap();
   }
@@ -511,7 +502,6 @@ export function EditorArea() {
             onOpenArtifact={openKanbanArtifact}
             allReposGitStatus={allReposGitStatus}
             onApplyTransition={applyKanbanTransitionForTask}
-            onApplyGuardrail={applyKanbanGuardrailForTask}
             onStartDispatcher={startKanbanDispatcherForTask}
             onResumeDispatcher={resumeKanbanDispatcherForTask}
             onRecordDispatcherOutcome={recordKanbanDispatcherOutcomeForTask}

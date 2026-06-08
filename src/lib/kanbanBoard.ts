@@ -108,19 +108,6 @@ export function getKanbanGuardrailStatus(guardrail: KanbanGuardrail): KanbanGuar
   return guardrail.status ?? (guardrail.checked ? "passed" : "not-started");
 }
 
-export function kanbanGuardrailStatusLabel(status: KanbanGuardrailStatus) {
-  switch (status) {
-    case "not-required":
-      return "not required";
-    case "not-started":
-      return "not started";
-    case "needs-operator":
-      return "needs operator";
-    default:
-      return status;
-  }
-}
-
 function requiredGuardrails(metadata: KanbanMetadata | null) {
   return (metadata?.guardrails ?? []).filter(
     (guardrail) => getKanbanGuardrailStatus(guardrail) !== "not-required",

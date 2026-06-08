@@ -9,10 +9,6 @@ import {
   buildKanbanTransitionFiles,
   type KanbanTransitionRequest,
 } from "../../lib/kanbanTransition";
-import {
-  buildKanbanGuardrailUpdateFiles,
-  type KanbanGuardrailUpdateRequest,
-} from "../../lib/kanbanGuardrails";
 import { formatError } from "../../lib/format";
 import {
   assertKanbanFinalizationState,
@@ -151,39 +147,6 @@ export const applyKanbanTransition = createAsyncThunk<
     dispatch(workspaceErrorSet(null));
   } catch (error) {
     const message = formatError(error, "apply Kanban transition");
-    dispatch(workspaceErrorSet(message));
-    return rejectWithValue(message);
-  }
-});
-
-export const applyKanbanGuardrailUpdate = createAsyncThunk<
-  void,
-  { task: TaskSummary; request: KanbanGuardrailUpdateRequest }
->("kanban/applyGuardrailUpdate", async ({ task, request }, { dispatch, rejectWithValue }) => {
-  try {
-    const kanbanPath = versionFilePath(task, "kanban.md");
-    const tracePath = versionFilePath(task, "trace.md");
-    const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
-    const existingTraceContent = await readWorkspaceFile(tracePath);
-    const built = buildKanbanGuardrailUpdateFiles({
-      task,
-      metadata: task.kanban ?? null,
-      existingKanbanContent,
-      existingTraceContent,
-      request,
-      timestamp: formatTimestamp(),
-    });
-
-    await writeKanbanAndTrace({
-      task,
-      existingKanbanContent,
-      kanbanContent: built.kanbanContent,
-      traceContent: built.traceContent,
-    });
-    await dispatch(refreshWorkspaceSummary()).unwrap();
-    dispatch(workspaceErrorSet(null));
-  } catch (error) {
-    const message = formatError(error, "apply Kanban guardrail update");
     dispatch(workspaceErrorSet(message));
     return rejectWithValue(message);
   }
