@@ -311,7 +311,7 @@ Some actions concern multiple slices. Use `extraReducers` + `createAction` for a
 
 Persistable uiPrefs (`sidebarWidth`, `piPanelHeight`, `hideDone`, `sidebarHidden`, `cockpitRailWidth`) are written to `localStorage` inline inside their reducer bodies in `uiPrefsSlice.ts`. The writes use a `persistPref(key, value)` helper defined at the top of the slice file. Initial state reads via `loadPref<T>(key, fallback)` at the top of the slice.
 
-T172 removed the GUI-owned auto-commit preference. Native Pi lifecycle git sync now stages only harness/control operational paths; broader worktree/source auto-commit remains outside RepoHub GUI and may be handled by external hooks/config where configured.
+T172 removed the GUI-owned auto-commit preference. Native Pi lifecycle git sync now stages only harness/control operational paths; broader worktree/source auto-commit remains outside RepoHub GUI and may be handled by external hooks/config where configured. Production builds enable native Pi lifecycle git sync by default. Dev builds disable it by default; set `VITE_REPOHUB_DEV_NATIVE_GIT_SYNC=1` at dev launch only when intentionally testing that native sync path.
 
 Inline `localStorage.setItem` in a reducer is a Redux purity nit, but localStorage is synchronous and deterministic; reducers stay observably pure for state transitions. The pattern is intentional — no custom persistence middleware is needed.
 

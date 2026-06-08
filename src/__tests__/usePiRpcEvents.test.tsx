@@ -121,6 +121,7 @@ const pendingPromptRef = { current: null as string | null };
 
 describe("usePiRpcEvents", () => {
   beforeEach(() => {
+    vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "1");
     pendingPromptRef.current = null;
     vi.clearAllMocks();
     Object.keys(handlers).forEach((key) => delete handlers[key]);
@@ -128,6 +129,7 @@ describe("usePiRpcEvents", () => {
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.useRealTimers();
   });
 
@@ -320,6 +322,27 @@ describe("usePiRpcEvents", () => {
       vi.advanceTimersByTime(1);
     });
     expect(mockFlushPendingGitSync).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not run native Pi git sync by default in dev builds", async () => {
+    vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "");
+    vi.useFakeTimers();
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.status?.({ sessionId: "sid-1", status: "connected" });
+      handlers.done?.({ sessionId: "sid-1" });
+      handlers.status?.({ sessionId: "sid-1", status: "disconnected" });
+      vi.advanceTimersByTime(200);
+    });
+    await flush();
+
+    expect(mockSyncOnStart).not.toHaveBeenCalled();
+    expect(mockFlushPendingGitSync).not.toHaveBeenCalled();
   });
 
   it("routes tool-result diffs into the hook-owned cockpit session", async () => {

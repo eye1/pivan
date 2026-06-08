@@ -24,6 +24,7 @@ import {
 import { notificationPush, workspaceErrorSet } from "../slices/uiPrefsSlice";
 import { selectEligiblePendingGitSyncPaths } from "../selectors/gitSelectors";
 import { formatError } from "../../lib/format";
+import { isNativePiGitSyncEnabled } from "../../lib/nativeGitSync";
 import { tracePerformance } from "../../lib/performanceTrace";
 
 const GIT_STATUS_THROTTLE_MS = 10_000;
@@ -162,6 +163,8 @@ export const loadDiff = createAsyncThunk<void, { path: string; openTabs?: OpenTa
 export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>(
   "git/flushPendingGitSync",
   async ({ sessionId }, { dispatch, getState }) => {
+    if (!isNativePiGitSyncEnabled()) return;
+
     const state = getState() as RootState;
     if (state.git.isGitSyncRunning) return;
 
@@ -216,6 +219,8 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
 export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string }>(
   "git/runHarnessCleanup",
   async ({ reasonPath }, { dispatch, getState }) => {
+    if (!isNativePiGitSyncEnabled()) return;
+
     const state = getState() as RootState;
     if (state.git.isGitSyncRunning) return;
 

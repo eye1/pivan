@@ -70,12 +70,14 @@ function state(overrides: Record<string, unknown> = {}) {
 
 describe("fileWatcherListener pending git sync tracking", () => {
   beforeEach(() => {
+    vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "1");
     vi.useFakeTimers();
     vi.clearAllMocks();
     Object.keys(handlers).forEach((key) => delete handlers[key]);
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.useRealTimers();
   });
 
@@ -91,6 +93,22 @@ describe("fileWatcherListener pending git sync tracking", () => {
     expect(
       dispatch.mock.calls.filter(([action]) => action.type === gitSyncPathMarked.type),
     ).toHaveLength(1);
+    stop();
+  });
+
+  it("does not mark pending native git sync paths by default in dev builds", async () => {
+    vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "");
+    const dispatch = vi.fn();
+    const stop = await startFileWatcherListener(dispatch as never, state);
+
+    handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
+    await vi.advanceTimersByTimeAsync(60);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(dispatch.mock.calls.some(([action]) => action.type === gitSyncPathMarked.type)).toBe(
+      false,
+    );
+    expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     stop();
   });
 

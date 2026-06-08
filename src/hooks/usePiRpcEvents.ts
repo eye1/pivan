@@ -60,6 +60,7 @@ import { notificationPush } from "../store/slices/uiPrefsSlice";
 import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
 import { flushPendingGitSync, loadAllGitStatus } from "../store/thunks/gitThunks";
 import { syncWorkspaceOnPiStart } from "../services/git";
+import { isNativePiGitSyncEnabled } from "../lib/nativeGitSync";
 
 const TURN_DONE_GIT_SYNC_RETRY_DELAY_MS = 150;
 
@@ -202,6 +203,8 @@ export function usePiRpcEvents(
     };
 
     const runGitSync = (phase: "start" | "turn-done") => {
+      if (!isNativePiGitSyncEnabled()) return;
+
       if (phase === "turn-done") {
         void dispatch(flushPendingGitSync({ sessionId: sid }));
         if (delayedGitSyncRetry !== null) {

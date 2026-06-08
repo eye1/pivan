@@ -11,6 +11,7 @@ import {
   refreshLiveCockpitContentForTouchedFiles,
 } from "./thunks/harnessThunks";
 import { classifyGitSyncPath } from "../lib/gitSync";
+import { isNativePiGitSyncEnabled } from "../lib/nativeGitSync";
 import { wasRecentlySaved } from "./recentlySaved";
 import { tracePerformance } from "../lib/performanceTrace";
 import {
@@ -137,7 +138,7 @@ export async function startFileWatcherListener(
         subKind: payload.kind,
       });
 
-      if (eventKind === "file-changed") {
+      if (eventKind === "file-changed" && isNativePiGitSyncEnabled()) {
         const workspaceRoot = getState().workspace.summary?.root ?? null;
         const classification = classifyGitSyncPath(payload.path, workspaceRoot);
         if (classification.className !== "ignored") {
@@ -240,8 +241,10 @@ export async function startFileWatcherListener(
       handleGitMetadataEvent(event.payload),
     );
 
-    const startupReasonPath = getState().workspace.summary?.root ?? "startup";
-    scheduleHarnessGitCleanup(dispatch, startupReasonPath, HARNESS_CLEANUP_STARTUP_DELAY_MS);
+    if (isNativePiGitSyncEnabled()) {
+      const startupReasonPath = getState().workspace.summary?.root ?? "startup";
+      scheduleHarnessGitCleanup(dispatch, startupReasonPath, HARNESS_CLEANUP_STARTUP_DELAY_MS);
+    }
 
     unlistenFileFn = unlistenFile;
     unlistenDirFn = unlistenDir;

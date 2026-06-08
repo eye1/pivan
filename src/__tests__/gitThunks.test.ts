@@ -63,10 +63,12 @@ function createStore() {
 
 describe("gitThunks", () => {
   beforeEach(() => {
+    vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "1");
     vi.clearAllMocks();
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     vi.useRealTimers();
   });
 
@@ -154,6 +156,18 @@ describe("gitThunks", () => {
     expect(store.getState().git.pendingGitSyncPaths).toEqual(["/ws/repohub-gui/src/App.tsx"]);
   });
 
+  it("flushPendingGitSync is disabled by default in dev builds", async () => {
+    vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "");
+    const store = createStore();
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
+
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+
+    expect(mockSyncWorkspaceOnPiTurnDone).not.toHaveBeenCalled();
+    expect(store.getState().git.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
+    expect(store.getState().git.isGitSyncRunning).toBe(false);
+  });
+
   it("flushPendingGitSync sends only harness paths and clears them on success", async () => {
     mockSyncWorkspaceOnPiTurnDone.mockResolvedValue("Pushed 1 workspace commit(s).");
     mockListAllGitChanges.mockResolvedValue([]);
@@ -197,6 +211,17 @@ describe("gitThunks", () => {
     expect(mockListAllGitChanges).toHaveBeenCalledTimes(1);
     expect(store.getState().git.isGitSyncRunning).toBe(false);
     expect(store.getState().uiPrefs.notifications).toEqual([]);
+  });
+
+  it("runHarnessGitCleanup is disabled by default in dev builds", async () => {
+    vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "");
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
+
+    expect(mockSyncWorkspaceHarnessChanges).not.toHaveBeenCalled();
+    expect(mockListAllGitChanges).not.toHaveBeenCalled();
+    expect(store.getState().git.isGitSyncRunning).toBe(false);
   });
 
   it("runHarnessGitCleanup pushes a notification on failure", async () => {

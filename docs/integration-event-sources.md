@@ -81,9 +81,10 @@ Git commits, checkouts, resets, rebases, and branch changes may only touch `.git
 
 Git behavior needed by the GUI is native and watcher-gated:
 
-- Pi RPC connect calls `sync_workspace_on_pi_start` to fetch/pull-rebase when safe.
-- File-watcher `file-changed` events classify changed paths as harness/control eligible, full-workspace eligible, or ignored. `repos/`, build outputs, git internals, and other noisy/generated paths are excluded from workspace-level native sync.
-- Pi RPC turn completion, error, or disconnect dispatches `flushPendingGitSync`; it calls `sync_workspace_on_pi_turn_done` only when file-watcher-observed pending paths are eligible for native harness/control sync.
+- Production builds enable native Pi lifecycle git sync by default. Dev builds disable it by default so a local dev app does not consume the same harness/control sync path as the production app; launch dev with `VITE_REPOHUB_DEV_NATIVE_GIT_SYNC=1` to opt in for testing this path.
+- Pi RPC connect calls `sync_workspace_on_pi_start` to fetch/pull-rebase when safe, but only when native Pi git sync is enabled for the build/launch.
+- File-watcher `file-changed` events classify changed paths as harness/control eligible, full-workspace eligible, or ignored when native Pi git sync is enabled. `repos/`, build outputs, git internals, and other noisy/generated paths are excluded from workspace-level native sync.
+- Pi RPC turn completion, error, or disconnect dispatches `flushPendingGitSync`; it calls `sync_workspace_on_pi_turn_done` only when native Pi git sync is enabled and file-watcher-observed pending paths are eligible for native harness/control sync.
 - Native GUI git sync passes only pending harness/control paths. Deleted/missing paths remain valid pending paths so tracked removals can be staged.
 - RepoHub GUI no longer exposes or persists an auto-commit option. Broader worktree/source auto-commit is outside GUI ownership and can remain controlled by external hook/config mechanisms where configured; RepoHub GUI does not read or mutate those hooks.
 - Successful sync clears flushed pending paths and refreshes git status. Failed sync keeps paths pending for retry and surfaces a persistent GUI notification (`notificationPush`). Skipped no-op syncs are quiet.

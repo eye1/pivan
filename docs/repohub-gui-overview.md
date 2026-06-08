@@ -174,6 +174,7 @@ These commands run from the RepoHub GUI source repo root. `cargo` must be in PAT
 
 ```bash
 # Start an isolated dev instance (detached — survives the CLI call)
+# Native Pi/harness git sync is disabled by default in dev builds.
 KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
 ```
 
@@ -181,6 +182,9 @@ KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
 
 ```bash
 REPOHUB_DEV_INSTANCE_ID=t173 REPOHUB_DEV_PORT=15173 REPOHUB_DEV_BRIDGE_PORT=18173 ./launch-dev.sh
+
+# Opt in only when testing the native Pi lifecycle git sync path in dev:
+VITE_REPOHUB_DEV_NATIVE_GIT_SYNC=1 KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
 ```
 
 ```bash
@@ -451,7 +455,7 @@ This is intentional: restoring stale task selection from a previous session crea
 | `repohub-gui.cockpit-rail-width`  | Cockpit rail width in pixels                 |
 | `repohub-gui.pi-panel-height`     | Pi session panel height in pixels            |
 
-RepoHub GUI no longer has a GUI-native auto-commit preference; native Pi lifecycle git sync is limited to harness/control operational paths. External hook-based auto-commit mechanisms are outside GUI ownership and should not be changed by GUI settings work.
+RepoHub GUI no longer has a GUI-native auto-commit preference; native Pi lifecycle git sync is limited to harness/control operational paths. Production builds keep this native sync enabled by default. Dev builds disable it by default so a dev app does not race the production app for the same harness/control sync path; launch dev with `VITE_REPOHUB_DEV_NATIVE_GIT_SYNC=1` only when intentionally testing native Pi git sync. External hook-based auto-commit mechanisms are outside GUI ownership and should not be changed by GUI settings work.
 
 Nothing in this table is task-path or epic-selection data. If you find yourself adding a new key that stores "what task the user was on", that is a signal the feature should be driven by live Pi RPC/file-watcher facts instead.
 
