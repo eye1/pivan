@@ -60,12 +60,24 @@ describe("AiMessagesPickerModal", () => {
     expect(screen.getByText("Hidden thinking trace")).toBeTruthy();
   });
 
-  it("falls back to thinking messages when no assistant messages exist", () => {
+  it("hides thinking-only sessions by default and hints at the toggle", () => {
     renderPicker(false, [
       { type: "thinking", delta: "Only thinking trace", complete: true, ts: 1000 },
     ]);
 
     expect(screen.getByText("Recent AI messages")).toBeTruthy();
+    expect(screen.queryByText("Only thinking trace")).toBeNull();
+    expect(
+      screen.getByText("No assistant messages yet — press ⌘⇧E again to include thinking"),
+    ).toBeTruthy();
+  });
+
+  it("shows thinking-only sessions when the thinking toggle is enabled", () => {
+    renderPicker(true, [
+      { type: "thinking", delta: "Only thinking trace", complete: true, ts: 1000 },
+    ]);
+
+    expect(screen.getByText("Recent AI messages + thinking")).toBeTruthy();
     expect(screen.getByText("Only thinking trace")).toBeTruthy();
     expect(screen.queryByText("No assistant messages yet")).toBeNull();
   });
