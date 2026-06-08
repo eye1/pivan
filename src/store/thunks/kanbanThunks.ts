@@ -15,6 +15,7 @@ import {
 } from "../../lib/kanbanGuardrails";
 import { formatError } from "../../lib/format";
 import {
+  assertKanbanFinalizationState,
   buildKanbanResumeDispatcherPrompt,
   buildKanbanSchedulerFiles,
   buildMissingSessionReconciliationRequest,
@@ -83,11 +84,13 @@ async function writeKanbanAndTrace({
   kanbanContent,
   traceContent,
   existingKanbanContent,
+  verifyFinalization = false,
 }: {
   task: TaskSummary;
   kanbanContent: string;
   traceContent: string;
   existingKanbanContent: string | null;
+  verifyFinalization?: boolean;
 }) {
   const kanbanPath = versionFilePath(task, "kanban.md");
   const tracePath = versionFilePath(task, "trace.md");
@@ -97,6 +100,9 @@ async function writeKanbanAndTrace({
     await writeWorkspaceFile(kanbanPath, kanbanContent);
   }
   await writeWorkspaceFile(tracePath, traceContent);
+  if (verifyFinalization) {
+    assertKanbanFinalizationState(await readWorkspaceFile(kanbanPath));
+  }
 }
 
 export const applyKanbanTransition = createAsyncThunk<
@@ -436,6 +442,7 @@ export const recordKanbanSchedulerDispatcherOutcome = createAsyncThunk<
         existingKanbanContent,
         kanbanContent: built.kanbanContent,
         traceContent: built.traceContent,
+        verifyFinalization: built.kanbanContent.includes("**Run state:** succeeded"),
       });
       await dispatch(refreshWorkspaceSummary()).unwrap();
       dispatch(workspaceErrorSet(null));

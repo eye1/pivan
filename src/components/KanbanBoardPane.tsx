@@ -166,7 +166,7 @@ function metadataText(value: string | number | null | undefined, fallback = "—
 }
 
 function currentLaneLabel(card: KanbanCard): string {
-  return card.metadata?.currentLane ?? getKanbanLaneTitle(card.laneId);
+  return getKanbanLaneTitle(card.laneId);
 }
 
 function nextLaneSuggestion(card: KanbanCard): KanbanTransitionLane {
@@ -617,7 +617,7 @@ function KanbanCardView({
         <span className="kanban-card-state-grid">
           <span>
             <span className="kanban-field-label">Lane</span>
-            <strong>{metadata?.currentLane ?? getKanbanLaneTitle(card.laneId)}</strong>
+            <strong>{currentLaneLabel(card)}</strong>
           </span>
           <span>
             <span className="kanban-field-label">Task status</span>
@@ -824,7 +824,7 @@ function KanbanDetailRail({
           </div>
           <div>
             <dt>Kanban lane</dt>
-            <dd>{metadata?.currentLane ?? getKanbanLaneTitle(card.laneId)}</dd>
+            <dd>{currentLaneLabel(card)}</dd>
           </div>
           <div>
             <dt>Substate</dt>
