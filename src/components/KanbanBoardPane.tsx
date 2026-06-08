@@ -1052,7 +1052,7 @@ function KanbanDetailRail({
 
       <details className="kanban-detail-section kanban-advanced-controls">
         <summary>Advanced policy and scheduler metadata</summary>
-        <h3>Autonomy policy</h3>
+        <h3>Policy/debug summary</h3>
         <dl className="kanban-detail-grid">
           <div>
             <dt>Mode</dt>
@@ -1073,52 +1073,95 @@ function KanbanDetailRail({
             <dd>{autonomy.timeBudgetLabel}</dd>
           </div>
           <div>
-            <dt>Dispatcher state</dt>
+            <dt>Current gate</dt>
             <dd>{autonomy.controlReason}</dd>
           </div>
           <div>
-            <dt>Persona handoff</dt>
-            <dd>{autonomy.handoffTemplate}</dd>
+            <dt>Safety gates</dt>
+            <dd>{autonomy.compactSafetySummary}</dd>
           </div>
         </dl>
-        <div className="kanban-autonomy-policy-grid">
-          <div>
-            <h4>Allowed actions</h4>
-            <ul className="kanban-detail-list compact">
-              {autonomy.allowedActions.map((action) => (
-                <li key={action}>{action}</li>
-              ))}
-            </ul>
+        {autonomy.taskSpecificPolicy.allowedActions.length > 0 ||
+        autonomy.taskSpecificPolicy.forbiddenActions.length > 0 ||
+        autonomy.taskSpecificPolicy.stopConditions.length > 0 ? (
+          <div className="kanban-autonomy-policy-grid">
+            {autonomy.taskSpecificPolicy.allowedActions.length > 0 ? (
+              <div>
+                <h4>Task-specific allowed actions</h4>
+                <ul className="kanban-detail-list compact">
+                  {autonomy.taskSpecificPolicy.allowedActions.map((action) => (
+                    <li key={action}>{action}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {autonomy.taskSpecificPolicy.forbiddenActions.length > 0 ? (
+              <div>
+                <h4>Task-specific forbidden actions</h4>
+                <ul className="kanban-detail-list compact">
+                  {autonomy.taskSpecificPolicy.forbiddenActions.map((action) => (
+                    <li key={action}>{action}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+            {autonomy.taskSpecificPolicy.stopConditions.length > 0 ? (
+              <div>
+                <h4>Task-specific stop conditions</h4>
+                <ul className="kanban-detail-list compact">
+                  {autonomy.taskSpecificPolicy.stopConditions.map((condition) => (
+                    <li key={condition}>{condition}</li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
           </div>
-          <div>
-            <h4>Forbidden actions</h4>
-            <ul className="kanban-detail-list compact">
-              {autonomy.forbiddenActions.map((action) => (
-                <li key={action}>{action}</li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <h4>Stop conditions</h4>
-            <ul className="kanban-detail-list compact">
-              {autonomy.stopConditions.map((condition) => (
-                <li key={condition}>{condition}</li>
-              ))}
-            </ul>
-          </div>
-          <div>
-            <h4>Eligibility gates</h4>
-            {autonomy.gates.length > 0 ? (
-              <ul className="kanban-detail-list compact warning">
-                {autonomy.gates.map((gate) => (
-                  <li key={gate}>{gate}</li>
+        ) : (
+          <p className="kanban-branch-muted">
+            No task-specific policy exceptions beyond the compact safety gates.
+          </p>
+        )}
+        <details className="kanban-advanced-controls">
+          <summary>Debug: full merged policy lists</summary>
+          <div className="kanban-autonomy-policy-grid">
+            <div>
+              <h4>Allowed actions</h4>
+              <ul className="kanban-detail-list compact">
+                {autonomy.allowedActions.map((action) => (
+                  <li key={action}>{action}</li>
                 ))}
               </ul>
-            ) : (
-              <p>Eligible for a bounded dispatcher workflow run.</p>
-            )}
+            </div>
+            <div>
+              <h4>Forbidden actions</h4>
+              <ul className="kanban-detail-list compact">
+                {autonomy.forbiddenActions.map((action) => (
+                  <li key={action}>{action}</li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h4>Stop conditions</h4>
+              <ul className="kanban-detail-list compact">
+                {autonomy.stopConditions.map((condition) => (
+                  <li key={condition}>{condition}</li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <h4>Eligibility gates</h4>
+              {autonomy.gates.length > 0 ? (
+                <ul className="kanban-detail-list compact warning">
+                  {autonomy.gates.map((gate) => (
+                    <li key={gate}>{gate}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>Eligible for a bounded dispatcher workflow run.</p>
+              )}
+            </div>
           </div>
-        </div>
+        </details>
 
         <h3>Dispatcher workflow run</h3>
         <dl className="kanban-detail-grid">

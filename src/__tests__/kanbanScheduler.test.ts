@@ -150,8 +150,15 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("Do not plan a workflow");
     expect(prompt).toContain("complete the task end-to-end in this one visible Pi RPC session");
     expect(prompt).toContain("Session model: one Pi RPC session for this task");
-    expect(prompt).toContain("Allowed actions: read task artifacts, update task handoff");
-    expect(prompt).toContain("Forbidden actions: merge, deploy");
+    expect(prompt).toContain("Policy summary:");
+    expect(prompt).toContain("Safety gates: no deploys, protected-branch changes");
+    expect(prompt).toContain(
+      "Task-specific allowed actions: read task artifacts, update task handoff.",
+    );
+    expect(prompt).toContain("Task-specific forbidden actions: merge, deploy.");
+    expect(prompt).not.toContain("Task-specific stop conditions: guardrail fails.");
+    expect(prompt).not.toContain("Allowed actions: read task artifacts, update task handoff");
+    expect(prompt).not.toContain("Forbidden actions: merge, deploy");
     expect(prompt).toContain("One-session completion contract for E0007 repo-changing tasks");
     expect(prompt).toContain("branch/worktree safety");
     expect(prompt).toContain(

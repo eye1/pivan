@@ -5,6 +5,12 @@ import type { KanbanBranchPrSnapshot } from "./kanbanBranchPr";
 
 type KanbanAutonomyControlState = "placeholder" | "gated" | "needs-operator";
 
+export type KanbanPolicyExceptions = {
+  allowedActions: string[];
+  forbiddenActions: string[];
+  stopConditions: string[];
+};
+
 export type KanbanAutonomyPolicy = {
   modeLabel: string;
   levelLabel: string;
@@ -14,6 +20,8 @@ export type KanbanAutonomyPolicy = {
   allowedActions: string[];
   forbiddenActions: string[];
   stopConditions: string[];
+  taskSpecificPolicy: KanbanPolicyExceptions;
+  compactSafetySummary: string;
   handoffTemplate: string;
   gates: string[];
   canDispatchWhenSchedulerExists: boolean;
@@ -98,6 +106,15 @@ const HANDOFF_TEMPLATE_BY_PERSONA: Record<string, string> = {
     "Do not mutate closed work; summarize completion evidence and only suggest follow-up tasks if new risk appears.",
 };
 
+export const KANBAN_COMPACT_SAFETY_GATES =
+  "no deploys, protected-branch changes, failed-guardrail bypasses, or lifecycle Done without evidence; stop for unclear scope, unsafe branch state, missing credentials/network, validation/CI/smoke failures needing judgment, or explicit operator gates.";
+
+const ONE_CLICK_POLICY_BOILERPLATE_PREFIXES = [
+  "read task files; lock/activate",
+  "deploy; protected branch changes; bypass failed guardrails",
+  "unclear task scope; unsafe branch state",
+];
+
 function normalize(value: string | null | undefined) {
   return (value ?? "").trim();
 }
@@ -113,6 +130,37 @@ function normalizedLevel(value: string | null | undefined): KnownAutonomyLevel {
 function mergeList(defaults: string[], overrides: string[] | null | undefined) {
   const next = [...defaults, ...(overrides ?? [])].map(normalize).filter(Boolean);
   return Array.from(new Set(next));
+}
+
+function normalizePolicyItem(value: string) {
+  return normalize(value).replace(/\s+/g, " ").toLowerCase();
+}
+
+function isGenericPolicyItem(value: string, defaults: string[]) {
+  const normalized = normalizePolicyItem(value);
+  return (
+    defaults.some((item) => normalizePolicyItem(item) === normalized) ||
+    ONE_CLICK_POLICY_BOILERPLATE_PREFIXES.some((prefix) => normalized.startsWith(prefix))
+  );
+}
+
+function taskSpecificList(overrides: string[] | null | undefined, defaults: string[]) {
+  const next = (overrides ?? [])
+    .map(normalize)
+    .filter(Boolean)
+    .filter((item) => !isGenericPolicyItem(item, defaults));
+  return Array.from(new Set(next));
+}
+
+export function buildTaskSpecificKanbanPolicy(
+  metadata: KanbanMetadata | null | undefined,
+): KanbanPolicyExceptions {
+  const levelInfo = LEVEL_INFO[normalizedLevel(metadata?.autonomyLevel)];
+  return {
+    allowedActions: taskSpecificList(metadata?.allowedActions, levelInfo.allowed),
+    forbiddenActions: taskSpecificList(metadata?.forbiddenActions, levelInfo.forbidden),
+    stopConditions: taskSpecificList(metadata?.stopConditions, levelInfo.stops),
+  };
 }
 
 function hasGuardrailStatus(
@@ -169,6 +217,7 @@ export function buildKanbanAutonomyPolicy({
   const allowedActions = mergeList(levelInfo.allowed, metadata?.allowedActions);
   const forbiddenActions = mergeList(levelInfo.forbidden, metadata?.forbiddenActions);
   const stopConditions = mergeList(levelInfo.stops, metadata?.stopConditions);
+  const taskSpecificPolicy = buildTaskSpecificKanbanPolicy(metadata);
   const guardrails = metadata?.guardrails ?? [];
   const gates = [
     !metadata ? "No kanban.md autonomy policy recorded." : null,
@@ -194,6 +243,8 @@ export function buildKanbanAutonomyPolicy({
     allowedActions,
     forbiddenActions,
     stopConditions,
+    taskSpecificPolicy,
+    compactSafetySummary: KANBAN_COMPACT_SAFETY_GATES,
     handoffTemplate,
     gates,
     canDispatchWhenSchedulerExists,

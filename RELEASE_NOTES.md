@@ -12,6 +12,12 @@ RepoHub GUI keeps operator-facing release notes here. Add entries while doing th
 - T189 / PR #41 — Linked E0007 policy/orientation docs to the repo-local release-note workflow so future repo-changing tasks check `RELEASE_NOTES.md` before close.
 - T185 — Added this release-note process pilot so RepoHub GUI changes have a standard close-time place to record operator-facing changes, technical notes, and migration/risk notes when needed.
 
+### Changed
+
+- T193 / PR #46 — Reduced low-signal Kanban autonomy-policy noise in task details and Kanban-started Pi prompts while keeping explicit safety gates visible.
+  - Technical: detail rail now emphasizes compact safety gates and task-specific policy exceptions; prompt construction no longer copies the full allowed/forbidden/stop-condition lists verbatim.
+  - Risk/Migration: none.
+
 ### Fixed
 
 - T190 / PR #43 — Fixed Kanban-started cockpit status context so the cockpit header keeps showing the task the Pi session was started for instead of being retargeted by later heuristic activity from another task.
