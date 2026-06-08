@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+# Report the macOS identity that matters for RepoHub GUI production screenshots.
+#
+# This intentionally does not try to read the macOS TCC database: recent macOS
+# versions usually deny direct reads. Instead it prints the stable app path,
+# bundle identifier, signing team, and active process paths so agents can decide
+# whether a Screen Recording prompt is a real blocker or stale/noisy guidance.
+set -u
+
+ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
+APP_NAME="RepoHub GUI.app"
+DEFAULT_APP="$HOME/Applications/$APP_NAME"
+APP_PATH="${REPOHUB_PROD_APP_PATH:-$DEFAULT_APP}"
+SHOW_PROCESSES=1
+SHOW_GUIDANCE=1
+
+usage() {
+  cat <<'USAGE'
+Usage: scripts/prod_app_identity.sh [options]
+
+Print production app path/signature/process diagnostics relevant to macOS
+Screen Recording/TCC prompts.
+
+Options:
+  --app PATH           Inspect this .app path instead of ~/Applications/RepoHub GUI.app
+  --no-processes       Do not print running RepoHub GUI processes
+  --no-guidance        Do not print Screen Recording guidance
+  -h, --help           Show this help
+USAGE
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --app)
+      if [ $# -lt 2 ]; then echo "--app requires a value" >&2; exit 2; fi
+      APP_PATH="$2"
+      shift 2
+      ;;
+    --no-processes)
+      SHOW_PROCESSES=0
+      shift
+      ;;
+    --no-guidance)
+      SHOW_GUIDANCE=0
+      shift
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "Unknown option: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
+
+INFO_PLIST="$APP_PATH/Contents/Info.plist"
+APP_BIN="$APP_PATH/Contents/MacOS/repohub-gui"
+
+is_default_path=no
+if [ "$APP_PATH" = "$DEFAULT_APP" ]; then
+  is_default_path=yes
+fi
+
+printf '%s\n' "RepoHub GUI production identity diagnostics"
+printf '%s\n' "app_path=$APP_PATH"
+printf '%s\n' "default_stable_path=$DEFAULT_APP"
+printf '%s\n' "uses_default_stable_path=$is_default_path"
+
+if [ ! -d "$APP_PATH" ]; then
+  printf '%s\n' "app_exists=no"
+  printf '%s\n' "status=missing-installed-app"
+else
+  printf '%s\n' "app_exists=yes"
+  if [ -f "$INFO_PLIST" ]; then
+    bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO_PLIST" 2>/dev/null || true)
+    executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO_PLIST" 2>/dev/null || true)
+    printf '%s\n' "bundle_identifier=${bundle_id:-unknown}"
+    printf '%s\n' "bundle_executable=${executable:-unknown}"
+  else
+    printf '%s\n' "info_plist=missing"
+  fi
+
+  if [ -x "$APP_BIN" ]; then
+    printf '%s\n' "app_binary=$APP_BIN"
+  else
+    printf '%s\n' "app_binary=missing-or-not-executable"
+  fi
+
+  if command -v codesign >/dev/null 2>&1; then
+    printf '%s\n' "codesign_summary_start"
+    codesign -dvv "$APP_PATH" 2>&1 | grep -E 'Identifier=|TeamIdentifier=|Signed Time=|Authority=|Runtime Version=' | sed 's/^/  /' || true
+    printf '%s\n' "codesign_summary_end"
+  else
+    printf '%s\n' "codesign=not-found"
+  fi
+fi
+
+if [ "$SHOW_PROCESSES" -eq 1 ]; then
+  printf '%s\n' "running_processes_start"
+  ps -axo pid=,ppid=,command= | grep -E 'RepoHub GUI\.app/Contents/MacOS/repohub-gui|target/.*/repohub-gui|target/debug/repohub-gui|target/release/repohub-gui' | grep -v grep || true
+  printf '%s\n' "running_processes_end"
+fi
+
+if [ "$SHOW_GUIDANCE" -eq 1 ]; then
+  cat <<'GUIDANCE'
+Screen Recording guidance:
+- If app_path is the default stable path, bundle_identifier is com.repohub.gui,
+  and TeamIdentifier is stable, do not ask the operator to re-add RepoHub GUI
+  just because the script was rebuilt. Re-ask only after an actual screenshot
+  denial/failure or a changed app path/signing identity.
+- Dev-mode or CLI smoke screenshots are attributed to the terminal/agent process
+  running screencapture, not necessarily to RepoHub GUI.
+- Target-bundle/raw-binary fallback launches have less durable TCC identity; use
+  ./install-prod.sh and ./launch-prod.sh for production Pi RPC screenshot smoke.
+GUIDANCE
+fi

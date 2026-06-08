@@ -15,12 +15,15 @@ if [ -z "${KM_REPO_TASKS_ROOT:-}" ]; then
 fi
 
 APP_BIN=""
+APP_PATH=""
 APP_LABEL=""
 if [ -x "$INSTALLED_APP/Contents/MacOS/repohub-gui" ]; then
   APP_BIN="$INSTALLED_APP/Contents/MacOS/repohub-gui"
+  APP_PATH="$INSTALLED_APP"
   APP_LABEL="installed stable path"
 elif [ -x "$TARGET_APP/Contents/MacOS/repohub-gui" ]; then
   APP_BIN="$TARGET_APP/Contents/MacOS/repohub-gui"
+  APP_PATH="$TARGET_APP"
   APP_LABEL="target bundle fallback"
 else
   echo "Production app binary not found." >&2
@@ -33,8 +36,12 @@ fi
 
 if [ "$APP_LABEL" != "installed stable path" ]; then
   echo "⚠️  Stable installed app not found: $INSTALLED_APP" >&2
-  echo "   Production bridge smoke will use target fallback; Screen Recording permission may be flaky." >&2
+  echo "   Production bridge smoke will use target fallback; Screen Recording/TCC identity may be less durable." >&2
   echo "   Preferred setup: ./install-prod.sh" >&2
+fi
+
+if [ -x "scripts/prod_app_identity.sh" ]; then
+  scripts/prod_app_identity.sh --app "$APP_PATH" --no-processes || true
 fi
 
 if [ "$DRY_RUN" = "1" ]; then
@@ -42,6 +49,7 @@ if [ "$DRY_RUN" = "1" ]; then
   echo "port=$PORT"
   echo "log=$LOG"
   echo "app=$APP_BIN"
+  echo "app_bundle=$APP_PATH"
   echo "mode=$APP_LABEL"
   echo "harness_root=$KM_REPO_TASKS_ROOT"
   echo "command=KM_REPO_TASKS_ROOT=$KM_REPO_TASKS_ROOT REPOHUB_SMOKE_BRIDGE=1 REPOHUB_SMOKE_BRIDGE_PORT=$PORT nohup $APP_BIN > $LOG 2>&1 &"
@@ -59,6 +67,7 @@ echo "pid=$PID"
 echo "port=$PORT"
 echo "log=$LOG"
 echo "app=$APP_BIN"
+echo "app_bundle=$APP_PATH"
 echo "mode=$APP_LABEL"
 echo "harness_root=$KM_REPO_TASKS_ROOT"
 echo "health=http://127.0.0.1:$PORT/health"

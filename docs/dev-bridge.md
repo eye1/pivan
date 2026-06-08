@@ -51,7 +51,15 @@ KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-prod.sh
 
 For bridge smoke after install:
 
-Default path: `~/Applications/RepoHub GUI.app`. The installer builds the release bundle unless `--skip-build` is passed, copies it to the stable path, optionally signs it with `REPOHUB_CODESIGN_IDENTITY` / `--sign`, removes quarantine metadata, and prints Screen Recording guidance. If `security find-identity -v -p codesigning` shows no identities, create one through Xcode → Settings → Accounts → Manage Certificates → `+` → Apple Development, then rerun `./install-prod.sh --sign "<identity name>"`.
+Default path: `~/Applications/RepoHub GUI.app`. The installer builds the release bundle unless `--skip-build` is passed, copies it to the stable path, optionally signs it with `REPOHUB_CODESIGN_IDENTITY` / `--sign`, removes quarantine metadata, and prints identity diagnostics plus Screen Recording guidance. If `security find-identity -v -p codesigning` shows no identities, create one through Xcode → Settings → Accounts → Manage Certificates → `+` → Apple Development, then rerun `./install-prod.sh --sign "<identity name>"`.
+
+Before asking the operator to re-add Screen Recording, inspect the current app identity:
+
+```bash
+scripts/prod_app_identity.sh
+```
+
+If the diagnostics still show the default stable path, `bundle_identifier=com.repohub.gui`, and the same `TeamIdentifier` as the already-allowed app, do not re-prompt just because the app was rebuilt. Re-escalate only when a screenshot actually fails, the launch path falls back to the target bundle/raw binary, the signature/team changes, or the app is not present in System Settings.
 
 Then launch the installed app binary directly so the bridge environment is inherited:
 
@@ -327,6 +335,8 @@ Implementation:
 - `scripts/capture_app_window.sh` calls `screencapture -l <window-id>`.
 
 macOS Screen Recording permission is required for the responsible process running the script. In dev-mode agent smoke runs this is usually the terminal/harness process. In production Pi RPC smoke runs, RepoHub GUI spawns `pi --mode rpc`, so screenshots initiated by Pi are attributed to the RepoHub GUI app process tree. Install production builds to a stable path with `./install-prod.sh`, preferably signed with a stable local codesign identity, then grant Screen Recording once to `RepoHub GUI` in macOS Settings → Privacy & Security.
+
+If `scripts/capture_app_window.sh` fails from a terminal/dev-agent smoke, fix the terminal/agent Screen Recording grant or use bridge assertions as smoke evidence; repeatedly toggling RepoHub GUI will not help that path. If a production Pi RPC screenshot fails, capture `scripts/prod_app_identity.sh` output with the failure so the next step is based on the actual path/signature/fallback state.
 
 ## Smoke-test helper
 

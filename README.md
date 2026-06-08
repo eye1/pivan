@@ -41,7 +41,7 @@ pkill -f "/tmp/repohub-gui-tauri-dev-<instance>.json"
 
 ## Local production install and screenshots
 
-For reliable Pi RPC screenshot smoke tests, install production builds to a stable app path and grant macOS Screen Recording to that installed app once. When an agent is asked to “rebuild and restart production,” it should use the Quick start rebuild/restart block above, not `./build-prod.sh` plus `open` against the target bundle.
+For reliable Pi RPC screenshot smoke tests, install production builds to a stable app path and grant macOS Screen Recording to that installed app once. When an agent is asked to “rebuild and restart production,” it should use the Quick start rebuild/restart block above, not `./build-prod.sh` plus `open` against the target bundle. If the app is already allowed and diagnostics still show the same stable path, bundle identifier, and TeamIdentifier, do **not** repeatedly ask the operator to re-add the app unless an actual screenshot attempt fails.
 
 Install/sign manually if needed:
 
@@ -60,7 +60,13 @@ If `security find-identity -v -p codesigning` shows no identities, create one th
 
 Default install path: `~/Applications/RepoHub GUI.app`. Override with `REPOHUB_PROD_APP_PATH` or `--app-path`.
 
-Why: RepoHub GUI spawns `pi --mode rpc` itself, so Pi subprocess screenshots are attributed to the app process tree. A stable installed/signed `.app` gives macOS TCC a durable identity for Screen Recording across frequent rebuilds.
+Inspect the TCC-relevant production identity before escalating permission prompts:
+
+```bash
+scripts/prod_app_identity.sh
+```
+
+Why: RepoHub GUI spawns `pi --mode rpc` itself, so Pi subprocess screenshots are attributed to the app process tree. A stable installed/signed `.app` gives macOS TCC a durable identity for Screen Recording across frequent rebuilds. Dev-mode or CLI screenshot helpers are different: those `screencapture` calls are attributed to the terminal/agent process that runs the helper.
 
 ## Release notes
 

@@ -101,10 +101,22 @@ KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
 
 ## Production app launch
 
-**Current path:** launch the built `.app` bundle:
+**Current path:** install/sign to the stable local app path, then launch through the repo helper:
 
 ```bash
-open -n "src-tauri/target/release/bundle/macos/RepoHub GUI.app"
+IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')
+if [ -n "$IDENTITY" ]; then
+  REPOHUB_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
+else
+  ./install-prod.sh --no-sign
+fi
+./launch-prod.sh
 ```
 
-**Historical note:** Older macOS 26 / `tao` builds crashed with SIGABRT when opening the `.app` or bundled binary because `did_finish_launching` panicked on an `AEOpenDocuments` Apple Event. That workaround is stale as of 2026-06-02: `.app` launch was re-tested successfully. If a future framework regression reappears, the raw binary fallback is still `src-tauri/target/release/repohub-gui`.
+For Screen Recording/TCC prompt confusion, inspect the active production identity before asking the operator to re-add the app:
+
+```bash
+scripts/prod_app_identity.sh
+```
+
+**Historical note:** Older macOS 26 / `tao` builds crashed with SIGABRT when opening the `.app` or bundled binary because `did_finish_launching` panicked on an `AEOpenDocuments` Apple Event. That workaround is stale as of 2026-06-02: `.app` launch was re-tested successfully. Target-bundle or raw-binary fallback remains available for emergency debugging, but it is not the preferred stable Screen Recording/TCC path.

@@ -165,9 +165,15 @@ if command -v codesign >/dev/null 2>&1; then
   codesign -dv "$DEST_APP" 2>&1 | sed 's/^/   /' || true
 fi
 
+if [ -x "scripts/prod_app_identity.sh" ]; then
+  echo ""
+  scripts/prod_app_identity.sh --app "$DEST_APP"
+fi
+
 echo "✅ Installed: $DEST_APP"
 echo ""
 echo "Next steps for Pi RPC screenshot smoke tests:"
 echo "1. Launch the stable app path: ./launch-prod.sh"
-echo "2. Grant Screen Recording to 'RepoHub GUI' in macOS Settings → Privacy & Security."
-echo "3. For bridge smoke: REPOHUB_PROD_APP_PATH=\"$DEST_APP\" scripts/launch_prod_smoke_bridge.sh"
+echo "2. If this is the first install, or if screenshot capture actually fails, verify Screen Recording includes 'RepoHub GUI' in macOS Settings → Privacy & Security."
+echo "3. If diagnostics show the same stable app path, bundle id, and TeamIdentifier as an already-allowed app, do not ask the operator to re-add it just because the app was rebuilt."
+echo "4. For bridge smoke: REPOHUB_PROD_APP_PATH=\"$DEST_APP\" scripts/launch_prod_smoke_bridge.sh"

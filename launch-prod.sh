@@ -16,6 +16,9 @@ launch_app() {
   app_path="$1"
   label="$2"
   echo "🚀 Launching RepoHub GUI.app (production, $label)..."
+  if [ -x "scripts/prod_app_identity.sh" ]; then
+    scripts/prod_app_identity.sh --app "$app_path" --no-processes || true
+  fi
   if [ "$DRY_RUN" = "1" ]; then
     echo "🧪 Dry run: open -n $app_path"
     return
@@ -33,7 +36,8 @@ fi
 
 if [ -d "$TARGET_APP" ]; then
   echo "⚠️  Stable installed app not found: $INSTALLED_APP"
-  echo "   For persistent Screen Recording permissions, run: ./install-prod.sh"
+  echo "   Target-bundle fallback can launch the app, but Screen Recording/TCC identity may be less durable."
+  echo "   Preferred production screenshot setup: ./install-prod.sh"
   launch_app "$TARGET_APP" "target bundle fallback"
   exit 0
 fi
@@ -47,6 +51,7 @@ if [ ! -f "$BINARY" ]; then
 fi
 
 echo "⚠️  App bundle not found; launching raw release binary fallback..."
+echo "   Raw binary fallback is not the stable Screen Recording/TCC path; use ./install-prod.sh for production Pi RPC screenshot smoke."
 if [ "$DRY_RUN" = "1" ]; then
   echo "🧪 Dry run: nohup $BINARY > /tmp/repohub-gui-prod.log 2>&1 &"
   exit 0
