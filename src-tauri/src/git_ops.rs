@@ -187,15 +187,12 @@ pub(crate) fn sync_workspace_on_pi_start() -> Result<String, String> {
     sync_pull_rebase(&workspace_root)
 }
 
-pub(crate) fn sync_workspace_on_pi_turn_done(
-    auto_commit_enabled: bool,
-    pending_paths: Vec<String>,
-) -> Result<String, String> {
+pub(crate) fn sync_workspace_on_pi_turn_done(pending_paths: Vec<String>) -> Result<String, String> {
     let _guard = GIT_SYNC_LOCK
         .lock()
         .map_err(|e| format!("Git sync lock error: {e}"))?;
     let workspace_root = current_workspace_root()?;
-    commit_and_push_workspace(&workspace_root, auto_commit_enabled, &pending_paths)
+    commit_and_push_workspace(&workspace_root, &pending_paths)
 }
 
 pub(crate) fn sync_workspace_harness_changes() -> Result<String, String> {
@@ -243,7 +240,6 @@ fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
 
 fn commit_and_push_workspace(
     workspace_root: &Path,
-    auto_commit_enabled: bool,
     pending_paths: &[String],
 ) -> Result<String, String> {
     let repo_root = resolve_git_root(workspace_root)?
@@ -256,7 +252,7 @@ fn commit_and_push_workspace(
     let status = workspace_status_lines(&repo_root)?;
     let selected_paths = filter_task_locks_without_versioned_checklist(
         &repo_root,
-        eligible_status_paths_for_sync(&status, &pending_rel_paths, auto_commit_enabled),
+        eligible_status_paths_for_sync(&status, &pending_rel_paths),
     );
 
     if current_branch(&repo_root)?.as_deref() != Some("main") {
@@ -499,13 +495,12 @@ fn pending_path_to_repo_relative(
 fn eligible_status_paths_for_sync(
     status: &[String],
     pending_rel_paths: &HashSet<String>,
-    auto_commit_enabled: bool,
 ) -> Vec<String> {
     status
         .iter()
         .filter_map(|line| status_line_path(line))
         .filter(|rel| pending_rel_paths.contains(rel))
-        .filter(|rel| auto_commit_enabled || is_harness_path(rel))
+        .filter(|rel| is_harness_path(rel))
         .collect()
 }
 
@@ -1289,13 +1284,13 @@ mod tests {
         let status = vec![" M README.md".to_string()];
         let pending = HashSet::new();
 
-        let selected = eligible_status_paths_for_sync(&status, &pending, false);
+        let selected = eligible_status_paths_for_sync(&status, &pending);
 
         assert!(selected.is_empty());
     }
 
     #[test]
-    fn test_eligible_status_paths_for_sync_harness_only_when_auto_commit_off() {
+    fn test_eligible_status_paths_for_sync_selects_harness_only() {
         let status = vec![
             " M README.md".to_string(),
             " M repohub-gui/src/App.tsx".to_string(),
@@ -1305,13 +1300,13 @@ mod tests {
             "repohub-gui/src/App.tsx".to_string(),
         ]);
 
-        let selected = eligible_status_paths_for_sync(&status, &pending, false);
+        let selected = eligible_status_paths_for_sync(&status, &pending);
 
         assert_eq!(selected, vec!["README.md".to_string()]);
     }
 
     #[test]
-    fn test_eligible_status_paths_for_sync_all_pending_workspace_when_auto_commit_on() {
+    fn test_eligible_status_paths_for_sync_keeps_source_paths_pending() {
         let status = vec![
             " M README.md".to_string(),
             " M repohub-gui/src/App.tsx".to_string(),
@@ -1322,15 +1317,9 @@ mod tests {
             "repohub-gui/src/App.tsx".to_string(),
         ]);
 
-        let selected = eligible_status_paths_for_sync(&status, &pending, true);
+        let selected = eligible_status_paths_for_sync(&status, &pending);
 
-        assert_eq!(
-            selected,
-            vec![
-                "README.md".to_string(),
-                "repohub-gui/src/App.tsx".to_string()
-            ]
-        );
+        assert_eq!(selected, vec!["README.md".to_string()]);
     }
 
     #[test]
@@ -1633,7 +1622,6 @@ mod tests {
 
         let message = commit_and_push_workspace(
             workspace.path(),
-            true,
             &[
                 "epics/E0007-repohub-gui/T150-task/v1/trace.md".to_string(),
                 "repohub-gui/src/App.tsx".to_string(),
@@ -1646,7 +1634,6 @@ mod tests {
             "unexpected sync message: {message}"
         );
         assert!(message.contains("hidden worktree"));
-        assert!(message.contains("Skipped 1 non-operational pending path"));
         assert_eq!(
             current_branch(workspace.path()).unwrap(),
             Some("feature/t150".to_string())

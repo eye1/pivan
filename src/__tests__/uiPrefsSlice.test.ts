@@ -37,7 +37,6 @@ describe("uiPrefsSlice — initial state", () => {
     expect(state.recentsPickerVisible).toBe(false);
     expect(state.aiMessagesPickerVisible).toBe(false);
     expect(state.aiMessagesPickerIncludeThinking).toBe(false);
-    expect(state.autoCommitEnabled).toBe(false);
     expect(state.workspaceError).toBeNull();
   });
 });
@@ -101,7 +100,6 @@ describe("uiPrefsSlice — hideDoneToggled", () => {
       recentsPickerVisible: false,
       aiMessagesPickerVisible: false,
       aiMessagesPickerIncludeThinking: false,
-      autoCommitEnabled: false,
       notifications: [],
       workspaceError: null,
     };
@@ -180,7 +178,6 @@ describe("uiPrefsSlice — cockpit visibility", () => {
       recentsPickerVisible: false,
       aiMessagesPickerVisible: false,
       aiMessagesPickerIncludeThinking: false,
-      autoCommitEnabled: false,
       notifications: [],
       workspaceError: null,
     };
@@ -215,18 +212,6 @@ describe("uiPrefsSlice — AI messages picker", () => {
 });
 
 // ---------------------------------------------------------------------------
-// autoCommitSet
-// ---------------------------------------------------------------------------
-
-describe("uiPrefsSlice — autoCommitSet", () => {
-  it("enables auto commit and persists GUI-owned preference", () => {
-    const state = reducer(undefined, actions.autoCommitSet(true));
-    expect(state.autoCommitEnabled).toBe(true);
-    expect(localStorage.setItem).toHaveBeenCalledWith("repohub-gui.auto-commit-enabled", "true");
-  });
-});
-
-// ---------------------------------------------------------------------------
 // workspaceErrorSet
 // ---------------------------------------------------------------------------
 
@@ -250,7 +235,6 @@ describe("uiPrefsSlice — workspaceErrorSet", () => {
       recentsPickerVisible: false,
       aiMessagesPickerVisible: false,
       aiMessagesPickerIncludeThinking: false,
-      autoCommitEnabled: false,
       notifications: [],
       workspaceError: "stale error",
     };

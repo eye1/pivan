@@ -413,12 +413,13 @@ This is intentional: restoring stale task selection from a previous session crea
 
 | Key                               | What it stores                               |
 | --------------------------------- | -------------------------------------------- |
-| `repohub-gui.auto-commit-enabled` | Whether GUI-native auto-commit is enabled    |
 | `repohub-gui.hide-done`           | Whether done tasks are hidden in the sidebar |
 | `repohub-gui.sidebar-hidden`      | Whether the sidebar is collapsed             |
 | `repohub-gui.sidebar-width`       | Sidebar panel width in pixels                |
 | `repohub-gui.cockpit-rail-width`  | Cockpit rail width in pixels                 |
 | `repohub-gui.pi-panel-height`     | Pi session panel height in pixels            |
+
+RepoHub GUI no longer has a GUI-native auto-commit preference; native Pi lifecycle git sync is limited to harness/control operational paths. External hook-based auto-commit mechanisms are outside GUI ownership and should not be changed by GUI settings work.
 
 Nothing in this table is task-path or epic-selection data. If you find yourself adding a new key that stores "what task the user was on", that is a signal the feature should be driven by live Pi RPC/file-watcher facts instead.
 

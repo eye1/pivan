@@ -46,7 +46,6 @@ vi.mock("../store/hooks", () => ({
         recentsPickerVisible: false,
         aiMessagesPickerVisible: false,
         aiMessagesPickerIncludeThinking: false,
-        autoCommitEnabled: false,
         notifications: [],
         workspaceError: null,
       },
@@ -185,7 +184,6 @@ vi.mock("../hooks/useTabs", () => ({
 
 vi.mock("../hooks/useAutocommitMode", () => ({
   useAutocommitMode: () => ({
-    autoCommitEnabled: true,
     setAutoCommitEnabled: vi.fn(),
   }),
 }));

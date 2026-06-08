@@ -135,9 +135,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
 
-    renderHook(() =>
-      usePiRpcEvents("sid-1", null, false, pendingPromptRef, dispatch as never, setters),
-    );
+    renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
     await flush();
 
     const setAllCommandsMock = setters.setAllCommands as unknown as Mock;
@@ -174,9 +172,7 @@ describe("usePiRpcEvents", () => {
     const setters = makeSetters();
 
     pendingPromptRef.current = "hello prompt";
-    renderHook(() =>
-      usePiRpcEvents("sid-1", 3, true, pendingPromptRef, dispatch as never, setters),
-    );
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -302,9 +298,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
 
-    renderHook(() =>
-      usePiRpcEvents("sid-1", null, false, pendingPromptRef, dispatch as never, setters),
-    );
+    renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -332,9 +326,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
 
-    renderHook(() =>
-      usePiRpcEvents("sid-1", 7, true, pendingPromptRef, dispatch as never, setters),
-    );
+    renderHook(() => usePiRpcEvents("sid-1", 7, pendingPromptRef, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -384,9 +376,7 @@ describe("usePiRpcEvents", () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
 
-    renderHook(() =>
-      usePiRpcEvents("sid-1", 7, true, pendingPromptRef, dispatch as never, setters),
-    );
+    renderHook(() => usePiRpcEvents("sid-1", 7, pendingPromptRef, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -409,7 +399,7 @@ describe("usePiRpcEvents", () => {
     const setters = makeSetters();
 
     renderHook(() =>
-      usePiRpcEvents("sid-1", 7, true, pendingPromptRef, dispatch as never, setters, "/ws"),
+      usePiRpcEvents("sid-1", 7, pendingPromptRef, dispatch as never, setters, "/ws"),
     );
     await flush();
 
@@ -468,9 +458,7 @@ describe("usePiRpcEvents", () => {
     const setters = makeSetters();
     mockSyncOnStart.mockRejectedValue(new Error("fetch failed"));
 
-    renderHook(() =>
-      usePiRpcEvents("sid-1", null, false, pendingPromptRef, dispatch as never, setters),
-    );
+    renderHook(() => usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters));
     await flush();
 
     act(() => {
@@ -492,7 +480,7 @@ describe("usePiRpcEvents", () => {
     const setters = makeSetters();
 
     const { unmount } = renderHook(() =>
-      usePiRpcEvents("sid-1", null, false, pendingPromptRef, dispatch as never, setters),
+      usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters),
     );
     await flush();
     unmount();

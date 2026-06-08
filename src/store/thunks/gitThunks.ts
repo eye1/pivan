@@ -174,12 +174,8 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
       tracePerformance("gitSyncStart", {
         sessionId,
         pathCount: pendingPaths.length,
-        autoCommitEnabled: state.uiPrefs.autoCommitEnabled,
       });
-      const message = await syncWorkspaceOnPiTurnDone(
-        state.uiPrefs.autoCommitEnabled,
-        pendingPaths,
-      );
+      const message = await syncWorkspaceOnPiTurnDone(pendingPaths);
       tracePerformance("gitSyncEnd", {
         sessionId,
         durationMs: Math.round(performance.now() - startedAt),

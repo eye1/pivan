@@ -1,12 +1,9 @@
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { hideDoneToggled } from "../store/slices/uiPrefsSlice";
-import { persistAutoCommitPref } from "../store/thunks/autocommitThunks";
-import type { RootState } from "../store/store";
 
 export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const dispatch = useAppDispatch();
-  const autoCommitEnabled = useAppSelector((s: RootState) => s.uiPrefs.autoCommitEnabled);
-  const hideDone = useAppSelector((s: RootState) => s.uiPrefs.hideDone);
+  const hideDone = useAppSelector((s) => s.uiPrefs.hideDone);
 
   return (
     <div className="modal-backdrop" onClick={onClose} role="presentation">
@@ -25,25 +22,6 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
             Restart-persistent RepoHub GUI preferences. Changes apply immediately.
           </p>
         </div>
-
-        <section className="app-settings-section" aria-labelledby="app-settings-workflow-title">
-          <h3 id="app-settings-workflow-title" className="app-settings-section-title">
-            Workflow
-          </h3>
-          <label className="app-setting-row">
-            <span className="app-setting-copy">
-              <span className="app-setting-label">Auto-commit</span>
-              <span className="app-setting-description">
-                Let RepoHub GUI commit eligible task-file changes after Pi turns complete.
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              checked={autoCommitEnabled}
-              onChange={() => dispatch(persistAutoCommitPref(!autoCommitEnabled))}
-            />
-          </label>
-        </section>
 
         <section className="app-settings-section" aria-labelledby="app-settings-sidebar-title">
           <h3 id="app-settings-sidebar-title" className="app-settings-section-title">
