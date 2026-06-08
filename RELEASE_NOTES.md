@@ -1,0 +1,27 @@
+# Release Notes
+
+RepoHub GUI keeps operator-facing release notes here. Add entries while doing the source change, not after the task is otherwise complete.
+
+## Unreleased
+
+### Added
+
+- T185 — Added this release-note process pilot so RepoHub GUI changes have a standard close-time place to record operator-facing changes, technical notes, and migration/risk notes when needed.
+
+## Entry format
+
+Use the most specific heading that applies (`Added`, `Changed`, `Fixed`, `Removed`, `Security`, or `Internal`). Keep each bullet concise and operator-facing first:
+
+```markdown
+- T123 / PR #45 — Operator-facing summary.
+  - Technical: implementation detail useful to maintainers, if relevant.
+  - Risk/Migration: required operator action, compatibility concern, or rollback note, if relevant.
+```
+
+## When a task needs an entry
+
+Add a release-note entry for changes that affect operators, users, install/build behavior, app workflow, task lifecycle behavior, persistence, integration contracts, public docs, or repo operation.
+
+A task can record “no release note needed” in its checklist/trace instead of editing this file when the change is only tests, refactoring with no behavior change, chores with no repo-operation impact, or an abandoned/experimental change that does not ship.
+
+Multi-repo tasks update each affected repo’s release notes independently. If only one repo has a shippable/operator-facing change, only that repo needs an entry.

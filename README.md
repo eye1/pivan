@@ -62,6 +62,10 @@ Default install path: `~/Applications/RepoHub GUI.app`. Override with `REPOHUB_P
 
 Why: RepoHub GUI spawns `pi --mode rpc` itself, so Pi subprocess screenshots are attributed to the app process tree. A stable installed/signed `.app` gives macOS TCC a durable identity for Screen Recording across frequent rebuilds.
 
+## Release notes
+
+Repo-changing tasks should update [`RELEASE_NOTES.md`](RELEASE_NOTES.md) before task close when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs. For changes that do not need an entry, record the reason in the task checklist or trace. See [`docs/release-notes.md`](docs/release-notes.md) for the close-time agent checklist and examples.
+
 ## Test / guardrails
 
 The single source of truth for required CI guardrails is [`.github/workflows/ci.yaml`](.github/workflows/ci.yaml). Check that workflow before claiming "guardrails passed" or pushing a CI-bound change.
@@ -103,6 +107,7 @@ cargo llvm-cov --manifest-path src-tauri/Cargo.toml --summary-only
 | [docs/integration-event-sources.md](docs/integration-event-sources.md) | Pi RPC, file-watcher, and native-git event sources |
 | [docs/dev-bridge.md](docs/dev-bridge.md) | Debug-only HTTP bridge and screenshot smoke-test workflow |
 | [docs/checklist-schema.md](docs/checklist-schema.md) | Checklist parsing schema; canonical copy will move to the harness repo during cutover |
+| [docs/release-notes.md](docs/release-notes.md) | Release-note workflow, close-time checklist, and examples |
 
 ## Stack
 
