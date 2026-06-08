@@ -144,13 +144,26 @@ describe("kanbanScheduler", () => {
 
     expect(prompt).toContain("single RepoHub Kanban task-run session");
     expect(prompt).toContain("Do not plan a workflow");
+    expect(prompt).toContain("complete the task end-to-end in this one visible Pi RPC session");
     expect(prompt).toContain("Session model: one Pi RPC session for this task");
     expect(prompt).toContain("Allowed actions: read task artifacts, update task handoff");
     expect(prompt).toContain("Forbidden actions: merge, deploy");
+    expect(prompt).toContain("One-session completion contract for E0007 repo-changing tasks");
+    expect(prompt).toContain("branch/worktree safety");
+    expect(prompt).toContain(
+      "Run required focused validation, full validation, and the E0007 dev-app smoke",
+    );
+    expect(prompt).toContain("Push the feature branch and open/update the task PR");
+    expect(prompt).toContain("Merge only when task files and policy explicitly allow it");
     expect(prompt).toContain("Execute the next unfinished checklist/plan work directly");
     expect(prompt).toContain("using only canonical checklist statuses");
-    expect(prompt).toContain("Scheduler Run state to needs-operator");
-    expect(prompt).toContain("Do not start another worker/session");
+    expect(prompt).toContain("Truthful terminalization rules");
+    expect(prompt).toContain(
+      "Scheduler Run state needs-operator, Current lane Review/PR, Lane Substate PR open",
+    );
+    expect(prompt).toContain("Lane Substate CI failed");
+    expect(prompt).toContain("Do not leave terminal states in Coding");
+    expect(prompt).toContain("do not start another worker/session");
   });
 
   it("writes parser-compatible Scheduler, Handoff, and trace checkpoints", () => {
@@ -180,6 +193,7 @@ describe("kanbanScheduler", () => {
     expect(built.kanbanContent).toContain("**Run ID:** workflow-20260605-101500");
     expect(built.kanbanContent).toContain("**Controller:** gui-kanban-dispatcher");
     expect(built.kanbanContent).toContain("**Pi session:** rpc-1 cockpit:7");
+    expect(built.kanbanContent).toContain("**Current lane:** Coding");
     expect(built.kanbanContent).toContain("**Substate:** Running");
     expect(built.kanbanContent).toContain("**Next action:** Observe run.");
     expect(built.traceContent).toContain("### 2026-06-05 10:15 — Kanban dispatcher workflow");
@@ -208,6 +222,79 @@ describe("kanbanScheduler", () => {
     expect(built.kanbanContent).toContain("## Pushback");
     expect(built.kanbanContent).toContain("**Failed check:** Dispatcher workflow outcome");
     expect(built.kanbanContent).toContain("**Observed:** Worker requested merge approval.");
+    expect(built.kanbanContent).toContain("**Current lane:** Review/PR");
+    expect(built.kanbanContent).toContain("**Substate:** Merge approval required");
     expect(built.kanbanContent).toContain("**Return criteria:** Operator resolves the blocker");
+  });
+
+  it("prevents false Done terminalization while a PR is open or unmerged", () => {
+    const built = buildKanbanSchedulerFiles({
+      task: task(),
+      existingKanbanContent: "# Kanban\n",
+      existingTraceContent: "# Trace\n",
+      timestamp: "2026-06-05 11:00",
+      request: {
+        runState: "succeeded",
+        runId: "workflow-20260605-101500",
+        attempt: 1,
+        controller: "gui-kanban-one-click",
+        lastOutcome: "Implementation validated, but PR #20 remains open and unmerged.",
+        nextAction: "Operator reviews open PR #20 before merge.",
+        resumePrompt: "Resume after PR #20 is merged.",
+        evidence: "PR #20 open; validation passed.",
+        traceSummary: "Worker tried to report success with open PR #20.",
+      },
+    });
+
+    expect(built.kanbanContent).toContain("**Run state:** needs-operator");
+    expect(built.kanbanContent).toContain("**Current lane:** Review/PR");
+    expect(built.kanbanContent).toContain("**Substate:** PR open");
+    expect(built.kanbanContent).toContain(
+      "**Last outcome:** Open/unmerged PR prevents Done: Implementation validated, but PR #20 remains open and unmerged.",
+    );
+    expect(built.kanbanContent).not.toContain("**Substate:** Done evidence pending");
+  });
+
+  it("keeps CI and validation failures out of Coding with specific terminal substates", () => {
+    const ciFailed = buildKanbanSchedulerFiles({
+      task: task(),
+      existingKanbanContent: "# Kanban\n",
+      existingTraceContent: "# Trace\n",
+      timestamp: "2026-06-05 11:15",
+      request: {
+        runState: "failed",
+        runId: "workflow-20260605-101501",
+        attempt: 1,
+        controller: "gui-kanban-one-click",
+        lastOutcome: "GitHub Actions CI failed on cargo clippy.",
+        nextAction: "Fix failing CI check.",
+        resumePrompt: "Resume after CI failure is fixed.",
+        evidence: "CI failed on cargo clippy.",
+        traceSummary: "Dispatcher recorded CI failure.",
+      },
+    });
+
+    const validationFailed = buildKanbanSchedulerFiles({
+      task: task(),
+      existingKanbanContent: "# Kanban\n",
+      existingTraceContent: "# Trace\n",
+      timestamp: "2026-06-05 11:20",
+      request: {
+        runState: "failed",
+        runId: "workflow-20260605-101502",
+        attempt: 1,
+        controller: "gui-kanban-one-click",
+        lastOutcome: "Dev-app smoke failed before PR open.",
+        nextAction: "Fix smoke failure.",
+        resumePrompt: "Resume after smoke failure is fixed.",
+        evidence: "Smoke failed locally.",
+        traceSummary: "Dispatcher recorded validation failure.",
+      },
+    });
+
+    expect(ciFailed.kanbanContent).toContain("**Current lane:** Review/PR");
+    expect(ciFailed.kanbanContent).toContain("**Substate:** CI failed");
+    expect(validationFailed.kanbanContent).toContain("**Current lane:** Review/PR");
+    expect(validationFailed.kanbanContent).toContain("**Substate:** Validation failed");
   });
 });

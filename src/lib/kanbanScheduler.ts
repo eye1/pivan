@@ -77,12 +77,106 @@ const OPERATOR_GATE_STATES = new Set<KanbanSchedulerRunState>(["blocked", "needs
 const CIRCUIT_BREAKER_STATES = new Set<KanbanSchedulerRunState>(["failed", "timeout", "cancelled"]);
 const CIRCUIT_BREAKER_ATTEMPT_LIMIT = 3;
 
+type EffectiveSchedulerRequest = KanbanSchedulerUpdateRequest & {
+  terminalSubstate?: string;
+};
+
 function normalizeSingleLine(value: string | null | undefined): string {
   return (value ?? "").replace(/\s+/g, " ").trim();
 }
 
 function normalizeLabel(value: string): string {
   return value.trim().toLowerCase();
+}
+
+function lowerTerminalSignal(request: KanbanSchedulerUpdateRequest) {
+  return [
+    request.lastOutcome,
+    request.stopReason,
+    request.nextAction,
+    request.resumePrompt,
+    request.evidence,
+    request.traceSummary,
+  ]
+    .map((value) => normalizeSingleLine(value).toLowerCase())
+    .filter(Boolean)
+    .join(" ");
+}
+
+function hasOpenPrSignal(signal: string) {
+  return (
+    /\b(pr|pull request)\b/.test(signal) &&
+    /(open|opened|unmerged|not merged|remains open|pending review|review required|merge approval|required before merge)/.test(
+      signal,
+    )
+  );
+}
+
+function hasMergeApprovalSignal(signal: string) {
+  return /(merge approval|approval required|operator approval|explicit approval)/.test(signal);
+}
+
+function hasCiFailedSignal(signal: string) {
+  return (
+    /\b(ci|github actions|check run|checks?)\b/.test(signal) && /(failed|failure|red)/.test(signal)
+  );
+}
+
+function hasValidationFailedSignal(signal: string) {
+  return (
+    /(validation|smoke|test|guardrail|lint|typecheck|type check)/.test(signal) &&
+    /(failed|failure|red)/.test(signal)
+  );
+}
+
+function withLastOutcomePrefix(
+  request: KanbanSchedulerUpdateRequest,
+  prefix: string,
+): KanbanSchedulerUpdateRequest {
+  const outcome = normalizeSingleLine(request.lastOutcome) || request.runState;
+  return {
+    ...request,
+    lastOutcome: outcome.toLowerCase().startsWith(prefix.toLowerCase())
+      ? outcome
+      : `${prefix}: ${outcome}`,
+  };
+}
+
+function effectiveSchedulerRequest(
+  request: KanbanSchedulerUpdateRequest,
+): EffectiveSchedulerRequest {
+  const signal = lowerTerminalSignal(request);
+  const mergeApproval = hasMergeApprovalSignal(signal);
+  const openPr = hasOpenPrSignal(signal);
+
+  if (request.runState === "succeeded" && (openPr || mergeApproval)) {
+    const guarded = withLastOutcomePrefix(
+      request,
+      openPr ? "Open/unmerged PR prevents Done" : "Merge approval required before Done",
+    );
+    return {
+      ...guarded,
+      runState: "needs-operator",
+      terminalSubstate: openPr ? "PR open" : "Merge approval required",
+    };
+  }
+
+  if (request.runState === "needs-operator" && (openPr || mergeApproval)) {
+    return {
+      ...request,
+      terminalSubstate: openPr ? "PR open" : "Merge approval required",
+    };
+  }
+
+  if (request.runState === "failed" && hasCiFailedSignal(signal)) {
+    return { ...request, terminalSubstate: "CI failed" };
+  }
+
+  if (request.runState === "failed" && hasValidationFailedSignal(signal)) {
+    return { ...request, terminalSubstate: "Validation failed" };
+  }
+
+  return request;
 }
 
 function sectionHeadingPattern(line: string): string | null {
@@ -252,7 +346,7 @@ export function buildSingleCardDispatcherPrompt({
     ? metadata.stopConditions.join("; ")
     : DEFAULT_ONE_CLICK_STOP_CONDITIONS;
 
-  return `You are the single RepoHub Kanban task-run session. Do not plan a workflow. Do not create handoff theater. Try to complete the task.\n\nTask: ${task.id} ${task.slug}\nTask path: ${task.path}\nRun ID: ${runId}\nLane: ${metadata?.currentLane ?? "Coding"}\nSession model: one Pi RPC session for this task\nDeadline: ${deadline}\n\nAllowed actions: ${allowed}\nForbidden actions: ${forbidden}\nStop conditions: ${stopConditions}\n\nCanonical files are checklist.md, plan.md, trace.md, and kanban.md in the latest version folder. They are the task truth. Kanban is only operational state.\n\nDo this, in order:\n1. Read checklist.md, plan.md, trace.md, and kanban.md.\n2. Execute the next unfinished checklist/plan work directly. If source work is needed, follow the task/epic branch and PR rules.\n3. After each meaningful change or discovery, update trace.md and checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled. Never invent statuses such as “phase complete” in the status line.\n4. Keep kanban.md current with the run state, linked session, next action, evidence, and blocker if any.\n5. Validate and smoke when the task requires it.\n6. Push/open/merge only when allowed by the task files and checks are green; never deploy or change protected branches unless explicitly approved.\n\nExit rules:\n- If the task is complete but final close needs operator confirmation, set kanban Scheduler Run state to succeeded and Lane Substate to Done evidence pending.\n- If blocked or unsafe, set Scheduler Run state to needs-operator and Lane Substate to Needs operator, with the exact blocker in Last outcome.\n- If validation fails, set Scheduler Run state to failed and Lane Substate to CI failed or Validation failed.\n- Do not start another worker/session. This is the one session.`;
+  return `You are the single RepoHub Kanban task-run session. Do not plan a workflow. Do not create handoff theater. Try to complete the task end-to-end in this one visible Pi RPC session when policy allows.\n\nTask: ${task.id} ${task.slug}\nTask path: ${task.path}\nRun ID: ${runId}\nLane: ${metadata?.currentLane ?? "Coding"}\nSession model: one Pi RPC session for this task\nDeadline: ${deadline}\n\nAllowed actions: ${allowed}\nForbidden actions: ${forbidden}\nStop conditions: ${stopConditions}\n\nCanonical files are checklist.md, plan.md, trace.md, and kanban.md in the latest version folder. They are the task truth. Kanban is only operational state.\n\nOne-session completion contract for E0007 repo-changing tasks:\n- Before source edits, confirm branch/worktree safety, refresh from the approved base, create or switch to a task-scoped branch/worktree, and record branch/base in trace.md and checklist.md.\n- Implement the checklist/plan work, update canonical task files after each meaningful change or discovery, and keep kanban.md lane/substate aligned with reality.\n- Run required focused validation, full validation, and the E0007 dev-app smoke for the changed behavior; capture command/smoke evidence.\n- Push the feature branch and open/update the task PR when task/epic policy requires it; record PR URL/number, base branch, validation, smoke evidence, and remaining gates.\n- Merge only when task files and policy explicitly allow it. If merge is allowed and performed, sync/verify the canonical base, wait for/record post-merge CI when applicable, run final canonical smoke, then close the checklist only with evidence.\n\nDo this, in order:\n1. Read checklist.md, plan.md, trace.md, and kanban.md.\n2. Execute the next unfinished checklist/plan work directly. If source work is needed, follow the task/epic branch and PR rules.\n3. After each meaningful change or discovery, update trace.md and checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled. Never invent statuses such as “phase complete” in the status line.\n4. Keep kanban.md current with the run state, linked session, next action, evidence, and blocker if any.\n5. Validate and smoke when the task requires it.\n6. Push/open/merge only when allowed by the task files and checks are green; never deploy or change protected branches unless explicitly approved.\n\nTruthful terminalization rules:\n- Never mark checklist Status ✅ Done and never set Lane Substate Done evidence pending while a required PR is open/unmerged, CI is pending/failed, validation/smoke failed, merge approval is missing, or operator approval is required.\n- If a PR is open/unmerged, set Scheduler Run state needs-operator, Current lane Review/PR, Lane Substate PR open, and Last outcome to the exact PR/merge gate.\n- If merge approval is required, set Scheduler Run state needs-operator, Current lane Review/PR, Lane Substate Merge approval required, and Last outcome to the exact approval gate.\n- If CI fails, set Scheduler Run state failed, Current lane Review/PR, Lane Substate CI failed, and Last outcome to the failing check.\n- If local validation or smoke fails, set Scheduler Run state failed, Current lane Review/PR, Lane Substate Validation failed, and Last outcome to the failing command/smoke.\n- If blocked or unsafe, set Scheduler Run state needs-operator or blocked, Current lane Review/PR, Lane Substate Needs operator or Blocked, and Last outcome to the exact blocker.\n- If all lifecycle requirements are complete but final close still needs operator confirmation, set Scheduler Run state succeeded and Lane Substate Done evidence pending; otherwise keep the task non-Done.\n- Do not leave terminal states in Coding; do not start another worker/session. This is the one session.`;
 }
 
 export function buildKanbanSchedulerFiles({
@@ -271,6 +365,7 @@ export function buildKanbanSchedulerFiles({
   if (!normalizeSingleLine(request.resumePrompt)) throw new Error("Resume prompt is required.");
   if (!normalizeSingleLine(request.traceSummary)) throw new Error("Trace summary is required.");
 
+  const effectiveRequest = effectiveSchedulerRequest(request);
   const lines = ensureKanbanContent(task, existingKanbanContent, timestamp).split("\n");
   setSectionField(lines, "Mode", "Type", "Dispatcher-managed");
   setSectionField(lines, "Mode", "Autonomy level", "A3");
@@ -280,32 +375,47 @@ export function buildKanbanSchedulerFiles({
   setSectionField(lines, "Mode", "Stop conditions", DEFAULT_ONE_CLICK_STOP_CONDITIONS);
   setSectionField(lines, "Mode", "Persona", "Implementer");
   setSectionField(lines, "Mode", "Last updated", timestamp);
-  setSectionField(lines, "Scheduler", "Run state", request.runState);
-  setSectionField(lines, "Scheduler", "Run ID", request.runId);
-  setSectionField(lines, "Scheduler", "Attempt", String(request.attempt));
-  setSectionField(lines, "Scheduler", "Controller", request.controller);
-  setSectionField(lines, "Scheduler", "Pi session", request.piSession ?? "none");
+  setSectionField(lines, "Scheduler", "Run state", effectiveRequest.runState);
+  setSectionField(lines, "Scheduler", "Run ID", effectiveRequest.runId);
+  setSectionField(lines, "Scheduler", "Attempt", String(effectiveRequest.attempt));
+  setSectionField(lines, "Scheduler", "Controller", effectiveRequest.controller);
+  setSectionField(lines, "Scheduler", "Pi session", effectiveRequest.piSession ?? "none");
   setSectionField(lines, "Scheduler", "Started", timestamp);
-  setSectionField(lines, "Scheduler", "Deadline", request.deadline ?? "none");
-  setSectionField(lines, "Scheduler", "Last heartbeat", request.lastHeartbeat ?? timestamp);
-  setSectionField(lines, "Scheduler", "Pause requested", request.pauseRequested ? "yes" : "no");
-  setSectionField(lines, "Scheduler", "Stop requested", request.stopRequested ? "yes" : "no");
-  setSectionField(lines, "Scheduler", "Stop reason", request.stopReason ?? "none");
-  setSectionField(lines, "Scheduler", "Last outcome", request.lastOutcome ?? "none");
-  setSectionField(lines, "Lane", "Current lane", laneForRunState(request.runState));
-  setSectionField(lines, "Lane", "Substate", substateForRunState(request.runState));
-  setSectionField(lines, "Handoff", "Next action", request.nextAction);
-  setSectionField(lines, "Handoff", "Resume prompt", request.resumePrompt);
+  setSectionField(lines, "Scheduler", "Deadline", effectiveRequest.deadline ?? "none");
+  setSectionField(
+    lines,
+    "Scheduler",
+    "Last heartbeat",
+    effectiveRequest.lastHeartbeat ?? timestamp,
+  );
+  setSectionField(
+    lines,
+    "Scheduler",
+    "Pause requested",
+    effectiveRequest.pauseRequested ? "yes" : "no",
+  );
+  setSectionField(
+    lines,
+    "Scheduler",
+    "Stop requested",
+    effectiveRequest.stopRequested ? "yes" : "no",
+  );
+  setSectionField(lines, "Scheduler", "Stop reason", effectiveRequest.stopReason ?? "none");
+  setSectionField(lines, "Scheduler", "Last outcome", effectiveRequest.lastOutcome ?? "none");
+  setSectionField(lines, "Lane", "Current lane", laneForRunState(effectiveRequest.runState));
+  setSectionField(lines, "Lane", "Substate", substateForRunState(effectiveRequest));
+  setSectionField(lines, "Handoff", "Next action", effectiveRequest.nextAction);
+  setSectionField(lines, "Handoff", "Resume prompt", effectiveRequest.resumePrompt);
   setSectionField(
     lines,
     "Handoff",
     "Evidence",
-    request.evidence || `Scheduler run ${request.runId}`,
+    effectiveRequest.evidence || `Scheduler run ${effectiveRequest.runId}`,
   );
 
-  if (["needs-operator", "failed", "timeout"].includes(request.runState)) {
-    const evidence = request.evidence || `Scheduler run ${request.runId}`;
-    const outcome = request.lastOutcome ?? request.runState;
+  if (["needs-operator", "failed", "timeout", "blocked"].includes(effectiveRequest.runState)) {
+    const evidence = effectiveRequest.evidence || `Scheduler run ${effectiveRequest.runId}`;
+    const outcome = effectiveRequest.lastOutcome ?? effectiveRequest.runState;
     setSectionField(lines, "Pushback", "Failed check", "Dispatcher workflow outcome");
     setSectionField(lines, "Pushback", "Observed", outcome);
     setSectionField(
@@ -331,7 +441,11 @@ export function buildKanbanSchedulerFiles({
 
   return {
     kanbanContent: lines.join("\n").trimEnd() + "\n",
-    traceContent: appendTraceCheckpoint(existingTraceContent, timestamp, request.traceSummary),
+    traceContent: appendTraceCheckpoint(
+      existingTraceContent,
+      timestamp,
+      effectiveRequest.traceSummary,
+    ),
   };
 }
 
@@ -339,23 +453,27 @@ function laneForRunState(runState: KanbanSchedulerRunState) {
   if (["queued", "preflight", "starting", "running", "handoff-writing"].includes(runState)) {
     return "Coding";
   }
-  if (runState === "succeeded") return "Review";
-  if (["blocked", "needs-operator", "failed", "timeout", "cancelled"].includes(runState)) {
-    return "Review";
+  if (
+    ["succeeded", "blocked", "needs-operator", "failed", "timeout", "cancelled"].includes(runState)
+  ) {
+    return "Review/PR";
   }
   return "Coding";
 }
 
-function substateForRunState(runState: KanbanSchedulerRunState) {
-  if (["queued", "preflight", "starting", "running", "handoff-writing"].includes(runState)) {
+function substateForRunState(request: EffectiveSchedulerRequest) {
+  if (request.terminalSubstate) return request.terminalSubstate;
+  if (
+    ["queued", "preflight", "starting", "running", "handoff-writing"].includes(request.runState)
+  ) {
     return "Running";
   }
-  if (["blocked"].includes(runState)) return "Blocked";
-  if (runState === "failed") return "Validation failed";
-  if (["needs-operator", "timeout", "cancelled"].includes(runState)) {
+  if (["blocked"].includes(request.runState)) return "Blocked";
+  if (request.runState === "failed") return "Validation failed";
+  if (["needs-operator", "timeout", "cancelled"].includes(request.runState)) {
     return "Needs operator";
   }
-  if (runState === "succeeded") return "Done evidence pending";
+  if (request.runState === "succeeded") return "Done evidence pending";
   return "Ready";
 }
 
