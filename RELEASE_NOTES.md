@@ -11,6 +11,9 @@ RepoHub GUI keeps operator-facing release notes here. Add entries while doing th
 
 ### Fixed
 
+- T190 / PR #43 — Fixed Kanban-started cockpit status context so the cockpit header keeps showing the task the Pi session was started for instead of being retargeted by later heuristic activity from another task.
+  - Technical: stores explicit Kanban Pi RPC session context at registration time and gives it precedence over fallback remembered task paths.
+  - Risk/Migration: none.
 - T188 / PR #40 — Restored the recent AI messages picker so thinking-only sessions stay hidden by default until the operator toggles thinking on.
   - Technical: preserves the cockpit latest-message thinking fallback while making the picker’s assistant-only filter authoritative again.
   - Risk/Migration: none.
