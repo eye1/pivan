@@ -299,7 +299,6 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           <LazyActivityDetails
             className="pi-entry-collapsible pi-tool-entry"
             summaryClassName="pi-entry-summary pi-tool-summary"
-            defaultOpen={Boolean(isPendingTool) && !collapsed}
             summary={
               <>
                 <span className="pi-tool-icon">{toolDisplay.icon}</span>
@@ -371,7 +370,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         <LazyActivityDetails
           className="pi-entry-collapsible"
           summaryClassName="pi-entry-summary pi-tool-summary"
-          defaultOpen={!collapsed}
+          defaultOpen={!isFileDiffResult && !collapsed}
           lazy={isFileDiffResult}
           summary={
             <>
@@ -466,7 +465,6 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           partialArgs={entry.partialArgs}
           isRunning={isRunning}
           liveTimer={<LiveTimer />}
-          defaultOpen={!collapsed}
         />
       );
 

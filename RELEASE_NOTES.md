@@ -35,12 +35,9 @@ RepoHub GUI keeps operator-facing release notes here. Add entries while doing th
 
 ### Fixed
 
-- T205 — Fixed Pi RPC CLI edit streaming performance by rendering active streaming edits as plain text instead of rebuilding rich diff tables on every streamed argument chunk.
-  - Technical: completed edit/result entries still use the static cockpit-style diff renderer; only in-flight edit tool calls use the cheap plain-text preview.
-  - Risk/Migration: none.
-- T194 — Improved Pi RPC edit/write tool-call rendering so the active edit stays expanded, earlier edits collapse only when a newer edit starts, and completed edits show cockpit-style diff context.
-  - Technical: reuses the shared static diff row rendering with hunk/full-diff context while preserving lazy mounting and preview limits for historical/large activity.
-  - Risk/Migration: none.
+- T206 — Reverted the Pi RPC CLI edit/write activity rendering changes from T194/T205 to restore the pre-PR #49 lazy/collapsed behavior after the rich diff rendering continued to throttle the app.
+  - Technical: removes automatic rich diff mounting for active/latest edit/write entries and restores the previous lightweight streaming card behavior.
+  - Risk/Migration: operators lose the T194 edit-diff streaming polish, intentionally, in favor of responsiveness.
 - T190 / PR #43 — Fixed Kanban-started cockpit status context so the cockpit header keeps showing the task the Pi session was started for instead of being retargeted by later heuristic activity from another task.
   - Technical: stores explicit Kanban Pi RPC session context at registration time and gives it precedence over fallback remembered task paths.
   - Risk/Migration: none.

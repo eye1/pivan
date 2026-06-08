@@ -22,27 +22,6 @@ interface ActivityFeedProps {
 
 const COMPLETED_MARKDOWN_RENDER_WINDOW = 10;
 
-function isEditLikeToolName(name: string | undefined): boolean {
-  return name === "edit" || name === "write";
-}
-
-function isEditLikeActivity(entry: PiRpcActivityEntry): boolean {
-  if (entry.type === "tool-call-streaming" || entry.type === "tool-use") {
-    return isEditLikeToolName(entry.name);
-  }
-  if (entry.type === "tool-result" || entry.type === "compact") {
-    return isEditLikeToolName(entry.toolName);
-  }
-  return false;
-}
-
-function hasNewerEditLikeActivity(activityLog: PiRpcActivityEntry[], index: number): boolean {
-  for (let candidateIndex = index + 1; candidateIndex < activityLog.length; candidateIndex += 1) {
-    if (isEditLikeActivity(activityLog[candidateIndex])) return true;
-  }
-  return false;
-}
-
 export function ActivityFeed({
   activityLog,
   isRunning,
@@ -127,15 +106,12 @@ export function ActivityFeed({
           toolDisplay.detail || formatToolInput(tu.name, tu.input) || truncateJson(tu.input, 80);
         const resultMeta = tr.resultMeta ?? formatToolResultMeta(tr.content);
         const isEmptyPreviousWrite = isWriteTool && tr.diffPayload?.before === "";
-        const keepLatestEditOpen =
-          (isEditTool || isWriteTool) && !hasNewerEditLikeActivity(activityLog, resultIdx);
         rendered.push(
           <LazyActivityDetails
             key={i}
             className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}${tr.isError ? " pi-tool-error" : ""}`}
             summaryClassName="pi-entry-summary pi-tool-summary"
             lazy={isEditTool || isWriteTool}
-            defaultOpen={keepLatestEditOpen}
             summary={
               <>
                 <span className="pi-tool-icon">{toolDisplay.icon}</span>
@@ -211,15 +187,12 @@ export function ActivityFeed({
       "id" in entry &&
       !activityLog.some((e, j) => j > i && e.type === "tool-result" && e.toolUseId === entry.id);
 
-    const entryCollapse =
-      isEditLikeActivity(entry) && hasNewerEditLikeActivity(activityLog, i) ? true : collapse;
-
     rendered.push(
       <ActivityEntry
         key={i}
         entry={entry}
         isStreaming={isStreaming}
-        collapsed={entryCollapse}
+        collapsed={collapse}
         isPendingTool={isPendingTool}
         isRunning={isRunning}
         renderMarkdown={recentMarkdownIndexes.has(i)}

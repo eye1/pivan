@@ -1,13 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import type { PiRpcDiffPayload } from "../types";
 import { buildEditDiffModels } from "../lib/pi";
-import {
-  buildDiffRows,
-  buildHunkDiffRows,
-  buildPreviewRows,
-  lineCount,
-  rowsWithContext,
-} from "../lib/diffRows";
+import { buildHunkDiffRows, buildPreviewRows } from "../lib/diffRows";
 import { inferLanguage } from "../parsers";
 import { DiffTable } from "./DiffTable";
 
@@ -180,15 +174,9 @@ export function PiStaticDiffViewer({
   const original = diffPayload?.before ?? fallbackModels.original;
   const modified = diffPayload?.after ?? fallbackModels.modified;
   const language = inferLanguage(filePath) || "text";
-  const canBuildFullDiff =
-    Boolean(diffPayload) &&
-    lineCount(original) + lineCount(modified) <= MAX_DIFF_LINES &&
-    original.length + modified.length <= MAX_PREVIEW_CHARS;
   const fullRows = diffPayload?.hunks?.length
-    ? rowsWithContext(buildHunkDiffRows(diffPayload), 3)
-    : canBuildFullDiff
-      ? rowsWithContext(buildDiffRows(original, modified), 3)
-      : buildPreviewRows(original, modified, MAX_DIFF_LINES);
+    ? buildHunkDiffRows(diffPayload)
+    : buildPreviewRows(original, modified, MAX_DIFF_LINES);
   const rows = fullRows.slice(0, MAX_DIFF_LINES);
   const truncated = fullRows.length > rows.length;
 
