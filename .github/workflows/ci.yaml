@@ -21,18 +21,15 @@ jobs:
           - id: lint-format-ts
             name: Lint / Format / TS Build
             command: |
-              npm run format
+              npm run format:js
               npm run lint
               npm run build
-            needs_rustfmt: true
           - id: test-frontend
             name: Frontend Tests / Coverage (Vitest)
             command: npm run test:coverage
-            needs_rustfmt: false
           - id: knip
             name: Dead Code Check (knip)
             command: npx knip --production
-            needs_rustfmt: false
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -40,12 +37,6 @@ jobs:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: package-lock.json
-      - uses: actions-rust-lang/setup-rust-toolchain@v1
-        if: ${{ matrix.needs_rustfmt }}
-        with:
-          toolchain: stable
-          components: rustfmt
-          rust-src-dir: src-tauri
       - run: npm ci
       - name: Run check
         run: ${{ matrix.command }}
@@ -56,7 +47,7 @@ jobs:
           echo '' >> "$GITHUB_STEP_SUMMARY"
           echo '| Check | Result |' >> "$GITHUB_STEP_SUMMARY"
           echo '|-------|--------|' >> "$GITHUB_STEP_SUMMARY"
-          echo '| Prettier + rustfmt | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
+          echo '| Prettier | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
           echo '| ESLint | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
           echo '| TypeScript | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
       - name: Summary — Frontend Tests / Coverage
@@ -97,8 +88,10 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
-          components: clippy
+          components: clippy,rustfmt
           rust-src-dir: src-tauri
+      - name: Rust format
+        run: npm run format:rust
       - name: Rust backend guardrails
         run: python3 scripts/check-rust-backend-guardrails.py
       - name: Clippy
@@ -124,6 +117,7 @@ jobs:
           echo '' >> "$GITHUB_STEP_SUMMARY"
           echo '| Check | Result |' >> "$GITHUB_STEP_SUMMARY"
           echo '|-------|--------|' >> "$GITHUB_STEP_SUMMARY"
+          echo '| Rustfmt | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
           echo '| Backend guardrails | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
           echo '| Clippy | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
           echo '| Cargo build | :white_check_mark: Passed |' >> "$GITHUB_STEP_SUMMARY"
