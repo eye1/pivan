@@ -80,6 +80,7 @@ function createStore(overrides: Record<string, unknown> = {}) {
         liveCockpitSessionId: null,
         piRpcSessionIds: [],
         piRpcSessionIdByCockpitId: {},
+        piRpcSessionLabelByCockpitId: {},
       },
       sessions: { byId: {} },
       workspace: {
@@ -146,22 +147,37 @@ describe("PiSessionPanel", () => {
     expect(state.harness.liveCockpitSessionId).toBe(7);
   });
 
-  it("shows externally registered Kanban Pi RPC sessions as visible tabs", async () => {
+  it("shows externally registered Kanban Pi RPC sessions with task-based tab labels", async () => {
     const { store } = renderPiSessionPanel();
 
     store.dispatch(
       harnessSlice.actions.piRpcSessionRegistered({
         cockpitSessionId: 11,
         rpcSessionId: "kanban-task-workflow-20260607-120004",
+        label: "T183 kanban-pi-session-tab-task-naming",
+      }),
+    );
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 12,
+        rpcSessionId: "kanban-task-workflow-20260607-120005",
+        label: "T184 another-kanban-task",
       }),
     );
     store.dispatch(harnessSlice.actions.liveSessionChanged(11));
 
-    await waitFor(() => expect(screen.getByRole("tab", { name: /Kanban task/ })).toBeDefined());
-    expect(screen.queryByText("No Pi session open")).toBeNull();
-    expect(screen.getByRole("tab", { name: /Kanban task/ }).getAttribute("aria-selected")).toBe(
-      "true",
+    await waitFor(() =>
+      expect(
+        screen.getByRole("tab", { name: /T183 kanban-pi-session-tab-task-naming/ }),
+      ).toBeDefined(),
     );
+    expect(screen.getByRole("tab", { name: /T184 another-kanban-task/ })).toBeDefined();
+    expect(screen.queryByText("No Pi session open")).toBeNull();
+    expect(
+      screen
+        .getByRole("tab", { name: /T183 kanban-pi-session-tab-task-naming/ })
+        .getAttribute("aria-selected"),
+    ).toBe("true");
     expect(mockPiRpcStartSession).not.toHaveBeenCalled();
   });
 
@@ -188,6 +204,38 @@ describe("PiSessionPanel", () => {
     fireEvent.keyDown(screen.getByRole("tab"), { key: "F2" });
 
     expect(screen.getByText("Keyboard Pi")).toBeDefined();
+    promptSpy.mockRestore();
+  });
+
+  it("preserves operator renames for externally registered Kanban Pi tabs", async () => {
+    const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("Operator label");
+    const { store } = renderPiSessionPanel();
+
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 11,
+        rpcSessionId: "kanban-task-workflow-20260607-120004",
+        label: "T183 kanban-pi-session-tab-task-naming",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.getByRole("tab", { name: /T183 kanban-pi-session-tab-task-naming/ }),
+      ).toBeDefined(),
+    );
+    fireEvent.doubleClick(screen.getByTitle("Double-click or press F2 to rename this Pi tab"));
+
+    expect(screen.getByText("Operator label")).toBeDefined();
+
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 11,
+        rpcSessionId: "kanban-task-workflow-20260607-120004",
+        label: "T183 kanban-pi-session-tab-task-naming",
+      }),
+    );
+    expect(screen.getByText("Operator label")).toBeDefined();
     promptSpy.mockRestore();
   });
 
@@ -221,6 +269,7 @@ describe("PiSessionPanel", () => {
     expect(state.piRpc.sessions).toEqual({});
     expect(state.harness.piRpcSessionIds).toEqual([]);
     expect(state.harness.piRpcSessionIdByCockpitId).toEqual({});
+    expect(state.harness.piRpcSessionLabelByCockpitId).toEqual({});
     expect(state.harness.liveCockpitSessionId).toBe(null);
     expect(state.harness.sessionActivity[7]).toBeUndefined();
     expect(state.sessions.byId[7]).toBeUndefined();

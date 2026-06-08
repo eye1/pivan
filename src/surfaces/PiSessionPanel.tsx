@@ -29,7 +29,13 @@ interface PiTabInfo {
 
 let piTabCounter = 0;
 
-function labelForRegisteredPiSession(sessionId: string, cockpitSessionId: number): string {
+function labelForRegisteredPiSession(
+  sessionId: string,
+  cockpitSessionId: number,
+  registeredLabel?: string | null,
+): string {
+  const label = registeredLabel?.trim();
+  if (label) return label;
   if (sessionId.startsWith("kanban-task-")) return "Kanban task";
   return `Pi ${cockpitSessionId}`;
 }
@@ -49,14 +55,19 @@ export function PiSessionPanel() {
   const rpcSessionIdByCockpitId = useAppSelector(
     (s: RootState) => s.harness.piRpcSessionIdByCockpitId,
   );
+  const piSessionLabelByCockpitId = useAppSelector(
+    (s: RootState) => s.harness.piRpcSessionLabelByCockpitId ?? {},
+  );
   const liveCockpitSessionId = useAppSelector((s: RootState) => s.harness.liveCockpitSessionId);
   const registeredPiTabs = useMemo(
     () =>
       registeredCockpitSessionIds.flatMap((cockpitSessionId) => {
         const sessionId = rpcSessionIdByCockpitId[cockpitSessionId];
-        return sessionId ? [{ cockpitSessionId, sessionId }] : [];
+        return sessionId
+          ? [{ cockpitSessionId, sessionId, label: piSessionLabelByCockpitId[cockpitSessionId] }]
+          : [];
       }),
-    [registeredCockpitSessionIds, rpcSessionIdByCockpitId],
+    [registeredCockpitSessionIds, rpcSessionIdByCockpitId, piSessionLabelByCockpitId],
   );
 
   const [piTabs, setPiTabs] = useState<PiTabInfo[]>([]);
@@ -76,7 +87,11 @@ export function PiSessionPanel() {
       next.push({
         sessionId: registered.sessionId,
         cockpitSessionId: registered.cockpitSessionId,
-        label: labelForRegisteredPiSession(registered.sessionId, registered.cockpitSessionId),
+        label: labelForRegisteredPiSession(
+          registered.sessionId,
+          registered.cockpitSessionId,
+          registered.label,
+        ),
       });
     }
     return next;
@@ -86,11 +101,28 @@ export function PiSessionPanel() {
     null;
   const effectiveActivePiSessionId = activePiSessionId ?? liveRegisteredSessionId;
 
-  const renamePiTab = useCallback((sessionId: string, newName: string) => {
-    setPiTabs((prev) =>
-      prev.map((t) => (t.sessionId === sessionId ? { ...t, label: newName } : t)),
-    );
-  }, []);
+  const renamePiTab = useCallback(
+    (sessionId: string, newName: string) => {
+      setPiTabs((prev) => {
+        const existing = prev.find((tab) => tab.sessionId === sessionId);
+        if (existing) {
+          return prev.map((tab) =>
+            tab.sessionId === sessionId ? { ...tab, label: newName } : tab,
+          );
+        }
+        const registered = registeredPiTabs.find((tab) => tab.sessionId === sessionId);
+        return [
+          ...prev,
+          {
+            sessionId,
+            cockpitSessionId: registered?.cockpitSessionId ?? null,
+            label: newName,
+          },
+        ];
+      });
+    },
+    [registeredPiTabs],
+  );
 
   const promptRenamePiTab = useCallback(
     (sessionId: string, currentName: string) => {
