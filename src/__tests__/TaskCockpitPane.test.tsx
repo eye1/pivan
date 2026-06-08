@@ -457,7 +457,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
-    expect(screen.getByText("Latest assistant message")).toBeTruthy();
+    expect(screen.getByText("Latest AI message")).toBeTruthy();
     expect(screen.getByText(/Here is the \*\*latest\*\* assistant answer/)).toBeTruthy();
     expect(screen.getByText("Failed tool calls")).toBeTruthy();
     expect(screen.getAllByText(/failed with exit code 1/).length).toBeGreaterThanOrEqual(1);

@@ -93,4 +93,16 @@ describe("deriveAiSessionContext", () => {
       expect.objectContaining({ body: "Compacted assistant summary", isCompacted: true }),
     );
   });
+
+  it("falls back to the latest thinking message when no assistant message exists", () => {
+    const context = deriveAiSessionContext([
+      { type: "thinking", delta: "First thinking trace", complete: true, ts: 1000 },
+      { type: "thinking", delta: "Latest thinking trace", complete: true, ts: 1001 },
+    ]);
+
+    expect(context.messages).toHaveLength(2);
+    expect(context.latestAssistantMessage).toEqual(
+      expect.objectContaining({ kind: "thinking", body: "Latest thinking trace" }),
+    );
+  });
 });

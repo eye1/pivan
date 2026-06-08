@@ -628,11 +628,13 @@ export function TaskCockpitPane() {
       <section className="cockpit-session-widget task-cockpit-ai-message-widget">
         <div className="cockpit-session-widget-header">
           <div>
-            <h3>Latest assistant message</h3>
+            <h3>Latest AI message</h3>
             <p>
               {latestAssistantMessage
-                ? "Newest assistant output from the live Pi session."
-                : "Assistant output appears here when the session responds."}
+                ? latestAssistantMessage.kind === "assistant"
+                  ? "Newest assistant output from the live Pi session."
+                  : "Newest thinking output from the live Pi session."
+                : "Assistant or thinking output appears here when the session responds."}
             </p>
           </div>
           {aiSessionContext.messages.length > 0 ? (
@@ -679,7 +681,9 @@ export function TaskCockpitPane() {
             </div>
           </div>
         ) : (
-          <div className="cockpit-read-files-empty">No assistant messages captured yet.</div>
+          <div className="cockpit-read-files-empty">
+            No assistant or thinking messages captured yet.
+          </div>
         )}
       </section>
     );

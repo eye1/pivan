@@ -37,13 +37,12 @@ export function AiMessagesPickerModal() {
   const activityLog = useAppSelector((state: RootState) =>
     selectPiRpcActivityLogForSession(state, livePiRpcSessionId),
   );
-  const messages = useMemo(
-    () =>
-      deriveAiSessionContext(activityLog).messages.filter(
-        (message) => includeThinking || message.kind === "assistant",
-      ),
-    [activityLog, includeThinking],
-  );
+  const messages = useMemo(() => {
+    const allMessages = deriveAiSessionContext(activityLog).messages;
+    if (includeThinking) return allMessages;
+    const assistantMessages = allMessages.filter((message) => message.kind === "assistant");
+    return assistantMessages.length > 0 ? assistantMessages : allMessages;
+  }, [activityLog, includeThinking]);
 
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [filterText, setFilterText] = useState("");

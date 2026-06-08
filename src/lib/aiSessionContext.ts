@@ -246,7 +246,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
 
   const sortedMessages = messages.sort((left, right) => right.ts - left.ts);
   const latestAssistantMessage =
-    sortedMessages.find((message) => message.kind === "assistant") ?? null;
+    sortedMessages.find((message) => message.kind === "assistant") ?? sortedMessages[0] ?? null;
 
   return {
     messages: sortedMessages,
