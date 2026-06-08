@@ -329,128 +329,140 @@ fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
             continue;
         }
 
-        if let Some(heading) = line.strip_prefix("## ") {
-            section = normalize_label(heading);
+        if update_kanban_section(&mut section, line) {
             continue;
         }
-
-        if section == "guardrails" {
-            if let Some(guardrail) = parse_guardrail_line(line) {
-                metadata.guardrails.push(guardrail);
-            }
+        if handle_kanban_special_section(&mut metadata, &section, line) {
             continue;
         }
-
-        if section == "transitions" {
-            if let Some(raw) = parse_bullet_line(line) {
-                metadata.transitions.push(KanbanTransition { raw });
-            }
-            continue;
-        }
-
-        let Some((label, value)) = parse_field_line(line) else {
-            continue;
-        };
-        if value.is_empty() {
-            continue;
-        }
-
-        match (section.as_str(), label.as_str()) {
-            ("mode", "type") => metadata.mode_type = Some(value),
-            ("mode", "autonomy level") => metadata.autonomy_level = Some(value),
-            ("mode", "owner/session") => metadata.owner_session = Some(value),
-            ("mode", "last updated") => metadata.last_updated = Some(value),
-            ("mode", "allowed actions") | ("autonomy", "allowed actions") => {
-                metadata.allowed_actions = parse_list(&value)
-            }
-            ("mode", "forbidden actions") | ("autonomy", "forbidden actions") => {
-                metadata.forbidden_actions = parse_list(&value)
-            }
-            ("mode", "time/budget")
-            | ("mode", "time budget")
-            | ("autonomy", "time/budget")
-            | ("autonomy", "time budget") => metadata.time_budget = Some(value),
-            ("mode", "stop conditions") | ("autonomy", "stop conditions") => {
-                metadata.stop_conditions = parse_list(&value)
-            }
-            ("mode", "lane persona")
-            | ("mode", "persona")
-            | ("autonomy", "lane persona")
-            | ("autonomy", "persona") => metadata.lane_persona = Some(value),
-            ("lane", "current lane") => metadata.current_lane = Some(value),
-            ("lane", "substate") => metadata.substate = Some(value),
-            ("lane", "return count") => metadata.return_count = value.parse::<u32>().ok(),
-            ("lane", "target return lane") => metadata.target_return_lane = Some(value),
-            ("repo/branch/pr", "repo(s)") | ("repo/branch/pr", "repo") => {
-                metadata.repos = parse_csv(&value)
-            }
-            ("repo/branch/pr", "base branch") => metadata.base_branch = Some(value),
-            ("repo/branch/pr", "feature branch") => metadata.feature_branch = Some(value),
-            ("repo/branch/pr", "pr") => metadata.pr = Some(value),
-            ("repo/branch/pr", "pr number") | ("repo/branch/pr", "pr #") => {
-                metadata.pr_number = Some(value)
-            }
-            ("repo/branch/pr", "pr url") | ("repo/branch/pr", "pr link") => {
-                metadata.pr_url = Some(value)
-            }
-            ("repo/branch/pr", "pr state") | ("repo/branch/pr", "merge state") => {
-                metadata.pr_state = Some(value)
-            }
-            ("repo/branch/pr", "pr ci") | ("repo/branch/pr", "ci state") => {
-                metadata.pr_ci = Some(value)
-            }
-            ("repo/branch/pr", "pr task link") | ("repo/branch/pr", "task link") => {
-                metadata.pr_task_link = Some(value)
-            }
-            ("repo/branch/pr", "deploy target") => metadata.deploy_target = Some(value),
-            ("handoff", "next action") => metadata.handoff_next_action = Some(value),
-            ("handoff", "resume prompt") => metadata.handoff_resume_prompt = Some(value),
-            ("handoff", "evidence") => metadata.handoff_evidence = Some(value),
-            ("pushback", "failed check") => pushback_mut(&mut metadata).failed_check = Some(value),
-            ("pushback", "observed") => pushback_mut(&mut metadata).observed = Some(value),
-            ("pushback", "expected") => pushback_mut(&mut metadata).expected = Some(value),
-            ("pushback", "repro") => pushback_mut(&mut metadata).repro = Some(value),
-            ("pushback", "evidence") => pushback_mut(&mut metadata).evidence = Some(value),
-            ("pushback", "return criteria") => {
-                pushback_mut(&mut metadata).return_criteria = Some(value)
-            }
-            ("scheduler", "run state") => scheduler_mut(&mut metadata).run_state = Some(value),
-            ("scheduler", "run id") => scheduler_mut(&mut metadata).run_id = Some(value),
-            ("scheduler", "attempt") => {
-                scheduler_mut(&mut metadata).attempt = value.parse::<u32>().ok()
-            }
-            ("scheduler", "controller") => scheduler_mut(&mut metadata).controller = Some(value),
-            ("scheduler", "task path") => scheduler_mut(&mut metadata).task_path = Some(value),
-            ("scheduler", "version") => scheduler_mut(&mut metadata).version = Some(value),
-            ("scheduler", "pi session") => scheduler_mut(&mut metadata).pi_session = Some(value),
-            ("scheduler", "pi session name") => {
-                scheduler_mut(&mut metadata).pi_session_name = Some(value)
-            }
-            ("scheduler", "pi session path") => {
-                scheduler_mut(&mut metadata).pi_session_path = Some(value)
-            }
-            ("scheduler", "continuation of") => {
-                scheduler_mut(&mut metadata).continuation_of = Some(value)
-            }
-            ("scheduler", "started") => scheduler_mut(&mut metadata).started = Some(value),
-            ("scheduler", "deadline") => scheduler_mut(&mut metadata).deadline = Some(value),
-            ("scheduler", "last heartbeat") => {
-                scheduler_mut(&mut metadata).last_heartbeat = Some(value)
-            }
-            ("scheduler", "pause requested") => {
-                scheduler_mut(&mut metadata).pause_requested = Some(value)
-            }
-            ("scheduler", "stop requested") => {
-                scheduler_mut(&mut metadata).stop_requested = Some(value)
-            }
-            ("scheduler", "stop reason") => scheduler_mut(&mut metadata).stop_reason = Some(value),
-            ("scheduler", "last outcome") => {
-                scheduler_mut(&mut metadata).last_outcome = Some(value)
-            }
-            _ => {}
+        if let Some((label, value)) = parse_non_empty_field_line(line) {
+            assign_kanban_metadata_field(&mut metadata, &section, &label, value);
         }
     }
 
+    finalize_kanban_metadata(metadata)
+}
+
+fn update_kanban_section(section: &mut String, line: &str) -> bool {
+    let Some(heading) = line.strip_prefix("## ") else {
+        return false;
+    };
+    *section = normalize_label(heading);
+    true
+}
+
+fn handle_kanban_special_section(metadata: &mut KanbanMetadata, section: &str, line: &str) -> bool {
+    match section {
+        "guardrails" => {
+            if let Some(guardrail) = parse_guardrail_line(line) {
+                metadata.guardrails.push(guardrail);
+            }
+            true
+        }
+        "transitions" => {
+            if let Some(raw) = parse_bullet_line(line) {
+                metadata.transitions.push(KanbanTransition { raw });
+            }
+            true
+        }
+        _ => false,
+    }
+}
+
+fn parse_non_empty_field_line(line: &str) -> Option<(String, String)> {
+    let (label, value) = parse_field_line(line)?;
+    if value.is_empty() {
+        None
+    } else {
+        Some((label, value))
+    }
+}
+
+fn assign_kanban_metadata_field(
+    metadata: &mut KanbanMetadata,
+    section: &str,
+    label: &str,
+    value: String,
+) {
+    match (section, label) {
+        ("mode", "type") => metadata.mode_type = Some(value),
+        ("mode", "autonomy level") => metadata.autonomy_level = Some(value),
+        ("mode", "owner/session") => metadata.owner_session = Some(value),
+        ("mode", "last updated") => metadata.last_updated = Some(value),
+        ("mode", "allowed actions") | ("autonomy", "allowed actions") => {
+            metadata.allowed_actions = parse_list(&value)
+        }
+        ("mode", "forbidden actions") | ("autonomy", "forbidden actions") => {
+            metadata.forbidden_actions = parse_list(&value)
+        }
+        ("mode", "time/budget")
+        | ("mode", "time budget")
+        | ("autonomy", "time/budget")
+        | ("autonomy", "time budget") => metadata.time_budget = Some(value),
+        ("mode", "stop conditions") | ("autonomy", "stop conditions") => {
+            metadata.stop_conditions = parse_list(&value)
+        }
+        ("mode", "lane persona")
+        | ("mode", "persona")
+        | ("autonomy", "lane persona")
+        | ("autonomy", "persona") => metadata.lane_persona = Some(value),
+        ("lane", "current lane") => metadata.current_lane = Some(value),
+        ("lane", "substate") => metadata.substate = Some(value),
+        ("lane", "return count") => metadata.return_count = value.parse::<u32>().ok(),
+        ("lane", "target return lane") => metadata.target_return_lane = Some(value),
+        ("repo/branch/pr", "repo(s)") | ("repo/branch/pr", "repo") => {
+            metadata.repos = parse_csv(&value)
+        }
+        ("repo/branch/pr", "base branch") => metadata.base_branch = Some(value),
+        ("repo/branch/pr", "feature branch") => metadata.feature_branch = Some(value),
+        ("repo/branch/pr", "pr") => metadata.pr = Some(value),
+        ("repo/branch/pr", "pr number") | ("repo/branch/pr", "pr #") => {
+            metadata.pr_number = Some(value)
+        }
+        ("repo/branch/pr", "pr url") | ("repo/branch/pr", "pr link") => {
+            metadata.pr_url = Some(value)
+        }
+        ("repo/branch/pr", "pr state") | ("repo/branch/pr", "merge state") => {
+            metadata.pr_state = Some(value)
+        }
+        ("repo/branch/pr", "pr ci") | ("repo/branch/pr", "ci state") => {
+            metadata.pr_ci = Some(value)
+        }
+        ("repo/branch/pr", "pr task link") | ("repo/branch/pr", "task link") => {
+            metadata.pr_task_link = Some(value)
+        }
+        ("repo/branch/pr", "deploy target") => metadata.deploy_target = Some(value),
+        ("handoff", "next action") => metadata.handoff_next_action = Some(value),
+        ("handoff", "resume prompt") => metadata.handoff_resume_prompt = Some(value),
+        ("handoff", "evidence") => metadata.handoff_evidence = Some(value),
+        ("pushback", "failed check") => pushback_mut(metadata).failed_check = Some(value),
+        ("pushback", "observed") => pushback_mut(metadata).observed = Some(value),
+        ("pushback", "expected") => pushback_mut(metadata).expected = Some(value),
+        ("pushback", "repro") => pushback_mut(metadata).repro = Some(value),
+        ("pushback", "evidence") => pushback_mut(metadata).evidence = Some(value),
+        ("pushback", "return criteria") => pushback_mut(metadata).return_criteria = Some(value),
+        ("scheduler", "run state") => scheduler_mut(metadata).run_state = Some(value),
+        ("scheduler", "run id") => scheduler_mut(metadata).run_id = Some(value),
+        ("scheduler", "attempt") => scheduler_mut(metadata).attempt = value.parse::<u32>().ok(),
+        ("scheduler", "controller") => scheduler_mut(metadata).controller = Some(value),
+        ("scheduler", "task path") => scheduler_mut(metadata).task_path = Some(value),
+        ("scheduler", "version") => scheduler_mut(metadata).version = Some(value),
+        ("scheduler", "pi session") => scheduler_mut(metadata).pi_session = Some(value),
+        ("scheduler", "pi session name") => scheduler_mut(metadata).pi_session_name = Some(value),
+        ("scheduler", "pi session path") => scheduler_mut(metadata).pi_session_path = Some(value),
+        ("scheduler", "continuation of") => scheduler_mut(metadata).continuation_of = Some(value),
+        ("scheduler", "started") => scheduler_mut(metadata).started = Some(value),
+        ("scheduler", "deadline") => scheduler_mut(metadata).deadline = Some(value),
+        ("scheduler", "last heartbeat") => scheduler_mut(metadata).last_heartbeat = Some(value),
+        ("scheduler", "pause requested") => scheduler_mut(metadata).pause_requested = Some(value),
+        ("scheduler", "stop requested") => scheduler_mut(metadata).stop_requested = Some(value),
+        ("scheduler", "stop reason") => scheduler_mut(metadata).stop_reason = Some(value),
+        ("scheduler", "last outcome") => scheduler_mut(metadata).last_outcome = Some(value),
+        _ => {}
+    }
+}
+
+fn finalize_kanban_metadata(mut metadata: KanbanMetadata) -> KanbanMetadata {
     if metadata
         .pushback
         .as_ref()

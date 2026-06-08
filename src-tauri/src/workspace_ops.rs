@@ -389,67 +389,104 @@ fn collect_workspace_file_search_results(
         return Ok(());
     }
 
+    for entry in sorted_workspace_entries(current_path)? {
+        if results.len() >= max_results {
+            break;
+        }
+        handle_search_entry(workspace_root, query, max_results, results, entry);
+    }
+
+    Ok(())
+}
+
+fn sorted_workspace_entries(current_path: &Path) -> Result<Vec<fs::DirEntry>, String> {
     let mut entries = fs::read_dir(current_path)
         .map_err(|err| format!("Failed to read {}: {}", current_path.display(), err))?
         .collect::<Result<Vec<_>, _>>()
         .map_err(|err| format!("Failed to enumerate {}: {}", current_path.display(), err))?;
     entries.sort_by_key(|entry| entry.file_name().to_string_lossy().to_lowercase());
+    Ok(entries)
+}
 
-    for entry in entries {
-        if results.len() >= max_results {
-            break;
-        }
+fn handle_search_entry(
+    workspace_root: &Path,
+    query: &str,
+    max_results: usize,
+    results: &mut Vec<FileSearchResult>,
+    entry: fs::DirEntry,
+) {
+    let file_name = entry.file_name().to_string_lossy().to_string();
+    let entry_path = entry.path();
+    let Ok(metadata) = entry.metadata() else {
+        return;
+    };
 
-        let file_name = entry.file_name().to_string_lossy().to_string();
-        let entry_path = entry.path();
-        let metadata = match entry.metadata() {
-            Ok(metadata) => metadata,
-            Err(_) => continue,
-        };
+    if metadata.is_dir() {
+        search_directory_entry(
+            workspace_root,
+            &entry_path,
+            &file_name,
+            query,
+            max_results,
+            results,
+        );
+    } else if metadata.is_file() {
+        maybe_push_file_search_result(workspace_root, &entry_path, file_name, query, results);
+    }
+}
 
-        if metadata.is_dir() {
-            if should_skip_search_directory(&file_name) {
-                continue;
-            }
-
-            // T073: a single unreadable directory must not kill the entire search.
-            // Log the error and continue — we already have partial results.
-            if let Err(err) = collect_workspace_file_search_results(
-                workspace_root,
-                &entry_path,
-                query,
-                max_results,
-                results,
-            ) {
-                eprintln!(
-                    "[search_workspace_files] skipping directory {}: {}",
-                    entry_path.display(),
-                    err
-                );
-            }
-            continue;
-        }
-
-        if !metadata.is_file() {
-            continue;
-        }
-
-        let relative_path = entry_path
-            .strip_prefix(workspace_root)
-            .map(|path| path.display().to_string())
-            .unwrap_or_else(|_| entry_path.display().to_string());
-        let file_name_lower = file_name.to_lowercase();
-
-        if file_name_lower.contains(query) {
-            results.push(FileSearchResult {
-                name: file_name,
-                path: entry_path.display().to_string(),
-                relative_path,
-            });
-        }
+fn search_directory_entry(
+    workspace_root: &Path,
+    entry_path: &Path,
+    file_name: &str,
+    query: &str,
+    max_results: usize,
+    results: &mut Vec<FileSearchResult>,
+) {
+    if should_skip_search_directory(file_name) {
+        return;
     }
 
-    Ok(())
+    // T073: a single unreadable directory must not kill the entire search.
+    // Log the error and continue — we already have partial results.
+    if let Err(err) = collect_workspace_file_search_results(
+        workspace_root,
+        entry_path,
+        query,
+        max_results,
+        results,
+    ) {
+        eprintln!(
+            "[search_workspace_files] skipping directory {}: {}",
+            entry_path.display(),
+            err
+        );
+    }
+}
+
+fn maybe_push_file_search_result(
+    workspace_root: &Path,
+    entry_path: &Path,
+    file_name: String,
+    query: &str,
+    results: &mut Vec<FileSearchResult>,
+) {
+    if !file_name.to_lowercase().contains(query) {
+        return;
+    }
+
+    results.push(FileSearchResult {
+        relative_path: workspace_relative_display_path(workspace_root, entry_path),
+        name: file_name,
+        path: entry_path.display().to_string(),
+    });
+}
+
+fn workspace_relative_display_path(workspace_root: &Path, entry_path: &Path) -> String {
+    entry_path
+        .strip_prefix(workspace_root)
+        .map(|path| path.display().to_string())
+        .unwrap_or_else(|_| entry_path.display().to_string())
 }
 
 fn should_skip_search_directory(name: &str) -> bool {
