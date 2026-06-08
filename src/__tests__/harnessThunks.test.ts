@@ -29,6 +29,7 @@ vi.mock("../services/workspace", () => ({
 }));
 
 const TASK_PATH = "/ws/epics/E0001-test-epic/T001-test-task";
+const OTHER_TASK_PATH = "/ws/epics/E0001-test-epic/T002-other-task";
 const WS = makeWorkspaceSummary({
   root: "/ws",
   epics: [
@@ -47,6 +48,17 @@ const WS = makeWorkspaceSummary({
           statusText: "In progress",
           progressText: "60%",
           progressPercent: 60,
+          lock: null,
+        },
+        {
+          id: "T002",
+          slug: "other-task",
+          path: OTHER_TASK_PATH,
+          hasChecklist: true,
+          latestVersion: "v1",
+          statusText: "In progress",
+          progressText: "10%",
+          progressPercent: 10,
           lock: null,
         },
       ],
@@ -106,6 +118,33 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.cockpitPlanPath).toBe(`${TASK_PATH}/v1/plan.md`);
     expect(state.sessions.byId[1]?.cockpitPlanContent).toContain("# Test checklist");
     expect(state.uiPrefs.cockpitVisible).toBe(false);
+  });
+
+  it("does not let heuristic activation overwrite explicit Kanban session context", async () => {
+    const store = createStore();
+    store.dispatch({ type: "sessions/sessionCreated", payload: 1 });
+    store.dispatch({
+      type: "harness/piRpcSessionRegistered",
+      payload: {
+        cockpitSessionId: 1,
+        rpcSessionId: "kanban-task-workflow-1",
+        context: {
+          runId: "workflow-1",
+          epicId: "E0001",
+          taskId: "T001",
+          taskSlug: "test-task",
+          taskPath: TASK_PATH,
+        },
+      },
+    });
+    store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
+
+    await store.dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: TASK_PATH }));
+    await store.dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: OTHER_TASK_PATH }));
+
+    const state = store.getState() as RootState;
+    expect(state.sessions.byId[1]?.taskPath).toBe(TASK_PATH);
+    expect(selectCockpitTaskPath(state)).toBe(TASK_PATH);
   });
 
   it("does not activate a task for a plain embedded Pi session", async () => {

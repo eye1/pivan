@@ -7,6 +7,18 @@ import { applySessionActivityEvent } from "../../harness/activity";
 
 type SessionActivityBySession = Record<number, SessionActivity>;
 
+interface PiRpcSessionContext {
+  cockpitSessionId: number;
+  rpcSessionId: string;
+  runId: string | null;
+  epicId: string | null;
+  taskId: string;
+  taskSlug: string;
+  taskPath: string;
+}
+
+type PiRpcSessionContextInput = Omit<PiRpcSessionContext, "cockpitSessionId" | "rpcSessionId">;
+
 /** @public */
 export interface HarnessState {
   sessionStatuses: Record<number, AgentStatus>;
@@ -18,6 +30,8 @@ export interface HarnessState {
   piRpcSessionIdByCockpitId: Record<number, string>;
   /** Optional display labels for Pi RPC tabs keyed by numeric cockpit session ID. */
   piRpcSessionLabelByCockpitId: Record<number, string>;
+  /** Explicit Kanban task context keyed by numeric cockpit session ID. */
+  piRpcSessionContextByCockpitId: Record<number, PiRpcSessionContext>;
 }
 
 const initialState: HarnessState = {
@@ -27,6 +41,7 @@ const initialState: HarnessState = {
   piRpcSessionIds: [],
   piRpcSessionIdByCockpitId: {},
   piRpcSessionLabelByCockpitId: {},
+  piRpcSessionContextByCockpitId: {},
 };
 
 export const harnessSlice = createSlice({
@@ -112,12 +127,19 @@ export const harnessSlice = createSlice({
     piRpcSessionRegistered(
       state,
       action: PayloadAction<
-        number | { cockpitSessionId: number; rpcSessionId: string; label?: string | null }
+        | number
+        | {
+            cockpitSessionId: number;
+            rpcSessionId: string;
+            label?: string | null;
+            context?: PiRpcSessionContextInput | null;
+          }
       >,
     ) {
       const cockpitSessionId =
         typeof action.payload === "number" ? action.payload : action.payload.cockpitSessionId;
       state.piRpcSessionLabelByCockpitId ??= {};
+      state.piRpcSessionContextByCockpitId ??= {};
       if (!state.piRpcSessionIds.includes(cockpitSessionId)) {
         state.piRpcSessionIds.push(cockpitSessionId);
       }
@@ -127,15 +149,27 @@ export const harnessSlice = createSlice({
         if (label) {
           state.piRpcSessionLabelByCockpitId[cockpitSessionId] = label;
         }
+        const context = action.payload.context;
+        if (context?.taskPath && context.taskId && context.taskSlug) {
+          state.piRpcSessionContextByCockpitId[cockpitSessionId] = {
+            ...context,
+            cockpitSessionId,
+            rpcSessionId: action.payload.rpcSessionId,
+            runId: context.runId ?? null,
+            epicId: context.epicId ?? null,
+          };
+        }
       }
     },
 
     piRpcSessionUnregistered(state, action: PayloadAction<number>) {
       const sid = action.payload;
       state.piRpcSessionLabelByCockpitId ??= {};
+      state.piRpcSessionContextByCockpitId ??= {};
       state.piRpcSessionIds = state.piRpcSessionIds.filter((id) => id !== sid);
       delete state.piRpcSessionIdByCockpitId[sid];
       delete state.piRpcSessionLabelByCockpitId[sid];
+      delete state.piRpcSessionContextByCockpitId[sid];
       if (state.liveCockpitSessionId === sid) {
         state.liveCockpitSessionId = null;
       }

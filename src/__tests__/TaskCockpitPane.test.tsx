@@ -214,6 +214,71 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("T001 — test")).toBeTruthy();
   });
 
+  it("renders explicit Kanban session context instead of a stale remembered task path", () => {
+    const kanbanTask = makeTaskSummary({
+      id: "T190",
+      slug: "kanban-cockpit-status-context",
+      path: "/ws/epics/E0007/T190-kanban-cockpit-status-context",
+      latestVersion: "v1",
+    });
+    const wrongTask = makeTaskSummary({
+      id: "T999",
+      slug: "wrong-task",
+      path: "/ws/epics/E0007/T999-wrong-task",
+      latestVersion: "v1",
+    });
+
+    renderCockpit({
+      workspace: {
+        summary: makeWorkspaceSummary({
+          epics: [
+            {
+              id: "E0007",
+              slug: "repohub-gui",
+              path: "/ws/epics/E0007",
+              statusText: null,
+              tasks: [kanbanTask, wrongTask],
+            },
+          ],
+        }),
+      },
+      harness: {
+        liveCockpitSessionId: 7,
+        piRpcSessionContextByCockpitId: {
+          "7": {
+            cockpitSessionId: 7,
+            rpcSessionId: "kanban-task-workflow-1",
+            runId: "workflow-1",
+            epicId: "E0007",
+            taskId: "T190",
+            taskSlug: "kanban-cockpit-status-context",
+            taskPath: kanbanTask.path,
+          },
+        },
+      },
+      sessions: {
+        byId: {
+          "7": {
+            taskPath: wrongTask.path,
+            cockpitChecklistPath: `${wrongTask.path}/v1/checklist.md`,
+            cockpitChecklistContent: "# Wrong Checklist",
+            cockpitTracePath: null,
+            cockpitTraceContent: null,
+            cockpitPlanPath: null,
+            cockpitPlanContent: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+            reviewComments: [],
+            overallByTurn: {},
+          },
+        },
+      },
+    });
+
+    expect(screen.getByText("T190 — kanban-cockpit-status-context")).toBeTruthy();
+    expect(screen.queryByText("T999 — wrong-task")).toBeNull();
+  });
+
   it("switches plan into the cockpit instead of opening a separate rail", () => {
     const task = makeTaskSummary({
       id: "T001",

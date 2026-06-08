@@ -25,6 +25,7 @@ const emptyState: HarnessState = {
   piRpcSessionIds: [],
   piRpcSessionIdByCockpitId: {},
   piRpcSessionLabelByCockpitId: {},
+  piRpcSessionContextByCockpitId: {},
 };
 
 function reduce(
@@ -184,17 +185,34 @@ describe("harnessSlice — session ID management", () => {
         cockpitSessionId: 3,
         rpcSessionId: "sid-3",
         label: "T183 kanban-pi-session-tab-task-naming",
+        context: {
+          runId: "workflow-20260608-123603",
+          epicId: "E0007",
+          taskId: "T183",
+          taskSlug: "kanban-pi-session-tab-task-naming",
+          taskPath: "/ws/epics/E0007-repohub-gui/T183-kanban-pi-session-tab-task-naming",
+        },
       }),
     );
     expect(state.piRpcSessionIds).toEqual([3]);
     expect(state.piRpcSessionIdByCockpitId[3]).toBe("sid-3");
     expect(state.piRpcSessionLabelByCockpitId[3]).toBe("T183 kanban-pi-session-tab-task-naming");
+    expect(state.piRpcSessionContextByCockpitId[3]).toEqual({
+      cockpitSessionId: 3,
+      rpcSessionId: "sid-3",
+      runId: "workflow-20260608-123603",
+      epicId: "E0007",
+      taskId: "T183",
+      taskSlug: "kanban-pi-session-tab-task-naming",
+      taskPath: "/ws/epics/E0007-repohub-gui/T183-kanban-pi-session-tab-task-naming",
+    });
 
     state = reduce(state, userLiveSessionChanged(3));
     state = reduce(state, piRpcSessionUnregistered(3));
     expect(state.piRpcSessionIds).toEqual([]);
     expect(state.piRpcSessionIdByCockpitId[3]).toBeUndefined();
     expect(state.piRpcSessionLabelByCockpitId[3]).toBeUndefined();
+    expect(state.piRpcSessionContextByCockpitId[3]).toBeUndefined();
     expect(state.liveCockpitSessionId).toBeNull();
   });
 });

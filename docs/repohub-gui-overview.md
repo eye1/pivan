@@ -283,7 +283,7 @@ There is no embedded-terminal GUI/backend support: no PTY commands, no xterm sur
 
 The cockpit is keyed by `harness.liveCockpitSessionId` (a numeric Pi RPC cockpit session ID). `PiSessionPanel` is Pi-only and marks a Pi tab as the live session when selected.
 
-The GUI remembers which task belongs to a Pi RPC cockpit session in `sessionsSlice.byId[sid].taskPath`. Task activation is file-watcher driven: a changed `epics/<epic>/<task>/.lock` path is converted to a task path, then applied only if the current live session is a registered Pi RPC cockpit session.
+For Kanban-started Pi RPC sessions, the GUI stores explicit task context in `harnessSlice.piRpcSessionContextByCockpitId[sid]` at session registration time; cockpit task selectors prefer that context so later heuristic activity cannot retarget the session to another task. Manual/non-Kanban Pi sessions keep the fallback `sessionsSlice.byId[sid].taskPath` mapping. Task activation is file-watcher driven for fallback paths: a changed `epics/<epic>/<task>/.lock` path is converted to a task path, then applied only if the current live session is a registered Pi RPC cockpit session and does not conflict with explicit Kanban context.
 
 Clicking a Pi tab dispatches `userLiveSessionChanged(sid)` — a single fact — and that's it. The cockpit body re-derives via selectors keyed on `liveCockpitSessionId`, so it shows the new session's per-session content automatically. The sidebar selection and active tab do **not** follow the Pi tab click (post-T057 strict separation — see A14 in `state-architecture.md`).
 

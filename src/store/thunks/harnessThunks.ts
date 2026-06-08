@@ -60,6 +60,11 @@ export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
     if (targetSessionId === null) return;
     if (!state.harness.piRpcSessionIds.includes(targetSessionId)) return;
 
+    const explicitContext = state.harness.piRpcSessionContextByCockpitId?.[targetSessionId] ?? null;
+    if (explicitContext && explicitContext.taskPath !== taskPath) {
+      return;
+    }
+
     if (filePaths.length > 0) {
       await dispatch(refreshTouchedFiles(filePaths)).unwrap();
     }

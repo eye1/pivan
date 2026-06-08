@@ -41,7 +41,19 @@ describe("harnessSelectors — default state", () => {
 describe("harnessSelectors — populated state", () => {
   function makePopulatedStore() {
     const store = createTestStore();
-    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 1, rpcSessionId: "sid-1" }));
+    store.dispatch(
+      piRpcSessionRegistered({
+        cockpitSessionId: 1,
+        rpcSessionId: "sid-1",
+        context: {
+          runId: "workflow-1",
+          epicId: "E0007",
+          taskId: "T190",
+          taskSlug: "kanban-cockpit-status-context",
+          taskPath: "/ws/epics/E0007-repohub-gui/T190-kanban-cockpit-status-context",
+        },
+      }),
+    );
     store.dispatch(userLiveSessionChanged(1));
     store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "editing" }));
     store.dispatch(

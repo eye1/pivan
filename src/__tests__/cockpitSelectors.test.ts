@@ -3,10 +3,14 @@ import {
   agentBusy,
   agentIdle,
   fileEdited,
+  piRpcSessionRegistered,
   userLiveSessionChanged,
 } from "../store/slices/harnessSlice";
 import { cockpitDiffSelected, cockpitFollowLatestSet } from "../store/slices/sessionsSlice";
-import { selectDesiredCockpitDiff } from "../store/selectors/cockpitSelectors";
+import {
+  selectCockpitTaskPath,
+  selectDesiredCockpitDiff,
+} from "../store/selectors/cockpitSelectors";
 import { createTestStore } from "./factories/store";
 import type { RootState } from "../store/store";
 import type { EnhancedStore } from "@reduxjs/toolkit";
@@ -43,6 +47,55 @@ function seedTurns(
   store.dispatch(agentIdle({ sessionId: 1, now: 2000 }));
   return store;
 }
+
+// ---------------------------------------------------------------------------
+// selectCockpitTaskPath
+// ---------------------------------------------------------------------------
+
+describe("selectCockpitTaskPath", () => {
+  it("prefers explicit Kanban session context over heuristic remembered task path", () => {
+    const store = createStore();
+    store.dispatch(
+      piRpcSessionRegistered({
+        cockpitSessionId: 1,
+        rpcSessionId: "kanban-task-workflow-1",
+        context: {
+          runId: "workflow-1",
+          epicId: "E0007",
+          taskId: "T190",
+          taskSlug: "kanban-cockpit-status-context",
+          taskPath: "/ws/epics/E0007-repohub-gui/T190-kanban-cockpit-status-context",
+        },
+      }),
+    );
+    store.dispatch(
+      cockpitDiffSelected({
+        sessionId: 1,
+        selection: null,
+      }),
+    );
+    store.dispatch({
+      type: "sessions/taskRemembered",
+      payload: { sessionId: 1, taskPath: "/ws/epics/E0007-repohub-gui/T999-wrong" },
+    });
+
+    expect(selectCockpitTaskPath(store.getState() as RootState)).toBe(
+      "/ws/epics/E0007-repohub-gui/T190-kanban-cockpit-status-context",
+    );
+  });
+
+  it("falls back to remembered task path for non-Kanban/manual Pi sessions", () => {
+    const store = createStore();
+    store.dispatch({
+      type: "sessions/taskRemembered",
+      payload: { sessionId: 1, taskPath: "/ws/epics/E0007-repohub-gui/T001-manual" },
+    });
+
+    expect(selectCockpitTaskPath(store.getState() as RootState)).toBe(
+      "/ws/epics/E0007-repohub-gui/T001-manual",
+    );
+  });
+});
 
 // ---------------------------------------------------------------------------
 // selectDesiredCockpitDiff (also covers private selectVisibleTurnsForLiveSession)

@@ -5,9 +5,19 @@ import { selectTurns } from "./harnessSelectors";
 import { selectCockpitDiffSelection, selectCockpitFollowLatest } from "./sessionsSelectors";
 import { getTurnFiles, getVisibleTurns } from "../../lib/cockpit";
 
+const EMPTY_EXPLICIT_SESSION_CONTEXT_BY_ID = {};
+
 export const selectCockpitTaskPath = createSelector(
-  [(s: RootState) => s.harness.liveCockpitSessionId, (s: RootState) => s.sessions.byId],
-  (liveSid, byId) => (liveSid !== null ? (byId[liveSid]?.taskPath ?? null) : null),
+  [
+    (s: RootState) => s.harness.liveCockpitSessionId,
+    (s: RootState) =>
+      s.harness.piRpcSessionContextByCockpitId ?? EMPTY_EXPLICIT_SESSION_CONTEXT_BY_ID,
+    (s: RootState) => s.sessions.byId,
+  ],
+  (liveSid, explicitContextById, byId) => {
+    if (liveSid === null) return null;
+    return explicitContextById[liveSid]?.taskPath ?? byId[liveSid]?.taskPath ?? null;
+  },
 );
 
 export const selectCockpitChecklist = createSelector(

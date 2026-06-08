@@ -62,6 +62,18 @@ function kanbanPiSessionTabLabel(task: TaskSummary) {
   return `${task.id} ${task.slug}`;
 }
 
+function kanbanPiSessionContext(task: TaskSummary, runId: string) {
+  const epicFolder = task.path.match(/\/epics\/([^/]+)\//)?.[1] ?? null;
+  const epicId = epicFolder?.match(/^(E\d+)/)?.[1] ?? null;
+  return {
+    runId,
+    epicId,
+    taskId: task.id,
+    taskSlug: task.slug,
+    taskPath: task.path,
+  };
+}
+
 function extractRpcSessionId(value: string | null | undefined) {
   const trimmed = value?.trim();
   if (!trimmed || trimmed === "none") return null;
@@ -249,7 +261,14 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Tas
         }),
       );
       dispatch(sessionConnected(rpcSessionId));
-      dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId, label: sessionLabel }));
+      dispatch(
+        piRpcSessionRegistered({
+          cockpitSessionId,
+          rpcSessionId,
+          label: sessionLabel,
+          context: kanbanPiSessionContext(task, runId),
+        }),
+      );
       dispatch(userLiveSessionChanged(cockpitSessionId));
       await dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: task.path })).unwrap();
 
@@ -346,7 +365,14 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       await piRpcSendRaw(rpcSessionId, JSON.stringify({ type: "resume_session", sessionPath }));
       await piRpcSendInput(rpcSessionId, prompt);
       dispatch(sessionConnected(rpcSessionId));
-      dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId, label: sessionLabel }));
+      dispatch(
+        piRpcSessionRegistered({
+          cockpitSessionId,
+          rpcSessionId,
+          label: sessionLabel,
+          context: kanbanPiSessionContext(task, runId),
+        }),
+      );
       dispatch(userLiveSessionChanged(cockpitSessionId));
       await dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: task.path })).unwrap();
 
