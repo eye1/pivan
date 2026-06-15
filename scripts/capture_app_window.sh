@@ -3,9 +3,9 @@
 #
 # This is the single public screenshot helper for RepoHub GUI smoke evidence.
 # The window lookup runs here, but the actual screenshot is requested through
-# RepoHub GUI's bridge so the stable production app owns the screencapture child
-# process and its Screen Recording/TCC identity is used. Dev builds are targets
-# only; they should not capture other apps.
+# RepoHub GUI's local capture endpoint so the stable production app owns the
+# screencapture child process and its Screen Recording/TCC identity is used.
+# Dev builds are targets only; they should not capture other apps.
 set -eu
 
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
@@ -17,19 +17,28 @@ HEALTH_URL="http://127.0.0.1:${PORT}/health"
 
 cd "$ROOT_DIR"
 
-if ! curl -fsS "$HEALTH_URL" >/dev/null 2>&1; then
-  echo "RepoHub GUI production bridge is not healthy on port $PORT." >&2
-  echo "Start the stable production bridge before capture:" >&2
-  echo "  REPOHUB_SMOKE_BRIDGE_PORT=$PORT scripts/launch_prod_smoke_bridge.sh" >&2
-  echo "Then retry:" >&2
-  echo "  REPOHUB_CAPTURE_BRIDGE_PORT=$PORT scripts/capture_app_window.sh <out.png> <target-window-owner>" >&2
+health_payload=$(curl -fsS "$HEALTH_URL" 2>/dev/null || true)
+if [ -z "$health_payload" ]; then
+  echo "RepoHub GUI production capture endpoint is not healthy on port $PORT." >&2
+  echo "Expected current production builds to expose a local capture-only endpoint by default." >&2
+  echo "Diagnostics:" >&2
+  scripts/prod_app_identity.sh --no-guidance >&2 || true
+  echo "Next steps:" >&2
+  echo "  1. Rebuild/install/restart the stable production app from a build that includes the capture endpoint:" >&2
+  echo "     ./install-prod.sh && ./launch-prod.sh" >&2
+  echo "     (use launch-prod.sh, not LaunchServices 'open', so the capture endpoint environment is inherited)" >&2
+  echo "  2. If using a non-default port, launch production with REPOHUB_CAPTURE_BRIDGE_PORT=$PORT." >&2
+  echo "  3. Retry this helper; do not fall back to terminal/dev-owned screencapture for visual smoke." >&2
   exit 1
 fi
 
-# Ensure helper commands below talk to the production/smoke bridge, even if the
-# caller has a per-task dev bridge port in the environment for driving the target.
-unset REPOHUB_DEV_BRIDGE_PORT
-REPOHUB_SMOKE_BRIDGE_PORT="$PORT" scripts/dev_bridge.sh wait-health 60000 >/dev/null
+mode=$(printf '%s' "$health_payload" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("mode") or "unknown"))' 2>/dev/null || echo unknown)
+capture_enabled=$(printf '%s' "$health_payload" | python3 -c 'import json,sys; print("yes" if json.load(sys.stdin).get("captureWindow") else "no")' 2>/dev/null || echo no)
+if [ "$capture_enabled" != "yes" ]; then
+  echo "RepoHub GUI bridge on port $PORT is healthy but does not advertise capture-window support." >&2
+  echo "health=$health_payload" >&2
+  exit 1
+fi
 
 WINDOW_ID=$(swift "$ROOT_DIR/scripts/window_id.swift" "$OWNER")
 sleep 0.2
@@ -44,6 +53,11 @@ python3 -c 'import json,sys
 payload=json.loads(sys.stdin.read())
 if not payload.get("ok"):
     print(json.dumps(payload, indent=2), file=sys.stderr)
+    result = payload.get("result", {}) if isinstance(payload.get("result"), dict) else {}
+    error = result.get("error") or payload.get("error") or ""
+    if "could not create image from window" in error:
+        print("capture failed inside RepoHub GUI: macOS screencapture could not read the target window", file=sys.stderr)
+        print("verify the stable RepoHub GUI app has Screen Recording permission and was launched with ./launch-prod.sh, not LaunchServices open", file=sys.stderr)
     raise SystemExit(1)
 result=payload.get("result", {})
 owner=result.get("captureOwnerProcess") or "RepoHub GUI"
@@ -51,8 +65,13 @@ if owner != "RepoHub GUI":
     print(json.dumps(result, indent=2), file=sys.stderr)
     print(f"unexpected capture owner: {owner}", file=sys.stderr)
     raise SystemExit(1)
+if not result.get("pngSignatureOk"):
+    print(json.dumps(result, indent=2), file=sys.stderr)
+    print("capture output did not pass PNG signature check", file=sys.stderr)
+    raise SystemExit(1)
 print(result.get("outputPath") or result.get("out") or "")
 print(json.dumps(result, indent=2), file=sys.stderr)
 ' <<EOF
 $RESPONSE
 EOF
+printf 'captureBridgeMode=%s\n' "$mode" >&2

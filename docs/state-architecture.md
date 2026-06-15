@@ -324,7 +324,7 @@ Inline `localStorage.setItem` in a reducer is a Redux purity nit, but localStora
 - **Thunk tests:** mock Tauri `invoke`, dispatch thunk, assert action sequence.
 - **Component tests:** updated to wrap in `<Provider store={mockStore}>`.
 - **Integration:** existing `App.test.tsx` smoke test stays with a real store.
-- **Live visual smoke:** use the local HTTP bridge and targeted screenshot scripts documented in [dev-bridge.md](dev-bridge.md) when a test must drive local React state/Tauri runtime that Redux-only tests cannot reach. Production bridge runs are explicit opt-in with `REPOHUB_SMOKE_BRIDGE=1`.
+- **Live visual smoke:** use the local HTTP bridge and targeted screenshot scripts documented in [dev-bridge.md](dev-bridge.md) when a test must drive local React state/Tauri runtime that Redux-only tests cannot reach. Production exposes a capture-only endpoint by default for app-owned screenshots; full production UI-driving bridge runs are explicit opt-in with `REPOHUB_SMOKE_BRIDGE=1`.
 
 ---
 

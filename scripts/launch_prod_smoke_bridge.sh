@@ -58,7 +58,7 @@ if [ "$DRY_RUN" = "1" ]; then
 fi
 
 # Launch the app binary directly so the smoke-bridge environment is inherited.
-# LaunchServices `open` is convenient for normal use but is not reliable for env vars.
+# LaunchServices `open` is not reliable for bridge/capture environment or screenshot smoke.
 KM_REPO_TASKS_ROOT="$KM_REPO_TASKS_ROOT" REPOHUB_SMOKE_BRIDGE=1 REPOHUB_SMOKE_BRIDGE_PORT="$PORT" nohup "$APP_BIN" > "$LOG" 2>&1 &
 PID=$!
 

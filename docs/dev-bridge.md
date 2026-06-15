@@ -6,8 +6,8 @@ It is intentionally local and opt-in:
 
 - It binds only to `127.0.0.1`.
 - Dev builds enable it by default; disable with `REPOHUB_DEV_BRIDGE=0`.
-- Production builds disable it by default; enable only for smoke runs with `REPOHUB_SMOKE_BRIDGE=1` or `REPOHUB_DEV_BRIDGE=1`.
-- Change the port with `REPOHUB_DEV_BRIDGE_PORT` or `REPOHUB_SMOKE_BRIDGE_PORT`; default is `17654`.
+- Production builds expose a narrow capture-only endpoint by default so normal task screenshots can be app-owned; full UI-driving commands remain opt-in with `REPOHUB_SMOKE_BRIDGE=1` or `REPOHUB_DEV_BRIDGE=1`.
+- Change the port with `REPOHUB_DEV_BRIDGE_PORT`, `REPOHUB_SMOKE_BRIDGE_PORT`, or `REPOHUB_CAPTURE_BRIDGE_PORT`; default is `17654`.
 
 ## Start the app with bridge enabled
 
@@ -42,7 +42,7 @@ REPOHUB_DEV_BRIDGE_PORT=18191 scripts/dev_bridge.sh open-cockpit
 
 ### Production build
 
-For production smoke tests, install the app to a stable path first. If the operator asks an agent to “rebuild and restart production,” use the signed install flow and restart the installed app:
+For production smoke tests, install the app to a stable path first. Normal production exposes capture-only screenshot support by default. If the operator asks an agent to “rebuild and restart production,” use the signed install flow and restart the installed app with `launch-prod.sh`; it launches the binary inside the stable `.app` directly rather than using LaunchServices `open`, which preserves the shell environment and app-owned screenshot behavior in normal task flow:
 
 ```bash
 # From the RepoHub GUI repo root
@@ -56,8 +56,6 @@ pkill -f "RepoHub GUI.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
 KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-prod.sh
 ```
 
-For bridge smoke after install:
-
 Default path: `~/Applications/RepoHub GUI.app`. The installer builds the release bundle unless `--skip-build` is passed, copies it to the stable path, optionally signs it with `REPOHUB_CODESIGN_IDENTITY` / `--sign`, removes quarantine metadata, and prints identity diagnostics plus Screen Recording guidance. If `security find-identity -v -p codesigning` shows no identities, create one through Xcode → Settings → Accounts → Manage Certificates → `+` → Apple Development, then rerun `./install-prod.sh --sign "<identity name>"`.
 
 Before asking the operator to re-add Screen Recording, inspect the current app identity:
@@ -68,7 +66,7 @@ scripts/prod_app_identity.sh
 
 If the diagnostics still show the default stable path, `bundle_identifier=com.repohub.gui`, and the same `TeamIdentifier` as the already-allowed app, do not re-prompt just because the app was rebuilt. Re-escalate only when a screenshot actually fails, the launch path falls back to the target bundle/raw binary, the signature/team changes, or the app is not present in System Settings.
 
-Then launch the installed app binary directly so the bridge environment is inherited:
+For full UI-driving production smoke, use the dedicated helper to launch the same installed app binary with full bridge opt-in:
 
 ```bash
 KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks scripts/launch_prod_smoke_bridge.sh
@@ -86,7 +84,7 @@ KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks \
 
 If the installed app is missing, it falls back to `src-tauri/target/release/bundle/macos/RepoHub GUI.app`, but that fallback is less reliable for macOS Screen Recording permission persistence across rebuilds.
 
-Confirm the bridge is up:
+Confirm the capture/full bridge is up:
 
 ```bash
 curl -fsS http://127.0.0.1:17654/health
@@ -331,34 +329,35 @@ scripts/dev_bridge.sh get-memory
 
 ## Screenshot capture
 
-Use targeted app-window screenshots instead of full desktop screenshots. Start the stable production bridge first; the target owner/title is the window to capture, while the bridge port is the stable production RepoHub GUI app that owns Screen Recording.
+Use targeted app-window screenshots instead of full desktop screenshots. Current production builds expose a local capture-only endpoint by default; the target owner/title is the window to capture, while the bridge port is the stable production RepoHub GUI app that owns Screen Recording.
 
 ```bash
-REPOHUB_SMOKE_BRIDGE_PORT=17654 scripts/launch_prod_smoke_bridge.sh
 SCREENSHOT="tmp/screenshots/T123-window-smoke-$(date +%Y%m%d-%H%M%S).png"
 REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
   "$SCREENSHOT" \
   "RepoHub GUI Dev t123"
 ```
 
+Launch `scripts/launch_prod_smoke_bridge.sh` only when the smoke also needs full UI-driving commands from production. Screenshots alone should not require a second production instance.
+
 ### Smoke evidence contract
 
 Task smoke evidence should record a saved screenshot path whenever the changed behavior has a visual surface. Use repo-local scratch paths such as `tmp/screenshots/<task-id>-<short-scenario>-<YYYYMMDD-HHMMSS>.png`; task files should quote the exact path that was produced.
 
-Screenshots can be omitted when the task is non-visual, when the screenshot would not prove the behavior better than bridge/DOM assertions, or when capture fails for a known environment reason. In those cases, record the reason and include alternate evidence such as bridge command output, selector/text assertions, DOM or memory snapshots, command logs, or explicit operator-observed verification. If screenshot capture fails, include `scripts/prod_app_identity.sh` output with the failure so the next step can distinguish stable installed app identity from target-bundle fallback or changed signing state.
+Screenshots can be omitted when the task is non-visual or when the screenshot would not prove the behavior better than bridge/DOM assertions. For visual tasks where a screenshot should work, repeated capture failure is not completion evidence by itself: record either a valid PNG path or an explicit operator-accepted blocker/fallback. If screenshot capture fails, include `scripts/capture_app_window.sh` output and `scripts/prod_app_identity.sh` output with the failure so the next step can distinguish stable installed app identity from target-bundle fallback, changed signing state, missing capture endpoint, target-window miss, or TCC denial.
 
 Implementation:
 
 - `scripts/window_id.swift` locates an on-screen Tauri window by owner/title substring (`repohub-gui` by default) and activates it.
-- `scripts/capture_app_window.sh` locates the target window, ensures the stable production bridge is running, then asks RepoHub GUI to capture from inside the app-owned process tree. This is the single public screenshot helper for task smoke evidence.
+- `scripts/capture_app_window.sh` locates the target window, verifies the stable production capture endpoint is healthy, then asks RepoHub GUI to capture from inside the app-owned process tree. This is the single public screenshot helper for task smoke evidence.
 
-macOS Screen Recording permission is required for the responsible process running the capture. For normal task smoke, the responsible process must be the stable production RepoHub GUI app, not the dev build and not the terminal. Production RepoHub GUI may create/launch dev builds during agentic coding, but screenshot requests should go through the production bridge/native capture path so only the stable signed production app needs Screen Recording permission. Dev builds are screenshot targets only; they should not capture other apps.
+macOS Screen Recording permission is required for the responsible process running the capture. For normal task smoke, the responsible process must be the stable production RepoHub GUI app, not the dev build and not the terminal. Production RepoHub GUI may create/launch dev builds during agentic coding, but screenshot requests should go through the production capture endpoint so only the stable signed production app needs Screen Recording permission. Dev builds are screenshot targets only; they should not capture other apps.
 
 If `scripts/capture_app_window.sh` fails, include the helper output and `scripts/prod_app_identity.sh` output so the next step is based on the actual path/signature/fallback/process state. Do not ask the operator to grant Screen Recording to each generated dev identity.
 
 ## Smoke-test helper
 
-`smoke_pi_bridge.sh` runs a minimal end-to-end GUI smoke path. It drives the bridge selected by `scripts/dev_bridge.sh`, but captures via the production/native bridge path; set `REPOHUB_CAPTURE_BRIDGE_PORT` to the stable production bridge and `REPOHUB_SMOKE_WINDOW_OWNER` to the target app label when smoking a dev build.
+`smoke_pi_bridge.sh` runs a minimal end-to-end GUI smoke path. It drives the bridge selected by `scripts/dev_bridge.sh`, but captures via the production-owned capture endpoint; set `REPOHUB_CAPTURE_BRIDGE_PORT` to the stable production capture endpoint and `REPOHUB_SMOKE_WINDOW_OWNER` to the target app label when smoking a dev build.
 
 1. bounded bridge health wait
 2. open cockpit
@@ -445,8 +444,8 @@ Remaining useful future additions:
 
 ## Caveats
 
-- The bridge is for smoke/control loops, not always-on production automation.
-- Production bridge use must be explicitly opt-in per launch.
+- The capture-only endpoint is for app-owned screenshot evidence, not general production automation.
+- Full production bridge use for UI-driving commands remains explicitly opt-in per launch.
 - Pi tab state is local React state in `PiSessionPanel`, so not everything can be done via pure Redux dispatch.
 - `send-pi-input` requires an active Pi session and may still depend on model/API availability unless the input is a local slash command such as `/name`.
 - Screenshots review current live Tauri state; browser/Vite preview screenshots are not equivalent.

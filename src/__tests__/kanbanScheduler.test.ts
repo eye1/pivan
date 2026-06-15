@@ -169,6 +169,8 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("not separate Kanban lanes");
     expect(prompt).toContain("For source changes, follow the active task/epic branch, PR");
     expect(prompt).toContain("For E0007 GUI source changes");
+    expect(prompt).toContain("record a valid screenshot path");
+    expect(prompt).toContain("repeated screenshot failures are not completion evidence");
     expect(prompt).not.toContain("One-session completion contract for E0007 repo-changing tasks");
     expect(prompt).not.toContain(
       "Run required focused validation, full validation, and the E0007 dev-app smoke",

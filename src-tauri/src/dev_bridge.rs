@@ -32,11 +32,14 @@ fn lock_pending_commands() -> MutexGuard<'static, HashMap<String, Arc<PendingCom
 }
 
 pub(crate) fn start<R: Runtime>(app: AppHandle<R>) {
-    if !is_bridge_enabled() {
+    let mode = bridge_mode_for_current_env();
+    if mode == BridgeMode::Disabled {
         return;
     }
     let port = std::env::var("REPOHUB_DEV_BRIDGE_PORT")
         .or_else(|_| std::env::var("REPOHUB_SMOKE_BRIDGE_PORT"))
+        .or_else(|_| std::env::var("REPOHUB_CAPTURE_BRIDGE_PORT"))
+        .or_else(|_| std::env::var("REPOHUB_PROD_BRIDGE_PORT"))
         .ok()
         .and_then(|raw| raw.parse::<u16>().ok())
         .unwrap_or(DEFAULT_PORT);
@@ -49,35 +52,58 @@ pub(crate) fn start<R: Runtime>(app: AppHandle<R>) {
                 return;
             }
         };
-        eprintln!("[dev-bridge] listening on http://127.0.0.1:{port}");
+        eprintln!(
+            "[dev-bridge] listening on http://127.0.0.1:{port} ({})",
+            bridge_mode_label(mode)
+        );
         for incoming in listener.incoming() {
             match incoming {
-                Ok(stream) => handle_stream(&app, stream),
+                Ok(stream) => handle_stream(&app, stream, mode),
                 Err(err) => eprintln!("[dev-bridge] accept error: {err}"),
             }
         }
     });
 }
 
-fn is_bridge_enabled() -> bool {
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum BridgeMode {
+    Disabled,
+    CaptureOnly,
+    Full,
+}
+
+fn bridge_mode_for_current_env() -> BridgeMode {
     let dev_bridge = std::env::var("REPOHUB_DEV_BRIDGE").ok();
     let smoke_bridge = std::env::var("REPOHUB_SMOKE_BRIDGE").ok();
-    bridge_enabled_for_env(
+    let capture_bridge = std::env::var("REPOHUB_CAPTURE_BRIDGE").ok();
+    bridge_mode_for_env(
         cfg!(debug_assertions),
         dev_bridge.as_deref(),
         smoke_bridge.as_deref(),
+        capture_bridge.as_deref(),
     )
 }
 
-fn bridge_enabled_for_env(
+fn bridge_mode_for_env(
     debug_build: bool,
     dev_bridge: Option<&str>,
     smoke_bridge: Option<&str>,
-) -> bool {
+    capture_bridge: Option<&str>,
+) -> BridgeMode {
     if debug_build {
-        return dev_bridge != Some("0");
+        return if dev_bridge == Some("0") {
+            BridgeMode::Disabled
+        } else {
+            BridgeMode::Full
+        };
     }
-    is_truthy(smoke_bridge) || is_truthy(dev_bridge)
+    if is_truthy(smoke_bridge) || is_truthy(dev_bridge) {
+        return BridgeMode::Full;
+    }
+    if is_falsey(capture_bridge) {
+        return BridgeMode::Disabled;
+    }
+    BridgeMode::CaptureOnly
 }
 
 fn is_truthy(value: Option<&str>) -> bool {
@@ -87,8 +113,15 @@ fn is_truthy(value: Option<&str>) -> bool {
     )
 }
 
-fn handle_stream<R: Runtime>(app: &AppHandle<R>, mut stream: TcpStream) {
-    match read_request(&mut stream).and_then(|request| handle_request(app, request)) {
+fn is_falsey(value: Option<&str>) -> bool {
+    matches!(
+        value,
+        Some("0" | "false" | "FALSE" | "no" | "NO" | "off" | "OFF")
+    )
+}
+
+fn handle_stream<R: Runtime>(app: &AppHandle<R>, mut stream: TcpStream, mode: BridgeMode) {
+    match read_request(&mut stream).and_then(|request| handle_request(app, request, mode)) {
         Ok(response) => {
             let _ = stream.write_all(response.as_bytes());
         }
@@ -183,6 +216,7 @@ fn find_header_end(buffer: &[u8]) -> Option<usize> {
 fn handle_request<R: Runtime>(
     app: &AppHandle<R>,
     request: Request,
+    mode: BridgeMode,
 ) -> Result<String, (u16, String)> {
     if request.method == "OPTIONS" {
         return Ok(empty_response(204));
@@ -193,8 +227,10 @@ fn handle_request<R: Runtime>(
             &serde_json::json!({
                 "ok": true,
                 "name": "repohub-dev-bridge",
-                "endpoints": ["GET /health", "POST /command"],
-                "resultCommands": true,
+                "mode": bridge_mode_label(mode),
+                "endpoints": bridge_endpoints(mode),
+                "resultCommands": mode == BridgeMode::Full,
+                "captureWindow": true,
             }),
         ));
     }
@@ -226,6 +262,12 @@ fn handle_request<R: Runtime>(
     if command_type == "capture-window" {
         return Ok(handle_capture_window_command(&payload, &request_id));
     }
+    if mode == BridgeMode::CaptureOnly {
+        return Err((
+            403,
+            "production capture bridge accepts only capture-window; launch with REPOHUB_SMOKE_BRIDGE=1 for full smoke control commands".to_string(),
+        ));
+    }
 
     let pending = register_pending_command(&request_id);
     app.emit("repohub-dev-bridge", payload.clone())
@@ -250,6 +292,22 @@ fn handle_request<R: Runtime>(
             "result": result,
         }),
     ))
+}
+
+fn bridge_mode_label(mode: BridgeMode) -> &'static str {
+    match mode {
+        BridgeMode::Disabled => "disabled",
+        BridgeMode::CaptureOnly => "capture-only",
+        BridgeMode::Full => "full",
+    }
+}
+
+fn bridge_endpoints(mode: BridgeMode) -> Vec<&'static str> {
+    match mode {
+        BridgeMode::Disabled => Vec::new(),
+        BridgeMode::CaptureOnly => vec!["GET /health", "POST /command capture-window"],
+        BridgeMode::Full => vec!["GET /health", "POST /command"],
+    }
 }
 
 fn handle_capture_window_command(payload: &JsonValue, request_id: &str) -> String {
@@ -388,23 +446,57 @@ fn json_response(status: u16, body: &JsonValue) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::bridge_enabled_for_env;
+    use super::{bridge_endpoints, bridge_mode_for_env, BridgeMode};
 
     #[test]
-    fn bridge_enabled_by_default_only_for_debug_builds() {
-        assert!(bridge_enabled_for_env(true, None, None));
-        assert!(!bridge_enabled_for_env(false, None, None));
+    fn debug_bridge_defaults_to_full_control() {
+        assert_eq!(
+            bridge_mode_for_env(true, None, None, None),
+            BridgeMode::Full
+        );
     }
 
     #[test]
     fn debug_bridge_can_be_disabled() {
-        assert!(!bridge_enabled_for_env(true, Some("0"), None));
+        assert_eq!(
+            bridge_mode_for_env(true, Some("0"), None, None),
+            BridgeMode::Disabled
+        );
     }
 
     #[test]
-    fn release_bridge_requires_explicit_opt_in() {
-        assert!(bridge_enabled_for_env(false, None, Some("1")));
-        assert!(bridge_enabled_for_env(false, Some("true"), None));
-        assert!(!bridge_enabled_for_env(false, Some("0"), Some("0")));
+    fn release_bridge_defaults_to_capture_only() {
+        assert_eq!(
+            bridge_mode_for_env(false, None, None, None),
+            BridgeMode::CaptureOnly
+        );
+    }
+
+    #[test]
+    fn release_full_bridge_requires_explicit_opt_in() {
+        assert_eq!(
+            bridge_mode_for_env(false, None, Some("1"), None),
+            BridgeMode::Full
+        );
+        assert_eq!(
+            bridge_mode_for_env(false, Some("true"), None, None),
+            BridgeMode::Full
+        );
+    }
+
+    #[test]
+    fn release_capture_bridge_can_be_disabled() {
+        assert_eq!(
+            bridge_mode_for_env(false, Some("0"), Some("0"), Some("0")),
+            BridgeMode::Disabled
+        );
+    }
+
+    #[test]
+    fn capture_only_endpoint_list_is_narrow() {
+        assert_eq!(
+            bridge_endpoints(BridgeMode::CaptureOnly),
+            vec!["GET /health", "POST /command capture-window"]
+        );
     }
 }

@@ -24,7 +24,8 @@ mkdir -p ~/IdeaProjects
 git clone git@github.com:spletnik/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks
 cd ~/IdeaProjects/km-repo-tasks
 scripts/bootstrap-repohub-machine.sh
-KM_REPO_TASKS_ROOT=~/IdeaProjects/km-repo-tasks open -n ~/Applications/RepoHub\ GUI.app
+KM_REPO_TASKS_ROOT=~/IdeaProjects/km-repo-tasks \
+  nohup ~/Applications/RepoHub\ GUI.app/Contents/MacOS/repohub-gui >/tmp/repohub-gui-prod.log 2>&1 &
 ```
 
 The full operator-facing guide lives in `km-repo-tasks/docs/install-new-machine.md`.
@@ -79,7 +80,7 @@ pkill -f "/tmp/repohub-gui-tauri-dev-<instance>.json"
 
 ## Local production install and screenshots
 
-For reliable screenshot smoke tests, install production builds to a stable app path and grant macOS Screen Recording to that installed app once. When an agent is asked to “rebuild and restart production,” it should use the Quick start rebuild/restart block above, not `./build-prod.sh` plus `open` against the target bundle. If the app is already allowed and diagnostics still show the same stable path, bundle identifier, and TeamIdentifier, do **not** repeatedly ask the operator to re-add the app unless an actual screenshot attempt fails.
+For reliable screenshot smoke tests, install production builds to a stable app path and grant macOS Screen Recording to that installed app once. When an agent is asked to “rebuild and restart production,” it should use the Quick start rebuild/restart block above, not `./build-prod.sh` plus `open` against the target bundle. `launch-prod.sh` starts the binary inside the stable `.app` directly so environment and app-owned screenshot capture work in normal task flow. If the app is already allowed and diagnostics still show the same stable path, bundle identifier, and TeamIdentifier, do **not** repeatedly ask the operator to re-add the app unless an actual screenshot attempt fails.
 
 Install/sign manually if needed:
 
@@ -106,14 +107,15 @@ scripts/prod_app_identity.sh
 
 Why: RepoHub GUI production owns smoke screenshots through its native bridge command. A stable installed/signed `.app` gives macOS TCC a durable identity for Screen Recording across frequent rebuilds. Dev builds are screenshot targets only; do not grant Screen Recording to each generated dev identity.
 
-For task smoke screenshots, use the single production-app-owned helper. It can target a dev build window or the production window itself, but the stable signed production app owns Screen Recording/capture. Start the stable production bridge, then capture the target window:
+For task smoke screenshots, use the single production-app-owned helper. It can target a dev build window or the production window itself, but the stable signed production app owns Screen Recording/capture. Current production builds expose a local capture-only endpoint by default, so normal production can own screenshots without launching a second smoke-bridge instance:
 
 ```bash
-REPOHUB_SMOKE_BRIDGE_PORT=17654 scripts/launch_prod_smoke_bridge.sh
 REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
   "tmp/screenshots/T123-native-window-$(date +%Y%m%d-%H%M%S).png" \
   "RepoHub GUI Dev t123"
 ```
+
+The full production smoke bridge (`scripts/launch_prod_smoke_bridge.sh`) is still available for UI-driving commands, but screenshots should not depend on starting a second production instance.
 
 
 ## Release notes
@@ -167,7 +169,7 @@ CI also runs macOS Rust clippy/build, Rust coverage, and `cargo +nightly udeps`;
 
 ## Smoke evidence
 
-For GUI smoke tests, save a targeted app-window screenshot under `tmp/screenshots/` with the task ID and timestamp in the filename whenever the changed behavior has a visual surface, then record that exact path in the task checklist or trace. If screenshot capture is not applicable or fails, record why and include alternate evidence such as bridge selector/text assertions, DOM or memory snapshots, command logs, or operator-observed verification. See [docs/dev-bridge.md](docs/dev-bridge.md#smoke-evidence-contract) for the detailed contract and examples.
+For GUI smoke tests, save a targeted app-window screenshot under `tmp/screenshots/` with the task ID and timestamp in the filename whenever the changed behavior has a visual surface, then record that exact path in the task checklist or trace. If screenshot capture is not applicable, record why and include alternate evidence such as bridge selector/text assertions, DOM or memory snapshots, command logs, or operator-observed verification. For visual tasks where screenshot capture should work, repeated screenshot failure is not completion evidence: record a valid PNG path or an explicit operator-accepted blocker/fallback with helper and identity diagnostics. See [docs/dev-bridge.md](docs/dev-bridge.md#smoke-evidence-contract) for the detailed contract and examples.
 
 ## Coverage reports
 

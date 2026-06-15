@@ -7,25 +7,51 @@ INSTALLED_APP="${REPOHUB_PROD_APP_PATH:-$HOME/Applications/$APP_NAME}"
 TARGET_APP="$(pwd)/src-tauri/target/release/bundle/macos/$APP_NAME"
 BINARY="$(pwd)/src-tauri/target/release/repohub-gui"
 DRY_RUN="${REPOHUB_DRY_RUN:-0}"
+LOG_FILE="${REPOHUB_PROD_LOG:-/tmp/repohub-gui-prod.log}"
 
 if [ -z "${KM_REPO_TASKS_ROOT:-}" ]; then
   export KM_REPO_TASKS_ROOT="$HOME/IdeaProjects/km-repo-tasks"
 fi
 
+app_binary_for() {
+  app_path="$1"
+  executable=""
+  if [ -f "$app_path/Contents/Info.plist" ]; then
+    executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app_path/Contents/Info.plist" 2>/dev/null || true)
+  fi
+  if [ -z "$executable" ]; then
+    executable="repohub-gui"
+  fi
+  printf '%s/Contents/MacOS/%s\n' "$app_path" "$executable"
+}
+
 launch_app() {
   app_path="$1"
   label="$2"
+  app_binary=$(app_binary_for "$app_path")
   echo "🚀 Launching RepoHub GUI.app (production, $label)..."
   if [ -x "scripts/prod_app_identity.sh" ]; then
     scripts/prod_app_identity.sh --app "$app_path" --no-processes || true
   fi
+  if [ ! -x "$app_binary" ]; then
+    echo "❌ App binary not executable: $app_binary" >&2
+    exit 1
+  fi
   if [ "$DRY_RUN" = "1" ]; then
-    echo "🧪 Dry run: open -n $app_path"
+    echo "🧪 Dry run: KM_REPO_TASKS_ROOT=$KM_REPO_TASKS_ROOT nohup $app_binary > $LOG_FILE 2>&1 &"
     return
   fi
-  open -n "$app_path"
+  # Launch the binary inside the stable .app directly instead of using `open`.
+  # The direct child process inherits KM_REPO_TASKS_ROOT and the production
+  # capture endpoint environment, and app-owned screencapture keeps the stable
+  # bundle path/signing identity that macOS TCC grants Screen Recording to.
+  nohup "$app_binary" > "$LOG_FILE" 2>&1 &
+  pid=$!
   echo "📦 App: $app_path"
+  echo "⚙️  Binary: $app_binary"
+  echo "🧩 PID: $pid"
   echo "📁 Harness root: $KM_REPO_TASKS_ROOT"
+  echo "📖 Logs: tail -f $LOG_FILE"
   echo '⚠️  To stop: pkill -f "RepoHub GUI.app/Contents/MacOS/repohub-gui"'
 }
 
