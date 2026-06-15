@@ -517,11 +517,21 @@ export function buildKanbanResumeDispatcherPrompt({
   sessionPath: string;
   rpcSessionId: string;
 }) {
-  return `You are continuing a preserved RepoHub Kanban Pi session after GUI/process interruption.
+  const latestVersion = task.latestVersion ?? "latest";
+  const taskVersionPath = task.latestVersion
+    ? `${task.path}/${task.latestVersion}`
+    : `${task.path}/<latest-vN>`;
+  const transitionCommand =
+    'python3 repos/repohub-gui/scripts/kanban_session_transition.py <task-or-vN-path> --phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
+  const terminalVerifierCommand =
+    "python3 scripts/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path> [--pr-json <file>]";
+
+  return `You are continuing a preserved RepoHub Kanban Pi session after GUI/process interruption. Follow CLAUDE.md and the canonical RepoHub task workflow; do not invent a separate Kanban workflow or start another worker.
 
 Task: ${task.id} ${task.slug}
 Task path: ${task.path}
-Version: ${task.latestVersion ?? "latest"}
+Version: ${latestVersion}
+Version path: ${taskVersionPath}
 Run ID: ${runId}
 Resumed Pi session file: ${sessionPath}
 Clean GUI Pi RPC session: ${rpcSessionId}
@@ -531,11 +541,15 @@ Deadline: ${deadline}
 
 The GUI opened a clean Pi RPC shell and resumed the preserved Pi session file with /resume (resume_session). Prior Pi model context is available through the resumed Pi session; do not treat this as a brand-new replacement context.
 
-Still re-read checklist.md, plan.md, trace.md, and kanban.md in the latest version folder first, because canonical task files are the task truth and may have changed while the GUI/RPC process was gone.
+Read first: ${taskVersionPath}/checklist.md, ${taskVersionPath}/plan.md, ${taskVersionPath}/trace.md, and ${taskVersionPath}/kanban.md. These canonical task files are the task truth; kanban.md is only operational state and must stay aligned with reality.
 
-Summarize the current canonical state, then continue the unfinished checklist/plan work. Preserve the one-session completion contract: follow E0007 branch/worktree and PR rules before source edits, run required validation and smoke, keep trace.md/checklist.md/kanban.md current, and terminalize truthfully if blocked, unsafe, validation failed, CI failed, PR remains open, or operator approval is required.
+Continue the unfinished checklist/plan work directly. Keep trace.md and checklist.md current after meaningful changes, and use this helper for Kanban lane changes when available:
+${transitionCommand}
 
-Do not start another worker/session.`;
+Before any terminal Kanban state (Done, Done evidence pending, needs-operator, failed, or blocked), run the terminal verifier and route by its printed RESULT:
+${terminalVerifierCommand}
+
+Preserve default harness behavior: complete end-to-end without bothering the user when policy allows; stop only for real blockers/gates such as unsafe branch state, missing credentials/network, validation/smoke failure, CI failure, open/unmerged PR without safe auto-merge, deploy/protected-branch/bypass requests, or explicit human approval requirements.`;
 }
 
 export function buildMissingSessionReconciliationRequest({
@@ -588,8 +602,55 @@ export function buildSingleCardDispatcherPrompt({
   deadline: string;
 }) {
   const policySummary = formatPolicyExceptions(metadata);
+  const latestVersion = task.latestVersion ?? "latest";
+  const taskVersionPath = task.latestVersion
+    ? `${task.path}/${task.latestVersion}`
+    : `${task.path}/<latest-vN>`;
+  const transitionCommand =
+    'python3 repos/repohub-gui/scripts/kanban_session_transition.py <task-or-vN-path> --phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
+  const terminalVerifierCommand =
+    "python3 scripts/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path> [--pr-json <file>]";
 
-  return `You are the single RepoHub Kanban task-run session. Do not plan a workflow. Do not create handoff theater. Try to complete the task end-to-end in this one visible Pi RPC session when policy allows.\n\nTask: ${task.id} ${task.slug}\nTask path: ${task.path}\nRun ID: ${runId}\nLane: ${metadata?.currentLane ?? "Coding"}\nSession model: one Pi RPC session for this task\nDeadline: ${deadline}\n\nPolicy summary:\n${policySummary}\n\nCanonical files are checklist.md, plan.md, trace.md, and kanban.md in the latest version folder. They are the task truth. Kanban is only operational state.\n\nOne-session completion contract for E0007 repo-changing tasks:\n- Before source edits, confirm branch/worktree safety, refresh from the approved base, create or switch to a task-scoped branch/worktree, and record branch/base in trace.md and checklist.md.\n- Implement the checklist/plan work, update canonical task files after each meaningful change or discovery, and keep kanban.md lane/substate aligned with reality. Prefer the repo-local transition helper over ad-hoc markdown edits when moving between one-session phases: 'python3 repos/repohub-gui/scripts/kanban_session_transition.py <task-or-vN-path> --phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."'.\n- Expected one-session phase ladder: 'Coding / Running' while implementing, 'QA / Running' while validating/smoking, 'Review/PR / PR open' when a required PR is open/unmerged, 'Review/PR / Needs operator|CI failed|Validation failed|Blocked' for gates/failures, and 'Done / Complete' only after lifecycle evidence is complete.\n- Run required focused validation, full validation, and the E0007 dev-app smoke for the changed behavior; capture command/smoke evidence.\n- Push the feature branch and open/update the task PR when task/epic policy requires it; record PR URL/number/state/CI, repo, base branch, feature branch, validation, smoke evidence, and remaining gates in \`kanban.md\` \`## Repo/branch/PR\` plus the checklist top section.\n- Continue through merge without an operator stop only when safe auto-merge policy allows it: PR clean and non-draft, required GitHub checks green, local validation/smoke evidence recorded, no blocker/failed guardrail/scope-change/deploy/protected-branch bypass, and no task-specific human merge-approval gate.\n- If merge is allowed and performed, sync/verify the canonical base, wait for/record post-merge CI when applicable, run final canonical smoke, then close the checklist only with evidence.\n\nWhen opening or updating the task PR, include this backlink section in the PR body so GitHub → task navigation is reliable:\n\n${buildPrBodyBacklinkBlock(task)}\n\nDo this, in order:\n1. Read checklist.md, plan.md, trace.md, and kanban.md.\n2. Execute the next unfinished checklist/plan work directly. If source work is needed, follow the task/epic branch and PR rules.\n3. After each meaningful change or discovery, update trace.md and checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled. Never invent statuses such as “phase complete” in the status line.\n4. Keep kanban.md current with the run state, lane/substate, linked session, next action, evidence, PR metadata, and blocker if any; use 'scripts/kanban_session_transition.py' for phase moves when available so field formatting stays parser-compatible.\n5. Validate and smoke when the task requires it.\n6. Push/open/merge only when allowed by the task files and checks are green; never deploy or change protected branches unless explicitly approved.\n\nTruthful terminalization rules:\n- Never mark checklist Status ✅ Done and never set Lane Substate Done evidence pending while a required PR is open/unmerged, CI is pending/failed, validation/smoke failed, merge approval is missing, or operator approval is required.\n- If a PR is open/unmerged and safe auto-merge preconditions are not satisfied, set Scheduler Run state needs-operator, Current lane Review/PR, Lane Substate PR open, and Last outcome to the exact PR/merge gate.\n- If safe auto-merge preconditions are satisfied, do not stop at the old PR-open merge gate; merge under policy, then post-merge sync, final smoke, and record evidence.\n- If human merge approval is required by task files or policy, set Scheduler Run state needs-operator, Current lane Review/PR, Lane Substate Merge approval required, and Last outcome to the exact approval gate.\n- If CI fails, set Scheduler Run state failed, Current lane Review/PR, Lane Substate CI failed, and Last outcome to the failing check.\n- If local validation or smoke fails, set Scheduler Run state failed, Current lane Review/PR, Lane Substate Validation failed, and Last outcome to the failing command/smoke.\n- If blocked or unsafe, set Scheduler Run state needs-operator or blocked, Current lane Review/PR, Lane Substate Needs operator or Blocked, and Last outcome to the exact blocker.\n- If all lifecycle requirements are complete but final close still needs operator confirmation, set Scheduler Run state succeeded and Lane Substate Done evidence pending; otherwise keep the task non-Done.\n- Do not leave terminal states in Coding; do not start another worker/session. This is the one session.`;
+  return `You are the single RepoHub Kanban task-run session for ${task.id} ${task.slug}. Follow CLAUDE.md and the canonical RepoHub task workflow. Do not invent a separate Kanban workflow, phase plan, or handoff theater; execute the existing checklist/plan end-to-end in this one visible Pi RPC session when policy allows, and stop only for real blockers/gates.
+
+Task: ${task.id} ${task.slug}
+Task path: ${task.path}
+Version: ${latestVersion}
+Version path: ${taskVersionPath}
+Run ID: ${runId}
+Lane: ${metadata?.currentLane ?? "Coding"}
+Session model: one Pi RPC session for this task
+Deadline: ${deadline}
+
+Policy summary:
+${policySummary}
+
+Read first:
+1. ${taskVersionPath}/checklist.md
+2. ${taskVersionPath}/plan.md
+3. ${taskVersionPath}/trace.md
+4. ${taskVersionPath}/kanban.md
+
+These canonical task files are the task truth. Kanban is only operational state and must stay aligned with reality.
+
+Kanban-specific execution notes:
+- Execute the next unfinished checklist/plan work directly; do not ask the operator unless a real blocker/gate occurs.
+- For source changes, follow the active task/epic branch, PR, validation, smoke, and release-note policy. For E0007 GUI source changes, include the required dev-app smoke and screenshot/fallback evidence.
+- After each meaningful change or discovery, update trace.md/checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled.
+- Keep kanban.md current with run state, lane/substate, linked session, next action, evidence, PR metadata, and blockers. For phase/lane moves, prefer:
+${transitionCommand}
+- When opening or updating the task PR, include this backlink section so GitHub → task navigation is reliable:
+
+${buildPrBodyBacklinkBlock(task)}
+
+Terminalization:
+- Do not leave terminal states in Coding and do not start another worker/session.
+- Before any terminal Kanban state (Done, Done evidence pending, needs-operator, failed, or blocked), run the workspace terminal verifier and route by its printed RESULT:
+${terminalVerifierCommand}
+- RESULT close-eligible: run the normal close ceremony when no explicit human gate remains; if a human gate remains, set needs-operator with the exact gate.
+- RESULT needs-operator, failed, or blocked: set kanban.md to the exact gate with evidence and next action.
+- RESULT safe-to-continue: continue the unfinished task work.
+- Never deploy, alter protected branches, or bypass failed checks/guardrails unless explicitly approved.`;
 }
 
 export function buildKanbanSchedulerFiles({

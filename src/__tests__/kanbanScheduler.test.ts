@@ -147,9 +147,11 @@ describe("kanbanScheduler", () => {
     });
 
     expect(prompt).toContain("single RepoHub Kanban task-run session");
-    expect(prompt).toContain("Do not plan a workflow");
-    expect(prompt).toContain("complete the task end-to-end in this one visible Pi RPC session");
+    expect(prompt).toContain("Follow CLAUDE.md and the canonical RepoHub task workflow");
+    expect(prompt).toContain("Do not invent a separate Kanban workflow");
+    expect(prompt).toContain("execute the existing checklist/plan end-to-end");
     expect(prompt).toContain("Session model: one Pi RPC session for this task");
+    expect(prompt).toContain("Version path: /ws/epics/E0001-test/T001-test/v1");
     expect(prompt).toContain("Policy summary:");
     expect(prompt).toContain("Safety gates: no deploys, protected-branch changes");
     expect(prompt).toContain(
@@ -159,36 +161,34 @@ describe("kanbanScheduler", () => {
     expect(prompt).not.toContain("Task-specific stop conditions: guardrail fails.");
     expect(prompt).not.toContain("Allowed actions: read task artifacts, update task handoff");
     expect(prompt).not.toContain("Forbidden actions: merge, deploy");
-    expect(prompt).toContain("One-session completion contract for E0007 repo-changing tasks");
-    expect(prompt).toContain("branch/worktree safety");
-    expect(prompt).toContain("scripts/kanban_session_transition.py");
+    expect(prompt).toContain("Read first:");
+    expect(prompt).toContain("/ws/epics/E0001-test/T001-test/v1/checklist.md");
+    expect(prompt).toContain("Kanban-specific execution notes");
+    expect(prompt).toContain("do not ask the operator unless a real blocker/gate occurs");
+    expect(prompt).toContain("For source changes, follow the active task/epic branch, PR");
+    expect(prompt).toContain("For E0007 GUI source changes");
+    expect(prompt).not.toContain("One-session completion contract for E0007 repo-changing tasks");
+    expect(prompt).not.toContain(
+      "Run required focused validation, full validation, and the E0007 dev-app smoke",
+    );
+    expect(prompt).toContain(
+      "python3 repos/repohub-gui/scripts/kanban_session_transition.py <task-or-vN-path>",
+    );
     expect(prompt).toContain(
       "--phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done",
     );
-    expect(prompt).toContain("Expected one-session phase ladder");
-    expect(prompt).toContain("Coding / Running");
-    expect(prompt).toContain("Review/PR / PR open");
-    expect(prompt).toContain(
-      "Run required focused validation, full validation, and the E0007 dev-app smoke",
-    );
-    expect(prompt).toContain("Push the feature branch and open/update the task PR");
-    expect(prompt).toContain("record PR URL/number/state/CI");
+    expect(prompt).not.toContain("use 'scripts/kanban_session_transition.py'");
     expect(prompt).toContain("## RepoHub task");
     expect(prompt).toContain("- Task: T148 — pi-rpc-scheduler-poc");
-    expect(prompt).toContain(
-      "Continue through merge without an operator stop only when safe auto-merge policy allows it",
-    );
-    expect(prompt).toContain("PR clean and non-draft, required GitHub checks green");
-    expect(prompt).toContain("Execute the next unfinished checklist/plan work directly");
-    expect(prompt).toContain("using only canonical checklist statuses");
-    expect(prompt).toContain("field formatting stays parser-compatible");
-    expect(prompt).toContain("Truthful terminalization rules");
-    expect(prompt).toContain(
-      "If a PR is open/unmerged and safe auto-merge preconditions are not satisfied",
-    );
-    expect(prompt).toContain("do not stop at the old PR-open merge gate");
-    expect(prompt).toContain("Lane Substate CI failed");
+    expect(prompt).toContain("Terminalization:");
     expect(prompt).toContain("Do not leave terminal states in Coding");
+    expect(prompt).toContain(
+      "python3 scripts/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path>",
+    );
+    expect(prompt).toContain("RESULT close-eligible");
+    expect(prompt).toContain("RESULT needs-operator, failed, or blocked");
+    expect(prompt).toContain("RESULT safe-to-continue");
+    expect(prompt).not.toContain("do not stop at the old PR-open merge gate");
     expect(prompt).toContain("do not start another worker/session");
   });
 
@@ -488,7 +488,15 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("continuing a preserved RepoHub Kanban Pi session");
     expect(prompt).toContain("resumed the preserved Pi session file with /resume");
     expect(prompt).toContain("Prior Pi model context is available");
-    expect(prompt).toContain("re-read checklist.md, plan.md, trace.md, and kanban.md");
-    expect(prompt).toContain("Preserve the one-session completion contract");
+    expect(prompt).toContain("Follow CLAUDE.md and the canonical RepoHub task workflow");
+    expect(prompt).toContain("Read first: /ws/epics/E0001-test/T001-test/v1/checklist.md");
+    expect(prompt).toContain(
+      "python3 repos/repohub-gui/scripts/kanban_session_transition.py <task-or-vN-path>",
+    );
+    expect(prompt).toContain(
+      "python3 scripts/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path>",
+    );
+    expect(prompt).toContain("Preserve default harness behavior");
+    expect(prompt).not.toContain("Preserve the one-session completion contract");
   });
 });
