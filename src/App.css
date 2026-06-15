@@ -4598,6 +4598,49 @@ code {
   line-height: 1.35;
 }
 
+.about-shortcuts-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+  margin: 0;
+}
+
+.about-shortcut-row {
+  display: grid;
+  grid-template-columns: minmax(78px, auto) 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-panel-strong);
+}
+
+.about-shortcut-row dt,
+.about-shortcut-row dd {
+  margin: 0;
+}
+
+.about-shortcut-row kbd {
+  display: inline-flex;
+  min-width: 58px;
+  justify-content: center;
+  padding: 3px 7px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: rgba(15, 23, 42, 0.5);
+  color: var(--text-heading);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.about-shortcut-row dd {
+  color: var(--text-main);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
 .about-link-row {
   display: flex;
   flex-wrap: wrap;

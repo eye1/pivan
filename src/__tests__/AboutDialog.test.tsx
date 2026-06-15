@@ -80,6 +80,22 @@ describe("AboutDialog", () => {
     expect(screen.getByText("macos/aarch64 · pid 1234")).toBeTruthy();
   });
 
+  it("lists app-level shortcuts in one dedicated section", async () => {
+    renderAboutDialog();
+    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
+
+    expect(screen.getByRole("heading", { name: "Shortcuts" })).toBeTruthy();
+    expect(screen.getByText("⌘E")).toBeTruthy();
+    expect(screen.getByText("Open Recent files")).toBeTruthy();
+    expect(screen.getByText("⌘⇧E")).toBeTruthy();
+    expect(
+      screen.getByText("Open Recent AI messages; press again to include thinking"),
+    ).toBeTruthy();
+    expect(screen.getByText("⌘⇧K")).toBeTruthy();
+    expect(screen.getByText("⌘⇧B")).toBeTruthy();
+    expect(screen.getByText("⌘⇧D")).toBeTruthy();
+  });
+
   it("copies a diagnostic summary", async () => {
     renderAboutDialog();
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());

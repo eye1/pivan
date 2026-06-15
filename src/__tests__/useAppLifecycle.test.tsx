@@ -25,6 +25,15 @@ function renderLifecycle() {
 }
 
 describe("useAppLifecycle shortcuts", () => {
+  it("opens recent files with Cmd+E", () => {
+    const store = renderLifecycle();
+
+    fireEvent.keyDown(window, { key: "e", metaKey: true });
+
+    expect(store.getState().uiPrefs.recentsPickerVisible).toBe(true);
+    expect(store.getState().uiPrefs.aiMessagesPickerVisible).toBe(false);
+  });
+
   it("opens AI messages assistant-only, then toggles thinking when repeated while open", () => {
     const store = renderLifecycle();
 

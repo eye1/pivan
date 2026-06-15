@@ -26,11 +26,7 @@ import {
   agentDiffTabUpdated,
   userTabActivated,
 } from "../store/slices/tabsSlice";
-import {
-  userAiMessagesPickerShown,
-  userCockpitShown,
-  userRecentsPickerShown,
-} from "../store/slices/uiPrefsSlice";
+import { userCockpitShown } from "../store/slices/uiPrefsSlice";
 import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
 import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
@@ -459,24 +455,6 @@ export function EditorArea() {
           }
         >
           🎤
-        </button>
-
-        {/* Recents shortcut */}
-        <button
-          className="editor-action-btn"
-          onClick={() => dispatch(userRecentsPickerShown())}
-          title="Recent files (⌘E)"
-        >
-          ⌘E
-        </button>
-
-        {/* AI messages shortcut */}
-        <button
-          className="editor-action-btn"
-          onClick={() => dispatch(userAiMessagesPickerShown())}
-          title="Recent AI messages (⌘⇧E)"
-        >
-          ⌘⇧E
         </button>
 
         {/* Kanban board toggle */}

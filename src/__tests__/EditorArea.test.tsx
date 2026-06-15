@@ -290,9 +290,17 @@ describe("EditorArea component", () => {
     expect(screen.getByText("file1.ts")).toBeDefined();
   });
 
-  it("places the About action immediately before the memory indicator", () => {
+  it("keeps only non-shortcut toolbar actions next to the memory indicator", () => {
     const store = createTestStore(makeTabStoreState([]));
     const { container } = renderEditorArea(store);
+
+    expect(screen.queryByTitle("Recent files (⌘E)")).toBeNull();
+    expect(screen.queryByTitle("Recent AI messages (⌘⇧E)")).toBeNull();
+    expect(screen.getByTitle("Create task")).toBeTruthy();
+    expect(screen.getByTitle("App Settings")).toBeTruthy();
+    expect(screen.getByTitle("Start dictation (F5)")).toBeTruthy();
+    expect(screen.getByTitle("Toggle Kanban board (⌘⇧B)")).toBeTruthy();
+    expect(screen.getByTitle("Toggle cockpit (⌘⇧K)")).toBeTruthy();
 
     const aboutButton = screen.getByTitle("About RepoHub GUI");
     const memoryIndicator = container.querySelector(".memory-indicator");

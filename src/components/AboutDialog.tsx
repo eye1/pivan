@@ -6,6 +6,14 @@ import { useAppSelector } from "../store/hooks";
 
 const REPO_URL = "https://github.com/spletnik/repohub-gui";
 
+const APP_SHORTCUTS = [
+  { keys: "⌘E", action: "Open Recent files" },
+  { keys: "⌘⇧E", action: "Open Recent AI messages; press again to include thinking" },
+  { keys: "⌘⇧K", action: "Toggle the live cockpit" },
+  { keys: "⌘⇧B", action: "Toggle the Kanban board" },
+  { keys: "⌘⇧D", action: "Start or stop dictation" },
+];
+
 function valueOrDash(value: string | null | undefined) {
   return value && value.trim() ? value : "—";
 }
@@ -153,6 +161,22 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
                   : "Loading…"}
               </dd>
             </div>
+          </dl>
+        </section>
+
+        <section className="about-section" aria-labelledby="about-shortcuts-title">
+          <h3 id="about-shortcuts-title" className="app-settings-section-title">
+            Shortcuts
+          </h3>
+          <dl className="about-shortcuts-list" aria-label="Application shortcuts">
+            {APP_SHORTCUTS.map((shortcut) => (
+              <div key={shortcut.keys} className="about-shortcut-row">
+                <dt>
+                  <kbd>{shortcut.keys}</kbd>
+                </dt>
+                <dd>{shortcut.action}</dd>
+              </div>
+            ))}
           </dl>
         </section>
 
