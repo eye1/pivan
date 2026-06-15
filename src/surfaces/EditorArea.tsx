@@ -43,6 +43,7 @@ import { TabEditorPane } from "./TabEditorPane";
 import { KanbanBoardPane } from "../components/KanbanBoardPane";
 import { AboutDialog } from "../components/AboutDialog";
 import { AppSettingsModal } from "../components/AppSettingsModal";
+import { GuidedCreateTaskModal } from "../components/GuidedCreateTaskModal";
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
 import { relativeTime } from "../utils";
@@ -56,6 +57,8 @@ import {
 } from "../store/thunks/kanbanThunks";
 import { selectHighlightedTaskPath } from "../store/selectors/selectionSelectors";
 import { onShowAbout } from "../services/about";
+import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
+import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
 
 import { useEditWindow } from "../hooks/useEditWindow";
 import { DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
@@ -195,6 +198,7 @@ export function EditorArea() {
   const [kanbanAnchorTabId, setKanbanAnchorTabId] = useState<string | null>(KANBAN_EMPTY_ANCHOR);
   const [showAbout, setShowAbout] = useState(false);
   const [showAppSettings, setShowAppSettings] = useState(false);
+  const [showGuidedCreateTask, setShowGuidedCreateTask] = useState(false);
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
@@ -313,6 +317,10 @@ export function EditorArea() {
     await dispatch(startKanbanSchedulerDispatcher({ task })).unwrap();
   }
 
+  async function startGuidedTaskSession(intake: GuidedCreateTaskIntake) {
+    await dispatch(startGuidedCreateTaskSession({ intake })).unwrap();
+  }
+
   async function resumeKanbanDispatcherForTask(task: TaskSummary) {
     await dispatch(resumeKanbanSchedulerDispatcher({ task })).unwrap();
   }
@@ -404,6 +412,16 @@ export function EditorArea() {
             </button>
           </div>
         ) : null}
+
+        {/* Guided task creation */}
+        <button
+          className={`editor-action-btn${showGuidedCreateTask ? " active" : ""}`}
+          onClick={() => setShowGuidedCreateTask(true)}
+          title="Create task"
+          aria-label="Create task"
+        >
+          +T
+        </button>
 
         {/* App settings */}
         <button
@@ -576,6 +594,13 @@ export function EditorArea() {
 
       {showAbout ? <AboutDialog onClose={() => setShowAbout(false)} /> : null}
       {showAppSettings ? <AppSettingsModal onClose={() => setShowAppSettings(false)} /> : null}
+      {showGuidedCreateTask ? (
+        <GuidedCreateTaskModal
+          workspace={workspaceSummary}
+          onCancel={() => setShowGuidedCreateTask(false)}
+          onStart={startGuidedTaskSession}
+        />
+      ) : null}
     </section>
   );
 }

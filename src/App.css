@@ -143,8 +143,139 @@ code {
   border-color: var(--accent);
 }
 
+.modal-label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.modal-textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-panel-strong);
+  color: var(--text-main);
+  outline: none;
+  font: inherit;
+}
+
+.modal-textarea:focus {
+  border-color: var(--accent);
+}
+
+.modal-help-text,
+.modal-error-list,
+.modal-error,
+.modal-success {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.modal-help-text {
+  color: var(--text-muted);
+}
+
+.modal-error-list,
+.modal-error {
+  color: #fecaca;
+}
+
+.modal-success {
+  color: #bbf7d0;
+}
+
 .modal-actions {
   justify-content: flex-end;
+}
+
+.guided-create-task-modal {
+  width: min(720px, calc(100vw - 32px));
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+}
+
+.guided-create-task-modal h2 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.guided-create-task-idea {
+  min-height: 120px;
+}
+
+.guided-create-task-fieldset,
+.guided-create-task-contract {
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.guided-create-task-fieldset {
+  display: flex;
+  gap: 14px;
+}
+
+.guided-create-task-radio,
+.guided-create-task-confirm {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-main);
+  font-size: 12px;
+}
+
+.guided-create-task-contract {
+  background: rgba(15, 23, 42, 0.28);
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.guided-create-task-contract ul,
+.modal-error-list {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.guided-create-task-contract-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--text-main);
+}
+
+.guided-create-task-state {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  background: var(--bg-surface);
+}
+
+.guided-create-task-state.awaiting-answers {
+  color: #bbf7d0;
+  border-color: rgba(34, 197, 94, 0.5);
+}
+
+.guided-create-task-state.failed {
+  color: #fecaca;
+  border-color: rgba(248, 113, 113, 0.5);
+}
+
+.guided-create-task-warning {
+  color: #fde68a;
+}
+
+.guided-create-task-context,
+.guided-create-task-warning {
+  margin: 8px 0 0;
 }
 
 .modal-copy {
