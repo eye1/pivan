@@ -72,6 +72,13 @@ scripts/prod_app_identity.sh
 
 Why: RepoHub GUI spawns `pi --mode rpc` itself, so Pi subprocess screenshots are attributed to the app process tree. A stable installed/signed `.app` gives macOS TCC a durable identity for Screen Recording across frequent rebuilds. Dev-mode or CLI screenshot helpers are different: those `screencapture` calls are attributed to the terminal/agent process that runs the helper.
 
+To verify the production Pi-owned path, use the dedicated diagnostic helper after launching the production smoke bridge. It asks the production app's Pi session to screenshot another app (Calculator by default) and records the `RepoHub GUI -> pi -> bash -> screencapture` process chain plus PNG validation:
+
+```bash
+scripts/prod_pi_screenshot_diagnostic.sh \
+  --out "tmp/screenshots/T214-prod-pi-cross-app-$(date +%Y%m%d-%H%M%S).png"
+```
+
 ## Release notes
 
 Repo-changing tasks should add one task-prefixed fragment under [`release-notes/unreleased/`](release-notes/unreleased/) before task close when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs. `RELEASE_NOTES.md` remains the published release log assembled during release cuts. For changes that do not need an entry, record the reason in the task checklist or trace. See [`docs/release-notes.md`](docs/release-notes.md) and [`release-notes/README.md`](release-notes/README.md) for the close-time agent checklist, fragment format, and examples.
@@ -103,15 +110,15 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 RepoHub GUI uses Vitest, not Jest. Do not add Jest-only flags such as `--runInBand`, `--watchAll`, `--detectOpenHandles`, `--forceExit`, or `--testPathPattern` to docs, scripts, or task prompts.
 
-| Use case | Command |
-| --- | --- |
-| Full frontend suite | `npm test` |
-| Focused test files | `npm test -- src/__tests__/file.test.ts src/__tests__/other.test.tsx` |
-| Direct Vitest focused run | `npx vitest run src/__tests__/file.test.ts` |
-| Coverage | `npm run test:coverage` |
-| Watch mode while developing | `npx vitest` |
-| CI-style sharded coverage | `npx vitest run --coverage --shard=1/3 --reporter=blob --coverage.reporter=json-summary` |
-| Serial-ish debugging without Jest flags | `npx vitest run <files> --no-file-parallelism --maxWorkers=1` |
+| Use case                                | Command                                                                                  |
+| --------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Full frontend suite                     | `npm test`                                                                               |
+| Focused test files                      | `npm test -- src/__tests__/file.test.ts src/__tests__/other.test.tsx`                    |
+| Direct Vitest focused run               | `npx vitest run src/__tests__/file.test.ts`                                              |
+| Coverage                                | `npm run test:coverage`                                                                  |
+| Watch mode while developing             | `npx vitest`                                                                             |
+| CI-style sharded coverage               | `npx vitest run --coverage --shard=1/3 --reporter=blob --coverage.reporter=json-summary` |
+| Serial-ish debugging without Jest flags | `npx vitest run <files> --no-file-parallelism --maxWorkers=1`                            |
 
 Notes:
 
@@ -139,14 +146,14 @@ cargo llvm-cov --manifest-path src-tauri/Cargo.toml --summary-only
 
 ## Docs
 
-| Doc | What |
-| --- | --- |
-| [docs/repohub-gui-overview.md](docs/repohub-gui-overview.md) | Architecture, codebase map, ownership rules |
-| [docs/state-architecture.md](docs/state-architecture.md) | Redux slices, A1–A15 rules, selectors, testing, and the dev-only action/state log |
-| [docs/integration-event-sources.md](docs/integration-event-sources.md) | Pi RPC, file-watcher, and native-git event sources |
-| [docs/dev-bridge.md](docs/dev-bridge.md) | Debug-only HTTP bridge and screenshot smoke-test workflow |
-| [docs/checklist-schema.md](docs/checklist-schema.md) | Checklist parsing schema; canonical copy will move to the harness repo during cutover |
-| [docs/release-notes.md](docs/release-notes.md) | Release-note workflow, close-time checklist, and examples |
+| Doc                                                                    | What                                                                                  |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| [docs/repohub-gui-overview.md](docs/repohub-gui-overview.md)           | Architecture, codebase map, ownership rules                                           |
+| [docs/state-architecture.md](docs/state-architecture.md)               | Redux slices, A1–A15 rules, selectors, testing, and the dev-only action/state log     |
+| [docs/integration-event-sources.md](docs/integration-event-sources.md) | Pi RPC, file-watcher, and native-git event sources                                    |
+| [docs/dev-bridge.md](docs/dev-bridge.md)                               | Debug-only HTTP bridge and screenshot smoke-test workflow                             |
+| [docs/checklist-schema.md](docs/checklist-schema.md)                   | Checklist parsing schema; canonical copy will move to the harness repo during cutover |
+| [docs/release-notes.md](docs/release-notes.md)                         | Release-note workflow, close-time checklist, and examples                             |
 
 ## Stack
 

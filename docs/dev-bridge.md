@@ -349,11 +349,12 @@ Screenshots can be omitted when the task is non-visual, when the screenshot woul
 Implementation:
 
 - `scripts/window_id.swift` locates an on-screen Tauri window by owner/title substring (`repohub-gui` by default) and activates it.
-- `scripts/capture_app_window.sh` calls `screencapture -l <window-id>`.
+- `scripts/capture_app_window.sh` calls `screencapture -l <window-id>` from the shell that runs the helper.
+- `scripts/prod_pi_screenshot_diagnostic.sh` drives the production bridge, opens another app (Calculator by default), asks the production Pi RPC session to run `screencapture`, and records PNG validation plus the process chain.
 
-macOS Screen Recording permission is required for the responsible process running the script. In dev-mode agent smoke runs this is usually the terminal/harness process. In production Pi RPC smoke runs, RepoHub GUI spawns `pi --mode rpc`, so screenshots initiated by Pi are attributed to the RepoHub GUI app process tree. Install production builds to a stable path with `./install-prod.sh`, preferably signed with a stable local codesign identity, then grant Screen Recording once to `RepoHub GUI` in macOS Settings → Privacy & Security.
+macOS Screen Recording permission is required for the responsible process running the capture. In dev-mode agent smoke runs this is usually the terminal/harness process. In production Pi RPC smoke runs, RepoHub GUI spawns `pi --mode rpc`, so screenshots initiated by Pi are attributed to the RepoHub GUI app process tree. Install production builds to a stable path with `./install-prod.sh`, preferably signed with a stable local codesign identity, then grant Screen Recording once to `RepoHub GUI` in macOS Settings → Privacy & Security.
 
-If `scripts/capture_app_window.sh` fails from a terminal/dev-agent smoke, fix the terminal/agent Screen Recording grant or use bridge assertions as smoke evidence; repeatedly toggling RepoHub GUI will not help that path. If a production Pi RPC screenshot fails, capture `scripts/prod_app_identity.sh` output with the failure so the next step is based on the actual path/signature/fallback state.
+If `scripts/capture_app_window.sh` fails from a terminal/dev-agent smoke, fix the terminal/agent Screen Recording grant or use bridge assertions as smoke evidence; repeatedly toggling RepoHub GUI will not help that path. If production Pi RPC capture is in question, run `scripts/prod_pi_screenshot_diagnostic.sh` and include its screenshot path, diagnostics path, and `scripts/prod_app_identity.sh` output so the next step is based on the actual path/signature/fallback/process-tree state.
 
 ## Smoke-test helper
 
@@ -370,6 +371,15 @@ SCREENSHOT="tmp/screenshots/T123-pi-bridge-smoke-$(date +%Y%m%d-%H%M%S).png"
 scripts/smoke_pi_bridge.sh "$SCREENSHOT" \
   "Smoke test: reply with exactly 'repohub gui smoke ok' and do not edit files."
 ```
+
+For production Screen Recording/TCC diagnosis, use the Pi-owned cross-app screenshot helper instead of the terminal-owned `capture_app_window.sh` path:
+
+```bash
+SCREENSHOT="tmp/screenshots/T123-prod-pi-cross-app-$(date +%Y%m%d-%H%M%S).png"
+scripts/prod_pi_screenshot_diagnostic.sh --out "$SCREENSHOT"
+```
+
+A successful run proves the production build triggered a screenshot of another app and writes a diagnostics file next to the PNG with the `RepoHub GUI -> pi -> bash -> screencapture` parent chain. A failed run should be attached to the task evidence before asking the operator to change Screen Recording settings.
 
 For a deterministic UI-only smoke that does not call the model, use a slash command:
 
@@ -410,6 +420,7 @@ Scripts:
 - `scripts/capture_app_window.sh`
 - `scripts/window_id.swift`
 - `scripts/smoke_pi_bridge.sh`
+- `scripts/prod_pi_screenshot_diagnostic.sh`
 
 ## Future smoke-test automation
 

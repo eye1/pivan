@@ -100,7 +100,37 @@ fi
 
 if [ "$SHOW_PROCESSES" -eq 1 ]; then
   printf '%s\n' "running_processes_start"
-  ps -axo pid=,ppid=,command= | grep -E 'RepoHub GUI\.app/Contents/MacOS/repohub-gui|target/.*/repohub-gui|target/debug/repohub-gui|target/release/repohub-gui' | grep -v grep || true
+  PROCESS_SNAPSHOT=$(mktemp "${TMPDIR:-/tmp}/repohub-prod-processes.XXXXXX")
+  CHILD_PIDS=$(mktemp "${TMPDIR:-/tmp}/repohub-prod-children.XXXXXX")
+  trap 'rm -f "$PROCESS_SNAPSHOT" "$CHILD_PIDS"' EXIT
+  ps -axo pid=,ppid=,command= > "$PROCESS_SNAPSHOT"
+  grep -E 'RepoHub GUI\.app/Contents/MacOS/repohub-gui|target/.*/repohub-gui|target/debug/repohub-gui|target/release/repohub-gui|[ /]pi( |$)|screencapture' "$PROCESS_SNAPSHOT" | grep -v grep || true
+
+  APP_PIDS=$(awk '/RepoHub GUI\.app\/Contents\/MacOS\/repohub-gui|target\/.*\/repohub-gui|target\/debug\/repohub-gui|target\/release\/repohub-gui/ { print $1 }' "$PROCESS_SNAPSHOT")
+  if [ -n "$APP_PIDS" ]; then
+    printf '%s\n' "running_process_trees_start"
+    for app_pid in $APP_PIDS; do
+      printf '%s\n' "process_tree_for_app_pid=$app_pid"
+      awk -v pid="$app_pid" '$1 == pid { print }' "$PROCESS_SNAPSHOT" || true
+      frontier="$app_pid"
+      depth=0
+      while [ -n "$frontier" ] && [ "$depth" -lt 6 ]; do
+        : > "$CHILD_PIDS"
+        for parent_pid in $frontier; do
+          awk -v parent="$parent_pid" '$2 == parent { print; print $1 >> child_file }' child_file="$CHILD_PIDS" "$PROCESS_SNAPSHOT"
+        done
+        if [ -s "$CHILD_PIDS" ]; then
+          frontier=$(sort -u "$CHILD_PIDS" | tr '\n' ' ')
+        else
+          frontier=""
+        fi
+        depth=$((depth + 1))
+      done
+    done
+    printf '%s\n' "running_process_trees_end"
+  fi
+  rm -f "$PROCESS_SNAPSHOT" "$CHILD_PIDS"
+  trap - EXIT
   printf '%s\n' "running_processes_end"
 fi
 
