@@ -30,22 +30,81 @@ Before closing a repo-changing task:
 - Keep `Unreleased` categorized with `Added`, `Changed`, `Fixed`, `Removed`, `Security`, and/or `Internal` as needed; remove empty categories only when they add noise.
 - Do not add noisy entries for pure tests, formatting, dead-code cleanup, or local-only experiments unless the repo operation changes.
 
-## Release/version cut workflow
+## Release/version cut runbook
 
-When the operator asks to cut a RepoHub GUI release:
+Use this runbook when the operator asks to cut a RepoHub GUI release. Release cuts remain PR-gated; git tags, GitHub releases, notarization/distribution, and announcement are explicit operator approval gates unless the task plan delegates them.
 
-1. Choose the semantic version (`x.y.z`, with optional prerelease/build metadata if needed).
-2. Update `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml` to the same version.
-3. Run `npm run version:check` and keep the output with release evidence.
-4. Validate and preview pending fragments:
-   ```bash
-   python3 scripts/collect_release_note_fragments.py --check
-   python3 scripts/collect_release_note_fragments.py
-   ```
-5. Move any already-promoted `RELEASE_NOTES.md` → `Unreleased` bullets plus reviewed required fragment bullets into a new dated heading: `## x.y.z — YYYY-MM-DD`.
-6. Delete consumed required fragments from `release-notes/unreleased/` in the release-cut commit; keep no-note fragments only if they are intentionally retained for audit.
-7. Leave `Unreleased` at the top for the next development cycle.
-8. Build/package using the normal production flow; `build-prod.sh` reruns the version check before invoking Tauri.
+### 1. Prepare the release branch
+
+1. Start from a task-scoped worktree/branch based on `origin/main`.
+2. Confirm the intended PR base (`main`) and current mirrored version in:
+   - `package.json`
+   - `package-lock.json`
+   - `src-tauri/tauri.conf.json`
+   - `src-tauri/Cargo.toml`
+   - `src-tauri/Cargo.lock`
+3. Review `RELEASE_NOTES.md` and pending fragments under `release-notes/unreleased/` before editing shared release-note state.
+
+### 2. Choose the version
+
+1. Propose the next semantic version (`x.y.z`, with optional prerelease/build metadata if needed).
+2. If the version level is ambiguous, stop and ask the operator to confirm it.
+3. Record the chosen version in the task trace/checklist before changing version files.
+
+### 3. Validate and review release-note inputs
+
+Run both commands from the repo root:
+
+```bash
+python3 scripts/collect_release_note_fragments.py --check
+python3 scripts/collect_release_note_fragments.py
+```
+
+Review the generated preview for category placement, duplicate entries, missing PR numbers, and wording. Required fragments are release inputs; optional `release_note_required: false` fragments are audit markers and are not copied into the published release notes unless intentionally converted to required entries.
+
+### 4. Apply the release metadata cut
+
+1. Update the canonical version in `package.json` and its lockfile mirror in `package-lock.json`.
+2. Mirror the same version into `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml`, and `src-tauri/Cargo.lock`.
+3. Update `RELEASE_NOTES.md`:
+   - Set `**Current app version:**` to the chosen version.
+   - Leave `## Unreleased` at the top with empty category headings for the next cycle.
+   - Move any already-promoted `Unreleased` bullets plus reviewed required fragment bullets into `## x.y.z — YYYY-MM-DD`.
+   - Add a concise entry for the release-cut task itself when it changes release policy, docs, metadata, or operator workflow.
+4. Delete consumed required fragments from `release-notes/unreleased/` in the same release-cut commit. Preserve optional no-note fragments only when they are intentionally retained for audit.
+
+### 5. Validate the cut
+
+At minimum, run and record:
+
+```bash
+npm run version:check
+python3 scripts/collect_release_note_fragments.py --check
+python3 scripts/collect_release_note_fragments.py
+```
+
+Then run the repo validation appropriate to touched files and CI policy. For normal release cuts, include formatting/lint/build/tests and Rust backend guardrails where practical. Build/package through the production path when the release task is expected to produce or prove installable artifacts; `build-prod.sh` reruns `npm run version:check` before invoking Tauri.
+
+Inspect package/bundle metadata where practical to confirm the chosen version is visible outside the source files.
+
+### 6. Smoke, PR, and merge
+
+1. Run a dev or production app smoke that verifies the app-visible About/version surface reports the chosen version.
+2. Save a screenshot for visual evidence when possible; otherwise record bridge/text/operator evidence and why a screenshot was not captured.
+3. Open/update the PR to `main` with release version, promoted fragment summary, validation, smoke evidence, and explicit post-merge gates.
+4. Wait for CI and merge only when the normal E0007 auto-merge conditions are satisfied or the operator approves the remaining gate.
+5. After merge, sync the primary checkout and rerun lightweight version/smoke evidence from the canonical checkout when practical.
+
+### 7. Post-merge handoff gates
+
+Do not perform these actions without explicit operator approval:
+
+- creating or pushing a git tag
+- creating/publishing a GitHub release
+- notarizing, distributing, or uploading signed artifacts
+- announcing the release to users/operators
+
+If any gate is not performed, leave the exact handoff state in the task checklist/trace (merged PR, version, commit SHA, validation, smoke evidence, and the next operator action).
 
 ## Synthetic examples
 
