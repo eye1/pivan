@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { AiMessagesPickerModal } from "../components/AiMessagesPickerModal";
 import { createTestStore } from "./factories/store";
+import type { RootState } from "../store/store";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
 import {
   activityLoaded,
@@ -31,12 +32,12 @@ function renderPicker(includeThinking = false, entries?: PiRpcActivityEntry[]) {
   store.dispatch(userAiMessagesPickerShown());
   if (includeThinking) store.dispatch(userAiMessagesPickerThinkingToggled());
 
-  render(
+  const rendered = render(
     <Provider store={store}>
       <AiMessagesPickerModal />
     </Provider>,
   );
-  return store;
+  return { store, ...rendered };
 }
 
 beforeEach(() => {
@@ -80,5 +81,64 @@ describe("AiMessagesPickerModal", () => {
     expect(screen.getByText("Recent AI messages + thinking")).toBeTruthy();
     expect(screen.getByText("Only thinking trace")).toBeTruthy();
     expect(screen.queryByText("No assistant messages yet")).toBeNull();
+  });
+
+  it("filters assistant messages by preview text and reports no matches", () => {
+    renderPicker(false, [
+      { type: "text", delta: "First assistant answer", ts: 1000 },
+      { type: "text", delta: "Second unique response", ts: 1001 },
+      { type: "thinking", delta: "Hidden thinking trace", complete: true, ts: 1002 },
+    ]);
+
+    const input = screen.getByPlaceholderText("Type to filter messages…");
+    fireEvent.change(input, { target: { value: "unique" } });
+    expect(screen.getByText("Second unique response")).toBeTruthy();
+    expect(screen.queryByText("First assistant answer")).toBeNull();
+    expect(screen.queryByText("Hidden thinking trace")).toBeNull();
+
+    fireEvent.change(input, { target: { value: "missing" } });
+    expect(screen.getByText("No matching AI messages")).toBeTruthy();
+  });
+
+  it("opens clicked and keyboard-selected messages as read-only tabs", async () => {
+    const { store } = renderPicker(true, [
+      { type: "text", delta: "Assistant click target", ts: 1000 },
+      { type: "thinking", delta: "Thinking keyboard target", complete: true, ts: 1001 },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Assistant click target/ }));
+
+    await waitFor(() => expect(store.getState().uiPrefs.aiMessagesPickerVisible).toBe(false));
+    const clickedState = store.getState() as RootState;
+    const clickedTab = Object.values(clickedState.tabs.byId).find(
+      (tab) => tab.kind === "ai-message" && tab.content === "Assistant click target",
+    );
+    expect(clickedTab?.isReadOnly).toBe(true);
+
+    store.dispatch(userAiMessagesPickerShown());
+    store.dispatch(userAiMessagesPickerThinkingToggled());
+    await screen.findByText("Recent AI messages + thinking");
+    const input = screen.getByPlaceholderText("Type to filter messages…");
+    fireEvent.change(input, { target: { value: "Thinking" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+
+    await waitFor(() => expect(store.getState().uiPrefs.aiMessagesPickerVisible).toBe(false));
+    const keyboardState = store.getState() as RootState;
+    const keyboardTab = Object.values(keyboardState.tabs.byId).find(
+      (tab) => tab.kind === "ai-message" && tab.content === "Thinking keyboard target",
+    );
+    expect(keyboardTab?.name).toBe("Thinking message");
+  });
+
+  it("dismisses with Escape and backdrop click", async () => {
+    const { store, container } = renderPicker(false);
+
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(store.getState().uiPrefs.aiMessagesPickerVisible).toBe(false);
+
+    store.dispatch(userAiMessagesPickerShown());
+    await screen.findByText("Recent AI messages");
+    fireEvent.click(container.querySelector(".ai-messages-picker-backdrop")!);
+    expect(store.getState().uiPrefs.aiMessagesPickerVisible).toBe(false);
   });
 });

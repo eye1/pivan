@@ -1,0 +1,128 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
+import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { createTestStore } from "./factories/store";
+import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
+import type { WorkspaceSummary } from "../types";
+import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { AppDispatch, RootState } from "../store/store";
+
+const piRpcStartSessionMock = vi.hoisted(() => vi.fn());
+const piRpcSendRawMock = vi.hoisted(() => vi.fn());
+
+vi.mock("../services/piRpc", () => ({
+  piRpcStartSession: piRpcStartSessionMock,
+  piRpcSendRaw: piRpcSendRawMock,
+}));
+
+const workspace: WorkspaceSummary = {
+  root: "/workspace",
+  repos: [],
+  epics: [
+    {
+      id: "E0007",
+      slug: "repohub-gui",
+      path: "/workspace/epics/E0007-repohub-gui",
+      statusText: "🟡 In progress",
+      tasks: [],
+    },
+  ],
+};
+
+const intake: GuidedCreateTaskIntake = {
+  idea: "Add high ROI tests.",
+  category: "increase-test-coverage",
+  target: { mode: "existing", epicId: "E0007" },
+};
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-06-15T23:00:00.000Z"));
+  vi.clearAllMocks();
+  piRpcStartSessionMock.mockResolvedValue(42);
+  piRpcSendRawMock.mockResolvedValue(undefined);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("startGuidedCreateTaskSession", () => {
+  it("starts a Pi RPC session, registers it, names it, and selects the live session", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+
+    const payload = await (store.dispatch as AppDispatch)(
+      startGuidedCreateTaskSession({ intake }),
+    ).unwrap();
+
+    expect(payload).toMatchObject({
+      rpcSessionId: "guided-create-task-20260615-230000Z",
+      cockpitSessionId: 42,
+    });
+    expect(payload.prompt).toContain("Task template: increase test coverage");
+    expect(payload.prompt).toContain("Existing epic E0007-repohub-gui");
+
+    expect(piRpcStartSessionMock).toHaveBeenCalledWith(
+      "guided-create-task-20260615-230000Z",
+      expect.stringContaining("Operator's rough idea:\nAdd high ROI tests."),
+    );
+    expect(piRpcSendRawMock).toHaveBeenCalledWith(
+      "guided-create-task-20260615-230000Z",
+      JSON.stringify({
+        type: "set_session_name",
+        name: "Create task increase-test-coverage E0007 guided-create-task-20260615-230000Z",
+      }),
+    );
+
+    const state = store.getState() as RootState;
+    expect(state.piRpc.sessions["guided-create-task-20260615-230000Z"]?.status).toBe("connected");
+    expect(
+      state.piRpc.sessions["guided-create-task-20260615-230000Z"]?.activityLog.some(
+        (entry: PiRpcActivityEntry) =>
+          entry.type === "initial-prompt" && entry.cockpitSessionId === 42,
+      ),
+    ).toBe(true);
+    expect(state.harness.piRpcSessionIdByCockpitId[42]).toBe("guided-create-task-20260615-230000Z");
+    expect(state.harness.piRpcSessionLabelByCockpitId[42]).toBe(
+      "Create task · increase test coverage · E0007",
+    );
+    expect(state.harness.liveCockpitSessionId).toBe(42);
+    expect(state.uiPrefs.workspaceError).toBeNull();
+  });
+
+  it("rejects and sets a workspace error when the workspace summary is missing", async () => {
+    const store = createTestStore();
+
+    const result = await (store.dispatch as AppDispatch)(startGuidedCreateTaskSession({ intake }));
+
+    expect(result.type).toBe("guidedTaskCreation/startSession/rejected");
+    expect(result.payload).toBe(
+      "Failed to start guided task creation: Workspace summary is not loaded.",
+    );
+    expect((store.getState() as RootState).uiPrefs.workspaceError).toBe(
+      "Failed to start guided task creation: Workspace summary is not loaded.",
+    );
+    expect(piRpcStartSessionMock).not.toHaveBeenCalled();
+    expect(piRpcSendRawMock).not.toHaveBeenCalled();
+  });
+
+  it("rejects and records the formatted Pi RPC start failure without registering success", async () => {
+    piRpcStartSessionMock.mockRejectedValueOnce(new Error("native launch failed"));
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+
+    const result = await (store.dispatch as AppDispatch)(startGuidedCreateTaskSession({ intake }));
+
+    expect(result.type).toBe("guidedTaskCreation/startSession/rejected");
+    expect(result.payload).toBe("Failed to start guided task creation: native launch failed");
+    const state = store.getState() as RootState;
+    expect(state.uiPrefs.workspaceError).toBe(
+      "Failed to start guided task creation: native launch failed",
+    );
+    expect(piRpcSendRawMock).not.toHaveBeenCalled();
+    expect(state.harness.piRpcSessionIdByCockpitId[42]).toBeUndefined();
+    expect(state.harness.liveCockpitSessionId).toBeNull();
+    expect(state.piRpc.sessions["guided-create-task-20260615-230000Z"]?.status).toBe("connecting");
+  });
+});
