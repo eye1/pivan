@@ -18,7 +18,7 @@ const KANBAN_SCHEDULER_RUN_STATES = [
   "cancelled",
 ] as const;
 
-export type KanbanSchedulerRunState = (typeof KANBAN_SCHEDULER_RUN_STATES)[number];
+type KanbanSchedulerRunState = (typeof KANBAN_SCHEDULER_RUN_STATES)[number];
 
 export type KanbanSchedulerEligibility = {
   eligible: boolean;
@@ -63,12 +63,6 @@ export type BuiltKanbanSchedulerFiles = {
 
 const OPERATOR_ONLY_LANES = new Set(["Integrate", "Done"]);
 
-const DEFAULT_ONE_CLICK_ALLOWED_ACTIONS =
-  "read task files; lock/activate the task; inspect and edit task/source files within task scope; create task-scoped source worktree/branch when needed; run validation; run required smoke; push/open PR when task scope requires it; update checklist.md, trace.md, and kanban.md as work completes";
-const DEFAULT_ONE_CLICK_FORBIDDEN_ACTIONS =
-  "deploy; protected branch changes; bypass failed guardrails; mark lifecycle Done without completion evidence; write non-canonical checklist statuses; create unrelated task records";
-const DEFAULT_ONE_CLICK_STOP_CONDITIONS =
-  "unclear task scope; unsafe branch state; validation failure needing judgment; missing credentials/network; deploy/protected branch action required; operator approval explicitly required by task files";
 const UNSAFE_STATUS_MARKERS = ["✅ Done", "❌ Cancelled", "🔴 Blocked"];
 const ACTIVE_DISPATCHER_STATES = new Set<KanbanSchedulerRunState>([
   "queued",
@@ -266,6 +260,48 @@ function setSectionField(lines: string[], sectionTitle: string, label: string, v
   insertSectionField(lines, range, nextLine);
 }
 
+function removeSectionField(lines: string[], sectionTitle: string, label: string) {
+  const range = findSectionRange(lines, sectionTitle);
+  if (!range) return;
+  const targetPrefix = `**${label}:**`;
+  for (let index = range.end - 1; index > range.start; index -= 1) {
+    if (lines[index].startsWith(targetPrefix)) {
+      lines.splice(index, 1);
+    }
+  }
+}
+
+function setOptionalSectionField(
+  lines: string[],
+  sectionTitle: string,
+  label: string,
+  value: string | null | undefined,
+) {
+  const normalized = normalizeSingleLine(value);
+  if (!normalized || normalized === "none") {
+    removeSectionField(lines, sectionTitle, label);
+    return;
+  }
+  setSectionField(lines, sectionTitle, label, normalized);
+}
+
+function setPolicyExceptionFields(lines: string[], metadata: KanbanMetadata | null | undefined) {
+  const exceptions = buildTaskSpecificKanbanPolicy(metadata);
+  const policyFields = [
+    ["Allowed actions", exceptions.allowedActions.join("; ")],
+    ["Forbidden actions", exceptions.forbiddenActions.join("; ")],
+    ["Stop conditions", exceptions.stopConditions.join("; ")],
+  ] as const;
+  for (const [label, value] of policyFields) {
+    if (value) setSectionField(lines, "Mode", label, value);
+    else removeSectionField(lines, "Mode", label);
+  }
+  removeSectionField(lines, "Mode", "Persona");
+  removeSectionField(lines, "Mode", "Lane persona");
+  removeSectionField(lines, "Mode", "Time/budget");
+  removeSectionField(lines, "Mode", "Time budget");
+}
+
 function ensureSectionFieldDefault(
   lines: string[],
   sectionTitle: string,
@@ -317,12 +353,7 @@ function baseKanbanTemplate(task: TaskSummary, timestamp: string) {
 
 **Type:** Dispatcher-managed
 **Autonomy level:** A3
-**Owner/session:** one-click task run
 **Last updated:** ${timestamp}
-**Allowed actions:** ${DEFAULT_ONE_CLICK_ALLOWED_ACTIONS}
-**Forbidden actions:** ${DEFAULT_ONE_CLICK_FORBIDDEN_ACTIONS}
-**Stop conditions:** ${DEFAULT_ONE_CLICK_STOP_CONDITIONS}
-**Persona:** Implementer
 
 ## Lane
 
@@ -360,9 +391,6 @@ function baseKanbanTemplate(task: TaskSummary, timestamp: string) {
 **Started:** none
 **Deadline:** none
 **Last heartbeat:** none
-**Pause requested:** no
-**Stop requested:** no
-**Stop reason:** none
 **Last outcome:** none
 
 ## Transitions
@@ -678,11 +706,8 @@ export function buildKanbanSchedulerFiles({
   const lines = ensureKanbanContent(task, existingKanbanContent, timestamp).split("\n");
   setSectionField(lines, "Mode", "Type", "Dispatcher-managed");
   setSectionField(lines, "Mode", "Autonomy level", "A3");
-  setSectionField(lines, "Mode", "Owner/session", request.controller);
-  setSectionField(lines, "Mode", "Allowed actions", DEFAULT_ONE_CLICK_ALLOWED_ACTIONS);
-  setSectionField(lines, "Mode", "Forbidden actions", DEFAULT_ONE_CLICK_FORBIDDEN_ACTIONS);
-  setSectionField(lines, "Mode", "Stop conditions", DEFAULT_ONE_CLICK_STOP_CONDITIONS);
-  setSectionField(lines, "Mode", "Persona", "Implementer");
+  removeSectionField(lines, "Mode", "Owner/session");
+  setPolicyExceptionFields(lines, task.kanban ?? null);
   setSectionField(lines, "Mode", "Last updated", timestamp);
   ensureSectionFieldDefault(lines, "Repo/branch/PR", "Repo(s)", "pending");
   ensureSectionFieldDefault(lines, "Repo/branch/PR", "Base branch", "pending");
@@ -723,19 +748,17 @@ export function buildKanbanSchedulerFiles({
     "Last heartbeat",
     effectiveRequest.lastHeartbeat ?? timestamp,
   );
-  setSectionField(
-    lines,
-    "Scheduler",
-    "Pause requested",
-    effectiveRequest.pauseRequested ? "yes" : "no",
-  );
-  setSectionField(
-    lines,
-    "Scheduler",
-    "Stop requested",
-    effectiveRequest.stopRequested ? "yes" : "no",
-  );
-  setSectionField(lines, "Scheduler", "Stop reason", effectiveRequest.stopReason ?? "none");
+  if (effectiveRequest.pauseRequested) {
+    setSectionField(lines, "Scheduler", "Pause requested", "yes");
+  } else {
+    removeSectionField(lines, "Scheduler", "Pause requested");
+  }
+  if (effectiveRequest.stopRequested) {
+    setSectionField(lines, "Scheduler", "Stop requested", "yes");
+  } else {
+    removeSectionField(lines, "Scheduler", "Stop requested");
+  }
+  setOptionalSectionField(lines, "Scheduler", "Stop reason", effectiveRequest.stopReason);
   setSectionField(lines, "Scheduler", "Last outcome", effectiveRequest.lastOutcome ?? "none");
   setSectionField(lines, "Lane", "Current lane", laneForRunState(effectiveRequest.runState));
   setSectionField(lines, "Lane", "Substate", substateForRunState(effectiveRequest));

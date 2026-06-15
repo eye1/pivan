@@ -18,12 +18,10 @@ import {
   buildSingleCardDispatcherPrompt,
   createSchedulerRunId,
   deriveSingleCardDispatcherEligibility,
-  type KanbanSchedulerRunState,
 } from "../../lib/kanbanScheduler";
 import {
   piRpcFindSessionPathByName,
   piRpcLoadSessionActivity,
-  piRpcSendAbort,
   piRpcSendInput,
   piRpcSendRaw,
   piRpcStartSession,
@@ -70,12 +68,6 @@ function kanbanPiSessionContext(task: TaskSummary, runId: string) {
     taskSlug: task.slug,
     taskPath: task.path,
   };
-}
-
-function extractRpcSessionId(value: string | null | undefined) {
-  const trimmed = value?.trim();
-  if (!trimmed || trimmed === "none") return null;
-  return trimmed.split(" ")[0] || null;
 }
 
 function versionFilePath(task: TaskSummary, fileName: string) {
@@ -381,73 +373,6 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       dispatch(workspaceErrorSet(null));
     } catch (error) {
       const message = formatError(error, "resume Kanban task run");
-      dispatch(workspaceErrorSet(message));
-      return rejectWithValue(message);
-    }
-  },
-);
-
-export const recordKanbanSchedulerDispatcherOutcome = createAsyncThunk<
-  void,
-  { task: TaskSummary; runState: KanbanSchedulerRunState; outcome: string }
->(
-  "kanban/recordSchedulerDispatcherOutcome",
-  async ({ task, runState, outcome }, { dispatch, rejectWithValue }) => {
-    try {
-      const scheduler = task.kanban?.scheduler;
-      const runId = scheduler?.runId ?? createSchedulerRunId();
-      const attempt = scheduler?.attempt ?? 1;
-      const controller = scheduler?.controller ?? "gui-kanban-dispatcher";
-      const rpcSessionId = extractRpcSessionId(scheduler?.piSession);
-      const isStopState =
-        runState === "cancelled" || runState === "timeout" || runState === "failed";
-
-      if (isStopState && rpcSessionId) {
-        await piRpcSendAbort(rpcSessionId);
-      }
-
-      const kanbanPath = versionFilePath(task, "kanban.md");
-      const tracePath = versionFilePath(task, "trace.md");
-      const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
-      const existingTraceContent = await readWorkspaceFile(tracePath);
-      const timestamp = formatTimestamp();
-      const normalizedOutcome = outcome.trim() || runState;
-      const built = buildKanbanSchedulerFiles({
-        task,
-        existingKanbanContent,
-        existingTraceContent,
-        timestamp,
-        request: {
-          runState,
-          runId,
-          attempt,
-          controller,
-          piSession: scheduler?.piSession ?? "none",
-          deadline: scheduler?.deadline ?? "none",
-          stopRequested: isStopState,
-          stopReason: isStopState ? normalizedOutcome : scheduler?.stopReason,
-          lastOutcome: normalizedOutcome,
-          nextAction:
-            runState === "succeeded"
-              ? "Review dispatcher handoff evidence and transition the card manually if appropriate."
-              : "Operator review required before another dispatcher workflow run.",
-          resumePrompt: `Resume ${task.id} from dispatcher workflow run ${runId}: ${normalizedOutcome}`,
-          evidence: `Dispatcher outcome recorded at ${timestamp}: ${normalizedOutcome}`,
-          traceSummary: `Single-card dispatcher workflow run ${runId} recorded outcome ${runState}: ${normalizedOutcome}.`,
-        },
-      });
-
-      await writeKanbanAndTrace({
-        task,
-        existingKanbanContent,
-        kanbanContent: built.kanbanContent,
-        traceContent: built.traceContent,
-        verifyFinalization: built.kanbanContent.includes("**Run state:** succeeded"),
-      });
-      await dispatch(refreshWorkspaceSummary()).unwrap();
-      dispatch(workspaceErrorSet(null));
-    } catch (error) {
-      const message = formatError(error, "record Kanban dispatcher workflow outcome");
       dispatch(workspaceErrorSet(message));
       return rejectWithValue(message);
     }

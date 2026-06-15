@@ -35,16 +35,6 @@ function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
 }
 
 describe("kanbanAutonomy", () => {
-  it("uses a neutral fallback label when no kanban.md mode is recorded", () => {
-    const policy = buildKanbanAutonomyPolicy({
-      metadata: null,
-      laneId: "coding",
-    });
-
-    expect(policy.modeLabel).toBe("No kanban.md mode recorded");
-    expect(policy.modeLabel).not.toBe("Projection only");
-  });
-
   it("derives defaults and custom autonomy policy fields", () => {
     const policy = buildKanbanAutonomyPolicy({
       metadata: metadata({
@@ -58,19 +48,10 @@ describe("kanbanAutonomy", () => {
     });
 
     expect(policy.levelLabel).toBe("A2");
-    expect(policy.levelName).toBe("Local implementation");
-    expect(policy.lanePersona).toBe("Coder");
-    expect(policy.timeBudgetLabel).toBe("45 min / $2");
-    expect(policy.allowedActions).toContain("Edit code/docs in allowed scope");
-    expect(policy.allowedActions).toContain("Use focused tests");
-    expect(policy.forbiddenActions).toContain("Touch production deploy");
-    expect(policy.stopConditions).toContain("Ask if branch mismatch appears");
     expect(policy.taskSpecificPolicy.allowedActions).toEqual(["Use focused tests"]);
     expect(policy.taskSpecificPolicy.forbiddenActions).toEqual(["Touch production deploy"]);
     expect(policy.taskSpecificPolicy.stopConditions).toEqual(["Ask if branch mismatch appears"]);
     expect(policy.compactSafetySummary).toContain("no deploys");
-    expect(policy.handoffTemplate).toContain("changed files");
-    expect(policy.handoffTemplate).toContain("validation run");
     expect(policy.canDispatchWhenSchedulerExists).toBe(true);
     expect(policy.controlState).toBe("placeholder");
     expect(policy.controlReason).toContain("bounded dispatcher workflow run");

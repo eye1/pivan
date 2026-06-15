@@ -15,7 +15,6 @@ import {
   deriveKanbanSessionTraceability,
   deriveSingleCardDispatcherEligibility,
   formatSchedulerRunState,
-  type KanbanSchedulerRunState,
 } from "../lib/kanbanScheduler";
 import { deriveStartWorkflowEligibility } from "../lib/kanbanWorkflow";
 import {
@@ -61,12 +60,6 @@ type ApplyTransitionHandler = (
 type StartDispatcherHandler = (task: TaskSummary) => Promise<void>;
 
 type ResumeDispatcherHandler = (task: TaskSummary) => Promise<void>;
-
-type RecordDispatcherOutcomeHandler = (
-  task: TaskSummary,
-  runState: KanbanSchedulerRunState,
-  outcome: string,
-) => Promise<void>;
 
 type KanbanTransitionDraft = Partial<KanbanTransitionRequest> & {
   pushback?: Partial<KanbanPushbackInput>;
@@ -533,7 +526,6 @@ function KanbanDetailRail({
   onShowTransition,
   onStartDispatcher,
   onResumeDispatcher,
-  onRecordDispatcherOutcome,
   dispatcherSaving,
   dispatcherError,
   allReposGitStatus,
@@ -546,7 +538,6 @@ function KanbanDetailRail({
   onShowTransition: (card: KanbanCard) => void;
   onStartDispatcher?: StartDispatcherHandler;
   onResumeDispatcher?: ResumeDispatcherHandler;
-  onRecordDispatcherOutcome?: RecordDispatcherOutcomeHandler;
   dispatcherSaving: boolean;
   dispatcherError: string | null;
   allReposGitStatus?: MultiRepoGitStatus | null;
@@ -564,9 +555,6 @@ function KanbanDetailRail({
   const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
   const scheduler = metadata?.scheduler ?? null;
   const schedulerState = formatSchedulerRunState(scheduler?.runState);
-  const schedulerIsActive = ["preflight", "starting", "running", "handoff-writing"].includes(
-    schedulerState,
-  );
   const traceability = deriveKanbanSessionTraceability(task, liveCockpitSessionIds ?? []);
   const canResumeTask = Boolean(
     onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,
@@ -587,16 +575,6 @@ function KanbanDetailRail({
     ...autonomy.gates,
     ...(metadata?.warnings ?? []),
   ];
-
-  function recordDispatcherOutcome(runState: KanbanSchedulerRunState, label: string) {
-    if (!onRecordDispatcherOutcome || dispatcherSaving) return;
-    const outcome = window.prompt(
-      `Record dispatcher ${label} outcome`,
-      scheduler?.lastOutcome ?? "",
-    );
-    if (outcome === null) return;
-    void onRecordDispatcherOutcome(task, runState, outcome);
-  }
 
   return (
     <aside className="kanban-detail-rail" aria-label="Kanban task detail">
@@ -733,6 +711,26 @@ function KanbanDetailRail({
               <dt>Last updated</dt>
               <dd>{metadataText(metadata?.lastUpdated)}</dd>
             </div>
+            <div>
+              <dt>Run ID</dt>
+              <dd>{metadataText(scheduler?.runId)}</dd>
+            </div>
+            <div>
+              <dt>Attempt</dt>
+              <dd>{metadataText(scheduler?.attempt)}</dd>
+            </div>
+            <div>
+              <dt>Deadline</dt>
+              <dd>{metadataText(scheduler?.deadline)}</dd>
+            </div>
+            <div>
+              <dt>Last heartbeat</dt>
+              <dd>{metadataText(scheduler?.lastHeartbeat)}</dd>
+            </div>
+            <div>
+              <dt>Resume prompt</dt>
+              <dd>{metadataText(metadata?.handoffResumePrompt, "No explicit resume prompt")}</dd>
+            </div>
           </dl>
           {blockerItems.length > 0 ? (
             <ul
@@ -854,211 +852,6 @@ function KanbanDetailRail({
         </section>
 
         <details className="kanban-detail-section kanban-advanced-controls">
-          <summary>Advanced policy and scheduler metadata</summary>
-          <h3>Policy/debug summary</h3>
-          <dl className="kanban-detail-grid">
-            <div>
-              <dt>Mode</dt>
-              <dd>{autonomy.modeLabel}</dd>
-            </div>
-            <div>
-              <dt>Level</dt>
-              <dd>
-                {autonomy.levelLabel} · {autonomy.levelName}
-              </dd>
-            </div>
-            <div>
-              <dt>Lane persona</dt>
-              <dd>{autonomy.lanePersona}</dd>
-            </div>
-            <div>
-              <dt>Time/budget</dt>
-              <dd>{autonomy.timeBudgetLabel}</dd>
-            </div>
-            <div>
-              <dt>Current gate</dt>
-              <dd>{autonomy.controlReason}</dd>
-            </div>
-            <div>
-              <dt>Safety gates</dt>
-              <dd>{autonomy.compactSafetySummary}</dd>
-            </div>
-          </dl>
-          {autonomy.taskSpecificPolicy.allowedActions.length > 0 ||
-          autonomy.taskSpecificPolicy.forbiddenActions.length > 0 ||
-          autonomy.taskSpecificPolicy.stopConditions.length > 0 ? (
-            <div className="kanban-autonomy-policy-grid">
-              {autonomy.taskSpecificPolicy.allowedActions.length > 0 ? (
-                <div>
-                  <h4>Task-specific allowed actions</h4>
-                  <ul className="kanban-detail-list compact">
-                    {autonomy.taskSpecificPolicy.allowedActions.map((action) => (
-                      <li key={action}>{action}</li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-              {autonomy.taskSpecificPolicy.forbiddenActions.length > 0 ? (
-                <div>
-                  <h4>Task-specific forbidden actions</h4>
-                  <ul className="kanban-detail-list compact">
-                    {autonomy.taskSpecificPolicy.forbiddenActions.map((action) => (
-                      <li key={action}>{action}</li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-              {autonomy.taskSpecificPolicy.stopConditions.length > 0 ? (
-                <div>
-                  <h4>Task-specific stop conditions</h4>
-                  <ul className="kanban-detail-list compact">
-                    {autonomy.taskSpecificPolicy.stopConditions.map((condition) => (
-                      <li key={condition}>{condition}</li>
-                    ))}
-                  </ul>
-                </div>
-              ) : null}
-            </div>
-          ) : (
-            <p className="kanban-branch-muted">
-              No task-specific policy exceptions beyond the compact safety gates.
-            </p>
-          )}
-          <details className="kanban-advanced-controls">
-            <summary>Debug: full merged policy lists</summary>
-            <div className="kanban-autonomy-policy-grid">
-              <div>
-                <h4>Allowed actions</h4>
-                <ul className="kanban-detail-list compact">
-                  {autonomy.allowedActions.map((action) => (
-                    <li key={action}>{action}</li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <h4>Forbidden actions</h4>
-                <ul className="kanban-detail-list compact">
-                  {autonomy.forbiddenActions.map((action) => (
-                    <li key={action}>{action}</li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <h4>Stop conditions</h4>
-                <ul className="kanban-detail-list compact">
-                  {autonomy.stopConditions.map((condition) => (
-                    <li key={condition}>{condition}</li>
-                  ))}
-                </ul>
-              </div>
-              <div>
-                <h4>Eligibility gates</h4>
-                {autonomy.gates.length > 0 ? (
-                  <ul className="kanban-detail-list compact warning">
-                    {autonomy.gates.map((gate) => (
-                      <li key={gate}>{gate}</li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>Eligible for a bounded dispatcher workflow run.</p>
-                )}
-              </div>
-            </div>
-          </details>
-
-          <h3>Dispatcher workflow run</h3>
-          <dl className="kanban-detail-grid">
-            <div>
-              <dt>Run ID</dt>
-              <dd>{metadataText(scheduler?.runId)}</dd>
-            </div>
-            <div>
-              <dt>Attempt</dt>
-              <dd>{metadataText(scheduler?.attempt)}</dd>
-            </div>
-            <div>
-              <dt>Controller</dt>
-              <dd>{metadataText(scheduler?.controller)}</dd>
-            </div>
-            <div>
-              <dt>Deadline</dt>
-              <dd>{metadataText(scheduler?.deadline)}</dd>
-            </div>
-            <div>
-              <dt>Last heartbeat</dt>
-              <dd>{metadataText(scheduler?.lastHeartbeat)}</dd>
-            </div>
-            <div>
-              <dt>Resume prompt</dt>
-              <dd>{metadataText(metadata?.handoffResumePrompt, "No explicit resume prompt")}</dd>
-            </div>
-          </dl>
-          {metadata?.modeType === "Dispatcher-managed" ? (
-            <div
-              className="kanban-autonomy-controls"
-              aria-label="Advanced Pi RPC dispatcher controls"
-            >
-              <button
-                type="button"
-                className="secondary-button compact-button"
-                disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
-                title="Record a successful bounded dispatcher handoff."
-                onClick={() => recordDispatcherOutcome("succeeded", "success")}
-              >
-                Record success
-              </button>
-              <button
-                type="button"
-                className="secondary-button compact-button"
-                disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
-                title="Record that the dispatcher needs operator input."
-                onClick={() => recordDispatcherOutcome("needs-operator", "needs-operator")}
-              >
-                Needs operator
-              </button>
-              <button
-                type="button"
-                className="secondary-button compact-button danger-button"
-                disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
-                title="Record a failed dispatcher run and abort the Pi RPC session if available."
-                onClick={() => recordDispatcherOutcome("failed", "failed")}
-              >
-                Record failure
-              </button>
-              <button
-                type="button"
-                className="secondary-button compact-button danger-button"
-                disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
-                title="Record that the dispatcher exceeded its budget and abort the Pi RPC session if available."
-                onClick={() => recordDispatcherOutcome("timeout", "timeout")}
-              >
-                Mark timeout
-              </button>
-              <button
-                type="button"
-                className="secondary-button compact-button danger-button"
-                disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
-                title="Abort the Pi RPC session if available and record a cancelled dispatcher run."
-                onClick={() => recordDispatcherOutcome("cancelled", "cancelled")}
-              >
-                Stop dispatcher
-              </button>
-              <button
-                type="button"
-                className="secondary-button compact-button"
-                onClick={() => onShowTransition(card)}
-              >
-                Escalate via transition
-              </button>
-            </div>
-          ) : null}
-          <p className="kanban-branch-muted">
-            Pi RPC actions run one GUI-owned single-card dispatcher workflow only. They do not
-            launch a global queue, headless daemon, merge, deploy, or bypass guardrails.
-          </p>
-        </details>
-
-        <details className="kanban-detail-section kanban-advanced-controls">
           <summary>Raw transitions and warnings</summary>
           {metadata?.transitions.length ? (
             <ul className="kanban-detail-list">
@@ -1099,7 +892,6 @@ export function KanbanBoardPane({
   onApplyTransition,
   onStartDispatcher,
   onResumeDispatcher,
-  onRecordDispatcherOutcome,
   allReposGitStatus,
   liveCockpitSessionIds = [],
 }: {
@@ -1110,7 +902,6 @@ export function KanbanBoardPane({
   onApplyTransition?: ApplyTransitionHandler;
   onStartDispatcher?: StartDispatcherHandler;
   onResumeDispatcher?: ResumeDispatcherHandler;
-  onRecordDispatcherOutcome?: RecordDispatcherOutcomeHandler;
   allReposGitStatus?: MultiRepoGitStatus | null;
   liveCockpitSessionIds?: number[];
 }) {
@@ -1232,24 +1023,6 @@ export function KanbanBoardPane({
     setDispatcherError(null);
     try {
       await onResumeDispatcher(task);
-      setDetailTaskPath(task.path);
-    } catch (error) {
-      setDispatcherError(error instanceof Error ? error.message : String(error));
-    } finally {
-      setDispatcherSaving(false);
-    }
-  }
-
-  async function recordDispatcherOutcome(
-    task: TaskSummary,
-    runState: KanbanSchedulerRunState,
-    outcome: string,
-  ) {
-    if (!onRecordDispatcherOutcome) return;
-    setDispatcherSaving(true);
-    setDispatcherError(null);
-    try {
-      await onRecordDispatcherOutcome(task, runState, outcome);
       setDetailTaskPath(task.path);
     } catch (error) {
       setDispatcherError(error instanceof Error ? error.message : String(error));
@@ -1448,11 +1221,6 @@ export function KanbanBoardPane({
             onShowTransition={(nextCard) => openTransition(nextCard)}
             onStartDispatcher={onStartDispatcher ? (task) => startDispatcher(task) : undefined}
             onResumeDispatcher={onResumeDispatcher ? (task) => resumeDispatcher(task) : undefined}
-            onRecordDispatcherOutcome={
-              onRecordDispatcherOutcome
-                ? (task, runState, outcome) => recordDispatcherOutcome(task, runState, outcome)
-                : undefined
-            }
             dispatcherSaving={dispatcherSaving}
             dispatcherError={dispatcherError}
             allReposGitStatus={allReposGitStatus}

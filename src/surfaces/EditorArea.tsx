@@ -31,7 +31,6 @@ import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
 import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
 import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
-import type { KanbanSchedulerRunState } from "../lib/kanbanScheduler";
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
 import { TaskCockpitPane } from "./TaskCockpitPane";
@@ -47,7 +46,6 @@ import { openTaskByPath } from "../store/thunks/selectionThunks";
 import { refreshWorkspaceSummary } from "../store/thunks/workspaceThunks";
 import {
   applyKanbanTransition,
-  recordKanbanSchedulerDispatcherOutcome,
   resumeKanbanSchedulerDispatcher,
   startKanbanSchedulerDispatcher,
 } from "../store/thunks/kanbanThunks";
@@ -331,14 +329,6 @@ export function EditorArea() {
     dispatch(userToggleCockpit());
   }
 
-  async function recordKanbanDispatcherOutcomeForTask(
-    task: TaskSummary,
-    runState: KanbanSchedulerRunState,
-    outcome: string,
-  ) {
-    await dispatch(recordKanbanSchedulerDispatcherOutcome({ task, runState, outcome })).unwrap();
-  }
-
   function openKanbanArtifact(task: TaskSummary, fileName: string) {
     hideKanbanBoard();
     void dispatch(openTaskArtifactForTask({ task, fileName }));
@@ -524,7 +514,6 @@ export function EditorArea() {
             onApplyTransition={applyKanbanTransitionForTask}
             onStartDispatcher={startKanbanDispatcherForTask}
             onResumeDispatcher={resumeKanbanDispatcherForTask}
-            onRecordDispatcherOutcome={recordKanbanDispatcherOutcomeForTask}
             liveCockpitSessionIds={liveCockpitSessionIds}
           />
         ) : activeTab ? (

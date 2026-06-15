@@ -12,17 +12,9 @@ export type KanbanPolicyExceptions = {
 };
 
 export type KanbanAutonomyPolicy = {
-  modeLabel: string;
   levelLabel: string;
-  levelName: string;
-  lanePersona: string;
-  timeBudgetLabel: string;
-  allowedActions: string[];
-  forbiddenActions: string[];
-  stopConditions: string[];
   taskSpecificPolicy: KanbanPolicyExceptions;
   compactSafetySummary: string;
-  handoffTemplate: string;
   gates: string[];
   canDispatchWhenSchedulerExists: boolean;
   controlState: KanbanAutonomyControlState;
@@ -80,28 +72,6 @@ const LEVEL_INFO: Record<
   },
 };
 
-const PERSONA_BY_LANE: Record<KanbanLaneId, string> = {
-  intake: "Intake coordinator",
-  coding: "Coder",
-  qa: "QA reviewer",
-  "review-pr": "Integrator",
-  integrate: "Integrator",
-  done: "Observer",
-};
-
-const HANDOFF_TEMPLATE_BY_PERSONA: Record<string, string> = {
-  "Intake coordinator":
-    "Update kanban.md lane/substate and handoff before exit; confirm the ticket is ready to activate or name the blocker preventing Coding.",
-  Coder:
-    "Update kanban.md handoff and guardrails before exit; include changed files, validation run, dirty/branch state, next QA action, and stop/rollback concerns.",
-  "QA reviewer":
-    "Update guardrails and handoff before exit; include commands/smoke evidence, pass/fail/skip reasons, and structured pushback fields for any return transition.",
-  Integrator:
-    "Update branch/PR, guardrails, approvals, and handoff before exit; include PR/CI/review state and never merge/deploy without explicit operator approval.",
-  Observer:
-    "Do not mutate closed work; summarize completion evidence and only suggest follow-up tasks if new risk appears.",
-};
-
 export const KANBAN_COMPACT_SAFETY_GATES =
   "no deploys, protected-branch changes, failed-guardrail bypasses, or lifecycle Done without evidence; stop for unclear scope, unsafe branch state, missing credentials/network, validation/CI/smoke failures needing judgment, or explicit operator gates.";
 
@@ -121,11 +91,6 @@ function normalizedLevel(value: string | null | undefined): KnownAutonomyLevel {
   if (upper === "A2" || upper.includes("LOCAL")) return "A2";
   if (upper === "A3" || upper.includes("PR-PREP") || upper.includes("PR PREP")) return "A3";
   return "A0";
-}
-
-function mergeList(defaults: string[], overrides: string[] | null | undefined) {
-  const next = [...defaults, ...(overrides ?? [])].map(normalize).filter(Boolean);
-  return Array.from(new Set(next));
 }
 
 function normalizePolicyItem(value: string) {
@@ -204,15 +169,6 @@ export function buildKanbanAutonomyPolicy({
   branchPr?: KanbanBranchPrSnapshot | null;
 }): KanbanAutonomyPolicy {
   const level = normalizedLevel(metadata?.autonomyLevel);
-  const levelInfo = LEVEL_INFO[level];
-  const modeLabel = normalize(metadata?.modeType) || "No kanban.md mode recorded";
-  const lanePersona = normalize(metadata?.lanePersona) || PERSONA_BY_LANE[laneId];
-  const handoffTemplate =
-    HANDOFF_TEMPLATE_BY_PERSONA[lanePersona] ??
-    "Update kanban.md lane/substate/handoff/guardrails before exit and include the next resume prompt.";
-  const allowedActions = mergeList(levelInfo.allowed, metadata?.allowedActions);
-  const forbiddenActions = mergeList(levelInfo.forbidden, metadata?.forbiddenActions);
-  const stopConditions = mergeList(levelInfo.stops, metadata?.stopConditions);
   const taskSpecificPolicy = buildTaskSpecificKanbanPolicy(metadata);
   const guardrails = metadata?.guardrails ?? [];
   const gates = [
@@ -231,17 +187,9 @@ export function buildKanbanAutonomyPolicy({
   const needsOperator = gates.some((gate) => /operator|approval|guardrail/i.test(gate));
 
   return {
-    modeLabel,
     levelLabel: level,
-    levelName: levelInfo.name,
-    lanePersona,
-    timeBudgetLabel: normalize(metadata?.timeBudget) || "No explicit time/budget limit recorded",
-    allowedActions,
-    forbiddenActions,
-    stopConditions,
     taskSpecificPolicy,
     compactSafetySummary: KANBAN_COMPACT_SAFETY_GATES,
-    handoffTemplate,
     gates,
     canDispatchWhenSchedulerExists,
     controlState: canDispatchWhenSchedulerExists

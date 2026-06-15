@@ -13,7 +13,6 @@ const onOpenArtifact = vi.fn();
 const onStartWorkflow = vi.fn(() => Promise.resolve());
 const onStartDispatcher = vi.fn(() => Promise.resolve());
 const onResumeDispatcher = vi.fn(() => Promise.resolve());
-const onRecordDispatcherOutcome = vi.fn(() => Promise.resolve());
 
 function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return {
@@ -302,21 +301,11 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByText("Task files")).toBeDefined();
     expect(within(detail).queryByRole("button", { name: "Start workflow" })).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
-    expect(within(detail).getByText("Advanced policy and scheduler metadata")).toBeDefined();
+    expect(within(detail).queryByText("Advanced policy and scheduler metadata")).toBeNull();
+    expect(within(detail).queryByText("Policy/debug summary")).toBeNull();
+    expect(within(detail).queryByText("Debug: full merged policy lists")).toBeNull();
+    expect(within(detail).queryByText("Task-specific allowed actions")).toBeNull();
     expect(within(detail).getByText("Raw transitions and warnings")).toBeDefined();
-    fireEvent.click(within(detail).getByText("Advanced policy and scheduler metadata"));
-    expect(within(detail).getByText("Policy/debug summary")).toBeDefined();
-    expect(within(detail).getByText("A2 · Local implementation")).toBeDefined();
-    expect(within(detail).getByText("Integrator")).toBeDefined();
-    expect(within(detail).getByText("45 min / $2")).toBeDefined();
-    expect(within(detail).getByText(/no deploys, protected-branch changes/)).toBeDefined();
-    expect(within(detail).getByText("Task-specific allowed actions")).toBeDefined();
-    expect(within(detail).getAllByText("Run focused tests").length).toBeGreaterThan(0);
-    expect(within(detail).getByText("Task-specific forbidden actions")).toBeDefined();
-    expect(within(detail).getAllByText("Merge PR").length).toBeGreaterThan(0);
-    expect(within(detail).queryByText("Task-specific stop conditions")).toBeNull();
-    expect(within(detail).getByText("Debug: full merged policy lists")).toBeDefined();
-    expect(within(detail).getByText("Dispatcher workflow run")).toBeDefined();
     expect(within(detail).getByText("Resume with the PR detail rail.")).toBeDefined();
     expect(within(detail).getByText("Trace entry 19:50.")).toBeDefined();
     expect(within(detail).getByText("e0007-test")).toBeDefined();
@@ -444,7 +433,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByRole("button", { name: "Start workflow" })).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
     expect(within(detail).getByRole("button", { name: "Start task" })).toBeEnabled();
-    expect(within(detail).getByText("Advanced policy and scheduler metadata")).toBeDefined();
+    expect(within(detail).queryByText("Advanced policy and scheduler metadata")).toBeNull();
     expect(within(detail).getByText("Raw transitions and warnings")).toBeDefined();
     expect(within(detail).getByText(/kanban-dispatcher-workflow-1 cockpit:7/)).toBeDefined();
   });
@@ -481,7 +470,6 @@ describe("KanbanBoardPane", () => {
         onOpenTask={onOpenTask}
         onOpenArtifact={onOpenArtifact}
         onStartDispatcher={onStartDispatcher}
-        onRecordDispatcherOutcome={onRecordDispatcherOutcome}
       />,
     );
 
@@ -556,7 +544,7 @@ describe("KanbanBoardPane", () => {
     expect(onResumeDispatcher).toHaveBeenCalledWith(interruptedTask);
   });
 
-  it("records a single-card dispatcher outcome from active run detail controls", () => {
+  it("shows active run details without manual dispatcher outcome controls", () => {
     const dispatchableTask = makeTaskSummary({
       id: "T148",
       slug: "pi-rpc-scheduler-poc",
@@ -594,8 +582,6 @@ describe("KanbanBoardPane", () => {
         },
       ],
     });
-    vi.spyOn(window, "prompt").mockReturnValueOnce("handoff complete");
-
     render(
       <KanbanBoardPane
         workspace={workspace}
@@ -603,7 +589,6 @@ describe("KanbanBoardPane", () => {
         onOpenTask={onOpenTask}
         onOpenArtifact={onOpenArtifact}
         onStartDispatcher={onStartDispatcher}
-        onRecordDispatcherOutcome={onRecordDispatcherOutcome}
       />,
     );
 
@@ -611,15 +596,12 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
     expect(within(detail).getByText("kanban-dispatcher-workflow-1 cockpit:7")).toBeDefined();
+    expect(within(detail).getByText("workflow-1")).toBeDefined();
+    expect(within(detail).getByText("2026-06-05 10:45")).toBeDefined();
+    expect(within(detail).getByText("2026-06-05 10:20")).toBeDefined();
     expect(within(detail).getByRole("button", { name: "Start task" })).toBeDisabled();
-    expect(within(detail).getByRole("button", { name: "Record success" })).toBeEnabled();
-
-    fireEvent.click(within(detail).getByRole("button", { name: "Record success" }));
-    expect(onRecordDispatcherOutcome).toHaveBeenCalledWith(
-      dispatchableTask,
-      "succeeded",
-      "handoff complete",
-    );
+    expect(within(detail).queryByRole("button", { name: "Record success" })).toBeNull();
+    expect(within(detail).queryByRole("button", { name: "Record failure" })).toBeNull();
   });
 
   it("renders read-only branch and PR status from git root metadata", () => {
