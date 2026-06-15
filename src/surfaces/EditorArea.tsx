@@ -252,7 +252,7 @@ export function EditorArea() {
   // T083 — breadcrumb: filename from tab name, trail is workspace-relative directory path
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? "");
   const breadcrumb = useMemo(() => {
-    if (showKanbanBoard) return { filename: "Kanban board", trail: "projection-only" };
+    if (showKanbanBoard) return { filename: "Kanban board", trail: "" };
     if (!activeTab || activeTab.kind === "live-cockpit") return null;
     const path = activeTab.path;
     const filename = activeTab.name;

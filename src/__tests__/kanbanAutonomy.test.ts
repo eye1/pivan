@@ -35,6 +35,16 @@ function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
 }
 
 describe("kanbanAutonomy", () => {
+  it("uses a neutral fallback label when no kanban.md mode is recorded", () => {
+    const policy = buildKanbanAutonomyPolicy({
+      metadata: null,
+      laneId: "coding",
+    });
+
+    expect(policy.modeLabel).toBe("No kanban.md mode recorded");
+    expect(policy.modeLabel).not.toBe("Projection only");
+  });
+
   it("derives defaults and custom autonomy policy fields", () => {
     const policy = buildKanbanAutonomyPolicy({
       metadata: metadata({

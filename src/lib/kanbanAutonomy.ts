@@ -205,7 +205,7 @@ export function buildKanbanAutonomyPolicy({
 }): KanbanAutonomyPolicy {
   const level = normalizedLevel(metadata?.autonomyLevel);
   const levelInfo = LEVEL_INFO[level];
-  const modeLabel = normalize(metadata?.modeType) || "Projection only";
+  const modeLabel = normalize(metadata?.modeType) || "No kanban.md mode recorded";
   const lanePersona = normalize(metadata?.lanePersona) || PERSONA_BY_LANE[laneId];
   const handoffTemplate =
     HANDOFF_TEMPLATE_BY_PERSONA[lanePersona] ??

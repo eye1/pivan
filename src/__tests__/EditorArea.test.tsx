@@ -227,10 +227,12 @@ describe("EditorArea component", () => {
 
   it("renders Kanban board as the default surface when no tabs are open", () => {
     const store = createTestStore(makeTabStoreState([]));
-    renderEditorArea(store);
+    const { container } = renderEditorArea(store);
     expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
     expect(screen.queryByTestId("mock-cockpit-pane")).toBeNull();
     expect(screen.queryByText("Welcome")).toBeNull();
+    expect(container.querySelector(".breadcrumb-filename")?.textContent).toBe("Kanban board");
+    expect(container.textContent).not.toContain("projection-only");
   });
 
   it("keeps cockpit reachable through explicit operator action from the Kanban default", async () => {
