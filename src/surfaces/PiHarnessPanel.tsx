@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 // ── Types ──
@@ -96,6 +96,7 @@ export function PiHarnessPanel({
   const activityFeedRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const activityFeedContentRef = useRef<HTMLDivElement | null>(null);
+  const activityFeedBottomRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingCockpitPromptRef = useRef<string | null>(null);
   const lastSentInputRef = useRef<string | null>(null);
@@ -277,6 +278,8 @@ export function PiHarnessPanel({
       const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
       programmaticActivityScrollRef.current = true;
       el.scrollTop = maxScrollTop;
+      activityFeedBottomRef.current?.scrollIntoView?.({ block: "end" });
+      el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
       lastActivityScrollTopRef.current = el.scrollTop;
       window.requestAnimationFrame(() => {
         window.requestAnimationFrame(() => {
@@ -311,7 +314,7 @@ export function PiHarnessPanel({
     };
   }, []);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!autoScroll) return;
     scheduleActivityFeedFollow();
   }, [activityLog, autoScroll, isRunning, scheduleActivityFeedFollow]);
@@ -323,6 +326,16 @@ export function PiHarnessPanel({
       scheduleActivityFeedFollow();
     });
     observer.observe(content);
+    return () => observer.disconnect();
+  }, [scheduleActivityFeedFollow]);
+
+  useEffect(() => {
+    const content = activityFeedContentRef.current;
+    if (!content || typeof MutationObserver === "undefined") return;
+    const observer = new MutationObserver(() => {
+      scheduleActivityFeedFollow();
+    });
+    observer.observe(content, { childList: true, characterData: true, subtree: true });
     return () => observer.disconnect();
   }, [scheduleActivityFeedFollow]);
 
@@ -347,7 +360,8 @@ export function PiHarnessPanel({
     else if (event.deltaY > 0) transientUserScrollIntentRef.current = "down";
   }, []);
 
-  const handleActivityPointerDown = useCallback(() => {
+  const handleActivityPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) return;
     pointerScrollActiveRef.current = true;
   }, []);
 
@@ -387,7 +401,9 @@ export function PiHarnessPanel({
       return;
     }
 
-    if (programmaticActivityScrollRef.current && !hasUserScrollGesture) {
+    const isProgrammaticForwardScroll =
+      programmaticActivityScrollRef.current && currentTop >= lastActivityScrollTopRef.current - 1;
+    if (isProgrammaticForwardScroll) {
       lastActivityScrollTopRef.current = currentTop;
       return;
     }
@@ -651,6 +667,7 @@ export function PiHarnessPanel({
             onOpenMarkdownLink={handleActivityMarkdownLinkClick}
             onSubmitQuestionnaireAnswers={handleQuestionnaireAnswers}
           />
+          <div ref={activityFeedBottomRef} aria-hidden="true" />
         </div>
       </div>
 
