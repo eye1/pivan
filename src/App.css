@@ -4979,21 +4979,9 @@ code {
 }
 
 .kanban-toolbar {
-  display: grid;
-  grid-template-columns: minmax(220px, 1fr) auto;
-  gap: 8px;
+  display: flex;
+  justify-content: flex-end;
   align-items: center;
-}
-
-.kanban-search-input {
-  width: 100%;
-  min-width: 0;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  background: var(--bg-elevated);
-  color: var(--text-main);
-  padding: 7px 9px;
-  font-size: 12px;
 }
 
 .kanban-toolbar-actions {

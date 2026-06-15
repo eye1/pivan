@@ -65,10 +65,6 @@ type KanbanTransitionDraft = Partial<KanbanTransitionRequest> & {
   pushback?: Partial<KanbanPushbackInput>;
 };
 
-function normalizeSearch(value: string) {
-  return value.trim().toLowerCase();
-}
-
 function toggleValue<T>(values: T[], value: T) {
   return values.includes(value)
     ? values.filter((candidate) => candidate !== value)
@@ -106,33 +102,6 @@ function persistKanbanFilterPrefs(prefs: KanbanFilterPrefs) {
   } catch {
     // Ignore storage failures; filters still work for the current session.
   }
-}
-
-function cardMatchesSearch(card: KanbanCard, query: string) {
-  if (!query) return true;
-  const haystack = [
-    card.epicId,
-    card.epicSlug,
-    card.task.id,
-    card.task.slug,
-    card.task.statusText ?? "",
-    card.task.progressText ?? "",
-    getKanbanLaneTitle(card.laneId),
-    card.metadata?.modeType ?? "",
-    card.metadata?.autonomyLevel ?? "",
-    card.metadata?.substate ?? "",
-    card.metadata?.featureBranch ?? "",
-    card.metadata?.pr ?? "",
-    card.summary,
-    card.tooltip,
-    card.metadata?.handoffNextAction ?? "",
-    card.metadata?.scheduler?.runState ?? "",
-    card.metadata?.scheduler?.runId ?? "",
-    card.metadata?.scheduler?.lastOutcome ?? "",
-  ]
-    .join(" ")
-    .toLowerCase();
-  return haystack.includes(query);
 }
 
 function cardMatchesStatus(card: KanbanCard, statuses: StatusFilter[]) {
@@ -906,7 +875,6 @@ export function KanbanBoardPane({
   liveCockpitSessionIds?: number[];
 }) {
   const persistedFilters = useMemo(() => loadKanbanFilterPrefs(), []);
-  const [search, setSearch] = useState("");
   const [selectedEpicIds, setSelectedEpicIds] = useState<string[]>(
     () => persistedFilters.selectedEpicIds ?? [],
   );
@@ -956,17 +924,15 @@ export function KanbanBoardPane({
     [epicFilterTouched, selectedEpicIds, workspace],
   );
 
-  const query = normalizeSearch(search);
   const filteredCards = useMemo(
     () =>
       allCards.filter(
         (card) =>
           effectiveSelectedEpicIds.includes(card.epicId) &&
           selectedLaneIds.includes(card.laneId) &&
-          cardMatchesStatus(card, selectedStatuses) &&
-          cardMatchesSearch(card, query),
+          cardMatchesStatus(card, selectedStatuses),
       ),
-    [allCards, effectiveSelectedEpicIds, query, selectedLaneIds, selectedStatuses],
+    [allCards, effectiveSelectedEpicIds, selectedLaneIds, selectedStatuses],
   );
   const groupedCards = useMemo(() => groupKanbanCardsByLane(filteredCards), [filteredCards]);
   const visibleLanes = useMemo(
@@ -1043,13 +1009,6 @@ export function KanbanBoardPane({
   return (
     <div className="kanban-board-pane" data-testid="kanban-board-pane">
       <div className="kanban-toolbar" aria-label="Kanban controls">
-        <input
-          className="kanban-search-input"
-          value={search}
-          onChange={(event) => setSearch(event.target.value)}
-          placeholder="Search tasks, epics, status, branch, next action"
-          aria-label="Search Kanban cards"
-        />
         <div className="kanban-toolbar-actions">
           <button
             type="button"
@@ -1167,7 +1126,7 @@ export function KanbanBoardPane({
 
       {filteredCards.length === 0 ? (
         <p className="kanban-empty-board" role="status">
-          No Kanban cards match the current filters. Clear filters or search to bring cards back.
+          No Kanban cards match the current filters. Clear filters to bring cards back.
         </p>
       ) : null}
 

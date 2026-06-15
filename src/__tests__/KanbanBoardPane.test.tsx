@@ -128,6 +128,10 @@ describe("KanbanBoardPane", () => {
     expect(screen.getByRole("button", { name: "Filters" }).getAttribute("aria-expanded")).toBe(
       "false",
     );
+    expect(screen.queryByLabelText("Search Kanban cards")).toBeNull();
+    expect(
+      screen.queryByPlaceholderText("Search tasks, epics, status, branch, next action"),
+    ).toBeNull();
     expect(screen.queryByText("Status and overlays")).toBeNull();
     expect(screen.getByText("projection-board")).toBeDefined();
     expect(screen.getByText("metadata-parser")).toBeDefined();
@@ -150,22 +154,13 @@ describe("KanbanBoardPane", () => {
     expect(cardButton.getAttribute("title")).toContain("Lane:");
   });
 
-  it("filters cards by search", () => {
-    renderBoard();
-    fireEvent.change(screen.getByLabelText("Search Kanban cards"), {
-      target: { value: "metadata" },
-    });
-    expect(screen.getByText("metadata-parser")).toBeDefined();
-    expect(screen.queryByText("projection-board")).toBeNull();
-  });
-
   it("shows a board-level empty state when filters hide every card", () => {
     renderBoard();
-    fireEvent.change(screen.getByLabelText("Search Kanban cards"), {
-      target: { value: "no-card-matches-this" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.click(screen.getByLabelText("Status: Todo"));
+    fireEvent.click(screen.getByLabelText("Status: Active"));
     expect(screen.getByRole("status")).toHaveTextContent(
-      "No Kanban cards match the current filters. Clear filters or search to bring cards back.",
+      "No Kanban cards match the current filters. Clear filters to bring cards back.",
     );
   });
 
