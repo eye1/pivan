@@ -479,6 +479,9 @@ function KanbanCardView({
             {card.epicTag}
           </span>
           <span className="kanban-card-title">{task.slug}</span>
+          <span className="kanban-card-status">
+            <TaskStatusBadge task={task} />
+          </span>
           {card.overlays.locked ? (
             <span
               className="task-lock-indicator"
@@ -488,16 +491,6 @@ function KanbanCardView({
               🔒
             </span>
           ) : null}
-        </span>
-        <span className="kanban-card-state-grid">
-          <span>
-            <span className="kanban-field-label">Lane</span>
-            <strong>{currentLaneLabel(card)}</strong>
-          </span>
-          <span>
-            <span className="kanban-field-label">Task status</span>
-            <TaskStatusBadge task={task} />
-          </span>
         </span>
         <span className="kanban-card-summary">{card.summary}</span>
         {card.showNextAction ? (

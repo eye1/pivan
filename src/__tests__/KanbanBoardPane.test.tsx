@@ -132,6 +132,11 @@ describe("KanbanBoardPane", () => {
     expect(screen.queryByText("Status and overlays")).toBeNull();
     expect(screen.getByText("projection-board")).toBeDefined();
     expect(screen.getByText("metadata-parser")).toBeDefined();
+    const projectionCard = screen.getByText("projection-board").closest("article")!;
+    expect(within(projectionCard).queryByText("Lane")).toBeNull();
+    expect(within(projectionCard).queryByText("Task status")).toBeNull();
+    expect(within(projectionCard).getByText("Active")).toBeDefined();
+    expect(screen.getByLabelText("Coding lane")).toBeDefined();
     const qaCard = screen.getByText("qa-task").closest("article")!;
     expect(within(qaCard).getByText("E0008")).toBeDefined();
   });

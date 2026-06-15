@@ -5150,7 +5150,7 @@ code {
 .kanban-card-main {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 5px;
   width: 100%;
   padding: 0;
   border: 0;
@@ -5209,14 +5209,24 @@ code {
   white-space: nowrap;
 }
 
-.kanban-card-state-grid,
+.kanban-card-status {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+}
+
+.kanban-card-title-row .task-status-badge {
+  padding: 1px 6px;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
 .kanban-detail-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 7px;
 }
 
-.kanban-card-state-grid > span,
 .kanban-detail-grid > div {
   min-width: 0;
   display: flex;
@@ -5224,7 +5234,6 @@ code {
   gap: 2px;
 }
 
-.kanban-field-label,
 .kanban-detail-grid dt {
   color: var(--text-soft);
   font-size: 10px;
