@@ -3,8 +3,12 @@ import type { KanbanMetadata, TaskSummary } from "../types";
 import type { AppDispatch } from "../store/store";
 import { createTestStore } from "./factories/store";
 import { makeTaskSummary } from "./factories";
-import { resumeKanbanSchedulerDispatcher } from "../store/thunks/kanbanThunks";
-import { piRpcSendInput, piRpcSendRaw } from "../services/piRpc";
+import {
+  resumeKanbanSchedulerDispatcher,
+  startKanbanSchedulerDispatcher,
+} from "../store/thunks/kanbanThunks";
+import { createWorkspaceFile } from "../services/workspace";
+import { piRpcSendInput, piRpcSendRaw, piRpcStartSession } from "../services/piRpc";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -93,9 +97,34 @@ function task(overrides: Partial<TaskSummary> = {}) {
   });
 }
 
-describe("kanbanThunks — resumeKanbanSchedulerDispatcher", () => {
+describe("kanbanThunks — scheduler dispatchers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it("writes selected Start task HITL gates to kanban.md and the initial prompt", async () => {
+    const store = createTestStore();
+
+    await (store.dispatch as AppDispatch)(
+      startKanbanSchedulerDispatcher({
+        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+        hitlGates: { qaManualSmoke: true, reviewPr: true },
+      }),
+    ).unwrap();
+
+    const kanbanWrites = vi
+      .mocked(createWorkspaceFile)
+      .mock.calls.filter(([, fileName]) => fileName === "kanban.md");
+    expect(kanbanWrites.length).toBeGreaterThan(0);
+    const latestKanbanWrite = kanbanWrites[kanbanWrites.length - 1];
+    expect(latestKanbanWrite?.[2]).toContain("## HITL Gates");
+    expect(latestKanbanWrite?.[2]).toContain("**QA manual smoke:** selected");
+    expect(latestKanbanWrite?.[2]).toContain("**Review/PR approval:** selected");
+
+    const [, prompt] = vi.mocked(piRpcStartSession).mock.calls[0];
+    expect(prompt).toContain("Selected HITL gates for this run");
+    expect(prompt).toContain("QA manual smoke gate: run required validation");
+    expect(prompt).toContain("Review/PR gate: open or update the PR and wait for green CI");
   });
 
   it("switches to the preserved session and sends a literal resume command through Pi RPC input", async () => {

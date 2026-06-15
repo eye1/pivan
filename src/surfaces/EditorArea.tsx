@@ -31,6 +31,7 @@ import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
 import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
 import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
+import type { KanbanStartHitlGates } from "../lib/kanbanScheduler";
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
 import { TaskCockpitPane } from "./TaskCockpitPane";
@@ -307,8 +308,8 @@ export function EditorArea() {
     await dispatch(applyKanbanTransition({ task, request })).unwrap();
   }
 
-  async function startKanbanDispatcherForTask(task: TaskSummary) {
-    await dispatch(startKanbanSchedulerDispatcher({ task })).unwrap();
+  async function startKanbanDispatcherForTask(task: TaskSummary, hitlGates: KanbanStartHitlGates) {
+    await dispatch(startKanbanSchedulerDispatcher({ task, hitlGates })).unwrap();
   }
 
   async function startGuidedTaskSession(intake: GuidedCreateTaskIntake) {

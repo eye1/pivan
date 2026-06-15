@@ -121,6 +121,26 @@ impl KanbanScheduler {
 
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct KanbanHitlGates {
+    qa_manual_smoke: bool,
+    review_pr: bool,
+}
+
+impl KanbanHitlGates {
+    fn empty() -> Self {
+        Self {
+            qa_manual_smoke: false,
+            review_pr: false,
+        }
+    }
+
+    fn has_selected(&self) -> bool {
+        self.qa_manual_smoke || self.review_pr
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct KanbanMetadata {
     mode_type: Option<String>,
     autonomy_level: Option<String>,
@@ -131,6 +151,7 @@ pub(crate) struct KanbanMetadata {
     time_budget: Option<String>,
     stop_conditions: Vec<String>,
     lane_persona: Option<String>,
+    hitl_gates: Option<KanbanHitlGates>,
     current_lane: Option<String>,
     substate: Option<String>,
     return_count: Option<u32>,
@@ -167,6 +188,7 @@ impl KanbanMetadata {
             time_budget: None,
             stop_conditions: Vec::new(),
             lane_persona: None,
+            hitl_gates: None,
             current_lane: None,
             substate: None,
             return_count: None,
@@ -202,6 +224,7 @@ impl KanbanMetadata {
             || self.time_budget.is_some()
             || !self.stop_conditions.is_empty()
             || self.lane_persona.is_some()
+            || self.hitl_gates.is_some()
             || self.current_lane.is_some()
             || self.substate.is_some()
             || self.return_count.is_some()
@@ -406,6 +429,14 @@ fn assign_kanban_metadata_field(
         | ("mode", "persona")
         | ("autonomy", "lane persona")
         | ("autonomy", "persona") => metadata.lane_persona = Some(value),
+        ("hitl gates", "qa manual smoke") | ("mode", "qa manual smoke") => {
+            hitl_gates_mut(metadata).qa_manual_smoke = parse_selected_bool(&value)
+        }
+        ("hitl gates", "review/pr approval")
+        | ("hitl gates", "review/pr")
+        | ("mode", "review/pr approval") => {
+            hitl_gates_mut(metadata).review_pr = parse_selected_bool(&value)
+        }
         ("lane", "current lane") => metadata.current_lane = Some(value),
         ("lane", "substate") => metadata.substate = Some(value),
         ("lane", "return count") => metadata.return_count = value.parse::<u32>().ok(),
@@ -479,6 +510,14 @@ fn finalize_kanban_metadata(mut metadata: KanbanMetadata) -> KanbanMetadata {
         metadata.scheduler = None;
     }
 
+    if metadata
+        .hitl_gates
+        .as_ref()
+        .is_some_and(|gates| !gates.has_selected())
+    {
+        metadata.hitl_gates = None;
+    }
+
     if !metadata.has_recognized_fields() {
         metadata
             .warnings
@@ -486,6 +525,19 @@ fn finalize_kanban_metadata(mut metadata: KanbanMetadata) -> KanbanMetadata {
     }
 
     metadata
+}
+
+fn hitl_gates_mut(metadata: &mut KanbanMetadata) -> &mut KanbanHitlGates {
+    metadata
+        .hitl_gates
+        .get_or_insert_with(KanbanHitlGates::empty)
+}
+
+fn parse_selected_bool(value: &str) -> bool {
+    matches!(
+        normalize_label(value).as_str(),
+        "selected" | "true" | "yes" | "on" | "required" | "enabled"
+    )
 }
 
 fn pushback_mut(metadata: &mut KanbanMetadata) -> &mut KanbanPushback {
@@ -651,6 +703,11 @@ mod tests {
 **Stop conditions:** Guardrail fails; Branch mismatch
 **Lane persona:** Coder
 
+## HITL Gates
+
+**QA manual smoke:** selected
+**Review/PR approval:** not selected
+
 ## Lane
 
 **Current lane:** Review/PR
@@ -731,6 +788,9 @@ mod tests {
             vec!["Guardrail fails", "Branch mismatch"]
         );
         assert_eq!(metadata.lane_persona.as_deref(), Some("Coder"));
+        let hitl_gates = metadata.hitl_gates.as_ref().unwrap();
+        assert!(hitl_gates.qa_manual_smoke);
+        assert!(!hitl_gates.review_pr);
         assert_eq!(metadata.current_lane.as_deref(), Some("Review/PR"));
         assert_eq!(metadata.substate.as_deref(), Some("Needs operator"));
         assert_eq!(metadata.return_count, Some(2));

@@ -51,6 +51,11 @@ type KanbanPushback = {
   returnCriteria: string | null;
 };
 
+export type KanbanHitlGates = {
+  qaManualSmoke: boolean;
+  reviewPr: boolean;
+};
+
 type KanbanSchedulerMetadata = {
   runState: string | null;
   runId: string | null;
@@ -81,6 +86,7 @@ export type KanbanMetadata = {
   timeBudget?: string | null;
   stopConditions?: string[];
   lanePersona?: string | null;
+  hitlGates?: KanbanHitlGates | null;
   currentLane: string | null;
   substate: string | null;
   returnCount: number | null;

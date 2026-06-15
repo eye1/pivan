@@ -5230,6 +5230,27 @@ code {
   resize: vertical;
 }
 
+.kanban-start-dialog {
+  max-width: 680px;
+}
+
+.kanban-hitl-gates label {
+  grid-template-columns: auto 1fr;
+  align-items: start;
+}
+
+.kanban-hitl-gates input[type="checkbox"] {
+  width: auto;
+  margin-top: 2px;
+}
+
+.kanban-hitl-gates small {
+  grid-column: 2;
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
 .kanban-pushback-fields {
   margin: 0;
   padding: 10px;

@@ -1,4 +1,4 @@
-import type { KanbanMetadata, TaskSummary } from "../types";
+import type { KanbanHitlGates, KanbanMetadata, TaskSummary } from "../types";
 import { KANBAN_COMPACT_SAFETY_GATES, buildTaskSpecificKanbanPolicy } from "./kanbanAutonomy";
 
 const KANBAN_SCHEDULER_RUN_STATES = [
@@ -25,6 +25,26 @@ export type KanbanSchedulerEligibility = {
   reasons: string[];
 };
 
+export type KanbanStartHitlGates = KanbanHitlGates;
+
+const DEFAULT_HITL_GATES: KanbanStartHitlGates = {
+  qaManualSmoke: false,
+  reviewPr: false,
+};
+
+export function normalizeKanbanStartHitlGates(
+  gates: Partial<KanbanStartHitlGates> | null | undefined,
+): KanbanStartHitlGates {
+  return {
+    qaManualSmoke: Boolean(gates?.qaManualSmoke),
+    reviewPr: Boolean(gates?.reviewPr),
+  };
+}
+
+function hasSelectedHitlGate(gates: KanbanStartHitlGates) {
+  return gates.qaManualSmoke || gates.reviewPr;
+}
+
 type KanbanSchedulerUpdateRequest = {
   runState: KanbanSchedulerRunState;
   runId: string;
@@ -46,6 +66,7 @@ type KanbanSchedulerUpdateRequest = {
   resumePrompt: string;
   evidence: string;
   traceSummary: string;
+  hitlGates?: Partial<KanbanStartHitlGates> | null;
 };
 
 export type BuildKanbanSchedulerFilesInput = {
@@ -104,6 +125,28 @@ function lowerTerminalSignal(request: KanbanSchedulerUpdateRequest) {
     .map((value) => normalizeSingleLine(value).toLowerCase())
     .filter(Boolean)
     .join(" ");
+}
+
+function formatHitlGateSummary(gates: KanbanStartHitlGates) {
+  if (!hasSelectedHitlGate(gates)) {
+    return "Selected HITL gates: none. Default autonomous end-to-end execution remains allowed when policy permits.";
+  }
+
+  const lines = ["Selected HITL gates for this run:"];
+  if (gates.qaManualSmoke) {
+    lines.push(
+      "- QA manual smoke gate: run required validation and agent/app smoke first, then terminalize as needs-operator before Review/PR so the operator can perform additional manual smoke confirmation. Record evidence and exact next action.",
+    );
+  }
+  if (gates.reviewPr) {
+    lines.push(
+      "- Review/PR gate: open or update the PR and wait for green CI, then terminalize as needs-operator before merge for operator review/merge approval. This explicit gate overrides safe auto-merge for this run.",
+    );
+  }
+  lines.push(
+    "Selected gates are explicit human approval requirements; do not mark the task Done or weaken false-Done prevention while a selected gate remains unsatisfied.",
+  );
+  return lines.join("\n");
 }
 
 function formatPolicyExceptions(metadata: KanbanMetadata | null | undefined) {
@@ -623,13 +666,17 @@ export function buildSingleCardDispatcherPrompt({
   metadata,
   runId,
   deadline,
+  hitlGates = DEFAULT_HITL_GATES,
 }: {
   task: TaskSummary;
   metadata: KanbanMetadata | null | undefined;
   runId: string;
   deadline: string;
+  hitlGates?: Partial<KanbanStartHitlGates> | null;
 }) {
   const policySummary = formatPolicyExceptions(metadata);
+  const selectedHitlGates = normalizeKanbanStartHitlGates(hitlGates);
+  const hitlGateSummary = formatHitlGateSummary(selectedHitlGates);
   const latestVersion = task.latestVersion ?? "latest";
   const taskVersionPath = task.latestVersion
     ? `${task.path}/${task.latestVersion}`
@@ -654,6 +701,9 @@ Deadline: ${deadline}
 
 Policy summary:
 ${policySummary}
+
+HITL gate selection:
+${hitlGateSummary}
 
 Read first:
 1. ${taskVersionPath}/checklist.md
@@ -686,6 +736,25 @@ ${terminalVerifierCommand}
 - Never deploy, alter protected branches, or bypass failed checks/guardrails unless explicitly approved.`;
 }
 
+function setHitlGateFields(
+  lines: string[],
+  gates: Partial<KanbanStartHitlGates> | null | undefined,
+) {
+  const normalized = normalizeKanbanStartHitlGates(gates);
+  setSectionField(
+    lines,
+    "HITL Gates",
+    "QA manual smoke",
+    normalized.qaManualSmoke ? "selected" : "not selected",
+  );
+  setSectionField(
+    lines,
+    "HITL Gates",
+    "Review/PR approval",
+    normalized.reviewPr ? "selected" : "not selected",
+  );
+}
+
 export function buildKanbanSchedulerFiles({
   task,
   existingKanbanContent,
@@ -709,6 +778,7 @@ export function buildKanbanSchedulerFiles({
   removeSectionField(lines, "Mode", "Owner/session");
   setPolicyExceptionFields(lines, task.kanban ?? null);
   setSectionField(lines, "Mode", "Last updated", timestamp);
+  setHitlGateFields(lines, effectiveRequest.hitlGates);
   ensureSectionFieldDefault(lines, "Repo/branch/PR", "Repo(s)", "pending");
   ensureSectionFieldDefault(lines, "Repo/branch/PR", "Base branch", "pending");
   ensureSectionFieldDefault(lines, "Repo/branch/PR", "Feature branch", "pending");

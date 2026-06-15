@@ -154,6 +154,11 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("Version path: /ws/epics/E0001-test/T001-test/v1");
     expect(prompt).toContain("Policy summary:");
     expect(prompt).toContain("Safety gates: no deploys, protected-branch changes");
+    expect(prompt).toContain("HITL gate selection:");
+    expect(prompt).toContain("Selected HITL gates: none");
+    expect(prompt).toContain("Default autonomous end-to-end execution remains allowed");
+    expect(prompt).not.toContain("QA manual smoke gate: run required validation");
+    expect(prompt).not.toContain("Review/PR gate: open or update the PR");
     expect(prompt).toContain(
       "Task-specific allowed actions: read task artifacts, update task handoff.",
     );
@@ -203,7 +208,26 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("do not start another worker/session");
   });
 
-  it("writes parser-compatible Scheduler, Handoff, and trace checkpoints", () => {
+  it("adds selected HITL gate instructions to the one-session prompt", () => {
+    const prompt = buildSingleCardDispatcherPrompt({
+      task: task(),
+      metadata: metadata(),
+      runId: "workflow-20260605-101500",
+      deadline: "2026-06-05 10:45",
+      hitlGates: { qaManualSmoke: true, reviewPr: true },
+    });
+
+    expect(prompt).toContain("Selected HITL gates for this run:");
+    expect(prompt).toContain(
+      "QA manual smoke gate: run required validation and agent/app smoke first",
+    );
+    expect(prompt).toContain("terminalize as needs-operator before Review/PR");
+    expect(prompt).toContain("Review/PR gate: open or update the PR and wait for green CI");
+    expect(prompt).toContain("overrides safe auto-merge for this run");
+    expect(prompt).toContain("do not mark the task Done or weaken false-Done prevention");
+  });
+
+  it("writes parser-compatible Scheduler, Handoff, HITL Gates, and trace checkpoints", () => {
     const built = buildKanbanSchedulerFiles({
       task: task(),
       existingKanbanContent: "# Kanban\n\n## Handoff\n\n**Next action:** Old\n",
@@ -221,6 +245,7 @@ describe("kanbanScheduler", () => {
         resumePrompt: "Resume run.",
         evidence: "cockpit 7",
         traceSummary: "Dispatcher started.",
+        hitlGates: { qaManualSmoke: true, reviewPr: false },
       },
     });
 
@@ -233,6 +258,9 @@ describe("kanbanScheduler", () => {
     expect(built.kanbanContent).toContain("## Repo/branch/PR");
     expect(built.kanbanContent).toContain("**PR URL:** pending");
     expect(built.kanbanContent).toContain("**PR task link:** pending");
+    expect(built.kanbanContent).toContain("## HITL Gates");
+    expect(built.kanbanContent).toContain("**QA manual smoke:** selected");
+    expect(built.kanbanContent).toContain("**Review/PR approval:** not selected");
     expect(built.kanbanContent).toContain("**Current lane:** Coding");
     expect(built.kanbanContent).toContain("**Substate:** Running");
     expect(built.kanbanContent).toContain("**Next action:** Observe run.");

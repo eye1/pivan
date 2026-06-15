@@ -347,10 +347,17 @@ describe("KanbanBoardPane", () => {
     expect(within(card).getByRole("button", { name: "Start task" })).toBeEnabled();
     fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
 
-    expect(onStartDispatcher).toHaveBeenCalledWith(workflowTask);
+    const dialog = screen.getByLabelText("Kanban start task confirmation");
+    expect(within(dialog).getByText("Start T157")).toBeDefined();
+    expect(within(dialog).getByLabelText(/QA manual smoke confirmation/)).not.toBeChecked();
+    expect(within(dialog).getByLabelText(/Review\/PR approval before merge/)).not.toBeChecked();
+    expect(onStartDispatcher).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(onStartDispatcher).not.toHaveBeenCalled();
     expect(onStartWorkflow).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("Kanban start workflow form")).toBeNull();
-    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
+    expect(screen.queryByLabelText("Kanban start task confirmation")).toBeNull();
   });
 
   it("shows a clear initialized-workflow next action without false failure state", () => {
@@ -476,7 +483,14 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByRole("button", { name: "Start task" })).toBeEnabled();
 
     fireEvent.click(within(detail).getByRole("button", { name: "Start task" }));
-    expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask);
+    const dialog = screen.getByLabelText("Kanban start task confirmation");
+    fireEvent.click(within(dialog).getByLabelText(/QA manual smoke confirmation/));
+    fireEvent.click(within(dialog).getByLabelText(/Review\/PR approval before merge/));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
+    expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, {
+      qaManualSmoke: true,
+      reviewPr: true,
+    });
   });
 
   it("shows resume action for a recorded running session that is no longer live", () => {
