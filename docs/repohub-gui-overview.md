@@ -134,13 +134,18 @@ Current CI guardrails are:
 | Rust Coverage | `cargo llvm-cov --manifest-path src-tauri/Cargo.toml --json --summary-only --output-path rust-coverage-summary.json` |
 | Rust Dependencies | `cargo +nightly udeps --manifest-path src-tauri/Cargo.toml --all-targets` |
 
-Before running validation from a fresh task-scoped worktree, run:
+Create task-scoped source worktrees from the harness root with the canonical absolute-path helper, then prepare the created worktree:
 
 ```bash
+cd /Users/eyeone/IdeaProjects/km-repo-tasks
+repos/repohub-gui/scripts/task_worktree.sh --task T228-repohub-gui-worktree-pr-helpers
+cd repos/_worktrees/repohub-gui/e0007-t228-repohub-gui-worktree-pr-helpers
 scripts/prepare_worktree.sh
 ```
 
-It verifies Node/npm, installs the current worktree's npm dependencies only when `node_modules` or required local binaries are missing/stale, checks Rust tooling, and prints the standard isolated dev-smoke command sequence. Use `scripts/prepare_worktree.sh --check` for a non-mutating preflight.
+`task_worktree.sh` creates/verifies `repos/_worktrees/repohub-gui/<branch>` from `origin/main`, refuses unsafe primary-checkout state, and prints branch/base/worktree facts to record in task state. `prepare_worktree.sh` then verifies Node/npm, installs the current worktree's npm dependencies only when `node_modules` or required local binaries are missing/stale, checks Rust tooling, and prints the standard isolated dev-smoke command sequence. Use `scripts/prepare_worktree.sh --check` for a non-mutating preflight.
+
+For PRs, use `scripts/task_pr.sh` from the task worktree after committing reviewed source deliverables. It avoids the unsupported `gh pr create --json` flow by creating first, then querying metadata with `gh pr view --json`.
 
 Local helpers are **not** the source of truth:
 

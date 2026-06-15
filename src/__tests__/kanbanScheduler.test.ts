@@ -168,6 +168,13 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("planning and analysis as implicit prerequisites of ticket creation");
     expect(prompt).toContain("not separate Kanban lanes");
     expect(prompt).toContain("For source changes, follow the active task/epic branch, PR");
+    expect(prompt).toContain(
+      "repos/repohub-gui/scripts/task_worktree.sh --task T148-pi-rpc-scheduler-poc",
+    );
+    expect(prompt).toContain("absolute paths under repos/_worktrees/repohub-gui/");
+    expect(prompt).toContain("scripts/task_pr.sh --title");
+    expect(prompt).toContain("without gh pr create --json");
+    expect(prompt).toContain("gh pr view --json");
     expect(prompt).toContain("For E0007 GUI source changes");
     expect(prompt).toContain("record a valid screenshot path");
     expect(prompt).toContain("repeated screenshot failures are not completion evidence");

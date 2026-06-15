@@ -122,6 +122,27 @@ The full production smoke bridge (`scripts/launch_prod_smoke_bridge.sh`) is stil
 
 Repo-changing tasks should add one task-prefixed fragment under [`release-notes/unreleased/`](release-notes/unreleased/) before task close when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs. `RELEASE_NOTES.md` remains the published release log assembled during release cuts. For changes that do not need an entry, record the reason in the task checklist or trace. See [`docs/release-notes.md`](docs/release-notes.md) and [`release-notes/README.md`](release-notes/README.md) for the close-time agent checklist, fragment format, and examples.
 
+## Task source worktrees and PRs
+
+RepoHub GUI task work should use the canonical helper from the harness root so relative `git -C` paths cannot create nested worktrees under the source clone:
+
+```bash
+cd /Users/eyeone/IdeaProjects/km-repo-tasks
+repos/repohub-gui/scripts/task_worktree.sh --task T228-repohub-gui-worktree-pr-helpers
+cd repos/_worktrees/repohub-gui/e0007-t228-repohub-gui-worktree-pr-helpers
+scripts/prepare_worktree.sh
+```
+
+The helper creates or verifies `repos/_worktrees/repohub-gui/<branch>` from `origin/main`, refuses dirty/non-main primary-checkout state, and prints the branch/base/worktree facts to copy into task state.
+
+After committing reviewed source/docs/script deliverables on the feature branch, open/query PRs with the local `gh`-compatible helper:
+
+```bash
+scripts/task_pr.sh --title "T228 — RepoHub GUI worktree and PR helpers" --body-file /tmp/pr-body.md
+```
+
+It intentionally creates PRs without `gh pr create --json`, then queries metadata with `gh pr view --json`. Use `scripts/task_pr.sh --view-only` to inspect an existing branch PR.
+
 ## Test / guardrails
 
 The single source of truth for required CI guardrails is [`.github/workflows/ci.yaml`](.github/workflows/ci.yaml). Check that workflow before claiming "guardrails passed" or pushing a CI-bound change.
