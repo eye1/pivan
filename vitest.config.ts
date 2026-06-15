@@ -14,6 +14,8 @@ export default defineConfig({
         "src/vite-env.d.ts",
         "src/types.ts",
         "src/main.tsx",
+        "src/hooks/useDevBridge.ts",
+        "src/services/devBridgeEvents.ts",
         "src/parsers/index.ts",
         "src/harness/index.ts",
       ],
