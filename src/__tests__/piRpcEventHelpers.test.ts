@@ -22,6 +22,7 @@ function makeSetters(): PiRpcEventSetters {
     setSettingsData: vi.fn(),
     setTreeEntries: vi.fn(),
     setIsCompacting: vi.fn(),
+    setCompactionLabel: vi.fn(),
     inputRef: { current: null },
   };
 }

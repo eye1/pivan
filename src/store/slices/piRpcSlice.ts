@@ -107,6 +107,12 @@ function lineCharMeta(text: string): string {
   return `${lines} ${lines === 1 ? "line" : "lines"} · ${text.length} chars`;
 }
 
+function compactionStatusLabel(reason: string): string {
+  if (reason === "manual") return "Compacting context...";
+  if (reason === "overflow") return "Context overflow detected, Auto-compacting...";
+  return "Auto-compacting...";
+}
+
 function toolInputPath(input: unknown): string {
   const raw = input as Record<string, unknown> | undefined;
   if (!raw) return "";
@@ -558,6 +564,62 @@ export const piRpcSlice = createSlice({
       });
     },
 
+    compactionStarted(state, action: PayloadAction<{ sessionId: string; reason: string }>) {
+      const { sessionId: sid, reason } = action.payload;
+      const session = state.sessions[sid];
+      if (!session) return;
+      session.isRunning = true;
+      session.status = "running";
+      session.error = null;
+      addActivity(session, {
+        type: "status",
+        status: compactionStatusLabel(reason),
+        ts: Date.now(),
+      });
+    },
+
+    compactionEnded(
+      state,
+      action: PayloadAction<{
+        sessionId: string;
+        reason: string;
+        aborted?: boolean;
+        willRetry?: boolean;
+        errorMessage?: string;
+      }>,
+    ) {
+      const { sessionId: sid, reason, aborted, willRetry, errorMessage } = action.payload;
+      const session = state.sessions[sid];
+      if (!session) return;
+
+      if (errorMessage) {
+        session.status = "error";
+        session.error = errorMessage;
+        session.isRunning = false;
+        addActivity(session, { type: "status", status: `error: ${errorMessage}`, ts: Date.now() });
+        return;
+      }
+
+      if (aborted) {
+        session.status = "idle";
+        session.isRunning = false;
+        addActivity(session, {
+          type: "status",
+          status: reason === "manual" ? "Compaction cancelled" : "Auto-compaction cancelled",
+          ts: Date.now(),
+        });
+        return;
+      }
+
+      session.status = willRetry ? "running" : "idle";
+      session.isRunning = Boolean(willRetry);
+      addActivity(session, {
+        type: "status",
+        status: willRetry ? "Compaction complete; retrying..." : "Compaction complete",
+        ts: Date.now(),
+      });
+    },
+
     activityLoaded(
       state,
       action: PayloadAction<{ sessionId: string; entries: PiRpcActivityEntry[] }>,
@@ -600,6 +662,8 @@ export const {
   textReceived,
   thinkingReceived,
   thinkingEnded,
+  compactionStarted,
+  compactionEnded,
   toolCallUpdate,
   toolUseStarted,
   toolUseEnded,

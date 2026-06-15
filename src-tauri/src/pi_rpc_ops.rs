@@ -43,6 +43,18 @@ pub(crate) struct PiRpcEventPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) message: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) result: Option<serde_json::Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) aborted: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) will_retry: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) error_message: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) is_context_overflow: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) status: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) command: Option<String>,
@@ -310,8 +322,39 @@ pub(crate) enum PiRpcEvent {
         #[allow(dead_code)]
         success: bool,
     },
-    Error(String),
+    CompactionStart {
+        reason: String,
+    },
+    CompactionEnd {
+        reason: String,
+        result: Option<serde_json::Value>,
+        aborted: bool,
+        will_retry: bool,
+        error_message: Option<String>,
+    },
+    Error {
+        message: String,
+        is_context_overflow: bool,
+    },
     Skipped(PiRpcSkippedReason),
+}
+
+fn text_mentions_context_overflow(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    lower.contains("context_length_exceeded")
+        || lower.contains("context overflow")
+        || lower.contains("context window")
+        || lower.contains("exceeds the context")
+        || lower.contains("input exceeds")
+}
+
+fn json_mentions_context_overflow(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::String(text) => text_mentions_context_overflow(text),
+        serde_json::Value::Array(items) => items.iter().any(json_mentions_context_overflow),
+        serde_json::Value::Object(map) => map.values().any(json_mentions_context_overflow),
+        _ => false,
+    }
 }
 
 /// Map a raw JSONL line to a typed PiRpcEvent.
@@ -333,7 +376,12 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
     }
     let val: serde_json::Value = match serde_json::from_str(raw.trim()) {
         Ok(v) => v,
-        Err(_) => return PiRpcEvent::Error(format!("Failed to parse JSONL: {raw}")),
+        Err(_) => {
+            return PiRpcEvent::Error {
+                message: format!("Failed to parse JSONL: {raw}"),
+                is_context_overflow: false,
+            }
+        }
     };
 
     let raw_type = val["type"].as_str().unwrap_or("");
@@ -527,22 +575,53 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
             }
         }
         "agent_end" => PiRpcEvent::Done,
+        "compaction_start" => PiRpcEvent::CompactionStart {
+            reason: val
+                .get("reason")
+                .and_then(|v| v.as_str())
+                .unwrap_or("manual")
+                .to_string(),
+        },
+        "compaction_end" => PiRpcEvent::CompactionEnd {
+            reason: val
+                .get("reason")
+                .and_then(|v| v.as_str())
+                .unwrap_or("manual")
+                .to_string(),
+            result: val.get("result").cloned(),
+            aborted: val
+                .get("aborted")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+            will_retry: val
+                .get("willRetry")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+            error_message: val
+                .get("errorMessage")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string()),
+        },
         "error" | "extension_error" => {
-            let msg = val
-                .get("error")
+            let error_value = val.get("error");
+            let msg = error_value
                 .and_then(|e| e.get("message"))
                 .and_then(|v| v.as_str())
-                .or_else(|| val.get("error").and_then(|v| v.as_str()))
+                .or_else(|| error_value.and_then(|v| v.as_str()))
                 .unwrap_or("Unknown error")
                 .to_string();
-            PiRpcEvent::Error(msg)
+            PiRpcEvent::Error {
+                is_context_overflow: text_mentions_context_overflow(&msg)
+                    || error_value.is_some_and(json_mentions_context_overflow),
+                message: msg,
+            }
         }
         "response" => {
             // Already handled above; this is a fallback for malformed responses
             PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
         }
         "message_end" => PiRpcEvent::MessageEnd,
-        // Other events (turn_start, turn_end, message_start, agent_start, compaction_*, auto_retry_*) — ignore
+        // Other events (turn_start, turn_end, message_start, agent_start, auto_retry_*) — ignore
         _ => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
     }
 }
@@ -1608,6 +1687,14 @@ impl<R: Runtime> EventLoopEmitter<R> {
             } => self.emit_question(id, method, title, options, message),
             PiRpcEvent::Done => self.handle_done(),
             PiRpcEvent::Response { command, data, .. } => self.emit_response(command, data),
+            PiRpcEvent::CompactionStart { reason } => self.handle_compaction_start(reason),
+            PiRpcEvent::CompactionEnd {
+                reason,
+                result,
+                aborted,
+                will_retry,
+                error_message,
+            } => self.handle_compaction_end(reason, result, aborted, will_retry, error_message),
             PiRpcEvent::ToolCallStart {
                 content_index,
                 tool_name,
@@ -1634,7 +1721,10 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 tool_call_acc,
                 pending_file_edits,
             ),
-            PiRpcEvent::Error(message) => self.handle_error(message),
+            PiRpcEvent::Error {
+                message,
+                is_context_overflow,
+            } => self.handle_error(message, is_context_overflow),
             PiRpcEvent::Skipped(_) => {}
         }
     }
@@ -1901,12 +1991,46 @@ impl<R: Runtime> EventLoopEmitter<R> {
         );
     }
 
-    fn handle_error(&self, message: String) {
+    fn handle_compaction_start(&self, reason: String) {
+        self.emit(
+            "pi-rpc:compaction-start",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                reason: Some(reason),
+                ..Default::default()
+            },
+        );
+    }
+
+    fn handle_compaction_end(
+        &self,
+        reason: String,
+        result: Option<serde_json::Value>,
+        aborted: bool,
+        will_retry: bool,
+        error_message: Option<String>,
+    ) {
+        self.emit(
+            "pi-rpc:compaction-end",
+            PiRpcEventPayload {
+                session_id: self.sid.clone(),
+                reason: Some(reason),
+                result,
+                aborted: Some(aborted),
+                will_retry: Some(will_retry),
+                error_message,
+                ..Default::default()
+            },
+        );
+    }
+
+    fn handle_error(&self, message: String, is_context_overflow: bool) {
         self.emit(
             "pi-rpc:error",
             PiRpcEventPayload {
                 session_id: self.sid.clone(),
                 message: Some(message),
+                is_context_overflow: Some(is_context_overflow),
                 ..Default::default()
             },
         );
@@ -1953,7 +2077,7 @@ fn run_stdout_event_loop<R: Runtime>(
                 handle_stdout_line(&line, &emitter, &mut tool_call_acc, &mut pending_file_edits)
             }
             Err(error) => {
-                emitter.handle_error(format!("Event loop error: {error}"));
+                emitter.handle_error(format!("Event loop error: {error}"), false);
                 remove_session_handle(&state, &emitter.sid);
                 stop_child(child);
                 break;
@@ -2181,8 +2305,59 @@ mod tests {
     fn test_map_error() {
         let raw = r#"{"type":"error","error":{"message":"Something went wrong"}}"#;
         match map_raw_event(raw) {
-            PiRpcEvent::Error(msg) => assert_eq!(msg, "Something went wrong"),
+            PiRpcEvent::Error {
+                message,
+                is_context_overflow,
+            } => {
+                assert_eq!(message, "Something went wrong");
+                assert!(!is_context_overflow);
+            }
             other => panic!("Expected Error, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_context_overflow_error() {
+        let raw = r#"{"type":"error","error":{"type":"invalid_request_error","code":"context_length_exceeded","message":"Your input exceeds the context window of this model."}}"#;
+        match map_raw_event(raw) {
+            PiRpcEvent::Error {
+                message,
+                is_context_overflow,
+            } => {
+                assert_eq!(
+                    message,
+                    "Your input exceeds the context window of this model."
+                );
+                assert!(is_context_overflow);
+            }
+            other => panic!("Expected Error, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_compaction_events() {
+        let start = r#"{"type":"compaction_start","reason":"overflow"}"#;
+        match map_raw_event(start) {
+            PiRpcEvent::CompactionStart { reason } => assert_eq!(reason, "overflow"),
+            other => panic!("Expected CompactionStart, got {:?}", other),
+        }
+
+        let end = r#"{"type":"compaction_end","reason":"overflow","result":{"summary":"short"},"aborted":false,"willRetry":true}"#;
+        match map_raw_event(end) {
+            PiRpcEvent::CompactionEnd {
+                reason,
+                result,
+                aborted,
+                will_retry,
+                error_message,
+            } => {
+                assert_eq!(reason, "overflow");
+                assert_eq!(result.unwrap()["summary"], "short");
+                assert!(!aborted);
+                assert!(will_retry);
+                assert!(error_message.is_none());
+            }
+            other => panic!("Expected CompactionEnd, got {:?}", other),
         }
     }
 
@@ -2226,7 +2401,13 @@ mod tests {
     fn test_map_invalid_json() {
         let raw = "not json at all";
         match map_raw_event(raw) {
-            PiRpcEvent::Error(msg) => assert!(msg.starts_with("Failed to parse JSONL")),
+            PiRpcEvent::Error {
+                message,
+                is_context_overflow,
+            } => {
+                assert!(message.starts_with("Failed to parse JSONL"));
+                assert!(!is_context_overflow);
+            }
             other => panic!("Expected Error, got {:?}", other),
         }
     }

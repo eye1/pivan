@@ -11,6 +11,8 @@ import {
   textReceived,
   thinkingReceived,
   thinkingEnded,
+  compactionStarted,
+  compactionEnded,
   toolCallUpdate,
   toolUseStarted,
   toolUseEnded,
@@ -769,6 +771,57 @@ it("clears activeSessionId when the last session is removed", () => {
   };
   state = reduce(state, sessionRemoved("s1"));
   expect(state.sessions).toEqual({});
+});
+
+// ---------------------------------------------------------------------------
+// Compaction lifecycle
+// ---------------------------------------------------------------------------
+
+describe("piRpcSlice — compaction lifecycle", () => {
+  it("marks overflow compaction as running and records CLI-equivalent status", () => {
+    let state = withSession({ s1: { ...emptySession(), status: "idle", error: "old" } });
+
+    state = reduce(state, compactionStarted({ sessionId: "s1", reason: "overflow" }));
+
+    expect(state.sessions["s1"].status).toBe("running");
+    expect(state.sessions["s1"].isRunning).toBe(true);
+    expect(state.sessions["s1"].error).toBeNull();
+    expect((state.sessions["s1"].activityLog[0] as { status: string }).status).toBe(
+      "Context overflow detected, Auto-compacting...",
+    );
+  });
+
+  it("keeps the session running when overflow compaction will retry", () => {
+    let state = withSession({ s1: { ...emptySession(), status: "running", isRunning: true } });
+
+    state = reduce(
+      state,
+      compactionEnded({ sessionId: "s1", reason: "overflow", willRetry: true }),
+    );
+
+    expect(state.sessions["s1"].status).toBe("running");
+    expect(state.sessions["s1"].isRunning).toBe(true);
+    expect((state.sessions["s1"].activityLog[0] as { status: string }).status).toBe(
+      "Compaction complete; retrying...",
+    );
+  });
+
+  it("surfaces terminal compaction failure as an error", () => {
+    let state = withSession({ s1: { ...emptySession(), status: "running", isRunning: true } });
+
+    state = reduce(
+      state,
+      compactionEnded({
+        sessionId: "s1",
+        reason: "overflow",
+        errorMessage: "Context overflow recovery failed",
+      }),
+    );
+
+    expect(state.sessions["s1"].status).toBe("error");
+    expect(state.sessions["s1"].isRunning).toBe(false);
+    expect(state.sessions["s1"].error).toBe("Context overflow recovery failed");
+  });
 });
 
 // ---------------------------------------------------------------------------

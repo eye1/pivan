@@ -7,6 +7,8 @@ import {
   textReceived,
   thinkingReceived,
   thinkingEnded,
+  compactionStarted,
+  compactionEnded,
   turnIdle,
   turnRunning,
   toolCallUpdate,
@@ -60,6 +62,8 @@ vi.mock("../services/piRpcEvents", () => {
     onPiRpcFileEdited: subscribe("fileEdited"),
     onPiRpcQuestion: subscribe("question"),
     onPiRpcDone: subscribe("done"),
+    onPiRpcCompactionStart: subscribe("compactionStart"),
+    onPiRpcCompactionEnd: subscribe("compactionEnd"),
     onPiRpcResponse: subscribe("response"),
     onPiRpcError: subscribe("error"),
     onPiRpcToolCallUpdate: subscribe("toolCallUpdate"),
@@ -107,6 +111,7 @@ function makeSetters(): PiRpcEventSetters {
     setSettingsData: vi.fn(),
     setTreeEntries: vi.fn(),
     setIsCompacting: vi.fn(),
+    setCompactionLabel: vi.fn(),
     inputRef: { current: { focus: vi.fn() } as unknown as HTMLTextAreaElement },
   };
 }
@@ -293,6 +298,75 @@ describe("usePiRpcEvents", () => {
     expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
     expect(refreshPiRpcStats).toHaveBeenCalled();
     expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+  });
+
+  it("suppresses transient context overflow errors while compaction recovers", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.error?.({
+        sessionId: "sid-1",
+        message: "Codex error: context_length_exceeded",
+        isContextOverflow: true,
+      });
+      handlers.compactionStart?.({ sessionId: "sid-1", reason: "overflow" });
+      handlers.compactionEnd?.({ sessionId: "sid-1", reason: "overflow", willRetry: true });
+    });
+
+    expect(dispatch).not.toHaveBeenCalledWith(
+      sessionError({ sessionId: "sid-1", message: "Codex error: context_length_exceeded" }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(
+      compactionStarted({ sessionId: "sid-1", reason: "overflow" }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(
+      compactionEnded({
+        sessionId: "sid-1",
+        reason: "overflow",
+        aborted: undefined,
+        willRetry: true,
+        errorMessage: undefined,
+      }),
+    );
+    expect(setters.setCompactionLabel).toHaveBeenCalledWith(
+      "Context overflow detected, Auto-compacting...",
+    );
+    expect(setters.setIsCompacting).toHaveBeenCalledWith(true);
+    expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
+  });
+
+  it("surfaces terminal compaction failures as session errors", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.compactionStart?.({ sessionId: "sid-1", reason: "overflow" });
+      handlers.compactionEnd?.({
+        sessionId: "sid-1",
+        reason: "overflow",
+        willRetry: false,
+        errorMessage: "Context overflow recovery failed",
+      });
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(
+      compactionEnded({
+        sessionId: "sid-1",
+        reason: "overflow",
+        aborted: undefined,
+        willRetry: false,
+        errorMessage: "Context overflow recovery failed",
+      }),
+    );
+    expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
+    expect(setters.setCompactionLabel).toHaveBeenCalledWith(null);
   });
 
   it("retries Pi turn-done git sync after watcher debounce can mark edited harness files", async () => {

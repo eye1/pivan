@@ -66,9 +66,24 @@ export interface PiRpcQuestionPayload {
   message?: string;
 }
 
+export interface PiRpcCompactionStartPayload {
+  sessionId: string;
+  reason: string;
+}
+
+export interface PiRpcCompactionEndPayload {
+  sessionId: string;
+  reason: string;
+  result?: unknown;
+  aborted?: boolean;
+  willRetry?: boolean;
+  errorMessage?: string;
+}
+
 export interface PiRpcErrorPayload {
   sessionId: string;
   message: string;
+  isContextOverflow?: boolean;
 }
 
 export interface PiRpcDonePayload {

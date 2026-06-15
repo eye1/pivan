@@ -115,6 +115,7 @@ export function PiHarnessPanel({
   const [sessionCost, setSessionCost] = useState<number>(0);
   const [turnCount, setTurnCount] = useState<number>(0);
   const [isCompacting, setIsCompacting] = useState(false);
+  const [compactionLabel, setCompactionLabel] = useState<string | null>(null);
   const [resumeSessions, setResumeSessions] = useState<
     Array<{ id: string; path: string; label: string; timestamp: string }>
   >([]);
@@ -252,6 +253,7 @@ export function PiHarnessPanel({
         setUserClosedTree(false);
       },
       setIsCompacting,
+      setCompactionLabel,
       inputRef,
     }),
     [],
@@ -424,7 +426,10 @@ export function PiHarnessPanel({
       if (!action) return;
       switch (action.type) {
         case "rpc":
-          if (action.startCompacting) setIsCompacting(true);
+          if (action.startCompacting) {
+            setIsCompacting(true);
+            setCompactionLabel("Compacting context...");
+          }
           if (action.lockInput) dispatch(turnRunning(sessionId));
           void piRpcSendRaw(sessionId, action.json);
           break;
@@ -450,7 +455,7 @@ export function PiHarnessPanel({
           break;
       }
     },
-    [dispatch, sessionId, onRename, setIsCompacting],
+    [dispatch, sessionId, onRename, setIsCompacting, setCompactionLabel],
   );
 
   // ── Send a message ──
@@ -614,6 +619,13 @@ export function PiHarnessPanel({
         />
       )}
 
+      {/* Compaction status banner */}
+      {isCompacting && (
+        <div className="pi-compaction-banner" role="status" aria-live="polite">
+          {compactionLabel ?? "Auto-compacting..."}
+        </div>
+      )}
+
       {/* Error banner */}
       {error && (
         <div className="pi-error-banner">
@@ -674,7 +686,9 @@ export function PiHarnessPanel({
       {/* Input bar */}
       <div className="pi-status-bar">
         <span className={`pi-status-dot ${isCompacting ? "running" : status}`} />
-        <span className="pi-status-text">{isCompacting ? "compacting..." : status}</span>
+        <span className="pi-status-text">
+          {isCompacting ? (compactionLabel ?? "Auto-compacting...") : status}
+        </span>
         <span className="pi-status-spacer" />
         {currentModel && (
           <span

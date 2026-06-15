@@ -144,6 +144,7 @@ export function handlePiRpcResponse({
 
   if (command === "compact") {
     setters.setIsCompacting(false);
+    setters.setCompactionLabel(null);
     refreshPiRpcSessionSnapshot(sessionId);
     return;
   }

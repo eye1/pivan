@@ -11,6 +11,8 @@ import type {
   PiRpcFileEditingPayload,
   PiRpcFileEditedPayload,
   PiRpcQuestionPayload,
+  PiRpcCompactionStartPayload,
+  PiRpcCompactionEndPayload,
   PiRpcErrorPayload,
   PiRpcDonePayload,
   PiRpcResponsePayload,
@@ -80,6 +82,18 @@ export function onPiRpcQuestion(
 
 export function onPiRpcDone(handler: (payload: PiRpcDonePayload) => void): Promise<UnlistenFn> {
   return listen<PiRpcDonePayload>("pi-rpc:done", (e) => handler(e.payload));
+}
+
+export function onPiRpcCompactionStart(
+  handler: (payload: PiRpcCompactionStartPayload) => void,
+): Promise<UnlistenFn> {
+  return listen<PiRpcCompactionStartPayload>("pi-rpc:compaction-start", (e) => handler(e.payload));
+}
+
+export function onPiRpcCompactionEnd(
+  handler: (payload: PiRpcCompactionEndPayload) => void,
+): Promise<UnlistenFn> {
+  return listen<PiRpcCompactionEndPayload>("pi-rpc:compaction-end", (e) => handler(e.payload));
 }
 
 export function onPiRpcResponse(

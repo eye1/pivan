@@ -413,6 +413,19 @@ describe("PiHarnessPanel — status bar", () => {
     expect(textarea).toBeDefined();
   });
 
+  it("shows compaction status and disables send for /compact", () => {
+    renderPanel();
+    const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;
+    const sendButton = screen.getByRole("button", { name: "Send" });
+
+    fireEvent.change(textarea, { target: { value: "/compact" } });
+    fireEvent.click(sendButton);
+
+    expect(mockSendRaw).toHaveBeenCalledWith("s1", JSON.stringify({ type: "compact" }));
+    expect(screen.getByRole("status").textContent).toContain("Compacting context...");
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+  });
+
   it("dispatches running state immediately on send and disables the button", () => {
     const { store } = renderPanel();
     const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;

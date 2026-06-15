@@ -29,6 +29,8 @@ import {
   onPiRpcFileEdited,
   onPiRpcQuestion,
   onPiRpcDone,
+  onPiRpcCompactionStart,
+  onPiRpcCompactionEnd,
   onPiRpcResponse,
   onPiRpcError,
   onPiRpcToolCallUpdate,
@@ -43,6 +45,8 @@ import {
   textReceived,
   thinkingReceived,
   thinkingEnded,
+  compactionStarted,
+  compactionEnded,
   toolCallUpdate,
   toolUseStarted,
   toolUseEnded,
@@ -64,6 +68,12 @@ import { isNativePiGitSyncEnabled } from "../lib/nativeGitSync";
 
 const TURN_DONE_GIT_SYNC_RETRY_DELAY_MS = 150;
 
+function compactionLabel(reason: string): string {
+  if (reason === "manual") return "Compacting context...";
+  if (reason === "overflow") return "Context overflow detected, Auto-compacting...";
+  return "Auto-compacting...";
+}
+
 export interface PiRpcEventSetters {
   /** Data-only setters (no UI visibility mutations — A14 compliant) */
   setCurrentModel: (model: string | null) => void;
@@ -83,6 +93,7 @@ export interface PiRpcEventSetters {
   ) => void;
   setTreeEntries: (entries: TreeEntry[]) => void;
   setIsCompacting: (compacting: boolean) => void;
+  setCompactionLabel: (label: string | null) => void;
   inputRef: MutableRefObject<HTMLTextAreaElement | null>;
 }
 
@@ -152,6 +163,7 @@ export function usePiRpcEvents(
     const listeners: UnlistenFn[] = [];
     let cancelled = false;
     let delayedGitSyncRetry: ReturnType<typeof setTimeout> | null = null;
+    let compactionActive = false;
     /* Reset turn guard on session switch */
     turnActiveRef.current = false;
 
@@ -254,11 +266,17 @@ export function usePiRpcEvents(
             refreshPiRpcSessionSnapshot(payload.sessionId);
           } else if (st === "disconnected") {
             turnActiveRef.current = false;
+            compactionActive = false;
+            setters.setIsCompacting(false);
+            setters.setCompactionLabel(null);
             runGitSync("turn-done");
             dispatch(sessionDisconnected(payload.sessionId));
             clearCockpitSession();
           } else if (st === "idle") {
             turnActiveRef.current = false;
+            compactionActive = false;
+            setters.setIsCompacting(false);
+            setters.setCompactionLabel(null);
             dispatch(turnIdle(payload.sessionId));
             markCockpitIdle();
             // Refresh state after each turn (model may have changed)
@@ -431,10 +449,51 @@ export function usePiRpcEvents(
         await onPiRpcDone((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
           turnActiveRef.current = false;
+          compactionActive = false;
+          setters.setIsCompacting(false);
+          setters.setCompactionLabel(null);
           dispatch(turnIdle(payload.sessionId));
           markCockpitIdle();
           runGitSync("turn-done");
           refreshPiRpcSessionSnapshot(payload.sessionId);
+        }),
+      );
+
+      listeners.push(
+        await onPiRpcCompactionStart((payload) => {
+          if (cancelled || payload.sessionId !== sid) return;
+          const label = compactionLabel(payload.reason);
+          const wasCompacting = compactionActive;
+          compactionActive = true;
+          setters.setCompactionLabel(label);
+          setters.setIsCompacting(true);
+          ensureTurnRunning();
+          if (!wasCompacting) {
+            dispatch(compactionStarted({ sessionId: payload.sessionId, reason: payload.reason }));
+          }
+        }),
+      );
+
+      listeners.push(
+        await onPiRpcCompactionEnd((payload) => {
+          if (cancelled || payload.sessionId !== sid) return;
+          compactionActive = false;
+          setters.setIsCompacting(false);
+          setters.setCompactionLabel(null);
+          dispatch(
+            compactionEnded({
+              sessionId: payload.sessionId,
+              reason: payload.reason,
+              aborted: payload.aborted,
+              willRetry: payload.willRetry,
+              errorMessage: payload.errorMessage,
+            }),
+          );
+          if (payload.errorMessage || payload.aborted || !payload.willRetry) {
+            turnActiveRef.current = false;
+            markCockpitIdle();
+            runGitSync("turn-done");
+          }
         }),
       );
 
@@ -454,8 +513,21 @@ export function usePiRpcEvents(
       listeners.push(
         await onPiRpcError((payload) => {
           if (cancelled || payload.sessionId !== sid) return;
+          if (payload.isContextOverflow) {
+            const label = compactionLabel("overflow");
+            setters.setCompactionLabel(label);
+            setters.setIsCompacting(true);
+            ensureTurnRunning();
+            if (!compactionActive) {
+              compactionActive = true;
+              dispatch(compactionStarted({ sessionId: payload.sessionId, reason: "overflow" }));
+            }
+            return;
+          }
           turnActiveRef.current = false;
+          compactionActive = false;
           setters.setIsCompacting(false);
+          setters.setCompactionLabel(null);
           runGitSync("turn-done");
           dispatch(sessionError({ sessionId: payload.sessionId, message: payload.message }));
         }),

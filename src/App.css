@@ -3542,6 +3542,16 @@ code {
   min-width: 120px;
 }
 
+.pi-compaction-banner {
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(53, 116, 240, 0.35);
+  background: rgba(53, 116, 240, 0.12);
+  color: var(--text-main);
+  font-size: 12px;
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
 .pi-error-banner {
   display: flex;
   align-items: center;

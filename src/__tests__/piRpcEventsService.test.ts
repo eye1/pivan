@@ -12,6 +12,8 @@ import {
   onPiRpcToolCallUpdate,
   onPiRpcQuestion,
   onPiRpcDone,
+  onPiRpcCompactionStart,
+  onPiRpcCompactionEnd,
   onPiRpcResponse,
   onPiRpcError,
   onPiRpcClaudeCommands,
@@ -53,6 +55,18 @@ describe("piRpcEvents service wrappers", () => {
     ],
     ["question", onPiRpcQuestion, "pi-rpc:question", { sessionId: "s1", id: "q-1" }],
     ["done", onPiRpcDone, "pi-rpc:done", { sessionId: "s1" }],
+    [
+      "compaction-start",
+      onPiRpcCompactionStart,
+      "pi-rpc:compaction-start",
+      { sessionId: "s1", reason: "overflow" },
+    ],
+    [
+      "compaction-end",
+      onPiRpcCompactionEnd,
+      "pi-rpc:compaction-end",
+      { sessionId: "s1", reason: "overflow", willRetry: true },
+    ],
     [
       "response",
       onPiRpcResponse,
