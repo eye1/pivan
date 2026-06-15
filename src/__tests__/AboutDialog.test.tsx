@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Provider } from "react-redux";
 import { AboutDialog } from "../components/AboutDialog";
@@ -23,6 +25,8 @@ vi.mock("../services/workspace", () => ({
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: mockOpenUrl,
 }));
+
+const appCssSource = readFileSync(join(resolve(__dirname, ".."), "App.css"), "utf8");
 
 const ABOUT_INFO: AboutInfo = {
   appName: "RepoHub GUI",
@@ -124,6 +128,20 @@ describe("AboutDialog", () => {
     );
     expect(mockOpenWorkspacePath).toHaveBeenCalledWith("/ws/repos/repohub-gui/RELEASE_NOTES.md");
     expect(mockOpenWorkspacePath).toHaveBeenCalledWith("/ws");
+  });
+
+  it("keeps the existing close actions in a sticky footer", () => {
+    renderAboutDialog();
+
+    const closeButton = screen.getByRole("button", { name: "Close" });
+    const actionRow = closeButton.closest(".modal-actions");
+
+    expect(actionRow).toBeTruthy();
+    expect(actionRow?.classList.contains("artifact-actions")).toBe(true);
+    expect(actionRow?.querySelector("button:nth-of-type(1)")?.textContent).toBe("Copy diagnostics");
+    expect(actionRow?.querySelector("button:nth-of-type(2)")).toBe(closeButton);
+    expect(appCssSource).toMatch(/\.about-modal \.modal-actions \{[\s\S]*position: sticky;/);
+    expect(appCssSource).toMatch(/\.about-modal \.modal-actions \{[\s\S]*bottom: 0;/);
   });
 
   it("closes from the Close button and backdrop", () => {
