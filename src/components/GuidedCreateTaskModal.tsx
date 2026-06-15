@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import type { GuidedCreateTaskCategoryId, GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
+import type { GuidedCreateTaskIntake, GuidedCreateTaskTemplateId } from "../lib/guidedTaskCreation";
 import {
   GUIDED_CREATE_TASK_CATEGORIES,
   GUIDED_CREATE_TASK_FRICTION_LOOKBACKS,
@@ -19,7 +19,7 @@ export function GuidedCreateTaskModal({
   onStart: (intake: GuidedCreateTaskIntake) => Promise<void>;
 }) {
   const [idea, setIdea] = useState("");
-  const [category, setCategory] = useState<GuidedCreateTaskCategoryId | "">("");
+  const [category, setCategory] = useState<GuidedCreateTaskTemplateId>("general");
   const [frictionLookbackSessions, setFrictionLookbackSessions] = useState<number>(10);
   const [targetMode, setTargetMode] = useState<"existing" | "new">("existing");
   const [epicId, setEpicId] = useState("");
@@ -70,15 +70,15 @@ export function GuidedCreateTaskModal({
         </p>
 
         <label className="modal-label" htmlFor="guided-task-category">
-          Quick task category
+          Task type
           <select
             id="guided-task-category"
             className="modal-input"
             value={category}
-            onChange={(event) => setCategory(event.target.value as GuidedCreateTaskCategoryId | "")}
+            onChange={(event) => setCategory(event.target.value as GuidedCreateTaskTemplateId)}
             disabled={stage === "starting"}
           >
-            <option value="">Choose a category…</option>
+            <option value="general">General task (no template)</option>
             {GUIDED_CREATE_TASK_CATEGORIES.map((quickCategory) => (
               <option key={quickCategory.id} value={quickCategory.id}>
                 {quickCategory.label}
@@ -86,12 +86,12 @@ export function GuidedCreateTaskModal({
             ))}
           </select>
         </label>
-        {category ? (
-          <p className="modal-help-text guided-create-task-category-help">
-            {GUIDED_CREATE_TASK_CATEGORIES.find((quickCategory) => quickCategory.id === category)
-              ?.description ?? ""}
-          </p>
-        ) : null}
+        <p className="modal-help-text guided-create-task-category-help">
+          {category === "general"
+            ? "Use the standard guided task flow for any ticket that does not fit a quick template."
+            : (GUIDED_CREATE_TASK_CATEGORIES.find((quickCategory) => quickCategory.id === category)
+                ?.description ?? "")}
+        </p>
 
         {category === "friction-scan" ? (
           <label className="modal-label" htmlFor="guided-task-friction-lookback">

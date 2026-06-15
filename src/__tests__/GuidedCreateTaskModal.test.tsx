@@ -44,15 +44,16 @@ describe("GuidedCreateTaskModal", () => {
     expect(
       screen.getAllByRole("option").map((option) => (option as HTMLOptionElement).textContent),
     ).toEqual([
-      "Choose a category…",
+      "General task (no template)",
       "friction scan",
       "increase test coverage",
       "improve code abstraction/refactoring",
       "Choose an epic…",
       "E0007 — repohub-gui",
     ]);
+    expect(screen.getByText(/standard guided task flow/)).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText("Quick task category"), {
+    fireEvent.change(screen.getByLabelText("Task type"), {
       target: { value: "increase-test-coverage" },
     });
     fireEvent.change(screen.getByLabelText("Epic"), { target: { value: "E0007" } });
@@ -71,11 +72,30 @@ describe("GuidedCreateTaskModal", () => {
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the generic create-any-ticket flow available", async () => {
+    const onStart = vi.fn(() => Promise.resolve());
+    render(<GuidedCreateTaskModal workspace={workspace} onCancel={vi.fn()} onStart={onStart} />);
+
+    fireEvent.change(screen.getByLabelText("Epic"), { target: { value: "E0007" } });
+    fireEvent.change(screen.getByLabelText("Rough idea"), {
+      target: { value: "Add a small UX polish task." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Start Pi clarification" }));
+
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(onStart).toHaveBeenCalledWith({
+      idea: "Add a small UX polish task.",
+      category: "general",
+      frictionLookbackSessions: undefined,
+      target: { mode: "existing", epicId: "E0007" },
+    });
+  });
+
   it("handles new epic intake with concise handoff copy", async () => {
     const onStart = vi.fn(() => Promise.resolve());
     render(<GuidedCreateTaskModal workspace={workspace} onCancel={vi.fn()} onStart={onStart} />);
 
-    fireEvent.change(screen.getByLabelText("Quick task category"), {
+    fireEvent.change(screen.getByLabelText("Task type"), {
       target: { value: "improve-code-abstraction-refactoring" },
     });
     fireEvent.change(screen.getByLabelText("Rough idea"), {
@@ -102,7 +122,7 @@ describe("GuidedCreateTaskModal", () => {
     render(<GuidedCreateTaskModal workspace={workspace} onCancel={vi.fn()} onStart={onStart} />);
 
     expect(screen.queryByLabelText("Recent Pi session lookback")).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Quick task category"), {
+    fireEvent.change(screen.getByLabelText("Task type"), {
       target: { value: "friction-scan" },
     });
     expect(screen.getByLabelText("Recent Pi session lookback")).toBeInTheDocument();
@@ -129,7 +149,7 @@ describe("GuidedCreateTaskModal", () => {
     const onCancel = vi.fn();
     render(<GuidedCreateTaskModal workspace={workspace} onCancel={onCancel} onStart={onStart} />);
 
-    fireEvent.change(screen.getByLabelText("Quick task category"), {
+    fireEvent.change(screen.getByLabelText("Task type"), {
       target: { value: "increase-test-coverage" },
     });
     fireEvent.change(screen.getByLabelText("Epic"), { target: { value: "E0007" } });

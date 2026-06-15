@@ -57,15 +57,32 @@ describe("guided task creation prompt", () => {
   it("validates idea and existing epic selection", () => {
     const intake: GuidedCreateTaskIntake = {
       idea: "   ",
-      category: "",
+      category: "general",
       target: { mode: "existing", epicId: "E9999" },
     };
 
     expect(validateGuidedCreateTaskIntake(intake, workspace).errors).toEqual([
       "Describe the task idea before starting clarification.",
-      "Select a quick task category before starting clarification.",
       "Selected epic E9999 is not in the current workspace summary.",
     ]);
+  });
+
+  it("builds a generic prompt without quick-template guidance", () => {
+    const prompt = buildGuidedCreateTaskPrompt({
+      workspace,
+      now: new Date("2026-06-15T12:20:00.000Z"),
+      intake: {
+        idea: "Add a small UX polish task.",
+        category: "general",
+        target: { mode: "existing", epicId: "E0007" },
+      },
+    });
+
+    expect(prompt).toContain("Task template: none (general task)");
+    expect(prompt).toContain("Existing epic E0007-repohub-gui");
+    expect(prompt).toContain("Required prereads before drafting any ticket");
+    expect(prompt).not.toContain("Category-specific analysis");
+    expect(prompt).not.toContain("Friction lookback:");
   });
 
   it("requires bounded friction lookback for friction scans", () => {
@@ -95,7 +112,7 @@ describe("guided task creation prompt", () => {
       },
     });
 
-    expect(prompt).toContain("Quick task category: friction scan");
+    expect(prompt).toContain("Task template: friction scan");
     expect(prompt).toContain("Friction lookback: 10 recent Pi sessions maximum");
     expect(prompt).toContain("Existing epic E0007-repohub-gui");
     expect(prompt).toContain(
@@ -133,7 +150,7 @@ describe("guided task creation prompt", () => {
       },
     });
 
-    expect(prompt).toContain("Quick task category: increase test coverage");
+    expect(prompt).toContain("Task template: increase test coverage");
     expect(prompt).toContain("Inspect relevant coverage reports, existing test layout");
     expect(prompt).toContain("high-ROI additive tests");
     expect(prompt).not.toContain("Friction lookback:");
@@ -149,7 +166,7 @@ describe("guided task creation prompt", () => {
       },
     });
 
-    expect(prompt).toContain("Quick task category: improve code abstraction/refactoring");
+    expect(prompt).toContain("Task template: improve code abstraction/refactoring");
     expect(prompt).toContain("behavior-preserving");
     expect(prompt).toContain("New epic intent");
     expect(prompt).toContain("Proposed epic name: Automation research");

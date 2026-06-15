@@ -22,13 +22,14 @@ export const GUIDED_CREATE_TASK_CATEGORIES = [
   },
 ] as const;
 
-export type GuidedCreateTaskCategoryId = (typeof GUIDED_CREATE_TASK_CATEGORIES)[number]["id"];
+type GuidedCreateTaskCategoryId = (typeof GUIDED_CREATE_TASK_CATEGORIES)[number]["id"];
+export type GuidedCreateTaskTemplateId = "general" | GuidedCreateTaskCategoryId;
 
 export const GUIDED_CREATE_TASK_FRICTION_LOOKBACKS = [5, 10, 20] as const;
 
 export type GuidedCreateTaskIntake = {
   idea: string;
-  category: GuidedCreateTaskCategoryId | "";
+  category: GuidedCreateTaskTemplateId;
   frictionLookbackSessions?: number;
   target: GuidedCreateTaskTarget;
 };
@@ -62,8 +63,11 @@ export function validateGuidedCreateTaskIntake(
   const errors: string[] = [];
   if (!compact(intake.idea)) errors.push("Describe the task idea before starting clarification.");
 
-  if (!GUIDED_CREATE_TASK_CATEGORIES.some((category) => category.id === intake.category)) {
-    errors.push("Select a quick task category before starting clarification.");
+  if (
+    intake.category !== "general" &&
+    !GUIDED_CREATE_TASK_CATEGORIES.some((category) => category.id === intake.category)
+  ) {
+    errors.push("Select a task type before starting clarification.");
   }
   if (
     intake.category === "friction-scan" &&
@@ -120,11 +124,14 @@ function categoryForIntake(intake: GuidedCreateTaskIntake) {
 }
 
 export function guidedCreateTaskCategoryLabel(intake: GuidedCreateTaskIntake): string {
+  if (intake.category === "general") return "general task";
   return categoryForIntake(intake)?.label ?? "uncategorized";
 }
 
 function categoryGuidance(intake: GuidedCreateTaskIntake): string {
   switch (intake.category) {
+    case "general":
+      return "";
     case "friction-scan":
       return [
         `Category-specific analysis: friction scan`,
@@ -167,6 +174,10 @@ export function buildGuidedCreateTaskPrompt({
   const selectedEpic = selectedEpicForIntake(intake, workspace);
   const target = intake.target;
   const category = categoryForIntake(intake);
+  const templateSummary =
+    intake.category === "general"
+      ? "none (general task)"
+      : (category?.label ?? "unknown quick template");
   const frictionLookbackLine =
     intake.category === "friction-scan"
       ? `\n- Friction lookback: ${intake.frictionLookbackSessions} recent Pi sessions maximum`
@@ -187,7 +198,7 @@ export function buildGuidedCreateTaskPrompt({
 
 Launch metadata:
 - Started: ${now.toISOString()}
-- Quick task category: ${category?.label ?? "unknown"}${frictionLookbackLine}
+- Task template: ${templateSummary}${frictionLookbackLine}
 - Target: ${targetSummary}
 
 Compact workspace context (intentionally not a full epic/task listing):
@@ -196,9 +207,7 @@ ${workspaceContext}
 Operator's rough idea:
 ${intake.idea.trim()}
 
-${categoryGuidance(intake)}
-
-Required prereads before drafting any ticket:
+${categoryGuidance(intake) ? `${categoryGuidance(intake)}\n\n` : ""}Required prereads before drafting any ticket:
 1. Read CLAUDE.md.
 2. Read .claude/commands/rh-task.md and .claude/commands/rh-task-new.md.
 3. For an existing target epic, read the selected epic epic.md and INDEX.md; do not rely on this prompt as the task catalog.
