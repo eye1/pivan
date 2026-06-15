@@ -1,6 +1,5 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
-import { addReviewComment } from "../store/thunks/reviewThunks";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { RootState } from "../store/store";
@@ -20,36 +19,20 @@ import {
 import {
   selectCockpitDiffSelection,
   selectCockpitFollowLatest,
-  selectCommentsForLiveSession,
-  selectOverallByTurnForLiveSession,
 } from "../store/selectors/sessionsSelectors";
-import { selectCockpitRailWidth } from "../store/selectors/uiPrefsSelectors";
 import { openFile, openTaskArtifactForTask } from "../store/thunks/tabsThunks";
 import {
   revealFileInProjectBrowser,
   revealTaskPathInProjectBrowser,
 } from "../store/thunks/workspaceThunks";
-import {
-  cockpitDiffSelected,
-  cockpitFollowLatestSet,
-  reviewCommentUpdated,
-  reviewCommentDeleted,
-  turnCommentsCleared,
-  overallCommentSet,
-} from "../store/slices/sessionsSlice";
-import {
-  cockpitRailExpandedSet,
-  cockpitRailPanelSet,
-  cockpitRailWidthChanged,
-  workspaceErrorSet,
-} from "../store/slices/uiPrefsSlice";
-import { userInputSent, type PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import { cockpitDiffSelected, cockpitFollowLatestSet } from "../store/slices/sessionsSlice";
+import { cockpitRailPanelSet, workspaceErrorSet } from "../store/slices/uiPrefsSlice";
+import { type PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { agentDiffTabOpened, aiMessageTabOpened } from "../store/slices/tabsSlice";
-import type { OpenTab, ReviewComment, TaskSummary } from "../types";
+import type { OpenTab, TaskSummary } from "../types";
 import { findTaskForPath, parseChecklistDocument, parseTraceDocument } from "../parsers";
 import { joinPath } from "../parsers";
-import { clamp, formatError } from "../lib/format";
-import { withGlobalDrag } from "../lib/editor";
+import { formatError } from "../lib/format";
 import { EmptyState, MarkdownContent } from "../sharedComponents";
 import {
   TaskStatusCockpitMeta,
@@ -59,22 +42,18 @@ import { TracePreviewPane } from "../components/StructuredTracePane";
 import { CockpitTurnTimeline } from "../components/CockpitTurnTimeline";
 import { getTurnFiles, getVisibleTurns } from "../lib/cockpit";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
-import { ReviewPanel } from "../components/ReviewPanel";
 import { LazyActivityDetails } from "../components/LazyActivityDetails";
 import { workspaceRelativePath } from "../utils";
-import { piRpcSendInput } from "../services/piRpc";
 import {
   deriveAiSessionContext,
   type AiSessionMessage,
   type FailedToolCallSummary,
 } from "../lib/aiSessionContext";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
-import { formatReviewMessage } from "../lib/review";
 
 // TaskCockpitPane — main live cockpit surface.
 // T129: the cockpit is a selected-task tabbed workspace. Checklist, trace,
-// plan, diff, general session context, and review live inside cockpit tabs.
-// Review keeps the only cockpit-side collapsible rail.
+// plan, diff, and general session context live inside cockpit tabs.
 
 const COCKPIT_TABS = [
   { id: "general", label: "General", icon: "⌁" },
@@ -82,7 +61,6 @@ const COCKPIT_TABS = [
   { id: "trace", label: "Trace", icon: "🕘" },
   { id: "plan", label: "Plan", icon: "📝" },
   { id: "diff", label: "Diff", icon: "Δ" },
-  { id: "review", label: "Review", icon: "💬" },
 ] as const;
 
 type CockpitTabId = (typeof COCKPIT_TABS)[number]["id"];
@@ -278,12 +256,10 @@ export function TaskCockpitPane() {
   const planPath = cockpitPlan.path;
   const planContent = cockpitPlan.content;
 
-  const isReviewRailExpanded = useAppSelector((s: RootState) => s.uiPrefs.isCockpitRailExpanded);
   const activeCockpitRailPanel = useAppSelector((s: RootState) => s.uiPrefs.activeCockpitRailPanel);
   const activeCockpitTab: CockpitTabId = isCockpitTabId(activeCockpitRailPanel)
     ? activeCockpitRailPanel
     : "general";
-  const cockpitRailWidth = useAppSelector(selectCockpitRailWidth);
 
   const liveCockpitSessionId = useAppSelector(selectLiveCockpitSessionId);
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
@@ -295,33 +271,6 @@ export function TaskCockpitPane() {
 
   const cockpitDiffSelection = useAppSelector(selectCockpitDiffSelection);
   const cockpitFollowLatest = useAppSelector(selectCockpitFollowLatest);
-  const commentsForLiveSession = useAppSelector(selectCommentsForLiveSession);
-  const overallByTurnForLiveSession = useAppSelector(selectOverallByTurnForLiveSession);
-
-  const commentsForSelectedTurn = useCallback(
-    (turnId: string | null): ReviewComment[] => {
-      if (!turnId) return [];
-      return commentsForLiveSession.filter((c) => c.turnId === turnId);
-    },
-    [commentsForLiveSession],
-  );
-
-  const overallForTurn = useCallback(
-    (turnId: string | null): string => {
-      if (!turnId) return "";
-      return overallByTurnForLiveSession[turnId] ?? "";
-    },
-    [overallByTurnForLiveSession],
-  );
-
-  const handleSetOverallForTurn = useCallback(
-    (turnId: string | null, body: string) => {
-      if (turnId && liveCockpitSessionId !== null) {
-        dispatch(overallCommentSet({ sessionId: liveCockpitSessionId, turnId, body }));
-      }
-    },
-    [dispatch, liveCockpitSessionId],
-  );
 
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
   const workspaceRoot = workspace?.root ?? null;
@@ -387,37 +336,6 @@ export function TaskCockpitPane() {
     [dispatch],
   );
 
-  const handleSubmitReview = useCallback(
-    async (overallBody: string) => {
-      const turnId = cockpitDiffSelection?.turnId;
-      if (!turnId || !livePiRpcSessionId) return;
-
-      const turnComments = commentsForSelectedTurn(turnId);
-      const turn = turns.find((t) => t.turnId === turnId);
-      if (!turn) return;
-
-      const formatted = formatReviewMessage(turn, turnComments, workspaceRoot ?? "", overallBody);
-
-      try {
-        dispatch(userInputSent({ sessionId: livePiRpcSessionId, text: formatted }));
-        await piRpcSendInput(livePiRpcSessionId, formatted);
-        if (liveCockpitSessionId !== null)
-          dispatch(turnCommentsCleared({ sessionId: liveCockpitSessionId, turnId }));
-      } catch (error) {
-        dispatch(workspaceErrorSet(formatError(error, "submit review to Pi")));
-      }
-    },
-    [
-      cockpitDiffSelection,
-      livePiRpcSessionId,
-      commentsForSelectedTurn,
-      turns,
-      workspaceRoot,
-      liveCockpitSessionId,
-      dispatch,
-    ],
-  );
-
   const openAiMessageTab = useCallback(
     (message: AiSessionMessage) => {
       dispatch(
@@ -432,17 +350,6 @@ export function TaskCockpitPane() {
     },
     [dispatch],
   );
-
-  const railResizeRef = useRef<HTMLDivElement | null>(null);
-
-  function startRailResize(event: React.MouseEvent<HTMLDivElement>) {
-    event.preventDefault();
-    const startX = event.clientX;
-    const startWidth = cockpitRailWidth;
-    withGlobalDrag("col-resize", (e: MouseEvent) => {
-      dispatch(cockpitRailWidthChanged(clamp(startWidth - (e.clientX - startX), 220, 620)));
-    });
-  }
 
   function selectDiff(selection: typeof cockpitDiffSelection) {
     if (liveCockpitSessionId !== null) {
@@ -625,30 +532,11 @@ export function TaskCockpitPane() {
       <CockpitDiffPane
         selection={cockpitDiffSelection}
         turns={visibleTurns}
-        onAddComment={(params) => {
-          if (liveCockpitSessionId !== null)
-            dispatch(addReviewComment({ sessionId: liveCockpitSessionId, ...params }));
-        }}
-        onUpdateComment={(id, body) => {
-          if (liveCockpitSessionId !== null)
-            dispatch(reviewCommentUpdated({ sessionId: liveCockpitSessionId, id, body }));
-        }}
-        onDeleteComment={(id) => {
-          if (liveCockpitSessionId !== null)
-            dispatch(reviewCommentDeleted({ sessionId: liveCockpitSessionId, id }));
-        }}
         followLatest={cockpitFollowLatest}
         onFollowLatestChange={(enabled) => {
           if (liveCockpitSessionId !== null)
             dispatch(cockpitFollowLatestSet({ sessionId: liveCockpitSessionId, enabled }));
         }}
-        onOpenReview={() => {
-          dispatch(cockpitRailPanelSet("review"));
-          dispatch(cockpitRailExpandedSet(true));
-        }}
-        reviewCount={
-          cockpitDiffSelection ? commentsForSelectedTurn(cockpitDiffSelection.turnId).length : 0
-        }
         workspaceRoot={workspaceRoot}
       />
     );
@@ -844,89 +732,6 @@ export function TaskCockpitPane() {
     );
   }
 
-  function renderReviewTab() {
-    return (
-      <div
-        className={`task-cockpit-review-tab${isReviewRailExpanded ? " review-open" : " review-closed"}`}
-        style={{ ["--rail-width" as string]: `${cockpitRailWidth}px` }}
-      >
-        <section className="task-cockpit-column task-cockpit-timeline-column">
-          {renderTimeline()}
-        </section>
-        <section className="task-cockpit-column task-cockpit-diff-column">
-          {renderDiffPane()}
-        </section>
-        {isReviewRailExpanded ? (
-          <>
-            <div
-              className="cockpit-rail-resizer"
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Resize review panel"
-              ref={railResizeRef}
-              onMouseDown={startRailResize}
-            >
-              <button
-                className="sidebar-collapse-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  dispatch(cockpitRailExpandedSet(false));
-                }}
-                title="Hide review panel"
-                aria-label="Hide review panel"
-              >
-                ▶
-              </button>
-            </div>
-            <section className="task-cockpit-column task-cockpit-rail-column open">
-              <ReviewPanel
-                comments={
-                  cockpitDiffSelection ? commentsForSelectedTurn(cockpitDiffSelection.turnId) : []
-                }
-                turns={visibleTurns}
-                cockpitDiffSelection={cockpitDiffSelection}
-                overallBody={overallForTurn(cockpitDiffSelection?.turnId ?? null)}
-                onSetOverallBody={(body) =>
-                  handleSetOverallForTurn(cockpitDiffSelection?.turnId ?? null, body)
-                }
-                onUpdateComment={(id, body) => {
-                  if (liveCockpitSessionId !== null)
-                    dispatch(reviewCommentUpdated({ sessionId: liveCockpitSessionId, id, body }));
-                }}
-                onDeleteComment={(id) => {
-                  if (liveCockpitSessionId !== null)
-                    dispatch(reviewCommentDeleted({ sessionId: liveCockpitSessionId, id }));
-                }}
-                onSubmitReview={handleSubmitReview}
-                onNavigateToComment={(filePath, _lineStart) => {
-                  if (cockpitDiffSelection && liveCockpitSessionId !== null) {
-                    dispatch(
-                      cockpitDiffSelected({
-                        sessionId: liveCockpitSessionId,
-                        selection: { turnId: cockpitDiffSelection.turnId, path: filePath },
-                        source: "user",
-                      }),
-                    );
-                  }
-                }}
-                liveCockpitSessionId={liveCockpitSessionId}
-              />
-            </section>
-          </>
-        ) : (
-          <button
-            className="cockpit-rail-show-toggle"
-            onClick={() => dispatch(cockpitRailExpandedSet(true))}
-            title="Show review panel"
-            aria-label="Show review panel"
-          >
-            ◀
-          </button>
-        )}
-      </div>
-    );
-  }
-
   function renderActiveTab() {
     switch (activeCockpitTab) {
       case "checklist":
@@ -937,8 +742,6 @@ export function TaskCockpitPane() {
         return renderPlanTab();
       case "diff":
         return renderDiffTab();
-      case "review":
-        return renderReviewTab();
       case "general":
       default:
         return renderGeneralTab();
@@ -952,7 +755,6 @@ export function TaskCockpitPane() {
     }
     return paths.size;
   }, [visibleTurns]);
-  const reviewCount = commentsForLiveSession.length;
   const activeArtifact =
     activeCockpitTab === "checklist"
       ? { task, fileName: "checklist.md", enabled: Boolean(task) }
@@ -1033,12 +835,7 @@ export function TaskCockpitPane() {
 
       <nav className="task-cockpit-tabs" aria-label="Cockpit task tabs">
         {COCKPIT_TABS.map((tab) => {
-          const badge =
-            tab.id === "diff" && diffFileCount > 0
-              ? String(diffFileCount)
-              : tab.id === "review" && reviewCount > 0
-                ? String(reviewCount)
-                : null;
+          const badge = tab.id === "diff" && diffFileCount > 0 ? String(diffFileCount) : null;
           return (
             <button
               key={tab.id}

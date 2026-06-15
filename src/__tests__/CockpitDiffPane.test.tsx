@@ -84,26 +84,19 @@ function makeTurnWithEdits(editCount: number, source?: EditRecord["source"]): Co
 }
 
 describe("CockpitDiffPane component", () => {
-  const noop = () => {};
-  const defaultProps = {
-    onAddComment: noop,
-    onUpdateComment: noop,
-    onDeleteComment: noop,
-  };
-
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it("shows 'Pick a file' empty state when selection is null", () => {
-    render(<CockpitDiffPane {...defaultProps} selection={null} turns={[]} />);
+    render(<CockpitDiffPane selection={null} turns={[]} />);
     expect(screen.getByText("Pick a file")).toBeDefined();
     expect(screen.getByText(/Select a file from a turn/)).toBeDefined();
   });
 
   it("shows 'Pick a file' empty state when selection turn not found in turns", () => {
     const selection: CockpitDiffSelection = { turnId: "nonexistent", path: "/src/App.tsx" };
-    render(<CockpitDiffPane {...defaultProps} selection={selection} turns={[]} />);
+    render(<CockpitDiffPane selection={selection} turns={[]} />);
     expect(screen.getByText("Pick a file")).toBeDefined();
   });
 
@@ -113,7 +106,7 @@ describe("CockpitDiffPane component", () => {
       turnId: "turn-1",
       path: "/ws/repohub-gui/src/App.tsx",
     };
-    render(<CockpitDiffPane {...defaultProps} selection={selection} turns={[turn]} />);
+    render(<CockpitDiffPane selection={selection} turns={[turn]} />);
     expect(screen.getByText("No inline diff")).toBeDefined();
   });
 
@@ -123,13 +116,14 @@ describe("CockpitDiffPane component", () => {
       turnId: "turn-1",
       path: "/ws/repohub-gui/src/App.tsx",
     };
-    render(<CockpitDiffPane {...defaultProps} selection={selection} turns={[turn]} />);
+    render(<CockpitDiffPane selection={selection} turns={[turn]} />);
     const diff = screen.getByTestId("cockpit-read-only-diff-viewer");
     expect(diff).toBeDefined();
     expect(diff.getAttribute("data-original")).toBe("original content");
     expect(diff.getAttribute("data-modified")).toBe("modified content");
     expect(diff.getAttribute("data-split-view")).toBe("false");
-    expect(diff.getAttribute("data-has-line-click")).toBe("true");
+    expect(diff.getAttribute("data-has-line-click")).toBe("false");
+    expect(screen.queryByText(/Click line numbers to add review comments/)).toBeNull();
     // Should show the total button for multi-edit files
     expect(screen.getByText("∑ total")).toBeDefined();
   });
@@ -157,7 +151,7 @@ describe("CockpitDiffPane component", () => {
       turnId: "turn-1",
       path: "/ws/repohub-gui/src/App.tsx",
     };
-    render(<CockpitDiffPane {...defaultProps} selection={selection} turns={[turn]} />);
+    render(<CockpitDiffPane selection={selection} turns={[turn]} />);
     expect(screen.queryByText("∑ total")).toBeNull();
     expect(screen.getByTestId("pi-tool-diff-cockpit")).toBeDefined();
     expect(screen.getByTestId("pi-tool-diff-cockpit").getAttribute("data-has-hunk-payload")).toBe(
@@ -171,37 +165,21 @@ describe("CockpitDiffPane component", () => {
       turnId: "turn-1",
       path: "/ws/repohub-gui/src/App.tsx",
     };
-    render(
-      <CockpitDiffPane
-        {...defaultProps}
-        selection={selection}
-        turns={[turn]}
-        workspaceRoot="/ws"
-      />,
-    );
+    render(<CockpitDiffPane selection={selection} turns={[turn]} workspaceRoot="/ws" />);
 
     expect(screen.getByText(/repohub-gui\/src\/App\.tsx/)).toBeDefined();
   });
 
-  it("renders a review affordance in the diff pane header", () => {
+  it("does not render review/comment affordances in the diff pane header", () => {
     const turn = makeTurnWithEdits(1);
     const selection: CockpitDiffSelection = {
       turnId: "turn-1",
       path: "/ws/repohub-gui/src/App.tsx",
     };
-    const onOpenReview = vi.fn();
-    render(
-      <CockpitDiffPane
-        {...defaultProps}
-        selection={selection}
-        turns={[turn]}
-        onOpenReview={onOpenReview}
-        reviewCount={2}
-      />,
-    );
+    render(<CockpitDiffPane selection={selection} turns={[turn]} />);
 
-    fireEvent.click(screen.getByText("Review (2)"));
-    expect(onOpenReview).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Review/)).toBeNull();
+    expect(screen.queryByText(/add comments/i)).toBeNull();
   });
 
   it("renders and toggles the follow-latest affordance", () => {
@@ -213,7 +191,6 @@ describe("CockpitDiffPane component", () => {
     const onFollowLatestChange = vi.fn();
     render(
       <CockpitDiffPane
-        {...defaultProps}
         selection={selection}
         turns={[turn]}
         followLatest={false}
@@ -231,7 +208,7 @@ describe("CockpitDiffPane component", () => {
       turnId: "turn-1",
       path: "/ws/repohub-gui/src/App.tsx",
     };
-    render(<CockpitDiffPane {...defaultProps} selection={selection} turns={[turn]} />);
+    render(<CockpitDiffPane selection={selection} turns={[turn]} />);
     expect(screen.getByText(/newer/)).toBeDefined();
   });
 
@@ -241,7 +218,7 @@ describe("CockpitDiffPane component", () => {
       turnId: "turn-1",
       path: "/ws/repohub-gui/src/App.tsx",
     };
-    render(<CockpitDiffPane {...defaultProps} selection={selection} turns={[turn]} />);
+    render(<CockpitDiffPane selection={selection} turns={[turn]} />);
     expect(screen.queryByText(/newer/)).toBeNull();
     expect(screen.queryByText(/older/)).toBeNull();
   });

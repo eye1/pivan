@@ -1,130 +1,24 @@
-import type { MouseEvent, MutableRefObject } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { CockpitDiffSelection, CockpitTurn } from "../types";
+import { useMemo } from "react";
+import type { CockpitDiffSelection, CockpitTurn, EditRecord } from "../types";
 import { formatTurnClock, relativeTime, workspaceRelativePath } from "../utils";
 import { EmptyState } from "../sharedComponents";
 import { DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
 import { useEditWindow } from "../hooks/useEditWindow";
-import { type ComposerState, InlineCommentComposer } from "./InlineCommentComposer";
 import { ReadOnlyDiffViewer } from "./ReadOnlyDiffViewer";
-
-// ComposerHost — owns composer state, keyed by selection to auto-reset
-function ComposerHost({
-  controlRef,
-  selection,
-  onAddComment,
-  onUpdateComment,
-  onDeleteComment,
-}: {
-  controlRef: MutableRefObject<{
-    openComposer: (line: number, top: number) => void;
-  } | null>;
-  selection: CockpitDiffSelection;
-  onAddComment: (params: {
-    turnId: string;
-    filePath: string | null;
-    lineStart: number | null;
-    lineEnd: number | null;
-    body: string;
-  }) => void;
-  onUpdateComment: (id: string, body: string) => void;
-  onDeleteComment: (id: string) => void;
-}) {
-  const [composer, setComposer] = useState<ComposerState | null>(null);
-  const composerCountRef = useRef(0);
-
-  useEffect(() => {
-    controlRef.current = {
-      openComposer: (line: number, top: number) => {
-        composerCountRef.current += 1;
-        setComposer({
-          visible: true,
-          top,
-          lineStart: line,
-          lineEnd: line,
-          body: "",
-          editId: null,
-          instanceId: `new-${composerCountRef.current}`,
-        });
-      },
-    };
-    return () => {
-      controlRef.current = null;
-    };
-  }, [controlRef]);
-
-  const handleSaveComposer = useCallback(
-    (body: string) => {
-      if (!composer) return;
-      if (composer.editId) {
-        onUpdateComment(composer.editId, body);
-      } else {
-        onAddComment({
-          turnId: selection.turnId,
-          filePath: selection.path,
-          lineStart: composer.lineStart,
-          lineEnd: composer.lineEnd,
-          body,
-        });
-      }
-      setComposer(null);
-    },
-    [composer, selection, onAddComment, onUpdateComment],
-  );
-
-  const handleCancelComposer = useCallback(() => {
-    setComposer(null);
-  }, []);
-
-  const handleDeleteComposer = useCallback(() => {
-    if (composer?.editId) {
-      onDeleteComment(composer.editId);
-    }
-    setComposer(null);
-  }, [composer, onDeleteComment]);
-
-  if (!composer) return null;
-
-  return (
-    <InlineCommentComposer
-      key={composer.instanceId ?? composer.editId}
-      state={composer}
-      onSave={handleSaveComposer}
-      onCancel={handleCancelComposer}
-      onDelete={composer.editId ? handleDeleteComposer : undefined}
-    />
-  );
-}
 
 // CockpitDiffPane
 
 export function CockpitDiffPane({
   selection,
   turns,
-  onAddComment,
-  onUpdateComment,
-  onDeleteComment,
   followLatest = true,
   onFollowLatestChange,
-  onOpenReview,
-  reviewCount = 0,
   workspaceRoot = null,
 }: {
   selection: CockpitDiffSelection | null;
   turns: CockpitTurn[];
-  onAddComment: (params: {
-    turnId: string;
-    filePath: string | null;
-    lineStart: number | null;
-    lineEnd: number | null;
-    body: string;
-  }) => void;
-  onUpdateComment: (id: string, body: string) => void;
-  onDeleteComment: (id: string) => void;
   followLatest?: boolean;
   onFollowLatestChange?: (enabled: boolean) => void;
-  onOpenReview?: () => void;
-  reviewCount?: number;
   workspaceRoot?: string | null;
 }) {
   const selectedFile = useMemo(() => {
@@ -147,8 +41,7 @@ export function CockpitDiffPane({
     setWindowStart,
   } = useEditWindow(edits, undefined, undefined, { allowTotal: canShowTotalDiff });
 
-  const isViewingLatest = selectedEditIdx === "total" || selectedEditIdx === edits.length - 1;
-  const selectedEdit =
+  const selectedEdit: EditRecord | undefined =
     selectedEditIdx === "total"
       ? edits[edits.length - 1]
       : typeof selectedEditIdx === "number"
@@ -161,22 +54,6 @@ export function CockpitDiffPane({
     !setSelectedEditIdx ||
     windowStart === undefined ||
     !setWindowStart;
-
-  // Composer control — forwarded via ref to keyed child
-  const composerControlRef = useRef<{
-    openComposer: (line: number, top: number) => void;
-  } | null>(null);
-  const composerKey = `${selection?.turnId ?? "none"}:${selection?.path ?? "none"}`;
-
-  const diffPaneRef = useRef<HTMLDivElement | null>(null);
-  const handleModifiedLineNumberClick = useCallback(
-    (line: number, event: MouseEvent<HTMLTableCellElement>) => {
-      const paneTop = diffPaneRef.current?.getBoundingClientRect().top ?? 0;
-      const cellTop = event.currentTarget.getBoundingClientRect().top;
-      composerControlRef.current?.openComposer(line, Math.max(0, cellTop - paneTop));
-    },
-    [],
-  );
 
   // Early returns — after all hooks
   if (noDiff) return null;
@@ -206,24 +83,9 @@ export function CockpitDiffPane({
           <div className="task-cockpit-diff-subtitle">
             {workspaceRelativePath(selectedFile.file.path, workspaceRoot)} · turn{" "}
             {formatTurnClock(selectedFile.turn.startedTs)}
-            {!isViewingLatest ? (
-              <span className="review-non-latest-hint">
-                {" "}
-                · switch to latest edit to add comments
-              </span>
-            ) : null}
           </div>
         </div>
         <div className="task-cockpit-diff-actions">
-          {onOpenReview ? (
-            <button
-              className="secondary-button compact-button"
-              onClick={onOpenReview}
-              title="Open review panel for the selected diff"
-            >
-              Review{reviewCount > 0 ? ` (${reviewCount})` : ""}
-            </button>
-          ) : null}
           {onFollowLatestChange ? (
             <button
               className={`secondary-button compact-button${followLatest ? " active" : ""}`}
@@ -280,14 +142,7 @@ export function CockpitDiffPane({
           </button>
         ) : null}
       </div>
-      <div
-        ref={diffPaneRef}
-        className="editor-pane diff-editor-pane"
-        style={{ position: "relative" }}
-      >
-        {isViewingLatest ? (
-          <div className="review-gutter-hint">Click line numbers to add review comments</div>
-        ) : null}
+      <div className="editor-pane diff-editor-pane">
         <ReadOnlyDiffViewer
           original={original}
           modified={modified}
@@ -295,7 +150,7 @@ export function CockpitDiffPane({
           className={usePiToolHunkDiff ? "pi-tool-diff-cockpit" : undefined}
           testId={usePiToolHunkDiff ? "pi-tool-diff-cockpit" : "cockpit-read-only-diff-viewer"}
           hunkDiffPayload={
-            usePiToolHunkDiff
+            usePiToolHunkDiff && selectedEdit
               ? {
                   before: selectedEdit.before,
                   after: selectedEdit.after,
@@ -306,15 +161,6 @@ export function CockpitDiffPane({
                 }
               : undefined
           }
-          onModifiedLineNumberClick={isViewingLatest ? handleModifiedLineNumberClick : undefined}
-        />
-        <ComposerHost
-          key={composerKey}
-          controlRef={composerControlRef}
-          selection={selection}
-          onAddComment={onAddComment}
-          onUpdateComment={onUpdateComment}
-          onDeleteComment={onDeleteComment}
         />
       </div>
     </div>

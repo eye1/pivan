@@ -1,13 +1,10 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
-import type { CockpitDiffSelection, ReviewComment } from "../../types";
-import { addComment, updateComment, deleteComment, clearTurnComments } from "../../lib/review";
+import type { CockpitDiffSelection } from "../../types";
 
 export interface SessionState {
   taskPath: string | null;
   cockpitDiffSelection: CockpitDiffSelection | null;
   cockpitFollowLatest: boolean;
-  reviewComments: ReviewComment[];
-  overallByTurn: Record<string, string>;
   cockpitChecklistPath: string | null;
   cockpitChecklistContent: string;
   cockpitTracePath: string | null;
@@ -25,8 +22,6 @@ function createEmptySession(): SessionState {
     taskPath: null,
     cockpitDiffSelection: null,
     cockpitFollowLatest: true,
-    reviewComments: [],
-    overallByTurn: {},
     cockpitChecklistPath: null,
     cockpitChecklistContent: "",
     cockpitTracePath: null,
@@ -86,62 +81,6 @@ export const sessionsSlice = createSlice({
       session.cockpitFollowLatest = action.payload.enabled;
     },
 
-    reviewCommentAdded(
-      state,
-      action: PayloadAction<{
-        sessionId: number;
-        turnId: string;
-        filePath: string | null;
-        lineStart: number | null;
-        lineEnd: number | null;
-        body: string;
-      }>,
-    ) {
-      const session = ensureSession(state, action.payload.sessionId);
-      const { sessionId: _, ...params } = action.payload;
-      session.reviewComments = addComment(session.reviewComments, params);
-    },
-
-    reviewCommentUpdated(
-      state,
-      action: PayloadAction<{ sessionId: number; id: string; body: string }>,
-    ) {
-      const session = state.byId[action.payload.sessionId];
-      if (!session) return;
-      session.reviewComments = updateComment(session.reviewComments, {
-        id: action.payload.id,
-        body: action.payload.body,
-      });
-    },
-
-    reviewCommentDeleted(state, action: PayloadAction<{ sessionId: number; id: string }>) {
-      const session = state.byId[action.payload.sessionId];
-      if (!session) return;
-      session.reviewComments = deleteComment(session.reviewComments, action.payload.id);
-    },
-
-    turnCommentsCleared(state, action: PayloadAction<{ sessionId: number; turnId: string }>) {
-      const session = state.byId[action.payload.sessionId];
-      if (!session) return;
-      session.reviewComments = clearTurnComments(session.reviewComments, action.payload.turnId);
-      const turnOverall = session.overallByTurn;
-      if (action.payload.turnId in turnOverall) {
-        delete turnOverall[action.payload.turnId];
-      }
-    },
-
-    overallCommentSet(
-      state,
-      action: PayloadAction<{ sessionId: number; turnId: string; body: string }>,
-    ) {
-      const session = ensureSession(state, action.payload.sessionId);
-      if (action.payload.body) {
-        session.overallByTurn[action.payload.turnId] = action.payload.body;
-      } else {
-        delete session.overallByTurn[action.payload.turnId];
-      }
-    },
-
     cockpitContentLoaded(
       state,
       action: PayloadAction<{
@@ -171,11 +110,6 @@ export const {
   sessionRemoved,
   cockpitDiffSelected,
   cockpitFollowLatestSet,
-  reviewCommentAdded,
-  reviewCommentUpdated,
-  reviewCommentDeleted,
-  turnCommentsCleared,
-  overallCommentSet,
   cockpitContentLoaded,
 } = sessionsSlice.actions;
 

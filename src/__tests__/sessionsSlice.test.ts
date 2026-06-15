@@ -6,11 +6,6 @@ import {
   sessionRemoved,
   cockpitDiffSelected,
   cockpitFollowLatestSet,
-  reviewCommentAdded,
-  reviewCommentUpdated,
-  reviewCommentDeleted,
-  turnCommentsCleared,
-  overallCommentSet,
 } from "../store/slices/sessionsSlice";
 import type { SessionsState } from "../store/slices/sessionsSlice";
 
@@ -25,25 +20,13 @@ function reduce(
   return actions.reduce((s, a) => sessionsSlice.reducer(s, a) as SessionsState, state);
 }
 
-// Helper to seed a session with comments + diff selection + task path
+// Helper to seed a session with diff selection + task path
 function seedFullSession(state: SessionsState, sid: number = 1): SessionsState {
   let s = reduce(state, taskRemembered({ sessionId: sid, taskPath: "/ws/epics/E0001/T001" }));
   s = reduce(
     s,
     cockpitDiffSelected({ sessionId: sid, selection: { turnId: "t1", path: "/a.ts" } }),
   );
-  s = reduce(
-    s,
-    reviewCommentAdded({
-      sessionId: sid,
-      turnId: "t1",
-      filePath: "/a.ts",
-      lineStart: 5,
-      lineEnd: 5,
-      body: "looks good",
-    }),
-  );
-  s = reduce(s, overallCommentSet({ sessionId: sid, turnId: "t1", body: "LGTM" }));
   return s;
 }
 
@@ -63,7 +46,7 @@ describe("sessionsSlice — task remembered", () => {
 });
 
 describe("sessionsSlice — session cleared", () => {
-  it("resets task, cockpit content, diff selection, and review state for one session", () => {
+  it("resets task, cockpit content, and diff selection for one session", () => {
     let s = seedFullSession(emptyState, 1);
     s = reduce(
       s,
@@ -85,8 +68,6 @@ describe("sessionsSlice — session cleared", () => {
       taskPath: null,
       cockpitDiffSelection: null,
       cockpitFollowLatest: true,
-      reviewComments: [],
-      overallByTurn: {},
       cockpitChecklistPath: null,
       cockpitChecklistContent: "",
       cockpitTracePath: null,
@@ -95,7 +76,6 @@ describe("sessionsSlice — session cleared", () => {
       cockpitPlanContent: null,
     });
     expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T001");
-    expect(s.byId[2].reviewComments).toHaveLength(1);
   });
 });
 
@@ -108,7 +88,6 @@ describe("sessionsSlice — session removed", () => {
 
     expect(s.byId[1]).toBeUndefined();
     expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T001");
-    expect(s.byId[2].reviewComments).toHaveLength(1);
   });
 });
 
@@ -146,64 +125,6 @@ describe("sessionsSlice — cockpit diff selection", () => {
   });
 });
 
-describe("sessionsSlice — review comments", () => {
-  const params = {
-    sessionId: 1,
-    turnId: "t1",
-    filePath: "/a.ts",
-    lineStart: 5,
-    lineEnd: 5,
-    body: "fix",
-  };
-
-  it("adds a comment", () => {
-    const s = reduce(emptyState, reviewCommentAdded(params));
-    expect(s.byId[1].reviewComments).toHaveLength(1);
-    expect(s.byId[1].reviewComments[0].body).toBe("fix");
-  });
-
-  it("updates a comment", () => {
-    let s = reduce(emptyState, reviewCommentAdded(params));
-    const id = s.byId[1].reviewComments[0].id;
-    s = reduce(s, reviewCommentUpdated({ sessionId: 1, id, body: "better" }));
-    expect(s.byId[1].reviewComments[0].body).toBe("better");
-  });
-
-  it("deletes a comment", () => {
-    let s = reduce(emptyState, reviewCommentAdded(params));
-    const id = s.byId[1].reviewComments[0].id;
-    s = reduce(s, reviewCommentDeleted({ sessionId: 1, id }));
-    expect(s.byId[1].reviewComments).toHaveLength(0);
-  });
-
-  it("clears comments for a turn", () => {
-    let s = reduce(emptyState, reviewCommentAdded({ ...params, turnId: "t1" }));
-    s = reduce(s, reviewCommentAdded({ ...params, turnId: "t2" }));
-    s = reduce(s, turnCommentsCleared({ sessionId: 1, turnId: "t1" }));
-    expect(s.byId[1].reviewComments).toHaveLength(1);
-    expect(s.byId[1].reviewComments[0].turnId).toBe("t2");
-  });
-
-  it("clears overall comment for turn with turnCommentsCleared", () => {
-    let s = reduce(emptyState, overallCommentSet({ sessionId: 1, turnId: "t1", body: "LGTM" }));
-    s = reduce(s, turnCommentsCleared({ sessionId: 1, turnId: "t1" }));
-    expect(s.byId[1].overallByTurn["t1"]).toBeUndefined();
-  });
-});
-
-describe("sessionsSlice — overall comment", () => {
-  it("sets overall comment for a turn", () => {
-    const s = reduce(emptyState, overallCommentSet({ sessionId: 1, turnId: "t1", body: "LGTM" }));
-    expect(s.byId[1].overallByTurn["t1"]).toBe("LGTM");
-  });
-
-  it("clears overall comment when body is empty", () => {
-    let s = reduce(emptyState, overallCommentSet({ sessionId: 1, turnId: "t1", body: "LGTM" }));
-    s = reduce(s, overallCommentSet({ sessionId: 1, turnId: "t1", body: "" }));
-    expect(s.byId[1].overallByTurn["t1"]).toBeUndefined();
-  });
-});
-
 describe("sessionsSlice — multi-session isolation", () => {
   it("updates for one session do NOT affect another session", () => {
     let s = seedFullSession(emptyState, 1);
@@ -212,7 +133,6 @@ describe("sessionsSlice — multi-session isolation", () => {
 
     expect(s.byId[1].taskPath).toBeNull();
     expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T001");
-    expect(s.byId[2].reviewComments).toHaveLength(1);
-    expect(s.byId[2].overallByTurn["t1"]).toBe("LGTM");
+    expect(s.byId[2].cockpitDiffSelection).toEqual({ turnId: "t1", path: "/a.ts" });
   });
 });

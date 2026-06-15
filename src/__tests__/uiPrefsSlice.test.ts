@@ -4,6 +4,24 @@ import type { UiPrefsState } from "../store/slices/uiPrefsSlice";
 
 const { reducer, actions } = uiPrefsSlice;
 
+function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
+  return {
+    sidebarView: "tasks",
+    sidebarWidth: 310,
+    piPanelHeight: 260,
+    hideDone: false,
+    activeCockpitRailPanel: "checklist",
+    sidebarHidden: false,
+    cockpitVisible: false,
+    recentsPickerVisible: false,
+    aiMessagesPickerVisible: false,
+    aiMessagesPickerIncludeThinking: false,
+    notifications: [],
+    workspaceError: null,
+    ...overrides,
+  };
+}
+
 // Mock localStorage since the slice reads/writes from it
 const storage: Record<string, string> = {};
 
@@ -29,10 +47,8 @@ describe("uiPrefsSlice — initial state", () => {
     expect(state.sidebarWidth).toBe(310);
     expect(state.piPanelHeight).toBe(260);
     expect(state.hideDone).toBe(false);
-    expect(state.isCockpitRailExpanded).toBe(true);
     expect(state.activeCockpitRailPanel).toBe("general");
     expect(state.sidebarHidden).toBe(false);
-    expect(state.cockpitRailWidth).toBe(280);
     expect(state.cockpitVisible).toBe(false);
     expect(state.recentsPickerVisible).toBe(false);
     expect(state.aiMessagesPickerVisible).toBe(false);
@@ -87,35 +103,9 @@ describe("uiPrefsSlice — hideDoneToggled", () => {
   });
 
   it("toggles from true to false", () => {
-    const prev: UiPrefsState = {
-      sidebarView: "tasks",
-      sidebarWidth: 310,
-      piPanelHeight: 260,
-      hideDone: true,
-      isCockpitRailExpanded: true,
-      activeCockpitRailPanel: "checklist",
-      sidebarHidden: false,
-      cockpitRailWidth: 280,
-      cockpitVisible: false,
-      recentsPickerVisible: false,
-      aiMessagesPickerVisible: false,
-      aiMessagesPickerIncludeThinking: false,
-      notifications: [],
-      workspaceError: null,
-    };
+    const prev = makeUiPrefsState({ hideDone: true });
     const state = reducer(prev, actions.hideDoneToggled());
     expect(state.hideDone).toBe(false);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// cockpitRailExpandedSet
-// ---------------------------------------------------------------------------
-
-describe("uiPrefsSlice — cockpitRailExpandedSet", () => {
-  it("sets expanded state", () => {
-    const state = reducer(undefined, actions.cockpitRailExpandedSet(false));
-    expect(state.isCockpitRailExpanded).toBe(false);
   });
 });
 
@@ -124,7 +114,7 @@ describe("uiPrefsSlice — cockpitRailExpandedSet", () => {
 // ---------------------------------------------------------------------------
 
 describe("uiPrefsSlice — cockpitRailPanelSet", () => {
-  it("switches active panel", () => {
+  it("switches active cockpit tab", () => {
     const state = reducer(undefined, actions.cockpitRailPanelSet("diff"));
     expect(state.activeCockpitRailPanel).toBe("diff");
   });
@@ -143,18 +133,6 @@ describe("uiPrefsSlice — sidebarHiddenSet", () => {
 });
 
 // ---------------------------------------------------------------------------
-// cockpitRailWidthChanged
-// ---------------------------------------------------------------------------
-
-describe("uiPrefsSlice — cockpitRailWidthChanged", () => {
-  it("updates cockpit rail width and persists", () => {
-    const state = reducer(undefined, actions.cockpitRailWidthChanged(320));
-    expect(state.cockpitRailWidth).toBe(320);
-    expect(localStorage.setItem).toHaveBeenCalledWith("repohub-gui.cockpit-rail-width", "320");
-  });
-});
-
-// ---------------------------------------------------------------------------
 // cockpitShown / cockpitHidden
 // ---------------------------------------------------------------------------
 
@@ -165,22 +143,7 @@ describe("uiPrefsSlice — cockpit visibility", () => {
   });
 
   it("cockpitHidden sets visible to false", () => {
-    const prev: UiPrefsState = {
-      sidebarView: "tasks",
-      sidebarWidth: 310,
-      piPanelHeight: 260,
-      hideDone: false,
-      isCockpitRailExpanded: true,
-      activeCockpitRailPanel: "checklist",
-      sidebarHidden: false,
-      cockpitRailWidth: 280,
-      cockpitVisible: true,
-      recentsPickerVisible: false,
-      aiMessagesPickerVisible: false,
-      aiMessagesPickerIncludeThinking: false,
-      notifications: [],
-      workspaceError: null,
-    };
+    const prev = makeUiPrefsState({ cockpitVisible: true });
     const state = reducer(prev, userCockpitHidden());
     expect(state.cockpitVisible).toBe(false);
   });
@@ -222,22 +185,7 @@ describe("uiPrefsSlice — workspaceErrorSet", () => {
   });
 
   it("clears the error", () => {
-    const prev: UiPrefsState = {
-      sidebarView: "tasks",
-      sidebarWidth: 310,
-      piPanelHeight: 260,
-      hideDone: false,
-      isCockpitRailExpanded: true,
-      activeCockpitRailPanel: "checklist",
-      sidebarHidden: false,
-      cockpitRailWidth: 280,
-      cockpitVisible: false,
-      recentsPickerVisible: false,
-      aiMessagesPickerVisible: false,
-      aiMessagesPickerIncludeThinking: false,
-      notifications: [],
-      workspaceError: "stale error",
-    };
+    const prev = makeUiPrefsState({ workspaceError: "stale error" });
     const state = reducer(prev, actions.workspaceErrorSet(null));
     expect(state.workspaceError).toBeNull();
   });

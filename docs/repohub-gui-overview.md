@@ -63,11 +63,11 @@ src/
 ├── components/            ← sub-components scoped to specific surfaces
 │   ├── CockpitDiffPane.tsx, CockpitTurnTimeline.tsx, DiffFileListItem.tsx,
 │   ├── EpicTaskGroup.tsx, MarkdownPreviewPane.tsx, ProjectTreePanel.tsx,
-│   ├── ReviewPanel.tsx, StructuredChecklistPane.tsx, StructuredTracePane.tsx,
+│   ├── StructuredChecklistPane.tsx, StructuredTracePane.tsx,
 │   └── TaskBucket.tsx, TaskContextMenu.tsx
 ├── lib/                   ← pure non-React logic modules
 │   ├── cockpit.ts, dictation.ts, editor.ts, format.ts,
-│   ├── pi.ts, review.ts
+│   ├── pi.ts
 ├── harness/               ← cockpit/session activity tracking (pure logic, no UI)
 ├── parsers/               ← markdown parsing, path helpers, status extraction (pure functions)
 ├── hooks/                 ← custom React hooks (one lifecycle per file, no cross-cutting)
@@ -294,8 +294,7 @@ It renders selected-task cockpit tabs:
 - **Checklist** — parses `checklist.md` using `parseChecklistDocument()` and displays a collapsible "What's left" section plus a phase-by-phase progress breakdown.
 - **Trace** — parses `trace.md` using `parseTraceDocument()` and shows recent checkpoint history.
 - **Plan** — shows the task `plan.md` markdown in the cockpit.
-- **Diff** — shows the live cockpit turn timeline and selected edit diff, preserving Pi tool-result hunk line numbers when available and exposing a direct review affordance.
-- **Review** — keeps the diff context plus the only cockpit-side collapsible review panel.
+- **Diff** — shows the live cockpit turn timeline and selected edit diff as read-only inspection, preserving Pi tool-result hunk line numbers when available.
 
 The cockpit is read-only. Opening `checklist.md`, `trace.md`, or `plan.md` directly from the file browser opens normal markdown editor tabs, not the cockpit.
 
@@ -463,7 +462,6 @@ This is intentional: restoring stale task selection from a previous session crea
 | `repohub-gui.hide-done`           | Whether done tasks are hidden in the sidebar |
 | `repohub-gui.sidebar-hidden`      | Whether the sidebar is collapsed             |
 | `repohub-gui.sidebar-width`       | Sidebar panel width in pixels                |
-| `repohub-gui.cockpit-rail-width`  | Cockpit rail width in pixels                 |
 | `repohub-gui.pi-panel-height`     | Pi session panel height in pixels            |
 
 RepoHub GUI no longer has a GUI-native auto-commit preference; native Pi lifecycle git sync is limited to harness/control operational paths. Production builds keep this native sync enabled by default. Dev builds disable it by default so a dev app does not race the production app for the same harness/control sync path; launch dev with `VITE_REPOHUB_DEV_NATIVE_GIT_SYNC=1` only when intentionally testing native Pi git sync. External hook-based auto-commit mechanisms are outside GUI ownership and should not be changed by GUI settings work.

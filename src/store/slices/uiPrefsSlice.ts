@@ -1,7 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { SidebarView } from "../../types";
 
-export type CockpitRailPanel = "general" | "checklist" | "trace" | "plan" | "diff" | "review";
+export type CockpitRailPanel = "general" | "checklist" | "trace" | "plan" | "diff";
 
 export interface Notification {
   id: string;
@@ -15,10 +15,8 @@ export interface UiPrefsState {
   sidebarWidth: number;
   piPanelHeight: number;
   hideDone: boolean;
-  isCockpitRailExpanded: boolean;
   activeCockpitRailPanel: CockpitRailPanel;
   sidebarHidden: boolean;
-  cockpitRailWidth: number;
   /** T057 — cockpit visibility is purely user-driven boolean, not persisted */
   cockpitVisible: boolean;
   /** T083 — recents picker modal visibility; purely user-driven */
@@ -51,10 +49,8 @@ const initialState: UiPrefsState = {
   sidebarWidth: loadPref<number>("repohub-gui.sidebar-width", 310),
   piPanelHeight: loadPref<number>("repohub-gui.pi-panel-height", 260),
   hideDone: loadPref<boolean>("repohub-gui.hide-done", false),
-  isCockpitRailExpanded: true,
   activeCockpitRailPanel: "general",
   sidebarHidden: loadPref<boolean>("repohub-gui.sidebar-hidden", false),
-  cockpitRailWidth: loadPref<number>("repohub-gui.cockpit-rail-width", 280),
   cockpitVisible: false, // not persisted — cockpit opens only through explicit user action
   recentsPickerVisible: false, // not persisted — ephemeral UI state
   aiMessagesPickerVisible: false, // not persisted — ephemeral UI state
@@ -82,19 +78,12 @@ export const uiPrefsSlice = createSlice({
       state.hideDone = !state.hideDone;
       persistPref("repohub-gui.hide-done", state.hideDone);
     },
-    cockpitRailExpandedSet(state, action: PayloadAction<boolean>) {
-      state.isCockpitRailExpanded = action.payload;
-    },
     cockpitRailPanelSet(state, action: PayloadAction<CockpitRailPanel>) {
       state.activeCockpitRailPanel = action.payload;
     },
     sidebarHiddenSet(state, action: PayloadAction<boolean>) {
       state.sidebarHidden = action.payload;
       persistPref("repohub-gui.sidebar-hidden", action.payload);
-    },
-    cockpitRailWidthChanged(state, action: PayloadAction<number>) {
-      state.cockpitRailWidth = action.payload;
-      persistPref("repohub-gui.cockpit-rail-width", action.payload);
     },
     /** T057 — user clicks cockpit button to open it (visibility only; content is session-derived) */
     cockpitShown(state) {
@@ -150,10 +139,8 @@ export const {
   sidebarWidthChanged,
   piPanelHeightChanged,
   hideDoneToggled,
-  cockpitRailExpandedSet,
   cockpitRailPanelSet,
   sidebarHiddenSet,
-  cockpitRailWidthChanged,
   cockpitShown: userCockpitShown,
   cockpitHidden: userCockpitHidden,
   recentsPickerShown: userRecentsPickerShown,

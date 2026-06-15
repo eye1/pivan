@@ -38,10 +38,8 @@ vi.mock("../store/hooks", () => ({
         sidebarWidth: 310,
         piPanelHeight: 260,
         hideDone: false,
-        isCockpitRailExpanded: true,
         activeCockpitRailPanel: "checklist",
         sidebarHidden: false,
-        cockpitRailWidth: 280,
         cockpitVisible: true,
         recentsPickerVisible: false,
         aiMessagesPickerVisible: false,
@@ -80,11 +78,6 @@ vi.mock("../store/slices/harnessSlice", () => ({
 vi.mock("../store/slices/sessionsSlice", () => ({
   sessionEnded: vi.fn(() => ({ type: "sessions/sessionEnded", payload: {} })),
   cockpitDiffSelected: vi.fn(() => ({ type: "sessions/cockpitDiffSelected", payload: {} })),
-  reviewCommentAdded: vi.fn(() => ({ type: "sessions/reviewCommentAdded", payload: {} })),
-  reviewCommentUpdated: vi.fn(() => ({ type: "sessions/reviewCommentUpdated", payload: {} })),
-  reviewCommentDeleted: vi.fn(() => ({ type: "sessions/reviewCommentDeleted", payload: {} })),
-  turnCommentsCleared: vi.fn(() => ({ type: "sessions/turnCommentsCleared", payload: {} })),
-  overallCommentSet: vi.fn(() => ({ type: "sessions/overallCommentSet", payload: {} })),
   sessionsSlice: { reducer: (s: unknown) => s ?? { byId: {} } },
 }));
 
@@ -100,8 +93,6 @@ vi.mock("../store/slices/selectionSlice", () => ({
 
 vi.mock("../store/selectors/sessionsSelectors", () => ({
   selectCockpitDiffSelection: () => null,
-  selectCommentsForLiveSession: () => [],
-  selectOverallByTurnForLiveSession: () => ({}),
 }));
 
 vi.mock("../store/selectors/selectionSelectors", () => ({
@@ -121,8 +112,6 @@ vi.mock("../hooks/useUiPreferences", () => ({
     setPiPanelHeight: vi.fn(),
     hideDone: false,
     setHideDone: vi.fn(),
-    isCockpitRailExpanded: true,
-    setIsCockpitRailExpanded: vi.fn(),
     activeCockpitRailPanel: "checklist" as const,
     setActiveCockpitRailPanel: vi.fn(),
   }),

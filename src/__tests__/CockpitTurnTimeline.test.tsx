@@ -19,7 +19,7 @@ describe("CockpitTurnTimeline", () => {
       />,
     );
     expect(container.querySelector(".task-cockpit-timeline-list")).toBeNull();
-    expect(screen.getByText("No reviewable turns yet")).toBeDefined();
+    expect(screen.getByText("No diff turns yet")).toBeDefined();
   });
 
   it("renders turns with file count", () => {
