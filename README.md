@@ -17,18 +17,27 @@ The app resolves the harness workspace through `KM_REPO_TASKS_ROOT` first, then 
 
 ## New-machine install with km-repo-tasks
 
-Start from the harness/control repo on a new machine:
+Most operators do **not** need this source repo. If you use RepoHub GUI to work on other applications, install/copy a prebuilt `RepoHub GUI.app` to `~/Applications/RepoHub GUI.app`, clone `km-repo-tasks`, and run the lightweight harness check:
 
 ```bash
 mkdir -p ~/IdeaProjects
 git clone git@github.com:spletnik/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks
 cd ~/IdeaProjects/km-repo-tasks
-scripts/bootstrap-repohub-machine.sh --clone-gui --install-gui-deps
+scripts/bootstrap-repohub-machine.sh
+KM_REPO_TASKS_ROOT=~/IdeaProjects/km-repo-tasks open -n ~/Applications/RepoHub\ GUI.app
 ```
 
-That helper verifies prerequisites, clones this repo into `repos/repohub-gui`, installs npm dependencies when requested, and prints the correct dev/prod launch commands for the local path. The full operator-facing guide lives in `km-repo-tasks/docs/install-new-machine.md`; this README covers app-specific commands once this source repo is present.
+The full operator-facing guide lives in `km-repo-tasks/docs/install-new-machine.md`.
 
-Manual clone equivalent:
+Clone/build this repo only when contributing to RepoHub GUI itself:
+
+```bash
+cd ~/IdeaProjects/km-repo-tasks
+scripts/bootstrap-repohub-machine.sh --gui-dev --clone-gui --install-gui-deps
+cd repos/repohub-gui
+```
+
+Manual source-clone equivalent:
 
 ```bash
 cd ~/IdeaProjects/km-repo-tasks
