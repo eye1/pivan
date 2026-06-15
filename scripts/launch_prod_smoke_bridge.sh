@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 APP_NAME="RepoHub GUI.app"
 INSTALLED_APP="${REPOHUB_PROD_APP_PATH:-$HOME/Applications/$APP_NAME}"
 TARGET_APP="src-tauri/target/release/bundle/macos/$APP_NAME"
-PORT="${REPOHUB_SMOKE_BRIDGE_PORT:-${REPOHUB_DEV_BRIDGE_PORT:-17654}}"
+PORT="${REPOHUB_SMOKE_BRIDGE_PORT:-17654}"
 LOG="${REPOHUB_PROD_SMOKE_LOG:-/tmp/repohub-gui-prod-smoke.log}"
 DRY_RUN="${REPOHUB_DRY_RUN:-0}"
 

@@ -320,8 +320,7 @@ scripts/dev_bridge.sh open-pi-session
 sleep 3
 scripts/dev_bridge.sh send-pi-input '/name ProdSmoke'
 SCREENSHOT="tmp/screenshots/T123-prod-memory-smoke-$(date +%Y%m%d-%H%M%S).png"
-mkdir -p "$(dirname "$SCREENSHOT")"
-scripts/capture_app_window.sh "$SCREENSHOT"
+REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh "$SCREENSHOT" "RepoHub GUI"
 ```
 
 For memory snapshots, use the toolbar memory badge or the bridge:
@@ -332,34 +331,34 @@ scripts/dev_bridge.sh get-memory
 
 ## Screenshot capture
 
-Use targeted app-window screenshots instead of full desktop screenshots.
+Use targeted app-window screenshots instead of full desktop screenshots. Start the stable production bridge first; the target owner/title is the window to capture, while the bridge port is the stable production RepoHub GUI app that owns Screen Recording.
 
 ```bash
+REPOHUB_SMOKE_BRIDGE_PORT=17654 scripts/launch_prod_smoke_bridge.sh
 SCREENSHOT="tmp/screenshots/T123-window-smoke-$(date +%Y%m%d-%H%M%S).png"
-mkdir -p "$(dirname "$SCREENSHOT")"
-scripts/capture_app_window.sh "$SCREENSHOT"
+REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
+  "$SCREENSHOT" \
+  "RepoHub GUI Dev t123"
 ```
 
 ### Smoke evidence contract
 
 Task smoke evidence should record a saved screenshot path whenever the changed behavior has a visual surface. Use repo-local scratch paths such as `tmp/screenshots/<task-id>-<short-scenario>-<YYYYMMDD-HHMMSS>.png`; task files should quote the exact path that was produced.
 
-Screenshots can be omitted when the task is non-visual, when the screenshot would not prove the behavior better than bridge/DOM assertions, or when capture fails for a known environment reason. In those cases, record the reason and include alternate evidence such as bridge command output, selector/text assertions, DOM or memory snapshots, command logs, or explicit operator-observed verification. If production Pi RPC screenshot capture fails, include `scripts/prod_app_identity.sh` output with the failure so the next step can distinguish stable installed app identity from target-bundle fallback or changed signing state.
+Screenshots can be omitted when the task is non-visual, when the screenshot would not prove the behavior better than bridge/DOM assertions, or when capture fails for a known environment reason. In those cases, record the reason and include alternate evidence such as bridge command output, selector/text assertions, DOM or memory snapshots, command logs, or explicit operator-observed verification. If screenshot capture fails, include `scripts/prod_app_identity.sh` output with the failure so the next step can distinguish stable installed app identity from target-bundle fallback or changed signing state.
 
 Implementation:
 
 - `scripts/window_id.swift` locates an on-screen Tauri window by owner/title substring (`repohub-gui` by default) and activates it.
-- `scripts/capture_app_window_native.sh` locates the target window, then asks the running RepoHub GUI bridge to capture it from inside the app-owned process tree. Use this for task smoke screenshots, especially when production RepoHub GUI is capturing a dev build it launched.
-- `scripts/capture_app_window.sh` calls `screencapture -l <window-id>` from the shell that runs the helper. It is a legacy/manual fallback, not the required task-smoke path.
-- `scripts/prod_pi_screenshot_diagnostic.sh` drives the production bridge, opens another app (Calculator by default), asks the production Pi RPC session to run `screencapture`, and records PNG validation plus the process chain.
+- `scripts/capture_app_window.sh` locates the target window, ensures the stable production bridge is running, then asks RepoHub GUI to capture from inside the app-owned process tree. This is the single public screenshot helper for task smoke evidence.
 
 macOS Screen Recording permission is required for the responsible process running the capture. For normal task smoke, the responsible process must be the stable production RepoHub GUI app, not the dev build and not the terminal. Production RepoHub GUI may create/launch dev builds during agentic coding, but screenshot requests should go through the production bridge/native capture path so only the stable signed production app needs Screen Recording permission. Dev builds are screenshot targets only; they should not capture other apps.
 
-If terminal-owned `scripts/capture_app_window.sh` fails, do not ask the operator to grant Screen Recording to each generated dev identity. Switch the smoke to `scripts/capture_app_window_native.sh` against the production bridge so the stable production app owns the capture. If production Pi RPC capture is in question, run `scripts/prod_pi_screenshot_diagnostic.sh` and include its screenshot path, diagnostics path, and `scripts/prod_app_identity.sh` output so the next step is based on the actual path/signature/fallback/process-tree state.
+If `scripts/capture_app_window.sh` fails, include the helper output and `scripts/prod_app_identity.sh` output so the next step is based on the actual path/signature/fallback/process state. Do not ask the operator to grant Screen Recording to each generated dev identity.
 
 ## Smoke-test helper
 
-`smoke_pi_bridge.sh` runs a minimal end-to-end GUI smoke path:
+`smoke_pi_bridge.sh` runs a minimal end-to-end GUI smoke path. It drives the bridge selected by `scripts/dev_bridge.sh`, but captures via the production/native bridge path; set `REPOHUB_CAPTURE_BRIDGE_PORT` to the stable production bridge and `REPOHUB_SMOKE_WINDOW_OWNER` to the target app label when smoking a dev build.
 
 1. bounded bridge health wait
 2. open cockpit
@@ -373,21 +372,13 @@ scripts/smoke_pi_bridge.sh "$SCREENSHOT" \
   "Smoke test: reply with exactly 'repohub gui smoke ok' and do not edit files."
 ```
 
-For production-owned screenshots of a dev build/task window, use the native bridge helper and target the dev app's owner/title, while pointing `REPOHUB_CAPTURE_BRIDGE_PORT` at the production bridge (default `17654`):
+For production-owned screenshots of a dev build/task window, target the dev app's owner/title. `REPOHUB_CAPTURE_BRIDGE_PORT` defaults to the production bridge port `17654`:
 
 ```bash
 SCREENSHOT="tmp/screenshots/T123-native-window-$(date +%Y%m%d-%H%M%S).png"
-REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window_native.sh "$SCREENSHOT" "RepoHub GUI Dev t123"
+REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh "$SCREENSHOT" "RepoHub GUI Dev t123"
 ```
 
-For production Screen Recording/TCC diagnosis, use the Pi-owned cross-app screenshot helper instead of the terminal-owned `capture_app_window.sh` path:
-
-```bash
-SCREENSHOT="tmp/screenshots/T123-prod-pi-cross-app-$(date +%Y%m%d-%H%M%S).png"
-scripts/prod_pi_screenshot_diagnostic.sh --out "$SCREENSHOT"
-```
-
-A successful run proves the production build triggered a screenshot of another app and writes a diagnostics file next to the PNG with the `RepoHub GUI -> pi -> bash -> screencapture` parent chain. A failed run should be attached to the task evidence before asking the operator to change Screen Recording settings.
 
 For a deterministic UI-only smoke that does not call the model, use a slash command:
 
@@ -399,11 +390,14 @@ sleep 3
 scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
 sleep 1
 SCREENSHOT="tmp/screenshots/T123-rename-smoke-$(date +%Y%m%d-%H%M%S).png"
-mkdir -p "$(dirname "$SCREENSHOT")"
-scripts/capture_app_window.sh "$SCREENSHOT"
+REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
+  "$SCREENSHOT" \
+  "RepoHub GUI Dev t123"
 ```
 
 Expected visual state: cockpit is open, a Pi tab exists, and the active tab label is `SmokeBridge`.
+
+If this deterministic smoke is targeting the production app itself rather than a dev build, use `"RepoHub GUI"` as the target owner/title.
 
 ## Architecture
 
@@ -426,10 +420,8 @@ Scripts:
 - `scripts/dev_bridge.sh` (`wait-health` is the standard bounded readiness gate after `launch-dev.sh`)
 - `scripts/launch_prod_smoke_bridge.sh`
 - `scripts/capture_app_window.sh`
-- `scripts/capture_app_window_native.sh`
 - `scripts/window_id.swift`
 - `scripts/smoke_pi_bridge.sh`
-- `scripts/prod_pi_screenshot_diagnostic.sh`
 
 ## Future smoke-test automation
 

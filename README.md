@@ -45,7 +45,7 @@ pkill -f "/tmp/repohub-gui-tauri-dev-<instance>.json"
 
 ## Local production install and screenshots
 
-For reliable Pi RPC screenshot smoke tests, install production builds to a stable app path and grant macOS Screen Recording to that installed app once. When an agent is asked to “rebuild and restart production,” it should use the Quick start rebuild/restart block above, not `./build-prod.sh` plus `open` against the target bundle. If the app is already allowed and diagnostics still show the same stable path, bundle identifier, and TeamIdentifier, do **not** repeatedly ask the operator to re-add the app unless an actual screenshot attempt fails.
+For reliable screenshot smoke tests, install production builds to a stable app path and grant macOS Screen Recording to that installed app once. When an agent is asked to “rebuild and restart production,” it should use the Quick start rebuild/restart block above, not `./build-prod.sh` plus `open` against the target bundle. If the app is already allowed and diagnostics still show the same stable path, bundle identifier, and TeamIdentifier, do **not** repeatedly ask the operator to re-add the app unless an actual screenshot attempt fails.
 
 Install/sign manually if needed:
 
@@ -70,22 +70,17 @@ Inspect the TCC-relevant production identity before escalating permission prompt
 scripts/prod_app_identity.sh
 ```
 
-Why: RepoHub GUI spawns `pi --mode rpc` itself, so Pi subprocess screenshots are attributed to the app process tree. A stable installed/signed `.app` gives macOS TCC a durable identity for Screen Recording across frequent rebuilds. Dev-mode or CLI screenshot helpers are different: those `screencapture` calls are attributed to the terminal/agent process that runs the helper.
+Why: RepoHub GUI production owns smoke screenshots through its native bridge command. A stable installed/signed `.app` gives macOS TCC a durable identity for Screen Recording across frequent rebuilds. Dev builds are screenshot targets only; do not grant Screen Recording to each generated dev identity.
 
-For task smoke screenshots, use the production-app-owned native bridge helper rather than terminal-owned `screencapture`. Production RepoHub GUI can launch dev builds as screenshot targets, but only the stable signed production app should own Screen Recording/capture:
+For task smoke screenshots, use the single production-app-owned helper. It can target a dev build window or the production window itself, but the stable signed production app owns Screen Recording/capture. Start the stable production bridge, then capture the target window:
 
 ```bash
-REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window_native.sh \
+REPOHUB_SMOKE_BRIDGE_PORT=17654 scripts/launch_prod_smoke_bridge.sh
+REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
   "tmp/screenshots/T123-native-window-$(date +%Y%m%d-%H%M%S).png" \
   "RepoHub GUI Dev t123"
 ```
 
-To verify the production Pi-owned path, use the dedicated diagnostic helper after launching the production smoke bridge. It asks the production app's Pi session to screenshot another app (Calculator by default) and records the `RepoHub GUI -> pi -> bash -> screencapture` process chain plus PNG validation:
-
-```bash
-scripts/prod_pi_screenshot_diagnostic.sh \
-  --out "tmp/screenshots/T214-prod-pi-cross-app-$(date +%Y%m%d-%H%M%S).png"
-```
 
 ## Release notes
 

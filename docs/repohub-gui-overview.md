@@ -408,20 +408,25 @@ Pi RPC `edit` / `write` tool calls are also a cockpit data source. For successfu
 
 RepoHub GUI has a local HTTP bridge for CLI-driven smoke tests, production-memory checks, and visual review setup. Dev builds enable it by default; production builds require explicit opt-in (`REPOHUB_SMOKE_BRIDGE=1`). See [dev-bridge.md](dev-bridge.md) for commands and scripts.
 
-Quick path:
+Quick path for driving a dev/task window and capturing visual evidence:
 
 ```bash
 # From the RepoHub GUI repo root
+# Drive the target app through its bridge (set REPOHUB_DEV_BRIDGE_PORT when using launch-dev.sh).
 scripts/dev_bridge.sh wait-health
 scripts/dev_bridge.sh open-cockpit
 scripts/dev_bridge.sh open-pi-session
 scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
+
+# Capture through the stable production app bridge, not terminal-owned screencapture.
+REPOHUB_SMOKE_BRIDGE_PORT=17654 scripts/launch_prod_smoke_bridge.sh
 SCREENSHOT="tmp/screenshots/T123-smoke-$(date +%Y%m%d-%H%M%S).png"
-mkdir -p "$(dirname "$SCREENSHOT")"
-scripts/capture_app_window.sh "$SCREENSHOT"
+REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
+  "$SCREENSHOT" \
+  "RepoHub GUI Dev t123"
 ```
 
-Record the screenshot path in the task checklist/trace whenever the changed behavior has a visual surface. If screenshot capture is not applicable or fails, record the reason and alternate bridge/DOM/operator evidence; see [dev-bridge.md](dev-bridge.md#smoke-evidence-contract).
+Record the screenshot path in the task checklist/trace whenever the changed behavior has a visual surface. Normal task-smoke screenshots should go through `scripts/capture_app_window.sh` so the stable signed production app owns Screen Recording; dev builds are screenshot targets only. If screenshot capture is not applicable or fails, record the reason and alternate bridge/DOM/operator evidence; see [dev-bridge.md](dev-bridge.md#smoke-evidence-contract).
 
 The bridge is local-only (`127.0.0.1:${REPOHUB_DEV_BRIDGE_PORT:-17654}`), emits `repohub-dev-bridge` Tauri events, and production builds keep it disabled unless launched with `REPOHUB_SMOKE_BRIDGE=1`. For parallel dev worktrees, use the bridge port printed by `launch-dev.sh` (or export `REPOHUB_DEV_BRIDGE_PORT` before running `scripts/dev_bridge.sh`) to avoid cross-talk. After `launch-dev.sh`, run `scripts/dev_bridge.sh wait-health [timeout-ms]` before the first bridge command so smoke scripts wait for the Rust bridge and frontend command handler instead of racing startup. It complements Redux tests because Pi tab state is partly local React state in `PiSessionPanel`.
 

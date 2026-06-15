@@ -141,9 +141,9 @@ Screen Recording guidance:
   and TeamIdentifier is stable, do not ask the operator to re-add RepoHub GUI
   just because the script was rebuilt. Re-ask only after an actual screenshot
   denial/failure or a changed app path/signing identity.
-- Dev-mode or CLI smoke screenshots are attributed to the terminal/agent process
-  running screencapture, not necessarily to RepoHub GUI.
+- Task smoke screenshots should use scripts/capture_app_window.sh so the stable
+  production RepoHub GUI app owns capture; dev builds are targets only.
 - Target-bundle/raw-binary fallback launches have less durable TCC identity; use
-  ./install-prod.sh and ./launch-prod.sh for production Pi RPC screenshot smoke.
+  ./install-prod.sh and ./launch-prod.sh for production screenshot smoke.
 GUIDANCE
 fi
