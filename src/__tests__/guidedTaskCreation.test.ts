@@ -92,6 +92,8 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Prefer the pi.dev questionnaire add-on/tool");
     expect(prompt).toContain("renders questionnaire tool calls as an in-session widget");
     expect(prompt).toContain("fall back to RPC-supported input/select/confirm questions");
+    expect(prompt).toContain("do not immediately duplicate the same questions inline");
+    expect(prompt).toContain('wait for a "Questionnaire answers:" user message');
     expect(prompt).toContain("Ask for explicit operator confirmation before creating files");
     expect(prompt).not.toContain("T221-guided-create-task-ux");
     expect(prompt).not.toContain("unrelated-epic");

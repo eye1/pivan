@@ -8,15 +8,15 @@ import {
 
 export function QuestionnaireToolWidget({
   input,
-  resultContent,
-  isError,
   disabled = false,
+  showHeader = true,
   onSubmitAnswers,
 }: {
   input: unknown;
   resultContent?: string;
   isError?: boolean;
   disabled?: boolean;
+  showHeader?: boolean;
   onSubmitAnswers?: (message: string) => void;
 }) {
   const payload = useMemo(() => parseQuestionnairePayload(input), [input]);
@@ -41,16 +41,12 @@ export function QuestionnaireToolWidget({
 
   return (
     <div className="pi-questionnaire-widget" aria-label="Questionnaire">
-      <div className="pi-questionnaire-header">
-        <strong>Questionnaire</strong>
-        <span className="pi-tool-meta">
-          {payload.questions.length} question{payload.questions.length === 1 ? "" : "s"}
-        </span>
-      </div>
-      {isError && resultContent ? (
-        <div className="pi-questionnaire-warning">
-          Tool UI failed in RPC mode; answer here and RepoHub will send the responses as a normal Pi
-          message. Error: {resultContent}
+      {showHeader ? (
+        <div className="pi-questionnaire-header">
+          <strong>Questionnaire</strong>
+          <span className="pi-tool-meta">
+            {payload.questions.length} question{payload.questions.length === 1 ? "" : "s"}
+          </span>
         </div>
       ) : null}
       <div className="pi-questionnaire-questions">

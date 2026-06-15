@@ -137,6 +137,47 @@ describe("ActivityFeed", () => {
     expect(container.querySelectorAll(".pi-entry-pre")).toHaveLength(2);
   });
 
+  it("renders questionnaire fallback without duplicate header or needs-answers meta", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-use",
+        id: "q-1",
+        name: "questionnaire",
+        input: {
+          questions: [
+            {
+              id: "scope",
+              label: "Scope",
+              prompt: "What should be included?",
+              options: [{ value: "a", label: "Answer A" }],
+              allowOther: false,
+            },
+          ],
+        },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "q-1",
+        toolName: "questionnaire",
+        content: "Cannot read properties of undefined (reading 'cancelled')",
+        isError: true,
+        ts: 2,
+      },
+    ];
+
+    const { container } = renderFeed(log, false);
+
+    expect(container.querySelector("summary")?.textContent).toContain("Questionnaire");
+    expect(container.querySelector("summary")?.textContent).toContain("1 question");
+    expect(container.textContent).not.toContain("needs answers");
+    expect(container.textContent).not.toContain("RepoHub fallback UI is active");
+    expect(container.textContent).not.toContain("Native tool error");
+    expect(container.textContent).not.toContain("Cannot read properties of undefined");
+    expect(container.textContent).toContain("What should be included?");
+    expect(container.querySelectorAll(".pi-questionnaire-header")).toHaveLength(0);
+  });
+
   it("renders read tool results as an open-file reference instead of file contents", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "tool-use", id: "read-1", name: "read", input: { path: "src/App.tsx" }, ts: 1 },

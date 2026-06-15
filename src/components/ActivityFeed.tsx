@@ -12,6 +12,7 @@ import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { PiReadFileReference } from "./PiReadFileReference";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { QuestionnaireToolWidget } from "./QuestionnaireToolWidget";
+import { parseQuestionnairePayload } from "../lib/questionnaire";
 import { formatToolInput, formatToolResultMeta, getToolDisplayInfo, truncateJson } from "../lib/pi";
 
 interface ActivityFeedProps {
@@ -110,6 +111,10 @@ export function ActivityFeed({
         const resultMeta = tr.resultMeta ?? formatToolResultMeta(tr.content);
         const isEmptyPreviousWrite = isWriteTool && tr.diffPayload?.before === "";
         if (tu.name === "questionnaire") {
+          const questionnairePayload = parseQuestionnairePayload(tu.input);
+          const questionnaireMeta = questionnairePayload
+            ? `${questionnairePayload.questions.length} question${questionnairePayload.questions.length === 1 ? "" : "s"}`
+            : resultMeta;
           rendered.push(
             <details
               key={i}
@@ -119,7 +124,7 @@ export function ActivityFeed({
               <summary className="pi-entry-summary pi-tool-summary">
                 <span className="pi-tool-icon">❔</span>
                 <strong>Questionnaire</strong>
-                <span className="pi-tool-meta">{tr.isError ? "needs answers" : resultMeta}</span>
+                <span className="pi-tool-meta">{questionnaireMeta}</span>
               </summary>
               <div className="pi-entry-body pi-tool-body">
                 <QuestionnaireToolWidget
@@ -127,6 +132,7 @@ export function ActivityFeed({
                   resultContent={tr.content}
                   isError={tr.isError}
                   disabled={isRunning}
+                  showHeader={false}
                   onSubmitAnswers={onSubmitQuestionnaireAnswers}
                 />
               </div>

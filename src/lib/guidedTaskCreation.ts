@@ -131,7 +131,8 @@ ${REQUIRED_CONTRACT.map((item) => `- ${item}`).join("\n")}
 Clarification behavior:
 - Ask follow-up questions whenever any material detail is missing or ambiguous.
 - Prefer the pi.dev questionnaire add-on/tool for grouped clarifying questions when it is available in the current Pi session.
-- RepoHub GUI renders questionnaire tool calls as an in-session widget and can send collected answers back as a normal Pi message if the tool UI fails in RPC mode; otherwise fall back to RPC-supported input/select/confirm questions one at a time.
+- RepoHub GUI renders questionnaire tool calls as an in-session widget and can send collected answers back as a normal Pi message if the native tool UI fails in RPC mode; otherwise fall back to RPC-supported input/select/confirm questions one at a time.
+- If a questionnaire tool call returns an error, do not immediately duplicate the same questions inline. Briefly note that the RepoHub fallback widget may be visible and wait for a "Questionnaire answers:" user message before continuing, unless the operator asks for a different path.
 - Keep questions concrete and avoid assuming implementation details before reading relevant context.
 
 Ticket creation behavior:

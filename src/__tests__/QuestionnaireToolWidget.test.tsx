@@ -37,7 +37,8 @@ describe("QuestionnaireToolWidget", () => {
     );
 
     expect(screen.getByText("Questionnaire")).toBeInTheDocument();
-    expect(screen.getByText(/Tool UI failed in RPC mode/)).toBeInTheDocument();
+    expect(screen.queryByText(/RepoHub fallback UI is active/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Native tool error:/)).not.toBeInTheDocument();
     expect(screen.getByText("Which shortcuts should the ticket require?")).toBeInTheDocument();
 
     const send = screen.getByRole("button", { name: "Send answers to Pi" });
