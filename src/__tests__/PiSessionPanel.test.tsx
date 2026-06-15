@@ -181,6 +181,78 @@ describe("PiSessionPanel", () => {
     expect(mockPiRpcStartSession).not.toHaveBeenCalled();
   });
 
+  it("focuses a newly registered guided Create task Pi tab even when another Pi tab is active", async () => {
+    const { store } = renderPiSessionPanel();
+
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 11,
+        rpcSessionId: "kanban-task-workflow-20260607-120004",
+        label: "T183 kanban-pi-session-tab-task-naming",
+      }),
+    );
+    store.dispatch(harnessSlice.actions.liveSessionChanged(11));
+
+    const existingTab = await screen.findByRole("tab", {
+      name: /T183 kanban-pi-session-tab-task-naming/,
+    });
+    fireEvent.click(existingTab);
+    expect(existingTab.getAttribute("aria-selected")).toBe("true");
+
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 13,
+        rpcSessionId: "guided-create-task-20260615-161900Z",
+        label: "Create task · friction scan · E0007",
+      }),
+    );
+    store.dispatch(harnessSlice.actions.liveSessionChanged(13));
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("tab", { name: /Create task · friction scan · E0007/ })
+          .getAttribute("aria-selected"),
+      ).toBe("true"),
+    );
+    expect(existingTab.getAttribute("aria-selected")).toBe("false");
+  });
+
+  it("does not auto-focus newly registered non-guided Pi tabs over the operator-selected tab", async () => {
+    const { store } = renderPiSessionPanel();
+
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 11,
+        rpcSessionId: "kanban-task-workflow-20260607-120004",
+        label: "T183 kanban-pi-session-tab-task-naming",
+      }),
+    );
+    store.dispatch(harnessSlice.actions.liveSessionChanged(11));
+
+    const existingTab = await screen.findByRole("tab", {
+      name: /T183 kanban-pi-session-tab-task-naming/,
+    });
+    fireEvent.click(existingTab);
+
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 12,
+        rpcSessionId: "kanban-task-workflow-20260607-120005",
+        label: "T184 another-kanban-task",
+      }),
+    );
+    store.dispatch(harnessSlice.actions.liveSessionChanged(12));
+
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /T184 another-kanban-task/ })).toBeDefined(),
+    );
+    expect(existingTab.getAttribute("aria-selected")).toBe("true");
+    expect(
+      screen.getByRole("tab", { name: /T184 another-kanban-task/ }).getAttribute("aria-selected"),
+    ).toBe("false");
+  });
+
   it("renames a Pi tab from the tab label affordance using the /name route", async () => {
     const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("Renamed Pi");
     renderPiSessionPanel();

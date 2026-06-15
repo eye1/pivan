@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
 import {
@@ -40,6 +40,10 @@ function labelForRegisteredPiSession(
   return `Pi ${cockpitSessionId}`;
 }
 
+function shouldAutoFocusRegisteredPiSession(sessionId: string): boolean {
+  return sessionId.startsWith("guided-create-task-");
+}
+
 /**
  * Pi session panel.
  *
@@ -73,6 +77,7 @@ export function PiSessionPanel() {
   const [piTabs, setPiTabs] = useState<PiTabInfo[]>([]);
   const [activePiSessionId, setActivePiSessionId] = useState<string | null>(null);
   const [piFocusCounter, setPiFocusCounter] = useState(0);
+  const autoFocusedRegisteredSessionRef = useRef<string | null>(null);
   const displayedPiTabs = useMemo(() => {
     const next = [...piTabs];
     for (const registered of registeredPiTabs) {
@@ -100,6 +105,16 @@ export function PiSessionPanel() {
     registeredPiTabs.find((tab) => tab.cockpitSessionId === liveCockpitSessionId)?.sessionId ??
     null;
   const effectiveActivePiSessionId = activePiSessionId ?? liveRegisteredSessionId;
+
+  useEffect(() => {
+    if (!liveRegisteredSessionId) return;
+    if (!shouldAutoFocusRegisteredPiSession(liveRegisteredSessionId)) return;
+    if (autoFocusedRegisteredSessionRef.current === liveRegisteredSessionId) return;
+
+    autoFocusedRegisteredSessionRef.current = liveRegisteredSessionId;
+    setActivePiSessionId(liveRegisteredSessionId);
+    setPiFocusCounter((c) => c + 1);
+  }, [liveRegisteredSessionId]);
 
   const renamePiTab = useCallback(
     (sessionId: string, newName: string) => {
