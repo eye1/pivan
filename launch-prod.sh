@@ -9,8 +9,25 @@ BINARY="$(pwd)/src-tauri/target/release/repohub-gui"
 DRY_RUN="${REPOHUB_DRY_RUN:-0}"
 LOG_FILE="${REPOHUB_PROD_LOG:-/tmp/repohub-gui-prod.log}"
 
+find_harness_root() {
+  current="$1"
+  while [ "$current" != "/" ]; do
+    if [ -d "$current/epics" ] && [ -f "$current/CLAUDE.md" ] && [ -f "$current/README.md" ]; then
+      printf '%s\n' "$current"
+      return 0
+    fi
+    current=$(dirname "$current")
+  done
+  return 1
+}
+
 if [ -z "${KM_REPO_TASKS_ROOT:-}" ]; then
-  export KM_REPO_TASKS_ROOT="$HOME/IdeaProjects/km-repo-tasks"
+  if KM_REPO_TASKS_ROOT=$(find_harness_root "$(pwd -P)"); then
+    export KM_REPO_TASKS_ROOT
+  else
+    echo "KM_REPO_TASKS_ROOT is not set and the harness root could not be inferred; export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks" >&2
+    exit 1
+  fi
 fi
 
 app_binary_for() {

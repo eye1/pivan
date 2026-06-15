@@ -148,11 +148,14 @@ while [ $# -gt 0 ]; do
 done
 
 SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd -P)
+if [ -z "$HARNESS_ROOT" ] && [ -n "${KM_REPO_TASKS_ROOT:-}" ]; then
+  HARNESS_ROOT=$(abspath "$KM_REPO_TASKS_ROOT")
+fi
 if [ -z "$HARNESS_ROOT" ]; then
   if HARNESS_ROOT=$(find_harness_root "$SCRIPT_DIR"); then
     :
   else
-    HARNESS_ROOT=$(abspath "$HOME/IdeaProjects/km-repo-tasks")
+    fail "harness root could not be inferred; pass --harness-root /path/to/km-repo-tasks or set KM_REPO_TASKS_ROOT"
   fi
 fi
 [ -n "$PRIMARY_REPO" ] || PRIMARY_REPO="$HARNESS_ROOT/repos/repohub-gui"

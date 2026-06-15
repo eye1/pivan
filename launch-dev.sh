@@ -2,14 +2,33 @@
 set -e
 cd "$(dirname "$0")"
 
-if [ -z "${KM_REPO_TASKS_ROOT:-}" ]; then
-  export KM_REPO_TASKS_ROOT="$HOME/IdeaProjects/km-repo-tasks"
-fi
-
-export PATH="$PATH:/Users/eyeone/.cargo/bin"
+find_harness_root() {
+  current="$1"
+  while [ "$current" != "/" ]; do
+    if [ -d "$current/epics" ] && [ -f "$current/CLAUDE.md" ] && [ -f "$current/README.md" ]; then
+      printf '%s\n' "$current"
+      return 0
+    fi
+    current=$(dirname "$current")
+  done
+  return 1
+}
 
 REPO_ROOT=$(pwd -P)
-PRIMARY_REPO="$HOME/IdeaProjects/km-repo-tasks/repos/repohub-gui"
+if [ -z "${KM_REPO_TASKS_ROOT:-}" ]; then
+  if KM_REPO_TASKS_ROOT=$(find_harness_root "$REPO_ROOT"); then
+    export KM_REPO_TASKS_ROOT
+  else
+    echo "KM_REPO_TASKS_ROOT is not set and the harness root could not be inferred; export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks" >&2
+    exit 1
+  fi
+fi
+
+if [ -d "$HOME/.cargo/bin" ]; then
+  export PATH="$PATH:$HOME/.cargo/bin"
+fi
+
+PRIMARY_REPO="$KM_REPO_TASKS_ROOT/repos/repohub-gui"
 
 if [ -z "${REPOHUB_DEV_INSTANCE_ID:-}" ]; then
   HASH=$(printf "%s" "$REPO_ROOT" | cksum | awk '{print $1}')

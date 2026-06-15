@@ -137,7 +137,8 @@ Current CI guardrails are:
 Create task-scoped source worktrees from the harness root with the canonical absolute-path helper, then prepare the created worktree:
 
 ```bash
-cd /Users/eyeone/IdeaProjects/km-repo-tasks
+export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
+cd "$KM_REPO_TASKS_ROOT"
 repos/repohub-gui/scripts/task_worktree.sh --task T228-repohub-gui-worktree-pr-helpers
 cd repos/_worktrees/repohub-gui/e0007-t228-repohub-gui-worktree-pr-helpers
 scripts/prepare_worktree.sh

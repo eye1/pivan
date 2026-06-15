@@ -10,8 +10,25 @@ PORT="${REPOHUB_SMOKE_BRIDGE_PORT:-17654}"
 LOG="${REPOHUB_PROD_SMOKE_LOG:-/tmp/repohub-gui-prod-smoke.log}"
 DRY_RUN="${REPOHUB_DRY_RUN:-0}"
 
+find_harness_root() {
+  current="$1"
+  while [ "$current" != "/" ]; do
+    if [ -d "$current/epics" ] && [ -f "$current/CLAUDE.md" ] && [ -f "$current/README.md" ]; then
+      printf '%s\n' "$current"
+      return 0
+    fi
+    current=$(dirname "$current")
+  done
+  return 1
+}
+
 if [ -z "${KM_REPO_TASKS_ROOT:-}" ]; then
-  export KM_REPO_TASKS_ROOT="$HOME/IdeaProjects/km-repo-tasks"
+  if KM_REPO_TASKS_ROOT=$(find_harness_root "$(pwd -P)"); then
+    export KM_REPO_TASKS_ROOT
+  else
+    echo "KM_REPO_TASKS_ROOT is not set and the harness root could not be inferred; export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks" >&2
+    exit 1
+  fi
 fi
 
 APP_BIN=""
