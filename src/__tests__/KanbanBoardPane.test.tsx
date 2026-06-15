@@ -269,6 +269,10 @@ describe("KanbanBoardPane", () => {
 
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
+    const closeButton = within(detail).getByRole("button", { name: "Close Kanban detail" });
+    const scrollRegion = within(detail).getByLabelText("Kanban task detail content");
+    expect(closeButton.closest("header")?.className).toBe("kanban-detail-header");
+    expect(scrollRegion.contains(closeButton)).toBe(false);
     expect(within(detail).getByText("Task brief")).toBeDefined();
     expect(
       within(detail).getByText("Make metadata easy to review from the detail rail."),
@@ -276,7 +280,15 @@ describe("KanbanBoardPane", () => {
     expect(
       within(detail).getByText(/Phase 4 — Open PR and capture smoke evidence\./),
     ).toBeDefined();
-    expect(within(detail).getByText("Operator next step")).toBeDefined();
+    const taskFilesHeading = within(detail).getByText("Task files");
+    const nextStepHeading = within(detail).getByText("Operator next step");
+    expect(
+      Boolean(
+        taskFilesHeading.compareDocumentPosition(nextStepHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    expect(nextStepHeading).toBeDefined();
     expect(within(detail).getByText(/PR \/ CI \/ review state/)).toBeDefined();
     expect(within(detail).queryByText("Guardrails and blockers")).toBeNull();
     expect(within(detail).getByText("Review and branch context")).toBeDefined();

@@ -5091,27 +5091,35 @@ code {
 
 .kanban-detail-rail {
   min-height: 0;
-  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   border: 1px solid var(--border-subtle);
   border-radius: 12px;
   background: var(--bg-surface-soft);
-  padding: 10px;
 }
 
 .kanban-detail-header {
+  flex: 0 0 auto;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 10px;
   border-bottom: 1px solid var(--border-subtle);
-  padding-bottom: 8px;
-  margin-bottom: 8px;
+  padding: 10px;
 }
 
 .kanban-detail-header p {
   margin: 4px 0 0;
   color: var(--text-soft);
   font-size: 12px;
+}
+
+.kanban-detail-scroll {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow: auto;
+  padding: 0 10px 10px;
 }
 
 .kanban-detail-section {
@@ -5348,5 +5356,9 @@ code {
 
   .kanban-detail-rail {
     max-height: 300px;
+  }
+
+  .kanban-detail-scroll {
+    max-height: 240px;
   }
 }

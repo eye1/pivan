@@ -616,474 +616,476 @@ function KanbanDetailRail({
         </button>
       </header>
 
-      <section className="kanban-detail-section kanban-task-brief">
-        <h3>Task brief</h3>
-        <p className="kanban-detail-lede">{card.summary}</p>
-        <p>
-          <strong>What's left:</strong> {whatsLeftText}
-        </p>
-        <p className="kanban-branch-muted">Summary source: {card.summarySource}</p>
-        <div className="kanban-card-overlays">
-          <CardSignalBadges card={card} liveCockpitSessionIds={liveCockpitSessionIds} />
-        </div>
-        <dl className="kanban-detail-grid kanban-detail-status-grid">
-          <div>
-            <dt>Task status</dt>
-            <dd>{metadataText(task.statusText, "unknown")}</dd>
+      <div className="kanban-detail-scroll" aria-label="Kanban task detail content">
+        <section className="kanban-detail-section kanban-task-brief">
+          <h3>Task brief</h3>
+          <p className="kanban-detail-lede">{card.summary}</p>
+          <p>
+            <strong>What's left:</strong> {whatsLeftText}
+          </p>
+          <p className="kanban-branch-muted">Summary source: {card.summarySource}</p>
+          <div className="kanban-card-overlays">
+            <CardSignalBadges card={card} liveCockpitSessionIds={liveCockpitSessionIds} />
           </div>
-          <div>
-            <dt>Checklist progress</dt>
-            <dd>{task.progressPercent ?? 0}%</dd>
-          </div>
-          <div>
-            <dt>Current lane</dt>
-            <dd>{currentLaneLabel(card)}</dd>
-          </div>
-          <div>
-            <dt>Substate</dt>
-            <dd>{metadataText(metadata?.substate)}</dd>
-          </div>
-        </dl>
-      </section>
-
-      <section className="kanban-detail-section">
-        <h3>Operator next step</h3>
-        <p className="kanban-next-action-callout">{nextActionText}</p>
-        <dl className="kanban-detail-grid">
-          <div>
-            <dt>Run state</dt>
-            <dd>{schedulerState}</dd>
-          </div>
-          <div>
-            <dt>Last outcome</dt>
-            <dd>{metadataText(scheduler?.lastOutcome)}</dd>
-          </div>
-          <div>
-            <dt>PR / CI / review state</dt>
-            <dd>
-              {branchPr.prHref ? (
-                <a href={branchPr.prHref} target="_blank" rel="noreferrer">
-                  {branchPr.prLabel}
-                </a>
-              ) : (
-                branchPr.prLabel
-              )}
-              <span className="kanban-branch-muted">
-                {branchPr.prNumberLabel !== "—" ? ` · ${branchPr.prNumberLabel}` : ""} ·{" "}
-                {branchPr.prStateLabel}
-                {branchPr.prCiLabel !== "—" ? ` · CI ${branchPr.prCiLabel}` : ""}
-              </span>
-            </dd>
-          </div>
-          <div>
-            <dt>Pi session</dt>
-            <dd>{metadataText(scheduler?.piSession ?? traceability.reason)}</dd>
-          </div>
-          <div>
-            <dt>Evidence</dt>
-            <dd>{evidenceText}</dd>
-          </div>
-          <div>
-            <dt>Last updated</dt>
-            <dd>{metadataText(metadata?.lastUpdated)}</dd>
-          </div>
-        </dl>
-        {blockerItems.length > 0 ? (
-          <ul
-            className="kanban-detail-list compact warning"
-            aria-label="Current blockers and gates"
-          >
-            {blockerItems.map((reason) => (
-              <li key={reason}>{reason}</li>
-            ))}
-          </ul>
-        ) : (
-          <p className="kanban-branch-muted">No explicit blocker or operator gate is recorded.</p>
-        )}
-        <div className="kanban-detail-actions">
-          <button
-            type="button"
-            className="secondary-button compact-button active-toggle"
-            disabled={!canStartTask}
-            title={
-              canStartTask
-                ? "Start one Pi session that tries to complete this task from canonical task files."
-                : [...workflowEligibility.reasons, ...dispatcherEligibility.reasons].join(" ")
-            }
-            onClick={() => void onStartDispatcher?.(task)}
-          >
-            Start task
-          </button>
-          {canResumeTask ? (
-            <button
-              type="button"
-              className="secondary-button compact-button active-toggle"
-              title={traceability.reason ?? "Start a replacement Pi RPC session for this run."}
-              onClick={() => void onResumeDispatcher?.(task)}
-            >
-              Resume task run
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            onClick={() => onOpenTask(task)}
-          >
-            Open cockpit
-          </button>
-        </div>
-        {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
-      </section>
-
-      <section className="kanban-detail-section">
-        <h3>Review and branch context</h3>
-        <dl className="kanban-detail-grid">
-          <div>
-            <dt>Repo</dt>
-            <dd>{branchPr.repoLabel}</dd>
-          </div>
-          <div>
-            <dt>Base branch</dt>
-            <dd>{branchPr.baseBranch}</dd>
-          </div>
-          <div>
-            <dt>Feature branch</dt>
-            <dd>{branchPr.featureBranch}</dd>
-          </div>
-          <div>
-            <dt>Task backlink in PR</dt>
-            <dd>{branchPr.prTaskLinkLabel}</dd>
-          </div>
-          <div>
-            <dt>Dirty state</dt>
-            <dd className={`kanban-branch-state ${branchPr.dirtyTone}`}>
-              {branchPr.dirtyStateLabel}
-            </dd>
-          </div>
-        </dl>
-        <details className="kanban-advanced-controls">
-          <summary>Advanced branch diagnostics</summary>
-          <dl className="kanban-detail-grid">
+          <dl className="kanban-detail-grid kanban-detail-status-grid">
             <div>
-              <dt>Deploy target</dt>
-              <dd>{metadataText(metadata?.deployTarget)}</dd>
+              <dt>Task status</dt>
+              <dd>{metadataText(task.statusText, "unknown")}</dd>
             </div>
             <div>
-              <dt>Matched root</dt>
-              <dd>
-                {branchPr.matchedRootLabel ?? "—"}
-                {branchPr.matchedRootKindLabel ? (
-                  <span className="kanban-branch-muted"> · {branchPr.matchedRootKindLabel}</span>
-                ) : null}
-              </dd>
+              <dt>Checklist progress</dt>
+              <dd>{task.progressPercent ?? 0}%</dd>
             </div>
             <div>
-              <dt>Current branch</dt>
-              <dd>{metadataText(branchPr.branchLabel)}</dd>
+              <dt>Current lane</dt>
+              <dd>{currentLaneLabel(card)}</dd>
             </div>
             <div>
-              <dt>Upstream</dt>
-              <dd>{metadataText(branchPr.upstreamLabel)}</dd>
-            </div>
-            <div>
-              <dt>Ahead/behind</dt>
-              <dd>{metadataText(branchPr.aheadBehindLabel)}</dd>
-            </div>
-            <div>
-              <dt>Target confidence</dt>
-              <dd>{branchPr.targetConfidenceLabel}</dd>
-            </div>
-            <div>
-              <dt>Approval boundary</dt>
-              <dd>{branchPr.approvalBoundaryLabel}</dd>
-            </div>
-            <div>
-              <dt>Lane source</dt>
-              <dd>
-                {card.laneSource} · {card.laneReason}
-              </dd>
+              <dt>Substate</dt>
+              <dd>{metadataText(metadata?.substate)}</dd>
             </div>
           </dl>
-        </details>
-      </section>
+        </section>
 
-      <section className="kanban-detail-section">
-        <h3>Task files</h3>
-        <p>
-          {task.lock
-            ? `Running lock: ${task.lock.owner} since ${task.lock.started}.`
-            : "No active task lock in the workspace summary."}
-        </p>
-        <div className="kanban-detail-actions">
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            onClick={() => onOpenArtifact(task, "checklist.md")}
-          >
-            Checklist
-          </button>
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            onClick={() => onOpenArtifact(task, "plan.md")}
-          >
-            Plan
-          </button>
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            onClick={() => onOpenArtifact(task, "trace.md")}
-          >
-            Trace
-          </button>
-          {metadata ? (
+        <section className="kanban-detail-section kanban-task-files-section">
+          <h3>Task files</h3>
+          <p>
+            {task.lock
+              ? `Running lock: ${task.lock.owner} since ${task.lock.started}.`
+              : "No active task lock in the workspace summary."}
+          </p>
+          <div className="kanban-detail-actions">
             <button
               type="button"
               className="secondary-button compact-button"
-              onClick={() => onOpenArtifact(task, "kanban.md")}
+              onClick={() => onOpenArtifact(task, "checklist.md")}
             >
-              kanban.md
+              Checklist
             </button>
-          ) : null}
-        </div>
-        <p className="kanban-branch-muted">
-          Checklist remains the lifecycle source of truth; kanban.md is operational run state.
-        </p>
-      </section>
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              onClick={() => onOpenArtifact(task, "plan.md")}
+            >
+              Plan
+            </button>
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              onClick={() => onOpenArtifact(task, "trace.md")}
+            >
+              Trace
+            </button>
+            {metadata ? (
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                onClick={() => onOpenArtifact(task, "kanban.md")}
+              >
+                kanban.md
+              </button>
+            ) : null}
+          </div>
+          <p className="kanban-branch-muted">
+            Checklist remains the lifecycle source of truth; kanban.md is operational run state.
+          </p>
+        </section>
 
-      <details className="kanban-detail-section kanban-advanced-controls">
-        <summary>Advanced policy and scheduler metadata</summary>
-        <h3>Policy/debug summary</h3>
-        <dl className="kanban-detail-grid">
-          <div>
-            <dt>Mode</dt>
-            <dd>{autonomy.modeLabel}</dd>
+        <section className="kanban-detail-section">
+          <h3>Operator next step</h3>
+          <p className="kanban-next-action-callout">{nextActionText}</p>
+          <dl className="kanban-detail-grid">
+            <div>
+              <dt>Run state</dt>
+              <dd>{schedulerState}</dd>
+            </div>
+            <div>
+              <dt>Last outcome</dt>
+              <dd>{metadataText(scheduler?.lastOutcome)}</dd>
+            </div>
+            <div>
+              <dt>PR / CI / review state</dt>
+              <dd>
+                {branchPr.prHref ? (
+                  <a href={branchPr.prHref} target="_blank" rel="noreferrer">
+                    {branchPr.prLabel}
+                  </a>
+                ) : (
+                  branchPr.prLabel
+                )}
+                <span className="kanban-branch-muted">
+                  {branchPr.prNumberLabel !== "—" ? ` · ${branchPr.prNumberLabel}` : ""} ·{" "}
+                  {branchPr.prStateLabel}
+                  {branchPr.prCiLabel !== "—" ? ` · CI ${branchPr.prCiLabel}` : ""}
+                </span>
+              </dd>
+            </div>
+            <div>
+              <dt>Pi session</dt>
+              <dd>{metadataText(scheduler?.piSession ?? traceability.reason)}</dd>
+            </div>
+            <div>
+              <dt>Evidence</dt>
+              <dd>{evidenceText}</dd>
+            </div>
+            <div>
+              <dt>Last updated</dt>
+              <dd>{metadataText(metadata?.lastUpdated)}</dd>
+            </div>
+          </dl>
+          {blockerItems.length > 0 ? (
+            <ul
+              className="kanban-detail-list compact warning"
+              aria-label="Current blockers and gates"
+            >
+              {blockerItems.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="kanban-branch-muted">No explicit blocker or operator gate is recorded.</p>
+          )}
+          <div className="kanban-detail-actions">
+            <button
+              type="button"
+              className="secondary-button compact-button active-toggle"
+              disabled={!canStartTask}
+              title={
+                canStartTask
+                  ? "Start one Pi session that tries to complete this task from canonical task files."
+                  : [...workflowEligibility.reasons, ...dispatcherEligibility.reasons].join(" ")
+              }
+              onClick={() => void onStartDispatcher?.(task)}
+            >
+              Start task
+            </button>
+            {canResumeTask ? (
+              <button
+                type="button"
+                className="secondary-button compact-button active-toggle"
+                title={traceability.reason ?? "Start a replacement Pi RPC session for this run."}
+                onClick={() => void onResumeDispatcher?.(task)}
+              >
+                Resume task run
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              onClick={() => onOpenTask(task)}
+            >
+              Open cockpit
+            </button>
           </div>
-          <div>
-            <dt>Level</dt>
-            <dd>
-              {autonomy.levelLabel} · {autonomy.levelName}
-            </dd>
-          </div>
-          <div>
-            <dt>Lane persona</dt>
-            <dd>{autonomy.lanePersona}</dd>
-          </div>
-          <div>
-            <dt>Time/budget</dt>
-            <dd>{autonomy.timeBudgetLabel}</dd>
-          </div>
-          <div>
-            <dt>Current gate</dt>
-            <dd>{autonomy.controlReason}</dd>
-          </div>
-          <div>
-            <dt>Safety gates</dt>
-            <dd>{autonomy.compactSafetySummary}</dd>
-          </div>
-        </dl>
-        {autonomy.taskSpecificPolicy.allowedActions.length > 0 ||
-        autonomy.taskSpecificPolicy.forbiddenActions.length > 0 ||
-        autonomy.taskSpecificPolicy.stopConditions.length > 0 ? (
-          <div className="kanban-autonomy-policy-grid">
-            {autonomy.taskSpecificPolicy.allowedActions.length > 0 ? (
+          {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
+        </section>
+
+        <section className="kanban-detail-section">
+          <h3>Review and branch context</h3>
+          <dl className="kanban-detail-grid">
+            <div>
+              <dt>Repo</dt>
+              <dd>{branchPr.repoLabel}</dd>
+            </div>
+            <div>
+              <dt>Base branch</dt>
+              <dd>{branchPr.baseBranch}</dd>
+            </div>
+            <div>
+              <dt>Feature branch</dt>
+              <dd>{branchPr.featureBranch}</dd>
+            </div>
+            <div>
+              <dt>Task backlink in PR</dt>
+              <dd>{branchPr.prTaskLinkLabel}</dd>
+            </div>
+            <div>
+              <dt>Dirty state</dt>
+              <dd className={`kanban-branch-state ${branchPr.dirtyTone}`}>
+                {branchPr.dirtyStateLabel}
+              </dd>
+            </div>
+          </dl>
+          <details className="kanban-advanced-controls">
+            <summary>Advanced branch diagnostics</summary>
+            <dl className="kanban-detail-grid">
               <div>
-                <h4>Task-specific allowed actions</h4>
+                <dt>Deploy target</dt>
+                <dd>{metadataText(metadata?.deployTarget)}</dd>
+              </div>
+              <div>
+                <dt>Matched root</dt>
+                <dd>
+                  {branchPr.matchedRootLabel ?? "—"}
+                  {branchPr.matchedRootKindLabel ? (
+                    <span className="kanban-branch-muted"> · {branchPr.matchedRootKindLabel}</span>
+                  ) : null}
+                </dd>
+              </div>
+              <div>
+                <dt>Current branch</dt>
+                <dd>{metadataText(branchPr.branchLabel)}</dd>
+              </div>
+              <div>
+                <dt>Upstream</dt>
+                <dd>{metadataText(branchPr.upstreamLabel)}</dd>
+              </div>
+              <div>
+                <dt>Ahead/behind</dt>
+                <dd>{metadataText(branchPr.aheadBehindLabel)}</dd>
+              </div>
+              <div>
+                <dt>Target confidence</dt>
+                <dd>{branchPr.targetConfidenceLabel}</dd>
+              </div>
+              <div>
+                <dt>Approval boundary</dt>
+                <dd>{branchPr.approvalBoundaryLabel}</dd>
+              </div>
+              <div>
+                <dt>Lane source</dt>
+                <dd>
+                  {card.laneSource} · {card.laneReason}
+                </dd>
+              </div>
+            </dl>
+          </details>
+        </section>
+
+        <details className="kanban-detail-section kanban-advanced-controls">
+          <summary>Advanced policy and scheduler metadata</summary>
+          <h3>Policy/debug summary</h3>
+          <dl className="kanban-detail-grid">
+            <div>
+              <dt>Mode</dt>
+              <dd>{autonomy.modeLabel}</dd>
+            </div>
+            <div>
+              <dt>Level</dt>
+              <dd>
+                {autonomy.levelLabel} · {autonomy.levelName}
+              </dd>
+            </div>
+            <div>
+              <dt>Lane persona</dt>
+              <dd>{autonomy.lanePersona}</dd>
+            </div>
+            <div>
+              <dt>Time/budget</dt>
+              <dd>{autonomy.timeBudgetLabel}</dd>
+            </div>
+            <div>
+              <dt>Current gate</dt>
+              <dd>{autonomy.controlReason}</dd>
+            </div>
+            <div>
+              <dt>Safety gates</dt>
+              <dd>{autonomy.compactSafetySummary}</dd>
+            </div>
+          </dl>
+          {autonomy.taskSpecificPolicy.allowedActions.length > 0 ||
+          autonomy.taskSpecificPolicy.forbiddenActions.length > 0 ||
+          autonomy.taskSpecificPolicy.stopConditions.length > 0 ? (
+            <div className="kanban-autonomy-policy-grid">
+              {autonomy.taskSpecificPolicy.allowedActions.length > 0 ? (
+                <div>
+                  <h4>Task-specific allowed actions</h4>
+                  <ul className="kanban-detail-list compact">
+                    {autonomy.taskSpecificPolicy.allowedActions.map((action) => (
+                      <li key={action}>{action}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {autonomy.taskSpecificPolicy.forbiddenActions.length > 0 ? (
+                <div>
+                  <h4>Task-specific forbidden actions</h4>
+                  <ul className="kanban-detail-list compact">
+                    {autonomy.taskSpecificPolicy.forbiddenActions.map((action) => (
+                      <li key={action}>{action}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+              {autonomy.taskSpecificPolicy.stopConditions.length > 0 ? (
+                <div>
+                  <h4>Task-specific stop conditions</h4>
+                  <ul className="kanban-detail-list compact">
+                    {autonomy.taskSpecificPolicy.stopConditions.map((condition) => (
+                      <li key={condition}>{condition}</li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <p className="kanban-branch-muted">
+              No task-specific policy exceptions beyond the compact safety gates.
+            </p>
+          )}
+          <details className="kanban-advanced-controls">
+            <summary>Debug: full merged policy lists</summary>
+            <div className="kanban-autonomy-policy-grid">
+              <div>
+                <h4>Allowed actions</h4>
                 <ul className="kanban-detail-list compact">
-                  {autonomy.taskSpecificPolicy.allowedActions.map((action) => (
+                  {autonomy.allowedActions.map((action) => (
                     <li key={action}>{action}</li>
                   ))}
                 </ul>
               </div>
-            ) : null}
-            {autonomy.taskSpecificPolicy.forbiddenActions.length > 0 ? (
               <div>
-                <h4>Task-specific forbidden actions</h4>
+                <h4>Forbidden actions</h4>
                 <ul className="kanban-detail-list compact">
-                  {autonomy.taskSpecificPolicy.forbiddenActions.map((action) => (
+                  {autonomy.forbiddenActions.map((action) => (
                     <li key={action}>{action}</li>
                   ))}
                 </ul>
               </div>
-            ) : null}
-            {autonomy.taskSpecificPolicy.stopConditions.length > 0 ? (
               <div>
-                <h4>Task-specific stop conditions</h4>
+                <h4>Stop conditions</h4>
                 <ul className="kanban-detail-list compact">
-                  {autonomy.taskSpecificPolicy.stopConditions.map((condition) => (
+                  {autonomy.stopConditions.map((condition) => (
                     <li key={condition}>{condition}</li>
                   ))}
                 </ul>
               </div>
-            ) : null}
-          </div>
-        ) : (
+              <div>
+                <h4>Eligibility gates</h4>
+                {autonomy.gates.length > 0 ? (
+                  <ul className="kanban-detail-list compact warning">
+                    {autonomy.gates.map((gate) => (
+                      <li key={gate}>{gate}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>Eligible for a bounded dispatcher workflow run.</p>
+                )}
+              </div>
+            </div>
+          </details>
+
+          <h3>Dispatcher workflow run</h3>
+          <dl className="kanban-detail-grid">
+            <div>
+              <dt>Run ID</dt>
+              <dd>{metadataText(scheduler?.runId)}</dd>
+            </div>
+            <div>
+              <dt>Attempt</dt>
+              <dd>{metadataText(scheduler?.attempt)}</dd>
+            </div>
+            <div>
+              <dt>Controller</dt>
+              <dd>{metadataText(scheduler?.controller)}</dd>
+            </div>
+            <div>
+              <dt>Deadline</dt>
+              <dd>{metadataText(scheduler?.deadline)}</dd>
+            </div>
+            <div>
+              <dt>Last heartbeat</dt>
+              <dd>{metadataText(scheduler?.lastHeartbeat)}</dd>
+            </div>
+            <div>
+              <dt>Resume prompt</dt>
+              <dd>{metadataText(metadata?.handoffResumePrompt, "No explicit resume prompt")}</dd>
+            </div>
+          </dl>
+          {metadata?.modeType === "Dispatcher-managed" ? (
+            <div
+              className="kanban-autonomy-controls"
+              aria-label="Advanced Pi RPC dispatcher controls"
+            >
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
+                title="Record a successful bounded dispatcher handoff."
+                onClick={() => recordDispatcherOutcome("succeeded", "success")}
+              >
+                Record success
+              </button>
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
+                title="Record that the dispatcher needs operator input."
+                onClick={() => recordDispatcherOutcome("needs-operator", "needs-operator")}
+              >
+                Needs operator
+              </button>
+              <button
+                type="button"
+                className="secondary-button compact-button danger-button"
+                disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
+                title="Record a failed dispatcher run and abort the Pi RPC session if available."
+                onClick={() => recordDispatcherOutcome("failed", "failed")}
+              >
+                Record failure
+              </button>
+              <button
+                type="button"
+                className="secondary-button compact-button danger-button"
+                disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
+                title="Record that the dispatcher exceeded its budget and abort the Pi RPC session if available."
+                onClick={() => recordDispatcherOutcome("timeout", "timeout")}
+              >
+                Mark timeout
+              </button>
+              <button
+                type="button"
+                className="secondary-button compact-button danger-button"
+                disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
+                title="Abort the Pi RPC session if available and record a cancelled dispatcher run."
+                onClick={() => recordDispatcherOutcome("cancelled", "cancelled")}
+              >
+                Stop dispatcher
+              </button>
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                onClick={() => onShowTransition(card)}
+              >
+                Escalate via transition
+              </button>
+            </div>
+          ) : null}
           <p className="kanban-branch-muted">
-            No task-specific policy exceptions beyond the compact safety gates.
+            Pi RPC actions run one GUI-owned single-card dispatcher workflow only. They do not
+            launch a global queue, headless daemon, merge, deploy, or bypass guardrails.
           </p>
-        )}
-        <details className="kanban-advanced-controls">
-          <summary>Debug: full merged policy lists</summary>
-          <div className="kanban-autonomy-policy-grid">
-            <div>
-              <h4>Allowed actions</h4>
-              <ul className="kanban-detail-list compact">
-                {autonomy.allowedActions.map((action) => (
-                  <li key={action}>{action}</li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <h4>Forbidden actions</h4>
-              <ul className="kanban-detail-list compact">
-                {autonomy.forbiddenActions.map((action) => (
-                  <li key={action}>{action}</li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <h4>Stop conditions</h4>
-              <ul className="kanban-detail-list compact">
-                {autonomy.stopConditions.map((condition) => (
-                  <li key={condition}>{condition}</li>
-                ))}
-              </ul>
-            </div>
-            <div>
-              <h4>Eligibility gates</h4>
-              {autonomy.gates.length > 0 ? (
-                <ul className="kanban-detail-list compact warning">
-                  {autonomy.gates.map((gate) => (
-                    <li key={gate}>{gate}</li>
-                  ))}
-                </ul>
-              ) : (
-                <p>Eligible for a bounded dispatcher workflow run.</p>
-              )}
-            </div>
-          </div>
         </details>
 
-        <h3>Dispatcher workflow run</h3>
-        <dl className="kanban-detail-grid">
-          <div>
-            <dt>Run ID</dt>
-            <dd>{metadataText(scheduler?.runId)}</dd>
-          </div>
-          <div>
-            <dt>Attempt</dt>
-            <dd>{metadataText(scheduler?.attempt)}</dd>
-          </div>
-          <div>
-            <dt>Controller</dt>
-            <dd>{metadataText(scheduler?.controller)}</dd>
-          </div>
-          <div>
-            <dt>Deadline</dt>
-            <dd>{metadataText(scheduler?.deadline)}</dd>
-          </div>
-          <div>
-            <dt>Last heartbeat</dt>
-            <dd>{metadataText(scheduler?.lastHeartbeat)}</dd>
-          </div>
-          <div>
-            <dt>Resume prompt</dt>
-            <dd>{metadataText(metadata?.handoffResumePrompt, "No explicit resume prompt")}</dd>
-          </div>
-        </dl>
-        {metadata?.modeType === "Dispatcher-managed" ? (
-          <div
-            className="kanban-autonomy-controls"
-            aria-label="Advanced Pi RPC dispatcher controls"
-          >
-            <button
-              type="button"
-              className="secondary-button compact-button"
-              disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
-              title="Record a successful bounded dispatcher handoff."
-              onClick={() => recordDispatcherOutcome("succeeded", "success")}
-            >
-              Record success
-            </button>
-            <button
-              type="button"
-              className="secondary-button compact-button"
-              disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
-              title="Record that the dispatcher needs operator input."
-              onClick={() => recordDispatcherOutcome("needs-operator", "needs-operator")}
-            >
-              Needs operator
-            </button>
-            <button
-              type="button"
-              className="secondary-button compact-button danger-button"
-              disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
-              title="Record a failed dispatcher run and abort the Pi RPC session if available."
-              onClick={() => recordDispatcherOutcome("failed", "failed")}
-            >
-              Record failure
-            </button>
-            <button
-              type="button"
-              className="secondary-button compact-button danger-button"
-              disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
-              title="Record that the dispatcher exceeded its budget and abort the Pi RPC session if available."
-              onClick={() => recordDispatcherOutcome("timeout", "timeout")}
-            >
-              Mark timeout
-            </button>
-            <button
-              type="button"
-              className="secondary-button compact-button danger-button"
-              disabled={!schedulerIsActive || !onRecordDispatcherOutcome || dispatcherSaving}
-              title="Abort the Pi RPC session if available and record a cancelled dispatcher run."
-              onClick={() => recordDispatcherOutcome("cancelled", "cancelled")}
-            >
-              Stop dispatcher
-            </button>
+        <details className="kanban-detail-section kanban-advanced-controls">
+          <summary>Raw transitions and warnings</summary>
+          {metadata?.transitions.length ? (
+            <ul className="kanban-detail-list">
+              {metadata.transitions.map((transition) => (
+                <li key={transition.raw}>{transition.raw}</li>
+              ))}
+            </ul>
+          ) : (
+            <p>No raw transition history yet.</p>
+          )}
+          {metadata?.warnings.length ? (
+            <ul className="kanban-detail-list warning">
+              {metadata.warnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          ) : null}
+          <div className="kanban-detail-actions">
             <button
               type="button"
               className="secondary-button compact-button"
               onClick={() => onShowTransition(card)}
             >
-              Escalate via transition
+              Open transition form
             </button>
           </div>
-        ) : null}
-        <p className="kanban-branch-muted">
-          Pi RPC actions run one GUI-owned single-card dispatcher workflow only. They do not launch
-          a global queue, headless daemon, merge, deploy, or bypass guardrails.
-        </p>
-      </details>
-
-      <details className="kanban-detail-section kanban-advanced-controls">
-        <summary>Raw transitions and warnings</summary>
-        {metadata?.transitions.length ? (
-          <ul className="kanban-detail-list">
-            {metadata.transitions.map((transition) => (
-              <li key={transition.raw}>{transition.raw}</li>
-            ))}
-          </ul>
-        ) : (
-          <p>No raw transition history yet.</p>
-        )}
-        {metadata?.warnings.length ? (
-          <ul className="kanban-detail-list warning">
-            {metadata.warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
-            ))}
-          </ul>
-        ) : null}
-        <div className="kanban-detail-actions">
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            onClick={() => onShowTransition(card)}
-          >
-            Open transition form
-          </button>
-        </div>
-      </details>
+        </details>
+      </div>
     </aside>
   );
 }
