@@ -359,270 +359,298 @@ fn json_mentions_context_overflow(value: &serde_json::Value) -> bool {
 
 /// Map a raw JSONL line to a typed PiRpcEvent.
 pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
-    // Handle response type events (synchronous command responses)
-    if let Ok(val) = serde_json::from_str::<serde_json::Value>(raw.trim()) {
-        if val.get("type").and_then(|v| v.as_str()) == Some("response") {
-            if let Some(command_name) = val.get("command").and_then(|v| v.as_str()) {
-                return PiRpcEvent::Response {
-                    command: command_name.to_string(),
-                    data: val.get("data").cloned().unwrap_or(serde_json::Value::Null),
-                    success: val
-                        .get("success")
-                        .and_then(|v| v.as_bool())
-                        .unwrap_or(false),
-                };
-            }
-        }
-    }
-    let val: serde_json::Value = match serde_json::from_str(raw.trim()) {
-        Ok(v) => v,
-        Err(_) => {
-            return PiRpcEvent::Error {
-                message: format!("Failed to parse JSONL: {raw}"),
-                is_context_overflow: false,
-            }
-        }
+    let trimmed = raw.trim();
+    let val: serde_json::Value = match serde_json::from_str(trimmed) {
+        Ok(value) => value,
+        Err(_) => return map_json_parse_error(raw),
     };
 
-    let raw_type = val["type"].as_str().unwrap_or("");
+    if let Some(response) = map_response_event(&val) {
+        return response;
+    }
 
-    match raw_type {
-        // message_update — contains assistantMessageEvent with deltas
-        "message_update" => {
-            if let Some(assistant_event) = val.get("assistantMessageEvent") {
-                let delta_type = assistant_event
-                    .get("type")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("");
-                match delta_type {
-                    "text_delta" => {
-                        let delta = assistant_event
-                            .get("delta")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .to_string();
-                        if delta.is_empty() {
-                            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
-                        } else {
-                            PiRpcEvent::TextDelta(delta)
-                        }
-                    }
-                    "thinking_start" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
-                    "thinking_delta" => {
-                        let delta = assistant_event
-                            .get("delta")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .to_string();
-                        if delta.is_empty() {
-                            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
-                        } else {
-                            PiRpcEvent::ThinkingDelta(delta)
-                        }
-                    }
-                    "thinking_end" => PiRpcEvent::ThinkingEnd,
-                    // toolcall_start/delta/end are internal message-update events.
-                    "toolcall_start" => {
-                        let content_index = assistant_event
-                            .get("contentIndex")
-                            .and_then(|v| v.as_u64())
-                            .unwrap_or(0) as usize;
-                        // The message content array may contain multiple tool_use blocks. Match
-                        // by assistantMessageEvent.contentIndex; taking the first tool_use can
-                        // associate streamed edit args with a previous read/bash call.
-                        let (tool_call_id, tool_name) = val
-                            .get("message")
-                            .and_then(|m| m.get("content"))
-                            .and_then(|c| c.as_array())
-                            .and_then(|blocks| blocks.get(content_index))
-                            .filter(|block| {
-                                block.get("type").and_then(|v| v.as_str()) == Some("tool_use")
-                            })
-                            .map(|block| {
-                                (
-                                    block
-                                        .get("id")
-                                        .and_then(|v| v.as_str())
-                                        .unwrap_or("")
-                                        .to_string(),
-                                    block
-                                        .get("name")
-                                        .and_then(|v| v.as_str())
-                                        .unwrap_or("")
-                                        .to_string(),
-                                )
-                            })
-                            .unwrap_or_else(|| (String::new(), String::new()));
-                        PiRpcEvent::ToolCallStart {
-                            content_index,
-                            tool_name,
-                            tool_call_id,
-                        }
-                    }
-                    "toolcall_delta" => {
-                        let content_index = assistant_event
-                            .get("contentIndex")
-                            .and_then(|v| v.as_u64())
-                            .unwrap_or(0) as usize;
-                        let delta = assistant_event
-                            .get("delta")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("")
-                            .to_string();
-                        if delta.is_empty() {
-                            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
-                        } else {
-                            PiRpcEvent::ToolCallDelta {
-                                content_index,
-                                delta,
-                            }
-                        }
-                    }
-                    "toolcall_end" => {
-                        let content_index = assistant_event
-                            .get("contentIndex")
-                            .and_then(|v| v.as_u64())
-                            .unwrap_or(0) as usize;
-                        if let Some(tool_call) = assistant_event.get("toolCall") {
-                            let tool_call_id = tool_call
-                                .get("id")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("")
-                                .to_string();
-                            let tool_name = tool_call
-                                .get("name")
-                                .and_then(|v| v.as_str())
-                                .unwrap_or("tool")
-                                .to_string();
-                            let args_json = tool_call
-                                .get("input")
-                                .map(|v| v.to_string())
-                                .unwrap_or_else(|| "{}".to_string());
-                            PiRpcEvent::ToolCallEnd {
-                                content_index,
-                                tool_call_id,
-                                tool_name,
-                                args_json,
-                            }
-                        } else {
-                            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
-                        }
-                    }
-                    _ => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
-                }
-            } else {
-                PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
-            }
-        }
-        "tool_execution_start" => {
-            let id = val["toolCallId"].as_str().unwrap_or("").to_string();
-            let name = val["toolName"].as_str().unwrap_or("tool").to_string();
-            let input = val["args"].clone();
-            PiRpcEvent::ToolUse { id, name, input }
-        }
-        "tool_execution_end" => {
-            let tool_use_id = val["toolCallId"].as_str().unwrap_or("").to_string();
-            let content = val["result"]
-                .get("content")
-                .and_then(|c| c.as_array())
-                .and_then(|arr| arr.first())
-                .and_then(|block| block.get("text"))
-                .and_then(|v| v.as_str())
-                .unwrap_or("")
-                .to_string();
-            let is_error = val["isError"].as_bool().unwrap_or(false);
-            let details = val
-                .get("result")
-                .and_then(|result| result.get("details"))
-                .cloned();
-            PiRpcEvent::ToolResult {
-                tool_use_id,
-                content,
-                is_error,
-                details,
-            }
-        }
-        "extension_ui_request" => {
-            let method = val["method"].as_str().unwrap_or("notify").to_string();
-            match method.as_str() {
-                "select" => PiRpcEvent::Question {
-                    id: val["id"].as_str().unwrap_or("").to_string(),
-                    method,
-                    title: val["title"].as_str().map(|s| s.to_string()),
-                    options: val["options"].as_array().map(|arr| {
-                        arr.iter()
-                            .filter_map(|v| v.as_str().map(|s| s.to_string()))
-                            .collect()
-                    }),
-                    message: None,
-                },
-                "confirm" => PiRpcEvent::Question {
-                    id: val["id"].as_str().unwrap_or("").to_string(),
-                    method,
-                    title: None,
-                    options: None,
-                    message: val["message"].as_str().map(|s| s.to_string()),
-                },
-                "input" | "editor" => PiRpcEvent::Question {
-                    id: val["id"].as_str().unwrap_or("").to_string(),
-                    method,
-                    title: None,
-                    options: None,
-                    message: val["placeholder"].as_str().map(|s| s.to_string()),
-                },
-                // Fire-and-forget: setStatus, notify, setWidget — skip them
-                _ => PiRpcEvent::Skipped(PiRpcSkippedReason::FireAndForget),
-            }
-        }
+    match val["type"].as_str().unwrap_or("") {
+        "message_update" => map_message_update_event(&val),
+        "tool_execution_start" => map_tool_execution_start_event(&val),
+        "tool_execution_end" => map_tool_execution_end_event(&val),
+        "extension_ui_request" => map_extension_ui_request_event(&val),
         "agent_end" => PiRpcEvent::Done,
-        "compaction_start" => PiRpcEvent::CompactionStart {
-            reason: val
-                .get("reason")
-                .and_then(|v| v.as_str())
-                .unwrap_or("manual")
-                .to_string(),
-        },
-        "compaction_end" => PiRpcEvent::CompactionEnd {
-            reason: val
-                .get("reason")
-                .and_then(|v| v.as_str())
-                .unwrap_or("manual")
-                .to_string(),
-            result: val.get("result").cloned(),
-            aborted: val
-                .get("aborted")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false),
-            will_retry: val
-                .get("willRetry")
-                .and_then(|v| v.as_bool())
-                .unwrap_or(false),
-            error_message: val
-                .get("errorMessage")
-                .and_then(|v| v.as_str())
-                .map(|s| s.to_string()),
-        },
-        "error" | "extension_error" => {
-            let error_value = val.get("error");
-            let msg = error_value
-                .and_then(|e| e.get("message"))
-                .and_then(|v| v.as_str())
-                .or_else(|| error_value.and_then(|v| v.as_str()))
-                .unwrap_or("Unknown error")
-                .to_string();
-            PiRpcEvent::Error {
-                is_context_overflow: text_mentions_context_overflow(&msg)
-                    || error_value.is_some_and(json_mentions_context_overflow),
-                message: msg,
-            }
-        }
-        "response" => {
-            // Already handled above; this is a fallback for malformed responses
-            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
-        }
+        "compaction_start" => map_compaction_start_event(&val),
+        "compaction_end" => map_compaction_end_event(&val),
+        "error" | "extension_error" => map_error_event(&val),
+        "response" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
         "message_end" => PiRpcEvent::MessageEnd,
-        // Other events (turn_start, turn_end, message_start, agent_start, auto_retry_*) — ignore
         _ => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
+    }
+}
+
+fn map_json_parse_error(raw: &str) -> PiRpcEvent {
+    PiRpcEvent::Error {
+        message: format!("Failed to parse JSONL: {raw}"),
+        is_context_overflow: false,
+    }
+}
+
+fn map_response_event(val: &serde_json::Value) -> Option<PiRpcEvent> {
+    if val.get("type").and_then(|v| v.as_str()) != Some("response") {
+        return None;
+    }
+
+    val.get("command")
+        .and_then(|v| v.as_str())
+        .map(|command| PiRpcEvent::Response {
+            command: command.to_string(),
+            data: val.get("data").cloned().unwrap_or(serde_json::Value::Null),
+            success: val
+                .get("success")
+                .and_then(|v| v.as_bool())
+                .unwrap_or(false),
+        })
+}
+
+fn map_message_update_event(val: &serde_json::Value) -> PiRpcEvent {
+    let Some(assistant_event) = val.get("assistantMessageEvent") else {
+        return PiRpcEvent::Skipped(PiRpcSkippedReason::Internal);
+    };
+
+    match assistant_event
+        .get("type")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+    {
+        "text_delta" => map_text_delta_event(assistant_event),
+        "thinking_start" => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
+        "thinking_delta" => map_thinking_delta_event(assistant_event),
+        "thinking_end" => PiRpcEvent::ThinkingEnd,
+        "toolcall_start" => map_toolcall_start_event(val, assistant_event),
+        "toolcall_delta" => map_toolcall_delta_event(assistant_event),
+        "toolcall_end" => map_toolcall_end_event(assistant_event),
+        _ => PiRpcEvent::Skipped(PiRpcSkippedReason::Internal),
+    }
+}
+
+fn map_text_delta_event(assistant_event: &serde_json::Value) -> PiRpcEvent {
+    let delta = assistant_event
+        .get("delta")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if delta.is_empty() {
+        PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
+    } else {
+        PiRpcEvent::TextDelta(delta)
+    }
+}
+
+fn map_thinking_delta_event(assistant_event: &serde_json::Value) -> PiRpcEvent {
+    let delta = assistant_event
+        .get("delta")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if delta.is_empty() {
+        PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
+    } else {
+        PiRpcEvent::ThinkingDelta(delta)
+    }
+}
+
+fn map_toolcall_start_event(
+    val: &serde_json::Value,
+    assistant_event: &serde_json::Value,
+) -> PiRpcEvent {
+    let content_index = message_update_content_index(assistant_event);
+    let (tool_call_id, tool_name) = message_tool_use_at_content_index(val, content_index)
+        .map(|block| {
+            (
+                block
+                    .get("id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                block
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+            )
+        })
+        .unwrap_or_else(|| (String::new(), String::new()));
+
+    PiRpcEvent::ToolCallStart {
+        content_index,
+        tool_name,
+        tool_call_id,
+    }
+}
+
+fn map_toolcall_delta_event(assistant_event: &serde_json::Value) -> PiRpcEvent {
+    let content_index = message_update_content_index(assistant_event);
+    let delta = assistant_event
+        .get("delta")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .to_string();
+    if delta.is_empty() {
+        PiRpcEvent::Skipped(PiRpcSkippedReason::Internal)
+    } else {
+        PiRpcEvent::ToolCallDelta {
+            content_index,
+            delta,
+        }
+    }
+}
+
+fn map_toolcall_end_event(assistant_event: &serde_json::Value) -> PiRpcEvent {
+    let content_index = message_update_content_index(assistant_event);
+    let Some(tool_call) = assistant_event.get("toolCall") else {
+        return PiRpcEvent::Skipped(PiRpcSkippedReason::Internal);
+    };
+
+    PiRpcEvent::ToolCallEnd {
+        content_index,
+        tool_call_id: tool_call
+            .get("id")
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        tool_name: tool_call
+            .get("name")
+            .and_then(|v| v.as_str())
+            .unwrap_or("tool")
+            .to_string(),
+        args_json: tool_call
+            .get("input")
+            .map(|v| v.to_string())
+            .unwrap_or_else(|| "{}".to_string()),
+    }
+}
+
+fn message_update_content_index(assistant_event: &serde_json::Value) -> usize {
+    assistant_event
+        .get("contentIndex")
+        .and_then(|v| v.as_u64())
+        .unwrap_or(0) as usize
+}
+
+fn message_tool_use_at_content_index(
+    val: &serde_json::Value,
+    content_index: usize,
+) -> Option<&serde_json::Value> {
+    // Match by assistantMessageEvent.contentIndex; taking the first tool_use can
+    // associate streamed edit args with a previous read/bash call.
+    val.get("message")
+        .and_then(|m| m.get("content"))
+        .and_then(|c| c.as_array())
+        .and_then(|blocks| blocks.get(content_index))
+        .filter(|block| block.get("type").and_then(|v| v.as_str()) == Some("tool_use"))
+}
+
+fn map_tool_execution_start_event(val: &serde_json::Value) -> PiRpcEvent {
+    PiRpcEvent::ToolUse {
+        id: val["toolCallId"].as_str().unwrap_or("").to_string(),
+        name: val["toolName"].as_str().unwrap_or("tool").to_string(),
+        input: val["args"].clone(),
+    }
+}
+
+fn map_tool_execution_end_event(val: &serde_json::Value) -> PiRpcEvent {
+    PiRpcEvent::ToolResult {
+        tool_use_id: val["toolCallId"].as_str().unwrap_or("").to_string(),
+        content: val["result"]
+            .get("content")
+            .and_then(|c| c.as_array())
+            .and_then(|arr| arr.first())
+            .and_then(|block| block.get("text"))
+            .and_then(|v| v.as_str())
+            .unwrap_or("")
+            .to_string(),
+        is_error: val["isError"].as_bool().unwrap_or(false),
+        details: val
+            .get("result")
+            .and_then(|result| result.get("details"))
+            .cloned(),
+    }
+}
+
+fn map_extension_ui_request_event(val: &serde_json::Value) -> PiRpcEvent {
+    let method = val["method"].as_str().unwrap_or("notify").to_string();
+    match method.as_str() {
+        "select" => PiRpcEvent::Question {
+            id: val["id"].as_str().unwrap_or("").to_string(),
+            method,
+            title: val["title"].as_str().map(|s| s.to_string()),
+            options: val["options"].as_array().map(|arr| {
+                arr.iter()
+                    .filter_map(|v| v.as_str().map(|s| s.to_string()))
+                    .collect()
+            }),
+            message: None,
+        },
+        "confirm" => PiRpcEvent::Question {
+            id: val["id"].as_str().unwrap_or("").to_string(),
+            method,
+            title: None,
+            options: None,
+            message: val["message"].as_str().map(|s| s.to_string()),
+        },
+        "input" | "editor" => PiRpcEvent::Question {
+            id: val["id"].as_str().unwrap_or("").to_string(),
+            method,
+            title: None,
+            options: None,
+            message: val["placeholder"].as_str().map(|s| s.to_string()),
+        },
+        _ => PiRpcEvent::Skipped(PiRpcSkippedReason::FireAndForget),
+    }
+}
+
+fn map_compaction_start_event(val: &serde_json::Value) -> PiRpcEvent {
+    PiRpcEvent::CompactionStart {
+        reason: val
+            .get("reason")
+            .and_then(|v| v.as_str())
+            .unwrap_or("manual")
+            .to_string(),
+    }
+}
+
+fn map_compaction_end_event(val: &serde_json::Value) -> PiRpcEvent {
+    PiRpcEvent::CompactionEnd {
+        reason: val
+            .get("reason")
+            .and_then(|v| v.as_str())
+            .unwrap_or("manual")
+            .to_string(),
+        result: val.get("result").cloned(),
+        aborted: val
+            .get("aborted")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+        will_retry: val
+            .get("willRetry")
+            .and_then(|v| v.as_bool())
+            .unwrap_or(false),
+        error_message: val
+            .get("errorMessage")
+            .and_then(|v| v.as_str())
+            .map(|s| s.to_string()),
+    }
+}
+
+fn map_error_event(val: &serde_json::Value) -> PiRpcEvent {
+    let error_value = val.get("error");
+    let message = error_value
+        .and_then(|e| e.get("message"))
+        .and_then(|v| v.as_str())
+        .or_else(|| error_value.and_then(|v| v.as_str()))
+        .unwrap_or("Unknown error")
+        .to_string();
+
+    PiRpcEvent::Error {
+        is_context_overflow: text_mentions_context_overflow(&message)
+            || error_value.is_some_and(json_mentions_context_overflow),
+        message,
     }
 }
 
