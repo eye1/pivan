@@ -2,6 +2,7 @@ import { createAsyncThunk } from "@reduxjs/toolkit";
 import {
   buildGuidedCreateTaskPrompt,
   createGuidedTaskSessionId,
+  guidedCreateTaskCategoryLabel,
   type GuidedCreateTaskIntake,
 } from "../../lib/guidedTaskCreation";
 import { formatError } from "../../lib/format";
@@ -19,7 +20,8 @@ function sessionNameFor(intake: GuidedCreateTaskIntake, sessionId: string) {
           .replace(/[^a-z0-9]+/gi, "-")
           .replace(/^-|-$/g, "")
           .toLowerCase()}`;
-  return `Create task ${target} ${sessionId}`.slice(0, 120);
+  const category = guidedCreateTaskCategoryLabel(intake).replace(/[^a-z0-9]+/gi, "-");
+  return `Create task ${category} ${target} ${sessionId}`.slice(0, 120);
 }
 
 export const startGuidedCreateTaskSession = createAsyncThunk<
@@ -59,7 +61,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
         piRpcSessionRegistered({
           cockpitSessionId,
           rpcSessionId,
-          label: `Create task · ${targetLabel}`,
+          label: `Create task · ${guidedCreateTaskCategoryLabel(intake)} · ${targetLabel}`,
         }),
       );
       dispatch(userLiveSessionChanged(cockpitSessionId));

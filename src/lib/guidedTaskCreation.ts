@@ -4,8 +4,32 @@ type GuidedCreateTaskTarget =
   | { mode: "existing"; epicId: string }
   | { mode: "new"; proposedEpicName: string };
 
+export const GUIDED_CREATE_TASK_CATEGORIES = [
+  {
+    id: "friction-scan",
+    label: "friction scan",
+    description: "Find task ideas from recent Pi-session friction.",
+  },
+  {
+    id: "increase-test-coverage",
+    label: "increase test coverage",
+    description: "Identify high-ROI additive tests from coverage gaps.",
+  },
+  {
+    id: "improve-code-abstraction-refactoring",
+    label: "improve code abstraction/refactoring",
+    description: "Find bounded behavior-preserving refactor candidates.",
+  },
+] as const;
+
+export type GuidedCreateTaskCategoryId = (typeof GUIDED_CREATE_TASK_CATEGORIES)[number]["id"];
+
+export const GUIDED_CREATE_TASK_FRICTION_LOOKBACKS = [5, 10, 20] as const;
+
 export type GuidedCreateTaskIntake = {
   idea: string;
+  category: GuidedCreateTaskCategoryId | "";
+  frictionLookbackSessions?: number;
   target: GuidedCreateTaskTarget;
 };
 
@@ -37,6 +61,18 @@ export function validateGuidedCreateTaskIntake(
 ): GuidedCreateTaskValidation {
   const errors: string[] = [];
   if (!compact(intake.idea)) errors.push("Describe the task idea before starting clarification.");
+
+  if (!GUIDED_CREATE_TASK_CATEGORIES.some((category) => category.id === intake.category)) {
+    errors.push("Select a quick task category before starting clarification.");
+  }
+  if (
+    intake.category === "friction-scan" &&
+    !GUIDED_CREATE_TASK_FRICTION_LOOKBACKS.some(
+      (lookback) => lookback === intake.frictionLookbackSessions,
+    )
+  ) {
+    errors.push("Choose a bounded recent-session lookback for the friction scan.");
+  }
 
   const { target } = intake;
   if (target.mode === "existing") {
@@ -79,6 +115,43 @@ function existingEpicTargetSummary(epic: EpicSummary | null, epicId: string): st
   ].join("\n");
 }
 
+function categoryForIntake(intake: GuidedCreateTaskIntake) {
+  return GUIDED_CREATE_TASK_CATEGORIES.find((category) => category.id === intake.category);
+}
+
+export function guidedCreateTaskCategoryLabel(intake: GuidedCreateTaskIntake): string {
+  return categoryForIntake(intake)?.label ?? "uncategorized";
+}
+
+function categoryGuidance(intake: GuidedCreateTaskIntake): string {
+  switch (intake.category) {
+    case "friction-scan":
+      return [
+        `Category-specific analysis: friction scan`,
+        `- Inspect at most ${intake.frictionLookbackSessions} recent Pi sessions across this workspace; keep the scan bounded and summarize the evidence used.`,
+        "- Look for operator corrections, failed tool calls, command retries, wrong initial approaches, and research-heavy/codebase-scanning friction that indicates reusable work.",
+        "- Classify findings by routing layer before drafting: task-scope items stay in the affected task, epic-scope work may become a task in the selected epic, and harness/process findings must follow the E0006 proposed-stub rules from CLAUDE.md/rh-checkpoint rather than being forced into the selected epic.",
+        "- Prefer one clearly scoped candidate task over a grab bag; explain any discarded findings briefly in the final draft.",
+      ].join("\n");
+    case "increase-test-coverage":
+      return [
+        "Category-specific analysis: increase test coverage",
+        "- Inspect relevant coverage reports, existing test layout, and nearby source seams before proposing scope.",
+        "- Favor high-ROI additive tests that document current behavior and reduce regression risk; do not propose broad rewrites just to raise percentages.",
+        "- Identify the exact validation command(s), fixture needs, and files likely to change before drafting the ticket.",
+      ].join("\n");
+    case "improve-code-abstraction-refactoring":
+      return [
+        "Category-specific analysis: improve code abstraction/refactoring",
+        "- Inspect code hotspots, ownership boundaries, and architecture docs before proposing scope.",
+        "- Keep the candidate bounded and behavior-preserving, with validation seams and rollback risk called out explicitly.",
+        "- Avoid vague cleanup tickets; draft around a specific abstraction boundary or repeated pattern with observable maintainability benefit.",
+      ].join("\n");
+    default:
+      return "Category-specific analysis: unavailable — stop and ask the operator to select a quick task category.";
+  }
+}
+
 export function buildGuidedCreateTaskPrompt({
   intake,
   workspace,
@@ -93,6 +166,11 @@ export function buildGuidedCreateTaskPrompt({
 
   const selectedEpic = selectedEpicForIntake(intake, workspace);
   const target = intake.target;
+  const category = categoryForIntake(intake);
+  const frictionLookbackLine =
+    intake.category === "friction-scan"
+      ? `\n- Friction lookback: ${intake.frictionLookbackSessions} recent Pi sessions maximum`
+      : "";
   const targetSummary =
     target.mode === "existing"
       ? existingEpicTargetSummary(selectedEpic, target.epicId)
@@ -109,6 +187,7 @@ export function buildGuidedCreateTaskPrompt({
 
 Launch metadata:
 - Started: ${now.toISOString()}
+- Quick task category: ${category?.label ?? "unknown"}${frictionLookbackLine}
 - Target: ${targetSummary}
 
 Compact workspace context (intentionally not a full epic/task listing):
@@ -116,6 +195,8 @@ ${workspaceContext}
 
 Operator's rough idea:
 ${intake.idea.trim()}
+
+${categoryGuidance(intake)}
 
 Required prereads before drafting any ticket:
 1. Read CLAUDE.md.

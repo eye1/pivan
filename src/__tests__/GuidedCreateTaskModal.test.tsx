@@ -41,7 +41,21 @@ describe("GuidedCreateTaskModal", () => {
     expect(
       screen.queryByLabelText("Start a Pi clarification session with this intake contract."),
     ).not.toBeInTheDocument();
+    expect(
+      screen.getAllByRole("option").map((option) => (option as HTMLOptionElement).textContent),
+    ).toEqual([
+      "Choose a category…",
+      "friction scan",
+      "increase test coverage",
+      "improve code abstraction/refactoring",
+      "Choose an epic…",
+      "E0007 — repohub-gui",
+    ]);
 
+    fireEvent.change(screen.getByLabelText("Quick task category"), {
+      target: { value: "increase-test-coverage" },
+    });
+    fireEvent.change(screen.getByLabelText("Epic"), { target: { value: "E0007" } });
     fireEvent.change(screen.getByLabelText("Rough idea"), {
       target: { value: "Make task creation easier." },
     });
@@ -50,6 +64,8 @@ describe("GuidedCreateTaskModal", () => {
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
     expect(onStart).toHaveBeenCalledWith({
       idea: "Make task creation easier.",
+      category: "increase-test-coverage",
+      frictionLookbackSessions: undefined,
       target: { mode: "existing", epicId: "E0007" },
     });
     expect(onCancel).toHaveBeenCalledTimes(1);
@@ -59,6 +75,9 @@ describe("GuidedCreateTaskModal", () => {
     const onStart = vi.fn(() => Promise.resolve());
     render(<GuidedCreateTaskModal workspace={workspace} onCancel={vi.fn()} onStart={onStart} />);
 
+    fireEvent.change(screen.getByLabelText("Quick task category"), {
+      target: { value: "improve-code-abstraction-refactoring" },
+    });
     fireEvent.change(screen.getByLabelText("Rough idea"), {
       target: { value: "Create a new family of tasks." },
     });
@@ -71,9 +90,38 @@ describe("GuidedCreateTaskModal", () => {
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
     expect(onStart).toHaveBeenCalledWith({
       idea: "Create a new family of tasks.",
+      category: "improve-code-abstraction-refactoring",
+      frictionLookbackSessions: undefined,
       target: { mode: "new", proposedEpicName: "Automation research" },
     });
     expect(screen.getByText(/New epic requests start as clarification/)).toBeInTheDocument();
+  });
+
+  it("shows friction lookback only for friction scans", async () => {
+    const onStart = vi.fn(() => Promise.resolve());
+    render(<GuidedCreateTaskModal workspace={workspace} onCancel={vi.fn()} onStart={onStart} />);
+
+    expect(screen.queryByLabelText("Recent Pi session lookback")).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Quick task category"), {
+      target: { value: "friction-scan" },
+    });
+    expect(screen.getByLabelText("Recent Pi session lookback")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Recent Pi session lookback"), {
+      target: { value: "20" },
+    });
+    fireEvent.change(screen.getByLabelText("Epic"), { target: { value: "E0007" } });
+    fireEvent.change(screen.getByLabelText("Rough idea"), {
+      target: { value: "Find process friction worth ticketing." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Start Pi clarification" }));
+
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(onStart).toHaveBeenCalledWith({
+      idea: "Find process friction worth ticketing.",
+      category: "friction-scan",
+      frictionLookbackSessions: 20,
+      target: { mode: "existing", epicId: "E0007" },
+    });
   });
 
   it("surfaces failed Pi session starts without closing", async () => {
@@ -81,6 +129,10 @@ describe("GuidedCreateTaskModal", () => {
     const onCancel = vi.fn();
     render(<GuidedCreateTaskModal workspace={workspace} onCancel={onCancel} onStart={onStart} />);
 
+    fireEvent.change(screen.getByLabelText("Quick task category"), {
+      target: { value: "increase-test-coverage" },
+    });
+    fireEvent.change(screen.getByLabelText("Epic"), { target: { value: "E0007" } });
     fireEvent.change(screen.getByLabelText("Rough idea"), {
       target: { value: "Make task creation easier." },
     });

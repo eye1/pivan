@@ -57,25 +57,46 @@ describe("guided task creation prompt", () => {
   it("validates idea and existing epic selection", () => {
     const intake: GuidedCreateTaskIntake = {
       idea: "   ",
+      category: "",
       target: { mode: "existing", epicId: "E9999" },
     };
 
     expect(validateGuidedCreateTaskIntake(intake, workspace).errors).toEqual([
       "Describe the task idea before starting clarification.",
+      "Select a quick task category before starting clarification.",
       "Selected epic E9999 is not in the current workspace summary.",
     ]);
   });
 
-  it("builds an existing-epic prompt with canonical reads, duplicate check, and questionnaire fallback", () => {
+  it("requires bounded friction lookback for friction scans", () => {
+    const result = validateGuidedCreateTaskIntake(
+      {
+        idea: "Find recent process friction.",
+        category: "friction-scan",
+        target: { mode: "existing", epicId: "E0007" },
+      },
+      workspace,
+    );
+
+    expect(result.errors).toEqual([
+      "Choose a bounded recent-session lookback for the friction scan.",
+    ]);
+  });
+
+  it("builds a friction-scan prompt with canonical reads, bounded lookback, and questionnaire fallback", () => {
     const prompt = buildGuidedCreateTaskPrompt({
       workspace,
       now: new Date("2026-06-15T12:20:00.000Z"),
       intake: {
         idea: "Add an easier way to create RepoHub tasks from rough ideas.",
+        category: "friction-scan",
+        frictionLookbackSessions: 10,
         target: { mode: "existing", epicId: "E0007" },
       },
     });
 
+    expect(prompt).toContain("Quick task category: friction scan");
+    expect(prompt).toContain("Friction lookback: 10 recent Pi sessions maximum");
     expect(prompt).toContain("Existing epic E0007-repohub-gui");
     expect(prompt).toContain(
       "Compact workspace context (intentionally not a full epic/task listing)",
@@ -94,10 +115,28 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain('"type":"repohub-questionnaire"');
     expect(prompt).toContain("Use RPC-supported input/select/confirm or plain questions");
     expect(prompt).toContain('wait for a "Questionnaire answers:" user message');
+    expect(prompt).toContain("operator corrections, failed tool calls, command retries");
+    expect(prompt).toContain("harness/process findings must follow the E0006 proposed-stub rules");
     expect(prompt).toContain("Ask for explicit operator confirmation before creating files");
     expect(prompt).not.toContain("T221-guided-create-task-ux");
     expect(prompt).not.toContain("unrelated-epic");
     expect(prompt).not.toContain("T999-unrelated-task-noise");
+  });
+
+  it("builds coverage prompt guidance without friction lookback noise", () => {
+    const prompt = buildGuidedCreateTaskPrompt({
+      workspace,
+      intake: {
+        idea: "Find useful tests for the guided task modal.",
+        category: "increase-test-coverage",
+        target: { mode: "existing", epicId: "E0007" },
+      },
+    });
+
+    expect(prompt).toContain("Quick task category: increase test coverage");
+    expect(prompt).toContain("Inspect relevant coverage reports, existing test layout");
+    expect(prompt).toContain("high-ROI additive tests");
+    expect(prompt).not.toContain("Friction lookback:");
   });
 
   it("builds a new-epic prompt as a blocked handoff unless canonical epic creation is available", () => {
@@ -105,10 +144,13 @@ describe("guided task creation prompt", () => {
       workspace,
       intake: {
         idea: "Start a new automation initiative.",
+        category: "improve-code-abstraction-refactoring",
         target: { mode: "new", proposedEpicName: "Automation research" },
       },
     });
 
+    expect(prompt).toContain("Quick task category: improve code abstraction/refactoring");
+    expect(prompt).toContain("behavior-preserving");
     expect(prompt).toContain("New epic intent");
     expect(prompt).toContain("Proposed epic name: Automation research");
     expect(prompt).toContain("the GUI does not directly create new epics");

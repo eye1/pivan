@@ -1,6 +1,10 @@
 import { useMemo, useState } from "react";
-import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
-import { validateGuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
+import type { GuidedCreateTaskCategoryId, GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
+import {
+  GUIDED_CREATE_TASK_CATEGORIES,
+  GUIDED_CREATE_TASK_FRICTION_LOOKBACKS,
+  validateGuidedCreateTaskIntake,
+} from "../lib/guidedTaskCreation";
 import type { WorkspaceSummary } from "../types";
 
 type GuidedCreateTaskStage = "draft" | "starting" | "failed";
@@ -14,10 +18,11 @@ export function GuidedCreateTaskModal({
   onCancel: () => void;
   onStart: (intake: GuidedCreateTaskIntake) => Promise<void>;
 }) {
-  const defaultEpicId = workspace?.epics[0]?.id ?? "";
   const [idea, setIdea] = useState("");
+  const [category, setCategory] = useState<GuidedCreateTaskCategoryId | "">("");
+  const [frictionLookbackSessions, setFrictionLookbackSessions] = useState<number>(10);
   const [targetMode, setTargetMode] = useState<"existing" | "new">("existing");
-  const [epicId, setEpicId] = useState(defaultEpicId);
+  const [epicId, setEpicId] = useState("");
   const [proposedEpicName, setProposedEpicName] = useState("");
   const [stage, setStage] = useState<GuidedCreateTaskStage>("draft");
   const [error, setError] = useState<string | null>(null);
@@ -25,12 +30,14 @@ export function GuidedCreateTaskModal({
   const intake: GuidedCreateTaskIntake = useMemo(
     () => ({
       idea,
+      category,
+      frictionLookbackSessions: category === "friction-scan" ? frictionLookbackSessions : undefined,
       target:
         targetMode === "existing"
           ? { mode: "existing", epicId }
           : { mode: "new", proposedEpicName },
     }),
-    [epicId, idea, proposedEpicName, targetMode],
+    [category, epicId, frictionLookbackSessions, idea, proposedEpicName, targetMode],
   );
   const validation = validateGuidedCreateTaskIntake(intake, workspace);
   const canStart = validation.valid && stage !== "starting";
@@ -61,6 +68,49 @@ export function GuidedCreateTaskModal({
           Capture the rough idea and choose where it belongs. Pi will clarify the details before
           creating any task ticket.
         </p>
+
+        <label className="modal-label" htmlFor="guided-task-category">
+          Quick task category
+          <select
+            id="guided-task-category"
+            className="modal-input"
+            value={category}
+            onChange={(event) => setCategory(event.target.value as GuidedCreateTaskCategoryId | "")}
+            disabled={stage === "starting"}
+          >
+            <option value="">Choose a category…</option>
+            {GUIDED_CREATE_TASK_CATEGORIES.map((quickCategory) => (
+              <option key={quickCategory.id} value={quickCategory.id}>
+                {quickCategory.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        {category ? (
+          <p className="modal-help-text guided-create-task-category-help">
+            {GUIDED_CREATE_TASK_CATEGORIES.find((quickCategory) => quickCategory.id === category)
+              ?.description ?? ""}
+          </p>
+        ) : null}
+
+        {category === "friction-scan" ? (
+          <label className="modal-label" htmlFor="guided-task-friction-lookback">
+            Recent Pi session lookback
+            <select
+              id="guided-task-friction-lookback"
+              className="modal-input"
+              value={frictionLookbackSessions}
+              onChange={(event) => setFrictionLookbackSessions(Number(event.target.value))}
+              disabled={stage === "starting"}
+            >
+              {GUIDED_CREATE_TASK_FRICTION_LOOKBACKS.map((lookback) => (
+                <option key={lookback} value={lookback}>
+                  Last {lookback} sessions
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
 
         <label className="modal-label" htmlFor="guided-task-idea">
           Rough idea
@@ -108,6 +158,7 @@ export function GuidedCreateTaskModal({
               onChange={(event) => setEpicId(event.target.value)}
               disabled={!workspace || stage === "starting"}
             >
+              <option value="">Choose an epic…</option>
               {workspace?.epics.map((epic) => (
                 <option key={epic.path} value={epic.id}>
                   {epic.id} — {epic.slug}
