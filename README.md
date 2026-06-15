@@ -72,6 +72,14 @@ scripts/prod_app_identity.sh
 
 Why: RepoHub GUI spawns `pi --mode rpc` itself, so Pi subprocess screenshots are attributed to the app process tree. A stable installed/signed `.app` gives macOS TCC a durable identity for Screen Recording across frequent rebuilds. Dev-mode or CLI screenshot helpers are different: those `screencapture` calls are attributed to the terminal/agent process that runs the helper.
 
+For task smoke screenshots, use the production-app-owned native bridge helper rather than terminal-owned `screencapture`. Production RepoHub GUI can launch dev builds as screenshot targets, but only the stable signed production app should own Screen Recording/capture:
+
+```bash
+REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window_native.sh \
+  "tmp/screenshots/T123-native-window-$(date +%Y%m%d-%H%M%S).png" \
+  "RepoHub GUI Dev t123"
+```
+
 To verify the production Pi-owned path, use the dedicated diagnostic helper after launching the production smoke bridge. It asks the production app's Pi session to screenshot another app (Calculator by default) and records the `RepoHub GUI -> pi -> bash -> screencapture` process chain plus PNG validation:
 
 ```bash

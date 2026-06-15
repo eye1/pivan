@@ -4,6 +4,7 @@ mod file_watcher;
 mod git_ops;
 mod memory_ops;
 mod pi_rpc_ops;
+mod screenshot_ops;
 mod session_id_ops;
 pub mod single_instance;
 mod state_log;

@@ -349,12 +349,13 @@ Screenshots can be omitted when the task is non-visual, when the screenshot woul
 Implementation:
 
 - `scripts/window_id.swift` locates an on-screen Tauri window by owner/title substring (`repohub-gui` by default) and activates it.
-- `scripts/capture_app_window.sh` calls `screencapture -l <window-id>` from the shell that runs the helper.
+- `scripts/capture_app_window_native.sh` locates the target window, then asks the running RepoHub GUI bridge to capture it from inside the app-owned process tree. Use this for task smoke screenshots, especially when production RepoHub GUI is capturing a dev build it launched.
+- `scripts/capture_app_window.sh` calls `screencapture -l <window-id>` from the shell that runs the helper. It is a legacy/manual fallback, not the required task-smoke path.
 - `scripts/prod_pi_screenshot_diagnostic.sh` drives the production bridge, opens another app (Calculator by default), asks the production Pi RPC session to run `screencapture`, and records PNG validation plus the process chain.
 
-macOS Screen Recording permission is required for the responsible process running the capture. In dev-mode agent smoke runs this is usually the terminal/harness process. In production Pi RPC smoke runs, RepoHub GUI spawns `pi --mode rpc`, so screenshots initiated by Pi are attributed to the RepoHub GUI app process tree. Install production builds to a stable path with `./install-prod.sh`, preferably signed with a stable local codesign identity, then grant Screen Recording once to `RepoHub GUI` in macOS Settings → Privacy & Security.
+macOS Screen Recording permission is required for the responsible process running the capture. For normal task smoke, the responsible process must be the stable production RepoHub GUI app, not the dev build and not the terminal. Production RepoHub GUI may create/launch dev builds during agentic coding, but screenshot requests should go through the production bridge/native capture path so only the stable signed production app needs Screen Recording permission. Dev builds are screenshot targets only; they should not capture other apps.
 
-If `scripts/capture_app_window.sh` fails from a terminal/dev-agent smoke, fix the terminal/agent Screen Recording grant or use bridge assertions as smoke evidence; repeatedly toggling RepoHub GUI will not help that path. If production Pi RPC capture is in question, run `scripts/prod_pi_screenshot_diagnostic.sh` and include its screenshot path, diagnostics path, and `scripts/prod_app_identity.sh` output so the next step is based on the actual path/signature/fallback/process-tree state.
+If terminal-owned `scripts/capture_app_window.sh` fails, do not ask the operator to grant Screen Recording to each generated dev identity. Switch the smoke to `scripts/capture_app_window_native.sh` against the production bridge so the stable production app owns the capture. If production Pi RPC capture is in question, run `scripts/prod_pi_screenshot_diagnostic.sh` and include its screenshot path, diagnostics path, and `scripts/prod_app_identity.sh` output so the next step is based on the actual path/signature/fallback/process-tree state.
 
 ## Smoke-test helper
 
@@ -370,6 +371,13 @@ If `scripts/capture_app_window.sh` fails from a terminal/dev-agent smoke, fix th
 SCREENSHOT="tmp/screenshots/T123-pi-bridge-smoke-$(date +%Y%m%d-%H%M%S).png"
 scripts/smoke_pi_bridge.sh "$SCREENSHOT" \
   "Smoke test: reply with exactly 'repohub gui smoke ok' and do not edit files."
+```
+
+For production-owned screenshots of a dev build/task window, use the native bridge helper and target the dev app's owner/title, while pointing `REPOHUB_CAPTURE_BRIDGE_PORT` at the production bridge (default `17654`):
+
+```bash
+SCREENSHOT="tmp/screenshots/T123-native-window-$(date +%Y%m%d-%H%M%S).png"
+REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window_native.sh "$SCREENSHOT" "RepoHub GUI Dev t123"
 ```
 
 For production Screen Recording/TCC diagnosis, use the Pi-owned cross-app screenshot helper instead of the terminal-owned `capture_app_window.sh` path:
@@ -418,6 +426,7 @@ Scripts:
 - `scripts/dev_bridge.sh` (`wait-health` is the standard bounded readiness gate after `launch-dev.sh`)
 - `scripts/launch_prod_smoke_bridge.sh`
 - `scripts/capture_app_window.sh`
+- `scripts/capture_app_window_native.sh`
 - `scripts/window_id.swift`
 - `scripts/smoke_pi_bridge.sh`
 - `scripts/prod_pi_screenshot_diagnostic.sh`

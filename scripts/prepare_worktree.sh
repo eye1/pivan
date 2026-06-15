@@ -122,7 +122,7 @@ fi
 cargo metadata --manifest-path src-tauri/Cargo.toml --format-version=1 --no-deps >/dev/null
 
 info "Checking dev-smoke helpers"
-for script in launch-dev.sh scripts/dev_bridge.sh scripts/smoke_pi_bridge.sh scripts/capture_app_window.sh scripts/prod_pi_screenshot_diagnostic.sh; do
+for script in launch-dev.sh scripts/dev_bridge.sh scripts/smoke_pi_bridge.sh scripts/capture_app_window.sh scripts/capture_app_window_native.sh scripts/prod_pi_screenshot_diagnostic.sh; do
   [ -x "$script" ] || fail "$script must exist and be executable"
 done
 if ! grep -q 'wait-health' scripts/dev_bridge.sh; then

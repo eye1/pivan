@@ -16,6 +16,7 @@ Usage:
   scripts/dev_bridge.sh toggle-cockpit
   scripts/dev_bridge.sh open-pi-session
   scripts/dev_bridge.sh send-pi-input <text>
+  scripts/dev_bridge.sh capture-window <window-id> <out>
   scripts/dev_bridge.sh open-git-diff <path>
   scripts/dev_bridge.sh close-active-tab
   scripts/dev_bridge.sh close-all-diff-tabs
@@ -36,6 +37,7 @@ Examples:
   scripts/dev_bridge.sh open-cockpit
   scripts/dev_bridge.sh open-pi-session
   scripts/dev_bridge.sh send-pi-input 'Say smoke ok and stop.'
+  scripts/dev_bridge.sh capture-window 12345 tmp/screenshots/native.png
   scripts/dev_bridge.sh open-git-diff '/abs/path/to/file.ts'
   scripts/dev_bridge.sh assert-selector '.tab-panel-inner.is-active'
   scripts/dev_bridge.sh wait-for-text 'SmokeBridge' 5000
@@ -112,6 +114,10 @@ json_type() {
   python3 -c 'import json,sys; print(json.dumps({"type":sys.argv[1]}))' "$1"
 }
 
+json_capture_window() {
+  python3 -c 'import json,sys; print(json.dumps({"type":"capture-window","windowId":int(sys.argv[1]),"out":sys.argv[2],"responseTimeoutMs":30000}))' "$1" "$2"
+}
+
 json_with_path() {
   python3 -c 'import json,sys; print(json.dumps({"type":sys.argv[1],"path":sys.argv[2]}))' "$1" "$2"
 }
@@ -151,6 +157,10 @@ case "${1:-}" in
     ;;
   get-state|get-memory|get-dom-stats|open-cockpit|toggle-cockpit|open-pi-session|close-active-tab|close-all-diff-tabs)
     json_type "$1" | while IFS= read -r json; do post_json "$json"; done
+    ;;
+  capture-window)
+    if [ $# -ne 3 ]; then usage >&2; exit 2; fi
+    json_capture_window "$2" "$3" | while IFS= read -r json; do post_json "$json"; done
     ;;
   open-git-diff)
     if [ $# -ne 2 ]; then usage >&2; exit 2; fi

@@ -223,6 +223,10 @@ fn handle_request<R: Runtime>(
             JsonValue::String(request_id.clone()),
         );
 
+    if command_type == "capture-window" {
+        return Ok(handle_capture_window_command(&payload, &request_id));
+    }
+
     let pending = register_pending_command(&request_id);
     app.emit("repohub-dev-bridge", payload.clone())
         .map_err(|err| {
@@ -246,6 +250,49 @@ fn handle_request<R: Runtime>(
             "result": result,
         }),
     ))
+}
+
+fn handle_capture_window_command(payload: &JsonValue, request_id: &str) -> String {
+    let window_id = payload
+        .get("windowId")
+        .or_else(|| payload.get("window_id"))
+        .and_then(|value| value.as_u64())
+        .and_then(|value| u32::try_from(value).ok())
+        .unwrap_or(0);
+    let output_path = payload
+        .get("out")
+        .or_else(|| payload.get("outputPath"))
+        .or_else(|| payload.get("output_path"))
+        .and_then(|value| value.as_str())
+        .unwrap_or("");
+
+    match crate::screenshot_ops::capture_window(window_id, output_path) {
+        Ok(result) => json_response(
+            200,
+            &serde_json::json!({
+                "ok": true,
+                "accepted": "capture-window",
+                "requestId": request_id,
+                "result": result,
+            }),
+        ),
+        Err(error) => json_response(
+            409,
+            &serde_json::json!({
+                "ok": false,
+                "accepted": "capture-window",
+                "requestId": request_id,
+                "result": {
+                    "ok": false,
+                    "error": error,
+                    "windowId": window_id,
+                    "outputPath": output_path,
+                    "captureOwnerPid": std::process::id(),
+                    "captureOwnerProcess": "RepoHub GUI",
+                },
+            }),
+        ),
+    }
 }
 
 fn next_request_id() -> String {
