@@ -344,6 +344,13 @@ export function EditorArea() {
     void dispatch(openTaskArtifactForTask({ task, fileName }));
   }
 
+  const showRefreshButton =
+    showKanbanBoard ||
+    (!showKanbanBoard &&
+      ((activeTab?.isMarkdown && activeTab.kind !== "ai-message") ||
+        activeTab?.kind === "live-cockpit" ||
+        activeTab?.kind === "git-diff"));
+
   return (
     <section className="panel editor-panel">
       <div className="panel-header editor-tabs">
@@ -397,96 +404,113 @@ export function EditorArea() {
           </div>
         ) : null}
 
-        {showKanbanBoard ||
-        (!showKanbanBoard &&
-          ((activeTab?.isMarkdown && activeTab.kind !== "ai-message") ||
-            activeTab?.kind === "live-cockpit" ||
-            activeTab?.kind === "git-diff")) ? (
-          <div className="tab-strip">
-            <button className="tab" onClick={handleRefreshTab} title="Refresh content">
-              ↺
+        <div className="editor-toolbar-actions" aria-label="Editor toolbar actions">
+          {showRefreshButton ? (
+            <div className="editor-toolbar-group">
+              <button className="tab" onClick={handleRefreshTab} title="Refresh content">
+                ↺
+              </button>
+            </div>
+          ) : null}
+          {showRefreshButton ? (
+            <span className="editor-toolbar-divider" aria-hidden="true" />
+          ) : null}
+
+          <div className="editor-toolbar-group">
+            {/* Guided task creation */}
+            <button
+              className={`editor-action-btn${showGuidedCreateTask ? " active" : ""}`}
+              onClick={() => setShowGuidedCreateTask(true)}
+              title="Create task"
+              aria-label="Create task"
+            >
+              +T
             </button>
           </div>
-        ) : null}
 
-        {/* Guided task creation */}
-        <button
-          className={`editor-action-btn${showGuidedCreateTask ? " active" : ""}`}
-          onClick={() => setShowGuidedCreateTask(true)}
-          title="Create task"
-          aria-label="Create task"
-        >
-          +T
-        </button>
+          <span className="editor-toolbar-divider" aria-hidden="true" />
 
-        {/* App settings */}
-        <button
-          className={`editor-action-btn${showAppSettings ? " active" : ""}`}
-          onClick={() => setShowAppSettings(true)}
-          title="App Settings"
-          aria-label="App Settings"
-        >
-          <svg
-            viewBox="0 0 16 16"
-            width="14"
-            height="14"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          >
-            <path d="M2.5 4h11" />
-            <path d="M2.5 8h11" />
-            <path d="M2.5 12h11" />
-            <circle cx="6" cy="4" r="1.4" fill="currentColor" stroke="none" />
-            <circle cx="10" cy="8" r="1.4" fill="currentColor" stroke="none" />
-            <circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none" />
-          </svg>
-        </button>
+          <div className="editor-toolbar-group">
+            {/* Kanban board toggle */}
+            <button
+              className={`editor-action-btn${showKanbanBoard ? " active" : ""}`}
+              onClick={toggleKanbanBoard}
+              title="Toggle Kanban board (⌘⇧B)"
+              aria-label="Toggle Kanban board"
+            >
+              ▦
+            </button>
 
-        {/* Dictation */}
-        <button
-          className={`editor-action-btn${dictationState.kind === "listening" ? " active" : ""}`}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={toggleDictation}
-          title={
-            dictationState.kind === "listening" ? "Stop dictation (F5)" : "Start dictation (F5)"
-          }
-        >
-          🎤
-        </button>
+            {/* Cockpit toggle */}
+            <button
+              className={`editor-action-btn${!showKanbanBoard && activeTab?.kind === "live-cockpit" ? " active" : ""}`}
+              onClick={handleCockpitToggle}
+              title="Toggle cockpit (⌘⇧K)"
+            >
+              ⚙
+            </button>
+          </div>
 
-        {/* Kanban board toggle */}
-        <button
-          className={`editor-action-btn${showKanbanBoard ? " active" : ""}`}
-          onClick={toggleKanbanBoard}
-          title="Toggle Kanban board (⌘⇧B)"
-          aria-label="Toggle Kanban board"
-        >
-          ▦
-        </button>
+          <span className="editor-toolbar-divider" aria-hidden="true" />
 
-        {/* Cockpit toggle */}
-        <button
-          className={`editor-action-btn${!showKanbanBoard && activeTab?.kind === "live-cockpit" ? " active" : ""}`}
-          onClick={handleCockpitToggle}
-          title="Toggle cockpit (⌘⇧K)"
-        >
-          ⚙
-        </button>
+          <div className="editor-toolbar-group">
+            {/* Dictation */}
+            <button
+              className={`editor-action-btn${dictationState.kind === "listening" ? " active" : ""}`}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={toggleDictation}
+              title={
+                dictationState.kind === "listening" ? "Stop dictation (F5)" : "Start dictation (F5)"
+              }
+            >
+              🎤
+            </button>
+          </div>
 
-        {/* About */}
-        <button
-          className={`editor-action-btn${showAbout ? " active" : ""}`}
-          onClick={() => setShowAbout(true)}
-          title="About RepoHub GUI"
-          aria-label="About RepoHub GUI"
-        >
-          ⓘ
-        </button>
+          <span className="editor-toolbar-divider" aria-hidden="true" />
 
-        <MemoryIndicator />
+          <div className="editor-toolbar-group">
+            {/* App settings */}
+            <button
+              className={`editor-action-btn${showAppSettings ? " active" : ""}`}
+              onClick={() => setShowAppSettings(true)}
+              title="App Settings"
+              aria-label="App Settings"
+            >
+              <svg
+                viewBox="0 0 16 16"
+                width="14"
+                height="14"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              >
+                <path d="M2.5 4h11" />
+                <path d="M2.5 8h11" />
+                <path d="M2.5 12h11" />
+                <circle cx="6" cy="4" r="1.4" fill="currentColor" stroke="none" />
+                <circle cx="10" cy="8" r="1.4" fill="currentColor" stroke="none" />
+                <circle cx="5" cy="12" r="1.4" fill="currentColor" stroke="none" />
+              </svg>
+            </button>
+
+            {/* About */}
+            <button
+              className={`editor-action-btn${showAbout ? " active" : ""}`}
+              onClick={() => setShowAbout(true)}
+              title="About RepoHub GUI"
+              aria-label="About RepoHub GUI"
+            >
+              ⓘ
+            </button>
+          </div>
+
+          <span className="editor-toolbar-divider" aria-hidden="true" />
+
+          <MemoryIndicator />
+        </div>
       </div>
 
       <div className="panel-body editor-surface">

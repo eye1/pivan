@@ -290,23 +290,44 @@ describe("EditorArea component", () => {
     expect(screen.getByText("file1.ts")).toBeDefined();
   });
 
-  it("keeps only non-shortcut toolbar actions next to the memory indicator", () => {
+  it("keeps only non-shortcut toolbar actions in grouped natural order", () => {
     const store = createTestStore(makeTabStoreState([]));
     const { container } = renderEditorArea(store);
 
     expect(screen.queryByTitle("Recent files (⌘E)")).toBeNull();
     expect(screen.queryByTitle("Recent AI messages (⌘⇧E)")).toBeNull();
-    expect(screen.getByTitle("Create task")).toBeTruthy();
-    expect(screen.getByTitle("App Settings")).toBeTruthy();
-    expect(screen.getByTitle("Start dictation (F5)")).toBeTruthy();
-    expect(screen.getByTitle("Toggle Kanban board (⌘⇧B)")).toBeTruthy();
-    expect(screen.getByTitle("Toggle cockpit (⌘⇧K)")).toBeTruthy();
+
+    const toolbar = container.querySelector(".editor-toolbar-actions");
+    expect(toolbar).toBeTruthy();
+
+    const actionTitles = Array.from(
+      toolbar?.querySelectorAll("button[title], .memory-indicator") ?? [],
+    ).map((element) =>
+      element.classList.contains("memory-indicator")
+        ? "memory-indicator"
+        : (element.getAttribute("title") ?? element.className),
+    );
+
+    expect(actionTitles).toEqual([
+      "Refresh content",
+      "Create task",
+      "Toggle Kanban board (⌘⇧B)",
+      "Toggle cockpit (⌘⇧K)",
+      "Start dictation (F5)",
+      "App Settings",
+      "About RepoHub GUI",
+      "memory-indicator",
+    ]);
+
+    expect(toolbar?.querySelectorAll(".editor-toolbar-divider")).toHaveLength(5);
 
     const aboutButton = screen.getByTitle("About RepoHub GUI");
     const memoryIndicator = container.querySelector(".memory-indicator");
+    const finalDivider = aboutButton.parentElement?.nextElementSibling;
 
     expect(memoryIndicator).toBeTruthy();
-    expect(aboutButton.nextElementSibling).toBe(memoryIndicator);
+    expect(finalDivider).toHaveClass("editor-toolbar-divider");
+    expect(finalDivider?.nextElementSibling).toBe(memoryIndicator);
   });
 
   it("mounts only the active tab body so inactive tabs release heavyweight DOM", () => {

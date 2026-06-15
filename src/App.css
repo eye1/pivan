@@ -1088,6 +1088,29 @@ code {
   color: var(--danger-color, #ef4444);
 }
 
+.editor-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.editor-toolbar-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.editor-toolbar-divider {
+  width: 1px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  opacity: 0.75;
+  flex-shrink: 0;
+}
+
 .editor-action-btn {
   display: flex;
   align-items: center;
