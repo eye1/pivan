@@ -2,8 +2,6 @@ import type { KanbanMetadata, TaskSummary } from "../types";
 
 export const KANBAN_TRANSITION_LANES = [
   "Intake",
-  "Plan",
-  "Analysis",
   "Coding",
   "QA",
   "Review/PR",
@@ -61,12 +59,7 @@ export type BuiltKanbanTransitionFiles = {
   previousLane: string;
 };
 
-const RETURN_TRANSITIONS = new Set([
-  "QA→Coding",
-  "QA→Analysis",
-  "Review/PR→Coding",
-  "Integrate→Review/PR",
-]);
+const RETURN_TRANSITIONS = new Set(["QA→Coding", "Review/PR→Coding", "Integrate→Review/PR"]);
 
 function normalizeLane(value: string | null | undefined): string {
   const trimmed = value?.trim();

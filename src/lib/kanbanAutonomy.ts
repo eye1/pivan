@@ -81,9 +81,7 @@ const LEVEL_INFO: Record<
 };
 
 const PERSONA_BY_LANE: Record<KanbanLaneId, string> = {
-  intake: "Planner",
-  plan: "Planner",
-  analysis: "Analyst",
+  intake: "Intake coordinator",
   coding: "Coder",
   qa: "QA reviewer",
   "review-pr": "Integrator",
@@ -92,10 +90,8 @@ const PERSONA_BY_LANE: Record<KanbanLaneId, string> = {
 };
 
 const HANDOFF_TEMPLATE_BY_PERSONA: Record<string, string> = {
-  Planner:
-    "Update kanban.md lane/substate and handoff before exit; include goal, scope boundaries, acceptance criteria, risks, and the next analysis/coding prompt.",
-  Analyst:
-    "Update kanban.md handoff before exit; include findings, chosen approach, files to edit, commands to run, stop conditions, and open questions.",
+  "Intake coordinator":
+    "Update kanban.md lane/substate and handoff before exit; confirm the ticket is ready to activate or name the blocker preventing Coding.",
   Coder:
     "Update kanban.md handoff and guardrails before exit; include changed files, validation run, dirty/branch state, next QA action, and stop/rollback concerns.",
   "QA reviewer":

@@ -7,15 +7,7 @@ import type {
 } from "../types";
 import { isActiveTask, isDoneTask } from "../parsers/status-helpers";
 
-export type KanbanLaneId =
-  | "intake"
-  | "plan"
-  | "analysis"
-  | "coding"
-  | "qa"
-  | "review-pr"
-  | "integrate"
-  | "done";
+export type KanbanLaneId = "intake" | "coding" | "qa" | "review-pr" | "integrate" | "done";
 
 export type KanbanLane = {
   id: KanbanLaneId;
@@ -24,9 +16,7 @@ export type KanbanLane = {
 };
 
 export const KANBAN_LANES: KanbanLane[] = [
-  { id: "intake", title: "Intake", description: "Captured but not ready to execute" },
-  { id: "plan", title: "Plan", description: "Scope, phases, risks, and acceptance" },
-  { id: "analysis", title: "Analysis", description: "Research and approach selection" },
+  { id: "intake", title: "Intake", description: "Captured task tickets awaiting activation" },
   { id: "coding", title: "Coding", description: "Implementation or artifact production" },
   { id: "qa", title: "QA", description: "Guardrails, tests, and smoke evidence" },
   { id: "review-pr", title: "Review/PR", description: "PR and review feedback" },
@@ -73,12 +63,19 @@ const LANE_BY_ID = Object.fromEntries(KANBAN_LANES.map((lane) => [lane.id, lane]
   KanbanLane
 >;
 
-const LANE_ALIASES: Record<string, KanbanLaneId> = {
+type LaneAliasTarget = KanbanLaneId | "legacy-plan" | "legacy-analysis";
+
+type MetadataLaneResolution = {
+  laneId: KanbanLaneId;
+  legacyLane: string | null;
+};
+
+const LANE_ALIASES: Record<string, LaneAliasTarget> = {
   intake: "intake",
-  plan: "plan",
-  planning: "plan",
-  analysis: "analysis",
-  analyze: "analysis",
+  plan: "legacy-plan",
+  planning: "legacy-plan",
+  analysis: "legacy-analysis",
+  analyze: "legacy-analysis",
   coding: "coding",
   code: "coding",
   implementation: "coding",
@@ -98,10 +95,21 @@ function normalizeLaneLabel(value: string) {
   return value.trim().toLowerCase().replace(/\s+/g, " ");
 }
 
-function laneFromMetadata(metadata: KanbanMetadata | null): KanbanLaneId | null {
+function laneFromMetadata(
+  metadata: KanbanMetadata | null,
+  task: TaskSummary,
+): MetadataLaneResolution | null {
   const lane = metadata?.currentLane;
   if (!lane) return null;
-  return LANE_ALIASES[normalizeLaneLabel(lane)] ?? null;
+  const alias = LANE_ALIASES[normalizeLaneLabel(lane)];
+  if (!alias) return null;
+  if (alias === "legacy-plan" || alias === "legacy-analysis") {
+    return {
+      laneId: isTodoLikeTask(task) ? "intake" : "coding",
+      legacyLane: lane,
+    };
+  }
+  return { laneId: alias, legacyLane: null };
 }
 
 export function getKanbanGuardrailStatus(guardrail: KanbanGuardrail): KanbanGuardrailStatus {
@@ -186,19 +194,13 @@ function deriveKanbanLane(task: TaskSummary): { laneId: KanbanLaneId; reason: st
   if (progress >= 95) return { laneId: "integrate", reason: "95–99% progress" };
   if (progress >= 85) return { laneId: "review-pr", reason: "85–94% progress" };
   if (progress >= 70) return { laneId: "qa", reason: "70–84% progress" };
-  if (progress >= 45) return { laneId: "coding", reason: "45–69% progress" };
-  if (progress >= 25) return { laneId: "analysis", reason: "25–44% progress" };
-  return { laneId: "plan", reason: "active task under 25% progress" };
+  return { laneId: "coding", reason: "active task under 70% progress" };
 }
 
 function nextActionForLane(laneId: KanbanLaneId) {
   switch (laneId) {
     case "intake":
-      return "Define plan and checklist.";
-    case "plan":
-      return "Complete planning and entry criteria.";
-    case "analysis":
-      return "Record findings and implementation approach.";
+      return "Activate the task when ready to execute.";
     case "coding":
       return "Continue implementation on the task branch.";
     case "qa":
@@ -213,6 +215,7 @@ function nextActionForLane(laneId: KanbanLaneId) {
 }
 
 const GENERIC_CARD_TEXT = new Set([
+  "activate the task when ready to execute",
   "define plan and checklist",
   "complete planning and entry criteria",
   "record findings and implementation approach",
@@ -437,18 +440,20 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
     epic.tasks.map((task) => {
       const metadata = task.kanban ?? null;
       const derived = deriveKanbanLane(task);
-      const explicitLane = laneFromMetadata(metadata);
+      const explicitLane = laneFromMetadata(metadata, task);
       const staleTerminalLane =
-        isDoneTask(task) && explicitLane !== null && explicitLane !== "done";
-      const laneId = staleTerminalLane ? "done" : (explicitLane ?? derived.laneId);
+        isDoneTask(task) && explicitLane !== null && explicitLane.laneId !== "done";
+      const laneId = staleTerminalLane ? "done" : (explicitLane?.laneId ?? derived.laneId);
       const laneSource = explicitLane && !staleTerminalLane ? "explicit" : "derived";
       const laneReason = staleTerminalLane
         ? `terminal task status overrides stale kanban.md current lane: ${metadata?.currentLane}`
-        : explicitLane
-          ? `kanban.md current lane: ${metadata?.currentLane}`
-          : metadata?.currentLane
-            ? `unrecognized kanban.md lane: ${metadata.currentLane}; fallback ${derived.reason}`
-            : derived.reason;
+        : explicitLane?.legacyLane
+          ? `legacy kanban.md current lane: ${explicitLane.legacyLane} mapped to ${getKanbanLaneTitle(explicitLane.laneId)}; plan/analysis are implicit at ticket creation`
+          : explicitLane
+            ? `kanban.md current lane: ${metadata?.currentLane}`
+            : metadata?.currentLane
+              ? `unrecognized kanban.md lane: ${metadata.currentLane}; fallback ${derived.reason}`
+              : derived.reason;
       const nextAction = metadata?.handoffNextAction ?? nextActionForLane(laneId);
       const epicTag = epic.id;
       const summary = deriveCardSummary(task, metadata);

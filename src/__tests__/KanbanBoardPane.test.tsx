@@ -174,18 +174,20 @@ describe("KanbanBoardPane", () => {
     expect(screen.getByText("projection-board")).toBeDefined();
     expect(screen.queryByText("qa-task")).toBeNull();
 
-    fireEvent.click(screen.getByLabelText("Lane: Plan"));
-    expect(screen.getByLabelText("Coding lane")).toBeDefined();
+    fireEvent.click(screen.getByLabelText("Lane: Coding"));
+    expect(screen.queryByLabelText("Coding lane")).toBeNull();
     expect(screen.queryByLabelText("Plan lane")).toBeNull();
-    expect(screen.getByLabelText("Kanban lanes").style.gridTemplateColumns).toContain("repeat(7");
+    expect(screen.queryByLabelText("Analysis lane")).toBeNull();
+    expect(screen.getByLabelText("Kanban lanes").style.gridTemplateColumns).toContain("repeat(5");
 
     unmount();
     renderBoard();
     expect(screen.getByRole("button", { name: "Filters" }).getAttribute("aria-expanded")).toBe(
       "true",
     );
-    expect(screen.getByLabelText("Lane: Coding")).toBeChecked();
-    expect(screen.getByLabelText("Lane: Plan")).not.toBeChecked();
+    expect(screen.getByLabelText("Lane: QA")).toBeChecked();
+    expect(screen.getByLabelText("Lane: Coding")).not.toBeChecked();
+    expect(screen.queryByLabelText("Lane: Plan")).toBeNull();
   });
 
   it("includes done tasks by default and supports explicit done elimination", () => {
@@ -424,6 +426,9 @@ describe("KanbanBoardPane", () => {
 
     const card = screen.getByText("ci-cargo-udeps-stabilization").closest("article")!;
     expect(within(card).queryByText("QA failed")).toBeNull();
+    expect(
+      within(card).getByTitle(/legacy kanban\.md current lane: Plan mapped to Intake/),
+    ).toBeDefined();
     expect(within(card).queryByRole("button", { name: "Start workflow" })).toBeNull();
     expect(within(card).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
     expect(within(card).getByRole("button", { name: "Start task" })).toBeEnabled();
@@ -775,6 +780,8 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(detail).getByText("Raw transitions and warnings"));
     fireEvent.click(within(detail).getByText("Open transition form"));
     expect(screen.getByLabelText("Kanban transition form")).toBeDefined();
+    expect(screen.queryByRole("option", { name: "Plan" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Analysis" })).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Transition reason"), {
       target: { value: "Guardrails passed." },

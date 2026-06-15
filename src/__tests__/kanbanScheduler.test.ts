@@ -165,6 +165,8 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("/ws/epics/E0001-test/T001-test/v1/checklist.md");
     expect(prompt).toContain("Kanban-specific execution notes");
     expect(prompt).toContain("do not ask the operator unless a real blocker/gate occurs");
+    expect(prompt).toContain("planning and analysis as implicit prerequisites of ticket creation");
+    expect(prompt).toContain("not separate Kanban lanes");
     expect(prompt).toContain("For source changes, follow the active task/epic branch, PR");
     expect(prompt).toContain("For E0007 GUI source changes");
     expect(prompt).not.toContain("One-session completion contract for E0007 repo-changing tasks");
@@ -496,6 +498,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain(
       "python3 scripts/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path>",
     );
+    expect(prompt).toContain("Planning and analysis are implicit prerequisites of ticket creation");
     expect(prompt).toContain("Preserve default harness behavior");
     expect(prompt).not.toContain("Preserve the one-session completion contract");
   });

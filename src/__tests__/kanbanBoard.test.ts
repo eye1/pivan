@@ -63,10 +63,10 @@ function laneForProgress(progressPercent: number) {
 
 describe("kanbanBoard derivation", () => {
   it.each([
-    [0, "plan"],
-    [24, "plan"],
-    [25, "analysis"],
-    [44, "analysis"],
+    [0, "coding"],
+    [24, "coding"],
+    [25, "coding"],
+    [44, "coding"],
     [45, "coding"],
     [69, "coding"],
     [70, "qa"],
@@ -116,6 +116,45 @@ describe("kanbanBoard derivation", () => {
     expect(card?.overlays.projectionOnly).toBe(false);
     expect(card?.guardrailsPassed).toBe(1);
     expect(card?.guardrailsTotal).toBe(1);
+  });
+
+  it("maps legacy Plan and Analysis metadata into supported lanes", () => {
+    const [activePlan, activeAnalysis, todoPlan] = deriveKanbanCards([
+      {
+        id: "E0007",
+        slug: "repohub-gui",
+        path: "/ws/epics/E0007-repohub-gui",
+        statusText: "🟡 In progress",
+        tasks: [
+          makeTaskSummary({
+            id: "T150",
+            statusText: "🟡 In progress",
+            progressPercent: 10,
+            kanban: makeKanbanMetadata({ currentLane: "Plan" }),
+          }),
+          makeTaskSummary({
+            id: "T151",
+            statusText: "🟡 In progress",
+            progressPercent: 30,
+            kanban: makeKanbanMetadata({ currentLane: "Analysis" }),
+          }),
+          makeTaskSummary({
+            id: "T152",
+            statusText: "🟡 Not started",
+            progressPercent: 0,
+            kanban: makeKanbanMetadata({ currentLane: "Plan" }),
+          }),
+        ],
+      },
+    ]);
+
+    expect(activePlan?.laneId).toBe("coding");
+    expect(activeAnalysis?.laneId).toBe("coding");
+    expect(todoPlan?.laneId).toBe("intake");
+    expect(activePlan?.laneReason).toContain(
+      "legacy kanban.md current lane: Plan mapped to Coding",
+    );
+    expect(activeAnalysis?.laneReason).toContain("plan/analysis are implicit");
   });
 
   it("uses terminal checklist status to override stale non-Done kanban metadata", () => {
@@ -309,7 +348,7 @@ describe("kanbanBoard derivation", () => {
       },
     ]);
 
-    expect(card?.nextAction).toBe("Complete planning and entry criteria.");
+    expect(card?.nextAction).toBe("Continue implementation on the task branch.");
     expect(card?.summary).toContain("Kanban cards explain what each task is about");
     expect(card?.summarySource).toBe("checklist Goal");
     expect(card?.showNextAction).toBe(false);

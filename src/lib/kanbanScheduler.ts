@@ -543,7 +543,7 @@ The GUI opened a clean Pi RPC shell and resumed the preserved Pi session file wi
 
 Read first: ${taskVersionPath}/checklist.md, ${taskVersionPath}/plan.md, ${taskVersionPath}/trace.md, and ${taskVersionPath}/kanban.md. These canonical task files are the task truth; kanban.md is only operational state and must stay aligned with reality.
 
-Continue the unfinished checklist/plan work directly. Keep trace.md and checklist.md current after meaningful changes, and use this helper for Kanban lane changes when available:
+Continue the unfinished checklist/plan work directly. Planning and analysis are implicit prerequisites of ticket creation, not separate Kanban lanes; still read plan.md and understand scope before editing. Keep trace.md and checklist.md current after meaningful changes, and use this helper for Kanban lane changes when available:
 ${transitionCommand}
 
 Before any terminal Kanban state (Done, Done evidence pending, needs-operator, failed, or blocked), run the terminal verifier and route by its printed RESULT:
@@ -635,6 +635,7 @@ These canonical task files are the task truth. Kanban is only operational state 
 
 Kanban-specific execution notes:
 - Execute the next unfinished checklist/plan work directly; do not ask the operator unless a real blocker/gate occurs.
+- Treat planning and analysis as implicit prerequisites of ticket creation, not separate Kanban lanes; still read plan.md and understand the task scope before editing.
 - For source changes, follow the active task/epic branch, PR, validation, smoke, and release-note policy. For E0007 GUI source changes, include the required dev-app smoke and screenshot/fallback evidence.
 - After each meaningful change or discovery, update trace.md/checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled.
 - Keep kanban.md current with run state, lane/substate, linked session, next action, evidence, PR metadata, and blockers. For phase/lane moves, prefer:

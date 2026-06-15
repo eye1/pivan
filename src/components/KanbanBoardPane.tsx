@@ -99,6 +99,14 @@ function loadKanbanFilterPrefs(): Partial<KanbanFilterPrefs> {
   }
 }
 
+function normalizePersistedLaneIds(value: unknown): KanbanLaneId[] | null {
+  if (!Array.isArray(value)) return null;
+  const supported = value.filter((lane): lane is KanbanLaneId =>
+    ALL_LANE_IDS.includes(lane as KanbanLaneId),
+  );
+  return supported.length > 0 ? supported : ALL_LANE_IDS;
+}
+
 function persistKanbanFilterPrefs(prefs: KanbanFilterPrefs) {
   try {
     localStorage.setItem(KANBAN_FILTER_PREF_KEY, JSON.stringify(prefs));
@@ -1119,7 +1127,7 @@ export function KanbanBoardPane({
     () => persistedFilters.selectedEpicIds ?? [],
   );
   const [selectedLaneIds, setSelectedLaneIds] = useState<KanbanLaneId[]>(
-    () => persistedFilters.selectedLaneIds ?? ALL_LANE_IDS,
+    () => normalizePersistedLaneIds(persistedFilters.selectedLaneIds) ?? ALL_LANE_IDS,
   );
   const [selectedStatuses, setSelectedStatuses] = useState<StatusFilter[]>(
     () => persistedFilters.selectedStatuses ?? ALL_STATUS_IDS,

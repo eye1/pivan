@@ -134,6 +134,21 @@ describe("kanbanTransition", () => {
     expect(result.traceContent).toContain("- Structured pushback: failed check `Dev smoke`");
   });
 
+  it("rejects removed Plan and Analysis transition targets", () => {
+    expect(
+      validateKanbanTransitionRequest("QA", {
+        ...baseRequest,
+        targetLane: "Analysis" as KanbanTransitionRequest["targetLane"],
+      }),
+    ).toContain("Choose a target lane.");
+    expect(
+      validateKanbanTransitionRequest("Coding", {
+        ...baseRequest,
+        targetLane: "Plan" as KanbanTransitionRequest["targetLane"],
+      }),
+    ).toContain("Choose a target lane.");
+  });
+
   it("validates missing pushback fields for return transitions", () => {
     const errors = validateKanbanTransitionRequest("Review/PR", {
       ...baseRequest,
