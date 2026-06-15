@@ -51,7 +51,7 @@ if [ ! -f "$BINARY" ]; then
 fi
 
 echo "⚠️  App bundle not found; launching raw release binary fallback..."
-echo "   Raw binary fallback is not the stable Screen Recording/TCC path; use ./install-prod.sh for production Pi RPC screenshot smoke."
+echo "   Raw binary fallback is not the stable Screen Recording/TCC path; use ./install-prod.sh for production-owned screenshot smoke."
 if [ "$DRY_RUN" = "1" ]; then
   echo "🧪 Dry run: nohup $BINARY > /tmp/repohub-gui-prod.log 2>&1 &"
   exit 0
