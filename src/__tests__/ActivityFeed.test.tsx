@@ -177,6 +177,7 @@ describe("ActivityFeed", () => {
     expect(container.textContent).not.toContain("Native tool error");
     expect(container.textContent).not.toContain("Cannot read properties of undefined");
     expect(container.textContent).toContain("What should be included?");
+    expect(container.textContent).toContain("Open in dialog");
     expect(container.querySelectorAll(".pi-questionnaire-header")).toHaveLength(0);
   });
 
@@ -202,6 +203,7 @@ describe("ActivityFeed", () => {
     expect(container.querySelector("summary")?.textContent).toContain("1 question");
     expect(container.textContent).not.toContain("repohub-questionnaire");
     expect(container.textContent).toContain("What should be included?");
+    expect(container.textContent).toContain("Open in dialog");
 
     fireEvent.click(getByLabelText(/Answer A/));
     fireEvent.click(getByRole("button", { name: "Send answers to Pi" }));

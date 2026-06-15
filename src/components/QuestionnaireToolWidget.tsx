@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   formatQuestionnaireAnswers,
   parseQuestionnairePayload,
@@ -20,8 +20,10 @@ export function QuestionnaireToolWidget({
   onSubmitAnswers?: (message: string) => void;
 }) {
   const payload = useMemo(() => parseQuestionnairePayload(input), [input]);
+  const widgetId = useId();
   const [answers, setAnswers] = useState<Record<string, QuestionnaireAnswer>>({});
   const [submitted, setSubmitted] = useState(false);
+  const [dialogOpen, setDialogOpen] = useState(false);
 
   if (!payload) {
     return <pre className="pi-entry-pre">{JSON.stringify(input, null, 2)}</pre>;
@@ -33,45 +35,51 @@ export function QuestionnaireToolWidget({
   });
   const canSubmit = Boolean(onSubmitAnswers) && allAnswered && !submitted && !disabled;
 
-  function submit() {
+  function submit({ closeDialog = false }: { closeDialog?: boolean } = {}) {
     if (!canSubmit || !payload) return;
     onSubmitAnswers?.(formatQuestionnaireAnswers(payload, Object.values(answers)));
     setSubmitted(true);
+    if (closeDialog) setDialogOpen(false);
   }
+
+  function updateAnswer(answer: QuestionnaireAnswer) {
+    setAnswers((current) => ({
+      ...current,
+      [answer.id]: answer,
+    }));
+  }
+
+  const questionCount = `${payload.questions.length} question${payload.questions.length === 1 ? "" : "s"}`;
 
   return (
     <div className="pi-questionnaire-widget" aria-label="Questionnaire">
       {showHeader ? (
         <div className="pi-questionnaire-header">
           <strong>Questionnaire</strong>
-          <span className="pi-tool-meta">
-            {payload.questions.length} question{payload.questions.length === 1 ? "" : "s"}
-          </span>
+          <span className="pi-tool-meta">{questionCount}</span>
         </div>
       ) : null}
-      <div className="pi-questionnaire-questions">
-        {payload.questions.map((question, questionIndex) => (
-          <QuestionnaireQuestionView
-            key={question.id}
-            payload={payload}
-            questionIndex={questionIndex}
-            answer={answers[question.id]}
-            disabled={submitted || disabled}
-            onAnswer={(answer) =>
-              setAnswers((current) => ({
-                ...current,
-                [question.id]: answer,
-              }))
-            }
-          />
-        ))}
-      </div>
+      <QuestionnaireQuestionList
+        payload={payload}
+        answers={answers}
+        disabled={submitted || disabled}
+        onAnswer={updateAnswer}
+        namePrefix={`${widgetId}-inline`}
+      />
       <div className="pi-questionnaire-actions">
+        <button
+          type="button"
+          className="secondary-button compact-button"
+          disabled={submitted}
+          onClick={() => setDialogOpen(true)}
+        >
+          Open in dialog
+        </button>
         <button
           type="button"
           className="secondary-button compact-button active-toggle"
           disabled={!canSubmit}
-          onClick={submit}
+          onClick={() => submit()}
         >
           {submitted ? "Answers sent" : "Send answers to Pi"}
         </button>
@@ -79,6 +87,83 @@ export function QuestionnaireToolWidget({
           <span className="pi-tool-meta">Answer all questions to continue.</span>
         ) : null}
       </div>
+      {dialogOpen ? (
+        <div className="modal-backdrop" role="presentation" onClick={() => setDialogOpen(false)}>
+          <div
+            className="modal-card pi-questionnaire-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`${widgetId}-dialog-title`}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="pi-questionnaire-dialog-header">
+              <div>
+                <div id={`${widgetId}-dialog-title`} className="hero-title modal-title">
+                  Questionnaire
+                </div>
+                <div className="modal-help-text">{questionCount}</div>
+              </div>
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                onClick={() => setDialogOpen(false)}
+              >
+                Close
+              </button>
+            </div>
+            <QuestionnaireQuestionList
+              payload={payload}
+              answers={answers}
+              disabled={submitted || disabled}
+              onAnswer={updateAnswer}
+              namePrefix={`${widgetId}-dialog`}
+            />
+            <div className="pi-questionnaire-actions pi-questionnaire-dialog-actions">
+              <button
+                type="button"
+                className="secondary-button compact-button active-toggle"
+                disabled={!canSubmit}
+                onClick={() => submit({ closeDialog: true })}
+              >
+                {submitted ? "Answers sent" : "Send answers to Pi"}
+              </button>
+              {!allAnswered ? (
+                <span className="pi-tool-meta">Answer all questions to continue.</span>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function QuestionnaireQuestionList({
+  payload,
+  answers,
+  disabled,
+  onAnswer,
+  namePrefix,
+}: {
+  payload: QuestionnairePayload;
+  answers: Record<string, QuestionnaireAnswer>;
+  disabled?: boolean;
+  onAnswer: (answer: QuestionnaireAnswer) => void;
+  namePrefix: string;
+}) {
+  return (
+    <div className="pi-questionnaire-questions">
+      {payload.questions.map((question, questionIndex) => (
+        <QuestionnaireQuestionView
+          key={question.id}
+          payload={payload}
+          questionIndex={questionIndex}
+          answer={answers[question.id]}
+          disabled={disabled}
+          onAnswer={onAnswer}
+          namePrefix={namePrefix}
+        />
+      ))}
     </div>
   );
 }
@@ -89,12 +174,14 @@ function QuestionnaireQuestionView({
   answer,
   disabled,
   onAnswer,
+  namePrefix,
 }: {
   payload: QuestionnairePayload;
   questionIndex: number;
   answer?: QuestionnaireAnswer;
   disabled?: boolean;
   onAnswer: (answer: QuestionnaireAnswer) => void;
+  namePrefix: string;
 }) {
   const question = payload.questions[questionIndex];
   const otherId = `${question.id}::__other__`;
@@ -114,7 +201,7 @@ function QuestionnaireQuestionView({
           <label key={option.value} className="pi-questionnaire-option">
             <input
               type="radio"
-              name={question.id}
+              name={`${namePrefix}-${question.id}`}
               value={option.value}
               checked={!isOtherSelected && answer?.value === option.value}
               disabled={disabled}
@@ -137,7 +224,7 @@ function QuestionnaireQuestionView({
           <label className="pi-questionnaire-option pi-questionnaire-other">
             <input
               type="radio"
-              name={question.id}
+              name={`${namePrefix}-${question.id}`}
               value="__other__"
               checked={isOtherSelected}
               disabled={disabled}

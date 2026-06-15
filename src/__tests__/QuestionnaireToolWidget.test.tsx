@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { QuestionnaireToolWidget } from "../components/QuestionnaireToolWidget";
 
@@ -71,5 +71,28 @@ describe("QuestionnaireToolWidget", () => {
         "Shortcuts (shortcut_scope): user wrote: Document only shortcuts from source code comments [Document only shortcuts from source code comments]",
       ),
     );
+  });
+
+  it("opens a larger dialog and submits answers from it", () => {
+    const onSubmitAnswers = vi.fn();
+    render(<QuestionnaireToolWidget input={input} onSubmitAnswers={onSubmitAnswers} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open in dialog" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Questionnaire" });
+    expect(within(dialog).getByText("2 questions")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Which shortcuts should the ticket require?"),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByLabelText(/Audit all discoverable shortcuts/));
+    fireEvent.click(within(dialog).getByLabelText(/Create and start immediately/));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send answers to Pi" }));
+
+    expect(onSubmitAnswers).toHaveBeenCalledWith(
+      "Questionnaire answers:\n- Shortcuts (shortcut_scope): user selected: Audit all discoverable shortcuts [audit_all]\n- Execution (ticket_style): user selected: Create and start immediately [start_immediate]",
+    );
+    expect(screen.queryByRole("dialog", { name: "Questionnaire" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Answers sent" })).toBeDisabled();
   });
 });

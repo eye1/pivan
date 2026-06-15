@@ -3778,6 +3778,28 @@ code {
   gap: 8px;
 }
 
+.pi-questionnaire-actions {
+  flex-wrap: wrap;
+}
+
+.pi-questionnaire-dialog {
+  width: min(720px, calc(100vw - 48px));
+  max-height: min(780px, calc(100vh - 48px));
+  overflow: auto;
+}
+
+.pi-questionnaire-dialog-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.pi-questionnaire-dialog-actions {
+  margin-top: 14px;
+}
+
 .pi-questionnaire-warning {
   padding: 7px 9px;
   border-radius: 8px;
