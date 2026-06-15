@@ -1,0 +1,10 @@
+---
+task: T222
+pr: pending
+category: Changed
+release_note_required: true
+---
+
+- T222 — Simplified the Create task intake dialog and added a Pi session questionnaire widget so structured clarification questions can be answered in the GUI when the questionnaire tool appears in Pi RPC activity.
+  - Technical: removes the redundant start-confirmation checkbox and visible pre-session contract block, closes the modal after successful Pi session start, parses questionnaire tool-call payloads, and sends collected answers back to Pi as a normal message when the tool UI fails in RPC mode.
+  - Risk/Migration: none.

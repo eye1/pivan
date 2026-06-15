@@ -11,6 +11,7 @@ import type { PiMarkdownLinkHandler } from "./PiActivityEntry";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { PiReadFileReference } from "./PiReadFileReference";
 import { LazyActivityDetails } from "./LazyActivityDetails";
+import { QuestionnaireToolWidget } from "./QuestionnaireToolWidget";
 import { formatToolInput, formatToolResultMeta, getToolDisplayInfo, truncateJson } from "../lib/pi";
 
 interface ActivityFeedProps {
@@ -18,6 +19,7 @@ interface ActivityFeedProps {
   isRunning: boolean;
   hideThinking?: boolean;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
+  onSubmitQuestionnaireAnswers?: (message: string) => void;
 }
 
 const COMPLETED_MARKDOWN_RENDER_WINDOW = 10;
@@ -27,6 +29,7 @@ export function ActivityFeed({
   isRunning,
   hideThinking,
   onOpenMarkdownLink,
+  onSubmitQuestionnaireAnswers,
 }: ActivityFeedProps) {
   if (activityLog.length === 0) return null;
 
@@ -106,6 +109,31 @@ export function ActivityFeed({
           toolDisplay.detail || formatToolInput(tu.name, tu.input) || truncateJson(tu.input, 80);
         const resultMeta = tr.resultMeta ?? formatToolResultMeta(tr.content);
         const isEmptyPreviousWrite = isWriteTool && tr.diffPayload?.before === "";
+        if (tu.name === "questionnaire") {
+          rendered.push(
+            <details
+              key={i}
+              open
+              className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}${tr.isError ? " pi-tool-error" : ""}`}
+            >
+              <summary className="pi-entry-summary pi-tool-summary">
+                <span className="pi-tool-icon">❔</span>
+                <strong>Questionnaire</strong>
+                <span className="pi-tool-meta">{tr.isError ? "needs answers" : resultMeta}</span>
+              </summary>
+              <div className="pi-entry-body pi-tool-body">
+                <QuestionnaireToolWidget
+                  input={tu.input}
+                  resultContent={tr.content}
+                  isError={tr.isError}
+                  disabled={isRunning}
+                  onSubmitAnswers={onSubmitQuestionnaireAnswers}
+                />
+              </div>
+            </details>,
+          );
+          continue;
+        }
         rendered.push(
           <LazyActivityDetails
             key={i}

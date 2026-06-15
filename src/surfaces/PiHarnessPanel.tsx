@@ -473,6 +473,18 @@ export function PiHarnessPanel({
     return () => window.removeEventListener("repohub-dev-bridge-send-pi-input", listener);
   }, [handleSend, sessionId]);
 
+  const handleQuestionnaireAnswers = useCallback(
+    (message: string) => {
+      const text = message.trim();
+      if (!text || isRunning || isCompacting) return;
+      pendingCockpitPromptRef.current = text;
+      dispatch(userInputSent({ sessionId, text }));
+      dispatch(turnRunning(sessionId));
+      void piRpcSendInput(sessionId, text);
+    },
+    [dispatch, isCompacting, isRunning, sessionId],
+  );
+
   // ── Handle key events ──
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent) => {
@@ -637,6 +649,7 @@ export function PiHarnessPanel({
             isRunning={isRunning}
             hideThinking={settingsData?.hideThinking as boolean | undefined}
             onOpenMarkdownLink={handleActivityMarkdownLinkClick}
+            onSubmitQuestionnaireAnswers={handleQuestionnaireAnswers}
           />
         </div>
       </div>

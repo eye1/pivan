@@ -1,0 +1,74 @@
+import { fireEvent, render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import { QuestionnaireToolWidget } from "../components/QuestionnaireToolWidget";
+
+const input = {
+  questions: [
+    {
+      id: "shortcut_scope",
+      label: "Shortcuts",
+      prompt: "Which shortcuts should the ticket require?",
+      options: [
+        { value: "global_only", label: "Global app shortcuts only", description: "Examples." },
+        { value: "audit_all", label: "Audit all discoverable shortcuts" },
+      ],
+      allowOther: true,
+    },
+    {
+      id: "ticket_style",
+      label: "Execution",
+      prompt: "Backlog or immediate?",
+      options: [{ value: "start_immediate", label: "Create and start immediately" }],
+      allowOther: false,
+    },
+  ],
+};
+
+describe("QuestionnaireToolWidget", () => {
+  it("renders questions and sends selected answers to Pi", () => {
+    const onSubmitAnswers = vi.fn();
+    render(
+      <QuestionnaireToolWidget
+        input={input}
+        resultContent="Cannot read properties of undefined (reading 'cancelled')"
+        isError
+        onSubmitAnswers={onSubmitAnswers}
+      />,
+    );
+
+    expect(screen.getByText("Questionnaire")).toBeInTheDocument();
+    expect(screen.getByText(/Tool UI failed in RPC mode/)).toBeInTheDocument();
+    expect(screen.getByText("Which shortcuts should the ticket require?")).toBeInTheDocument();
+
+    const send = screen.getByRole("button", { name: "Send answers to Pi" });
+    expect(send).toBeDisabled();
+
+    fireEvent.click(screen.getByLabelText(/Global app shortcuts only/));
+    fireEvent.click(screen.getByLabelText(/Create and start immediately/));
+    expect(send).not.toBeDisabled();
+    fireEvent.click(send);
+
+    expect(onSubmitAnswers).toHaveBeenCalledWith(
+      "Questionnaire answers:\n- Shortcuts (shortcut_scope): user selected: Global app shortcuts only [global_only]\n- Execution (ticket_style): user selected: Create and start immediately [start_immediate]",
+    );
+    expect(screen.getByRole("button", { name: "Answers sent" })).toBeDisabled();
+  });
+
+  it("supports custom other answers", () => {
+    const onSubmitAnswers = vi.fn();
+    render(<QuestionnaireToolWidget input={input} onSubmitAnswers={onSubmitAnswers} />);
+
+    fireEvent.click(screen.getByLabelText("Other"));
+    fireEvent.change(screen.getByLabelText("Other answer for Shortcuts"), {
+      target: { value: "Document only shortcuts from source code comments" },
+    });
+    fireEvent.click(screen.getByLabelText(/Create and start immediately/));
+    fireEvent.click(screen.getByRole("button", { name: "Send answers to Pi" }));
+
+    expect(onSubmitAnswers).toHaveBeenCalledWith(
+      expect.stringContaining(
+        "Shortcuts (shortcut_scope): user wrote: Document only shortcuts from source code comments [Document only shortcuts from source code comments]",
+      ),
+    );
+  });
+});

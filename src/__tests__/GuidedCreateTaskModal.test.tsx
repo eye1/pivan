@@ -30,20 +30,21 @@ const workspace: WorkspaceSummary = {
 };
 
 describe("GuidedCreateTaskModal", () => {
-  it("captures idea and existing epic before starting Pi clarification", async () => {
+  it("captures idea and existing epic, starts Pi clarification, and closes", async () => {
     const onStart = vi.fn(() => Promise.resolve());
-    render(<GuidedCreateTaskModal workspace={workspace} onCancel={vi.fn()} onStart={onStart} />);
+    const onCancel = vi.fn();
+    render(<GuidedCreateTaskModal workspace={workspace} onCancel={onCancel} onStart={onStart} />);
 
     const start = screen.getByRole("button", { name: "Start Pi clarification" });
     expect(start).toBeDisabled();
-    expect(screen.getByText("Pre-session contract")).toBeInTheDocument();
+    expect(screen.queryByText("Pre-session contract")).not.toBeInTheDocument();
+    expect(
+      screen.queryByLabelText("Start a Pi clarification session with this intake contract."),
+    ).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText("Rough idea"), {
       target: { value: "Make task creation easier." },
     });
-    fireEvent.click(
-      screen.getByLabelText("Start a Pi clarification session with this intake contract."),
-    );
     fireEvent.click(start);
 
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
@@ -51,10 +52,10 @@ describe("GuidedCreateTaskModal", () => {
       idea: "Make task creation easier.",
       target: { mode: "existing", epicId: "E0007" },
     });
-    expect(screen.getByText("Awaiting answers in Pi")).toBeInTheDocument();
+    expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
-  it("handles new epic intake as a visible handoff state", async () => {
+  it("handles new epic intake with concise handoff copy", async () => {
     const onStart = vi.fn(() => Promise.resolve());
     render(<GuidedCreateTaskModal workspace={workspace} onCancel={vi.fn()} onStart={onStart} />);
 
@@ -65,9 +66,6 @@ describe("GuidedCreateTaskModal", () => {
     fireEvent.change(screen.getByLabelText("Proposed new epic name"), {
       target: { value: "Automation research" },
     });
-    fireEvent.click(
-      screen.getByLabelText("Start a Pi clarification session with this intake contract."),
-    );
     fireEvent.click(screen.getByRole("button", { name: "Start Pi clarification" }));
 
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
@@ -75,22 +73,20 @@ describe("GuidedCreateTaskModal", () => {
       idea: "Create a new family of tasks.",
       target: { mode: "new", proposedEpicName: "Automation research" },
     });
-    expect(screen.getByText(/New epic flow is a clarification handoff/)).toBeInTheDocument();
+    expect(screen.getByText(/New epic requests start as clarification/)).toBeInTheDocument();
   });
 
-  it("surfaces failed Pi session starts", async () => {
+  it("surfaces failed Pi session starts without closing", async () => {
     const onStart = vi.fn(() => Promise.reject(new Error("Pi unavailable")));
-    render(<GuidedCreateTaskModal workspace={workspace} onCancel={vi.fn()} onStart={onStart} />);
+    const onCancel = vi.fn();
+    render(<GuidedCreateTaskModal workspace={workspace} onCancel={onCancel} onStart={onStart} />);
 
     fireEvent.change(screen.getByLabelText("Rough idea"), {
       target: { value: "Make task creation easier." },
     });
-    fireEvent.click(
-      screen.getByLabelText("Start a Pi clarification session with this intake contract."),
-    );
     fireEvent.click(screen.getByRole("button", { name: "Start Pi clarification" }));
 
     expect(await screen.findByText("Pi unavailable")).toBeInTheDocument();
-    expect(screen.getByText("Failed")).toBeInTheDocument();
+    expect(onCancel).not.toHaveBeenCalled();
   });
 });

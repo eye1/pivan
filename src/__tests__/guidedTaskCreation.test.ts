@@ -63,9 +63,9 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain(
       "Check the selected epic's current tasks for duplicate or overlapping work",
     );
-    expect(prompt).toContain("Prefer the pi.dev questionnaire add-on only when it is available");
-    expect(prompt).toContain("extension UI custom() is not available");
-    expect(prompt).toContain("fall back to normal RPC-supported input/select/confirm questions");
+    expect(prompt).toContain("Prefer the pi.dev questionnaire add-on/tool");
+    expect(prompt).toContain("renders questionnaire tool calls as an in-session widget");
+    expect(prompt).toContain("fall back to RPC-supported input/select/confirm questions");
     expect(prompt).toContain("Ask for explicit operator confirmation before creating files");
     expect(prompt).toContain("T221-guided-create-task-ux");
   });
