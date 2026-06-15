@@ -19,13 +19,11 @@ import {
 import { deriveStartWorkflowEligibility } from "../lib/kanbanWorkflow";
 import {
   KANBAN_TRANSITION_LANES,
-  KANBAN_TRANSITION_SUBSTATES,
   isReturnKanbanTransition,
   validateKanbanTransitionRequest,
   type KanbanPushbackInput,
   type KanbanTransitionLane,
   type KanbanTransitionRequest,
-  type KanbanTransitionSubstate,
 } from "../lib/kanbanTransition";
 
 const STATUS_OPTIONS = [
@@ -161,18 +159,8 @@ function KanbanTransitionModal({
   const previousLane = currentLaneLabel(card);
   const initialTargetLane = initialDraft?.targetLane ?? nextLaneSuggestion(card);
   const [targetLane, setTargetLane] = useState<KanbanTransitionLane>(initialTargetLane);
-  const [substate, setSubstate] = useState<KanbanTransitionSubstate>(
-    initialDraft?.substate ?? "Ready",
-  );
   const [reason, setReason] = useState(
     () => initialDraft?.reason ?? `Move ${previousLane} to ${initialTargetLane}.`,
-  );
-  const [nextAction, setNextAction] = useState(initialDraft?.nextAction ?? card.nextAction);
-  const [resumePrompt, setResumePrompt] = useState(
-    initialDraft?.resumePrompt ?? card.metadata?.handoffResumePrompt ?? "",
-  );
-  const [evidence, setEvidence] = useState(
-    initialDraft?.evidence ?? card.metadata?.handoffEvidence ?? "",
   );
   const [pushback, setPushback] = useState<KanbanPushbackInput>(() => ({
     ...emptyPushback(),
@@ -182,11 +170,7 @@ function KanbanTransitionModal({
   const isReturn = isReturnKanbanTransition(previousLane, targetLane);
   const request: KanbanTransitionRequest = {
     targetLane,
-    substate,
     reason,
-    nextAction,
-    resumePrompt,
-    evidence,
     pushback: isReturn ? pushback : undefined,
   };
   const validationErrors = validateKanbanTransitionRequest(previousLane, request);
@@ -213,9 +197,6 @@ function KanbanTransitionModal({
               {card.task.slug} · {previousLane} → {targetLane}
             </p>
           </div>
-          <button type="button" className="secondary-button compact-button" onClick={onCancel}>
-            Cancel
-          </button>
         </header>
 
         <div className="kanban-transition-grid">
@@ -232,41 +213,12 @@ function KanbanTransitionModal({
               ))}
             </select>
           </label>
-          <label>
-            <span>Substate</span>
-            <select
-              value={substate}
-              onChange={(event) => setSubstate(event.target.value as KanbanTransitionSubstate)}
-            >
-              {KANBAN_TRANSITION_SUBSTATES.map((state) => (
-                <option key={state} value={state}>
-                  {state}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
 
         <label className="kanban-transition-field">
           <span>Transition reason</span>
           <textarea value={reason} onChange={(event) => setReason(event.target.value)} />
         </label>
-        <label className="kanban-transition-field">
-          <span>Next action</span>
-          <textarea value={nextAction} onChange={(event) => setNextAction(event.target.value)} />
-        </label>
-        <label className="kanban-transition-field">
-          <span>Resume prompt</span>
-          <textarea
-            value={resumePrompt}
-            onChange={(event) => setResumePrompt(event.target.value)}
-          />
-        </label>
-        <label className="kanban-transition-field">
-          <span>Evidence</span>
-          <textarea value={evidence} onChange={(event) => setEvidence(event.target.value)} />
-        </label>
-
         {isReturn ? (
           <fieldset className="kanban-pushback-fields">
             <legend>Structured pushback</legend>
@@ -587,10 +539,6 @@ function KanbanDetailRail({
             <div>
               <dt>Current lane</dt>
               <dd>{currentLaneLabel(card)}</dd>
-            </div>
-            <div>
-              <dt>Substate</dt>
-              <dd>{metadataText(metadata?.substate)}</dd>
             </div>
           </dl>
         </section>

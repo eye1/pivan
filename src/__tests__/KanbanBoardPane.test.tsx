@@ -291,6 +291,7 @@ describe("KanbanBoardPane", () => {
     ).toBe(true);
     expect(nextStepHeading).toBeDefined();
     expect(within(detail).getByText(/PR \/ CI \/ review state/)).toBeDefined();
+    expect(within(detail).queryByText("Substate")).toBeNull();
     expect(within(detail).queryByText("Guardrails and blockers")).toBeNull();
     expect(within(detail).getByText("Review and branch context")).toBeDefined();
     expect(within(detail).getByText("Task files")).toBeDefined();
@@ -723,7 +724,7 @@ describe("KanbanBoardPane", () => {
     expect(screen.queryByLabelText("Kanban guardrail form")).toBeNull();
   });
 
-  it("opens transition modal and submits handoff fields", async () => {
+  it("opens simplified transition modal and submits only transition choices", async () => {
     const onApplyTransition = vi.fn().mockResolvedValue(undefined);
     const workspace = makeWorkspaceSummary({
       epics: [
@@ -764,18 +765,14 @@ describe("KanbanBoardPane", () => {
     expect(screen.getByLabelText("Kanban transition form")).toBeDefined();
     expect(screen.queryByRole("option", { name: "Plan" })).toBeNull();
     expect(screen.queryByRole("option", { name: "Analysis" })).toBeNull();
+    expect(screen.queryByLabelText("Substate")).toBeNull();
+    expect(screen.queryByLabelText("Next action")).toBeNull();
+    expect(screen.queryByLabelText("Resume prompt")).toBeNull();
+    expect(screen.queryByLabelText("Evidence")).toBeNull();
+    expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1);
 
     fireEvent.change(screen.getByLabelText("Transition reason"), {
       target: { value: "Guardrails passed." },
-    });
-    fireEvent.change(screen.getByLabelText("Next action"), {
-      target: { value: "Open PR review." },
-    });
-    fireEvent.change(screen.getByLabelText("Resume prompt"), {
-      target: { value: "Review the PR evidence." },
-    });
-    fireEvent.change(screen.getByLabelText("Evidence"), {
-      target: { value: "Trace entry 12:00." },
     });
     fireEvent.click(screen.getByText("Write transition"));
 
@@ -783,10 +780,11 @@ describe("KanbanBoardPane", () => {
       expect.objectContaining({ id: "T141" }),
       expect.objectContaining({
         targetLane: "Review/PR",
-        substate: "Ready",
         reason: "Guardrails passed.",
       }),
     );
+    expect(onApplyTransition.mock.calls[0][1]).not.toHaveProperty("substate");
+    expect(onApplyTransition.mock.calls[0][1]).not.toHaveProperty("nextAction");
   });
 
   it("requires structured pushback fields for return transitions", () => {

@@ -9,19 +9,7 @@ export const KANBAN_TRANSITION_LANES = [
   "Done",
 ] as const;
 
-export const KANBAN_TRANSITION_SUBSTATES = [
-  "Ready",
-  "Running",
-  "Needs operator",
-  "Blocked",
-  "Returned",
-  "Failed guardrail",
-  "Waiting external",
-  "Complete",
-] as const;
-
 export type KanbanTransitionLane = (typeof KANBAN_TRANSITION_LANES)[number];
-export type KanbanTransitionSubstate = (typeof KANBAN_TRANSITION_SUBSTATES)[number];
 
 export type KanbanPushbackInput = {
   failedCheck: string;
@@ -34,11 +22,7 @@ export type KanbanPushbackInput = {
 
 export type KanbanTransitionRequest = {
   targetLane: KanbanTransitionLane;
-  substate: KanbanTransitionSubstate;
   reason: string;
-  nextAction: string;
-  resumePrompt: string;
-  evidence: string;
   pushback?: KanbanPushbackInput;
 };
 
@@ -66,8 +50,12 @@ function normalizeLane(value: string | null | undefined): string {
   return trimmed ? trimmed : "unknown";
 }
 
-function normalizeSingleLine(value: string): string {
-  return value.replace(/\s+/g, " ").trim();
+function normalizeSingleLine(value: string | null | undefined): string {
+  return (value ?? "").replace(/\s+/g, " ").trim();
+}
+
+function firstNonEmpty(...values: Array<string | null | undefined>) {
+  return values.map((value) => normalizeSingleLine(value)).find(Boolean) ?? "";
 }
 
 function normalizeSection(value: string): string {
@@ -187,17 +175,46 @@ export function isReturnKanbanTransition(previousLane: string, targetLane: strin
   return RETURN_TRANSITIONS.has(transitionKey(previousLane, targetLane));
 }
 
+function deriveTransitionSubstate(targetLane: KanbanTransitionLane, isReturnTransition: boolean) {
+  if (isReturnTransition) return "Returned";
+  if (targetLane === "Done") return "Complete";
+  return "Ready";
+}
+
+function deriveHandoffFields({
+  metadata,
+  targetLane,
+  transitionReason,
+  timestamp,
+}: {
+  metadata: KanbanMetadata | null;
+  targetLane: KanbanTransitionLane;
+  transitionReason: string;
+  timestamp: string;
+}) {
+  return {
+    nextAction: firstNonEmpty(
+      metadata?.handoffNextAction,
+      `Continue ${targetLane} after transition: ${transitionReason}`,
+    ),
+    resumePrompt: firstNonEmpty(
+      metadata?.handoffResumePrompt,
+      `Open checklist.md, trace.md, and kanban.md, then continue from ${targetLane}.`,
+    ),
+    evidence: firstNonEmpty(
+      metadata?.handoffEvidence,
+      `Kanban transition recorded at ${timestamp}: ${transitionReason}`,
+    ),
+  };
+}
+
 export function validateKanbanTransitionRequest(
   previousLane: string,
   request: KanbanTransitionRequest,
 ): string[] {
   const errors: string[] = [];
   if (!KANBAN_TRANSITION_LANES.includes(request.targetLane)) errors.push("Choose a target lane.");
-  if (!KANBAN_TRANSITION_SUBSTATES.includes(request.substate)) errors.push("Choose a substate.");
   if (!normalizeSingleLine(request.reason)) errors.push("Enter a transition reason.");
-  if (!normalizeSingleLine(request.nextAction)) errors.push("Enter the next action.");
-  if (!normalizeSingleLine(request.resumePrompt)) errors.push("Enter a resume prompt.");
-  if (!normalizeSingleLine(request.evidence)) errors.push("Enter evidence for the transition.");
 
   if (isReturnKanbanTransition(previousLane, request.targetLane)) {
     const pushback = request.pushback;
@@ -236,16 +253,23 @@ export function buildKanbanTransitionFiles({
   const transitionReason = normalizeSingleLine(request.reason);
   const transitionLine = `${timestamp} — ${previousLane} → ${request.targetLane} — ${transitionReason}`;
   const targetReturnLane = isReturnTransition ? request.targetLane : "none";
+  const derivedSubstate = deriveTransitionSubstate(request.targetLane, isReturnTransition);
+  const handoff = deriveHandoffFields({
+    metadata,
+    targetLane: request.targetLane,
+    transitionReason,
+    timestamp,
+  });
   const lines = ensureKanbanContent(task, existingKanbanContent, timestamp).split("\n");
 
   setSectionField(lines, "Mode", "Last updated", timestamp);
   setSectionField(lines, "Lane", "Current lane", request.targetLane);
-  setSectionField(lines, "Lane", "Substate", request.substate);
+  setSectionField(lines, "Lane", "Substate", derivedSubstate);
   setSectionField(lines, "Lane", "Return count", String(returnCount));
   setSectionField(lines, "Lane", "Target return lane", targetReturnLane);
-  setSectionField(lines, "Handoff", "Next action", request.nextAction);
-  setSectionField(lines, "Handoff", "Resume prompt", request.resumePrompt);
-  setSectionField(lines, "Handoff", "Evidence", request.evidence);
+  setSectionField(lines, "Handoff", "Next action", handoff.nextAction);
+  setSectionField(lines, "Handoff", "Resume prompt", handoff.resumePrompt);
+  setSectionField(lines, "Handoff", "Evidence", handoff.evidence);
 
   if (isReturnTransition && request.pushback) {
     setSectionField(lines, "Pushback", "Failed check", request.pushback.failedCheck);
@@ -271,10 +295,8 @@ export function buildKanbanTransitionFiles({
     `### ${timestamp} — Kanban transition: ${previousLane} → ${request.targetLane}`,
     "",
     `- Transition reason: ${transitionReason}`,
-    `- Substate: ${request.substate}`,
-    `- Handoff next action: ${normalizeSingleLine(request.nextAction)}`,
-    `- Resume prompt: ${normalizeSingleLine(request.resumePrompt)}`,
-    `- Evidence: ${normalizeSingleLine(request.evidence)}`,
+    `- Derived substate: ${derivedSubstate}`,
+    `- Handoff fields: preserved existing values when present; wrote parser-compatible defaults for missing fields.`,
     ...pushbackTrace,
   ].join("\n");
 
