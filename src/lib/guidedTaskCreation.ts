@@ -62,24 +62,21 @@ function selectedEpicForIntake(
   return workspace?.epics.find((epic) => epic.id === target.epicId) ?? null;
 }
 
-function formatEpic(epic: EpicSummary): string {
-  return `- ${epic.id}-${epic.slug} — status: ${epic.statusText ?? "unknown"}; tasks: ${epic.tasks.length}; path: ${epic.path}`;
+function totalTaskCount(workspace: WorkspaceSummary): number {
+  return workspace.epics.reduce((sum, epic) => sum + epic.tasks.length, 0);
 }
 
-function formatTaskSummary(epic: EpicSummary): string {
-  if (epic.tasks.length === 0) return "- No existing tasks listed in workspace summary.";
-  return epic.tasks
-    .slice(0, 80)
-    .map((task) => {
-      const parts = [
-        `${task.id}-${task.slug}`,
-        task.statusText ? `status ${task.statusText}` : null,
-        task.progressText ? `progress ${task.progressText}` : null,
-        task.goalText ? `goal ${compact(task.goalText).slice(0, 140)}` : null,
-      ].filter(Boolean);
-      return `- ${parts.join("; ")}`;
-    })
-    .join("\n");
+function existingEpicTargetSummary(epic: EpicSummary | null, epicId: string): string {
+  if (!epic) {
+    return `Existing epic ${epicId}-unknown\nEpic path: unknown\nCurrent task count: unknown`;
+  }
+  return [
+    `Existing epic ${epic.id}-${epic.slug}`,
+    `Epic path: ${epic.path}`,
+    `Epic status: ${epic.statusText ?? "unknown"}`,
+    `Current task count: ${epic.tasks.length}`,
+    `Read for task lookup: ${epic.path}/INDEX.md`,
+  ].join("\n");
 }
 
 export function buildGuidedCreateTaskPrompt({
@@ -98,36 +95,35 @@ export function buildGuidedCreateTaskPrompt({
   const target = intake.target;
   const targetSummary =
     target.mode === "existing"
-      ? `Existing epic ${selectedEpic?.id ?? target.epicId}-${selectedEpic?.slug ?? "unknown"}\nEpic path: ${selectedEpic?.path ?? "unknown"}`
+      ? existingEpicTargetSummary(selectedEpic, target.epicId)
       : `New epic intent\nProposed epic name: ${compact(target.proposedEpicName)}\nImportant: the GUI does not directly create new epics. Gather the new-epic contract, then stop with a clear handoff unless a canonical new-epic workflow is explicitly available and confirmed.`;
 
-  const epicCatalog = workspace.epics.map(formatEpic).join("\n");
-  const selectedTaskCatalog = selectedEpic
-    ? formatTaskSummary(selectedEpic)
-    : "New epic selected; compare against all current epic summaries before proposing creation.";
+  const workspaceContext = [
+    `Workspace root: ${workspace.root}`,
+    `Epic count: ${workspace.epics.length}`,
+    `Task count across workspace summary: ${totalTaskCount(workspace)}`,
+    `Primary epic index: ${workspace.root}/epics/<E000N-slug>/INDEX.md`,
+  ].join("\n");
 
   return `You are a RepoHub guided task-creation clarification session launched by the GUI. Follow CLAUDE.md and the canonical RepoHub task workflow. Your job is to minimize assumptions, ask the operator questions, and create a canonical task ticket only after the complete task contract is explicit and confirmed.
 
 Launch metadata:
 - Started: ${now.toISOString()}
-- Workspace root: ${workspace.root}
 - Target: ${targetSummary}
+
+Compact workspace context (intentionally not a full epic/task listing):
+${workspaceContext}
 
 Operator's rough idea:
 ${intake.idea.trim()}
 
-Visible workspace epic catalog:
-${epicCatalog || "- No epics found in the workspace summary."}
-
-Selected epic task catalog for duplicate/overlap screening:
-${selectedTaskCatalog}
-
 Required prereads before drafting any ticket:
 1. Read CLAUDE.md.
 2. Read .claude/commands/rh-task.md and .claude/commands/rh-task-new.md.
-3. For an existing target epic, read the selected epic epic.md and INDEX.md.
+3. For an existing target epic, read the selected epic epic.md and INDEX.md; do not rely on this prompt as the task catalog.
 4. Search/read relevant repo docs/code/task artifacts implied by the idea before proposing scope.
-5. Check the selected epic's current tasks for duplicate or overlapping work.
+5. Check the selected epic's current tasks for duplicate or overlapping work by reading its INDEX.md/checklists as needed.
+6. If a new epic is requested, inspect README.md and existing epic INDEX.md files only as needed for overlap; avoid dumping all current tasks into the conversation.
 
 Ready-to-create contract — do not create the task until every item is gathered or explicitly marked unavailable and confirmed:
 ${REQUIRED_CONTRACT.map((item) => `- ${item}`).join("\n")}

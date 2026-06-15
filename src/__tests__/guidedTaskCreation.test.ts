@@ -30,6 +30,26 @@ const workspace: WorkspaceSummary = {
         },
       ],
     },
+    {
+      id: "E9998",
+      slug: "unrelated-epic",
+      path: "/workspace/epics/E9998-unrelated-epic",
+      statusText: "🟡 Not started",
+      tasks: [
+        {
+          id: "T999",
+          slug: "unrelated-task-noise",
+          path: "/workspace/epics/E9998-unrelated-epic/T999-unrelated-task-noise",
+          hasChecklist: true,
+          latestVersion: "v1",
+          statusText: "🟡 Not started",
+          progressText: "0%",
+          progressPercent: 0,
+          goalText: "This should not be embedded in guided prompt context.",
+          lock: null,
+        },
+      ],
+    },
   ],
 };
 
@@ -58,6 +78,12 @@ describe("guided task creation prompt", () => {
 
     expect(prompt).toContain("Existing epic E0007-repohub-gui");
     expect(prompt).toContain(
+      "Compact workspace context (intentionally not a full epic/task listing)",
+    );
+    expect(prompt).toContain("Epic count: 2");
+    expect(prompt).toContain("Current task count: 1");
+    expect(prompt).toContain("Read for task lookup: /workspace/epics/E0007-repohub-gui/INDEX.md");
+    expect(prompt).toContain(
       "Read .claude/commands/rh-task.md and .claude/commands/rh-task-new.md",
     );
     expect(prompt).toContain(
@@ -67,7 +93,9 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("renders questionnaire tool calls as an in-session widget");
     expect(prompt).toContain("fall back to RPC-supported input/select/confirm questions");
     expect(prompt).toContain("Ask for explicit operator confirmation before creating files");
-    expect(prompt).toContain("T221-guided-create-task-ux");
+    expect(prompt).not.toContain("T221-guided-create-task-ux");
+    expect(prompt).not.toContain("unrelated-epic");
+    expect(prompt).not.toContain("T999-unrelated-task-noise");
   });
 
   it("builds a new-epic prompt as a blocked handoff unless canonical epic creation is available", () => {
