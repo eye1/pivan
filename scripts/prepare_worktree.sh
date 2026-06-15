@@ -57,11 +57,18 @@ need_command() {
 }
 
 info "Repo root: $ROOT_DIR"
-PRIMARY_REPO=${REPOHUB_PRIMARY_REPO_PATH:-"$HOME/IdeaProjects/km-repo-tasks/repos/repohub-gui"}
-if [ "$ROOT_DIR" = "$PRIMARY_REPO" ]; then
-  warn "running in the primary checkout; prefer a task-scoped worktree for source changes"
+PRIMARY_REPO=${REPOHUB_PRIMARY_REPO_PATH:-}
+if [ -z "$PRIMARY_REPO" ] && [ -n "${KM_REPO_TASKS_ROOT:-}" ]; then
+  PRIMARY_REPO="$KM_REPO_TASKS_ROOT/repos/repohub-gui"
+fi
+if [ -n "$PRIMARY_REPO" ]; then
+  if [ "$ROOT_DIR" = "$PRIMARY_REPO" ]; then
+    warn "running in the primary checkout; prefer a task-scoped worktree for source changes"
+  else
+    info "Task/worktree checkout detected (primary: $PRIMARY_REPO)"
+  fi
 else
-  info "Task/worktree checkout detected (primary: $PRIMARY_REPO)"
+  warn "KM_REPO_TASKS_ROOT is not set; primary checkout path cannot be inferred"
 fi
 
 [ -f package.json ] || fail "package.json not found; run from the RepoHub GUI repo root"
@@ -130,7 +137,7 @@ if ! grep -q 'wait-health' scripts/dev_bridge.sh; then
 fi
 
 if [ -z "${KM_REPO_TASKS_ROOT:-}" ]; then
-  warn "KM_REPO_TASKS_ROOT is not set; launch-dev.sh will default to $HOME/IdeaProjects/km-repo-tasks"
+  warn "KM_REPO_TASKS_ROOT is not set; set it to your local km-repo-tasks checkout before dev smoke if workspace discovery is ambiguous"
 fi
 
 cat <<'READY'
@@ -144,7 +151,7 @@ Ready for validation. Common commands:
 
 Dev-app smoke pattern for isolated task worktrees:
   REPOHUB_DEV_INSTANCE_ID=t199 REPOHUB_DEV_PORT=15299 REPOHUB_DEV_BRIDGE_PORT=18299 \
-    KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
+    KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
   REPOHUB_DEV_BRIDGE_PORT=18299 scripts/dev_bridge.sh wait-health 60000
   REPOHUB_DEV_BRIDGE_PORT=18299 scripts/dev_bridge.sh open-cockpit
   REPOHUB_DEV_BRIDGE_PORT=18299 scripts/dev_bridge.sh open-pi-session

@@ -22,7 +22,7 @@ scripts/prepare_worktree.sh
 
 ```bash
 # From the RepoHub GUI repo root
-KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
+KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
 ```
 
 For feature worktrees, `launch-dev.sh` prints the isolated bridge port. Use it when driving that instance, and prefer the bounded wait helper before the first bridge command so Rust/Vite startup does not race the smoke script:
@@ -35,7 +35,7 @@ For repeatable per-task smoke runs, set all instance ports explicitly and carry 
 
 ```bash
 REPOHUB_DEV_INSTANCE_ID=t191 REPOHUB_DEV_PORT=15191 REPOHUB_DEV_BRIDGE_PORT=18191 \
-  KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
+  KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
 REPOHUB_DEV_BRIDGE_PORT=18191 scripts/dev_bridge.sh wait-health 60000
 REPOHUB_DEV_BRIDGE_PORT=18191 scripts/dev_bridge.sh open-cockpit
 ```
@@ -53,7 +53,7 @@ else
   ./install-prod.sh --no-sign
 fi
 pkill -f "RepoHub GUI.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
-KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-prod.sh
+KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-prod.sh
 ```
 
 Default path: `~/Applications/RepoHub GUI.app`. The installer builds the release bundle unless `--skip-build` is passed, copies it to the stable path, optionally signs it with `REPOHUB_CODESIGN_IDENTITY` / `--sign`, removes quarantine metadata, and prints identity diagnostics plus Screen Recording guidance. If `security find-identity -v -p codesigning` shows no identities, create one through Xcode → Settings → Accounts → Manage Certificates → `+` → Apple Development, then rerun `./install-prod.sh --sign "<identity name>"`.
@@ -69,15 +69,15 @@ If the diagnostics still show the default stable path, `bundle_identifier=com.re
 For full UI-driving production smoke, use the dedicated helper to launch the same installed app binary with full bridge opt-in:
 
 ```bash
-KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks scripts/launch_prod_smoke_bridge.sh
+KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks scripts/launch_prod_smoke_bridge.sh
 # optional validation without launching:
-KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks REPOHUB_DRY_RUN=1 scripts/launch_prod_smoke_bridge.sh
+KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks REPOHUB_DRY_RUN=1 scripts/launch_prod_smoke_bridge.sh
 ```
 
 Do **not** use `REPOHUB_SMOKE_BRIDGE=1 open "RepoHub GUI.app"` for smoke runs; LaunchServices is not reliable for passing shell env vars into the app. The helper script prefers:
 
 ```bash
-KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks \
+KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks \
   REPOHUB_SMOKE_BRIDGE=1 \
   "$HOME/Applications/RepoHub GUI.app/Contents/MacOS/repohub-gui"
 ```

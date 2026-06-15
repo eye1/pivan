@@ -175,12 +175,12 @@ Before closing a repo-changing task, check the repo-local release-note workflow:
 
 ### Running the app
 
-These commands run from the RepoHub GUI source repo root. `cargo` must be in PATH (it is not on the default shell PATH when agents run commands). Set `KM_REPO_TASKS_ROOT` to the canonical harness/control workspace when running outside the embedded legacy path.
+These commands run from the RepoHub GUI source repo root. `cargo` must be in PATH (it is not on the default shell PATH when agents run commands). Set `KM_REPO_TASKS_ROOT` to the canonical harness/control workspace path for portable setup.
 
 ```bash
 # Start an isolated dev instance (detached — survives the CLI call)
 # Native Pi/harness git sync is disabled by default in dev builds.
-KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
+KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
 ```
 
 `launch-dev.sh` keeps the primary checkout on the familiar Vite/bridge ports (`1420` / `17654`) and assigns deterministic per-worktree ports plus a unique app identifier, window state, localStorage origin, bridge port, and per-instance state-log directory. Override explicitly when needed:
@@ -189,7 +189,7 @@ KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
 REPOHUB_DEV_INSTANCE_ID=t173 REPOHUB_DEV_PORT=15173 REPOHUB_DEV_BRIDGE_PORT=18173 ./launch-dev.sh
 
 # Opt in only when testing the native Pi lifecycle git sync path in dev:
-VITE_REPOHUB_DEV_NATIVE_GIT_SYNC=1 KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
+VITE_REPOHUB_DEV_NATIVE_GIT_SYNC=1 KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
 ```
 
 ```bash
@@ -214,7 +214,7 @@ grep -E "Running target|error\[" /tmp/tauri-dev.log | tail -5
 
 **Hot reload:** Vite hot-reloads frontend changes instantly. Rust/backend changes trigger a cargo rebuild (~10–30s).
 
-The Rust backend resolves the harness workspace root from `KM_REPO_TASKS_ROOT` first, then by walking up from `cwd`/the executable looking for a directory that has `epics/`, `CLAUDE.md`, and `README.md`, then by trying the default local fallback `$HOME/IdeaProjects/km-repo-tasks`. The workspace root is the `km-repo-tasks` harness/control directory, not the GUI source repo.
+The Rust backend resolves the harness workspace root from `KM_REPO_TASKS_ROOT` first, then by walking up from `cwd`/the executable looking for a directory that has `epics/`, `CLAUDE.md`, and `README.md`, then by trying a built-in local development fallback. Set `KM_REPO_TASKS_ROOT` explicitly for portable setup. The workspace root is the `km-repo-tasks` harness/control directory, not the GUI source repo.
 
 ---
 

@@ -49,7 +49,7 @@ PY
 **Dev memory profiling:** dev builds include React/Vite dev overhead and the Redux action log by default. For memory profiling that should approximate production more closely, launch dev with action logging disabled at store creation:
 
 ```bash
-VITE_REPOHUB_STATE_LOG_DEFAULT=off KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
+VITE_REPOHUB_STATE_LOG_DEFAULT=off KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
 ```
 
 Runtime overrides still work after restart: `localStorage.setItem("repohub-gui.state-log", "force-on")` or `"force-off"`.
@@ -96,7 +96,7 @@ Runtime overrides still work after restart: `localStorage.setItem("repohub-gui.s
 pkill -f "/tmp/repohub-gui-tauri-dev-<instance>.json" 2>/dev/null
 lsof -ti:<vite-port> | xargs kill -9
 # Then start:
-KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
+KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
 ```
 
 ## Production app launch

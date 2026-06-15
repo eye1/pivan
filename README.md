@@ -6,26 +6,31 @@ Desktop GUI for the RepoHub harness — macOS app built with Tauri 2 + React 19 
 
 RepoHub GUI source lives in this dedicated repo. The harness/control workspace is a separate checkout that owns `epics/`, task state, slash commands, and operational auto-sync.
 
-Default local layout:
+Typical local layout after choosing a workspace root:
 
 ```text
-/Users/eyeone/IdeaProjects/km-repo-tasks/          # harness/control repo
-/Users/eyeone/IdeaProjects/km-repo-tasks/repos/repohub-gui/  # this source repo clone
+$KM_REPO_TASKS_ROOT/                   # harness/control repo
+$KM_REPO_TASKS_ROOT/repos/repohub-gui/ # this source repo clone
 ```
 
-The app resolves the harness workspace through `KM_REPO_TASKS_ROOT` first, then source/current-directory ancestry, then the default local fallback `$HOME/IdeaProjects/km-repo-tasks`.
+Choose whatever local path fits your machine and export it before running examples:
+
+```bash
+export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
+```
+
+The app resolves the harness workspace through `KM_REPO_TASKS_ROOT` first, then source/current-directory ancestry, then a built-in local development fallback. Set `KM_REPO_TASKS_ROOT` explicitly for portable setup.
 
 ## New-machine install with km-repo-tasks
 
 Most operators do **not** need this source repo. If you use RepoHub GUI to work on other applications, install/copy a prebuilt `RepoHub GUI.app` to `~/Applications/RepoHub GUI.app`, clone `km-repo-tasks`, and run the lightweight harness check:
 
 ```bash
-mkdir -p ~/IdeaProjects
-git clone git@github.com:spletnik/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks
-cd ~/IdeaProjects/km-repo-tasks
+export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
+git clone git@github.com:spletnik/km-repo-tasks.git "$KM_REPO_TASKS_ROOT"
+cd "$KM_REPO_TASKS_ROOT"
 scripts/bootstrap-repohub-machine.sh
-KM_REPO_TASKS_ROOT=~/IdeaProjects/km-repo-tasks \
-  nohup ~/Applications/RepoHub\ GUI.app/Contents/MacOS/repohub-gui >/tmp/repohub-gui-prod.log 2>&1 &
+nohup ~/Applications/RepoHub\ GUI.app/Contents/MacOS/repohub-gui >/tmp/repohub-gui-prod.log 2>&1 &
 ```
 
 The full operator-facing guide lives in `km-repo-tasks/docs/install-new-machine.md`.
@@ -33,7 +38,8 @@ The full operator-facing guide lives in `km-repo-tasks/docs/install-new-machine.
 Clone/build this repo only when contributing to RepoHub GUI itself:
 
 ```bash
-cd ~/IdeaProjects/km-repo-tasks
+export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
+cd "$KM_REPO_TASKS_ROOT"
 scripts/bootstrap-repohub-machine.sh --gui-dev --clone-gui --install-gui-deps
 cd repos/repohub-gui
 ```
@@ -41,7 +47,8 @@ cd repos/repohub-gui
 Manual source-clone equivalent:
 
 ```bash
-cd ~/IdeaProjects/km-repo-tasks
+export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
+cd "$KM_REPO_TASKS_ROOT"
 mkdir -p repos
 git clone git@github.com:spletnik/repohub-gui.git repos/repohub-gui
 cd repos/repohub-gui
@@ -56,13 +63,13 @@ Do not use a submodule for `repos/repohub-gui`; it is a normal independent neste
 # Dev mode (hot reload). Primary checkout keeps 1420/17654; feature worktrees
 # get deterministic per-worktree Vite/bridge ports and a unique dev app id.
 # Native Pi/harness git sync is disabled by default in dev builds.
-KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
+./launch-dev.sh
 
 # Optional explicit isolation when two launches need fixed addresses:
 REPOHUB_DEV_INSTANCE_ID=t173 REPOHUB_DEV_PORT=15173 REPOHUB_DEV_BRIDGE_PORT=18173 ./launch-dev.sh
 
 # Opt in only when testing native Pi lifecycle git sync from a dev build:
-VITE_REPOHUB_DEV_NATIVE_GIT_SYNC=1 KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-dev.sh
+VITE_REPOHUB_DEV_NATIVE_GIT_SYNC=1 ./launch-dev.sh
 
 # Production rebuild + restart (preferred local prod flow)
 IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')
@@ -72,7 +79,7 @@ else
   ./install-prod.sh --no-sign
 fi
 pkill -f "RepoHub GUI.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
-KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-prod.sh
+./launch-prod.sh
 
 # Stop one isolated dev instance using the config path printed by launch-dev.sh:
 pkill -f "/tmp/repohub-gui-tauri-dev-<instance>.json"
@@ -92,7 +99,7 @@ REPOHUB_CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" ./install-prod
 # Or install without signing (works, but Screen Recording permission may be less durable)
 ./install-prod.sh --no-sign
 
-KM_REPO_TASKS_ROOT=/Users/eyeone/IdeaProjects/km-repo-tasks ./launch-prod.sh
+./launch-prod.sh
 ```
 
 If `security find-identity -v -p codesigning` shows no identities, create one through Xcode → Settings → Accounts → Manage Certificates → `+` → Apple Development, then rerun `./install-prod.sh --sign "<identity name>"`.
