@@ -13,6 +13,7 @@ function renderFeed(
   activityLog: PiRpcActivityEntry[],
   isRunning = false,
   onOpenMarkdownLink?: (href: string | undefined) => void,
+  onSubmitQuestionnaireAnswers?: (message: string) => void,
 ) {
   const store = configureStore({ reducer: (state = {}) => state });
   return render(
@@ -21,6 +22,7 @@ function renderFeed(
         activityLog={activityLog}
         isRunning={isRunning}
         onOpenMarkdownLink={onOpenMarkdownLink}
+        onSubmitQuestionnaireAnswers={onSubmitQuestionnaireAnswers}
       />
     </Provider>,
   );
@@ -176,6 +178,37 @@ describe("ActivityFeed", () => {
     expect(container.textContent).not.toContain("Cannot read properties of undefined");
     expect(container.textContent).toContain("What should be included?");
     expect(container.querySelectorAll(".pi-questionnaire-header")).toHaveLength(0);
+  });
+
+  it("renders RepoHub questionnaire protocol messages as an answer widget", () => {
+    const onSubmitAnswers = vi.fn();
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "text",
+        delta:
+          '~~~json\n{"type":"repohub-questionnaire","questions":[{"id":"scope","label":"Scope","prompt":"What should be included?","options":[{"value":"a","label":"Answer A"}],"allowOther":false}]}\n~~~',
+        ts: 1,
+      },
+    ];
+
+    const { container, getByLabelText, getByRole } = renderFeed(
+      log,
+      false,
+      undefined,
+      onSubmitAnswers,
+    );
+
+    expect(container.querySelector("summary")?.textContent).toContain("Questionnaire");
+    expect(container.querySelector("summary")?.textContent).toContain("1 question");
+    expect(container.textContent).not.toContain("repohub-questionnaire");
+    expect(container.textContent).toContain("What should be included?");
+
+    fireEvent.click(getByLabelText(/Answer A/));
+    fireEvent.click(getByRole("button", { name: "Send answers to Pi" }));
+
+    expect(onSubmitAnswers).toHaveBeenCalledWith(
+      "Questionnaire answers:\n- Scope (scope): user selected: Answer A [a]",
+    );
   });
 
   it("renders read tool results as an open-file reference instead of file contents", () => {

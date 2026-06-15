@@ -23,6 +23,8 @@ export type QuestionnairePayload = {
   questions: QuestionnaireQuestion[];
 };
 
+const REPOHUB_QUESTIONNAIRE_TYPE = "repohub-questionnaire";
+
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -72,6 +74,36 @@ export function parseQuestionnairePayload(input: unknown): QuestionnairePayload 
   const questions = raw.questions.flatMap((item, index) => parseQuestion(item, index) ?? []);
   if (questions.length === 0) return null;
   return { questions };
+}
+
+function parseRepoHubQuestionnaireObject(value: unknown): QuestionnairePayload | null {
+  const raw = asRecord(value);
+  if (!raw || raw.type !== REPOHUB_QUESTIONNAIRE_TYPE) return null;
+  return parseQuestionnairePayload(raw);
+}
+
+function jsonCandidatesFromText(text: string): string[] {
+  const candidates: string[] = [];
+  const fencePattern = /(?:```|~~~)(?:json)?\s*([\s\S]*?)(?:```|~~~)/gi;
+  for (const match of text.matchAll(fencePattern)) {
+    if (match[1]?.trim()) candidates.push(match[1].trim());
+  }
+  const trimmed = text.trim();
+  if (trimmed.startsWith("{") && trimmed.endsWith("}")) candidates.push(trimmed);
+  return candidates;
+}
+
+export function parseRepoHubQuestionnaireMessage(text: string): QuestionnairePayload | null {
+  for (const candidate of jsonCandidatesFromText(text)) {
+    try {
+      const parsed = JSON.parse(candidate) as unknown;
+      const payload = parseRepoHubQuestionnaireObject(parsed);
+      if (payload) return payload;
+    } catch {
+      // Ignore non-JSON fenced blocks and keep scanning.
+    }
+  }
+  return null;
 }
 
 export function formatQuestionnaireAnswers(

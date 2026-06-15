@@ -130,9 +130,14 @@ ${REQUIRED_CONTRACT.map((item) => `- ${item}`).join("\n")}
 
 Clarification behavior:
 - Ask follow-up questions whenever any material detail is missing or ambiguous.
-- Prefer the pi.dev questionnaire add-on/tool for grouped clarifying questions when it is available in the current Pi session.
-- RepoHub GUI renders questionnaire tool calls as an in-session widget and can send collected answers back as a normal Pi message if the native tool UI fails in RPC mode; otherwise fall back to RPC-supported input/select/confirm questions one at a time.
-- If a questionnaire tool call returns an error, do not immediately duplicate the same questions inline. Briefly note that the RepoHub fallback widget may be visible and wait for a "Questionnaire answers:" user message before continuing, unless the operator asks for a different path.
+- Do not call the native pi.dev questionnaire tool in this RPC session; that tool can return an immediate RPC UI error even though RepoHub can render questionnaires itself.
+- For grouped clarifying questions, send a normal assistant message containing only a RepoHub questionnaire protocol block, then stop and wait for the operator's answer message.
+- Protocol block shape:
+~~~json
+{"type":"repohub-questionnaire","questions":[{"id":"scope","label":"Scope","prompt":"What should this task cover?","options":[{"value":"minimal","label":"Minimal implementation"}],"allowOther":true}]}
+~~~
+- After emitting a protocol block, wait for a "Questionnaire answers:" user message before continuing; do not duplicate those same questions inline unless the operator asks for a different path.
+- Use RPC-supported input/select/confirm or plain questions for single simple clarifications.
 - Keep questions concrete and avoid assuming implementation details before reading relevant context.
 
 Ticket creation behavior:

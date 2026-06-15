@@ -12,7 +12,7 @@ import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { PiReadFileReference } from "./PiReadFileReference";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { QuestionnaireToolWidget } from "./QuestionnaireToolWidget";
-import { parseQuestionnairePayload } from "../lib/questionnaire";
+import { parseQuestionnairePayload, parseRepoHubQuestionnaireMessage } from "../lib/questionnaire";
 import { formatToolInput, formatToolResultMeta, getToolDisplayInfo, truncateJson } from "../lib/pi";
 
 interface ActivityFeedProps {
@@ -188,6 +188,35 @@ export function ActivityFeed({
               )}
             </div>
           </LazyActivityDetails>,
+        );
+        continue;
+      }
+    }
+
+    if (entry.type === "text") {
+      const protocolPayload = parseRepoHubQuestionnaireMessage(entry.delta);
+      if (protocolPayload) {
+        const protocolMeta = `${protocolPayload.questions.length} question${protocolPayload.questions.length === 1 ? "" : "s"}`;
+        rendered.push(
+          <details
+            key={i}
+            open
+            className="pi-entry-collapsible pi-tool-entry pi-tool-questionnaire"
+          >
+            <summary className="pi-entry-summary pi-tool-summary">
+              <span className="pi-tool-icon">❔</span>
+              <strong>Questionnaire</strong>
+              <span className="pi-tool-meta">{protocolMeta}</span>
+            </summary>
+            <div className="pi-entry-body pi-tool-body">
+              <QuestionnaireToolWidget
+                input={protocolPayload}
+                disabled={isRunning}
+                showHeader={false}
+                onSubmitAnswers={onSubmitQuestionnaireAnswers}
+              />
+            </div>
+          </details>,
         );
         continue;
       }

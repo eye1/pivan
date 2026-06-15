@@ -89,10 +89,10 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain(
       "Check the selected epic's current tasks for duplicate or overlapping work",
     );
-    expect(prompt).toContain("Prefer the pi.dev questionnaire add-on/tool");
-    expect(prompt).toContain("renders questionnaire tool calls as an in-session widget");
-    expect(prompt).toContain("fall back to RPC-supported input/select/confirm questions");
-    expect(prompt).toContain("do not immediately duplicate the same questions inline");
+    expect(prompt).toContain("Do not call the native pi.dev questionnaire tool");
+    expect(prompt).toContain("RepoHub questionnaire protocol block");
+    expect(prompt).toContain('"type":"repohub-questionnaire"');
+    expect(prompt).toContain("Use RPC-supported input/select/confirm or plain questions");
     expect(prompt).toContain('wait for a "Questionnaire answers:" user message');
     expect(prompt).toContain("Ask for explicit operator confirmation before creating files");
     expect(prompt).not.toContain("T221-guided-create-task-ux");

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { formatQuestionnaireAnswers, parseQuestionnairePayload } from "../lib/questionnaire";
+import {
+  formatQuestionnaireAnswers,
+  parseQuestionnairePayload,
+  parseRepoHubQuestionnaireMessage,
+} from "../lib/questionnaire";
 
 const tracePayload = {
   questions: [
@@ -32,6 +36,17 @@ describe("questionnaire helpers", () => {
         },
       ],
     });
+  });
+
+  it("parses RepoHub questionnaire protocol blocks from assistant messages", () => {
+    expect(
+      parseRepoHubQuestionnaireMessage(
+        `Please answer:\n\n~~~json\n${JSON.stringify({
+          type: "repohub-questionnaire",
+          ...tracePayload,
+        })}\n~~~`,
+      ),
+    ).toEqual(parseQuestionnairePayload(tracePayload));
   });
 
   it("formats answers as a normal Pi message", () => {
