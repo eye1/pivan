@@ -15,6 +15,31 @@ Default local layout:
 
 The app resolves the harness workspace through `KM_REPO_TASKS_ROOT` first, then source/current-directory ancestry, then the default local fallback `$HOME/IdeaProjects/km-repo-tasks`.
 
+## New-machine install with km-repo-tasks
+
+Start from the harness/control repo on a new machine:
+
+```bash
+mkdir -p ~/IdeaProjects
+git clone git@github.com:spletnik/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks
+cd ~/IdeaProjects/km-repo-tasks
+scripts/bootstrap-repohub-machine.sh --clone-gui --install-gui-deps
+```
+
+That helper verifies prerequisites, clones this repo into `repos/repohub-gui`, installs npm dependencies when requested, and prints the correct dev/prod launch commands for the local path. The full operator-facing guide lives in `km-repo-tasks/docs/install-new-machine.md`; this README covers app-specific commands once this source repo is present.
+
+Manual clone equivalent:
+
+```bash
+cd ~/IdeaProjects/km-repo-tasks
+mkdir -p repos
+git clone git@github.com:spletnik/repohub-gui.git repos/repohub-gui
+cd repos/repohub-gui
+npm ci
+```
+
+Do not use a submodule for `repos/repohub-gui`; it is a normal independent nested clone under the harness workspace's ignored `repos/` directory.
+
 ## Quick start
 
 ```bash
