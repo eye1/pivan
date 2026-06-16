@@ -4000,6 +4000,22 @@ code {
   border-bottom-color: var(--accent-strong);
 }
 
+.assistant-message-markdown-preview {
+  padding: 8px 10px;
+}
+
+.assistant-message-markdown-preview .markdown-link-button {
+  padding: 0;
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(53, 116, 240, 0.3);
+}
+
+.assistant-message-markdown-preview .markdown-link-button:hover {
+  color: var(--accent-strong);
+  border-bottom-color: var(--accent-strong);
+}
+
 /* Emphasis */
 .pi-entry-markdown strong {
   color: #f0f1f2;

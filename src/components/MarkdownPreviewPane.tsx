@@ -37,6 +37,13 @@ export function MarkdownPreviewPane({
 
   const localRef = useRef<HTMLDivElement | null>(null);
   const containerRef = scrollRef ?? localRef;
+  const isAssistantMessagePreview = tab.kind === "ai-message";
+  const wrapperClassName = isAssistantMessagePreview
+    ? "markdown-preview-wrapper assistant-message-preview-wrapper"
+    : "markdown-preview-wrapper";
+  const previewClassName = isAssistantMessagePreview
+    ? "markdown-preview assistant-message-markdown-preview pi-entry-markdown"
+    : "markdown-preview";
 
   if (structuredChecklist?.hasStructuredSurface) {
     return (
@@ -64,9 +71,9 @@ export function MarkdownPreviewPane({
   }
 
   return (
-    <div className="markdown-preview-wrapper" ref={containerRef}>
+    <div className={wrapperClassName} ref={containerRef}>
       <MarkdownSearchBar containerRef={containerRef} />
-      <div className="markdown-preview">
+      <div className={previewClassName}>
         <MarkdownContent tab={tab} content={tab.content} onOpenMarkdownLink={onOpenMarkdownLink} />
       </div>
     </div>
