@@ -1,9 +1,9 @@
 // @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Provider } from "react-redux";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
+import { renderWithProviders } from "./test-utils";
 import { EditorArea } from "../surfaces/EditorArea";
 import type { OpenTab, MarkdownMode } from "../types";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
@@ -142,15 +142,12 @@ vi.mock("../store/harnessGitCleanupScheduler", () => ({
 function renderEditorArea(store = createTestStore()) {
   const setIsWhatsLeftExpanded = vi.fn();
   return {
-    ...render(
-      React.createElement(
-        Provider,
-        { store },
-        React.createElement(EditorArea, {
-          isWhatsLeftExpanded: false,
-          setIsWhatsLeftExpanded,
-        }),
-      ),
+    ...renderWithProviders(
+      React.createElement(EditorArea, {
+        isWhatsLeftExpanded: false,
+        setIsWhatsLeftExpanded,
+      }),
+      { store },
     ),
     store,
   };

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Provider } from "react-redux";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { RecentsPickerModal } from "../components/RecentsPickerModal";
 import { fileOpened } from "../store/slices/recentsSlice";
 import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
+import { installScrollIntoViewMock, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 
 const readWorkspaceFileMock = vi.hoisted(() => vi.fn());
@@ -22,17 +22,13 @@ function renderPicker({ visible = true }: { visible?: boolean } = {}) {
   store.dispatch(fileOpened({ path: "/workspace/docs/beta.md", source: "task-artifact" }));
   if (visible) store.dispatch(userRecentsPickerShown());
 
-  const rendered = render(
-    <Provider store={store}>
-      <RecentsPickerModal />
-    </Provider>,
-  );
-  return { store, ...rendered };
+  const rendered = renderWithProviders(<RecentsPickerModal />, { store });
+  return rendered;
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
-  HTMLElement.prototype.scrollIntoView = vi.fn();
+  installScrollIntoViewMock();
   readWorkspaceFileMock.mockImplementation(async (path: string) => `disk:${path}`);
 });
 
@@ -52,11 +48,7 @@ describe("RecentsPickerModal", () => {
 
     const emptyStore = createTestStore();
     emptyStore.dispatch(userRecentsPickerShown());
-    render(
-      <Provider store={emptyStore}>
-        <RecentsPickerModal />
-      </Provider>,
-    );
+    renderWithProviders(<RecentsPickerModal />, { store: emptyStore });
 
     expect(screen.getByText("No recent files yet")).toBeTruthy();
   });

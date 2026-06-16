@@ -1,7 +1,7 @@
 import React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render } from "@testing-library/react";
-import { Provider } from "react-redux";
+import { fireEvent } from "@testing-library/react";
+import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import { TabEditorPane } from "../surfaces/TabEditorPane";
 import { tabOpened } from "../store/slices/tabsSlice";
@@ -119,11 +119,9 @@ describe("TabEditorPane singleton lifecycle", () => {
     const store = createTestStore();
     store.dispatch(tabOpened(tab));
 
-    const { unmount } = render(
-      <Provider store={store}>
-        <TabEditorPane tab={tab} markdownMode="source" />
-      </Provider>,
-    );
+    const { unmount } = renderWithProviders(<TabEditorPane tab={tab} markdownMode="source" />, {
+      store,
+    });
 
     unmount();
 
@@ -160,11 +158,9 @@ describe("TabEditorPane singleton lifecycle", () => {
     const store = createTestStore();
     store.dispatch(tabOpened(tab));
 
-    const { container } = render(
-      <Provider store={store}>
-        <TabEditorPane tab={tab} markdownMode="source" />
-      </Provider>,
-    );
+    const { container } = renderWithProviders(<TabEditorPane tab={tab} markdownMode="source" />, {
+      store,
+    });
 
     expect(container.querySelectorAll("[data-testid='mock-monaco-editor']")).toHaveLength(1);
     expect(container.querySelector(".html-preview-frame")).toBeNull();
@@ -184,10 +180,9 @@ describe("TabEditorPane singleton lifecycle", () => {
     const store = createTestStore();
     store.dispatch(tabOpened(tab));
 
-    const { container, unmount } = render(
-      <Provider store={store}>
-        <TabEditorPane tab={tab} markdownMode="preview" />
-      </Provider>,
+    const { container, unmount } = renderWithProviders(
+      <TabEditorPane tab={tab} markdownMode="preview" />,
+      { store },
     );
 
     const preview = container.querySelector<HTMLElement>(".markdown-preview-wrapper");
@@ -222,11 +217,9 @@ describe("TabEditorPane singleton lifecycle", () => {
     const store = createTestStore();
     store.dispatch(tabOpened(tab));
 
-    const { container } = render(
-      <Provider store={store}>
-        <TabEditorPane tab={tab} markdownMode="preview" />
-      </Provider>,
-    );
+    const { container } = renderWithProviders(<TabEditorPane tab={tab} markdownMode="preview" />, {
+      store,
+    });
 
     const preview = container.querySelector<HTMLElement>(".markdown-preview-wrapper");
     expect(preview).toBeTruthy();
@@ -272,10 +265,9 @@ describe("TabEditorPane singleton lifecycle", () => {
     const store = createTestStore();
     store.dispatch(tabOpened(tab));
 
-    const { container, rerender } = render(
-      <Provider store={store}>
-        <TabEditorPane tab={tab} markdownMode="preview" viewState={initialViewState} />
-      </Provider>,
+    const { container, rerender } = renderWithProviders(
+      <TabEditorPane tab={tab} markdownMode="preview" viewState={initialViewState} />,
+      { store },
     );
 
     vi.runOnlyPendingTimers();
@@ -284,11 +276,7 @@ describe("TabEditorPane singleton lifecycle", () => {
     preview!.scrollTop = 250;
     fireEvent.scroll(preview!);
 
-    rerender(
-      <Provider store={store}>
-        <TabEditorPane tab={tab} markdownMode="preview" viewState={staleViewState} />
-      </Provider>,
-    );
+    rerender(<TabEditorPane tab={tab} markdownMode="preview" viewState={staleViewState} />);
     vi.runOnlyPendingTimers();
 
     expect(preview?.scrollTop).toBe(250);
@@ -316,10 +304,9 @@ describe("TabEditorPane singleton lifecycle", () => {
     const store = createTestStore();
     store.dispatch(tabOpened(tab));
 
-    const { container, unmount } = render(
-      <Provider store={store}>
-        <TabEditorPane tab={tab} markdownMode="preview" viewState={viewState} />
-      </Provider>,
+    const { container, unmount } = renderWithProviders(
+      <TabEditorPane tab={tab} markdownMode="preview" viewState={viewState} />,
+      { store },
     );
 
     vi.runOnlyPendingTimers();
@@ -355,10 +342,9 @@ describe("TabEditorPane singleton lifecycle", () => {
     const store = createTestStore();
     store.dispatch(tabOpened(tab));
 
-    const { container, unmount } = render(
-      <Provider store={store}>
-        <TabEditorPane tab={tab} markdownMode="preview" viewState={viewState} />
-      </Provider>,
+    const { container, unmount } = renderWithProviders(
+      <TabEditorPane tab={tab} markdownMode="preview" viewState={viewState} />,
+      { store },
     );
 
     vi.runOnlyPendingTimers();
@@ -395,10 +381,9 @@ describe("TabEditorPane singleton lifecycle", () => {
     const store = createTestStore();
     store.dispatch(tabOpened(tab));
 
-    const { container } = render(
-      <Provider store={store}>
-        <TabEditorPane tab={tab} markdownMode="preview" viewState={viewState} />
-      </Provider>,
+    const { container } = renderWithProviders(
+      <TabEditorPane tab={tab} markdownMode="preview" viewState={viewState} />,
+      { store },
     );
 
     vi.runOnlyPendingTimers();
@@ -427,11 +412,9 @@ describe("TabEditorPane singleton lifecycle", () => {
     const store = createTestStore();
     store.dispatch(tabOpened(tab));
 
-    render(
-      <Provider store={store}>
-        <TabEditorPane tab={tab} markdownMode="source" viewState={viewState} />
-      </Provider>,
-    );
+    renderWithProviders(<TabEditorPane tab={tab} markdownMode="source" viewState={viewState} />, {
+      store,
+    });
 
     vi.runOnlyPendingTimers();
 

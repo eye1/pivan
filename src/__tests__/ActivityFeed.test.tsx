@@ -1,11 +1,11 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { act, fireEvent, render } from "@testing-library/react";
+import { act, fireEvent } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
-import { Provider } from "react-redux";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { ActivityFeed } from "../components/ActivityFeed";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import { flushAnimationFrames, installResizeObserverMock, renderWithProviders } from "./test-utils";
 
 const appCssSource = readFileSync(join(resolve(__dirname, ".."), "App.css"), "utf8");
 
@@ -16,53 +16,26 @@ function renderFeed(
   onSubmitQuestionnaireAnswers?: (message: string) => void,
 ) {
   const store = configureStore({ reducer: (state = {}) => state });
-  return render(
-    <Provider store={store}>
-      <ActivityFeed
-        activityLog={activityLog}
-        isRunning={isRunning}
-        onOpenMarkdownLink={onOpenMarkdownLink}
-        onSubmitQuestionnaireAnswers={onSubmitQuestionnaireAnswers}
-      />
-    </Provider>,
+  return renderWithProviders(
+    <ActivityFeed
+      activityLog={activityLog}
+      isRunning={isRunning}
+      onOpenMarkdownLink={onOpenMarkdownLink}
+      onSubmitQuestionnaireAnswers={onSubmitQuestionnaireAnswers}
+    />,
+    { store },
   );
 }
 
-const resizeObserverCallbacks: ResizeObserverCallback[] = [];
-
-class MockResizeObserver implements ResizeObserver {
-  constructor(callback: ResizeObserverCallback) {
-    resizeObserverCallbacks.push(callback);
-  }
-
-  observe = vi.fn();
-  unobserve = vi.fn();
-  disconnect = vi.fn();
-}
+let triggerResizeObservers: () => Promise<void>;
 
 function setScrollMetrics(el: HTMLElement, scrollHeight: number, clientHeight: number) {
   Object.defineProperty(el, "scrollHeight", { value: scrollHeight, configurable: true });
   Object.defineProperty(el, "clientHeight", { value: clientHeight, configurable: true });
 }
 
-async function flushAnimationFrames(count = 2) {
-  for (let i = 0; i < count; i++) {
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-  }
-}
-
-async function triggerResizeObservers() {
-  await act(async () => {
-    for (const callback of resizeObserverCallbacks) {
-      callback([], {} as ResizeObserver);
-    }
-    await flushAnimationFrames();
-  });
-}
-
 beforeEach(() => {
-  resizeObserverCallbacks.length = 0;
-  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  triggerResizeObservers = installResizeObserverMock().triggerResize;
 });
 
 describe("ActivityFeed", () => {
@@ -483,11 +456,7 @@ describe("ActivityFeed", () => {
       },
     ];
     setScrollMetrics(preview, 900, 120);
-    rerender(
-      <Provider store={configureStore({ reducer: (state = {}) => state })}>
-        <ActivityFeed activityLog={grownLog} isRunning />
-      </Provider>,
-    );
+    rerender(<ActivityFeed activityLog={grownLog} isRunning />);
     await triggerResizeObservers();
 
     expect(preview.scrollTop).toBe(780);
@@ -528,11 +497,7 @@ describe("ActivityFeed", () => {
       },
     ];
     setScrollMetrics(preview, 900, 120);
-    rerender(
-      <Provider store={configureStore({ reducer: (state = {}) => state })}>
-        <ActivityFeed activityLog={grownLog} isRunning />
-      </Provider>,
-    );
+    rerender(<ActivityFeed activityLog={grownLog} isRunning />);
     await triggerResizeObservers();
 
     expect(preview.scrollTop).toBe(120);

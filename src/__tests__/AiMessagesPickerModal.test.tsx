@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Provider } from "react-redux";
+import { beforeEach, describe, expect, it } from "vitest";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { AiMessagesPickerModal } from "../components/AiMessagesPickerModal";
+import { installScrollIntoViewMock, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import type { RootState } from "../store/store";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
@@ -32,16 +32,12 @@ function renderPicker(includeThinking = false, entries?: PiRpcActivityEntry[]) {
   store.dispatch(userAiMessagesPickerShown());
   if (includeThinking) store.dispatch(userAiMessagesPickerThinkingToggled());
 
-  const rendered = render(
-    <Provider store={store}>
-      <AiMessagesPickerModal />
-    </Provider>,
-  );
-  return { store, ...rendered };
+  const rendered = renderWithProviders(<AiMessagesPickerModal />, { store });
+  return rendered;
 }
 
 beforeEach(() => {
-  HTMLElement.prototype.scrollIntoView = vi.fn();
+  installScrollIntoViewMock();
 });
 
 describe("AiMessagesPickerModal", () => {

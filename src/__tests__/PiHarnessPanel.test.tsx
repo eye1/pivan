@@ -5,45 +5,17 @@
  * status bar elements, and basic UI structure.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
-import { Provider } from "react-redux";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
+import { flushAnimationFrames, installResizeObserverMock, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories";
 import { textReceived } from "../store/slices/piRpcSlice";
 
-const resizeObserverCallbacks: ResizeObserverCallback[] = [];
-
-class MockResizeObserver implements ResizeObserver {
-  readonly callback: ResizeObserverCallback;
-
-  constructor(callback: ResizeObserverCallback) {
-    this.callback = callback;
-    resizeObserverCallbacks.push(callback);
-  }
-
-  observe = vi.fn();
-  unobserve = vi.fn();
-  disconnect = vi.fn();
-}
+let triggerContentResize: () => Promise<void>;
 
 function setFeedMetrics(feed: HTMLDivElement, scrollHeight: number, clientHeight: number) {
   Object.defineProperty(feed, "scrollHeight", { value: scrollHeight, configurable: true });
   Object.defineProperty(feed, "clientHeight", { value: clientHeight, configurable: true });
-}
-
-async function flushAnimationFrames(count = 2) {
-  for (let i = 0; i < count; i++) {
-    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
-  }
-}
-
-async function triggerContentResize() {
-  await act(async () => {
-    for (const callback of resizeObserverCallbacks) {
-      callback([], {} as ResizeObserver);
-    }
-    await flushAnimationFrames();
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -133,13 +105,9 @@ function renderPanel(opts: RenderOptions = {}) {
     },
   });
 
-  const result = render(
-    <Provider store={store}>
-      <PiHarnessPanel sessionId="s1" />
-    </Provider>,
-  );
+  const result = renderWithProviders(<PiHarnessPanel sessionId="s1" />, { store });
 
-  return { store, ...result };
+  return result;
 }
 
 // ---------------------------------------------------------------------------
@@ -151,8 +119,7 @@ beforeEach(() => {
   mockSendAnswer.mockReset();
   mockSendAbort.mockReset();
   mockSendRaw.mockReset();
-  resizeObserverCallbacks.length = 0;
-  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  triggerContentResize = installResizeObserverMock().triggerResize;
 });
 
 describe("PiHarnessPanel — smoke", () => {

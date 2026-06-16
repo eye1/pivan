@@ -10,8 +10,9 @@
 
 import React, { type ReactElement } from "react";
 import { Provider } from "react-redux";
-import { render, type RenderResult, type RenderOptions } from "@testing-library/react";
+import { act, render, type RenderResult, type RenderOptions } from "@testing-library/react";
 import { vi } from "vitest";
+import type { EnhancedStore } from "@reduxjs/toolkit";
 import type { RootState } from "../store/store";
 import { createTestStore } from "./factories";
 
@@ -29,12 +30,67 @@ export { makeCockpitTurn, makeTurnFile, makeEditRecord, makeTurnWithFiles } from
 export { makeWorkspaceSummary } from "./factories";
 
 // ---------------------------------------------------------------------------
+// DOM helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Stub scrollIntoView for components that focus or reveal picker rows.
+ * Returns the vi.fn() so tests can assert calls when needed.
+ */
+export function installScrollIntoViewMock(
+  target: Pick<Element, "scrollIntoView"> = HTMLElement.prototype,
+) {
+  const scrollIntoView = vi.fn();
+  Object.defineProperty(target, "scrollIntoView", {
+    value: scrollIntoView,
+    configurable: true,
+  });
+  return scrollIntoView;
+}
+
+export async function flushAnimationFrames(count = 2) {
+  for (let i = 0; i < count; i++) {
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+  }
+}
+
+export function installResizeObserverMock() {
+  const callbacks: ResizeObserverCallback[] = [];
+
+  class MockResizeObserver implements ResizeObserver {
+    readonly callback: ResizeObserverCallback;
+
+    constructor(callback: ResizeObserverCallback) {
+      this.callback = callback;
+      callbacks.push(callback);
+    }
+
+    observe = vi.fn();
+    unobserve = vi.fn();
+    disconnect = vi.fn();
+  }
+
+  vi.stubGlobal("ResizeObserver", MockResizeObserver);
+
+  async function triggerResize() {
+    await act(async () => {
+      for (const callback of callbacks) {
+        callback([], {} as ResizeObserver);
+      }
+      await flushAnimationFrames();
+    });
+  }
+
+  return { callbacks, MockResizeObserver, triggerResize };
+}
+
+// ---------------------------------------------------------------------------
 // renderWithProviders
 // ---------------------------------------------------------------------------
 
 interface RenderWithProvidersOptions extends Omit<RenderOptions, "wrapper"> {
   preloadedState?: Partial<RootState>;
-  store?: ReturnType<typeof createTestStore>;
+  store?: EnhancedStore;
 }
 
 /**
@@ -48,7 +104,7 @@ interface RenderWithProvidersOptions extends Omit<RenderOptions, "wrapper"> {
 export function renderWithProviders(
   ui: ReactElement,
   options: RenderWithProvidersOptions = {},
-): RenderResult & { store: ReturnType<typeof createTestStore> } {
+): RenderResult & { store: EnhancedStore } {
   const { preloadedState, store = createTestStore(preloadedState), ...renderOptions } = options;
 
   function Wrapper({ children }: { children: React.ReactNode }) {
@@ -66,19 +122,18 @@ export function renderWithProviders(
 /**
  * Creates a typed mock for Tauri's invoke() function.
  *
- * Uses vi.hoisted() so the mock is available in the hoisted vi.mock() block.
- * Call at module top-level in your test file.
+ * Uses vi.doMock() so importing this shared utility does not globally hoist
+ * mocks for tests that only need render/DOM helpers. Call before dynamically
+ * importing the module under test.
  *
  * Usage:
  *   const { mockInvoke } = mockTauriInvoke();
  *   mockInvoke.mockResolvedValue({ result: "ok" });
  */
 export function mockTauriInvoke() {
-  const { mockInvoke } = vi.hoisted(() => ({
-    mockInvoke: vi.fn(() => Promise.resolve()),
-  }));
+  const mockInvoke = vi.fn(() => Promise.resolve());
 
-  vi.mock("@tauri-apps/api/core", () => ({
+  vi.doMock("@tauri-apps/api/core", () => ({
     invoke: mockInvoke,
   }));
 
@@ -106,13 +161,11 @@ type UnlistenFn = () => void;
 export function mockTauriEvent() {
   const listeners = new Map<string, Set<EventCallback<unknown>>>();
 
-  const { mockListen, mockEmit } = vi.hoisted(() => ({
-    mockListen: vi.fn(
-      (_event: string, _callback: EventCallback<unknown>): Promise<UnlistenFn> =>
-        Promise.resolve(() => {}),
-    ),
-    mockEmit: vi.fn((_event: string, _payload: unknown) => Promise.resolve()),
-  }));
+  const mockListen = vi.fn(
+    (_event: string, _callback: EventCallback<unknown>): Promise<UnlistenFn> =>
+      Promise.resolve(() => {}),
+  );
+  const mockEmit = vi.fn((_event: string, _payload: unknown) => Promise.resolve());
 
   // Override the hoisted stub with the real implementation
   mockListen.mockImplementation((event: string, callback: EventCallback<unknown>) => {
@@ -128,7 +181,7 @@ export function mockTauriEvent() {
     return Promise.resolve();
   });
 
-  vi.mock("@tauri-apps/api/event", () => ({
+  vi.doMock("@tauri-apps/api/event", () => ({
     listen: mockListen,
     emit: mockEmit,
   }));

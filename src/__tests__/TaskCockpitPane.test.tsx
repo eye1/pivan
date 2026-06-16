@@ -5,10 +5,10 @@
  * and basic UI structure.
  */
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Provider } from "react-redux";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { TaskCockpitPane } from "../surfaces/TaskCockpitPane";
+import { renderWithProviders } from "./test-utils";
 import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factories";
 
 // ---------------------------------------------------------------------------
@@ -120,13 +120,9 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
 
   const store = createTestStore(preloadedState);
 
-  const result = render(
-    <Provider store={store}>
-      <TaskCockpitPane />
-    </Provider>,
-  );
+  const result = renderWithProviders(<TaskCockpitPane />, { store });
 
-  return { store, ...result };
+  return result;
 }
 
 // ---------------------------------------------------------------------------

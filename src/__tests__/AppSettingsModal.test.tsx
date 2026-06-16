@@ -1,17 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { Provider } from "react-redux";
+import { fireEvent, screen } from "@testing-library/react";
 import { AppSettingsModal } from "../components/AppSettingsModal";
+import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 
 function renderModal() {
   const onClose = vi.fn();
   const store = createTestStore();
-  render(
-    <Provider store={store}>
-      <AppSettingsModal onClose={onClose} />
-    </Provider>,
-  );
+  renderWithProviders(<AppSettingsModal onClose={onClose} />, { store });
   return { store, onClose };
 }
 

@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ReactElement } from "react";
-import { Provider } from "react-redux";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { CreateEntryModal } from "../components/CreateEntryModal";
 import { DeleteEntryModal } from "../components/DeleteEntryModal";
 import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";
+import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories";
 
 const thunkMocks = vi.hoisted(() => ({
@@ -19,8 +19,8 @@ vi.mock("../store/thunks/fileEntryThunks", () => ({
 
 function renderWithStore(ui: ReactElement) {
   const store = createTestStore();
-  const view = render(<Provider store={store}>{ui}</Provider>);
-  return { store, ...view };
+  const view = renderWithProviders(ui, { store });
+  return view;
 }
 
 describe("CreateEntryModal", () => {
@@ -37,30 +37,18 @@ describe("CreateEntryModal", () => {
     const { store, rerender } = renderWithStore(<CreateEntryModal />);
 
     store.dispatch(createEntryRequestSet({ parentPath: "/ws", kind: "directory", value: "" }));
-    rerender(
-      <Provider store={store}>
-        <CreateEntryModal />
-      </Provider>,
-    );
+    rerender(<CreateEntryModal />);
     expect(screen.getByText("New folder")).toBeDefined();
 
     store.dispatch(createEntryRequestSet({ parentPath: "/ws", kind: "md", value: "notes" }));
-    rerender(
-      <Provider store={store}>
-        <CreateEntryModal />
-      </Provider>,
-    );
+    rerender(<CreateEntryModal />);
     expect(screen.getByText("New .md file")).toBeDefined();
   });
 
   it("updates the create request value as the input changes", () => {
     const { store, rerender } = renderWithStore(<CreateEntryModal />);
     store.dispatch(createEntryRequestSet({ parentPath: "/ws", kind: "txt", value: "draft" }));
-    rerender(
-      <Provider store={store}>
-        <CreateEntryModal />
-      </Provider>,
-    );
+    rerender(<CreateEntryModal />);
 
     fireEvent.change(screen.getByDisplayValue("draft"), { target: { value: "final" } });
 
@@ -74,21 +62,13 @@ describe("CreateEntryModal", () => {
   it("closes on backdrop and cancel clicks", () => {
     const { store, container, rerender } = renderWithStore(<CreateEntryModal />);
     store.dispatch(createEntryRequestSet({ parentPath: "/ws", kind: "directory", value: "docs" }));
-    rerender(
-      <Provider store={store}>
-        <CreateEntryModal />
-      </Provider>,
-    );
+    rerender(<CreateEntryModal />);
 
     fireEvent.click(container.querySelector(".modal-backdrop")!);
     expect(store.getState().modal.createEntryRequest).toBeNull();
 
     store.dispatch(createEntryRequestSet({ parentPath: "/ws", kind: "directory", value: "docs" }));
-    rerender(
-      <Provider store={store}>
-        <CreateEntryModal />
-      </Provider>,
-    );
+    rerender(<CreateEntryModal />);
     fireEvent.click(screen.getByText("Cancel"));
     expect(store.getState().modal.createEntryRequest).toBeNull();
   });
@@ -96,11 +76,7 @@ describe("CreateEntryModal", () => {
   it("dispatches create on button click and Enter key", () => {
     const { store, container, rerender } = renderWithStore(<CreateEntryModal />);
     store.dispatch(createEntryRequestSet({ parentPath: "/ws", kind: "md", value: "notes" }));
-    rerender(
-      <Provider store={store}>
-        <CreateEntryModal />
-      </Provider>,
-    );
+    rerender(<CreateEntryModal />);
 
     fireEvent.click(screen.getByText("Create"));
     fireEvent.keyDown(container.querySelector(".modal-card")!, { key: "Enter" });
@@ -125,22 +101,14 @@ describe("DeleteEntryModal", () => {
     store.dispatch(
       deleteEntryRequestSet({ parentPath: "/ws", targetPath: "/ws/notes.md", kind: "file" }),
     );
-    rerender(
-      <Provider store={store}>
-        <DeleteEntryModal />
-      </Provider>,
-    );
+    rerender(<DeleteEntryModal />);
     expect(screen.getByText("Delete file")).toBeDefined();
     expect(screen.getByText("notes.md")).toBeDefined();
 
     store.dispatch(
       deleteEntryRequestSet({ parentPath: "/ws", targetPath: "/ws/docs", kind: "directory" }),
     );
-    rerender(
-      <Provider store={store}>
-        <DeleteEntryModal />
-      </Provider>,
-    );
+    rerender(<DeleteEntryModal />);
     expect(screen.getByText("Delete folder")).toBeDefined();
     expect(screen.getByText("docs")).toBeDefined();
     expect(screen.getByText("This removes the folder and everything inside it.")).toBeDefined();
@@ -151,11 +119,7 @@ describe("DeleteEntryModal", () => {
     store.dispatch(
       deleteEntryRequestSet({ parentPath: "/ws", targetPath: "/ws/notes.md", kind: "file" }),
     );
-    rerender(
-      <Provider store={store}>
-        <DeleteEntryModal />
-      </Provider>,
-    );
+    rerender(<DeleteEntryModal />);
 
     fireEvent.click(container.querySelector(".modal-backdrop")!);
     expect(store.getState().modal.deleteEntryRequest).toBeNull();
@@ -163,11 +127,7 @@ describe("DeleteEntryModal", () => {
     store.dispatch(
       deleteEntryRequestSet({ parentPath: "/ws", targetPath: "/ws/notes.md", kind: "file" }),
     );
-    rerender(
-      <Provider store={store}>
-        <DeleteEntryModal />
-      </Provider>,
-    );
+    rerender(<DeleteEntryModal />);
     fireEvent.click(screen.getByText("Cancel"));
     expect(store.getState().modal.deleteEntryRequest).toBeNull();
   });
@@ -177,11 +137,7 @@ describe("DeleteEntryModal", () => {
     store.dispatch(
       deleteEntryRequestSet({ parentPath: "/ws", targetPath: "/ws/notes.md", kind: "file" }),
     );
-    rerender(
-      <Provider store={store}>
-        <DeleteEntryModal />
-      </Provider>,
-    );
+    rerender(<DeleteEntryModal />);
 
     fireEvent.click(screen.getByText("Delete"));
 

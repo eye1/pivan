@@ -1,9 +1,9 @@
 // @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Provider } from "react-redux";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
+import { renderWithProviders } from "./test-utils";
 import { PiSessionPanel } from "../surfaces/PiSessionPanel";
 import { tabsSlice } from "../store/slices/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
@@ -103,7 +103,7 @@ function createStore(overrides: Record<string, unknown> = {}) {
 function renderPiSessionPanel(store = createStore()) {
   return {
     store,
-    ...render(React.createElement(Provider, { store }, React.createElement(PiSessionPanel))),
+    ...renderWithProviders(React.createElement(PiSessionPanel), { store }),
   };
 }
 

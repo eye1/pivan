@@ -1,9 +1,9 @@
 // @ts-nocheck
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
-import { Provider } from "react-redux";
+import { screen, cleanup, fireEvent, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
+import { renderWithProviders } from "./test-utils";
 import { Sidebar } from "../surfaces/Sidebar";
 import { tabsSlice } from "../store/slices/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
@@ -110,7 +110,7 @@ function renderSidebar(store = defaultStore(), overrides: Record<string, unknown
     fileSearchInputRef: { current: null },
     ...overrides,
   };
-  return render(React.createElement(Provider, { store }, React.createElement(Sidebar, props)));
+  return renderWithProviders(React.createElement(Sidebar, props), { store });
 }
 
 // ---------------------------------------------------------------------------

@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Provider } from "react-redux";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { AboutDialog } from "../components/AboutDialog";
+import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import type { AboutInfo } from "../services/about";
@@ -53,11 +53,7 @@ function renderAboutDialog() {
     }),
   );
   const onClose = vi.fn();
-  render(
-    <Provider store={store}>
-      <AboutDialog onClose={onClose} />
-    </Provider>,
-  );
+  renderWithProviders(<AboutDialog onClose={onClose} />, { store });
   return { onClose };
 }
 

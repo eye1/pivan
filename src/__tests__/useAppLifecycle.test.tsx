@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render } from "@testing-library/react";
-import { Provider } from "react-redux";
+import { fireEvent } from "@testing-library/react";
 import { useAppLifecycle } from "../hooks/useAppLifecycle";
+import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 
 vi.mock("../lib/performanceTrace", () => ({
@@ -16,11 +16,7 @@ function Harness() {
 
 function renderLifecycle() {
   const store = createTestStore();
-  render(
-    <Provider store={store}>
-      <Harness />
-    </Provider>,
-  );
+  renderWithProviders(<Harness />, { store });
   return store;
 }
 

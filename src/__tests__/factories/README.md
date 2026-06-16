@@ -2,12 +2,15 @@
 
 Shared factory functions for creating test data. Located in `src/__tests__/factories/`.
 
+Shared render, store, Tauri mock, and DOM setup helpers live in `src/__tests__/test-utils.tsx`. Prefer `renderWithProviders(<Component />, { store })`, `installScrollIntoViewMock()`, and `installResizeObserverMock()` over repeating local Provider wrappers or DOM global stubs in component tests.
+
 ## Contribution guide
 
 1. **Extract, don't duplicate.** If two or more test files define the same helper inline, extract it here and update both callers.
 2. **Factories accept `Partial<T>` overrides.** All factory functions accept an optional `overrides` argument with partial fields — callers only specify what differs from defaults.
 3. **Defaults are "typical," not "empty."** Pick sensible, representative defaults so most callers need zero or one override.
 4. **Keep factories pure.** No side effects, no store access, no DOM. They just return plain objects.
+5. **Use test utilities for setup.** Component tests should import from `../test-utils` or `./test-utils` when they need a Provider-backed render, Tauri mock, or DOM global mock.
 
 ## Catalog
 
