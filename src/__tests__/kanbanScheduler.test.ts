@@ -183,6 +183,9 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("For E0007 GUI source changes");
     expect(prompt).toContain("record a valid screenshot path");
     expect(prompt).toContain("repeated screenshot failures are not completion evidence");
+    expect(prompt).toContain("When automatic visual smoke captured screenshots");
+    expect(prompt).toContain("include them in the PR body/comment before terminalization");
+    expect(prompt).toContain("state the explicit skip/fallback reason and artifact paths");
     expect(prompt).not.toContain("One-session completion contract for E0007 repo-changing tasks");
     expect(prompt).not.toContain(
       "Run required focused validation, full validation, and the E0007 dev-app smoke",
@@ -537,6 +540,8 @@ describe("kanbanScheduler", () => {
     );
     expect(prompt).toContain("Planning and analysis are implicit prerequisites of ticket creation");
     expect(prompt).toContain("Preserve default harness behavior");
+    expect(prompt).toContain("When automatic visual smoke captured screenshots");
+    expect(prompt).toContain("include them in the PR body/comment before terminalization");
     expect(prompt).not.toContain("Preserve the one-session completion contract");
   });
 });

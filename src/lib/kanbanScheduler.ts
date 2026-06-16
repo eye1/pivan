@@ -617,6 +617,8 @@ Read first: ${taskVersionPath}/checklist.md, ${taskVersionPath}/plan.md, ${taskV
 Continue the unfinished checklist/plan work directly. Planning and analysis are implicit prerequisites of ticket creation, not separate Kanban lanes; still read plan.md and understand scope before editing. Keep trace.md and checklist.md current after meaningful changes, and use this helper for Kanban lane changes when available:
 ${transitionCommand}
 
+When automatic visual smoke captured screenshots, include them in the PR body/comment before terminalization using GitHub-renderable image links where possible. If upload/linking is unavailable or fails, state the explicit skip/fallback reason and artifact paths in the PR evidence.
+
 Before any terminal Kanban state (Done, Done evidence pending, needs-operator, failed, or blocked), run the terminal verifier and route by its printed RESULT:
 ${terminalVerifierCommand}
 
@@ -719,6 +721,7 @@ Kanban-specific execution notes:
 - For source changes, follow the active task/epic branch, PR, validation, smoke, and release-note policy. For E0007 GUI source changes, prefer the canonical worktree helper before source edits: ${worktreeCommand}. It resolves absolute paths under repos/_worktrees/repohub-gui/, prints branch/base/worktree facts to record in task state, and keeps the primary checkout on main.
 - For RepoHub GUI PR creation, prefer the local helper from the task worktree after committing reviewed source changes: ${prHelperCommand}. It must create/update without gh pr create --json, then query metadata with gh pr view --json.
 - For E0007 GUI source changes, include the required dev-app smoke. When the changed behavior has a visual surface, record a valid screenshot path; repeated screenshot failures are not completion evidence unless there is an explicit operator-approved blocker/fallback with helper diagnostics.
+- When automatic visual smoke captured screenshots, include them in the PR body/comment before terminalization using GitHub-renderable image links where possible. If upload/linking is unavailable or fails, state the explicit skip/fallback reason and artifact paths in the PR evidence.
 - After each meaningful change or discovery, update trace.md/checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled.
 - Keep kanban.md current with run state, lane/substate, linked session, next action, evidence, PR metadata, and blockers. For phase/lane moves, prefer:
 ${transitionCommand}

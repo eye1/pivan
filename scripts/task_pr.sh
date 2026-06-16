@@ -35,6 +35,11 @@ Options:
 Do not pass --json to gh pr create; this installed gh supports JSON on gh pr view.
 Before running, commit only reviewed RepoHub GUI source/docs/script deliverables; do not
 commit harness task-state files into this source PR.
+
+If automatic visual smoke captured screenshots, include a PR body/comment smoke screenshot
+section before terminalization. Prefer GitHub-renderable image links to committed
+.github/pr-assets/<task-id>/... files; otherwise state the explicit upload/link fallback
+reason plus artifact paths in the PR evidence.
 USAGE
 }
 
