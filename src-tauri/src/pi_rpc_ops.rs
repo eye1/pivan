@@ -68,6 +68,20 @@ pub(crate) struct PiRpcEventPayload {
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct PiRpcActivityHydrateRef {
+    pub(crate) session_path: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) line_number: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) message_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) block_index: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) tool_use_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct PiRpcEditHunk {
     pub(crate) tool_call_id: Option<String>,
     pub(crate) tool_name: String,
@@ -1476,7 +1490,7 @@ pub(crate) fn load_session_activity(
             continue;
         };
         let should_stop = session_activity_should_stop(&val, stop_message_id);
-        append_session_activity_entries(&mut entries, &mut tool_calls, &val, line_index + 1);
+        append_session_activity_entries(&mut entries, &mut tool_calls, &val, path, line_index + 1);
         if should_stop {
             break;
         }
@@ -1486,6 +1500,126 @@ pub(crate) fn load_session_activity(
         "sessionPath": path.to_string_lossy(),
         "entries": bounded_session_activity_entries(entries, max_entries),
     }))
+}
+
+/// Load one original activity entry from a durable pi session `.jsonl` file.
+/// The command scans only until the referenced line/message and returns a
+/// single GUI entry, leaving full-history retention out of live Redux state.
+pub(crate) fn hydrate_session_activity_entry(
+    hydrate_ref: &PiRpcActivityHydrateRef,
+    original_type: &str,
+) -> Result<JsonValue, String> {
+    let path = Path::new(&hydrate_ref.session_path);
+    let file = fs::File::open(path)
+        .map_err(|e| format!("Failed to open session history {}: {e}", path.display()))?;
+    let reader = BufReader::new(file);
+    let mut tool_calls: HashMap<String, (String, JsonValue)> = HashMap::new();
+
+    for (line_index, line) in reader.lines().enumerate() {
+        let line_number = line_index + 1;
+        let Some(val) = parse_session_activity_line(line) else {
+            continue;
+        };
+
+        if session_activity_hydrate_ref_matches(&val, hydrate_ref, line_number) {
+            let mut entries = Vec::new();
+            let mut scoped_tool_calls = tool_calls.clone();
+            append_session_activity_entries(
+                &mut entries,
+                &mut scoped_tool_calls,
+                &val,
+                path,
+                line_number,
+            );
+            if let Some(entry) = entries
+                .into_iter()
+                .find(|entry| hydrated_entry_matches(entry, hydrate_ref, original_type))
+            {
+                return Ok(serde_json::json!({
+                    "sessionPath": path.to_string_lossy(),
+                    "entry": entry,
+                }));
+            }
+            return Err(format!(
+                "Referenced session entry no longer contains a supported {original_type} block"
+            ));
+        }
+
+        index_session_activity_tool_calls(&mut tool_calls, &val);
+    }
+
+    Err("Referenced session entry was not found in the session history file".to_string())
+}
+
+fn session_activity_hydrate_ref_matches(
+    val: &JsonValue,
+    hydrate_ref: &PiRpcActivityHydrateRef,
+    line_number: usize,
+) -> bool {
+    if hydrate_ref
+        .line_number
+        .is_some_and(|target| target == line_number)
+    {
+        return true;
+    }
+    hydrate_ref
+        .message_id
+        .as_deref()
+        .is_some_and(|id| val.get("id").and_then(|v| v.as_str()) == Some(id))
+}
+
+fn hydrated_entry_matches(
+    entry: &JsonValue,
+    hydrate_ref: &PiRpcActivityHydrateRef,
+    original_type: &str,
+) -> bool {
+    if entry.get("type").and_then(|v| v.as_str()) != Some(original_type) {
+        return false;
+    }
+    if let Some(tool_use_id) = hydrate_ref.tool_use_id.as_deref() {
+        let entry_tool_id = entry
+            .get("id")
+            .or_else(|| entry.get("toolUseId"))
+            .and_then(|v| v.as_str());
+        if entry_tool_id != Some(tool_use_id) {
+            return false;
+        }
+    }
+    if let Some(block_index) = hydrate_ref.block_index {
+        return entry
+            .get("hydrateRef")
+            .and_then(|value| value.get("blockIndex"))
+            .and_then(|value| value.as_u64())
+            == Some(block_index as u64);
+    }
+    true
+}
+
+fn index_session_activity_tool_calls(
+    tool_calls: &mut HashMap<String, (String, JsonValue)>,
+    val: &JsonValue,
+) {
+    let Some(message) = val.get("message") else {
+        return;
+    };
+    if message.get("role").and_then(|v| v.as_str()) != Some("assistant") {
+        return;
+    }
+    let Some(blocks) = message.get("content").and_then(|v| v.as_array()) else {
+        return;
+    };
+    for block in blocks {
+        if block.get("type").and_then(|v| v.as_str()) != Some("toolCall") {
+            continue;
+        }
+        let id = block.get("id").and_then(|v| v.as_str()).unwrap_or("");
+        if id.is_empty() {
+            continue;
+        }
+        let name = block.get("name").and_then(|v| v.as_str()).unwrap_or("tool");
+        let input = block.get("arguments").cloned().unwrap_or(JsonValue::Null);
+        tool_calls.insert(id.to_string(), (name.to_string(), input));
+    }
 }
 
 fn parse_session_activity_line(line: std::io::Result<String>) -> Option<JsonValue> {
@@ -1503,14 +1637,31 @@ fn append_session_activity_entries(
     entries: &mut Vec<JsonValue>,
     tool_calls: &mut HashMap<String, (String, JsonValue)>,
     val: &JsonValue,
-    fallback_ts: usize,
+    session_path: &Path,
+    line_number: usize,
 ) {
     let message = val.get("message").unwrap_or(&JsonValue::Null);
-    let ts = session_activity_ts(message, fallback_ts);
+    let ts = session_activity_ts(message, line_number);
     match message.get("role").and_then(|v| v.as_str()).unwrap_or("") {
         "user" => append_user_activity(entries, message, ts),
-        "assistant" => append_assistant_activity(entries, tool_calls, message, ts),
-        "toolResult" => append_tool_result_activity(entries, tool_calls, message, ts),
+        "assistant" => append_assistant_activity(
+            entries,
+            tool_calls,
+            val,
+            message,
+            session_path,
+            line_number,
+            ts,
+        ),
+        "toolResult" => append_tool_result_activity(
+            entries,
+            tool_calls,
+            val,
+            message,
+            session_path,
+            line_number,
+            ts,
+        ),
         _ => {}
     }
 }
@@ -1526,17 +1677,33 @@ fn append_user_activity(entries: &mut Vec<JsonValue>, message: &JsonValue, ts: u
     }
 }
 
+struct SessionActivityLineContext<'a> {
+    val: &'a JsonValue,
+    session_path: &'a Path,
+    line_number: usize,
+    ts: u64,
+}
+
 fn append_assistant_activity(
     entries: &mut Vec<JsonValue>,
     tool_calls: &mut HashMap<String, (String, JsonValue)>,
+    val: &JsonValue,
     message: &JsonValue,
+    session_path: &Path,
+    line_number: usize,
     ts: u64,
 ) {
     let Some(blocks) = message.get("content").and_then(|v| v.as_array()) else {
         return;
     };
-    for block in blocks {
-        append_assistant_activity_block(entries, tool_calls, block, ts);
+    let context = SessionActivityLineContext {
+        val,
+        session_path,
+        line_number,
+        ts,
+    };
+    for (block_index, block) in blocks.iter().enumerate() {
+        append_assistant_activity_block(entries, tool_calls, block, block_index, &context);
     }
 }
 
@@ -1544,14 +1711,39 @@ fn append_assistant_activity_block(
     entries: &mut Vec<JsonValue>,
     tool_calls: &mut HashMap<String, (String, JsonValue)>,
     block: &JsonValue,
-    ts: u64,
+    block_index: usize,
+    context: &SessionActivityLineContext<'_>,
 ) {
     match block.get("type").and_then(|v| v.as_str()).unwrap_or("") {
-        "thinking" => append_assistant_text_block(entries, "thinking", "thinking", block, ts),
-        "text" => append_assistant_text_block(entries, "text", "text", block, ts),
-        "toolCall" => append_tool_call_activity(entries, tool_calls, block, ts),
+        "thinking" => append_assistant_text_block(
+            entries,
+            "thinking",
+            "thinking",
+            block,
+            block_index,
+            context,
+        ),
+        "text" => append_assistant_text_block(entries, "text", "text", block, block_index, context),
+        "toolCall" => append_tool_call_activity(entries, tool_calls, block, block_index, context),
         _ => {}
     }
+}
+
+fn session_activity_hydrate_ref(
+    session_path: &Path,
+    line_number: usize,
+    message_id: Option<&str>,
+    block_index: Option<usize>,
+    tool_use_id: Option<&str>,
+) -> JsonValue {
+    serde_json::to_value(PiRpcActivityHydrateRef {
+        session_path: session_path.to_string_lossy().to_string(),
+        line_number: Some(line_number),
+        message_id: message_id.map(|id| id.to_string()),
+        block_index,
+        tool_use_id: tool_use_id.map(|id| id.to_string()),
+    })
+    .unwrap_or(JsonValue::Null)
 }
 
 fn append_assistant_text_block(
@@ -1559,7 +1751,8 @@ fn append_assistant_text_block(
     entry_type: &str,
     block_key: &str,
     block: &JsonValue,
-    ts: u64,
+    block_index: usize,
+    context: &SessionActivityLineContext<'_>,
 ) {
     let delta = block_text(block, block_key);
     if delta.is_empty() {
@@ -1568,7 +1761,14 @@ fn append_assistant_text_block(
     let mut entry = serde_json::json!({
         "type": entry_type,
         "delta": delta,
-        "ts": ts,
+        "ts": context.ts,
+        "hydrateRef": session_activity_hydrate_ref(
+            context.session_path,
+            context.line_number,
+            context.val.get("id").and_then(|v| v.as_str()),
+            Some(block_index),
+            None,
+        ),
     });
     if entry_type == "thinking" {
         entry["complete"] = serde_json::json!(true);
@@ -1580,7 +1780,8 @@ fn append_tool_call_activity(
     entries: &mut Vec<JsonValue>,
     tool_calls: &mut HashMap<String, (String, JsonValue)>,
     block: &JsonValue,
-    ts: u64,
+    block_index: usize,
+    context: &SessionActivityLineContext<'_>,
 ) {
     let id = block.get("id").and_then(|v| v.as_str()).unwrap_or("");
     let name = block.get("name").and_then(|v| v.as_str()).unwrap_or("tool");
@@ -1593,14 +1794,24 @@ fn append_tool_call_activity(
         "id": id,
         "name": name,
         "input": input,
-        "ts": ts,
+        "ts": context.ts,
+        "hydrateRef": session_activity_hydrate_ref(
+            context.session_path,
+            context.line_number,
+            context.val.get("id").and_then(|v| v.as_str()),
+            Some(block_index),
+            Some(id),
+        ),
     }));
 }
 
 fn append_tool_result_activity(
     entries: &mut Vec<JsonValue>,
     tool_calls: &HashMap<String, (String, JsonValue)>,
+    val: &JsonValue,
     message: &JsonValue,
+    session_path: &Path,
+    line_number: usize,
     ts: u64,
 ) {
     let content = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
@@ -1621,6 +1832,13 @@ fn append_tool_result_activity(
         "content": content,
         "isError": message.get("isError").and_then(|v| v.as_bool()).unwrap_or(false),
         "ts": ts,
+        "hydrateRef": session_activity_hydrate_ref(
+            session_path,
+            line_number,
+            val.get("id").and_then(|v| v.as_str()),
+            None,
+            Some(tool_call_id),
+        ),
     });
     if let Some(path) = file_path {
         entry["filePath"] = serde_json::json!(path.to_string_lossy());
@@ -2785,6 +3003,100 @@ mod tests {
         assert_eq!(tool_result["diffPayload"]["after"], "before\nnew\nafter");
         assert_eq!(tool_result["diffPayload"]["hunks"][0]["beforeStartLine"], 9);
         assert_eq!(tool_result["diffPayload"]["hunks"][0]["afterStartLine"], 9);
+        assert_eq!(tool_result["hydrateRef"]["lineNumber"], 2);
+        assert_eq!(tool_result["hydrateRef"]["messageId"], "result-1");
+        assert_eq!(tool_result["hydrateRef"]["toolUseId"], "call_1");
+    }
+
+    #[test]
+    fn test_hydrate_session_activity_entry_returns_target_assistant_block() {
+        let dir = tempdir().unwrap();
+        let session_path = dir.path().join("session.jsonl");
+        let assistant = serde_json::json!({
+            "type": "message",
+            "id": "assistant-1",
+            "message": {
+                "role": "assistant",
+                "timestamp": 1000,
+                "content": [
+                    {"type": "thinking", "thinking": "private chain"},
+                    {"type": "text", "text": "visible answer"}
+                ]
+            }
+        });
+        fs::write(&session_path, format!("{}\n", assistant)).unwrap();
+
+        let hydrated = hydrate_session_activity_entry(
+            &PiRpcActivityHydrateRef {
+                session_path: session_path.to_string_lossy().to_string(),
+                line_number: Some(1),
+                message_id: Some("assistant-1".to_string()),
+                block_index: Some(1),
+                tool_use_id: None,
+            },
+            "text",
+        )
+        .unwrap();
+
+        assert_eq!(hydrated["entry"]["type"], "text");
+        assert_eq!(hydrated["entry"]["delta"], "visible answer");
+        assert_eq!(hydrated["entry"]["hydrateRef"]["blockIndex"], 1);
+    }
+
+    #[test]
+    fn test_hydrate_session_activity_entry_returns_tool_result_with_prior_tool_metadata() {
+        let dir = tempdir().unwrap();
+        let edited_path = dir.path().join("src.rs");
+        let session_path = dir.path().join("session.jsonl");
+        let assistant = serde_json::json!({
+            "type": "message",
+            "id": "assistant-1",
+            "message": {
+                "role": "assistant",
+                "timestamp": 1000,
+                "content": [{
+                    "type": "toolCall",
+                    "id": "call_1",
+                    "name": "edit",
+                    "arguments": {"path": edited_path, "oldText": "old", "newText": "new"}
+                }]
+            }
+        });
+        let result = serde_json::json!({
+            "type": "message",
+            "id": "result-1",
+            "message": {
+                "role": "toolResult",
+                "timestamp": 1001,
+                "toolCallId": "call_1",
+                "content": [{"type": "text", "text": "ok"}],
+                "details": {"diff": "-10 old\n+10 new"}
+            }
+        });
+        fs::write(&session_path, format!("{}\n{}\n", assistant, result)).unwrap();
+
+        let hydrated = hydrate_session_activity_entry(
+            &PiRpcActivityHydrateRef {
+                session_path: session_path.to_string_lossy().to_string(),
+                line_number: Some(2),
+                message_id: Some("result-1".to_string()),
+                block_index: None,
+                tool_use_id: Some("call_1".to_string()),
+            },
+            "tool-result",
+        )
+        .unwrap();
+
+        assert_eq!(hydrated["entry"]["type"], "tool-result");
+        assert_eq!(hydrated["entry"]["toolName"], "edit");
+        assert_eq!(
+            hydrated["entry"]["filePath"].as_str().unwrap(),
+            edited_path.to_string_lossy()
+        );
+        assert_eq!(
+            hydrated["entry"]["diffPayload"]["source"],
+            "pi-rpc-tool-result-diff"
+        );
     }
 
     #[test]

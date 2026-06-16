@@ -205,6 +205,7 @@ export interface EntryProps {
   isRunning?: boolean;
   renderMarkdown?: boolean;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
+  onHydrateCompactEntry?: (compactId: string) => void;
 }
 
 // ── Activity entry (memoized) ──
@@ -217,6 +218,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   isRunning,
   renderMarkdown = true,
   onOpenMarkdownLink,
+  onHydrateCompactEntry,
 }: EntryProps) {
   switch (entry.type) {
     case "text":
@@ -503,6 +505,42 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             ) : null}
             {entry.meta ? <span className="pi-tool-meta">{entry.meta}</span> : null}
           </summary>
+          <div className="pi-entry-body pi-compact-hydration-body">
+            {entry.hydratedEntry ? (
+              <div className="pi-compact-hydrated-entry">
+                <div className="pi-tool-result-label">Original entry</div>
+                <ActivityEntry
+                  entry={entry.hydratedEntry}
+                  isStreaming={false}
+                  collapsed={false}
+                  isPendingTool={false}
+                  isRunning={isRunning}
+                  renderMarkdown={renderMarkdown}
+                  onOpenMarkdownLink={onOpenMarkdownLink}
+                  onHydrateCompactEntry={onHydrateCompactEntry}
+                />
+              </div>
+            ) : entry.hydrateRef ? (
+              <div className="pi-compact-hydration-actions">
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  disabled={entry.hydrateStatus === "loading"}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    onHydrateCompactEntry?.(entry.id);
+                  }}
+                >
+                  {entry.hydrateStatus === "loading" ? "Loading original…" : "Expand original"}
+                </button>
+                {entry.hydrateStatus === "error" && entry.hydrateError ? (
+                  <span className="pi-compact-hydration-error">{entry.hydrateError}</span>
+                ) : null}
+              </div>
+            ) : (
+              <span className="pi-entry-body muted">Original content unavailable.</span>
+            )}
+          </div>
         </details>
       );
 

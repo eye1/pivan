@@ -1,5 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type {
+  PiRpcActivityEntry,
+  PiRpcActivityHydrateRef,
+  PiRpcHydratableActivityEntry,
+} from "../store/slices/piRpcSlice";
 
 export function piRpcStartSession(sessionId: string, sessionPrompt?: string): Promise<number> {
   return invoke<number>("pi_rpc_start_session", {
@@ -39,6 +43,16 @@ export function piRpcLoadSessionActivity(
   return invoke<{ sessionPath: string; entries: PiRpcActivityEntry[] }>(
     "pi_rpc_load_session_activity",
     { sessionPath, stopMessageId: stopMessageId ?? null },
+  );
+}
+
+export function piRpcHydrateActivityEntry(
+  hydrateRef: PiRpcActivityHydrateRef,
+  originalType: string,
+): Promise<{ sessionPath: string; entry: PiRpcHydratableActivityEntry }> {
+  return invoke<{ sessionPath: string; entry: PiRpcHydratableActivityEntry }>(
+    "pi_rpc_hydrate_activity_entry",
+    { hydrateRef, originalType },
   );
 }
 

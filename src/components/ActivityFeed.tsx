@@ -21,6 +21,7 @@ interface ActivityFeedProps {
   hideThinking?: boolean;
   onOpenMarkdownLink?: PiMarkdownLinkHandler;
   onSubmitQuestionnaireAnswers?: (message: string) => void;
+  onHydrateCompactEntry?: (compactId: string) => void;
 }
 
 const COMPLETED_MARKDOWN_RENDER_WINDOW = 10;
@@ -31,6 +32,7 @@ export function ActivityFeed({
   hideThinking,
   onOpenMarkdownLink,
   onSubmitQuestionnaireAnswers,
+  onHydrateCompactEntry,
 }: ActivityFeedProps) {
   if (activityLog.length === 0) return null;
 
@@ -260,6 +262,7 @@ export function ActivityFeed({
         isRunning={isRunning}
         renderMarkdown={recentMarkdownIndexes.has(i)}
         onOpenMarkdownLink={onOpenMarkdownLink}
+        onHydrateCompactEntry={onHydrateCompactEntry}
       />,
     );
   }

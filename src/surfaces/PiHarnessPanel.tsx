@@ -12,6 +12,7 @@ import type { PiCommandAction } from "../lib/pi";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
 import {
+  piRpcHydrateActivityEntry,
   piRpcLoadSessionActivity,
   piRpcSendInput,
   piRpcSendAnswer,
@@ -27,6 +28,9 @@ import {
   clearActivity,
   clearError,
   activityLoaded,
+  compactHydrationFailed,
+  compactHydrationStarted,
+  compactHydrationSucceeded,
 } from "../store/slices/piRpcSlice";
 
 import { formatError, formatRelativeTime } from "../lib/format";
@@ -218,6 +222,32 @@ export function PiHarnessPanel({
       }
     },
     [dispatch, workspaceRoot],
+  );
+
+  const handleHydrateCompactEntry = useCallback(
+    (compactId: string) => {
+      if (!sessionId) return;
+      const compactEntry = activityLog.find(
+        (entry): entry is Extract<(typeof activityLog)[number], { type: "compact" }> =>
+          entry.type === "compact" && entry.id === compactId,
+      );
+      if (!compactEntry || !compactEntry.hydrateRef || compactEntry.hydrateStatus === "loading") {
+        return;
+      }
+      if (compactEntry.hydratedEntry) return;
+
+      dispatch(compactHydrationStarted({ sessionId, compactId }));
+      void piRpcHydrateActivityEntry(compactEntry.hydrateRef, compactEntry.originalType)
+        .then(({ entry }) => {
+          dispatch(compactHydrationSucceeded({ sessionId, compactId, entry }));
+          dispatch(workspaceErrorSet(null));
+        })
+        .catch((hydrateError: unknown) => {
+          const message = formatError(hydrateError, "hydrate Pi activity entry");
+          dispatch(compactHydrationFailed({ sessionId, compactId, error: message }));
+        });
+    },
+    [activityLog, dispatch, sessionId],
   );
 
   // ── Focus input when parent signals ──
@@ -688,6 +718,7 @@ export function PiHarnessPanel({
             hideThinking={settingsData?.hideThinking as boolean | undefined}
             onOpenMarkdownLink={handleActivityMarkdownLinkClick}
             onSubmitQuestionnaireAnswers={handleQuestionnaireAnswers}
+            onHydrateCompactEntry={handleHydrateCompactEntry}
           />
           <div ref={activityFeedBottomRef} aria-hidden="true" />
         </div>

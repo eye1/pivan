@@ -20,6 +20,9 @@ import {
   questionAnswered,
   userInputSent,
   initialPromptSent,
+  compactHydrationFailed,
+  compactHydrationStarted,
+  compactHydrationSucceeded,
   clearActivity,
   clearError,
   sessionRemoved,
@@ -894,6 +897,74 @@ describe("piRpcSlice — activity log viewport compaction", () => {
     expect(log).toHaveLength(1101);
     expect(log.slice(0, 100).every((entry) => entry.type === "compact")).toBe(true);
     expect(log.slice(100, 1100).every((entry) => entry.type === "tool-result")).toBe(true);
+  });
+
+  it("carries durable hydrate refs onto compacted historical entries", () => {
+    let state = withSession({
+      s1: {
+        ...emptySession(),
+        activityLog: Array.from({ length: 101 }, (_, i) => ({
+          type: "text" as const,
+          delta: `assistant-${i}`,
+          ts: i,
+          hydrateRef: {
+            sessionPath: "/tmp/session.jsonl",
+            lineNumber: i + 1,
+            messageId: `message-${i}`,
+            blockIndex: 0,
+          },
+        })),
+      },
+    });
+
+    state = reduce(state, thinkingReceived({ sessionId: "s1", delta: "overflow" }));
+
+    const first = state.sessions["s1"].activityLog[0];
+    expect(first.type).toBe("compact");
+    expect(first.type === "compact" ? first.hydrateRef?.messageId : null).toBe("message-0");
+  });
+
+  it("stores hydrated compact content for the current session and records failures", () => {
+    let state = withSession({
+      s1: {
+        ...emptySession(),
+        activityLog: [
+          {
+            type: "compact" as const,
+            id: "text:1",
+            title: "Assistant",
+            originalType: "text",
+            ts: 1,
+            hydrateRef: { sessionPath: "/tmp/session.jsonl", lineNumber: 1 },
+          },
+        ],
+      },
+    });
+
+    state = reduce(state, compactHydrationStarted({ sessionId: "s1", compactId: "text:1" }));
+    expect(state.sessions["s1"].activityLog[0]).toMatchObject({ hydrateStatus: "loading" });
+
+    state = reduce(
+      state,
+      compactHydrationSucceeded({
+        sessionId: "s1",
+        compactId: "text:1",
+        entry: { type: "text", delta: "full original", ts: 1 },
+      }),
+    );
+    expect(state.sessions["s1"].activityLog[0]).toMatchObject({
+      hydrateStatus: "loaded",
+      hydratedEntry: { type: "text", delta: "full original" },
+    });
+
+    state = reduce(
+      state,
+      compactHydrationFailed({ sessionId: "s1", compactId: "text:1", error: "missing" }),
+    );
+    expect(state.sessions["s1"].activityLog[0]).toMatchObject({
+      hydrateStatus: "error",
+      hydrateError: "missing",
+    });
   });
 });
 

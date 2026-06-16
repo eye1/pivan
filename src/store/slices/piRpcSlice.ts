@@ -10,10 +10,31 @@ export interface ReadResultSizeMetadata {
   label: string;
 }
 
-export type PiRpcActivityEntry =
-  | { type: "text"; delta: string; ts: number }
-  | { type: "thinking"; delta: string; ts: number; complete?: boolean }
-  | { type: "tool-use"; id: string; name: string; input: unknown; ts: number }
+export interface PiRpcActivityHydrateRef {
+  sessionPath: string;
+  lineNumber?: number;
+  messageId?: string;
+  blockIndex?: number;
+  toolUseId?: string;
+}
+
+export type PiRpcHydratableActivityEntry =
+  | { type: "text"; delta: string; ts: number; hydrateRef?: PiRpcActivityHydrateRef }
+  | {
+      type: "thinking";
+      delta: string;
+      ts: number;
+      complete?: boolean;
+      hydrateRef?: PiRpcActivityHydrateRef;
+    }
+  | {
+      type: "tool-use";
+      id: string;
+      name: string;
+      input: unknown;
+      ts: number;
+      hydrateRef?: PiRpcActivityHydrateRef;
+    }
   | {
       type: "tool-result";
       toolUseId: string;
@@ -26,7 +47,11 @@ export type PiRpcActivityEntry =
       ts: number;
       resultMeta?: string;
       readSize?: ReadResultSizeMetadata;
-    }
+      hydrateRef?: PiRpcActivityHydrateRef;
+    };
+
+export type PiRpcActivityEntry =
+  | PiRpcHydratableActivityEntry
   | { type: "question"; id: string; method: string; label: string; options?: string[]; ts: number }
   | { type: "user-input"; text: string; ts: number }
   | {
@@ -48,7 +73,10 @@ export type PiRpcActivityEntry =
       meta?: string;
       originalType: string;
       ts: number;
-      hydrateRef?: { sessionPath: string; lineNumber?: number; messageId?: string };
+      hydrateRef?: PiRpcActivityHydrateRef;
+      hydrateStatus?: "loading" | "loaded" | "error";
+      hydrateError?: string;
+      hydratedEntry?: PiRpcHydratableActivityEntry;
       toolUseId?: string;
       toolName?: string;
       filePath?: string;
@@ -150,6 +178,23 @@ function toolInputDetail(input: unknown): string {
   return path || command || textSummary(JSON.stringify(input));
 }
 
+function hydratableEntryRef(entry: PiRpcActivityEntry): PiRpcActivityHydrateRef | undefined {
+  if (
+    entry.type === "text" ||
+    entry.type === "thinking" ||
+    entry.type === "tool-use" ||
+    entry.type === "tool-result"
+  ) {
+    return entry.hydrateRef;
+  }
+  return undefined;
+}
+
+function compactHydrationFields(entry: PiRpcActivityEntry) {
+  const hydrateRef = hydratableEntryRef(entry);
+  return hydrateRef ? { hydrateRef } : {};
+}
+
 function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
   if (entry.type === "compact") return entry;
   switch (entry.type) {
@@ -162,6 +207,7 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         meta: lineCharMeta(entry.delta),
         originalType: entry.type,
         ts: entry.ts,
+        ...compactHydrationFields(entry),
       };
     case "thinking":
       return {
@@ -172,6 +218,7 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         meta: lineCharMeta(entry.delta),
         originalType: entry.type,
         ts: entry.ts,
+        ...compactHydrationFields(entry),
       };
     case "tool-use":
       return {
@@ -185,6 +232,7 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         toolUseId: entry.id,
         toolName: entry.name,
         ...(toolInputPath(entry.input) ? { filePath: toolInputPath(entry.input) } : {}),
+        ...compactHydrationFields(entry),
       };
     case "tool-result": {
       const diffMeta = entry.diffPayload?.hunks?.length
@@ -206,6 +254,7 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         isError: entry.isError,
         resultMeta,
         ...(entry.readSize ? { readSize: entry.readSize } : {}),
+        ...compactHydrationFields(entry),
       };
     }
     case "question":
@@ -292,6 +341,18 @@ function trimAndCompactActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntry[]
 function addActivity(session: PiRpcSessionState, entry: PiRpcActivityEntry): void {
   session.activityLog.push(entry);
   session.activityLog = trimAndCompactActivity(session.activityLog);
+}
+
+function findCompactEntry(
+  session: PiRpcSessionState,
+  compactId: string,
+): Extract<PiRpcActivityEntry, { type: "compact" }> | null {
+  return (
+    session.activityLog.find(
+      (entry): entry is Extract<PiRpcActivityEntry, { type: "compact" }> =>
+        entry.type === "compact" && entry.id === compactId,
+    ) ?? null
+  );
 }
 
 // ── Slice ──
@@ -655,6 +716,50 @@ export const piRpcSlice = createSlice({
       state.sessions[sid].error = null;
     },
 
+    compactHydrationStarted(
+      state,
+      action: PayloadAction<{ sessionId: string; compactId: string }>,
+    ) {
+      const { sessionId: sid, compactId } = action.payload;
+      const session = state.sessions[sid];
+      if (!session) return;
+      const entry = findCompactEntry(session, compactId);
+      if (!entry || !entry.hydrateRef || entry.hydrateStatus === "loaded") return;
+      entry.hydrateStatus = "loading";
+      entry.hydrateError = undefined;
+    },
+
+    compactHydrationSucceeded(
+      state,
+      action: PayloadAction<{
+        sessionId: string;
+        compactId: string;
+        entry: PiRpcHydratableActivityEntry;
+      }>,
+    ) {
+      const { sessionId: sid, compactId, entry: hydratedEntry } = action.payload;
+      const session = state.sessions[sid];
+      if (!session) return;
+      const entry = findCompactEntry(session, compactId);
+      if (!entry) return;
+      entry.hydrateStatus = "loaded";
+      entry.hydrateError = undefined;
+      entry.hydratedEntry = hydratedEntry;
+    },
+
+    compactHydrationFailed(
+      state,
+      action: PayloadAction<{ sessionId: string; compactId: string; error: string }>,
+    ) {
+      const { sessionId: sid, compactId, error } = action.payload;
+      const session = state.sessions[sid];
+      if (!session) return;
+      const entry = findCompactEntry(session, compactId);
+      if (!entry) return;
+      entry.hydrateStatus = "error";
+      entry.hydrateError = error;
+    },
+
     clearActivity(state, action: PayloadAction<string>) {
       const sid = action.payload;
       if (!state.sessions[sid]) return;
@@ -697,6 +802,9 @@ export const {
   userInputSent,
   initialPromptSent,
   activityLoaded,
+  compactHydrationStarted,
+  compactHydrationSucceeded,
+  compactHydrationFailed,
   clearActivity,
   clearError,
   sessionRemoved,

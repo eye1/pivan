@@ -17,6 +17,7 @@ function renderFeed(
   isRunning = false,
   onOpenMarkdownLink?: (href: string | undefined) => void,
   onSubmitQuestionnaireAnswers?: (message: string) => void,
+  onHydrateCompactEntry?: (compactId: string) => void,
 ) {
   const store = configureStore({ reducer: (state = {}) => state });
   return renderWithProviders(
@@ -25,6 +26,7 @@ function renderFeed(
       isRunning={isRunning}
       onOpenMarkdownLink={onOpenMarkdownLink}
       onSubmitQuestionnaireAnswers={onSubmitQuestionnaireAnswers}
+      onHydrateCompactEntry={onHydrateCompactEntry}
     />,
     { store },
   );
@@ -613,6 +615,40 @@ describe("ActivityFeed", () => {
     expect(onOpenMarkdownLink).toHaveBeenCalledWith(
       "https://github.com/spletnik/repohub-gui/pull/64",
     );
+  });
+
+  it("renders compact hydration affordance and hydrated inline content", () => {
+    const onHydrate = vi.fn();
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "compact",
+        id: "text:1",
+        title: "Assistant",
+        detail: "short preview",
+        meta: "20 chars",
+        originalType: "text",
+        ts: 1,
+        hydrateRef: { sessionPath: "/tmp/session.jsonl", lineNumber: 1, messageId: "m1" },
+      },
+      {
+        type: "compact",
+        id: "thinking:2",
+        title: "Thinking",
+        originalType: "thinking",
+        ts: 2,
+        hydrateStatus: "loaded",
+        hydrateRef: { sessionPath: "/tmp/session.jsonl", lineNumber: 2, messageId: "m2" },
+        hydratedEntry: { type: "thinking", delta: "full thinking", ts: 2, complete: true },
+      },
+    ];
+
+    const { getByText } = renderFeed(log, false, undefined, undefined, onHydrate);
+
+    fireEvent.click(getByText("Expand original"));
+
+    expect(onHydrate).toHaveBeenCalledWith("text:1");
+    expect(getByText("Original entry")).toBeTruthy();
+    expect(getByText("full thinking")).toBeTruthy();
   });
 
   it("does not activate unsafe or code-block Pi markdown links", () => {

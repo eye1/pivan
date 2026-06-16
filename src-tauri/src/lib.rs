@@ -533,6 +533,18 @@ fn pi_rpc_load_session_activity(
     )
 }
 
+#[tauri::command]
+async fn pi_rpc_hydrate_activity_entry(
+    hydrate_ref: pi_rpc_ops::PiRpcActivityHydrateRef,
+    original_type: String,
+) -> Result<serde_json::Value, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        pi_rpc_ops::hydrate_session_activity_entry(&hydrate_ref, &original_type)
+    })
+    .await
+    .map_err(|e| format!("Failed to join activity hydration task: {e}"))?
+}
+
 fn pi_rpc_close_session_inner<R: Runtime>(
     session_id: String,
     app: AppHandle<R>,
@@ -681,6 +693,7 @@ pub fn run() {
             pi_rpc_find_session_path_by_name,
             pi_rpc_send_raw,
             pi_rpc_load_session_activity,
+            pi_rpc_hydrate_activity_entry,
             pi_rpc_close_session,
             start_dictation,
             stop_dictation,

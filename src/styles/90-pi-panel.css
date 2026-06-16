@@ -317,6 +317,28 @@
   padding: 1px 6px 2px;
 }
 
+.pi-compact-hydration-body {
+  color: var(--text-muted);
+}
+
+.pi-compact-hydration-actions {
+  align-items: center;
+  display: flex;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.pi-compact-hydration-error {
+  color: var(--danger, #ff8a8a);
+  font-size: 11px;
+}
+
+.pi-compact-hydrated-entry {
+  border-left: 1px solid rgba(255, 255, 255, 0.12);
+  margin-top: 4px;
+  padding-left: 8px;
+}
+
 /* ── Tool call summaries ── */
 
 .pi-tool-entry {
