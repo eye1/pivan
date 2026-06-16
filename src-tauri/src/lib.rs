@@ -238,6 +238,47 @@ fn scan_current_workspace() -> Result<WorkspaceSummary, String> {
 }
 
 #[tauri::command]
+fn get_workspace_setup_state() -> workspace_ops::WorkspaceSetupState {
+    workspace_ops::get_workspace_setup_state()
+}
+
+#[tauri::command]
+fn validate_workspace_root(path: String) -> workspace_ops::WorkspaceValidationResult {
+    workspace_ops::validate_workspace_root(path)
+}
+
+#[tauri::command]
+fn select_workspace_root(app: AppHandle, path: String) -> Result<WorkspaceSummary, String> {
+    let summary = workspace_ops::select_workspace_root(path)?;
+    start_workspace_runtime(&app, std::path::Path::new(&summary.root))?;
+    Ok(summary)
+}
+
+#[tauri::command]
+fn prepare_workspace_clone(
+    target_path: Option<String>,
+    remote: Option<String>,
+) -> workspace_ops::WorkspaceClonePlan {
+    workspace_ops::prepare_workspace_clone(target_path, remote)
+}
+
+#[tauri::command]
+async fn clone_workspace(
+    app: AppHandle,
+    target_path: String,
+    remote: Option<String>,
+    confirmed: bool,
+) -> Result<WorkspaceSummary, String> {
+    let summary = tauri::async_runtime::spawn_blocking(move || {
+        workspace_ops::clone_workspace(target_path, remote, confirmed)
+    })
+    .await
+    .map_err(|err| format!("Workspace clone job failed to join: {err}"))??;
+    start_workspace_runtime(&app, std::path::Path::new(&summary.root))?;
+    Ok(summary)
+}
+
+#[tauri::command]
 fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry>, String> {
     workspace_ops::read_workspace_directory(path)
 }
@@ -287,6 +328,18 @@ fn create_workspace_file(
 #[tauri::command]
 fn delete_workspace_entry(path: String) -> Result<(), String> {
     workspace_ops::delete_workspace_entry(path)
+}
+
+fn start_workspace_runtime(
+    app: &AppHandle,
+    workspace_root: &std::path::Path,
+) -> Result<(), String> {
+    init_state_log(workspace_root.to_string_lossy().as_ref())?;
+    if app.try_state::<file_watcher::FileWatcher>().is_none() {
+        let fw = file_watcher::FileWatcher::start(workspace_root.to_path_buf(), app.clone())?;
+        app.manage(fw);
+    }
+    Ok(())
 }
 
 async fn run_git_job<T, F>(label: &'static str, job: F) -> Result<T, String>
@@ -644,17 +697,16 @@ pub fn run() {
             set_dock_badge();
             set_app_dock_icon();
 
-            let workspace_root = current_workspace_root()?;
-
-            // Prune old state log files at startup (once, not per-append).
-            init_state_log(workspace_root.to_string_lossy().as_ref())?;
-
-            // Start the filesystem watcher (replaces the 3s polling interval in the frontend).
-            // The watcher runs on its own internal thread and emits `file-changed` / `directory-changed`
-            // Tauri events on filesystem activity. Managed state lifetime = app lifetime.
-            let fw =
-                file_watcher::FileWatcher::start(workspace_root.clone(), app.handle().clone())?;
-            app.manage(fw);
+            if let Ok(workspace_root) = current_workspace_root() {
+                // Prune old state log files and start the filesystem watcher (replaces the
+                // 3s polling interval in the frontend). The watcher runs on its own internal
+                // thread and emits `file-changed` / `directory-changed` Tauri events.
+                start_workspace_runtime(&app.handle().clone(), &workspace_root)?;
+            } else {
+                eprintln!(
+                    "RepoHub GUI starting without a resolved km-repo-tasks workspace; setup wizard will guide connection."
+                );
+            }
 
             // Whisper is loaded lazily on first dictation start and unloaded on
             // stop. Preloading added ~500 MB to every RepoHub session even when
@@ -670,6 +722,11 @@ pub fn run() {
             get_memory_snapshot,
             get_about_info,
             scan_current_workspace,
+            get_workspace_setup_state,
+            validate_workspace_root,
+            select_workspace_root,
+            prepare_workspace_clone,
+            clone_workspace,
             read_workspace_directory,
             read_workspace_file,
             read_workspace_asset_data_url,

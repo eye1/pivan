@@ -11,6 +11,11 @@ import {
 import {
   getMemorySnapshot,
   scanCurrentWorkspace,
+  getWorkspaceSetupState,
+  validateWorkspaceRoot,
+  selectWorkspaceRoot,
+  prepareWorkspaceClone,
+  cloneWorkspace,
   readWorkspaceDirectory,
   searchWorkspaceFiles,
   createWorkspaceDirectory,
@@ -80,6 +85,17 @@ describe("service invoke wrappers", () => {
   it("calls workspace commands with the expected payloads", async () => {
     mockInvoke.mockResolvedValueOnce({ appPid: 1, appRssKb: 100, webContentCount: 1 });
     mockInvoke.mockResolvedValueOnce({ root: "/ws", epics: [], repos: [] });
+    mockInvoke.mockResolvedValueOnce({ hasWorkspace: false, recommendedPath: "/ws" });
+    mockInvoke.mockResolvedValueOnce({ path: "/ws", valid: true, markers: [], errors: [] });
+    mockInvoke.mockResolvedValueOnce({ root: "/ws", epics: [], repos: [] });
+    mockInvoke.mockResolvedValueOnce({
+      remote: "git@github.com:spletnik/km-repo-tasks.git",
+      targetPath: "/ws",
+      command: ["git", "clone", "git@github.com:spletnik/km-repo-tasks.git", "/ws"],
+      canClone: true,
+      errors: [],
+    });
+    mockInvoke.mockResolvedValueOnce({ root: "/ws", epics: [], repos: [] });
     mockInvoke.mockResolvedValueOnce([
       { name: "epics", path: "/ws/epics", isDirectory: true, isFile: false },
     ]);
@@ -100,6 +116,33 @@ describe("service invoke wrappers", () => {
       webContentCount: 1,
     });
     await expect(scanCurrentWorkspace()).resolves.toEqual({ root: "/ws", epics: [], repos: [] });
+    await expect(getWorkspaceSetupState()).resolves.toEqual({
+      hasWorkspace: false,
+      recommendedPath: "/ws",
+    });
+    await expect(validateWorkspaceRoot("/ws")).resolves.toEqual({
+      path: "/ws",
+      valid: true,
+      markers: [],
+      errors: [],
+    });
+    await expect(selectWorkspaceRoot("/ws")).resolves.toEqual({
+      root: "/ws",
+      epics: [],
+      repos: [],
+    });
+    await expect(
+      prepareWorkspaceClone("/ws", "git@github.com:spletnik/km-repo-tasks.git"),
+    ).resolves.toEqual({
+      remote: "git@github.com:spletnik/km-repo-tasks.git",
+      targetPath: "/ws",
+      command: ["git", "clone", "git@github.com:spletnik/km-repo-tasks.git", "/ws"],
+      canClone: true,
+      errors: [],
+    });
+    await expect(
+      cloneWorkspace("/ws", true, "git@github.com:spletnik/km-repo-tasks.git"),
+    ).resolves.toEqual({ root: "/ws", epics: [], repos: [] });
     await expect(readWorkspaceDirectory("/ws")).resolves.toEqual([
       { name: "epics", path: "/ws/epics", isDirectory: true, isFile: false },
     ]);
@@ -120,29 +163,45 @@ describe("service invoke wrappers", () => {
 
     expect(mockInvoke).toHaveBeenNthCalledWith(1, "get_memory_snapshot");
     expect(mockInvoke).toHaveBeenNthCalledWith(2, "scan_current_workspace");
-    expect(mockInvoke).toHaveBeenNthCalledWith(3, "read_workspace_directory", { path: "/ws" });
-    expect(mockInvoke).toHaveBeenNthCalledWith(4, "search_workspace_files", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(3, "get_workspace_setup_state");
+    expect(mockInvoke).toHaveBeenNthCalledWith(4, "validate_workspace_root", { path: "/ws" });
+    expect(mockInvoke).toHaveBeenNthCalledWith(5, "select_workspace_root", { path: "/ws" });
+    expect(mockInvoke).toHaveBeenNthCalledWith(6, "prepare_workspace_clone", {
+      targetPath: "/ws",
+      remote: "git@github.com:spletnik/km-repo-tasks.git",
+    });
+    expect(mockInvoke).toHaveBeenNthCalledWith(7, "clone_workspace", {
+      targetPath: "/ws",
+      remote: "git@github.com:spletnik/km-repo-tasks.git",
+      confirmed: true,
+    });
+    expect(mockInvoke).toHaveBeenNthCalledWith(8, "read_workspace_directory", { path: "/ws" });
+    expect(mockInvoke).toHaveBeenNthCalledWith(9, "search_workspace_files", {
       query: "readme",
       limit: 5,
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(5, "create_workspace_directory", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(10, "create_workspace_directory", {
       parentPath: "/ws",
       name: "new-dir",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(6, "create_workspace_file", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(11, "create_workspace_file", {
       parentPath: "/ws",
       name: "new-file.md",
       content: "body",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(7, "delete_workspace_entry", { path: "/ws/old.md" });
-    expect(mockInvoke).toHaveBeenNthCalledWith(8, "open_workspace_path_in_default_app", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(12, "delete_workspace_entry", {
+      path: "/ws/old.md",
+    });
+    expect(mockInvoke).toHaveBeenNthCalledWith(13, "open_workspace_path_in_default_app", {
       path: "/ws/README.md",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(9, "read_workspace_file", { path: "/ws/README.md" });
-    expect(mockInvoke).toHaveBeenNthCalledWith(10, "read_workspace_asset_data_url", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(14, "read_workspace_file", {
+      path: "/ws/README.md",
+    });
+    expect(mockInvoke).toHaveBeenNthCalledWith(15, "read_workspace_asset_data_url", {
       path: "/ws/logo.png",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(11, "write_workspace_file", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(16, "write_workspace_file", {
       path: "/ws/README.md",
       content: "updated",
     });

@@ -1,5 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { FileSearchResult, FileTreeEntry, WorkspaceSummary } from "../types";
+import type {
+  FileSearchResult,
+  FileTreeEntry,
+  WorkspaceClonePlan,
+  WorkspaceSetupState,
+  WorkspaceSummary,
+  WorkspaceValidationResult,
+} from "../types";
 
 export interface MemorySnapshot {
   appPid: number;
@@ -16,6 +23,26 @@ export function getMemorySnapshot() {
 
 export function scanCurrentWorkspace() {
   return invoke<WorkspaceSummary>("scan_current_workspace");
+}
+
+export function getWorkspaceSetupState() {
+  return invoke<WorkspaceSetupState>("get_workspace_setup_state");
+}
+
+export function validateWorkspaceRoot(path: string) {
+  return invoke<WorkspaceValidationResult>("validate_workspace_root", { path });
+}
+
+export function selectWorkspaceRoot(path: string) {
+  return invoke<WorkspaceSummary>("select_workspace_root", { path });
+}
+
+export function prepareWorkspaceClone(targetPath?: string, remote?: string) {
+  return invoke<WorkspaceClonePlan>("prepare_workspace_clone", { targetPath, remote });
+}
+
+export function cloneWorkspace(targetPath: string, confirmed: boolean, remote?: string) {
+  return invoke<WorkspaceSummary>("clone_workspace", { targetPath, remote, confirmed });
 }
 
 export function readWorkspaceDirectory(path: string) {

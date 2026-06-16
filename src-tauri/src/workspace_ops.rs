@@ -1,9 +1,11 @@
 use base64::Engine;
+use serde::Serialize;
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::Command;
+use std::sync::{Mutex, OnceLock};
 
 use crate::{
     task_metadata::{find_latest_version_name, read_task_kanban_metadata, read_task_status},
@@ -11,9 +13,152 @@ use crate::{
     WorkspaceSummary, MAX_FILE_SIZE,
 };
 
+const DEFAULT_WORKSPACE_REMOTE: &str = "git@github.com:spletnik/km-repo-tasks.git";
+const DEFAULT_WORKSPACE_RELATIVE_PATH: &str = "IdeaProjects/km-repo-tasks";
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkspaceMarkerStatus {
+    label: String,
+    path: String,
+    kind: String,
+    exists: bool,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkspaceValidationResult {
+    path: String,
+    valid: bool,
+    markers: Vec<WorkspaceMarkerStatus>,
+    errors: Vec<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkspaceSetupState {
+    has_workspace: bool,
+    workspace_root: Option<String>,
+    validation: Option<WorkspaceValidationResult>,
+    recommended_path: String,
+    clone_remote: String,
+    clone_command: Vec<String>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkspaceClonePlan {
+    remote: String,
+    target_path: String,
+    parent_path: String,
+    command: Vec<String>,
+    can_clone: bool,
+    target_exists: bool,
+    errors: Vec<String>,
+}
+
 pub(crate) fn scan_current_workspace() -> Result<WorkspaceSummary, String> {
     let root_path = current_workspace_root()?;
     scan_workspace(root_path)
+}
+
+pub(crate) fn get_workspace_setup_state() -> WorkspaceSetupState {
+    let recommended_path = recommended_workspace_path();
+    let workspace_root = current_workspace_root().ok();
+    let validation = workspace_root
+        .as_ref()
+        .map(|root| validate_workspace_candidate(root));
+    let has_workspace = validation.as_ref().is_some_and(|result| result.valid);
+
+    WorkspaceSetupState {
+        has_workspace,
+        workspace_root: workspace_root.map(|path| path.display().to_string()),
+        validation,
+        clone_command: clone_command(DEFAULT_WORKSPACE_REMOTE, &recommended_path),
+        recommended_path: recommended_path.display().to_string(),
+        clone_remote: DEFAULT_WORKSPACE_REMOTE.to_string(),
+    }
+}
+
+pub(crate) fn validate_workspace_root(path: String) -> WorkspaceValidationResult {
+    validate_workspace_candidate(&expand_home_path(&path))
+}
+
+pub(crate) fn select_workspace_root(path: String) -> Result<WorkspaceSummary, String> {
+    let candidate = expand_home_path(&path);
+    let validation = validate_workspace_candidate(&candidate);
+    if !validation.valid {
+        return Err(format!(
+            "Selected folder is not a valid km-repo-tasks workspace: {}",
+            validation.errors.join("; ")
+        ));
+    }
+    set_runtime_workspace_root(candidate.clone());
+    scan_workspace(candidate)
+}
+
+pub(crate) fn prepare_workspace_clone(
+    target_path: Option<String>,
+    remote: Option<String>,
+) -> WorkspaceClonePlan {
+    let target = target_path
+        .map(|path| expand_home_path(&path))
+        .unwrap_or_else(recommended_workspace_path);
+    let remote = remote.unwrap_or_else(|| DEFAULT_WORKSPACE_REMOTE.to_string());
+    build_clone_plan(target, remote)
+}
+
+pub(crate) fn clone_workspace(
+    target_path: String,
+    remote: Option<String>,
+    confirmed: bool,
+) -> Result<WorkspaceSummary, String> {
+    if !confirmed {
+        return Err("Clone requires explicit confirmation before running git clone".to_string());
+    }
+
+    let remote = remote.unwrap_or_else(|| DEFAULT_WORKSPACE_REMOTE.to_string());
+    let target = expand_home_path(&target_path);
+    let plan = build_clone_plan(target.clone(), remote.clone());
+    if !plan.can_clone {
+        return Err(format!(
+            "Workspace clone is not ready: {}",
+            plan.errors.join("; ")
+        ));
+    }
+
+    let parent = target
+        .parent()
+        .ok_or_else(|| format!("Target path has no parent directory: {}", target.display()))?;
+    fs::create_dir_all(parent)
+        .map_err(|err| format!("Failed to create {}: {}", parent.display(), err))?;
+
+    let output = Command::new("git")
+        .arg("clone")
+        .arg(&remote)
+        .arg(&target)
+        .output()
+        .map_err(|err| format!("Failed to run git clone: {}", err))?;
+
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        return Err(if stderr.is_empty() {
+            "git clone failed without stderr".to_string()
+        } else {
+            format!("git clone failed: {}", stderr)
+        });
+    }
+
+    let validation = validate_workspace_candidate(&target);
+    if !validation.valid {
+        return Err(format!(
+            "Cloned folder did not validate as km-repo-tasks: {}",
+            validation.errors.join("; ")
+        ));
+    }
+
+    set_runtime_workspace_root(target.clone());
+    scan_workspace(target)
 }
 
 pub(crate) fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry>, String> {
@@ -236,14 +381,27 @@ pub(crate) fn delete_workspace_entry(path: String) -> Result<(), String> {
 }
 
 pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
+    if let Some(root) = runtime_workspace_root() {
+        if is_workspace_root(&root) {
+            return Ok(root);
+        }
+    }
+
     // Collect candidate directories to check.
     // RepoHub GUI source may live outside the harness/control repository, so
     // explicit harness-root configuration must win over source-tree ancestry.
     let mut candidates: Vec<PathBuf> = Vec::new();
 
-    // 1. Environment variable override (preferred for split-repo dev/smoke)
+    // 1. Environment variable override (preferred for split-repo dev/smoke).
+    // If explicitly set, treat it as authoritative: an invalid override should
+    // surface setup guidance instead of silently falling back to an unrelated
+    // ancestor/default workspace.
     if let Ok(root) = env::var("KM_REPO_TASKS_ROOT") {
-        candidates.push(PathBuf::from(root));
+        if !root.trim().is_empty() {
+            let configured = PathBuf::from(root);
+            return resolve_workspace_root(&configured)
+                .map_err(|err| format!("KM_REPO_TASKS_ROOT is set but invalid: {}", err));
+        }
     }
 
     // 2. Current directory (works when launched from a nested local clone/worktree)
@@ -522,6 +680,146 @@ fn normalize_workspace_candidate(workspace_root: &Path, requested_path: &str) ->
         candidate
     } else {
         workspace_root.join(candidate)
+    }
+}
+
+fn runtime_workspace_slot() -> &'static Mutex<Option<PathBuf>> {
+    static SLOT: OnceLock<Mutex<Option<PathBuf>>> = OnceLock::new();
+    SLOT.get_or_init(|| Mutex::new(None))
+}
+
+fn runtime_workspace_root() -> Option<PathBuf> {
+    runtime_workspace_slot()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone()
+}
+
+fn set_runtime_workspace_root(path: PathBuf) {
+    *runtime_workspace_slot()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(path);
+}
+
+fn expand_home_path(raw_path: &str) -> PathBuf {
+    if raw_path == "~" {
+        return env::var("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| PathBuf::from(raw_path));
+    }
+    if let Some(stripped) = raw_path.strip_prefix("~/") {
+        return env::var("HOME")
+            .map(|home| PathBuf::from(home).join(stripped))
+            .unwrap_or_else(|_| PathBuf::from(raw_path));
+    }
+    PathBuf::from(raw_path)
+}
+
+fn recommended_workspace_path() -> PathBuf {
+    env::var("HOME")
+        .map(|home| PathBuf::from(home).join(DEFAULT_WORKSPACE_RELATIVE_PATH))
+        .unwrap_or_else(|_| PathBuf::from(DEFAULT_WORKSPACE_RELATIVE_PATH))
+}
+
+fn required_workspace_markers(path: &Path) -> Vec<(&'static str, PathBuf, &'static str)> {
+    vec![
+        ("CLAUDE.md", path.join("CLAUDE.md"), "file"),
+        ("epics/", path.join("epics"), "directory"),
+        ("README.md", path.join("README.md"), "file"),
+        (
+            ".claude/commands/",
+            path.join(".claude/commands"),
+            "directory",
+        ),
+        ("scripts/", path.join("scripts"), "directory"),
+    ]
+}
+
+fn validate_workspace_candidate(path: &Path) -> WorkspaceValidationResult {
+    let mut errors = Vec::new();
+    if !path.exists() {
+        errors.push(format!("Folder does not exist: {}", path.display()));
+    } else if !path.is_dir() {
+        errors.push(format!("Path is not a directory: {}", path.display()));
+    }
+
+    let markers = required_workspace_markers(path)
+        .into_iter()
+        .map(|(label, marker_path, kind)| {
+            let exists = match kind {
+                "file" => marker_path.is_file(),
+                "directory" => marker_path.is_dir(),
+                _ => marker_path.exists(),
+            };
+            if !exists {
+                errors.push(format!("Missing {} {}", kind, label));
+            }
+            WorkspaceMarkerStatus {
+                label: label.to_string(),
+                path: marker_path.display().to_string(),
+                kind: kind.to_string(),
+                exists,
+            }
+        })
+        .collect::<Vec<_>>();
+
+    WorkspaceValidationResult {
+        path: path.display().to_string(),
+        valid: errors.is_empty(),
+        markers,
+        errors,
+    }
+}
+
+fn clone_command(remote: &str, target: &Path) -> Vec<String> {
+    vec![
+        "git".to_string(),
+        "clone".to_string(),
+        remote.to_string(),
+        target.display().to_string(),
+    ]
+}
+
+fn build_clone_plan(target: PathBuf, remote: String) -> WorkspaceClonePlan {
+    let mut errors = Vec::new();
+    let target_exists = target.exists();
+    if remote.trim().is_empty() {
+        errors.push("Clone remote is required".to_string());
+    }
+    if target.as_os_str().is_empty() {
+        errors.push("Target path is required".to_string());
+    }
+    if target_exists {
+        let validation = validate_workspace_candidate(&target);
+        if validation.valid {
+            errors.push("Target path already contains a valid km-repo-tasks workspace; select it instead of cloning".to_string());
+        } else {
+            errors.push(format!(
+                "Target path already exists and is not a valid workspace: {}",
+                target.display()
+            ));
+        }
+    }
+
+    let parent_path = target
+        .parent()
+        .map(|parent| parent.display().to_string())
+        .unwrap_or_default();
+    if parent_path.is_empty() {
+        errors.push(format!(
+            "Target path has no parent directory: {}",
+            target.display()
+        ));
+    }
+
+    WorkspaceClonePlan {
+        command: clone_command(&remote, &target),
+        remote,
+        target_path: target.display().to_string(),
+        parent_path,
+        target_exists,
+        can_clone: errors.is_empty(),
+        errors,
     }
 }
 
@@ -939,6 +1237,24 @@ mod tests {
         assert!(!is_workspace_root(dir.path()));
     }
 
+    #[test]
+    fn test_current_workspace_root_treats_invalid_env_as_authoritative() {
+        let _guard = crate::test_support::env_guard();
+        let previous = env::var_os("KM_REPO_TASKS_ROOT");
+        env::set_var("KM_REPO_TASKS_ROOT", "/definitely/not/a/repohub/workspace");
+
+        let result = current_workspace_root();
+
+        match previous {
+            Some(value) => env::set_var("KM_REPO_TASKS_ROOT", value),
+            None => env::remove_var("KM_REPO_TASKS_ROOT"),
+        }
+        assert!(result.is_err());
+        assert!(result
+            .unwrap_err()
+            .contains("KM_REPO_TASKS_ROOT is set but invalid"));
+    }
+
     // -----------------------------------------------------------------------
     // Entry name validation
     // -----------------------------------------------------------------------
@@ -1180,5 +1496,60 @@ mod tests {
         let _result = read_workspace_directory(dir.path().join("file.txt").display().to_string());
         // Will fail because current_workspace_root() resolves real workspace
         // Let's test the pure path instead via read_directory on the temp root
+    }
+
+    fn create_valid_setup_workspace(path: &Path) {
+        fs::create_dir_all(path.join("epics")).unwrap();
+        fs::create_dir_all(path.join(".claude/commands")).unwrap();
+        fs::create_dir_all(path.join("scripts")).unwrap();
+        fs::write(path.join("CLAUDE.md"), "").unwrap();
+        fs::write(path.join("README.md"), "").unwrap();
+    }
+
+    #[test]
+    fn test_validate_workspace_candidate_requires_setup_markers() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("epics")).unwrap();
+        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("README.md"), "").unwrap();
+
+        let result = validate_workspace_candidate(dir.path());
+
+        assert!(!result.valid);
+        assert!(result
+            .errors
+            .iter()
+            .any(|err| err.contains(".claude/commands")));
+        assert!(result.errors.iter().any(|err| err.contains("scripts/")));
+    }
+
+    #[test]
+    fn test_validate_workspace_candidate_accepts_full_harness_root() {
+        let dir = tempfile::tempdir().unwrap();
+        create_valid_setup_workspace(dir.path());
+
+        let result = validate_workspace_candidate(dir.path());
+
+        assert!(result.valid);
+        assert!(result.errors.is_empty());
+        assert_eq!(result.markers.len(), 5);
+    }
+
+    #[test]
+    fn test_build_clone_plan_rejects_existing_valid_workspace() {
+        let dir = tempfile::tempdir().unwrap();
+        create_valid_setup_workspace(dir.path());
+
+        let plan = build_clone_plan(
+            dir.path().to_path_buf(),
+            DEFAULT_WORKSPACE_REMOTE.to_string(),
+        );
+
+        assert!(!plan.can_clone);
+        assert!(plan.target_exists);
+        assert!(plan
+            .errors
+            .iter()
+            .any(|err| err.contains("select it instead of cloning")));
     }
 }

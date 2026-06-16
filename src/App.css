@@ -1,6 +1,7 @@
 @import "./styles/00-base.css";
 @import "./styles/10-shell-frame.css";
 @import "./styles/20-shared-controls.css";
+@import "./styles/25-workspace-setup.css";
 @import "./styles/30-workspace-sidebar.css";
 @import "./styles/40-editor-toolbar.css";
 @import "./styles/50-task-cockpit.css";

@@ -7,6 +7,39 @@ export type WorkspaceSummary = {
   repos: RepoSummary[];
 };
 
+type WorkspaceMarkerStatus = {
+  label: string;
+  path: string;
+  kind: "file" | "directory" | string;
+  exists: boolean;
+};
+
+export type WorkspaceValidationResult = {
+  path: string;
+  valid: boolean;
+  markers: WorkspaceMarkerStatus[];
+  errors: string[];
+};
+
+export type WorkspaceSetupState = {
+  hasWorkspace: boolean;
+  workspaceRoot: string | null;
+  validation: WorkspaceValidationResult | null;
+  recommendedPath: string;
+  cloneRemote: string;
+  cloneCommand: string[];
+};
+
+export type WorkspaceClonePlan = {
+  remote: string;
+  targetPath: string;
+  parentPath: string;
+  command: string[];
+  canClone: boolean;
+  targetExists: boolean;
+  errors: string[];
+};
+
 export type EpicSummary = {
   id: string;
   slug: string;

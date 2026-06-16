@@ -13,6 +13,8 @@ import type { ProjectTreeNode } from "./types";
 import { Sidebar } from "./surfaces/Sidebar";
 import { EditorArea } from "./surfaces/EditorArea";
 import { PiSessionPanel } from "./surfaces/PiSessionPanel";
+import { WorkspaceSetupWizard } from "./components/WorkspaceSetupWizard";
+import { loadWorkspaceFromCurrentDirectory } from "./store/thunks/workspaceThunks";
 
 import { useFileSearch } from "./hooks/useFileSearch";
 import { useWorkspaceAutoRefresh } from "./hooks/useWorkspaceAutoRefresh";
@@ -102,6 +104,13 @@ function App() {
           ["--pi-panel-height" as string]: `${piPanelHeight}px`,
         }}
       >
+        {!workspace ? (
+          <WorkspaceSetupWizard
+            onWorkspaceReady={() => {
+              void dispatch(loadWorkspaceFromCurrentDirectory());
+            }}
+          />
+        ) : null}
         <div className={`top-layout${sidebarHidden ? " sidebar-collapsed" : ""}`}>
           <Sidebar
             isFileSearchVisible={isFileSearchVisible}
