@@ -8,7 +8,6 @@ import {
   userAiMessagesPickerThinkingToggled,
   userRecentsPickerShown,
 } from "../store/slices/uiPrefsSlice";
-import { userToggleCockpit } from "../store/thunks/tabsThunks";
 import {
   setPerformanceTraceWorkspaceRoot,
   startMainThreadStallMonitor,
@@ -43,12 +42,6 @@ export function useAppLifecycle() {
           dispatch(userRecentsPickerShown());
         }
         return;
-      }
-
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        e.stopPropagation();
-        void dispatch(userToggleCockpit());
       }
     };
     window.addEventListener("keydown", handleKeyDown, { capture: true });

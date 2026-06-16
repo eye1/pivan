@@ -270,11 +270,13 @@ export function EditorArea() {
 
   const activeTabEditorViewState = useAppSelector(selectActiveTabEditorViewState);
 
-  const toggleKanbanBoard = useCallback(() => {
-    setKanbanAnchorTabId((current) =>
-      current === currentKanbanAnchor ? null : currentKanbanAnchor,
-    );
+  const openKanbanBoard = useCallback(() => {
+    setKanbanAnchorTabId(currentKanbanAnchor);
   }, [currentKanbanAnchor]);
+
+  const hideKanbanBoard = useCallback(() => {
+    setKanbanAnchorTabId(null);
+  }, []);
 
   const openGuidedCreateTask = useCallback(() => {
     setShowGuidedCreateTask(true);
@@ -292,12 +294,28 @@ export function EditorArea() {
     };
   }, []);
 
+  const handleCockpitToggle = useCallback(() => {
+    if (showKanbanBoard) {
+      hideKanbanBoard();
+      dispatch(userCockpitShown());
+      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+      return;
+    }
+    dispatch(userToggleCockpit());
+  }, [dispatch, hideKanbanBoard, showKanbanBoard]);
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "b") {
         event.preventDefault();
         event.stopPropagation();
-        toggleKanbanBoard();
+        openKanbanBoard();
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        event.stopPropagation();
+        handleCockpitToggle();
         return;
       }
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "t") {
@@ -308,11 +326,7 @@ export function EditorArea() {
     };
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, [openGuidedCreateTask, toggleKanbanBoard]);
-
-  function hideKanbanBoard() {
-    setKanbanAnchorTabId(null);
-  }
+  }, [handleCockpitToggle, openGuidedCreateTask, openKanbanBoard]);
 
   function openKanbanTask(task: TaskSummary) {
     void dispatch(openTaskByPath({ taskPath: task.path }));
@@ -335,16 +349,6 @@ export function EditorArea() {
 
   async function resumeKanbanDispatcherForTask(task: TaskSummary) {
     await dispatch(resumeKanbanSchedulerDispatcher({ task })).unwrap();
-  }
-
-  function handleCockpitToggle() {
-    if (showKanbanBoard) {
-      hideKanbanBoard();
-      dispatch(userCockpitShown());
-      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-      return;
-    }
-    dispatch(userToggleCockpit());
   }
 
   function openKanbanArtifact(task: TaskSummary, fileName: string) {
@@ -442,9 +446,9 @@ export function EditorArea() {
             {/* Kanban board toggle */}
             <button
               className={`editor-action-btn${showKanbanBoard ? " active" : ""}`}
-              onClick={toggleKanbanBoard}
-              title="Toggle Kanban board (⌘⇧B)"
-              aria-label="Toggle Kanban board"
+              onClick={openKanbanBoard}
+              title="Open Kanban board (⌘⇧B)"
+              aria-label="Open Kanban board"
             >
               ▦
             </button>

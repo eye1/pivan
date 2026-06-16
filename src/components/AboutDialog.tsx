@@ -9,9 +9,9 @@ const REPO_URL = "https://github.com/spletnik/repohub-gui";
 const APP_SHORTCUTS = [
   { keys: "⌘E", action: "Open Recent files" },
   { keys: "⌘⇧E", action: "Open Recent AI messages; press again to include thinking" },
-  { keys: "⌘⇧K", action: "Toggle the live cockpit" },
+  { keys: "⌘⇧K", action: "Show or hide the live cockpit" },
   { keys: "⌘⇧T", action: "Create task" },
-  { keys: "⌘⇧B", action: "Toggle the Kanban board" },
+  { keys: "⌘⇧B", action: "Open the Kanban board" },
   { keys: "⌘⇧D", action: "Start or stop dictation" },
 ];
 

@@ -41,13 +41,4 @@ describe("useAppLifecycle shortcuts", () => {
     expect(store.getState().uiPrefs.aiMessagesPickerVisible).toBe(true);
     expect(store.getState().uiPrefs.aiMessagesPickerIncludeThinking).toBe(true);
   });
-
-  it("toggles cockpit with Cmd+Shift+K", () => {
-    const store = renderLifecycle();
-
-    fireEvent.keyDown(window, { key: "k", metaKey: true, shiftKey: true });
-
-    expect(store.getState().uiPrefs.cockpitVisible).toBe(true);
-    expect(store.getState().tabs.activeTabId).toBe("task-cockpit:live");
-  });
 });
