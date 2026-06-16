@@ -1,0 +1,162 @@
+.pi-session-close-button {
+  color: var(--text-muted);
+  font-weight: 700;
+}
+
+.pi-session-panel-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  background: #26282c;
+}
+
+.pi-session-layout {
+  display: grid;
+  grid-template-columns: 108px minmax(0, 1fr);
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+}
+
+.pi-session-tab-column {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pi-session-tab-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.pi-session-tab-button {
+  padding: 5px 6px;
+  background: #313336;
+}
+
+.pi-session-tab-main {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+}
+
+.pi-session-tab-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+@keyframes status-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.pi-session-tab-status-dot {
+  display: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.pi-session-tab-status-busy .pi-session-tab-status-dot {
+  display: block;
+  background: #3b82f6;
+  animation: status-pulse 1.2s ease-in-out infinite;
+}
+
+.pi-session-tab-status-idle .pi-session-tab-status-dot {
+  display: block;
+  background: #22c55e;
+}
+
+.pi-session-tab-status-unknown .pi-session-tab-status-dot {
+  display: none;
+}
+
+.pi-session-stack {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.diff-viewer-pane {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.diff-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.diff-editor-pane {
+  flex: 1;
+  min-height: 0;
+}
+
+.pi-session {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
+  height: 100%;
+}
+
+.pi-session.hidden {
+  display: none;
+}
+
+.pi-session-placeholder {
+  font-family: "SFMono-Regular", ui-monospace, Menlo, monospace;
+  font-size: 13px;
+  color: #c2c5cc;
+  background: #26282c;
+}
+
+.pi-session-line {
+  line-height: 1.8;
+}
+
+.pi-session-line.prompt {
+  color: #89cc8e;
+}
+
+@media (max-width: 1280px) {
+  .top-layout {
+    grid-template-columns: minmax(260px, var(--sidebar-width)) 1px minmax(0, 1fr);
+    gap: 2px;
+  }
+
+  .top-layout.sidebar-collapsed {
+    grid-template-columns: 0px 0px 12px minmax(0, 1fr);
+  }
+
+  .markdown-layout.split {
+    grid-template-columns: 1fr;
+  }
+}

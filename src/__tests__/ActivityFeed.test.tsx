@@ -1,13 +1,16 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent, within } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
-import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
 import { ActivityFeed } from "../components/ActivityFeed";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
-import { flushAnimationFrames, installResizeObserverMock, renderWithProviders } from "./test-utils";
+import {
+  flushAnimationFrames,
+  installResizeObserverMock,
+  readAppCssWithImports,
+  renderWithProviders,
+} from "./test-utils";
 
-const appCssSource = readFileSync(join(resolve(__dirname, ".."), "App.css"), "utf8");
+const appCssSource = readAppCssWithImports();
 
 function renderFeed(
   activityLog: PiRpcActivityEntry[],

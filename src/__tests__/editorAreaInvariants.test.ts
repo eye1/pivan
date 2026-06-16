@@ -7,6 +7,7 @@
 import { describe, expect, it } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { readAppCssWithImports } from "./test-utils";
 
 const repoRoot = path.resolve(__dirname, "../..");
 const editorAreaSource = fs.readFileSync(
@@ -17,7 +18,7 @@ const tabEditorPaneSource = fs.readFileSync(
   path.join(repoRoot, "src/surfaces/TabEditorPane.tsx"),
   "utf8",
 );
-const appCssSource = fs.readFileSync(path.join(repoRoot, "src/App.css"), "utf8");
+const appCssSource = readAppCssWithImports();
 const appTsxSource = fs.readFileSync(path.join(repoRoot, "src/App.tsx"), "utf8");
 
 // ---------------------------------------------------------------------------

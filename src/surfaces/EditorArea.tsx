@@ -387,7 +387,7 @@ export function EditorArea() {
           </div>
         ) : null}
 
-        <div className="editor-breadcrumb grow">
+        <div className="editor-breadcrumb editor-breadcrumb-grow">
           {breadcrumb ? (
             <>
               <span className="breadcrumb-filename">{breadcrumb.filename}</span>

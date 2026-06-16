@@ -9,6 +9,8 @@
  */
 
 import React, { type ReactElement } from "react";
+import { readFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 import { Provider } from "react-redux";
 import { act, render, type RenderResult, type RenderOptions } from "@testing-library/react";
 import { vi } from "vitest";
@@ -28,6 +30,30 @@ export {
 } from "./factories";
 export { makeCockpitTurn, makeTurnFile, makeEditRecord, makeTurnWithFiles } from "./factories";
 export { makeWorkspaceSummary } from "./factories";
+
+// ---------------------------------------------------------------------------
+// Source helpers
+// ---------------------------------------------------------------------------
+
+export function readCssWithImports(path: string, seen = new Set<string>()): string {
+  const resolvedPath = resolve(path);
+  if (seen.has(resolvedPath)) return "";
+  seen.add(resolvedPath);
+
+  const css = readFileSync(resolvedPath, "utf-8");
+  const importRegex = /@import\s+["'](.+?)["'];/g;
+  const importedCss: string[] = [];
+  let match;
+  while ((match = importRegex.exec(css)) !== null) {
+    importedCss.push(readCssWithImports(resolve(dirname(resolvedPath), match[1]), seen));
+  }
+
+  return [css, ...importedCss].join("\n");
+}
+
+export function readAppCssWithImports(): string {
+  return readCssWithImports(resolve(__dirname, "../App.css"));
+}
 
 // ---------------------------------------------------------------------------
 // DOM helpers

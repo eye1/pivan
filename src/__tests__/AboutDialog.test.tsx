@@ -1,9 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { AboutDialog } from "../components/AboutDialog";
-import { renderWithProviders } from "./test-utils";
+import { readAppCssWithImports, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import type { AboutInfo } from "../services/about";
@@ -26,7 +24,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: mockOpenUrl,
 }));
 
-const appCssSource = readFileSync(join(resolve(__dirname, ".."), "App.css"), "utf8");
+const appCssSource = readAppCssWithImports();
 
 const ABOUT_INFO: AboutInfo = {
   appName: "RepoHub GUI",

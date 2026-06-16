@@ -1,6 +1,6 @@
 import { describe, test, expect } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, extname, resolve } from "node:path";
+import { join, extname, resolve, dirname } from "node:path";
 
 const SRC_DIR = resolve(__dirname, "..");
 const APP_CSS_PATH = join(SRC_DIR, "App.css");
@@ -10,6 +10,22 @@ const APP_CSS_PATH = join(SRC_DIR, "App.css");
  * Handles: .class, .class:hover, .class::after, .parent .child
  * Strips pseudo-classes/elements and bracket attribute selectors.
  */
+function readCssWithImports(path: string, seen = new Set<string>()): string {
+  const resolvedPath = resolve(path);
+  if (seen.has(resolvedPath)) return "";
+  seen.add(resolvedPath);
+
+  const css = readFileSync(resolvedPath, "utf-8");
+  const importRegex = /@import\s+["'](.+?)["'];/g;
+  const importedCss: string[] = [];
+  let match;
+  while ((match = importRegex.exec(css)) !== null) {
+    importedCss.push(readCssWithImports(resolve(dirname(resolvedPath), match[1]), seen));
+  }
+
+  return [css, ...importedCss].join("\n");
+}
+
 function extractClassNames(css: string): string[] {
   const seen = new Set<string>();
   // Match `.` followed by a CSS identifier
@@ -85,7 +101,7 @@ function findCompoundParents(css: string): Map<string, Set<string>> {
 
 describe("App.css dead-class detection", () => {
   test("no unused CSS classes in App.css", () => {
-    const css = readFileSync(APP_CSS_PATH, "utf-8");
+    const css = readCssWithImports(APP_CSS_PATH);
 
     const allClasses = extractClassNames(css);
     const tsFiles = collectTsFiles(SRC_DIR);

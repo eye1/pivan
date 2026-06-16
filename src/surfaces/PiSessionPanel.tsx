@@ -336,7 +336,7 @@ export function PiSessionPanel() {
                       </span>
                     </span>
                     <span
-                      className="close-x"
+                      className="pi-session-close-button"
                       onClick={(event) => {
                         event.stopPropagation();
                         void closePiTab(tab.sessionId);

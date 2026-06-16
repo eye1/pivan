@@ -1,0 +1,94 @@
+:root {
+  font-family:
+    Inter,
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
+    sans-serif;
+  color: #ced0d6;
+  background: #1e1f22;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  --bg-root: #1e1f22;
+  --bg-shell: #2b2d30;
+  --bg-sidebar: #2b2d30;
+  --bg-panel: #2b2d30;
+  --bg-panel-strong: #1e1f22;
+  --bg-surface: #393b40;
+  --bg-surface-2: #43454a;
+  --bg-surface-3: #4e5157;
+  --bg-surface-soft: #26282c;
+  --border-subtle: #393b40;
+  --border-strong: #4e5157;
+  --text-main: #d6d8de;
+  --text-soft: #c2c5cc;
+  --text-muted: #adb1b9;
+  --text-heading: #f4f5f7;
+  --accent: #3574f0;
+  --accent-strong: #548af7;
+  --accent-muted: #25324d;
+  --accent-deep: #2e436e;
+  --accent-bg: rgba(53, 116, 240, 0.22);
+  --accent-bg-strong: rgba(53, 116, 240, 0.34);
+  --success-fg: #89cc8e;
+  --success-border: #4e8052;
+  --success-bg: rgba(39, 56, 40, 0.95);
+  --warning-fg: #f5d273;
+  --warning-border: #9e814a;
+  --warning-bg: rgba(61, 50, 35, 0.95);
+  --danger-fg: #eb938d;
+  --danger-border: #7a4343;
+  --danger-bg: rgba(64, 41, 41, 0.96);
+  --shadow-soft: 0 10px 24px rgba(0, 0, 0, 0.22);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  width: 100%;
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg-root);
+}
+
+body {
+  min-width: 1080px;
+}
+
+button {
+  font: inherit;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--bg-surface-3) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 4px;
+  height: 4px;
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--bg-surface-3);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: #5a5d63;
+}
+
+code {
+  font-family: "SFMono-Regular", ui-monospace, Menlo, monospace;
+}

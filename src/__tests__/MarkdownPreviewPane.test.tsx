@@ -1,10 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { MarkdownPreviewPane } from "../components/MarkdownPreviewPane";
 import { makeTaskArtifactTab } from "./factories";
 import type { OpenTab } from "../types";
+import { readAppCssWithImports } from "./test-utils";
 
 // ---------------------------------------------------------------------------
 // Mocks
@@ -164,7 +163,7 @@ describe("MarkdownPreviewPane", () => {
   });
 
   it("keeps the Markdown preview and Monaco editor themes black and compact", () => {
-    const appCss = readFileSync(resolve(__dirname, "../App.css"), "utf-8");
+    const appCss = readAppCssWithImports();
     expect(appCss).toMatch(/\.markdown-preview\s*\{[^}]*background:\s*#090a0c;/s);
     expect(appCss).toMatch(/\.markdown-preview\s*\{[^}]*line-height:\s*1\.38;/s);
     expect(appCss).toMatch(/\.markdown-preview p,[\s\S]*margin-bottom:\s*0\.65em;/);
@@ -174,7 +173,7 @@ describe("MarkdownPreviewPane", () => {
   });
 
   it("keeps Assistant message markdown styling scoped away from normal Markdown previews", () => {
-    const appCss = readFileSync(resolve(__dirname, "../App.css"), "utf-8");
+    const appCss = readAppCssWithImports();
     expect(appCss).toMatch(/\.pi-entry-markdown\s*\{[^}]*line-height:\s*1\.2;/s);
     expect(appCss).toMatch(
       /\.assistant-message-markdown-preview \.markdown-link-button\s*\{[^}]*border-bottom:/s,
