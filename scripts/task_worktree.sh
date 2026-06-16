@@ -11,15 +11,21 @@ WORKTREE_ROOT=""
 DRY_RUN=0
 CHECK_ONLY=0
 NO_FETCH=0
+LEFTOVER_MODE=""
 
 usage() {
   cat <<'USAGE'
 Usage:
   repos/repohub-gui/scripts/task_worktree.sh --task T228-some-task [options]
   repos/repohub-gui/scripts/task_worktree.sh T228-some-task [options]
+  repos/repohub-gui/scripts/task_worktree.sh --list-leftovers [options]
+  repos/repohub-gui/scripts/task_worktree.sh --delete-leftovers [options]
 
 Creates or verifies the canonical RepoHub GUI feature worktree:
   <harness-root>/repos/_worktrees/repohub-gui/<branch>
+
+Lists or explicitly removes stale leftover directories under the worktree root:
+  direct-child directories that are not registered git worktrees and have no .git
 
 Defaults:
   branch: e0007-<task-slug> for TNNN task inputs
@@ -34,13 +40,16 @@ Options:
   --repo-path <path>           Canonical RepoHub GUI source clone (default: <root>/repos/repohub-gui)
   --worktree-root <path>       Worktree parent (default: <root>/repos/_worktrees/repohub-gui)
   --check                      Verify only; do not fetch or create a worktree
-  --dry-run                    Print resolved paths and commands without touching git
+  --list-leftovers             List stale no-.git direct-child leftovers; do not delete
+  --delete-leftovers           Explicitly delete eligible stale no-.git direct-child leftovers
+  --dry-run                    Print resolved paths/commands or deletion candidates without touching git/files
   --no-fetch                   Skip git fetch before creating a new worktree
   -h, --help
 
 This helper intentionally uses absolute worktree paths so git -C cannot place worktrees
 under repos/repohub-gui/ by accident. Run scripts/prepare_worktree.sh inside the created
-worktree before validation.
+worktree before validation. Leftover cleanup never removes registered worktrees or any
+direct child containing a .git file/directory.
 USAGE
 }
 
@@ -88,6 +97,114 @@ derive_branch() {
   esac
 }
 
+resolve_existing_dir() {
+  (cd "$1" && pwd -P)
+}
+
+run_leftover_cleanup() {
+  mode="$1"
+
+  [ -d "$PRIMARY_REPO/.git" ] || [ -f "$PRIMARY_REPO/.git" ] || fail "primary repo is not a git checkout: $PRIMARY_REPO"
+  if ! git -C "$PRIMARY_REPO" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    fail "primary repo is not a git work tree: $PRIMARY_REPO"
+  fi
+
+  info "RepoHub GUI worktree leftover scan"
+  info "Primary repo: $PRIMARY_REPO"
+  info "Worktree root: $WORKTREE_ROOT"
+
+  if [ ! -d "$WORKTREE_ROOT" ]; then
+    printf 'SUMMARY preserved=0 leftovers=0 deleted=0 skipped=0\n'
+    return 0
+  fi
+
+  root_real=$(resolve_existing_dir "$WORKTREE_ROOT")
+  registered_file=$(mktemp "${TMPDIR:-/tmp}/repohub-registered-worktrees.XXXXXX")
+  eligible_file=$(mktemp "${TMPDIR:-/tmp}/repohub-leftover-worktrees.XXXXXX")
+  trap 'rm -f "$registered_file" "$eligible_file"' EXIT
+
+  git -C "$PRIMARY_REPO" worktree list --porcelain | awk '/^worktree / { print substr($0, 10) }' | while IFS= read -r registered_path; do
+    if [ -d "$registered_path" ]; then
+      resolve_existing_dir "$registered_path"
+    else
+      printf '%s\n' "$registered_path"
+    fi
+  done > "$registered_file"
+
+  registered_count=$(wc -l < "$registered_file" | tr -d ' ')
+  info "Registered worktrees: $registered_count"
+
+  preserved=0
+  leftovers=0
+  deleted=0
+  skipped=0
+  ambiguous=0
+
+  for child in "$WORKTREE_ROOT"/*; do
+    [ -e "$child" ] || continue
+    name=$(basename "$child")
+
+    if [ ! -d "$child" ]; then
+      printf 'SKIP not-directory: %s\n' "$name"
+      skipped=$((skipped + 1))
+      continue
+    fi
+
+    if [ -L "$child" ]; then
+      printf 'SKIP ambiguous-symlink: %s\n' "$name"
+      skipped=$((skipped + 1))
+      ambiguous=$((ambiguous + 1))
+      continue
+    fi
+
+    child_real=$(resolve_existing_dir "$child")
+    case "$child_real/" in
+      "$root_real"/*) : ;;
+      *)
+        printf 'SKIP outside-root: %s -> %s\n' "$name" "$child_real"
+        skipped=$((skipped + 1))
+        ambiguous=$((ambiguous + 1))
+        continue
+        ;;
+    esac
+
+    if grep -Fx -- "$child_real" "$registered_file" >/dev/null 2>&1; then
+      printf 'PRESERVE registered: %s\n' "$name"
+      preserved=$((preserved + 1))
+      continue
+    fi
+
+    if [ -e "$child/.git" ]; then
+      printf 'PRESERVE has-git: %s\n' "$name"
+      preserved=$((preserved + 1))
+      continue
+    fi
+
+    printf '%s\n' "$child" >> "$eligible_file"
+    printf 'LEFTOVER no-git: %s\n' "$name"
+    leftovers=$((leftovers + 1))
+  done
+
+  if [ "$mode" = "delete" ] && [ "$DRY_RUN" -eq 0 ] && [ "$ambiguous" -gt 0 ]; then
+    fail "ambiguous worktree-root children were found; refusing deletion"
+  fi
+
+  if [ "$mode" = "delete" ]; then
+    if [ "$DRY_RUN" -eq 1 ]; then
+      info "Dry run only; no leftover directories will be deleted."
+    else
+      while IFS= read -r leftover_path; do
+        [ -n "$leftover_path" ] || continue
+        rm -rf -- "$leftover_path"
+        printf 'DELETE leftover: %s\n' "$(basename "$leftover_path")"
+        deleted=$((deleted + 1))
+      done < "$eligible_file"
+    fi
+  fi
+
+  printf 'SUMMARY preserved=%s leftovers=%s deleted=%s skipped=%s\n' "$preserved" "$leftovers" "$deleted" "$skipped"
+}
+
 while [ $# -gt 0 ]; do
   case "$1" in
     --task)
@@ -122,6 +239,14 @@ while [ $# -gt 0 ]; do
       ;;
     --check)
       CHECK_ONLY=1
+      ;;
+    --list-leftovers)
+      [ -z "$LEFTOVER_MODE" ] || fail "choose only one leftover cleanup mode"
+      LEFTOVER_MODE="list"
+      ;;
+    --delete-leftovers)
+      [ -z "$LEFTOVER_MODE" ] || fail "choose only one leftover cleanup mode"
+      LEFTOVER_MODE="delete"
       ;;
     --dry-run)
       DRY_RUN=1
@@ -162,6 +287,11 @@ fi
 [ -n "$WORKTREE_ROOT" ] || WORKTREE_ROOT="$HARNESS_ROOT/repos/_worktrees/repohub-gui"
 PRIMARY_REPO=$(abspath "$PRIMARY_REPO")
 WORKTREE_ROOT=$(abspath "$WORKTREE_ROOT")
+
+if [ -n "$LEFTOVER_MODE" ]; then
+  run_leftover_cleanup "$LEFTOVER_MODE"
+  exit 0
+fi
 
 if [ -z "$BRANCH" ]; then
   [ -n "$TASK_INPUT" ] || fail "provide --task or --branch"

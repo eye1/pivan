@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
@@ -11,6 +11,34 @@ const prScript = resolve(repoRoot, "scripts/task_pr.sh");
 
 function tempHarness(prefix: string) {
   return mkdtempSync(resolve(tmpdir(), prefix));
+}
+
+function initGitRepo(repoPath: string) {
+  mkdirSync(repoPath, { recursive: true });
+  execFileSync("git", ["init", "-b", "main"], { cwd: repoPath });
+  execFileSync("git", ["config", "user.email", "test@example.invalid"], { cwd: repoPath });
+  execFileSync("git", ["config", "user.name", "RepoHub Test"], { cwd: repoPath });
+  writeFileSync(resolve(repoPath, "README.md"), "# fixture\n");
+  execFileSync("git", ["add", "README.md"], { cwd: repoPath });
+  execFileSync("git", ["commit", "-m", "fixture"], { cwd: repoPath });
+}
+
+function worktreeCleanupFixture(prefix: string) {
+  const harnessRoot = tempHarness(prefix);
+  const primaryRepo = resolve(harnessRoot, "repos/repohub-gui");
+  const worktreeRoot = resolve(harnessRoot, "repos/_worktrees/repohub-gui");
+  const registered = resolve(worktreeRoot, "e0007-t001-active-worktree");
+  const stale = resolve(worktreeRoot, "e0007-t002-stale-leftover");
+  const preservedGit = resolve(worktreeRoot, "e0007-t003-preserve-git-dir");
+  initGitRepo(primaryRepo);
+  mkdirSync(worktreeRoot, { recursive: true });
+  execFileSync("git", ["worktree", "add", "-b", "e0007-t001-active-worktree", registered], {
+    cwd: primaryRepo,
+  });
+  mkdirSync(resolve(stale, ".vite"), { recursive: true });
+  mkdirSync(preservedGit, { recursive: true });
+  writeFileSync(resolve(preservedGit, ".git"), "gitdir: /tmp/not-a-real-worktree\n");
+  return { harnessRoot, primaryRepo, worktreeRoot, registered, stale, preservedGit };
 }
 
 describe("RepoHub GUI task helper scripts", () => {
@@ -59,6 +87,93 @@ describe("RepoHub GUI task helper scripts", () => {
 
     expect(result.status).not.toBe(0);
     expect(result.stderr).toContain("primary checkout has uncommitted changes");
+  });
+
+  it("lists stale leftover worktree directories without deleting preserved worktrees", () => {
+    const { harnessRoot, primaryRepo, worktreeRoot, registered, stale, preservedGit } =
+      worktreeCleanupFixture("repohub-leftover-list-");
+
+    const result = spawnSync(
+      "bash",
+      [
+        worktreeScript,
+        "--list-leftovers",
+        "--harness-root",
+        harnessRoot,
+        "--repo-path",
+        primaryRepo,
+        "--worktree-root",
+        worktreeRoot,
+      ],
+      { encoding: "utf8" },
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("PRESERVE registered: e0007-t001-active-worktree");
+    expect(result.stdout).toContain("LEFTOVER no-git: e0007-t002-stale-leftover");
+    expect(result.stdout).toContain("PRESERVE has-git: e0007-t003-preserve-git-dir");
+    expect(result.stdout).toContain("SUMMARY preserved=2 leftovers=1 deleted=0 skipped=0");
+    expect(existsSync(registered)).toBe(true);
+    expect(existsSync(stale)).toBe(true);
+    expect(existsSync(preservedGit)).toBe(true);
+  });
+
+  it("deletes only eligible stale leftover worktree directories", () => {
+    const { harnessRoot, primaryRepo, worktreeRoot, registered, stale, preservedGit } =
+      worktreeCleanupFixture("repohub-leftover-delete-");
+
+    const result = spawnSync(
+      "bash",
+      [
+        worktreeScript,
+        "--delete-leftovers",
+        "--harness-root",
+        harnessRoot,
+        "--repo-path",
+        primaryRepo,
+        "--worktree-root",
+        worktreeRoot,
+      ],
+      { encoding: "utf8" },
+    );
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("DELETE leftover: e0007-t002-stale-leftover");
+    expect(result.stdout).toContain("SUMMARY preserved=2 leftovers=1 deleted=1 skipped=0");
+    expect(existsSync(registered)).toBe(true);
+    expect(existsSync(stale)).toBe(false);
+    expect(existsSync(preservedGit)).toBe(true);
+  });
+
+  it("refuses leftover deletion when an ambiguous child is present", () => {
+    const { harnessRoot, primaryRepo, worktreeRoot, stale } = worktreeCleanupFixture(
+      "repohub-leftover-ambiguous-",
+    );
+    const outsideTarget = resolve(harnessRoot, "outside-target");
+    mkdirSync(outsideTarget, { recursive: true });
+    symlinkSync(outsideTarget, resolve(worktreeRoot, "e0007-t004-ambiguous-symlink"));
+
+    const result = spawnSync(
+      "bash",
+      [
+        worktreeScript,
+        "--delete-leftovers",
+        "--harness-root",
+        harnessRoot,
+        "--repo-path",
+        primaryRepo,
+        "--worktree-root",
+        worktreeRoot,
+      ],
+      { encoding: "utf8" },
+    );
+
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).toContain("SKIP ambiguous-symlink: e0007-t004-ambiguous-symlink");
+    expect(result.stderr).toContain(
+      "ambiguous worktree-root children were found; refusing deletion",
+    );
+    expect(existsSync(stale)).toBe(true);
   });
 
   it("dry-runs PR creation without gh pr create --json and queries metadata after", () => {

@@ -146,6 +146,8 @@ scripts/prepare_worktree.sh
 
 `task_worktree.sh` creates/verifies `repos/_worktrees/repohub-gui/<branch>` from `origin/main`, refuses unsafe primary-checkout state, and prints branch/base/worktree facts to record in task state. `prepare_worktree.sh` then verifies Node/npm, installs the current worktree's npm dependencies only when `node_modules` or required local binaries are missing/stale, checks Rust tooling, and prints the standard isolated dev-smoke command sequence. Use `scripts/prepare_worktree.sh --check` for a non-mutating preflight.
 
+When completed worktrees leave ignored cache debris behind, run `repos/repohub-gui/scripts/task_worktree.sh --list-leftovers` from the harness root to inspect stale direct children, then `--delete-leftovers` only when the printed candidates are safe to remove. Cleanup preserves registered `git worktree list` entries and any child containing `.git`; it deletes only no-`.git`, non-registered direct children under `repos/_worktrees/repohub-gui/`.
+
 For PRs, use `scripts/task_pr.sh` from the task worktree after committing reviewed source deliverables. It avoids the unsupported `gh pr create --json` flow by creating first, then querying metadata with `gh pr view --json`.
 
 Local helpers are **not** the source of truth:

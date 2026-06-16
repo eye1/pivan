@@ -143,6 +143,15 @@ scripts/prepare_worktree.sh
 
 The helper creates or verifies `repos/_worktrees/repohub-gui/<branch>` from `origin/main`, refuses dirty/non-main primary-checkout state, and prints the branch/base/worktree facts to copy into task state.
 
+After task worktrees are removed, list any stale no-`.git` direct-child leftovers before deleting them explicitly:
+
+```bash
+repos/repohub-gui/scripts/task_worktree.sh --list-leftovers
+repos/repohub-gui/scripts/task_worktree.sh --delete-leftovers
+```
+
+Leftover cleanup preserves registered worktrees and any child containing `.git`; deletion is limited to direct children under `repos/_worktrees/repohub-gui/` that are not in `git worktree list`.
+
 After committing reviewed source/docs/script deliverables on the feature branch, open/query PRs with the local `gh`-compatible helper:
 
 ```bash
