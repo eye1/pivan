@@ -1,6 +1,7 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, it, expect, vi } from "vitest";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { EmptyState, TaskStatusBadge, TaskProgressBar, MarkdownContent } from "../sharedComponents";
+import { readWorkspaceAssetDataUrl } from "../services/workspace";
 import { makeTaskSummary, makeProjectFileTab } from "./factories";
 
 // ---------------------------------------------------------------------------
@@ -10,6 +11,13 @@ import { makeTaskSummary, makeProjectFileTab } from "./factories";
 vi.mock("../services/workspace", () => ({
   readWorkspaceAssetDataUrl: vi.fn(() => Promise.resolve("data:image/png;base64,abc")),
 }));
+
+const readWorkspaceAssetDataUrlMock = vi.mocked(readWorkspaceAssetDataUrl);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  readWorkspaceAssetDataUrlMock.mockResolvedValue("data:image/png;base64,abc");
+});
 
 // ---------------------------------------------------------------------------
 // EmptyState
@@ -124,5 +132,79 @@ describe("MarkdownContent", () => {
     expect(link.tagName).toBe("BUTTON");
     link.click();
     expect(onOpenMarkdownLink).toHaveBeenCalledWith("https://example.com");
+  });
+
+  it("loads workspace-relative markdown images through workspace assets", async () => {
+    const tab = makeProjectFileTab({ path: "/ws/docs/readme.md" });
+    render(
+      <MarkdownContent
+        tab={tab}
+        content="![Diagram](images/diagram.png)"
+        onOpenMarkdownLink={vi.fn()}
+      />,
+    );
+
+    await waitFor(() =>
+      expect(readWorkspaceAssetDataUrlMock).toHaveBeenCalledWith("/ws/docs/images/diagram.png"),
+    );
+    const image = await screen.findByAltText("Diagram");
+    expect(image.tagName).toBe("IMG");
+    expect(image.getAttribute("src")).toBe("data:image/png;base64,abc");
+  });
+
+  it("renders external markdown images directly without workspace reads", () => {
+    const tab = makeProjectFileTab({ path: "/ws/docs/readme.md" });
+    render(
+      <MarkdownContent
+        tab={tab}
+        content="![Logo](https://example.com/logo.png)"
+        onOpenMarkdownLink={vi.fn()}
+      />,
+    );
+
+    const image = screen.getByAltText("Logo");
+    expect(image.tagName).toBe("IMG");
+    expect(image.getAttribute("src")).toBe("https://example.com/logo.png");
+    expect(readWorkspaceAssetDataUrlMock).not.toHaveBeenCalled();
+  });
+
+  it("falls back to alt text when a workspace image cannot be read", async () => {
+    readWorkspaceAssetDataUrlMock.mockRejectedValueOnce(new Error("missing asset"));
+    const tab = makeProjectFileTab({ path: "/ws/docs/readme.md" });
+    render(
+      <MarkdownContent
+        tab={tab}
+        content="![Missing diagram](images/missing.png)"
+        onOpenMarkdownLink={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => expect(readWorkspaceAssetDataUrlMock).toHaveBeenCalled());
+    expect(screen.getByText("Missing diagram")).toBeDefined();
+    expect(screen.queryByAltText("Missing diagram")).toBeNull();
+  });
+
+  it("ignores late workspace image resolutions after unmount", async () => {
+    let resolveAsset: (value: string) => void = () => {};
+    readWorkspaceAssetDataUrlMock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveAsset = resolve;
+      }),
+    );
+    const tab = makeProjectFileTab({ path: "/ws/docs/readme.md" });
+    const { unmount } = render(
+      <MarkdownContent
+        tab={tab}
+        content="![Late image](images/late.png)"
+        onOpenMarkdownLink={vi.fn()}
+      />,
+    );
+
+    unmount();
+    await act(async () => {
+      resolveAsset("data:image/png;base64,late");
+    });
+
+    expect(readWorkspaceAssetDataUrlMock).toHaveBeenCalledWith("/ws/docs/images/late.png");
   });
 });

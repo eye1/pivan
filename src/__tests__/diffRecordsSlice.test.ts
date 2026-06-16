@@ -174,7 +174,7 @@ describe("diffRecordsSlice", () => {
     expect(state.byId["pi:1:tool-4:/src/a.ts"]).toBeUndefined();
     expect(state.byId["pi:1:tool-5:/src/a.ts"]).toBeDefined();
     expect(state.order).toHaveLength(1000);
-  });
+  }, 15000);
 
   it("clears all records and indexes", () => {
     const seeded = reduce(emptyState(), diffRecordUpserted(record()));

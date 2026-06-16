@@ -130,12 +130,13 @@ describe("TaskBucket", () => {
     expect(progressBars.length).toBeGreaterThanOrEqual(2);
   });
 
-  it("shows inline actions when task is selected", () => {
-    renderBucket({ selectedTaskPath: "/ws/epics/E0001/T001" });
+  it("shows inline actions and active class when task is selected", () => {
+    const { container } = renderBucket({ selectedTaskPath: "/ws/epics/E0001/T001" });
     expect(screen.getByText("📋 Checklist")).toBeDefined();
     expect(screen.getByText("🗺 Plan")).toBeDefined();
     expect(screen.getByText("🧭 Trace")).toBeDefined();
     expect(screen.getByText("📁 Reveal")).toBeDefined();
+    expect(container.querySelector(".task-button")?.className).toContain("active");
   });
 
   it("does not show inline actions when not selected", () => {
@@ -143,10 +144,77 @@ describe("TaskBucket", () => {
     expect(screen.queryByText("📋 Checklist")).toBeNull();
   });
 
-  it("opens context menu on right-click", () => {
+  it("opens task rows on click", () => {
+    const { container } = renderBucket();
+    const taskBtn = container.querySelector(".task-button")!;
+    fireEvent.click(taskBtn);
+    expect(mockOnOpenTask).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "T001", slug: "test-task" }),
+    );
+  });
+
+  it("opens selected task artifacts without opening the task row", () => {
+    renderBucket({ selectedTaskPath: "/ws/epics/E0001/T001" });
+
+    fireEvent.click(screen.getByText("📋 Checklist"));
+    fireEvent.click(screen.getByText("🗺 Plan"));
+    fireEvent.click(screen.getByText("🧭 Trace"));
+
+    expect(mockOnOpenTaskArtifact).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ id: "T001" }),
+      "checklist.md",
+    );
+    expect(mockOnOpenTaskArtifact).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ id: "T001" }),
+      "plan.md",
+    );
+    expect(mockOnOpenTaskArtifact).toHaveBeenNthCalledWith(
+      3,
+      expect.objectContaining({ id: "T001" }),
+      "trace.md",
+    );
+    expect(mockOnOpenTask).not.toHaveBeenCalled();
+  });
+
+  it("reveals selected task paths from the inline action", () => {
+    renderBucket({ selectedTaskPath: "/ws/epics/E0001/T001" });
+
+    fireEvent.click(screen.getByText("📁 Reveal"));
+
+    expect(mockOnRevealTask).toHaveBeenCalledWith("/ws/epics/E0001/T001");
+    expect(mockOnOpenTask).not.toHaveBeenCalled();
+  });
+
+  it("shows fallback version and progress labels", () => {
+    const { container } = renderBucket({
+      tasks: [
+        makeTaskSummary({
+          id: "T003",
+          slug: "fallback-task",
+          path: "/ws/epics/E0001/T003",
+          latestVersion: null,
+          progressPercent: null,
+          progressText: null,
+        }),
+      ],
+    });
+
+    expect(container.textContent).toContain("no version");
+    expect(container.textContent).toContain("0%");
+    expect(container.querySelector(".task-progress")?.getAttribute("aria-label")).toBe("0%");
+  });
+
+  it("opens context menu on right-click and copies then closes its command", () => {
     const { container } = renderBucket();
     const taskBtn = container.querySelector(".task-button")!;
     fireEvent.contextMenu(taskBtn);
     expect(screen.getByTestId("mock-context-menu")).toBeDefined();
+
+    fireEvent.click(screen.getByTestId("mock-copy-btn"));
+
+    expect(mockOnCopyTaskCommand).toHaveBeenCalledWith("/rh-task T001 in epic E0001");
+    expect(screen.queryByTestId("mock-context-menu")).toBeNull();
   });
 });

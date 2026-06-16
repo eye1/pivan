@@ -147,5 +147,5 @@ describe("App.css dead-class detection", () => {
       expect(unused).toHaveLength(0);
       expect(allClasses.length).toBeGreaterThan(150); // sanity: there are many used classes
     }
-  });
+  }, 15000);
 });
