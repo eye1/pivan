@@ -4942,6 +4942,33 @@ code {
   color: var(--text-soft);
 }
 
+.kanban-pr-state-row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 4px;
+}
+
+.kanban-pr-link {
+  color: #8ab4ff;
+  font-weight: 650;
+  text-decoration-line: underline;
+  text-decoration-color: rgba(138, 180, 255, 0.72);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+}
+
+.kanban-pr-link:hover,
+.kanban-pr-link:focus-visible {
+  color: #b7d0ff;
+  text-decoration-color: currentColor;
+  background: rgba(84, 138, 247, 0.16);
+  outline: 1px solid rgba(138, 180, 255, 0.52);
+  outline-offset: 2px;
+}
+
 .kanban-error-text {
   color: var(--danger-fg);
   font-size: 12px;

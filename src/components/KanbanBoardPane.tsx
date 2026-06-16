@@ -700,9 +700,14 @@ function KanbanDetailRail({
             </div>
             <div>
               <dt>PR / CI / review state</dt>
-              <dd>
+              <dd className="kanban-pr-state-row">
                 {branchPr.prHref ? (
-                  <a href={branchPr.prHref} target="_blank" rel="noreferrer">
+                  <a
+                    className="kanban-pr-link"
+                    href={branchPr.prHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
                     {branchPr.prLabel}
                   </a>
                 ) : (

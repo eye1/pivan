@@ -696,6 +696,14 @@ describe("KanbanBoardPane", () => {
 
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
+    const prLink = within(detail).getByRole("link", {
+      name: "https://github.com/spletnik/repohub-gui/pull/5",
+    });
+    expect(prLink.getAttribute("href")).toBe("https://github.com/spletnik/repohub-gui/pull/5");
+    expect(prLink.getAttribute("target")).toBe("_blank");
+    expect(prLink.getAttribute("rel")).toBe("noopener noreferrer");
+    expect(prLink.className).toContain("kanban-pr-link");
+    expect(prLink.closest("dd")?.className).toContain("kanban-pr-state-row");
     expect(within(detail).getByText(/PR recorded · clean · CI green/)).toBeDefined();
     expect(
       within(detail).getByText(/epics\/E0007\/T145-branch-pr\/v1\/checklist.md/),
