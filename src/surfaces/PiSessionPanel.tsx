@@ -40,8 +40,16 @@ function labelForRegisteredPiSession(
   return `Pi ${cockpitSessionId}`;
 }
 
-function shouldAutoFocusRegisteredPiSession(sessionId: string): boolean {
-  return sessionId.startsWith("guided-create-task-");
+function shouldAutoFocusRegisteredPiSession(
+  sessionId: string,
+  context?: { taskPath?: string | null } | null,
+): boolean {
+  if (sessionId.startsWith("guided-create-task-")) return true;
+  return (
+    sessionId.startsWith("kanban-task-") &&
+    !sessionId.includes("-resume-") &&
+    Boolean(context?.taskPath)
+  );
 }
 
 /**
@@ -62,16 +70,31 @@ export function PiSessionPanel() {
   const piSessionLabelByCockpitId = useAppSelector(
     (s: RootState) => s.harness.piRpcSessionLabelByCockpitId ?? {},
   );
+  const piSessionContextByCockpitId = useAppSelector(
+    (s: RootState) => s.harness.piRpcSessionContextByCockpitId ?? {},
+  );
   const liveCockpitSessionId = useAppSelector((s: RootState) => s.harness.liveCockpitSessionId);
   const registeredPiTabs = useMemo(
     () =>
       registeredCockpitSessionIds.flatMap((cockpitSessionId) => {
         const sessionId = rpcSessionIdByCockpitId[cockpitSessionId];
         return sessionId
-          ? [{ cockpitSessionId, sessionId, label: piSessionLabelByCockpitId[cockpitSessionId] }]
+          ? [
+              {
+                cockpitSessionId,
+                sessionId,
+                label: piSessionLabelByCockpitId[cockpitSessionId],
+                context: piSessionContextByCockpitId[cockpitSessionId] ?? null,
+              },
+            ]
           : [];
       }),
-    [registeredCockpitSessionIds, rpcSessionIdByCockpitId, piSessionLabelByCockpitId],
+    [
+      registeredCockpitSessionIds,
+      rpcSessionIdByCockpitId,
+      piSessionLabelByCockpitId,
+      piSessionContextByCockpitId,
+    ],
   );
 
   const [piTabs, setPiTabs] = useState<PiTabInfo[]>([]);
@@ -101,20 +124,27 @@ export function PiSessionPanel() {
     }
     return next;
   }, [piTabs, registeredPiTabs]);
-  const liveRegisteredSessionId =
-    registeredPiTabs.find((tab) => tab.cockpitSessionId === liveCockpitSessionId)?.sessionId ??
-    null;
+  const liveRegisteredPiTab =
+    registeredPiTabs.find((tab) => tab.cockpitSessionId === liveCockpitSessionId) ?? null;
+  const liveRegisteredSessionId = liveRegisteredPiTab?.sessionId ?? null;
   const effectiveActivePiSessionId = activePiSessionId ?? liveRegisteredSessionId;
 
   useEffect(() => {
-    if (!liveRegisteredSessionId) return;
-    if (!shouldAutoFocusRegisteredPiSession(liveRegisteredSessionId)) return;
-    if (autoFocusedRegisteredSessionRef.current === liveRegisteredSessionId) return;
+    if (!liveRegisteredPiTab) return;
+    if (
+      !shouldAutoFocusRegisteredPiSession(
+        liveRegisteredPiTab.sessionId,
+        liveRegisteredPiTab.context,
+      )
+    ) {
+      return;
+    }
+    if (autoFocusedRegisteredSessionRef.current === liveRegisteredPiTab.sessionId) return;
 
-    autoFocusedRegisteredSessionRef.current = liveRegisteredSessionId;
-    setActivePiSessionId(liveRegisteredSessionId);
+    autoFocusedRegisteredSessionRef.current = liveRegisteredPiTab.sessionId;
+    setActivePiSessionId(liveRegisteredPiTab.sessionId);
     setPiFocusCounter((c) => c + 1);
-  }, [liveRegisteredSessionId]);
+  }, [liveRegisteredPiTab]);
 
   const renamePiTab = useCallback(
     (sessionId: string, newName: string) => {

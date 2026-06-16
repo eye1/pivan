@@ -79,6 +79,7 @@ function createStore(overrides: Record<string, unknown> = {}) {
         piRpcSessionIds: [],
         piRpcSessionIdByCockpitId: {},
         piRpcSessionLabelByCockpitId: {},
+        piRpcSessionContextByCockpitId: {},
       },
       sessions: { byId: {} },
       workspace: {
@@ -216,7 +217,95 @@ describe("PiSessionPanel", () => {
     expect(existingTab.getAttribute("aria-selected")).toBe("false");
   });
 
-  it("does not auto-focus newly registered non-guided Pi tabs over the operator-selected tab", async () => {
+  it("focuses a newly registered Kanban Start task Pi tab even when another Pi tab is active", async () => {
+    const { store } = renderPiSessionPanel();
+
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 11,
+        rpcSessionId: "kanban-task-workflow-20260607-120004",
+        label: "T183 kanban-pi-session-tab-task-naming",
+      }),
+    );
+    store.dispatch(harnessSlice.actions.liveSessionChanged(11));
+
+    const existingTab = await screen.findByRole("tab", {
+      name: /T183 kanban-pi-session-tab-task-naming/,
+    });
+    fireEvent.click(existingTab);
+    expect(existingTab.getAttribute("aria-selected")).toBe("true");
+
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 12,
+        rpcSessionId: "kanban-task-workflow-20260616-090605",
+        label: "T249 kanban-start-pi-tab-focus",
+        context: {
+          runId: "workflow-20260616-090605",
+          epicId: "E0007",
+          taskId: "T249",
+          taskSlug: "kanban-start-pi-tab-focus",
+          taskPath: "/ws/epics/E0007-repohub-gui/T249-kanban-start-pi-tab-focus",
+        },
+      }),
+    );
+    store.dispatch(harnessSlice.actions.liveSessionChanged(12));
+
+    await waitFor(() =>
+      expect(
+        screen
+          .getByRole("tab", { name: /T249 kanban-start-pi-tab-focus/ })
+          .getAttribute("aria-selected"),
+      ).toBe("true"),
+    );
+    expect(existingTab.getAttribute("aria-selected")).toBe("false");
+  });
+
+  it("does not auto-focus newly registered Kanban Resume task Pi tabs over the operator-selected tab", async () => {
+    const { store } = renderPiSessionPanel();
+
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 11,
+        rpcSessionId: "kanban-task-workflow-20260607-120004",
+        label: "T183 kanban-pi-session-tab-task-naming",
+      }),
+    );
+    store.dispatch(harnessSlice.actions.liveSessionChanged(11));
+
+    const existingTab = await screen.findByRole("tab", {
+      name: /T183 kanban-pi-session-tab-task-naming/,
+    });
+    fireEvent.click(existingTab);
+
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 12,
+        rpcSessionId: "kanban-task-workflow-20260616-090605-resume-2",
+        label: "T249 kanban-start-pi-tab-focus",
+        context: {
+          runId: "workflow-20260616-090605",
+          epicId: "E0007",
+          taskId: "T249",
+          taskSlug: "kanban-start-pi-tab-focus",
+          taskPath: "/ws/epics/E0007-repohub-gui/T249-kanban-start-pi-tab-focus",
+        },
+      }),
+    );
+    store.dispatch(harnessSlice.actions.liveSessionChanged(12));
+
+    await waitFor(() =>
+      expect(screen.getByRole("tab", { name: /T249 kanban-start-pi-tab-focus/ })).toBeDefined(),
+    );
+    expect(existingTab.getAttribute("aria-selected")).toBe("true");
+    expect(
+      screen
+        .getByRole("tab", { name: /T249 kanban-start-pi-tab-focus/ })
+        .getAttribute("aria-selected"),
+    ).toBe("false");
+  });
+
+  it("does not auto-focus newly registered generic non-guided Pi tabs over the operator-selected tab", async () => {
     const { store } = renderPiSessionPanel();
 
     store.dispatch(
