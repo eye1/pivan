@@ -122,11 +122,15 @@ describe("AboutDialog", () => {
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
     fireEvent.click(screen.getByRole("button", { name: "GitHub repo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Latest release" }));
     fireEvent.click(screen.getByRole("button", { name: "Overview doc" }));
     fireEvent.click(screen.getByRole("button", { name: "Release notes" }));
     fireEvent.click(screen.getByRole("button", { name: "Workspace folder" }));
 
     expect(mockOpenUrl).toHaveBeenCalledWith("https://github.com/spletnik/repohub-gui");
+    expect(mockOpenUrl).toHaveBeenCalledWith(
+      "https://github.com/spletnik/repohub-gui/releases/latest",
+    );
     expect(mockOpenWorkspacePath).toHaveBeenCalledWith(
       "/ws/repos/repohub-gui/docs/repohub-gui-overview.md",
     );

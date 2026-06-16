@@ -23,7 +23,7 @@ The app resolves the harness workspace through `KM_REPO_TASKS_ROOT` first, then 
 
 ## New-machine install with km-repo-tasks
 
-Most operators do **not** need this source repo. If you use RepoHub GUI to work on other applications, install/copy a prebuilt `RepoHub GUI.app` to `~/Applications/RepoHub GUI.app`, clone `km-repo-tasks`, and run the lightweight harness check:
+Most operators do **not** need this source repo. If you use RepoHub GUI to work on other applications, download the latest DMG from [GitHub Releases](https://github.com/spletnik/repohub-gui/releases/latest), install/copy `RepoHub GUI.app` to `~/Applications/RepoHub GUI.app`, clone `km-repo-tasks`, and run the lightweight harness check:
 
 ```bash
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
@@ -32,6 +32,14 @@ cd "$KM_REPO_TASKS_ROOT"
 scripts/bootstrap-repohub-machine.sh
 nohup ~/Applications/RepoHub\ GUI.app/Contents/MacOS/repohub-gui >/tmp/repohub-gui-prod.log 2>&1 &
 ```
+
+Release assets use the canonical uploaded name `RepoHub.GUI_<version>_aarch64.dmg` for current Apple Silicon builds. Verify the downloaded file against the `sha256` value published in the release body before opening it:
+
+```bash
+shasum -a 256 ~/Downloads/RepoHub.GUI_<version>_aarch64.dmg
+```
+
+If the release notes say the build is not notarized, macOS may require an explicit operator trust decision on first open. Broad distribution, notarization, tags, and GitHub release publication remain maintainer/operator-gated.
 
 The full operator-facing guide lives in `km-repo-tasks/docs/install-new-machine.md`.
 

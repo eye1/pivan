@@ -5,6 +5,7 @@ import { openWorkspacePathInDefaultApp } from "../services/workspace";
 import { useAppSelector } from "../store/hooks";
 
 const REPO_URL = "https://github.com/spletnik/repohub-gui";
+const LATEST_RELEASE_URL = "https://github.com/spletnik/repohub-gui/releases/latest";
 
 const APP_SHORTCUTS = [
   { keys: "⌘1", action: "Show Sidebar Tasks" },
@@ -194,6 +195,12 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
               onClick={() => void openUrl(REPO_URL)}
             >
               GitHub repo
+            </button>
+            <button
+              className="secondary-button compact-button"
+              onClick={() => void openUrl(LATEST_RELEASE_URL)}
+            >
+              Latest release
             </button>
             <button
               className="secondary-button compact-button"

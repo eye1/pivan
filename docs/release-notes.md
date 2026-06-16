@@ -104,7 +104,25 @@ Do not perform these actions without explicit operator approval:
 - notarizing, distributing, or uploading signed artifacts
 - announcing the release to users/operators
 
-If any gate is not performed, leave the exact handoff state in the task checklist/trace (merged PR, version, commit SHA, validation, smoke evidence, and the next operator action).
+When the operator approves GitHub release publication, standardize the public DMG handoff before uploading:
+
+1. Use `build-prod.sh`/`install-prod.sh` output from canonical `main`; Tauri's local DMG may be named with a space, for example `RepoHub GUI_<version>_aarch64.dmg`.
+2. Copy or rename the uploaded asset to the canonical release name for current Apple Silicon builds:
+   ```text
+   RepoHub.GUI_<version>_aarch64.dmg
+   ```
+3. Compute and record the checksum:
+   ```bash
+   shasum -a 256 "RepoHub.GUI_<version>_aarch64.dmg"
+   ```
+4. In the GitHub release body, add a short install/download block that includes:
+   - latest/install guidance pointing operators to `~/Applications/RepoHub GUI.app`,
+   - the exact DMG asset filename,
+   - `sha256: <digest>`,
+   - signing/notarization status, or an explicit trust exception if notarization was not performed.
+5. After publishing, verify `https://github.com/spletnik/repohub-gui/releases/latest` resolves to the new release and that the release asset metadata digest matches the recorded checksum when GitHub exposes it.
+
+If any gate is not performed, leave the exact handoff state in the task checklist/trace (merged PR, version, commit SHA, validation, smoke evidence, DMG path/checksum if built, and the next operator action).
 
 ## Synthetic examples
 
