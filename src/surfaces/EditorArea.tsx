@@ -438,20 +438,6 @@ export function EditorArea() {
             >
               +T
             </button>
-          </div>
-
-          <span className="editor-toolbar-divider" aria-hidden="true" />
-
-          <div className="editor-toolbar-group">
-            {/* Kanban board toggle */}
-            <button
-              className={`editor-action-btn${showKanbanBoard ? " active" : ""}`}
-              onClick={openKanbanBoard}
-              title="Open Kanban board (⌘⇧B)"
-              aria-label="Open Kanban board"
-            >
-              ▦
-            </button>
 
             {showKanbanBoard ? (
               <button
@@ -482,6 +468,20 @@ export function EditorArea() {
                 </svg>
               </button>
             ) : null}
+          </div>
+
+          <span className="editor-toolbar-divider" aria-hidden="true" />
+
+          <div className="editor-toolbar-group">
+            {/* Kanban board toggle */}
+            <button
+              className={`editor-action-btn${showKanbanBoard ? " active" : ""}`}
+              onClick={openKanbanBoard}
+              title="Open Kanban board (⌘⇧B)"
+              aria-label="Open Kanban board"
+            >
+              ▦
+            </button>
 
             {/* Cockpit toggle */}
             <button

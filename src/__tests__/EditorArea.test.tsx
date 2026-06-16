@@ -17,8 +17,9 @@ import { selectionSlice } from "../store/slices/selectionSlice";
 import { recentsSlice } from "../store/slices/recentsSlice";
 import { makeProjectFileTab } from "./factories";
 
-const { mockRequestHarnessGitCleanup } = vi.hoisted(() => ({
+const { mockRequestHarnessGitCleanup, mockKanbanFilterToggle } = vi.hoisted(() => ({
   mockRequestHarnessGitCleanup: vi.fn(),
+  mockKanbanFilterToggle: vi.fn(),
 }));
 
 // ---------------------------------------------------------------------------
@@ -84,9 +85,41 @@ vi.mock("../surfaces/TaskCockpitPane", () => ({
   TaskCockpitPane: () => <div data-testid="mock-cockpit-pane">Cockpit</div>,
 }));
 
-vi.mock("../components/KanbanBoardPane", () => ({
-  KanbanBoardPane: () => <div data-testid="mock-kanban-board">Kanban board</div>,
-}));
+vi.mock("../components/KanbanBoardPane", async () => {
+  const React = await vi.importActual<typeof import("react")>("react");
+
+  return {
+    KanbanBoardPane: ({
+      onFilterToolbarStateChange,
+    }: {
+      onFilterToolbarStateChange?: (
+        state: { filtersCollapsed: boolean; toggleFilters: () => void } | null,
+      ) => void;
+    }) => {
+      const [filtersCollapsed, setFiltersCollapsed] = React.useState(true);
+      const toggleFilters = React.useCallback(() => {
+        mockKanbanFilterToggle();
+        setFiltersCollapsed((collapsed) => !collapsed);
+      }, []);
+
+      React.useEffect(() => {
+        onFilterToolbarStateChange?.({ filtersCollapsed, toggleFilters });
+        return () => onFilterToolbarStateChange?.(null);
+      }, [filtersCollapsed, onFilterToolbarStateChange, toggleFilters]);
+
+      return (
+        <div data-testid="mock-kanban-board">
+          Kanban board
+          {!filtersCollapsed ? (
+            <div id="kanban-filter-panel" data-testid="mock-kanban-filter-panel">
+              Mock filters
+            </div>
+          ) : null}
+        </div>
+      );
+    },
+  };
+});
 
 vi.mock("../components/MarkdownPreviewPane", () => ({
   MarkdownPreviewPane: ({ tab }: { tab: OpenTab }) => (
@@ -367,8 +400,8 @@ describe("EditorArea component", () => {
     expect(actionTitles).toEqual([
       "Refresh content",
       "Create task (⌘⇧T)",
-      "Open Kanban board (⌘⇧B)",
       "Filters",
+      "Open Kanban board (⌘⇧B)",
       "Toggle cockpit (⌘⇧K)",
       "Start dictation (F5)",
       "App Settings",
@@ -376,6 +409,20 @@ describe("EditorArea component", () => {
       "memory-indicator",
     ]);
 
+    const groupTitles = Array.from(toolbar?.querySelectorAll(".editor-toolbar-group") ?? []).map(
+      (group) =>
+        Array.from(group.querySelectorAll("button[title]")).map(
+          (button) => button.getAttribute("title") ?? "",
+        ),
+    );
+
+    expect(groupTitles).toEqual([
+      ["Refresh content"],
+      ["Create task (⌘⇧T)", "Filters"],
+      ["Open Kanban board (⌘⇧B)", "Toggle cockpit (⌘⇧K)"],
+      ["Start dictation (F5)"],
+      ["App Settings", "About RepoHub GUI"],
+    ]);
     expect(toolbar?.querySelectorAll(".editor-toolbar-divider")).toHaveLength(5);
 
     const aboutButton = screen.getByTitle("About RepoHub GUI");
@@ -396,7 +443,7 @@ describe("EditorArea component", () => {
     expect(await screen.findByRole("dialog", { name: "Create task" })).toBeTruthy();
   });
 
-  it("shows the Kanban Filters action only on the Kanban board surface", () => {
+  it("shows the Kanban Filters action only on the Kanban board surface", async () => {
     const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
     const store = createTestStore(makeTabStoreState([fileTab], fileTab.id));
     renderEditorArea(store);
@@ -405,7 +452,14 @@ describe("EditorArea component", () => {
 
     fireEvent.click(screen.getByTitle("Open Kanban board (⌘⇧B)"));
 
-    expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();
+    const filtersButton = screen.getByRole("button", { name: "Filters" });
+    await waitFor(() => expect(filtersButton).toHaveAttribute("aria-expanded", "false"));
+
+    fireEvent.click(filtersButton);
+
+    expect(mockKanbanFilterToggle).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(filtersButton).toHaveAttribute("aria-expanded", "true"));
+    expect(screen.getByTestId("mock-kanban-filter-panel")).toBeTruthy();
   });
 
   it("mounts only the active tab body so inactive tabs release heavyweight DOM", () => {
