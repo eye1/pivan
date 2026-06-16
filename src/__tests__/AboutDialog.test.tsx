@@ -152,12 +152,13 @@ describe("AboutDialog", () => {
     expect(appCssSource).toMatch(/\.about-modal \.modal-actions \{[\s\S]*bottom: 0;/);
   });
 
-  it("closes from the Close button and backdrop", () => {
+  it("closes from the Close button, backdrop, and Escape", () => {
     const { onClose } = renderAboutDialog();
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     fireEvent.click(screen.getByRole("presentation"));
+    fireEvent.keyDown(window, { key: "Escape" });
 
-    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledTimes(3);
   });
 });

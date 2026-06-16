@@ -6,6 +6,7 @@ import {
   validateGuidedCreateTaskIntake,
 } from "../lib/guidedTaskCreation";
 import type { WorkspaceSummary } from "../types";
+import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 
 type GuidedCreateTaskStage = "draft" | "starting" | "failed";
 
@@ -41,6 +42,8 @@ export function GuidedCreateTaskModal({
   );
   const validation = validateGuidedCreateTaskIntake(intake, workspace);
   const canStart = validation.valid && stage !== "starting";
+
+  useModalEscapeClose(onCancel);
 
   async function submit() {
     if (!canStart) return;

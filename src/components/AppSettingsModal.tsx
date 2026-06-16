@@ -1,9 +1,12 @@
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { hideDoneToggled } from "../store/slices/uiPrefsSlice";
+import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 
 export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const dispatch = useAppDispatch();
   const hideDone = useAppSelector((s) => s.uiPrefs.hideDone);
+
+  useModalEscapeClose(onClose);
 
   return (
     <div className="modal-backdrop" onClick={onClose} role="presentation">

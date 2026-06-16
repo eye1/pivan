@@ -3,6 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { getAboutInfo, type AboutInfo } from "../services/about";
 import { openWorkspacePathInDefaultApp } from "../services/workspace";
 import { useAppSelector } from "../store/hooks";
+import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 
 const REPO_URL = "https://github.com/spletnik/repohub-gui";
 const LATEST_RELEASE_URL = "https://github.com/spletnik/repohub-gui/releases/latest";
@@ -89,6 +90,8 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
 
   const docsPath = repoPath ? `${repoPath}/docs/repohub-gui-overview.md` : null;
   const releaseNotesPath = repoPath ? `${repoPath}/RELEASE_NOTES.md` : null;
+
+  useModalEscapeClose(onClose);
 
   return (
     <div className="modal-backdrop" onClick={onClose} role="presentation">

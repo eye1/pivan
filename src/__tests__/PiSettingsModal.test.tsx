@@ -40,7 +40,7 @@ describe("SettingsModal", () => {
     expect(screen.getByText("3")).toBeTruthy();
   });
 
-  it("closes via button and backdrop click", () => {
+  it("closes via button, backdrop click, and Escape while focused in controls", () => {
     const onClose = vi.fn();
     const { container } = render(
       <SettingsModal settings={{ autoRetry: true }} sessionId="sid-1" onClose={onClose} />,
@@ -48,6 +48,8 @@ describe("SettingsModal", () => {
 
     fireEvent.click(screen.getByText("Close"));
     fireEvent.click(container.querySelector(".modal-backdrop")!);
-    expect(onClose).toHaveBeenCalledTimes(2);
+    screen.getByRole("checkbox").focus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(3);
   });
 });

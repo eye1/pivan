@@ -34,12 +34,14 @@ describe("AppSettingsModal", () => {
     expect(localStorage.getItem("repohub-gui.hide-done")).toBe("true");
   });
 
-  it("closes from the Close button and backdrop", () => {
+  it("closes from the Close button, backdrop, and Escape while focused in settings", () => {
     const { onClose } = renderModal();
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     fireEvent.click(screen.getByRole("presentation"));
+    screen.getByRole("checkbox", { name: /Hide completed tasks/i }).focus();
+    fireEvent.keyDown(window, { key: "Escape" });
 
-    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledTimes(3);
   });
 });

@@ -161,4 +161,23 @@ describe("GuidedCreateTaskModal", () => {
     expect(await screen.findByText("Pi unavailable")).toBeInTheDocument();
     expect(onCancel).not.toHaveBeenCalled();
   });
+
+  it("closes with Escape while editing fields or starting Pi clarification", async () => {
+    const onStart = vi.fn(() => new Promise<void>(() => undefined));
+    const onCancel = vi.fn();
+    render(<GuidedCreateTaskModal workspace={workspace} onCancel={onCancel} onStart={onStart} />);
+
+    const idea = screen.getByLabelText("Rough idea");
+    idea.focus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(onCancel).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByLabelText("Epic"), { target: { value: "E0007" } });
+    fireEvent.change(idea, { target: { value: "Make task creation easier." } });
+    fireEvent.click(screen.getByRole("button", { name: "Start Pi clarification" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Starting…" })).toBeTruthy());
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    expect(onCancel).toHaveBeenCalledTimes(2);
+  });
 });

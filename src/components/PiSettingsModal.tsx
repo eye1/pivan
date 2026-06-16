@@ -1,4 +1,5 @@
 import { piRpcSendRaw } from "../services/piRpc";
+import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 
 /**
  * Settings modal — toggle pi session settings (booleans + thinking level select).
@@ -26,10 +27,20 @@ export function SettingsModal({
     "xhigh",
   ];
 
+  useModalEscapeClose(onClose);
+
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card pi-settings-modal" onClick={(e) => e.stopPropagation()}>
-        <div className="hero-title modal-title">Settings</div>
+    <div className="modal-backdrop" onClick={onClose} role="presentation">
+      <div
+        className="modal-card pi-settings-modal"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pi-settings-title"
+      >
+        <div id="pi-settings-title" className="hero-title modal-title">
+          Settings
+        </div>
         <div className="pi-settings-list">
           {Object.entries(settings).map(([key, value]) => {
             if (key === "thinkingLevels") return null;
