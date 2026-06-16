@@ -249,56 +249,78 @@ fn commit_and_push_workspace(
         return Ok("No pending watcher changes; git sync skipped.".to_string());
     }
 
-    let status = workspace_status_lines(&repo_root)?;
-    let selected_paths = filter_task_locks_without_versioned_checklist(
-        &repo_root,
-        eligible_status_paths_for_sync(&status, &pending_rel_paths),
-    );
-
+    let selected_paths = selected_pending_workspace_sync_paths(&repo_root, &pending_rel_paths)?;
     if current_branch(&repo_root)?.as_deref() != Some("main") {
-        let selected_operational_paths = selected_paths
-            .iter()
-            .filter(|rel| is_operational_state_path(rel))
-            .cloned()
-            .collect::<Vec<_>>();
-        let skipped_paths = selected_paths
-            .len()
-            .saturating_sub(selected_operational_paths.len());
-        let message = sync_operational_state_paths_to_main(
+        return sync_selected_paths_from_feature_branch(
             workspace_root,
             &repo_root,
-            &selected_operational_paths,
-            "pi session changes",
+            &selected_paths,
+        );
+    }
+
+    let committed_files = commit_selected_workspace_paths(&repo_root, &selected_paths)?;
+    push_workspace_commits(&repo_root, committed_files)
+}
+
+fn selected_pending_workspace_sync_paths(
+    repo_root: &Path,
+    pending_rel_paths: &HashSet<String>,
+) -> Result<Vec<String>, String> {
+    let status = workspace_status_lines(repo_root)?;
+    Ok(filter_task_locks_without_versioned_checklist(
+        repo_root,
+        eligible_status_paths_for_sync(&status, pending_rel_paths),
+    ))
+}
+
+fn sync_selected_paths_from_feature_branch(
+    workspace_root: &Path,
+    repo_root: &Path,
+    selected_paths: &[String],
+) -> Result<String, String> {
+    let selected_operational_paths = selected_paths
+        .iter()
+        .filter(|rel| is_operational_state_path(rel))
+        .cloned()
+        .collect::<Vec<_>>();
+    let skipped_paths = selected_paths
+        .len()
+        .saturating_sub(selected_operational_paths.len());
+    let message = sync_operational_state_paths_to_main(
+        workspace_root,
+        repo_root,
+        &selected_operational_paths,
+        "pi session changes",
+    )?;
+    if skipped_paths > 0 {
+        return Ok(format!(
+            "{message} ⚠️ Skipped {skipped_paths} non-operational pending path(s) on feature branch; use the task PR flow for reviewed deliverables."
+        ));
+    }
+    Ok(message)
+}
+
+fn commit_selected_workspace_paths(
+    repo_root: &Path,
+    selected_paths: &[String],
+) -> Result<usize, String> {
+    if selected_paths.is_empty() {
+        return Ok(0);
+    }
+
+    git_add_paths(repo_root, selected_paths)?;
+    if has_staged_changes(repo_root)? {
+        let message = sync_commit_message(repo_root, "pi session changes");
+        run_git_command_dynamic(
+            repo_root,
+            &["commit".to_string(), "-m".to_string(), message],
         )?;
-        if skipped_paths > 0 {
-            return Ok(format!(
-                "{message} ⚠️ Skipped {skipped_paths} non-operational pending path(s) on feature branch; use the task PR flow for reviewed deliverables."
-            ));
-        }
-        return Ok(message);
     }
+    Ok(selected_paths.len())
+}
 
-    let mut committed_files = 0usize;
-
-    if !selected_paths.is_empty() {
-        git_add_paths(&repo_root, &selected_paths)?;
-        committed_files = selected_paths.len();
-
-        if has_staged_changes(&repo_root)? {
-            let sync_user = run_git(&repo_root, ["config", "user.name"])
-                .ok()
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| "unknown".to_string());
-            let message = format!("sync({sync_user}): pi session changes");
-            run_git_command_dynamic(
-                &repo_root,
-                &["commit".to_string(), "-m".to_string(), message],
-            )?;
-        }
-    }
-
-    let unpushed = unpushed_commit_count(&repo_root)?;
+fn push_workspace_commits(repo_root: &Path, committed_files: usize) -> Result<String, String> {
+    let unpushed = unpushed_commit_count(repo_root)?;
     if unpushed == 0 {
         if committed_files == 0 {
             Ok("Workspace clean; nothing to push.".to_string())
@@ -306,9 +328,18 @@ fn commit_and_push_workspace(
             Ok("Workspace changes committed locally; nothing to push.".to_string())
         }
     } else {
-        push_with_rebase_retry(&repo_root)?;
+        push_with_rebase_retry(repo_root)?;
         Ok(format!("Pushed {unpushed} workspace commit(s)."))
     }
+}
+
+fn sync_commit_message(repo_root: &Path, reason: &str) -> String {
+    let sync_user = run_git(repo_root, ["config", "user.name"])
+        .ok()
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "unknown".to_string());
+    format!("sync({sync_user}): {reason}")
 }
 
 fn sync_operational_state_paths_to_main(
@@ -321,17 +352,7 @@ fn sync_operational_state_paths_to_main(
         return Ok("No operational state changes eligible for direct main sync.".to_string());
     }
 
-    let denied_paths: Vec<String> = paths
-        .iter()
-        .filter(|rel| !is_operational_state_path(rel))
-        .cloned()
-        .collect();
-    if !denied_paths.is_empty() {
-        return Err(format!(
-            "Direct main sync rejected non-operational path(s): {}",
-            denied_paths.join(", ")
-        ));
-    }
+    validate_operational_state_paths(paths, "Direct main sync rejected non-operational path(s)")?;
 
     match current_branch(repo_root)?.as_deref() {
         Some("main") => sync_operational_state_paths_from_primary_main(repo_root, paths, reason),
@@ -353,56 +374,23 @@ fn sync_operational_state_paths_from_primary_main(
     if paths.is_empty() {
         return Ok("No operational state changes eligible for direct main sync.".to_string());
     }
-
-    let denied_paths: Vec<String> = paths
-        .iter()
-        .filter(|rel| !is_operational_state_path(rel))
-        .cloned()
-        .collect();
-    if !denied_paths.is_empty() {
-        return Err(format!(
-            "Primary checkout sync rejected non-operational path(s): {}",
-            denied_paths.join(", ")
-        ));
-    }
+    validate_operational_state_paths(
+        paths,
+        "Primary checkout sync rejected non-operational path(s)",
+    )?;
 
     let alignment_message = align_primary_main_to_origin_preserving_worktree(repo_root)?;
-    let requested_paths = paths.iter().cloned().collect::<HashSet<_>>();
-    let status = workspace_status_lines(repo_root)?;
-    let selected_paths = filter_task_locks_without_versioned_checklist(
-        repo_root,
-        status
-            .iter()
-            .filter_map(|line| status_line_path(line))
-            .filter(|rel| requested_paths.contains(rel))
-            .collect::<Vec<_>>(),
-    );
-
+    let selected_paths = selected_requested_operational_paths(repo_root, paths)?;
     if selected_paths.is_empty() {
-        return Ok(match alignment_message {
-            Some(message) => {
-                format!("{message} Operational state already matches main; nothing to push.")
-            }
-            None => "Operational state already matches main; nothing to push.".to_string(),
-        });
+        return Ok(operational_already_matches_message(alignment_message));
     }
 
     git_add_paths(repo_root, &selected_paths)?;
     if !has_staged_changes(repo_root)? {
-        return Ok(match alignment_message {
-            Some(message) => {
-                format!("{message} Operational state already matches main; nothing to push.")
-            }
-            None => "Operational state already matches main; nothing to push.".to_string(),
-        });
+        return Ok(operational_already_matches_message(alignment_message));
     }
 
-    let sync_user = run_git(repo_root, ["config", "user.name"])
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "unknown".to_string());
-    let commit_message = format!("sync({sync_user}): {reason}");
+    let commit_message = sync_commit_message(repo_root, reason);
     run_git_command_dynamic(
         repo_root,
         &["commit".to_string(), "-m".to_string(), commit_message],
@@ -412,16 +400,66 @@ fn sync_operational_state_paths_from_primary_main(
     run_git_command(repo_root, ["push", "origin", "main"])
         .map_err(|err| format!("Primary checkout harness sync push failed: {err}"))?;
 
+    Ok(operational_pushed_message(
+        alignment_message,
+        unpushed,
+        selected_paths.len(),
+    ))
+}
+
+fn validate_operational_state_paths(paths: &[String], error_prefix: &str) -> Result<(), String> {
+    let denied_paths: Vec<String> = paths
+        .iter()
+        .filter(|rel| !is_operational_state_path(rel))
+        .cloned()
+        .collect();
+    if denied_paths.is_empty() {
+        Ok(())
+    } else {
+        Err(format!("{error_prefix}: {}", denied_paths.join(", ")))
+    }
+}
+
+fn selected_requested_operational_paths(
+    repo_root: &Path,
+    paths: &[String],
+) -> Result<Vec<String>, String> {
+    let requested_paths = paths.iter().cloned().collect::<HashSet<_>>();
+    let status = workspace_status_lines(repo_root)?;
+    Ok(filter_task_locks_without_versioned_checklist(
+        repo_root,
+        status
+            .iter()
+            .filter_map(|line| status_line_path(line))
+            .filter(|rel| requested_paths.contains(rel))
+            .collect::<Vec<_>>(),
+    ))
+}
+
+fn operational_already_matches_message(alignment_message: Option<String>) -> String {
+    match alignment_message {
+        Some(message) => {
+            format!("{message} Operational state already matches main; nothing to push.")
+        }
+        None => "Operational state already matches main; nothing to push.".to_string(),
+    }
+}
+
+fn operational_pushed_message(
+    alignment_message: Option<String>,
+    unpushed: u32,
+    selected_path_count: usize,
+) -> String {
     let pushed_message = format!(
         "Pushed {unpushed} operational state commit{} from primary checkout ({} path{}).",
         if unpushed == 1 { "" } else { "s" },
-        selected_paths.len(),
-        if selected_paths.len() == 1 { "" } else { "s" }
+        selected_path_count,
+        if selected_path_count == 1 { "" } else { "s" }
     );
-    Ok(match alignment_message {
+    match alignment_message {
         Some(message) => format!("{message} {pushed_message}"),
         None => pushed_message,
-    })
+    }
 }
 
 fn align_primary_main_to_origin_preserving_worktree(

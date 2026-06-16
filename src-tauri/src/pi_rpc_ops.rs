@@ -1224,87 +1224,119 @@ pub(crate) fn parse_settings_response(raw: &str) -> JsonValue {
 /// The label is the first user message (truncated to 120 chars).
 /// `last_ts` comes from the last line's timestamp (most recent activity).
 fn read_session_meta(path: &Path) -> (String, String, String) {
-    let default_label = path
-        .file_stem()
-        .and_then(|n| n.to_str())
-        .unwrap_or("unknown")
-        .to_string();
-    let mut label = default_label.clone();
-    let mut created_ts = String::new();
-    let mut last_ts = String::new();
+    let mut meta = SessionMeta::new(path);
 
     if let Ok(file) = fs::File::open(path) {
         use std::io::BufRead;
         let reader = std::io::BufReader::new(file);
-        let mut latest_line_ts: Option<String> = None;
         for line in reader.lines().map_while(Result::ok) {
             if let Ok(val) = serde_json::from_str::<JsonValue>(&line) {
-                let entry_type = val.get("type").and_then(|v| v.as_str()).unwrap_or("");
-                // Track the most recent timestamp from any entry
-                if let Some(ts) = val.get("timestamp").and_then(|v| v.as_str()) {
-                    if !ts.is_empty() {
-                        latest_line_ts = Some(ts.to_string());
-                    }
-                }
-                if entry_type == "session_info" {
-                    if let Some(name) = val.get("name").and_then(|v| v.as_str()) {
-                        if !name.trim().is_empty() {
-                            label = name.to_string();
-                        }
-                    }
-                } else if entry_type == "session" {
-                    if let Some(ts) = val.get("timestamp").and_then(|v| v.as_str()) {
-                        created_ts = ts.to_string();
-                    }
-                    // For session line, update last_ts too
-                    if let Some(ts) = &latest_line_ts {
-                        if !ts.is_empty() {
-                            last_ts = ts.clone();
-                        }
-                    }
-                } else if entry_type == "message" {
-                    if let Some(msg) = val.get("message") {
-                        // Capture first user message as label
-                        if label == default_label
-                            && msg.get("role").and_then(|v| v.as_str()) == Some("user")
-                        {
-                            if let Some(content) = msg.get("content") {
-                                let text = if let Some(s) = content.as_str() {
-                                    s.to_string()
-                                } else if let Some(arr) = content.as_array() {
-                                    arr.iter()
-                                        .filter_map(|b| b.get("text").and_then(|v| v.as_str()))
-                                        .collect::<Vec<_>>()
-                                        .join(" ")
-                                } else {
-                                    String::new()
-                                };
-                                if !text.is_empty() {
-                                    let truncated: String = text.chars().take(120).collect();
-                                    if text.len() > 120 {
-                                        label = format!("{}…", truncated)
-                                    } else {
-                                        label = truncated;
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                // Update last_ts from the most recent line seen so far
-                if let Some(ts) = &latest_line_ts {
-                    if !ts.is_empty() {
-                        last_ts = ts.clone();
-                    }
-                }
+                apply_session_meta_entry(&mut meta, &val);
             }
         }
     }
-    // Fallback to created_ts if no activity timestamp found
-    if last_ts.is_empty() {
-        last_ts = created_ts.clone();
+    meta.finish()
+}
+
+struct SessionMeta {
+    default_label: String,
+    label: String,
+    created_ts: String,
+    last_ts: String,
+}
+
+impl SessionMeta {
+    fn new(path: &Path) -> Self {
+        let default_label = path
+            .file_stem()
+            .and_then(|n| n.to_str())
+            .unwrap_or("unknown")
+            .to_string();
+        Self {
+            label: default_label.clone(),
+            default_label,
+            created_ts: String::new(),
+            last_ts: String::new(),
+        }
     }
-    (label, created_ts, last_ts)
+
+    fn finish(mut self) -> (String, String, String) {
+        if self.last_ts.is_empty() {
+            self.last_ts = self.created_ts.clone();
+        }
+        (self.label, self.created_ts, self.last_ts)
+    }
+}
+
+fn apply_session_meta_entry(meta: &mut SessionMeta, entry: &JsonValue) {
+    if let Some(ts) = entry.get("timestamp").and_then(|v| v.as_str()) {
+        if !ts.is_empty() {
+            meta.last_ts = ts.to_string();
+        }
+    }
+
+    match entry.get("type").and_then(|v| v.as_str()).unwrap_or("") {
+        "session_info" => apply_session_info_meta(meta, entry),
+        "session" => apply_session_start_meta(meta, entry),
+        "message" => apply_session_message_meta(meta, entry),
+        _ => {}
+    }
+}
+
+fn apply_session_info_meta(meta: &mut SessionMeta, entry: &JsonValue) {
+    if let Some(name) = entry.get("name").and_then(|v| v.as_str()) {
+        if !name.trim().is_empty() {
+            meta.label = name.to_string();
+        }
+    }
+}
+
+fn apply_session_start_meta(meta: &mut SessionMeta, entry: &JsonValue) {
+    if let Some(ts) = entry.get("timestamp").and_then(|v| v.as_str()) {
+        meta.created_ts = ts.to_string();
+    }
+}
+
+fn apply_session_message_meta(meta: &mut SessionMeta, entry: &JsonValue) {
+    let Some(msg) = entry.get("message") else {
+        return;
+    };
+    if meta.label != meta.default_label || msg.get("role").and_then(|v| v.as_str()) != Some("user")
+    {
+        return;
+    }
+    let Some(content) = msg.get("content") else {
+        return;
+    };
+    let text = message_content_label_text(content);
+    if !text.is_empty() {
+        meta.label = truncate_session_label(&text);
+    }
+}
+
+fn message_content_label_text(content: &JsonValue) -> String {
+    if let Some(s) = content.as_str() {
+        return s.to_string();
+    }
+    content
+        .as_array()
+        .map(|blocks| {
+            blocks
+                .iter()
+                .filter_map(|block| block.get("text").and_then(|v| v.as_str()))
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .unwrap_or_default()
+}
+
+fn truncate_session_label(text: &str) -> String {
+    let truncated: String = text.chars().take(120).collect();
+    if text.len() > 120 {
+        format!("{}…", truncated)
+    } else {
+        truncated
+    }
 }
 
 /// Recursively find all `.jsonl` files under `dir`, walking into subdirectories.
@@ -1440,142 +1472,205 @@ pub(crate) fn load_session_activity(
     let mut tool_calls: HashMap<String, (String, JsonValue)> = HashMap::new();
 
     for (line_index, line) in reader.lines().enumerate() {
-        let raw = match line {
-            Ok(raw) => raw,
-            Err(_) => continue,
-        };
-        let val: JsonValue = match serde_json::from_str(&raw) {
-            Ok(val) => val,
-            Err(_) => continue,
-        };
-        if val.get("type").and_then(|v| v.as_str()) != Some("message") {
+        let Some(val) = parse_session_activity_line(line) else {
             continue;
-        }
-        let message_id = val.get("id").and_then(|v| v.as_str()).unwrap_or("");
-        let should_stop = stop_message_id.is_some_and(|stop_id| stop_id == message_id);
-        let message = val.get("message").unwrap_or(&JsonValue::Null);
-        let ts = session_activity_ts(message, line_index + 1);
-        let role = message.get("role").and_then(|v| v.as_str()).unwrap_or("");
-        match role {
-            "user" => {
-                let text = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
-                if !text.is_empty() {
-                    entries.push(serde_json::json!({
-                        "type": "user-input",
-                        "text": text,
-                        "ts": ts,
-                    }));
-                }
-            }
-            "assistant" => {
-                if let Some(blocks) = message.get("content").and_then(|v| v.as_array()) {
-                    for block in blocks {
-                        match block.get("type").and_then(|v| v.as_str()).unwrap_or("") {
-                            "thinking" => {
-                                let delta = block_text(block, "thinking");
-                                if !delta.is_empty() {
-                                    entries.push(serde_json::json!({
-                                        "type": "thinking",
-                                        "delta": delta,
-                                        "complete": true,
-                                        "ts": ts,
-                                    }));
-                                }
-                            }
-                            "text" => {
-                                let delta = block_text(block, "text");
-                                if !delta.is_empty() {
-                                    entries.push(serde_json::json!({
-                                        "type": "text",
-                                        "delta": delta,
-                                        "ts": ts,
-                                    }));
-                                }
-                            }
-                            "toolCall" => {
-                                let id = block.get("id").and_then(|v| v.as_str()).unwrap_or("");
-                                let name =
-                                    block.get("name").and_then(|v| v.as_str()).unwrap_or("tool");
-                                let input =
-                                    block.get("arguments").cloned().unwrap_or(JsonValue::Null);
-                                if !id.is_empty() {
-                                    tool_calls
-                                        .insert(id.to_string(), (name.to_string(), input.clone()));
-                                }
-                                entries.push(serde_json::json!({
-                                    "type": "tool-use",
-                                    "id": id,
-                                    "name": name,
-                                    "input": input,
-                                    "ts": ts,
-                                }));
-                            }
-                            _ => {}
-                        }
-                    }
-                }
-            }
-            "toolResult" => {
-                let content =
-                    message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
-                let tool_call_id = message
-                    .get("toolCallId")
-                    .and_then(|v| v.as_str())
-                    .unwrap_or("");
-                let stored_tool = tool_calls.get(tool_call_id);
-                let tool_name = message
-                    .get("toolName")
-                    .and_then(|v| v.as_str())
-                    .or_else(|| stored_tool.map(|(name, _)| name.as_str()))
-                    .unwrap_or("tool");
-                let file_path = stored_tool.and_then(|(_, input)| input_path(input));
-                let details_diff = message
-                    .get("details")
-                    .and_then(|details| details.get("diff"))
-                    .and_then(|value| value.as_str());
-                let diff_payload = details_diff.and_then(|diff| {
-                    let (_, input) = stored_tool?;
-                    let path = file_path.clone()?;
-                    diff_payload_from_pi_tool_diff(
-                        PendingFileEdit {
-                            tool_call_id: tool_call_id.to_string(),
-                            tool_name: tool_name.to_string(),
-                            path,
-                            before: None,
-                            input: input.clone(),
-                        },
-                        diff,
-                    )
-                    .ok()
-                });
-                let mut entry = serde_json::json!({
-                    "type": "tool-result",
-                    "toolUseId": tool_call_id,
-                    "toolName": tool_name,
-                    "content": content,
-                    "isError": message.get("isError").and_then(|v| v.as_bool()).unwrap_or(false),
-                    "ts": ts,
-                });
-                if let Some(path) = file_path {
-                    entry["filePath"] = serde_json::json!(path.to_string_lossy());
-                }
-                if let Some(payload) = diff_payload {
-                    entry["diffPayload"] = serde_json::to_value(payload).unwrap_or(JsonValue::Null);
-                }
-                entries.push(entry);
-            }
-            _ => {}
-        }
+        };
+        let should_stop = session_activity_should_stop(&val, stop_message_id);
+        append_session_activity_entries(&mut entries, &mut tool_calls, &val, line_index + 1);
         if should_stop {
             break;
         }
     }
 
-    let start = entries.len().saturating_sub(max_entries);
     Ok(serde_json::json!({
         "sessionPath": path.to_string_lossy(),
-        "entries": entries.into_iter().skip(start).collect::<Vec<_>>(),
+        "entries": bounded_session_activity_entries(entries, max_entries),
     }))
+}
+
+fn parse_session_activity_line(line: std::io::Result<String>) -> Option<JsonValue> {
+    let raw = line.ok()?;
+    let val: JsonValue = serde_json::from_str(&raw).ok()?;
+    (val.get("type").and_then(|v| v.as_str()) == Some("message")).then_some(val)
+}
+
+fn session_activity_should_stop(val: &JsonValue, stop_message_id: Option<&str>) -> bool {
+    let message_id = val.get("id").and_then(|v| v.as_str()).unwrap_or("");
+    stop_message_id.is_some_and(|stop_id| stop_id == message_id)
+}
+
+fn append_session_activity_entries(
+    entries: &mut Vec<JsonValue>,
+    tool_calls: &mut HashMap<String, (String, JsonValue)>,
+    val: &JsonValue,
+    fallback_ts: usize,
+) {
+    let message = val.get("message").unwrap_or(&JsonValue::Null);
+    let ts = session_activity_ts(message, fallback_ts);
+    match message.get("role").and_then(|v| v.as_str()).unwrap_or("") {
+        "user" => append_user_activity(entries, message, ts),
+        "assistant" => append_assistant_activity(entries, tool_calls, message, ts),
+        "toolResult" => append_tool_result_activity(entries, tool_calls, message, ts),
+        _ => {}
+    }
+}
+
+fn append_user_activity(entries: &mut Vec<JsonValue>, message: &JsonValue, ts: u64) {
+    let text = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
+    if !text.is_empty() {
+        entries.push(serde_json::json!({
+            "type": "user-input",
+            "text": text,
+            "ts": ts,
+        }));
+    }
+}
+
+fn append_assistant_activity(
+    entries: &mut Vec<JsonValue>,
+    tool_calls: &mut HashMap<String, (String, JsonValue)>,
+    message: &JsonValue,
+    ts: u64,
+) {
+    let Some(blocks) = message.get("content").and_then(|v| v.as_array()) else {
+        return;
+    };
+    for block in blocks {
+        append_assistant_activity_block(entries, tool_calls, block, ts);
+    }
+}
+
+fn append_assistant_activity_block(
+    entries: &mut Vec<JsonValue>,
+    tool_calls: &mut HashMap<String, (String, JsonValue)>,
+    block: &JsonValue,
+    ts: u64,
+) {
+    match block.get("type").and_then(|v| v.as_str()).unwrap_or("") {
+        "thinking" => append_assistant_text_block(entries, "thinking", "thinking", block, ts),
+        "text" => append_assistant_text_block(entries, "text", "text", block, ts),
+        "toolCall" => append_tool_call_activity(entries, tool_calls, block, ts),
+        _ => {}
+    }
+}
+
+fn append_assistant_text_block(
+    entries: &mut Vec<JsonValue>,
+    entry_type: &str,
+    block_key: &str,
+    block: &JsonValue,
+    ts: u64,
+) {
+    let delta = block_text(block, block_key);
+    if delta.is_empty() {
+        return;
+    }
+    let mut entry = serde_json::json!({
+        "type": entry_type,
+        "delta": delta,
+        "ts": ts,
+    });
+    if entry_type == "thinking" {
+        entry["complete"] = serde_json::json!(true);
+    }
+    entries.push(entry);
+}
+
+fn append_tool_call_activity(
+    entries: &mut Vec<JsonValue>,
+    tool_calls: &mut HashMap<String, (String, JsonValue)>,
+    block: &JsonValue,
+    ts: u64,
+) {
+    let id = block.get("id").and_then(|v| v.as_str()).unwrap_or("");
+    let name = block.get("name").and_then(|v| v.as_str()).unwrap_or("tool");
+    let input = block.get("arguments").cloned().unwrap_or(JsonValue::Null);
+    if !id.is_empty() {
+        tool_calls.insert(id.to_string(), (name.to_string(), input.clone()));
+    }
+    entries.push(serde_json::json!({
+        "type": "tool-use",
+        "id": id,
+        "name": name,
+        "input": input,
+        "ts": ts,
+    }));
+}
+
+fn append_tool_result_activity(
+    entries: &mut Vec<JsonValue>,
+    tool_calls: &HashMap<String, (String, JsonValue)>,
+    message: &JsonValue,
+    ts: u64,
+) {
+    let content = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
+    let tool_call_id = message
+        .get("toolCallId")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+    let stored_tool = tool_calls.get(tool_call_id);
+    let tool_name = session_activity_tool_name(message, stored_tool);
+    let file_path = stored_tool.and_then(|(_, input)| input_path(input));
+    let diff_payload =
+        session_activity_diff_payload(message, stored_tool, &file_path, tool_call_id, tool_name);
+
+    let mut entry = serde_json::json!({
+        "type": "tool-result",
+        "toolUseId": tool_call_id,
+        "toolName": tool_name,
+        "content": content,
+        "isError": message.get("isError").and_then(|v| v.as_bool()).unwrap_or(false),
+        "ts": ts,
+    });
+    if let Some(path) = file_path {
+        entry["filePath"] = serde_json::json!(path.to_string_lossy());
+    }
+    if let Some(payload) = diff_payload {
+        entry["diffPayload"] = serde_json::to_value(payload).unwrap_or(JsonValue::Null);
+    }
+    entries.push(entry);
+}
+
+fn session_activity_tool_name<'a>(
+    message: &'a JsonValue,
+    stored_tool: Option<&'a (String, JsonValue)>,
+) -> &'a str {
+    message
+        .get("toolName")
+        .and_then(|v| v.as_str())
+        .or_else(|| stored_tool.map(|(name, _)| name.as_str()))
+        .unwrap_or("tool")
+}
+
+fn session_activity_diff_payload(
+    message: &JsonValue,
+    stored_tool: Option<&(String, JsonValue)>,
+    file_path: &Option<PathBuf>,
+    tool_call_id: &str,
+    tool_name: &str,
+) -> Option<PiRpcDiffPayload> {
+    let diff = message
+        .get("details")
+        .and_then(|details| details.get("diff"))
+        .and_then(|value| value.as_str())?;
+    let (_, input) = stored_tool?;
+    let path = file_path.clone()?;
+    diff_payload_from_pi_tool_diff(
+        PendingFileEdit {
+            tool_call_id: tool_call_id.to_string(),
+            tool_name: tool_name.to_string(),
+            path,
+            before: None,
+            input: input.clone(),
+        },
+        diff,
+    )
+    .ok()
+}
+
+fn bounded_session_activity_entries(entries: Vec<JsonValue>, max_entries: usize) -> Vec<JsonValue> {
+    let start = entries.len().saturating_sub(max_entries);
+    entries.into_iter().skip(start).collect::<Vec<_>>()
 }
 
 /// Resolve the pi binary path. Checks PATH, then known nvm/global locations.
