@@ -36,7 +36,7 @@ import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
 import { TaskCockpitPane } from "./TaskCockpitPane";
 import { TabEditorPane } from "./TabEditorPane";
-import { KanbanBoardPane } from "../components/KanbanBoardPane";
+import { KanbanBoardPane, type KanbanFilterToolbarState } from "../components/KanbanBoardPane";
 import { AboutDialog } from "../components/AboutDialog";
 import { AppSettingsModal } from "../components/AppSettingsModal";
 import { GuidedCreateTaskModal } from "../components/GuidedCreateTaskModal";
@@ -194,6 +194,8 @@ export function EditorArea() {
   const [showAbout, setShowAbout] = useState(false);
   const [showAppSettings, setShowAppSettings] = useState(false);
   const [showGuidedCreateTask, setShowGuidedCreateTask] = useState(false);
+  const [kanbanFilterToolbarState, setKanbanFilterToolbarState] =
+    useState<KanbanFilterToolbarState | null>(null);
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
@@ -274,6 +276,15 @@ export function EditorArea() {
     );
   }, [currentKanbanAnchor]);
 
+  const openGuidedCreateTask = useCallback(() => {
+    setShowGuidedCreateTask(true);
+  }, []);
+
+  const handleKanbanFilterToolbarStateChange = useCallback(
+    (state: KanbanFilterToolbarState | null) => setKanbanFilterToolbarState(state),
+    [],
+  );
+
   useEffect(() => {
     const unlistenPromise = onShowAbout(() => setShowAbout(true));
     return () => {
@@ -287,11 +298,17 @@ export function EditorArea() {
         event.preventDefault();
         event.stopPropagation();
         toggleKanbanBoard();
+        return;
+      }
+      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "t") {
+        event.preventDefault();
+        event.stopPropagation();
+        openGuidedCreateTask();
       }
     };
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, [toggleKanbanBoard]);
+  }, [openGuidedCreateTask, toggleKanbanBoard]);
 
   function hideKanbanBoard() {
     setKanbanAnchorTabId(null);
@@ -411,8 +428,8 @@ export function EditorArea() {
             {/* Guided task creation */}
             <button
               className={`editor-action-btn${showGuidedCreateTask ? " active" : ""}`}
-              onClick={() => setShowGuidedCreateTask(true)}
-              title="Create task"
+              onClick={openGuidedCreateTask}
+              title="Create task (⌘⇧T)"
               aria-label="Create task"
             >
               +T
@@ -431,6 +448,36 @@ export function EditorArea() {
             >
               ▦
             </button>
+
+            {showKanbanBoard ? (
+              <button
+                type="button"
+                className={`editor-action-btn${kanbanFilterToolbarState && !kanbanFilterToolbarState.filtersCollapsed ? " active" : ""}`}
+                onClick={() => kanbanFilterToolbarState?.toggleFilters()}
+                title="Filters"
+                aria-label="Filters"
+                aria-expanded={
+                  kanbanFilterToolbarState ? !kanbanFilterToolbarState.filtersCollapsed : false
+                }
+                aria-controls="kanban-filter-panel"
+              >
+                <svg
+                  viewBox="0 0 16 16"
+                  width="14"
+                  height="14"
+                  aria-hidden="true"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.7"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <path d="M2.5 3.5h11" />
+                  <path d="M5.5 7.5h5" />
+                  <path d="M7.3 11.5h1.4" />
+                </svg>
+              </button>
+            ) : null}
 
             {/* Cockpit toggle */}
             <button
@@ -516,6 +563,7 @@ export function EditorArea() {
             onStartDispatcher={startKanbanDispatcherForTask}
             onResumeDispatcher={resumeKanbanDispatcherForTask}
             liveCockpitSessionIds={liveCockpitSessionIds}
+            onFilterToolbarStateChange={handleKanbanFilterToolbarStateChange}
           />
         ) : activeTab ? (
           <div key={activeTab.id} className="tab-panel-inner is-active">

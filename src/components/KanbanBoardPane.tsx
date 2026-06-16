@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { MultiRepoGitStatus, TaskSummary, WorkspaceSummary } from "../types";
 import {
   deriveKanbanCards,
@@ -64,6 +64,11 @@ type ConfirmedStartDispatcherHandler = (
 ) => Promise<void>;
 
 type ResumeDispatcherHandler = (task: TaskSummary) => Promise<void>;
+
+export interface KanbanFilterToolbarState {
+  filtersCollapsed: boolean;
+  toggleFilters: () => void;
+}
 
 type KanbanTransitionDraft = Partial<KanbanTransitionRequest> & {
   pushback?: Partial<KanbanPushbackInput>;
@@ -905,6 +910,7 @@ export function KanbanBoardPane({
   onResumeDispatcher,
   allReposGitStatus,
   liveCockpitSessionIds = [],
+  onFilterToolbarStateChange,
 }: {
   workspace: WorkspaceSummary | null;
   selectedTaskPath: string | null;
@@ -915,6 +921,7 @@ export function KanbanBoardPane({
   onResumeDispatcher?: ResumeDispatcherHandler;
   allReposGitStatus?: MultiRepoGitStatus | null;
   liveCockpitSessionIds?: number[];
+  onFilterToolbarStateChange?: (state: KanbanFilterToolbarState | null) => void;
 }) {
   const persistedFilters = useMemo(() => loadKanbanFilterPrefs(), []);
   const [selectedEpicIds, setSelectedEpicIds] = useState<string[]>(
@@ -940,6 +947,9 @@ export function KanbanBoardPane({
   const [transitionError, setTransitionError] = useState<string | null>(null);
   const [dispatcherSaving, setDispatcherSaving] = useState(false);
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
+  const toggleFilters = useCallback(() => {
+    setFiltersCollapsed((collapsed) => !collapsed);
+  }, []);
 
   useEffect(() => {
     persistKanbanFilterPrefs({
@@ -950,6 +960,12 @@ export function KanbanBoardPane({
       epicFilterTouched,
     });
   }, [epicFilterTouched, filtersCollapsed, selectedEpicIds, selectedLaneIds, selectedStatuses]);
+
+  useEffect(() => {
+    if (!onFilterToolbarStateChange) return;
+    onFilterToolbarStateChange({ filtersCollapsed, toggleFilters });
+    return () => onFilterToolbarStateChange(null);
+  }, [filtersCollapsed, onFilterToolbarStateChange, toggleFilters]);
 
   const allCards = useMemo(() => deriveKanbanCards(workspace?.epics ?? []), [workspace]);
 
@@ -1062,20 +1078,6 @@ export function KanbanBoardPane({
 
   return (
     <div className="kanban-board-pane" data-testid="kanban-board-pane">
-      <div className="kanban-toolbar" aria-label="Kanban controls">
-        <div className="kanban-toolbar-actions">
-          <button
-            type="button"
-            className="tab"
-            onClick={() => setFiltersCollapsed((collapsed) => !collapsed)}
-            aria-expanded={!filtersCollapsed}
-            aria-controls="kanban-filter-panel"
-          >
-            Filters
-          </button>
-        </div>
-      </div>
-
       {!filtersCollapsed ? (
         <div
           className="kanban-filter-panel"

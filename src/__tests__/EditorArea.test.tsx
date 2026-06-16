@@ -310,8 +310,9 @@ describe("EditorArea component", () => {
 
     expect(actionTitles).toEqual([
       "Refresh content",
-      "Create task",
+      "Create task (⌘⇧T)",
       "Toggle Kanban board (⌘⇧B)",
+      "Filters",
       "Toggle cockpit (⌘⇧K)",
       "Start dictation (F5)",
       "App Settings",
@@ -328,6 +329,27 @@ describe("EditorArea component", () => {
     expect(memoryIndicator).toBeTruthy();
     expect(finalDivider).toHaveClass("editor-toolbar-divider");
     expect(finalDivider?.nextElementSibling).toBe(memoryIndicator);
+  });
+
+  it("opens the Create task modal with the ⌘⇧T shortcut", async () => {
+    const store = createTestStore(makeTabStoreState([]));
+    renderEditorArea(store);
+
+    fireEvent.keyDown(window, { key: "t", metaKey: true, shiftKey: true });
+
+    expect(await screen.findByRole("dialog", { name: "Create task" })).toBeTruthy();
+  });
+
+  it("shows the Kanban Filters action only on the Kanban board surface", () => {
+    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
+    const store = createTestStore(makeTabStoreState([fileTab], fileTab.id));
+    renderEditorArea(store);
+
+    expect(screen.queryByRole("button", { name: "Filters" })).toBeNull();
+
+    fireEvent.click(screen.getByTitle("Toggle Kanban board (⌘⇧B)"));
+
+    expect(screen.getByRole("button", { name: "Filters" })).toBeTruthy();
   });
 
   it("mounts only the active tab body so inactive tabs release heavyweight DOM", () => {

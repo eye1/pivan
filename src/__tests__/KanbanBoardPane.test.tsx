@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { KanbanBoardPane } from "../components/KanbanBoardPane";
@@ -13,6 +14,33 @@ const onOpenArtifact = vi.fn();
 const onStartWorkflow = vi.fn(() => Promise.resolve());
 const onStartDispatcher = vi.fn(() => Promise.resolve());
 const onResumeDispatcher = vi.fn(() => Promise.resolve());
+
+type TestFilterToolbarState = {
+  filtersCollapsed: boolean;
+  toggleFilters: () => void;
+} | null;
+
+function renderBoardWithEditorToolbar(props: Parameters<typeof KanbanBoardPane>[0]) {
+  function BoardWithEditorToolbar() {
+    const [filterToolbarState, setFilterToolbarState] = useState<TestFilterToolbarState>(null);
+    return (
+      <>
+        <button
+          type="button"
+          aria-label="Filters"
+          aria-expanded={filterToolbarState ? !filterToolbarState.filtersCollapsed : false}
+          aria-controls="kanban-filter-panel"
+          onClick={() => filterToolbarState?.toggleFilters()}
+        >
+          Filters
+        </button>
+        <KanbanBoardPane {...props} onFilterToolbarStateChange={setFilterToolbarState} />
+      </>
+    );
+  }
+
+  return render(<BoardWithEditorToolbar />);
+}
 
 function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return {
@@ -106,14 +134,12 @@ function renderBoard(selectedTaskPath = "/ws/epics/E0007/T140-projection-board")
       },
     ],
   });
-  return render(
-    <KanbanBoardPane
-      workspace={workspace}
-      selectedTaskPath={selectedTaskPath}
-      onOpenTask={onOpenTask}
-      onOpenArtifact={onOpenArtifact}
-    />,
-  );
+  return renderBoardWithEditorToolbar({
+    workspace,
+    selectedTaskPath,
+    onOpenTask,
+    onOpenArtifact,
+  });
 }
 
 describe("KanbanBoardPane", () => {
@@ -128,6 +154,7 @@ describe("KanbanBoardPane", () => {
     expect(screen.getByRole("button", { name: "Filters" }).getAttribute("aria-expanded")).toBe(
       "false",
     );
+    expect(screen.queryByLabelText("Kanban controls")).toBeNull();
     expect(screen.queryByLabelText("Search Kanban cards")).toBeNull();
     expect(
       screen.queryByPlaceholderText("Search tasks, epics, status, branch, next action"),
@@ -205,14 +232,12 @@ describe("KanbanBoardPane", () => {
       ],
     });
 
-    render(
-      <KanbanBoardPane
-        workspace={workspace}
-        selectedTaskPath={null}
-        onOpenTask={onOpenTask}
-        onOpenArtifact={onOpenArtifact}
-      />,
-    );
+    renderBoardWithEditorToolbar({
+      workspace,
+      selectedTaskPath: null,
+      onOpenTask,
+      onOpenArtifact,
+    });
 
     expect(screen.getByText("active-task")).toBeDefined();
     expect(screen.getByText("closed-task")).toBeDefined();

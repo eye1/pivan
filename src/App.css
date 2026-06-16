@@ -4631,18 +4631,6 @@ code {
   overflow: hidden;
 }
 
-.kanban-toolbar {
-  display: flex;
-  justify-content: flex-end;
-  align-items: center;
-}
-
-.kanban-toolbar-actions {
-  display: flex;
-  gap: 4px;
-  justify-content: flex-end;
-}
-
 .kanban-filter-panel {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

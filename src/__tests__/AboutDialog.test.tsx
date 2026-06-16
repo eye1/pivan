@@ -96,6 +96,8 @@ describe("AboutDialog", () => {
       screen.getByText("Open Recent AI messages; press again to include thinking"),
     ).toBeTruthy();
     expect(screen.getByText("⌘⇧K")).toBeTruthy();
+    expect(screen.getByText("⌘⇧T")).toBeTruthy();
+    expect(screen.getByText("Create task")).toBeTruthy();
     expect(screen.getByText("⌘⇧B")).toBeTruthy();
     expect(screen.getByText("⌘⇧D")).toBeTruthy();
   });
