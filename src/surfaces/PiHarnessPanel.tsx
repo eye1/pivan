@@ -181,6 +181,10 @@ export function PiHarnessPanel({
   );
   const error = sessionState?.error ?? null;
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
+  const currentThinkingLevel =
+    typeof settingsData?.thinkingLevel === "string" && settingsData.thinkingLevel.trim()
+      ? settingsData.thinkingLevel.trim()
+      : null;
 
   const handleActivityMarkdownLinkClick = useCallback(
     async (rawHref: string | undefined) => {
@@ -266,6 +270,12 @@ export function PiHarnessPanel({
     rpcSetters,
     workspaceRoot,
   );
+
+  // Keep status-bar settings indicators fresh without opening the settings modal.
+  useEffect(() => {
+    if (!isConnected || settingsData !== null) return;
+    void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
+  }, [isConnected, sessionId, settingsData]);
 
   // ── Auto-scroll ──
   useEffect(() => {
@@ -701,6 +711,20 @@ export function PiHarnessPanel({
           >
             {currentModel}
           </span>
+        )}
+        {currentThinkingLevel && (
+          <button
+            type="button"
+            className="pi-thinking-level"
+            title="Open Pi settings"
+            onClick={() => {
+              setUserRequestedSettings(true);
+              setUserClosedSettings(false);
+              void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
+            }}
+          >
+            Think: {currentThinkingLevel}
+          </button>
         )}
         <span className="pi-context-bar">
           <span className="pi-context-fill" style={{ width: `${Math.min(contextPct, 100)}%` }} />

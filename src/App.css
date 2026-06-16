@@ -3121,6 +3121,27 @@ code {
   white-space: nowrap;
 }
 
+.pi-thinking-level {
+  flex-shrink: 0;
+  padding: 1px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pi-thinking-level:hover,
+.pi-thinking-level:focus-visible {
+  border-color: var(--accent-strong);
+  color: var(--text-primary);
+  outline: none;
+}
+
 .pi-context-bar {
   display: inline-block;
   width: 80px;

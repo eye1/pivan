@@ -22,12 +22,36 @@ function setFeedMetrics(feed: HTMLDivElement, scrollHeight: number, clientHeight
 // Mocks — hoist before imports that consume them
 // ---------------------------------------------------------------------------
 
-const { mockSendInput, mockSendAnswer, mockSendAbort, mockSendRaw } = vi.hoisted(() => ({
-  mockSendInput: vi.fn(),
-  mockSendAnswer: vi.fn(),
-  mockSendAbort: vi.fn(),
-  mockSendRaw: vi.fn(),
-}));
+const {
+  mockSendInput,
+  mockSendAnswer,
+  mockSendAbort,
+  mockSendRaw,
+  mockUsePiRpcEvents,
+  mockSettingsModal,
+  resetPiRpcEventSetters,
+  setSettingsDataFromMock,
+} = vi.hoisted(() => {
+  let latestSetters: { setSettingsData?: (data: Record<string, unknown>) => void } | null = null;
+
+  return {
+    mockSendInput: vi.fn(),
+    mockSendAnswer: vi.fn(),
+    mockSendAbort: vi.fn(),
+    mockSendRaw: vi.fn(),
+    mockUsePiRpcEvents: vi.fn((...args: unknown[]) => {
+      latestSetters = args[4] as { setSettingsData?: (data: Record<string, unknown>) => void };
+      return vi.fn();
+    }),
+    mockSettingsModal: vi.fn(() => <div data-testid="settings-modal" />),
+    resetPiRpcEventSetters: () => {
+      latestSetters = null;
+    },
+    setSettingsDataFromMock: (data: Record<string, unknown>) => {
+      latestSetters?.setSettingsData?.(data);
+    },
+  };
+});
 
 vi.mock("../services/piRpc", () => ({
   piRpcSendInput: (...args: unknown[]) => mockSendInput(...args),
@@ -56,7 +80,7 @@ vi.mock("../components/PiSessionTreeModal", () => ({
   SessionTreeModal: vi.fn(() => null),
 }));
 vi.mock("../components/PiSettingsModal", () => ({
-  SettingsModal: vi.fn(() => null),
+  SettingsModal: mockSettingsModal,
 }));
 vi.mock("../components/ActivityFeed", () => ({
   ActivityFeed: vi.fn(() => <div data-testid="activity-feed" />),
@@ -64,7 +88,7 @@ vi.mock("../components/ActivityFeed", () => ({
 
 // Mock the hooks
 vi.mock("../hooks/usePiRpcEvents", () => ({
-  usePiRpcEvents: vi.fn(() => vi.fn()),
+  usePiRpcEvents: mockUsePiRpcEvents,
 }));
 vi.mock("../hooks/usePiAutocomplete", () => ({
   usePiAutocomplete: vi.fn(() => ({
@@ -119,6 +143,9 @@ beforeEach(() => {
   mockSendAnswer.mockReset();
   mockSendAbort.mockReset();
   mockSendRaw.mockReset();
+  mockUsePiRpcEvents.mockClear();
+  mockSettingsModal.mockClear();
+  resetPiRpcEventSetters();
   triggerContentResize = installResizeObserverMock().triggerResize;
 });
 
@@ -372,6 +399,41 @@ describe("PiHarnessPanel — status bar", () => {
     renderPanel();
     const statusBar = document.querySelector(".pi-status-bar");
     expect(statusBar).toBeDefined();
+  });
+
+  it("requests settings when connected so status indicators can populate", () => {
+    renderPanel();
+
+    expect(mockSendRaw).toHaveBeenCalledWith("s1", JSON.stringify({ type: "get_settings" }));
+  });
+
+  it("hides the thinking-level indicator until settings are known", () => {
+    renderPanel();
+
+    expect(screen.queryByText(/^Think:/)).toBeNull();
+  });
+
+  it("shows the current thinking level when settings are known", () => {
+    renderPanel();
+
+    act(() => {
+      setSettingsDataFromMock({ thinkingLevel: "medium" });
+    });
+
+    expect(screen.getByRole("button", { name: "Think: medium" })).toBeDefined();
+  });
+
+  it("opens existing Pi settings from the thinking-level indicator", () => {
+    renderPanel();
+    act(() => {
+      setSettingsDataFromMock({ thinkingLevel: "high" });
+    });
+    mockSendRaw.mockClear();
+
+    fireEvent.click(screen.getByRole("button", { name: "Think: high" }));
+
+    expect(mockSendRaw).toHaveBeenCalledWith("s1", JSON.stringify({ type: "get_settings" }));
+    expect(screen.getByTestId("settings-modal")).toBeDefined();
   });
 
   it("renders the input textarea", () => {
