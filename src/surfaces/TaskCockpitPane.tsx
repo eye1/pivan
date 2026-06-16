@@ -56,7 +56,7 @@ import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
 // plan, diff, and general session context live inside cockpit tabs.
 
 const COCKPIT_TABS = [
-  { id: "general", label: "General", icon: "⌁" },
+  { id: "general", label: "General", icon: "🧭" },
   { id: "checklist", label: "Checklist", icon: "📋" },
   { id: "trace", label: "Trace", icon: "🕘" },
   { id: "plan", label: "Plan", icon: "📝" },

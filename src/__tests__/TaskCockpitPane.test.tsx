@@ -144,7 +144,10 @@ describe("TaskCockpitPane — smoke", () => {
   it("renders the cockpit task tabs", () => {
     renderCockpit();
 
-    expect(screen.getByRole("button", { name: /General/i })).toBeTruthy();
+    const generalTab = screen.getByRole("button", { name: /General/i });
+    expect(generalTab).toBeTruthy();
+    expect(generalTab.textContent).toContain("🧭");
+    expect(generalTab.textContent).not.toContain("⌁");
     expect(screen.getByRole("button", { name: /Checklist/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Trace/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Plan/i })).toBeTruthy();
