@@ -71,8 +71,18 @@ describe("deriveAiSessionContext", () => {
       expect.objectContaining({ name: "bash", summary: "npm test" }),
     ]);
     expect(context.contextLoads).toEqual([
-      expect.objectContaining({ kind: "command", name: "rh-checkpoint", readCount: 1 }),
-      expect.objectContaining({ kind: "skill", name: "rh-gh-git", readCount: 1 }),
+      expect.objectContaining({
+        kind: "command",
+        name: "rh-checkpoint",
+        readCount: 1,
+        size: expect.objectContaining({ label: "1 line · 7 chars" }),
+      }),
+      expect.objectContaining({
+        kind: "skill",
+        name: "rh-gh-git",
+        readCount: 1,
+        size: expect.objectContaining({ label: "1 line · 5 chars" }),
+      }),
     ]);
   });
 
@@ -119,6 +129,113 @@ describe("deriveAiSessionContext", () => {
       expect.objectContaining({ kind: "skill", name: "ast-grep", readCount: 1 }),
       expect.objectContaining({ kind: "command", name: "session-audit", readCount: 1 }),
       expect.objectContaining({ kind: "command", name: "code-review", readCount: 1 }),
+    ]);
+  });
+
+  it("aggregates exact read-size metadata across deduped context reads", () => {
+    const context = deriveAiSessionContext([
+      {
+        type: "tool-use",
+        id: "read-skill-1",
+        name: "read",
+        input: { path: "/ws/.claude/skills/rh-gh-git/SKILL.md" },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "read-skill-1",
+        toolName: "read",
+        filePath: "/ws/.claude/skills/rh-gh-git/SKILL.md",
+        content: "",
+        isError: false,
+        resultMeta: "2 lines · 11 chars",
+        readSize: { lines: 2, chars: 11, bytes: 11, label: "2 lines · 11 chars" },
+        ts: 2,
+      },
+      {
+        type: "compact",
+        id: "tool-result:read-skill-1:2",
+        title: "Result: read",
+        originalType: "tool-result",
+        toolUseId: "read-skill-1",
+        toolName: "read",
+        filePath: "/ws/.claude/skills/rh-gh-git/SKILL.md",
+        isError: false,
+        resultMeta: "2 lines · 11 chars",
+        readSize: { lines: 2, chars: 11, bytes: 11, label: "2 lines · 11 chars" },
+        ts: 3,
+      },
+      {
+        type: "tool-use",
+        id: "read-skill-2",
+        name: "read",
+        input: { path: "/ws/.claude/skills/rh-gh-git/SKILL.md" },
+        ts: 4,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "read-skill-2",
+        toolName: "read",
+        filePath: "/ws/.claude/skills/rh-gh-git/SKILL.md",
+        content: "abc",
+        isError: false,
+        ts: 5,
+      },
+    ]);
+
+    expect(context.contextLoads).toEqual([
+      expect.objectContaining({
+        kind: "skill",
+        name: "rh-gh-git",
+        readCount: 2,
+        size: expect.objectContaining({
+          availableReads: 2,
+          unavailableReads: 0,
+          lines: 3,
+          chars: 14,
+          bytes: 14,
+          label: "3 lines · 14 chars",
+        }),
+      }),
+    ]);
+  });
+
+  it("marks context read size unavailable when only tool-use or inexact compact metadata exists", () => {
+    const context = deriveAiSessionContext([
+      {
+        type: "tool-use",
+        id: "read-command-started",
+        name: "read",
+        input: { path: "/ws/.claude/commands/rh-task.md" },
+        ts: 1,
+      },
+      {
+        type: "compact",
+        id: "tool-result:read-skill:2",
+        title: "Result: read",
+        originalType: "tool-result",
+        toolUseId: "read-skill",
+        toolName: "read",
+        filePath: "/ws/.claude/skills/rh-gh-git/SKILL.md",
+        isError: false,
+        resultMeta: "42 lines",
+        ts: 2,
+      },
+    ]);
+
+    expect(context.contextLoads).toEqual([
+      expect.objectContaining({
+        kind: "skill",
+        name: "rh-gh-git",
+        readCount: 1,
+        size: expect.objectContaining({ label: "size unavailable", unavailableReads: 1 }),
+      }),
+      expect.objectContaining({
+        kind: "command",
+        name: "rh-task",
+        readCount: 1,
+        size: expect.objectContaining({ label: "size unavailable", unavailableReads: 1 }),
+      }),
     ]);
   });
 

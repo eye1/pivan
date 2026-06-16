@@ -695,7 +695,8 @@ export function TaskCockpitPane() {
                   {workspaceRelativePath(load.path, workspaceRoot)}
                 </span>
                 <span className="cockpit-read-file-meta">
-                  {load.kind} · {load.readCount} read{load.readCount === 1 ? "" : "s"}
+                  {load.kind} · {load.readCount} read{load.readCount === 1 ? "" : "s"} ·{" "}
+                  {load.size.label}
                 </span>
               </article>
             ))}

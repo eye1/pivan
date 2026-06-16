@@ -1,4 +1,4 @@
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../store/slices/piRpcSlice";
 
 type AiSessionMessageKind = "assistant" | "thinking";
 
@@ -22,12 +22,22 @@ export interface FailedToolCallSummary {
   filePath?: string | null;
 }
 
+interface ContextLoadSizeSummary {
+  availableReads: number;
+  unavailableReads: number;
+  lines: number;
+  chars: number;
+  bytes: number;
+  label: string;
+}
+
 interface ContextLoadSummary {
   kind: "skill" | "command";
   name: string;
   path: string;
   readCount: number;
   lastReadTs: number;
+  size: ContextLoadSizeSummary;
 }
 
 export interface AiSessionContext {
@@ -114,12 +124,69 @@ function readDedupKey(toolUseId: string | null | undefined, path: string): strin
   return toolUseId ? `tool:${toolUseId}` : `path:${path}`;
 }
 
+function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kib = bytes / 1024;
+  if (kib < 1024) return `${kib.toFixed(kib >= 10 ? 0 : 1)} KB`;
+  const mib = kib / 1024;
+  return `${mib.toFixed(mib >= 10 ? 0 : 1)} MB`;
+}
+
+function formatSizeSummary(summary: Omit<ContextLoadSizeSummary, "label">): string {
+  if (summary.availableReads === 0) return "size unavailable";
+  const base = `${summary.lines} ${summary.lines === 1 ? "line" : "lines"} · ${summary.chars} ${summary.chars === 1 ? "char" : "chars"}`;
+  const byteSuffix = summary.bytes !== summary.chars ? ` · ${formatBytes(summary.bytes)}` : "";
+  const unavailableSuffix =
+    summary.unavailableReads > 0 ? ` · ${summary.unavailableReads} size unavailable` : "";
+  return `${base}${byteSuffix}${unavailableSuffix}`;
+}
+
+function emptySizeSummary(): ContextLoadSizeSummary {
+  return {
+    availableReads: 0,
+    unavailableReads: 0,
+    lines: 0,
+    chars: 0,
+    bytes: 0,
+    label: "size unavailable",
+  };
+}
+
+function measureReadSizeFromContent(content: string): ReadResultSizeMetadata | null {
+  if (!content) return null;
+  const lines = content.split("\n").length;
+  const chars = content.length;
+  const bytes = new TextEncoder().encode(content).length;
+  return {
+    lines,
+    chars,
+    bytes,
+    label: `${lines} ${lines === 1 ? "line" : "lines"} · ${chars} ${chars === 1 ? "char" : "chars"}`,
+  };
+}
+
+function parseReadSizeMeta(meta: string | undefined): ReadResultSizeMetadata | null {
+  if (!meta) return null;
+  const match = meta.match(/^(\d+) lines? · (\d+) chars?(?: · ([\d.]+) (B|KB|MB))?$/);
+  if (!match) return null;
+  const lines = Number(match[1]);
+  const chars = Number(match[2]);
+  if (!Number.isFinite(lines) || !Number.isFinite(chars)) return null;
+  return {
+    lines,
+    chars,
+    bytes: chars,
+    label: `${lines} ${lines === 1 ? "line" : "lines"} · ${chars} ${chars === 1 ? "char" : "chars"}`,
+  };
+}
+
 function addContextLoad(
   loads: Map<string, ContextLoadSummary>,
   countedReads: Set<string>,
   path: string | null | undefined,
   ts: number,
   toolUseId?: string | null,
+  readSize?: ReadResultSizeMetadata | null,
 ): void {
   const load = contextLoadFromPath(path);
   if (!load) return;
@@ -129,10 +196,22 @@ function addContextLoad(
 
   const summaryKey = `${load.kind}:${load.name}`;
   const previous = loads.get(summaryKey);
+  const size = { ...(previous?.size ?? emptySizeSummary()) };
+  if (readSize) {
+    size.availableReads += 1;
+    size.lines += readSize.lines;
+    size.chars += readSize.chars;
+    size.bytes += readSize.bytes;
+  } else {
+    size.unavailableReads += 1;
+  }
+  size.label = formatSizeSummary(size);
+
   loads.set(summaryKey, {
     ...load,
     readCount: (previous?.readCount ?? 0) + 1,
     lastReadTs: Math.max(previous?.lastReadTs ?? 0, ts),
+    size,
   });
 }
 
@@ -211,7 +290,16 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
       if (name.toLowerCase() === "read") {
         readResultsSeen.add(entry.toolUseId);
         if (!entry.isError) {
-          addContextLoad(contextLoads, countedContextReads, path, entry.ts, entry.toolUseId);
+          addContextLoad(
+            contextLoads,
+            countedContextReads,
+            path,
+            entry.ts,
+            entry.toolUseId,
+            entry.readSize ??
+              parseReadSizeMeta(entry.resultMeta) ??
+              measureReadSizeFromContent(entry.content),
+          );
         }
       }
       if (entry.isError) {
@@ -237,6 +325,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
           entry.filePath,
           entry.ts,
           entry.toolUseId ?? entry.id,
+          entry.readSize ?? parseReadSizeMeta(entry.resultMeta ?? entry.meta),
         );
       }
       if (entry.isError) {

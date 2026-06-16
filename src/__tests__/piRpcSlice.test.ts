@@ -485,6 +485,12 @@ describe("piRpcSlice — toolUseEnded", () => {
     expect((result as { toolName?: string }).toolName).toBe("read");
     expect((result as { filePath?: string }).filePath).toBe("src/App.tsx");
     expect((result as { resultMeta?: string }).resultMeta).toBe("2 lines · 17 chars");
+    expect((result as { readSize?: unknown }).readSize).toEqual({
+      lines: 2,
+      chars: 17,
+      bytes: 17,
+      label: "2 lines · 17 chars",
+    });
   });
 
   it("infers read metadata from the matching tool-use before omitting contents", () => {
@@ -511,6 +517,12 @@ describe("piRpcSlice — toolUseEnded", () => {
     expect((result as { toolName?: string }).toolName).toBe("read");
     expect((result as { filePath?: string }).filePath).toBe("src/App.tsx");
     expect((result as { resultMeta?: string }).resultMeta).toBe("2 lines · 17 chars");
+    expect((result as { readSize?: unknown }).readSize).toEqual({
+      lines: 2,
+      chars: 17,
+      bytes: 17,
+      label: "2 lines · 17 chars",
+    });
   });
 
   it("marks errors with isError=true", () => {

@@ -3,6 +3,13 @@ import type { PiRpcDiffPayload } from "../../types";
 
 // ── Types ──
 
+export interface ReadResultSizeMetadata {
+  lines: number;
+  chars: number;
+  bytes: number;
+  label: string;
+}
+
 export type PiRpcActivityEntry =
   | { type: "text"; delta: string; ts: number }
   | { type: "thinking"; delta: string; ts: number; complete?: boolean }
@@ -18,6 +25,7 @@ export type PiRpcActivityEntry =
       isError: boolean;
       ts: number;
       resultMeta?: string;
+      readSize?: ReadResultSizeMetadata;
     }
   | { type: "question"; id: string; method: string; label: string; options?: string[]; ts: number }
   | { type: "user-input"; text: string; ts: number }
@@ -47,6 +55,7 @@ export type PiRpcActivityEntry =
       diffRecordId?: string;
       isError?: boolean;
       resultMeta?: string;
+      readSize?: ReadResultSizeMetadata;
     };
 
 export type PiRpcSessionState = {
@@ -102,9 +111,23 @@ function byteLength(value: unknown): number {
   }
 }
 
-function lineCharMeta(text: string): string {
+function utf8ByteLength(text: string): number {
+  return new TextEncoder().encode(text).length;
+}
+
+function measureReadResultSize(text: string): ReadResultSizeMetadata {
   const lines = text.length === 0 ? 0 : text.split("\n").length;
-  return `${lines} ${lines === 1 ? "line" : "lines"} · ${text.length} chars`;
+  const chars = text.length;
+  return {
+    lines,
+    chars,
+    bytes: utf8ByteLength(text),
+    label: `${lines} ${lines === 1 ? "line" : "lines"} · ${chars} ${chars === 1 ? "char" : "chars"}`,
+  };
+}
+
+function lineCharMeta(text: string): string {
+  return measureReadResultSize(text).label;
 }
 
 function compactionStatusLabel(reason: string): string {
@@ -182,6 +205,7 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         ...(entry.diffRecordId ? { diffRecordId: entry.diffRecordId } : {}),
         isError: entry.isError,
         resultMeta,
+        ...(entry.readSize ? { readSize: entry.readSize } : {}),
       };
     }
     case "question":
@@ -489,6 +513,7 @@ export const piRpcSlice = createSlice({
       const resolvedToolName = toolName ?? matchingToolUse?.name;
       const resolvedFilePath = filePath ?? toolInputPath(matchingToolUse?.input);
       const omitReadContent = resolvedToolName === "read" && Boolean(resolvedFilePath) && !isError;
+      const readSize = omitReadContent ? measureReadResultSize(content) : null;
       addActivity(session, {
         type: "tool-result",
         toolUseId,
@@ -499,7 +524,7 @@ export const piRpcSlice = createSlice({
         ...(resolvedFilePath ? { filePath: resolvedFilePath } : {}),
         ...(diffRecordId ? { diffRecordId } : {}),
         ...(diffPayload && !diffRecordId ? { diffPayload } : {}),
-        ...(omitReadContent ? { resultMeta: lineCharMeta(content) } : {}),
+        ...(readSize ? { resultMeta: readSize.label, readSize } : {}),
       });
     },
 

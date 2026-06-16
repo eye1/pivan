@@ -537,8 +537,8 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Skills & commands read")).toBeTruthy();
     expect(screen.getByText("rh-gh-git")).toBeTruthy();
     expect(screen.getByText("rh-checkpoint")).toBeTruthy();
-    expect(screen.getByText(/skill · 1 read/)).toBeTruthy();
-    expect(screen.getByText(/command · 1 read/)).toBeTruthy();
+    expect(screen.getByText(/skill · 1 read · 1 line · 5 chars/)).toBeTruthy();
+    expect(screen.getByText(/command · 1 read · 1 line · 7 chars/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: /Open message/i }));
     const aiTab = Object.values(store.getState().tabs.byId).find(
