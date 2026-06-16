@@ -7,6 +7,9 @@ import { useAppSelector } from "../store/hooks";
 const REPO_URL = "https://github.com/spletnik/repohub-gui";
 
 const APP_SHORTCUTS = [
+  { keys: "⌘1", action: "Show Sidebar Tasks" },
+  { keys: "⌘2", action: "Show Sidebar Files" },
+  { keys: "⌘3", action: "Show Sidebar Diff" },
   { keys: "⌘E", action: "Open Recent files" },
   { keys: "⌘⇧E", action: "Open Recent AI messages; press again to include thinking" },
   { keys: "⌘⇧K", action: "Show or hide the live cockpit" },

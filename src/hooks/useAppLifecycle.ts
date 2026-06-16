@@ -3,7 +3,9 @@
 import { useEffect } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
+import type { SidebarView } from "../types";
 import {
+  sidebarViewChanged,
   userAiMessagesPickerShown,
   userAiMessagesPickerThinkingToggled,
   userRecentsPickerShown,
@@ -12,6 +14,12 @@ import {
   setPerformanceTraceWorkspaceRoot,
   startMainThreadStallMonitor,
 } from "../lib/performanceTrace";
+
+const SIDEBAR_TAB_SHORTCUTS: Record<string, SidebarView> = {
+  "1": "tasks",
+  "2": "project",
+  "3": "diff",
+};
 
 export function useAppLifecycle() {
   const dispatch = useAppDispatch();
@@ -26,9 +34,17 @@ export function useAppLifecycle() {
 
   useEffect(() => startMainThreadStallMonitor(), []);
 
-  // T083/T135 — picker shortcuts (capture phase so they work with Pi input focused)
+  // T083/T135/T262 — global shortcuts (capture phase so they work with Pi input focused)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const sidebarViewShortcut = SIDEBAR_TAB_SHORTCUTS[e.key];
+      if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && sidebarViewShortcut) {
+        e.preventDefault();
+        e.stopPropagation();
+        dispatch(sidebarViewChanged(sidebarViewShortcut));
+        return;
+      }
+
       if ((e.metaKey || e.ctrlKey) && e.key === "e") {
         e.preventDefault();
         e.stopPropagation();

@@ -126,7 +126,7 @@ describe("Sidebar", () => {
     cleanup();
   });
 
-  it("renders the three tab buttons", () => {
+  it("renders the three tab buttons with shortcut hints", () => {
     renderSidebar();
     const taskElements = screen.getAllByText("Tasks");
     const fileElements = screen.getAllByText("Files");
@@ -134,6 +134,12 @@ describe("Sidebar", () => {
     expect(taskElements.length).toBeGreaterThanOrEqual(1);
     expect(fileElements.length).toBeGreaterThanOrEqual(1);
     expect(diffElements.length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByRole("button", { name: "Tasks" }).getAttribute("title")).toBe("Tasks (⌘1)");
+    expect(screen.getByRole("button", { name: "Files" }).getAttribute("title")).toBe("Files (⌘2)");
+    expect(screen.getByRole("button", { name: "Diff" }).getAttribute("title")).toBe("Diff (⌘3)");
+    expect(screen.getByText("⌘1")).toBeDefined();
+    expect(screen.getByText("⌘2")).toBeDefined();
+    expect(screen.getByText("⌘3")).toBeDefined();
   });
 
   it("renders task surface when sidebarView is tasks and workspace is available", () => {

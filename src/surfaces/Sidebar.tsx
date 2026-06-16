@@ -161,20 +161,35 @@ export function Sidebar({
           <button
             className={sidebarView === "tasks" ? "tab active" : "tab"}
             onClick={() => dispatch(sidebarViewChanged("tasks"))}
+            title="Tasks (⌘1)"
+            aria-label="Tasks"
           >
-            Tasks
+            <span className="tab-label">Tasks</span>
+            <span className="tab-shortcut" aria-hidden="true">
+              ⌘1
+            </span>
           </button>
           <button
             className={sidebarView === "project" ? "tab active" : "tab"}
             onClick={() => dispatch(sidebarViewChanged("project"))}
+            title="Files (⌘2)"
+            aria-label="Files"
           >
-            Files
+            <span className="tab-label">Files</span>
+            <span className="tab-shortcut" aria-hidden="true">
+              ⌘2
+            </span>
           </button>
           <button
             className={sidebarView === "diff" ? "tab active" : "tab"}
             onClick={activateDiffSidebar}
+            title="Diff (⌘3)"
+            aria-label="Diff"
           >
-            Diff
+            <span className="tab-label">Diff</span>
+            <span className="tab-shortcut" aria-hidden="true">
+              ⌘3
+            </span>
           </button>
         </div>
       </div>

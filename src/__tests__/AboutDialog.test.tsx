@@ -83,6 +83,12 @@ describe("AboutDialog", () => {
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
     expect(screen.getByRole("heading", { name: "Shortcuts" })).toBeTruthy();
+    expect(screen.getByText("⌘1")).toBeTruthy();
+    expect(screen.getByText("Show Sidebar Tasks")).toBeTruthy();
+    expect(screen.getByText("⌘2")).toBeTruthy();
+    expect(screen.getByText("Show Sidebar Files")).toBeTruthy();
+    expect(screen.getByText("⌘3")).toBeTruthy();
+    expect(screen.getByText("Show Sidebar Diff")).toBeTruthy();
     expect(screen.getByText("⌘E")).toBeTruthy();
     expect(screen.getByText("Open Recent files")).toBeTruthy();
     expect(screen.getByText("⌘⇧E")).toBeTruthy();

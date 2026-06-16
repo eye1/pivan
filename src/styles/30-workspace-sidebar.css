@@ -481,6 +481,15 @@
   padding: 5px 8px;
   font-size: 11px;
   background: #393b40;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.tab-shortcut {
+  color: var(--text-muted);
+  font-size: 10px;
+  line-height: 1;
 }
 
 .tab.active {
