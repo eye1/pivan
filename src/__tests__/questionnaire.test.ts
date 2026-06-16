@@ -49,6 +49,25 @@ describe("questionnaire helpers", () => {
     ).toEqual(parseQuestionnairePayload(tracePayload));
   });
 
+  it("parses an optional protocol title without requiring one", () => {
+    expect(
+      parseRepoHubQuestionnaireMessage(
+        `~~~json\n${JSON.stringify({
+          type: "repohub-questionnaire",
+          title: "Clarify shortcut task scope",
+          ...tracePayload,
+        })}\n~~~`,
+      ),
+    ).toEqual({
+      title: "Clarify shortcut task scope",
+      questions: parseQuestionnairePayload(tracePayload)?.questions,
+    });
+
+    expect(parseQuestionnairePayload({ title: "   ", questions: tracePayload.questions })).toEqual(
+      parseQuestionnairePayload(tracePayload),
+    );
+  });
+
   it("formats answers as a normal Pi message", () => {
     const payload = parseQuestionnairePayload(tracePayload)!;
     expect(

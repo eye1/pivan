@@ -50,6 +50,7 @@ export function QuestionnaireToolWidget({
   }
 
   const questionCount = `${payload.questions.length} question${payload.questions.length === 1 ? "" : "s"}`;
+  const dialogTitle = payload.title ?? "Questionnaire";
 
   return (
     <div className="pi-questionnaire-widget" aria-label="Questionnaire">
@@ -99,7 +100,7 @@ export function QuestionnaireToolWidget({
             <div className="pi-questionnaire-dialog-header">
               <div>
                 <div id={`${widgetId}-dialog-title`} className="hero-title modal-title">
-                  Questionnaire
+                  {dialogTitle}
                 </div>
                 <div className="modal-help-text">{questionCount}</div>
               </div>

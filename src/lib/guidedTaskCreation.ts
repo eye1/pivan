@@ -221,10 +221,10 @@ ${REQUIRED_CONTRACT.map((item) => `- ${item}`).join("\n")}
 Clarification behavior:
 - Ask follow-up questions whenever any material detail is missing or ambiguous.
 - Do not call the native pi.dev questionnaire tool in this RPC session; that tool can return an immediate RPC UI error even though RepoHub can render questionnaires itself.
-- For grouped clarifying questions, send a normal assistant message containing only a RepoHub questionnaire protocol block, then stop and wait for the operator's answer message.
+- For grouped clarifying questions, send a normal assistant message containing only a RepoHub questionnaire protocol block with a brief requirement-summary title, then stop and wait for the operator's answer message.
 - Protocol block shape:
 ~~~json
-{"type":"repohub-questionnaire","questions":[{"id":"scope","label":"Scope","prompt":"What should this task cover?","options":[{"value":"minimal","label":"Minimal implementation"}],"allowOther":true}]}
+{"type":"repohub-questionnaire","title":"Clarify task scope for <brief user requirement>","questions":[{"id":"scope","label":"Scope","prompt":"What should this task cover?","options":[{"value":"minimal","label":"Minimal implementation"}],"allowOther":true}]}
 ~~~
 - After emitting a protocol block, wait for a "Questionnaire answers:" user message before continuing; do not duplicate those same questions inline unless the operator asks for a different path.
 - Use RPC-supported input/select/confirm or plain questions for single simple clarifications.

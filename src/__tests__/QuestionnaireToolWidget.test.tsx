@@ -24,6 +24,11 @@ const input = {
   ],
 };
 
+const titledInput = {
+  title: "Clarify shortcut task scope",
+  questions: input.questions,
+};
+
 describe("QuestionnaireToolWidget", () => {
   it("renders questions and sends selected answers to Pi", () => {
     const onSubmitAnswers = vi.fn();
@@ -73,7 +78,20 @@ describe("QuestionnaireToolWidget", () => {
     );
   });
 
-  it("opens a larger dialog and submits answers from it", () => {
+  it("renders a provided title only in the dialog while keeping the inline label generic", () => {
+    render(<QuestionnaireToolWidget input={titledInput} onSubmitAnswers={vi.fn()} />);
+
+    expect(screen.getByText("Questionnaire")).toBeInTheDocument();
+    expect(screen.queryByText("Clarify shortcut task scope")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open in dialog" }));
+
+    const dialog = screen.getByRole("dialog", { name: "Clarify shortcut task scope" });
+    expect(within(dialog).getByText("Clarify shortcut task scope")).toBeInTheDocument();
+    expect(within(dialog).getByText("2 questions")).toBeInTheDocument();
+  });
+
+  it("opens a larger dialog with a fallback title and submits answers from it", () => {
     const onSubmitAnswers = vi.fn();
     render(<QuestionnaireToolWidget input={input} onSubmitAnswers={onSubmitAnswers} />);
 

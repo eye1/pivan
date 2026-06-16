@@ -20,6 +20,7 @@ export type QuestionnaireAnswer = {
 };
 
 export type QuestionnairePayload = {
+  title?: string;
   questions: QuestionnaireQuestion[];
 };
 
@@ -71,9 +72,10 @@ function parseQuestion(value: unknown, index: number): QuestionnaireQuestion | n
 export function parseQuestionnairePayload(input: unknown): QuestionnairePayload | null {
   const raw = asRecord(input);
   if (!raw || !Array.isArray(raw.questions)) return null;
+  const title = asString(raw.title)?.trim();
   const questions = raw.questions.flatMap((item, index) => parseQuestion(item, index) ?? []);
   if (questions.length === 0) return null;
-  return { questions };
+  return { ...(title ? { title } : {}), questions };
 }
 
 function parseRepoHubQuestionnaireObject(value: unknown): QuestionnairePayload | null {

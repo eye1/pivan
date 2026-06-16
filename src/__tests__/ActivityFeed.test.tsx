@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { act, fireEvent } from "@testing-library/react";
+import { act, fireEvent, within } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -160,26 +160,25 @@ describe("ActivityFeed", () => {
       {
         type: "text",
         delta:
-          '~~~json\n{"type":"repohub-questionnaire","questions":[{"id":"scope","label":"Scope","prompt":"What should be included?","options":[{"value":"a","label":"Answer A"}],"allowOther":false}]}\n~~~',
+          '~~~json\n{"type":"repohub-questionnaire","title":"Clarify scope for shortcut task","questions":[{"id":"scope","label":"Scope","prompt":"What should be included?","options":[{"value":"a","label":"Answer A"}],"allowOther":false}]}\n~~~',
         ts: 1,
       },
     ];
 
-    const { container, getByLabelText, getByRole } = renderFeed(
-      log,
-      false,
-      undefined,
-      onSubmitAnswers,
-    );
+    const { container, getByRole } = renderFeed(log, false, undefined, onSubmitAnswers);
 
     expect(container.querySelector("summary")?.textContent).toContain("Questionnaire");
     expect(container.querySelector("summary")?.textContent).toContain("1 question");
     expect(container.textContent).not.toContain("repohub-questionnaire");
+    expect(container.textContent).not.toContain("Clarify scope for shortcut task");
     expect(container.textContent).toContain("What should be included?");
     expect(container.textContent).toContain("Open in dialog");
 
-    fireEvent.click(getByLabelText(/Answer A/));
-    fireEvent.click(getByRole("button", { name: "Send answers to Pi" }));
+    fireEvent.click(getByRole("button", { name: "Open in dialog" }));
+    const dialog = getByRole("dialog", { name: "Clarify scope for shortcut task" });
+
+    fireEvent.click(within(dialog).getByLabelText(/Answer A/));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Send answers to Pi" }));
 
     expect(onSubmitAnswers).toHaveBeenCalledWith(
       "Questionnaire answers:\n- Scope (scope): user selected: Answer A [a]",
