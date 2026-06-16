@@ -1050,7 +1050,6 @@ export function KanbanBoardPane({
     try {
       await onStartDispatcher(task, hitlGates);
       setStartDialogTaskPath(null);
-      setDetailTaskPath(task.path);
     } catch (error) {
       setDispatcherError(error instanceof Error ? error.message : String(error));
     } finally {
@@ -1064,7 +1063,6 @@ export function KanbanBoardPane({
     setDispatcherError(null);
     try {
       await onResumeDispatcher(task);
-      setDetailTaskPath(task.path);
     } catch (error) {
       setDispatcherError(error instanceof Error ? error.message : String(error));
     } finally {

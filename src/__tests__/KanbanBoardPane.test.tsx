@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { KanbanBoardPane } from "../components/KanbanBoardPane";
 import { makeTaskSummary, makeWorkspaceSummary } from "./factories";
 import type { GitRepoStatus, KanbanMetadata } from "../types";
@@ -464,6 +464,192 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText("Advanced policy and scheduler metadata")).toBeNull();
     expect(within(detail).getByText("Raw transitions and warnings")).toBeDefined();
     expect(within(detail).getByText(/kanban-dispatcher-workflow-1 cockpit:7/)).toBeDefined();
+  });
+
+  it("does not force-open the detail rail after starting from a closed board path", async () => {
+    const dispatchableTask = makeTaskSummary({
+      id: "T258",
+      slug: "no-detail-auto-open",
+      path: "/ws/epics/E0007/T258-no-detail-auto-open",
+      statusText: "🟡 In progress",
+      progressPercent: 50,
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        currentLane: "Coding",
+        substate: "Ready",
+      }),
+    });
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [dispatchableTask],
+        },
+      ],
+    });
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={onStartDispatcher}
+      />,
+    );
+
+    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
+    const card = screen.getByText("no-detail-auto-open").closest("article")!;
+    fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
+    const dialog = screen.getByLabelText("Kanban start task confirmation");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
+
+    await waitFor(() =>
+      expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, {
+        qaManualSmoke: false,
+        reviewPr: false,
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Kanban start task confirmation")).toBeNull(),
+    );
+    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
+  });
+
+  it("preserves an already-open detail rail instead of retargeting it after starting another card", async () => {
+    const openDetailTask = makeTaskSummary({
+      id: "T250",
+      slug: "open-detail-task",
+      path: "/ws/epics/E0007/T250-open-detail-task",
+      statusText: "🟡 In progress",
+      progressPercent: 50,
+    });
+    const dispatchableTask = makeTaskSummary({
+      id: "T258",
+      slug: "no-detail-auto-open",
+      path: "/ws/epics/E0007/T258-no-detail-auto-open",
+      statusText: "🟡 In progress",
+      progressPercent: 50,
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        currentLane: "Coding",
+        substate: "Ready",
+      }),
+    });
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [openDetailTask, dispatchableTask],
+        },
+      ],
+    });
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={onStartDispatcher}
+      />,
+    );
+
+    fireEvent.click(
+      within(screen.getByText("open-detail-task").closest("article")!).getByText("Details"),
+    );
+    expect(screen.getByLabelText("Kanban task detail").textContent).toContain("open-detail-task");
+
+    const dispatchableCard = screen.getByText("no-detail-auto-open").closest("article")!;
+    fireEvent.click(within(dispatchableCard).getByRole("button", { name: "Start task" }));
+    const dialog = screen.getByLabelText("Kanban start task confirmation");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
+
+    await waitFor(() =>
+      expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, {
+        qaManualSmoke: false,
+        reviewPr: false,
+      }),
+    );
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(detail.textContent).toContain("open-detail-task");
+    expect(detail.textContent).not.toContain("no-detail-auto-open");
+  });
+
+  it("does not reopen the detail rail when resume finishes after the rail was closed", async () => {
+    let resolveResume!: () => void;
+    const delayedResumeDispatcher = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveResume = resolve;
+        }),
+    );
+    const interruptedTask = makeTaskSummary({
+      id: "T170",
+      slug: "kanban-pi-session-traceability-resume",
+      path: "/ws/epics/E0007/T170-kanban-pi-session-traceability-resume",
+      statusText: "🟡 In progress",
+      progressPercent: 60,
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        currentLane: "Coding",
+        substate: "Running",
+        scheduler: {
+          runState: "running",
+          runId: "workflow-1",
+          attempt: 1,
+          controller: "gui-kanban-one-click",
+          piSession: "kanban-task-workflow-1 cockpit:7",
+          started: "2026-06-05 10:15",
+          deadline: "2026-06-05 10:45",
+          lastHeartbeat: "2026-06-05 10:20",
+          pauseRequested: "no",
+          stopRequested: "no",
+          stopReason: "none",
+          lastOutcome: "Pi RPC session started",
+        },
+      }),
+    });
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [interruptedTask],
+        },
+      ],
+    });
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onResumeDispatcher={delayedResumeDispatcher}
+        liveCockpitSessionIds={[]}
+      />,
+    );
+
+    const card = screen.getByText("kanban-pi-session-traceability-resume").closest("article")!;
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    fireEvent.click(within(detail).getByRole("button", { name: "Resume task run" }));
+    expect(delayedResumeDispatcher).toHaveBeenCalledWith(interruptedTask);
+
+    fireEvent.click(within(detail).getByRole("button", { name: "Close Kanban detail" }));
+    expect(screen.queryByLabelText("Kanban task detail")).toBeNull();
+
+    resolveResume();
+    await waitFor(() => expect(screen.queryByLabelText("Kanban task detail")).toBeNull());
   });
 
   it("starts a single-card dispatcher run for an eligible card", () => {
