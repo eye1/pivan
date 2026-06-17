@@ -73,6 +73,65 @@ describe("PiReadinessPanel", () => {
     await waitFor(() => expect(mockRunPiReadinessCheck).toHaveBeenCalledTimes(2));
   });
 
+  it("shows Pi missing state without offering smoke", async () => {
+    mockRunPiReadinessCheck.mockResolvedValueOnce({
+      ...readyReport,
+      status: "missing",
+      summary: "Install Pi before starting a RepoHub AI session.",
+      piPath: null,
+      version: null,
+      modelCount: 0,
+      smokeCommand: null,
+      checks: [
+        {
+          ...readyReport.checks[0],
+          id: "pi-cli",
+          title: "Pi CLI",
+          status: "failed",
+          explanation: "Pi CLI is required.",
+          outputSummary: "pi binary not found in PATH or known locations",
+          remediationCommand: "npm install -g --ignore-scripts @earendil-works/pi-coding-agent",
+        },
+      ],
+    });
+
+    render(<PiReadinessPanel />);
+
+    expect(await screen.findByText("Pi missing")).toBeTruthy();
+    expect(screen.getByText("Not found")).toBeTruthy();
+    expect(screen.getByText("1 required Pi check need action.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Copy smoke" })).toBeNull();
+  });
+
+  it("shows RPC-failed state with retryable remediation", async () => {
+    mockRunPiReadinessCheck.mockResolvedValueOnce({
+      ...readyReport,
+      status: "rpc-failed",
+      summary: "Pi is installed, but RPC startup/readiness failed.",
+      smokeCommand: null,
+      checks: [
+        readyReport.checks[0],
+        {
+          ...readyReport.checks[0],
+          id: "pi-rpc",
+          title: "Pi RPC",
+          status: "failed",
+          explanation: "Pi was found, but `pi --mode rpc` could not answer the readiness request.",
+          command: "pi --mode rpc --no-project",
+          outputSummary: "Pi RPC readiness request timed out",
+          remediationCommand: "pi --mode rpc",
+        },
+      ],
+    });
+
+    render(<PiReadinessPanel />);
+
+    expect(await screen.findByText("RPC failed")).toBeTruthy();
+    expect(screen.getByText("Pi RPC readiness request timed out")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Copy next action" }));
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("pi --mode rpc");
+  });
+
   it("shows remediation for missing models without offering smoke", async () => {
     mockRunPiReadinessCheck.mockResolvedValueOnce({
       ...readyReport,

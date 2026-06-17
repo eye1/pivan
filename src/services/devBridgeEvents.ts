@@ -20,6 +20,7 @@ export type DevBridgeCommand = RequestFields &
     | { type: "open-pi-session" }
     | { type: "send-pi-input"; text?: string; sessionId?: string }
     | { type: "click-selector"; selector?: string; index?: number }
+    | { type: "set-input-value"; selector?: string; index?: number; value?: string }
     | {
         type: "scroll-selector";
         selector?: string;

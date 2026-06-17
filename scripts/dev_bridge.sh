@@ -22,6 +22,7 @@ Usage:
   scripts/dev_bridge.sh close-all-diff-tabs
   scripts/dev_bridge.sh dispatch '<redux-action-json>'
   scripts/dev_bridge.sh click-selector '<css-selector>' [index]
+  scripts/dev_bridge.sh set-input-value '<css-selector>' <value> [index]
   scripts/dev_bridge.sh scroll-selector '<css-selector>' <scroll-top> [scroll-left] [index]
   scripts/dev_bridge.sh assert-selector '<css-selector>' [index]
   scripts/dev_bridge.sh assert-text <text> [css-selector]
@@ -43,6 +44,7 @@ Examples:
   scripts/dev_bridge.sh wait-for-text 'SmokeBridge' 5000
   scripts/dev_bridge.sh dispatch '{"type":"uiPrefs/sidebarHiddenSet","payload":true}'
   scripts/dev_bridge.sh click-selector '.agent-diff-edit-tab' 0
+  scripts/dev_bridge.sh set-input-value '.workspace-setup-panel input' '/tmp/not-a-workspace'
   scripts/dev_bridge.sh scroll-selector '.markdown-preview-wrapper' 1200
 USAGE
 }
@@ -126,6 +128,10 @@ json_selector() {
   python3 -c 'import json,sys; print(json.dumps({"type":sys.argv[1],"selector":sys.argv[2],"index":int(sys.argv[3])}))' "$1" "$2" "$3"
 }
 
+json_set_input_value() {
+  python3 -c 'import json,sys; print(json.dumps({"type":"set-input-value","selector":sys.argv[1],"value":sys.argv[2],"index":int(sys.argv[3])}))' "$1" "$2" "$3"
+}
+
 json_scroll_selector() {
   python3 -c 'import json,sys; payload={"type":"scroll-selector","selector":sys.argv[1],"scrollTop":int(sys.argv[2]),"scrollLeft":int(sys.argv[3]),"index":int(sys.argv[4])}; print(json.dumps(payload))' "$1" "$2" "$3" "$4"
 }
@@ -178,6 +184,10 @@ case "${1:-}" in
   click-selector|assert-selector)
     if [ $# -lt 2 ] || [ $# -gt 3 ]; then usage >&2; exit 2; fi
     json_selector "$1" "$2" "${3:-0}" | while IFS= read -r json; do post_json "$json"; done
+    ;;
+  set-input-value)
+    if [ $# -lt 3 ] || [ $# -gt 4 ]; then usage >&2; exit 2; fi
+    json_set_input_value "$2" "$3" "${4:-0}" | while IFS= read -r json; do post_json "$json"; done
     ;;
   scroll-selector)
     if [ $# -lt 3 ] || [ $# -gt 5 ]; then usage >&2; exit 2; fi

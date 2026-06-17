@@ -27,7 +27,23 @@ function selectorTarget(selector: string, index = 0): HTMLElement | null {
 
 function pageText(selector?: string): string {
   const root = selector ? document.querySelector<HTMLElement>(selector) : document.body;
-  return root?.innerText ?? "";
+  const visibleText = root?.innerText ?? "";
+  return visibleText || root?.textContent || "";
+}
+
+function setInputValue(target: HTMLElement, value: string): boolean {
+  if (target instanceof HTMLInputElement) {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+    setter?.call(target, value);
+  } else if (target instanceof HTMLTextAreaElement) {
+    const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+    setter?.call(target, value);
+  } else {
+    return false;
+  }
+  target.dispatchEvent(new Event("input", { bubbles: true }));
+  target.dispatchEvent(new Event("change", { bubbles: true }));
+  return true;
 }
 
 async function waitUntil(
@@ -135,6 +151,25 @@ export function useDevBridge() {
           }
           target.click();
           return { ok: true, selector: command.selector, index };
+        }
+        case "set-input-value": {
+          if (!command.selector) {
+            return fail("set-input-value requires selector");
+          }
+          const index = command.index ?? 0;
+          const target = selectorTarget(command.selector, index);
+          if (!target) {
+            return fail("set-input-value target not found", { selector: command.selector, index });
+          }
+          const value = command.value ?? "";
+          if (!setInputValue(target, value)) {
+            return fail("set-input-value target is not an input or textarea", {
+              selector: command.selector,
+              index,
+              tagName: target.tagName,
+            });
+          }
+          return { ok: true, selector: command.selector, index, value };
         }
         case "scroll-selector": {
           if (!command.selector) {

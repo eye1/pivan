@@ -127,6 +127,82 @@ describe("WorkspaceSetupWizard", () => {
     expect(onWorkspaceReady).toHaveBeenCalledTimes(1);
   });
 
+  it("renders invalid workspace markers and keeps connect disabled", async () => {
+    mockValidateWorkspaceRoot.mockResolvedValue({
+      path: "/not-a-workspace",
+      valid: false,
+      markers: [
+        { label: "CLAUDE.md", path: "/not-a-workspace/CLAUDE.md", kind: "file", exists: false },
+        {
+          label: ".claude/commands/",
+          path: "/not-a-workspace/.claude/commands",
+          kind: "directory",
+          exists: false,
+        },
+      ],
+      errors: ["Missing required file: CLAUDE.md", "Missing required directory: .claude/commands/"],
+    });
+
+    render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
+
+    fireEvent.change(await screen.findByLabelText(/Existing/), {
+      target: { value: "/not-a-workspace" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Validate folder" }));
+
+    await screen.findByText("This folder is not a valid km-repo-tasks workspace yet.");
+    expect(screen.getByText("CLAUDE.md")).toBeTruthy();
+    expect(screen.getByText(".claude/commands/")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Use this workspace" })).toBeDisabled();
+    expect(mockSelectWorkspaceRoot).not.toHaveBeenCalled();
+    expect(mockRunPrerequisiteChecks).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders required prerequisite failures separately from warnings", async () => {
+    mockRunPrerequisiteChecks.mockResolvedValue({
+      checks: [
+        {
+          id: "github-ssh",
+          title: "GitHub SSH",
+          severity: "required",
+          status: "failed",
+          explanation: "GitHub SSH is not ready.",
+          command: "ssh -T git@github.com",
+          outputSummary: "Permission denied (publickey).",
+          remediationCommand: "ssh-keygen -t ed25519 -C dev@example.com",
+          docsUrl: "https://example.com/ssh",
+          retryable: true,
+        },
+        {
+          id: "gh-auth",
+          title: "GitHub CLI",
+          severity: "warning",
+          status: "warning",
+          explanation: "gh auth is optional until PR work.",
+          command: "gh auth status",
+          outputSummary: "not logged in",
+          remediationCommand: "gh auth login",
+          docsUrl: "https://example.com/gh",
+          retryable: true,
+        },
+      ],
+      setupLog: ["GitHub SSH: failed via `ssh -T git@github.com`"],
+    });
+
+    render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
+
+    expect(
+      await screen.findByText("1 required check need action before RepoHub can run reliably."),
+    ).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Required" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Warnings" })).toBeTruthy();
+    expect(screen.getByText("GitHub SSH")).toBeTruthy();
+    expect(screen.getByText("GitHub CLI")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Retry checks" }));
+    await waitFor(() => expect(mockRunPrerequisiteChecks).toHaveBeenCalledTimes(2));
+  });
+
   it("renders prerequisite warning cards with copy and docs actions", async () => {
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
@@ -182,5 +258,32 @@ describe("WorkspaceSetupWizard", () => {
       ),
     );
     expect(onWorkspaceReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps clone confirmation disabled when the reviewed target has errors", async () => {
+    mockPrepareWorkspaceClone.mockResolvedValue({
+      remote: setupState.cloneRemote,
+      targetPath: "/tmp/km-repo-tasks",
+      parentPath: "/tmp",
+      command: ["git", "clone", setupState.cloneRemote, "/tmp/km-repo-tasks"],
+      canClone: false,
+      targetExists: true,
+      errors: ["Target path already exists; select it instead of cloning."],
+    });
+
+    render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Clone workspace" }));
+    fireEvent.change(screen.getByLabelText("Clone target path"), {
+      target: { value: "/tmp/km-repo-tasks" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Review clone command" }));
+
+    await screen.findByText("Clone target needs attention before git clone can run.");
+    expect(
+      screen.getByText("Target path already exists; select it instead of cloning."),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Confirm and run git clone" })).toBeDisabled();
+    expect(mockCloneWorkspace).not.toHaveBeenCalled();
   });
 });

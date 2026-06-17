@@ -118,6 +118,7 @@ scripts/dev_bridge.sh assert-selector '.tab-panel-inner.is-active'
 scripts/dev_bridge.sh wait-for-text 'SmokeBridge' 5000
 scripts/dev_bridge.sh dispatch '{"type":"uiPrefs/sidebarHiddenSet","payload":true}'
 scripts/dev_bridge.sh click-selector '.agent-diff-edit-tab' 0
+scripts/dev_bridge.sh set-input-value '.workspace-setup-panel input' '/tmp/not-a-workspace'
 scripts/dev_bridge.sh raw '{"type":"open-cockpit"}'
 ```
 
@@ -147,6 +148,18 @@ REPOHUB_DEV_BRIDGE_PORT=18191 scripts/dev_bridge.sh wait-health 60000
 ```
 
 Use `wait-health` immediately after `launch-dev.sh` and before `open-cockpit`, `get-state`, or other bridge commands. Use `health` only for an immediate one-shot backend listener check.
+
+### First-run wizard smoke helper
+
+To smoke the setup wizard without mutating a real workspace or Pi global config, launch an isolated dev app with a missing workspace root, then run the helper:
+
+```bash
+REPOHUB_DEV_INSTANCE_ID=t270 REPOHUB_DEV_PORT=15270 REPOHUB_DEV_BRIDGE_PORT=18270 \
+  KM_REPO_TASKS_ROOT=/tmp/repohub-missing-t270 ./launch-dev.sh
+REPOHUB_DEV_BRIDGE_PORT=18270 scripts/smoke_first_run_wizard.sh
+```
+
+The helper waits for the wizard, prerequisite panel, and Pi readiness panel; fills an invalid workspace path through `set-input-value`; validates the non-mutating invalid-folder path; and checks the clone confirmation surface without running `git clone`.
 
 ### `get-state`
 
@@ -240,6 +253,14 @@ Close the currently active tab or all git/agent diff tabs. These are useful for 
 ```bash
 scripts/dev_bridge.sh close-active-tab
 scripts/dev_bridge.sh close-all-diff-tabs
+```
+
+### `set-input-value`
+
+Set an `<input>` or `<textarea>` value through the same DOM events React listens to. This is useful for wizard and modal smoke flows; it does not click submit buttons or run mutating actions by itself.
+
+```bash
+scripts/dev_bridge.sh set-input-value '.workspace-setup-panel input' '/tmp/not-a-workspace'
 ```
 
 ### `assert-selector`
