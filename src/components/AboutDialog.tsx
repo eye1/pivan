@@ -42,6 +42,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const [aboutInfo, setAboutInfo] = useState<AboutInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
   const workspaceSummary = useAppSelector((s) => s.workspace.summary);
   const repoPath =
     workspaceSummary?.repos.find((repo) => repo.name === "repohub-gui")?.path ?? null;
@@ -120,57 +121,59 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           <div className="inline-error">About details unavailable: {loadError}</div>
         ) : null}
 
-        <section className="about-section" aria-labelledby="about-build-title">
-          <h3 id="about-build-title" className="app-settings-section-title">
-            Build
-          </h3>
-          <dl className="about-grid">
-            <div>
-              <dt>Version</dt>
-              <dd>{aboutInfo ? aboutInfo.version : "Loading…"}</dd>
-            </div>
-            <div>
-              <dt>Mode</dt>
-              <dd>{aboutInfo ? aboutInfo.buildMode : "Loading…"}</dd>
-            </div>
-            <div>
-              <dt>Commit</dt>
-              <dd>{aboutInfo ? valueOrDash(aboutInfo.commitSha) : "Loading…"}</dd>
-            </div>
-            <div>
-              <dt>Runtime</dt>
-              <dd>
-                {aboutInfo
-                  ? `${aboutInfo.os}/${aboutInfo.arch} · pid ${aboutInfo.pid}`
-                  : "Loading…"}
-              </dd>
-            </div>
-          </dl>
-        </section>
+        <div className="about-section-grid">
+          <section className="about-section" aria-labelledby="about-build-title">
+            <h3 id="about-build-title" className="app-settings-section-title">
+              Build
+            </h3>
+            <dl className="about-grid about-grid-compact">
+              <div>
+                <dt>Version</dt>
+                <dd>{aboutInfo ? aboutInfo.version : "Loading…"}</dd>
+              </div>
+              <div>
+                <dt>Mode</dt>
+                <dd>{aboutInfo ? aboutInfo.buildMode : "Loading…"}</dd>
+              </div>
+              <div>
+                <dt>Commit</dt>
+                <dd>{aboutInfo ? valueOrDash(aboutInfo.commitSha) : "Loading…"}</dd>
+              </div>
+              <div>
+                <dt>Runtime</dt>
+                <dd>
+                  {aboutInfo
+                    ? `${aboutInfo.os}/${aboutInfo.arch} · pid ${aboutInfo.pid}`
+                    : "Loading…"}
+                </dd>
+              </div>
+            </dl>
+          </section>
 
-        <section className="about-section" aria-labelledby="about-workspace-title">
-          <h3 id="about-workspace-title" className="app-settings-section-title">
-            Workspace
-          </h3>
-          <dl className="about-grid about-grid-wide">
-            <div>
-              <dt>Harness root</dt>
-              <dd>{aboutInfo ? valueOrDash(aboutInfo.workspaceRoot) : "Loading…"}</dd>
-            </div>
-            <div>
-              <dt>RepoHub GUI repo</dt>
-              <dd>{valueOrDash(repoPath)}</dd>
-            </div>
-            <div>
-              <dt>Dev instance</dt>
-              <dd>
-                {aboutInfo
-                  ? `${valueOrDash(aboutInfo.devInstanceId)} · app ${valueOrDash(aboutInfo.devPort)} · bridge ${valueOrDash(aboutInfo.devBridgePort)}`
-                  : "Loading…"}
-              </dd>
-            </div>
-          </dl>
-        </section>
+          <section className="about-section" aria-labelledby="about-workspace-title">
+            <h3 id="about-workspace-title" className="app-settings-section-title">
+              Workspace
+            </h3>
+            <dl className="about-grid about-grid-compact">
+              <div>
+                <dt>Harness root</dt>
+                <dd>{aboutInfo ? valueOrDash(aboutInfo.workspaceRoot) : "Loading…"}</dd>
+              </div>
+              <div>
+                <dt>RepoHub GUI repo</dt>
+                <dd>{valueOrDash(repoPath)}</dd>
+              </div>
+              <div className="about-grid-span">
+                <dt>Dev instance</dt>
+                <dd>
+                  {aboutInfo
+                    ? `${valueOrDash(aboutInfo.devInstanceId)} · app ${valueOrDash(aboutInfo.devPort)} · bridge ${valueOrDash(aboutInfo.devBridgePort)}`
+                    : "Loading…"}
+                </dd>
+              </div>
+            </dl>
+          </section>
+        </div>
 
         <section className="about-section" aria-labelledby="about-shortcuts-title">
           <h3 id="about-shortcuts-title" className="app-settings-section-title">
@@ -230,10 +233,30 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
         </section>
 
         <section className="about-section" aria-labelledby="about-diagnostics-title">
-          <h3 id="about-diagnostics-title" className="app-settings-section-title">
-            Diagnostics
-          </h3>
-          <pre className="about-diagnostics">{diagnosticSummary || "Loading diagnostics…"}</pre>
+          <div className="about-section-heading-row">
+            <h3 id="about-diagnostics-title" className="app-settings-section-title">
+              Diagnostics
+            </h3>
+            <button
+              className="secondary-button compact-button about-diagnostics-toggle"
+              type="button"
+              aria-expanded={diagnosticsOpen}
+              aria-controls="about-diagnostics-body"
+              onClick={() => setDiagnosticsOpen((isOpen) => !isOpen)}
+            >
+              {diagnosticsOpen ? "Hide diagnostics" : "View diagnostics"}
+            </button>
+          </div>
+          {diagnosticsOpen ? (
+            <pre id="about-diagnostics-body" className="about-diagnostics">
+              {diagnosticSummary || "Loading diagnostics…"}
+            </pre>
+          ) : (
+            <p id="about-diagnostics-body" className="about-diagnostics-hint">
+              Diagnostics are collapsed by default. Use View diagnostics to inspect them, or copy
+              them from the footer.
+            </p>
+          )}
         </section>
 
         <div className="artifact-actions modal-actions">

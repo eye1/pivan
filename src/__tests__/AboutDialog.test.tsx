@@ -104,7 +104,23 @@ describe("AboutDialog", () => {
     expect(screen.getByText("⌘⇧D")).toBeTruthy();
   });
 
-  it("copies a diagnostic summary", async () => {
+  it("collapses diagnostics by default and expands them on request", async () => {
+    renderAboutDialog();
+    await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
+
+    expect(screen.queryByText(/Build mode: development/)).toBeNull();
+    const toggle = screen.getByRole("button", { name: "View diagnostics" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(toggle);
+
+    expect(screen.getByText(/Build mode: development/)).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Hide diagnostics" }).getAttribute("aria-expanded"),
+    ).toBe("true");
+  });
+
+  it("copies a diagnostic summary while diagnostics are collapsed", async () => {
     renderAboutDialog();
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
