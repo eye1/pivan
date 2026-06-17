@@ -250,10 +250,16 @@ describe("App", () => {
     expect(mocks.startDragging).toHaveBeenCalledOnce();
   });
 
-  it("does not force a custom cursor over the window drag strip", () => {
+  it("keeps the window drag strip invisible without a custom cursor", () => {
     const css = readFileSync(resolve(__dirname, "../styles/10-shell-frame.css"), "utf-8");
     const dragStripRules = css.match(/\.window-drag-strip[^{]*\{[^}]*\}/g)?.join("\n") ?? "";
 
     expect(dragStripRules).not.toContain("cursor:");
+    expect(dragStripRules).toContain("flex: 0 0 4px;");
+    expect(dragStripRules).toContain("min-height: 4px;");
+    expect(dragStripRules).toContain("margin-bottom: -4px;");
+    expect(dragStripRules).toContain("background: transparent;");
+    expect(dragStripRules).toContain("border: 0;");
+    expect(dragStripRules).not.toContain("border-radius:");
   });
 });

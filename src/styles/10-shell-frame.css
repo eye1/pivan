@@ -10,10 +10,11 @@
 }
 
 .window-drag-strip {
-  flex: 0 0 8px;
-  min-height: 8px;
-  border-radius: 10px 10px 3px 3px;
-  background: rgba(255, 255, 255, 0.035);
+  flex: 0 0 4px;
+  min-height: 4px;
+  margin-bottom: -4px;
+  background: transparent;
+  border: 0;
   -webkit-user-select: none;
   user-select: none;
 }
