@@ -144,28 +144,68 @@ function parseRepoHubQuestionnaireObject(value: unknown): QuestionnairePayload |
   return parseQuestionnairePayload(raw);
 }
 
-function jsonCandidatesFromText(text: string): string[] {
-  const candidates: string[] = [];
+type JsonCandidate = {
+  jsonText: string;
+  start: number;
+  end: number;
+};
+
+export type RepoHubQuestionnaireMessagePart =
+  | { type: "text"; text: string }
+  | { type: "questionnaire"; payload: QuestionnairePayload };
+
+function jsonCandidatesFromText(text: string): JsonCandidate[] {
+  const candidates: JsonCandidate[] = [];
   const fencePattern = /(?:```|~~~)(?:json)?\s*([\s\S]*?)(?:```|~~~)/gi;
   for (const match of text.matchAll(fencePattern)) {
-    if (match[1]?.trim()) candidates.push(match[1].trim());
+    if (match.index === undefined || !match[1]?.trim()) continue;
+    candidates.push({
+      jsonText: match[1].trim(),
+      start: match.index,
+      end: match.index + match[0].length,
+    });
   }
   const trimmed = text.trim();
-  if (trimmed.startsWith("{") && trimmed.endsWith("}")) candidates.push(trimmed);
+  if (trimmed.startsWith("{") && trimmed.endsWith("}")) {
+    const leadingWhitespaceLength = text.length - text.trimStart().length;
+    candidates.push({
+      jsonText: trimmed,
+      start: leadingWhitespaceLength,
+      end: leadingWhitespaceLength + trimmed.length,
+    });
+  }
   return candidates;
 }
 
-export function parseRepoHubQuestionnaireMessage(text: string): QuestionnairePayload | null {
-  for (const candidate of jsonCandidatesFromText(text)) {
+function parseRepoHubQuestionnaireBlocks(text: string) {
+  return jsonCandidatesFromText(text).flatMap((candidate) => {
     try {
-      const parsed = JSON.parse(candidate) as unknown;
+      const parsed = JSON.parse(candidate.jsonText) as unknown;
       const payload = parseRepoHubQuestionnaireObject(parsed);
-      if (payload) return payload;
+      return payload ? [{ ...candidate, payload }] : [];
     } catch {
       // Ignore non-JSON fenced blocks and keep scanning.
+      return [];
     }
+  });
+}
+
+export function parseRepoHubQuestionnaireMessageParts(
+  text: string,
+): RepoHubQuestionnaireMessagePart[] | null {
+  const blocks = parseRepoHubQuestionnaireBlocks(text).sort((a, b) => a.start - b.start);
+  if (blocks.length === 0) return null;
+
+  const parts: RepoHubQuestionnaireMessagePart[] = [];
+  let cursor = 0;
+  for (const block of blocks) {
+    if (block.start < cursor) continue;
+    if (block.start > cursor) parts.push({ type: "text", text: text.slice(cursor, block.start) });
+    parts.push({ type: "questionnaire", payload: block.payload });
+    cursor = block.end;
   }
-  return null;
+  if (cursor < text.length) parts.push({ type: "text", text: text.slice(cursor) });
+  return parts;
 }
 
 export function isConfirmationQuestionnaire(

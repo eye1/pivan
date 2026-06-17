@@ -215,6 +215,43 @@ describe("ActivityFeed", () => {
     );
   });
 
+  it("preserves draft markdown around a confirmation questionnaire protocol block", () => {
+    const onSubmitAnswers = vi.fn();
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "text",
+        delta: [
+          "## Final draft summary",
+          "",
+          "- **Title/slug:** Preserve Draft with Confirmation Questionnaire",
+          "- **Goal:** Keep the readable draft visible before confirmation.",
+          "",
+          '~~~json\n{"type":"repohub-questionnaire","style":"confirmation","title":"Hidden protocol title","confirmLabel":"Confirm","confirmMessage":"Confirmation: create the task ticket as drafted.","questions":[{"id":"final_confirmation","label":"Create task?","prompt":"Create the task ticket as drafted?","options":[{"value":"confirm","label":"Confirm","description":"Create the task ticket as drafted."}],"allowOther":true}]}\n~~~',
+          "",
+          "After confirmation, create the canonical task files.",
+        ].join("\n"),
+        ts: 1,
+      },
+    ];
+
+    const { container, getByRole } = renderFeed(log, false, undefined, onSubmitAnswers);
+
+    expect(container.textContent).toContain("Final draft summary");
+    expect(container.textContent).toContain("Preserve Draft with Confirmation Questionnaire");
+    expect(container.textContent).toContain("Keep the readable draft visible before confirmation.");
+    expect(container.textContent).toContain("After confirmation, create the canonical task files.");
+    expect(container.textContent).toContain("Create the task ticket as drafted?");
+    expect(container.textContent).toContain("Comment does not confirm.");
+    expect(container.textContent).not.toContain("repohub-questionnaire");
+    expect(container.textContent).not.toContain("Hidden protocol title");
+
+    fireEvent.click(getByRole("button", { name: "Confirm" }));
+
+    expect(onSubmitAnswers).toHaveBeenCalledWith(
+      "Confirmation: create the task ticket as drafted.",
+    );
+  });
+
   it("renders read tool results as an open-file reference instead of file contents", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "tool-use", id: "read-1", name: "read", input: { path: "src/App.tsx" }, ts: 1 },

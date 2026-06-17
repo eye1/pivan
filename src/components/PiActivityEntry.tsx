@@ -171,7 +171,7 @@ function truncatePromptPreview(text: string, maxChars = 180): string {
   return `${normalized.slice(0, maxChars).trimEnd()}…`;
 }
 
-function PiTextBody({
+export function PiTextBody({
   text,
   renderMarkdown,
   onOpenMarkdownLink,

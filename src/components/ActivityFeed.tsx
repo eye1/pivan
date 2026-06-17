@@ -6,7 +6,7 @@
  */
 import React from "react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
-import { ActivityEntry } from "./PiActivityEntry";
+import { ActivityEntry, PiTextBody } from "./PiActivityEntry";
 import type { PiMarkdownLinkHandler } from "./PiActivityEntry";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { PiReadFileReference } from "./PiReadFileReference";
@@ -15,7 +15,8 @@ import { QuestionnaireToolWidget } from "./QuestionnaireToolWidget";
 import {
   isConfirmationQuestionnaire,
   parseQuestionnairePayload,
-  parseRepoHubQuestionnaireMessage,
+  parseRepoHubQuestionnaireMessageParts,
+  type QuestionnairePayload,
 } from "../lib/questionnaire";
 import { formatToolInput, formatToolResultMeta, getToolDisplayInfo, truncateJson } from "../lib/pi";
 
@@ -29,6 +30,47 @@ interface ActivityFeedProps {
 }
 
 const COMPLETED_MARKDOWN_RENDER_WINDOW = 10;
+
+function questionnaireProtocolSummary(payload: QuestionnairePayload) {
+  const isConfirmation = isConfirmationQuestionnaire(payload);
+  return {
+    label: isConfirmation ? "Confirmation" : "Questionnaire",
+    meta: isConfirmation
+      ? "confirm or comment"
+      : `${payload.questions.length} question${payload.questions.length === 1 ? "" : "s"}`,
+  };
+}
+
+function renderQuestionnaireProtocolDetails({
+  key,
+  payload,
+  isRunning,
+  onSubmitQuestionnaireAnswers,
+}: {
+  key: React.Key;
+  payload: QuestionnairePayload;
+  isRunning: boolean;
+  onSubmitQuestionnaireAnswers?: (message: string) => void;
+}) {
+  const { label, meta } = questionnaireProtocolSummary(payload);
+  return (
+    <details key={key} open className="pi-entry-collapsible pi-tool-entry pi-tool-questionnaire">
+      <summary className="pi-entry-summary pi-tool-summary">
+        <span className="pi-tool-icon">❔</span>
+        <strong>{label}</strong>
+        <span className="pi-tool-meta">{meta}</span>
+      </summary>
+      <div className="pi-entry-body pi-tool-body">
+        <QuestionnaireToolWidget
+          input={payload}
+          disabled={isRunning}
+          showHeader={false}
+          onSubmitAnswers={onSubmitQuestionnaireAnswers}
+        />
+      </div>
+    </details>
+  );
+}
 
 export function ActivityFeed({
   activityLog,
@@ -206,32 +248,49 @@ export function ActivityFeed({
     }
 
     if (entry.type === "text") {
-      const protocolPayload = parseRepoHubQuestionnaireMessage(entry.delta);
-      if (protocolPayload) {
-        const isConfirmation = isConfirmationQuestionnaire(protocolPayload);
-        const protocolLabel = isConfirmation ? "Confirmation" : "Questionnaire";
-        const protocolMeta = isConfirmation
-          ? "confirm or comment"
-          : `${protocolPayload.questions.length} question${protocolPayload.questions.length === 1 ? "" : "s"}`;
+      const protocolParts = parseRepoHubQuestionnaireMessageParts(entry.delta);
+      if (protocolParts) {
+        const hasNonProtocolText = protocolParts.some(
+          (part) => part.type === "text" && part.text.trim().length > 0,
+        );
+        const questionnaireParts = protocolParts.filter(
+          (part): part is { type: "questionnaire"; payload: QuestionnairePayload } =>
+            part.type === "questionnaire",
+        );
+        if (!hasNonProtocolText && questionnaireParts.length === 1) {
+          rendered.push(
+            renderQuestionnaireProtocolDetails({
+              key: i,
+              payload: questionnaireParts[0].payload,
+              isRunning,
+              onSubmitQuestionnaireAnswers,
+            }),
+          );
+          continue;
+        }
+
         rendered.push(
-          <details
-            key={i}
-            open
-            className="pi-entry-collapsible pi-tool-entry pi-tool-questionnaire"
-          >
-            <summary className="pi-entry-summary pi-tool-summary">
-              <span className="pi-tool-icon">❔</span>
-              <strong>{protocolLabel}</strong>
-              <span className="pi-tool-meta">{protocolMeta}</span>
-            </summary>
-            <div className="pi-entry-body pi-tool-body">
-              <QuestionnaireToolWidget
-                input={protocolPayload}
-                disabled={isRunning}
-                showHeader={false}
-                onSubmitAnswers={onSubmitQuestionnaireAnswers}
-              />
-            </div>
+          <details key={i} open className="pi-entry-collapsible pi-entry-assistant">
+            <summary className="pi-entry-summary">💬 Assistant</summary>
+            {protocolParts.map((part, partIndex) => {
+              if (part.type === "text") {
+                const visibleText = part.text.trim();
+                return visibleText ? (
+                  <PiTextBody
+                    key={`text-${partIndex}`}
+                    text={visibleText}
+                    renderMarkdown={recentMarkdownIndexes.has(i)}
+                    onOpenMarkdownLink={onOpenMarkdownLink}
+                  />
+                ) : null;
+              }
+              return renderQuestionnaireProtocolDetails({
+                key: `questionnaire-${partIndex}`,
+                payload: part.payload,
+                isRunning,
+                onSubmitQuestionnaireAnswers,
+              });
+            })}
           </details>,
         );
         continue;

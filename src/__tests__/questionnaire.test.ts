@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatQuestionnaireAnswers,
   parseQuestionnairePayload,
-  parseRepoHubQuestionnaireMessage,
+  parseRepoHubQuestionnaireMessageParts,
 } from "../lib/questionnaire";
 
 const tracePayload = {
@@ -19,6 +19,12 @@ const tracePayload = {
     },
   ],
 };
+
+function firstProtocolPayload(message: string) {
+  return parseRepoHubQuestionnaireMessageParts(message)?.find(
+    (part) => part.type === "questionnaire",
+  )?.payload;
+}
 
 describe("questionnaire helpers", () => {
   it("parses the observed questionnaire tool-call payload", () => {
@@ -40,7 +46,7 @@ describe("questionnaire helpers", () => {
 
   it("parses RepoHub questionnaire protocol blocks from assistant messages", () => {
     expect(
-      parseRepoHubQuestionnaireMessage(
+      firstProtocolPayload(
         `Please answer:\n\n~~~json\n${JSON.stringify({
           type: "repohub-questionnaire",
           ...tracePayload,
@@ -51,7 +57,7 @@ describe("questionnaire helpers", () => {
 
   it("parses an optional protocol title without requiring one", () => {
     expect(
-      parseRepoHubQuestionnaireMessage(
+      firstProtocolPayload(
         `~~~json\n${JSON.stringify({
           type: "repohub-questionnaire",
           title: "Clarify shortcut task scope",
@@ -70,7 +76,7 @@ describe("questionnaire helpers", () => {
 
   it("parses a confirmation-style RepoHub questionnaire convention", () => {
     expect(
-      parseRepoHubQuestionnaireMessage(
+      firstProtocolPayload(
         `~~~json\n${JSON.stringify({
           type: "repohub-questionnaire",
           style: "confirmation",
