@@ -14,6 +14,7 @@ import {
   getWorkspaceSetupState,
   validateWorkspaceRoot,
   pickWorkspaceRoot,
+  pickDirectory,
   selectWorkspaceRoot,
   prepareWorkspaceClone,
   cloneWorkspace,
@@ -96,6 +97,7 @@ describe("service invoke wrappers", () => {
     mockInvoke.mockResolvedValueOnce({ hasWorkspace: false, recommendedPath: "/ws" });
     mockInvoke.mockResolvedValueOnce({ path: "/ws", valid: true, markers: [], errors: [] });
     mockDialogOpen.mockResolvedValueOnce("/picked-ws");
+    mockDialogOpen.mockResolvedValueOnce("/picked-parent");
     mockInvoke.mockResolvedValueOnce({ root: "/ws", epics: [], repos: [] });
     mockInvoke.mockResolvedValueOnce({
       remote: "git@github.com:spletnik/km-repo-tasks.git",
@@ -137,6 +139,9 @@ describe("service invoke wrappers", () => {
       errors: [],
     });
     await expect(pickWorkspaceRoot()).resolves.toBe("/picked-ws");
+    await expect(pickDirectory("Choose destination folder for km-repo-tasks clone")).resolves.toBe(
+      "/picked-parent",
+    );
     await expect(selectWorkspaceRoot("/ws")).resolves.toEqual({
       root: "/ws",
       epics: [],
@@ -177,10 +182,15 @@ describe("service invoke wrappers", () => {
     expect(mockInvoke).toHaveBeenNthCalledWith(2, "scan_current_workspace");
     expect(mockInvoke).toHaveBeenNthCalledWith(3, "get_workspace_setup_state");
     expect(mockInvoke).toHaveBeenNthCalledWith(4, "validate_workspace_root", { path: "/ws" });
-    expect(mockDialogOpen).toHaveBeenCalledWith({
+    expect(mockDialogOpen).toHaveBeenNthCalledWith(1, {
       directory: true,
       multiple: false,
       title: "Select km-repo-tasks workspace folder",
+    });
+    expect(mockDialogOpen).toHaveBeenNthCalledWith(2, {
+      directory: true,
+      multiple: false,
+      title: "Choose destination folder for km-repo-tasks clone",
     });
     expect(mockInvoke).toHaveBeenNthCalledWith(5, "select_workspace_root", { path: "/ws" });
     expect(mockInvoke).toHaveBeenNthCalledWith(6, "prepare_workspace_clone", {

@@ -10,6 +10,7 @@ import type {
 import {
   cloneWorkspace,
   getWorkspaceSetupState,
+  pickDirectory,
   pickWorkspaceRoot,
   prepareWorkspaceClone,
   runPrerequisiteChecks,
@@ -27,6 +28,15 @@ type WorkspaceSetupWizardProps = {
 
 function formatCommand(command: string[]) {
   return command.map((part) => (part.includes(" ") ? JSON.stringify(part) : part)).join(" ");
+}
+
+function lastPathSegment(path: string | null | undefined) {
+  const parts = (path ?? "").split(/[\\/]+/).filter(Boolean);
+  return parts[parts.length - 1] || "km-repo-tasks";
+}
+
+function joinPath(parent: string, child: string) {
+  return `${parent.replace(/[\\/]+$/, "")}/${child}`;
 }
 
 function MarkerList({ validation }: { validation: WorkspaceValidationResult | null }) {
@@ -297,17 +307,41 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
     }
   };
 
+  const prepareCloneTarget = async (targetPath: string) => {
+    const plan = await prepareWorkspaceClone(targetPath, setupState?.cloneRemote);
+    setClonePlan(plan);
+    setMessage(
+      plan.canClone
+        ? "Review the command below, then confirm only if this target path is correct."
+        : "Clone target needs attention before git clone can run.",
+    );
+  };
+
+  const handlePickCloneDestination = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const parentPath = await pickDirectory("Choose destination folder for km-repo-tasks clone");
+      if (!parentPath) {
+        setMessage("Choose a destination folder before reviewing the clone command.");
+        return;
+      }
+      const targetPath = joinPath(parentPath, lastPathSegment(setupState?.recommendedPath));
+      setCloneTarget(targetPath);
+      setClonePlan(null);
+      await prepareCloneTarget(targetPath);
+    } catch (error) {
+      setMessage(formatError(error, "choose clone destination"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handlePrepareClone = async () => {
     setBusy(true);
     setMessage(null);
     try {
-      const plan = await prepareWorkspaceClone(cloneTarget, setupState?.cloneRemote);
-      setClonePlan(plan);
-      setMessage(
-        plan.canClone
-          ? "Review the command below, then confirm only if this target path is correct."
-          : "Clone target needs attention before git clone can run.",
-      );
+      await prepareCloneTarget(cloneTarget);
     } catch (error) {
       setMessage(formatError(error, "prepare clone"));
     } finally {
@@ -428,14 +462,28 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
                 </div>
               ) : (
                 <div className="workspace-setup-panel">
-                  <label>
-                    <span>Clone target path</span>
-                    <input
-                      value={cloneTarget}
-                      onChange={(event) => setCloneTarget(event.target.value)}
-                      placeholder={setupState?.recommendedPath ?? "~/IdeaProjects/km-repo-tasks"}
-                    />
-                  </label>
+                  <div className="workspace-picker-card">
+                    <div>
+                      <h3>Pick where RepoHub should clone</h3>
+                      <p>
+                        Choose the destination parent folder. RepoHub will create the{" "}
+                        <code>km-repo-tasks</code> folder there and show the exact git command
+                        before cloning.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={handlePickCloneDestination}
+                      disabled={busy}
+                    >
+                      {busy ? "Opening…" : "Choose destination…"}
+                    </button>
+                  </div>
+                  <div className="workspace-selected-folder" aria-label="Clone target folder">
+                    <span>Clone target folder</span>
+                    <code>{cloneTarget || "No destination selected yet"}</code>
+                  </div>
                   <div className="workspace-setup-command" aria-label="Clone command preview">
                     <span>Command preview</span>
                     <code>{displayedCommand}</code>
@@ -454,7 +502,7 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
                       onClick={handlePrepareClone}
                       disabled={busy || cloneTarget.trim().length === 0}
                     >
-                      Review clone command
+                      Recheck clone command
                     </button>
                     <button
                       type="button"

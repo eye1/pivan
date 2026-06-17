@@ -31,13 +31,17 @@ export function getWorkspaceSetupState() {
   return invoke<WorkspaceSetupState>("get_workspace_setup_state");
 }
 
-export async function pickWorkspaceRoot() {
+export async function pickDirectory(title: string) {
   const selected = await open({
     directory: true,
     multiple: false,
-    title: "Select km-repo-tasks workspace folder",
+    title,
   });
   return typeof selected === "string" ? selected : null;
+}
+
+export function pickWorkspaceRoot() {
+  return pickDirectory("Select km-repo-tasks workspace folder");
 }
 
 export function validateWorkspaceRoot(path: string) {

@@ -27,6 +27,8 @@ scripts/dev_bridge.sh wait-for-text 'Choose folder…' 5000 '.workspace-setup-pa
 scripts/dev_bridge.sh wait-for-text 'No folder selected yet' 5000 '.workspace-selected-folder' >/dev/null
 
 scripts/dev_bridge.sh click-selector '.workspace-setup-tabs button' 1 >/dev/null
+scripts/dev_bridge.sh wait-for-text 'Choose destination…' 5000 '.workspace-setup-panel' >/dev/null
+scripts/dev_bridge.sh assert-selector '.workspace-selected-folder' >/dev/null
 scripts/dev_bridge.sh wait-for-selector '.workspace-setup-command' 5000 >/dev/null
 scripts/dev_bridge.sh assert-selector '.workspace-setup-note' >/dev/null
 

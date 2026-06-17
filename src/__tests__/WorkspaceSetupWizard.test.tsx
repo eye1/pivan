@@ -6,6 +6,7 @@ const {
   mockGetSetupState,
   mockValidateWorkspaceRoot,
   mockPickWorkspaceRoot,
+  mockPickDirectory,
   mockSelectWorkspaceRoot,
   mockPrepareWorkspaceClone,
   mockCloneWorkspace,
@@ -16,6 +17,7 @@ const {
   mockGetSetupState: vi.fn(),
   mockValidateWorkspaceRoot: vi.fn(),
   mockPickWorkspaceRoot: vi.fn(),
+  mockPickDirectory: vi.fn(),
   mockSelectWorkspaceRoot: vi.fn(),
   mockPrepareWorkspaceClone: vi.fn(),
   mockCloneWorkspace: vi.fn(),
@@ -28,6 +30,7 @@ vi.mock("../services/workspace", () => ({
   getWorkspaceSetupState: () => mockGetSetupState(),
   validateWorkspaceRoot: (path: string) => mockValidateWorkspaceRoot(path),
   pickWorkspaceRoot: () => mockPickWorkspaceRoot(),
+  pickDirectory: (title: string) => mockPickDirectory(title),
   selectWorkspaceRoot: (path: string) => mockSelectWorkspaceRoot(path),
   prepareWorkspaceClone: (targetPath?: string, remote?: string) =>
     mockPrepareWorkspaceClone(targetPath, remote),
@@ -63,6 +66,7 @@ describe("WorkspaceSetupWizard", () => {
     vi.clearAllMocks();
     mockGetSetupState.mockResolvedValue(setupState);
     mockPickWorkspaceRoot.mockResolvedValue(null);
+    mockPickDirectory.mockResolvedValue(null);
     mockRunPrerequisiteChecks.mockResolvedValue({
       checks: [
         {
@@ -240,18 +244,28 @@ describe("WorkspaceSetupWizard", () => {
       repos: [],
     });
 
+    mockPickDirectory.mockResolvedValue("/Users/dev/IdeaProjects");
+
     render(<WorkspaceSetupWizard onWorkspaceReady={onWorkspaceReady} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Clone workspace" }));
     const cloneButton = screen.getByRole("button", { name: "Confirm and run git clone" });
     expect(cloneButton).toBeDisabled();
+    expect(screen.queryByLabelText("Clone target path")).toBeNull();
     expect(screen.getByLabelText("Clone command preview")).toHaveTextContent(
       "git clone git@github.com:spletnik/km-repo-tasks.git /Users/dev/IdeaProjects/km-repo-tasks",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Review clone command" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose destination…" }));
     await screen.findByText(
       "Review the command below, then confirm only if this target path is correct.",
+    );
+    expect(mockPickDirectory).toHaveBeenCalledWith(
+      "Choose destination folder for km-repo-tasks clone",
+    );
+    expect(mockPrepareWorkspaceClone).toHaveBeenCalledWith(
+      setupState.recommendedPath,
+      setupState.cloneRemote,
     );
     expect(cloneButton).not.toBeDisabled();
 
@@ -277,13 +291,12 @@ describe("WorkspaceSetupWizard", () => {
       errors: ["Target path already exists; select it instead of cloning."],
     });
 
+    mockPickDirectory.mockResolvedValue("/tmp");
+
     render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Clone workspace" }));
-    fireEvent.change(screen.getByLabelText("Clone target path"), {
-      target: { value: "/tmp/km-repo-tasks" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Review clone command" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose destination…" }));
 
     await screen.findByText("Clone target needs attention before git clone can run.");
     expect(
