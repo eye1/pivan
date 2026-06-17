@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { beforeEach, describe, it, expect, vi } from "vitest";
 
 // App.tsx imports ~12 custom hooks and Tauri services at module level.
@@ -246,5 +248,12 @@ describe("App", () => {
 
     fireEvent.mouseDown(dragStrip!, { button: 0 });
     expect(mocks.startDragging).toHaveBeenCalledOnce();
+  });
+
+  it("does not force a custom cursor over the window drag strip", () => {
+    const css = readFileSync(resolve(__dirname, "../styles/10-shell-frame.css"), "utf-8");
+    const dragStripRules = css.match(/\.window-drag-strip[^{]*\{[^}]*\}/g)?.join("\n") ?? "";
+
+    expect(dragStripRules).not.toContain("cursor:");
   });
 });
