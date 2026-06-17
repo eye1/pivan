@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const worktreeScript = resolve(repoRoot, "scripts/task_worktree.sh");
 const prScript = resolve(repoRoot, "scripts/task_pr.sh");
+const smokeAssetsScript = resolve(repoRoot, "scripts/pr_smoke_assets.sh");
 
 function tempHarness(prefix: string) {
   return mkdtempSync(resolve(tmpdir(), prefix));
@@ -174,6 +175,48 @@ describe("RepoHub GUI task helper scripts", () => {
       "ambiguous worktree-root children were found; refusing deletion",
     );
     expect(existsSync(stale)).toBe(true);
+  });
+
+  it("copies smoke screenshots into deterministic PR assets and prints Markdown", () => {
+    const repoPath = tempHarness("repohub-smoke-assets-");
+    const screenshotDir = resolve(repoPath, "tmp/screenshots");
+    mkdirSync(screenshotDir, { recursive: true });
+    const screenshotPath = resolve(screenshotDir, "General Icon Smoke.PNG");
+    writeFileSync(screenshotPath, "fake png for helper contract\n");
+
+    const result = spawnSync(
+      "bash",
+      [
+        smokeAssetsScript,
+        "--task",
+        "T256",
+        "--repo",
+        "spletnik/repohub-gui",
+        "--head",
+        "e0007-t256-cockpit-general-tab-icon-polish",
+        "--label",
+        "General icon smoke",
+        "--screenshot",
+        screenshotPath,
+      ],
+      { cwd: repoPath, encoding: "utf8" },
+    );
+
+    expect(result.status).toBe(0);
+    const assetPath = resolve(repoPath, ".github/pr-assets/T256/01-general-icon-smoke.png");
+    expect(existsSync(assetPath)).toBe(true);
+    expect(result.stdout).toContain(".github/pr-assets/T256/01-general-icon-smoke.png");
+    expect(result.stdout).toContain(
+      "![General icon smoke](https://raw.githubusercontent.com/spletnik/repohub-gui/e0007-t256-cockpit-general-tab-icon-polish/.github/pr-assets/T256/01-general-icon-smoke.png)",
+    );
+  });
+
+  it("documents the smoke asset helper in PR helper usage", () => {
+    const result = spawnSync("bash", [prScript, "--help"], { encoding: "utf8" });
+
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain("scripts/pr_smoke_assets.sh --task <TNNN>");
+    expect(result.stdout).toContain("Do not use generic local-only/no-upload-target fallback");
   });
 
   it("dry-runs PR creation without gh pr create --json and queries metadata after", () => {
