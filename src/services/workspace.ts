@@ -2,6 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type {
   FileSearchResult,
   FileTreeEntry,
+  PrerequisiteCheckReport,
   WorkspaceClonePlan,
   WorkspaceSetupState,
   WorkspaceSummary,
@@ -43,6 +44,10 @@ export function prepareWorkspaceClone(targetPath?: string, remote?: string) {
 
 export function cloneWorkspace(targetPath: string, confirmed: boolean, remote?: string) {
   return invoke<WorkspaceSummary>("clone_workspace", { targetPath, remote, confirmed });
+}
+
+export function runPrerequisiteChecks(workspacePath?: string) {
+  return invoke<PrerequisiteCheckReport>("run_prerequisite_checks", { workspacePath });
 }
 
 export function readWorkspaceDirectory(path: string) {

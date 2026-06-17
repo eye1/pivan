@@ -1,9 +1,17 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useState } from "react";
-import type { WorkspaceClonePlan, WorkspaceSetupState, WorkspaceValidationResult } from "../types";
+import type {
+  PrerequisiteCheckReport,
+  PrerequisiteCheckResult,
+  WorkspaceClonePlan,
+  WorkspaceSetupState,
+  WorkspaceValidationResult,
+} from "../types";
 import {
   cloneWorkspace,
   getWorkspaceSetupState,
   prepareWorkspaceClone,
+  runPrerequisiteChecks,
   selectWorkspaceRoot,
   validateWorkspaceRoot,
 } from "../services/workspace";
@@ -34,6 +42,133 @@ function MarkerList({ validation }: { validation: WorkspaceValidationResult | nu
   );
 }
 
+function statusLabel(status: PrerequisiteCheckResult["status"]) {
+  switch (status) {
+    case "passed":
+      return "Passed";
+    case "failed":
+      return "Needs action";
+    case "warning":
+      return "Warning";
+    case "pending":
+      return "Pending";
+  }
+}
+
+function copyText(text: string | null) {
+  if (!text || !navigator.clipboard) return;
+  void navigator.clipboard.writeText(text);
+}
+
+function CheckCard({ check }: { check: PrerequisiteCheckResult }) {
+  return (
+    <article className={`workspace-check-card ${check.status}`}>
+      <header>
+        <div>
+          <h3>{check.title}</h3>
+          <p>{check.explanation}</p>
+        </div>
+        <span className={`workspace-check-status ${check.status}`}>
+          {statusLabel(check.status)}
+        </span>
+      </header>
+      {check.command ? (
+        <div className="workspace-check-command">
+          <span>Check</span>
+          <code>{check.command}</code>
+        </div>
+      ) : null}
+      {check.outputSummary ? <pre>{check.outputSummary}</pre> : null}
+      <div className="workspace-check-actions">
+        {check.remediationCommand ? (
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => copyText(check.remediationCommand)}
+          >
+            Copy fix
+          </button>
+        ) : null}
+        {check.docsUrl ? (
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => void openUrl(check.docsUrl!)}
+          >
+            Open docs
+          </button>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+function PrerequisitePanel({
+  report,
+  busy,
+  onRetry,
+}: {
+  report: PrerequisiteCheckReport | null;
+  busy: boolean;
+  onRetry: () => void;
+}) {
+  const required = report?.checks.filter((check) => check.severity === "required") ?? [];
+  const warnings = report?.checks.filter((check) => check.severity === "warning") ?? [];
+  const requiredFailures = required.filter((check) => check.status === "failed").length;
+
+  return (
+    <section className="workspace-prerequisites" aria-label="Prerequisite checks">
+      <div className="workspace-prerequisites-header">
+        <div>
+          <div className="workspace-setup-eyebrow">Prerequisite checks</div>
+          <h2>Make setup failures actionable</h2>
+          <p>
+            Checks are read-only, bounded, and retryable. Required blockers are separated from
+            warnings such as optional GitHub CLI readiness.
+          </p>
+        </div>
+        <button type="button" className="secondary-button" onClick={onRetry} disabled={busy}>
+          {busy ? "Checking…" : "Retry checks"}
+        </button>
+      </div>
+      {requiredFailures > 0 ? (
+        <div className="workspace-setup-message warning">
+          {requiredFailures} required check{requiredFailures === 1 ? "" : "s"} need action before
+          RepoHub can run reliably.
+        </div>
+      ) : null}
+      <div className="workspace-check-groups">
+        <div>
+          <h3>Required</h3>
+          <div className="workspace-check-grid">
+            {required.map((check) => (
+              <CheckCard key={check.id} check={check} />
+            ))}
+          </div>
+        </div>
+        <div>
+          <h3>Warnings</h3>
+          <div className="workspace-check-grid">
+            {warnings.map((check) => (
+              <CheckCard key={check.id} check={check} />
+            ))}
+          </div>
+        </div>
+      </div>
+      {report?.setupLog.length ? (
+        <details className="workspace-setup-log" open>
+          <summary>Setup log</summary>
+          <ul>
+            {report.setupLog.map((entry) => (
+              <li key={entry}>{entry}</li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+    </section>
+  );
+}
+
 export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardProps) {
   const [setupState, setSetupState] = useState<WorkspaceSetupState | null>(null);
   const [step, setStep] = useState<SetupStep>("select");
@@ -41,8 +176,24 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
   const [cloneTarget, setCloneTarget] = useState("");
   const [validation, setValidation] = useState<WorkspaceValidationResult | null>(null);
   const [clonePlan, setClonePlan] = useState<WorkspaceClonePlan | null>(null);
+  const [prerequisiteReport, setPrerequisiteReport] = useState<PrerequisiteCheckReport | null>(
+    null,
+  );
   const [busy, setBusy] = useState(false);
+  const [checksBusy, setChecksBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  const refreshPrerequisites = async (workspacePath?: string | null) => {
+    setChecksBusy(true);
+    try {
+      const report = await runPrerequisiteChecks(workspacePath || undefined);
+      setPrerequisiteReport(report);
+    } catch (error) {
+      setMessage(formatError(error, "run prerequisite checks"));
+    } finally {
+      setChecksBusy(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -60,6 +211,7 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
           targetExists: false,
           errors: [],
         });
+        void refreshPrerequisites(state.workspaceRoot);
       })
       .catch((error) => {
         if (!cancelled) setMessage(formatError(error, "load workspace setup"));
@@ -75,6 +227,8 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
     return "git clone git@github.com:spletnik/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks";
   }, [clonePlan, setupState]);
 
+  const activeWorkspaceForChecks = validation?.valid ? selectedPath : setupState?.workspaceRoot;
+
   const handleValidateSelected = async () => {
     setBusy(true);
     setMessage(null);
@@ -86,6 +240,9 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
           ? "Workspace markers look good. You can connect this folder."
           : "This folder is not a valid km-repo-tasks workspace yet.",
       );
+      if (result.valid) {
+        await refreshPrerequisites(selectedPath);
+      }
     } catch (error) {
       setMessage(formatError(error, "validate workspace"));
     } finally {
@@ -242,6 +399,12 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
 
         {message ? <div className="workspace-setup-message">{message}</div> : null}
       </div>
+
+      <PrerequisitePanel
+        report={prerequisiteReport}
+        busy={checksBusy}
+        onRetry={() => void refreshPrerequisites(activeWorkspaceForChecks)}
+      />
     </section>
   );
 }

@@ -40,6 +40,24 @@ export type WorkspaceClonePlan = {
   errors: string[];
 };
 
+export type PrerequisiteCheckResult = {
+  id: string;
+  title: string;
+  severity: "required" | "warning";
+  status: "passed" | "failed" | "warning" | "pending";
+  explanation: string;
+  command: string | null;
+  outputSummary: string | null;
+  remediationCommand: string | null;
+  docsUrl: string | null;
+  retryable: boolean;
+};
+
+export type PrerequisiteCheckReport = {
+  checks: PrerequisiteCheckResult[];
+  setupLog: string[];
+};
+
 export type EpicSummary = {
   id: string;
   slug: string;

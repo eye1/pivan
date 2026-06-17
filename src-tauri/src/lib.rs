@@ -4,6 +4,7 @@ mod file_watcher;
 mod git_ops;
 mod memory_ops;
 mod pi_rpc_ops;
+mod prerequisite_ops;
 mod screenshot_ops;
 mod session_id_ops;
 pub mod single_instance;
@@ -276,6 +277,17 @@ async fn clone_workspace(
     .map_err(|err| format!("Workspace clone job failed to join: {err}"))??;
     start_workspace_runtime(&app, std::path::Path::new(&summary.root))?;
     Ok(summary)
+}
+
+#[tauri::command]
+async fn run_prerequisite_checks(
+    workspace_path: Option<String>,
+) -> Result<prerequisite_ops::PrerequisiteCheckReport, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        prerequisite_ops::run_prerequisite_checks(workspace_path)
+    })
+    .await
+    .map_err(|err| format!("Prerequisite check job failed to join: {err}"))
 }
 
 #[tauri::command]
@@ -727,6 +739,7 @@ pub fn run() {
             select_workspace_root,
             prepare_workspace_clone,
             clone_workspace,
+            run_prerequisite_checks,
             read_workspace_directory,
             read_workspace_file,
             read_workspace_asset_data_url,

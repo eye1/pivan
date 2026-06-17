@@ -8,12 +8,16 @@ const {
   mockSelectWorkspaceRoot,
   mockPrepareWorkspaceClone,
   mockCloneWorkspace,
+  mockRunPrerequisiteChecks,
+  mockOpenUrl,
 } = vi.hoisted(() => ({
   mockGetSetupState: vi.fn(),
   mockValidateWorkspaceRoot: vi.fn(),
   mockSelectWorkspaceRoot: vi.fn(),
   mockPrepareWorkspaceClone: vi.fn(),
   mockCloneWorkspace: vi.fn(),
+  mockRunPrerequisiteChecks: vi.fn(),
+  mockOpenUrl: vi.fn(),
 }));
 
 vi.mock("../services/workspace", () => ({
@@ -24,6 +28,11 @@ vi.mock("../services/workspace", () => ({
     mockPrepareWorkspaceClone(targetPath, remote),
   cloneWorkspace: (targetPath: string, confirmed: boolean, remote?: string) =>
     mockCloneWorkspace(targetPath, confirmed, remote),
+  runPrerequisiteChecks: (workspacePath?: string) => mockRunPrerequisiteChecks(workspacePath),
+}));
+
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: (url: string) => mockOpenUrl(url),
 }));
 
 const setupState = {
@@ -44,6 +53,35 @@ describe("WorkspaceSetupWizard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetSetupState.mockResolvedValue(setupState);
+    mockRunPrerequisiteChecks.mockResolvedValue({
+      checks: [
+        {
+          id: "git",
+          title: "Git",
+          severity: "required",
+          status: "passed",
+          explanation: "Git is available.",
+          command: "git --version",
+          outputSummary: "git version 2.0",
+          remediationCommand: null,
+          docsUrl: "https://example.com/docs",
+          retryable: true,
+        },
+        {
+          id: "gh-auth",
+          title: "GitHub CLI",
+          severity: "warning",
+          status: "warning",
+          explanation: "gh is optional.",
+          command: "gh auth status",
+          outputSummary: "not logged in",
+          remediationCommand: "gh auth login",
+          docsUrl: "https://example.com/gh",
+          retryable: true,
+        },
+      ],
+      setupLog: ["Git: passed via `git --version`"],
+    });
   });
 
   it("validates and connects an existing workspace only after markers pass", async () => {
@@ -58,15 +96,31 @@ describe("WorkspaceSetupWizard", () => {
 
     render(<WorkspaceSetupWizard onWorkspaceReady={onWorkspaceReady} />);
 
+    expect(await screen.findByText("Prerequisite checks")).toBeDefined();
     fireEvent.change(await screen.findByLabelText(/Existing/), { target: { value: "/workspace" } });
     expect(screen.getByRole("button", { name: "Use this workspace" })).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Validate folder" }));
     await screen.findByText("Workspace markers look good. You can connect this folder.");
+    await waitFor(() => expect(mockRunPrerequisiteChecks).toHaveBeenCalledWith("/workspace"));
 
     fireEvent.click(screen.getByRole("button", { name: "Use this workspace" }));
     await waitFor(() => expect(mockSelectWorkspaceRoot).toHaveBeenCalledWith("/workspace"));
     expect(onWorkspaceReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders prerequisite warning cards with copy and docs actions", async () => {
+    Object.defineProperty(navigator, "clipboard", {
+      configurable: true,
+      value: { writeText: vi.fn(() => Promise.resolve()) },
+    });
+    render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
+
+    await screen.findByText("GitHub CLI");
+    fireEvent.click(screen.getByRole("button", { name: "Copy fix" }));
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("gh auth login");
+    fireEvent.click(screen.getAllByRole("button", { name: "Open docs" })[0]);
+    expect(mockOpenUrl).toHaveBeenCalledWith("https://example.com/docs");
   });
 
   it("requires clone review before the confirmed git clone action is enabled", async () => {
