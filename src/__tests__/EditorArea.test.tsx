@@ -7,7 +7,7 @@ import { renderWithProviders } from "./test-utils";
 import { EditorArea } from "../surfaces/EditorArea";
 import type { OpenTab, MarkdownMode } from "../types";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
-import { tabsSlice } from "../store/slices/tabsSlice";
+import { aiMessageTabOpened, tabsSlice } from "../store/slices/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
@@ -305,6 +305,38 @@ describe("EditorArea component", () => {
     expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
 
     fireEvent.keyDown(window, { key: "k", metaKey: true, shiftKey: true });
+
+    await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
+    expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
+    expect(store.getState().uiPrefs.cockpitVisible).toBe(true);
+    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
+  it("keeps cockpit navigation explicit after Kanban opens over cockpit and an AI message tab is opened", async () => {
+    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
+    const state = makeTabStoreState([fileTab], LIVE_COCKPIT_TAB_ID);
+    state.tabs.previousActiveTabId = fileTab.id;
+    state.uiPrefs.cockpitVisible = true;
+    const store = createTestStore(state);
+    renderEditorArea(store);
+
+    fireEvent.click(screen.getByTitle("Open Kanban board (⌘⇧B)"));
+    expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
+
+    store.dispatch(
+      aiMessageTabOpened({
+        id: "assistant-1",
+        kind: "assistant",
+        label: "assistant",
+        body: "Assistant answer",
+        ts: 1000,
+      }),
+    );
+
+    await waitFor(() => expect(screen.getByText("assistant message")).toBeDefined());
+    expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
+
+    fireEvent.click(screen.getByTitle("Toggle cockpit (⌘⇧K)"));
 
     await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
     expect(screen.queryByTestId("mock-kanban-board")).toBeNull();

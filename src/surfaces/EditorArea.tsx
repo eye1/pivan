@@ -295,8 +295,8 @@ export function EditorArea() {
   }, []);
 
   const handleCockpitToggle = useCallback(() => {
+    hideKanbanBoard();
     if (showKanbanBoard) {
-      hideKanbanBoard();
       dispatch(userCockpitShown());
       dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
       return;
