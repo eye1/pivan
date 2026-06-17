@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 
 // App.tsx imports ~12 custom hooks and Tauri services at module level.
 // A full render test requires mocking the entire dependency tree.
@@ -8,6 +8,18 @@ import { describe, it, expect, vi } from "vitest";
 vi.mock("@tauri-apps/api/event", () => ({
   listen: vi.fn(() => Promise.resolve(() => {})),
 }));
+
+const mocks = vi.hoisted(() => ({
+  startDragging: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => ({ startDragging: mocks.startDragging }),
+}));
+
+beforeEach(() => {
+  mocks.startDragging.mockClear();
+});
 
 vi.mock("../store/hooks", () => ({
   useAppDispatch: () => vi.fn(),
@@ -221,5 +233,18 @@ describe("App", () => {
     const { default: App } = await import("../App");
     const { container } = render(<App />);
     expect(container.querySelector(".app-shell")).toBeDefined();
+  });
+
+  it("renders the Tauri window drag strip", async () => {
+    const { fireEvent, render } = await import("@testing-library/react");
+    const { default: App } = await import("../App");
+    const { container } = render(<App />);
+    const dragStrip = container.querySelector(".window-drag-strip");
+
+    expect(dragStrip).toBeDefined();
+    expect(dragStrip?.hasAttribute("data-tauri-drag-region")).toBe(true);
+
+    fireEvent.mouseDown(dragStrip!, { button: 0 });
+    expect(mocks.startDragging).toHaveBeenCalledOnce();
   });
 });

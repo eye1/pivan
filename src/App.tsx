@@ -1,4 +1,5 @@
-import { useRef, type RefObject } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { useRef, type MouseEvent, type RefObject } from "react";
 import { type TreeApi } from "react-arborist";
 import "./App.css";
 import { useAppDispatch, useAppSelector } from "./store/hooks";
@@ -67,6 +68,12 @@ function App() {
   useAppLifecycle();
   useDevBridge();
 
+  const startWindowDrag = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    void getCurrentWindow().startDragging();
+  };
+
   // Render
 
   return (
@@ -95,6 +102,14 @@ function App() {
           </button>
         </div>
       ))}
+
+      <div
+        className="window-drag-strip"
+        data-tauri-drag-region
+        aria-hidden="true"
+        title="Drag to move the window"
+        onMouseDown={startWindowDrag}
+      />
 
       <main
         ref={workspaceLayoutRef}
