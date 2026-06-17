@@ -58,6 +58,19 @@ export type PrerequisiteCheckReport = {
   setupLog: string[];
 };
 
+export type PiReadinessReport = {
+  status: "missing" | "rpc-failed" | "no-model" | "ready" | "degraded" | "unknown";
+  summary: string;
+  piPath: string | null;
+  version: string | null;
+  selectedModel: string | null;
+  modelCount: number;
+  agentDir: string;
+  smokeCommand: string | null;
+  checks: PrerequisiteCheckResult[];
+  setupLog: string[];
+};
+
 export type EpicSummary = {
   id: string;
   slug: string;

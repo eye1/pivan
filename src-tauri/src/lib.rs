@@ -291,6 +291,13 @@ async fn run_prerequisite_checks(
 }
 
 #[tauri::command]
+async fn run_pi_readiness_check() -> Result<prerequisite_ops::PiReadinessReport, String> {
+    tauri::async_runtime::spawn_blocking(prerequisite_ops::run_pi_readiness_check)
+        .await
+        .map_err(|err| format!("Pi readiness check job failed to join: {err}"))
+}
+
+#[tauri::command]
 fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry>, String> {
     workspace_ops::read_workspace_directory(path)
 }
@@ -740,6 +747,7 @@ pub fn run() {
             prepare_workspace_clone,
             clone_workspace,
             run_prerequisite_checks,
+            run_pi_readiness_check,
             read_workspace_directory,
             read_workspace_file,
             read_workspace_asset_data_url,

@@ -9,6 +9,7 @@ const {
   mockPrepareWorkspaceClone,
   mockCloneWorkspace,
   mockRunPrerequisiteChecks,
+  mockRunPiReadinessCheck,
   mockOpenUrl,
 } = vi.hoisted(() => ({
   mockGetSetupState: vi.fn(),
@@ -17,6 +18,7 @@ const {
   mockPrepareWorkspaceClone: vi.fn(),
   mockCloneWorkspace: vi.fn(),
   mockRunPrerequisiteChecks: vi.fn(),
+  mockRunPiReadinessCheck: vi.fn(),
   mockOpenUrl: vi.fn(),
 }));
 
@@ -29,6 +31,10 @@ vi.mock("../services/workspace", () => ({
   cloneWorkspace: (targetPath: string, confirmed: boolean, remote?: string) =>
     mockCloneWorkspace(targetPath, confirmed, remote),
   runPrerequisiteChecks: (workspacePath?: string) => mockRunPrerequisiteChecks(workspacePath),
+}));
+
+vi.mock("../services/piReadiness", () => ({
+  runPiReadinessCheck: () => mockRunPiReadinessCheck(),
 }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -81,6 +87,18 @@ describe("WorkspaceSetupWizard", () => {
         },
       ],
       setupLog: ["Git: passed via `git --version`"],
+    });
+    mockRunPiReadinessCheck.mockResolvedValue({
+      status: "ready",
+      summary: "Pi is ready for RepoHub GUI AI sessions.",
+      piPath: "/usr/local/bin/pi",
+      version: "0.78.0",
+      selectedModel: "anthropic/claude-sonnet-4",
+      modelCount: 1,
+      agentDir: "/Users/dev/.pi/agent",
+      smokeCommand: "pi --tools read,grep,find,ls --no-session -p 'Reply with READY.'",
+      checks: [],
+      setupLog: [],
     });
   });
 

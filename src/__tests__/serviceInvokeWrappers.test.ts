@@ -28,6 +28,7 @@ import {
   writeWorkspaceFile,
 } from "../services/workspace";
 import { startDictation, stopDictation } from "../services/dictation";
+import { runPiReadinessCheck } from "../services/piReadiness";
 import {
   piRpcStartSession,
   piRpcSendInput,
@@ -222,6 +223,14 @@ describe("service invoke wrappers", () => {
 
     expect(mockInvoke).toHaveBeenNthCalledWith(1, "start_dictation");
     expect(mockInvoke).toHaveBeenNthCalledWith(2, "stop_dictation");
+  });
+
+  it("calls Pi readiness check", async () => {
+    mockInvoke.mockResolvedValueOnce({ status: "ready" });
+
+    await expect(runPiReadinessCheck()).resolves.toEqual({ status: "ready" });
+
+    expect(mockInvoke).toHaveBeenCalledWith("run_pi_readiness_check");
   });
 
   it("calls pi-rpc commands with the expected payloads", async () => {

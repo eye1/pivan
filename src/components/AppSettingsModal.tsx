@@ -1,6 +1,7 @@
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { hideDoneToggled } from "../store/slices/uiPrefsSlice";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
+import { PiReadinessPanel } from "./PiReadinessPanel";
 
 export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const dispatch = useAppDispatch();
@@ -44,6 +45,8 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
             />
           </label>
         </section>
+
+        <PiReadinessPanel />
 
         <div className="artifact-actions modal-actions">
           <button className="secondary-button compact-button" onClick={onClose}>

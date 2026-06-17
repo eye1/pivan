@@ -1,7 +1,10 @@
 use serde::Serialize;
+use serde_json::Value as JsonValue;
 use std::env;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -33,6 +36,21 @@ pub(crate) struct PrerequisiteCheckResult {
     remediation_command: Option<String>,
     docs_url: Option<String>,
     retryable: bool,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PiReadinessReport {
+    status: String,
+    summary: String,
+    pi_path: Option<String>,
+    version: Option<String>,
+    selected_model: Option<String>,
+    model_count: usize,
+    agent_dir: String,
+    smoke_command: Option<String>,
+    checks: Vec<PrerequisiteCheckResult>,
+    setup_log: Vec<String>,
 }
 
 struct CommandRun {
@@ -100,24 +118,210 @@ pub(crate) fn run_prerequisite_checks(workspace_path: Option<String>) -> Prerequ
         check_harness_validation(workspace_path.as_deref()),
     ];
 
-    let setup_log = checks
-        .iter()
-        .map(|check| {
-            let command = check
-                .command
-                .as_deref()
-                .map(|value| format!(" via `{value}`"))
-                .unwrap_or_default();
-            let action = check
-                .remediation_command
-                .as_deref()
-                .map(|value| format!(" Next: `{value}`"))
-                .unwrap_or_default();
-            format!("{}: {}{}{}", check.title, check.status, command, action)
-        })
-        .collect();
+    let setup_log = build_setup_log(&checks);
 
     PrerequisiteCheckReport { checks, setup_log }
+}
+
+pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
+    let agent_dir = pi_agent_dir_path();
+    let agent_dir_text = agent_dir.display().to_string();
+    let settings_path = agent_dir.join("settings.json");
+    let selected_model = read_selected_model(&settings_path);
+    let mut checks = Vec::new();
+
+    let Some(pi_path) = locate_pi_binary() else {
+        checks.push(result!(
+            "pi-cli",
+            "Pi CLI",
+            "required",
+            "failed",
+            "Pi CLI is required because RepoHub GUI starts AI sessions through `pi --mode rpc`.",
+            Some("which pi".to_string()),
+            Some("pi binary not found in PATH or known locations".to_string()),
+            Some("npm install -g --ignore-scripts @earendil-works/pi-coding-agent"),
+            Some(PI_DOCS_URL),
+            true,
+        ));
+        let setup_log = build_setup_log(&checks);
+        return PiReadinessReport {
+            status: "missing".to_string(),
+            summary: "Install Pi before starting a RepoHub AI session.".to_string(),
+            pi_path: None,
+            version: None,
+            selected_model,
+            model_count: 0,
+            agent_dir: agent_dir_text,
+            smoke_command: None,
+            checks,
+            setup_log,
+        };
+    };
+
+    let version_run = run_command(&pi_path, &["--version"], None, Duration::from_secs(5));
+    let version = version_run
+        .success()
+        .then(|| version_run.stdout.trim().to_string())
+        .filter(|value| !value.is_empty());
+    checks.push(if version_run.success() {
+        result!(
+            "pi-cli",
+            "Pi CLI",
+            "required",
+            "passed",
+            "Pi CLI is installed and versioned.",
+            Some(version_run.command.clone()),
+            Some(format!(
+                "{}\nfound at {}",
+                summarize_run(&version_run),
+                pi_path
+            )),
+            None,
+            Some(PI_DOCS_URL),
+            true,
+        )
+    } else {
+        result!(
+            "pi-cli",
+            "Pi CLI",
+            "required",
+            "failed",
+            "Pi was found, but it did not return a version within the bounded check.",
+            Some(version_run.command.clone()),
+            Some(summarize_run(&version_run)),
+            Some("npm install -g --ignore-scripts @earendil-works/pi-coding-agent"),
+            Some(PI_DOCS_URL),
+            true,
+        )
+    });
+
+    if !version_run.success() {
+        let setup_log = build_setup_log(&checks);
+        return PiReadinessReport {
+            status: "unknown".to_string(),
+            summary: "Pi was found, but the CLI version check failed.".to_string(),
+            pi_path: Some(pi_path),
+            version,
+            selected_model,
+            model_count: 0,
+            agent_dir: agent_dir_text,
+            smoke_command: None,
+            checks,
+            setup_log,
+        };
+    }
+
+    let rpc = run_rpc_models_check(&pi_path, selected_model.as_deref());
+    checks.push(if rpc.success {
+        result!(
+            "pi-rpc",
+            "Pi RPC",
+            "required",
+            "passed",
+            "Pi RPC answered a bounded `get_available_models` request without loading project resources.",
+            Some(rpc.command.clone()),
+            Some(rpc.output_summary.clone()),
+            None,
+            Some(PI_DOCS_URL),
+            true,
+        )
+    } else {
+        result!(
+            "pi-rpc",
+            "Pi RPC",
+            "required",
+            "failed",
+            "Pi was found, but `pi --mode rpc` could not answer the readiness request.",
+            Some(rpc.command.clone()),
+            Some(rpc.output_summary.clone()),
+            Some("pi --mode rpc"),
+            Some(PI_DOCS_URL),
+            true,
+        )
+    });
+
+    if !rpc.success {
+        let setup_log = build_setup_log(&checks);
+        return PiReadinessReport {
+            status: "rpc-failed".to_string(),
+            summary: "Pi is installed, but RPC startup/readiness failed.".to_string(),
+            pi_path: Some(pi_path),
+            version,
+            selected_model,
+            model_count: 0,
+            agent_dir: agent_dir_text,
+            smoke_command: None,
+            checks,
+            setup_log,
+        };
+    }
+
+    checks.push(if rpc.model_count > 0 {
+        result!(
+            "pi-models",
+            "Models/auth",
+            "required",
+            "passed",
+            "Pi returned at least one available model. This indicates a usable provider/model path is visible to Pi without exposing secrets.",
+            Some("get_available_models".to_string()),
+            Some(format!("{} available model(s)", rpc.model_count)),
+            None,
+            Some(PI_DOCS_URL),
+            true,
+        )
+    } else {
+        result!(
+            "pi-models",
+            "Models/auth",
+            "required",
+            "failed",
+            "Pi RPC started, but no available models were returned. Set up `/login` or API-key/provider config before starting RepoHub AI work.",
+            Some("get_available_models".to_string()),
+            Some("0 available models".to_string()),
+            Some("Open `pi`, run `/login`, or configure API-key env vars / ~/.pi/agent/models.json"),
+            Some(PI_DOCS_URL),
+            true,
+        )
+    });
+
+    let default_model_status =
+        default_model_check_status(&selected_model, rpc.selected_model_found);
+    checks.push(default_model_status);
+
+    let (status, summary, smoke_command) = if rpc.model_count == 0 {
+        (
+            "no-model".to_string(),
+            "Pi RPC works, but no usable model/auth path is visible yet.".to_string(),
+            None,
+        )
+    } else if selected_model.is_some() && !rpc.selected_model_found {
+        (
+            "degraded".to_string(),
+            "Pi has available models, but the configured default model was not returned."
+                .to_string(),
+            Some(non_mutating_smoke_command()),
+        )
+    } else {
+        (
+            "ready".to_string(),
+            "Pi is ready for RepoHub GUI AI sessions.".to_string(),
+            Some(non_mutating_smoke_command()),
+        )
+    };
+
+    let setup_log = build_setup_log(&checks);
+    PiReadinessReport {
+        status,
+        summary,
+        pi_path: Some(pi_path),
+        version,
+        selected_model,
+        model_count: rpc.model_count,
+        agent_dir: agent_dir_text,
+        smoke_command,
+        checks,
+        setup_log,
+    }
 }
 
 fn check_git() -> PrerequisiteCheckResult {
@@ -538,6 +742,245 @@ fn summarize_run(run: &CommandRun) -> String {
     summary
 }
 
+fn build_setup_log(checks: &[PrerequisiteCheckResult]) -> Vec<String> {
+    checks
+        .iter()
+        .map(|check| {
+            let command = check
+                .command
+                .as_deref()
+                .map(|value| format!(" via `{value}`"))
+                .unwrap_or_default();
+            let action = check
+                .remediation_command
+                .as_deref()
+                .map(|value| format!(" Next: `{value}`"))
+                .unwrap_or_default();
+            format!("{}: {}{}{}", check.title, check.status, command, action)
+        })
+        .collect()
+}
+
+struct RpcModelsRun {
+    command: String,
+    success: bool,
+    output_summary: String,
+    model_count: usize,
+    selected_model_found: bool,
+}
+
+fn run_rpc_models_check(pi_path: &str, selected_model: Option<&str>) -> RpcModelsRun {
+    let args = [
+        "--mode",
+        "rpc",
+        "--offline",
+        "--no-context-files",
+        "--no-extensions",
+        "--no-skills",
+        "--no-prompt-templates",
+        "--no-themes",
+        "--no-session",
+    ];
+    let command = display_command(pi_path, &args);
+    let mut child = match Command::new(pi_path)
+        .args(args)
+        .env("PI_OFFLINE", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+    {
+        Ok(child) => child,
+        Err(err) => {
+            return RpcModelsRun {
+                command,
+                success: false,
+                output_summary: format!("failed to start command: {err}"),
+                model_count: 0,
+                selected_model_found: false,
+            }
+        }
+    };
+
+    if let Some(stdin) = child.stdin.as_mut() {
+        if let Err(err) = stdin.write_all(b"{\"type\":\"get_available_models\"}\n") {
+            let _ = child.kill();
+            return RpcModelsRun {
+                command,
+                success: false,
+                output_summary: format!("failed to write RPC readiness request: {err}"),
+                model_count: 0,
+                selected_model_found: false,
+            };
+        }
+    }
+
+    let Some(stdout) = child.stdout.take() else {
+        let _ = child.kill();
+        return RpcModelsRun {
+            command,
+            success: false,
+            output_summary: "failed to capture Pi RPC stdout".to_string(),
+            model_count: 0,
+            selected_model_found: false,
+        };
+    };
+
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
+        let mut line = String::new();
+        let result = reader
+            .read_line(&mut line)
+            .map(|_| line)
+            .map_err(|err| err.to_string());
+        let _ = tx.send(result);
+    });
+
+    let line = match rx.recv_timeout(Duration::from_secs(7)) {
+        Ok(Ok(line)) => line,
+        Ok(Err(err)) => {
+            let _ = child.kill();
+            return RpcModelsRun {
+                command,
+                success: false,
+                output_summary: format!("failed to read Pi RPC response: {err}"),
+                model_count: 0,
+                selected_model_found: false,
+            };
+        }
+        Err(_) => {
+            let _ = child.kill();
+            return RpcModelsRun {
+                command,
+                success: false,
+                output_summary: "Pi RPC readiness request timed out".to_string(),
+                model_count: 0,
+                selected_model_found: false,
+            };
+        }
+    };
+
+    let _ = child.kill();
+    let _ = child.wait();
+
+    match parse_rpc_models_response(&line, selected_model) {
+        Ok((model_count, selected_model_found)) => RpcModelsRun {
+            command,
+            success: true,
+            output_summary: format!("Pi RPC returned {model_count} available model(s)"),
+            model_count,
+            selected_model_found,
+        },
+        Err(err) => RpcModelsRun {
+            command,
+            success: false,
+            output_summary: err,
+            model_count: 0,
+            selected_model_found: false,
+        },
+    }
+}
+
+fn parse_rpc_models_response(
+    raw: &str,
+    selected_model: Option<&str>,
+) -> Result<(usize, bool), String> {
+    let value: JsonValue = serde_json::from_str(raw.trim())
+        .map_err(|err| format!("failed to parse Pi RPC response: {err}"))?;
+    if value.get("success").and_then(|v| v.as_bool()) == Some(false) {
+        return Err(value
+            .get("error")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Pi RPC returned success=false")
+            .to_string());
+    }
+    let models = value
+        .get("data")
+        .and_then(|data| data.get("models"))
+        .and_then(|models| models.as_array())
+        .ok_or_else(|| "Pi RPC response did not include data.models".to_string())?;
+    let selected_model_found = selected_model.is_some_and(|selected| {
+        models.iter().any(|model| {
+            let provider = model.get("provider").and_then(|value| value.as_str());
+            let id = model.get("id").and_then(|value| value.as_str());
+            matches!((provider, id), (Some(provider), Some(id)) if format!("{provider}/{id}") == selected)
+        })
+    });
+    Ok((models.len(), selected_model_found))
+}
+
+fn pi_agent_dir_path() -> PathBuf {
+    env::var("PI_CODING_AGENT_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| {
+            env::var("HOME")
+                .map(|home| Path::new(&home).join(".pi/agent"))
+                .unwrap_or_else(|_| PathBuf::from(".pi/agent"))
+        })
+}
+
+fn read_selected_model(settings_path: &Path) -> Option<String> {
+    let content = std::fs::read_to_string(settings_path).ok()?;
+    let settings: JsonValue = serde_json::from_str(&content).ok()?;
+    let provider = settings.get("defaultProvider")?.as_str()?.trim();
+    let model = settings.get("defaultModel")?.as_str()?.trim();
+    if provider.is_empty() || model.is_empty() {
+        None
+    } else {
+        Some(format!("{provider}/{model}"))
+    }
+}
+
+fn default_model_check_status(
+    selected_model: &Option<String>,
+    selected_model_found: bool,
+) -> PrerequisiteCheckResult {
+    match selected_model {
+        Some(model) if selected_model_found => result!(
+            "pi-default-model",
+            "Default model",
+            "warning",
+            "passed",
+            "The configured default provider/model is present in Pi's available model list.",
+            None,
+            Some(model.clone()),
+            None,
+            Some(PI_DOCS_URL),
+            true,
+        ),
+        Some(model) => result!(
+            "pi-default-model",
+            "Default model",
+            "warning",
+            "warning",
+            "A default provider/model is configured, but it was not returned by Pi's available model check.",
+            None,
+            Some(model.clone()),
+            Some("Open `pi`, run `/model`, and select a model that appears in the list"),
+            Some(PI_DOCS_URL),
+            true,
+        ),
+        None => result!(
+            "pi-default-model",
+            "Default model",
+            "warning",
+            "pending",
+            "No explicit default provider/model was found in global Pi settings. Pi can still use CLI defaults or prompt for model selection.",
+            None,
+            Some("missing ~/.pi/agent/settings.json defaultProvider/defaultModel".to_string()),
+            Some("Open `pi`, run `/model`, or set defaultProvider/defaultModel in ~/.pi/agent/settings.json"),
+            Some(PI_DOCS_URL),
+            true,
+        ),
+    }
+}
+
+fn non_mutating_smoke_command() -> String {
+    "pi --tools read,grep,find,ls --no-session -p 'Reply with READY and do not modify files.'"
+        .to_string()
+}
+
 fn github_ssh_authenticated(output: &str) -> bool {
     output.contains("successfully authenticated")
         || output.contains("You've successfully authenticated")
@@ -625,5 +1068,49 @@ mod tests {
     fn test_shell_quote_preserves_simple_commands_and_quotes_spaces() {
         assert_eq!(shell_quote("git"), "git");
         assert_eq!(shell_quote("RepoHub GUI.app"), "'RepoHub GUI.app'");
+    }
+
+    #[test]
+    fn test_parse_rpc_models_response_counts_models_and_matches_default() {
+        let raw = r#"{
+          "type":"response",
+          "command":"get_available_models",
+          "success":true,
+          "data":{"models":[
+            {"provider":"anthropic","id":"claude-sonnet-4"},
+            {"provider":"openai","id":"gpt-5"}
+          ]}
+        }"#;
+
+        assert_eq!(
+            parse_rpc_models_response(raw, Some("openai/gpt-5")).unwrap(),
+            (2, true)
+        );
+        assert_eq!(
+            parse_rpc_models_response(raw, Some("google/gemini")).unwrap(),
+            (2, false)
+        );
+    }
+
+    #[test]
+    fn test_parse_rpc_models_response_rejects_missing_models() {
+        let err = parse_rpc_models_response(r#"{"success":true,"data":{}}"#, None).unwrap_err();
+        assert!(err.contains("data.models"));
+    }
+
+    #[test]
+    fn test_read_selected_model_from_settings() {
+        let temp = tempfile::tempdir().unwrap();
+        let settings_path = temp.path().join("settings.json");
+        std::fs::write(
+            &settings_path,
+            r#"{"defaultProvider":"anthropic","defaultModel":"claude-sonnet-4"}"#,
+        )
+        .unwrap();
+
+        assert_eq!(
+            read_selected_model(&settings_path),
+            Some("anthropic/claude-sonnet-4".to_string())
+        );
     }
 }

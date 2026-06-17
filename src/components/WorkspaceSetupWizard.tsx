@@ -16,6 +16,7 @@ import {
   validateWorkspaceRoot,
 } from "../services/workspace";
 import { formatError } from "../lib/format";
+import { PiReadinessPanel } from "./PiReadinessPanel";
 
 type SetupStep = "select" | "clone";
 
@@ -405,6 +406,7 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
         busy={checksBusy}
         onRetry={() => void refreshPrerequisites(activeWorkspaceForChecks)}
       />
+      <PiReadinessPanel />
     </section>
   );
 }

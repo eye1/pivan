@@ -4,6 +4,18 @@ import { AppSettingsModal } from "../components/AppSettingsModal";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 
+const { mockRunPiReadinessCheck } = vi.hoisted(() => ({
+  mockRunPiReadinessCheck: vi.fn(),
+}));
+
+vi.mock("../services/piReadiness", () => ({
+  runPiReadinessCheck: () => mockRunPiReadinessCheck(),
+}));
+
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: vi.fn(),
+}));
+
 function renderModal() {
   const onClose = vi.fn();
   const store = createTestStore();
@@ -13,6 +25,18 @@ function renderModal() {
 
 beforeEach(() => {
   localStorage.clear();
+  mockRunPiReadinessCheck.mockResolvedValue({
+    status: "ready",
+    summary: "Pi is ready for RepoHub GUI AI sessions.",
+    piPath: "/usr/local/bin/pi",
+    version: "0.78.0",
+    selectedModel: null,
+    modelCount: 1,
+    agentDir: "/Users/dev/.pi/agent",
+    smokeCommand: "pi --tools read,grep,find,ls --no-session -p 'Reply with READY.'",
+    checks: [],
+    setupLog: [],
+  });
 });
 
 describe("AppSettingsModal", () => {
@@ -22,6 +46,7 @@ describe("AppSettingsModal", () => {
     expect(screen.getByRole("dialog", { name: "App Settings" })).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: /Auto-commit/i })).toBeNull();
     expect(screen.getByRole("checkbox", { name: /Hide completed tasks/i })).toBeTruthy();
+    expect(screen.getByLabelText("Pi readiness status")).toBeTruthy();
   });
 
   it("toggles hide completed tasks through the existing uiPrefs persistence path", () => {

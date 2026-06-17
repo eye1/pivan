@@ -1,0 +1,217 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { useEffect, useState } from "react";
+import type { PiReadinessReport, PrerequisiteCheckResult } from "../types";
+import { formatError } from "../lib/format";
+import { runPiReadinessCheck } from "../services/piReadiness";
+
+function statusLabel(status: PrerequisiteCheckResult["status"]) {
+  switch (status) {
+    case "passed":
+      return "Passed";
+    case "failed":
+      return "Needs action";
+    case "warning":
+      return "Warning";
+    case "pending":
+      return "Pending";
+  }
+}
+
+function readinessLabel(status: PiReadinessReport["status"]) {
+  switch (status) {
+    case "ready":
+      return "Ready";
+    case "degraded":
+      return "Degraded";
+    case "missing":
+      return "Pi missing";
+    case "rpc-failed":
+      return "RPC failed";
+    case "no-model":
+      return "Model setup needed";
+    case "unknown":
+      return "Unknown";
+  }
+}
+
+function copyText(text: string | null) {
+  if (!text || !navigator.clipboard) return;
+  void navigator.clipboard.writeText(text);
+}
+
+function PiReadinessCheckCard({ check }: { check: PrerequisiteCheckResult }) {
+  return (
+    <article className={`workspace-check-card pi-readiness-check ${check.status}`}>
+      <header>
+        <div>
+          <h4>{check.title}</h4>
+          <p>{check.explanation}</p>
+        </div>
+        <span className={`workspace-check-status ${check.status}`}>
+          {statusLabel(check.status)}
+        </span>
+      </header>
+      {check.command ? (
+        <div className="workspace-check-command">
+          <span>Check</span>
+          <code>{check.command}</code>
+        </div>
+      ) : null}
+      {check.outputSummary ? <pre>{check.outputSummary}</pre> : null}
+      <div className="workspace-check-actions">
+        {check.remediationCommand ? (
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => copyText(check.remediationCommand)}
+          >
+            Copy next action
+          </button>
+        ) : null}
+        {check.docsUrl ? (
+          <button
+            type="button"
+            className="secondary-button"
+            onClick={() => void openUrl(check.docsUrl!)}
+          >
+            Open docs
+          </button>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+export function PiReadinessPanel() {
+  const [report, setReport] = useState<PiReadinessReport | null>(null);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void runPiReadinessCheck()
+      .then((nextReport) => {
+        if (!cancelled) setReport(nextReport);
+      })
+      .catch((readinessError: unknown) => {
+        if (!cancelled) setError(formatError(readinessError, "check Pi readiness"));
+      })
+      .finally(() => {
+        if (!cancelled) setBusy(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const refresh = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setReport(await runPiReadinessCheck());
+    } catch (readinessError) {
+      setError(formatError(readinessError, "check Pi readiness"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const requiredFailures = report?.checks.filter(
+    (check) => check.severity === "required" && check.status === "failed",
+  ).length;
+
+  return (
+    <section className="pi-readiness-panel" aria-label="Pi readiness status">
+      <div className="pi-readiness-header">
+        <div>
+          <div className="workspace-setup-eyebrow">Pi readiness</div>
+          <h3>AI session readiness</h3>
+          <p>
+            Read-only checks verify Pi CLI, RPC startup, available model/auth state, and beginner
+            next actions before you start a RepoHub AI session.
+          </p>
+        </div>
+        <button type="button" className="secondary-button" onClick={refresh} disabled={busy}>
+          {busy ? "Checking…" : "Retry Pi checks"}
+        </button>
+      </div>
+
+      {error ? <div className="workspace-setup-message warning">{error}</div> : null}
+
+      {report ? (
+        <>
+          <div className={`pi-readiness-summary ${report.status}`}>
+            <span>{readinessLabel(report.status)}</span>
+            <p>{report.summary}</p>
+          </div>
+          <dl className="pi-readiness-facts">
+            <div>
+              <dt>Pi path</dt>
+              <dd>{report.piPath ?? "Not found"}</dd>
+            </div>
+            <div>
+              <dt>Version</dt>
+              <dd>{report.version ?? "Unknown"}</dd>
+            </div>
+            <div>
+              <dt>Models</dt>
+              <dd>{report.modelCount}</dd>
+            </div>
+            <div>
+              <dt>Default model</dt>
+              <dd>{report.selectedModel ?? "Not configured"}</dd>
+            </div>
+            <div>
+              <dt>Pi config</dt>
+              <dd>{report.agentDir}</dd>
+            </div>
+          </dl>
+
+          {requiredFailures ? (
+            <div className="workspace-setup-message warning">
+              {requiredFailures} required Pi check{requiredFailures === 1 ? "" : "s"} need action.
+            </div>
+          ) : null}
+
+          {report.smokeCommand ? (
+            <div className="pi-readiness-smoke">
+              <div>
+                <strong>Optional non-mutating smoke</strong>
+                <p>
+                  Copy this terminal command only when you want Pi to perform a safe prompt check.
+                </p>
+              </div>
+              <code>{report.smokeCommand}</code>
+              <button
+                type="button"
+                className="secondary-button"
+                onClick={() => copyText(report.smokeCommand)}
+              >
+                Copy smoke
+              </button>
+            </div>
+          ) : null}
+
+          <div className="pi-readiness-check-grid">
+            {report.checks.map((check) => (
+              <PiReadinessCheckCard key={check.id} check={check} />
+            ))}
+          </div>
+
+          {report.setupLog.length ? (
+            <details className="workspace-setup-log">
+              <summary>Pi readiness log</summary>
+              <ul>
+                {report.setupLog.map((entry) => (
+                  <li key={entry}>{entry}</li>
+                ))}
+              </ul>
+            </details>
+          ) : null}
+        </>
+      ) : busy ? (
+        <div className="workspace-setup-message">Checking Pi readiness…</div>
+      ) : null}
+    </section>
+  );
+}
