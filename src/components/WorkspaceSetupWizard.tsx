@@ -10,6 +10,7 @@ import type {
 import {
   cloneWorkspace,
   getWorkspaceSetupState,
+  pickWorkspaceRoot,
   prepareWorkspaceClone,
   runPrerequisiteChecks,
   selectWorkspaceRoot,
@@ -62,6 +63,9 @@ function copyText(text: string | null) {
 }
 
 function CheckCard({ check }: { check: PrerequisiteCheckResult }) {
+  const hasDetails = Boolean(check.command || check.outputSummary);
+  const detailsOpen = check.status !== "passed";
+
   return (
     <article className={`workspace-check-card ${check.status}`}>
       <header>
@@ -73,13 +77,18 @@ function CheckCard({ check }: { check: PrerequisiteCheckResult }) {
           {statusLabel(check.status)}
         </span>
       </header>
-      {check.command ? (
-        <div className="workspace-check-command">
-          <span>Check</span>
-          <code>{check.command}</code>
-        </div>
+      {hasDetails ? (
+        <details className="workspace-check-details" open={detailsOpen}>
+          <summary>{detailsOpen ? "Command output" : "Check details"}</summary>
+          {check.command ? (
+            <div className="workspace-check-command">
+              <span>Check</span>
+              <code>{check.command}</code>
+            </div>
+          ) : null}
+          {check.outputSummary ? <pre>{check.outputSummary}</pre> : null}
+        </details>
       ) : null}
-      {check.outputSummary ? <pre>{check.outputSummary}</pre> : null}
       <div className="workspace-check-actions">
         {check.remediationCommand ? (
           <button
@@ -230,20 +239,44 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
 
   const activeWorkspaceForChecks = validation?.valid ? selectedPath : setupState?.workspaceRoot;
 
-  const handleValidateSelected = async () => {
+  const validateSelectedPath = async (path: string) => {
+    const result = await validateWorkspaceRoot(path);
+    setValidation(result);
+    setMessage(
+      result.valid
+        ? "Workspace markers look good. You can connect this folder."
+        : "This folder is not a valid km-repo-tasks workspace yet.",
+    );
+    if (result.valid) {
+      await refreshPrerequisites(path);
+    }
+  };
+
+  const handlePickSelected = async () => {
     setBusy(true);
     setMessage(null);
     try {
-      const result = await validateWorkspaceRoot(selectedPath);
-      setValidation(result);
-      setMessage(
-        result.valid
-          ? "Workspace markers look good. You can connect this folder."
-          : "This folder is not a valid km-repo-tasks workspace yet.",
-      );
-      if (result.valid) {
-        await refreshPrerequisites(selectedPath);
+      const path = await pickWorkspaceRoot();
+      if (!path) {
+        setMessage("Choose a folder to validate an existing RepoHub workspace.");
+        return;
       }
+      setSelectedPath(path);
+      setValidation(null);
+      await validateSelectedPath(path);
+    } catch (error) {
+      setMessage(formatError(error, "choose workspace folder"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleValidateSelected = async () => {
+    if (!selectedPath) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      await validateSelectedPath(selectedPath);
     } catch (error) {
       setMessage(formatError(error, "validate workspace"));
     } finally {
@@ -298,115 +331,161 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
 
   return (
     <section className="workspace-setup-wizard" aria-label="First-run workspace setup wizard">
-      <div className="workspace-setup-card">
-        <div className="workspace-setup-eyebrow">First-run setup</div>
-        <h1>Connect your RepoHub workspace</h1>
-        <p>
-          RepoHub GUI is installed. Next, connect the <code>km-repo-tasks</code> workspace that
-          stores task state, commands, scripts, and harness rules.
-        </p>
-        <div className="workspace-setup-tabs" role="tablist" aria-label="Workspace setup options">
-          <button
-            type="button"
-            className={step === "select" ? "active" : ""}
-            onClick={() => setStep("select")}
-          >
-            Select existing
-          </button>
-          <button
-            type="button"
-            className={step === "clone" ? "active" : ""}
-            onClick={() => setStep("clone")}
-          >
-            Clone workspace
-          </button>
-        </div>
-
-        {step === "select" ? (
-          <div className="workspace-setup-panel">
-            <label>
-              Existing <code>km-repo-tasks</code> folder
-              <input
-                value={selectedPath}
-                onChange={(event) => setSelectedPath(event.target.value)}
-                placeholder={setupState?.recommendedPath ?? "~/IdeaProjects/km-repo-tasks"}
-              />
-            </label>
-            <div className="workspace-setup-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={handleValidateSelected}
-                disabled={busy || selectedPath.trim().length === 0}
-              >
-                Validate folder
-              </button>
-              <button
-                type="button"
-                className="primary-button"
-                onClick={handleConnectSelected}
-                disabled={busy || !validation?.valid}
-              >
-                Use this workspace
-              </button>
-            </div>
-            <MarkerList validation={validation} />
-          </div>
-        ) : (
-          <div className="workspace-setup-panel">
-            <label>
-              Clone target path
-              <input
-                value={cloneTarget}
-                onChange={(event) => setCloneTarget(event.target.value)}
-                placeholder={setupState?.recommendedPath ?? "~/IdeaProjects/km-repo-tasks"}
-              />
-            </label>
-            <div className="workspace-setup-command" aria-label="Clone command preview">
-              <span>Command preview</span>
-              <code>{displayedCommand}</code>
-            </div>
-            {clonePlan?.errors.length ? (
-              <ul className="workspace-setup-errors">
-                {clonePlan.errors.map((error) => (
-                  <li key={error}>{error}</li>
-                ))}
-              </ul>
-            ) : null}
-            <div className="workspace-setup-actions">
-              <button
-                type="button"
-                className="secondary-button"
-                onClick={handlePrepareClone}
-                disabled={busy || cloneTarget.trim().length === 0}
-              >
-                Review clone command
-              </button>
-              <button
-                type="button"
-                className="primary-button"
-                onClick={handleClone}
-                disabled={busy || !clonePlan?.canClone}
-              >
-                Confirm and run git clone
-              </button>
-            </div>
-            <p className="workspace-setup-note">
-              Clone is the only mutating setup action here, and it runs only after this confirmation
-              page shows the remote, target path, and exact command.
+      <div className="workspace-setup-shell">
+        <header className="workspace-setup-hero">
+          <div>
+            <div className="workspace-setup-eyebrow">First-run setup</div>
+            <h1>Set up RepoHub in a few safe steps</h1>
+            <p>
+              Connect the <code>km-repo-tasks</code> workspace, review local prerequisites, and
+              confirm Pi is ready before starting an AI-backed RepoHub session.
             </p>
           </div>
-        )}
+          <ol className="workspace-setup-steps" aria-label="Setup steps">
+            <li className="active">1 Workspace</li>
+            <li>2 Prerequisites</li>
+            <li>3 Pi readiness</li>
+          </ol>
+        </header>
 
-        {message ? <div className="workspace-setup-message">{message}</div> : null}
+        <div className="workspace-setup-content">
+          <div className="workspace-setup-primary">
+            <div className="workspace-setup-card">
+              <div className="workspace-setup-card-heading">
+                <div className="workspace-setup-step-badge">1</div>
+                <div>
+                  <div className="workspace-setup-eyebrow">Workspace</div>
+                  <h2>Connect your RepoHub workspace</h2>
+                  <p>
+                    RepoHub GUI stores task state, commands, scripts, and harness rules in the
+                    versioned <code>km-repo-tasks</code> checkout.
+                  </p>
+                </div>
+              </div>
+              <div
+                className="workspace-setup-tabs"
+                role="tablist"
+                aria-label="Workspace setup options"
+              >
+                <button
+                  type="button"
+                  className={step === "select" ? "active" : ""}
+                  onClick={() => setStep("select")}
+                >
+                  Select existing
+                </button>
+                <button
+                  type="button"
+                  className={step === "clone" ? "active" : ""}
+                  onClick={() => setStep("clone")}
+                >
+                  Clone workspace
+                </button>
+              </div>
+
+              {step === "select" ? (
+                <div className="workspace-setup-panel">
+                  <div className="workspace-picker-card">
+                    <div>
+                      <h3>Pick the existing workspace folder</h3>
+                      <p>
+                        Use the native folder picker and select the <code>km-repo-tasks</code>
+                        checkout. RepoHub validates the folder markers before enabling connect.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={handlePickSelected}
+                      disabled={busy}
+                    >
+                      {busy ? "Opening…" : "Choose folder…"}
+                    </button>
+                  </div>
+                  <div className="workspace-selected-folder" aria-label="Selected workspace folder">
+                    <span>Selected folder</span>
+                    <code>{selectedPath || "No folder selected yet"}</code>
+                  </div>
+                  <div className="workspace-setup-actions">
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={handleValidateSelected}
+                      disabled={busy || selectedPath.trim().length === 0}
+                    >
+                      Recheck selected folder
+                    </button>
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={handleConnectSelected}
+                      disabled={busy || !validation?.valid}
+                    >
+                      Use this workspace
+                    </button>
+                  </div>
+                  <MarkerList validation={validation} />
+                </div>
+              ) : (
+                <div className="workspace-setup-panel">
+                  <label>
+                    <span>Clone target path</span>
+                    <input
+                      value={cloneTarget}
+                      onChange={(event) => setCloneTarget(event.target.value)}
+                      placeholder={setupState?.recommendedPath ?? "~/IdeaProjects/km-repo-tasks"}
+                    />
+                  </label>
+                  <div className="workspace-setup-command" aria-label="Clone command preview">
+                    <span>Command preview</span>
+                    <code>{displayedCommand}</code>
+                  </div>
+                  {clonePlan?.errors.length ? (
+                    <ul className="workspace-setup-errors">
+                      {clonePlan.errors.map((error) => (
+                        <li key={error}>{error}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <div className="workspace-setup-actions">
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={handlePrepareClone}
+                      disabled={busy || cloneTarget.trim().length === 0}
+                    >
+                      Review clone command
+                    </button>
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={handleClone}
+                      disabled={busy || !clonePlan?.canClone}
+                    >
+                      Confirm and run git clone
+                    </button>
+                  </div>
+                  <p className="workspace-setup-note">
+                    Clone is the only mutating setup action here, and it runs only after this
+                    confirmation page shows the remote, target path, and exact command.
+                  </p>
+                </div>
+              )}
+
+              {message ? <div className="workspace-setup-message">{message}</div> : null}
+            </div>
+          </div>
+
+          <div className="workspace-setup-secondary">
+            <PiReadinessPanel />
+            <PrerequisitePanel
+              report={prerequisiteReport}
+              busy={checksBusy}
+              onRetry={() => void refreshPrerequisites(activeWorkspaceForChecks)}
+            />
+          </div>
+        </div>
       </div>
-
-      <PrerequisitePanel
-        report={prerequisiteReport}
-        busy={checksBusy}
-        onRetry={() => void refreshPrerequisites(activeWorkspaceForChecks)}
-      />
-      <PiReadinessPanel />
     </section>
   );
 }

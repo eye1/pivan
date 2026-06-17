@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { open } from "@tauri-apps/plugin-dialog";
 import type {
   FileSearchResult,
   FileTreeEntry,
@@ -28,6 +29,15 @@ export function scanCurrentWorkspace() {
 
 export function getWorkspaceSetupState() {
   return invoke<WorkspaceSetupState>("get_workspace_setup_state");
+}
+
+export async function pickWorkspaceRoot() {
+  const selected = await open({
+    directory: true,
+    multiple: false,
+    title: "Select km-repo-tasks workspace folder",
+  });
+  return typeof selected === "string" ? selected : null;
 }
 
 export function validateWorkspaceRoot(path: string) {

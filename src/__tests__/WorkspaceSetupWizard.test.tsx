@@ -5,6 +5,7 @@ import { WorkspaceSetupWizard } from "../components/WorkspaceSetupWizard";
 const {
   mockGetSetupState,
   mockValidateWorkspaceRoot,
+  mockPickWorkspaceRoot,
   mockSelectWorkspaceRoot,
   mockPrepareWorkspaceClone,
   mockCloneWorkspace,
@@ -14,6 +15,7 @@ const {
 } = vi.hoisted(() => ({
   mockGetSetupState: vi.fn(),
   mockValidateWorkspaceRoot: vi.fn(),
+  mockPickWorkspaceRoot: vi.fn(),
   mockSelectWorkspaceRoot: vi.fn(),
   mockPrepareWorkspaceClone: vi.fn(),
   mockCloneWorkspace: vi.fn(),
@@ -25,6 +27,7 @@ const {
 vi.mock("../services/workspace", () => ({
   getWorkspaceSetupState: () => mockGetSetupState(),
   validateWorkspaceRoot: (path: string) => mockValidateWorkspaceRoot(path),
+  pickWorkspaceRoot: () => mockPickWorkspaceRoot(),
   selectWorkspaceRoot: (path: string) => mockSelectWorkspaceRoot(path),
   prepareWorkspaceClone: (targetPath?: string, remote?: string) =>
     mockPrepareWorkspaceClone(targetPath, remote),
@@ -59,6 +62,7 @@ describe("WorkspaceSetupWizard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockGetSetupState.mockResolvedValue(setupState);
+    mockPickWorkspaceRoot.mockResolvedValue(null);
     mockRunPrerequisiteChecks.mockResolvedValue({
       checks: [
         {
@@ -114,13 +118,16 @@ describe("WorkspaceSetupWizard", () => {
 
     render(<WorkspaceSetupWizard onWorkspaceReady={onWorkspaceReady} />);
 
+    mockPickWorkspaceRoot.mockResolvedValue("/workspace");
+
     expect(await screen.findByText("Prerequisite checks")).toBeDefined();
-    fireEvent.change(await screen.findByLabelText(/Existing/), { target: { value: "/workspace" } });
+    expect(screen.queryByLabelText(/Existing/)).toBeNull();
     expect(screen.getByRole("button", { name: "Use this workspace" })).toBeDisabled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Validate folder" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
     await screen.findByText("Workspace markers look good. You can connect this folder.");
     await waitFor(() => expect(mockRunPrerequisiteChecks).toHaveBeenCalledWith("/workspace"));
+    expect(screen.getByLabelText("Selected workspace folder")).toHaveTextContent("/workspace");
 
     fireEvent.click(screen.getByRole("button", { name: "Use this workspace" }));
     await waitFor(() => expect(mockSelectWorkspaceRoot).toHaveBeenCalledWith("/workspace"));
@@ -143,12 +150,11 @@ describe("WorkspaceSetupWizard", () => {
       errors: ["Missing required file: CLAUDE.md", "Missing required directory: .claude/commands/"],
     });
 
+    mockPickWorkspaceRoot.mockResolvedValue("/not-a-workspace");
+
     render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
 
-    fireEvent.change(await screen.findByLabelText(/Existing/), {
-      target: { value: "/not-a-workspace" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Validate folder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Choose folder…" }));
 
     await screen.findByText("This folder is not a valid km-repo-tasks workspace yet.");
     expect(screen.getByText("CLAUDE.md")).toBeTruthy();

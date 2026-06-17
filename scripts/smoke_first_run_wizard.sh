@@ -2,16 +2,16 @@
 set -eu
 
 # Drive the first-run wizard through the local dev bridge without mutating real
-# workspaces or Pi global config. Launch the app separately with an invalid or
-# missing KM_REPO_TASKS_ROOT so the wizard is visible, for example:
+# workspaces or Pi global config. The native folder picker is intentionally not
+# opened by this bridge smoke; component tests mock the chosen folder path.
+# Launch the app separately with an invalid or missing KM_REPO_TASKS_ROOT so the
+# wizard is visible, for example:
 #
 #   REPOHUB_DEV_INSTANCE_ID=t270 REPOHUB_DEV_PORT=15270 REPOHUB_DEV_BRIDGE_PORT=18270 \
 #     KM_REPO_TASKS_ROOT=/tmp/repohub-missing-t270 ./launch-dev.sh
 #   REPOHUB_DEV_BRIDGE_PORT=18270 scripts/smoke_first_run_wizard.sh
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-INVALID_PATH=${REPOHUB_WIZARD_INVALID_PATH:-/tmp/repohub-not-a-workspace-t270}
-
 cd "$ROOT"
 
 scripts/dev_bridge.sh wait-health "${REPOHUB_DEV_BRIDGE_WAIT_TIMEOUT_MS:-60000}" >/dev/null
@@ -21,9 +21,10 @@ scripts/dev_bridge.sh assert-selector '.workspace-prerequisites' >/dev/null
 scripts/dev_bridge.sh assert-selector '.pi-readiness-panel' >/dev/null
 
 scripts/dev_bridge.sh click-selector '.workspace-setup-tabs button' 0 >/dev/null
-scripts/dev_bridge.sh set-input-value '.workspace-setup-panel input' "$INVALID_PATH" >/dev/null
-scripts/dev_bridge.sh click-selector '.workspace-setup-actions button' 0 >/dev/null
-scripts/dev_bridge.sh wait-for-selector '.workspace-setup-markers li.missing' 10000 >/dev/null
+scripts/dev_bridge.sh assert-selector '.workspace-picker-card' >/dev/null
+scripts/dev_bridge.sh assert-selector '.workspace-selected-folder' >/dev/null
+scripts/dev_bridge.sh wait-for-text 'Choose folder…' 5000 '.workspace-setup-panel' >/dev/null
+scripts/dev_bridge.sh wait-for-text 'No folder selected yet' 5000 '.workspace-selected-folder' >/dev/null
 
 scripts/dev_bridge.sh click-selector '.workspace-setup-tabs button' 1 >/dev/null
 scripts/dev_bridge.sh wait-for-selector '.workspace-setup-command' 5000 >/dev/null

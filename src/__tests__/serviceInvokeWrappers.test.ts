@@ -13,6 +13,7 @@ import {
   scanCurrentWorkspace,
   getWorkspaceSetupState,
   validateWorkspaceRoot,
+  pickWorkspaceRoot,
   selectWorkspaceRoot,
   prepareWorkspaceClone,
   cloneWorkspace,
@@ -38,12 +39,17 @@ import {
   piRpcCloseSession,
 } from "../services/piRpc";
 
-const { mockInvoke } = vi.hoisted(() => ({
+const { mockInvoke, mockDialogOpen } = vi.hoisted(() => ({
   mockInvoke: vi.fn(),
+  mockDialogOpen: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: (...args: unknown[]) => mockInvoke(...args),
+}));
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  open: (...args: unknown[]) => mockDialogOpen(...args),
 }));
 
 describe("service invoke wrappers", () => {
@@ -89,6 +95,7 @@ describe("service invoke wrappers", () => {
     mockInvoke.mockResolvedValueOnce({ root: "/ws", epics: [], repos: [] });
     mockInvoke.mockResolvedValueOnce({ hasWorkspace: false, recommendedPath: "/ws" });
     mockInvoke.mockResolvedValueOnce({ path: "/ws", valid: true, markers: [], errors: [] });
+    mockDialogOpen.mockResolvedValueOnce("/picked-ws");
     mockInvoke.mockResolvedValueOnce({ root: "/ws", epics: [], repos: [] });
     mockInvoke.mockResolvedValueOnce({
       remote: "git@github.com:spletnik/km-repo-tasks.git",
@@ -129,6 +136,7 @@ describe("service invoke wrappers", () => {
       markers: [],
       errors: [],
     });
+    await expect(pickWorkspaceRoot()).resolves.toBe("/picked-ws");
     await expect(selectWorkspaceRoot("/ws")).resolves.toEqual({
       root: "/ws",
       epics: [],
@@ -169,6 +177,11 @@ describe("service invoke wrappers", () => {
     expect(mockInvoke).toHaveBeenNthCalledWith(2, "scan_current_workspace");
     expect(mockInvoke).toHaveBeenNthCalledWith(3, "get_workspace_setup_state");
     expect(mockInvoke).toHaveBeenNthCalledWith(4, "validate_workspace_root", { path: "/ws" });
+    expect(mockDialogOpen).toHaveBeenCalledWith({
+      directory: true,
+      multiple: false,
+      title: "Select km-repo-tasks workspace folder",
+    });
     expect(mockInvoke).toHaveBeenNthCalledWith(5, "select_workspace_root", { path: "/ws" });
     expect(mockInvoke).toHaveBeenNthCalledWith(6, "prepare_workspace_clone", {
       targetPath: "/ws",

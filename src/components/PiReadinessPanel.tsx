@@ -40,6 +40,9 @@ function copyText(text: string | null) {
 }
 
 function PiReadinessCheckCard({ check }: { check: PrerequisiteCheckResult }) {
+  const hasDetails = Boolean(check.command || check.outputSummary);
+  const detailsOpen = check.status !== "passed";
+
   return (
     <article className={`workspace-check-card pi-readiness-check ${check.status}`}>
       <header>
@@ -51,13 +54,18 @@ function PiReadinessCheckCard({ check }: { check: PrerequisiteCheckResult }) {
           {statusLabel(check.status)}
         </span>
       </header>
-      {check.command ? (
-        <div className="workspace-check-command">
-          <span>Check</span>
-          <code>{check.command}</code>
-        </div>
+      {hasDetails ? (
+        <details className="workspace-check-details" open={detailsOpen}>
+          <summary>{detailsOpen ? "Command output" : "Check details"}</summary>
+          {check.command ? (
+            <div className="workspace-check-command">
+              <span>Check</span>
+              <code>{check.command}</code>
+            </div>
+          ) : null}
+          {check.outputSummary ? <pre>{check.outputSummary}</pre> : null}
+        </details>
       ) : null}
-      {check.outputSummary ? <pre>{check.outputSummary}</pre> : null}
       <div className="workspace-check-actions">
         {check.remediationCommand ? (
           <button
