@@ -102,6 +102,11 @@ describe("AboutDialog", () => {
     expect(screen.getByText("⌘5")).toBeTruthy();
     expect(screen.getByText("Open the Kanban board")).toBeTruthy();
     expect(screen.getByText("⌘⇧D")).toBeTruthy();
+
+    const shortcutKeys = Array.from(
+      screen.getByLabelText("Application shortcuts").querySelectorAll("kbd"),
+    ).map((element) => element.textContent);
+    expect(shortcutKeys).toEqual(["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘E", "⌘⇧E", "⌘⇧T", "⌘⇧D"]);
   });
 
   it("collapses diagnostics by default and expands them on request", async () => {
