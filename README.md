@@ -91,6 +91,11 @@ pkill -f "RepoHub GUI.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
 
 # Stop one isolated dev instance using the config path printed by launch-dev.sh:
 pkill -f "/tmp/repohub-gui-tauri-dev-<instance>.json"
+
+# Audit stale RepoHub GUI smoke/dev process groups before cleanup:
+node scripts/dev_process_audit.mjs inventory
+node scripts/dev_process_audit.mjs cleanup          # dry-run kill plan
+node scripts/dev_process_audit.mjs cleanup --execute # explicit TERM of stale groups only
 ```
 
 ## Local production install and screenshots
@@ -151,7 +156,18 @@ scripts/prepare_worktree.sh
 
 The helper creates or verifies `repos/_worktrees/repohub-gui/<branch>` from `origin/main`, refuses dirty/non-main primary-checkout state, and prints the branch/base/worktree facts to copy into task state.
 
-After task worktrees are removed, list any stale no-`.git` direct-child leftovers before deleting them explicitly:
+Before deleting stale worktree directories, clean up stale dev process groups first so running processes do not keep old task worktrees alive:
+
+```bash
+cd repos/repohub-gui
+node scripts/dev_process_audit.mjs inventory
+node scripts/dev_process_audit.mjs cleanup          # dry run; review stale groups and preserved groups
+node scripts/dev_process_audit.mjs cleanup --execute # explicit TERM for classified stale PIDs only
+```
+
+The process helper groups RepoHub GUI npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, the current task, locked tasks, and non-closed task worktrees, and refuses ambiguous dev groups. It never uses broad `pkill -f repohub-gui` patterns.
+
+After process cleanup, list any stale no-`.git` direct-child worktree leftovers before deleting them explicitly:
 
 ```bash
 repos/repohub-gui/scripts/task_worktree.sh --list-leftovers

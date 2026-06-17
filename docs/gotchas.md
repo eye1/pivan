@@ -91,13 +91,22 @@ Runtime overrides still work after restart: `localStorage.setItem("repohub-gui.s
 
 ## App restart — isolated dev process / stale port cleanup
 
-**Kill pattern:** Only kill the specific `tauri dev` instance. Never `pkill -f repohub-gui` — it kills production builds too. `launch-dev.sh` prints the temp config path and ports for the instance.
+**One instance:** Only kill the specific `tauri dev` instance. Never `pkill -f repohub-gui` — it kills production builds too. `launch-dev.sh` prints the temp config path and ports for the instance.
 ```bash
 pkill -f "/tmp/repohub-gui-tauri-dev-<instance>.json" 2>/dev/null
 lsof -ti:<vite-port> | xargs kill -9
 # Then start:
 KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
 ```
+
+**Accumulated stale smoke/dev servers:** Review the process audit before cleanup. The helper groups RepoHub GUI npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, current-task/locked/non-closed task groups, and refuses ambiguous groups. Cleanup requires an explicit execute flag and never uses broad `pkill -f repohub-gui` patterns.
+```bash
+node scripts/dev_process_audit.mjs inventory
+node scripts/dev_process_audit.mjs cleanup          # dry-run kill plan
+node scripts/dev_process_audit.mjs cleanup --execute # TERM classified stale PIDs only
+```
+
+After process cleanup, use `repos/repohub-gui/scripts/task_worktree.sh --list-leftovers` from the harness root to inspect stale no-`.git` worktree directories before any `--delete-leftovers` run.
 
 ## Production app launch
 

@@ -1,0 +1,262 @@
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { basename, resolve } from "node:path";
+
+export function parsePsOutput(stdout) {
+  return stdout
+    .split(/\r?\n/)
+    .map((line) => {
+      const match = line.trim().match(/^(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(\S+)\s+(.+)$/);
+      if (!match) return null;
+      const [, pid, ppid, pgid, rssKb, etime, stat, command] = match;
+      return {
+        pid: Number(pid),
+        ppid: Number(ppid),
+        pgid: Number(pgid),
+        rssKb: Number(rssKb),
+        etime,
+        stat,
+        command,
+        cwd: "",
+        ports: [],
+      };
+    })
+    .filter((row) => row && Number.isFinite(row.pid) && Number.isFinite(row.ppid));
+}
+
+export function parseLsofCwd(stdout) {
+  const match = stdout.split(/\r?\n/).find((line) => line.startsWith("n"));
+  return match ? match.slice(1) : "";
+}
+
+export function parseLsofListeningPorts(stdout) {
+  const ports = new Set();
+  for (const line of stdout.split(/\r?\n/)) {
+    if (!line.startsWith("n")) continue;
+    const match = line.match(/:(\d+) \(LISTEN\)$/);
+    if (match) ports.add(Number(match[1]));
+  }
+  return [...ports].sort((a, b) => a - b);
+}
+
+export function processKind(process) {
+  const text = `${process.cwd || ""} ${process.command || ""}`.toLowerCase();
+  if (text.includes("tailwindcss-language-server") || text.includes("intellij")) {
+    return "preserve-tailwind-language-server";
+  }
+  if (text.includes("repoHub gui.app/contents/macos/repohub-gui".toLowerCase())) {
+    return "production-repohub-gui";
+  }
+  if (text.includes("tauri dev") || text.includes("npm exec tauri")) return "tauri-dev-launcher";
+  if (text.includes("/vite") || text.includes(" npm run dev") || text.endsWith("npm run dev")) {
+    return "vite-dev";
+  }
+  if (text.includes("esbuild")) return "esbuild-service";
+  if (text.includes("target/debug/repohub-gui")) return "debug-repohub-gui";
+  if (text.includes("repohub-gui")) return "repo-related-other";
+  return "other";
+}
+
+export function extractWorktreeSlug(process, options = {}) {
+  const text = `${process.cwd || ""} ${process.command || ""}`;
+  const worktreeRoot = options.worktreeRoot || "repos/_worktrees/repohub-gui";
+  const idx = text.indexOf(`${worktreeRoot}/`);
+  if (idx >= 0) {
+    const rest = text.slice(idx + worktreeRoot.length + 1);
+    const slug = rest.split(/[\s/]/)[0];
+    if (slug) return slug;
+  }
+  const eMatch = text.match(/\b(e0007-t\d{3}[^\s/]*)/i);
+  if (eMatch) return eMatch[1];
+  const tMatch = text.match(/\b(T\d{3}[^\s/]*)/);
+  if (tMatch) return tMatch[1];
+  return "";
+}
+
+export function extractTaskId(slug) {
+  const match = slug.match(/(?:^|-)t(\d{3})(?:-|$)/i) || slug.match(/\bT(\d{3})(?:-|$)/);
+  return match ? `T${match[1]}` : "";
+}
+
+export function isRepoHubGuiRelated(process, options = {}) {
+  const text = `${process.cwd || ""} ${process.command || ""}`;
+  const repoRoot = options.repoRoot || "repos/repohub-gui";
+  const worktreeRoot = options.worktreeRoot || "repos/_worktrees/repohub-gui";
+  return text.includes(repoRoot) || text.includes(worktreeRoot) || /repohub-gui-tauri-dev-[^\s/]+\.json/.test(text);
+}
+
+function readChecklistStatus(checklistPath) {
+  try {
+    const text = readFileSync(checklistPath, "utf8");
+    const match = text.match(/^## Status:\s*(.+)$/m) || text.match(/^\*\*Status:\*\*\s*(.+)$/m);
+    return match ? match[1].trim() : "unknown";
+  } catch {
+    return "unknown";
+  }
+}
+
+export function lookupTaskState(taskId, harnessRoot) {
+  if (!taskId || !harnessRoot) return { taskId, status: "unknown", hasLock: false, taskPath: "" };
+  const epicRoot = resolve(harnessRoot, "epics/E0007-repohub-gui");
+  try {
+    const taskDirName = readdirSync(epicRoot).find((name) => name.startsWith(`${taskId}-`));
+    if (!taskDirName) return { taskId, status: "unknown", hasLock: false, taskPath: "" };
+    const taskPath = resolve(epicRoot, taskDirName);
+    const versions = readdirSync(taskPath)
+      .map((name) => /^v(\d+)$/.exec(name))
+      .filter(Boolean)
+      .sort((a, b) => Number(b[1]) - Number(a[1]));
+    const versionName = versions[0]?.[0] || "v1";
+    return {
+      taskId,
+      status: readChecklistStatus(resolve(taskPath, versionName, "checklist.md")),
+      hasLock: existsSync(resolve(taskPath, ".lock")),
+      taskPath,
+    };
+  } catch {
+    return { taskId, status: "unknown", hasLock: false, taskPath: "" };
+  }
+}
+
+export function buildTaskStateMap(processes, options = {}) {
+  const map = new Map();
+  for (const process of processes) {
+    const slug = extractWorktreeSlug(process, options);
+    const taskId = extractTaskId(slug);
+    if (taskId && !map.has(taskId)) map.set(taskId, lookupTaskState(taskId, options.harnessRoot));
+  }
+  return map;
+}
+
+export function groupProcesses(processes, options = {}) {
+  const related = processes
+    .filter((process) => isRepoHubGuiRelated(process, options) || processKind(process).startsWith("preserve-"))
+    .map((process) => ({
+      ...process,
+      kind: process.kind || processKind(process),
+      worktree: process.worktree || extractWorktreeSlug(process, options),
+    }));
+  const byPgid = new Map();
+  for (const process of related) {
+    const key = Number.isFinite(process.pgid) && process.pgid > 0 ? process.pgid : process.pid;
+    if (!byPgid.has(key)) byPgid.set(key, []);
+    byPgid.get(key).push(process);
+  }
+  return [...byPgid.entries()].map(([pgid, groupProcesses]) => {
+    const taskIds = [...new Set(groupProcesses.map((p) => extractTaskId(p.worktree)).filter(Boolean))].sort();
+    return {
+      id: `pgid:${pgid}`,
+      pgid,
+      processes: groupProcesses.sort((a, b) => a.pid - b.pid),
+      taskIds,
+      worktrees: [...new Set(groupProcesses.map((p) => p.worktree).filter(Boolean))].sort(),
+      ports: [...new Set(groupProcesses.flatMap((p) => p.ports || []))].sort((a, b) => a - b),
+      rssKb: groupProcesses.reduce((sum, p) => sum + (p.rssKb || 0), 0),
+    };
+  });
+}
+
+function statusLooksClosed(status) {
+  return status.includes("✅ Done") || status.includes("❌ Cancelled");
+}
+
+export function classifyGroup(group, options = {}) {
+  const currentTaskId = options.currentTaskId || "";
+  const taskStates = options.taskStates || new Map();
+  const kinds = new Set(group.processes.map((process) => process.kind || processKind(process)));
+  const commands = group.processes.map((process) => process.command || "");
+  const hasProduction = kinds.has("production-repohub-gui") || commands.some((cmd) => cmd.includes("RepoHub GUI.app"));
+  const hasLanguageServer = kinds.has("preserve-tailwind-language-server");
+  const hasRepoRelated = group.processes.some((process) => isRepoHubGuiRelated(process, options));
+  const hasCurrentTask = group.taskIds.includes(currentTaskId) || group.worktrees.some((slug) => slug.includes(currentTaskId.toLowerCase()));
+  const hasDevKind = [...kinds].some((kind) => ["tauri-dev-launcher", "vite-dev", "esbuild-service", "debug-repohub-gui"].includes(kind));
+  const hasOrphanDevWrapper = group.processes.some((process) => {
+    const cmd = process.command || "";
+    return process.ppid === 1 && /(npm run dev|npm exec tauri dev|npx tauri dev|tauri dev)/.test(cmd);
+  });
+  const hasTauriConfig = commands.some((cmd) => /repohub-gui-tauri-dev-[^\s/]+\.json/.test(cmd));
+
+  const reasons = [];
+  if (hasProduction) return { classification: "preserve", reasons: ["production RepoHub GUI app process"] };
+  if (hasLanguageServer) return { classification: "preserve", reasons: ["IDE/Tailwind language server"] };
+  if (!hasRepoRelated) return { classification: "preserve", reasons: ["not RepoHub GUI related"] };
+  if (hasCurrentTask) return { classification: "preserve", reasons: ["current task worktree"] };
+
+  for (const taskId of group.taskIds) {
+    const state = taskStates.get(taskId);
+    if (!state || state.status === "unknown") {
+      return { classification: "ambiguous", reasons: [`${taskId} task status is unknown`] };
+    }
+    if (state.hasLock) return { classification: "preserve", reasons: [`${taskId} has an active lock`] };
+    if (!statusLooksClosed(state.status)) {
+      return { classification: "preserve", reasons: [`${taskId} status is ${state.status}`] };
+    }
+    reasons.push(`${taskId} status is ${state.status}`);
+  }
+
+  if (hasDevKind && (hasOrphanDevWrapper || hasTauriConfig)) {
+    reasons.push(hasOrphanDevWrapper ? "orphaned dev wrapper has PPID=1" : "tauri dev config path identifies isolated dev group");
+    return { classification: "stale", reasons };
+  }
+
+  if (hasDevKind) return { classification: "ambiguous", reasons: ["RepoHub GUI dev process without a safe stale signal"] };
+  return { classification: "preserve", reasons: ["RepoHub GUI related but not a dev-server cleanup target"] };
+}
+
+export function summarizeGroups(groups, classifiedGroups) {
+  const summary = {
+    groups: groups.length,
+    processes: groups.reduce((sum, group) => sum + group.processes.length, 0),
+    rssKb: groups.reduce((sum, group) => sum + group.rssKb, 0),
+    staleGroups: 0,
+    staleProcesses: 0,
+    staleRssKb: 0,
+    preserveGroups: 0,
+    ambiguousGroups: 0,
+  };
+  for (const group of classifiedGroups) {
+    if (group.classification === "stale") {
+      summary.staleGroups += 1;
+      summary.staleProcesses += group.processes.length;
+      summary.staleRssKb += group.rssKb;
+    } else if (group.classification === "ambiguous") summary.ambiguousGroups += 1;
+    else summary.preserveGroups += 1;
+  }
+  return summary;
+}
+
+export function formatInventory(classifiedGroups, summary) {
+  const lines = [
+    "RepoHub GUI dev process audit",
+    `SUMMARY groups=${summary.groups} processes=${summary.processes} rss_mib=${(summary.rssKb / 1024).toFixed(1)} stale_groups=${summary.staleGroups} stale_processes=${summary.staleProcesses} stale_rss_mib=${(summary.staleRssKb / 1024).toFixed(1)} preserve_groups=${summary.preserveGroups} ambiguous_groups=${summary.ambiguousGroups}`,
+  ];
+  for (const group of classifiedGroups.sort((a, b) => a.pgid - b.pgid)) {
+    lines.push("");
+    lines.push(
+      `${group.classification.toUpperCase()} ${group.id} pids=${group.processes.map((p) => p.pid).join(",")} rss_mib=${(group.rssKb / 1024).toFixed(1)} worktrees=${group.worktrees.join(",") || "none"} tasks=${group.taskIds.join(",") || "none"} ports=${group.ports.join(",") || "none"}`,
+    );
+    lines.push(`  reasons: ${group.reasons.join("; ")}`);
+    for (const process of group.processes) {
+      lines.push(
+        `  - pid=${process.pid} ppid=${process.ppid} kind=${process.kind} rss_mib=${((process.rssKb || 0) / 1024).toFixed(1)} cwd=${process.cwd || "?"} cmd=${(process.command || "").slice(0, 180)}`,
+      );
+    }
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+export function cleanupPlan(classifiedGroups) {
+  const stale = classifiedGroups.filter((group) => group.classification === "stale");
+  return stale.flatMap((group) =>
+    [...group.processes]
+      .sort((a, b) => b.pid - a.pid)
+      .map((process) => ({ pid: process.pid, pgid: group.pgid, signal: "TERM", groupId: group.id })),
+  );
+}
+
+export function classifyGroups(groups, options = {}) {
+  return groups.map((group) => ({ ...group, ...classifyGroup(group, options) }));
+}
+
+export function scriptName() {
+  return basename(new URL(import.meta.url).pathname);
+}

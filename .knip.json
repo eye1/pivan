@@ -5,6 +5,8 @@
     "src/__tests__/test-utils.tsx",
     "src-tauri/target/**",
     "scripts/check-version-consistency.mjs",
+    "scripts/dev_process_audit.mjs",
+    "scripts/dev_process_audit_lib.mjs",
     "scripts/perf-trace-graph.mjs"
   ],
   "ignoreDependencies": [
