@@ -190,6 +190,31 @@ describe("ActivityFeed", () => {
     );
   });
 
+  it("renders confirmation-style protocol messages with Confirm and comment actions", () => {
+    const onSubmitAnswers = vi.fn();
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "text",
+        delta:
+          '~~~json\n{"type":"repohub-questionnaire","style":"confirmation","title":"Confirm task ticket creation","confirmLabel":"Confirm","confirmMessage":"Confirmation: create the task ticket as drafted.","questions":[{"id":"final_confirmation","label":"Create task?","prompt":"Create the task ticket as drafted?","options":[{"value":"confirm","label":"Confirm"}],"allowOther":true}]}\n~~~',
+        ts: 1,
+      },
+    ];
+
+    const { container, getByRole } = renderFeed(log, false, undefined, onSubmitAnswers);
+
+    expect(container.querySelector("summary")?.textContent).toContain("Confirmation");
+    expect(container.querySelector("summary")?.textContent).toContain("confirm or comment");
+    expect(container.textContent).toContain("Create the task ticket as drafted?");
+    expect(container.textContent).not.toContain("repohub-questionnaire");
+
+    fireEvent.click(getByRole("button", { name: "Confirm" }));
+
+    expect(onSubmitAnswers).toHaveBeenCalledWith(
+      "Confirmation: create the task ticket as drafted.",
+    );
+  });
+
   it("renders read tool results as an open-file reference instead of file contents", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "tool-use", id: "read-1", name: "read", input: { path: "src/App.tsx" }, ts: 1 },

@@ -29,6 +29,25 @@ const titledInput = {
   questions: input.questions,
 };
 
+const confirmationInput = {
+  type: "repohub-questionnaire",
+  style: "confirmation",
+  title: "Confirm task ticket creation",
+  confirmLabel: "Confirm",
+  confirmMessage: "Confirmation: create the task ticket as drafted.",
+  commentLabel: "Comment / request changes",
+  commentPlaceholder: "Type requested edits instead of confirming…",
+  questions: [
+    {
+      id: "final_confirmation",
+      label: "Create task?",
+      prompt: "Create the task ticket as drafted?",
+      options: [{ value: "confirm", label: "Confirm" }],
+      allowOther: true,
+    },
+  ],
+};
+
 describe("QuestionnaireToolWidget", () => {
   it("renders questions and sends selected answers to Pi", () => {
     const onSubmitAnswers = vi.fn();
@@ -89,6 +108,42 @@ describe("QuestionnaireToolWidget", () => {
     const dialog = screen.getByRole("dialog", { name: "Clarify shortcut task scope" });
     expect(within(dialog).getByText("Clarify shortcut task scope")).toBeInTheDocument();
     expect(within(dialog).getByText("2 questions")).toBeInTheDocument();
+  });
+
+  it("renders confirmation-style questionnaires as Confirm plus comment submission", () => {
+    const onSubmitAnswers = vi.fn();
+    render(<QuestionnaireToolWidget input={confirmationInput} onSubmitAnswers={onSubmitAnswers} />);
+
+    expect(screen.getByLabelText("Confirmation")).toBeInTheDocument();
+    expect(screen.getByText("Create the task ticket as drafted?")).toBeInTheDocument();
+    expect(
+      screen.getByText("Sends: Confirmation: create the task ticket as drafted."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm" }));
+
+    expect(onSubmitAnswers).toHaveBeenCalledWith(
+      "Confirmation: create the task ticket as drafted.",
+    );
+    expect(screen.getByRole("button", { name: "Response sent" })).toBeDisabled();
+  });
+
+  it("sends confirmation comments as normal Pi input without implying confirmation", () => {
+    const onSubmitAnswers = vi.fn();
+    render(<QuestionnaireToolWidget input={confirmationInput} onSubmitAnswers={onSubmitAnswers} />);
+
+    fireEvent.change(screen.getByPlaceholderText("Type requested edits instead of confirming…"), {
+      target: { value: "Please make the slug shorter before creating it." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Send comment to Pi" }));
+
+    expect(onSubmitAnswers).toHaveBeenCalledWith(
+      "Please make the slug shorter before creating it.",
+    );
+    expect(onSubmitAnswers).not.toHaveBeenCalledWith(
+      "Confirmation: create the task ticket as drafted.",
+    );
+    expect(screen.getByRole("button", { name: "Response sent" })).toBeDisabled();
   });
 
   it("opens a larger dialog with a fallback title and submits answers from it", () => {

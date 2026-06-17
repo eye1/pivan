@@ -134,9 +134,15 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain('"title":"Clarify task scope for <brief user requirement>"');
     expect(prompt).toContain("Use RPC-supported input/select/confirm or plain questions");
     expect(prompt).toContain('wait for a "Questionnaire answers:" user message');
+    expect(prompt).toContain("Final ticket confirmation protocol");
+    expect(prompt).toContain('"style":"confirmation"');
+    expect(prompt).toContain('"confirmMessage":"Confirmation: create the task ticket as drafted."');
+    expect(prompt).toContain("Treat any other typed response/comment as a change request");
     expect(prompt).toContain("operator corrections, failed tool calls, command retries");
     expect(prompt).toContain("harness/process findings must follow the E0006 proposed-stub rules");
-    expect(prompt).toContain("Ask for explicit operator confirmation before creating files");
+    expect(prompt).toContain(
+      "Ask for explicit operator confirmation through the final confirmation protocol before creating files",
+    );
     expect(prompt).not.toContain("T221-guided-create-task-ux");
     expect(prompt).not.toContain("unrelated-epic");
     expect(prompt).not.toContain("T999-unrelated-task-noise");

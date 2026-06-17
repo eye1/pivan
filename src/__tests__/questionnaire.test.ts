@@ -68,6 +68,48 @@ describe("questionnaire helpers", () => {
     );
   });
 
+  it("parses a confirmation-style RepoHub questionnaire convention", () => {
+    expect(
+      parseRepoHubQuestionnaireMessage(
+        `~~~json\n${JSON.stringify({
+          type: "repohub-questionnaire",
+          style: "confirmation",
+          title: "Confirm task ticket creation",
+          confirmLabel: "Confirm",
+          confirmMessage: "Confirmation: create the task ticket as drafted.",
+          commentLabel: "Comment / request changes",
+          commentPlaceholder: "Type requested edits instead of confirming…",
+          questions: [
+            {
+              id: "final_confirmation",
+              label: "Create task?",
+              prompt: "Create the task ticket as drafted?",
+              options: [{ value: "confirm", label: "Confirm" }],
+              allowOther: true,
+            },
+          ],
+        })}\n~~~`,
+      ),
+    ).toEqual({
+      title: "Confirm task ticket creation",
+      confirmation: {
+        confirmLabel: "Confirm",
+        confirmMessage: "Confirmation: create the task ticket as drafted.",
+        commentLabel: "Comment / request changes",
+        commentPlaceholder: "Type requested edits instead of confirming…",
+      },
+      questions: [
+        {
+          id: "final_confirmation",
+          label: "Create task?",
+          prompt: "Create the task ticket as drafted?",
+          options: [{ value: "confirm", label: "Confirm" }],
+          allowOther: true,
+        },
+      ],
+    });
+  });
+
   it("formats answers as a normal Pi message", () => {
     const payload = parseQuestionnairePayload(tracePayload)!;
     expect(

@@ -19,12 +19,23 @@ export type QuestionnaireAnswer = {
   wasCustom: boolean;
 };
 
+export type ConfirmationQuestionnaire = {
+  confirmLabel: string;
+  confirmMessage: string;
+  commentLabel: string;
+  commentPlaceholder: string;
+};
+
 export type QuestionnairePayload = {
   title?: string;
   questions: QuestionnaireQuestion[];
+  confirmation?: ConfirmationQuestionnaire;
 };
 
+const DEFAULT_CONFIRMATION_MESSAGE = "Confirmation: create the task ticket as drafted.";
+
 const REPOHUB_QUESTIONNAIRE_TYPE = "repohub-questionnaire";
+const CONFIRMATION_STYLE_VALUES = new Set(["confirmation", "confirm", "final-confirmation"]);
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -34,6 +45,11 @@ function asRecord(value: unknown): Record<string, unknown> | null {
 
 function asString(value: unknown): string | null {
   return typeof value === "string" ? value : null;
+}
+
+function cleanString(value: unknown): string | null {
+  const stringValue = asString(value)?.trim();
+  return stringValue ? stringValue : null;
 }
 
 function parseOption(value: unknown): QuestionnaireOption | null {
@@ -69,13 +85,57 @@ function parseQuestion(value: unknown, index: number): QuestionnaireQuestion | n
   };
 }
 
+function hasConfirmationStyle(raw: Record<string, unknown>): boolean {
+  const style =
+    cleanString(raw.style) ??
+    cleanString(raw.mode) ??
+    cleanString(raw.kind) ??
+    cleanString(raw.variant) ??
+    cleanString(raw.questionnaireStyle);
+  if (style && CONFIRMATION_STYLE_VALUES.has(style.toLowerCase())) return true;
+  return raw.confirmation === true || raw.confirmationStyle === true;
+}
+
+function parseConfirmationConvention(
+  raw: Record<string, unknown>,
+  questions: QuestionnaireQuestion[],
+): ConfirmationQuestionnaire | null {
+  if (questions.length !== 1) return null;
+  const existingConfirmation = asRecord(raw.confirmation);
+  if (existingConfirmation) {
+    return {
+      confirmLabel: cleanString(existingConfirmation.confirmLabel) ?? "Confirm",
+      confirmMessage:
+        cleanString(existingConfirmation.confirmMessage) ?? DEFAULT_CONFIRMATION_MESSAGE,
+      commentLabel: cleanString(existingConfirmation.commentLabel) ?? "Comment / request changes",
+      commentPlaceholder:
+        cleanString(existingConfirmation.commentPlaceholder) ??
+        "Type a comment or requested change instead…",
+    };
+  }
+  if (!hasConfirmationStyle(raw)) return null;
+  const question = questions[0];
+  const primaryOption = question.options[0];
+  return {
+    confirmLabel: cleanString(raw.confirmLabel) ?? primaryOption?.label ?? "Confirm",
+    confirmMessage:
+      cleanString(raw.confirmMessage) ??
+      cleanString(raw.confirmationMessage) ??
+      DEFAULT_CONFIRMATION_MESSAGE,
+    commentLabel: cleanString(raw.commentLabel) ?? "Comment / request changes",
+    commentPlaceholder:
+      cleanString(raw.commentPlaceholder) ?? "Type a comment or requested change instead…",
+  };
+}
+
 export function parseQuestionnairePayload(input: unknown): QuestionnairePayload | null {
   const raw = asRecord(input);
   if (!raw || !Array.isArray(raw.questions)) return null;
   const title = asString(raw.title)?.trim();
   const questions = raw.questions.flatMap((item, index) => parseQuestion(item, index) ?? []);
   if (questions.length === 0) return null;
-  return { ...(title ? { title } : {}), questions };
+  const confirmation = parseConfirmationConvention(raw, questions);
+  return { ...(title ? { title } : {}), questions, ...(confirmation ? { confirmation } : {}) };
 }
 
 function parseRepoHubQuestionnaireObject(value: unknown): QuestionnairePayload | null {
@@ -106,6 +166,12 @@ export function parseRepoHubQuestionnaireMessage(text: string): QuestionnairePay
     }
   }
   return null;
+}
+
+export function isConfirmationQuestionnaire(
+  payload: QuestionnairePayload,
+): payload is QuestionnairePayload & { confirmation: ConfirmationQuestionnaire } {
+  return Boolean(payload.confirmation);
 }
 
 export function formatQuestionnaireAnswers(

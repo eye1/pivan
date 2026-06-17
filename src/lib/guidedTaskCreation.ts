@@ -230,9 +230,18 @@ Clarification behavior:
 - Use RPC-supported input/select/confirm or plain questions for single simple clarifications.
 - Keep questions concrete and avoid assuming implementation details before reading relevant context.
 
+Final ticket confirmation protocol:
+- After presenting the final draft summary, do not ask the operator to type confirmation in the CLI.
+- Send a normal assistant message containing only this confirmation-style RepoHub questionnaire protocol block, then stop and wait for the operator's answer message:
+~~~json
+{"type":"repohub-questionnaire","style":"confirmation","title":"Confirm task ticket creation","confirmLabel":"Confirm","confirmMessage":"Confirmation: create the task ticket as drafted.","commentLabel":"Comment / request changes","commentPlaceholder":"Type requested edits instead of confirming…","questions":[{"id":"final_confirmation","label":"Create task?","prompt":"Create the task ticket as drafted?","options":[{"value":"confirm","label":"Confirm","description":"Create the task ticket as drafted."}],"allowOther":true}]}
+~~~
+- Treat the exact message "Confirmation: create the task ticket as drafted." as explicit operator confirmation to create the files.
+- Treat any other typed response/comment as a change request or clarification; revise the draft and repeat the final confirmation protocol before creating files.
+
 Ticket creation behavior:
 - Present a final draft summary: title/slug, target epic, goal, scope, non-goals, acceptance criteria, files/repos/docs analyzed, duplicate check result, constraints, risks, and remaining assumptions.
-- Ask for explicit operator confirmation before creating files.
+- Ask for explicit operator confirmation through the final confirmation protocol before creating files.
 - For an existing epic, use the canonical /rh-task new workflow and produce a 🟡 Not started task with v1/checklist.md, v1/plan.md, and v1/trace.md that pass checklist verification and generated progress sync.
 - For a new epic, gather epic name/goal/why/scope and task contract, then either use an explicitly available canonical epic-creation workflow or stop with a clear blocked handoff. Do not silently invent an epic folder.
 - After creation, report the new task id/path and any verification output. If creation fails or is blocked, report the exact failure/blocker and next action.`;

@@ -12,7 +12,11 @@ import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { PiReadFileReference } from "./PiReadFileReference";
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { QuestionnaireToolWidget } from "./QuestionnaireToolWidget";
-import { parseQuestionnairePayload, parseRepoHubQuestionnaireMessage } from "../lib/questionnaire";
+import {
+  isConfirmationQuestionnaire,
+  parseQuestionnairePayload,
+  parseRepoHubQuestionnaireMessage,
+} from "../lib/questionnaire";
 import { formatToolInput, formatToolResultMeta, getToolDisplayInfo, truncateJson } from "../lib/pi";
 
 interface ActivityFeedProps {
@@ -114,8 +118,14 @@ export function ActivityFeed({
         const isEmptyPreviousWrite = isWriteTool && tr.diffPayload?.before === "";
         if (tu.name === "questionnaire") {
           const questionnairePayload = parseQuestionnairePayload(tu.input);
+          const isConfirmation = questionnairePayload
+            ? isConfirmationQuestionnaire(questionnairePayload)
+            : false;
+          const questionnaireLabel = isConfirmation ? "Confirmation" : "Questionnaire";
           const questionnaireMeta = questionnairePayload
-            ? `${questionnairePayload.questions.length} question${questionnairePayload.questions.length === 1 ? "" : "s"}`
+            ? isConfirmation
+              ? "confirm or comment"
+              : `${questionnairePayload.questions.length} question${questionnairePayload.questions.length === 1 ? "" : "s"}`
             : resultMeta;
           rendered.push(
             <details
@@ -125,7 +135,7 @@ export function ActivityFeed({
             >
               <summary className="pi-entry-summary pi-tool-summary">
                 <span className="pi-tool-icon">❔</span>
-                <strong>Questionnaire</strong>
+                <strong>{questionnaireLabel}</strong>
                 <span className="pi-tool-meta">{questionnaireMeta}</span>
               </summary>
               <div className="pi-entry-body pi-tool-body">
@@ -198,7 +208,11 @@ export function ActivityFeed({
     if (entry.type === "text") {
       const protocolPayload = parseRepoHubQuestionnaireMessage(entry.delta);
       if (protocolPayload) {
-        const protocolMeta = `${protocolPayload.questions.length} question${protocolPayload.questions.length === 1 ? "" : "s"}`;
+        const isConfirmation = isConfirmationQuestionnaire(protocolPayload);
+        const protocolLabel = isConfirmation ? "Confirmation" : "Questionnaire";
+        const protocolMeta = isConfirmation
+          ? "confirm or comment"
+          : `${protocolPayload.questions.length} question${protocolPayload.questions.length === 1 ? "" : "s"}`;
         rendered.push(
           <details
             key={i}
@@ -207,7 +221,7 @@ export function ActivityFeed({
           >
             <summary className="pi-entry-summary pi-tool-summary">
               <span className="pi-tool-icon">❔</span>
-              <strong>Questionnaire</strong>
+              <strong>{protocolLabel}</strong>
               <span className="pi-tool-meta">{protocolMeta}</span>
             </summary>
             <div className="pi-entry-body pi-tool-body">
