@@ -127,7 +127,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(prompt).toContain("Review/PR gate: open or update the PR and wait for green CI");
   });
 
-  it("switches to the preserved session and sends a literal resume command through Pi RPC input", async () => {
+  it("switches to the preserved session before sending only the minimal resume work input", async () => {
     const store = createTestStore();
 
     await (store.dispatch as AppDispatch)(
@@ -144,14 +144,16 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(piRpcSendInput).toHaveBeenCalledTimes(1);
     const [sessionId, message] = vi.mocked(piRpcSendInput).mock.calls[0];
     expect(sessionId).toBe("kanban-task-workflow-1-resume-2");
-    expect(message).toMatch(/^resume\n\n/);
-    expect(message).toContain("continuing a preserved RepoHub Kanban Pi session");
+    expect(message).toBe("resume work");
+    const rawCallOrder = vi.mocked(piRpcSendRaw).mock.invocationCallOrder;
+    const inputCallOrder = vi.mocked(piRpcSendInput).mock.invocationCallOrder;
+    expect(rawCallOrder[rawCallOrder.length - 1]).toBeLessThan(inputCallOrder[0]);
 
     const piState = store.getState().piRpc.sessions["kanban-task-workflow-1-resume-2"];
     expect(
       piState?.activityLog.some(
         (entry: { type: string; text?: string }) =>
-          entry.type === "user-input" && entry.text?.startsWith("resume"),
+          entry.type === "user-input" && entry.text === "resume work",
       ),
     ).toBe(true);
   });

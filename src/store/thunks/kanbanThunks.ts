@@ -12,7 +12,6 @@ import {
 import { formatError } from "../../lib/format";
 import {
   assertKanbanFinalizationState,
-  buildKanbanResumeDispatcherPrompt,
   buildKanbanSchedulerFiles,
   buildMissingSessionReconciliationRequest,
   buildSingleCardDispatcherPrompt,
@@ -307,16 +306,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       }
       const rpcSessionId = `kanban-task-${runId}-resume-${attempt + 1}`;
       const reconciliationRequest = buildMissingSessionReconciliationRequest({ task, timestamp });
-      const prompt = buildKanbanResumeDispatcherPrompt({
-        task,
-        metadata: task.kanban ?? null,
-        runId,
-        deadline,
-        previousPiSession,
-        sessionPath,
-        rpcSessionId,
-      });
-      const resumeInput = `resume\n\n${prompt}`;
+      const resumeInput = "resume work";
 
       dispatch(sessionConnecting(rpcSessionId));
       const cockpitSessionId = await piRpcStartSession(rpcSessionId);
@@ -362,9 +352,9 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
           stopReason: reconciliationRequest?.lastOutcome ?? scheduler.stopReason,
           lastOutcome: `Resumed preserved Pi session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId}.`,
           nextAction:
-            "Preserved Pi session is resumed in a clean GUI Pi shell with a literal `resume` command; continue from canonical task files.",
-          resumePrompt: `Resume ${task.id} by opening clean GUI Pi session ${rpcSessionId}; the resume button sends \`resume\` plus dispatcher context after switching to ${sessionPath}, then the agent should read checklist.md, plan.md, trace.md, and kanban.md.`,
-          evidence: `Clean GUI Pi RPC cockpit session ${cockpitSessionId} resumed preserved Pi session file ${sessionPath} and sent \`resume\` via Pi RPC input; previous GUI link ${previousPiSession}.`,
+            "Preserved Pi session is resumed in a clean GUI Pi shell; continue from canonical task files after the short `resume work` input.",
+          resumePrompt: `Resume ${task.id} by opening clean GUI Pi session ${rpcSessionId}; the resume button sends exactly \`resume work\` after switching to ${sessionPath}.`,
+          evidence: `Clean GUI Pi RPC cockpit session ${cockpitSessionId} resumed preserved Pi session file ${sessionPath} and sent \`resume work\` via Pi RPC input; previous GUI link ${previousPiSession}.`,
           traceSummary: `Resumed preserved Pi session for Kanban run ${runId}: clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} switched to ${sessionPath}.`,
         },
       });

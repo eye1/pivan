@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { KanbanMetadata, TaskSummary } from "../types";
 import {
   assertKanbanFinalizationState,
-  buildKanbanResumeDispatcherPrompt,
   buildKanbanSchedulerFiles,
   buildMissingSessionReconciliationRequest,
   buildSingleCardDispatcherPrompt,
@@ -517,31 +516,5 @@ describe("kanbanScheduler", () => {
     expect(request?.runState).toBe("needs-operator");
     expect(request?.lastOutcome).toContain("is not live");
     expect(request?.resumePrompt).toContain("checklist.md, plan.md, trace.md, and kanban.md");
-
-    const prompt = buildKanbanResumeDispatcherPrompt({
-      task: interruptedTask,
-      metadata: interruptedTask.kanban,
-      runId: "workflow-1",
-      deadline: "2026-06-05 11:00",
-      previousPiSession: "kanban-task-workflow-1 cockpit:7",
-      sessionPath: "/Users/test/.pi/agent/sessions/ws/workflow-1.jsonl",
-      rpcSessionId: "kanban-task-workflow-1-r2",
-    });
-    expect(prompt).toContain("continuing a preserved RepoHub Kanban Pi session");
-    expect(prompt).toContain("resumed the preserved Pi session file with /resume");
-    expect(prompt).toContain("Prior Pi model context is available");
-    expect(prompt).toContain("Follow CLAUDE.md and the canonical RepoHub task workflow");
-    expect(prompt).toContain("Read first: /ws/epics/E0001-test/T001-test/v1/checklist.md");
-    expect(prompt).toContain(
-      "python3 repos/repohub-gui/scripts/kanban_session_transition.py <task-or-vN-path>",
-    );
-    expect(prompt).toContain(
-      "python3 scripts/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path>",
-    );
-    expect(prompt).toContain("Planning and analysis are implicit prerequisites of ticket creation");
-    expect(prompt).toContain("Preserve default harness behavior");
-    expect(prompt).toContain("When automatic visual smoke captured screenshots");
-    expect(prompt).toContain("include them in the PR body/comment before terminalization");
-    expect(prompt).not.toContain("Preserve the one-session completion contract");
   });
 });

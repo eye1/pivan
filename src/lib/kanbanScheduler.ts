@@ -571,60 +571,6 @@ export function deriveKanbanSessionTraceability(
   };
 }
 
-export function buildKanbanResumeDispatcherPrompt({
-  task,
-  metadata,
-  runId,
-  deadline,
-  previousPiSession,
-  sessionPath,
-  rpcSessionId,
-}: {
-  task: TaskSummary;
-  metadata: KanbanMetadata | null | undefined;
-  runId: string;
-  deadline: string;
-  previousPiSession: string;
-  sessionPath: string;
-  rpcSessionId: string;
-}) {
-  const latestVersion = task.latestVersion ?? "latest";
-  const taskVersionPath = task.latestVersion
-    ? `${task.path}/${task.latestVersion}`
-    : `${task.path}/<latest-vN>`;
-  const transitionCommand =
-    'python3 repos/repohub-gui/scripts/kanban_session_transition.py <task-or-vN-path> --phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
-  const terminalVerifierCommand =
-    "python3 scripts/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path> [--pr-json <file>]";
-
-  return `You are continuing a preserved RepoHub Kanban Pi session after GUI/process interruption. Follow CLAUDE.md and the canonical RepoHub task workflow; do not invent a separate Kanban workflow or start another worker.
-
-Task: ${task.id} ${task.slug}
-Task path: ${task.path}
-Version: ${latestVersion}
-Version path: ${taskVersionPath}
-Run ID: ${runId}
-Resumed Pi session file: ${sessionPath}
-Clean GUI Pi RPC session: ${rpcSessionId}
-Previous GUI session link: ${previousPiSession}
-Lane: ${metadata?.currentLane ?? "Coding"}
-Deadline: ${deadline}
-
-The GUI opened a clean Pi RPC shell and resumed the preserved Pi session file with /resume (resume_session). Prior Pi model context is available through the resumed Pi session; do not treat this as a brand-new replacement context.
-
-Read first: ${taskVersionPath}/checklist.md, ${taskVersionPath}/plan.md, ${taskVersionPath}/trace.md, and ${taskVersionPath}/kanban.md. These canonical task files are the task truth; kanban.md is only operational state and must stay aligned with reality.
-
-Continue the unfinished checklist/plan work directly. Planning and analysis are implicit prerequisites of ticket creation, not separate Kanban lanes; still read plan.md and understand scope before editing. Keep trace.md and checklist.md current after meaningful changes, and use this helper for Kanban lane changes when available:
-${transitionCommand}
-
-When automatic visual smoke captured screenshots, include them in the PR body/comment before terminalization using GitHub-renderable image links where possible. If upload/linking is unavailable or fails, state the explicit skip/fallback reason and artifact paths in the PR evidence.
-
-Before any terminal Kanban state (Done, Done evidence pending, needs-operator, failed, or blocked), run the terminal verifier and route by its printed RESULT:
-${terminalVerifierCommand}
-
-Preserve default harness behavior: complete end-to-end without bothering the user when policy allows; stop only for real blockers/gates such as unsafe branch state, missing credentials/network, validation/smoke failure, CI failure, open/unmerged PR without safe auto-merge, deploy/protected-branch/bypass requests, or explicit human approval requirements.`;
-}
-
 export function buildMissingSessionReconciliationRequest({
   task,
   timestamp,
