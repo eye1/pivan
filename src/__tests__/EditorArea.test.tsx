@@ -267,7 +267,7 @@ describe("EditorArea component", () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("Toggle cockpit (⌘⇧K)"));
+    fireEvent.click(screen.getByTitle("Toggle cockpit (⌘4)"));
 
     await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
     expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
@@ -282,10 +282,10 @@ describe("EditorArea component", () => {
     const store = createTestStore(state);
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("Open Kanban board (⌘⇧B)"));
+    fireEvent.click(screen.getByTitle("Open Kanban board (⌘5)"));
     expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
 
-    fireEvent.click(screen.getByTitle("Toggle cockpit (⌘⇧K)"));
+    fireEvent.click(screen.getByTitle("Toggle cockpit (⌘4)"));
 
     await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
     expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
@@ -293,7 +293,7 @@ describe("EditorArea component", () => {
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
-  it("opens the cockpit with ⌘⇧K when Kanban is overlaying an active cockpit tab", async () => {
+  it("opens the cockpit with ⌘4 when Kanban is overlaying an active cockpit tab", async () => {
     const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
     const state = makeTabStoreState([fileTab], LIVE_COCKPIT_TAB_ID);
     state.tabs.previousActiveTabId = fileTab.id;
@@ -301,10 +301,10 @@ describe("EditorArea component", () => {
     const store = createTestStore(state);
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("Open Kanban board (⌘⇧B)"));
+    fireEvent.click(screen.getByTitle("Open Kanban board (⌘5)"));
     expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
 
-    fireEvent.keyDown(window, { key: "k", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: "4", metaKey: true });
 
     await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
     expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
@@ -320,7 +320,7 @@ describe("EditorArea component", () => {
     const store = createTestStore(state);
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("Open Kanban board (⌘⇧B)"));
+    fireEvent.click(screen.getByTitle("Open Kanban board (⌘5)"));
     expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
 
     store.dispatch(
@@ -336,7 +336,7 @@ describe("EditorArea component", () => {
     await waitFor(() => expect(screen.getByText("assistant message")).toBeDefined());
     expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
 
-    fireEvent.click(screen.getByTitle("Toggle cockpit (⌘⇧K)"));
+    fireEvent.click(screen.getByTitle("Toggle cockpit (⌘4)"));
 
     await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
     expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
@@ -344,19 +344,42 @@ describe("EditorArea component", () => {
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
-  it("keeps Kanban open when ⌘⇧B repeats over a file tab", () => {
+  it("keeps Kanban open when ⌘5 repeats over a file tab", () => {
     const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
     const store = createTestStore(makeTabStoreState([fileTab], fileTab.id));
     renderEditorArea(store);
 
-    fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: "5", metaKey: true });
     expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
 
-    fireEvent.keyDown(window, { key: "b", metaKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { key: "5", metaKey: true });
 
     expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
     expect(screen.queryByTestId("mock-editor")).toBeNull();
     expect(store.getState().tabs.activeTabId).toBe(fileTab.id);
+  });
+
+  it("does not trigger Cockpit or Kanban from removed or modified shortcut variants", () => {
+    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
+    const store = createTestStore(makeTabStoreState([fileTab], fileTab.id));
+    renderEditorArea(store);
+
+    const nonShortcuts = [
+      { key: "k", metaKey: true, shiftKey: true },
+      { key: "b", metaKey: true, shiftKey: true },
+      { key: "4", ctrlKey: true },
+      { key: "5", ctrlKey: true },
+      { key: "4", metaKey: true, shiftKey: true },
+      { key: "5", metaKey: true, shiftKey: true },
+    ];
+
+    for (const shortcut of nonShortcuts) {
+      fireEvent.keyDown(window, shortcut);
+      expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
+      expect(screen.queryByTestId("mock-cockpit-pane")).toBeNull();
+      expect(screen.getByTestId("mock-editor")).toBeDefined();
+      expect(store.getState().tabs.activeTabId).toBe(fileTab.id);
+    }
   });
 
   it("keeps Kanban open when the toolbar action repeats over an AI-message tab", () => {
@@ -374,10 +397,10 @@ describe("EditorArea component", () => {
     const store = createTestStore(makeTabStoreState([aiMessageTab], aiMessageTab.id));
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("Open Kanban board (⌘⇧B)"));
+    fireEvent.click(screen.getByTitle("Open Kanban board (⌘5)"));
     expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
 
-    fireEvent.click(screen.getByTitle("Open Kanban board (⌘⇧B)"));
+    fireEvent.click(screen.getByTitle("Open Kanban board (⌘5)"));
 
     expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
     expect(screen.queryByText("assistant message")).toBeNull();
@@ -433,8 +456,8 @@ describe("EditorArea component", () => {
       "Refresh content",
       "Create task (⌘⇧T)",
       "Filters",
-      "Open Kanban board (⌘⇧B)",
-      "Toggle cockpit (⌘⇧K)",
+      "Open Kanban board (⌘5)",
+      "Toggle cockpit (⌘4)",
       "Start dictation (F5)",
       "App Settings",
       "About RepoHub GUI",
@@ -451,7 +474,7 @@ describe("EditorArea component", () => {
     expect(groupTitles).toEqual([
       ["Refresh content"],
       ["Create task (⌘⇧T)", "Filters"],
-      ["Open Kanban board (⌘⇧B)", "Toggle cockpit (⌘⇧K)"],
+      ["Open Kanban board (⌘5)", "Toggle cockpit (⌘4)"],
       ["Start dictation (F5)"],
       ["App Settings", "About RepoHub GUI"],
     ]);
@@ -482,7 +505,7 @@ describe("EditorArea component", () => {
 
     expect(screen.queryByRole("button", { name: "Filters" })).toBeNull();
 
-    fireEvent.click(screen.getByTitle("Open Kanban board (⌘⇧B)"));
+    fireEvent.click(screen.getByTitle("Open Kanban board (⌘5)"));
 
     const filtersButton = screen.getByRole("button", { name: "Filters" });
     await waitFor(() => expect(filtersButton).toHaveAttribute("aria-expanded", "false"));

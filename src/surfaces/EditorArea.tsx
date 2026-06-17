@@ -306,13 +306,14 @@ export function EditorArea() {
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "b") {
+      const isCommandOnly = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
+      if (isCommandOnly && event.key === "5") {
         event.preventDefault();
         event.stopPropagation();
         openKanbanBoard();
         return;
       }
-      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "k") {
+      if (isCommandOnly && event.key === "4") {
         event.preventDefault();
         event.stopPropagation();
         handleCockpitToggle();
@@ -477,7 +478,7 @@ export function EditorArea() {
             <button
               className={`editor-action-btn${showKanbanBoard ? " active" : ""}`}
               onClick={openKanbanBoard}
-              title="Open Kanban board (⌘⇧B)"
+              title="Open Kanban board (⌘5)"
               aria-label="Open Kanban board"
             >
               ▦
@@ -487,7 +488,7 @@ export function EditorArea() {
             <button
               className={`editor-action-btn${!showKanbanBoard && activeTab?.kind === "live-cockpit" ? " active" : ""}`}
               onClick={handleCockpitToggle}
-              title="Toggle cockpit (⌘⇧K)"
+              title="Toggle cockpit (⌘4)"
             >
               ⚙
             </button>
