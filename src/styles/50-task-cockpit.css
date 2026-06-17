@@ -387,6 +387,14 @@
   font-size: 11px;
 }
 
+.cockpit-session-widget-count-group {
+  display: inline-flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
 .cockpit-session-widget-count {
   flex-shrink: 0;
   border: 1px solid #4e5157;

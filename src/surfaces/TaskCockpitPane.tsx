@@ -295,6 +295,17 @@ export function TaskCockpitPane() {
     [piRpcActivityLog],
   );
   const latestAssistantMessage = aiSessionContext.latestAssistantMessage;
+  const aiMessageCounts = useMemo(
+    () =>
+      aiSessionContext.messages.reduce(
+        (counts, message) => {
+          counts[message.kind] += 1;
+          return counts;
+        },
+        { assistant: 0, thinking: 0 },
+      ),
+    [aiSessionContext.messages],
+  );
   const failedToolCalls = aiSessionContext.failedToolCalls;
   const contextLoads = aiSessionContext.contextLoads;
 
@@ -557,10 +568,14 @@ export function TaskCockpitPane() {
             </p>
           </div>
           {aiSessionContext.messages.length > 0 ? (
-            <span className="cockpit-session-widget-count">
-              {aiSessionContext.messages.length} msg
-              {aiSessionContext.messages.length === 1 ? "" : "s"}
-            </span>
+            <div className="cockpit-session-widget-count-group" aria-label="AI message counts">
+              <span className="cockpit-session-widget-count">
+                Assistant {aiMessageCounts.assistant}
+              </span>
+              <span className="cockpit-session-widget-count">
+                Thinking {aiMessageCounts.thinking}
+              </span>
+            </div>
           ) : null}
         </div>
         {latestAssistantMessage ? (

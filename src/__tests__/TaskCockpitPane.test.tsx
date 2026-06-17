@@ -125,6 +125,37 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
   return result;
 }
 
+function renderCockpitWithAiActivity(activityLog: unknown[]) {
+  return renderCockpit({
+    harness: {
+      liveCockpitSessionId: 1,
+      piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+    },
+    sessions: {
+      byId: {
+        "1": {
+          taskPath: null,
+          cockpitDiffSelection: null,
+          cockpitFollowLatest: true,
+        },
+      },
+    },
+    piRpc: {
+      sessions: {
+        "rpc-1": {
+          sessionId: "rpc-1",
+          isConnected: true,
+          isRunning: false,
+          status: "idle",
+          activeQuestion: null,
+          error: null,
+          activityLog,
+        },
+      },
+    },
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Smoke — renders without crash
 // ---------------------------------------------------------------------------
@@ -544,6 +575,45 @@ describe("TaskCockpitPane — with data", () => {
       (tab) => tab.kind === "ai-message",
     );
     expect(aiTab?.content).toContain("**latest** assistant answer");
+  });
+
+  it("shows split Assistant and Thinking counts for mixed AI messages", () => {
+    renderCockpitWithAiActivity([
+      { type: "text", delta: "Older assistant answer", ts: 1000 },
+      { type: "thinking", delta: "Newer thinking trace", complete: true, ts: 3000 },
+      { type: "text", delta: "Latest assistant answer", ts: 2000 },
+    ]);
+
+    const counts = screen.getByLabelText("AI message counts");
+    expect(counts.textContent).toContain("Assistant 2");
+    expect(counts.textContent).toContain("Thinking 1");
+    expect(screen.getByText(/Latest assistant answer/)).toBeTruthy();
+    expect(screen.queryByText(/Newer thinking trace/)).toBeNull();
+  });
+
+  it("shows Assistant count with zero Thinking messages for assistant-only AI messages", () => {
+    renderCockpitWithAiActivity([
+      { type: "text", delta: "First assistant answer", ts: 1000 },
+      { type: "text", delta: "Second assistant answer", ts: 2000 },
+    ]);
+
+    const counts = screen.getByLabelText("AI message counts");
+    expect(counts.textContent).toContain("Assistant 2");
+    expect(counts.textContent).toContain("Thinking 0");
+    expect(screen.getByText(/Second assistant answer/)).toBeTruthy();
+  });
+
+  it("shows zero Assistant count with Thinking count and thinking fallback preview", () => {
+    renderCockpitWithAiActivity([
+      { type: "thinking", delta: "Only thinking fallback", complete: true, ts: 1000 },
+      { type: "thinking", delta: "Latest thinking fallback", complete: true, ts: 2000 },
+    ]);
+
+    const counts = screen.getByLabelText("AI message counts");
+    expect(counts.textContent).toContain("Assistant 0");
+    expect(counts.textContent).toContain("Thinking 2");
+    expect(screen.getByText("Newest thinking output from the live Pi session.")).toBeTruthy();
+    expect(screen.getByText(/Latest thinking fallback/)).toBeTruthy();
   });
 
   it("opens links in latest assistant preview even when no task is selected", async () => {
