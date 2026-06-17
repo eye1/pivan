@@ -38,9 +38,12 @@ commit harness task-state files into this source PR.
 
 If automatic visual smoke captured screenshots, promote them before terminalization with:
   scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>
-Then commit the generated .github/pr-assets/<task-id>/ files and paste the printed Markdown
-image links into the PR body/comment. Do not use generic local-only/no-upload-target fallback
-text. Local-only fallback is allowed only when this helper cannot run, no screenshot was
+Then commit the generated .github/pr-assets/<task-id>/ files and paste the printed durable
+GitHub file-link Markdown into the PR body/comment. The primary link contract is an
+authenticated github.com/.../blob/main/.github/pr-assets/... page that survives feature
+branch cleanup in this private repo; public/raw inline image rendering is not required.
+Do not use generic local-only/no-upload-target fallback text. Local-only fallback is allowed
+only when this helper cannot run, no screenshot was
 captured, the task is non-visual, PR/source-branch context is unavailable, or an explicit
 operator-approved/verified technical limitation is recorded with artifact paths and helper
 diagnostics.

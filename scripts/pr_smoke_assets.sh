@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Promote smoke screenshots into committed PR assets and print GitHub-renderable Markdown.
+# Promote smoke screenshots into committed PR assets and print durable GitHub file links.
 set -eu
 
 TASK_ID=""
 HEAD_REF=""
+DURABLE_REF="main"
 REPO_SLUG=""
 DRY_RUN=0
 NEXT_LABEL=""
@@ -18,14 +19,20 @@ Usage:
 Copies one or more reviewed smoke screenshots into:
   .github/pr-assets/<task-id>/<NN>-<safe-label>.<ext>
 
-Then prints Markdown image links suitable for a PR body/comment:
-  ![Smoke screenshot](https://raw.githubusercontent.com/<owner>/<repo>/<head>/.github/pr-assets/<task-id>/01-smoke.png)
+Then prints durable authenticated GitHub file links suitable for a PR body/comment:
+  [Smoke screenshot](https://github.com/<owner>/<repo>/blob/main/.github/pr-assets/<task-id>/01-smoke.png)
+
+The durable link targets the post-merge ref (main by default) so authenticated repo
+members can still click it after the feature branch is deleted. A source-branch preview
+link is printed separately for pre-merge review convenience; raw.githubusercontent.com
+links are intentionally not emitted for private-repo evidence.
 
 Options:
   --task <TNNN>         RepoHub task ID used as the asset folder (required)
   --screenshot <path>   Screenshot file to copy; repeat for multiple images
   --label <text>        Label for the next --screenshot (optional; repeat before each image)
-  --head <branch-or-sha> GitHub raw URL ref (default: current git branch)
+  --head <branch-or-sha> Source-branch file-link ref (default: current git branch)
+  --durable-ref <ref>   Post-merge durable file-link ref (default: main)
   --repo <owner/repo>   GitHub repo slug (default: parsed from origin remote)
   --dry-run             Print planned copies/Markdown without writing files
   -h, --help
@@ -104,6 +111,11 @@ while [ $# -gt 0 ]; do
       HEAD_REF="$2"
       shift
       ;;
+    --durable-ref)
+      [ $# -ge 2 ] || fail "--durable-ref requires a value"
+      DURABLE_REF="$2"
+      shift
+      ;;
     --repo)
       [ $# -ge 2 ] || fail "--repo requires a value"
       REPO_SLUG="$2"
@@ -136,6 +148,7 @@ if [ -z "$HEAD_REF" ]; then
   HEAD_REF=$(current_head_ref)
 fi
 [ -n "$HEAD_REF" ] || fail "could not determine head ref; pass --head"
+[ -n "$DURABLE_REF" ] || fail "--durable-ref requires a non-empty value"
 
 if [ -z "$REPO_SLUG" ]; then
   REPO_SLUG=$(origin_repo_slug || true)
@@ -170,10 +183,12 @@ for screenshot in "${SCREENSHOTS[@]}"; do
     [ -f "$screenshot" ] || fail "screenshot not found: $screenshot"
     cp "$screenshot" "$dest"
   fi
-  raw_url="https://raw.githubusercontent.com/$REPO_SLUG/$HEAD_REF/$dest"
+  durable_url="https://github.com/$REPO_SLUG/blob/$DURABLE_REF/$dest"
+  preview_url="https://github.com/$REPO_SLUG/blob/$HEAD_REF/$dest"
   printf '%s\n' "- Source: \`$screenshot\`"
   printf '%s\n' "- Asset: \`$dest\`"
-  printf '%s\n\n' "- Markdown: ![$label]($raw_url)"
+  printf '%s\n' "- Durable Markdown: [$label]($durable_url)"
+  printf '%s\n\n' "- Source-branch preview: [$label preview]($preview_url)"
   index=$((index + 1))
 done
 

@@ -187,6 +187,9 @@ describe("kanbanScheduler", () => {
       'scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>',
     );
     expect(prompt).toContain("Commit the generated .github/pr-assets/<task-id>/ files");
+    expect(prompt).toContain("printed durable GitHub file-link Markdown");
+    expect(prompt).toContain("github.com/.../blob/main/.github/pr-assets/...");
+    expect(prompt).toContain("public/raw inline image rendering is not required");
     expect(prompt).toContain("Do not use generic local-only/no-upload-target fallback text");
     expect(prompt).not.toContain("One-session completion contract for E0007 repo-changing tasks");
     expect(prompt).not.toContain(

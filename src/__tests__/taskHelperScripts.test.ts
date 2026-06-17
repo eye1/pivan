@@ -177,7 +177,7 @@ describe("RepoHub GUI task helper scripts", () => {
     expect(existsSync(stale)).toBe(true);
   });
 
-  it("copies smoke screenshots into deterministic PR assets and prints Markdown", () => {
+  it("copies smoke screenshots into deterministic PR assets and prints durable Markdown", () => {
     const repoPath = tempHarness("repohub-smoke-assets-");
     const screenshotDir = resolve(repoPath, "tmp/screenshots");
     mkdirSync(screenshotDir, { recursive: true });
@@ -207,8 +207,12 @@ describe("RepoHub GUI task helper scripts", () => {
     expect(existsSync(assetPath)).toBe(true);
     expect(result.stdout).toContain(".github/pr-assets/T256/01-general-icon-smoke.png");
     expect(result.stdout).toContain(
-      "![General icon smoke](https://raw.githubusercontent.com/spletnik/repohub-gui/e0007-t256-cockpit-general-tab-icon-polish/.github/pr-assets/T256/01-general-icon-smoke.png)",
+      "Durable Markdown: [General icon smoke](https://github.com/spletnik/repohub-gui/blob/main/.github/pr-assets/T256/01-general-icon-smoke.png)",
     );
+    expect(result.stdout).toContain(
+      "Source-branch preview: [General icon smoke preview](https://github.com/spletnik/repohub-gui/blob/e0007-t256-cockpit-general-tab-icon-polish/.github/pr-assets/T256/01-general-icon-smoke.png)",
+    );
+    expect(result.stdout).not.toContain("raw.githubusercontent.com");
   });
 
   it("documents the smoke asset helper in PR helper usage", () => {
@@ -216,6 +220,9 @@ describe("RepoHub GUI task helper scripts", () => {
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("scripts/pr_smoke_assets.sh --task <TNNN>");
+    expect(result.stdout).toContain("durable");
+    expect(result.stdout).toContain("github.com/.../blob/main/.github/pr-assets/...");
+    expect(result.stdout).toContain("public/raw inline image rendering is not required");
     expect(result.stdout).toContain("Do not use generic local-only/no-upload-target fallback");
   });
 
