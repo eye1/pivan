@@ -212,7 +212,7 @@ export function GuidedCreateTaskModal({
             disabled={!canStart}
             type="button"
           >
-            {stage === "starting" ? "Starting…" : "Start Pi clarification"}
+            {stage === "starting" ? "Starting…" : "Proceed"}
           </button>
         </div>
       </div>

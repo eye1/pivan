@@ -35,7 +35,7 @@ describe("GuidedCreateTaskModal", () => {
     const onCancel = vi.fn();
     render(<GuidedCreateTaskModal workspace={workspace} onCancel={onCancel} onStart={onStart} />);
 
-    const start = screen.getByRole("button", { name: "Start Pi clarification" });
+    const start = screen.getByRole("button", { name: "Proceed" });
     expect(start).toBeDisabled();
     expect(screen.queryByText("Pre-session contract")).not.toBeInTheDocument();
     expect(
@@ -80,7 +80,7 @@ describe("GuidedCreateTaskModal", () => {
     fireEvent.change(screen.getByLabelText("Rough idea"), {
       target: { value: "Add a small UX polish task." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Start Pi clarification" }));
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
 
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
     expect(onStart).toHaveBeenCalledWith({
@@ -105,7 +105,7 @@ describe("GuidedCreateTaskModal", () => {
     fireEvent.change(screen.getByLabelText("Proposed new epic name"), {
       target: { value: "Automation research" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Start Pi clarification" }));
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
 
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
     expect(onStart).toHaveBeenCalledWith({
@@ -133,7 +133,7 @@ describe("GuidedCreateTaskModal", () => {
     fireEvent.change(screen.getByLabelText("Rough idea"), {
       target: { value: "Find process friction worth ticketing." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Start Pi clarification" }));
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
 
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
     expect(onStart).toHaveBeenCalledWith({
@@ -156,7 +156,7 @@ describe("GuidedCreateTaskModal", () => {
     fireEvent.change(screen.getByLabelText("Rough idea"), {
       target: { value: "Make task creation easier." },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Start Pi clarification" }));
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
 
     expect(await screen.findByText("Pi unavailable")).toBeInTheDocument();
     expect(onCancel).not.toHaveBeenCalled();
@@ -174,7 +174,7 @@ describe("GuidedCreateTaskModal", () => {
 
     fireEvent.change(screen.getByLabelText("Epic"), { target: { value: "E0007" } });
     fireEvent.change(idea, { target: { value: "Make task creation easier." } });
-    fireEvent.click(screen.getByRole("button", { name: "Start Pi clarification" }));
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Starting…" })).toBeTruthy());
     fireEvent.keyDown(window, { key: "Escape" });
 
