@@ -159,34 +159,64 @@ export function Sidebar({
       <div className="panel-header">
         <div className="tab-strip">
           <button
-            className={sidebarView === "tasks" ? "tab active" : "tab"}
+            className={
+              sidebarView === "tasks" ? "tab sidebar-tab-button active" : "tab sidebar-tab-button"
+            }
             onClick={() => dispatch(sidebarViewChanged("tasks"))}
             title="Tasks (⌘1)"
-            aria-label="Tasks"
+            aria-label="Tasks (⌘1)"
           >
-            <span className="tab-label">Tasks</span>
+            <span className="tab-icon" aria-hidden="true">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
+                <path d="M4 4.5h8" strokeLinecap="round" />
+                <path d="M4 8h8" strokeLinecap="round" />
+                <path d="M4 11.5h5" strokeLinecap="round" />
+                <circle cx="2.5" cy="4.5" r="0.7" fill="currentColor" stroke="none" />
+                <circle cx="2.5" cy="8" r="0.7" fill="currentColor" stroke="none" />
+                <circle cx="2.5" cy="11.5" r="0.7" fill="currentColor" stroke="none" />
+              </svg>
+            </span>
             <span className="tab-shortcut" aria-hidden="true">
               ⌘1
             </span>
           </button>
           <button
-            className={sidebarView === "project" ? "tab active" : "tab"}
+            className={
+              sidebarView === "project" ? "tab sidebar-tab-button active" : "tab sidebar-tab-button"
+            }
             onClick={() => dispatch(sidebarViewChanged("project"))}
             title="Files (⌘2)"
-            aria-label="Files"
+            aria-label="Files (⌘2)"
           >
-            <span className="tab-label">Files</span>
+            <span className="tab-icon" aria-hidden="true">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <path
+                  d="M2.5 4.25c0-.7.55-1.25 1.25-1.25h3l1.25 1.5h4.25c.7 0 1.25.55 1.25 1.25v6c0 .7-.55 1.25-1.25 1.25h-8.5c-.7 0-1.25-.55-1.25-1.25z"
+                  strokeLinejoin="round"
+                />
+                <path d="M2.8 6.2h10.4" strokeLinecap="round" />
+              </svg>
+            </span>
             <span className="tab-shortcut" aria-hidden="true">
               ⌘2
             </span>
           </button>
           <button
-            className={sidebarView === "diff" ? "tab active" : "tab"}
+            className={
+              sidebarView === "diff" ? "tab sidebar-tab-button active" : "tab sidebar-tab-button"
+            }
             onClick={activateDiffSidebar}
             title="Diff (⌘3)"
-            aria-label="Diff"
+            aria-label="Diff (⌘3)"
           >
-            <span className="tab-label">Diff</span>
+            <span className="tab-icon" aria-hidden="true">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <path d="M5 3.5v9" strokeLinecap="round" />
+                <path d="M11 3.5v9" strokeLinecap="round" />
+                <path d="M3.5 6 5 4.5 6.5 6" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M9.5 10 11 11.5 12.5 10" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </span>
             <span className="tab-shortcut" aria-hidden="true">
               ⌘3
             </span>

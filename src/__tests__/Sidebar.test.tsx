@@ -126,26 +126,39 @@ describe("Sidebar", () => {
     cleanup();
   });
 
-  it("renders the three tab buttons with shortcut hints", () => {
+  it("renders iconized tab buttons with shortcut hints and accessible names", () => {
     renderSidebar();
-    const taskElements = screen.getAllByText("Tasks");
-    const fileElements = screen.getAllByText("Files");
-    const diffElements = screen.getAllByText("Diff");
-    expect(taskElements.length).toBeGreaterThanOrEqual(1);
-    expect(fileElements.length).toBeGreaterThanOrEqual(1);
-    expect(diffElements.length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByRole("button", { name: "Tasks" }).getAttribute("title")).toBe("Tasks (⌘1)");
-    expect(screen.getByRole("button", { name: "Files" }).getAttribute("title")).toBe("Files (⌘2)");
-    expect(screen.getByRole("button", { name: "Diff" }).getAttribute("title")).toBe("Diff (⌘3)");
-    expect(screen.getByText("⌘1")).toBeDefined();
-    expect(screen.getByText("⌘2")).toBeDefined();
-    expect(screen.getByText("⌘3")).toBeDefined();
+    const tasksTab = screen.getByRole("button", { name: "Tasks (⌘1)" });
+    const filesTab = screen.getByRole("button", { name: "Files (⌘2)" });
+    const diffTab = screen.getByRole("button", { name: "Diff (⌘3)" });
+
+    expect(tasksTab.getAttribute("title")).toBe("Tasks (⌘1)");
+    expect(filesTab.getAttribute("title")).toBe("Files (⌘2)");
+    expect(diffTab.getAttribute("title")).toBe("Diff (⌘3)");
+    expect(tasksTab.textContent).toContain("⌘1");
+    expect(filesTab.textContent).toContain("⌘2");
+    expect(diffTab.textContent).toContain("⌘3");
+    expect(tasksTab.textContent).not.toContain("Tasks");
+    expect(filesTab.textContent).not.toContain("Files");
+    expect(diffTab.textContent).not.toContain("Diff");
+    expect(tasksTab.querySelector(".tab-icon svg")).toBeTruthy();
+    expect(filesTab.querySelector(".tab-icon svg")).toBeTruthy();
+    expect(diffTab.querySelector(".tab-icon svg")).toBeTruthy();
   });
 
   it("renders task surface when sidebarView is tasks and workspace is available", () => {
-    renderSidebar();
-    const taskElements = screen.getAllByText("Tasks");
-    expect(taskElements.length).toBeGreaterThanOrEqual(1);
+    const store = createStore();
+    store.dispatch(
+      workspaceSlice.actions.workspaceLoaded({
+        root: "/ws",
+        epics: [],
+        repos: [],
+      }),
+    );
+
+    renderSidebar(store);
+
+    expect(screen.getByText("Tasks")).toBeDefined();
   });
 
   it("requests guarded harness cleanup immediately when the diff sidebar tab is clicked", () => {
@@ -161,7 +174,7 @@ describe("Sidebar", () => {
     renderSidebar(store);
     expect(mockRequestHarnessGitCleanup).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole("button", { name: "Diff" }));
+    fireEvent.click(screen.getByRole("button", { name: "Diff (⌘3)" }));
 
     expect(mockRequestHarnessGitCleanup).toHaveBeenCalledTimes(1);
     expect(mockRequestHarnessGitCleanup).toHaveBeenCalledWith(expect.any(Function), "/ws", {
