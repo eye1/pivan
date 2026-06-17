@@ -137,7 +137,6 @@ REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
 
 The full production smoke bridge (`scripts/launch_prod_smoke_bridge.sh`) is still available for UI-driving commands, but screenshots should not depend on starting a second production instance.
 
-
 ## Release notes
 
 Repo-changing tasks should add one task-prefixed fragment under [`release-notes/unreleased/`](release-notes/unreleased/) before task close when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs. `RELEASE_NOTES.md` remains the published release log assembled during release cuts. For changes that do not need an entry, record the reason in the task checklist or trace. See [`docs/release-notes.md`](docs/release-notes.md) and [`release-notes/README.md`](release-notes/README.md) for the close-time agent checklist, fragment format, and examples.
@@ -249,7 +248,9 @@ cargo llvm-cov --manifest-path src-tauri/Cargo.toml --summary-only
 
 | Doc                                                                    | What                                                                                  |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [docs/repohub-gui-overview.md](docs/repohub-gui-overview.md)           | Architecture, codebase map, ownership rules                                           |
+| [docs/repohub-gui-overview.md](docs/repohub-gui-overview.md)           | Compact required agent quickstart and read-on-demand router                           |
+| [docs/agent-codebase-guide.md](docs/agent-codebase-guide.md)           | Codebase map, ownership rules, app surfaces, and runtime model                        |
+| [docs/agent-task-workflow.md](docs/agent-task-workflow.md)             | Worktree, validation, PR, release-note, and smoke evidence workflow                   |
 | [docs/state-architecture.md](docs/state-architecture.md)               | Redux slices, A1–A15 rules, selectors, testing, and the dev-only action/state log     |
 | [docs/integration-event-sources.md](docs/integration-event-sources.md) | Pi RPC, file-watcher, and native-git event sources                                    |
 | [docs/dev-bridge.md](docs/dev-bridge.md)                               | Debug-only HTTP bridge and screenshot smoke-test workflow                             |
