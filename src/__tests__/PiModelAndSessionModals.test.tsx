@@ -27,6 +27,9 @@ describe("Pi model/session modals", () => {
       />,
     );
 
+    expect(screen.getByRole("dialog", { name: "Select Model" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Filter Select Model" })).toBeTruthy();
+
     vi.runAllTimers();
     fireEvent.change(screen.getByPlaceholderText("Filter models..."), {
       target: { value: "gpt" },
@@ -73,6 +76,8 @@ describe("Pi model/session modals", () => {
         onClose={vi.fn()}
       />,
     );
+
+    expect(screen.getByRole("dialog", { name: "Session Tree" })).toBeTruthy();
 
     vi.runAllTimers();
     expect(screen.getByText("‹ current")).toBeTruthy();

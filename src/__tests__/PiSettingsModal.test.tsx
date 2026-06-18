@@ -24,13 +24,20 @@ describe("SettingsModal", () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole("checkbox"));
+    expect(screen.getByRole("dialog", { name: "Settings" })).toBeTruthy();
+    expect(screen.getByText("Pi session")).toBeTruthy();
+    expect(screen.getByText("Boolean setting")).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: /Thinking Level/i })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("checkbox", { name: /Auto Retry/i }));
     expect(mockSendRaw).toHaveBeenCalledWith(
       "sid-1",
       JSON.stringify({ type: "set_setting", key: "autoRetry", value: false }),
     );
 
-    fireEvent.change(screen.getByDisplayValue("medium"), { target: { value: "high" } });
+    fireEvent.change(screen.getByRole("combobox", { name: /Thinking Level/i }), {
+      target: { value: "high" },
+    });
     expect(mockSendRaw).toHaveBeenCalledWith(
       "sid-1",
       JSON.stringify({ type: "set_setting", key: "thinkingLevel", value: "high" }),

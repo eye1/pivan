@@ -19,16 +19,21 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
         aria-labelledby="app-settings-title"
       >
         <div className="app-settings-scroll-body">
-          <div>
-            <div id="app-settings-title" className="hero-title modal-title">
+          <div className="dialog-hero app-settings-hero">
+            <span className="dialog-eyebrow">RepoHub GUI</span>
+            <h2 id="app-settings-title" className="hero-title modal-title">
               App Settings
-            </div>
+            </h2>
             <p className="app-settings-intro">
-              Restart-persistent RepoHub preferences. Changes apply immediately.
+              Restart-persistent RepoHub preferences and AI session readiness. Changes apply
+              immediately.
             </p>
           </div>
 
-          <section className="app-settings-section" aria-labelledby="app-settings-sidebar-title">
+          <section
+            className="app-settings-section app-settings-section-card"
+            aria-labelledby="app-settings-sidebar-title"
+          >
             <h3 id="app-settings-sidebar-title" className="app-settings-section-title">
               Tasks
             </h3>

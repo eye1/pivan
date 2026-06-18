@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useId, useRef, useState } from "react";
 
 /**
  * Generic filterable picker modal.
@@ -23,6 +23,8 @@ export function SelectPickerModal({
 }) {
   const [filter, setFilter] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(-1);
+  const titleId = useId();
+  const descriptionId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -94,13 +96,29 @@ export function SelectPickerModal({
   };
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card pi-select-picker" onClick={(e) => e.stopPropagation()}>
-        <div className="hero-title modal-title">{title}</div>
+    <div className="modal-backdrop" onClick={onClose} role="presentation">
+      <div
+        className="modal-card pi-select-picker"
+        onClick={(e) => e.stopPropagation()}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        aria-describedby={descriptionId}
+      >
+        <div className="pi-select-header">
+          <span className="dialog-eyebrow">Pi picker</span>
+          <h2 id={titleId} className="hero-title modal-title">
+            {title}
+          </h2>
+          <p id={descriptionId} className="pi-select-description">
+            Type to filter, then use arrow keys or click a row to choose.
+          </p>
+        </div>
         <input
           ref={inputRef}
-          className="modal-input"
+          className="modal-input pi-select-filter"
           type="text"
+          aria-label={`Filter ${title}`}
           placeholder={filterPlaceholder}
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
@@ -110,17 +128,23 @@ export function SelectPickerModal({
           autoCapitalize="off"
           spellCheck={false}
         />
-        <div className="pi-select-list" ref={listRef} onKeyDown={handleListKeyDown}>
+        <div
+          className="pi-select-list"
+          ref={listRef}
+          onKeyDown={handleListKeyDown}
+          role="listbox"
+          aria-label={`${title} options`}
+        >
           {filtered.length === 0 && (
-            <div className="pi-placeholder-text" style={{ padding: "12px", textAlign: "center" }}>
-              No matches for "{filter}"
-            </div>
+            <div className="pi-placeholder-text pi-select-empty">No matches for "{filter}"</div>
           )}
           {filtered.map((item, i) => (
             <button
               key={i}
               className={`pi-select-option${i === selectedIndex ? " pi-select-selected" : ""}`}
               tabIndex={i === selectedIndex ? 0 : -1}
+              role="option"
+              aria-selected={i === selectedIndex}
               onClick={() => handleSelect(item)}
               onMouseEnter={() => setSelectedIndex(i)}
             >

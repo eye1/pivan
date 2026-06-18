@@ -44,6 +44,8 @@ describe("AppSettingsModal", () => {
     renderModal();
 
     expect(screen.getByRole("dialog", { name: "App Settings" })).toBeTruthy();
+    expect(screen.getByText("RepoHub GUI")).toBeTruthy();
+    expect(screen.getByText(/RepoHub preferences and AI session readiness/)).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: /Auto-commit/i })).toBeNull();
     expect(screen.getByRole("checkbox", { name: /Hide completed tasks/i })).toBeTruthy();
     expect(screen.getByLabelText("Pi readiness status")).toBeTruthy();

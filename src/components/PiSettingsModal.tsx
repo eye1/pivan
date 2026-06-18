@@ -1,3 +1,4 @@
+import { useId } from "react";
 import { piRpcSendRaw } from "../services/piRpc";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 
@@ -27,6 +28,8 @@ export function SettingsModal({
     "xhigh",
   ];
 
+  const fieldIdPrefix = useId();
+
   useModalEscapeClose(onClose);
 
   return (
@@ -37,9 +40,16 @@ export function SettingsModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="pi-settings-title"
+        aria-describedby="pi-settings-description"
       >
-        <div id="pi-settings-title" className="hero-title modal-title">
-          Settings
+        <div className="dialog-hero pi-settings-hero">
+          <span className="dialog-eyebrow">Pi session</span>
+          <h2 id="pi-settings-title" className="hero-title modal-title">
+            Settings
+          </h2>
+          <p id="pi-settings-description" className="pi-settings-intro">
+            Tune session preferences without leaving the active Pi panel.
+          </p>
         </div>
         <div className="pi-settings-list">
           {Object.entries(settings).map(([key, value]) => {
@@ -47,8 +57,11 @@ export function SettingsModal({
             const label = key.replace(/([A-Z])/g, " $1").replace(/^./, (s) => s.toUpperCase());
             if (typeof value === "boolean") {
               return (
-                <label key={key} className="pi-setting-row">
-                  <span className="pi-setting-label">{label}</span>
+                <label key={key} className="pi-setting-row pi-setting-row-toggle">
+                  <span className="pi-setting-copy">
+                    <span className="pi-setting-label">{label}</span>
+                    <span className="pi-setting-meta">Boolean setting</span>
+                  </span>
                   <input
                     type="checkbox"
                     checked={value}
@@ -58,10 +71,19 @@ export function SettingsModal({
               );
             }
             if (key === "thinkingLevel" && typeof value === "string") {
+              const selectId = `${fieldIdPrefix}-${key}`;
               return (
-                <div key={key} className="pi-setting-row">
-                  <span className="pi-setting-label">{label}</span>
+                <label
+                  key={key}
+                  className="pi-setting-row pi-setting-row-select"
+                  htmlFor={selectId}
+                >
+                  <span className="pi-setting-copy">
+                    <span className="pi-setting-label">{label}</span>
+                    <span className="pi-setting-meta">Thinking intensity</span>
+                  </span>
                   <select
+                    id={selectId}
                     value={value}
                     onChange={(e) => toggleSetting(key, e.target.value)}
                     className="pi-setting-select"
@@ -72,12 +94,15 @@ export function SettingsModal({
                       </option>
                     ))}
                   </select>
-                </div>
+                </label>
               );
             }
             return (
-              <div key={key} className="pi-setting-row">
-                <span className="pi-setting-label">{label}</span>
+              <div key={key} className="pi-setting-row pi-setting-row-static">
+                <span className="pi-setting-copy">
+                  <span className="pi-setting-label">{label}</span>
+                  <span className="pi-setting-meta">Read-only value</span>
+                </span>
                 <span className="pi-setting-value">{String(value)}</span>
               </div>
             );

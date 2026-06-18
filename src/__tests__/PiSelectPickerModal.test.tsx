@@ -23,6 +23,10 @@ describe("SelectPickerModal", () => {
       />,
     );
 
+    expect(screen.getByRole("dialog", { name: "Pick" })).toBeTruthy();
+    expect(screen.getByRole("textbox", { name: "Filter Pick" })).toBeTruthy();
+    expect(screen.getByRole("listbox", { name: "Pick options" })).toBeTruthy();
+
     vi.runAllTimers();
     fireEvent.change(screen.getByPlaceholderText("Filter..."), { target: { value: "be" } });
     expect(screen.getByText("Beta")).toBeTruthy();
@@ -51,6 +55,9 @@ describe("SelectPickerModal", () => {
     vi.runAllTimers();
     const input = screen.getByPlaceholderText("Filter...");
     fireEvent.keyDown(input, { key: "ArrowDown" });
+    expect(screen.getByRole("option", { name: "Alpha" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
     fireEvent.keyDown(screen.getByText("Alpha").closest("button")!, { key: "Enter" });
     expect(onSelect).toHaveBeenCalledWith("Alpha");
 
