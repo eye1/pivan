@@ -377,6 +377,9 @@ pub(crate) fn map_raw_event(raw: &str) -> PiRpcEvent {
     let trimmed = raw.trim();
     let val: serde_json::Value = match serde_json::from_str(trimmed) {
         Ok(value) => value,
+        Err(_) if is_malformed_streaming_toolcall_delta(trimmed) => {
+            return PiRpcEvent::Skipped(PiRpcSkippedReason::Internal);
+        }
         Err(_) => return map_json_parse_error(raw),
     };
 
@@ -404,6 +407,10 @@ fn map_json_parse_error(raw: &str) -> PiRpcEvent {
         message: format!("Failed to parse JSONL: {raw}"),
         is_context_overflow: false,
     }
+}
+
+fn is_malformed_streaming_toolcall_delta(raw: &str) -> bool {
+    raw.contains("\"message_update\"") && raw.contains("\"toolcall_delta\"")
 }
 
 fn map_response_event(val: &serde_json::Value) -> Option<PiRpcEvent> {
@@ -2792,6 +2799,30 @@ mod tests {
     #[test]
     fn test_map_invalid_json() {
         let raw = "not json at all";
+        match map_raw_event(raw) {
+            PiRpcEvent::Error {
+                message,
+                is_context_overflow,
+            } => {
+                assert!(message.starts_with("Failed to parse JSONL"));
+                assert!(!is_context_overflow);
+            }
+            other => panic!("Expected Error, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_malformed_streaming_toolcall_delta_is_skipped() {
+        let raw = r####"{"type":"message_update","assistantMessageEvent":{"type":"toolcall_delta","contentIndex":0,"delta":"{\"newText\":\"## Status: \ud83d"}}"####;
+        match map_raw_event(raw) {
+            PiRpcEvent::Skipped(PiRpcSkippedReason::Internal) => {}
+            other => panic!("Expected Skipped(Internal), got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn test_map_malformed_non_streaming_json_still_errors() {
+        let raw = r##"{"type":"tool_execution_start","toolCallId":"call_1","toolName":"bash","args":"unterminated"##;
         match map_raw_event(raw) {
             PiRpcEvent::Error {
                 message,
