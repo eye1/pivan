@@ -1,6 +1,6 @@
 # Release Notes
 
-RepoHub GUI keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
+RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
 **Current app version:** 0.1.3
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.

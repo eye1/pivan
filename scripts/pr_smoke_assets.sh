@@ -37,7 +37,7 @@ Options:
   --dry-run             Print planned copies/Markdown without writing files
   -h, --help
 
-Run this from the RepoHub GUI task worktree before opening/updating the PR. Commit the
+Run this from the RepoHub task worktree before opening/updating the PR. Commit the
 created .github/pr-assets/<task-id>/ files with reviewed source changes when they are
 intended PR evidence. If this helper cannot run, record its exact error and artifact paths
 as the screenshot fallback reason; do not use generic "local-only/no upload target" text.

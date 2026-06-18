@@ -1,4 +1,4 @@
-# RepoHub GUI Event Performance Audit
+# RepoHub Event Performance Audit
 
 **Date:** 2026-06-01  
 **Task:** E0007 T126 — GUI freeze RCA and git status backend job

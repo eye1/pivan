@@ -1,10 +1,10 @@
-# RepoHub GUI
+# RepoHub
 
 Desktop GUI for the RepoHub harness — macOS app built with Tauri 2 + React 19 + TypeScript.
 
 ## Topology
 
-RepoHub GUI source lives in this dedicated repo. The harness/control workspace is a separate checkout that owns `epics/`, task state, slash commands, and operational auto-sync.
+RepoHub source lives in this dedicated repo. The harness/control workspace is a separate checkout that owns `epics/`, task state, slash commands, and operational auto-sync.
 
 Typical local layout after choosing a workspace root:
 
@@ -23,7 +23,7 @@ The app resolves the harness workspace through `KM_REPO_TASKS_ROOT` first, then 
 
 ## New-machine install with km-repo-tasks
 
-Most operators do **not** need this source repo. If you use RepoHub GUI to work on other applications, download the latest DMG from [GitHub Releases](https://github.com/spletnik/repohub-gui/releases/latest), install/copy `RepoHub GUI.app` to `~/Applications/RepoHub GUI.app`, clone `km-repo-tasks`, and run the lightweight harness check:
+Most operators do **not** need this source repo. If you use RepoHub to work on other applications, download the latest DMG from [GitHub Releases](https://github.com/spletnik/repohub-gui/releases/latest), install/copy `RepoHub GUI.app` to `~/Applications/RepoHub GUI.app`, clone `km-repo-tasks`, and run the lightweight harness check:
 
 ```bash
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
@@ -43,7 +43,7 @@ If the release notes say the build is not notarized, macOS may require an explic
 
 The full operator-facing guide lives in `km-repo-tasks/docs/install-new-machine.md`.
 
-Clone/build this repo only when contributing to RepoHub GUI itself:
+Clone/build this repo only when contributing to RepoHub itself:
 
 ```bash
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
@@ -92,7 +92,7 @@ pkill -f "RepoHub GUI.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
 # Stop one isolated dev instance using the config path printed by launch-dev.sh:
 pkill -f "/tmp/repohub-gui-tauri-dev-<instance>.json"
 
-# Audit stale RepoHub GUI smoke/dev process groups before cleanup:
+# Audit stale RepoHub smoke/dev process groups before cleanup:
 node scripts/dev_process_audit.mjs inventory
 node scripts/dev_process_audit.mjs cleanup          # dry-run kill plan
 node scripts/dev_process_audit.mjs cleanup --execute # explicit TERM of stale groups only
@@ -125,14 +125,14 @@ Inspect the TCC-relevant production identity before escalating permission prompt
 scripts/prod_app_identity.sh
 ```
 
-Why: RepoHub GUI production owns smoke screenshots through its native bridge command. A stable installed/signed `.app` gives macOS TCC a durable identity for Screen Recording across frequent rebuilds. Dev builds are screenshot targets only; do not grant Screen Recording to each generated dev identity.
+Why: RepoHub production owns smoke screenshots through its native bridge command. A stable installed/signed `.app` gives macOS TCC a durable identity for Screen Recording across frequent rebuilds. Dev builds are screenshot targets only; do not grant Screen Recording to each generated dev identity.
 
 For task smoke screenshots, use the single production-app-owned helper. It can target a dev build window or the production window itself, but the stable signed production app owns Screen Recording/capture. Current production builds expose a local capture-only endpoint by default, so normal production can own screenshots without launching a second smoke-bridge instance:
 
 ```bash
 REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
   "tmp/screenshots/T123-native-window-$(date +%Y%m%d-%H%M%S).png" \
-  "RepoHub GUI Dev t123"
+  "RepoHub Dev t123"
 ```
 
 The full production smoke bridge (`scripts/launch_prod_smoke_bridge.sh`) is still available for UI-driving commands, but screenshots should not depend on starting a second production instance.
@@ -143,7 +143,7 @@ Repo-changing tasks should add one task-prefixed fragment under [`release-notes/
 
 ## Task source worktrees and PRs
 
-RepoHub GUI task work should use the canonical helper from the harness root so relative `git -C` paths cannot create nested worktrees under the source clone:
+RepoHub task work should use the canonical helper from the harness root so relative `git -C` paths cannot create nested worktrees under the source clone:
 
 ```bash
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
@@ -164,7 +164,7 @@ node scripts/dev_process_audit.mjs cleanup          # dry run; review stale grou
 node scripts/dev_process_audit.mjs cleanup --execute # explicit TERM for classified stale PIDs only
 ```
 
-The process helper groups RepoHub GUI npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, the current task, locked tasks, and non-closed task worktrees, and refuses ambiguous dev groups. It never uses broad `pkill -f repohub-gui` patterns.
+The process helper groups RepoHub npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, the current task, locked tasks, and non-closed task worktrees, and refuses ambiguous dev groups. It never uses broad `pkill -f repohub-gui` patterns.
 
 After process cleanup, list any stale no-`.git` direct-child worktree leftovers before deleting them explicitly:
 
@@ -178,7 +178,7 @@ Leftover cleanup preserves registered worktrees and any child containing `.git`;
 After committing reviewed source/docs/script deliverables on the feature branch, open/query PRs with the local `gh`-compatible helper:
 
 ```bash
-scripts/task_pr.sh --title "T228 — RepoHub GUI worktree and PR helpers" --body-file /tmp/pr-body.md
+scripts/task_pr.sh --title "T228 — RepoHub worktree and PR helpers" --body-file /tmp/pr-body.md
 ```
 
 It intentionally creates PRs without `gh pr create --json`, then queries metadata with `gh pr view --json`. Use `scripts/task_pr.sh --view-only` to inspect an existing branch PR.
@@ -208,7 +208,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ### Vitest command quick reference
 
-RepoHub GUI uses Vitest, not Jest. Do not add Jest-only flags such as `--runInBand`, `--watchAll`, `--detectOpenHandles`, `--forceExit`, or `--testPathPattern` to docs, scripts, or task prompts.
+RepoHub uses Vitest, not Jest. Do not add Jest-only flags such as `--runInBand`, `--watchAll`, `--detectOpenHandles`, `--forceExit`, or `--testPathPattern` to docs, scripts, or task prompts.
 
 | Use case                                | Command                                                                                  |
 | --------------------------------------- | ---------------------------------------------------------------------------------------- |

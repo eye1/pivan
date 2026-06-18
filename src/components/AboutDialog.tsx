@@ -109,7 +109,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div>
             <div id="about-dialog-title" className="hero-title modal-title">
-              RepoHub GUI
+              RepoHub
             </div>
             <p className="about-tagline">
               Desktop cockpit for markdown task state, Pi RPC sessions, git diffs, and Kanban runs.
@@ -160,7 +160,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
                 <dd>{aboutInfo ? valueOrDash(aboutInfo.workspaceRoot) : "Loading…"}</dd>
               </div>
               <div>
-                <dt>RepoHub GUI repo</dt>
+                <dt>RepoHub repo</dt>
                 <dd>{valueOrDash(repoPath)}</dd>
               </div>
               <div className="about-grid-span">

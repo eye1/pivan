@@ -1,5 +1,5 @@
 #!/bin/bash
-# Launch RepoHub GUI production build from a stable macOS app bundle path.
+# Launch RepoHub production build from a stable macOS app bundle path.
 cd "$(dirname "$0")"
 
 APP_NAME="RepoHub GUI.app"

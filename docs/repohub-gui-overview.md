@@ -1,6 +1,6 @@
-# RepoHub GUI — Agent Quickstart
+# RepoHub — Agent Quickstart
 
-This is the required E0007 pre-read for RepoHub GUI tasks. It is intentionally short: read it first, then follow only the deeper links that match the files or workflow you are about to touch.
+This is the required E0007 pre-read for RepoHub tasks. It is intentionally short: read it first, then follow only the deeper links that match the files or workflow you are about to touch.
 
 ## Five-minute task path
 
@@ -18,7 +18,7 @@ This is the required E0007 pre-read for RepoHub GUI tasks. It is intentionally s
 
 ## What the app is
 
-RepoHub GUI is a macOS desktop app built with Tauri 2, React 19, TypeScript, Vite, and Rust. It gives the operator one window for:
+RepoHub is a macOS desktop app built with Tauri 2, React 19, TypeScript, Vite, and Rust. It gives the operator one window for:
 
 - browsing/editing workspace files;
 - viewing active task artifacts (`checklist.md`, `plan.md`, `trace.md`);

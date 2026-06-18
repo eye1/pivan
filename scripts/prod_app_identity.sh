@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Report the macOS identity that matters for RepoHub GUI production screenshots.
+# Report the macOS identity that matters for RepoHub production screenshots.
 #
 # This intentionally does not try to read the macOS TCC database: recent macOS
 # versions usually deny direct reads. Instead it prints the stable app path,
@@ -23,7 +23,7 @@ Screen Recording/TCC prompts.
 
 Options:
   --app PATH           Inspect this .app path instead of ~/Applications/RepoHub GUI.app
-  --no-processes       Do not print running RepoHub GUI processes
+  --no-processes       Do not print running RepoHub processes
   --no-guidance        Do not print Screen Recording guidance
   -h, --help           Show this help
 USAGE
@@ -64,7 +64,7 @@ if [ "$APP_PATH" = "$DEFAULT_APP" ]; then
   is_default_path=yes
 fi
 
-printf '%s\n' "RepoHub GUI production identity diagnostics"
+printf '%s\n' "RepoHub production identity diagnostics"
 printf '%s\n' "app_path=$APP_PATH"
 printf '%s\n' "default_stable_path=$DEFAULT_APP"
 printf '%s\n' "uses_default_stable_path=$is_default_path"
@@ -138,11 +138,11 @@ if [ "$SHOW_GUIDANCE" -eq 1 ]; then
   cat <<'GUIDANCE'
 Screen Recording guidance:
 - If app_path is the default stable path, bundle_identifier is com.repohub.gui,
-  and TeamIdentifier is stable, do not ask the operator to re-add RepoHub GUI
+  and TeamIdentifier is stable, do not ask the operator to re-add RepoHub
   just because the script was rebuilt. Re-ask only after an actual screenshot
   denial/failure or a changed app path/signing identity.
 - Task smoke screenshots should use scripts/capture_app_window.sh so the stable
-  production RepoHub GUI app owns capture; dev builds are targets only.
+  production RepoHub app owns capture; dev builds are targets only.
 - Target-bundle/raw-binary fallback launches have less durable TCC identity; use
   ./install-prod.sh and ./launch-prod.sh for production screenshot smoke.
 GUIDANCE

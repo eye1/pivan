@@ -176,9 +176,9 @@ export function classifyGroup(group, options = {}) {
   const hasTauriConfig = commands.some((cmd) => /repohub-gui-tauri-dev-[^\s/]+\.json/.test(cmd));
 
   const reasons = [];
-  if (hasProduction) return { classification: "preserve", reasons: ["production RepoHub GUI app process"] };
+  if (hasProduction) return { classification: "preserve", reasons: ["production RepoHub app process"] };
   if (hasLanguageServer) return { classification: "preserve", reasons: ["IDE/Tailwind language server"] };
-  if (!hasRepoRelated) return { classification: "preserve", reasons: ["not RepoHub GUI related"] };
+  if (!hasRepoRelated) return { classification: "preserve", reasons: ["not RepoHub related"] };
   if (hasCurrentTask) return { classification: "preserve", reasons: ["current task worktree"] };
 
   for (const taskId of group.taskIds) {
@@ -198,8 +198,8 @@ export function classifyGroup(group, options = {}) {
     return { classification: "stale", reasons };
   }
 
-  if (hasDevKind) return { classification: "ambiguous", reasons: ["RepoHub GUI dev process without a safe stale signal"] };
-  return { classification: "preserve", reasons: ["RepoHub GUI related but not a dev-server cleanup target"] };
+  if (hasDevKind) return { classification: "ambiguous", reasons: ["RepoHub dev process without a safe stale signal"] };
+  return { classification: "preserve", reasons: ["RepoHub related but not a dev-server cleanup target"] };
 }
 
 export function summarizeGroups(groups, classifiedGroups) {
@@ -226,7 +226,7 @@ export function summarizeGroups(groups, classifiedGroups) {
 
 export function formatInventory(classifiedGroups, summary) {
   const lines = [
-    "RepoHub GUI dev process audit",
+    "RepoHub dev process audit",
     `SUMMARY groups=${summary.groups} processes=${summary.processes} rss_mib=${(summary.rssKb / 1024).toFixed(1)} stale_groups=${summary.staleGroups} stale_processes=${summary.staleProcesses} stale_rss_mib=${(summary.staleRssKb / 1024).toFixed(1)} preserve_groups=${summary.preserveGroups} ambiguous_groups=${summary.ambiguousGroups}`,
   ];
   for (const group of classifiedGroups.sort((a, b) => a.pgid - b.pgid)) {

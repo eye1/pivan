@@ -23,12 +23,12 @@ function usage() {
 
 Default mode is read-only inventory. Cleanup is explicit and conservative: without
 --execute it prints the stale-process kill plan only. The helper never uses pkill
-and only targets processes classified as stale RepoHub GUI dev groups.
+and only targets processes classified as stale RepoHub dev groups.
 
 Options:
   --harness-root <path>   Harness/control workspace root (default: inferred)
-  --repo-root <path>      Primary RepoHub GUI source clone
-  --worktree-root <path>  RepoHub GUI task worktree root
+  --repo-root <path>      Primary RepoHub source clone
+  --worktree-root <path>  RepoHub task worktree root
   --current-task <TNNN>   Current task to preserve (default: T276)
   --json                 Print JSON inventory
   --execute              In cleanup mode, send TERM to classified stale PIDs

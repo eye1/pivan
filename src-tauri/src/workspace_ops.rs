@@ -388,7 +388,7 @@ pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
     }
 
     // Collect candidate directories to check.
-    // RepoHub GUI source may live outside the harness/control repository, so
+    // RepoHub source may live outside the harness/control repository, so
     // explicit harness-root configuration must win over source-tree ancestry.
     let mut candidates: Vec<PathBuf> = Vec::new();
 

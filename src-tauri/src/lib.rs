@@ -213,7 +213,7 @@ fn get_about_info() -> AboutInfo {
     });
 
     AboutInfo {
-        app_name: "RepoHub GUI".to_string(),
+        app_name: "RepoHub".to_string(),
         package_name: env!("CARGO_PKG_NAME").to_string(),
         version: option_env!("REPOHUB_APP_VERSION")
             .unwrap_or(env!("CARGO_PKG_VERSION"))
@@ -676,7 +676,7 @@ pub fn run() {
             #[cfg(target_os = "macos")]
             {
                 let about_item =
-                    tauri::menu::MenuItemBuilder::with_id("show-about", "About RepoHub GUI")
+                    tauri::menu::MenuItemBuilder::with_id("show-about", "About RepoHub")
                         .build(app)?;
                 let app_submenu = tauri::menu::SubmenuBuilder::new(app, &app.package_info().name)
                     .item(&about_item)
@@ -734,7 +734,7 @@ pub fn run() {
                 start_workspace_runtime(&app.handle().clone(), &workspace_root)?;
             } else {
                 eprintln!(
-                    "RepoHub GUI starting without a resolved km-repo-tasks workspace; setup wizard will guide connection."
+                    "RepoHub starting without a resolved km-repo-tasks workspace; setup wizard will guide connection."
                 );
             }
 

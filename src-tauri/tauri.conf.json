@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "RepoHub GUI",
+        "title": "RepoHub",
         "width": 1440,
         "height": 920,
         "minWidth": 1080,

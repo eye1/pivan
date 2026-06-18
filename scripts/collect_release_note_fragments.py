@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Collect RepoHub GUI release-note fragments into categorized Markdown.
+"""Collect RepoHub release-note fragments into categorized Markdown.
 
 This helper is intentionally lightweight: feature branches commit one fragment in
 release-notes/unreleased/, and a release-cut task can run this script to preview

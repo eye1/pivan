@@ -1,6 +1,6 @@
 # Release-note workflow
 
-RepoHub GUI uses [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) as the repo-local published release-note artifact. Feature branches capture task-time entries as separate fragments under [`../release-notes/unreleased/`](../release-notes/unreleased/) so parallel work does not conflict in the shared published changelog.
+RepoHub uses [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) as the repo-local published release-note artifact. Feature branches capture task-time entries as separate fragments under [`../release-notes/unreleased/`](../release-notes/unreleased/) so parallel work does not conflict in the shared published changelog.
 
 ## App version source of truth
 
@@ -32,7 +32,7 @@ Before closing a repo-changing task:
 
 ## Release/version cut runbook
 
-Use this runbook when the operator asks to cut a RepoHub GUI release. Release cuts remain PR-gated; git tags, GitHub releases, notarization/distribution, and announcement are explicit operator approval gates unless the task plan delegates them.
+Use this runbook when the operator asks to cut a RepoHub release. Release cuts remain PR-gated; git tags, GitHub releases, notarization/distribution, and announcement are explicit operator approval gates unless the task plan delegates them.
 
 ### 1. Prepare the release branch
 

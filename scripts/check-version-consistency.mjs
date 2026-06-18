@@ -33,7 +33,7 @@ const rows = [
   ["src-tauri/Cargo.toml", cargoVersion, "Rust/About metadata"],
 ];
 
-console.log("RepoHub GUI version consistency");
+console.log("RepoHub version consistency");
 for (const [file, version, note] of rows) {
   console.log(`- ${file}: ${version ?? "<missing>"} (${note})`);
 }
@@ -58,4 +58,4 @@ if (failures.length) {
   process.exit(1);
 }
 
-console.log(`✅ RepoHub GUI app version ${packageVersion} is synchronized.`);
+console.log(`✅ RepoHub app version ${packageVersion} is synchronized.`);

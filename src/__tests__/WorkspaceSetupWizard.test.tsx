@@ -98,7 +98,7 @@ describe("WorkspaceSetupWizard", () => {
     });
     mockRunPiReadinessCheck.mockResolvedValue({
       status: "ready",
-      summary: "Pi is ready for RepoHub GUI AI sessions.",
+      summary: "Pi is ready for RepoHub AI sessions.",
       piPath: "/usr/local/bin/pi",
       version: "0.78.0",
       selectedModel: "anthropic/claude-sonnet-4",

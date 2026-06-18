@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RepoHub GUI Rust backend guardrails.
+"""RepoHub Rust backend guardrails.
 
 Clippy handles generic Rust lints. This script enforces repo-specific rules that
 are either production-only or architecture-shaped enough that a custom Clippy lint

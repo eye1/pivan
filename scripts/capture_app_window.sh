@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Capture a target app/window through the stable production RepoHub GUI bridge.
+# Capture a target app/window through the stable production RepoHub bridge.
 #
-# This is the single public screenshot helper for RepoHub GUI smoke evidence.
+# This is the single public screenshot helper for RepoHub smoke evidence.
 # The window lookup runs here, but the actual screenshot is requested through
-# RepoHub GUI's local capture endpoint so the stable production app owns the
+# RepoHub's local capture endpoint so the stable production app owns the
 # screencapture child process and its Screen Recording/TCC identity is used.
 # Dev builds are targets only; they should not capture other apps.
 set -eu
@@ -19,7 +19,7 @@ cd "$ROOT_DIR"
 
 health_payload=$(curl -fsS "$HEALTH_URL" 2>/dev/null || true)
 if [ -z "$health_payload" ]; then
-  echo "RepoHub GUI production capture endpoint is not healthy on port $PORT." >&2
+  echo "RepoHub production capture endpoint is not healthy on port $PORT." >&2
   echo "Expected current production builds to expose a local capture-only endpoint by default." >&2
   echo "Diagnostics:" >&2
   scripts/prod_app_identity.sh --no-guidance >&2 || true
@@ -35,7 +35,7 @@ fi
 mode=$(printf '%s' "$health_payload" | python3 -c 'import json,sys; print((json.load(sys.stdin).get("mode") or "unknown"))' 2>/dev/null || echo unknown)
 capture_enabled=$(printf '%s' "$health_payload" | python3 -c 'import json,sys; print("yes" if json.load(sys.stdin).get("captureWindow") else "no")' 2>/dev/null || echo no)
 if [ "$capture_enabled" != "yes" ]; then
-  echo "RepoHub GUI bridge on port $PORT is healthy but does not advertise capture-window support." >&2
+  echo "RepoHub bridge on port $PORT is healthy but does not advertise capture-window support." >&2
   echo "health=$health_payload" >&2
   exit 1
 fi
@@ -56,8 +56,8 @@ if not payload.get("ok"):
     result = payload.get("result", {}) if isinstance(payload.get("result"), dict) else {}
     error = result.get("error") or payload.get("error") or ""
     if "could not create image from window" in error:
-        print("capture failed inside RepoHub GUI: macOS screencapture could not read the target window", file=sys.stderr)
-        print("verify the stable RepoHub GUI app has Screen Recording permission and was launched with ./launch-prod.sh, not LaunchServices open", file=sys.stderr)
+        print("capture failed inside RepoHub: macOS screencapture could not read the target window", file=sys.stderr)
+        print("verify the stable RepoHub app has Screen Recording permission and was launched with ./launch-prod.sh, not LaunchServices open", file=sys.stderr)
     raise SystemExit(1)
 result=payload.get("result", {})
 owner=result.get("captureOwnerProcess") or "RepoHub GUI"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Create or verify a RepoHub GUI task-scoped source worktree from the harness root.
+# Create or verify a RepoHub task-scoped source worktree from the harness root.
 set -eu
 
 TASK_INPUT=""
@@ -21,7 +21,7 @@ Usage:
   repos/repohub-gui/scripts/task_worktree.sh --list-leftovers [options]
   repos/repohub-gui/scripts/task_worktree.sh --delete-leftovers [options]
 
-Creates or verifies the canonical RepoHub GUI feature worktree:
+Creates or verifies the canonical RepoHub feature worktree:
   <harness-root>/repos/_worktrees/repohub-gui/<branch>
 
 Lists or explicitly removes stale leftover directories under the worktree root:
@@ -37,7 +37,7 @@ Options:
   --branch <branch>            Explicit feature branch/worktree name
   --base <ref>                 Base ref to create a new branch from (default: origin/main)
   --harness-root <path>        Harness/control workspace root
-  --repo-path <path>           Canonical RepoHub GUI source clone (default: <root>/repos/repohub-gui)
+  --repo-path <path>           Canonical RepoHub source clone (default: <root>/repos/repohub-gui)
   --worktree-root <path>       Worktree parent (default: <root>/repos/_worktrees/repohub-gui)
   --check                      Verify only; do not fetch or create a worktree
   --list-leftovers             List stale no-.git direct-child leftovers; do not delete
@@ -109,7 +109,7 @@ run_leftover_cleanup() {
     fail "primary repo is not a git work tree: $PRIMARY_REPO"
   fi
 
-  info "RepoHub GUI worktree leftover scan"
+  info "RepoHub worktree leftover scan"
   info "Primary repo: $PRIMARY_REPO"
   info "Worktree root: $WORKTREE_ROOT"
 
@@ -392,7 +392,7 @@ status_line=$(git -C "$WORKTREE_PATH" status --short --branch | head -1)
 
 cat <<READY
 
-RepoHub GUI task worktree ready.
+RepoHub task worktree ready.
   Branch:        $BRANCH
   Base:          $BASE_REF ($base_sha)
   Worktree:      $WORKTREE_PATH
@@ -405,5 +405,5 @@ Next steps:
   scripts/prepare_worktree.sh
   Record branch/base/worktree in the task trace and checklist.
   Keep the primary checkout on main.
-  Commit only reviewed RepoHub GUI source/docs/script deliverables on $BRANCH.
+  Commit only reviewed RepoHub source/docs/script deliverables on $BRANCH.
 READY

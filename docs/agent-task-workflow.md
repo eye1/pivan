@@ -1,6 +1,6 @@
-# RepoHub GUI — Agent Task Workflow
+# RepoHub — Agent Task Workflow
 
-Use this guide after the compact [`repohub-gui-overview.md`](repohub-gui-overview.md) when a task changes RepoHub GUI source, docs, scripts, workflow config, or release artifacts.
+Use this guide after the compact [`repohub-gui-overview.md`](repohub-gui-overview.md) when a task changes RepoHub source, docs, scripts, workflow config, or release artifacts.
 
 ## Source worktree flow
 
@@ -18,7 +18,7 @@ scripts/prepare_worktree.sh
 
 `prepare_worktree.sh` checks Node/npm and Rust tooling, installs worktree-local npm dependencies when missing/stale, checks smoke helpers, and prints isolated dev-smoke commands. Use `scripts/prepare_worktree.sh --check` for a non-mutating preflight.
 
-Keep the primary checkout at `repos/repohub-gui` on `main`. Commit only reviewed RepoHub GUI deliverables from the task worktree branch.
+Keep the primary checkout at `repos/repohub-gui` on `main`. Commit only reviewed RepoHub deliverables from the task worktree branch.
 
 ## Validation source of truth
 
@@ -61,7 +61,7 @@ Vitest is not Jest. Do not use Jest-only flags such as `--runInBand`, `--watchAl
 
 ## Dev launch and bridge smoke
 
-Set `KM_REPO_TASKS_ROOT` to the harness/control workspace. From the RepoHub GUI source/worktree root:
+Set `KM_REPO_TASKS_ROOT` to the harness/control workspace. From the RepoHub source/worktree root:
 
 ```bash
 KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
@@ -96,7 +96,7 @@ Normal screenshot capture should go through the stable production app's capture 
 SCREENSHOT="tmp/screenshots/T123-scenario-$(date +%Y%m%d-%H%M%S).png"
 REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
   "$SCREENSHOT" \
-  "RepoHub GUI Dev t123"
+  "RepoHub Dev t123"
 ```
 
 Repeated screenshot failure is not completion evidence. If capture fails, record helper output plus `scripts/prod_app_identity.sh` diagnostics and route the blocker/fallback explicitly.

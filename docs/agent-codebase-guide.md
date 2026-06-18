@@ -1,4 +1,4 @@
-# RepoHub GUI — Agent Codebase Guide
+# RepoHub — Agent Codebase Guide
 
 Use this guide after the compact [`repohub-gui-overview.md`](repohub-gui-overview.md) when a task needs codebase orientation, ownership boundaries, app-surface structure, or runtime architecture context.
 

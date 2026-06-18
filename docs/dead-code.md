@@ -60,7 +60,7 @@ If you can't test the private function through the public API, that's a sign the
 Check if any production file (excluding `__tests__/`) imports the export:
 
 ```bash
-# From the RepoHub GUI repo root
+# From the RepoHub repo root
 npx knip --production --trace-export <name>
 ```
 

@@ -72,7 +72,7 @@ fi
 
 CONFIG_FILE="${TMPDIR:-/tmp}/repohub-gui-tauri-dev-${REPOHUB_DEV_INSTANCE_ID}.json"
 LOG_FILE="${TMPDIR:-/tmp}/repohub-gui-dev-${REPOHUB_DEV_INSTANCE_ID}.log"
-APP_LABEL="RepoHub GUI Dev ${REPOHUB_DEV_INSTANCE_ID}"
+APP_LABEL="RepoHub Dev ${REPOHUB_DEV_INSTANCE_ID}"
 APP_ID="com.repohub.gui.dev.${REPOHUB_DEV_INSTANCE_ID}"
 
 cat > "$CONFIG_FILE" <<EOF
@@ -105,7 +105,7 @@ REPOHUB_STATE_LOG_DIR="$REPOHUB_STATE_LOG_DIR" \
 nohup npx tauri dev --config "$CONFIG_FILE" > "$LOG_FILE" 2>&1 &
 
 cat <<EOF
-🚀 RepoHub GUI launching...
+🚀 RepoHub launching...
 📁 Harness root: $KM_REPO_TASKS_ROOT
 🧩 Instance: $REPOHUB_DEV_INSTANCE_ID
 🌐 Vite: http://localhost:$REPOHUB_DEV_PORT

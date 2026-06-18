@@ -27,7 +27,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 const appCssSource = readAppCssWithImports();
 
 const ABOUT_INFO: AboutInfo = {
-  appName: "RepoHub GUI",
+  appName: "RepoHub",
   packageName: "repohub-gui",
   version: "0.1.0",
   buildMode: "development",
@@ -68,7 +68,7 @@ describe("AboutDialog", () => {
   it("renders useful app, build, workspace, and runtime details with fallbacks", async () => {
     renderAboutDialog();
 
-    expect(screen.getByRole("dialog", { name: "RepoHub GUI" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "RepoHub" })).toBeTruthy();
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
     expect(screen.getByText("development")).toBeTruthy();
@@ -133,7 +133,7 @@ describe("AboutDialog", () => {
 
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
     expect(String(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0])).toContain(
-      "RepoHub GUI 0.1.0",
+      "RepoHub 0.1.0",
     );
     expect(screen.getByText("Copied diagnostics")).toBeTruthy();
   });

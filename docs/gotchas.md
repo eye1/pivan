@@ -1,4 +1,4 @@
-# RepoHub GUI — Gotchas & Emergency Fixes
+# RepoHub — Gotchas & Emergency Fixes
 
 Quick-reference for diagnosing common GUI issues. Read this when the app breaks silently (blank window, blinking UI, unexplained restarts) and the dev log shows no errors.
 
@@ -99,7 +99,7 @@ lsof -ti:<vite-port> | xargs kill -9
 KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
 ```
 
-**Accumulated stale smoke/dev servers:** Review the process audit before cleanup. The helper groups RepoHub GUI npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, current-task/locked/non-closed task groups, and refuses ambiguous groups. Cleanup requires an explicit execute flag and never uses broad `pkill -f repohub-gui` patterns.
+**Accumulated stale smoke/dev servers:** Review the process audit before cleanup. The helper groups RepoHub npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, current-task/locked/non-closed task groups, and refuses ambiguous groups. Cleanup requires an explicit execute flag and never uses broad `pkill -f repohub-gui` patterns.
 ```bash
 node scripts/dev_process_audit.mjs inventory
 node scripts/dev_process_audit.mjs cleanup          # dry-run kill plan

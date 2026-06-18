@@ -42,7 +42,7 @@ function worktreeCleanupFixture(prefix: string) {
   return { harnessRoot, primaryRepo, worktreeRoot, registered, stale, preservedGit };
 }
 
-describe("RepoHub GUI task helper scripts", () => {
+describe("RepoHub task helper scripts", () => {
   it("dry-runs an absolute canonical worktree outside the primary source repo", () => {
     const harnessRoot = tempHarness("repohub-task-worktree-");
     const result = spawnSync(
@@ -235,7 +235,7 @@ describe("RepoHub GUI task helper scripts", () => {
         "--head",
         "e0007-t228-repohub-gui-worktree-pr-helpers",
         "--title",
-        "T228 — RepoHub GUI worktree and PR helpers",
+        "T228 — RepoHub worktree and PR helpers",
         "--body",
         "RepoHub task PR",
       ],

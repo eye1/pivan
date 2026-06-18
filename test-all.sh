@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run all RepoHub GUI local test suites.
+# Run all RepoHub local test suites.
 set -e
 cd "$(dirname "$0")"
 
@@ -29,4 +29,4 @@ echo "━━━ Backend (Rust) ━━━"
 cargo test --manifest-path src-tauri/Cargo.toml
 
 echo ""
-echo "✅ RepoHub GUI test suites passed"
+echo "✅ RepoHub test suites passed"

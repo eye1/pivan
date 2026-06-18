@@ -1,4 +1,4 @@
-# RepoHub GUI — Bridge and Screenshot Smoke Tests
+# RepoHub — Bridge and Screenshot Smoke Tests
 
 The bridge is a local HTTP control surface for driving the live Tauri app from CLI scripts. Use it for smoke tests, visual review loops, production-memory checks, and setting up Redux/UI state without manual clicking.
 
@@ -16,12 +16,12 @@ It is intentionally local and opt-in:
 Prepare a fresh task worktree before launching so `npx tauri dev`, bridge scripts, and later validation commands use local dependencies instead of failing on missing `vite`, `tauri`, `vitest`, or `prettier` binaries:
 
 ```bash
-# From the RepoHub GUI repo root or task worktree
+# From the RepoHub repo root or task worktree
 scripts/prepare_worktree.sh
 ```
 
 ```bash
-# From the RepoHub GUI repo root
+# From the RepoHub repo root
 KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
 ```
 
@@ -45,7 +45,7 @@ REPOHUB_DEV_BRIDGE_PORT=18191 scripts/dev_bridge.sh open-cockpit
 For production smoke tests, install the app to a stable path first. Normal production exposes capture-only screenshot support by default. If the operator asks an agent to “rebuild and restart production,” use the signed install flow and restart the installed app with `launch-prod.sh`; it launches the binary inside the stable `.app` directly rather than using LaunchServices `open`, which preserves the shell environment and app-owned screenshot behavior in normal task flow:
 
 ```bash
-# From the RepoHub GUI repo root
+# From the RepoHub repo root
 IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')
 if [ -n "$IDENTITY" ]; then
   REPOHUB_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
@@ -330,7 +330,7 @@ scripts/dev_bridge.sh raw '{"type":"open-cockpit"}'
 A quick production-memory smoke sequence:
 
 ```bash
-# From the RepoHub GUI repo root
+# From the RepoHub repo root
 ./install-prod.sh
 scripts/launch_prod_smoke_bridge.sh
 scripts/dev_bridge.sh wait-health
@@ -339,7 +339,7 @@ scripts/dev_bridge.sh open-pi-session
 sleep 3
 scripts/dev_bridge.sh send-pi-input '/name ProdSmoke'
 SCREENSHOT="tmp/screenshots/T123-prod-memory-smoke-$(date +%Y%m%d-%H%M%S).png"
-REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh "$SCREENSHOT" "RepoHub GUI"
+REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh "$SCREENSHOT" "RepoHub"
 ```
 
 For memory snapshots, use the toolbar memory badge or the bridge:
@@ -350,13 +350,13 @@ scripts/dev_bridge.sh get-memory
 
 ## Screenshot capture
 
-Use targeted app-window screenshots instead of full desktop screenshots. Current production builds expose a local capture-only endpoint by default; the target owner/title is the window to capture, while the bridge port is the stable production RepoHub GUI app that owns Screen Recording.
+Use targeted app-window screenshots instead of full desktop screenshots. Current production builds expose a local capture-only endpoint by default; the target owner/title is the window to capture, while the bridge port is the stable production RepoHub app that owns Screen Recording.
 
 ```bash
 SCREENSHOT="tmp/screenshots/T123-window-smoke-$(date +%Y%m%d-%H%M%S).png"
 REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
   "$SCREENSHOT" \
-  "RepoHub GUI Dev t123"
+  "RepoHub Dev t123"
 ```
 
 Launch `scripts/launch_prod_smoke_bridge.sh` only when the smoke also needs full UI-driving commands from production. Screenshots alone should not require a second production instance.
@@ -370,9 +370,9 @@ Screenshots can be omitted when the task is non-visual or when the screenshot wo
 Implementation:
 
 - `scripts/window_id.swift` locates an on-screen Tauri window by owner/title substring (`repohub-gui` by default) and activates it.
-- `scripts/capture_app_window.sh` locates the target window, verifies the stable production capture endpoint is healthy, then asks RepoHub GUI to capture from inside the app-owned process tree. This is the single public screenshot helper for task smoke evidence.
+- `scripts/capture_app_window.sh` locates the target window, verifies the stable production capture endpoint is healthy, then asks RepoHub to capture from inside the app-owned process tree. This is the single public screenshot helper for task smoke evidence.
 
-macOS Screen Recording permission is required for the responsible process running the capture. For normal task smoke, the responsible process must be the stable production RepoHub GUI app, not the dev build and not the terminal. Production RepoHub GUI may create/launch dev builds during agentic coding, but screenshot requests should go through the production capture endpoint so only the stable signed production app needs Screen Recording permission. Dev builds are screenshot targets only; they should not capture other apps.
+macOS Screen Recording permission is required for the responsible process running the capture. For normal task smoke, the responsible process must be the stable production RepoHub app, not the dev build and not the terminal. Production RepoHub may create/launch dev builds during agentic coding, but screenshot requests should go through the production capture endpoint so only the stable signed production app needs Screen Recording permission. Dev builds are screenshot targets only; they should not capture other apps.
 
 If `scripts/capture_app_window.sh` fails, include the helper output and `scripts/prod_app_identity.sh` output so the next step is based on the actual path/signature/fallback/process state. Do not ask the operator to grant Screen Recording to each generated dev identity.
 
@@ -396,7 +396,7 @@ For production-owned screenshots of a dev build/task window, target the dev app'
 
 ```bash
 SCREENSHOT="tmp/screenshots/T123-native-window-$(date +%Y%m%d-%H%M%S).png"
-REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh "$SCREENSHOT" "RepoHub GUI Dev t123"
+REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh "$SCREENSHOT" "RepoHub Dev t123"
 ```
 
 
@@ -412,12 +412,12 @@ sleep 1
 SCREENSHOT="tmp/screenshots/T123-rename-smoke-$(date +%Y%m%d-%H%M%S).png"
 REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
   "$SCREENSHOT" \
-  "RepoHub GUI Dev t123"
+  "RepoHub Dev t123"
 ```
 
 Expected visual state: cockpit is open, a Pi tab exists, and the active tab label is `SmokeBridge`.
 
-If this deterministic smoke is targeting the production app itself rather than a dev build, use `"RepoHub GUI"` as the target owner/title.
+If this deterministic smoke is targeting the production app itself rather than a dev build, use `"RepoHub"` as the target owner/title.
 
 ## Architecture
 

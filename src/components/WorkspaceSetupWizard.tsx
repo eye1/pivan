@@ -391,8 +391,8 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
                   <div className="workspace-setup-eyebrow">Workspace</div>
                   <h2>Connect your RepoHub workspace</h2>
                   <p>
-                    RepoHub GUI stores task state, commands, scripts, and harness rules in the
-                    versioned <code>km-repo-tasks</code> checkout.
+                    RepoHub stores task state, commands, scripts, and harness rules in the versioned{" "}
+                    <code>km-repo-tasks</code> checkout.
                   </p>
                 </div>
               </div>

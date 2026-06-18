@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tail the latest RepoHub GUI state log file.
+# Tail the latest RepoHub state log file.
 # Usage: ./scripts/repohub-state-tail.sh [N]   (default: last 200 lines)
 #
 # The log only exists in dev builds — empty or missing in production.

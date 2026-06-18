@@ -130,7 +130,7 @@ describe("dev process audit helper", () => {
     expect(classified.map((group) => group.classification)).toEqual(["preserve", "preserve"]);
   });
 
-  it("refuses ambiguous RepoHub GUI dev processes without an orphan or tauri-config stale signal", () => {
+  it("refuses ambiguous RepoHub dev processes without an orphan or tauri-config stale signal", () => {
     const groups = groupProcesses(
       [
         proc({

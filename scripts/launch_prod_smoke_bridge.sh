@@ -62,7 +62,7 @@ if [ -x "scripts/prod_app_identity.sh" ]; then
 fi
 
 if [ "$DRY_RUN" = "1" ]; then
-  echo "Dry run: RepoHub GUI production smoke bridge"
+  echo "Dry run: RepoHub production smoke bridge"
   echo "port=$PORT"
   echo "log=$LOG"
   echo "app=$APP_BIN"
@@ -79,7 +79,7 @@ fi
 KM_REPO_TASKS_ROOT="$KM_REPO_TASKS_ROOT" REPOHUB_SMOKE_BRIDGE=1 REPOHUB_SMOKE_BRIDGE_PORT="$PORT" nohup "$APP_BIN" > "$LOG" 2>&1 &
 PID=$!
 
-echo "Started RepoHub GUI production smoke bridge"
+echo "Started RepoHub production smoke bridge"
 echo "pid=$PID"
 echo "port=$PORT"
 echo "log=$LOG"

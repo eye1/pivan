@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Open or inspect a RepoHub GUI task PR without using unsupported gh pr create --json.
+# Open or inspect a RepoHub task PR without using unsupported gh pr create --json.
 set -eu
 
 BASE="main"
@@ -33,7 +33,7 @@ Options:
   -h, --help
 
 Do not pass --json to gh pr create; this installed gh supports JSON on gh pr view.
-Before running, commit only reviewed RepoHub GUI source/docs/script deliverables; do not
+Before running, commit only reviewed RepoHub source/docs/script deliverables; do not
 commit harness task-state files into this source PR.
 
 If automatic visual smoke captured screenshots, promote them before terminalization with:

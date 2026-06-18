@@ -1,8 +1,8 @@
 #!/bin/bash
-# Install RepoHub GUI production build to a stable macOS app path.
+# Install RepoHub production build to a stable macOS app path.
 #
 # Why this exists:
-# macOS Screen Recording permissions are tied to app/process identity. RepoHub GUI
+# macOS Screen Recording permissions are tied to app/process identity. RepoHub
 # spawns Pi RPC as a child process, so Pi-driven screenshot smoke tests need the
 # production app to live at a stable path and, ideally, be signed by a stable
 # local codesign identity.
@@ -24,7 +24,7 @@ usage() {
   cat <<'USAGE'
 Usage: ./install-prod.sh [options]
 
-Build and install RepoHub GUI to a stable app path for production use and
+Build and install RepoHub to a stable app path for production use and
 macOS Screen Recording/TCC persistence.
 
 Options:

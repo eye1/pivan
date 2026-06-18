@@ -4,8 +4,8 @@ set -eu
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 TIMESTAMP=$(date '+%Y%m%d-%H%M%S')
 OUT=${1:-tmp/screenshots/repohub-gui-smoke-$TIMESTAMP.png}
-PROMPT=${2:-"Smoke test: reply with exactly 'repohub gui smoke ok' and do not edit files."}
-WINDOW_OWNER=${REPOHUB_SMOKE_WINDOW_OWNER:-RepoHub GUI}
+PROMPT=${2:-"Smoke test: reply with exactly 'repohub smoke ok' and do not edit files."}
+WINDOW_OWNER=${REPOHUB_SMOKE_WINDOW_OWNER:-RepoHub}
 
 cd "$ROOT_DIR"
 mkdir -p "$(dirname "$OUT")"

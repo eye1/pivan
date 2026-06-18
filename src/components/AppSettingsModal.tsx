@@ -24,7 +24,7 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
               App Settings
             </div>
             <p className="app-settings-intro">
-              Restart-persistent RepoHub GUI preferences. Changes apply immediately.
+              Restart-persistent RepoHub preferences. Changes apply immediately.
             </p>
           </div>
 

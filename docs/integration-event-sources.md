@@ -1,8 +1,8 @@
 # Pi RPC, File Watcher, and Native Git Event Sources
 
-**Purpose:** canonical event-source reference for RepoHub GUI after T111 removed embedded terminals, HTTP event ingestion, hook-driven GUI lifecycle, and Pi CLI/non-RPC GUI support.
+**Purpose:** canonical event-source reference for RepoHub after T111 removed embedded terminals, HTTP event ingestion, hook-driven GUI lifecycle, and Pi CLI/non-RPC GUI support.
 
-RepoHub GUI has three native, supported runtime data sources:
+RepoHub has three native, supported runtime data sources:
 
 | Source                | Transport                                                                                                       | Purpose                                                                                                                                                                                 |
 | --------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -86,7 +86,7 @@ Git behavior needed by the GUI is native and watcher-gated:
 - File-watcher `file-changed` events classify changed paths as harness/control eligible, full-workspace eligible, or ignored when native Pi git sync is enabled. `repos/`, build outputs, git internals, and other noisy/generated paths are excluded from workspace-level native sync.
 - Pi RPC turn completion, error, or disconnect dispatches `flushPendingGitSync`; it calls `sync_workspace_on_pi_turn_done` only when native Pi git sync is enabled and file-watcher-observed pending paths are eligible for native harness/control sync.
 - Native GUI git sync passes only pending harness/control paths. Deleted/missing paths remain valid pending paths so tracked removals can be staged.
-- RepoHub GUI no longer exposes or persists an auto-commit option. Broader worktree/source auto-commit is outside GUI ownership and can remain controlled by external hook/config mechanisms where configured; RepoHub GUI does not read or mutate those hooks.
+- RepoHub no longer exposes or persists an auto-commit option. Broader worktree/source auto-commit is outside GUI ownership and can remain controlled by external hook/config mechanisms where configured; RepoHub does not read or mutate those hooks.
 - Successful sync clears flushed pending paths and refreshes git status. Failed sync keeps paths pending for retry and surfaces a persistent GUI notification (`notificationPush`). Skipped no-op syncs are quiet.
 
 ---
@@ -109,7 +109,7 @@ These legacy names are retained here only as migration references; no supported 
 
 ## Dev bridge smoke control
 
-For manual/agent-driven smoke tests, RepoHub GUI exposes a local HTTP bridge that emits Tauri events into the live app. Dev builds enable the full bridge by default. Production builds expose a narrow capture-only endpoint by default for app-owned screenshots; full production UI-driving commands still require explicit opt-in with `REPOHUB_SMOKE_BRIDGE=1`. Use the bridge to open cockpit, create Pi sessions, send Pi input, dispatch Redux setup actions, and capture targeted Tauri window screenshots. See [dev-bridge.md](dev-bridge.md).
+For manual/agent-driven smoke tests, RepoHub exposes a local HTTP bridge that emits Tauri events into the live app. Dev builds enable the full bridge by default. Production builds expose a narrow capture-only endpoint by default for app-owned screenshots; full production UI-driving commands still require explicit opt-in with `REPOHUB_SMOKE_BRIDGE=1`. Use the bridge to open cockpit, create Pi sessions, send Pi input, dispatch Redux setup actions, and capture targeted Tauri window screenshots. See [dev-bridge.md](dev-bridge.md).
 
 ---
 

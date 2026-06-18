@@ -1,4 +1,4 @@
-# CI — RepoHub GUI
+# CI — RepoHub
 # Triggered on push (any branch) only.
 
 name: CI

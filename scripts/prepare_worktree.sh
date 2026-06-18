@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepare or preflight a RepoHub GUI task-scoped worktree for validation/smoke.
+# Prepare or preflight a RepoHub task-scoped worktree for validation/smoke.
 set -eu
 
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -12,7 +12,7 @@ usage() {
 Usage:
   scripts/prepare_worktree.sh [--check]
 
-Prepare the current RepoHub GUI checkout/worktree for local validation and dev-app smoke.
+Prepare the current RepoHub checkout/worktree for local validation and dev-app smoke.
 
 Default behavior:
   - verifies Node/npm and Rust tooling
@@ -71,7 +71,7 @@ else
   warn "KM_REPO_TASKS_ROOT is not set; primary checkout path cannot be inferred"
 fi
 
-[ -f package.json ] || fail "package.json not found; run from the RepoHub GUI repo root"
+[ -f package.json ] || fail "package.json not found; run from the RepoHub repo root"
 [ -f package-lock.json ] || fail "package-lock.json not found; npm ci cannot be validated"
 [ -f src-tauri/Cargo.toml ] || fail "src-tauri/Cargo.toml not found; Rust backend cannot be validated"
 

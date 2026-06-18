@@ -460,7 +460,7 @@ describe("EditorArea component", () => {
       "Toggle cockpit (⌘4)",
       "Start dictation (F5)",
       "App Settings",
-      "About RepoHub GUI",
+      "About RepoHub",
       "memory-indicator",
     ]);
 
@@ -476,11 +476,11 @@ describe("EditorArea component", () => {
       ["Create task (⌘⇧T)", "Filters"],
       ["Open Kanban board (⌘5)", "Toggle cockpit (⌘4)"],
       ["Start dictation (F5)"],
-      ["App Settings", "About RepoHub GUI"],
+      ["App Settings", "About RepoHub"],
     ]);
     expect(toolbar?.querySelectorAll(".editor-toolbar-divider")).toHaveLength(5);
 
-    const aboutButton = screen.getByTitle("About RepoHub GUI");
+    const aboutButton = screen.getByTitle("About RepoHub");
     const memoryIndicator = container.querySelector(".memory-indicator");
     const finalDivider = aboutButton.parentElement?.nextElementSibling;
 
