@@ -4,7 +4,7 @@ import type { FileWatchEvent, FileWatchEventKind } from "./fileWatcherRoutes";
 import { computeFileWatchRoutes, isGitSurfaceLive } from "./fileWatcherRoutes";
 import { refreshOpenCleanTabsFromDisk } from "./thunks/tabsThunks";
 import { refreshWorkspaceSummary, ensureDirectoryLoaded } from "./thunks/workspaceThunks";
-import { loadAllGitStatus, loadDiff } from "./thunks/gitThunks";
+import { loadAllGitStatus, loadDiff, runHarnessGitCleanup } from "./thunks/gitThunks";
 import { gitSyncPathMarked } from "./slices/gitSlice";
 import {
   processTaskActivatedForLivePiRpcSession,
@@ -20,6 +20,10 @@ import {
   resetHarnessGitCleanupScheduler,
   scheduleHarnessGitCleanup,
 } from "./harnessGitCleanupScheduler";
+import {
+  startScheduledHarnessGitRefresh,
+  stopScheduledHarnessGitRefresh,
+} from "./harnessGitRefreshScheduler";
 
 interface TauriFileWatchEvent {
   path: string;
@@ -244,6 +248,7 @@ export async function startFileWatcherListener(
     if (isNativePiGitSyncEnabled()) {
       const startupReasonPath = getState().workspace.summary?.root ?? "startup";
       scheduleHarnessGitCleanup(dispatch, startupReasonPath, HARNESS_CLEANUP_STARTUP_DELAY_MS);
+      startScheduledHarnessGitRefresh(dispatch, getState, runHarnessGitCleanup);
     }
 
     unlistenFileFn = unlistenFile;
@@ -256,6 +261,7 @@ export async function startFileWatcherListener(
 }
 
 function stopFileWatcherListener(): void {
+  stopScheduledHarnessGitRefresh();
   resetHarnessGitCleanupScheduler();
   if (unlistenFileFn) {
     unlistenFileFn();

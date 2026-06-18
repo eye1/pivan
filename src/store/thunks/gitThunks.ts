@@ -26,6 +26,7 @@ import { selectEligiblePendingGitSyncPaths } from "../selectors/gitSelectors";
 import { formatError } from "../../lib/format";
 import { isNativePiGitSyncEnabled } from "../../lib/nativeGitSync";
 import { tracePerformance } from "../../lib/performanceTrace";
+import { markNativeGitSyncAttempt } from "../harnessGitRefreshScheduler";
 
 const GIT_STATUS_THROTTLE_MS = 10_000;
 let gitStatusScanInFlight = false;
@@ -171,6 +172,7 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
     const pendingPaths = selectEligiblePendingGitSyncPaths(state);
     if (pendingPaths.length === 0) return;
 
+    markNativeGitSyncAttempt();
     dispatch(gitSyncStarted({ attemptedAt: Date.now() }));
     try {
       const startedAt = performance.now();
@@ -224,6 +226,7 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
     const state = getState() as RootState;
     if (state.git.isGitSyncRunning) return;
 
+    markNativeGitSyncAttempt();
     dispatch(gitSyncStarted({ attemptedAt: Date.now() }));
     try {
       const startedAt = performance.now();

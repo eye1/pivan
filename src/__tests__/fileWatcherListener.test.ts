@@ -10,6 +10,8 @@ const {
   mockRunHarnessGitCleanup,
   mockRefreshLiveCockpitContent,
   mockProcessTaskActivated,
+  mockStartScheduledHarnessGitRefresh,
+  mockStopScheduledHarnessGitRefresh,
 } = vi.hoisted(() => ({
   handlers: {} as Record<
     string,
@@ -30,6 +32,8 @@ const {
     type: "harness/processTaskActivatedForLivePiRpcSession",
     payload,
   })),
+  mockStartScheduledHarnessGitRefresh: vi.fn(),
+  mockStopScheduledHarnessGitRefresh: vi.fn(),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -49,6 +53,12 @@ vi.mock("../store/thunks/gitThunks", () => ({
   loadAllGitStatus: (payload: unknown) => mockLoadAllGitStatus(payload),
   loadDiff: (payload: unknown) => mockLoadDiff(payload),
   runHarnessGitCleanup: (payload: unknown) => mockRunHarnessGitCleanup(payload),
+}));
+
+vi.mock("../store/harnessGitRefreshScheduler", () => ({
+  startScheduledHarnessGitRefresh: (...args: unknown[]) =>
+    mockStartScheduledHarnessGitRefresh(...args),
+  stopScheduledHarnessGitRefresh: () => mockStopScheduledHarnessGitRefresh(),
 }));
 
 vi.mock("../store/thunks/harnessThunks", () => ({
@@ -109,6 +119,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
       false,
     );
     expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
+    expect(mockStartScheduledHarnessGitRefresh).not.toHaveBeenCalled();
     stop();
   });
 
@@ -283,6 +294,22 @@ describe("fileWatcherListener pending git sync tracking", () => {
       payload: [checklistPath, tracePath, planPath],
     });
     stop();
+  });
+
+  it("starts the scheduled harness git refresh on native-sync-enabled startup and stops it on teardown", async () => {
+    const dispatch = vi.fn();
+    const stop = await startFileWatcherListener(dispatch as never, state);
+
+    expect(mockStartScheduledHarnessGitRefresh).toHaveBeenCalledTimes(1);
+    expect(mockStartScheduledHarnessGitRefresh).toHaveBeenCalledWith(
+      expect.any(Function),
+      expect.any(Function),
+      expect.any(Function),
+    );
+    expect(mockStopScheduledHarnessGitRefresh).toHaveBeenCalledTimes(1);
+
+    stop();
+    expect(mockStopScheduledHarnessGitRefresh).toHaveBeenCalledTimes(2);
   });
 
   it("does not mark repos paths as pending native git sync paths", async () => {
