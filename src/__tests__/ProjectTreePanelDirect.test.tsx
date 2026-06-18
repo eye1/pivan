@@ -112,6 +112,7 @@ function renderPanel(overrides: Partial<React.ComponentProps<typeof ProjectTreeP
     loadingDirectories: [],
     onToggleDirectory: vi.fn(async () => undefined),
     onOpenFile: vi.fn(async () => undefined),
+    onOpenWithSystemApp: vi.fn(async () => undefined),
     onCreateDirectory: vi.fn(),
     onCreateMarkdownFile: vi.fn(),
     onCreateTextFile: vi.fn(),
@@ -174,6 +175,7 @@ describe("ProjectTreePanel", () => {
       clientX: 10,
       clientY: 20,
     });
+    expect(screen.queryByText("Open with System App")).toBeNull();
 
     fireEvent.click(screen.getByText("New folder"));
     expect(onCreateDirectory).toHaveBeenCalledWith("/ws");
@@ -213,6 +215,20 @@ describe("ProjectTreePanel", () => {
     fireEvent.contextMenu(screen.getByText("readme.md"), { clientX: 15, clientY: 25 });
     fireEvent.click(screen.getByText("Delete file"));
     expect(onDeleteEntry).toHaveBeenCalledWith("/ws/docs", "/ws/docs/readme.md", "file");
+  });
+
+  it("shows Open with System App for files only and invokes the file callback", () => {
+    const onOpenWithSystemApp = vi.fn(async () => undefined);
+    renderPanel({ onOpenWithSystemApp });
+
+    fireEvent.contextMenu(screen.getByText("readme.md"), { clientX: 15, clientY: 25 });
+    fireEvent.click(screen.getByText("Open with System App"));
+
+    expect(onOpenWithSystemApp).toHaveBeenCalledWith("/ws/docs/readme.md");
+    expect(screen.queryByText("Open with System App")).toBeNull();
+
+    fireEvent.contextMenu(screen.getByText("docs"), { clientX: 15, clientY: 25 });
+    expect(screen.queryByText("Open with System App")).toBeNull();
   });
 
   it("keeps GitHub actions disabled when no repository URL resolves", async () => {

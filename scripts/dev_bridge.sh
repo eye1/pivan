@@ -22,6 +22,7 @@ Usage:
   scripts/dev_bridge.sh close-all-diff-tabs
   scripts/dev_bridge.sh dispatch '<redux-action-json>'
   scripts/dev_bridge.sh click-selector '<css-selector>' [index]
+  scripts/dev_bridge.sh contextmenu-selector '<css-selector>' [index]
   scripts/dev_bridge.sh set-input-value '<css-selector>' <value> [index]
   scripts/dev_bridge.sh scroll-selector '<css-selector>' <scroll-top> [scroll-left] [index]
   scripts/dev_bridge.sh assert-selector '<css-selector>' [index]
@@ -44,6 +45,7 @@ Examples:
   scripts/dev_bridge.sh wait-for-text 'SmokeBridge' 5000
   scripts/dev_bridge.sh dispatch '{"type":"uiPrefs/sidebarHiddenSet","payload":true}'
   scripts/dev_bridge.sh click-selector '.agent-diff-edit-tab' 0
+  scripts/dev_bridge.sh contextmenu-selector '.file-node-button' 0
   scripts/dev_bridge.sh set-input-value '.workspace-setup-panel input' '/tmp/not-a-workspace'
   scripts/dev_bridge.sh scroll-selector '.markdown-preview-wrapper' 1200
 USAGE
@@ -181,7 +183,7 @@ case "${1:-}" in
     if [ $# -ne 2 ]; then usage >&2; exit 2; fi
     python3 -c 'import json,sys; print(json.dumps({"type":"dispatch","action":json.loads(sys.argv[1])}))' "$2" | while IFS= read -r json; do post_json "$json"; done
     ;;
-  click-selector|assert-selector)
+  click-selector|contextmenu-selector|assert-selector)
     if [ $# -lt 2 ] || [ $# -gt 3 ]; then usage >&2; exit 2; fi
     json_selector "$1" "$2" "${3:-0}" | while IFS= read -r json; do post_json "$json"; done
     ;;

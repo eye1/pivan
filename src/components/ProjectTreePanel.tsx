@@ -21,6 +21,7 @@ type ProjectTreePanelProps = {
   loadingDirectories: string[];
   onToggleDirectory: (path: string, isOpen: boolean) => Promise<void>;
   onOpenFile: (path: string) => Promise<void>;
+  onOpenWithSystemApp: (path: string) => Promise<void>;
   onCreateDirectory: (parentPath: string) => void;
   onCreateMarkdownFile: (parentPath: string) => void;
   onCreateTextFile: (parentPath: string) => void;
@@ -119,6 +120,7 @@ export function ProjectTreePanel({
   loadingDirectories,
   onToggleDirectory,
   onOpenFile,
+  onOpenWithSystemApp,
   onCreateDirectory,
   onCreateMarkdownFile,
   onCreateTextFile,
@@ -332,6 +334,17 @@ export function ProjectTreePanel({
           >
             Copy file path
           </button>
+          {contextMenu.targetKind === "file" ? (
+            <button
+              className="project-context-menu-item"
+              onClick={() => {
+                void onOpenWithSystemApp(contextMenu.targetPath);
+                setContextMenu(null);
+              }}
+            >
+              Open with System App
+            </button>
+          ) : null}
           <button
             className="project-context-menu-item"
             disabled={contextMenu.isResolvingGitHubUrl || !contextMenu.githubUrl}

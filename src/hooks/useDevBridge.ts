@@ -152,6 +152,30 @@ export function useDevBridge() {
           target.click();
           return { ok: true, selector: command.selector, index };
         }
+        case "contextmenu-selector": {
+          if (!command.selector) {
+            return fail("contextmenu-selector requires selector");
+          }
+          const index = command.index ?? 0;
+          const target = selectorTarget(command.selector, index);
+          if (!target) {
+            return fail("contextmenu-selector target not found", {
+              selector: command.selector,
+              index,
+            });
+          }
+          target.dispatchEvent(
+            new MouseEvent("contextmenu", {
+              bubbles: true,
+              cancelable: true,
+              button: 2,
+              buttons: 2,
+              clientX: target.getBoundingClientRect().left + 8,
+              clientY: target.getBoundingClientRect().top + 8,
+            }),
+          );
+          return { ok: true, selector: command.selector, index };
+        }
         case "set-input-value": {
           if (!command.selector) {
             return fail("set-input-value requires selector");

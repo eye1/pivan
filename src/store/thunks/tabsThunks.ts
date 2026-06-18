@@ -24,6 +24,18 @@ import { LIVE_COCKPIT_TAB_ID } from "../../types";
 import { formatError } from "../../lib/format";
 import { forgetFileSaved, noteFileSaved } from "../recentlySaved";
 
+export const openFileWithSystemApp = createAsyncThunk<void, { path: string }>(
+  "tabs/openFileWithSystemApp",
+  async ({ path }, { dispatch }) => {
+    try {
+      await openWorkspacePathInDefaultApp(path);
+      dispatch(workspaceErrorSet(null));
+    } catch (error) {
+      dispatch(workspaceErrorSet(formatError(error, `open file ${path}`)));
+    }
+  },
+);
+
 export const openFile = createAsyncThunk<
   void,
   { path: string; source: "project" | "task-artifact" | "task-cockpit" }
@@ -35,12 +47,7 @@ export const openFile = createAsyncThunk<
   const isTextLike = isTextPreviewPath(path);
 
   if (!isImage && !isTextLike) {
-    try {
-      await openWorkspacePathInDefaultApp(path);
-      dispatch(workspaceErrorSet(null));
-    } catch (error) {
-      dispatch(workspaceErrorSet(formatError(error, `open file ${path}`)));
-    }
+    await dispatch(openFileWithSystemApp({ path }));
     return;
   }
 

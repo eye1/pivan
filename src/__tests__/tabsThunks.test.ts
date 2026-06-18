@@ -4,7 +4,12 @@ import { tabsSlice } from "../store/slices/tabsSlice";
 import { workspaceSlice, workspaceLoaded } from "../store/slices/workspaceSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { recentsSlice } from "../store/slices/recentsSlice";
-import { openFile, userToggleCockpit, saveTabContent } from "../store/thunks/tabsThunks";
+import {
+  openFile,
+  openFileWithSystemApp,
+  userToggleCockpit,
+  saveTabContent,
+} from "../store/thunks/tabsThunks";
 import { makeWorkspaceSummary } from "./factories";
 import type { RootState } from "../store/store";
 
@@ -97,6 +102,30 @@ describe("tabsThunks — openFile", () => {
     const tabs = Object.values(state.tabs.byId);
     expect(tabs).toHaveLength(0);
     expect(mockOpenDefault).toHaveBeenCalledWith("/ws/app.dmg");
+  });
+
+  it("force-opens markdown files with the system app without creating a tab", async () => {
+    const store = createStore();
+    store.dispatch(workspaceLoaded(WS));
+
+    await store.dispatch(openFileWithSystemApp({ path: "/ws/readme.md" }));
+
+    const state = store.getState() as RootState;
+    expect(Object.values(state.tabs.byId)).toHaveLength(0);
+    expect(mockReadFile).not.toHaveBeenCalled();
+    expect(mockOpenDefault).toHaveBeenCalledWith("/ws/readme.md");
+    expect(state.uiPrefs.workspaceError).toBeNull();
+  });
+
+  it("surfaces system-app open errors", async () => {
+    mockOpenDefault.mockRejectedValue(new Error("no handler"));
+    const store = createStore();
+    store.dispatch(workspaceLoaded(WS));
+
+    await store.dispatch(openFileWithSystemApp({ path: "/ws/readme.md" }));
+
+    const state = store.getState() as RootState;
+    expect(state.uiPrefs.workspaceError).toBe("Failed to open file /ws/readme.md: no handler");
   });
 
   it("handles read errors gracefully", async () => {

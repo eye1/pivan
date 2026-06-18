@@ -18,7 +18,11 @@ import { sidebarViewChanged, hideDoneToggled } from "../store/slices/uiPrefsSlic
 import { epicSelected } from "../store/slices/selectionSlice";
 import { gitDiffPathSelected } from "../store/slices/gitSlice";
 import { gitDiffTabOpened } from "../store/slices/tabsSlice";
-import { openFile, openTaskArtifactForTask } from "../store/thunks/tabsThunks";
+import {
+  openFile,
+  openFileWithSystemApp,
+  openTaskArtifactForTask,
+} from "../store/thunks/tabsThunks";
 import {
   revealFileInProjectBrowser,
   revealTaskPathInProjectBrowser,
@@ -329,6 +333,9 @@ export function Sidebar({
                     }}
                     onOpenFile={async (path) => {
                       await dispatch(openFile({ path, source: "project" }));
+                    }}
+                    onOpenWithSystemApp={async (path) => {
+                      await dispatch(openFileWithSystemApp({ path }));
                     }}
                     onCreateDirectory={(parentPath) =>
                       dispatch(createEntryRequestSet({ parentPath, kind: "directory", value: "" }))
