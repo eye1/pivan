@@ -1,3 +1,4 @@
+use crate::exec_env::ExecResolution;
 use serde::Serialize;
 use serde_json::Value as JsonValue;
 use std::env;
@@ -15,6 +16,14 @@ const GITHUB_SSH_DOCS_URL: &str =
 const GH_DOCS_URL: &str = "https://cli.github.com/manual/gh_auth_login";
 const PI_DOCS_URL: &str = "https://github.com/earendil-works/pi-coding-agent";
 const RELEASE_DOCS_URL: &str = "https://github.com/spletnik/repohub-gui/releases/latest";
+
+/// Canonical Pi install command (npm is the documented distribution).
+const PI_INSTALL_COMMAND: &str = "npm install -g --ignore-scripts @earendil-works/pi-coding-agent";
+const PI_NOT_FOUND_SUMMARY: &str =
+    "pi not found on the app PATH or in known Homebrew/npm/nvm install locations";
+const PI_FOUND_OFF_PATH_EXPLANATION: &str =
+    "Pi CLI is installed and versioned. RepoHub found it outside the app's launch PATH and will use that location.";
+const PI_OFF_PATH_NOTE: &str = "\n(resolved via a known install location; not on the app launch PATH — RepoHub will still use it)";
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -130,7 +139,9 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
     let selected_model = read_selected_model(&settings_path);
     let mut checks = Vec::new();
 
-    let Some(pi_path) = locate_pi_binary() else {
+    let pi_resolution = locate_pi_binary();
+    let path_only_known = matches!(pi_resolution, ExecResolution::KnownLocation(_));
+    let Some(pi_path) = pi_resolution.path().map(str::to_string) else {
         checks.push(result!(
             "pi-cli",
             "Pi CLI",
@@ -138,8 +149,8 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
             "failed",
             "Pi CLI is required because RepoHub starts AI sessions through `pi --mode rpc`.",
             Some("which pi".to_string()),
-            Some("pi binary not found in PATH or known locations".to_string()),
-            Some("npm install -g --ignore-scripts @earendil-works/pi-coding-agent"),
+            Some(PI_NOT_FOUND_SUMMARY.to_string()),
+            Some(PI_INSTALL_COMMAND),
             Some(PI_DOCS_URL),
             true,
         ));
@@ -169,12 +180,21 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
             "Pi CLI",
             "required",
             "passed",
-            "Pi CLI is installed and versioned.",
+            if path_only_known {
+                PI_FOUND_OFF_PATH_EXPLANATION
+            } else {
+                "Pi CLI is installed and versioned."
+            },
             Some(version_run.command.clone()),
             Some(format!(
-                "{}\nfound at {}",
+                "{}\nfound at {}{}",
                 summarize_run(&version_run),
-                pi_path
+                pi_path,
+                if path_only_known {
+                    PI_OFF_PATH_NOTE
+                } else {
+                    ""
+                }
             )),
             None,
             Some(PI_DOCS_URL),
@@ -189,7 +209,7 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
             "Pi was found, but it did not return a version within the bounded check.",
             Some(version_run.command.clone()),
             Some(summarize_run(&version_run)),
-            Some("npm install -g --ignore-scripts @earendil-works/pi-coding-agent"),
+            Some(PI_INSTALL_COMMAND),
             Some(PI_DOCS_URL),
             true,
         )
@@ -454,7 +474,9 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
 }
 
 fn check_pi_cli() -> PrerequisiteCheckResult {
-    let Some(pi_path) = locate_pi_binary() else {
+    let resolution = locate_pi_binary();
+    let path_only_known = matches!(resolution, ExecResolution::KnownLocation(_));
+    let Some(pi_path) = resolution.path().map(str::to_string) else {
         return result!(
             "pi-cli",
             "Pi CLI",
@@ -462,8 +484,8 @@ fn check_pi_cli() -> PrerequisiteCheckResult {
             "failed",
             "Pi CLI is required because RepoHub starts AI sessions through `pi --mode rpc`.",
             Some("which pi".to_string()),
-            Some("pi binary not found in PATH or known locations".to_string()),
-            Some("npm install -g --ignore-scripts @earendil-works/pi-coding-agent"),
+            Some(PI_NOT_FOUND_SUMMARY.to_string()),
+            Some(PI_INSTALL_COMMAND),
             Some(PI_DOCS_URL),
             true,
         );
@@ -476,9 +498,22 @@ fn check_pi_cli() -> PrerequisiteCheckResult {
             "Pi CLI",
             "required",
             "passed",
-            "Pi CLI is available for RepoHub Pi RPC sessions.",
+            if path_only_known {
+                PI_FOUND_OFF_PATH_EXPLANATION
+            } else {
+                "Pi CLI is available for RepoHub Pi RPC sessions."
+            },
             Some(run.command.clone()),
-            Some(format!("{}\nfound at {}", summarize_run(&run), pi_path)),
+            Some(format!(
+                "{}\nfound at {}{}",
+                summarize_run(&run),
+                pi_path,
+                if path_only_known {
+                    PI_OFF_PATH_NOTE
+                } else {
+                    ""
+                }
+            )),
             None,
             Some(PI_DOCS_URL),
             true,
@@ -492,7 +527,7 @@ fn check_pi_cli() -> PrerequisiteCheckResult {
             "Pi was found but did not return a version within the bounded check.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
-            Some("npm install -g --ignore-scripts @earendil-works/pi-coding-agent"),
+            Some(PI_INSTALL_COMMAND),
             Some(PI_DOCS_URL),
             true,
         )
@@ -619,10 +654,16 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
 }
 
 fn run_command(program: &str, args: &[&str], cwd: Option<&Path>, timeout: Duration) -> CommandRun {
+    // Display the command as the operator would type it, but spawn the resolved
+    // absolute path so a macOS app launched from Finder with a limited PATH can
+    // still find Homebrew/npm/nvm tools (`gh`, `pi`, …). Inject the augmented
+    // PATH so the resolved tool can locate its own dependencies.
     let command_text = display_command(program, args);
-    let mut command = Command::new(program);
+    let resolved = crate::exec_env::resolved_path(program).unwrap_or_else(|| program.to_string());
+    let mut command = Command::new(&resolved);
     command
         .args(args)
+        .env("PATH", crate::exec_env::augmented_path())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if let Some(cwd) = cwd {
@@ -785,6 +826,7 @@ fn run_rpc_models_check(pi_path: &str, selected_model: Option<&str>) -> RpcModel
     let mut child = match Command::new(pi_path)
         .args(args)
         .env("PI_OFFLINE", "1")
+        .env("PATH", crate::exec_env::augmented_path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -986,37 +1028,10 @@ fn github_ssh_authenticated(output: &str) -> bool {
         || output.contains("You've successfully authenticated")
 }
 
-fn locate_pi_binary() -> Option<String> {
-    let which = run_command("which", &["pi"], None, Duration::from_secs(2));
-    if which.success() {
-        let candidate = which.stdout.trim();
-        if !candidate.is_empty() {
-            return Some(candidate.to_string());
-        }
-    }
-
-    let mut candidates = Vec::new();
-    if let Ok(home) = env::var("HOME") {
-        let nvm_root = Path::new(&home).join(".nvm/versions/node");
-        if let Ok(entries) = std::fs::read_dir(nvm_root) {
-            let mut entries = entries.flatten().collect::<Vec<_>>();
-            entries.sort_by_key(|entry| entry.file_name());
-            entries.reverse();
-            candidates.extend(
-                entries
-                    .into_iter()
-                    .map(|entry| entry.path().join("bin/pi"))
-                    .collect::<Vec<_>>(),
-            );
-        }
-        candidates.push(Path::new(&home).join(".local/bin/pi"));
-    }
-    candidates.push(PathBuf::from("/usr/local/bin/pi"));
-
-    candidates
-        .into_iter()
-        .find(|candidate| candidate.is_file())
-        .map(|candidate| candidate.display().to_string())
+/// Locate the `pi` binary using the shared resolver so setup checks and the
+/// runtime Pi RPC launch agree on where Pi lives.
+fn locate_pi_binary() -> crate::exec_env::ExecResolution {
+    crate::exec_env::resolve_executable("pi")
 }
 
 fn expand_home_path(path: &str) -> PathBuf {

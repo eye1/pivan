@@ -1158,6 +1158,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     let mut command = Command::new(&pi_bin);
     command
         .args(["--mode", "rpc"])
+        .env("PATH", crate::exec_env::augmented_path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -1926,6 +1927,7 @@ pub(crate) fn get_available_models_snapshot() -> Result<JsonValue, String> {
     let mut child = Command::new(&pi_bin)
         .args(args)
         .env("PI_OFFLINE", "1")
+        .env("PATH", crate::exec_env::augmented_path())
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -1973,47 +1975,14 @@ pub(crate) fn get_available_models_snapshot() -> Result<JsonValue, String> {
     parse_available_models_response(&line)
 }
 
-/// Resolve the pi binary path. Checks PATH, then known nvm/global locations.
+/// Resolve the pi binary path via the shared executable resolver so the runtime
+/// Pi RPC launch agrees with first-run setup checks. Checks the app's inherited
+/// PATH, then known Homebrew/npm/nvm/local install locations — the latter cover
+/// tools that are invisible to a macOS app launched from Finder with a limited
+/// PATH.
 fn which_pi() -> Result<String, String> {
-    // Try `which pi` first
-    if let Ok(output) = std::process::Command::new("which").arg("pi").output() {
-        if output.status.success() {
-            let path = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            if !path.is_empty() {
-                return Ok(path);
-            }
-        }
-    }
-    // Fall back to common locations
-    let home = std::env::var("HOME").unwrap_or_default();
-    // Try nvm versions directory — find the latest version
-    let nvm_versions = std::path::Path::new(&home).join(".nvm/versions/node");
-    if nvm_versions.exists() {
-        if let Ok(entries) = std::fs::read_dir(&nvm_versions) {
-            let mut paths: Vec<_> = entries
-                .filter_map(|e| e.ok())
-                .filter(|e| e.path().is_dir())
-                .map(|e| e.path().join("bin/pi"))
-                .filter(|p| p.exists())
-                .collect();
-            if !paths.is_empty() {
-                // Sort descending — prefer latest version
-                paths.sort_by(|a, b| b.cmp(a));
-                return Ok(paths[0].to_string_lossy().to_string());
-            }
-        }
-    }
-    // Try other common paths
-    let candidates = [
-        format!("{home}/.local/bin/pi"),
-        "/usr/local/bin/pi".to_string(),
-    ];
-    for candidate in &candidates {
-        if std::path::Path::new(candidate).exists() {
-            return Ok(candidate.clone());
-        }
-    }
-    Err("pi binary not found in PATH or known locations".to_string())
+    crate::exec_env::resolved_path("pi")
+        .ok_or_else(|| "pi binary not found in PATH or known locations".to_string())
 }
 
 /// Internal: run the stdout event loop for a spawned child process.

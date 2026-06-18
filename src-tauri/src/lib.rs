@@ -1,5 +1,6 @@
 mod dev_bridge;
 mod dictation;
+mod exec_env;
 mod file_watcher;
 mod git_ops;
 mod memory_ops;
