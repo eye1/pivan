@@ -106,20 +106,22 @@ Do not perform these actions without explicit operator approval:
 
 When the operator approves GitHub release publication, standardize the public DMG handoff before uploading:
 
-1. Use `build-prod.sh`/`install-prod.sh` output from canonical `main`; Tauri's local DMG may be named with a space, for example `RepoHub GUI_<version>_aarch64.dmg`.
-2. Copy or rename the uploaded asset to the canonical release name for current Apple Silicon builds:
-   ```text
-   RepoHub.GUI_<version>_aarch64.dmg
-   ```
-3. Compute and record the checksum:
+1. Build the verified DMG from canonical `main` with `package-release-dmg.sh`, not by uploading Tauri's raw generated DMG. The helper installs/signs the app, creates `RepoHub.GUI_<version>_<arch>.dmg` from the installed app, mounts the DMG, verifies the mounted app signature/version, and prints the SHA-256 checksum:
    ```bash
-   shasum -a 256 "RepoHub.GUI_<version>_aarch64.dmg"
+   ./package-release-dmg.sh --version <version> --persist-version --sign "Developer ID Application: Example (TEAMID)"
    ```
-4. In the GitHub release body, add a short install/download block that includes:
+2. For local-only beta handoff, use a prerelease version such as `0.1.5-b01` without `--persist-version` unless the operator explicitly wants source metadata changed:
+   ```bash
+   REPOHUB_CODESIGN_IDENTITY="Apple Development: Example (TEAMID)" \
+     ./package-release-dmg.sh --version 0.1.5-b01
+   ```
+   Local beta DMGs are not tags, GitHub releases, uploads, or public distribution approvals.
+3. In the GitHub release body, add a short install/download block that includes:
    - latest/install guidance pointing operators to `~/Applications/RepoHub GUI.app`,
    - the exact DMG asset filename,
-   - `sha256: <digest>`,
+   - `sha256: <digest>` printed by `package-release-dmg.sh`,
    - signing/notarization status, or an explicit trust exception if notarization was not performed.
+4. Public no-warning distribution requires Developer ID Application signing plus Apple notarization. Do not imply Apple Development/local signatures are sufficient for broad distribution.
 5. After publishing, verify `https://github.com/spletnik/repohub-gui/releases/latest` resolves to the new release and that the release asset metadata digest matches the recorded checksum when GitHub exposes it.
 
 If any gate is not performed, leave the exact handoff state in the task checklist/trace (merged PR, version, commit SHA, validation, smoke evidence, DMG path/checksum if built, and the next operator action).

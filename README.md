@@ -137,6 +137,25 @@ REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
 
 The full production smoke bridge (`scripts/launch_prod_smoke_bridge.sh`) is still available for UI-driving commands, but screenshots should not depend on starting a second production instance.
 
+## Release/local beta DMG packaging
+
+Use [`package-release-dmg.sh`](package-release-dmg.sh) for local beta and release-candidate DMG handoff artifacts. The helper builds through the production path, installs/signs the app with [`install-prod.sh`](install-prod.sh), creates the canonical `RepoHub.GUI_<version>_<arch>.dmg` from that installed app, mounts the DMG, verifies the mounted app signature/version, and prints a SHA-256 checksum.
+
+Local beta versions should use prerelease names such as `0.1.5-b01` and must not be published as GitHub releases without explicit operator approval:
+
+```bash
+REPOHUB_CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" \
+  ./package-release-dmg.sh --version 0.1.5-b01
+```
+
+For a real release branch, pass the approved release version and `--persist-version` only after the release-cut/version decision is recorded:
+
+```bash
+./package-release-dmg.sh --version 0.1.5 --persist-version --sign "Developer ID Application: Example (TEAMID)"
+```
+
+The helper does not notarize, create tags, create GitHub releases, or upload assets. Public no-warning distribution still requires Developer ID Application signing and Apple notarization.
+
 ## Release notes
 
 Repo-changing tasks should add one task-prefixed fragment under [`release-notes/unreleased/`](release-notes/unreleased/) before task close when the change affects operators, users, repo operation, install/build behavior, workflow behavior, or public docs. `RELEASE_NOTES.md` remains the published release log assembled during release cuts. For changes that do not need an entry, record the reason in the task checklist or trace. See [`docs/release-notes.md`](docs/release-notes.md) and [`release-notes/README.md`](release-notes/README.md) for the close-time agent checklist, fragment format, and examples.
