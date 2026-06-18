@@ -13,6 +13,8 @@ const INSTALL_DOCS_URL: &str =
     "https://github.com/spletnik/km-repo-tasks/blob/main/docs/install-new-machine.md";
 const GITHUB_SSH_DOCS_URL: &str =
     "https://docs.github.com/en/authentication/connecting-to-github-with-ssh";
+const GITHUB_KEYCHAIN_DOCS_URL: &str =
+    "https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git";
 const GH_DOCS_URL: &str = "https://cli.github.com/manual/gh_auth_login";
 const PI_DOCS_URL: &str = "https://github.com/earendil-works/pi-coding-agent";
 const RELEASE_DOCS_URL: &str = "https://github.com/spletnik/repohub-gui/releases/latest";
@@ -121,6 +123,7 @@ pub(crate) fn run_prerequisite_checks(workspace_path: Option<String>) -> Prerequ
     let checks = vec![
         check_git(),
         check_github_ssh(),
+        check_github_keychain(),
         check_gh_auth(),
         check_pi_cli(),
         check_app_identity(),
@@ -389,11 +392,9 @@ fn check_github_ssh() -> PrerequisiteCheckResult {
         "git@github.com",
     ];
     let run = run_command("ssh", &args, None, Duration::from_secs(7));
-    let output = run.combined_output();
-    let authenticated = github_ssh_authenticated(&output);
 
-    if authenticated {
-        result!(
+    match classify_github_ssh(&run) {
+        GithubSshState::Authenticated => result!(
             "github-ssh",
             "GitHub SSH",
             "required",
@@ -404,18 +405,89 @@ fn check_github_ssh() -> PrerequisiteCheckResult {
             None,
             Some(GITHUB_SSH_DOCS_URL),
             true,
-        )
-    } else {
-        result!(
+        ),
+        GithubSshState::NotAuthorized => result!(
             "github-ssh",
             "GitHub SSH",
             "required",
             "failed",
-            "GitHub SSH access is required for cloning km-repo-tasks and pushing task work. The check is non-interactive and timed out/fails instead of prompting.",
+            "GitHub answered, but your SSH key is not authorized for GitHub yet (\"Permission denied (publickey)\"). Add your SSH public key to GitHub, then retry. RepoHub never changes your SSH keys for you.",
+            Some(run.command.clone()),
+            Some(summarize_run(&run)),
+            Some("pbcopy < ~/.ssh/id_ed25519.pub  # then add it at https://github.com/settings/ssh/new"),
+            Some(GITHUB_SSH_DOCS_URL),
+            true,
+        ),
+        GithubSshState::NetworkOrTimeout => result!(
+            "github-ssh",
+            "GitHub SSH",
+            "required",
+            "failed",
+            "Couldn't reach github.com over SSH (timed out or network error). This is usually a network, VPN, or firewall issue rather than your SSH key. Check your connection, then retry. The check is non-interactive and never prompts.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("ssh -T git@github.com"),
             Some(GITHUB_SSH_DOCS_URL),
+            true,
+        ),
+        GithubSshState::Unknown => result!(
+            "github-ssh",
+            "GitHub SSH",
+            "required",
+            "failed",
+            "GitHub SSH access is required for cloning km-repo-tasks and pushing task work, but the SSH check could not be completed. The check is non-interactive and fails instead of prompting. Review the command output, then retry.",
+            Some(run.command.clone()),
+            Some(summarize_run(&run)),
+            Some("ssh -T git@github.com"),
+            Some(GITHUB_SSH_DOCS_URL),
+            true,
+        ),
+    }
+}
+
+/// Read-only classification of the macOS Git credential helper so setup can
+/// explain the `git-credential-osxkeychain` prompt before it surprises the
+/// operator. Inspects local git config only — it never reads keychain secrets
+/// and never performs a network credential lookup.
+fn check_github_keychain() -> PrerequisiteCheckResult {
+    let general = run_command(
+        "git",
+        &["config", "--get", "credential.helper"],
+        None,
+        Duration::from_secs(3),
+    );
+    let scoped = run_command(
+        "git",
+        &["config", "--get", "credential.https://github.com.helper"],
+        None,
+        Duration::from_secs(3),
+    );
+    let helper_text = format!("{}\n{}", general.stdout.trim(), scoped.stdout.trim());
+
+    if credential_helper_uses_keychain(&helper_text) {
+        result!(
+            "github-keychain",
+            "GitHub keychain access",
+            "warning",
+            "passed",
+            "Your Git stores github.com credentials in the macOS keychain. The first time Git accesses github.com over HTTPS, macOS may ask: \"git-credential-osxkeychain wants to use your confidential information stored in github.com\". This is expected and safe — choose \"Always Allow\" to stop repeated prompts. RepoHub never reads or stores your password.",
+            Some("git config --get credential.helper".to_string()),
+            Some(summarize_credential_helper(&helper_text)),
+            None,
+            Some(GITHUB_KEYCHAIN_DOCS_URL),
+            true,
+        )
+    } else {
+        result!(
+            "github-keychain",
+            "GitHub keychain access",
+            "warning",
+            "passed",
+            "No macOS keychain credential helper is configured for Git, so RepoHub setup won't trigger github.com keychain prompts. If you later see a keychain prompt, choosing \"Always Allow\" is safe.",
+            Some("git config --get credential.helper".to_string()),
+            Some(summarize_credential_helper(&helper_text)),
+            None,
+            Some(GITHUB_KEYCHAIN_DOCS_URL),
             true,
         )
     }
@@ -664,6 +736,12 @@ fn run_command(program: &str, args: &[&str], cwd: Option<&Path>, timeout: Durati
     command
         .args(args)
         .env("PATH", crate::exec_env::augmented_path())
+        // Keep every setup check strictly non-interactive so it can never block
+        // on (or raise) a credential prompt. The keychain ACL dialog itself is
+        // an OS-level event, but these guards stop Git/GCM from initiating an
+        // interactive credential flow during read-only checks.
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "never")
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     if let Some(cwd) = cwd {
@@ -1028,6 +1106,62 @@ fn github_ssh_authenticated(output: &str) -> bool {
         || output.contains("You've successfully authenticated")
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum GithubSshState {
+    Authenticated,
+    NotAuthorized,
+    NetworkOrTimeout,
+    Unknown,
+}
+
+/// Classify a bounded `ssh -T git@github.com` result into a precise,
+/// operator-friendly state. Pure over the captured `CommandRun` so it can be
+/// unit-tested without spawning ssh.
+fn classify_github_ssh(run: &CommandRun) -> GithubSshState {
+    let output = run.combined_output();
+    if github_ssh_authenticated(&output) {
+        return GithubSshState::Authenticated;
+    }
+
+    let lower = output.to_lowercase();
+    if run.timed_out
+        || lower.contains("connection timed out")
+        || lower.contains("operation timed out")
+        || lower.contains("could not resolve hostname")
+        || lower.contains("network is unreachable")
+        || lower.contains("connection refused")
+        || lower.contains("connection closed")
+    {
+        return GithubSshState::NetworkOrTimeout;
+    }
+
+    if lower.contains("permission denied") {
+        return GithubSshState::NotAuthorized;
+    }
+
+    GithubSshState::Unknown
+}
+
+/// True when the configured Git credential helper(s) use the macOS keychain,
+/// which is what raises the `git-credential-osxkeychain` ACL prompt.
+fn credential_helper_uses_keychain(helper_text: &str) -> bool {
+    helper_text.to_lowercase().contains("osxkeychain")
+}
+
+fn summarize_credential_helper(helper_text: &str) -> String {
+    let trimmed = helper_text
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n");
+    if trimmed.is_empty() {
+        "no credential.helper configured".to_string()
+    } else {
+        format!("credential.helper: {trimmed}")
+    }
+}
+
 /// Locate the `pi` binary using the shared resolver so setup checks and the
 /// runtime Pi RPC launch agree on where Pi lives.
 fn locate_pi_binary() -> crate::exec_env::ExecResolution {
@@ -1060,6 +1194,87 @@ mod tests {
         assert!(!github_ssh_authenticated(
             "git@github.com: Permission denied (publickey)."
         ));
+    }
+
+    fn ssh_run(output: &str, timed_out: bool) -> CommandRun {
+        CommandRun {
+            command: "ssh -T git@github.com".to_string(),
+            exit_code: Some(255),
+            stdout: String::new(),
+            stderr: output.to_string(),
+            timed_out,
+            spawn_error: None,
+        }
+    }
+
+    #[test]
+    fn test_classify_github_ssh_authenticated() {
+        let run = ssh_run(
+            "Hi user! You've successfully authenticated, but GitHub does not provide shell access.",
+            false,
+        );
+        assert_eq!(classify_github_ssh(&run), GithubSshState::Authenticated);
+    }
+
+    #[test]
+    fn test_classify_github_ssh_not_authorized() {
+        let run = ssh_run(
+            "Warning: Permanently added 'github.com' (ED25519) to the list of known hosts.\ngit@github.com: Permission denied (publickey).",
+            false,
+        );
+        assert_eq!(classify_github_ssh(&run), GithubSshState::NotAuthorized);
+    }
+
+    #[test]
+    fn test_classify_github_ssh_network_states() {
+        assert_eq!(
+            classify_github_ssh(&ssh_run("", true)),
+            GithubSshState::NetworkOrTimeout
+        );
+        assert_eq!(
+            classify_github_ssh(&ssh_run(
+                "ssh: Could not resolve hostname github.com",
+                false
+            )),
+            GithubSshState::NetworkOrTimeout
+        );
+        assert_eq!(
+            classify_github_ssh(&ssh_run(
+                "ssh: connect to host github.com port 22: Operation timed out",
+                false
+            )),
+            GithubSshState::NetworkOrTimeout
+        );
+    }
+
+    #[test]
+    fn test_classify_github_ssh_unknown_for_unrecognized_output() {
+        assert_eq!(
+            classify_github_ssh(&ssh_run("some unexpected ssh diagnostic", false)),
+            GithubSshState::Unknown
+        );
+    }
+
+    #[test]
+    fn test_credential_helper_uses_keychain_detects_osxkeychain() {
+        assert!(credential_helper_uses_keychain("osxkeychain"));
+        assert!(credential_helper_uses_keychain(
+            "osxkeychain\n!/opt/homebrew/bin/gh auth git-credential"
+        ));
+        assert!(!credential_helper_uses_keychain(""));
+        assert!(!credential_helper_uses_keychain("store"));
+    }
+
+    #[test]
+    fn test_summarize_credential_helper_reports_empty_and_configured() {
+        assert_eq!(
+            summarize_credential_helper("  \n "),
+            "no credential.helper configured"
+        );
+        assert_eq!(
+            summarize_credential_helper("osxkeychain\n"),
+            "credential.helper: osxkeychain"
+        );
     }
 
     #[test]

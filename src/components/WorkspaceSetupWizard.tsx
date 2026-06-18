@@ -74,7 +74,7 @@ function copyText(text: string | null) {
 
 function CheckCard({ check }: { check: PrerequisiteCheckResult }) {
   const hasDetails = Boolean(check.command || check.outputSummary);
-  const detailsOpen = check.status !== "passed";
+  const isFailed = check.status === "failed";
 
   return (
     <article className={`workspace-check-card ${check.status}`}>
@@ -88,8 +88,8 @@ function CheckCard({ check }: { check: PrerequisiteCheckResult }) {
         </span>
       </header>
       {hasDetails ? (
-        <details className="workspace-check-details" open={detailsOpen}>
-          <summary>{detailsOpen ? "Command output" : "Check details"}</summary>
+        <details className="workspace-check-details">
+          <summary>{isFailed ? "Raw command output" : "Check details"}</summary>
           {check.command ? (
             <div className="workspace-check-command">
               <span>Check</span>

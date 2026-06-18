@@ -213,6 +213,56 @@ describe("WorkspaceSetupWizard", () => {
     await waitFor(() => expect(mockRunPrerequisiteChecks).toHaveBeenCalledTimes(2));
   });
 
+  it("leads with friendly SSH guidance and keeps raw output collapsed; surfaces keychain guidance", async () => {
+    mockRunPrerequisiteChecks.mockResolvedValue({
+      checks: [
+        {
+          id: "github-ssh",
+          title: "GitHub SSH",
+          severity: "required",
+          status: "failed",
+          explanation:
+            'GitHub answered, but your SSH key is not authorized for GitHub yet ("Permission denied (publickey)").',
+          command:
+            "ssh -T -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null git@github.com",
+          outputSummary: "git@github.com: Permission denied (publickey).",
+          remediationCommand:
+            "pbcopy < ~/.ssh/id_ed25519.pub  # then add it at https://github.com/settings/ssh/new",
+          docsUrl: "https://docs.github.com/ssh",
+          retryable: true,
+        },
+        {
+          id: "github-keychain",
+          title: "GitHub keychain access",
+          severity: "warning",
+          status: "passed",
+          explanation:
+            'macOS may ask: "git-credential-osxkeychain wants to use your confidential information stored in github.com". This is expected and safe — choose "Always Allow".',
+          command: "git config --get credential.helper",
+          outputSummary: "credential.helper: osxkeychain",
+          remediationCommand: null,
+          docsUrl: "https://docs.github.com/keychain",
+          retryable: true,
+        },
+      ],
+      setupLog: ["GitHub SSH: failed via `ssh -T git@github.com`"],
+    });
+
+    render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
+
+    // Friendly explanation leads on the card.
+    expect(await screen.findByText(/your SSH key is not authorized for GitHub yet/)).toBeTruthy();
+    // Raw command output stays behind a collapsed disclosure (not open by default).
+    const sshOutput = screen.getByText("git@github.com: Permission denied (publickey).");
+    const details = sshOutput.closest("details");
+    expect(details).not.toBeNull();
+    expect((details as HTMLDetailsElement).open).toBe(false);
+    expect(screen.getByText("Raw command output")).toBeTruthy();
+    // Keychain guidance card is present with its docs route.
+    expect(screen.getByText("GitHub keychain access")).toBeTruthy();
+    expect(screen.getByText(/git-credential-osxkeychain wants to use/)).toBeTruthy();
+  });
+
   it("renders prerequisite warning cards with copy and docs actions", async () => {
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
