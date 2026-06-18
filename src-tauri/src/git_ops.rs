@@ -483,9 +483,14 @@ fn align_primary_main_to_origin_preserving_worktree(
         return Ok(None);
     }
 
-    run_git_command(repo_root, ["reset", "--mixed", "origin/main"])?;
+    run_git_command(repo_root, ["merge", "--ff-only", "origin/main", "--quiet"]).map_err(|err| {
+        format!(
+            "⚠️ Primary checkout could not fast-forward to origin/main without overwriting local work; harness sync skipped. Resolve or stash conflicting local changes, then retry. {err}"
+        )
+    })?;
     Ok(Some(
-        "Primary checkout advanced to origin/main without overwriting dirty files.".to_string(),
+        "Primary checkout fast-forwarded to origin/main without overwriting dirty files."
+            .to_string(),
     ))
 }
 
@@ -1585,24 +1590,7 @@ mod tests {
 
         let peer_parent = tempfile::tempdir().unwrap();
         let peer = peer_parent.path().join("peer");
-        let clone_output = Command::new("git")
-            .args([
-                "clone",
-                "--branch",
-                "main",
-                remote.path().to_str().unwrap(),
-                peer.to_str().unwrap(),
-            ])
-            .output()
-            .unwrap();
-        assert!(
-            clone_output.status.success(),
-            "git clone failed: {}",
-            String::from_utf8_lossy(&clone_output.stderr)
-        );
-        git_ok(&peer, &["config", "user.email", "test@example.com"]);
-        git_ok(&peer, &["config", "user.name", "RepoHub Tests"]);
-        fs::write(task_dir.join("trace.md"), "remote trace\n").unwrap();
+        clone_peer(remote.path(), &peer);
         fs::write(
             peer.join("epics/E0007-repohub-gui/T154-task/v1/trace.md"),
             "remote trace\n",
@@ -1621,7 +1609,7 @@ mod tests {
         )
         .unwrap();
 
-        assert!(message.contains("Primary checkout advanced to origin/main"));
+        assert!(message.contains("Primary checkout fast-forwarded to origin/main"));
         assert!(message.contains("Operational state already matches main"));
         assert_eq!(
             run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
@@ -1637,6 +1625,104 @@ mod tests {
         assert_eq!(
             fs::read_to_string(source_dir.join("App.tsx")).unwrap(),
             "new source\n"
+        );
+    }
+
+    #[test]
+    fn test_primary_main_alignment_materializes_upstream_added_files() {
+        let workspace = init_workspace(false);
+        let task_dir = workspace
+            .path()
+            .join("epics/E0007-repohub-gui/T309-task/v1");
+        fs::create_dir_all(&task_dir).unwrap();
+        fs::write(task_dir.join("trace.md"), "old trace\n").unwrap();
+        git_commit_all(workspace.path(), "add alignment fixtures");
+        let remote = attach_bare_origin(workspace.path());
+
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+        fs::create_dir_all(peer.join("epics/E0007-repohub-gui/content")).unwrap();
+        fs::write(
+            peer.join("epics/E0007-repohub-gui/content/upstream-added.md"),
+            "upstream content\n",
+        )
+        .unwrap();
+        git_commit_all(&peer, "add upstream file");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        fs::write(task_dir.join("trace.md"), "new trace\n").unwrap();
+
+        let message = sync_operational_state_paths_to_main(
+            workspace.path(),
+            workspace.path(),
+            &["epics/E0007-repohub-gui/T309-task/v1/trace.md".to_string()],
+            "harness cleanup",
+        )
+        .unwrap();
+
+        assert!(message.contains("Primary checkout fast-forwarded to origin/main"));
+        assert!(workspace
+            .path()
+            .join("epics/E0007-repohub-gui/content/upstream-added.md")
+            .exists());
+        let status = workspace_status_lines(workspace.path()).unwrap();
+        assert!(
+            !status
+                .iter()
+                .any(|line| line.ends_with("content/upstream-added.md")),
+            "upstream-added file should be materialized cleanly, status: {status:?}"
+        );
+        assert_eq!(
+            fs::read_to_string(task_dir.join("trace.md")).unwrap(),
+            "new trace\n"
+        );
+        git_ok(workspace.path(), &["fetch", "origin", "main", "--quiet"]);
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap()
+        );
+    }
+
+    #[test]
+    fn test_primary_main_alignment_refuses_unsafe_fast_forward_without_moving_head() {
+        let workspace = init_workspace(false);
+        let task_dir = workspace
+            .path()
+            .join("epics/E0007-repohub-gui/T309-task/v1");
+        fs::create_dir_all(&task_dir).unwrap();
+        fs::write(task_dir.join("trace.md"), "old trace\n").unwrap();
+        git_commit_all(workspace.path(), "add alignment fixtures");
+        let remote = attach_bare_origin(workspace.path());
+        let original_head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
+
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+        fs::write(peer.join("operator-notes.md"), "remote notes\n").unwrap();
+        git_commit_all(&peer, "add remote notes");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        fs::write(task_dir.join("trace.md"), "new trace\n").unwrap();
+        fs::write(workspace.path().join("operator-notes.md"), "local notes\n").unwrap();
+
+        let err = sync_operational_state_paths_to_main(
+            workspace.path(),
+            workspace.path(),
+            &["epics/E0007-repohub-gui/T309-task/v1/trace.md".to_string()],
+            "harness cleanup",
+        )
+        .unwrap_err();
+
+        assert!(err.contains("could not fast-forward to origin/main"));
+        assert!(err.contains("harness sync skipped"));
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            original_head
+        );
+        assert_eq!(
+            fs::read_to_string(workspace.path().join("operator-notes.md")).unwrap(),
+            "local notes\n"
         );
     }
 
@@ -1875,6 +1961,26 @@ mod tests {
         );
         git_ok(workspace_root, &["push", "-u", "origin", "HEAD:main"]);
         remote
+    }
+
+    fn clone_peer(remote_path: &Path, peer_path: &Path) {
+        let clone_output = Command::new("git")
+            .args([
+                "clone",
+                "--branch",
+                "main",
+                remote_path.to_str().unwrap(),
+                peer_path.to_str().unwrap(),
+            ])
+            .output()
+            .unwrap();
+        assert!(
+            clone_output.status.success(),
+            "git clone failed: {}",
+            String::from_utf8_lossy(&clone_output.stderr)
+        );
+        git_ok(peer_path, &["config", "user.email", "test@example.com"]);
+        git_ok(peer_path, &["config", "user.name", "RepoHub Tests"]);
     }
 
     fn init_git_repo(path: &Path) {
