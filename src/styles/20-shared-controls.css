@@ -80,10 +80,6 @@
   color: #fecaca;
 }
 
-.modal-actions {
-  justify-content: flex-end;
-}
-
 .guided-create-task-modal {
   width: min(720px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
@@ -163,6 +159,23 @@
   display: flex;
   gap: 6px;
   flex-shrink: 0;
+}
+
+.modal-actions {
+  display: flex;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.artifact-actions.modal-actions {
+  gap: 8px;
+}
+
+.modal-actions-meta {
+  margin-right: auto;
 }
 
 .secondary-button,

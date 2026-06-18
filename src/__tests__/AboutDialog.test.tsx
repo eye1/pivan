@@ -167,8 +167,12 @@ describe("AboutDialog", () => {
 
     expect(actionRow).toBeTruthy();
     expect(actionRow?.classList.contains("artifact-actions")).toBe(true);
+    expect(actionRow?.querySelector(".modal-actions-meta")?.textContent).toBe("");
     expect(actionRow?.querySelector("button:nth-of-type(1)")?.textContent).toBe("Copy diagnostics");
     expect(actionRow?.querySelector("button:nth-of-type(2)")).toBe(closeButton);
+    expect(appCssSource).toMatch(/\.modal-actions \{[\s\S]*display: flex;/);
+    expect(appCssSource).toMatch(/\.modal-actions \{[\s\S]*justify-content: flex-end;/);
+    expect(appCssSource).toMatch(/\.modal-actions-meta \{[\s\S]*margin-right: auto;/);
     expect(appCssSource).toMatch(/\.about-modal \.modal-actions \{[\s\S]*position: sticky;/);
     expect(appCssSource).toMatch(/\.about-modal \.modal-actions \{[\s\S]*bottom: 0;/);
   });

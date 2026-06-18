@@ -150,7 +150,7 @@ export function KanbanTransitionModal({
           </ul>
         ) : null}
 
-        <div className="kanban-transition-actions">
+        <div className="kanban-transition-actions modal-actions">
           <button
             type="button"
             className="secondary-button compact-button"

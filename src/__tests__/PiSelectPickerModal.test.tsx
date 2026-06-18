@@ -26,6 +26,9 @@ describe("SelectPickerModal", () => {
     expect(screen.getByRole("dialog", { name: "Pick" })).toBeTruthy();
     expect(screen.getByRole("textbox", { name: "Filter Pick" })).toBeTruthy();
     expect(screen.getByRole("listbox", { name: "Pick options" })).toBeTruthy();
+    const actionRow = screen.getByRole("button", { name: "Cancel" }).closest(".modal-actions");
+    expect(actionRow).toBeTruthy();
+    expect(actionRow?.querySelector(".modal-actions-meta")?.textContent).toBe("2 of 2");
 
     vi.runAllTimers();
     fireEvent.change(screen.getByPlaceholderText("Filter..."), { target: { value: "be" } });

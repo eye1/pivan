@@ -149,13 +149,6 @@ export function QuestionnaireToolWidget({
                     : questionCount}
                 </div>
               </div>
-              <button
-                type="button"
-                className="secondary-button compact-button"
-                onClick={() => setDialogOpen(false)}
-              >
-                Close
-              </button>
             </div>
             {isConfirmation ? (
               <QuestionnaireConfirmationView
@@ -178,8 +171,23 @@ export function QuestionnaireToolWidget({
                 namePrefix={`${widgetId}-dialog`}
               />
             )}
-            {!isConfirmation ? (
-              <div className="pi-questionnaire-actions pi-questionnaire-dialog-actions">
+            <div className="pi-questionnaire-actions pi-questionnaire-dialog-actions modal-actions">
+              {!isConfirmation && !allAnswered ? (
+                <span className="pi-tool-meta modal-actions-meta">
+                  Answer all questions to continue.
+                </span>
+              ) : null}
+              {isConfirmation && submitted ? (
+                <span className="pi-tool-meta modal-actions-meta">Response sent</span>
+              ) : null}
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                onClick={() => setDialogOpen(false)}
+              >
+                Close
+              </button>
+              {!isConfirmation ? (
                 <button
                   type="button"
                   className="secondary-button compact-button active-toggle"
@@ -188,11 +196,8 @@ export function QuestionnaireToolWidget({
                 >
                   {submitted ? "Answers sent" : "Send answers to Pi"}
                 </button>
-                {!allAnswered ? (
-                  <span className="pi-tool-meta">Answer all questions to continue.</span>
-                ) : null}
-              </div>
-            ) : null}
+              ) : null}
+            </div>
           </div>
         </div>
       ) : null}

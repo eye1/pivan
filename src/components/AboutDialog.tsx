@@ -260,7 +260,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
         </section>
 
         <div className="artifact-actions modal-actions">
-          <span className="about-copy-status" role="status">
+          <span className="about-copy-status modal-actions-meta" role="status">
             {copyStatus === "copied"
               ? "Copied diagnostics"
               : copyStatus === "failed"

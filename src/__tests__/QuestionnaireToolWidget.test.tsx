@@ -158,6 +158,15 @@ describe("QuestionnaireToolWidget", () => {
       within(dialog).getByText("Which shortcuts should the ticket require?"),
     ).toBeInTheDocument();
 
+    const actionRow = within(dialog)
+      .getByRole("button", { name: "Close" })
+      .closest(".modal-actions");
+    expect(actionRow).toBeTruthy();
+    expect(actionRow?.querySelector("button:nth-of-type(1)")?.textContent).toBe("Close");
+    expect(actionRow?.querySelector("button:nth-of-type(2)")?.textContent).toBe(
+      "Send answers to Pi",
+    );
+
     fireEvent.click(within(dialog).getByLabelText(/Audit all discoverable shortcuts/));
     fireEvent.click(within(dialog).getByLabelText(/Create and start immediately/));
     fireEvent.click(within(dialog).getByRole("button", { name: "Send answers to Pi" }));

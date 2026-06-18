@@ -195,7 +195,7 @@ export function StartTaskConfirmationDialog({
 
         {error ? <div className="kanban-transition-error">{error}</div> : null}
 
-        <div className="kanban-transition-actions">
+        <div className="kanban-transition-actions modal-actions">
           <button
             type="button"
             className="secondary-button compact-button"
