@@ -15,22 +15,27 @@ const {
   mockListAllGitChanges,
   mockReadGitHeadFile,
   mockCommitAndPushAll,
+  mockSyncWorkspaceOnPiStart,
   mockSyncWorkspaceOnPiTurnDone,
   mockSyncWorkspaceHarnessChanges,
   mockReadWorkspaceFile,
+  mockScanCurrentWorkspace,
 } = vi.hoisted(() => ({
   mockListAllGitChanges: vi.fn(),
   mockReadGitHeadFile: vi.fn(),
   mockCommitAndPushAll: vi.fn(),
+  mockSyncWorkspaceOnPiStart: vi.fn(),
   mockSyncWorkspaceOnPiTurnDone: vi.fn(),
   mockSyncWorkspaceHarnessChanges: vi.fn(),
   mockReadWorkspaceFile: vi.fn(),
+  mockScanCurrentWorkspace: vi.fn(),
 }));
 
 vi.mock("../services/git", () => ({
   listAllGitChanges: () => mockListAllGitChanges(),
   readGitHeadFile: (path: string) => mockReadGitHeadFile(path),
   commitAndPushAll: (path: string, message?: string) => mockCommitAndPushAll(path, message),
+  syncWorkspaceOnPiStart: () => mockSyncWorkspaceOnPiStart(),
   syncWorkspaceOnPiTurnDone: (pendingPaths: string[]) =>
     mockSyncWorkspaceOnPiTurnDone(pendingPaths),
   syncWorkspaceHarnessChanges: () => mockSyncWorkspaceHarnessChanges(),
@@ -38,6 +43,7 @@ vi.mock("../services/git", () => ({
 
 vi.mock("../services/workspace", () => ({
   readWorkspaceFile: (path: string) => mockReadWorkspaceFile(path),
+  scanCurrentWorkspace: () => mockScanCurrentWorkspace(),
 }));
 
 function createStore() {
@@ -65,6 +71,8 @@ describe("gitThunks", () => {
   beforeEach(() => {
     vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "1");
     vi.clearAllMocks();
+    mockScanCurrentWorkspace.mockResolvedValue({ root: "/ws", epics: [], repos: [] });
+    mockSyncWorkspaceOnPiStart.mockResolvedValue("Workspace already up to date.");
   });
 
   afterEach(() => {
@@ -200,17 +208,37 @@ describe("gitThunks", () => {
     );
   });
 
-  it("runHarnessGitCleanup invokes native harness cleanup and refreshes git status quietly", async () => {
+  it("runHarnessGitCleanup invokes native harness cleanup, pulls origin, and refreshes workspace state", async () => {
     mockSyncWorkspaceHarnessChanges.mockResolvedValue("Pushed 1 workspace commit(s).");
+    mockSyncWorkspaceOnPiStart.mockResolvedValue("Pulled 2 remote commit(s).");
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
 
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
 
     expect(mockSyncWorkspaceHarnessChanges).toHaveBeenCalledTimes(1);
+    expect(mockSyncWorkspaceOnPiStart).toHaveBeenCalledTimes(1);
+    expect(mockScanCurrentWorkspace).toHaveBeenCalledTimes(1);
     expect(mockListAllGitChanges).toHaveBeenCalledTimes(1);
     expect(store.getState().git.isGitSyncRunning).toBe(false);
     expect(store.getState().uiPrefs.notifications).toEqual([]);
+  });
+
+  it("runHarnessGitCleanup surfaces a warning when origin pull is skipped by dirty files", async () => {
+    mockSyncWorkspaceHarnessChanges.mockResolvedValue(
+      "Operational state already matches main; nothing to push.",
+    );
+    mockSyncWorkspaceOnPiStart.mockResolvedValue(
+      "⚠️ Workspace is 3 commit(s) behind; native pull skipped because local files are dirty.",
+    );
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
+
+    expect(store.getState().uiPrefs.notifications[0]?.message).toBe(
+      "⚠️ Workspace is 3 commit(s) behind; native pull skipped because local files are dirty.",
+    );
   });
 
   it("runHarnessGitCleanup is disabled by default in dev builds", async () => {
@@ -220,6 +248,7 @@ describe("gitThunks", () => {
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
 
     expect(mockSyncWorkspaceHarnessChanges).not.toHaveBeenCalled();
+    expect(mockSyncWorkspaceOnPiStart).not.toHaveBeenCalled();
     expect(mockListAllGitChanges).not.toHaveBeenCalled();
     expect(store.getState().git.isGitSyncRunning).toBe(false);
   });

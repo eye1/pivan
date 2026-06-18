@@ -3,6 +3,7 @@ import {
   listAllGitChanges,
   readGitHeadFile,
   commitAndPushAll,
+  syncWorkspaceOnPiStart,
   syncWorkspaceOnPiTurnDone,
   syncWorkspaceHarnessChanges,
 } from "../../services/git";
@@ -27,6 +28,7 @@ import { formatError } from "../../lib/format";
 import { isNativePiGitSyncEnabled } from "../../lib/nativeGitSync";
 import { tracePerformance } from "../../lib/performanceTrace";
 import { markNativeGitSyncAttempt } from "../harnessGitRefreshScheduler";
+import { refreshWorkspaceSummary } from "./workspaceThunks";
 
 const GIT_STATUS_THROTTLE_MS = 10_000;
 let gitStatusScanInFlight = false;
@@ -231,22 +233,28 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
     try {
       const startedAt = performance.now();
       tracePerformance("harnessGitCleanupStart", { reasonPath });
-      const message = await syncWorkspaceHarnessChanges();
+      const cleanupMessage = await syncWorkspaceHarnessChanges();
+      const pullMessage = await syncWorkspaceOnPiStart();
       tracePerformance("harnessGitCleanupEnd", {
         reasonPath,
         durationMs: Math.round(performance.now() - startedAt),
         ok: true,
       });
       dispatch(gitSyncSucceeded({ paths: [] }));
-      if (message.startsWith("⚠️")) {
-        dispatch(
-          notificationPush({
-            id: `harness-git-cleanup:${Date.now()}`,
-            type: "warning",
-            message,
-          }),
-        );
-      }
+      [cleanupMessage, pullMessage]
+        .filter((message) => message.startsWith("⚠️"))
+        .forEach((message) => {
+          dispatch(
+            notificationPush({
+              id: `harness-git-cleanup:${Date.now()}`,
+              type: "warning",
+              message,
+            }),
+          );
+        });
+      await dispatch(refreshWorkspaceSummary())
+        .unwrap()
+        .catch(() => null);
       await dispatch(loadAllGitStatus({ background: true }));
     } catch (error) {
       tracePerformance("harnessGitCleanupEnd", { reasonPath, ok: false });
