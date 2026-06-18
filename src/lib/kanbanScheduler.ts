@@ -27,6 +27,11 @@ export type KanbanSchedulerEligibility = {
 
 export type KanbanStartHitlGates = KanbanHitlGates;
 
+export type KanbanStartSessionOverrides = {
+  model?: { provider: string; id: string } | null;
+  thinkingLevel?: string | null;
+};
+
 const DEFAULT_HITL_GATES: KanbanStartHitlGates = {
   qaManualSmoke: false,
   reviewPr: false,

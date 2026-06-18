@@ -5,7 +5,7 @@ import {
   type KanbanCard,
   type KanbanLaneId,
 } from "../../lib/kanbanBoard";
-import type { KanbanStartHitlGates } from "../../lib/kanbanScheduler";
+import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../../lib/kanbanScheduler";
 import type {
   KanbanPushbackInput,
   KanbanTransitionLane,
@@ -46,6 +46,7 @@ export type StartDispatcherHandler = (task: TaskSummary) => void;
 export type ConfirmedStartDispatcherHandler = (
   task: TaskSummary,
   hitlGates: KanbanStartHitlGates,
+  sessionOverrides?: KanbanStartSessionOverrides,
 ) => Promise<void>;
 
 export type ResumeDispatcherHandler = (task: TaskSummary) => Promise<void>;

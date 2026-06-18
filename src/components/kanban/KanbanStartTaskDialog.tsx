@@ -1,6 +1,26 @@
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { TaskSummary } from "../../types";
-import type { KanbanStartHitlGates } from "../../lib/kanbanScheduler";
+import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../../lib/kanbanScheduler";
+import { piRpcGetAvailableModelsSnapshot, piRpcGetSettingsSnapshot } from "../../services/piRpc";
+import type { AvailableModel } from "../../types/piRpc";
+
+const THINKING_LEVEL_FALLBACK = ["off", "minimal", "low", "medium", "high", "xhigh"];
+const DEFAULT_CHOICE = "";
+
+function modelValue(model: AvailableModel) {
+  return `${model.provider}\u0000${model.id}`;
+}
+
+function formatModelLabel(model: AvailableModel) {
+  return `${model.provider}/${model.id}`;
+}
+
+function uniqueThinkingLevels(value: unknown) {
+  const levels = Array.isArray(value)
+    ? value.filter((candidate): candidate is string => typeof candidate === "string")
+    : [];
+  return levels.length > 0 ? Array.from(new Set(levels)) : THINKING_LEVEL_FALLBACK;
+}
 
 export function StartTaskConfirmationDialog({
   task,
@@ -13,10 +33,71 @@ export function StartTaskConfirmationDialog({
   saving: boolean;
   error: string | null;
   onCancel: () => void;
-  onStart: (gates: KanbanStartHitlGates) => void;
+  onStart: (gates: KanbanStartHitlGates, sessionOverrides?: KanbanStartSessionOverrides) => void;
 }) {
   const [qaManualSmoke, setQaManualSmoke] = useState(false);
   const [reviewPr, setReviewPr] = useState(false);
+  const [modelChoice, setModelChoice] = useState(DEFAULT_CHOICE);
+  const [thinkingChoice, setThinkingChoice] = useState(DEFAULT_CHOICE);
+  const [models, setModels] = useState<AvailableModel[]>([]);
+  const [thinkingLevels, setThinkingLevels] = useState<string[]>(THINKING_LEVEL_FALLBACK);
+  const [loadingChoices, setLoadingChoices] = useState(true);
+  const [choiceWarning, setChoiceWarning] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadChoices() {
+      const warnings: string[] = [];
+      const [modelsResult, settingsResult] = await Promise.allSettled([
+        piRpcGetAvailableModelsSnapshot(),
+        piRpcGetSettingsSnapshot(),
+      ]);
+      if (cancelled) return;
+
+      if (modelsResult.status === "fulfilled") {
+        setModels(modelsResult.value.models ?? []);
+      } else {
+        setModels([]);
+        warnings.push(
+          "Model choices unavailable; Start will use Pi defaults unless you leave the model override unset.",
+        );
+      }
+
+      if (settingsResult.status === "fulfilled") {
+        setThinkingLevels(uniqueThinkingLevels(settingsResult.value.settings?.thinkingLevels));
+      } else {
+        setThinkingLevels(THINKING_LEVEL_FALLBACK);
+        warnings.push(
+          "Thinking choices loaded from safe defaults because Pi settings were unavailable.",
+        );
+      }
+
+      setChoiceWarning(warnings.length > 0 ? warnings.join(" ") : null);
+      setLoadingChoices(false);
+    }
+
+    void loadChoices();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const selectedModel = useMemo(
+    () => models.find((model) => modelValue(model) === modelChoice) ?? null,
+    [modelChoice, models],
+  );
+
+  function buildOverrides(): KanbanStartSessionOverrides | undefined {
+    const overrides: KanbanStartSessionOverrides = {};
+    if (selectedModel) {
+      overrides.model = { provider: selectedModel.provider, id: selectedModel.id };
+    }
+    if (thinkingChoice) {
+      overrides.thinkingLevel = thinkingChoice;
+    }
+    return overrides.model || overrides.thinkingLevel ? overrides : undefined;
+  }
 
   return (
     <div className="kanban-modal-backdrop" role="presentation">
@@ -26,7 +107,7 @@ export function StartTaskConfirmationDialog({
         onSubmit={(event) => {
           event.preventDefault();
           if (saving) return;
-          onStart({ qaManualSmoke, reviewPr });
+          onStart({ qaManualSmoke, reviewPr }, buildOverrides());
         }}
       >
         <header className="kanban-transition-header">
@@ -43,6 +124,52 @@ export function StartTaskConfirmationDialog({
           are selected, so the run may complete end-to-end when policy allows. Select a gate only
           when this run must stop for operator confirmation.
         </p>
+
+        <fieldset className="kanban-pushback-fields kanban-start-overrides">
+          <legend>Optional Pi session overrides</legend>
+          <label>
+            <span>Model</span>
+            <select
+              value={modelChoice}
+              onChange={(event) => setModelChoice(event.target.value)}
+              disabled={saving || models.length === 0}
+            >
+              <option value={DEFAULT_CHOICE}>Use Pi default/configured model</option>
+              {models.map((model) => (
+                <option key={modelValue(model)} value={modelValue(model)}>
+                  {formatModelLabel(model)}
+                </option>
+              ))}
+            </select>
+            <small>
+              {models.length > 0
+                ? "Applied only to this Kanban Start session before the task prompt."
+                : "Model override unavailable; Pi default will be used."}
+            </small>
+          </label>
+          <label>
+            <span>Thinking</span>
+            <select
+              value={thinkingChoice}
+              onChange={(event) => setThinkingChoice(event.target.value)}
+              disabled={saving}
+            >
+              <option value={DEFAULT_CHOICE}>Use Pi default/configured thinking</option>
+              {thinkingLevels.map((level) => (
+                <option key={level} value={level}>
+                  {level}
+                </option>
+              ))}
+            </select>
+            <small>Applied only to this Kanban Start session before the task prompt.</small>
+          </label>
+          <p className="kanban-start-override-note" role="status">
+            {loadingChoices
+              ? "Loading Pi model/thinking choices…"
+              : "No override is selected by default."}
+          </p>
+          {choiceWarning ? <p className="kanban-start-override-warning">{choiceWarning}</p> : null}
+        </fieldset>
 
         <fieldset className="kanban-pushback-fields kanban-hitl-gates">
           <legend>Human-in-the-loop gates</legend>

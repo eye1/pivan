@@ -8,7 +8,7 @@ import {
   type KanbanLaneId,
 } from "../lib/kanbanBoard";
 import { EmptyState } from "../sharedComponents";
-import type { KanbanStartHitlGates } from "../lib/kanbanScheduler";
+import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../lib/kanbanScheduler";
 import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
 import { KanbanCardView } from "./kanban/KanbanCardView";
 import { KanbanDetailRail } from "./kanban/KanbanDetailRail";
@@ -173,12 +173,20 @@ export function KanbanBoardPane({
     setStartDialogTaskPath(task.path);
   }
 
-  async function startDispatcher(task: TaskSummary, hitlGates: KanbanStartHitlGates) {
+  async function startDispatcher(
+    task: TaskSummary,
+    hitlGates: KanbanStartHitlGates,
+    sessionOverrides?: KanbanStartSessionOverrides,
+  ) {
     if (!onStartDispatcher) return;
     setDispatcherSaving(true);
     setDispatcherError(null);
     try {
-      await onStartDispatcher(task, hitlGates);
+      if (sessionOverrides) {
+        await onStartDispatcher(task, hitlGates, sessionOverrides);
+      } else {
+        await onStartDispatcher(task, hitlGates);
+      }
       setStartDialogTaskPath(null);
     } catch (error) {
       setDispatcherError(error instanceof Error ? error.message : String(error));
@@ -382,7 +390,9 @@ export function KanbanBoardPane({
             saving={dispatcherSaving}
             error={dispatcherError}
             onCancel={() => setStartDialogTaskPath(null)}
-            onStart={(gates) => void startDispatcher(startDialogCard.task, gates)}
+            onStart={(gates, sessionOverrides) =>
+              void startDispatcher(startDialogCard.task, gates, sessionOverrides)
+            }
           />
         ) : null}
         {transitionCard && onApplyTransition ? (

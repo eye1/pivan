@@ -4,9 +4,19 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { KanbanBoardPane } from "../components/KanbanBoardPane";
 import { makeTaskSummary, makeWorkspaceSummary } from "./factories";
 import type { GitRepoStatus, KanbanMetadata } from "../types";
+import { piRpcGetAvailableModelsSnapshot, piRpcGetSettingsSnapshot } from "../services/piRpc";
 
 vi.mock("../services/workspace", () => ({
   readWorkspaceAssetDataUrl: vi.fn(() => Promise.resolve("data:image/png;base64,abc")),
+}));
+
+vi.mock("../services/piRpc", () => ({
+  piRpcGetAvailableModelsSnapshot: vi.fn(async () => ({
+    models: [{ provider: "openai", id: "gpt-5" }],
+  })),
+  piRpcGetSettingsSnapshot: vi.fn(async () => ({
+    settings: { thinkingLevels: ["low", "high"] },
+  })),
 }));
 
 const onOpenTask = vi.fn();
@@ -145,6 +155,12 @@ function renderBoard(selectedTaskPath = "/ws/epics/E0007/T140-projection-board")
 describe("KanbanBoardPane", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValue({
+      models: [{ provider: "openai", id: "gpt-5" }],
+    });
+    vi.mocked(piRpcGetSettingsSnapshot).mockResolvedValue({
+      settings: { thinkingLevels: ["low", "high"] },
+    });
     localStorage.clear();
   });
 
@@ -383,6 +399,117 @@ describe("KanbanBoardPane", () => {
     expect(onStartWorkflow).not.toHaveBeenCalled();
     expect(screen.queryByLabelText("Kanban start workflow form")).toBeNull();
     expect(screen.queryByLabelText("Kanban start task confirmation")).toBeNull();
+  });
+
+  it("loads optional Start dialog model/thinking choices and submits selected overrides", async () => {
+    const dispatchableTask = makeTaskSummary({
+      id: "T292",
+      slug: "model-thinking-overrides",
+      path: "/ws/epics/E0007/T292-model-thinking-overrides",
+      statusText: "🟡 In progress",
+      progressPercent: 20,
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        currentLane: "Coding",
+        substate: "Ready",
+      }),
+    });
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [dispatchableTask],
+        },
+      ],
+    });
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={onStartDispatcher}
+      />,
+    );
+
+    const card = screen.getByText("model-thinking-overrides").closest("article")!;
+    fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
+    const dialog = screen.getByLabelText("Kanban start task confirmation");
+
+    await waitFor(() => expect(within(dialog).getByText("openai/gpt-5")).toBeDefined());
+    fireEvent.change(within(dialog).getByLabelText(/Model/), {
+      target: { value: "openai\u0000gpt-5" },
+    });
+    fireEvent.change(within(dialog).getByLabelText(/Thinking/), { target: { value: "high" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
+
+    await waitFor(() =>
+      expect(onStartDispatcher).toHaveBeenCalledWith(
+        dispatchableTask,
+        { qaManualSmoke: false, reviewPr: false },
+        { model: { provider: "openai", id: "gpt-5" }, thinkingLevel: "high" },
+      ),
+    );
+  });
+
+  it("keeps Start available with defaults when model/settings choices cannot load", async () => {
+    vi.mocked(piRpcGetAvailableModelsSnapshot).mockRejectedValueOnce(new Error("pi unavailable"));
+    vi.mocked(piRpcGetSettingsSnapshot).mockRejectedValueOnce(new Error("settings missing"));
+    const dispatchableTask = makeTaskSummary({
+      id: "T293",
+      slug: "choice-fallback",
+      path: "/ws/epics/E0007/T293-choice-fallback",
+      statusText: "🟡 In progress",
+      progressPercent: 20,
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        currentLane: "Coding",
+        substate: "Ready",
+      }),
+    });
+    const workspace = makeWorkspaceSummary({
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [dispatchableTask],
+        },
+      ],
+    });
+
+    render(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onStartDispatcher={onStartDispatcher}
+      />,
+    );
+
+    const card = screen.getByText("choice-fallback").closest("article")!;
+    fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
+    const dialog = screen.getByLabelText("Kanban start task confirmation");
+
+    await waitFor(() =>
+      expect(within(dialog).getByText(/Model choices unavailable/)).toBeDefined(),
+    );
+    expect(within(dialog).getByLabelText(/Model/)).toBeDisabled();
+    expect(within(dialog).getByText("xhigh")).toBeDefined();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
+
+    await waitFor(() =>
+      expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, {
+        qaManualSmoke: false,
+        reviewPr: false,
+      }),
+    );
   });
 
   it("shows a clear initialized-workflow next action without false failure state", () => {

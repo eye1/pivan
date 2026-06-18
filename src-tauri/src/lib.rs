@@ -459,6 +459,17 @@ fn pi_rpc_start_session(
 }
 
 #[tauri::command]
+fn pi_rpc_get_available_models_snapshot() -> Result<serde_json::Value, String> {
+    pi_rpc_ops::get_available_models_snapshot()
+}
+
+#[tauri::command]
+fn pi_rpc_get_settings_snapshot() -> Result<serde_json::Value, String> {
+    let content = pi_rpc_ops::read_settings_json()?;
+    Ok(pi_rpc_ops::parse_settings_response(&content))
+}
+
+#[tauri::command]
 fn pi_rpc_send_input(
     session_id: String,
     message: String,
@@ -766,6 +777,8 @@ pub fn run() {
             sync_workspace_on_pi_turn_done,
             sync_workspace_harness_changes,
             pi_rpc_start_session,
+            pi_rpc_get_available_models_snapshot,
+            pi_rpc_get_settings_snapshot,
             pi_rpc_send_input,
             pi_rpc_send_answer,
             pi_rpc_send_abort,

@@ -5,7 +5,8 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::{mpsc, Arc, Mutex};
+use std::time::Duration;
 use tauri::{AppHandle, Emitter, Runtime};
 
 use crate::workspace_ops::current_workspace_root;
@@ -1889,6 +1890,87 @@ fn session_activity_diff_payload(
 fn bounded_session_activity_entries(entries: Vec<JsonValue>, max_entries: usize) -> Vec<JsonValue> {
     let start = entries.len().saturating_sub(max_entries);
     entries.into_iter().skip(start).collect::<Vec<_>>()
+}
+
+fn parse_available_models_response(raw: &str) -> Result<JsonValue, String> {
+    let value: JsonValue = serde_json::from_str(raw.trim())
+        .map_err(|err| format!("failed to parse Pi RPC models response: {err}"))?;
+    if value.get("success").and_then(|v| v.as_bool()) == Some(false) {
+        return Err(value
+            .get("error")
+            .and_then(|v| v.as_str())
+            .unwrap_or("Pi RPC returned success=false")
+            .to_string());
+    }
+    let models = value
+        .get("data")
+        .and_then(|data| data.get("models"))
+        .cloned()
+        .ok_or_else(|| "Pi RPC response did not include data.models".to_string())?;
+    Ok(serde_json::json!({ "models": models }))
+}
+
+pub(crate) fn get_available_models_snapshot() -> Result<JsonValue, String> {
+    let pi_bin = which_pi()?;
+    let args = [
+        "--mode",
+        "rpc",
+        "--offline",
+        "--no-context-files",
+        "--no-extensions",
+        "--no-skills",
+        "--no-prompt-templates",
+        "--no-themes",
+        "--no-session",
+    ];
+    let mut child = Command::new(&pi_bin)
+        .args(args)
+        .env("PI_OFFLINE", "1")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|err| format!("failed to start pi model probe: {err}"))?;
+
+    if let Some(stdin) = child.stdin.as_mut() {
+        if let Err(err) = stdin.write_all(b"{\"type\":\"get_available_models\"}\n") {
+            let _ = child.kill();
+            return Err(format!("failed to write Pi RPC model probe: {err}"));
+        }
+    }
+
+    let stdout = match child.stdout.take() {
+        Some(stdout) => stdout,
+        None => {
+            let _ = child.kill();
+            return Err("failed to capture Pi RPC model probe stdout".to_string());
+        }
+    };
+    let (tx, rx) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut reader = BufReader::new(stdout);
+        let mut line = String::new();
+        let result = reader
+            .read_line(&mut line)
+            .map(|_| line)
+            .map_err(|err| err.to_string());
+        let _ = tx.send(result);
+    });
+
+    let line = match rx.recv_timeout(Duration::from_secs(7)) {
+        Ok(Ok(line)) => line,
+        Ok(Err(err)) => {
+            let _ = child.kill();
+            return Err(format!("failed to read Pi RPC model probe response: {err}"));
+        }
+        Err(_) => {
+            let _ = child.kill();
+            return Err("Pi RPC model probe timed out".to_string());
+        }
+    };
+    let _ = child.kill();
+    let _ = child.wait();
+    parse_available_models_response(&line)
 }
 
 /// Resolve the pi binary path. Checks PATH, then known nvm/global locations.

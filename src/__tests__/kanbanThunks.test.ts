@@ -121,10 +121,73 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(latestKanbanWrite?.[2]).toContain("**QA manual smoke:** selected");
     expect(latestKanbanWrite?.[2]).toContain("**Review/PR approval:** selected");
 
-    const [, prompt] = vi.mocked(piRpcStartSession).mock.calls[0];
+    expect(piRpcStartSession).toHaveBeenCalledWith(expect.stringMatching(/^kanban-task-workflow-/));
+    const [, prompt] = vi.mocked(piRpcSendInput).mock.calls[0];
     expect(prompt).toContain("Selected HITL gates for this run");
     expect(prompt).toContain("QA manual smoke gate: run required validation");
     expect(prompt).toContain("Review/PR gate: open or update the PR and wait for green CI");
+  });
+
+  it("does not send model or thinking override commands when Start uses defaults", async () => {
+    const store = createTestStore();
+
+    await (store.dispatch as AppDispatch)(
+      startKanbanSchedulerDispatcher({
+        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+        hitlGates: { qaManualSmoke: false, reviewPr: false },
+      }),
+    ).unwrap();
+
+    const rawPayloads = vi.mocked(piRpcSendRaw).mock.calls.map(([, payload]) => payload);
+    expect(rawPayloads.some((payload) => payload.includes("set_model"))).toBe(false);
+    expect(rawPayloads.some((payload) => payload.includes("set_thinking_level"))).toBe(false);
+  });
+
+  it("applies selected session overrides before the initial Kanban prompt", async () => {
+    const store = createTestStore();
+
+    await (store.dispatch as AppDispatch)(
+      startKanbanSchedulerDispatcher({
+        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+        sessionOverrides: {
+          model: { provider: "openai", id: "gpt-5" },
+          thinkingLevel: "high",
+        },
+      }),
+    ).unwrap();
+
+    const [sessionId] = vi.mocked(piRpcStartSession).mock.calls[0];
+    expect(sessionId).toMatch(/^kanban-task-workflow-/);
+    expect(piRpcSendRaw).toHaveBeenCalledWith(
+      sessionId,
+      JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+    );
+    expect(piRpcSendRaw).toHaveBeenCalledWith(
+      sessionId,
+      JSON.stringify({ type: "set_thinking_level", level: "high" }),
+    );
+    const rawOrder = vi.mocked(piRpcSendRaw).mock.invocationCallOrder;
+    const inputOrder = vi.mocked(piRpcSendInput).mock.invocationCallOrder;
+    expect(Math.max(...rawOrder)).toBeLessThan(inputOrder[0]);
+  });
+
+  it("continues with Pi defaults and records a warning when override application fails", async () => {
+    vi.mocked(piRpcSendRaw).mockImplementation(async (_sessionId, payload) => {
+      if (payload.includes("set_model")) throw new Error("model unavailable");
+      return undefined;
+    });
+    const store = createTestStore();
+
+    await (store.dispatch as AppDispatch)(
+      startKanbanSchedulerDispatcher({
+        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+        sessionOverrides: { model: { provider: "openai", id: "gpt-5" } },
+      }),
+    ).unwrap();
+
+    expect(piRpcSendInput).toHaveBeenCalledTimes(1);
+    const uiPrefs = store.getState().uiPrefs;
+    expect(uiPrefs.workspaceError).toContain("Model override could not be applied");
   });
 
   it("switches to the preserved session before sending only the minimal resume work input", async () => {

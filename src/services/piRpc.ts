@@ -4,12 +4,21 @@ import type {
   PiRpcActivityHydrateRef,
   PiRpcHydratableActivityEntry,
 } from "../store/slices/piRpcSlice";
+import type { AvailableModel } from "../types/piRpc";
 
 export function piRpcStartSession(sessionId: string, sessionPrompt?: string): Promise<number> {
   return invoke<number>("pi_rpc_start_session", {
     sessionId,
     sessionPrompt: sessionPrompt ?? null,
   });
+}
+
+export function piRpcGetAvailableModelsSnapshot(): Promise<{ models: AvailableModel[] }> {
+  return invoke<{ models: AvailableModel[] }>("pi_rpc_get_available_models_snapshot");
+}
+
+export function piRpcGetSettingsSnapshot(): Promise<{ settings: Record<string, unknown> }> {
+  return invoke<{ settings: Record<string, unknown> }>("pi_rpc_get_settings_snapshot");
 }
 
 export function piRpcSendInput(sessionId: string, message: string): Promise<void> {

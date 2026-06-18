@@ -33,6 +33,8 @@ import { startDictation, stopDictation } from "../services/dictation";
 import { runPiReadinessCheck } from "../services/piReadiness";
 import {
   piRpcStartSession,
+  piRpcGetAvailableModelsSnapshot,
+  piRpcGetSettingsSnapshot,
   piRpcSendInput,
   piRpcSendAnswer,
   piRpcSendAbort,
@@ -258,6 +260,8 @@ describe("service invoke wrappers", () => {
 
   it("calls pi-rpc commands with the expected payloads", async () => {
     mockInvoke.mockResolvedValueOnce(3);
+    mockInvoke.mockResolvedValueOnce({ models: [{ provider: "openai", id: "gpt-5" }] });
+    mockInvoke.mockResolvedValueOnce({ settings: { thinkingLevels: ["low", "high"] } });
     mockInvoke.mockResolvedValueOnce(undefined);
     mockInvoke.mockResolvedValueOnce(undefined);
     mockInvoke.mockResolvedValueOnce(undefined);
@@ -265,6 +269,12 @@ describe("service invoke wrappers", () => {
     mockInvoke.mockResolvedValueOnce(undefined);
 
     await expect(piRpcStartSession("sid-1", "hello")).resolves.toBe(3);
+    await expect(piRpcGetAvailableModelsSnapshot()).resolves.toEqual({
+      models: [{ provider: "openai", id: "gpt-5" }],
+    });
+    await expect(piRpcGetSettingsSnapshot()).resolves.toEqual({
+      settings: { thinkingLevels: ["low", "high"] },
+    });
     await expect(piRpcSendInput("sid-1", "message")).resolves.toBeUndefined();
     await expect(piRpcSendAnswer("sid-1", "q-1", "yes")).resolves.toBeUndefined();
     await expect(piRpcSendAbort("sid-1")).resolves.toBeUndefined();
@@ -275,21 +285,23 @@ describe("service invoke wrappers", () => {
       sessionId: "sid-1",
       sessionPrompt: "hello",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(2, "pi_rpc_send_input", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(2, "pi_rpc_get_available_models_snapshot");
+    expect(mockInvoke).toHaveBeenNthCalledWith(3, "pi_rpc_get_settings_snapshot");
+    expect(mockInvoke).toHaveBeenNthCalledWith(4, "pi_rpc_send_input", {
       sessionId: "sid-1",
       message: "message",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(3, "pi_rpc_send_answer", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(5, "pi_rpc_send_answer", {
       sessionId: "sid-1",
       questionId: "q-1",
       value: "yes",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(4, "pi_rpc_send_abort", { sessionId: "sid-1" });
-    expect(mockInvoke).toHaveBeenNthCalledWith(5, "pi_rpc_send_raw", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(6, "pi_rpc_send_abort", { sessionId: "sid-1" });
+    expect(mockInvoke).toHaveBeenNthCalledWith(7, "pi_rpc_send_raw", {
       sessionId: "sid-1",
       json: '{"type":"get_state"}',
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(6, "pi_rpc_close_session", { sessionId: "sid-1" });
+    expect(mockInvoke).toHaveBeenNthCalledWith(8, "pi_rpc_close_session", { sessionId: "sid-1" });
   });
 
   it("normalizes missing pi-rpc session prompt to null", async () => {
