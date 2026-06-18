@@ -19,8 +19,8 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 function renderModal() {
   const onClose = vi.fn();
   const store = createTestStore();
-  renderWithProviders(<AppSettingsModal onClose={onClose} />, { store });
-  return { store, onClose };
+  const renderResult = renderWithProviders(<AppSettingsModal onClose={onClose} />, { store });
+  return { onClose, ...renderResult };
 }
 
 beforeEach(() => {
@@ -47,6 +47,23 @@ describe("AppSettingsModal", () => {
     expect(screen.queryByRole("checkbox", { name: /Auto-commit/i })).toBeNull();
     expect(screen.getByRole("checkbox", { name: /Hide completed tasks/i })).toBeTruthy();
     expect(screen.getByLabelText("Pi readiness status")).toBeTruthy();
+  });
+
+  it("keeps the existing Close action outside the settings scroll body", () => {
+    const { container } = renderModal();
+
+    const modal = screen.getByRole("dialog", { name: "App Settings" });
+    const scrollBody = container.querySelector(".app-settings-scroll-body");
+    const closeButton = screen.getByRole("button", { name: "Close" });
+    const actions = closeButton.closest(".modal-actions");
+
+    expect(scrollBody).toBeTruthy();
+    expect(
+      scrollBody?.contains(screen.getByRole("checkbox", { name: /Hide completed tasks/i })),
+    ).toBe(true);
+    expect(scrollBody?.contains(screen.getByLabelText("Pi readiness status"))).toBe(true);
+    expect(scrollBody?.contains(closeButton)).toBe(false);
+    expect(modal.lastElementChild).toBe(actions);
   });
 
   it("toggles hide completed tasks through the existing uiPrefs persistence path", () => {

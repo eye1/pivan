@@ -1240,7 +1240,20 @@
 .app-settings-modal {
   width: min(760px, calc(100vw - 32px));
   max-height: min(760px, calc(100vh - 32px));
+  overflow: hidden;
+}
+
+.app-settings-scroll-body {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
   overflow-y: auto;
+}
+
+.app-settings-modal .modal-actions {
+  flex-shrink: 0;
 }
 
 .about-modal {
