@@ -52,6 +52,10 @@ export function selectWorkspaceRoot(path: string) {
   return invoke<WorkspaceSummary>("select_workspace_root", { path });
 }
 
+export function clearWorkspaceSelection() {
+  return invoke<void>("clear_workspace_selection");
+}
+
 export function prepareWorkspaceClone(targetPath?: string, remote?: string) {
   return invoke<WorkspaceClonePlan>("prepare_workspace_clone", { targetPath, remote });
 }

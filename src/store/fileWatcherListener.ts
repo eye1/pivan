@@ -245,9 +245,13 @@ export async function startFileWatcherListener(
       handleGitMetadataEvent(event.payload),
     );
 
-    if (isNativePiGitSyncEnabled()) {
-      const startupReasonPath = getState().workspace.summary?.root ?? "startup";
-      scheduleHarnessGitCleanup(dispatch, startupReasonPath, HARNESS_CLEANUP_STARTUP_DELAY_MS);
+    // Only run the startup harness git cleanup once a workspace is resolved.
+    // Scheduling it before workspace selection (e.g. first run on a fresh
+    // machine) makes the backend fail to resolve the workspace root and surfaces
+    // a scary "Could not resolve km-repo-tasks workspace root" error banner.
+    const startupWorkspaceRoot = getState().workspace.summary?.root ?? null;
+    if (isNativePiGitSyncEnabled() && startupWorkspaceRoot) {
+      scheduleHarnessGitCleanup(dispatch, startupWorkspaceRoot, HARNESS_CLEANUP_STARTUP_DELAY_MS);
       startScheduledHarnessGitRefresh(dispatch, getState, runHarnessGitCleanup);
     }
 

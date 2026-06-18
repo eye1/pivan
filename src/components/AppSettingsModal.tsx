@@ -10,6 +10,7 @@ import {
   selectDefaultPiModel,
   selectDefaultPiModelLabel,
 } from "../store/selectors/uiPrefsSelectors";
+import { changeWorkspaceSelection } from "../store/thunks/workspaceThunks";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 import { PiReadinessPanel } from "./PiReadinessPanel";
 import { ModelPickerModal } from "./PiModelPickerModal";
@@ -21,6 +22,7 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const hideDone = useAppSelector((s) => s.uiPrefs.hideDone);
   const defaultPiModel = useAppSelector(selectDefaultPiModel);
   const defaultPiModelLabel = useAppSelector(selectDefaultPiModelLabel);
+  const workspaceRoot = useAppSelector((s) => s.workspace.summary?.root ?? null);
   const [modelPickerModels, setModelPickerModels] = useState<AvailableModel[]>([]);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [modelPickerLoading, setModelPickerLoading] = useState(false);
@@ -83,6 +85,38 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
                 onChange={() => dispatch(hideDoneToggled())}
               />
             </label>
+          </section>
+
+          <section
+            className="app-settings-section app-settings-section-card"
+            aria-labelledby="app-settings-workspace-title"
+          >
+            <h3 id="app-settings-workspace-title" className="app-settings-section-title">
+              Workspace
+            </h3>
+            <div className="app-setting-row app-setting-action-row">
+              <span className="app-setting-copy">
+                <span className="app-setting-label">Selected workspace</span>
+                <span className="app-setting-description">
+                  {workspaceRoot
+                    ? `RepoHub remembers ${workspaceRoot} across restarts. Change it to pick a different km-repo-tasks folder.`
+                    : "No workspace selected yet."}
+                </span>
+              </span>
+              <span className="app-setting-actions">
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  onClick={() => {
+                    void dispatch(changeWorkspaceSelection());
+                    onClose();
+                  }}
+                  disabled={!workspaceRoot}
+                >
+                  Change workspace
+                </button>
+              </span>
+            </div>
           </section>
 
           <section

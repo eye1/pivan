@@ -1,11 +1,16 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
 import type { WorkspaceSummary } from "../../types";
-import { scanCurrentWorkspace, readWorkspaceDirectory } from "../../services/workspace";
+import {
+  scanCurrentWorkspace,
+  readWorkspaceDirectory,
+  clearWorkspaceSelection,
+} from "../../services/workspace";
 import { buildAncestorPaths } from "../../parsers";
 import {
   workspaceLoaded,
   summaryRefreshed,
+  workspaceCleared,
   directoryLoaded,
   directoryLoadStarted,
   expandedPathsSet,
@@ -33,6 +38,20 @@ export const loadWorkspaceFromCurrentDirectory = createAsyncThunk<void, void>(
       }
     } catch (error) {
       dispatch(workspaceErrorSet(formatError(error, "load workspace")));
+    }
+  },
+);
+
+export const changeWorkspaceSelection = createAsyncThunk<void, void>(
+  "workspace/changeSelection",
+  async (_unused, { dispatch }) => {
+    try {
+      await clearWorkspaceSelection();
+      dispatch(workspaceCleared());
+      dispatch(userSelectionCleared());
+      dispatch(workspaceErrorSet(null));
+    } catch (error) {
+      dispatch(workspaceErrorSet(formatError(error, "change workspace")));
     }
   },
 );

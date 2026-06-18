@@ -139,6 +139,18 @@ describe("fileWatcherListener pending git sync tracking", () => {
     stop();
   });
 
+  it("does not run startup harness cleanup when no workspace is selected yet", async () => {
+    const dispatch = vi.fn();
+    const noWorkspaceState = () => state({ workspace: { summary: null, expandedPaths: [] } });
+    const stop = await startFileWatcherListener(dispatch as never, noWorkspaceState);
+
+    await vi.advanceTimersByTimeAsync(1000);
+
+    expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
+    expect(mockStartScheduledHarnessGitRefresh).not.toHaveBeenCalled();
+    stop();
+  });
+
   it("runs harness cleanup opportunistically at most once per five-minute cooldown", async () => {
     const start = Date.now() + 10 * 60 * 1000;
     vi.setSystemTime(start);

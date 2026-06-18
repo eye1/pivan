@@ -256,6 +256,11 @@ fn select_workspace_root(app: AppHandle, path: String) -> Result<WorkspaceSummar
 }
 
 #[tauri::command]
+fn clear_workspace_selection() -> Result<(), String> {
+    workspace_ops::clear_workspace_selection()
+}
+
+#[tauri::command]
 fn prepare_workspace_clone(
     target_path: Option<String>,
     remote: Option<String>,
@@ -756,6 +761,7 @@ pub fn run() {
             get_workspace_setup_state,
             validate_workspace_root,
             select_workspace_root,
+            clear_workspace_selection,
             prepare_workspace_clone,
             clone_workspace,
             run_prerequisite_checks,

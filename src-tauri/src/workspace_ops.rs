@@ -16,6 +16,12 @@ use crate::{
 const DEFAULT_WORKSPACE_REMOTE: &str = "git@github.com:spletnik/km-repo-tasks.git";
 const DEFAULT_WORKSPACE_RELATIVE_PATH: &str = "IdeaProjects/km-repo-tasks";
 
+// Durable persistence for the operator-selected workspace root. Stored under the
+// macOS app-support directory so a Finder/Spotlight launch (no env var, no
+// nested cwd) still remembers the workspace across relaunches.
+const WORKSPACE_STATE_RELATIVE_DIR: &str = "Library/Application Support/com.repohub.gui";
+const WORKSPACE_STATE_FILE_NAME: &str = "workspace.json";
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WorkspaceMarkerStatus {
@@ -94,6 +100,7 @@ pub(crate) fn select_workspace_root(path: String) -> Result<WorkspaceSummary, St
         ));
     }
     set_runtime_workspace_root(candidate.clone());
+    persist_workspace_selection(&candidate);
     scan_workspace(candidate)
 }
 
@@ -158,6 +165,7 @@ pub(crate) fn clone_workspace(
     }
 
     set_runtime_workspace_root(target.clone());
+    persist_workspace_selection(&target);
     scan_workspace(target)
 }
 
@@ -404,12 +412,23 @@ pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
         }
     }
 
-    // 2. Current directory (works when launched from a nested local clone/worktree)
+    // 2. Durably persisted operator selection (survives relaunch on installed
+    // builds). Hydrate the in-memory slot so later calls in this session are
+    // cheap. A stale/moved persisted path is ignored so the setup wizard can
+    // recover gracefully instead of erroring.
+    if let Some(persisted) = load_persisted_workspace_root() {
+        if is_workspace_root(&persisted) {
+            set_runtime_workspace_root(persisted.clone());
+            return Ok(persisted);
+        }
+    }
+
+    // 3. Current directory (works when launched from a nested local clone/worktree)
     if let Ok(dir) = env::current_dir() {
         candidates.push(dir);
     }
 
-    // 3. Executable's directory (works when .app is near the workspace)
+    // 4. Executable's directory (works when .app is near the workspace)
     if let Ok(mut exe_path) = env::current_exe() {
         // Pop to get the directory containing the executable
         exe_path.pop();
@@ -419,7 +438,7 @@ pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
         }
     }
 
-    // 4. Common development location fallback for Finder/Spotlight launches
+    // 5. Common development location fallback for Finder/Spotlight launches
     if let Ok(home) = env::var("HOME") {
         candidates.push(PathBuf::from(home).join("IdeaProjects/km-repo-tasks"));
     }
@@ -699,6 +718,91 @@ fn set_runtime_workspace_root(path: PathBuf) {
     *runtime_workspace_slot()
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(path);
+}
+
+fn clear_runtime_workspace_root() {
+    *runtime_workspace_slot()
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+}
+
+/// Absolute path of the durable workspace-selection state file, or `None` when
+/// `HOME` is not set (e.g. a stripped environment).
+fn persisted_workspace_state_path() -> Option<PathBuf> {
+    env::var_os("HOME").map(|home| {
+        PathBuf::from(home)
+            .join(WORKSPACE_STATE_RELATIVE_DIR)
+            .join(WORKSPACE_STATE_FILE_NAME)
+    })
+}
+
+/// Persist a validated workspace root so it survives app relaunch. Best-effort:
+/// a write failure is logged but never blocks selection (the in-memory slot is
+/// already set by the caller).
+fn persist_workspace_selection(path: &Path) {
+    let Some(state_path) = persisted_workspace_state_path() else {
+        return;
+    };
+    if let Some(parent) = state_path.parent() {
+        if let Err(err) = fs::create_dir_all(parent) {
+            eprintln!("Failed to create workspace state dir: {err}");
+            return;
+        }
+    }
+    let payload = format!(
+        "{{\n  \"workspaceRoot\": {}\n}}\n",
+        json_string(&path.display().to_string())
+    );
+    if let Err(err) = fs::write(&state_path, payload) {
+        eprintln!("Failed to persist workspace selection: {err}");
+    }
+}
+
+/// Read the persisted workspace root, if any. Returns `None` when the file is
+/// absent, unreadable, or malformed so callers can fall back to discovery.
+fn load_persisted_workspace_root() -> Option<PathBuf> {
+    let state_path = persisted_workspace_state_path()?;
+    let contents = fs::read_to_string(&state_path).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&contents).ok()?;
+    let root = value.get("workspaceRoot")?.as_str()?.trim();
+    if root.is_empty() {
+        return None;
+    }
+    Some(expand_home_path(root))
+}
+
+/// Forget the persisted and in-memory workspace selection so the next launch
+/// returns to first-run setup. Used by the "change/reset workspace" action.
+pub(crate) fn clear_workspace_selection() -> Result<(), String> {
+    clear_runtime_workspace_root();
+    if let Some(state_path) = persisted_workspace_state_path() {
+        match fs::remove_file(&state_path) {
+            Ok(()) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(format!("Failed to clear workspace selection: {err}")),
+        }
+    }
+    Ok(())
+}
+
+/// Minimal JSON string encoder for the persisted state payload (escapes the
+/// characters that matter for filesystem paths without pulling serde into the
+/// write path).
+fn json_string(value: &str) -> String {
+    let mut out = String::with_capacity(value.len() + 2);
+    out.push('"');
+    for ch in value.chars() {
+        match ch {
+            '"' => out.push_str("\\\""),
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
 }
 
 fn expand_home_path(raw_path: &str) -> PathBuf {
@@ -1551,5 +1655,122 @@ mod tests {
             .errors
             .iter()
             .any(|err| err.contains("select it instead of cloning")));
+    }
+
+    // -----------------------------------------------------------------------
+    // Workspace selection persistence (T304)
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_persist_and_load_workspace_selection_roundtrip() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+
+        let selected = home.path().join("some/workspace");
+        persist_workspace_selection(&selected);
+
+        let state_file = home
+            .path()
+            .join(WORKSPACE_STATE_RELATIVE_DIR)
+            .join(WORKSPACE_STATE_FILE_NAME);
+        assert!(state_file.is_file(), "state file should be written");
+
+        let loaded = load_persisted_workspace_root().expect("persisted root should load");
+        assert_eq!(loaded, selected);
+    }
+
+    #[test]
+    fn test_load_persisted_workspace_root_absent_returns_none() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+
+        assert!(load_persisted_workspace_root().is_none());
+    }
+
+    #[test]
+    fn test_load_persisted_workspace_root_ignores_malformed_payload() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+
+        let dir = home.path().join(WORKSPACE_STATE_RELATIVE_DIR);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join(WORKSPACE_STATE_FILE_NAME), "not json {{{").unwrap();
+
+        assert!(load_persisted_workspace_root().is_none());
+    }
+
+    #[test]
+    fn test_clear_workspace_selection_removes_file_and_is_idempotent() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+
+        persist_workspace_selection(&home.path().join("ws"));
+        let state_file = home
+            .path()
+            .join(WORKSPACE_STATE_RELATIVE_DIR)
+            .join(WORKSPACE_STATE_FILE_NAME);
+        assert!(state_file.is_file());
+
+        clear_workspace_selection().unwrap();
+        assert!(!state_file.exists());
+        // Clearing again with no file present must not error.
+        clear_workspace_selection().unwrap();
+    }
+
+    #[test]
+    fn test_current_workspace_root_hydrates_persisted_selection() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+
+        // Ensure no env override and no leftover runtime selection from other tests.
+        let previous_env = env::var_os("KM_REPO_TASKS_ROOT");
+        env::remove_var("KM_REPO_TASKS_ROOT");
+        clear_runtime_workspace_root();
+
+        let workspace = home.path().join("selected-workspace");
+        fs::create_dir_all(workspace.join("epics")).unwrap();
+        fs::write(workspace.join("CLAUDE.md"), "").unwrap();
+        fs::write(workspace.join("README.md"), "").unwrap();
+        persist_workspace_selection(&workspace);
+
+        let resolved = current_workspace_root();
+
+        // Restore global state before asserting.
+        clear_runtime_workspace_root();
+        match previous_env {
+            Some(value) => env::set_var("KM_REPO_TASKS_ROOT", value),
+            None => env::remove_var("KM_REPO_TASKS_ROOT"),
+        }
+
+        assert_eq!(resolved.unwrap(), workspace);
+    }
+
+    #[test]
+    fn test_current_workspace_root_ignores_stale_persisted_path() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+
+        let previous_env = env::var_os("KM_REPO_TASKS_ROOT");
+        env::remove_var("KM_REPO_TASKS_ROOT");
+        clear_runtime_workspace_root();
+
+        // Persist a path that is not a valid workspace; hydration must skip it.
+        persist_workspace_selection(&home.path().join("deleted-workspace"));
+        let stale = load_persisted_workspace_root().unwrap();
+        let hydrated = is_workspace_root(&stale);
+
+        clear_runtime_workspace_root();
+        match previous_env {
+            Some(value) => env::set_var("KM_REPO_TASKS_ROOT", value),
+            None => env::remove_var("KM_REPO_TASKS_ROOT"),
+        }
+
+        assert!(!hydrated);
     }
 }
