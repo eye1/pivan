@@ -1588,6 +1588,27 @@
   line-height: 1.35;
 }
 
+.app-setting-action-row {
+  cursor: default;
+}
+
+.app-setting-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.app-setting-value {
+  align-self: center;
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--text-dim);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .pi-settings-modal {
   width: min(520px, calc(100vw - 32px));
   max-height: min(640px, calc(100vh - 40px));

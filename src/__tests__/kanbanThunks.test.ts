@@ -8,7 +8,13 @@ import {
   startKanbanSchedulerDispatcher,
 } from "../store/thunks/kanbanThunks";
 import { createWorkspaceFile } from "../services/workspace";
-import { piRpcSendInput, piRpcSendRaw, piRpcStartSession } from "../services/piRpc";
+import {
+  piRpcGetAvailableModelsSnapshot,
+  piRpcSendInput,
+  piRpcSendRaw,
+  piRpcStartSession,
+} from "../services/piRpc";
+import { defaultPiModelSet } from "../store/slices/uiPrefsSlice";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -28,6 +34,7 @@ vi.mock("../services/piRpc", () => ({
   piRpcStartSession: vi.fn(async () => 12),
   piRpcSendRaw: vi.fn(async () => undefined),
   piRpcSendInput: vi.fn(async () => undefined),
+  piRpcGetAvailableModelsSnapshot: vi.fn(async () => ({ models: [] })),
   piRpcFindSessionPathByName: vi.fn(async () => "/Users/test/.pi/agent/sessions/workflow-1.jsonl"),
   piRpcLoadSessionActivity: vi.fn(async () => ({ sessionPath: "/session.jsonl", entries: [] })),
   piRpcSendAbort: vi.fn(async () => undefined),
@@ -100,6 +107,7 @@ function task(overrides: Partial<TaskSummary> = {}) {
 describe("kanbanThunks — scheduler dispatchers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValue({ models: [] });
   });
 
   it("writes selected Start task HITL gates to kanban.md and the initial prompt", async () => {
@@ -141,6 +149,49 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     const rawPayloads = vi.mocked(piRpcSendRaw).mock.calls.map(([, payload]) => payload);
     expect(rawPayloads.some((payload) => payload.includes("set_model"))).toBe(false);
     expect(rawPayloads.some((payload) => payload.includes("set_thinking_level"))).toBe(false);
+  });
+
+  it("applies the saved default model before the initial Kanban prompt when no explicit override is selected", async () => {
+    vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValueOnce({
+      models: [{ provider: "openai", id: "gpt-5" }],
+    });
+    const store = createTestStore();
+    store.dispatch(defaultPiModelSet({ provider: "openai", id: "gpt-5" }));
+
+    await (store.dispatch as AppDispatch)(
+      startKanbanSchedulerDispatcher({
+        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+      }),
+    ).unwrap();
+
+    const [sessionId] = vi.mocked(piRpcStartSession).mock.calls[0];
+    expect(piRpcSendRaw).toHaveBeenCalledWith(
+      sessionId,
+      JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+    );
+    const modelCallOrder = vi
+      .mocked(piRpcSendRaw)
+      .mock.calls.findIndex(([, payload]) => payload.includes("set_model"));
+    expect(vi.mocked(piRpcSendRaw).mock.invocationCallOrder[modelCallOrder]).toBeLessThan(
+      vi.mocked(piRpcSendInput).mock.invocationCallOrder[0],
+    );
+  });
+
+  it("falls back to Pi default and records a warning when the saved default model is missing", async () => {
+    const store = createTestStore();
+    store.dispatch(defaultPiModelSet({ provider: "openai", id: "missing" }));
+
+    await (store.dispatch as AppDispatch)(
+      startKanbanSchedulerDispatcher({
+        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+      }),
+    ).unwrap();
+
+    const rawPayloads = vi.mocked(piRpcSendRaw).mock.calls.map(([, payload]) => payload);
+    expect(rawPayloads.some((payload) => payload.includes("set_model"))).toBe(false);
+    expect(store.getState().uiPrefs.workspaceError).toContain(
+      "Default Pi model openai/missing is unavailable; using Pi default.",
+    );
   });
 
   it("applies selected session overrides before the initial Kanban prompt", async () => {

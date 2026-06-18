@@ -10,7 +10,9 @@ import {
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { selectPiStatuses } from "../store/selectors/piRpcSelectors";
+import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import { piRpcStartSession, piRpcCloseSession } from "../services/piRpc";
+import { applyDefaultPiModelPreference } from "../lib/defaultPiModel";
 import {
   sessionConnecting,
   sessionConnected,
@@ -62,6 +64,7 @@ function shouldAutoFocusRegisteredPiSession(
 export function PiSessionPanel() {
   const dispatch = useAppDispatch();
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
+  const defaultPiModel = useAppSelector((s: RootState) => s.uiPrefs.defaultPiModel ?? null);
   const piStatuses = useAppSelector(selectPiStatuses);
   const registeredCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
   const rpcSessionIdByCockpitId = useAppSelector(
@@ -191,15 +194,20 @@ export function PiSessionPanel() {
     setPiTabs((prev) => [...prev, { sessionId: sid, cockpitSessionId: null, label }]);
     setActivePiSessionId(sid);
 
-    void piRpcStartSession(sid).then((cockpitSessionId) => {
+    void piRpcStartSession(sid).then(async (cockpitSessionId) => {
+      const defaultModelResult = await applyDefaultPiModelPreference({
+        sessionId: sid,
+        defaultModel: defaultPiModel,
+      });
       dispatch(sessionConnected(sid));
       setPiTabs((prev) => prev.map((t) => (t.sessionId === sid ? { ...t, cockpitSessionId } : t)));
       dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sid }));
       dispatch(userLiveSessionChanged(cockpitSessionId));
+      dispatch(workspaceErrorSet(defaultModelResult.warning));
       setPiFocusCounter((c) => c + 1);
     });
     return sid;
-  }, [dispatch, workspaceRoot]);
+  }, [defaultPiModel, dispatch, workspaceRoot]);
 
   const selectPiTab = useCallback(
     (sessionId: string) => {

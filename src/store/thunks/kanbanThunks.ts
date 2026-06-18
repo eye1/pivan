@@ -10,6 +10,7 @@ import {
   type KanbanTransitionRequest,
 } from "../../lib/kanbanTransition";
 import { formatError } from "../../lib/format";
+import { applyDefaultPiModelPreference } from "../../lib/defaultPiModel";
 import {
   assertKanbanFinalizationState,
   buildKanbanSchedulerFiles,
@@ -40,6 +41,7 @@ import {
 import { workspaceErrorSet } from "../slices/uiPrefsSlice";
 import { processTaskActivatedForLivePiRpcSession } from "./harnessThunks";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
+import type { RootState } from "../store";
 
 function formatTimestamp(date = new Date()) {
   const pad = (value: number) => String(value).padStart(2, "0");
@@ -155,7 +157,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
   }
 >(
   "kanban/startSchedulerDispatcher",
-  async ({ task, hitlGates, sessionOverrides }, { dispatch, rejectWithValue }) => {
+  async ({ task, hitlGates, sessionOverrides }, { dispatch, getState, rejectWithValue }) => {
     try {
       const eligibility = deriveSingleCardDispatcherEligibility(task);
       if (!eligibility.eligible) {
@@ -235,6 +237,12 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
             `Model override could not be applied (${formatError(error, "apply model override")}).`,
           );
         }
+      } else {
+        const defaultModelResult = await applyDefaultPiModelPreference({
+          sessionId: rpcSessionId,
+          defaultModel: (getState() as RootState).uiPrefs.defaultPiModel,
+        });
+        if (defaultModelResult.warning) overrideWarnings.push(defaultModelResult.warning);
       }
       if (sessionOverrides?.thinkingLevel) {
         try {

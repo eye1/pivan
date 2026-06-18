@@ -1,6 +1,7 @@
 import type { AvailableModel } from "../types/piRpc";
 import { SelectPickerModal } from "./PiSelectPickerModal";
 import { piRpcSendRaw } from "../services/piRpc";
+import { formatPiModelLabel, piModelFilterMatch } from "../lib/defaultPiModel";
 
 /**
  * Model picker — wraps SelectPickerModal for pi model selection.
@@ -8,39 +9,38 @@ import { piRpcSendRaw } from "../services/piRpc";
 export function ModelPickerModal({
   models,
   sessionId,
+  title = "Select Model",
+  onSelectModel,
   onClose,
 }: {
   models: AvailableModel[];
-  sessionId: string;
+  sessionId?: string;
+  title?: string;
+  onSelectModel?: (model: AvailableModel) => void;
   onClose: () => void;
 }) {
   return (
     <SelectPickerModal
-      title="Select Model"
+      title={title}
       items={models}
       filterPlaceholder="Filter models..."
       renderItem={(item) => {
         const m = item as AvailableModel;
-        return (
-          <>
-            {m.provider}/{m.id}
-          </>
-        );
+        return <>{formatPiModelLabel(m)}</>;
       }}
-      filterMatch={(item, q) => {
-        const m = item as AvailableModel;
-        return (
-          m.id.toLowerCase().includes(q) ||
-          m.provider.toLowerCase().includes(q) ||
-          `${m.provider}/${m.id}`.toLowerCase().includes(q)
-        );
-      }}
+      filterMatch={(item, q) => piModelFilterMatch(item as AvailableModel, q)}
       onSelect={(item) => {
         const m = item as AvailableModel;
-        void piRpcSendRaw(
-          sessionId,
-          JSON.stringify({ type: "set_model", provider: m.provider, modelId: m.id }),
-        );
+        if (onSelectModel) {
+          onSelectModel(m);
+          return;
+        }
+        if (sessionId) {
+          void piRpcSendRaw(
+            sessionId,
+            JSON.stringify({ type: "set_model", provider: m.provider, modelId: m.id }),
+          );
+        }
       }}
       onClose={onClose}
     />

@@ -1,0 +1,45 @@
+import { describe, expect, it, vi } from "vitest";
+import { applyDefaultPiModelPreference, piModelFilterMatch } from "../lib/defaultPiModel";
+
+describe("defaultPiModel helpers", () => {
+  it("matches model filter text by provider, id, and provider/id case-insensitively", () => {
+    const model = { provider: "OpenAI", id: "GPT-5" };
+
+    expect(piModelFilterMatch(model, "open")).toBe(true);
+    expect(piModelFilterMatch(model, "gpt")).toBe(true);
+    expect(piModelFilterMatch(model, "openai/gpt")).toBe(true);
+    expect(piModelFilterMatch(model, "anthropic")).toBe(false);
+  });
+
+  it("sends set_model when the saved default is available", async () => {
+    const sendRaw = vi.fn(async () => undefined);
+
+    const result = await applyDefaultPiModelPreference({
+      sessionId: "sid-1",
+      defaultModel: { provider: "openai", id: "gpt-5" },
+      getAvailableModels: vi.fn(async () => ({ models: [{ provider: "openai", id: "gpt-5" }] })),
+      sendRaw,
+    });
+
+    expect(result).toEqual({ applied: true, warning: null });
+    expect(sendRaw).toHaveBeenCalledWith(
+      "sid-1",
+      JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+    );
+  });
+
+  it("falls back without sending stale set_model when the saved default is unavailable", async () => {
+    const sendRaw = vi.fn(async () => undefined);
+
+    const result = await applyDefaultPiModelPreference({
+      sessionId: "sid-1",
+      defaultModel: { provider: "openai", id: "missing" },
+      getAvailableModels: vi.fn(async () => ({ models: [{ provider: "openai", id: "gpt-5" }] })),
+      sendRaw,
+    });
+
+    expect(result.applied).toBe(false);
+    expect(result.warning).toContain("Default Pi model openai/missing is unavailable");
+    expect(sendRaw).not.toHaveBeenCalled();
+  });
+});

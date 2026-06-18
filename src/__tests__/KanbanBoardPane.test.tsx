@@ -440,10 +440,13 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Start task" }));
     const dialog = screen.getByLabelText("Kanban start task confirmation");
 
-    await waitFor(() => expect(within(dialog).getByText("openai/gpt-5")).toBeDefined());
-    fireEvent.change(within(dialog).getByLabelText(/Model/), {
-      target: { value: "openai\u0000gpt-5" },
+    await waitFor(() => expect(within(dialog).getByText(/No override is selected/)).toBeDefined());
+    fireEvent.click(within(dialog).getByRole("button", { name: "Choose model override" }));
+    const picker = screen.getByRole("dialog", { name: "Choose Kanban Start Model" });
+    fireEvent.change(within(picker).getByPlaceholderText("Filter models..."), {
+      target: { value: "gpt" },
     });
+    fireEvent.click(within(picker).getByText("openai/gpt-5"));
     fireEvent.change(within(dialog).getByLabelText(/Thinking/), { target: { value: "high" } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
 
@@ -500,7 +503,7 @@ describe("KanbanBoardPane", () => {
     await waitFor(() =>
       expect(within(dialog).getByText(/Model choices unavailable/)).toBeDefined(),
     );
-    expect(within(dialog).getByLabelText(/Model/)).toBeDisabled();
+    expect(within(dialog).getByRole("button", { name: "Choose model override" })).toBeDisabled();
     expect(within(dialog).getByText("xhigh")).toBeDefined();
     fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
 

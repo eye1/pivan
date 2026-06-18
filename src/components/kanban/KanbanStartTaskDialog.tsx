@@ -3,17 +3,11 @@ import type { TaskSummary } from "../../types";
 import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../../lib/kanbanScheduler";
 import { piRpcGetAvailableModelsSnapshot, piRpcGetSettingsSnapshot } from "../../services/piRpc";
 import type { AvailableModel } from "../../types/piRpc";
+import { ModelPickerModal } from "../PiModelPickerModal";
+import { formatPiModelLabel, piModelValue } from "../../lib/defaultPiModel";
 
 const THINKING_LEVEL_FALLBACK = ["off", "minimal", "low", "medium", "high", "xhigh"];
 const DEFAULT_CHOICE = "";
-
-function modelValue(model: AvailableModel) {
-  return `${model.provider}\u0000${model.id}`;
-}
-
-function formatModelLabel(model: AvailableModel) {
-  return `${model.provider}/${model.id}`;
-}
 
 function uniqueThinkingLevels(value: unknown) {
   const levels = Array.isArray(value)
@@ -40,6 +34,7 @@ export function StartTaskConfirmationDialog({
   const [modelChoice, setModelChoice] = useState(DEFAULT_CHOICE);
   const [thinkingChoice, setThinkingChoice] = useState(DEFAULT_CHOICE);
   const [models, setModels] = useState<AvailableModel[]>([]);
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [thinkingLevels, setThinkingLevels] = useState<string[]>(THINKING_LEVEL_FALLBACK);
   const [loadingChoices, setLoadingChoices] = useState(true);
   const [choiceWarning, setChoiceWarning] = useState<string | null>(null);
@@ -84,7 +79,7 @@ export function StartTaskConfirmationDialog({
   }, []);
 
   const selectedModel = useMemo(
-    () => models.find((model) => modelValue(model) === modelChoice) ?? null,
+    () => models.find((model) => piModelValue(model) === modelChoice) ?? null,
     [modelChoice, models],
   );
 
@@ -129,21 +124,32 @@ export function StartTaskConfirmationDialog({
           <legend>Optional Pi session overrides</legend>
           <label>
             <span>Model</span>
-            <select
-              value={modelChoice}
-              onChange={(event) => setModelChoice(event.target.value)}
-              disabled={saving || models.length === 0}
-            >
-              <option value={DEFAULT_CHOICE}>Use Pi default/configured model</option>
-              {models.map((model) => (
-                <option key={modelValue(model)} value={modelValue(model)}>
-                  {formatModelLabel(model)}
-                </option>
-              ))}
-            </select>
+            <span className="kanban-start-model-picker-row">
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                onClick={() => setModelPickerOpen(true)}
+                disabled={saving || models.length === 0}
+                aria-label="Choose model override"
+              >
+                {selectedModel
+                  ? formatPiModelLabel(selectedModel)
+                  : "Use Pi default/configured model"}
+              </button>
+              {selectedModel ? (
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  onClick={() => setModelChoice(DEFAULT_CHOICE)}
+                  disabled={saving}
+                >
+                  Clear
+                </button>
+              ) : null}
+            </span>
             <small>
               {models.length > 0
-                ? "Applied only to this Kanban Start session before the task prompt."
+                ? "Optional per-run override. Leave unset to use App Settings default or Pi default."
                 : "Model override unavailable; Pi default will be used."}
             </small>
           </label>
@@ -194,6 +200,15 @@ export function StartTaskConfirmationDialog({
         </fieldset>
 
         {error ? <div className="kanban-transition-error">{error}</div> : null}
+
+        {modelPickerOpen ? (
+          <ModelPickerModal
+            title="Choose Kanban Start Model"
+            models={models}
+            onSelectModel={(model) => setModelChoice(piModelValue(model))}
+            onClose={() => setModelPickerOpen(false)}
+          />
+        ) : null}
 
         <div className="kanban-transition-actions modal-actions">
           <button

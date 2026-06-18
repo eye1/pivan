@@ -141,6 +141,7 @@ export function SelectPickerModal({
           {filtered.map((item, i) => (
             <button
               key={i}
+              type="button"
               className={`pi-select-option${i === selectedIndex ? " pi-select-selected" : ""}`}
               tabIndex={i === selectedIndex ? 0 : -1}
               role="option"
@@ -156,7 +157,7 @@ export function SelectPickerModal({
           <span className="pi-filter-count modal-actions-meta">
             {filtered.length} of {items.length}
           </span>
-          <button className="secondary-button compact-button" onClick={onClose}>
+          <button type="button" className="secondary-button compact-button" onClick={onClose}>
             Cancel
           </button>
         </div>

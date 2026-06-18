@@ -1,13 +1,46 @@
+import { useState } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
-import { hideDoneToggled } from "../store/slices/uiPrefsSlice";
+import {
+  defaultPiModelCleared,
+  defaultPiModelSet,
+  hideDoneToggled,
+  workspaceErrorSet,
+} from "../store/slices/uiPrefsSlice";
+import {
+  selectDefaultPiModel,
+  selectDefaultPiModelLabel,
+} from "../store/selectors/uiPrefsSelectors";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 import { PiReadinessPanel } from "./PiReadinessPanel";
+import { ModelPickerModal } from "./PiModelPickerModal";
+import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
+import type { AvailableModel } from "../types/piRpc";
 
 export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const dispatch = useAppDispatch();
   const hideDone = useAppSelector((s) => s.uiPrefs.hideDone);
+  const defaultPiModel = useAppSelector(selectDefaultPiModel);
+  const defaultPiModelLabel = useAppSelector(selectDefaultPiModelLabel);
+  const [modelPickerModels, setModelPickerModels] = useState<AvailableModel[]>([]);
+  const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const [modelPickerLoading, setModelPickerLoading] = useState(false);
 
   useModalEscapeClose(onClose);
+
+  async function openDefaultModelPicker() {
+    setModelPickerLoading(true);
+    try {
+      const snapshot = await piRpcGetAvailableModelsSnapshot();
+      setModelPickerModels(snapshot.models ?? []);
+      setModelPickerOpen(true);
+      dispatch(workspaceErrorSet(null));
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      dispatch(workspaceErrorSet(`Failed to load Pi models for default model setting: ${message}`));
+    } finally {
+      setModelPickerLoading(false);
+    }
+  }
 
   return (
     <div className="modal-backdrop" onClick={onClose} role="presentation">
@@ -52,8 +85,55 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
             </label>
           </section>
 
+          <section
+            className="app-settings-section app-settings-section-card"
+            aria-labelledby="app-settings-pi-title"
+          >
+            <h3 id="app-settings-pi-title" className="app-settings-section-title">
+              Pi sessions
+            </h3>
+            <div className="app-setting-row app-setting-action-row">
+              <span className="app-setting-copy">
+                <span className="app-setting-label">Default Pi model</span>
+                <span className="app-setting-description">
+                  {defaultPiModel
+                    ? `New GUI-launched Pi sessions use ${defaultPiModelLabel} when available.`
+                    : "Use Pi's configured default unless you choose a GUI-local default model."}
+                </span>
+              </span>
+              <span className="app-setting-actions">
+                <span className="app-setting-value">{defaultPiModelLabel}</span>
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  onClick={() => void openDefaultModelPicker()}
+                  disabled={modelPickerLoading}
+                >
+                  {modelPickerLoading ? "Loading…" : "Choose"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  onClick={() => dispatch(defaultPiModelCleared())}
+                  disabled={!defaultPiModel}
+                >
+                  Use Pi default
+                </button>
+              </span>
+            </div>
+          </section>
+
           <PiReadinessPanel />
         </div>
+
+        {modelPickerOpen ? (
+          <ModelPickerModal
+            title="Choose Default Pi Model"
+            models={modelPickerModels}
+            onSelectModel={(model) => dispatch(defaultPiModelSet(model))}
+            onClose={() => setModelPickerOpen(false)}
+          />
+        ) : null}
 
         <div className="artifact-actions modal-actions">
           <button className="secondary-button compact-button" onClick={onClose}>

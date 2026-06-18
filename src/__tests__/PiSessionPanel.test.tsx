@@ -14,9 +14,16 @@ import { selectionSlice } from "../store/slices/selectionSlice";
 import { piRpcSlice } from "../store/slices/piRpcSlice";
 import { diffRecordsSlice, diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 
-const { mockPiRpcStartSession, mockPiRpcCloseSession } = vi.hoisted(() => ({
+const {
+  mockPiRpcStartSession,
+  mockPiRpcCloseSession,
+  mockPiRpcSendRaw,
+  mockPiRpcGetAvailableModelsSnapshot,
+} = vi.hoisted(() => ({
   mockPiRpcStartSession: vi.fn(() => Promise.resolve(7)),
   mockPiRpcCloseSession: vi.fn(() => Promise.resolve()),
+  mockPiRpcSendRaw: vi.fn(() => Promise.resolve()),
+  mockPiRpcGetAvailableModelsSnapshot: vi.fn(() => Promise.resolve({ models: [] })),
 }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -29,7 +36,9 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendInput: vi.fn(() => Promise.resolve()),
   piRpcSendAnswer: vi.fn(() => Promise.resolve()),
   piRpcSendAbort: vi.fn(() => Promise.resolve()),
-  piRpcSendRaw: vi.fn(() => Promise.resolve()),
+  piRpcSendRaw: (...args: unknown[]) => mockPiRpcSendRaw(...args),
+  piRpcGetAvailableModelsSnapshot: (...args: unknown[]) =>
+    mockPiRpcGetAvailableModelsSnapshot(...args),
 }));
 
 vi.mock("../hooks/usePiRpcEvents", () => ({
@@ -69,8 +78,11 @@ function createStore(overrides: Record<string, unknown> = {}) {
         notifications: [],
         workspaceError: null,
         sidebarHidden: false,
+        defaultPiModel: null,
         cockpitVisible: false,
         recentsPickerVisible: false,
+        aiMessagesPickerVisible: false,
+        aiMessagesPickerIncludeThinking: false,
       },
       harness: {
         sessionStatuses: {},
@@ -111,6 +123,8 @@ describe("PiSessionPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockPiRpcStartSession.mockResolvedValue(7);
+    mockPiRpcSendRaw.mockResolvedValue(undefined);
+    mockPiRpcGetAvailableModelsSnapshot.mockResolvedValue({ models: [] });
   });
 
   it("renders Pi placeholder when no sessions exist", () => {
@@ -144,6 +158,40 @@ describe("PiSessionPanel", () => {
     const state = store.getState() as any;
     expect(state.harness.piRpcSessionIds).toEqual([7]);
     expect(state.harness.liveCockpitSessionId).toBe(7);
+  });
+
+  it("applies the saved default model to a new manual Pi session", async () => {
+    mockPiRpcGetAvailableModelsSnapshot.mockResolvedValueOnce({
+      models: [{ provider: "openai", id: "gpt-5" }],
+    });
+    const store = createStore({
+      uiPrefs: {
+        sidebarView: "tasks",
+        sidebarWidth: 280,
+        piPanelHeight: 300,
+        hideDone: false,
+        activeCockpitRailPanel: "checklist",
+        notifications: [],
+        workspaceError: null,
+        sidebarHidden: false,
+        defaultPiModel: { provider: "openai", id: "gpt-5" },
+        cockpitVisible: false,
+        recentsPickerVisible: false,
+        aiMessagesPickerVisible: false,
+        aiMessagesPickerIncludeThinking: false,
+      },
+    });
+    renderPiSessionPanel(store);
+
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+
+    await waitFor(() =>
+      expect(mockPiRpcSendRaw).toHaveBeenCalledWith(
+        expect.stringMatching(/^pi-session-/),
+        JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+      ),
+    );
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
   });
 
   it("shows externally registered Kanban Pi RPC sessions with task-based tab labels", async () => {

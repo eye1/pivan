@@ -42,6 +42,40 @@ describe("Pi model/session modals", () => {
     );
   });
 
+  it("ModelPickerModal filters by provider, id, and provider/id", () => {
+    const models = [
+      { provider: "openai", id: "gpt-5" },
+      { provider: "anthropic", id: "claude-sonnet" },
+      { provider: "google", id: "gemini-pro" },
+    ];
+
+    const { rerender } = render(
+      <ModelPickerModal models={models} sessionId="sid-1" onClose={vi.fn()} />,
+    );
+    vi.runAllTimers();
+    fireEvent.change(screen.getByPlaceholderText("Filter models..."), {
+      target: { value: "ANTHROPIC" },
+    });
+    expect(screen.getByText("anthropic/claude-sonnet")).toBeTruthy();
+    expect(screen.queryByText("openai/gpt-5")).toBeNull();
+
+    rerender(<ModelPickerModal models={models} sessionId="sid-1" onClose={vi.fn()} />);
+    vi.runAllTimers();
+    fireEvent.change(screen.getByPlaceholderText("Filter models..."), {
+      target: { value: "gemini" },
+    });
+    expect(screen.getByText("google/gemini-pro")).toBeTruthy();
+    expect(screen.queryByText("anthropic/claude-sonnet")).toBeNull();
+
+    rerender(<ModelPickerModal models={models} sessionId="sid-1" onClose={vi.fn()} />);
+    vi.runAllTimers();
+    fireEvent.change(screen.getByPlaceholderText("Filter models..."), {
+      target: { value: "openai/gpt" },
+    });
+    expect(screen.getByText("openai/gpt-5")).toBeTruthy();
+    expect(screen.queryByText("google/gemini-pro")).toBeNull();
+  });
+
   it("SessionTreeModal renders tree rows and only branches non-current entries", () => {
     const onBranch = vi.fn();
     render(

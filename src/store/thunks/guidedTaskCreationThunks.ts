@@ -6,9 +6,15 @@ import {
   type GuidedCreateTaskIntake,
 } from "../../lib/guidedTaskCreation";
 import { formatError } from "../../lib/format";
-import { piRpcSendRaw, piRpcStartSession } from "../../services/piRpc";
+import { piRpcSendInput, piRpcSendRaw, piRpcStartSession } from "../../services/piRpc";
+import { applyDefaultPiModelPreference } from "../../lib/defaultPiModel";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../slices/harnessSlice";
-import { initialPromptSent, sessionConnected, sessionConnecting } from "../slices/piRpcSlice";
+import {
+  initialPromptSent,
+  sessionConnected,
+  sessionConnecting,
+  turnRunning,
+} from "../slices/piRpcSlice";
 import { workspaceErrorSet } from "../slices/uiPrefsSlice";
 import type { RootState } from "../store";
 
@@ -43,11 +49,15 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
           : `new epic: ${intake.target.proposedEpicName}`;
 
       dispatch(sessionConnecting(rpcSessionId));
-      const cockpitSessionId = await piRpcStartSession(rpcSessionId, prompt);
+      const cockpitSessionId = await piRpcStartSession(rpcSessionId);
       await piRpcSendRaw(
         rpcSessionId,
         JSON.stringify({ type: "set_session_name", name: sessionName }),
       );
+      const defaultModelResult = await applyDefaultPiModelPreference({
+        sessionId: rpcSessionId,
+        defaultModel: (getState() as RootState).uiPrefs.defaultPiModel,
+      });
       dispatch(
         initialPromptSent({
           sessionId: rpcSessionId,
@@ -65,7 +75,9 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
         }),
       );
       dispatch(userLiveSessionChanged(cockpitSessionId));
-      dispatch(workspaceErrorSet(null));
+      dispatch(turnRunning(rpcSessionId));
+      await piRpcSendInput(rpcSessionId, prompt);
+      dispatch(workspaceErrorSet(defaultModelResult.warning));
       return { rpcSessionId, cockpitSessionId, prompt };
     } catch (error) {
       const message = formatError(error, "start guided task creation");

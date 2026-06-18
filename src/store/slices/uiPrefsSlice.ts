@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { SidebarView } from "../../types";
+import type { DefaultPiModel } from "../../lib/defaultPiModel";
 
 export type CockpitRailPanel = "general" | "checklist" | "trace" | "plan" | "diff" | "ai";
 
@@ -17,6 +18,8 @@ export interface UiPrefsState {
   hideDone: boolean;
   activeCockpitRailPanel: CockpitRailPanel;
   sidebarHidden: boolean;
+  /** T300 — GUI-local default model for fresh Pi sessions; null means use Pi default */
+  defaultPiModel: DefaultPiModel | null;
   /** T057 — cockpit visibility is purely user-driven boolean, not persisted */
   cockpitVisible: boolean;
   /** T083 — recents picker modal visibility; purely user-driven */
@@ -51,6 +54,7 @@ const initialState: UiPrefsState = {
   hideDone: loadPref<boolean>("repohub-gui.hide-done", false),
   activeCockpitRailPanel: "general",
   sidebarHidden: loadPref<boolean>("repohub-gui.sidebar-hidden", false),
+  defaultPiModel: loadPref<DefaultPiModel | null>("repohub-gui.default-pi-model", null),
   cockpitVisible: false, // not persisted — cockpit opens only through explicit user action
   recentsPickerVisible: false, // not persisted — ephemeral UI state
   aiMessagesPickerVisible: false, // not persisted — ephemeral UI state
@@ -84,6 +88,14 @@ export const uiPrefsSlice = createSlice({
     sidebarHiddenSet(state, action: PayloadAction<boolean>) {
       state.sidebarHidden = action.payload;
       persistPref("repohub-gui.sidebar-hidden", action.payload);
+    },
+    defaultPiModelSet(state, action: PayloadAction<DefaultPiModel>) {
+      state.defaultPiModel = action.payload;
+      persistPref("repohub-gui.default-pi-model", action.payload);
+    },
+    defaultPiModelCleared(state) {
+      state.defaultPiModel = null;
+      persistPref("repohub-gui.default-pi-model", null);
     },
     /** T057 — user clicks cockpit button to open it (visibility only; content is session-derived) */
     cockpitShown(state) {
@@ -141,6 +153,8 @@ export const {
   hideDoneToggled,
   cockpitRailPanelSet,
   sidebarHiddenSet,
+  defaultPiModelSet,
+  defaultPiModelCleared,
   cockpitShown: userCockpitShown,
   cockpitHidden: userCockpitHidden,
   recentsPickerShown: userRecentsPickerShown,

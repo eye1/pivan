@@ -12,6 +12,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     hideDone: false,
     activeCockpitRailPanel: "checklist",
     sidebarHidden: false,
+    defaultPiModel: null,
     cockpitVisible: false,
     recentsPickerVisible: false,
     aiMessagesPickerVisible: false,
@@ -49,6 +50,7 @@ describe("uiPrefsSlice — initial state", () => {
     expect(state.hideDone).toBe(false);
     expect(state.activeCockpitRailPanel).toBe("general");
     expect(state.sidebarHidden).toBe(false);
+    expect(state.defaultPiModel).toBeNull();
     expect(state.cockpitVisible).toBe(false);
     expect(state.recentsPickerVisible).toBe(false);
     expect(state.aiMessagesPickerVisible).toBe(false);
@@ -129,6 +131,33 @@ describe("uiPrefsSlice — sidebarHiddenSet", () => {
     const state = reducer(undefined, actions.sidebarHiddenSet(true));
     expect(state.sidebarHidden).toBe(true);
     expect(localStorage.setItem).toHaveBeenCalledWith("repohub-gui.sidebar-hidden", "true");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// defaultPiModelSet / defaultPiModelCleared
+// ---------------------------------------------------------------------------
+
+describe("uiPrefsSlice — default Pi model", () => {
+  it("sets and persists the GUI-local default model", () => {
+    const state = reducer(
+      undefined,
+      actions.defaultPiModelSet({ provider: "openai", id: "gpt-5" }),
+    );
+
+    expect(state.defaultPiModel).toEqual({ provider: "openai", id: "gpt-5" });
+    expect(localStorage.setItem).toHaveBeenCalledWith(
+      "repohub-gui.default-pi-model",
+      JSON.stringify({ provider: "openai", id: "gpt-5" }),
+    );
+  });
+
+  it("clears and persists the Pi default fallback", () => {
+    const prev = makeUiPrefsState({ defaultPiModel: { provider: "openai", id: "gpt-5" } });
+    const state = reducer(prev, actions.defaultPiModelCleared());
+
+    expect(state.defaultPiModel).toBeNull();
+    expect(localStorage.setItem).toHaveBeenCalledWith("repohub-gui.default-pi-model", "null");
   });
 });
 

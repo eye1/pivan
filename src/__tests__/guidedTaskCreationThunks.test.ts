@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { defaultPiModelSet } from "../store/slices/uiPrefsSlice";
 import { createTestStore } from "./factories/store";
 import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
 import type { WorkspaceSummary } from "../types";
@@ -9,10 +10,14 @@ import type { AppDispatch, RootState } from "../store/store";
 
 const piRpcStartSessionMock = vi.hoisted(() => vi.fn());
 const piRpcSendRawMock = vi.hoisted(() => vi.fn());
+const piRpcSendInputMock = vi.hoisted(() => vi.fn());
+const piRpcGetAvailableModelsSnapshotMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../services/piRpc", () => ({
   piRpcStartSession: piRpcStartSessionMock,
   piRpcSendRaw: piRpcSendRawMock,
+  piRpcSendInput: piRpcSendInputMock,
+  piRpcGetAvailableModelsSnapshot: piRpcGetAvailableModelsSnapshotMock,
 }));
 
 const workspace: WorkspaceSummary = {
@@ -41,6 +46,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   piRpcStartSessionMock.mockResolvedValue(42);
   piRpcSendRawMock.mockResolvedValue(undefined);
+  piRpcSendInputMock.mockResolvedValue(undefined);
+  piRpcGetAvailableModelsSnapshotMock.mockResolvedValue({ models: [] });
 });
 
 afterEach(() => {
@@ -63,10 +70,7 @@ describe("startGuidedCreateTaskSession", () => {
     expect(payload.prompt).toContain("Task template: increase test coverage");
     expect(payload.prompt).toContain("Existing epic E0007-repohub-gui");
 
-    expect(piRpcStartSessionMock).toHaveBeenCalledWith(
-      "guided-create-task-20260615-230000Z",
-      expect.stringContaining("Operator's rough idea:\nAdd high ROI tests."),
-    );
+    expect(piRpcStartSessionMock).toHaveBeenCalledWith("guided-create-task-20260615-230000Z");
     expect(piRpcSendRawMock).toHaveBeenCalledWith(
       "guided-create-task-20260615-230000Z",
       JSON.stringify({
@@ -74,9 +78,13 @@ describe("startGuidedCreateTaskSession", () => {
         name: "Create task increase-test-coverage E0007 guided-create-task-20260615-230000Z",
       }),
     );
+    expect(piRpcSendInputMock).toHaveBeenCalledWith(
+      "guided-create-task-20260615-230000Z",
+      expect.stringContaining("Operator's rough idea:\nAdd high ROI tests."),
+    );
 
     const state = store.getState() as RootState;
-    expect(state.piRpc.sessions["guided-create-task-20260615-230000Z"]?.status).toBe("connected");
+    expect(state.piRpc.sessions["guided-create-task-20260615-230000Z"]?.status).toBe("running");
     expect(
       state.piRpc.sessions["guided-create-task-20260615-230000Z"]?.activityLog.some(
         (entry: PiRpcActivityEntry) =>
@@ -89,6 +97,26 @@ describe("startGuidedCreateTaskSession", () => {
     );
     expect(state.harness.liveCockpitSessionId).toBe(42);
     expect(state.uiPrefs.workspaceError).toBeNull();
+  });
+
+  it("applies a saved default model before sending the guided initial prompt", async () => {
+    piRpcGetAvailableModelsSnapshotMock.mockResolvedValueOnce({
+      models: [{ provider: "openai", id: "gpt-5" }],
+    });
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    store.dispatch(defaultPiModelSet({ provider: "openai", id: "gpt-5" }));
+
+    await (store.dispatch as AppDispatch)(startGuidedCreateTaskSession({ intake })).unwrap();
+
+    expect(piRpcSendRawMock).toHaveBeenCalledWith(
+      "guided-create-task-20260615-230000Z",
+      JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+    );
+    const rawOrders = piRpcSendRawMock.mock.invocationCallOrder;
+    const inputOrder = piRpcSendInputMock.mock.invocationCallOrder[0];
+    expect(Math.max(...rawOrders)).toBeLessThan(inputOrder);
+    expect((store.getState() as RootState).uiPrefs.workspaceError).toBeNull();
   });
 
   it("rejects and sets a workspace error when the workspace summary is missing", async () => {
@@ -105,6 +133,7 @@ describe("startGuidedCreateTaskSession", () => {
     );
     expect(piRpcStartSessionMock).not.toHaveBeenCalled();
     expect(piRpcSendRawMock).not.toHaveBeenCalled();
+    expect(piRpcSendInputMock).not.toHaveBeenCalled();
   });
 
   it("rejects and records the formatted Pi RPC start failure without registering success", async () => {
@@ -121,6 +150,7 @@ describe("startGuidedCreateTaskSession", () => {
       "Failed to start guided task creation: native launch failed",
     );
     expect(piRpcSendRawMock).not.toHaveBeenCalled();
+    expect(piRpcSendInputMock).not.toHaveBeenCalled();
     expect(state.harness.piRpcSessionIdByCockpitId[42]).toBeUndefined();
     expect(state.harness.liveCockpitSessionId).toBeNull();
     expect(state.piRpc.sessions["guided-create-task-20260615-230000Z"]?.status).toBe("connecting");
