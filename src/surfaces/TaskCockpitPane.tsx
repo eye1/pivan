@@ -312,7 +312,9 @@ export function TaskCockpitPane() {
   );
   const failedToolCalls = aiSessionContext.failedToolCalls;
   const contextLoads = aiSessionContext.contextLoads;
+  const contextLoadTotalSize = aiSessionContext.contextLoadTotalSize;
   const markdownReads = aiSessionContext.markdownReads;
+  const markdownReadTotalSize = aiSessionContext.markdownReadTotalSize;
   const latestAiMessageIsStreaming = useMemo(() => {
     if (!isLivePiRpcRunning || !latestAssistantMessage) return false;
     const lastEntry = piRpcActivityLog[piRpcActivityLog.length - 1];
@@ -577,9 +579,14 @@ export function TaskCockpitPane() {
             </p>
           </div>
           {markdownReads.length > 0 ? (
-            <span className="cockpit-session-widget-count">
-              {markdownReads.length} file{markdownReads.length === 1 ? "" : "s"}
-            </span>
+            <div className="cockpit-session-widget-count-group" aria-label="Markdown read totals">
+              <span className="cockpit-session-widget-count">
+                {markdownReads.length} file{markdownReads.length === 1 ? "" : "s"}
+              </span>
+              <span className="cockpit-session-widget-count">
+                Total {markdownReadTotalSize.label}
+              </span>
+            </div>
           ) : null}
         </div>
         {markdownReads.length === 0 ? (
@@ -761,9 +768,17 @@ export function TaskCockpitPane() {
             </p>
           </div>
           {contextLoads.length > 0 ? (
-            <span className="cockpit-session-widget-count">
-              {contextLoads.length} item{contextLoads.length === 1 ? "" : "s"}
-            </span>
+            <div
+              className="cockpit-session-widget-count-group"
+              aria-label="Skills and commands read totals"
+            >
+              <span className="cockpit-session-widget-count">
+                {contextLoads.length} item{contextLoads.length === 1 ? "" : "s"}
+              </span>
+              <span className="cockpit-session-widget-count">
+                Total {contextLoadTotalSize.label}
+              </span>
+            </div>
           ) : null}
         </div>
         {contextLoads.length === 0 ? (

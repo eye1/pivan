@@ -75,13 +75,13 @@ describe("deriveAiSessionContext", () => {
         kind: "command",
         name: "rh-checkpoint",
         readCount: 1,
-        size: expect.objectContaining({ label: "1 line · 7 chars" }),
+        size: expect.objectContaining({ label: "7 B" }),
       }),
       expect.objectContaining({
         kind: "skill",
         name: "rh-gh-git",
         readCount: 1,
-        size: expect.objectContaining({ label: "1 line · 5 chars" }),
+        size: expect.objectContaining({ label: "5 B" }),
       }),
     ]);
   });
@@ -149,7 +149,7 @@ describe("deriveAiSessionContext", () => {
         content: "",
         isError: false,
         resultMeta: "2 lines · 11 chars",
-        readSize: { lines: 2, chars: 11, bytes: 11, label: "2 lines · 11 chars" },
+        readSize: { lines: 2, chars: 11, bytes: 1536, label: "2 lines · 11 chars · 1.5 KB" },
         ts: 2,
       },
       {
@@ -193,11 +193,19 @@ describe("deriveAiSessionContext", () => {
           unavailableReads: 0,
           lines: 3,
           chars: 14,
-          bytes: 14,
-          label: "3 lines · 14 chars",
+          bytes: 1539,
+          label: "1.5 KB",
         }),
       }),
     ]);
+    expect(context.contextLoadTotalSize).toEqual(
+      expect.objectContaining({
+        availableReads: 2,
+        unavailableReads: 0,
+        bytes: 1539,
+        label: "1.5 KB",
+      }),
+    );
   });
 
   it("marks context read size unavailable when only tool-use or inexact compact metadata exists", () => {
@@ -339,10 +347,18 @@ describe("deriveAiSessionContext", () => {
           lines: 2,
           chars: 12,
           bytes: 12,
-          label: "2 lines · 12 chars",
+          label: "12 B",
         }),
       }),
     ]);
+    expect(context.markdownReadTotalSize).toEqual(
+      expect.objectContaining({
+        availableReads: 1,
+        unavailableReads: 1,
+        bytes: 12,
+        label: "12 B · 1 size unavailable",
+      }),
+    );
   });
 
   it("retains compacted historical message summaries", () => {

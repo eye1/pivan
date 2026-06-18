@@ -53,7 +53,9 @@ export interface AiSessionContext {
   latestAssistantMessage: AiSessionMessage | null;
   failedToolCalls: FailedToolCallSummary[];
   contextLoads: ContextLoadSummary[];
+  contextLoadTotalSize: ContextLoadSizeSummary;
   markdownReads: MarkdownReadSummary[];
+  markdownReadTotalSize: ContextLoadSizeSummary;
 }
 
 interface ToolUseSnapshot {
@@ -155,11 +157,22 @@ function formatBytes(bytes: number): string {
 
 function formatSizeSummary(summary: Omit<ContextLoadSizeSummary, "label">): string {
   if (summary.availableReads === 0) return "size unavailable";
-  const base = `${summary.lines} ${summary.lines === 1 ? "line" : "lines"} · ${summary.chars} ${summary.chars === 1 ? "char" : "chars"}`;
-  const byteSuffix = summary.bytes !== summary.chars ? ` · ${formatBytes(summary.bytes)}` : "";
   const unavailableSuffix =
     summary.unavailableReads > 0 ? ` · ${summary.unavailableReads} size unavailable` : "";
-  return `${base}${byteSuffix}${unavailableSuffix}`;
+  return `${formatBytes(summary.bytes)}${unavailableSuffix}`;
+}
+
+function combineSizeSummaries(summaries: ContextLoadSizeSummary[]): ContextLoadSizeSummary {
+  const combined = emptySizeSummary();
+  for (const summary of summaries) {
+    combined.availableReads += summary.availableReads;
+    combined.unavailableReads += summary.unavailableReads;
+    combined.lines += summary.lines;
+    combined.chars += summary.chars;
+    combined.bytes += summary.bytes;
+  }
+  combined.label = formatSizeSummary(combined);
+  return combined;
 }
 
 function emptySizeSummary(): ContextLoadSizeSummary {
@@ -422,15 +435,20 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
   const latestAssistantMessage =
     sortedMessages.find((message) => message.kind === "assistant") ?? sortedMessages[0] ?? null;
 
+  const sortedContextLoads = Array.from(contextLoads.values()).sort(
+    (left, right) => right.lastReadTs - left.lastReadTs,
+  );
+  const sortedMarkdownReads = Array.from(markdownReads.values()).sort(
+    (left, right) => right.lastReadTs - left.lastReadTs,
+  );
+
   return {
     messages: sortedMessages,
     latestAssistantMessage,
     failedToolCalls: failedToolCalls.sort((left, right) => right.ts - left.ts),
-    contextLoads: Array.from(contextLoads.values()).sort(
-      (left, right) => right.lastReadTs - left.lastReadTs,
-    ),
-    markdownReads: Array.from(markdownReads.values()).sort(
-      (left, right) => right.lastReadTs - left.lastReadTs,
-    ),
+    contextLoads: sortedContextLoads,
+    contextLoadTotalSize: combineSizeSummaries(sortedContextLoads.map((load) => load.size)),
+    markdownReads: sortedMarkdownReads,
+    markdownReadTotalSize: combineSizeSummaries(sortedMarkdownReads.map((read) => read.size)),
   };
 }

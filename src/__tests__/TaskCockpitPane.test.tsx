@@ -552,16 +552,38 @@ describe("TaskCockpitPane — with data", () => {
                 filePath: "/ws/epics/E0007/T001-test/v1/plan.md",
                 content: "",
                 isError: false,
-                readSize: { lines: 3, chars: 33, bytes: 33, label: "3 lines · 33 chars" },
+                readSize: {
+                  lines: 3,
+                  chars: 33,
+                  bytes: 1536,
+                  label: "3 lines · 33 chars · 1.5 KB",
+                },
                 resultMeta: "3 lines · 33 chars",
                 ts: 1006,
+              },
+              {
+                type: "tool-use",
+                id: "read-markdown-pending",
+                name: "read",
+                input: { path: "/ws/epics/E0007/T001-test/v1/trace.md" },
+                ts: 1007,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "read-markdown-pending",
+                toolName: "read",
+                filePath: "/ws/epics/E0007/T001-test/v1/trace.md",
+                content: "",
+                isError: false,
+                resultMeta: "9 lines",
+                ts: 1008,
               },
               {
                 type: "tool-use",
                 id: "bash-fail",
                 name: "bash",
                 input: { command: "npm test" },
-                ts: 1007,
+                ts: 1009,
               },
               {
                 type: "tool-result",
@@ -569,7 +591,7 @@ describe("TaskCockpitPane — with data", () => {
                 toolName: "bash",
                 content: "failed with exit code 1",
                 isError: true,
-                ts: 1008,
+                ts: 1010,
               },
             ],
           },
@@ -581,7 +603,15 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.queryByText(/Here is the \*\*latest\*\* assistant answer/)).toBeNull();
     expect(screen.getByText("Markdown files read")).toBeTruthy();
     expect(screen.getByText("plan.md")).toBeTruthy();
-    expect(screen.getByText(/1 read · 3 lines · 33 chars/)).toBeTruthy();
+    expect(screen.getByText("trace.md")).toBeTruthy();
+    expect(screen.getByLabelText("Markdown read totals").textContent).toContain(
+      "Total 1.5 KB · 1 size unavailable",
+    );
+    expect(screen.getByText(/1 read · 1.5 KB/)).toBeTruthy();
+    expect(screen.getByText(/1 read · size unavailable/)).toBeTruthy();
+    expect(
+      document.querySelector(".task-cockpit-markdown-reads-widget")?.textContent,
+    ).not.toContain("chars");
     expect(screen.getByText("Failed tool calls")).toBeTruthy();
     const failedToolList = document.querySelector(".task-cockpit-failed-tool-list");
     expect(failedToolList?.querySelector(".task-cockpit-tool-call")).toBeTruthy();
@@ -596,8 +626,14 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Skills & commands read")).toBeTruthy();
     expect(screen.getByText("rh-gh-git")).toBeTruthy();
     expect(screen.getByText("rh-checkpoint")).toBeTruthy();
-    expect(screen.getByText(/skill · 1 read · 1 line · 5 chars/)).toBeTruthy();
-    expect(screen.getByText(/command · 1 read · 1 line · 7 chars/)).toBeTruthy();
+    expect(screen.getByLabelText("Skills and commands read totals").textContent).toContain(
+      "Total 12 B",
+    );
+    expect(screen.getByText(/skill · 1 read · 5 B/)).toBeTruthy();
+    expect(screen.getByText(/command · 1 read · 7 B/)).toBeTruthy();
+    expect(document.querySelector(".task-cockpit-skills-widget")?.textContent).not.toContain(
+      "chars",
+    );
 
     fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
     expect(screen.getByText("Latest AI message")).toBeTruthy();
