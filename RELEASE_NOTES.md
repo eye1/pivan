@@ -2,7 +2,7 @@
 
 RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
-**Current app version:** 0.1.3
+**Current app version:** 0.1.4
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -21,6 +21,59 @@ Use this section for changes that have already been promoted into the published 
 
 ### Internal
 
+
+## 0.1.4 — 2026-06-18
+
+### Added
+
+- T292 — Added optional model and thinking-level overrides to Kanban Start task so operators can choose per-run Pi session settings while leaving Pi defaults unchanged by default.
+  - Technical: Start now launches the Pi RPC session without an initial prompt, applies selected overrides before sending the canonical Kanban prompt, and falls back to defaults with an operator-visible warning if an override command fails.
+  - Risk/Migration: none.
+
+- T296 — Added a Files sidebar context-menu action to open files with the operating system's default app without changing normal RepoHub tab-opening behavior.
+  - Technical: Reuses the existing validated workspace default-app open command through a typed thunk; the dev smoke bridge can now dispatch context-menu events for this menu flow.
+  - Risk/Migration: none.
+
+- T298 — Native harness/control git sync now also runs on a minimum scheduled opportunity about once per minute while RepoHub is open and a workspace is loaded, so local harness state stays fresh with GitHub/origin without waiting for a file edit or Pi lifecycle trigger.
+  - Technical: a 60-second interval reuses the existing safe native harness git cleanup thunk, gated on native sync enabled, a loaded workspace root, no sync in flight, and a 60-second skip window after any relevant cleanup or Pi turn-done flush attempt. Exclusions and dirty/conflict skip-and-notify safety are unchanged.
+  - Risk/Migration: none.
+
+### Changed
+
+- T301 — Cut RepoHub `0.1.4` with synchronized app/package/Tauri/Cargo metadata, promoted release notes, and a published GitHub release/DMG handoff.
+  - Technical: promotes the pending task fragments into the published changelog, clears consumed fragment files, validates version consistency, and standardizes the release asset checksum.
+  - Risk/Migration: release build is locally Apple Development signed; notarization is not performed in this cut.
+
+- T287 — Redesigned the first-run setup wizard so workspace connection, Pi readiness, and prerequisite checks read as a coherent onboarding flow instead of a dense stacked-card layout.
+  - Technical: adds a polished setup shell with hero/stepper, prioritizes the workspace action, keeps Pi readiness visible, and collapses verbose passed-check command details by default.
+  - Risk/Migration: none.
+
+- T289 — Polished the first-run setup wizard so its workspace, prerequisite, and Pi readiness panels match RepoHub GUI's compact dark app styling more closely.
+  - Technical: reuses existing app surface, border, accent, and status tokens in the wizard CSS without changing setup semantics or smoke selectors.
+  - Risk/Migration: none.
+
+- T290 / PR #156 — Split the required RepoHub GUI agent overview into a compact quickstart plus deeper codebase and task-workflow references so coding sessions can load the hot-path guidance without losing guardrails.
+  - Technical: keeps `docs/repohub-gui-overview.md` as the required preread/router and moves detailed ownership/workflow guidance into `docs/agent-codebase-guide.md` and `docs/agent-task-workflow.md`.
+  - Risk/Migration: existing overview links remain valid.
+
+- T293 — Renamed current app-visible and current documentation branding from “RepoHub GUI” to “RepoHub” while preserving compatibility-sensitive package, bundle, path, and release-asset identifiers.
+  - Risk/Migration: The installed bundle remains `RepoHub GUI.app` and technical identifiers such as `repohub-gui` stay unchanged.
+
+- T294 — Kept the App Settings Close action visible while settings content scrolls, so operators can dismiss the modal without scrolling to the bottom.
+  - Technical: App Settings now scrolls its content body separately from the existing footer action row.
+  - Risk/Migration: none.
+
+- T295 — Polished App Settings and Pi model/settings picker dialogs with compact RepoHub-styled hierarchy, spacing, row cards, and focus states.
+  - Technical: updates shared Pi picker dialog styling and accessibility while preserving selection, filtering, toggle, backdrop, and Escape-close behavior.
+  - Risk/Migration: none.
+
+- T297 — Unified dialog action rows so modal buttons use consistent bottom-right placement across RepoHub dialogs.
+  - Technical: Adds shared modal action styling and applies it to picker, questionnaire, and Kanban dialog footers while preserving existing sticky settings/about footer behavior.
+  - Risk/Migration: none.
+
+- T299 — Updated the Cockpit General tab to show Markdown file reads while moving Latest AI message into its own full-size Cockpit tab after Diff.
+  - Technical: Markdown reads exclude skill and slash-command docs and reuse read-size metadata from Pi RPC activity.
+  - Risk/Migration: none.
 
 ## 0.1.3 — 2026-06-17
 
