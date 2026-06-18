@@ -27,6 +27,7 @@ import {
   piRpcLoadSessionActivity,
   piRpcSendInput,
   piRpcSendRaw,
+  piRpcSendRawAndWaitForResponse,
   piRpcStartSession,
 } from "../../services/piRpc";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../slices/harnessSlice";
@@ -369,7 +370,11 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       );
       const history = await piRpcLoadSessionActivity(sessionPath);
       dispatch(activityLoaded({ sessionId: rpcSessionId, entries: history.entries }));
-      await piRpcSendRaw(rpcSessionId, JSON.stringify({ type: "resume_session", sessionPath }));
+      await piRpcSendRawAndWaitForResponse(
+        rpcSessionId,
+        JSON.stringify({ type: "resume_session", sessionPath }),
+        ["resume_session", "switch_session"],
+      );
       dispatch(sessionConnected(rpcSessionId));
       dispatch(userInputSent({ sessionId: rpcSessionId, text: resumeInput }));
       dispatch(turnRunning(rpcSessionId));

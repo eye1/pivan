@@ -1,10 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type {
   PiRpcActivityEntry,
   PiRpcActivityHydrateRef,
   PiRpcHydratableActivityEntry,
 } from "../store/slices/piRpcSlice";
-import type { AvailableModel } from "../types/piRpc";
+import type { AvailableModel, PiRpcResponsePayload } from "../types/piRpc";
 
 export function piRpcStartSession(sessionId: string, sessionPrompt?: string): Promise<number> {
   return invoke<number>("pi_rpc_start_session", {
@@ -39,6 +40,59 @@ export function piRpcSendAbort(sessionId: string): Promise<void> {
 
 export function piRpcSendRaw(sessionId: string, json: string): Promise<void> {
   return invoke<void>("pi_rpc_send_raw", { sessionId, json });
+}
+
+export async function piRpcSendRawAndWaitForResponse(
+  sessionId: string,
+  json: string,
+  expectedCommands: string[],
+  timeoutMs = 10_000,
+): Promise<void> {
+  const expected = new Set(expectedCommands);
+  let unlisten: UnlistenFn | null = null;
+
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let timeout: ReturnType<typeof globalThis.setTimeout> | null = null;
+    const cleanup = () => {
+      if (unlisten) {
+        unlisten();
+        unlisten = null;
+      }
+    };
+    const finish = (error?: unknown) => {
+      if (settled) return;
+      settled = true;
+      if (timeout) globalThis.clearTimeout(timeout);
+      cleanup();
+      if (error) reject(error);
+      else resolve();
+    };
+
+    timeout = globalThis.setTimeout(() => {
+      finish(
+        new Error(
+          `Timed out waiting for Pi RPC response ${expectedCommands.join("/")} in session ${sessionId}`,
+        ),
+      );
+    }, timeoutMs);
+
+    listen<PiRpcResponsePayload>("pi-rpc:response", (event) => {
+      const payload = event.payload;
+      if (payload.sessionId === sessionId && expected.has(payload.command)) {
+        finish();
+      }
+    })
+      .then((removeListener) => {
+        if (settled) {
+          removeListener();
+          return undefined;
+        }
+        unlisten = removeListener;
+        return piRpcSendRaw(sessionId, json);
+      })
+      .catch((error: unknown) => finish(error));
+  });
 }
 
 export function piRpcFindSessionPathByName(name: string): Promise<string | null> {

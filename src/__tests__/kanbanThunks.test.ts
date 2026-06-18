@@ -12,6 +12,7 @@ import {
   piRpcGetAvailableModelsSnapshot,
   piRpcSendInput,
   piRpcSendRaw,
+  piRpcSendRawAndWaitForResponse,
   piRpcStartSession,
 } from "../services/piRpc";
 import { defaultPiModelSet } from "../store/slices/uiPrefsSlice";
@@ -33,6 +34,7 @@ vi.mock("../services/workspace", () => ({
 vi.mock("../services/piRpc", () => ({
   piRpcStartSession: vi.fn(async () => 12),
   piRpcSendRaw: vi.fn(async () => undefined),
+  piRpcSendRawAndWaitForResponse: vi.fn(async () => undefined),
   piRpcSendInput: vi.fn(async () => undefined),
   piRpcGetAvailableModelsSnapshot: vi.fn(async () => ({ models: [] })),
   piRpcFindSessionPathByName: vi.fn(async () => "/Users/test/.pi/agent/sessions/workflow-1.jsonl"),
@@ -108,6 +110,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValue({ models: [] });
+    vi.mocked(piRpcSendRawAndWaitForResponse).mockResolvedValue(undefined);
   });
 
   it("writes selected Start task HITL gates to kanban.md and the initial prompt", async () => {
@@ -248,20 +251,21 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       resumeKanbanSchedulerDispatcher({ task: task() }),
     ).unwrap();
 
-    expect(piRpcSendRaw).toHaveBeenCalledWith(
+    expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledWith(
       "kanban-task-workflow-1-resume-2",
       JSON.stringify({
         type: "resume_session",
         sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
       }),
+      ["resume_session", "switch_session"],
     );
     expect(piRpcSendInput).toHaveBeenCalledTimes(1);
     const [sessionId, message] = vi.mocked(piRpcSendInput).mock.calls[0];
     expect(sessionId).toBe("kanban-task-workflow-1-resume-2");
     expect(message).toBe("resume work");
-    const rawCallOrder = vi.mocked(piRpcSendRaw).mock.invocationCallOrder;
+    const switchReadyCallOrder = vi.mocked(piRpcSendRawAndWaitForResponse).mock.invocationCallOrder;
     const inputCallOrder = vi.mocked(piRpcSendInput).mock.invocationCallOrder;
-    expect(rawCallOrder[rawCallOrder.length - 1]).toBeLessThan(inputCallOrder[0]);
+    expect(switchReadyCallOrder[0]).toBeLessThan(inputCallOrder[0]);
 
     const piState = store.getState().piRpc.sessions["kanban-task-workflow-1-resume-2"];
     expect(
@@ -270,5 +274,29 @@ describe("kanbanThunks — scheduler dispatchers", () => {
           entry.type === "user-input" && entry.text === "resume work",
       ),
     ).toBe(true);
+  });
+
+  it("waits for the preserved session switch readiness response before sending resume work", async () => {
+    const store = createTestStore();
+    let markSwitchReady: () => void = () => {
+      throw new Error("switch readiness resolver was not initialized");
+    };
+    vi.mocked(piRpcSendRawAndWaitForResponse).mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          markSwitchReady = resolve;
+        }),
+    );
+
+    const dispatched = (store.dispatch as AppDispatch)(
+      resumeKanbanSchedulerDispatcher({ task: task() }),
+    ).unwrap();
+    await vi.waitFor(() => expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledTimes(1));
+
+    expect(piRpcSendInput).not.toHaveBeenCalled();
+    markSwitchReady();
+    await dispatched;
+
+    expect(piRpcSendInput).toHaveBeenCalledWith("kanban-task-workflow-1-resume-2", "resume work");
   });
 });
