@@ -40,11 +40,20 @@ interface ContextLoadSummary {
   size: ContextLoadSizeSummary;
 }
 
+interface MarkdownReadSummary {
+  name: string;
+  path: string;
+  readCount: number;
+  lastReadTs: number;
+  size: ContextLoadSizeSummary;
+}
+
 export interface AiSessionContext {
   messages: AiSessionMessage[];
   latestAssistantMessage: AiSessionMessage | null;
   failedToolCalls: FailedToolCallSummary[];
   contextLoads: ContextLoadSummary[];
+  markdownReads: MarkdownReadSummary[];
 }
 
 interface ToolUseSnapshot {
@@ -120,6 +129,18 @@ function contextLoadFromPath(
   return null;
 }
 
+function fileNameFromPath(path: string): string {
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  return parts[parts.length - 1] ?? path;
+}
+
+function markdownReadFromPath(
+  path: string | null | undefined,
+): Pick<MarkdownReadSummary, "name" | "path"> | null {
+  if (!path || !/\.md$/i.test(path) || contextLoadFromPath(path)) return null;
+  return { name: fileNameFromPath(path), path };
+}
+
 function readDedupKey(toolUseId: string | null | undefined, path: string): string {
   return toolUseId ? `tool:${toolUseId}` : `path:${path}`;
 }
@@ -180,6 +201,18 @@ function parseReadSizeMeta(meta: string | undefined): ReadResultSizeMetadata | n
   };
 }
 
+function addReadSize(size: ContextLoadSizeSummary, readSize?: ReadResultSizeMetadata | null): void {
+  if (readSize) {
+    size.availableReads += 1;
+    size.lines += readSize.lines;
+    size.chars += readSize.chars;
+    size.bytes += readSize.bytes;
+  } else {
+    size.unavailableReads += 1;
+  }
+  size.label = formatSizeSummary(size);
+}
+
 function addContextLoad(
   loads: Map<string, ContextLoadSummary>,
   countedReads: Set<string>,
@@ -197,18 +230,36 @@ function addContextLoad(
   const summaryKey = `${load.kind}:${load.name}`;
   const previous = loads.get(summaryKey);
   const size = { ...(previous?.size ?? emptySizeSummary()) };
-  if (readSize) {
-    size.availableReads += 1;
-    size.lines += readSize.lines;
-    size.chars += readSize.chars;
-    size.bytes += readSize.bytes;
-  } else {
-    size.unavailableReads += 1;
-  }
-  size.label = formatSizeSummary(size);
+  addReadSize(size, readSize);
 
   loads.set(summaryKey, {
     ...load,
+    readCount: (previous?.readCount ?? 0) + 1,
+    lastReadTs: Math.max(previous?.lastReadTs ?? 0, ts),
+    size,
+  });
+}
+
+function addMarkdownRead(
+  reads: Map<string, MarkdownReadSummary>,
+  countedReads: Set<string>,
+  path: string | null | undefined,
+  ts: number,
+  toolUseId?: string | null,
+  readSize?: ReadResultSizeMetadata | null,
+): void {
+  const read = markdownReadFromPath(path);
+  if (!read) return;
+  const dedupKey = readDedupKey(toolUseId, read.path);
+  if (countedReads.has(dedupKey)) return;
+  countedReads.add(dedupKey);
+
+  const previous = reads.get(read.path);
+  const size = { ...(previous?.size ?? emptySizeSummary()) };
+  addReadSize(size, readSize);
+
+  reads.set(read.path, {
+    ...read,
     readCount: (previous?.readCount ?? 0) + 1,
     lastReadTs: Math.max(previous?.lastReadTs ?? 0, ts),
     size,
@@ -265,6 +316,8 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
   const readResultsSeen = new Set<string>();
   const contextLoads = new Map<string, ContextLoadSummary>();
   const countedContextReads = new Set<string>();
+  const markdownReads = new Map<string, MarkdownReadSummary>();
+  const countedMarkdownReads = new Set<string>();
 
   activityLog.forEach((entry, index) => {
     const message = messageFromEntry(entry, index);
@@ -290,15 +343,25 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
       if (name.toLowerCase() === "read") {
         readResultsSeen.add(entry.toolUseId);
         if (!entry.isError) {
+          const readSize =
+            entry.readSize ??
+            parseReadSizeMeta(entry.resultMeta) ??
+            measureReadSizeFromContent(entry.content);
           addContextLoad(
             contextLoads,
             countedContextReads,
             path,
             entry.ts,
             entry.toolUseId,
-            entry.readSize ??
-              parseReadSizeMeta(entry.resultMeta) ??
-              measureReadSizeFromContent(entry.content),
+            readSize,
+          );
+          addMarkdownRead(
+            markdownReads,
+            countedMarkdownReads,
+            path,
+            entry.ts,
+            entry.toolUseId,
+            readSize,
           );
         }
       }
@@ -319,13 +382,22 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
     if (entry.type === "compact" && entry.originalType === "tool-result") {
       const name = compactToolName(entry);
       if (name.toLowerCase() === "read" && !entry.isError) {
+        const readSize = entry.readSize ?? parseReadSizeMeta(entry.resultMeta ?? entry.meta);
         addContextLoad(
           contextLoads,
           countedContextReads,
           entry.filePath,
           entry.ts,
           entry.toolUseId ?? entry.id,
-          entry.readSize ?? parseReadSizeMeta(entry.resultMeta ?? entry.meta),
+          readSize,
+        );
+        addMarkdownRead(
+          markdownReads,
+          countedMarkdownReads,
+          entry.filePath,
+          entry.ts,
+          entry.toolUseId ?? entry.id,
+          readSize,
         );
       }
       if (entry.isError) {
@@ -355,6 +427,9 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
     latestAssistantMessage,
     failedToolCalls: failedToolCalls.sort((left, right) => right.ts - left.ts),
     contextLoads: Array.from(contextLoads.values()).sort(
+      (left, right) => right.lastReadTs - left.lastReadTs,
+    ),
+    markdownReads: Array.from(markdownReads.values()).sort(
       (left, right) => right.lastReadTs - left.lastReadTs,
     ),
   };

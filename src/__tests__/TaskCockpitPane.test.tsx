@@ -183,6 +183,11 @@ describe("TaskCockpitPane — smoke", () => {
     expect(screen.getByRole("button", { name: /Trace/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Plan/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Diff/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Latest AI/i })).toBeTruthy();
+    const tabLabels = Array.from(document.querySelectorAll(".task-cockpit-tab")).map((tab) =>
+      tab.textContent?.replace(/^[^A-Za-z]+/, ""),
+    );
+    expect(tabLabels).toEqual(["General", "Checklist", "Trace", "Plan", "Diff", "Latest AI"]);
     expect(screen.queryByRole("button", { name: /Review/i })).toBeNull();
   });
 
@@ -464,13 +469,16 @@ describe("TaskCockpitPane — with data", () => {
       ".task-cockpit-general-grid > .task-cockpit-general-quadrant",
     );
     expect(quadrants).toHaveLength(4);
-    expect(document.querySelector(".task-cockpit-general-quadrant-ai")).toBeTruthy();
+    expect(document.querySelector(".task-cockpit-general-quadrant-ai")).toBeNull();
+    expect(document.querySelector(".task-cockpit-general-quadrant-markdown")).toBeTruthy();
+    expect(screen.getByText("Markdown files read")).toBeTruthy();
+    expect(screen.queryByText("Latest AI message")).toBeNull();
     expect(document.querySelector(".task-cockpit-general-quadrant-context")).toBeTruthy();
     expect(document.querySelector(".task-cockpit-general-quadrant-failed")).toBeTruthy();
     expect(document.querySelector(".task-cockpit-general-quadrant-tools")).toBeTruthy();
   });
 
-  it("surfaces latest assistant message, failed tools, skills, and commands in General", () => {
+  it("surfaces Markdown reads, failed tools, skills, and commands in General and moves AI message to its own tab", () => {
     const { store } = renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
@@ -532,10 +540,28 @@ describe("TaskCockpitPane — with data", () => {
               },
               {
                 type: "tool-use",
+                id: "read-markdown",
+                name: "read",
+                input: { path: "/ws/epics/E0007/T001-test/v1/plan.md" },
+                ts: 1005,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "read-markdown",
+                toolName: "read",
+                filePath: "/ws/epics/E0007/T001-test/v1/plan.md",
+                content: "",
+                isError: false,
+                readSize: { lines: 3, chars: 33, bytes: 33, label: "3 lines · 33 chars" },
+                resultMeta: "3 lines · 33 chars",
+                ts: 1006,
+              },
+              {
+                type: "tool-use",
                 id: "bash-fail",
                 name: "bash",
                 input: { command: "npm test" },
-                ts: 1005,
+                ts: 1007,
               },
               {
                 type: "tool-result",
@@ -543,7 +569,7 @@ describe("TaskCockpitPane — with data", () => {
                 toolName: "bash",
                 content: "failed with exit code 1",
                 isError: true,
-                ts: 1006,
+                ts: 1008,
               },
             ],
           },
@@ -551,8 +577,11 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
-    expect(screen.getByText("Latest AI message")).toBeTruthy();
-    expect(screen.getByText(/Here is the \*\*latest\*\* assistant answer/)).toBeTruthy();
+    expect(screen.queryByText("Latest AI message")).toBeNull();
+    expect(screen.queryByText(/Here is the \*\*latest\*\* assistant answer/)).toBeNull();
+    expect(screen.getByText("Markdown files read")).toBeTruthy();
+    expect(screen.getByText("plan.md")).toBeTruthy();
+    expect(screen.getByText(/1 read · 3 lines · 33 chars/)).toBeTruthy();
     expect(screen.getByText("Failed tool calls")).toBeTruthy();
     const failedToolList = document.querySelector(".task-cockpit-failed-tool-list");
     expect(failedToolList?.querySelector(".task-cockpit-tool-call")).toBeTruthy();
@@ -570,6 +599,15 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText(/skill · 1 read · 1 line · 5 chars/)).toBeTruthy();
     expect(screen.getByText(/command · 1 read · 1 line · 7 chars/)).toBeTruthy();
 
+    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    expect(screen.getByText("Latest AI message")).toBeTruthy();
+    expect(screen.getByText(/Here is the \*\*latest\*\* assistant answer/)).toBeTruthy();
+    expect(
+      document
+        .querySelector(".task-cockpit-ai-message-rich")
+        ?.classList.contains("pi-entry-markdown"),
+    ).toBe(true);
+
     fireEvent.click(screen.getByRole("button", { name: /Open message/i }));
     const aiTab = Object.values(store.getState().tabs.byId).find(
       (tab) => tab.kind === "ai-message",
@@ -584,6 +622,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "text", delta: "Latest assistant answer", ts: 2000 },
     ]);
 
+    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
     const counts = screen.getByLabelText("AI message counts");
     expect(counts.textContent).toContain("Assistant 2");
     expect(counts.textContent).toContain("Thinking 1");
@@ -597,10 +636,48 @@ describe("TaskCockpitPane — with data", () => {
       { type: "text", delta: "Second assistant answer", ts: 2000 },
     ]);
 
+    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
     const counts = screen.getByLabelText("AI message counts");
     expect(counts.textContent).toContain("Assistant 2");
     expect(counts.textContent).toContain("Thinking 0");
     expect(screen.getByText(/Second assistant answer/)).toBeTruthy();
+  });
+
+  it("renders streaming AI tab content as plain text and completed content as markdown", () => {
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: true,
+            status: "running",
+            activeQuestion: null,
+            error: null,
+            activityLog: [{ type: "text", delta: "Streaming **plain** assistant", ts: 1000 }],
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    expect(document.querySelector(".task-cockpit-ai-message-plain")?.textContent).toContain(
+      "Streaming **plain** assistant",
+    );
+    expect(screen.queryByTestId("markdown-content")).toBeNull();
   });
 
   it("shows zero Assistant count with Thinking count and thinking fallback preview", () => {
@@ -609,10 +686,13 @@ describe("TaskCockpitPane — with data", () => {
       { type: "thinking", delta: "Latest thinking fallback", complete: true, ts: 2000 },
     ]);
 
+    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
     const counts = screen.getByLabelText("AI message counts");
     expect(counts.textContent).toContain("Assistant 0");
     expect(counts.textContent).toContain("Thinking 2");
-    expect(screen.getByText("Newest thinking output from the live Pi session.")).toBeTruthy();
+    expect(
+      screen.getByText("Newest completed thinking output from the live Pi session."),
+    ).toBeTruthy();
     expect(screen.getByText(/Latest thinking fallback/)).toBeTruthy();
   });
 
@@ -649,6 +729,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
+    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
     fireEvent.click(screen.getByRole("button", { name: "external" }));
 
     await waitFor(() => expect(openUrl).toHaveBeenCalledWith("https://example.com"));

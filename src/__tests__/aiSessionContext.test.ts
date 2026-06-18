@@ -239,6 +239,112 @@ describe("deriveAiSessionContext", () => {
     ]);
   });
 
+  it("derives successful Markdown reads while excluding context docs, failed reads, and duplicates", () => {
+    const context = deriveAiSessionContext([
+      {
+        type: "tool-use",
+        id: "read-md-1",
+        name: "read",
+        input: { path: "/ws/tasks/T001/v1/plan.md" },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "read-md-1",
+        toolName: "read",
+        filePath: "/ws/tasks/T001/v1/plan.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 2, chars: 12, bytes: 12, label: "2 lines · 12 chars" },
+        resultMeta: "2 lines · 12 chars",
+        ts: 2,
+      },
+      {
+        type: "compact",
+        id: "tool-result:read-md-1:3",
+        title: "Result: read",
+        originalType: "tool-result",
+        toolUseId: "read-md-1",
+        toolName: "read",
+        filePath: "/ws/tasks/T001/v1/plan.md",
+        isError: false,
+        readSize: { lines: 2, chars: 12, bytes: 12, label: "2 lines · 12 chars" },
+        ts: 3,
+      },
+      {
+        type: "tool-use",
+        id: "read-md-2",
+        name: "read",
+        input: { path: "/ws/tasks/T001/v1/checklist.md" },
+        ts: 4,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "read-md-2",
+        toolName: "read",
+        filePath: "/ws/tasks/T001/v1/checklist.md",
+        content: "",
+        isError: false,
+        ts: 5,
+      },
+      {
+        type: "tool-use",
+        id: "read-skill",
+        name: "read",
+        input: { path: "/ws/.claude/skills/rh-gh-git/SKILL.md" },
+        ts: 6,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "read-skill",
+        toolName: "read",
+        filePath: "/ws/.claude/skills/rh-gh-git/SKILL.md",
+        content: "skill",
+        isError: false,
+        ts: 7,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "read-failed-md",
+        toolName: "read",
+        filePath: "/ws/tasks/T001/v1/trace.md",
+        content: "missing",
+        isError: true,
+        ts: 8,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "read-ts",
+        toolName: "read",
+        filePath: "/ws/src/App.tsx",
+        content: "tsx",
+        isError: false,
+        ts: 9,
+      },
+    ]);
+
+    expect(context.markdownReads).toEqual([
+      expect.objectContaining({
+        name: "checklist.md",
+        path: "/ws/tasks/T001/v1/checklist.md",
+        readCount: 1,
+        size: expect.objectContaining({ label: "size unavailable", unavailableReads: 1 }),
+      }),
+      expect.objectContaining({
+        name: "plan.md",
+        path: "/ws/tasks/T001/v1/plan.md",
+        readCount: 1,
+        size: expect.objectContaining({
+          availableReads: 1,
+          lines: 2,
+          chars: 12,
+          bytes: 12,
+          label: "2 lines · 12 chars",
+        }),
+      }),
+    ]);
+  });
+
   it("retains compacted historical message summaries", () => {
     const context = deriveAiSessionContext([
       {

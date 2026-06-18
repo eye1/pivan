@@ -61,6 +61,7 @@ const COCKPIT_TABS = [
   { id: "trace", label: "Trace", icon: "🕘" },
   { id: "plan", label: "Plan", icon: "📝" },
   { id: "diff", label: "Diff", icon: "Δ" },
+  { id: "ai", label: "Latest AI", icon: "💬" },
 ] as const;
 
 type CockpitTabId = (typeof COCKPIT_TABS)[number]["id"];
@@ -268,6 +269,9 @@ export function TaskCockpitPane() {
   const piRpcActivityLog = useAppSelector((s: RootState) =>
     selectPiRpcActivityLogForSession(s, livePiRpcSessionId),
   );
+  const isLivePiRpcRunning = useAppSelector((s: RootState) =>
+    livePiRpcSessionId ? (s.piRpc.sessions[livePiRpcSessionId]?.isRunning ?? false) : false,
+  );
 
   const cockpitDiffSelection = useAppSelector(selectCockpitDiffSelection);
   const cockpitFollowLatest = useAppSelector(selectCockpitFollowLatest);
@@ -308,6 +312,13 @@ export function TaskCockpitPane() {
   );
   const failedToolCalls = aiSessionContext.failedToolCalls;
   const contextLoads = aiSessionContext.contextLoads;
+  const markdownReads = aiSessionContext.markdownReads;
+  const latestAiMessageIsStreaming = useMemo(() => {
+    if (!isLivePiRpcRunning || !latestAssistantMessage) return false;
+    const lastEntry = piRpcActivityLog[piRpcActivityLog.length - 1];
+    if (!lastEntry || lastEntry.ts !== latestAssistantMessage.ts) return false;
+    return lastEntry.type === "text" || (lastEntry.type === "thinking" && !lastEntry.complete);
+  }, [isLivePiRpcRunning, latestAssistantMessage, piRpcActivityLog]);
 
   useCockpitAutoSelect(liveCockpitSessionId);
 
@@ -553,17 +564,74 @@ export function TaskCockpitPane() {
     );
   }
 
-  function renderLatestAssistantMessage() {
+  function renderMarkdownReads() {
     return (
-      <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-ai task-cockpit-ai-message-widget">
+      <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-markdown task-cockpit-markdown-reads-widget">
+        <div className="cockpit-session-widget-header">
+          <div>
+            <h3>Markdown files read</h3>
+            <p>
+              {markdownReads.length === 0
+                ? "No Markdown read tool activity detected in this session."
+                : "Successful Markdown file reads, excluding skills and slash commands."}
+            </p>
+          </div>
+          {markdownReads.length > 0 ? (
+            <span className="cockpit-session-widget-count">
+              {markdownReads.length} file{markdownReads.length === 1 ? "" : "s"}
+            </span>
+          ) : null}
+        </div>
+        {markdownReads.length === 0 ? (
+          <div className="cockpit-read-files-empty">No Markdown files read yet.</div>
+        ) : (
+          <div className="task-cockpit-skill-list" aria-label="Markdown files read">
+            {markdownReads.map((read) => (
+              <article key={read.path} className="task-cockpit-skill-row">
+                <span className="cockpit-read-file-name">{read.name}</span>
+                <span className="cockpit-read-file-path">
+                  {workspaceRelativePath(read.path, workspaceRoot)}
+                </span>
+                <span className="cockpit-read-file-meta">
+                  {read.readCount} read{read.readCount === 1 ? "" : "s"} · {read.size.label}
+                </span>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  function renderLatestAssistantMessage() {
+    const aiTab = latestAssistantMessage
+      ? {
+          id: `task-cockpit-ai-message-preview:${latestAssistantMessage.id}`,
+          path: task?.path ?? "assistant-message.md",
+          name: "assistant-message.md",
+          content: latestAssistantMessage.body,
+          savedContent: latestAssistantMessage.body,
+          isDirty: false,
+          language: "markdown",
+          isMarkdown: true,
+          isImage: false,
+          imageUrl: null,
+          isReadOnly: true,
+          kind: "task-artifact" as const,
+        }
+      : null;
+    return (
+      <section className="cockpit-session-widget task-cockpit-ai-message-tab-widget">
         <div className="cockpit-session-widget-header">
           <div>
             <h3>Latest AI message</h3>
             <p>
               {latestAssistantMessage
-                ? latestAssistantMessage.kind === "assistant"
-                  ? "Newest assistant output from the live Pi session."
-                  : "Newest thinking output from the live Pi session."
+                ? latestAiMessageIsStreaming
+                  ? "Live preview from the current Pi response."
+                  : latestAssistantMessage.kind === "assistant"
+                    ? "Newest completed assistant output from the live Pi session."
+                    : "Newest completed thinking output from the live Pi session."
                 : "Assistant or thinking output appears here when the session responds."}
             </p>
           </div>
@@ -578,36 +646,35 @@ export function TaskCockpitPane() {
             </div>
           ) : null}
         </div>
-        {latestAssistantMessage ? (
-          <div className="task-cockpit-ai-message-card">
-            <div className="task-cockpit-ai-message-markdown">
-              <MarkdownContent
-                tab={{
-                  id: `task-cockpit-ai-message-preview:${latestAssistantMessage.id}`,
-                  path: task?.path ?? "assistant-message.md",
-                  name: "assistant-message.md",
-                  content: truncatePreview(latestAssistantMessage.body),
-                  savedContent: truncatePreview(latestAssistantMessage.body),
-                  isDirty: false,
-                  language: "markdown",
-                  isMarkdown: true,
-                  isImage: false,
-                  imageUrl: null,
-                  isReadOnly: true,
-                  kind: "task-artifact",
-                }}
-                content={truncatePreview(latestAssistantMessage.body)}
-                onOpenMarkdownLink={(href) =>
-                  void handleMarkdownLinkClick(
-                    `${workspaceRoot ?? ""}/__pi_rpc_activity__.md`,
-                    href,
-                  )
-                }
-              />
+        {latestAssistantMessage && aiTab ? (
+          <div className="task-cockpit-ai-message-card task-cockpit-ai-message-card-full">
+            <div className="task-cockpit-ai-message-markdown task-cockpit-ai-message-markdown-full">
+              {latestAiMessageIsStreaming ? (
+                <pre className="task-cockpit-ai-message-plain pi-entry-pre">
+                  {latestAssistantMessage.body}
+                </pre>
+              ) : (
+                <div className="task-cockpit-ai-message-rich pi-entry-markdown">
+                  <MarkdownContent
+                    tab={aiTab}
+                    content={latestAssistantMessage.body}
+                    onOpenMarkdownLink={(href) =>
+                      void handleMarkdownLinkClick(
+                        `${workspaceRoot ?? ""}/__pi_rpc_activity__.md`,
+                        href,
+                      )
+                    }
+                  />
+                </div>
+              )}
             </div>
             <div className="task-cockpit-ai-message-actions">
               <span>
-                {latestAssistantMessage.isCompacted ? "Summary retained" : "Full text available"}
+                {latestAiMessageIsStreaming
+                  ? "Live preview"
+                  : latestAssistantMessage.isCompacted
+                    ? "Summary retained"
+                    : "Full text available"}
               </span>
               <button
                 className="secondary-button compact-button"
@@ -727,7 +794,7 @@ export function TaskCockpitPane() {
         className="task-cockpit-general-grid"
         aria-label="General tab four-quadrant session overview"
       >
-        {renderLatestAssistantMessage()}
+        {renderMarkdownReads()}
         {renderContextLoads()}
         {renderFailedToolCalls()}
         {renderToolCalls()}
@@ -758,6 +825,8 @@ export function TaskCockpitPane() {
         return renderPlanTab();
       case "diff":
         return renderDiffTab();
+      case "ai":
+        return renderLatestAssistantMessage();
       case "general":
       default:
         return renderGeneralTab();

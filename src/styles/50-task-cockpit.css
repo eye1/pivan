@@ -567,7 +567,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: repeat(2, minmax(0, 1fr));
   grid-template-areas:
-    "ai context"
+    "markdown context"
     "failed tools";
   gap: 10px;
   overflow: hidden;
@@ -581,8 +581,16 @@
   overflow: hidden;
 }
 
-.task-cockpit-general-quadrant-ai {
-  grid-area: ai;
+.task-cockpit-general-quadrant-markdown {
+  grid-area: markdown;
+}
+
+.task-cockpit-ai-message-tab-widget {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
 }
 
 .task-cockpit-general-quadrant-context {
@@ -605,6 +613,13 @@
   gap: 6px;
 }
 
+.task-cockpit-ai-message-card-full {
+  border: 1px solid #393b40;
+  border-radius: 10px;
+  background: #1c1d20;
+  padding: 8px;
+}
+
 .task-cockpit-ai-message-markdown {
   flex: 1;
   min-height: 0;
@@ -625,6 +640,35 @@
 .task-cockpit-ai-message-markdown .markdown-preview ol {
   margin-top: 0;
   margin-bottom: 0.45em;
+}
+
+.task-cockpit-ai-message-markdown-full {
+  border: 1px solid #2d2f34;
+  border-radius: 8px;
+  background: #121315;
+}
+
+.task-cockpit-ai-message-rich {
+  min-height: 100%;
+  padding: 10px 12px;
+}
+
+.task-cockpit-ai-message-plain {
+  min-height: 100%;
+  padding: 10px 12px;
+  color: #ced0d6;
+}
+
+.task-cockpit-ai-message-rich .markdown-link-button {
+  padding: 0;
+  color: var(--accent);
+  text-decoration: none;
+  border-bottom: 1px solid rgba(53, 116, 240, 0.3);
+}
+
+.task-cockpit-ai-message-rich .markdown-link-button:hover {
+  color: var(--accent-strong);
+  border-bottom-color: var(--accent-strong);
 }
 
 .task-cockpit-ai-message-actions {
