@@ -28,7 +28,7 @@ import {
 import { cockpitDiffSelected, cockpitFollowLatestSet } from "../store/slices/sessionsSlice";
 import { cockpitRailPanelSet, workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import { type PiRpcActivityEntry } from "../store/slices/piRpcSlice";
-import { agentDiffTabOpened, aiMessageTabOpened } from "../store/slices/tabsSlice";
+import { agentDiffTabOpened } from "../store/slices/tabsSlice";
 import type { OpenTab, TaskSummary } from "../types";
 import { findTaskForPath, parseChecklistDocument, parseTraceDocument } from "../parsers";
 import { joinPath } from "../parsers";
@@ -44,11 +44,7 @@ import { getTurnFiles, getVisibleTurns } from "../lib/cockpit";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { LazyActivityDetails } from "../components/LazyActivityDetails";
 import { workspaceRelativePath } from "../utils";
-import {
-  deriveAiSessionContext,
-  type AiSessionMessage,
-  type FailedToolCallSummary,
-} from "../lib/aiSessionContext";
+import { deriveAiSessionContext, type FailedToolCallSummary } from "../lib/aiSessionContext";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
 
 // TaskCockpitPane — main live cockpit surface.
@@ -277,6 +273,8 @@ export function TaskCockpitPane() {
   const cockpitFollowLatest = useAppSelector(selectCockpitFollowLatest);
 
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
+  const [isAiPinnedToLatest, setIsAiPinnedToLatest] = useState(true);
+  const [selectedAiMessageId, setSelectedAiMessageId] = useState<string | null>(null);
   const workspaceRoot = workspace?.root ?? null;
 
   const checklistTab = makeArtifactTab(
@@ -298,7 +296,15 @@ export function TaskCockpitPane() {
     () => deriveAiSessionContext(piRpcActivityLog),
     [piRpcActivityLog],
   );
-  const latestAssistantMessage = aiSessionContext.latestAssistantMessage;
+  const browsableAiMessages = useMemo(() => {
+    const assistantMessages = aiSessionContext.messages.filter(
+      (message) => message.kind === "assistant",
+    );
+    return assistantMessages.length > 0
+      ? assistantMessages
+      : aiSessionContext.messages.filter((message) => message.kind === "thinking");
+  }, [aiSessionContext.messages]);
+  const latestAiMessage = browsableAiMessages[0] ?? null;
   const aiMessageCounts = useMemo(
     () =>
       aiSessionContext.messages.reduce(
@@ -316,11 +322,26 @@ export function TaskCockpitPane() {
   const markdownReads = aiSessionContext.markdownReads;
   const markdownReadTotalSize = aiSessionContext.markdownReadTotalSize;
   const latestAiMessageIsStreaming = useMemo(() => {
-    if (!isLivePiRpcRunning || !latestAssistantMessage) return false;
+    if (!isLivePiRpcRunning || !latestAiMessage) return false;
     const lastEntry = piRpcActivityLog[piRpcActivityLog.length - 1];
-    if (!lastEntry || lastEntry.ts !== latestAssistantMessage.ts) return false;
+    if (!lastEntry || lastEntry.ts !== latestAiMessage.ts) return false;
     return lastEntry.type === "text" || (lastEntry.type === "thinking" && !lastEntry.complete);
-  }, [isLivePiRpcRunning, latestAssistantMessage, piRpcActivityLog]);
+  }, [isLivePiRpcRunning, latestAiMessage, piRpcActivityLog]);
+  const selectedAiMessage = isAiPinnedToLatest
+    ? latestAiMessage
+    : ((selectedAiMessageId
+        ? (browsableAiMessages.find((message) => message.id === selectedAiMessageId) ?? null)
+        : null) ?? latestAiMessage);
+  const selectedAiMessageIndex = selectedAiMessage
+    ? browsableAiMessages.findIndex((message) => message.id === selectedAiMessage.id)
+    : -1;
+  const isShowingLatestAiMessage = selectedAiMessageIndex === 0;
+  const selectedAiMessageIsStreaming =
+    isAiPinnedToLatest && isShowingLatestAiMessage && latestAiMessageIsStreaming;
+  const selectedAiMessagePosition = selectedAiMessageIndex >= 0 ? selectedAiMessageIndex + 1 : 0;
+  const hasOlderAiMessage =
+    selectedAiMessageIndex >= 0 && selectedAiMessageIndex < browsableAiMessages.length - 1;
+  const hasNewerAiMessage = selectedAiMessageIndex > 0;
 
   useCockpitAutoSelect(liveCockpitSessionId);
 
@@ -360,20 +381,28 @@ export function TaskCockpitPane() {
     [dispatch],
   );
 
-  const openAiMessageTab = useCallback(
-    (message: AiSessionMessage) => {
-      dispatch(
-        aiMessageTabOpened({
-          id: message.id,
-          kind: message.kind,
-          label: message.label,
-          body: message.body,
-          ts: message.ts,
-        }),
-      );
+  const browseAiMessage = useCallback(
+    (direction: "older" | "newer") => {
+      if (!selectedAiMessage || selectedAiMessageIndex < 0) return;
+      const nextIndex =
+        direction === "older" ? selectedAiMessageIndex + 1 : selectedAiMessageIndex - 1;
+      const nextMessage = browsableAiMessages[nextIndex];
+      if (!nextMessage) return;
+      if (nextIndex === 0) {
+        setIsAiPinnedToLatest(true);
+        setSelectedAiMessageId(null);
+        return;
+      }
+      setIsAiPinnedToLatest(false);
+      setSelectedAiMessageId(nextMessage.id);
     },
-    [dispatch],
+    [browsableAiMessages, selectedAiMessage, selectedAiMessageIndex],
   );
+
+  const pinLatestAiMessage = useCallback(() => {
+    setIsAiPinnedToLatest(true);
+    setSelectedAiMessageId(null);
+  }, []);
 
   function selectDiff(selection: typeof cockpitDiffSelection) {
     if (liveCockpitSessionId !== null) {
@@ -611,13 +640,13 @@ export function TaskCockpitPane() {
   }
 
   function renderLatestAssistantMessage() {
-    const aiTab = latestAssistantMessage
+    const aiTab = selectedAiMessage
       ? {
-          id: `task-cockpit-ai-message-preview:${latestAssistantMessage.id}`,
+          id: `task-cockpit-ai-message-preview:${selectedAiMessage.id}`,
           path: task?.path ?? "assistant-message.md",
           name: "assistant-message.md",
-          content: latestAssistantMessage.body,
-          savedContent: latestAssistantMessage.body,
+          content: selectedAiMessage.body,
+          savedContent: selectedAiMessage.body,
           isDirty: false,
           language: "markdown",
           isMarkdown: true,
@@ -633,12 +662,14 @@ export function TaskCockpitPane() {
           <div>
             <h3>Latest AI message</h3>
             <p>
-              {latestAssistantMessage
-                ? latestAiMessageIsStreaming
+              {selectedAiMessage
+                ? selectedAiMessageIsStreaming
                   ? "Live preview from the current Pi response."
-                  : latestAssistantMessage.kind === "assistant"
-                    ? "Newest completed assistant output from the live Pi session."
-                    : "Newest completed thinking output from the live Pi session."
+                  : isShowingLatestAiMessage
+                    ? selectedAiMessage.kind === "assistant"
+                      ? "Newest completed assistant output from the live Pi session."
+                      : "Newest completed thinking output from the live Pi session."
+                    : `Browsing prior ${selectedAiMessage.label.toLowerCase()} output from the live Pi session.`
                 : "Assistant or thinking output appears here when the session responds."}
             </p>
           </div>
@@ -653,18 +684,18 @@ export function TaskCockpitPane() {
             </div>
           ) : null}
         </div>
-        {latestAssistantMessage && aiTab ? (
+        {selectedAiMessage && aiTab ? (
           <div className="task-cockpit-ai-message-card task-cockpit-ai-message-card-full">
             <div className="task-cockpit-ai-message-markdown task-cockpit-ai-message-markdown-full">
-              {latestAiMessageIsStreaming ? (
+              {selectedAiMessageIsStreaming ? (
                 <pre className="task-cockpit-ai-message-plain pi-entry-pre">
-                  {latestAssistantMessage.body}
+                  {selectedAiMessage.body}
                 </pre>
               ) : (
                 <div className="task-cockpit-ai-message-rich pi-entry-markdown">
                   <MarkdownContent
                     tab={aiTab}
-                    content={latestAssistantMessage.body}
+                    content={selectedAiMessage.body}
                     onOpenMarkdownLink={(href) =>
                       void handleMarkdownLinkClick(
                         `${workspaceRoot ?? ""}/__pi_rpc_activity__.md`,
@@ -676,19 +707,48 @@ export function TaskCockpitPane() {
               )}
             </div>
             <div className="task-cockpit-ai-message-actions">
-              <span>
-                {latestAiMessageIsStreaming
-                  ? "Live preview"
-                  : latestAssistantMessage.isCompacted
-                    ? "Summary retained"
-                    : "Full text available"}
-              </span>
-              <button
-                className="secondary-button compact-button"
-                onClick={() => openAiMessageTab(latestAssistantMessage)}
-              >
-                Open message
-              </button>
+              <div className="task-cockpit-ai-message-status">
+                <span>{isAiPinnedToLatest ? "Pinned to latest" : "Browsing history"}</span>
+                <span>
+                  Message {selectedAiMessagePosition} of {browsableAiMessages.length}
+                </span>
+                <span>
+                  {selectedAiMessageIsStreaming
+                    ? "Live preview"
+                    : selectedAiMessage.isCompacted
+                      ? "Summary retained"
+                      : "Full text available"}
+                </span>
+              </div>
+              <div className="task-cockpit-ai-message-controls" aria-label="AI message browsing">
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  onClick={() => browseAiMessage("older")}
+                  disabled={!hasOlderAiMessage}
+                  aria-label="Previous AI message"
+                >
+                  Previous
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  onClick={() => browseAiMessage("newer")}
+                  disabled={!hasNewerAiMessage}
+                  aria-label="Next AI message"
+                >
+                  Next
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  onClick={pinLatestAiMessage}
+                  disabled={isAiPinnedToLatest && isShowingLatestAiMessage}
+                  aria-label="Show latest AI message"
+                >
+                  Latest
+                </button>
+              </div>
             </div>
           </div>
         ) : (

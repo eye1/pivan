@@ -680,6 +680,20 @@
   font-size: 11px;
 }
 
+.task-cockpit-ai-message-status,
+.task-cockpit-ai-message-controls {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.task-cockpit-ai-message-status span:not(:last-child)::after {
+  content: "·";
+  margin-left: 6px;
+  color: var(--text-dim);
+}
+
 .task-cockpit-failed-tool-list,
 .task-cockpit-skill-list {
   flex: 1;

@@ -479,7 +479,7 @@ describe("TaskCockpitPane — with data", () => {
   });
 
   it("surfaces Markdown reads, failed tools, skills, and commands in General and moves AI message to its own tab", () => {
-    const { store } = renderCockpit({
+    renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
         piRpcSessionIdByCockpitId: { 1: "rpc-1" },
@@ -643,12 +643,7 @@ describe("TaskCockpitPane — with data", () => {
         .querySelector(".task-cockpit-ai-message-rich")
         ?.classList.contains("pi-entry-markdown"),
     ).toBe(true);
-
-    fireEvent.click(screen.getByRole("button", { name: /Open message/i }));
-    const aiTab = Object.values(store.getState().tabs.byId).find(
-      (tab) => tab.kind === "ai-message",
-    );
-    expect(aiTab?.content).toContain("**latest** assistant answer");
+    expect(screen.queryByRole("button", { name: /Open message/i })).toBeNull();
   });
 
   it("shows split Assistant and Thinking counts for mixed AI messages", () => {
@@ -677,6 +672,71 @@ describe("TaskCockpitPane — with data", () => {
     expect(counts.textContent).toContain("Assistant 2");
     expect(counts.textContent).toContain("Thinking 0");
     expect(screen.getByText(/Second assistant answer/)).toBeTruthy();
+  });
+
+  it("browses assistant history with Previous and Next while preserving pinned latest", () => {
+    renderCockpitWithAiActivity([
+      { type: "text", delta: "Oldest assistant answer", ts: 1000 },
+      { type: "text", delta: "Middle assistant answer", ts: 2000 },
+      { type: "text", delta: "Newest assistant answer", ts: 3000 },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    expect(screen.getByText(/Newest assistant answer/)).toBeTruthy();
+    expect(screen.getByText("Pinned to latest")).toBeTruthy();
+    expect(screen.getByText("Message 1 of 3")).toBeTruthy();
+
+    const previous = screen.getByRole("button", { name: "Previous AI message" });
+    const next = screen.getByRole("button", { name: "Next AI message" });
+    const latest = screen.getByRole("button", { name: "Show latest AI message" });
+    expect((previous as HTMLButtonElement).disabled).toBe(false);
+    expect((next as HTMLButtonElement).disabled).toBe(true);
+    expect((latest as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(previous);
+    expect(screen.getByText(/Middle assistant answer/)).toBeTruthy();
+    expect(screen.queryByText(/Newest assistant answer/)).toBeNull();
+    expect(screen.getByText("Browsing history")).toBeTruthy();
+    expect(screen.getByText("Message 2 of 3")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Next AI message" }) as HTMLButtonElement).disabled,
+    ).toBe(false);
+    expect(
+      (screen.getByRole("button", { name: "Show latest AI message" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous AI message" }));
+    expect(screen.getByText(/Oldest assistant answer/)).toBeTruthy();
+    expect(screen.getByText("Message 3 of 3")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Previous AI message" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Show latest AI message" }));
+    expect(screen.getByText(/Newest assistant answer/)).toBeTruthy();
+    expect(screen.getByText("Pinned to latest")).toBeTruthy();
+    expect(screen.getByText("Message 1 of 3")).toBeTruthy();
+  });
+
+  it("pins back to latest when browsing Next reaches the newest message", () => {
+    renderCockpitWithAiActivity([
+      { type: "text", delta: "Older assistant answer", ts: 1000 },
+      { type: "text", delta: "Latest assistant answer", ts: 2000 },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Previous AI message" }));
+    expect(screen.getByText(/Older assistant answer/)).toBeTruthy();
+    expect(screen.getByText("Browsing history")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Next AI message" }));
+    expect(screen.getByText(/Latest assistant answer/)).toBeTruthy();
+    expect(screen.getByText("Pinned to latest")).toBeTruthy();
+    expect(
+      (screen.getByRole("button", { name: "Show latest AI message" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
   });
 
   it("renders streaming AI tab content as plain text and completed content as markdown", () => {
@@ -730,6 +790,11 @@ describe("TaskCockpitPane — with data", () => {
       screen.getByText("Newest completed thinking output from the live Pi session."),
     ).toBeTruthy();
     expect(screen.getByText(/Latest thinking fallback/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Previous AI message" }));
+    expect(screen.getByText(/Only thinking fallback/)).toBeTruthy();
+    expect(screen.getByText("Browsing history")).toBeTruthy();
+    expect(screen.getByText("Message 2 of 2")).toBeTruthy();
   });
 
   it("opens links in latest assistant preview even when no task is selected", async () => {
