@@ -4,9 +4,18 @@ import {
   tabOpened,
   tabEditorSnapshotCaptured,
   tabContentSaved,
+  tabContentLoaded,
+  tabContentDirtied,
+  tabMarkdownModeChanged,
+  gitDiffTabOpened,
+  agentDiffTabOpened,
+  aiMessageTabOpened,
+  agentDiffTabUpdated,
+  tabsRefreshedFromDisk,
+  userTabActivated,
   userTabClosed,
 } from "../store/slices/tabsSlice";
-import type { OpenTab, TabEditorViewState } from "../types";
+import type { EditRecord, OpenTab, TabEditorViewState } from "../types";
 
 function makeTab(overrides: Partial<OpenTab> = {}): OpenTab {
   return {
@@ -88,5 +97,238 @@ describe("tabsSlice — editor snapshots", () => {
 
     expect(state.byId["project:/ws/file.ts"]).toBeUndefined();
     expect(state.editorViewStateByTabId["project:/ws/file.ts"]).toBeUndefined();
+  });
+});
+
+describe("tabsSlice — close and activation edge cases", () => {
+  it("closes an inactive tab without changing the active tab", () => {
+    let state = tabsSlice.reducer(
+      undefined,
+      tabOpened(makeTab({ id: "project:/a.ts", path: "/a.ts" })),
+    );
+    state = tabsSlice.reducer(state, tabOpened(makeTab({ id: "project:/b.ts", path: "/b.ts" })));
+
+    state = tabsSlice.reducer(state, userTabClosed("project:/a.ts"));
+
+    expect(state.order).toEqual(["project:/b.ts"]);
+    expect(state.activeTabId).toBe("project:/b.ts");
+    expect(state.previousActiveTabId).toBeNull();
+  });
+
+  it("closes the active tab and restores the previous active tab", () => {
+    let state = tabsSlice.reducer(
+      undefined,
+      tabOpened(makeTab({ id: "project:/a.ts", path: "/a.ts" })),
+    );
+    state = tabsSlice.reducer(state, tabOpened(makeTab({ id: "project:/b.ts", path: "/b.ts" })));
+
+    state = tabsSlice.reducer(state, userTabClosed("project:/b.ts"));
+
+    expect(state.activeTabId).toBe("project:/a.ts");
+    expect(state.previousActiveTabId).toBeNull();
+  });
+
+  it("falls back to the last ordered tab when previous active tab is unavailable", () => {
+    let state = tabsSlice.reducer(
+      undefined,
+      tabOpened(makeTab({ id: "project:/a.ts", path: "/a.ts" })),
+    );
+    state = tabsSlice.reducer(state, tabOpened(makeTab({ id: "project:/b.ts", path: "/b.ts" })));
+    state = tabsSlice.reducer(state, userTabActivated("project:/a.ts"));
+    state = tabsSlice.reducer(state, userTabClosed("project:/b.ts"));
+
+    state = tabsSlice.reducer(state, userTabClosed("project:/a.ts"));
+
+    expect(state.activeTabId).toBeNull();
+    expect(state.previousActiveTabId).toBeNull();
+  });
+
+  it("closing a missing tab only clears stale previous-active state", () => {
+    let state = tabsSlice.reducer(
+      undefined,
+      tabOpened(makeTab({ id: "project:/a.ts", path: "/a.ts" })),
+    );
+    state = tabsSlice.reducer(state, userTabActivated("project:/missing.ts"));
+
+    state = tabsSlice.reducer(state, userTabClosed("project:/missing.ts"));
+
+    expect(state.order).toEqual(["project:/a.ts"]);
+    expect(state.activeTabId).toBe("project:/a.ts");
+    expect(state.previousActiveTabId).toBeNull();
+  });
+});
+
+describe("tabsSlice — markdown modes and content updates", () => {
+  it("tracks per-tab and per-path markdown mode for markdown tabs only", () => {
+    let state = tabsSlice.reducer(
+      undefined,
+      tabOpened(makeTab({ id: "project:/notes.md", path: "/notes.md", isMarkdown: true })),
+    );
+    state = tabsSlice.reducer(
+      state,
+      tabMarkdownModeChanged({ tabId: "project:/notes.md", mode: "preview" }),
+    );
+    state = tabsSlice.reducer(state, tabMarkdownModeChanged({ tabId: "missing", mode: "split" }));
+    state = tabsSlice.reducer(
+      state,
+      tabOpened(makeTab({ id: "project:/code.ts", path: "/code.ts" })),
+    );
+    state = tabsSlice.reducer(
+      state,
+      tabMarkdownModeChanged({ tabId: "project:/code.ts", mode: "split" }),
+    );
+
+    expect(state.markdownModeByTabId["project:/notes.md"]).toBe("preview");
+    expect(state.markdownModeByPath["/notes.md"]).toBe("preview");
+    expect(state.markdownModeByTabId.missing).toBe("split");
+    expect(state.markdownModeByPath["/code.ts"]).toBeUndefined();
+  });
+
+  it("updates global markdown mode and cleans per-tab mode on close", () => {
+    let state = tabsSlice.reducer(
+      undefined,
+      tabOpened(makeTab({ id: "project:/notes.md", path: "/notes.md", isMarkdown: true })),
+    );
+    state = tabsSlice.reducer(state, tabsSlice.actions.globalMarkdownModeChanged("split"));
+    state = tabsSlice.reducer(
+      state,
+      tabMarkdownModeChanged({ tabId: "project:/notes.md", mode: "preview" }),
+    );
+
+    state = tabsSlice.reducer(state, userTabClosed("project:/notes.md"));
+
+    expect(state.globalMarkdownMode).toBe("split");
+    expect(state.markdownModeByTabId["project:/notes.md"]).toBeUndefined();
+    expect(state.markdownModeByPath["/notes.md"]).toBe("preview");
+  });
+
+  it("ignores dirty/load/save/snapshot updates for missing tabs and respects read-only snapshots", () => {
+    let state = tabsSlice.reducer(
+      undefined,
+      tabOpened(makeTab({ isReadOnly: true, savedContent: "old" })),
+    );
+
+    state = tabsSlice.reducer(state, tabContentDirtied({ tabId: "missing" }));
+    state = tabsSlice.reducer(state, tabContentLoaded({ tabId: "missing", content: "loaded" }));
+    state = tabsSlice.reducer(state, tabContentSaved({ tabId: "missing", content: "saved" }));
+    state = tabsSlice.reducer(
+      state,
+      tabEditorSnapshotCaptured({
+        tabId: "project:/ws/file.ts",
+        content: "changed",
+        viewState: null,
+      }),
+    );
+
+    expect(state.byId["project:/ws/file.ts"]?.content).toBe("changed");
+    expect(state.byId["project:/ws/file.ts"]?.isDirty).toBe(false);
+    expect(state.editorViewStateByTabId["project:/ws/file.ts"]).toBeUndefined();
+  });
+
+  it("refreshes only existing tabs from disk", () => {
+    let state = tabsSlice.reducer(
+      undefined,
+      tabOpened(makeTab({ id: "project:/a.ts", path: "/a.ts" })),
+    );
+
+    state = tabsSlice.reducer(
+      state,
+      tabsRefreshedFromDisk([
+        makeTab({ id: "project:/a.ts", path: "/a.ts", content: "fresh", savedContent: "fresh" }),
+        makeTab({ id: "project:/b.ts", path: "/b.ts" }),
+      ]),
+    );
+
+    expect(state.byId["project:/a.ts"]?.content).toBe("fresh");
+    expect(state.byId["project:/b.ts"]).toBeUndefined();
+  });
+});
+
+describe("tabsSlice — diff and message tabs", () => {
+  const edit: EditRecord = { ts: 1, before: "old", after: "new" };
+
+  it("opens and reactivates git diff tabs", () => {
+    let state = tabsSlice.reducer(
+      undefined,
+      tabOpened(makeTab({ id: "project:/a.ts", path: "/a.ts" })),
+    );
+    state = tabsSlice.reducer(state, gitDiffTabOpened({ path: "/ws/src/file.ts" }));
+    const tabId = "git-diff:/ws/src/file.ts";
+
+    expect(state.byId[tabId]).toMatchObject({
+      id: tabId,
+      path: "/ws/src/file.ts",
+      name: "file.ts (diff)",
+      kind: "git-diff",
+      isReadOnly: true,
+      language: "typescript",
+    });
+    expect(state.activeTabId).toBe(tabId);
+
+    state = tabsSlice.reducer(state, userTabActivated("project:/a.ts"));
+    state = tabsSlice.reducer(state, gitDiffTabOpened({ path: "/ws/src/file.ts" }));
+
+    expect(state.order.filter((id) => id === tabId)).toHaveLength(1);
+    expect(state.activeTabId).toBe(tabId);
+    expect(state.previousActiveTabId).toBe("project:/a.ts");
+  });
+
+  it("opens agent diff tabs with total selection and updates only agent diff tabs", () => {
+    let state = tabsSlice.reducer(
+      undefined,
+      tabOpened(makeTab({ id: "project:/a.ts", path: "/a.ts" })),
+    );
+    state = tabsSlice.reducer(
+      state,
+      agentDiffTabOpened({ path: "/ws/a.ts", edits: [edit, { ...edit, ts: 2 }] }),
+    );
+    const tabId = "agent-diff:/ws/a.ts";
+
+    expect(state.byId[tabId]).toMatchObject({
+      kind: "agent-diff",
+      agentDiffEdits: [edit, { ...edit, ts: 2 }],
+      agentDiffSelectedIndex: "total",
+      agentDiffWindowStart: 0,
+    });
+
+    state = tabsSlice.reducer(
+      state,
+      agentDiffTabUpdated({ tabId, patch: { agentDiffSelectedIndex: 1, agentDiffWindowStart: 1 } }),
+    );
+    state = tabsSlice.reducer(
+      state,
+      agentDiffTabUpdated({ tabId: "project:/a.ts", patch: { agentDiffSelectedIndex: 0 } }),
+    );
+    state = tabsSlice.reducer(
+      state,
+      agentDiffTabUpdated({ tabId: "missing", patch: { agentDiffWindowStart: 99 } }),
+    );
+
+    expect(state.byId[tabId]).toMatchObject({ agentDiffSelectedIndex: 1, agentDiffWindowStart: 1 });
+    expect(state.byId["project:/a.ts"]).not.toHaveProperty("agentDiffSelectedIndex");
+  });
+
+  it("opens AI message tabs in preview mode and replaces existing message tabs", () => {
+    let state = tabsSlice.reducer(
+      undefined,
+      aiMessageTabOpened({ id: "m1", kind: "assistant", label: "Assistant", body: "hello", ts: 1 }),
+    );
+    state = tabsSlice.reducer(
+      state,
+      aiMessageTabOpened({ id: "m1", kind: "thinking", label: "Thinking", body: "hmm", ts: 2 }),
+    );
+
+    expect(state.order).toEqual(["ai-message:m1"]);
+    expect(state.byId["ai-message:m1"]).toMatchObject({
+      kind: "ai-message",
+      name: "Thinking message",
+      content: "hmm",
+      aiMessageKind: "thinking",
+      aiMessageTs: 2,
+      isReadOnly: true,
+    });
+    expect(state.markdownModeByTabId["ai-message:m1"]).toBe("preview");
+    expect(state.previousActiveTabId).toBe("ai-message:m1");
+    expect(state.activeTabId).toBe("ai-message:m1");
   });
 });

@@ -39,14 +39,20 @@ async function createTestStore() {
   return { store, actionLog, workspace };
 }
 
-function parseEntry(callIndex = 0) {
-  const [, args] = invokeMock.mock.calls[callIndex] as unknown as [
+function parseInvokeArgs(callIndex = 0) {
+  const [command, args] = invokeMock.mock.calls[callIndex] as unknown as [
     string,
-    { workspaceRoot: string; line: string },
+    { workspaceRoot: string; line: string; force: boolean },
   ];
+  return { command, args };
+}
+
+function parseEntry(callIndex = 0) {
+  const { args } = parseInvokeArgs(callIndex);
   return JSON.parse(args.line) as {
     type: string;
     payload: Record<string, unknown>;
+    digest: Record<string, unknown>;
     duration_ms_since_prev: number;
   };
 }
@@ -221,6 +227,215 @@ describe("actionLog middleware", () => {
       },
     });
     expect(parseEntry(1).type).toBe("piRpc/thinkingEnded");
+  });
+
+  it("flushes text chunks before any later action for the same session", async () => {
+    const { store } = await createTestStore();
+
+    store.dispatch({ type: "piRpc/textReceived", payload: { sessionId: "s1", delta: "hello" } });
+    vi.advanceTimersByTime(50);
+    store.dispatch({ type: "piRpc/textReceived", payload: { sessionId: "s1", delta: "!" } });
+    store.dispatch({
+      type: "piRpc/toolUseEnded",
+      payload: { sessionId: "s1", toolUseId: "tool-1" },
+    });
+
+    expect(invokeMock).toHaveBeenCalledTimes(2);
+    expect(parseEntry(0)).toMatchObject({
+      type: "piRpc/textReceived",
+      payload: { sessionId: "s1", deltaLenTotal: 6, chunkCount: 2, windowMs: 50 },
+    });
+    expect(parseEntry(1).type).toBe("piRpc/toolUseEnded");
+  });
+
+  it("summarizes repo status and tool result payloads without content", async () => {
+    const { store } = await createTestStore();
+
+    store.dispatch({
+      type: "git/allReposGitStatusLoaded",
+      payload: [
+        { repoRoot: "/ws/repos/a", branch: "main", files: [{ path: "a.ts" }, { path: "b.ts" }] },
+        { repoRoot: "/ws/repos/b" },
+      ],
+    });
+    store.dispatch({
+      type: "piRpc/toolUseEnded",
+      payload: {
+        sessionId: "s1",
+        toolUseId: "tool-1",
+        toolName: "edit",
+        filePath: "secret.md",
+        content: "SECRET tool output",
+        isError: true,
+        diffPayload: { before: "old secret", after: "new secret", hunks: [{ oldText: "old" }] },
+      },
+    });
+
+    expect(parseEntry(0)).toMatchObject({
+      type: "git/allReposGitStatusLoaded",
+      payload: {
+        repoCount: 2,
+        repos: [
+          { repoRoot: "/ws/repos/a", branch: "main", fileCount: 2 },
+          { repoRoot: "/ws/repos/b", branch: "?", fileCount: 0 },
+        ],
+      },
+    });
+    expect(parseEntry(1)).toMatchObject({
+      type: "piRpc/toolUseEnded",
+      payload: {
+        sessionId: "s1",
+        toolUseId: "tool-1",
+        toolName: "edit",
+        filePath: "secret.md",
+        isError: true,
+        contentLen: 18,
+        hasDiff: true,
+        beforeLen: 10,
+        afterLen: 10,
+        hunkCount: 1,
+      },
+    });
+    expect(JSON.stringify(parseEntry(1).payload)).not.toContain("SECRET");
+  });
+
+  it("summarizes tab arrays and content-bearing payloads", async () => {
+    const { store } = await createTestStore();
+
+    store.dispatch({
+      type: "tabs/tabsRefreshedFromDisk",
+      payload: [{ id: "project:/a.md", path: "/a.md", content: "secret", savedContent: "saved" }],
+    });
+    store.dispatch({
+      type: "tabs/tabEditorSnapshotCaptured",
+      payload: { tabId: "project:/a.md", content: "draft secret", viewState: { scrollTop: 4 } },
+    });
+    store.dispatch({
+      type: "git/gitDiffLoaded",
+      payload: { path: "/a.md", original: "old secret", modified: "new secret" },
+    });
+
+    expect(parseEntry(0)).toMatchObject({
+      type: "tabs/tabsRefreshedFromDisk",
+      payload: {
+        tabCount: 1,
+        tabs: [{ id: "project:/a.md", path: "/a.md", contentLen: 6, savedContentLen: 5 }],
+      },
+    });
+    expect(parseEntry(1)).toMatchObject({
+      type: "tabs/tabEditorSnapshotCaptured",
+      payload: { tabId: "project:/a.md", contentLen: 12, hasViewState: true },
+    });
+    expect(parseEntry(2)).toMatchObject({
+      type: "git/gitDiffLoaded",
+      payload: { path: "/a.md", originalLen: 10, modifiedLen: 10 },
+    });
+    expect(JSON.stringify(invokeMock.mock.calls)).not.toContain("secret");
+  });
+
+  it("summarizes tool inputs from alternate field names and edit shapes", async () => {
+    const { store } = await createTestStore();
+
+    store.dispatch({
+      type: "piRpc/toolUseStarted",
+      payload: {
+        sessionId: "s1",
+        id: "tool-1",
+        name: "replace",
+        input: {
+          file_path: "/tmp/a.txt",
+          command: "python x",
+          content: "new body",
+          old_text: "old",
+        },
+      },
+    });
+    store.dispatch({
+      type: "piRpc/toolUseStarted",
+      payload: {
+        sessionId: "s1",
+        id: "tool-2",
+        name: "multiEdit",
+        input: { path: "/tmp/b.txt", edits: [{ oldText: "a" }, { oldText: "b" }] },
+      },
+    });
+
+    expect(parseEntry(0).payload.input).toEqual({
+      path: "/tmp/a.txt",
+      commandLen: 8,
+      contentLen: 8,
+      editCount: 1,
+    });
+    expect(parseEntry(1).payload.input).toEqual({
+      path: "/tmp/b.txt",
+      commandLen: 0,
+      contentLen: 0,
+      editCount: 2,
+    });
+  });
+
+  it("summarizes unknown arrays, primitive payloads, and empty payloads", async () => {
+    const { store } = await createTestStore();
+
+    store.dispatch({ type: "unknown/array", payload: ["secret", "values"] });
+    store.dispatch({ type: "unknown/string", payload: "secret text" });
+    store.dispatch({ type: "unknown/null", payload: null });
+    store.dispatch({ type: "unknown/undefined" });
+
+    expect(parseEntry(0).payload).toMatchObject({
+      payloadType: "array",
+      itemCount: 2,
+      sizeEstimate: expect.any(Number),
+    });
+    expect(parseEntry(1).payload).toEqual({ payloadType: "string", sizeEstimate: 11 });
+    expect(parseEntry(2).payload).toEqual({});
+    expect(parseEntry(3).payload).toEqual({});
+  });
+
+  it("skips noisy actions before serialization", async () => {
+    const { store } = await createTestStore();
+
+    store.dispatch({ type: "tabs/tabContentDirtied", payload: { tabId: "project:/a.md" } });
+    store.dispatch({ type: "harness/process/pending", payload: { arg: "s1" } });
+    store.dispatch({ type: "harness/refreshTouchedFiles", payload: ["a.md"] });
+
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("does not write before workspace root is known", async () => {
+    const actionLog = (await import("../store/middleware/actionLog")) as ActionLogModule;
+    const store = configureStore({
+      reducer: { workspace: (state = {}) => state },
+      middleware: ((getDefaultMiddleware: any) =>
+        getDefaultMiddleware().concat(actionLog.actionLogMiddleware as any)) as any,
+    });
+
+    store.dispatch({ type: "unknown/beforeWorkspace", payload: { path: "/secret" } });
+
+    expect(invokeMock).not.toHaveBeenCalled();
+  });
+
+  it("passes the workspace root and force-on flag to append_state_log_line", async () => {
+    globalThis.localStorage.setItem("repohub-gui.state-log", "force-on");
+    const { store } = await createTestStore();
+
+    store.dispatch({ type: "unknown/simple", payload: { ok: true } });
+
+    expect(parseInvokeArgs()).toMatchObject({
+      command: "append_state_log_line",
+      args: { workspaceRoot: "/ws", force: true },
+    });
+    globalThis.localStorage.removeItem("repohub-gui.state-log");
+  });
+
+  it("swallows append failures and middleware serialization failures", async () => {
+    invokeMock.mockRejectedValueOnce(new Error("disk full"));
+    const { store, actionLog } = await createTestStore();
+    actionLog.registerSliceLogDigest("workspace", () => {
+      throw new Error("digest failed");
+    });
+
+    expect(() => store.dispatch({ type: "unknown/simple", payload: { ok: true } })).not.toThrow();
   });
 });
 
