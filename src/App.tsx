@@ -79,7 +79,12 @@ function App() {
   // Render
 
   return (
-    <div className="app-shell">
+    <div
+      className="app-shell"
+      style={{
+        ["--sidebar-width" as string]: `${sidebarWidth}px`,
+      }}
+    >
       {workspaceError ? (
         <div className="error-banner">
           <span className="error-banner-message">{workspaceError}</span>
@@ -110,6 +115,12 @@ function App() {
         data-tauri-drag-region
         aria-hidden="true"
         title="Drag to move the window"
+        onMouseDown={startWindowDrag}
+      />
+      <div
+        className="control-area-window-drag-target"
+        data-tauri-drag-region
+        aria-hidden="true"
         onMouseDown={startWindowDrag}
       />
 

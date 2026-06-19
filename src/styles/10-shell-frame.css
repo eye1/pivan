@@ -1,4 +1,8 @@
 .app-shell {
+  --sidebar-width: 320px;
+  --control-area-drag-left: 88px;
+  --control-area-drag-top: 4px;
+  --control-area-drag-height: 16px;
   position: relative;
   height: 100vh;
   display: flex;
@@ -13,6 +17,19 @@
   flex: 0 0 4px;
   min-height: 4px;
   margin-bottom: -4px;
+  background: transparent;
+  border: 0;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.control-area-window-drag-target {
+  position: absolute;
+  top: var(--control-area-drag-top);
+  left: var(--control-area-drag-left);
+  width: max(0px, calc(var(--sidebar-width) - var(--control-area-drag-left) - 8px));
+  height: var(--control-area-drag-height);
+  z-index: 2;
   background: transparent;
   border: 0;
   -webkit-user-select: none;

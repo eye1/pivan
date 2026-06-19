@@ -251,6 +251,25 @@ describe("App", () => {
     expect(mocks.startDragging).toHaveBeenCalledOnce();
   });
 
+  it("renders an invisible control-adjacent drag target outside native controls", async () => {
+    const { fireEvent, render } = await import("@testing-library/react");
+    const { default: App } = await import("../App");
+    const { container } = render(<App />);
+    const dragTarget = container.querySelector(".control-area-window-drag-target");
+
+    expect(dragTarget).toBeDefined();
+    expect(dragTarget?.hasAttribute("data-tauri-drag-region")).toBe(true);
+    expect(dragTarget?.getAttribute("aria-hidden")).toBe("true");
+    expect(dragTarget?.hasAttribute("title")).toBe(false);
+    expect(dragTarget?.parentElement?.classList.contains("app-shell")).toBe(true);
+
+    fireEvent.mouseDown(dragTarget!, { button: 2 });
+    expect(mocks.startDragging).not.toHaveBeenCalled();
+
+    fireEvent.mouseDown(dragTarget!, { button: 0 });
+    expect(mocks.startDragging).toHaveBeenCalledOnce();
+  });
+
   it("keeps the window drag strip invisible without a custom cursor", () => {
     const css = readFileSync(resolve(__dirname, "../styles/10-shell-frame.css"), "utf-8");
     const dragStripRules = css.match(/\.window-drag-strip[^{]*\{[^}]*\}/g)?.join("\n") ?? "";
@@ -262,5 +281,40 @@ describe("App", () => {
     expect(dragStripRules).toContain("background: transparent;");
     expect(dragStripRules).toContain("border: 0;");
     expect(dragStripRules).not.toContain("border-radius:");
+  });
+
+  it("keeps the control-area drag target out of layout flow and constrained to sidebar chrome", () => {
+    const shellCss = readFileSync(resolve(__dirname, "../styles/10-shell-frame.css"), "utf-8");
+    const dragTargetRules =
+      shellCss.match(/\.control-area-window-drag-target[^{]*\{[^}]*\}/g)?.join("\n") ?? "";
+    const shellRules = shellCss.match(/\.app-shell[^{]*\{[^}]*\}/g)?.join("\n") ?? "";
+
+    expect(shellRules).toContain("--sidebar-width: 320px;");
+    expect(shellRules).toContain("--control-area-drag-left: 88px;");
+    expect(shellRules).toContain("--control-area-drag-top: 4px;");
+    expect(shellRules).toContain("--control-area-drag-height: 16px;");
+    expect(shellRules).toContain("position: relative;");
+    expect(dragTargetRules).toContain("position: absolute;");
+    expect(dragTargetRules).toContain("top: var(--control-area-drag-top);");
+    expect(dragTargetRules).toContain("left: var(--control-area-drag-left);");
+    expect(dragTargetRules).toContain(
+      "width: max(0px, calc(var(--sidebar-width) - var(--control-area-drag-left) - 8px));",
+    );
+    expect(dragTargetRules).toContain("height: var(--control-area-drag-height);");
+    expect(dragTargetRules).toContain("background: transparent;");
+    expect(dragTargetRules).toContain("border: 0;");
+    expect(dragTargetRules).not.toContain("flex:");
+    expect(dragTargetRules).not.toContain("margin-bottom:");
+    expect(dragTargetRules).not.toContain("cursor:");
+    expect(dragTargetRules).not.toContain("border-radius:");
+  });
+
+  it("uses compact sidebar top clearance for the macOS traffic-light overlay", () => {
+    const css = readFileSync(resolve(__dirname, "../styles/30-workspace-sidebar.css"), "utf-8");
+    const sidebarRules = css.match(/\.left-sidebar[^{]*\{[^}]*\}/g)?.join("\n") ?? "";
+
+    expect(css).toContain("--sidebar-traffic-light-clearance: 16px;");
+    expect(sidebarRules).toContain("padding-top: var(--sidebar-traffic-light-clearance, 12px);");
+    expect(sidebarRules).not.toContain("padding-top: 20px;");
   });
 });
