@@ -252,46 +252,233 @@ fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
         .ok_or_else(|| "No git repository found for workspace sync.".to_string())?;
 
     run_git_command(&repo_root, ["fetch", "origin", "main", "--quiet"])?;
-    let local = run_git(&repo_root, ["rev-parse", "HEAD"])?;
-    let remote = run_git(&repo_root, ["rev-parse", "origin/main"])?;
-    let behind = if local.trim() == remote.trim() {
-        0
-    } else {
-        run_git(&repo_root, ["rev-list", "--count", "HEAD..origin/main"])?
-            .trim()
-            .parse::<u32>()
-            .unwrap_or(0)
-    };
-
-    if behind == 0 {
+    let state = workspace_sync_state(&repo_root)?;
+    if state.behind == 0 {
         return Ok("Workspace already up to date.".to_string());
     }
 
-    if workspace_has_dirty_changes(&repo_root)? {
-        return Ok(format!(
-            "⚠️ Workspace is {behind} commit(s) behind; native pull skipped because local files are dirty."
+    if state.branch.as_deref() != Some("main") {
+        return Ok(format_sync_pull_hard_stop(
+            "native pull skipped because the harness checkout is not on `main`",
+            &state,
+            &workspace_status_lines(&repo_root)?,
+            "Switch the harness checkout back to `main`, then retry sync.",
+            None,
         ));
     }
 
-    match run_git_command(&repo_root, ["pull", "--rebase", "origin", "main"]) {
-        Ok(()) => Ok(format!("Pulled {behind} remote commit(s).")),
-        Err(err) => match resolve_generated_summary_rebase_conflicts(&repo_root) {
+    if state.ahead > 0 {
+        return Ok(format_sync_pull_hard_stop(
+            "native pull skipped because the harness checkout has local commit(s) ahead of origin/main",
+            &state,
+            &workspace_status_lines(&repo_root)?,
+            "Push or inspect the local commit(s), then retry sync; RepoHub will not rebase local commits automatically.",
+            None,
+        ));
+    }
+
+    let dirty_status = workspace_status_lines(&repo_root)?;
+    let was_dirty = !dirty_status.is_empty();
+    match run_git_command(&repo_root, ["merge", "--ff-only", "origin/main", "--quiet"]) {
+        Ok(()) if was_dirty => Ok(format!(
+            "Pulled {} remote commit(s) and preserved local dirty file(s).",
+            state.behind
+        )),
+        Ok(()) => Ok(format!("Pulled {} remote commit(s).", state.behind)),
+        Err(err) => match resolve_dirty_generated_summary_fast_forward(&repo_root, &dirty_status) {
             Ok(Some(resolution)) => Ok(format!(
-                "Pulled {behind} remote commit(s). {}",
+                "Pulled {} remote commit(s). {}",
+                state.behind,
                 resolution.summary()
             )),
-            Ok(None) => {
-                let _ = run_git_command(&repo_root, ["rebase", "--abort"]);
-                Err(err)
-            }
-            Err(resolve_err) => {
-                let _ = run_git_command(&repo_root, ["rebase", "--abort"]);
-                Err(format!(
-                    "{err}\nGenerated summary conflict autoresolver stopped: {resolve_err}"
-                ))
-            }
+            Ok(None) => Ok(format_sync_pull_hard_stop(
+                "native pull stopped because local dirty files could be overwritten",
+                &state,
+                &dirty_status,
+                "Review, commit, or move the listed local file(s), then retry sync.",
+                Some(&err),
+            )),
+            Err(resolve_err) => Ok(format_sync_pull_hard_stop(
+                "native pull stopped while trying to auto-resolve generated summaries",
+                &state,
+                &dirty_status,
+                "Review the listed generated file(s), resolve the git state, then retry sync.",
+                Some(&resolve_err),
+            )),
         },
     }
+}
+
+#[derive(Clone, Debug)]
+struct WorkspaceSyncState {
+    branch: Option<String>,
+    ahead: u32,
+    behind: u32,
+}
+
+fn workspace_sync_state(repo_root: &Path) -> Result<WorkspaceSyncState, String> {
+    let branch = current_branch(repo_root)?;
+    let output = run_git(
+        repo_root,
+        ["rev-list", "--left-right", "--count", "HEAD...origin/main"],
+    )?;
+    let mut parts = output.split_whitespace();
+    let ahead = parts
+        .next()
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(0);
+    let behind = parts
+        .next()
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(0);
+    Ok(WorkspaceSyncState {
+        branch,
+        ahead,
+        behind,
+    })
+}
+
+fn format_sync_pull_hard_stop(
+    reason: &str,
+    state: &WorkspaceSyncState,
+    dirty_status: &[String],
+    next_action: &str,
+    detail: Option<&str>,
+) -> String {
+    let branch = state.branch.as_deref().unwrap_or("detached HEAD");
+    let dirty_summary = format_dirty_status_summary(dirty_status);
+    let detail = detail
+        .map(|value| format!(" Detail: {}", value.trim()))
+        .unwrap_or_default();
+    format!(
+        "⚠️ Workspace is {} commit(s) behind and {} commit(s) ahead on {branch}; {reason}. Dirty files: {dirty_summary}.{detail} Next: {next_action}",
+        state.behind, state.ahead
+    )
+}
+
+fn format_dirty_status_summary(status: &[String]) -> String {
+    if status.is_empty() {
+        return "none".to_string();
+    }
+
+    let mut parts = status
+        .iter()
+        .take(5)
+        .filter_map(|line| {
+            let path = status_line_path(line)?;
+            let code = status_line_code(line);
+            Some(format!("{} ({code}, {})", path, dirty_path_category(&path)))
+        })
+        .collect::<Vec<_>>();
+    let remaining = status.len().saturating_sub(parts.len());
+    if remaining > 0 {
+        parts.push(format!("+{remaining} more"));
+    }
+    parts.join("; ")
+}
+
+fn status_line_code(line: &str) -> String {
+    if line.len() < 2 {
+        "?".to_string()
+    } else {
+        line[..2].trim().to_string()
+    }
+}
+
+fn dirty_path_category(rel: &str) -> &'static str {
+    if rel.starts_with("repos/") {
+        "excluded repo"
+    } else if is_regenerable_generated_summary_path(rel) {
+        "generated summary"
+    } else if is_operational_state_path(rel) {
+        "operational state"
+    } else {
+        "user/source"
+    }
+}
+
+fn is_regenerable_generated_summary_path(rel: &str) -> bool {
+    rel == "README.md" || epic_index_conflict_slug(rel).is_some()
+}
+
+fn resolve_dirty_generated_summary_fast_forward(
+    repo_root: &Path,
+    dirty_status: &[String],
+) -> Result<Option<GeneratedConflictResolution>, String> {
+    let dirty_paths = dirty_status
+        .iter()
+        .filter_map(|line| status_line_path(line))
+        .collect::<Vec<_>>();
+    if dirty_paths.is_empty()
+        || dirty_paths
+            .iter()
+            .any(|path| !is_regenerable_generated_summary_path(path))
+    {
+        return Ok(None);
+    }
+
+    let mut report = GeneratedConflictResolution::default();
+    checkout_head(repo_root, &dirty_paths)?;
+    report.actions.push(format!(
+        "restored dirty generated summary files before fast-forward: {}",
+        dirty_paths.join(", ")
+    ));
+    report
+        .commands
+        .push(format!("git checkout -- {}", dirty_paths.join(" ")));
+
+    run_git_command(repo_root, ["merge", "--ff-only", "origin/main", "--quiet"])?;
+    report
+        .actions
+        .push("fast-forwarded origin/main after generated-summary restore".to_string());
+    report
+        .commands
+        .push("git merge --ff-only origin/main --quiet".to_string());
+
+    regenerate_generated_summary_paths(repo_root, &dirty_paths, &mut report)?;
+    report
+        .validation
+        .push("fast-forward completed and generated summaries regenerated".to_string());
+    report.resolved_paths.extend(dirty_paths);
+    Ok(Some(report))
+}
+
+fn regenerate_generated_summary_paths(
+    repo_root: &Path,
+    generated_paths: &[String],
+    report: &mut GeneratedConflictResolution,
+) -> Result<(), String> {
+    let mut sync_targets = BTreeSet::new();
+    for rel in generated_paths {
+        if rel == "README.md" {
+            for epic_slug in epics_with_tasks(repo_root)? {
+                let task_id = first_task_id_for_epic(repo_root, &epic_slug)?;
+                sync_targets.insert((epic_slug, task_id));
+            }
+        } else if let Some(epic_slug) = epic_index_conflict_slug(rel) {
+            for task_id in task_ids_for_epic(repo_root, &epic_slug)? {
+                sync_targets.insert((epic_slug.clone(), task_id));
+            }
+        }
+    }
+
+    if sync_targets.is_empty() {
+        return Err("no task checklists found to regenerate generated summary files".to_string());
+    }
+
+    for (epic_slug, task_id) in sync_targets {
+        run_sync_progress(repo_root, &epic_slug, &task_id)?;
+        report.commands.push(format!(
+            "python3 scripts/rh-sync-progress.py {epic_slug} {task_id}"
+        ));
+    }
+    Ok(())
+}
+
+fn checkout_head(repo_root: &Path, paths: &[String]) -> Result<(), String> {
+    let mut args = vec!["checkout".to_string(), "--".to_string()];
+    args.extend(paths.iter().cloned());
+    run_git_command_dynamic(repo_root, &args)
 }
 
 fn commit_and_push_workspace(
@@ -674,10 +861,6 @@ fn commit_and_push_harness_changes(workspace_root: &Path) -> Result<String, Stri
         &selected_paths,
         "harness cleanup",
     )
-}
-
-fn workspace_has_dirty_changes(repo_root: &Path) -> Result<bool, String> {
-    Ok(!workspace_status_lines(repo_root)?.is_empty())
 }
 
 fn workspace_status_lines(repo_root: &Path) -> Result<Vec<String>, String> {
@@ -2176,6 +2359,216 @@ mod tests {
         assert_eq!(
             fs::read_to_string(workspace.path().join("operator-notes.md")).unwrap(),
             "local notes\n"
+        );
+    }
+
+    #[test]
+    fn test_sync_pull_fast_forwards_when_dirty_file_is_preserved() {
+        let workspace = init_workspace(false);
+        fs::write(workspace.path().join("operator-notes.md"), "base notes\n").unwrap();
+        git_commit_all(workspace.path(), "add notes");
+        let remote = attach_bare_origin(workspace.path());
+        let original_head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
+
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+        fs::write(peer.join("remote-only.md"), "remote\n").unwrap();
+        git_commit_all(&peer, "remote add file");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        fs::write(workspace.path().join("operator-notes.md"), "local notes\n").unwrap();
+
+        let message = sync_pull_rebase(workspace.path()).unwrap();
+
+        assert!(
+            message.contains("preserved local dirty file"),
+            "unexpected sync message: {message}"
+        );
+        assert_ne!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            original_head
+        );
+        assert!(workspace.path().join("remote-only.md").exists());
+        assert_eq!(
+            fs::read_to_string(workspace.path().join("operator-notes.md")).unwrap(),
+            "local notes\n"
+        );
+    }
+
+    #[test]
+    fn test_sync_pull_autoresolves_dirty_generated_summaries() {
+        let workspace = init_generated_sync_workspace();
+        let remote = attach_bare_origin(workspace.path());
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+        fs::write(
+            peer.join("README.md"),
+            "# Workspace\n\nremote generated row\n",
+        )
+        .unwrap();
+        fs::write(
+            peer.join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nremote generated row\n",
+        )
+        .unwrap();
+        git_commit_all(&peer, "remote generated summaries");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        fs::write(
+            workspace.path().join("README.md"),
+            "# Workspace\n\nlocal generated row\n",
+        )
+        .unwrap();
+        fs::write(
+            workspace.path().join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nlocal generated row\n",
+        )
+        .unwrap();
+
+        let message = sync_pull_rebase(workspace.path()).unwrap();
+
+        assert!(
+            message.contains("Auto-resolved generated summary conflicts"),
+            "unexpected sync message: {message}"
+        );
+        assert!(fs::read_to_string(workspace.path().join("README.md"))
+            .unwrap()
+            .contains("synced E0001-demo T001"));
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap()
+        );
+    }
+
+    #[test]
+    fn test_sync_pull_stops_for_dirty_file_that_would_be_overwritten() {
+        let workspace = init_workspace(false);
+        fs::write(workspace.path().join("operator-notes.md"), "base notes\n").unwrap();
+        git_commit_all(workspace.path(), "add notes");
+        let remote = attach_bare_origin(workspace.path());
+        let original_head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
+
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+        fs::write(peer.join("operator-notes.md"), "remote notes\n").unwrap();
+        git_commit_all(&peer, "remote notes");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        fs::write(workspace.path().join("operator-notes.md"), "local notes\n").unwrap();
+
+        let message = sync_pull_rebase(workspace.path()).unwrap();
+
+        assert!(
+            message.starts_with("⚠️"),
+            "unexpected sync message: {message}"
+        );
+        assert!(message.contains("could be overwritten"));
+        assert!(message.contains("operator-notes.md"));
+        assert!(message.contains("user/source"));
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            original_head
+        );
+        assert_eq!(
+            fs::read_to_string(workspace.path().join("operator-notes.md")).unwrap(),
+            "local notes\n"
+        );
+    }
+
+    #[test]
+    fn test_sync_pull_stops_for_untracked_file_that_would_be_overwritten() {
+        let workspace = init_workspace(false);
+        let remote = attach_bare_origin(workspace.path());
+        let original_head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
+
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+        fs::write(peer.join("new-upstream.md"), "remote\n").unwrap();
+        git_commit_all(&peer, "remote new upstream");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        fs::write(
+            workspace.path().join("new-upstream.md"),
+            "local untracked\n",
+        )
+        .unwrap();
+
+        let message = sync_pull_rebase(workspace.path()).unwrap();
+
+        assert!(
+            message.starts_with("⚠️"),
+            "unexpected sync message: {message}"
+        );
+        assert!(message.contains("new-upstream.md"));
+        assert!(message.contains("??"));
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            original_head
+        );
+        assert_eq!(
+            fs::read_to_string(workspace.path().join("new-upstream.md")).unwrap(),
+            "local untracked\n"
+        );
+    }
+
+    #[test]
+    fn test_sync_pull_stops_for_local_commits_without_rebase() {
+        let workspace = init_workspace(false);
+        let remote = attach_bare_origin(workspace.path());
+        let original_head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
+
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+        fs::write(peer.join("remote-only.md"), "remote\n").unwrap();
+        git_commit_all(&peer, "remote add file");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        fs::write(workspace.path().join("local-only.md"), "local\n").unwrap();
+        git_commit_all(workspace.path(), "local unpushed commit");
+
+        let message = sync_pull_rebase(workspace.path()).unwrap();
+
+        assert!(
+            message.starts_with("⚠️"),
+            "unexpected sync message: {message}"
+        );
+        assert!(message.contains("local commit(s) ahead"));
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD~1"]).unwrap(),
+            original_head
+        );
+    }
+
+    #[test]
+    fn test_sync_pull_ignores_dirty_repos_directory_when_fast_forwarding() {
+        let workspace = init_workspace(true);
+        fs::create_dir_all(workspace.path().join("repos/km-payment/src")).unwrap();
+        fs::write(
+            workspace.path().join("repos/km-payment/src/index.ts"),
+            "local source\n",
+        )
+        .unwrap();
+        let remote = attach_bare_origin(workspace.path());
+
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+        fs::write(peer.join("remote-only.md"), "remote\n").unwrap();
+        git_commit_all(&peer, "remote add file");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        let message = sync_pull_rebase(workspace.path()).unwrap();
+
+        assert_eq!(message, "Pulled 1 remote commit(s).");
+        assert!(workspace.path().join("remote-only.md").exists());
+        assert_eq!(
+            fs::read_to_string(workspace.path().join("repos/km-payment/src/index.ts")).unwrap(),
+            "local source\n"
         );
     }
 

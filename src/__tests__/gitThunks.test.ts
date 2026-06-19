@@ -224,21 +224,38 @@ describe("gitThunks", () => {
     expect(store.getState().uiPrefs.notifications).toEqual([]);
   });
 
-  it("runHarnessGitCleanup surfaces a warning when origin pull is skipped by dirty files", async () => {
+  it("runHarnessGitCleanup surfaces actionable warnings when origin pull needs human action", async () => {
     mockSyncWorkspaceHarnessChanges.mockResolvedValue(
       "Operational state already matches main; nothing to push.",
     );
     mockSyncWorkspaceOnPiStart.mockResolvedValue(
-      "⚠️ Workspace is 3 commit(s) behind; native pull skipped because local files are dirty.",
+      "⚠️ Workspace is 3 commit(s) behind and 0 commit(s) ahead on main; native pull stopped because local dirty files could be overwritten. Dirty files: operator-notes.md (M, user/source). Next: Review, commit, or move the listed local file(s), then retry sync.",
     );
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
 
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
 
-    expect(store.getState().uiPrefs.notifications[0]?.message).toBe(
-      "⚠️ Workspace is 3 commit(s) behind; native pull skipped because local files are dirty.",
+    expect(store.getState().uiPrefs.notifications[0]?.message).toContain(
+      "native pull stopped because local dirty files could be overwritten",
     );
+    expect(store.getState().uiPrefs.notifications[0]?.message).toContain("operator-notes.md");
+    expect(store.getState().uiPrefs.notifications[0]?.message).toContain("Next: Review");
+  });
+
+  it("runHarnessGitCleanup keeps safe auto-resolved pull messages quiet", async () => {
+    mockSyncWorkspaceHarnessChanges.mockResolvedValue(
+      "Operational state already matches main; nothing to push.",
+    );
+    mockSyncWorkspaceOnPiStart.mockResolvedValue(
+      "Pulled 3 remote commit(s) and preserved local dirty file(s).",
+    );
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
+
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
   });
 
   it("runHarnessGitCleanup is disabled by default in dev builds", async () => {
