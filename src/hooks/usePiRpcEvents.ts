@@ -65,14 +65,13 @@ import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
 import { flushPendingGitSync, loadAllGitStatus } from "../store/thunks/gitThunks";
 import { syncWorkspaceOnPiStart } from "../services/git";
 import { isNativePiGitSyncEnabled } from "../lib/nativeGitSync";
-
-const TURN_DONE_GIT_SYNC_RETRY_DELAY_MS = 150;
-
-function compactionLabel(reason: string): string {
-  if (reason === "manual") return "Compacting context...";
-  if (reason === "overflow") return "Context overflow detected, Auto-compacting...";
-  return "Auto-compacting...";
-}
+import {
+  TURN_DONE_GIT_SYNC_RETRY_DELAY_MS,
+  compactionLabel,
+  piRpcDiffRecordSessionId,
+  resolvePiRpcCockpitSessionId,
+  shouldHandlePiRpcSessionEvent,
+} from "./piRpcEventRouting";
 
 export interface PiRpcEventSetters {
   /** Data-only setters (no UI visibility mutations — A14 compliant) */
@@ -167,12 +166,8 @@ export function usePiRpcEvents(
     /* Reset turn guard on session switch */
     turnActiveRef.current = false;
 
-    const resolveCockpitSessionId = (payloadCockpitSessionId?: number): number | null => {
-      if (cockpitSid === null) return null;
-      if (payloadCockpitSessionId !== undefined && payloadCockpitSessionId !== cockpitSid)
-        return null;
-      return cockpitSid;
-    };
+    const resolveCockpitSessionId = (payloadCockpitSessionId?: number): number | null =>
+      resolvePiRpcCockpitSessionId({ cockpitSessionId: cockpitSid, payloadCockpitSessionId });
 
     const diffRecordIdForPath = (
       toolCallId: string | undefined,
@@ -180,7 +175,7 @@ export function usePiRpcEvents(
       diffPayload?: PiRpcDiffPayload,
     ): string =>
       buildPiRpcDiffRecordId({
-        sessionId: cockpitSid ?? -1,
+        sessionId: piRpcDiffRecordSessionId(cockpitSid),
         toolCallId,
         path: canonicalizeDiffPath(path, workspaceRoot),
         payloadIdentity: diffPayload ? diffPayloadIdentity(diffPayload) : undefined,
@@ -257,7 +252,14 @@ export function usePiRpcEvents(
     const setupListeners = async () => {
       listeners.push(
         await onPiRpcStatus((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           const { status: st, message } = payload;
           if (st === "connected") {
             dispatch(sessionConnected(payload.sessionId));
@@ -291,7 +293,14 @@ export function usePiRpcEvents(
 
       listeners.push(
         await onPiRpcText((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           ensureTurnRunning();
           dispatch(textReceived({ sessionId: payload.sessionId, delta: payload.delta }));
         }),
@@ -299,7 +308,14 @@ export function usePiRpcEvents(
 
       listeners.push(
         await onPiRpcThinking((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           ensureTurnRunning();
           dispatch(thinkingReceived({ sessionId: payload.sessionId, delta: payload.delta }));
         }),
@@ -307,7 +323,14 @@ export function usePiRpcEvents(
 
       listeners.push(
         await onPiRpcThinkingEnd((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           dispatch(thinkingEnded(payload.sessionId));
           refreshPiRpcStats(sid);
         }),
@@ -315,14 +338,28 @@ export function usePiRpcEvents(
 
       listeners.push(
         await onPiRpcMessageEnd((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           refreshPiRpcStats(sid);
         }),
       );
 
       listeners.push(
         await onPiRpcToolUse((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           ensureTurnRunning();
           // Track tool metadata keyed by tool use ID for reliable result annotation
           rememberToolInfo(toolInfoMapRef.current, payload);
@@ -339,7 +376,14 @@ export function usePiRpcEvents(
 
       listeners.push(
         await onPiRpcToolCallUpdate((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           ensureTurnRunning();
           dispatch(
             toolCallUpdate({
@@ -354,7 +398,14 @@ export function usePiRpcEvents(
 
       listeners.push(
         await onPiRpcToolResult((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           const toolInfo = takeToolInfo(toolInfoMapRef.current, payload.toolUseId);
           const resultCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
           const diffRecordId =
@@ -397,7 +448,14 @@ export function usePiRpcEvents(
 
       listeners.push(
         await onPiRpcFileEditing((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           const targetCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
           if (targetCockpitSessionId === null) return;
           dispatch(fileEditing({ sessionId: targetCockpitSessionId, path: payload.filePath }));
@@ -406,7 +464,14 @@ export function usePiRpcEvents(
 
       listeners.push(
         await onPiRpcFileEdited((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           const targetCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
           if (targetCockpitSessionId === null) return;
           const canonicalPath = canonicalizeDiffPath(payload.filePath, workspaceRoot);
@@ -431,7 +496,14 @@ export function usePiRpcEvents(
 
       listeners.push(
         await onPiRpcQuestion((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           dispatch(
             questionReceived({
               sessionId: payload.sessionId,
@@ -447,7 +519,14 @@ export function usePiRpcEvents(
 
       listeners.push(
         await onPiRpcDone((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           turnActiveRef.current = false;
           compactionActive = false;
           setters.setIsCompacting(false);
@@ -461,7 +540,14 @@ export function usePiRpcEvents(
 
       listeners.push(
         await onPiRpcCompactionStart((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           const label = compactionLabel(payload.reason);
           const wasCompacting = compactionActive;
           compactionActive = true;
@@ -476,7 +562,14 @@ export function usePiRpcEvents(
 
       listeners.push(
         await onPiRpcCompactionEnd((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           compactionActive = false;
           setters.setIsCompacting(false);
           setters.setCompactionLabel(null);
@@ -499,7 +592,14 @@ export function usePiRpcEvents(
 
       listeners.push(
         await onPiRpcResponse((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           handlePiRpcResponse({
             payload,
             sessionId,
@@ -512,7 +612,14 @@ export function usePiRpcEvents(
 
       listeners.push(
         await onPiRpcError((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           if (payload.isContextOverflow) {
             const label = compactionLabel("overflow");
             setters.setCompactionLabel(label);
@@ -535,7 +642,14 @@ export function usePiRpcEvents(
 
       listeners.push(
         await onPiRpcClaudeCommands((payload) => {
-          if (cancelled || payload.sessionId !== sid) return;
+          if (
+            !shouldHandlePiRpcSessionEvent({
+              cancelled,
+              payloadSessionId: payload.sessionId,
+              activeSessionId: sid,
+            })
+          )
+            return;
           setClaudeCommands(payload.commands ?? []);
         }),
       );

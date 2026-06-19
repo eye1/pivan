@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 // ── Types ──
@@ -53,8 +53,11 @@ import { SettingsModal } from "../components/PiSettingsModal";
 import { usePiRpcEvents } from "../hooks/usePiRpcEvents";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { usePiAutocomplete } from "../hooks/usePiAutocomplete";
+import { useActivityAutoScroll } from "../hooks/useActivityAutoScroll";
 import { selectPiRpcActivityLogForSession } from "../store/selectors/piRpcSelectors";
 import { ActivityFeed } from "../components/ActivityFeed";
+import { PiHarnessInputBar } from "../components/PiHarnessInputBar";
+import { PiHarnessStatusBar } from "../components/PiHarnessStatusBar";
 
 // ── Main component ──
 
@@ -63,22 +66,6 @@ interface PiHarnessPanelProps {
   cockpitSessionId?: number | null;
   focusCounter?: number;
   onRename?: (name: string) => void;
-}
-
-/** Return explicit static CSS class for autocomplete source badge (no template literals). */
-function acSourceClass(source: string): string {
-  switch (source) {
-    case "extension":
-      return "pi-ac-source-extension";
-    case "prompt":
-      return "pi-ac-source-prompt";
-    case "skill":
-      return "pi-ac-source-skill";
-    case "claude-command":
-      return "pi-ac-source-claude-command";
-    default:
-      return "pi-ac-source-builtin";
-  }
 }
 
 /**
@@ -96,21 +83,10 @@ export function PiHarnessPanel({
 }: PiHarnessPanelProps) {
   const dispatch = useAppDispatch();
   const [inputText, setInputText] = useState("");
-  const [autoScroll, setAutoScroll] = useState(true);
-  const activityFeedRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
-  const activityFeedContentRef = useRef<HTMLDivElement | null>(null);
-  const activityFeedBottomRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingCockpitPromptRef = useRef<string | null>(null);
   const lastSentInputRef = useRef<string | null>(null);
-  const lastActivityScrollTopRef = useRef(0);
-  const programmaticActivityScrollRef = useRef(false);
-  const transientUserScrollIntentRef = useRef<"up" | "down" | null>(null);
-  const pointerScrollActiveRef = useRef(false);
-  const touchScrollActiveRef = useRef(false);
-  const autoScrollRef = useRef(autoScroll);
-  const pendingAutoScrollFrameRef = useRef<number | null>(null);
 
   // ── Session-scoped data state (written by Pi RPC events only) ──
   const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
@@ -307,79 +283,17 @@ export function PiHarnessPanel({
     void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
   }, [isConnected, sessionId, settingsData]);
 
-  // ── Auto-scroll ──
-  useEffect(() => {
-    autoScrollRef.current = autoScroll;
-  }, [autoScroll]);
-
-  const scrollActivityFeedToBottom = useCallback(() => {
-    const el = activityFeedRef.current;
-    if (!el) return;
-    const applyScroll = () => {
-      if (!autoScrollRef.current) return;
-      const maxScrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
-      programmaticActivityScrollRef.current = true;
-      el.scrollTop = maxScrollTop;
-      activityFeedBottomRef.current?.scrollIntoView?.({ block: "end" });
-      el.scrollTop = Math.max(0, el.scrollHeight - el.clientHeight);
-      lastActivityScrollTopRef.current = el.scrollTop;
-      window.requestAnimationFrame(() => {
-        window.requestAnimationFrame(() => {
-          programmaticActivityScrollRef.current = false;
-        });
-      });
-    };
-    applyScroll();
-    window.requestAnimationFrame(applyScroll);
-  }, []);
-
-  const scheduleActivityFeedFollow = useCallback(() => {
-    if (!autoScrollRef.current || pendingAutoScrollFrameRef.current !== null) return;
-    pendingAutoScrollFrameRef.current = window.requestAnimationFrame(() => {
-      pendingAutoScrollFrameRef.current = null;
-      if (autoScrollRef.current) scrollActivityFeedToBottom();
-    });
-  }, [scrollActivityFeedToBottom]);
-
-  useEffect(() => {
-    const endPointerScroll = () => {
-      pointerScrollActiveRef.current = false;
-    };
-    window.addEventListener("pointerup", endPointerScroll);
-    window.addEventListener("pointercancel", endPointerScroll);
-    return () => {
-      window.removeEventListener("pointerup", endPointerScroll);
-      window.removeEventListener("pointercancel", endPointerScroll);
-      if (pendingAutoScrollFrameRef.current !== null) {
-        window.cancelAnimationFrame(pendingAutoScrollFrameRef.current);
-      }
-    };
-  }, []);
-
-  useLayoutEffect(() => {
-    if (!autoScroll) return;
-    scheduleActivityFeedFollow();
-  }, [activityLog, autoScroll, isRunning, scheduleActivityFeedFollow]);
-
-  useEffect(() => {
-    const content = activityFeedContentRef.current;
-    if (!content || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => {
-      scheduleActivityFeedFollow();
-    });
-    observer.observe(content);
-    return () => observer.disconnect();
-  }, [scheduleActivityFeedFollow]);
-
-  useEffect(() => {
-    const content = activityFeedContentRef.current;
-    if (!content || typeof MutationObserver === "undefined") return;
-    const observer = new MutationObserver(() => {
-      scheduleActivityFeedFollow();
-    });
-    observer.observe(content, { childList: true, characterData: true, subtree: true });
-    return () => observer.disconnect();
-  }, [scheduleActivityFeedFollow]);
+  const {
+    activityFeedRef,
+    activityFeedContentRef,
+    activityFeedBottomRef,
+    handleScroll,
+    handleActivityWheel,
+    handleActivityPointerDown,
+    handleActivityTouchStart,
+    handleActivityTouchEnd,
+    handleActivityKeyDown,
+  } = useActivityAutoScroll({ activityVersion: activityLog, isRunning });
 
   useEffect(() => {
     const textarea = inputRef.current;
@@ -391,74 +305,6 @@ export function PiHarnessPanel({
     textarea.style.height = `${nextHeight}px`;
     textarea.style.overflowY = textarea.scrollHeight > maxHeight ? "auto" : "hidden";
   }, [inputText]);
-
-  const setAutoScrollMode = useCallback((enabled: boolean) => {
-    autoScrollRef.current = enabled;
-    setAutoScroll(enabled);
-  }, []);
-
-  const handleActivityWheel = useCallback((event: React.WheelEvent<HTMLDivElement>) => {
-    if (event.deltaY < 0) transientUserScrollIntentRef.current = "up";
-    else if (event.deltaY > 0) transientUserScrollIntentRef.current = "down";
-  }, []);
-
-  const handleActivityPointerDown = useCallback((event: React.PointerEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) return;
-    pointerScrollActiveRef.current = true;
-  }, []);
-
-  const handleActivityTouchStart = useCallback(() => {
-    touchScrollActiveRef.current = true;
-  }, []);
-
-  const handleActivityTouchEnd = useCallback(() => {
-    touchScrollActiveRef.current = false;
-  }, []);
-
-  const handleActivityKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (["ArrowUp", "PageUp", "Home"].includes(event.key)) {
-      transientUserScrollIntentRef.current = "up";
-    }
-    if (["ArrowDown", "PageDown", "End", " "].includes(event.key)) {
-      transientUserScrollIntentRef.current = "down";
-    }
-  }, []);
-
-  const handleScroll = useCallback(() => {
-    const el = activityFeedRef.current;
-    if (!el) return;
-    const currentTop = el.scrollTop;
-    const distanceFromBottom = el.scrollHeight - currentTop - el.clientHeight;
-    const isAtBottom = distanceFromBottom <= 4;
-    const hasUserScrollGesture = Boolean(
-      transientUserScrollIntentRef.current ||
-      pointerScrollActiveRef.current ||
-      touchScrollActiveRef.current,
-    );
-
-    if (isAtBottom) {
-      setAutoScrollMode(true);
-      transientUserScrollIntentRef.current = null;
-      lastActivityScrollTopRef.current = currentTop;
-      return;
-    }
-
-    const isProgrammaticForwardScroll =
-      programmaticActivityScrollRef.current && currentTop >= lastActivityScrollTopRef.current - 1;
-    if (isProgrammaticForwardScroll) {
-      lastActivityScrollTopRef.current = currentTop;
-      return;
-    }
-
-    if (hasUserScrollGesture) {
-      setAutoScrollMode(false);
-      if (!pointerScrollActiveRef.current && !touchScrollActiveRef.current) {
-        transientUserScrollIntentRef.current = null;
-      }
-    }
-
-    lastActivityScrollTopRef.current = currentTop;
-  }, [setAutoScrollMode]);
 
   // ── Execute a command action ──
   const executeAction = useCallback(
@@ -725,97 +571,39 @@ export function PiHarnessPanel({
       </div>
 
       {/* Input bar */}
-      <div className="pi-status-bar">
-        <span className={`pi-status-dot ${isCompacting ? "running" : status}`} />
-        <span className="pi-status-text">
-          {isCompacting ? (compactionLabel ?? "Auto-compacting...") : status}
-        </span>
-        <span className="pi-status-spacer" />
-        {currentModel && (
-          <span
-            className="pi-current-model"
-            title="Click to change model"
-            onClick={() => {
-              setUserClosedModelPicker(false);
-              void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_available_models" }));
-            }}
-          >
-            {currentModel}
-          </span>
-        )}
-        {currentThinkingLevel && (
-          <button
-            type="button"
-            className="pi-thinking-level"
-            title="Open Pi settings"
-            onClick={() => {
-              setUserRequestedSettings(true);
-              setUserClosedSettings(false);
-              void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
-            }}
-          >
-            Think: {currentThinkingLevel}
-          </button>
-        )}
-        <span className="pi-context-bar">
-          <span className="pi-context-fill" style={{ width: `${Math.min(contextPct, 100)}%` }} />
-        </span>
-        <span className="pi-status-info">{Math.round(contextPct)}%</span>
-        {turnCount > 0 && (
-          <span className="pi-token-stat" title={`Turns: ${turnCount}`}>
-            ⟳{turnCount}
-          </span>
-        )}
-        <span className="pi-status-info">${sessionCost.toFixed(2)}</span>
-      </div>
-      <div className="pi-input-bar">
-        {showAutocomplete && autocompleteItems.length > 0 && (
-          <div className="pi-autocomplete" ref={acRef}>
-            {autocompleteItems.map((item, i) => (
-              <div
-                key={item.name}
-                className={`pi-autocomplete-item${i === autocompleteIdx ? " pi-autocomplete-selected" : ""}`}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  setInputText(`/${item.name} `);
-                  // autocomplete hook manages showAutocomplete via handleAutocompleteKeyDown
-                }}
-              >
-                <span className={`pi-ac-source ${acSourceClass(item.source)}`}>
-                  {(item.source || "builtin").charAt(0).toUpperCase()}
-                </span>
-                <span className="pi-autocomplete-name">/{item.name}</span>
-                {item.description && (
-                  <span className="pi-autocomplete-desc">{item.description}</span>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-        <textarea
-          ref={inputRef}
-          className="pi-input-textarea"
-          placeholder={!isConnected ? "Connecting..." : "Type a message for pi..."}
-          value={inputText}
-          onChange={(e) => setInputText(e.target.value)}
-          onKeyDown={handleKeyDown}
-          disabled={!isConnected}
-          rows={2}
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          data-gramm="false"
-          data-gramm_editor="false"
-        />
-        <button
-          className="secondary-button"
-          onClick={() => handleSend()}
-          disabled={!isConnected || isRunning || isCompacting || !inputText.trim()}
-        >
-          Send
-        </button>
-      </div>
+      <PiHarnessStatusBar
+        status={status}
+        isCompacting={isCompacting}
+        compactionLabel={compactionLabel}
+        currentModel={currentModel}
+        currentThinkingLevel={currentThinkingLevel}
+        contextPct={contextPct}
+        turnCount={turnCount}
+        sessionCost={sessionCost}
+        onOpenModelPicker={() => {
+          setUserClosedModelPicker(false);
+          void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_available_models" }));
+        }}
+        onOpenSettings={() => {
+          setUserRequestedSettings(true);
+          setUserClosedSettings(false);
+          void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
+        }}
+      />
+      <PiHarnessInputBar
+        inputRef={inputRef}
+        acRef={acRef}
+        inputText={inputText}
+        isConnected={isConnected}
+        isRunning={isRunning}
+        isCompacting={isCompacting}
+        showAutocomplete={showAutocomplete}
+        autocompleteItems={autocompleteItems}
+        autocompleteIdx={autocompleteIdx}
+        onInputChange={setInputText}
+        onKeyDown={handleKeyDown}
+        onSend={() => handleSend()}
+      />
 
       {/* Model picker modal — visibility derived from data presence */}
       {showModelPicker && (

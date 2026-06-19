@@ -1,0 +1,163 @@
+import React from "react";
+import { hasUnsafePiMarkdownProtocol, splitRawPiMarkdownUrlMatch } from "../../lib/piMarkdown";
+
+export type PiMarkdownLinkHandler = (href: string | undefined) => void;
+
+function SafeLink({
+  href,
+  children,
+  onOpenMarkdownLink,
+}: {
+  href: string;
+  children: React.ReactNode;
+  onOpenMarkdownLink?: PiMarkdownLinkHandler;
+}) {
+  const trimmedHref = href.trim();
+  if (!trimmedHref || trimmedHref.startsWith("#") || hasUnsafePiMarkdownProtocol(trimmedHref)) {
+    return <span className="pi-safelink">{children}</span>;
+  }
+
+  return (
+    <button
+      type="button"
+      className="markdown-link-button pi-markdown-link-button"
+      onClick={() => onOpenMarkdownLink?.(trimmedHref)}
+    >
+      {children}
+    </button>
+  );
+}
+
+function renderInlineMarkdown(
+  text: string,
+  onOpenMarkdownLink?: PiMarkdownLinkHandler,
+): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  const pattern = /(\*\*([^*]+)\*\*|`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|(https?:\/\/[^\s<>()]+))/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(text)) !== null) {
+    if (match.index > lastIndex) nodes.push(text.slice(lastIndex, match.index));
+    const key = `${match.index}:${match[0]}`;
+    if (match[2]) nodes.push(<strong key={key}>{match[2]}</strong>);
+    else if (match[3]) nodes.push(<code key={key}>{match[3]}</code>);
+    else if (match[4] && match[5]) {
+      nodes.push(
+        <SafeLink key={key} href={match[5]} onOpenMarkdownLink={onOpenMarkdownLink}>
+          {match[4]}
+        </SafeLink>,
+      );
+    } else if (match[6]) {
+      const { href, trailingPunctuation } = splitRawPiMarkdownUrlMatch(match[6]);
+      nodes.push(
+        <SafeLink key={key} href={href} onOpenMarkdownLink={onOpenMarkdownLink}>
+          {href}
+        </SafeLink>,
+      );
+      if (trailingPunctuation) nodes.push(trailingPunctuation);
+    }
+    lastIndex = pattern.lastIndex;
+  }
+  if (lastIndex < text.length) nodes.push(text.slice(lastIndex));
+  return nodes;
+}
+
+function SimplePiMarkdown({
+  text,
+  onOpenMarkdownLink,
+}: {
+  text: string;
+  onOpenMarkdownLink?: PiMarkdownLinkHandler;
+}) {
+  const lines = text.split("\n");
+  const blocks: React.ReactNode[] = [];
+  let listItems: React.ReactNode[][] = [];
+  let codeBlock: string[] | null = null;
+
+  function flushList() {
+    if (listItems.length === 0) return;
+    const key = `list:${blocks.length}`;
+    blocks.push(
+      <ul key={key}>
+        {listItems.map((item, index) => (
+          <li key={index}>{item}</li>
+        ))}
+      </ul>,
+    );
+    listItems = [];
+  }
+
+  function flushCodeBlock() {
+    if (!codeBlock) return;
+    const key = `code:${blocks.length}`;
+    blocks.push(
+      <pre key={key} className="pi-entry-pre pi-entry-markdown-code">
+        {codeBlock.join("\n")}
+      </pre>,
+    );
+    codeBlock = null;
+  }
+
+  lines.forEach((line, index) => {
+    if (/^\s*```/.test(line)) {
+      flushList();
+      if (codeBlock) flushCodeBlock();
+      else codeBlock = [];
+      return;
+    }
+
+    if (codeBlock) {
+      codeBlock.push(line);
+      return;
+    }
+
+    const heading = /^(#{1,3})\s+(.+)$/.exec(line);
+    const bullet = /^\s*[-*+]\s+(.+)$/.exec(line);
+    if (bullet) {
+      listItems.push(renderInlineMarkdown(bullet[1], onOpenMarkdownLink));
+      return;
+    }
+    flushList();
+    if (heading) {
+      const Tag = heading[1].length === 1 ? "h3" : heading[1].length === 2 ? "h4" : "h5";
+      blocks.push(
+        React.createElement(
+          Tag,
+          { key: index },
+          renderInlineMarkdown(heading[2], onOpenMarkdownLink),
+        ),
+      );
+    } else if (line.trim() === "") {
+      blocks.push(<br key={index} />);
+    } else {
+      blocks.push(<p key={index}>{renderInlineMarkdown(line, onOpenMarkdownLink)}</p>);
+    }
+  });
+  flushList();
+  flushCodeBlock();
+  return <>{blocks}</>;
+}
+
+export function PiTextBody({
+  text,
+  renderMarkdown,
+  onOpenMarkdownLink,
+}: {
+  text: string;
+  renderMarkdown: boolean;
+  onOpenMarkdownLink?: PiMarkdownLinkHandler;
+}) {
+  if (renderMarkdown) {
+    return (
+      <div className="pi-entry-body pi-entry-markdown">
+        <SimplePiMarkdown text={text} onOpenMarkdownLink={onOpenMarkdownLink} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="pi-entry-body">
+      <pre className="pi-entry-pre">{text}</pre>
+    </div>
+  );
+}

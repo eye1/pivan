@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
 import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
+import { useCockpitAiMessageBrowser } from "../hooks/useCockpitAiMessageBrowser";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import type { RootState } from "../store/store";
@@ -27,7 +28,6 @@ import {
 } from "../store/thunks/workspaceThunks";
 import { cockpitDiffSelected, cockpitFollowLatestSet } from "../store/slices/sessionsSlice";
 import { cockpitRailPanelSet, workspaceErrorSet } from "../store/slices/uiPrefsSlice";
-import { type PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { agentDiffTabOpened } from "../store/slices/tabsSlice";
 import type { OpenTab, TaskSummary } from "../types";
 import { findTaskForPath, parseChecklistDocument, parseTraceDocument } from "../parsers";
@@ -43,9 +43,9 @@ import { CockpitTurnTimeline } from "../components/CockpitTurnTimeline";
 import { PiTextBody } from "../components/PiActivityEntry";
 import { getTurnFiles, getVisibleTurns } from "../lib/cockpit";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
-import { LazyActivityDetails } from "../components/LazyActivityDetails";
 import { workspaceRelativePath } from "../utils";
-import { deriveAiSessionContext, type FailedToolCallSummary } from "../lib/aiSessionContext";
+import { CockpitGeneralWidgets } from "../components/CockpitGeneralWidgets";
+import { deriveAiSessionContext } from "../lib/aiSessionContext";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
 
 // TaskCockpitPane — main live cockpit surface.
@@ -88,145 +88,6 @@ function makeArtifactTab(
     isReadOnly: true,
     kind: "task-artifact",
   };
-}
-
-type CockpitToolCallEntry = {
-  id: string;
-  name: string;
-  input: unknown;
-  ts: number;
-  result: Extract<PiRpcActivityEntry, { type: "tool-result" }> | null;
-};
-
-function toolInputPath(input: unknown): string | null {
-  const raw = input as Record<string, unknown> | undefined;
-  const path = raw?.file_path ?? raw?.path;
-  return typeof path === "string" && path ? path : null;
-}
-
-function toolInputSummary(name: string, input: unknown): string {
-  const raw = input as Record<string, unknown> | undefined;
-  const path = toolInputPath(input);
-  if (path) return path;
-  const command = raw?.command;
-  if (typeof command === "string" && command) return command;
-  if (name === "bash") return "shell command";
-  try {
-    const json = JSON.stringify(input ?? {});
-    return json.length > 120 ? `${json.slice(0, 120)}…` : json;
-  } catch {
-    return "tool input";
-  }
-}
-
-function formatToolInput(name: string, input: unknown): string {
-  const raw = input as Record<string, unknown> | undefined;
-  const command = raw?.command;
-  if (typeof command === "string" && command) return command;
-  if (name.toLowerCase() === "bash") return toolInputSummary(name, input);
-  try {
-    return JSON.stringify(input ?? {}, null, 2);
-  } catch {
-    return String(input ?? "");
-  }
-}
-
-function toolCategoryLabel(name: string, input: unknown): string {
-  const raw = input as Record<string, unknown> | undefined;
-  if (name.toLowerCase() === "bash") return "shell";
-  if (typeof raw?.query === "string") return "search";
-  if (typeof raw?.url === "string") return "network";
-  if (toolInputPath(input)) return "file";
-  return "tool";
-}
-
-function formatToolResultPreview(call: CockpitToolCallEntry, maxChars = 180): string {
-  if (!call.result) return "Still running";
-  const text =
-    call.result.resultMeta ?? call.result.content ?? (call.result.isError ? "failed" : "completed");
-  return truncatePreview(text, maxChars);
-}
-
-function formatToolResultDetails(
-  result: Extract<PiRpcActivityEntry, { type: "tool-result" }>,
-): string {
-  const parts = [result.resultMeta, result.content].filter(
-    (part): part is string => typeof part === "string" && part.trim().length > 0,
-  );
-  return parts.length > 0 ? parts.join("\n\n") : result.isError ? "failed" : "completed";
-}
-
-const FILE_ACTIVITY_TOOL_NAMES = new Set(["read", "edit", "write"]);
-
-function isGeneralToolCall(entry: Extract<PiRpcActivityEntry, { type: "tool-use" }>): boolean {
-  return !FILE_ACTIVITY_TOOL_NAMES.has(entry.name.toLowerCase());
-}
-
-function buildCockpitToolCallEntries(log: PiRpcActivityEntry[]): CockpitToolCallEntry[] {
-  const resultsByToolId = new Map<string, Extract<PiRpcActivityEntry, { type: "tool-result" }>>();
-  for (const entry of log) {
-    if (entry.type === "tool-result") resultsByToolId.set(entry.toolUseId, entry);
-  }
-  return log
-    .filter(
-      (entry): entry is Extract<PiRpcActivityEntry, { type: "tool-use" }> =>
-        entry.type === "tool-use" && isGeneralToolCall(entry),
-    )
-    .map((entry) => ({
-      id: entry.id,
-      name: entry.name,
-      input: entry.input,
-      ts: entry.ts,
-      result: resultsByToolId.get(entry.id) ?? null,
-    }))
-    .sort((left, right) => right.ts - left.ts);
-}
-
-function CockpitToolCallBody({ call }: { call: CockpitToolCallEntry }) {
-  return (
-    <div className="task-cockpit-tool-call-body">
-      <div className="task-cockpit-tool-call-section">
-        <strong>Input</strong>
-        <pre>{formatToolInput(call.name, call.input)}</pre>
-      </div>
-      {call.result ? (
-        <div className="task-cockpit-tool-call-section task-cockpit-tool-call-result">
-          <strong>Result</strong>
-          <pre>{formatToolResultDetails(call.result)}</pre>
-        </div>
-      ) : (
-        <div className="task-cockpit-tool-call-section task-cockpit-tool-call-result pending">
-          <strong>Result</strong>
-          <span>Waiting for Pi RPC result…</span>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function formatFailedToolInput(call: FailedToolCallSummary): string {
-  if (call.input !== undefined) return formatToolInput(call.name, call.input);
-  return call.summary;
-}
-
-function FailedToolCallBody({ call }: { call: FailedToolCallSummary }) {
-  return (
-    <div className="task-cockpit-tool-call-body">
-      <div className="task-cockpit-tool-call-section">
-        <strong>Input</strong>
-        <pre>{formatFailedToolInput(call)}</pre>
-      </div>
-      <div className="task-cockpit-tool-call-section task-cockpit-tool-call-result">
-        <strong>Result</strong>
-        <pre>{call.result}</pre>
-      </div>
-    </div>
-  );
-}
-
-function truncatePreview(text: string, maxChars = 560): string {
-  if (text.length <= maxChars) return text;
-  return `${text.slice(0, maxChars).trimEnd()}…`;
 }
 
 export function TaskCockpitPane() {
@@ -274,8 +135,6 @@ export function TaskCockpitPane() {
   const cockpitFollowLatest = useAppSelector(selectCockpitFollowLatest);
 
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
-  const [isAiPinnedToLatest, setIsAiPinnedToLatest] = useState(true);
-  const [selectedAiMessageId, setSelectedAiMessageId] = useState<string | null>(null);
   const workspaceRoot = workspace?.root ?? null;
 
   const checklistTab = makeArtifactTab(
@@ -289,60 +148,28 @@ export function TaskCockpitPane() {
   const structuredChecklist = checklistTab ? parseChecklistDocument(checklistContent) : null;
   const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
   const visibleTurns = useMemo(() => getVisibleTurns(turns), [turns]);
-  const cockpitToolCalls = useMemo(
-    () => buildCockpitToolCallEntries(piRpcActivityLog),
-    [piRpcActivityLog],
-  );
   const aiSessionContext = useMemo(
     () => deriveAiSessionContext(piRpcActivityLog),
     [piRpcActivityLog],
   );
-  const browsableAiMessages = useMemo(() => {
-    const assistantMessages = aiSessionContext.messages.filter(
-      (message) => message.kind === "assistant",
-    );
-    return assistantMessages.length > 0
-      ? assistantMessages
-      : aiSessionContext.messages.filter((message) => message.kind === "thinking");
-  }, [aiSessionContext.messages]);
-  const latestAiMessage = browsableAiMessages[0] ?? null;
-  const aiMessageCounts = useMemo(
-    () =>
-      aiSessionContext.messages.reduce(
-        (counts, message) => {
-          counts[message.kind] += 1;
-          return counts;
-        },
-        { assistant: 0, thinking: 0 },
-      ),
-    [aiSessionContext.messages],
-  );
-  const failedToolCalls = aiSessionContext.failedToolCalls;
-  const contextLoads = aiSessionContext.contextLoads;
-  const contextLoadTotalSize = aiSessionContext.contextLoadTotalSize;
-  const markdownReads = aiSessionContext.markdownReads;
-  const markdownReadTotalSize = aiSessionContext.markdownReadTotalSize;
-  const latestAiMessageIsStreaming = useMemo(() => {
-    if (!isLivePiRpcRunning || !latestAiMessage) return false;
-    const lastEntry = piRpcActivityLog[piRpcActivityLog.length - 1];
-    if (!lastEntry || lastEntry.ts !== latestAiMessage.ts) return false;
-    return lastEntry.type === "text" || (lastEntry.type === "thinking" && !lastEntry.complete);
-  }, [isLivePiRpcRunning, latestAiMessage, piRpcActivityLog]);
-  const selectedAiMessage = isAiPinnedToLatest
-    ? latestAiMessage
-    : ((selectedAiMessageId
-        ? (browsableAiMessages.find((message) => message.id === selectedAiMessageId) ?? null)
-        : null) ?? latestAiMessage);
-  const selectedAiMessageIndex = selectedAiMessage
-    ? browsableAiMessages.findIndex((message) => message.id === selectedAiMessage.id)
-    : -1;
-  const isShowingLatestAiMessage = selectedAiMessageIndex === 0;
-  const selectedAiMessageIsStreaming =
-    isAiPinnedToLatest && isShowingLatestAiMessage && latestAiMessageIsStreaming;
-  const selectedAiMessagePosition = selectedAiMessageIndex >= 0 ? selectedAiMessageIndex + 1 : 0;
-  const hasOlderAiMessage =
-    selectedAiMessageIndex >= 0 && selectedAiMessageIndex < browsableAiMessages.length - 1;
-  const hasNewerAiMessage = selectedAiMessageIndex > 0;
+
+  const {
+    aiMessageCounts,
+    browsableAiMessages,
+    selectedAiMessage,
+    selectedAiMessageIsStreaming,
+    selectedAiMessagePosition,
+    isAiPinnedToLatest,
+    isShowingLatestAiMessage,
+    hasOlderAiMessage,
+    hasNewerAiMessage,
+    browseAiMessage,
+    pinLatestAiMessage,
+  } = useCockpitAiMessageBrowser({
+    aiSessionContext,
+    piRpcActivityLog,
+    isLivePiRpcRunning,
+  });
 
   useCockpitAutoSelect(liveCockpitSessionId);
 
@@ -381,29 +208,6 @@ export function TaskCockpitPane() {
     },
     [dispatch],
   );
-
-  const browseAiMessage = useCallback(
-    (direction: "older" | "newer") => {
-      if (!selectedAiMessage || selectedAiMessageIndex < 0) return;
-      const nextIndex =
-        direction === "older" ? selectedAiMessageIndex + 1 : selectedAiMessageIndex - 1;
-      const nextMessage = browsableAiMessages[nextIndex];
-      if (!nextMessage) return;
-      if (nextIndex === 0) {
-        setIsAiPinnedToLatest(true);
-        setSelectedAiMessageId(null);
-        return;
-      }
-      setIsAiPinnedToLatest(false);
-      setSelectedAiMessageId(nextMessage.id);
-    },
-    [browsableAiMessages, selectedAiMessage, selectedAiMessageIndex],
-  );
-
-  const pinLatestAiMessage = useCallback(() => {
-    setIsAiPinnedToLatest(true);
-    setSelectedAiMessageId(null);
-  }, []);
 
   function selectDiff(selection: typeof cockpitDiffSelection) {
     if (liveCockpitSessionId !== null) {
@@ -515,72 +319,6 @@ export function TaskCockpitPane() {
     );
   }
 
-  function renderToolCalls() {
-    return (
-      <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-tools task-cockpit-tool-calls-widget">
-        <div className="cockpit-session-widget-header">
-          <div>
-            <h3>Tool calls</h3>
-            <p>
-              {cockpitToolCalls.length === 0
-                ? "Pi RPC tool calls appear here as the session runs."
-                : "Collapsed Pi RPC tool-call entries from the live session."}
-            </p>
-          </div>
-          {cockpitToolCalls.length > 0 ? (
-            <span className="cockpit-session-widget-count">
-              {cockpitToolCalls.length} call{cockpitToolCalls.length === 1 ? "" : "s"}
-            </span>
-          ) : null}
-        </div>
-        {cockpitToolCalls.length === 0 ? (
-          <div className="cockpit-read-files-empty">
-            No tool calls captured for this Pi session.
-          </div>
-        ) : (
-          <div className="task-cockpit-tool-call-list" aria-label="Pi RPC tool calls">
-            {cockpitToolCalls.map((call) => {
-              const summary = toolInputSummary(call.name, call.input);
-              const filePath = toolInputPath(call.input) ?? call.result?.filePath ?? null;
-              return (
-                <LazyActivityDetails
-                  key={call.id}
-                  className="task-cockpit-tool-call"
-                  summaryClassName="task-cockpit-tool-call-summary-row"
-                  summary={
-                    <>
-                      <span className="task-cockpit-tool-call-headline">
-                        <span className="task-cockpit-tool-call-name">{call.name}</span>
-                        <span className="task-cockpit-tool-call-kind">
-                          {toolCategoryLabel(call.name, call.input)}
-                        </span>
-                      </span>
-                      <span className="task-cockpit-tool-call-summary">
-                        {filePath ? workspaceRelativePath(filePath, workspaceRoot) : summary}
-                      </span>
-                      <span
-                        className={`task-cockpit-tool-call-status${call.result?.isError ? " error" : ""}`}
-                      >
-                        {call.result ? (call.result.isError ? "error" : "done") : "running"}
-                      </span>
-                      <span
-                        className={`task-cockpit-tool-call-result-preview${call.result?.isError ? " error" : ""}`}
-                      >
-                        {formatToolResultPreview(call)}
-                      </span>
-                    </>
-                  }
-                >
-                  <CockpitToolCallBody call={call} />
-                </LazyActivityDetails>
-              );
-            })}
-          </div>
-        )}
-      </section>
-    );
-  }
-
   function renderDiffPane() {
     return (
       <CockpitDiffPane
@@ -593,56 +331,6 @@ export function TaskCockpitPane() {
         }}
         workspaceRoot={workspaceRoot}
       />
-    );
-  }
-
-  function renderMarkdownReads() {
-    return (
-      <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-markdown task-cockpit-markdown-reads-widget">
-        <div className="cockpit-session-widget-header">
-          <div>
-            <h3>Markdown files read</h3>
-            <p>
-              {markdownReads.length === 0
-                ? "No Markdown read tool activity detected in this session."
-                : "Successful Markdown file reads, excluding skills and slash commands."}
-            </p>
-          </div>
-          {markdownReads.length > 0 ? (
-            <div className="cockpit-session-widget-count-group" aria-label="Markdown read totals">
-              <span className="cockpit-session-widget-count">
-                {markdownReads.length} file{markdownReads.length === 1 ? "" : "s"}
-              </span>
-              <span className="cockpit-session-widget-count">
-                Total {markdownReadTotalSize.label}
-              </span>
-            </div>
-          ) : null}
-        </div>
-        {markdownReads.length === 0 ? (
-          <div className="cockpit-read-files-empty">No Markdown files read yet.</div>
-        ) : (
-          <div className="task-cockpit-skill-list" aria-label="Markdown files read">
-            {markdownReads.map((read) => (
-              <article key={read.path} className="task-cockpit-skill-row cockpit-read-file-row">
-                <span className="cockpit-read-file-main">
-                  <span className="cockpit-read-file-name">{read.name}</span>
-                  <span className="cockpit-read-file-path">
-                    {workspaceRelativePath(read.path, workspaceRoot)}
-                  </span>
-                </span>
-                <span className="cockpit-read-file-meta">
-                  <span className="cockpit-read-file-meta-part">
-                    {read.readCount} read{read.readCount === 1 ? "" : "s"}
-                  </span>{" "}
-                  <span className="cockpit-read-file-meta-separator">·</span>{" "}
-                  <span className="cockpit-read-file-meta-part">{read.size.label}</span>
-                </span>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
     );
   }
 
@@ -751,130 +439,13 @@ export function TaskCockpitPane() {
     );
   }
 
-  function renderFailedToolCalls() {
-    return (
-      <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-failed task-cockpit-failed-tools-widget">
-        <div className="cockpit-session-widget-header">
-          <div>
-            <h3>Failed tool calls</h3>
-            <p>
-              {failedToolCalls.length === 0
-                ? "No failed Pi tool calls in this session."
-                : "Errors that may need operator attention."}
-            </p>
-          </div>
-          {failedToolCalls.length > 0 ? (
-            <span className="cockpit-session-widget-count warning">
-              {failedToolCalls.length} failed
-            </span>
-          ) : null}
-        </div>
-        {failedToolCalls.length === 0 ? (
-          <div className="cockpit-read-files-empty">No failures captured.</div>
-        ) : (
-          <div
-            className="task-cockpit-tool-call-list task-cockpit-failed-tool-list"
-            aria-label="Failed Pi RPC tool calls"
-          >
-            {failedToolCalls.slice(0, 6).map((call) => (
-              <LazyActivityDetails
-                key={`${call.id}:${call.ts}`}
-                className="task-cockpit-tool-call task-cockpit-failed-tool-call"
-                summaryClassName="task-cockpit-tool-call-summary-row"
-                summary={
-                  <>
-                    <span className="task-cockpit-tool-call-headline">
-                      <span className="task-cockpit-tool-call-name">{call.name}</span>
-                      <span className="task-cockpit-tool-call-kind">failed</span>
-                    </span>
-                    <span className="task-cockpit-tool-call-summary">
-                      {workspaceRelativePath(call.filePath ?? call.summary, workspaceRoot)}
-                    </span>
-                    <span className="task-cockpit-tool-call-status error">error</span>
-                    <span className="task-cockpit-tool-call-result-preview error">
-                      {call.result}
-                    </span>
-                  </>
-                }
-              >
-                <FailedToolCallBody call={call} />
-              </LazyActivityDetails>
-            ))}
-          </div>
-        )}
-      </section>
-    );
-  }
-
-  function renderContextLoads() {
-    return (
-      <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-context task-cockpit-skills-widget">
-        <div className="cockpit-session-widget-header">
-          <div>
-            <h3>Skills & commands read</h3>
-            <p>
-              {contextLoads.length === 0
-                ? "No skill or command files detected in read activity."
-                : "Skills and slash-command docs detected from read tool activity."}
-            </p>
-          </div>
-          {contextLoads.length > 0 ? (
-            <div
-              className="cockpit-session-widget-count-group"
-              aria-label="Skills and commands read totals"
-            >
-              <span className="cockpit-session-widget-count">
-                {contextLoads.length} item{contextLoads.length === 1 ? "" : "s"}
-              </span>
-              <span className="cockpit-session-widget-count">
-                Total {contextLoadTotalSize.label}
-              </span>
-            </div>
-          ) : null}
-        </div>
-        {contextLoads.length === 0 ? (
-          <div className="cockpit-read-files-empty">No skills or commands read yet.</div>
-        ) : (
-          <div className="task-cockpit-skill-list">
-            {contextLoads.map((load) => (
-              <article
-                key={`${load.kind}:${load.name}`}
-                className="task-cockpit-skill-row cockpit-read-file-row"
-              >
-                <span className="cockpit-read-file-main">
-                  <span className="cockpit-read-file-name">{load.name}</span>
-                  <span className="cockpit-read-file-path">
-                    {workspaceRelativePath(load.path, workspaceRoot)}
-                  </span>
-                </span>
-                <span className="cockpit-read-file-meta">
-                  <span className="cockpit-read-file-meta-part">{load.kind}</span>{" "}
-                  <span className="cockpit-read-file-meta-separator">·</span>{" "}
-                  <span className="cockpit-read-file-meta-part">
-                    {load.readCount} read{load.readCount === 1 ? "" : "s"}
-                  </span>{" "}
-                  <span className="cockpit-read-file-meta-separator">·</span>{" "}
-                  <span className="cockpit-read-file-meta-part">{load.size.label}</span>
-                </span>
-              </article>
-            ))}
-          </div>
-        )}
-      </section>
-    );
-  }
-
   function renderGeneralTab() {
     return (
-      <div
-        className="task-cockpit-general-grid"
-        aria-label="General tab four-quadrant session overview"
-      >
-        {renderMarkdownReads()}
-        {renderContextLoads()}
-        {renderFailedToolCalls()}
-        {renderToolCalls()}
-      </div>
+      <CockpitGeneralWidgets
+        piRpcActivityLog={piRpcActivityLog}
+        aiSessionContext={aiSessionContext}
+        workspaceRoot={workspaceRoot}
+      />
     );
   }
 

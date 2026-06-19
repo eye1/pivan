@@ -3,6 +3,12 @@ import { mergeCommands, type CommandEntry } from "../lib/pi";
 import { rememberToolInfo, takeToolInfo } from "../lib/piRpcToolMetadata";
 import { handlePiRpcResponse } from "../hooks/piRpcResponseHandlers";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
+import {
+  compactionLabel,
+  piRpcDiffRecordSessionId,
+  resolvePiRpcCockpitSessionId,
+  shouldHandlePiRpcSessionEvent,
+} from "../hooks/piRpcEventRouting";
 
 vi.mock("../services/piRpcRefresh", () => ({
   refreshPiRpcCommands: vi.fn(),
@@ -117,6 +123,50 @@ describe("Pi RPC command-source helpers", () => {
     expect(merged.filter((command) => command.name === "fork")).toEqual([
       { name: "fork", description: "Workspace fork", source: "claude-command" },
     ]);
+  });
+});
+
+describe("Pi RPC event routing helpers", () => {
+  it("filters payloads to the active uncancelled session", () => {
+    expect(
+      shouldHandlePiRpcSessionEvent({
+        cancelled: false,
+        payloadSessionId: "sid-1",
+        activeSessionId: "sid-1",
+      }),
+    ).toBe(true);
+    expect(
+      shouldHandlePiRpcSessionEvent({
+        cancelled: true,
+        payloadSessionId: "sid-1",
+        activeSessionId: "sid-1",
+      }),
+    ).toBe(false);
+    expect(
+      shouldHandlePiRpcSessionEvent({
+        cancelled: false,
+        payloadSessionId: "sid-2",
+        activeSessionId: "sid-1",
+      }),
+    ).toBe(false);
+  });
+
+  it("routes cockpit-scoped events only to matching cockpit sessions", () => {
+    expect(resolvePiRpcCockpitSessionId({ cockpitSessionId: 7 })).toBe(7);
+    expect(resolvePiRpcCockpitSessionId({ cockpitSessionId: null })).toBeNull();
+    expect(
+      resolvePiRpcCockpitSessionId({ cockpitSessionId: 7, payloadCockpitSessionId: 8 }),
+    ).toBeNull();
+    expect(resolvePiRpcCockpitSessionId({ cockpitSessionId: 7, payloadCockpitSessionId: 7 })).toBe(
+      7,
+    );
+    expect(piRpcDiffRecordSessionId(null)).toBe(-1);
+  });
+
+  it("keeps compaction labels stable for event handlers", () => {
+    expect(compactionLabel("manual")).toBe("Compacting context...");
+    expect(compactionLabel("overflow")).toBe("Context overflow detected, Auto-compacting...");
+    expect(compactionLabel("other")).toBe("Auto-compacting...");
   });
 });
 
