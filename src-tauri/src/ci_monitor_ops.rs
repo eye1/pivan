@@ -1,6 +1,7 @@
+use crate::exec_env::ExecResolution;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output, Stdio};
 use std::sync::mpsc::{channel, Sender};
 use std::sync::Mutex;
 use std::time::Duration;
@@ -92,6 +93,9 @@ pub(crate) struct CiMonitorScheduler {
 
 pub(crate) type CiMonitorSchedulerState = Mutex<CiMonitorScheduler>;
 
+const GH_INSTALL_AUTH_COMMAND: &str = "brew install gh && gh auth login";
+const GH_AUTH_COMMAND: &str = "gh auth login";
+
 impl CiMonitorScheduler {
     pub(crate) fn stop(&mut self) {
         if let Some(stop_tx) = self.stop_tx.take() {
@@ -119,6 +123,87 @@ fn now_iso_string() -> String {
         })
         .filter(|value| !value.is_empty())
         .unwrap_or_else(|| "unknown".to_string())
+}
+
+fn gh_not_found_message(action: &str) -> String {
+    format!(
+        "GitHub CLI (`gh`) is not installed or could not be found by RepoHub while trying to run {action}. Install and authenticate GitHub CLI for PR/CI monitoring: `{GH_INSTALL_AUTH_COMMAND}`."
+    )
+}
+
+fn gh_spawn_error_message(
+    action: &str,
+    resolution: &ExecResolution,
+    error: &std::io::Error,
+) -> String {
+    match resolution {
+        ExecResolution::NotFound => gh_not_found_message(action),
+        ExecResolution::InPath(path) => format!(
+            "Failed to run {action}: {error}. GitHub CLI was resolved at `{path}` from the app PATH. Run `{GH_AUTH_COMMAND}` and check network/Git availability if the problem persists."
+        ),
+        ExecResolution::KnownLocation(path) => format!(
+            "Failed to run {action}: {error}. GitHub CLI was found at `{path}` outside the app launch PATH and RepoHub injected its augmented PATH for the child process. Run `{GH_AUTH_COMMAND}` and check network/Git availability if the problem persists."
+        ),
+    }
+}
+
+fn gh_command_failure_message(action: &str, stderr: &str) -> String {
+    let stderr = stderr.trim();
+    if stderr.is_empty() {
+        return format!(
+            "{action} failed without stderr; GitHub CLI may be unauthenticated, offline, or unable to reach GitHub. Run `{GH_AUTH_COMMAND}` and check network connectivity."
+        );
+    }
+
+    let lower = stderr.to_ascii_lowercase();
+    let guidance = if lower.contains("auth login")
+        || lower.contains("not logged")
+        || lower.contains("not authenticated")
+        || lower.contains("authentication")
+        || lower.contains("could not authenticate")
+    {
+        format!(" Authenticate GitHub CLI with `{GH_AUTH_COMMAND}`.")
+    } else if lower.contains("could not resolve host")
+        || lower.contains("could not resolve hostname")
+        || lower.contains("no such host")
+        || lower.contains("connection timed out")
+        || lower.contains("operation timed out")
+        || lower.contains("network is unreachable")
+        || lower.contains("connection refused")
+        || lower.contains("failed to connect")
+    {
+        " Check network/VPN connectivity to GitHub, then retry.".to_string()
+    } else {
+        format!(
+            " If GitHub CLI is not authenticated, run `{GH_AUTH_COMMAND}`; if it is missing, run `{GH_INSTALL_AUTH_COMMAND}`."
+        )
+    };
+
+    format!("{action} failed: {stderr}.{guidance}")
+}
+
+fn run_gh_command(action: &str, args: &[&str], cwd: Option<&Path>) -> Result<Output, String> {
+    let resolution = crate::exec_env::resolve_executable("gh");
+    let Some(path) = resolution.path() else {
+        return Err(gh_not_found_message(action));
+    };
+
+    let mut command = Command::new(path);
+    command
+        .args(args)
+        .env("PATH", crate::exec_env::augmented_path())
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "never")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    if let Some(cwd) = cwd {
+        command.current_dir(cwd);
+    }
+
+    command
+        .output()
+        .map_err(|error| gh_spawn_error_message(action, &resolution, &error))
 }
 
 fn as_string(value: &serde_json::Value, key: &str) -> Option<String> {
@@ -244,34 +329,26 @@ pub(crate) fn query_pr_ci_status(
     }
     let gh_pr_ref = trimmed.strip_prefix('#').unwrap_or(&trimmed).to_string();
 
-    let mut command = Command::new("gh");
-    command.args([
-        "pr",
-        "view",
-        &gh_pr_ref,
-        "--json",
-        "number,url,state,headRefName,statusCheckRollup",
-    ]);
-    if let Some(path) = repo_path
+    let cwd = repo_path
         .as_deref()
         .map(str::trim)
         .filter(|path| !path.is_empty())
-    {
-        command.current_dir(PathBuf::from(path));
-    }
-
-    let output = command
-        .output()
-        .map_err(|err| format!("Failed to run gh pr view: {err}"))?;
+        .map(PathBuf::from);
+    let output = run_gh_command(
+        "gh pr view",
+        &[
+            "pr",
+            "view",
+            &gh_pr_ref,
+            "--json",
+            "number,url,state,headRefName,statusCheckRollup",
+        ],
+        cwd.as_deref(),
+    )?;
     let checked_at = now_iso_string();
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(if stderr.is_empty() {
-            "gh pr view failed without stderr; GitHub CLI may be unauthenticated or offline"
-                .to_string()
-        } else {
-            format!("gh pr view failed: {stderr}")
-        });
+        return Err(gh_command_failure_message("gh pr view", &stderr));
     }
     parse_pr_ci_status(&String::from_utf8_lossy(&output.stdout), checked_at)
 }
@@ -491,8 +568,9 @@ pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus
         };
     };
 
-    let output = Command::new("gh")
-        .args([
+    let output = run_gh_command(
+        "gh run list",
+        &[
             "run",
             "list",
             "--repo",
@@ -503,9 +581,9 @@ pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus
             "1",
             "--json",
             "databaseId,workflowName,name,status,conclusion,event,headSha,url,createdAt,updatedAt",
-        ])
-        .current_dir(&workspace_path)
-        .output();
+        ],
+        Some(&workspace_path),
+    );
     match output {
         Ok(output) if output.status.success() => parse_harness_ci_status(
             &String::from_utf8_lossy(&output.stdout),
@@ -543,12 +621,7 @@ pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus
                 head_sha: None,
                 failing_checks: vec![],
                 pending_checks: vec![],
-                error: Some(if stderr.is_empty() {
-                    "gh run list failed without stderr; GitHub CLI may be unauthenticated or offline"
-                        .to_string()
-                } else {
-                    format!("gh run list failed: {stderr}")
-                }),
+                error: Some(gh_command_failure_message("gh run list", &stderr)),
             }
         }
         Err(error) => HarnessCiStatus {
@@ -564,7 +637,7 @@ pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus
             head_sha: None,
             failing_checks: vec![],
             pending_checks: vec![],
-            error: Some(format!("Failed to run gh run list: {error}")),
+            error: Some(error),
         },
     }
 }
@@ -602,6 +675,38 @@ pub(crate) fn scheduler_channel() -> (Sender<()>, std::sync::mpsc::Receiver<()>)
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{env_guard, HomeGuard};
+    use std::ffi::OsString;
+    use std::fs;
+
+    struct PathGuard(Option<OsString>);
+    impl PathGuard {
+        fn set(value: &str) -> Self {
+            let previous = std::env::var_os("PATH");
+            std::env::set_var("PATH", value);
+            Self(previous)
+        }
+    }
+    impl Drop for PathGuard {
+        fn drop(&mut self) {
+            match &self.0 {
+                Some(previous) => std::env::set_var("PATH", previous),
+                None => std::env::remove_var("PATH"),
+            }
+        }
+    }
+
+    fn write_fake_gh(path: &Path, body: &str) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, body).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = fs::metadata(path).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(path, perms).unwrap();
+        }
+    }
 
     #[test]
     fn parse_failure_status_rollup() {
@@ -672,5 +777,59 @@ mod tests {
             github_repo_from_remote("https://github.com/spletnik/km-repo-tasks.git").as_deref(),
             Some("spletnik/km-repo-tasks")
         );
+    }
+
+    #[test]
+    fn query_pr_ci_status_resolves_gh_from_known_location_with_limited_path() {
+        let _env = env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = HomeGuard::set(home.path());
+        let _path = PathGuard::set("/usr/bin:/bin");
+        let fake_gh = home.path().join(".local/bin/gh");
+        write_fake_gh(
+            &fake_gh,
+            r#"#!/bin/sh
+case "$*" in
+  "pr view 7 --json number,url,state,headRefName,statusCheckRollup")
+    case ":$PATH:" in
+      *":$HOME/.local/bin:"*) ;;
+      *) echo "missing augmented PATH" >&2; exit 66 ;;
+    esac
+    printf '%s\n' '{"number":7,"url":"https://github.com/acme/repo/pull/7","headRefName":"feat","statusCheckRollup":[{"name":"Build","status":"COMPLETED","conclusion":"SUCCESS"}]}'
+    ;;
+  *) echo "unexpected gh args: $*" >&2; exit 2 ;;
+esac
+"#,
+        );
+
+        let status = query_pr_ci_status("#7".to_string(), None).unwrap();
+
+        assert_eq!(status.state, "passed");
+        assert_eq!(status.pr_number, Some(7));
+        assert_eq!(status.summary, "1 check passed");
+    }
+
+    #[test]
+    fn gh_missing_message_is_actionable_without_raw_os_error() {
+        let message = gh_not_found_message("gh run list");
+
+        assert!(message.contains("GitHub CLI (`gh`) is not installed"));
+        assert!(message.contains("brew install gh && gh auth login"));
+        assert!(!message.contains("os error 2"));
+    }
+
+    #[test]
+    fn gh_failure_messages_include_auth_or_network_guidance() {
+        let auth_message = gh_command_failure_message(
+            "gh pr view",
+            "You are not logged into any GitHub hosts. Run gh auth login to authenticate.",
+        );
+        assert!(auth_message.contains("gh auth login"));
+
+        let network_message = gh_command_failure_message(
+            "gh run list",
+            "Post https://api.github.com/graphql: dial tcp: lookup api.github.com: no such host",
+        );
+        assert!(network_message.contains("gh auth login") || network_message.contains("network"));
     }
 }

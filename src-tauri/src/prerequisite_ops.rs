@@ -26,6 +26,11 @@ const PI_NOT_FOUND_SUMMARY: &str =
 const PI_FOUND_OFF_PATH_EXPLANATION: &str =
     "Pi CLI is installed and versioned. RepoHub found it outside the app's launch PATH and will use that location.";
 const PI_OFF_PATH_NOTE: &str = "\n(resolved via a known install location; not on the app launch PATH — RepoHub will still use it)";
+const GH_NOT_FOUND_SUMMARY: &str =
+    "gh not found on the app PATH or in known Homebrew/npm/nvm install locations";
+const GH_FOUND_OFF_PATH_EXPLANATION: &str =
+    "GitHub CLI is installed. RepoHub found it outside the app's launch PATH and will use that location for PR/CI monitoring.";
+const GH_OFF_PATH_NOTE: &str = "\n(resolved via a known install location; not on the app launch PATH — RepoHub will still use it for PR/CI monitoring)";
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -494,6 +499,23 @@ fn check_github_keychain() -> PrerequisiteCheckResult {
 }
 
 fn check_gh_auth() -> PrerequisiteCheckResult {
+    let resolution = crate::exec_env::resolve_executable("gh");
+    let path_only_known = matches!(resolution, ExecResolution::KnownLocation(_));
+    let Some(gh_path) = resolution.path().map(str::to_string) else {
+        return result!(
+            "gh-auth",
+            "GitHub CLI",
+            "warning",
+            "warning",
+            "GitHub CLI is recommended for PR and CI workflows, but it is not required for the first useful RepoHub session.",
+            Some("which gh".to_string()),
+            Some(GH_NOT_FOUND_SUMMARY.to_string()),
+            Some("brew install gh && gh auth login"),
+            Some(GH_DOCS_URL),
+            true,
+        );
+    };
+
     let version = run_command("gh", &["--version"], None, Duration::from_secs(3));
     if !version.success() {
         return result!(
@@ -501,9 +523,14 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
             "GitHub CLI",
             "warning",
             "warning",
-            "GitHub CLI is recommended for PR and CI workflows, but it is not required for the first useful RepoHub session.",
+            "GitHub CLI was found, but the bounded version check failed. It is recommended for PR and CI workflows, but not required for the first useful RepoHub session.",
             Some(version.command.clone()),
-            Some(summarize_run(&version)),
+            Some(format!(
+                "{}\nfound at {}{}",
+                summarize_run(&version),
+                gh_path,
+                if path_only_known { GH_OFF_PATH_NOTE } else { "" }
+            )),
             Some("brew install gh && gh auth login"),
             Some(GH_DOCS_URL),
             true,
@@ -522,9 +549,22 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
             "GitHub CLI",
             "warning",
             "passed",
-            "GitHub CLI is installed and authenticated for GitHub PR/CI workflows.",
+            if path_only_known {
+                GH_FOUND_OFF_PATH_EXPLANATION
+            } else {
+                "GitHub CLI is installed and authenticated for GitHub PR/CI workflows."
+            },
             Some(auth.command.clone()),
-            Some(summarize_run(&auth)),
+            Some(format!(
+                "{}\nfound at {}{}",
+                summarize_run(&auth),
+                gh_path,
+                if path_only_known {
+                    GH_OFF_PATH_NOTE
+                } else {
+                    ""
+                }
+            )),
             None,
             Some(GH_DOCS_URL),
             true,
@@ -535,9 +575,22 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
             "GitHub CLI",
             "warning",
             "warning",
-            "GitHub CLI is installed but not authenticated. PR/CI actions may need terminal setup later.",
+            if path_only_known {
+                "GitHub CLI is installed outside the app launch PATH, but it is not authenticated. PR/CI actions may need terminal setup later."
+            } else {
+                "GitHub CLI is installed but not authenticated. PR/CI actions may need terminal setup later."
+            },
             Some(auth.command.clone()),
-            Some(summarize_run(&auth)),
+            Some(format!(
+                "{}\nfound at {}{}",
+                summarize_run(&auth),
+                gh_path,
+                if path_only_known {
+                    GH_OFF_PATH_NOTE
+                } else {
+                    ""
+                }
+            )),
             Some("gh auth login"),
             Some(GH_DOCS_URL),
             true,
@@ -1185,6 +1238,38 @@ fn expand_home_path(path: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_support::{env_guard, HomeGuard};
+    use std::ffi::OsString;
+    use std::fs;
+
+    struct PathGuard(Option<OsString>);
+    impl PathGuard {
+        fn set(value: &str) -> Self {
+            let previous = env::var_os("PATH");
+            env::set_var("PATH", value);
+            Self(previous)
+        }
+    }
+    impl Drop for PathGuard {
+        fn drop(&mut self) {
+            match &self.0 {
+                Some(previous) => env::set_var("PATH", previous),
+                None => env::remove_var("PATH"),
+            }
+        }
+    }
+
+    fn write_executable(path: &Path, body: &str) {
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, body).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mut perms = fs::metadata(path).unwrap().permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(path, perms).unwrap();
+        }
+    }
 
     #[test]
     fn test_github_ssh_authenticated_detects_github_success_message() {
@@ -1342,5 +1427,29 @@ mod tests {
             read_selected_model(&settings_path),
             Some("anthropic/claude-sonnet-4".to_string())
         );
+    }
+
+    #[test]
+    fn test_check_gh_auth_reports_known_location_with_limited_path() {
+        let _env = env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = HomeGuard::set(home.path());
+        let _path = PathGuard::set("/usr/bin:/bin");
+        write_executable(
+            &home.path().join(".local/bin/gh"),
+            r#"#!/bin/sh
+case "$*" in
+  "--version") echo "gh version 2.0.0" ;;
+  "auth status --hostname github.com") echo "Logged in to github.com" ;;
+  *) echo "unexpected gh args: $*" >&2; exit 2 ;;
+esac
+"#,
+        );
+
+        let result = check_gh_auth();
+
+        assert_eq!(result.status, "passed");
+        assert!(result.explanation.contains("outside the app's launch PATH"));
+        assert!(result.output_summary.unwrap().contains(GH_OFF_PATH_NOTE));
     }
 }

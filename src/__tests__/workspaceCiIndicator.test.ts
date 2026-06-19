@@ -56,6 +56,23 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.tooltip).toContain("Error: guardrail failed");
   });
 
+  it("renders unavailable workspace CI diagnostics with actionable error text", () => {
+    const view = describeWorkspaceCiIndicator(
+      record({
+        state: "unavailable",
+        summary: "Harness/control CI monitor unavailable",
+        runUrl: null,
+        error:
+          "GitHub CLI (`gh`) is not installed. Install and authenticate it: `brew install gh && gh auth login`.",
+      }),
+    );
+
+    expect(view.label).toBe("CI —");
+    expect(view.tone).toBe("warning");
+    expect(view.clickable).toBe(false);
+    expect(view.tooltip).toContain("brew install gh && gh auth login");
+  });
+
   it("degrades missing workspace CI state to an inert unknown indicator", () => {
     const view = describeWorkspaceCiIndicator(null);
 
