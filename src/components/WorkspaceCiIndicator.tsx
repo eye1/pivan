@@ -13,14 +13,14 @@ export function WorkspaceCiIndicator({ record }: { record: WorkspaceCiMonitorRec
   const view = describeWorkspaceCiIndicator(record);
   const className = `workspace-ci-indicator ${TONE_CLASS[view.tone]}`;
 
-  if (record?.runUrl) {
+  if (view.navigationTarget) {
     return (
       <button
         type="button"
         className={className}
         title={view.tooltip}
-        aria-label={`${view.ariaLabel}. Open run`}
-        onClick={() => window.open(record.runUrl!, "_blank", "noopener,noreferrer")}
+        aria-label={`${view.ariaLabel}. ${view.navigationTarget.label}`}
+        onClick={() => window.open(view.navigationTarget!.url, "_blank", "noopener,noreferrer")}
       >
         <span className="workspace-ci-indicator-dot" aria-hidden="true" />
         <span>{view.label}</span>
@@ -29,7 +29,12 @@ export function WorkspaceCiIndicator({ record }: { record: WorkspaceCiMonitorRec
   }
 
   return (
-    <span className={className} title={view.tooltip} role="status" aria-label={view.ariaLabel}>
+    <span
+      className={className}
+      title={view.tooltip}
+      role="status"
+      aria-label={`${view.ariaLabel}. No navigation target available`}
+    >
       <span className="workspace-ci-indicator-dot" aria-hidden="true" />
       <span>{view.label}</span>
     </span>

@@ -1,5 +1,11 @@
 import type { WorkspaceCiMonitorRecord } from "../types";
 
+type WorkspaceCiIndicatorNavigationTarget = {
+  kind: "current-run" | "repository-actions";
+  url: string;
+  label: "Open current run" | "Open repository Actions";
+};
+
 export type WorkspaceCiIndicatorView = {
   state: WorkspaceCiMonitorRecord["state"];
   label: string;
@@ -7,6 +13,7 @@ export type WorkspaceCiIndicatorView = {
   ariaLabel: string;
   tooltip: string;
   clickable: boolean;
+  navigationTarget: WorkspaceCiIndicatorNavigationTarget | null;
 };
 
 const EMPTY_RECORD: WorkspaceCiMonitorRecord = {
@@ -39,6 +46,29 @@ function runName(record: WorkspaceCiMonitorRecord): string {
   return "—";
 }
 
+function repositoryActionsUrl(repository: string | null): string | null {
+  const slug = repository?.trim();
+  if (!slug || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(slug)) return null;
+  return `https://github.com/${slug}/actions`;
+}
+
+function navigationTarget(
+  record: WorkspaceCiMonitorRecord,
+): WorkspaceCiIndicatorNavigationTarget | null {
+  if (record.state === "pending" && record.runUrl) {
+    return { kind: "current-run", url: record.runUrl, label: "Open current run" };
+  }
+
+  if (record.state !== "pending") {
+    const actionsUrl = repositoryActionsUrl(record.repository);
+    if (actionsUrl) {
+      return { kind: "repository-actions", url: actionsUrl, label: "Open repository Actions" };
+    }
+  }
+
+  return null;
+}
+
 export function describeWorkspaceCiIndicator(
   record: WorkspaceCiMonitorRecord | null,
 ): WorkspaceCiIndicatorView {
@@ -61,14 +91,17 @@ export function describeWorkspaceCiIndicator(
   const repoBranch = [source.repository ?? "repository unknown", source.branch || "branch unknown"]
     .filter(Boolean)
     .join("@");
-  const openRun = source.runUrl ? source.runUrl : "No run URL available";
+  const target = navigationTarget(source);
+  const navigationLine = target
+    ? `Navigation: ${target.label}: ${target.url}`
+    : "Navigation: No navigation target available";
   const tooltip = [
     `Harness/control CI: ${source.summary}`,
     `Repository/branch: ${repoBranch}`,
     `Checked: ${source.checkedAt || "not checked yet"}`,
     `Run/check: ${runName(source)} · ${checkNames(source)}`,
     source.error ? `Error: ${source.error}` : null,
-    `Open run: ${openRun}`,
+    navigationLine,
   ]
     .filter((line): line is string => Boolean(line))
     .join("\n");
@@ -79,6 +112,7 @@ export function describeWorkspaceCiIndicator(
     tone: toneByState[source.state],
     ariaLabel: `Harness/control CI ${source.state}: ${source.summary}`,
     tooltip,
-    clickable: Boolean(source.runUrl),
+    clickable: Boolean(target),
+    navigationTarget: target,
   };
 }

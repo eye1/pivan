@@ -497,7 +497,64 @@ describe("EditorArea component", () => {
     expect(statusGroup?.children[1]).toBe(memoryIndicator);
   });
 
-  it("renders compact harness/control CI state next to Memory and opens the run URL", () => {
+  it("renders compact pending harness/control CI state next to Memory and opens the current run URL", () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    const state = makeTabStoreState([]);
+    state.ciMonitor = {
+      recordsByTaskPath: {},
+      workspaceHealth: {
+        source: "harness-control",
+        repository: "spletnik/km-repo-tasks",
+        branch: "main",
+        state: "pending",
+        summary: "Harness/control CI running: Harness Guardrails",
+        checkedAt: "2026-06-19T00:01:00Z",
+        runId: 42,
+        runName: "Harness Guardrails",
+        runUrl: "https://github.com/spletnik/km-repo-tasks/actions/runs/42",
+        headSha: "abc123",
+        failingChecks: [],
+        pendingChecks: [
+          {
+            name: "Harness Guardrails",
+            status: "in_progress",
+            conclusion: null,
+            detailsUrl: null,
+          },
+        ],
+        error: null,
+      },
+      inFlight: false,
+      lastSweepAt: "2026-06-19T00:01:00Z",
+      lastError: null,
+    };
+    renderEditorArea(createTestStore(state));
+
+    const ciButton = screen.getByRole("button", {
+      name: /Harness\/control CI pending: Harness\/control CI running: Harness Guardrails\. Open current run/,
+    });
+    expect(ciButton).toHaveTextContent("CI …");
+    expect(ciButton).toHaveClass("workspace-ci-indicator--pending");
+    expect(ciButton.getAttribute("title")).toContain(
+      "Repository/branch: spletnik/km-repo-tasks@main",
+    );
+    expect(ciButton.getAttribute("title")).toContain(
+      "Run/check: Harness Guardrails #42 · Harness Guardrails",
+    );
+    expect(ciButton.getAttribute("title")).toContain(
+      "Navigation: Open current run: https://github.com/spletnik/km-repo-tasks/actions/runs/42",
+    );
+
+    fireEvent.click(ciButton);
+    expect(openSpy).toHaveBeenCalledWith(
+      "https://github.com/spletnik/km-repo-tasks/actions/runs/42",
+      "_blank",
+      "noopener,noreferrer",
+    );
+    openSpy.mockRestore();
+  });
+
+  it("opens repository Actions for completed harness/control CI even when a previous run URL is present", () => {
     const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
     const state = makeTabStoreState([]);
     state.ciMonitor = {
@@ -531,24 +588,55 @@ describe("EditorArea component", () => {
     renderEditorArea(createTestStore(state));
 
     const ciButton = screen.getByRole("button", {
-      name: /Harness\/control CI failed: Harness\/control CI failed: Harness Guardrails\. Open run/,
+      name: /Harness\/control CI failed: Harness\/control CI failed: Harness Guardrails\. Open repository Actions/,
     });
     expect(ciButton).toHaveTextContent("CI !");
     expect(ciButton).toHaveClass("workspace-ci-indicator--danger");
     expect(ciButton.getAttribute("title")).toContain(
-      "Repository/branch: spletnik/km-repo-tasks@main",
-    );
-    expect(ciButton.getAttribute("title")).toContain(
-      "Run/check: Harness Guardrails #42 · Harness Guardrails",
+      "Navigation: Open repository Actions: https://github.com/spletnik/km-repo-tasks/actions",
     );
 
     fireEvent.click(ciButton);
     expect(openSpy).toHaveBeenCalledWith(
-      "https://github.com/spletnik/km-repo-tasks/actions/runs/42",
+      "https://github.com/spletnik/km-repo-tasks/actions",
       "_blank",
       "noopener,noreferrer",
     );
     openSpy.mockRestore();
+  });
+
+  it("renders unknown-repository harness/control CI as inert status without button affordance", () => {
+    const state = makeTabStoreState([]);
+    state.ciMonitor = {
+      recordsByTaskPath: {},
+      workspaceHealth: {
+        source: "harness-control",
+        repository: null,
+        branch: "main",
+        state: "unknown",
+        summary: "Harness/control CI status unknown",
+        checkedAt: "2026-06-19T00:01:00Z",
+        runId: null,
+        runName: null,
+        runUrl: null,
+        headSha: null,
+        failingChecks: [],
+        pendingChecks: [],
+        error: null,
+      },
+      inFlight: false,
+      lastSweepAt: "2026-06-19T00:01:00Z",
+      lastError: null,
+    };
+    const { container } = renderEditorArea(createTestStore(state));
+
+    const ciStatus = screen.getByRole("status", {
+      name: /Harness\/control CI unknown: Harness\/control CI status unknown\. No navigation target available/,
+    });
+    expect(ciStatus).toHaveTextContent("CI ?");
+    expect(ciStatus).toHaveClass("workspace-ci-indicator--unknown");
+    expect(ciStatus.getAttribute("title")).toContain("Navigation: No navigation target available");
+    expect(container.querySelector("button.workspace-ci-indicator")).toBeNull();
   });
 
   it("opens the Create task modal with the ⌘⇧T shortcut", async () => {
