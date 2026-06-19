@@ -36,6 +36,11 @@
     "react-redux": "^9.2.0",
     "remark-gfm": "^4.0.1"
   },
+  "overrides": {
+    "monaco-editor": {
+      "dompurify": "3.4.11"
+    }
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@tauri-apps/cli": "^2",
