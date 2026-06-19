@@ -68,29 +68,58 @@ pub(crate) fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Resul
 
     m.ensure_loaded()?;
 
-    // Set up cpal audio capture
+    // Set up cpal audio capture.
     let host = cpal::default_host();
     let device = host.default_input_device().ok_or("No microphone found")?;
-
     let config = device
         .default_input_config()
         .map_err(|e| format!("Failed to get mic config: {}", e))?;
-
-    let channels = config.channels() as usize;
     let sample_rate = config.sample_rate().0;
 
-    let running = m.running.clone();
-    let audio_buf = m.audio_buffer.clone();
+    let stream =
+        build_dictation_audio_stream(&device, config, m.running.clone(), m.audio_buffer.clone())?;
+    stream
+        .play()
+        .map_err(|e| format!("Failed to start audio: {}", e))?;
 
+    m.stream = Some(stream);
+    m.running.store(true, Ordering::Relaxed);
+
+    // Spawn the transcription thread. The thread owns its own clones and exits
+    // when `running` is cleared by `stop_dictation`.
+    let running_clone = m.running.clone();
+    let audio_buf_clone = m.audio_buffer.clone();
+    let ctx_arc = m
+        .ctx
+        .as_ref()
+        .ok_or("Dictation model not loaded after initialization")?
+        .clone();
+
+    std::thread::spawn(move || {
+        run_dictation_transcription_loop(ctx_arc, audio_buf_clone, running_clone, sample_rate, app);
+    });
+
+    Ok(())
+}
+
+/// Build the cpal input stream that pushes mono F32 samples into the shared
+/// audio buffer while dictation is running. Only F32 input is supported.
+fn build_dictation_audio_stream(
+    device: &cpal::Device,
+    config: cpal::SupportedStreamConfig,
+    running: Arc<AtomicBool>,
+    audio_buffer: Arc<Mutex<Vec<f32>>>,
+) -> Result<cpal::Stream, String> {
+    let channels = config.channels() as usize;
     let stream = match config.sample_format() {
-        cpal::SampleFormat::F32 => {
-            device.build_input_stream(
+        cpal::SampleFormat::F32 => device
+            .build_input_stream(
                 &config.into(),
                 move |data: &[f32], _: &cpal::InputCallbackInfo| {
                     if !running.load(Ordering::Relaxed) {
                         return;
                     }
-                    let mut buf = match audio_buf.lock() {
+                    let mut buf = match audio_buffer.lock() {
                         Ok(g) => g,
                         Err(_) => {
                             // Mutex poisoned - skip this audio chunk
@@ -104,152 +133,142 @@ pub(crate) fn start_dictation(m: &mut DictationManager, app: AppHandle) -> Resul
                 |err| eprintln!("Audio capture error: {}", err),
                 None,
             )
-        }
+            .map_err(|e| format!("Failed to open microphone: {}", e))?,
         _ => return Err("Unsupported sample format — expected F32".into()),
-    }
-    .map_err(|e| format!("Failed to open microphone: {}", e))?;
+    };
+    Ok(stream)
+}
 
-    stream
-        .play()
-        .map_err(|e| format!("Failed to start audio: {}", e))?;
+/// Transcription thread body: drains the shared audio buffer, detects speech
+/// chunk boundaries by tail-energy/silence and max-chunk-length, and transcribes
+/// each chunk through the Whisper state. Exits when `running_clone` is cleared.
+fn run_dictation_transcription_loop(
+    ctx_arc: Arc<Mutex<WhisperContext>>,
+    audio_buf_clone: Arc<Mutex<Vec<f32>>>,
+    running_clone: Arc<AtomicBool>,
+    sample_rate: u32,
+    app_clone: AppHandle,
+) {
+    let sample_rate_usize = sample_rate as usize;
+    let silence_samples = sample_rate_usize / 2; // 0.5s silence = end of chunk
+    let max_chunk_samples = sample_rate_usize * 15; // 15s max chunk
+    let min_chunk_samples = sample_rate_usize / 2; // 0.5s min chunk
+    let energy_threshold: f32 = 0.0005;
 
-    m.stream = Some(stream);
-    m.running.store(true, Ordering::Relaxed);
-
-    // Spawn transcription thread
-    let running_clone = m.running.clone();
-    let audio_buf_clone = m.audio_buffer.clone();
-    let app_clone = app.clone();
-    let ctx_arc = m
-        .ctx
-        .as_ref()
-        .ok_or("Dictation model not loaded after initialization")?
-        .clone();
-
-    std::thread::spawn(move || {
-        let sample_rate_usize = sample_rate as usize;
-        let silence_samples = sample_rate_usize / 2; // 0.5s silence = end of chunk
-        let max_chunk_samples = sample_rate_usize * 15; // 15s max chunk
-        let min_chunk_samples = sample_rate_usize / 2; // 0.5s min chunk
-        let energy_threshold: f32 = 0.0005;
-
-        let mut state = match ctx_arc.lock().map(|ctx| ctx.create_state()) {
-            Ok(Ok(s)) => s,
-            Ok(Err(e)) => {
-                eprintln!("[dictation] create_state error: {}", e);
-                return;
-            }
-            Err(poisoned) => {
-                eprintln!("[dictation] WhisperContext mutex poisoned, recovering");
-                match poisoned.into_inner().create_state() {
-                    Ok(state) => state,
-                    Err(err) => {
-                        eprintln!("[dictation] create_state after recovery error: {}", err);
-                        return;
-                    }
+    let mut state = match ctx_arc.lock().map(|ctx| ctx.create_state()) {
+        Ok(Ok(s)) => s,
+        Ok(Err(e)) => {
+            eprintln!("[dictation] create_state error: {}", e);
+            return;
+        }
+        Err(poisoned) => {
+            eprintln!("[dictation] WhisperContext mutex poisoned, recovering");
+            match poisoned.into_inner().create_state() {
+                Ok(state) => state,
+                Err(err) => {
+                    eprintln!("[dictation] create_state after recovery error: {}", err);
+                    return;
                 }
             }
+        }
+    };
+
+    let mut total_processed = 0usize;
+    let mut speech_start: Option<usize> = None;
+
+    while running_clone.load(Ordering::Relaxed) {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+
+        let (available, has_speech_tail) = {
+            let buf_guard = match audio_buf_clone.lock() {
+                Ok(g) => g,
+                Err(poisoned) => {
+                    eprintln!("[dictation] audio_buffer mutex poisoned, recovering");
+                    poisoned.into_inner()
+                }
+            };
+            let buf_len = buf_guard.len();
+            let avail = buf_len.saturating_sub(total_processed);
+            if avail == 0 {
+                continue;
+            }
+
+            // Check if the TAIL of unprocessed audio is silent
+            let tail_len = avail.min(silence_samples);
+            let tail_start = total_processed + avail - tail_len;
+
+            // Bounds check to prevent panic
+            if tail_start >= buf_len || total_processed + avail > buf_len {
+                eprintln!(
+                    "[dictation] buffer bounds mismatch: tail_start={} buf_len={} end={}",
+                    tail_start,
+                    buf_len,
+                    total_processed + avail
+                );
+                // Reset tracking - buffer state is inconsistent
+                total_processed = buf_len;
+                continue;
+            }
+
+            let tail_energy: f32 = buf_guard[tail_start..total_processed + avail]
+                .iter()
+                .map(|s| s * s)
+                .sum::<f32>()
+                / tail_len as f32;
+            (avail, tail_energy < energy_threshold)
         };
 
-        let mut total_processed = 0usize;
-        let mut speech_start: Option<usize> = None;
-
-        while running_clone.load(Ordering::Relaxed) {
-            std::thread::sleep(std::time::Duration::from_millis(200));
-
-            let (available, has_speech_tail) = {
-                let buf_guard = match audio_buf_clone.lock() {
-                    Ok(g) => g,
-                    Err(poisoned) => {
-                        eprintln!("[dictation] audio_buffer mutex poisoned, recovering");
-                        poisoned.into_inner()
-                    }
-                };
-                let buf_len = buf_guard.len();
-                let avail = buf_len.saturating_sub(total_processed);
-                if avail == 0 {
-                    continue;
-                }
-
-                // Check if the TAIL of unprocessed audio is silent
-                let tail_len = avail.min(silence_samples);
-                let tail_start = total_processed + avail - tail_len;
-
-                // Bounds check to prevent panic
-                if tail_start >= buf_len || total_processed + avail > buf_len {
-                    eprintln!(
-                        "[dictation] buffer bounds mismatch: tail_start={} buf_len={} end={}",
-                        tail_start,
-                        buf_len,
-                        total_processed + avail
-                    );
-                    // Reset tracking - buffer state is inconsistent
-                    total_processed = buf_len;
-                    continue;
-                }
-
-                let tail_energy: f32 = buf_guard[tail_start..total_processed + avail]
-                    .iter()
-                    .map(|s| s * s)
-                    .sum::<f32>()
-                    / tail_len as f32;
-                (avail, tail_energy < energy_threshold)
-            };
-
-            if has_speech_tail {
-                // Tail is silent — if we were tracking speech, end the chunk
-                if let Some(start) = speech_start.take() {
-                    let chunk_end = (total_processed + available).saturating_sub(silence_samples);
-                    let chunk_len = chunk_end.saturating_sub(start);
-                    if chunk_len >= min_chunk_samples {
-                        let (chunk, actual_len) = {
-                            let buf_guard = match audio_buf_clone.lock() {
-                                Ok(g) => g,
-                                Err(poisoned) => {
-                                    eprintln!("[dictation] audio_buffer mutex poisoned during chunk extraction, recovering");
-                                    poisoned.into_inner()
-                                }
-                            };
-                            let safe_end = (start + chunk_len).min(buf_guard.len());
-                            let len = safe_end - start;
-                            (buf_guard[start..safe_end].to_vec(), len)
+        if has_speech_tail {
+            // Tail is silent — if we were tracking speech, end the chunk
+            if let Some(start) = speech_start.take() {
+                let chunk_end = (total_processed + available).saturating_sub(silence_samples);
+                let chunk_len = chunk_end.saturating_sub(start);
+                if chunk_len >= min_chunk_samples {
+                    let (chunk, actual_len) = {
+                        let buf_guard = match audio_buf_clone.lock() {
+                            Ok(g) => g,
+                            Err(poisoned) => {
+                                eprintln!("[dictation] audio_buffer mutex poisoned during chunk extraction, recovering");
+                                poisoned.into_inner()
+                            }
                         };
-                        total_processed = start + actual_len;
-                        process_chunk(&mut state, &chunk, sample_rate, &app_clone);
-                    }
+                        let safe_end = (start + chunk_len).min(buf_guard.len());
+                        let len = safe_end - start;
+                        (buf_guard[start..safe_end].to_vec(), len)
+                    };
+                    total_processed = start + actual_len;
+                    process_chunk(&mut state, &chunk, sample_rate, &app_clone);
                 }
-            } else {
-                // Tail has speech — mark start if not already tracking
-                if speech_start.is_none() {
-                    speech_start =
-                        Some(total_processed + available.saturating_sub(silence_samples / 2));
-                }
-                // Force process if chunk is too long
-                if let Some(start) = speech_start {
-                    let chunk_len = total_processed + available - start;
-                    if chunk_len >= max_chunk_samples {
-                        let (chunk, actual_len) = {
-                            let buf_guard = match audio_buf_clone.lock() {
-                                Ok(g) => g,
-                                Err(poisoned) => {
-                                    eprintln!("[dictation] audio_buffer mutex poisoned during chunk extraction, recovering");
-                                    poisoned.into_inner()
-                                }
-                            };
-                            let safe_end = (start + max_chunk_samples).min(buf_guard.len());
-                            let len = safe_end - start;
-                            (buf_guard[start..safe_end].to_vec(), len)
+            }
+        } else {
+            // Tail has speech — mark start if not already tracking
+            if speech_start.is_none() {
+                speech_start =
+                    Some(total_processed + available.saturating_sub(silence_samples / 2));
+            }
+            // Force process if chunk is too long
+            if let Some(start) = speech_start {
+                let chunk_len = total_processed + available - start;
+                if chunk_len >= max_chunk_samples {
+                    let (chunk, actual_len) = {
+                        let buf_guard = match audio_buf_clone.lock() {
+                            Ok(g) => g,
+                            Err(poisoned) => {
+                                eprintln!("[dictation] audio_buffer mutex poisoned during chunk extraction, recovering");
+                                poisoned.into_inner()
+                            }
                         };
-                        total_processed = start + actual_len;
-                        speech_start = None;
-                        process_chunk(&mut state, &chunk, sample_rate, &app_clone);
-                    }
+                        let safe_end = (start + max_chunk_samples).min(buf_guard.len());
+                        let len = safe_end - start;
+                        (buf_guard[start..safe_end].to_vec(), len)
+                    };
+                    total_processed = start + actual_len;
+                    speech_start = None;
+                    process_chunk(&mut state, &chunk, sample_rate, &app_clone);
                 }
             }
         }
-    });
-
-    Ok(())
+    }
 }
 
 pub(crate) fn stop_dictation(m: &mut DictationManager) {

@@ -732,47 +732,7 @@ fn stop_dictation(state: State<DictationState>) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     if let Err(err) = tauri::Builder::default()
-        .menu(|app| {
-            let menu = tauri::menu::Menu::new(app)?;
-            #[cfg(target_os = "macos")]
-            {
-                let about_item =
-                    tauri::menu::MenuItemBuilder::with_id("show-about", "About RepoHub")
-                        .build(app)?;
-                let app_submenu = tauri::menu::SubmenuBuilder::new(app, &app.package_info().name)
-                    .item(&about_item)
-                    .separator()
-                    .services()
-                    .separator()
-                    .hide()
-                    .hide_others()
-                    .show_all()
-                    .separator()
-                    .quit()
-                    .build()?;
-                menu.append(&app_submenu)?;
-
-                let dictation_item =
-                    tauri::menu::MenuItemBuilder::with_id("toggle-dictation", "Start Dictation")
-                        .accelerator("CmdOrCtrl+Shift+D")
-                        .build(app)?;
-
-                let edit_submenu = tauri::menu::SubmenuBuilder::new(app, "Edit")
-                    .cut()
-                    .copy()
-                    .paste()
-                    .separator()
-                    .select_all()
-                    .separator()
-                    .undo()
-                    .redo()
-                    .separator()
-                    .item(&dictation_item)
-                    .build()?;
-                menu.append(&edit_submenu)?;
-            }
-            Ok(menu)
-        })
+        .menu(build_app_menu)
         .on_menu_event(|app, event| {
             if event.id() == "toggle-dictation" {
                 let _ = app.emit("toggle-dictation", ());
@@ -784,28 +744,7 @@ pub fn run() {
         .manage(DictationState::default())
         .manage(CiMonitorSchedulerState::default())
         .manage(RpcGlobalState::new())
-        .setup(|app| {
-            #[cfg(debug_assertions)]
-            set_dock_badge();
-            set_app_dock_icon();
-
-            if let Ok(workspace_root) = current_workspace_root() {
-                // Prune old state log files and start the filesystem watcher (replaces the
-                // 3s polling interval in the frontend). The watcher runs on its own internal
-                // thread and emits `file-changed` / `directory-changed` Tauri events.
-                start_workspace_runtime(&app.handle().clone(), &workspace_root)?;
-            } else {
-                eprintln!(
-                    "RepoHub starting without a resolved km-repo-tasks workspace; setup wizard will guide connection."
-                );
-            }
-
-            // Whisper is loaded lazily on first dictation start and unloaded on
-            // stop. Preloading added ~500 MB to every RepoHub session even when
-            // the microphone was never used.
-            dev_bridge::start(app.handle().clone());
-            Ok(())
-        })
+        .setup(|app| setup_app_runtime(app))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
@@ -863,6 +802,77 @@ pub fn run() {
     {
         eprintln!("error while running tauri application: {err}");
     }
+}
+
+/// Build the macOS application menu (app submenu with About/Services/Hide/Quit
+/// and an Edit submenu with cut/copy/paste/undo/redo plus the dictation toggle).
+/// On non-macOS targets this returns an empty menu, matching the prior inline
+/// behaviour.
+fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri::menu::Menu<R>> {
+    let menu = tauri::menu::Menu::new(app)?;
+    #[cfg(target_os = "macos")]
+    {
+        let about_item =
+            tauri::menu::MenuItemBuilder::with_id("show-about", "About RepoHub").build(app)?;
+        let app_submenu = tauri::menu::SubmenuBuilder::new(app, &app.package_info().name)
+            .item(&about_item)
+            .separator()
+            .services()
+            .separator()
+            .hide()
+            .hide_others()
+            .show_all()
+            .separator()
+            .quit()
+            .build()?;
+        menu.append(&app_submenu)?;
+
+        let dictation_item =
+            tauri::menu::MenuItemBuilder::with_id("toggle-dictation", "Start Dictation")
+                .accelerator("CmdOrCtrl+Shift+D")
+                .build(app)?;
+
+        let edit_submenu = tauri::menu::SubmenuBuilder::new(app, "Edit")
+            .cut()
+            .copy()
+            .paste()
+            .separator()
+            .select_all()
+            .separator()
+            .undo()
+            .redo()
+            .separator()
+            .item(&dictation_item)
+            .build()?;
+        menu.append(&edit_submenu)?;
+    }
+    Ok(menu)
+}
+
+/// App setup: dock badge/icon, workspace runtime + file watcher (or setup-wizard
+/// fallback), and dev bridge. Order is preserved exactly from the prior inline
+/// setup closure.
+fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(debug_assertions)]
+    set_dock_badge();
+    set_app_dock_icon();
+
+    if let Ok(workspace_root) = current_workspace_root() {
+        // Prune old state log files and start the filesystem watcher (replaces the
+        // 3s polling interval in the frontend). The watcher runs on its own internal
+        // thread and emits `file-changed` / `directory-changed` Tauri events.
+        start_workspace_runtime(&app.handle().clone(), &workspace_root)?;
+    } else {
+        eprintln!(
+            "RepoHub starting without a resolved km-repo-tasks workspace; setup wizard will guide connection."
+        );
+    }
+
+    // Whisper is loaded lazily on first dictation start and unloaded on
+    // stop. Preloading added ~500 MB to every RepoHub session even when
+    // the microphone was never used.
+    dev_bridge::start(app.handle().clone());
+    Ok(())
 }
 
 // ── macOS dock icon ──
