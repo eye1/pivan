@@ -104,18 +104,27 @@ export function TabEditorPane({
     latestViewStateRef.current = viewState ?? null;
   }, [viewState]);
 
+  const editorPaneRendered = !tab.isMarkdown || shouldRenderMarkdownEditorPane(markdownMode);
+
   // Autosave timer — fires 750ms after last change.
   const autosaveTimerRef = useRef<number | null>(null);
   const scheduleAutosave = useCallback(() => {
-    if (tab.isReadOnly || tab.kind === "live-cockpit" || tab.kind === "agent-diff") return;
+    if (
+      tab.isReadOnly ||
+      tab.kind === "live-cockpit" ||
+      tab.kind === "agent-diff" ||
+      !editorPaneRendered
+    )
+      return;
     if (autosaveTimerRef.current !== null) clearTimeout(autosaveTimerRef.current);
     autosaveTimerRef.current = window.setTimeout(() => {
-      if (mountedEditor) {
-        const content = mountedEditor.getValue();
+      const editor = mountedEditorRef.current;
+      if (editor) {
+        const content = editor.getValue();
         dispatch(saveTabContent({ tabId: tab.id, path: tab.path, content }));
       }
     }, 750);
-  }, [tab.id, tab.path, tab.isReadOnly, tab.kind, dispatch, mountedEditor]);
+  }, [tab.id, tab.path, tab.isReadOnly, tab.kind, dispatch, editorPaneRendered]);
 
   // Initial autosave schedule on mount
   useEffect(() => {
@@ -273,27 +282,47 @@ export function TabEditorPane({
     };
   }, [captureEditorSnapshot, markdownMode, tab.id, tab.isMarkdown]);
 
+  const flushMountedEditorForRelease = useCallback(() => {
+    const snapshot = captureEditorSnapshot();
+    if (autosaveTimerRef.current !== null) {
+      clearTimeout(autosaveTimerRef.current);
+      autosaveTimerRef.current = null;
+    }
+    mountedEditorRef.current = null;
+    setMountedEditor(null);
+    if (snapshot?.hasEditor && snapshot.content !== snapshot.tab.savedContent) {
+      dispatch(
+        saveTabContent({
+          tabId: snapshot.tab.id,
+          path: snapshot.tab.path,
+          content: snapshot.content,
+        }),
+      );
+    }
+  }, [captureEditorSnapshot, dispatch]);
+
   // Before releasing the active editor, snapshot text + view state and flush a
   // pending dirty buffer to disk so inactive tabs do not depend on mounted Monaco.
+  // This must also run when markdown source/split switches to preview-only mode:
+  // @monaco-editor/react unmounts the child editor while TabEditorPane remains
+  // mounted, and later autosave/preview snapshots must not read from the stale
+  // disposed Monaco handle as though it were an empty file.
   useLayoutEffect(() => {
+    if (!editorPaneRendered) return undefined;
+    return flushMountedEditorForRelease;
+  }, [editorPaneRendered, flushMountedEditorForRelease]);
+
+  const previewOnlyPaneRendered =
+    tab.isMarkdown && !editorPaneRendered && shouldRenderMarkdownPreviewPane(markdownMode);
+
+  // Preview-only mode has no Monaco instance. Preserve preview scroll state on
+  // release, but never turn an absent editor into a content save.
+  useLayoutEffect(() => {
+    if (!previewOnlyPaneRendered) return undefined;
     return () => {
-      const snapshot = captureEditorSnapshot();
-      if (autosaveTimerRef.current !== null) {
-        clearTimeout(autosaveTimerRef.current);
-        autosaveTimerRef.current = null;
-      }
-      mountedEditorRef.current = null;
-      if (snapshot?.hasEditor && snapshot.content !== snapshot.tab.savedContent) {
-        dispatch(
-          saveTabContent({
-            tabId: snapshot.tab.id,
-            path: snapshot.tab.path,
-            content: snapshot.content,
-          }),
-        );
-      }
+      captureEditorSnapshot();
     };
-  }, [captureEditorSnapshot, dispatch]);
+  }, [captureEditorSnapshot, previewOnlyPaneRendered]);
 
   // Restore cursor/selection/scroll after Monaco has mounted and laid out the
   // replacement active file. A short tick avoids racing model creation.

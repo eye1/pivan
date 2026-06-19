@@ -167,6 +167,68 @@ describe("TabEditorPane singleton lifecycle", () => {
     expect(container.querySelector(".html-preview-pane")).toBeNull();
   });
 
+  it("does not let preview mode snapshots/autosave save an empty buffer after editor unmounts", () => {
+    const markdownContent = "# Title\n\nBody";
+    const tab = makeTab({
+      id: "project:/ws/readme.md",
+      path: "/ws/readme.md",
+      name: "readme.md",
+      content: markdownContent,
+      savedContent: markdownContent,
+      language: "markdown",
+      isMarkdown: true,
+    });
+    const store = createTestStore();
+    store.dispatch(tabOpened(tab));
+
+    const editor = makeEditor({ getValue: vi.fn(() => markdownContent) });
+    editorMock.current = editor;
+
+    const { container, rerender } = renderWithProviders(
+      <TabEditorPane tab={tab} markdownMode="source" />,
+      { store },
+    );
+
+    rerender(<TabEditorPane tab={tab} markdownMode="preview" />);
+    expect(store.getState().tabs.byId[tab.id]?.content).toBe(markdownContent);
+    expect(writeWorkspaceFileMock).not.toHaveBeenCalledWith(tab.path, "");
+
+    editor.getValue.mockReturnValue("");
+    const preview = container.querySelector<HTMLElement>(".markdown-preview-wrapper");
+    expect(preview).toBeTruthy();
+    preview!.scrollTop = 333;
+    fireEvent.scroll(preview!);
+    vi.runOnlyPendingTimers();
+
+    expect(store.getState().tabs.byId[tab.id]?.content).toBe(markdownContent);
+    expect(writeWorkspaceFileMock).not.toHaveBeenCalledWith(tab.path, "");
+  });
+
+  it("preserves an intentional all-content deletion when switching to markdown preview", () => {
+    const tab = makeTab({
+      id: "project:/ws/readme.md",
+      path: "/ws/readme.md",
+      name: "readme.md",
+      content: "# Title\n\nBody",
+      savedContent: "# Title\n\nBody",
+      language: "markdown",
+      isMarkdown: true,
+    });
+    const store = createTestStore();
+    store.dispatch(tabOpened(tab));
+
+    editorMock.current = makeEditor({ getValue: vi.fn(() => "") });
+
+    const { rerender } = renderWithProviders(<TabEditorPane tab={tab} markdownMode="source" />, {
+      store,
+    });
+
+    rerender(<TabEditorPane tab={tab} markdownMode="preview" />);
+
+    expect(store.getState().tabs.byId[tab.id]?.content).toBe("");
+    expect(writeWorkspaceFileMock).toHaveBeenCalledWith(tab.path, "");
+  });
+
   it("captures markdown preview scroll when preview mode unmounts without Monaco", () => {
     const tab = makeTab({
       id: "project:/ws/readme.md",
