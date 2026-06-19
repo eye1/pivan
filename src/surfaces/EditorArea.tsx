@@ -485,6 +485,15 @@ export function EditorArea() {
           <span className="editor-toolbar-divider" aria-hidden="true" />
 
           <div className="editor-toolbar-group">
+            {/* Cockpit toggle */}
+            <button
+              className={`editor-action-btn${!showKanbanBoard && activeTab?.kind === "live-cockpit" ? " active" : ""}`}
+              onClick={handleCockpitToggle}
+              title="Toggle cockpit (⌘4)"
+            >
+              ⚙
+            </button>
+
             {/* Kanban board toggle */}
             <button
               className={`editor-action-btn${showKanbanBoard ? " active" : ""}`}
@@ -493,15 +502,6 @@ export function EditorArea() {
               aria-label="Open Kanban board"
             >
               ▦
-            </button>
-
-            {/* Cockpit toggle */}
-            <button
-              className={`editor-action-btn${!showKanbanBoard && activeTab?.kind === "live-cockpit" ? " active" : ""}`}
-              onClick={handleCockpitToggle}
-              title="Toggle cockpit (⌘4)"
-            >
-              ⚙
             </button>
           </div>
 
@@ -519,11 +519,7 @@ export function EditorArea() {
             >
               🎤
             </button>
-          </div>
 
-          <span className="editor-toolbar-divider" aria-hidden="true" />
-
-          <div className="editor-toolbar-group">
             {/* App settings */}
             <button
               className={`editor-action-btn${showAppSettings ? " active" : ""}`}

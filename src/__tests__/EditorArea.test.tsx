@@ -458,8 +458,8 @@ describe("EditorArea component", () => {
       "Refresh content",
       "Create task (⌘⇧T)",
       "Filters",
-      "Open Kanban board (⌘5)",
       "Toggle cockpit (⌘4)",
+      "Open Kanban board (⌘5)",
       "Start dictation (F5)",
       "App Settings",
       "About RepoHub",
@@ -477,12 +477,11 @@ describe("EditorArea component", () => {
     expect(groupTitles).toEqual([
       ["Refresh content"],
       ["Create task (⌘⇧T)", "Filters"],
-      ["Open Kanban board (⌘5)", "Toggle cockpit (⌘4)"],
-      ["Start dictation (F5)"],
-      ["App Settings", "About RepoHub"],
+      ["Toggle cockpit (⌘4)", "Open Kanban board (⌘5)"],
+      ["Start dictation (F5)", "App Settings", "About RepoHub"],
       [],
     ]);
-    expect(toolbar?.querySelectorAll(".editor-toolbar-divider")).toHaveLength(5);
+    expect(toolbar?.querySelectorAll(".editor-toolbar-divider")).toHaveLength(4);
 
     const aboutButton = screen.getByTitle("About RepoHub");
     const statusGroup = aboutButton.parentElement?.nextElementSibling?.nextElementSibling;
