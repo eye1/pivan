@@ -657,6 +657,11 @@ Deadline: ${deadline}
 Policy summary:
 ${policySummary}
 
+Run contract:
+- Launch style: Kanban dispatcher-managed one-session run. Execution semantics still come from this run contract plus task/epic/repo policy, not from a separate Kanban workflow.
+- Required fields: autonomy level, selected HITL gates, forbidden actions, evidence requirements, terminalization rules.
+- No selected HITL gates means execute end-to-end when policy allows and stop only for real blockers/gates.
+
 HITL gate selection:
 ${hitlGateSummary}
 
@@ -668,9 +673,10 @@ Read first:
 
 These canonical task files are the task truth. Kanban is only operational state and must stay aligned with reality.
 
-Kanban-specific execution notes:
+Run-contract execution notes:
 - Execute the next unfinished checklist/plan work directly; do not ask the operator unless a real blocker/gate occurs.
 - Treat planning and analysis as implicit prerequisites of ticket creation, not separate Kanban lanes; still read plan.md and understand the task scope before editing.
+- Preserve hard task/epic policy gates even when this run contract allows end-to-end execution; for example, E0006 proposed/unapproved harness-improvement tasks cannot execute until approved.
 - For source changes, follow the active task/epic branch, PR, validation, smoke, and release-note policy. For E0007 GUI source changes, prefer the canonical worktree helper before source edits: ${worktreeCommand}. It resolves absolute paths under repos/_worktrees/repohub-gui/, prints branch/base/worktree facts to record in task state, and keeps the primary checkout on main.
 - For RepoHub PR creation, prefer the local helper from the task worktree after committing reviewed source changes: ${prHelperCommand}. It must create/update without gh pr create --json, then query metadata with gh pr view --json.
 - For E0007 GUI source changes, include the required dev-app smoke. When the changed behavior has a visual surface, record a valid screenshot path; repeated screenshot failures are not completion evidence unless there is an explicit operator-approved blocker/fallback with helper diagnostics.
@@ -684,12 +690,13 @@ ${buildPrBodyBacklinkBlock(task)}
 
 Terminalization:
 - Do not leave terminal states in Coding and do not start another worker/session.
+- If a PR is open, first evaluate selected HITL gates and task/epic/repo safe-auto-merge policy; perform any allowed ordinary checked PR merge before terminal verifier close routing. An ordinary checked PR merge is not a protected-branch bypass/direct push.
 - Before any terminal Kanban state (Done, Done evidence pending, needs-operator, failed, or blocked), run the workspace terminal verifier and route by its printed RESULT:
 ${terminalVerifierCommand}
 - RESULT close-eligible: run the normal close ceremony when no explicit human gate remains; if a human gate remains, set needs-operator with the exact gate.
 - RESULT needs-operator, failed, or blocked: set kanban.md to the exact gate with evidence and next action.
 - RESULT safe-to-continue: continue the unfinished task work.
-- Never deploy, alter protected branches, or bypass failed checks/guardrails unless explicitly approved.`;
+- Never deploy, push directly to protected branches, bypass branch protection, or bypass failed checks/guardrails unless explicitly approved.`;
 }
 
 function setHitlGateFields(

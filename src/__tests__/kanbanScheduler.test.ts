@@ -152,7 +152,10 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("Session model: one Pi RPC session for this task");
     expect(prompt).toContain("Version path: /ws/epics/E0001-test/T001-test/v1");
     expect(prompt).toContain("Policy summary:");
-    expect(prompt).toContain("Safety gates: no deploys, protected-branch changes");
+    expect(prompt).toContain("Safety gates: no deploys, protected-branch bypasses/direct pushes");
+    expect(prompt).toContain("Run contract:");
+    expect(prompt).toContain("Execution semantics still come from this run contract");
+    expect(prompt).toContain("No selected HITL gates means execute end-to-end when policy allows");
     expect(prompt).toContain("HITL gate selection:");
     expect(prompt).toContain("Selected HITL gates: none");
     expect(prompt).toContain("Default autonomous end-to-end execution remains allowed");
@@ -167,8 +170,11 @@ describe("kanbanScheduler", () => {
     expect(prompt).not.toContain("Forbidden actions: merge, deploy");
     expect(prompt).toContain("Read first:");
     expect(prompt).toContain("/ws/epics/E0001-test/T001-test/v1/checklist.md");
-    expect(prompt).toContain("Kanban-specific execution notes");
+    expect(prompt).toContain("Run-contract execution notes");
     expect(prompt).toContain("do not ask the operator unless a real blocker/gate occurs");
+    expect(prompt).toContain(
+      "E0006 proposed/unapproved harness-improvement tasks cannot execute until approved",
+    );
     expect(prompt).toContain("planning and analysis as implicit prerequisites of ticket creation");
     expect(prompt).toContain("not separate Kanban lanes");
     expect(prompt).toContain("For source changes, follow the active task/epic branch, PR");
@@ -212,6 +218,13 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("RESULT close-eligible");
     expect(prompt).toContain("RESULT needs-operator, failed, or blocked");
     expect(prompt).toContain("RESULT safe-to-continue");
+    expect(prompt).toContain(
+      "perform any allowed ordinary checked PR merge before terminal verifier close routing",
+    );
+    expect(prompt).toContain(
+      "ordinary checked PR merge is not a protected-branch bypass/direct push",
+    );
+    expect(prompt).toContain("Never deploy, push directly to protected branches");
     expect(prompt).not.toContain("do not stop at the old PR-open merge gate");
     expect(prompt).toContain("do not start another worker/session");
   });
