@@ -1102,71 +1102,37 @@ fn resolve_generated_summary_conflict_set(
     unresolved_paths: &[String],
 ) -> Result<GeneratedConflictResolution, String> {
     let mut report = GeneratedConflictResolution::default();
-    let mut safe_paths = Vec::new();
-    let mut unsafe_paths = Vec::new();
-    let mut full_epic_regen = BTreeSet::new();
-    let mut single_epic_regen = BTreeSet::new();
-    let mut readme_conflicted = false;
+    let plan = classify_generated_conflicts(repo_root, unresolved_paths)?;
 
-    for rel in unresolved_paths {
-        if rel == "README.md" {
-            safe_paths.push(rel.clone());
-            readme_conflicted = true;
-        } else if let Some(epic_slug) = epic_index_conflict_slug(rel) {
-            safe_paths.push(rel.clone());
-            full_epic_regen.insert(epic_slug);
-        } else if let Some(epic_slug) = epic_status_conflict_slug(repo_root, rel)? {
-            safe_paths.push(rel.clone());
-            single_epic_regen.insert(epic_slug);
-        } else {
-            unsafe_paths.push(rel.clone());
-        }
-    }
-
-    if !unsafe_paths.is_empty() {
+    if !plan.unsafe_paths.is_empty() {
         return Err(format!(
             "unsafe or ambiguous conflicts remain: {}. Generated autoresolution only handles README.md, epics/*/INDEX.md, and status-only epics/*/epic.md conflicts; source-of-truth task files, content, source, protocol, binary, and ambiguous epic.md conflicts stay stopped.",
-            unsafe_paths.join(", ")
+            plan.unsafe_paths.join(", ")
         ));
     }
 
-    if safe_paths.is_empty() {
+    if plan.safe_paths.is_empty() {
         return Ok(report);
     }
 
-    checkout_ours(repo_root, &safe_paths)?;
+    checkout_ours(repo_root, &plan.safe_paths)?;
     report.actions.push(format!(
         "restored generated conflict inputs from upstream side for {}",
-        safe_paths.join(", ")
+        plan.safe_paths.join(", ")
     ));
-    report
-        .commands
-        .push(format!("git checkout --ours -- {}", safe_paths.join(" ")));
+    report.commands.push(format!(
+        "git checkout --ours -- {}",
+        plan.safe_paths.join(" ")
+    ));
 
-    if readme_conflicted {
-        for epic_slug in epics_with_tasks(repo_root)? {
-            single_epic_regen.insert(epic_slug);
-        }
-    }
-
-    let mut sync_targets = BTreeSet::new();
-    for epic_slug in full_epic_regen {
-        for task_id in task_ids_for_epic(repo_root, &epic_slug)? {
-            sync_targets.insert((epic_slug.clone(), task_id));
-        }
-    }
-    for epic_slug in single_epic_regen {
-        let task_id = first_task_id_for_epic(repo_root, &epic_slug)?;
-        sync_targets.insert((epic_slug, task_id));
-    }
-
+    let sync_targets = build_generated_sync_targets(repo_root, &plan)?;
     if sync_targets.is_empty() {
         return Err(
             "no task checklists found to regenerate generated summary conflicts".to_string(),
         );
     }
 
-    let mut stage_paths = safe_paths.iter().cloned().collect::<BTreeSet<_>>();
+    let mut stage_paths = plan.safe_paths.iter().cloned().collect::<BTreeSet<_>>();
     for (epic_slug, task_id) in sync_targets {
         run_sync_progress(repo_root, &epic_slug, &task_id)?;
         report.commands.push(format!(
@@ -1185,7 +1151,7 @@ fn resolve_generated_summary_conflict_set(
     report
         .commands
         .push(format!("git add -- {}", stage_paths.join(" ")));
-    report.resolved_paths.extend(safe_paths);
+    report.resolved_paths.extend(plan.safe_paths);
 
     let remaining = unmerged_paths(repo_root)?;
     if !remaining.is_empty() {
@@ -1198,6 +1164,61 @@ fn resolve_generated_summary_conflict_set(
         .validation
         .push("no unmerged paths remain after regeneration".to_string());
     Ok(report)
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct GeneratedConflictPlan {
+    safe_paths: Vec<String>,
+    unsafe_paths: Vec<String>,
+    full_epic_regen: BTreeSet<String>,
+    single_epic_regen: BTreeSet<String>,
+    readme_conflicted: bool,
+}
+
+fn classify_generated_conflicts(
+    repo_root: &Path,
+    unresolved_paths: &[String],
+) -> Result<GeneratedConflictPlan, String> {
+    let mut plan = GeneratedConflictPlan::default();
+    for rel in unresolved_paths {
+        if rel == "README.md" {
+            plan.safe_paths.push(rel.clone());
+            plan.readme_conflicted = true;
+        } else if let Some(epic_slug) = epic_index_conflict_slug(rel) {
+            plan.safe_paths.push(rel.clone());
+            plan.full_epic_regen.insert(epic_slug);
+        } else if let Some(epic_slug) = epic_status_conflict_slug(repo_root, rel)? {
+            plan.safe_paths.push(rel.clone());
+            plan.single_epic_regen.insert(epic_slug);
+        } else {
+            plan.unsafe_paths.push(rel.clone());
+        }
+    }
+    Ok(plan)
+}
+
+fn build_generated_sync_targets(
+    repo_root: &Path,
+    plan: &GeneratedConflictPlan,
+) -> Result<BTreeSet<(String, String)>, String> {
+    let mut single_epic_regen = plan.single_epic_regen.clone();
+    if plan.readme_conflicted {
+        for epic_slug in epics_with_tasks(repo_root)? {
+            single_epic_regen.insert(epic_slug);
+        }
+    }
+
+    let mut sync_targets = BTreeSet::new();
+    for epic_slug in &plan.full_epic_regen {
+        for task_id in task_ids_for_epic(repo_root, epic_slug)? {
+            sync_targets.insert((epic_slug.clone(), task_id));
+        }
+    }
+    for epic_slug in single_epic_regen {
+        let task_id = first_task_id_for_epic(repo_root, &epic_slug)?;
+        sync_targets.insert((epic_slug, task_id));
+    }
+    Ok(sync_targets)
 }
 
 fn epic_index_conflict_slug(rel: &str) -> Option<String> {
@@ -2394,6 +2415,26 @@ mod tests {
             fs::read_to_string(workspace.path().join("operator-notes.md")).unwrap(),
             "local notes\n"
         );
+    }
+
+    #[test]
+    fn test_generated_conflict_classifier_separates_safe_regen_and_unsafe_paths() {
+        let workspace = tempfile::tempdir().unwrap();
+        let unresolved_paths = vec![
+            "README.md".to_string(),
+            "epics/E0001-demo/INDEX.md".to_string(),
+            "src/lib.rs".to_string(),
+        ];
+
+        let plan = classify_generated_conflicts(workspace.path(), &unresolved_paths).unwrap();
+
+        assert_eq!(
+            plan.safe_paths,
+            vec!["README.md", "epics/E0001-demo/INDEX.md"]
+        );
+        assert_eq!(plan.unsafe_paths, vec!["src/lib.rs"]);
+        assert!(plan.readme_conflicted);
+        assert!(plan.full_epic_regen.contains("E0001-demo"));
     }
 
     #[test]

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { appendStateLogLine } from "../services/stateLog";
 
 const PERF_TRACE_STORAGE_KEY = "repohub-gui.perf-trace";
 const MAIN_THREAD_STALL_INTERVAL_MS = 100;
@@ -33,7 +33,7 @@ export function tracePerformance(type: string, payload: Record<string, unknown> 
     type: `perf/${type}`,
     payload,
   });
-  void invoke("append_state_log_line", {
+  void appendStateLogLine({
     workspaceRoot,
     line,
     force: true,

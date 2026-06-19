@@ -120,6 +120,20 @@ impl CommandRun {
     }
 }
 
+fn summarize_found_command(
+    run: &CommandRun,
+    resolved_path: &str,
+    path_only_known: bool,
+    off_path_note: &str,
+) -> String {
+    format!(
+        "{}\nfound at {}{}",
+        summarize_run(run),
+        resolved_path,
+        if path_only_known { off_path_note } else { "" }
+    )
+}
+
 pub(crate) fn run_prerequisite_checks(workspace_path: Option<String>) -> PrerequisiteCheckReport {
     let workspace_path = workspace_path
         .filter(|path| !path.trim().is_empty())
@@ -583,11 +597,11 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
             "warning",
             "GitHub CLI was found, but the bounded version check failed. It is recommended for PR and CI workflows, but not required for the first useful RepoHub session.",
             Some(version.command.clone()),
-            Some(format!(
-                "{}\nfound at {}{}",
-                summarize_run(&version),
-                gh_path,
-                if path_only_known { GH_OFF_PATH_NOTE } else { "" }
+            Some(summarize_found_command(
+                &version,
+                &gh_path,
+                path_only_known,
+                GH_OFF_PATH_NOTE,
             )),
             Some("brew install gh && gh auth login"),
             Some(GH_DOCS_URL),
@@ -613,15 +627,11 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
                 "GitHub CLI is installed and authenticated for GitHub PR/CI workflows."
             },
             Some(auth.command.clone()),
-            Some(format!(
-                "{}\nfound at {}{}",
-                summarize_run(&auth),
-                gh_path,
-                if path_only_known {
-                    GH_OFF_PATH_NOTE
-                } else {
-                    ""
-                }
+            Some(summarize_found_command(
+                &auth,
+                &gh_path,
+                path_only_known,
+                GH_OFF_PATH_NOTE,
             )),
             None,
             Some(GH_DOCS_URL),
@@ -639,15 +649,11 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
                 "GitHub CLI is installed but not authenticated. PR/CI actions may need terminal setup later."
             },
             Some(auth.command.clone()),
-            Some(format!(
-                "{}\nfound at {}{}",
-                summarize_run(&auth),
-                gh_path,
-                if path_only_known {
-                    GH_OFF_PATH_NOTE
-                } else {
-                    ""
-                }
+            Some(summarize_found_command(
+                &auth,
+                &gh_path,
+                path_only_known,
+                GH_OFF_PATH_NOTE,
             )),
             Some("gh auth login"),
             Some(GH_DOCS_URL),
@@ -687,15 +693,11 @@ fn check_pi_cli() -> PrerequisiteCheckResult {
                 "Pi CLI is available for RepoHub Pi RPC sessions."
             },
             Some(run.command.clone()),
-            Some(format!(
-                "{}\nfound at {}{}",
-                summarize_run(&run),
-                pi_path,
-                if path_only_known {
-                    PI_OFF_PATH_NOTE
-                } else {
-                    ""
-                }
+            Some(summarize_found_command(
+                &run,
+                &pi_path,
+                path_only_known,
+                PI_OFF_PATH_NOTE,
             )),
             None,
             Some(PI_DOCS_URL),

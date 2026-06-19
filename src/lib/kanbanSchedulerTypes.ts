@@ -1,0 +1,73 @@
+import type { KanbanHitlGates, TaskSummary } from "../types";
+
+export const KANBAN_SCHEDULER_RUN_STATES = [
+  "idle",
+  "queued",
+  "preflight",
+  "starting",
+  "running",
+  "pausing",
+  "stopping",
+  "handoff-writing",
+  "succeeded",
+  "blocked",
+  "needs-operator",
+  "failed",
+  "timeout",
+  "cancelled",
+] as const;
+
+export type KanbanSchedulerRunState = (typeof KANBAN_SCHEDULER_RUN_STATES)[number];
+
+export type KanbanStartHitlGates = KanbanHitlGates;
+
+export type KanbanStartSessionOverrides = {
+  model?: { provider: string; id: string } | null;
+  thinkingLevel?: string | null;
+};
+
+export const DEFAULT_HITL_GATES: KanbanStartHitlGates = {
+  qaManualSmoke: false,
+  reviewPr: false,
+};
+
+export type KanbanSchedulerUpdateRequest = {
+  runState: KanbanSchedulerRunState;
+  runId: string;
+  attempt: number;
+  controller: string;
+  taskPath?: string | null;
+  version?: string | null;
+  piSession?: string | null;
+  piSessionName?: string | null;
+  piSessionPath?: string | null;
+  continuationOf?: string | null;
+  deadline?: string | null;
+  lastHeartbeat?: string | null;
+  pauseRequested?: boolean;
+  stopRequested?: boolean;
+  stopReason?: string | null;
+  lastOutcome?: string | null;
+  nextAction: string;
+  resumePrompt: string;
+  evidence: string;
+  traceSummary: string;
+  hitlGates?: Partial<KanbanStartHitlGates> | null;
+};
+
+export type EffectiveSchedulerRequest = KanbanSchedulerUpdateRequest & {
+  terminalSubstate?: string;
+};
+
+export type BuildKanbanSchedulerFilesInput = {
+  task: TaskSummary;
+  existingKanbanContent: string | null;
+  existingTraceContent: string;
+  request: KanbanSchedulerUpdateRequest;
+  timestamp: string;
+};
+
+export type BuiltKanbanSchedulerFiles = {
+  kanbanContent: string;
+  traceContent: string;
+};

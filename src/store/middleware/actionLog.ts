@@ -1,6 +1,6 @@
 import type { Middleware } from "@reduxjs/toolkit";
-import { invoke } from "@tauri-apps/api/core";
 import { setPerformanceTraceWorkspaceRoot, tracePerformance } from "../../lib/performanceTrace";
+import { appendStateLogLine } from "../../services/stateLog";
 import type { RootState } from "../store";
 
 // Action log middleware — DEV MODE ONLY.
@@ -426,7 +426,7 @@ function isActionLogForcedOn(): boolean {
 async function flushLogLine(line: string) {
   if (!workspaceRoot) return; // Buffer not yet ready — workspace/loaded hasn't fired
   try {
-    await invoke("append_state_log_line", {
+    await appendStateLogLine({
       workspaceRoot,
       line,
       force: isActionLogForcedOn(),
