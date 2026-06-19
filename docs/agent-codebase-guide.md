@@ -34,7 +34,9 @@ src/
 ├── App.tsx, App.css       ← app shell + global styles
 ├── main.tsx               ← ReactDOM entry and providers
 ├── types.ts, utils.ts     ← shared types and pure utilities
+├── vite-env.d.ts          ← Vite ambient types
 ├── sharedComponents.tsx   ← shared leaf UI
+├── assets/, styles/       ← static assets and shared CSS modules
 ├── surfaces/              ← one surface component per file
 │   ├── Sidebar.tsx
 │   ├── EditorArea.tsx
@@ -46,14 +48,20 @@ src/
 ├── parsers/               ← markdown parsing, path helpers, status extraction
 ├── hooks/                 ← custom React hooks, one lifecycle per file
 ├── services/              ← typed Tauri invoke() wrappers
+├── store/                 ← Redux Toolkit slices, selectors, listeners, thunks
+├── types/                 ← domain-specific TypeScript type modules
 └── __tests__/             ← Vitest suite, mirrors src/ structure
 
 src-tauri/src/
 ├── lib.rs, main.rs        ← bootstrap + thin Tauri command delegation
-├── workspace_ops.rs       ← workspace CRUD
-├── git_ops.rs             ← git status/diff and native git operations
-├── session_id_ops.rs      ← numeric cockpit session ID allocation
-├── pi_rpc_ops.rs          ← Pi RPC subprocess/event integration
+├── *_ops.rs               ← Rust command domains: workspace, git, Pi RPC,
+│                             session IDs, CI monitor, memory, prerequisites,
+│                             screenshot capture, and related task operations
+├── dev_bridge.rs          ← development bridge command server for smoke/assertions
+├── dictation.rs           ← dictation support helpers
+├── exec_env.rs            ← subprocess environment/path resolution helpers
+├── file_watcher.rs        ← filesystem watcher integration
+├── state_log.rs           ← append-only state/change logging helpers
 ├── single_instance.rs     ← app single-instance guard
 └── task_metadata.rs       ← task metadata parsing
 ```
@@ -62,16 +70,19 @@ src-tauri/src/
 
 ### Frontend
 
-| Category      | Rule                                                                                                       |
-| ------------- | ---------------------------------------------------------------------------------------------------------- |
-| `App.tsx`     | Shell composition and cross-surface wiring only. No domain state, transport logic, or lifecycle ownership. |
-| `surfaces/`   | One surface per file. Compose sub-components from `components/`; do not absorb their internals.            |
-| `components/` | Surface-scoped sub-components. Single responsibility; do not own unrelated lifecycle.                      |
-| `lib/`        | Pure non-React logic. No `import React`, no JSX.                                                           |
-| `hooks/`      | One React lifecycle per file. Never own UI rendering or Tauri transport.                                   |
-| `harness/`    | Pure cockpit/session activity logic. No UI, no side effects.                                               |
-| `parsers/`    | Pure parsing functions. No React or Tauri transport.                                                       |
-| `services/`   | Typed `invoke()` wrappers only. No React state or orchestration.                                           |
+| Category      | Rule                                                                                                            |
+| ------------- | --------------------------------------------------------------------------------------------------------------- |
+| `App.tsx`     | Shell composition and cross-surface wiring only. No domain state, transport logic, or lifecycle ownership.      |
+| `surfaces/`   | One surface per file. Compose sub-components from `components/`; do not absorb their internals.                 |
+| `components/` | Surface-scoped sub-components. Single responsibility; do not own unrelated lifecycle.                           |
+| `lib/`        | Pure non-React logic. No `import React`, no JSX.                                                                |
+| `hooks/`      | One React lifecycle per file. Never own UI rendering or Tauri transport.                                        |
+| `harness/`    | Pure cockpit/session activity logic. No UI, no side effects.                                                    |
+| `parsers/`    | Pure parsing functions. No React or Tauri transport.                                                            |
+| `services/`   | Typed `invoke()` wrappers only. No React state or orchestration.                                                |
+| `store/`      | Redux Toolkit state, selectors, listener middleware, and thunks. Keep UI intent and runtime facts separated.    |
+| `styles/`     | Shared styling assets only; do not hide component ownership or lifecycle behavior in CSS changes.               |
+| `types/`      | Domain-specific TypeScript types. Keep broad app-level shared types in `types.ts` unless a domain split exists. |
 
 ### Rust
 
