@@ -112,6 +112,7 @@ struct TaskSummary {
     status_text: Option<String>,
     progress_text: Option<String>,
     progress_percent: Option<u8>,
+    task_creation_state: String,
     goal_text: Option<String>,
     whats_left_text: Option<String>,
     notes_text: Option<String>,

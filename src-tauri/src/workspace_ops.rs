@@ -8,7 +8,10 @@ use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 
 use crate::{
-    task_metadata::{find_latest_version_name, read_task_kanban_metadata, read_task_status},
+    task_metadata::{
+        find_latest_version_name, read_task_creation_state, read_task_kanban_metadata,
+        read_task_status,
+    },
     EpicSummary, FileSearchResult, FileTreeEntry, LockInfo, RepoSummary, TaskSummary,
     WorkspaceSummary, MAX_FILE_SIZE,
 };
@@ -1108,6 +1111,7 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
             .and_then(|path| read_optional_section(path, "Approach"));
         let lock = read_task_lock(&task_path.join(".lock"));
         let kanban = read_task_kanban_metadata(&task_path, latest_version.as_deref());
+        let task_creation_state = read_task_creation_state(&checklist_path, plan_path.as_deref());
 
         tasks.push(TaskSummary {
             id,
@@ -1118,6 +1122,7 @@ fn scan_tasks(epic_path: &Path) -> Result<Vec<TaskSummary>, String> {
             status_text,
             progress_text,
             progress_percent,
+            task_creation_state,
             goal_text,
             whats_left_text,
             notes_text,

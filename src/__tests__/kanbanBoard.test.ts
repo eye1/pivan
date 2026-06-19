@@ -89,6 +89,23 @@ describe("kanbanBoard derivation", () => {
     expect(laneForTask({ statusText: "🔵 Proposed", progressPercent: 0 })).toBe("intake");
   });
 
+  it("omits unfinalized task-creation stubs from normal Kanban cards", () => {
+    const cards = deriveKanbanCards([
+      {
+        id: "E0007",
+        slug: "repohub-gui",
+        path: "/ws/epics/E0007-repohub-gui",
+        statusText: "🟡 In progress",
+        tasks: [
+          makeTaskSummary({ id: "T001", slug: "creating-stub", taskCreationState: "creating" }),
+          makeTaskSummary({ id: "T002", slug: "ready-task", taskCreationState: "finalized" }),
+        ],
+      },
+    ]);
+
+    expect(cards.map((card) => card.task.id)).toEqual(["T002"]);
+  });
+
   it("maps done and cancelled tasks to Done", () => {
     expect(laneForTask({ statusText: "✅ Done" })).toBe("done");
     expect(laneForTask({ statusText: "❌ Cancelled" })).toBe("done");

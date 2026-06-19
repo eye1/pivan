@@ -1,5 +1,6 @@
 import type { KanbanHitlGates, KanbanMetadata, TaskSummary } from "../types";
 import { KANBAN_COMPACT_SAFETY_GATES, buildTaskSpecificKanbanPolicy } from "./kanbanAutonomy";
+import { isTaskCreationFinalized, taskCreationNotFinalizedReason } from "./taskCreationState";
 
 const KANBAN_SCHEDULER_RUN_STATES = [
   "idle",
@@ -474,6 +475,7 @@ export function deriveSingleCardDispatcherEligibility(
   const attempt = scheduler?.attempt ?? 0;
 
   if (!task.latestVersion) reasons.push("Task has no active version folder.");
+  if (!isTaskCreationFinalized(task)) reasons.push(taskCreationNotFinalizedReason());
   if (UNSAFE_STATUS_MARKERS.some((marker) => status.includes(marker))) {
     reasons.push(`Task lifecycle status is not dispatchable: ${status || "unknown"}.`);
   }

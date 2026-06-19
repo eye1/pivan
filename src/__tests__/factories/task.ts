@@ -13,6 +13,7 @@ export function makeTaskSummary(overrides: Partial<TaskSummary> = {}): TaskSumma
     statusText: "🟡 In progress",
     progressText: "50%",
     progressPercent: 50,
+    taskCreationState: "finalized",
     goalText: null,
     whatsLeftText: null,
     notesText: null,

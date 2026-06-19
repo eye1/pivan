@@ -273,6 +273,47 @@ pub(crate) fn read_task_status(
     (status_text, progress_text, progress_percent)
 }
 
+pub(crate) fn read_task_creation_state(checklist_path: &Path, plan_path: Option<&Path>) -> String {
+    let checklist_content = fs::read_to_string(checklist_path).unwrap_or_default();
+    if let Some(marker_state) = parse_task_creation_state_marker(&checklist_content) {
+        return marker_state;
+    }
+
+    let plan_content = plan_path
+        .and_then(|path| fs::read_to_string(path).ok())
+        .unwrap_or_default();
+    if looks_like_remote_published_stub(&checklist_content, &plan_content) {
+        "creating".to_string()
+    } else {
+        "finalized".to_string()
+    }
+}
+
+fn parse_task_creation_state_marker(content: &str) -> Option<String> {
+    content.lines().find_map(|line| {
+        let (label, value) = parse_field_line(line.trim())?;
+        if label != "task creation state" && label != "creation state" {
+            return None;
+        }
+        let normalized = normalize_label(&value);
+        if matches!(normalized.as_str(), "finalized" | "final" | "ready") {
+            Some("finalized".to_string())
+        } else {
+            Some("creating".to_string())
+        }
+    })
+}
+
+fn looks_like_remote_published_stub(checklist_content: &str, plan_content: &str) -> bool {
+    let checklist = checklist_content.to_lowercase();
+    let plan = plan_content.to_lowercase();
+    checklist.contains("remote-published stub for")
+        || checklist.contains("created by `scripts/rh-create-task-stub.py`")
+        || checklist.contains("created by scripts/rh-create-task-stub.py")
+        || plan.contains("## stub notice")
+        || plan.contains("this is a remote-published repohub task stub")
+}
+
 pub(crate) fn read_task_kanban_metadata(
     task_path: &Path,
     latest_version: Option<&str>,
@@ -1018,6 +1059,62 @@ mod tests {
         assert!(status.is_none());
         assert!(progress_text.is_none());
         assert!(progress_percent.is_none());
+    }
+
+    #[test]
+    fn test_read_task_creation_state_from_explicit_marker() {
+        let dir = tempfile::tempdir().unwrap();
+        let checklist = dir.path().join("checklist.md");
+        fs::write(
+            &checklist,
+            "## Status: 🟡 Not started\n**Task creation state:** finalized\n",
+        )
+        .unwrap();
+
+        assert_eq!(read_task_creation_state(&checklist, None), "finalized");
+
+        fs::write(
+            &checklist,
+            "## Status: 🟡 Not started\n**Task creation state:** creating\n",
+        )
+        .unwrap();
+
+        assert_eq!(read_task_creation_state(&checklist, None), "creating");
+    }
+
+    #[test]
+    fn test_read_task_creation_state_treats_markerless_legacy_as_finalized() {
+        let dir = tempfile::tempdir().unwrap();
+        let checklist = dir.path().join("checklist.md");
+        fs::write(
+            &checklist,
+            "## Status: 🟡 Not started\n\n## Goal\n\nReal task.\n",
+        )
+        .unwrap();
+
+        assert_eq!(read_task_creation_state(&checklist, None), "finalized");
+    }
+
+    #[test]
+    fn test_read_task_creation_state_falls_back_for_known_stub_placeholders() {
+        let dir = tempfile::tempdir().unwrap();
+        let checklist = dir.path().join("checklist.md");
+        let plan = dir.path().join("plan.md");
+        fs::write(
+            &checklist,
+            "## Status: 🟡 Not started\n\n## Goal\n\nRemote-published stub for `demo`.\n",
+        )
+        .unwrap();
+        fs::write(
+            &plan,
+            "## Stub notice\n\nThis is a remote-published RepoHub task stub.\n",
+        )
+        .unwrap();
+
+        assert_eq!(
+            read_task_creation_state(&checklist, Some(&plan)),
+            "creating"
+        );
     }
 
     #[test]

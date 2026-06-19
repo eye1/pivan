@@ -6,6 +6,7 @@ import type {
   TaskSummary,
 } from "../types";
 import { isActiveTask, isDoneTask } from "../parsers/status-helpers";
+import { isTaskCreationFinalized } from "./taskCreationState";
 
 export type KanbanLaneId = "intake" | "coding" | "qa" | "review-pr" | "integrate" | "done";
 
@@ -437,7 +438,7 @@ function deriveOverlays({
 
 export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
   return epics.flatMap((epic) =>
-    epic.tasks.map((task) => {
+    epic.tasks.filter(isTaskCreationFinalized).map((task) => {
       const metadata = task.kanban ?? null;
       const derived = deriveKanbanLane(task);
       const explicitLane = laneFromMetadata(metadata, task);

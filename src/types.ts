@@ -220,6 +220,8 @@ export type KanbanMetadata = {
   warnings: string[];
 };
 
+type TaskCreationState = "creating" | "finalized";
+
 export type TaskSummary = {
   id: string;
   slug: string;
@@ -229,6 +231,7 @@ export type TaskSummary = {
   statusText: string | null;
   progressText: string | null;
   progressPercent: number | null;
+  taskCreationState?: TaskCreationState | null;
   goalText?: string | null;
   whatsLeftText?: string | null;
   notesText?: string | null;

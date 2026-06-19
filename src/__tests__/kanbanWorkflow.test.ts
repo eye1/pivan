@@ -15,6 +15,20 @@ describe("kanbanWorkflow", () => {
     expect(result.eligible).toBe(true);
   });
 
+  it("blocks unfinalized task-creation stubs", () => {
+    const result = deriveStartWorkflowEligibility(
+      makeTaskSummary({
+        statusText: "🟡 Not started",
+        latestVersion: "v1",
+        taskCreationState: "creating",
+        kanban: null,
+      }),
+    );
+
+    expect(result.eligible).toBe(false);
+    expect(result.reasons.join(" ")).toContain("Task creation is not finalized");
+  });
+
   it("blocks terminal, locked, already initialized, or active-run tasks", () => {
     expect(
       deriveStartWorkflowEligibility(

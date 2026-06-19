@@ -1,4 +1,5 @@
 import type { TaskSummary } from "../types";
+import { isTaskCreationFinalized, taskCreationNotFinalizedReason } from "./taskCreationState";
 
 const TERMINAL_STATUS_MARKERS = ["✅ Done", "❌ Cancelled", "🔴 Blocked"];
 
@@ -13,6 +14,7 @@ export function deriveStartWorkflowEligibility(task: TaskSummary): KanbanStartWo
   const schedulerState = task.kanban?.scheduler?.runState;
 
   if (!task.latestVersion) reasons.push("Task has no active version folder.");
+  if (!isTaskCreationFinalized(task)) reasons.push(taskCreationNotFinalizedReason());
   if (task.kanban) reasons.push("Kanban run metadata is already initialized.");
   if (TERMINAL_STATUS_MARKERS.some((marker) => status.includes(marker))) {
     reasons.push(`Task lifecycle status is not runnable: ${status || "unknown"}.`);

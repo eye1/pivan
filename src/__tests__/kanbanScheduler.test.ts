@@ -58,6 +58,13 @@ describe("kanbanScheduler", () => {
     expect(deriveSingleCardDispatcherEligibility(task())).toEqual({ eligible: true, reasons: [] });
   });
 
+  it("blocks unfinalized task-creation stubs from dispatcher Start", () => {
+    const blocked = deriveSingleCardDispatcherEligibility(task({ taskCreationState: "creating" }));
+
+    expect(blocked.eligible).toBe(false);
+    expect(blocked.reasons.join(" ")).toContain("Task creation is not finalized");
+  });
+
   it("blocks done tasks, A0 cards, active runs, and failed guardrails", () => {
     const blocked = deriveSingleCardDispatcherEligibility(
       task({
