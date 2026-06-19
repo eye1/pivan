@@ -14,9 +14,158 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
+  # Feature/task branches compare the whole branch delta against origin/main so
+  # docs-only follow-up pushes cannot hide source/workflow changes already on the
+  # branch. Main keeps using the pushed commit range.
+  classify-changes:
+    name: Classify changed paths
+    runs-on: ubuntu-latest
+    outputs:
+      full_ci: ${{ steps.classify.outputs.full_ci }}
+      docs_only: ${{ steps.classify.outputs.docs_only }}
+      release_notes_changed: ${{ steps.classify.outputs.release_notes_changed }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - id: classify
+        name: Decide CI scope
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+          REF: ${{ github.ref }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          before = os.environ.get("BEFORE", "")
+          after = os.environ["AFTER"]
+          ref = os.environ.get("REF", "")
+          output_path = Path(os.environ["GITHUB_OUTPUT"])
+          summary_path = Path(os.environ["GITHUB_STEP_SUMMARY"])
+
+          def emit(*, full_ci: bool, docs_only: bool, release_notes_changed: bool, reason: str, files: list[str] | None = None) -> None:
+              with output_path.open("a", encoding="utf-8") as output:
+                  output.write(f"full_ci={'true' if full_ci else 'false'}\n")
+                  output.write(f"docs_only={'true' if docs_only else 'false'}\n")
+                  output.write(f"release_notes_changed={'true' if release_notes_changed else 'false'}\n")
+              files = files or []
+              with summary_path.open("a", encoding="utf-8") as summary:
+                  summary.write("### CI path classification\n\n")
+                  summary.write(f"- Full CI: `{'yes' if full_ci else 'no'}`\n")
+                  summary.write(f"- Docs/release-note only: `{'yes' if docs_only else 'no'}`\n")
+                  summary.write(f"- Release notes changed: `{'yes' if release_notes_changed else 'no'}`\n")
+                  summary.write(f"- Reason: {reason}\n")
+                  if files:
+                      summary.write("\nChanged files:\n")
+                      for path in files:
+                          summary.write(f"- `{path}`\n")
+
+          def is_zero_sha(value: str) -> bool:
+              return bool(re.fullmatch(r"0+", value or ""))
+
+          def git(*args: str) -> subprocess.CompletedProcess[str]:
+              return subprocess.run(["git", *args], text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+          def event_changed_files() -> list[str]:
+              event_path = os.environ.get("GITHUB_EVENT_PATH")
+              if not event_path:
+                  return []
+              try:
+                  payload = json.loads(Path(event_path).read_text(encoding="utf-8"))
+              except (OSError, json.JSONDecodeError):
+                  return []
+              files: set[str] = set()
+              for commit in payload.get("commits", []):
+                  for key in ("added", "modified", "removed"):
+                      files.update(commit.get(key, []))
+              head_commit = payload.get("head_commit") or {}
+              for key in ("added", "modified", "removed"):
+                  files.update(head_commit.get(key, []))
+              if not files and after:
+                  show = git("show", "--pretty=", "--name-only", after)
+                  if show.returncode == 0:
+                      files.update(line for line in show.stdout.splitlines() if line)
+              return sorted(files)
+
+          def fail_closed(reason: str) -> None:
+              files = event_changed_files()
+              emit(
+                  full_ci=True,
+                  docs_only=False,
+                  release_notes_changed=any(path.startswith("release-notes/") for path in files),
+                  reason=reason,
+                  files=files,
+              )
+              sys.exit(0)
+
+          files: list[str] = []
+          if ref != "refs/heads/main":
+              git("fetch", "--no-tags", "origin", "main")
+              merge_base = git("merge-base", "origin/main", after)
+              if merge_base.returncode == 0:
+                  base = merge_base.stdout.strip()
+                  diff = git("diff", "--name-only", base, after)
+                  if diff.returncode == 0:
+                      files = [line for line in diff.stdout.splitlines() if line]
+              if not files:
+                  fail_closed("Could not classify branch delta against origin/main; fail closed to full CI.")
+          else:
+              if not before or is_zero_sha(before):
+                  fail_closed("No usable before SHA; fail closed to full CI.")
+
+              if git("cat-file", "-e", f"{before}^{{commit}}").returncode != 0:
+                  fail_closed(f"Before SHA {before} is not available; fail closed to full CI.")
+
+              diff = git("diff", "--name-only", before, after)
+              if diff.returncode != 0:
+                  fail_closed("Changed-file diff failed; fail closed to full CI.")
+
+              files = [line for line in diff.stdout.splitlines() if line]
+              if not files:
+                  fail_closed("No changed files detected; fail closed to full CI.")
+
+          def is_docs_or_release_asset(path: str) -> bool:
+              return (
+                  path.endswith(".md")
+                  or path.startswith("docs/")
+                  or path.startswith("release-notes/")
+                  or path.startswith(".github/pr-assets/")
+              )
+
+          release_notes_changed = any(path.startswith("release-notes/") for path in files)
+          docs_only = all(is_docs_or_release_asset(path) for path in files)
+          full_ci = not docs_only
+          if full_ci:
+              reason = "At least one changed path is source, workflow, dependency/config, script, asset, or otherwise outside the docs/release-note allowlist."
+          elif release_notes_changed:
+              reason = "All changed paths are docs/release-note allowlisted; run release-note validation and skip heavy CI."
+          else:
+              reason = "All changed paths are docs/pr-asset allowlisted; skip heavy CI."
+          emit(full_ci=full_ci, docs_only=docs_only, release_notes_changed=release_notes_changed, reason=reason, files=files)
+          PY
+
+  release-note-fragments:
+    name: Release-note fragments
+    runs-on: ubuntu-latest
+    needs: classify-changes
+    if: ${{ needs.classify-changes.outputs.release_notes_changed == 'true' }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Validate release-note fragments
+        run: python3 scripts/collect_release_note_fragments.py --check
+
   node-checks:
     name: ${{ matrix.name }}
     runs-on: ubuntu-latest
+    needs: classify-changes
+    if: ${{ needs.classify-changes.outputs.full_ci == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -61,6 +210,8 @@ jobs:
   frontend-coverage-shards:
     name: Frontend Tests / Coverage Shard (${{ matrix.shard }}/3)
     runs-on: ubuntu-latest
+    needs: classify-changes
+    if: ${{ needs.classify-changes.outputs.full_ci == 'true' }}
     strategy:
       fail-fast: false
       matrix:
@@ -85,7 +236,8 @@ jobs:
   frontend-coverage-merge:
     name: Frontend Tests / Coverage (Vitest)
     runs-on: ubuntu-latest
-    needs: frontend-coverage-shards
+    needs: [classify-changes, frontend-coverage-shards]
+    if: ${{ needs.classify-changes.outputs.full_ci == 'true' && needs.frontend-coverage-shards.result == 'success' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-node@v6
@@ -128,6 +280,8 @@ jobs:
   rust-lint-build:
     name: Rust (Clippy / Build)
     runs-on: macos-latest
+    needs: classify-changes
+    if: ${{ needs.classify-changes.outputs.full_ci == 'true' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions-rust-lang/setup-rust-toolchain@v1
@@ -170,6 +324,8 @@ jobs:
   rust-coverage:
     name: Rust Coverage
     runs-on: macos-latest
+    needs: classify-changes
+    if: ${{ needs.classify-changes.outputs.full_ci == 'true' }}
     steps:
       - uses: actions/checkout@v6
       - uses: actions-rust-lang/setup-rust-toolchain@v1
@@ -206,6 +362,8 @@ jobs:
   rust-udeps:
     name: Rust Dependencies (cargo-udeps)
     runs-on: macos-latest
+    needs: classify-changes
+    if: ${{ needs.classify-changes.outputs.full_ci == 'true' }}
     env:
       UDEPS_TOOLCHAIN: nightly-2026-06-06
     steps:
