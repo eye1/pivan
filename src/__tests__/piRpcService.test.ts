@@ -1,0 +1,267 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { PiRpcResponsePayload } from "../types/piRpc";
+
+const { mockInvoke, mockListen } = vi.hoisted(() => ({
+  mockInvoke: vi.fn(),
+  mockListen: vi.fn(),
+}));
+
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke: (...args: unknown[]) => mockInvoke(...args),
+}));
+
+vi.mock("@tauri-apps/api/event", () => ({
+  listen: (...args: unknown[]) => mockListen(...args),
+}));
+
+import {
+  piRpcSendRawAndWaitForResponse,
+  piRpcFindSessionPathByName,
+  piRpcLoadSessionActivity,
+  piRpcHydrateActivityEntry,
+  piRpcCloseSession,
+} from "../services/piRpc";
+
+type ListenCallback = (event: { payload: PiRpcResponsePayload }) => void;
+
+// Drain pending microtask chains (listen -> send -> .catch -> settle).
+async function flushSettlement() {
+  await Promise.resolve();
+  await Promise.resolve();
+  await Promise.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+describe("piRpc service wrappers", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  describe("piRpcFindSessionPathByName / piRpcLoadSessionActivity / piRpcHydrateActivityEntry / piRpcCloseSession", () => {
+    it("invokes pi_rpc_find_session_path_by_name with the session name", async () => {
+      mockInvoke.mockResolvedValueOnce("/sessions/abc.jsonl");
+
+      await expect(piRpcFindSessionPathByName("my-session")).resolves.toBe("/sessions/abc.jsonl");
+
+      expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_find_session_path_by_name", {
+        name: "my-session",
+      });
+    });
+
+    it("returns null when the backend reports no matching session path", async () => {
+      mockInvoke.mockResolvedValueOnce(null);
+
+      await expect(piRpcFindSessionPathByName("missing")).resolves.toBeNull();
+    });
+
+    it("loads session activity with an explicit stop message id", async () => {
+      const entries = [{ type: "text", messageId: "m1" }];
+      mockInvoke.mockResolvedValueOnce({ sessionPath: "/s.jsonl", entries });
+
+      await expect(piRpcLoadSessionActivity("/s.jsonl", "m-stop")).resolves.toEqual({
+        sessionPath: "/s.jsonl",
+        entries,
+      });
+
+      expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_load_session_activity", {
+        sessionPath: "/s.jsonl",
+        stopMessageId: "m-stop",
+      });
+    });
+
+    it("normalizes a missing stop message id to null", async () => {
+      mockInvoke.mockResolvedValueOnce({ sessionPath: "/s.jsonl", entries: [] });
+
+      await piRpcLoadSessionActivity("/s.jsonl");
+
+      expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_load_session_activity", {
+        sessionPath: "/s.jsonl",
+        stopMessageId: null,
+      });
+    });
+
+    it("hydrates an activity entry through the backend", async () => {
+      const entry = { type: "tool_use", id: "t1", name: "edit" };
+      mockInvoke.mockResolvedValueOnce({ sessionPath: "/s.jsonl", entry });
+
+      await expect(
+        piRpcHydrateActivityEntry({ sessionPath: "/s.jsonl", messageId: "m1" }, "tool_use"),
+      ).resolves.toEqual({ sessionPath: "/s.jsonl", entry });
+
+      expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_hydrate_activity_entry", {
+        hydrateRef: { sessionPath: "/s.jsonl", messageId: "m1" },
+        originalType: "tool_use",
+      });
+    });
+
+    it("closes a pi-rpc session", async () => {
+      mockInvoke.mockResolvedValueOnce(undefined);
+
+      await expect(piRpcCloseSession("sid-1")).resolves.toBeUndefined();
+
+      expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_close_session", { sessionId: "sid-1" });
+    });
+  });
+
+  describe("piRpcSendRawAndWaitForResponse", () => {
+    function setupListener() {
+      let captured: { callback: ListenCallback; removeListener: () => void } | null = null;
+      const removeListener = vi.fn();
+      mockListen.mockImplementationOnce((_event: string, callback: ListenCallback) => {
+        captured = { callback, removeListener };
+        return Promise.resolve(removeListener);
+      });
+      return {
+        get captured() {
+          return captured;
+        },
+        removeListener,
+      };
+    }
+
+    it("resolves when a matching response event arrives and cleans up the listener", async () => {
+      vi.useFakeTimers();
+      mockInvoke.mockResolvedValueOnce(undefined); // piRpcSendRaw
+      const harness = setupListener();
+
+      const promise = piRpcSendRawAndWaitForResponse("sid-1", '{"type":"get_state"}', [
+        "get_state",
+      ]);
+
+      // Let the listen() promise resolve so unlisten/send are wired up.
+      await vi.advanceTimersByTimeAsync(0);
+      expect(harness.captured).not.toBeNull();
+
+      harness.captured!.callback({
+        payload: { sessionId: "sid-1", command: "get_state", data: {} },
+      });
+
+      await expect(promise).resolves.toBeUndefined();
+      expect(harness.removeListener).toHaveBeenCalledTimes(1);
+      expect(mockListen).toHaveBeenCalledWith("pi-rpc:response", expect.any(Function));
+      expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_send_raw", {
+        sessionId: "sid-1",
+        json: '{"type":"get_state"}',
+      });
+    });
+
+    it("ignores response events for other sessions or unexpected commands", async () => {
+      vi.useFakeTimers();
+      mockInvoke.mockResolvedValueOnce(undefined);
+      const harness = setupListener();
+
+      const promise = piRpcSendRawAndWaitForResponse("sid-1", "{}", ["get_state"], 5000);
+
+      await vi.advanceTimersByTimeAsync(0);
+
+      // Wrong session — should not settle.
+      harness.captured!.callback({
+        payload: { sessionId: "sid-other", command: "get_state", data: {} },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      // Wrong command — should not settle.
+      harness.captured!.callback({
+        payload: { sessionId: "sid-1", command: "other_command", data: {} },
+      });
+      await vi.advanceTimersByTimeAsync(0);
+
+      // A matching event finally settles the promise.
+      harness.captured!.callback({
+        payload: { sessionId: "sid-1", command: "get_state", data: {} },
+      });
+
+      await expect(promise).resolves.toBeUndefined();
+      expect(harness.removeListener).toHaveBeenCalledTimes(1);
+    });
+
+    it("rejects on timeout when no matching response arrives", async () => {
+      vi.useFakeTimers();
+      mockInvoke.mockResolvedValueOnce(undefined);
+      const harness = setupListener();
+
+      const promise = piRpcSendRawAndWaitForResponse("sid-1", "{}", ["get_state"], 1000);
+      // Attach the rejection handler before firing the timer so the rejection
+      // is never observed as unhandled.
+      const assertion = expect(promise).rejects.toThrowError(
+        /Timed out waiting for Pi RPC response/,
+      );
+
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.advanceTimersByTimeAsync(1000);
+      await assertion;
+      // Listener must be cleaned up after timeout.
+      expect(harness.removeListener).toHaveBeenCalledTimes(1);
+    });
+
+    it("rejects when listen() fails", async () => {
+      // listen() rejects before send is ever attempted, so no invoke mock is set.
+      mockListen.mockImplementationOnce(() => Promise.reject(new Error("listen unavailable")));
+
+      await expect(
+        piRpcSendRawAndWaitForResponse("sid-1", "{}", ["get_state"]),
+      ).rejects.toThrowError("listen unavailable");
+    });
+
+    it("rejects when the underlying send (piRpcSendRaw) fails and cleans up the listener", async () => {
+      mockInvoke.mockRejectedValueOnce(new Error("send failed"));
+      const harness = setupListener();
+
+      const promise = piRpcSendRawAndWaitForResponse("sid-1", "{}", ["get_state"]);
+      let reason: unknown = undefined;
+      let resolved = false;
+      promise.then(
+        () => {
+          resolved = true;
+        },
+        (error: unknown) => {
+          reason = (error as Error).message;
+        },
+      );
+      // Drain the listen -> send -> .catch -> reject microtask chain.
+      await flushSettlement();
+
+      expect(resolved).toBe(false);
+      expect(reason).toBe("send failed");
+      // Send failure runs through finish() which calls cleanup() -> unlisten().
+      expect(harness.removeListener).toHaveBeenCalledTimes(1);
+    });
+
+    it("cleans up the listener if it settles (timeout) before listen() resolves", async () => {
+      vi.useFakeTimers();
+      mockInvoke.mockResolvedValueOnce(undefined);
+
+      const removeListener = vi.fn();
+      let resolveListen!: () => void;
+      // listen() stays pending until the test resolves it.
+      mockListen.mockImplementationOnce((_event: string, _callback: ListenCallback) => {
+        return new Promise<() => void>((resolve) => {
+          resolveListen = () => resolve(removeListener);
+        });
+      });
+
+      const promise = piRpcSendRawAndWaitForResponse("sid-1", "{}", ["get_state"], 1000);
+      const assertion = expect(promise).rejects.toThrowError(
+        /Timed out waiting for Pi RPC response/,
+      );
+
+      // Fire the timeout before listen resolves -> settle via timeout.
+      await vi.advanceTimersByTimeAsync(1000);
+      await assertion;
+
+      // Now resolve listen: the already-settled branch must call removeListener
+      // and must NOT attempt to send or re-reject.
+      resolveListen();
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(removeListener).toHaveBeenCalledTimes(1);
+      // send should never have been requested because settlement happened first.
+      expect(mockInvoke).not.toHaveBeenCalledWith("pi_rpc_send_raw", expect.anything());
+    });
+  });
+});
