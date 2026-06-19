@@ -187,36 +187,57 @@ describe("KanbanBoardPane", () => {
     expect(within(qaCard).getByText("E0008")).toBeDefined();
   });
 
-  it("shows harness/control CI workspace health independently of task PR cards", () => {
+  it("does not render a board-level harness/control CI banner while preserving task PR CI badges", () => {
+    const task = makeTaskSummary({
+      id: "T140",
+      slug: "projection-board",
+      path: "/ws/epics/E0007/T140-projection-board",
+      statusText: "🟡 In progress",
+      progressPercent: 50,
+      progressText: "50%",
+    });
     renderBoardWithEditorToolbar({
-      workspace: makeWorkspaceSummary(),
+      workspace: makeWorkspaceSummary({
+        epics: [
+          {
+            id: "E0007",
+            slug: "repohub-gui",
+            path: "/ws/epics/E0007-repohub-gui",
+            statusText: "🟡 In progress",
+            tasks: [task],
+          },
+        ],
+      }),
       selectedTaskPath: null,
       onOpenTask,
       onOpenArtifact,
-      workspaceCiMonitorRecord: {
-        source: "harness-control",
-        repository: "acme/km-repo-tasks",
-        branch: "main",
-        state: "failed",
-        summary: "Harness/control CI failed: Harness Guardrails",
-        checkedAt: "2026-06-19T00:01:00Z",
-        runId: 42,
-        runName: "Harness Guardrails",
-        runUrl: "https://github.com/acme/km-repo-tasks/actions/runs/42",
-        headSha: "abc123",
-        failingChecks: [],
-        pendingChecks: [],
-        error: null,
+      ciMonitorRecordsByTaskPath: {
+        [task.path]: {
+          taskPath: task.path,
+          prRef: "#10",
+          prUrl: "https://github.com/acme/repohub-gui/pull/10",
+          prNumber: 10,
+          headRefName: "e0007-test",
+          state: "failed",
+          summary: "PR CI failed: lint",
+          checkedAt: "2026-06-19T00:01:00Z",
+          failingChecks: [
+            {
+              name: "Lint / Format / TS Build",
+              status: "completed",
+              conclusion: "failure",
+              detailsUrl: null,
+            },
+          ],
+          pendingChecks: [],
+          error: null,
+        },
       },
     });
 
-    const banner = screen.getByLabelText("Harness/control CI health");
-    expect(banner).toHaveTextContent("Harness/control CI failed: Harness Guardrails");
-    expect(banner).toHaveTextContent("acme/km-repo-tasks@main");
-    expect(within(banner).getByRole("link", { name: "Open run" })).toHaveAttribute(
-      "href",
-      "https://github.com/acme/km-repo-tasks/actions/runs/42",
-    );
+    expect(screen.queryByLabelText("Harness/control CI health")).toBeNull();
+    const card = screen.getByText("projection-board").closest("article")!;
+    expect(within(card).getByText("CI failed")).toBeDefined();
   });
 
   it("shows a task-specific card summary and richer tooltip", () => {

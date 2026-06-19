@@ -26,9 +26,11 @@
   text-overflow: ellipsis;
 }
 
-.memory-indicator {
+.memory-indicator,
+.workspace-ci-indicator {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   height: 24px;
   padding: 0 7px;
   border: 1px solid var(--border-strong);
@@ -39,6 +41,51 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+.workspace-ci-indicator {
+  cursor: default;
+}
+
+button.workspace-ci-indicator {
+  cursor: pointer;
+}
+
+button.workspace-ci-indicator:hover {
+  background: var(--bg-surface);
+  color: var(--text-main);
+}
+
+.workspace-ci-indicator-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.8;
+}
+
+.workspace-ci-indicator--muted {
+  color: var(--text-soft);
+  opacity: 0.72;
+}
+
+.workspace-ci-indicator--pending {
+  border-color: rgba(244, 174, 60, 0.52);
+  color: var(--warning-fg, #f59e0b);
+  background: rgba(244, 174, 60, 0.12);
+}
+
+.workspace-ci-indicator--danger {
+  border-color: rgba(244, 94, 94, 0.55);
+  color: var(--danger-fg, #ef4444);
+  background: rgba(244, 94, 94, 0.14);
+}
+
+.workspace-ci-indicator--warning,
+.workspace-ci-indicator--unknown {
+  border-color: rgba(148, 163, 184, 0.42);
+  color: var(--text-main);
+  background: rgba(148, 163, 184, 0.12);
 }
 
 .memory-indicator-error {
@@ -57,6 +104,10 @@
   align-items: center;
   gap: 6px;
   flex-shrink: 0;
+}
+
+.editor-toolbar-group--status {
+  gap: 5px;
 }
 
 .editor-toolbar-divider {

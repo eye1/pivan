@@ -1,11 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type {
-  CiMonitorRecord,
-  MultiRepoGitStatus,
-  TaskSummary,
-  WorkspaceCiMonitorRecord,
-  WorkspaceSummary,
-} from "../types";
+import type { CiMonitorRecord, MultiRepoGitStatus, TaskSummary, WorkspaceSummary } from "../types";
 import {
   deriveKanbanCards,
   groupKanbanCardsByLane,
@@ -52,7 +46,6 @@ export function KanbanBoardPane({
   allReposGitStatus,
   liveCockpitSessionIds = [],
   ciMonitorRecordsByTaskPath = {},
-  workspaceCiMonitorRecord = null,
   onFilterToolbarStateChange,
 }: {
   workspace: WorkspaceSummary | null;
@@ -65,7 +58,6 @@ export function KanbanBoardPane({
   allReposGitStatus?: MultiRepoGitStatus | null;
   liveCockpitSessionIds?: number[];
   ciMonitorRecordsByTaskPath?: Record<string, CiMonitorRecord>;
-  workspaceCiMonitorRecord?: WorkspaceCiMonitorRecord | null;
   onFilterToolbarStateChange?: (state: KanbanFilterToolbarState | null) => void;
 }) {
   const persistedFilters = useMemo(() => loadKanbanFilterPrefs(), []);
@@ -227,29 +219,8 @@ export function KanbanBoardPane({
     );
   }
 
-  const showWorkspaceCiBanner =
-    workspaceCiMonitorRecord &&
-    ["failed", "pending", "unavailable"].includes(workspaceCiMonitorRecord.state);
-
   return (
     <div className="kanban-board-pane" data-testid="kanban-board-pane">
-      {showWorkspaceCiBanner ? (
-        <section
-          className={`kanban-workspace-ci-banner ${workspaceCiMonitorRecord.state}`}
-          role="status"
-          aria-label="Harness/control CI health"
-        >
-          <strong>Harness/control CI:</strong> {workspaceCiMonitorRecord.summary}
-          {workspaceCiMonitorRecord.repository ? ` · ${workspaceCiMonitorRecord.repository}` : ""}
-          {workspaceCiMonitorRecord.branch ? `@${workspaceCiMonitorRecord.branch}` : ""}
-          {workspaceCiMonitorRecord.error ? ` · ${workspaceCiMonitorRecord.error}` : ""}
-          {workspaceCiMonitorRecord.runUrl ? (
-            <a href={workspaceCiMonitorRecord.runUrl} target="_blank" rel="noopener noreferrer">
-              Open run
-            </a>
-          ) : null}
-        </section>
-      ) : null}
       {!filtersCollapsed ? (
         <div
           className="kanban-filter-panel"

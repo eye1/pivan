@@ -723,29 +723,3 @@
     max-height: 240px;
   }
 }
-
-.kanban-workspace-ci-banner {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 12px;
-  padding: 10px 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 10px;
-  background: rgba(244, 174, 60, 0.12);
-  color: var(--text-primary);
-  font-size: 13px;
-  line-height: 1.35;
-}
-
-.kanban-workspace-ci-banner.failed,
-.kanban-workspace-ci-banner.unavailable {
-  border-color: rgba(244, 94, 94, 0.45);
-  background: rgba(244, 94, 94, 0.12);
-}
-
-.kanban-workspace-ci-banner a {
-  margin-left: auto;
-  color: inherit;
-  font-weight: 700;
-}

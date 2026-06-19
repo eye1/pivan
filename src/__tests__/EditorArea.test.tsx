@@ -447,12 +447,12 @@ describe("EditorArea component", () => {
     expect(toolbar).toBeTruthy();
 
     const actionTitles = Array.from(
-      toolbar?.querySelectorAll("button[title], .memory-indicator") ?? [],
-    ).map((element) =>
-      element.classList.contains("memory-indicator")
-        ? "memory-indicator"
-        : (element.getAttribute("title") ?? element.className),
-    );
+      toolbar?.querySelectorAll("button[title], .workspace-ci-indicator, .memory-indicator") ?? [],
+    ).map((element) => {
+      if (element.classList.contains("workspace-ci-indicator")) return "workspace-ci-indicator";
+      if (element.classList.contains("memory-indicator")) return "memory-indicator";
+      return element.getAttribute("title") ?? element.className;
+    });
 
     expect(actionTitles).toEqual([
       "Refresh content",
@@ -463,6 +463,7 @@ describe("EditorArea component", () => {
       "Start dictation (F5)",
       "App Settings",
       "About RepoHub",
+      "workspace-ci-indicator",
       "memory-indicator",
     ]);
 
@@ -479,16 +480,76 @@ describe("EditorArea component", () => {
       ["Open Kanban board (⌘5)", "Toggle cockpit (⌘4)"],
       ["Start dictation (F5)"],
       ["App Settings", "About RepoHub"],
+      [],
     ]);
     expect(toolbar?.querySelectorAll(".editor-toolbar-divider")).toHaveLength(5);
 
     const aboutButton = screen.getByTitle("About RepoHub");
+    const statusGroup = aboutButton.parentElement?.nextElementSibling?.nextElementSibling;
+    const workspaceCiIndicator = container.querySelector(".workspace-ci-indicator");
     const memoryIndicator = container.querySelector(".memory-indicator");
     const finalDivider = aboutButton.parentElement?.nextElementSibling;
 
+    expect(workspaceCiIndicator).toBeTruthy();
     expect(memoryIndicator).toBeTruthy();
     expect(finalDivider).toHaveClass("editor-toolbar-divider");
-    expect(finalDivider?.nextElementSibling).toBe(memoryIndicator);
+    expect(statusGroup).toHaveClass("editor-toolbar-group", "editor-toolbar-group--status");
+    expect(statusGroup?.children[0]).toBe(workspaceCiIndicator);
+    expect(statusGroup?.children[1]).toBe(memoryIndicator);
+  });
+
+  it("renders compact harness/control CI state next to Memory and opens the run URL", () => {
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    const state = makeTabStoreState([]);
+    state.ciMonitor = {
+      recordsByTaskPath: {},
+      workspaceHealth: {
+        source: "harness-control",
+        repository: "spletnik/km-repo-tasks",
+        branch: "main",
+        state: "failed",
+        summary: "Harness/control CI failed: Harness Guardrails",
+        checkedAt: "2026-06-19T00:01:00Z",
+        runId: 42,
+        runName: "Harness Guardrails",
+        runUrl: "https://github.com/spletnik/km-repo-tasks/actions/runs/42",
+        headSha: "abc123",
+        failingChecks: [
+          {
+            name: "Harness Guardrails",
+            status: "completed",
+            conclusion: "failure",
+            detailsUrl: null,
+          },
+        ],
+        pendingChecks: [],
+        error: "guardrail failed",
+      },
+      inFlight: false,
+      lastSweepAt: "2026-06-19T00:01:00Z",
+      lastError: null,
+    };
+    renderEditorArea(createTestStore(state));
+
+    const ciButton = screen.getByRole("button", {
+      name: /Harness\/control CI failed: Harness\/control CI failed: Harness Guardrails\. Open run/,
+    });
+    expect(ciButton).toHaveTextContent("CI !");
+    expect(ciButton).toHaveClass("workspace-ci-indicator--danger");
+    expect(ciButton.getAttribute("title")).toContain(
+      "Repository/branch: spletnik/km-repo-tasks@main",
+    );
+    expect(ciButton.getAttribute("title")).toContain(
+      "Run/check: Harness Guardrails #42 · Harness Guardrails",
+    );
+
+    fireEvent.click(ciButton);
+    expect(openSpy).toHaveBeenCalledWith(
+      "https://github.com/spletnik/km-repo-tasks/actions/runs/42",
+      "_blank",
+      "noopener,noreferrer",
+    );
+    openSpy.mockRestore();
   });
 
   it("opens the Create task modal with the ⌘⇧T shortcut", async () => {

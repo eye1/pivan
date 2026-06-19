@@ -42,6 +42,7 @@ import { AppSettingsModal } from "../components/AppSettingsModal";
 import { GuidedCreateTaskModal } from "../components/GuidedCreateTaskModal";
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
+import { WorkspaceCiIndicator } from "../components/WorkspaceCiIndicator";
 import { relativeTime } from "../utils";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
 import { refreshWorkspaceSummary } from "../store/thunks/workspaceThunks";
@@ -562,7 +563,10 @@ export function EditorArea() {
 
           <span className="editor-toolbar-divider" aria-hidden="true" />
 
-          <MemoryIndicator />
+          <div className="editor-toolbar-group editor-toolbar-group--status">
+            <WorkspaceCiIndicator record={workspaceCiMonitorRecord} />
+            <MemoryIndicator />
+          </div>
         </div>
       </div>
 
@@ -579,7 +583,6 @@ export function EditorArea() {
             onResumeDispatcher={resumeKanbanDispatcherForTask}
             liveCockpitSessionIds={liveCockpitSessionIds}
             ciMonitorRecordsByTaskPath={ciMonitorRecordsByTaskPath}
-            workspaceCiMonitorRecord={workspaceCiMonitorRecord}
             onFilterToolbarStateChange={handleKanbanFilterToolbarStateChange}
           />
         ) : activeTab ? (
