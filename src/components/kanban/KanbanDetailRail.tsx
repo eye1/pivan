@@ -1,4 +1,4 @@
-import type { MultiRepoGitStatus, TaskSummary } from "../../types";
+import type { CiMonitorRecord, MultiRepoGitStatus, TaskSummary } from "../../types";
 import type { KanbanCard } from "../../lib/kanbanBoard";
 import { buildKanbanAutonomyPolicy } from "../../lib/kanbanAutonomy";
 import { buildKanbanBranchPrSnapshot } from "../../lib/kanbanBranchPr";
@@ -28,6 +28,7 @@ export function KanbanDetailRail({
   dispatcherError,
   allReposGitStatus,
   liveCockpitSessionIds,
+  ciMonitorRecord,
 }: {
   card: KanbanCard;
   onClose: () => void;
@@ -40,6 +41,7 @@ export function KanbanDetailRail({
   dispatcherError: string | null;
   allReposGitStatus?: MultiRepoGitStatus | null;
   liveCockpitSessionIds?: number[];
+  ciMonitorRecord?: CiMonitorRecord;
 }) {
   const task = card.task;
   const metadata = card.metadata;
@@ -102,7 +104,11 @@ export function KanbanDetailRail({
           </p>
           <p className="kanban-branch-muted">Summary source: {card.summarySource}</p>
           <div className="kanban-card-overlays">
-            <CardSignalBadges card={card} liveCockpitSessionIds={liveCockpitSessionIds} />
+            <CardSignalBadges
+              card={card}
+              liveCockpitSessionIds={liveCockpitSessionIds}
+              ciMonitorRecord={ciMonitorRecord}
+            />
           </div>
           <dl className="kanban-detail-grid kanban-detail-status-grid">
             <div>
@@ -199,6 +205,21 @@ export function KanbanDetailRail({
               </dd>
             </div>
             <div>
+              <dt>CI monitor</dt>
+              <dd>
+                {ciMonitorRecord ? (
+                  <span
+                    className={ciMonitorRecord.state === "failed" ? "kanban-error-text" : undefined}
+                  >
+                    {ciMonitorRecord.summary} · checked {ciMonitorRecord.checkedAt}
+                    {ciMonitorRecord.error ? ` · ${ciMonitorRecord.error}` : ""}
+                  </span>
+                ) : (
+                  "No monitor result yet"
+                )}
+              </dd>
+            </div>
+            <div>
               <dt>Pi session</dt>
               <dd>{metadataText(scheduler?.piSession ?? traceability.reason)}</dd>
             </div>
@@ -231,6 +252,22 @@ export function KanbanDetailRail({
               <dd>{metadataText(metadata?.handoffResumePrompt, "No explicit resume prompt")}</dd>
             </div>
           </dl>
+          {ciMonitorRecord?.failingChecks.length ? (
+            <ul className="kanban-detail-list warning" aria-label="Failing CI checks">
+              {ciMonitorRecord.failingChecks.map((check) => (
+                <li key={`${check.name}:${check.detailsUrl ?? "no-url"}`}>
+                  {check.detailsUrl ? (
+                    <a href={check.detailsUrl} target="_blank" rel="noopener noreferrer">
+                      {check.name}
+                    </a>
+                  ) : (
+                    check.name
+                  )}
+                  {check.conclusion ? ` — ${check.conclusion}` : ""}
+                </li>
+              ))}
+            </ul>
+          ) : null}
           {blockerItems.length > 0 ? (
             <ul
               className="kanban-detail-list compact warning"

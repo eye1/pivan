@@ -30,6 +30,7 @@ import { RecentsPickerModal } from "./components/RecentsPickerModal";
 import { useShellLayout } from "./hooks/useShellLayout";
 import { useAppLifecycle } from "./hooks/useAppLifecycle";
 import { useDevBridge } from "./hooks/useDevBridge";
+import { useCiFailureMonitor } from "./hooks/useCiFailureMonitor";
 
 function App() {
   const dispatch = useAppDispatch();
@@ -67,6 +68,7 @@ function App() {
   useFileSearchAutoFocus(isFileSearchVisible, fileSearchInputRef);
   useAppLifecycle();
   useDevBridge();
+  useCiFailureMonitor();
 
   const startWindowDrag = (event: MouseEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;

@@ -51,6 +51,7 @@ import {
   startKanbanSchedulerDispatcher,
 } from "../store/thunks/kanbanThunks";
 import { selectHighlightedTaskPath } from "../store/selectors/selectionSelectors";
+import { selectCiMonitorRecordsByTaskPath } from "../store/selectors/ciMonitorSelectors";
 import { onShowAbout } from "../services/about";
 import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
 import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
@@ -200,6 +201,7 @@ export function EditorArea() {
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
   const liveCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
+  const ciMonitorRecordsByTaskPath = useAppSelector(selectCiMonitorRecordsByTaskPath);
 
   // Tabs — from Redux
   const openTabs = useAppSelector(selectOpenTabs);
@@ -572,6 +574,7 @@ export function EditorArea() {
             onStartDispatcher={startKanbanDispatcherForTask}
             onResumeDispatcher={resumeKanbanDispatcherForTask}
             liveCockpitSessionIds={liveCockpitSessionIds}
+            ciMonitorRecordsByTaskPath={ciMonitorRecordsByTaskPath}
             onFilterToolbarStateChange={handleKanbanFilterToolbarStateChange}
           />
         ) : activeTab ? (

@@ -65,6 +65,7 @@ vi.mock("../store/hooks", () => ({
       recents: { entries: [] },
       piRpc: { sessions: {} },
       diffRecords: { byId: {}, order: [], bySessionId: {}, byPath: {} },
+      ciMonitor: { recordsByTaskPath: {}, inFlight: false, lastSweepAt: null },
     });
   }),
 }));

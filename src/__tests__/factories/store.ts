@@ -17,6 +17,7 @@ import { recentsSlice } from "../../store/slices/recentsSlice";
 import { modalSlice } from "../../store/slices/modalSlice";
 import { piRpcSlice } from "../../store/slices/piRpcSlice";
 import { diffRecordsSlice } from "../../store/slices/diffRecordsSlice";
+import { ciMonitorSlice } from "../../store/slices/ciMonitorSlice";
 import type { RootState } from "../../store/store";
 
 const ALL_REDUCERS = {
@@ -31,6 +32,7 @@ const ALL_REDUCERS = {
   modal: modalSlice.reducer,
   piRpc: piRpcSlice.reducer,
   diffRecords: diffRecordsSlice.reducer,
+  ciMonitor: ciMonitorSlice.reducer,
 };
 
 /**

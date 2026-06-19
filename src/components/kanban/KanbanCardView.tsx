@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { TaskSummary } from "../../types";
+import type { CiMonitorRecord, TaskSummary } from "../../types";
 import type { KanbanCard } from "../../lib/kanbanBoard";
 import { TaskStatusBadge } from "../../sharedComponents";
 import {
@@ -14,15 +14,23 @@ function KanbanBadge({ children, tone = "neutral" }: { children: ReactNode; tone
 export function CardSignalBadges({
   card,
   liveCockpitSessionIds = [],
+  ciMonitorRecord,
 }: {
   card: KanbanCard;
   liveCockpitSessionIds?: number[];
+  ciMonitorRecord?: CiMonitorRecord;
 }) {
   const traceability = deriveKanbanSessionTraceability(card.task, liveCockpitSessionIds);
   return (
     <>
       {card.overlays.blocked ? <KanbanBadge tone="danger">blocked</KanbanBadge> : null}
       {card.overlays.qaFailed ? <KanbanBadge tone="danger">QA failed</KanbanBadge> : null}
+      {ciMonitorRecord?.state === "failed" ? (
+        <KanbanBadge tone="danger">CI failed</KanbanBadge>
+      ) : null}
+      {ciMonitorRecord?.state === "unavailable" ? (
+        <KanbanBadge tone="warning">CI unavailable</KanbanBadge>
+      ) : null}
       {traceability.resumeAvailable ? (
         <KanbanBadge tone="warning">resume available</KanbanBadge>
       ) : null}
@@ -39,12 +47,14 @@ export function KanbanCardView({
   onShowDetails,
   onStartDispatcher,
   liveCockpitSessionIds,
+  ciMonitorRecord,
 }: {
   card: KanbanCard;
   selected: boolean;
   onShowDetails: (card: KanbanCard) => void;
   onStartDispatcher?: (task: TaskSummary) => void;
   liveCockpitSessionIds?: number[];
+  ciMonitorRecord?: CiMonitorRecord;
 }) {
   const task = card.task;
   const metadata = card.metadata;
@@ -100,7 +110,11 @@ export function KanbanCardView({
       </button>
 
       <div className="kanban-card-overlays" aria-label="Card overlays">
-        <CardSignalBadges card={card} liveCockpitSessionIds={liveCockpitSessionIds} />
+        <CardSignalBadges
+          card={card}
+          liveCockpitSessionIds={liveCockpitSessionIds}
+          ciMonitorRecord={ciMonitorRecord}
+        />
       </div>
 
       <div className="kanban-card-actions">

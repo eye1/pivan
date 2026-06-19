@@ -15,6 +15,7 @@ import { gitSlice } from "../store/slices/gitSlice";
 import { workspaceSlice } from "../store/slices/workspaceSlice";
 import { selectionSlice } from "../store/slices/selectionSlice";
 import { recentsSlice } from "../store/slices/recentsSlice";
+import { ciMonitorSlice } from "../store/slices/ciMonitorSlice";
 import { makeProjectFileTab } from "./factories";
 
 const { mockRequestHarnessGitCleanup, mockKanbanFilterToggle } = vi.hoisted(() => ({
@@ -37,6 +38,7 @@ function createTestStore(initialState: Record<string, unknown> = {}) {
       workspace: workspaceSlice.reducer,
       selection: selectionSlice.reducer,
       recents: recentsSlice.reducer,
+      ciMonitor: ciMonitorSlice.reducer,
     },
     preloadedState: initialState as any,
   });

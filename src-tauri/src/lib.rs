@@ -1,3 +1,4 @@
+mod ci_monitor_ops;
 mod dev_bridge;
 mod dictation;
 mod exec_env;
@@ -432,6 +433,18 @@ async fn sync_workspace_harness_changes() -> Result<String, String> {
     .await
 }
 
+#[tauri::command]
+async fn query_pr_ci_status(
+    pr_ref: String,
+    repo_path: Option<String>,
+) -> Result<ci_monitor_ops::PrCiStatus, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        ci_monitor_ops::query_pr_ci_status(pr_ref, repo_path)
+    })
+    .await
+    .map_err(|err| format!("CI monitor job failed to join: {err}"))?
+}
+
 // ── Pi RPC commands ──
 
 fn pi_rpc_start_session_inner<R: Runtime>(
@@ -783,6 +796,7 @@ pub fn run() {
             sync_workspace_on_pi_start,
             sync_workspace_on_pi_turn_done,
             sync_workspace_harness_changes,
+            query_pr_ci_status,
             pi_rpc_start_session,
             pi_rpc_get_available_models_snapshot,
             pi_rpc_get_settings_snapshot,

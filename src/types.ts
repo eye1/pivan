@@ -140,6 +140,29 @@ type KanbanSchedulerMetadata = {
   lastOutcome: string | null;
 };
 
+export type CiMonitorState = "passed" | "pending" | "failed" | "unknown" | "unavailable";
+
+export type CiMonitorCheck = {
+  name: string;
+  status: string | null;
+  conclusion: string | null;
+  detailsUrl: string | null;
+};
+
+export type CiMonitorRecord = {
+  taskPath: string;
+  prRef: string;
+  prUrl: string | null;
+  prNumber: number | null;
+  headRefName: string | null;
+  state: CiMonitorState;
+  summary: string;
+  checkedAt: string;
+  failingChecks: CiMonitorCheck[];
+  pendingChecks: CiMonitorCheck[];
+  error: string | null;
+};
+
 export type KanbanMetadata = {
   modeType: string | null;
   autonomyLevel: string | null;

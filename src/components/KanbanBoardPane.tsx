@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { MultiRepoGitStatus, TaskSummary, WorkspaceSummary } from "../types";
+import type { CiMonitorRecord, MultiRepoGitStatus, TaskSummary, WorkspaceSummary } from "../types";
 import {
   deriveKanbanCards,
   groupKanbanCardsByLane,
@@ -45,6 +45,7 @@ export function KanbanBoardPane({
   onResumeDispatcher,
   allReposGitStatus,
   liveCockpitSessionIds = [],
+  ciMonitorRecordsByTaskPath = {},
   onFilterToolbarStateChange,
 }: {
   workspace: WorkspaceSummary | null;
@@ -56,6 +57,7 @@ export function KanbanBoardPane({
   onResumeDispatcher?: ResumeDispatcherHandler;
   allReposGitStatus?: MultiRepoGitStatus | null;
   liveCockpitSessionIds?: number[];
+  ciMonitorRecordsByTaskPath?: Record<string, CiMonitorRecord>;
   onFilterToolbarStateChange?: (state: KanbanFilterToolbarState | null) => void;
 }) {
   const persistedFilters = useMemo(() => loadKanbanFilterPrefs(), []);
@@ -358,6 +360,7 @@ export function KanbanBoardPane({
                           onStartDispatcher ? (task) => openStartDialog(task) : undefined
                         }
                         liveCockpitSessionIds={liveCockpitSessionIds}
+                        ciMonitorRecord={ciMonitorRecordsByTaskPath[card.task.path]}
                       />
                     ))
                   ) : (
@@ -381,6 +384,7 @@ export function KanbanBoardPane({
             dispatcherError={dispatcherError}
             allReposGitStatus={allReposGitStatus}
             liveCockpitSessionIds={liveCockpitSessionIds}
+            ciMonitorRecord={ciMonitorRecordsByTaskPath[detailCard.task.path]}
           />
         ) : null}
         {startDialogCard && onStartDispatcher ? (
