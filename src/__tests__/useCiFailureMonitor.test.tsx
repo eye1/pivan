@@ -136,12 +136,10 @@ describe("useCiFailureMonitor", () => {
 
     const unlisten = vi.fn();
     let snapshotCallback: ((snapshot: CiMonitorSnapshot) => void) | null = null;
-    mockOnCiMonitorSnapshot.mockImplementationOnce(
-      (cb: (snapshot: CiMonitorSnapshot) => void) => {
-        snapshotCallback = cb;
-        return Promise.resolve(unlisten);
-      },
-    );
+    mockOnCiMonitorSnapshot.mockImplementationOnce((cb: (snapshot: CiMonitorSnapshot) => void) => {
+      snapshotCallback = cb;
+      return Promise.resolve(unlisten);
+    });
 
     renderHook(() => useCiFailureMonitor(), { wrapper });
     await flush();
