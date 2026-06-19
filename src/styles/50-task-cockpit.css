@@ -410,9 +410,17 @@
   background: var(--warning-bg);
 }
 
+.cockpit-read-file-main {
+  grid-area: main;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+}
+
 .cockpit-read-file-name,
 .cockpit-read-file-path {
   display: block;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -432,9 +440,25 @@
 
 .cockpit-read-file-meta {
   grid-area: meta;
-  display: flex;
+  justify-self: end;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 0 4px;
+  max-width: 100%;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.cockpit-read-file-meta-part,
+.cockpit-read-file-meta-separator {
+  flex: 0 0 auto;
+}
+
+.cockpit-read-file-meta-separator {
+  color: var(--text-dim);
 }
 
 .agent-diff-viewer {
@@ -711,6 +735,12 @@
   border-radius: 7px;
   background: #2b2d30;
   padding: 6px 7px;
+}
+
+.cockpit-read-file-row {
+  grid-template-columns: minmax(0, 1fr) max-content;
+  grid-template-areas: "main meta";
+  align-items: center;
 }
 
 .task-cockpit-failed-tool-call {

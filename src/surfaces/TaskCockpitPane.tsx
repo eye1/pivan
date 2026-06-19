@@ -623,13 +623,19 @@ export function TaskCockpitPane() {
         ) : (
           <div className="task-cockpit-skill-list" aria-label="Markdown files read">
             {markdownReads.map((read) => (
-              <article key={read.path} className="task-cockpit-skill-row">
-                <span className="cockpit-read-file-name">{read.name}</span>
-                <span className="cockpit-read-file-path">
-                  {workspaceRelativePath(read.path, workspaceRoot)}
+              <article key={read.path} className="task-cockpit-skill-row cockpit-read-file-row">
+                <span className="cockpit-read-file-main">
+                  <span className="cockpit-read-file-name">{read.name}</span>
+                  <span className="cockpit-read-file-path">
+                    {workspaceRelativePath(read.path, workspaceRoot)}
+                  </span>
                 </span>
                 <span className="cockpit-read-file-meta">
-                  {read.readCount} read{read.readCount === 1 ? "" : "s"} · {read.size.label}
+                  <span className="cockpit-read-file-meta-part">
+                    {read.readCount} read{read.readCount === 1 ? "" : "s"}
+                  </span>{" "}
+                  <span className="cockpit-read-file-meta-separator">·</span>{" "}
+                  <span className="cockpit-read-file-meta-part">{read.size.label}</span>
                 </span>
               </article>
             ))}
@@ -846,14 +852,24 @@ export function TaskCockpitPane() {
         ) : (
           <div className="task-cockpit-skill-list">
             {contextLoads.map((load) => (
-              <article key={`${load.kind}:${load.name}`} className="task-cockpit-skill-row">
-                <span className="cockpit-read-file-name">{load.name}</span>
-                <span className="cockpit-read-file-path">
-                  {workspaceRelativePath(load.path, workspaceRoot)}
+              <article
+                key={`${load.kind}:${load.name}`}
+                className="task-cockpit-skill-row cockpit-read-file-row"
+              >
+                <span className="cockpit-read-file-main">
+                  <span className="cockpit-read-file-name">{load.name}</span>
+                  <span className="cockpit-read-file-path">
+                    {workspaceRelativePath(load.path, workspaceRoot)}
+                  </span>
                 </span>
                 <span className="cockpit-read-file-meta">
-                  {load.kind} · {load.readCount} read{load.readCount === 1 ? "" : "s"} ·{" "}
-                  {load.size.label}
+                  <span className="cockpit-read-file-meta-part">{load.kind}</span>{" "}
+                  <span className="cockpit-read-file-meta-separator">·</span>{" "}
+                  <span className="cockpit-read-file-meta-part">
+                    {load.readCount} read{load.readCount === 1 ? "" : "s"}
+                  </span>{" "}
+                  <span className="cockpit-read-file-meta-separator">·</span>{" "}
+                  <span className="cockpit-read-file-meta-part">{load.size.label}</span>
                 </span>
               </article>
             ))}

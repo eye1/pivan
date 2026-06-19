@@ -607,8 +607,23 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByLabelText("Markdown read totals").textContent).toContain(
       "Total 1.5 KB · 1 size unavailable",
     );
-    expect(screen.getByText(/1 read · 1.5 KB/)).toBeTruthy();
-    expect(screen.getByText(/1 read · size unavailable/)).toBeTruthy();
+    const markdownWidgetText = document.querySelector(
+      ".task-cockpit-markdown-reads-widget",
+    )?.textContent;
+    expect(markdownWidgetText).toContain("1 read");
+    expect(markdownWidgetText).toContain("1.5 KB");
+    expect(markdownWidgetText).toContain("size unavailable");
+    const markdownRows = document.querySelectorAll(
+      ".task-cockpit-markdown-reads-widget .cockpit-read-file-row",
+    );
+    expect(markdownRows).toHaveLength(2);
+    markdownRows.forEach((row) => {
+      expect(row.querySelector(".cockpit-read-file-main .cockpit-read-file-name")).toBeTruthy();
+      expect(row.querySelector(".cockpit-read-file-main .cockpit-read-file-path")).toBeTruthy();
+      expect(
+        row.querySelector(".cockpit-read-file-meta .cockpit-read-file-meta-part"),
+      ).toBeTruthy();
+    });
     expect(
       document.querySelector(".task-cockpit-markdown-reads-widget")?.textContent,
     ).not.toContain("chars");
@@ -629,8 +644,23 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByLabelText("Skills and commands read totals").textContent).toContain(
       "Total 12 B",
     );
-    expect(screen.getByText(/skill · 1 read · 5 B/)).toBeTruthy();
-    expect(screen.getByText(/command · 1 read · 7 B/)).toBeTruthy();
+    const skillsWidgetText = document.querySelector(".task-cockpit-skills-widget")?.textContent;
+    expect(skillsWidgetText).toContain("skill");
+    expect(skillsWidgetText).toContain("command");
+    expect(skillsWidgetText).toContain("1 read");
+    expect(skillsWidgetText).toContain("5 B");
+    expect(skillsWidgetText).toContain("7 B");
+    const contextRows = document.querySelectorAll(
+      ".task-cockpit-skills-widget .cockpit-read-file-row",
+    );
+    expect(contextRows).toHaveLength(2);
+    contextRows.forEach((row) => {
+      expect(row.querySelector(".cockpit-read-file-main .cockpit-read-file-name")).toBeTruthy();
+      expect(row.querySelector(".cockpit-read-file-main .cockpit-read-file-path")).toBeTruthy();
+      expect(
+        row.querySelectorAll(".cockpit-read-file-meta .cockpit-read-file-meta-part"),
+      ).toHaveLength(3);
+    });
     expect(document.querySelector(".task-cockpit-skills-widget")?.textContent).not.toContain(
       "chars",
     );
