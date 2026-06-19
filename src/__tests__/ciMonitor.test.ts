@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { collectTrackedPrTasks } from "../lib/ciMonitor";
-import {
-  ciMonitorSlice,
-  ciMonitorRecordUpdated,
-  ciMonitorTaskCleared,
-} from "../store/slices/ciMonitorSlice";
-import type { CiMonitorRecord, WorkspaceSummary } from "../types";
+import { ciMonitorSlice, ciMonitorSnapshotReceived } from "../store/slices/ciMonitorSlice";
+import type { CiMonitorRecord, CiMonitorSnapshot, WorkspaceSummary } from "../types";
 
 const taskPath = "/ws/epics/E0007/T312-ci-failure-monitoring";
 
@@ -22,6 +18,34 @@ function record(overrides: Partial<CiMonitorRecord>): CiMonitorRecord {
     failingChecks: [],
     pendingChecks: [],
     error: null,
+    ...overrides,
+  };
+}
+
+function workspaceHealth(overrides: Partial<CiMonitorSnapshot["workspaceHealth"]> = {}) {
+  return {
+    source: "harness-control" as const,
+    repository: "acme/km-repo-tasks",
+    branch: "main",
+    state: "passed" as const,
+    summary: "Harness/control CI passed: Harness Guardrails",
+    checkedAt: "2026-06-19T00:01:00Z",
+    runId: 42,
+    runName: "Harness Guardrails",
+    runUrl: "https://github.com/acme/km-repo-tasks/actions/runs/42",
+    headSha: "abc123",
+    failingChecks: [],
+    pendingChecks: [],
+    error: null,
+    ...overrides,
+  };
+}
+
+function snapshot(overrides: Partial<CiMonitorSnapshot> = {}): CiMonitorSnapshot {
+  return {
+    checkedAt: "2026-06-19T00:01:00Z",
+    prRecords: [],
+    workspaceHealth: workspaceHealth(),
     ...overrides,
   };
 }
@@ -105,20 +129,24 @@ describe("ciMonitor", () => {
     ]);
   });
 
-  it("records failing, unavailable, and recovered CI states without stale duplicates", () => {
+  it("records failing, unavailable, recovered, and cleared PR CI states from backend snapshots", () => {
     let state = ciMonitorSlice.reducer(
       undefined,
-      ciMonitorRecordUpdated(
-        record({
-          state: "failed",
-          summary: "1 failing check",
-          failingChecks: [
-            {
-              name: "Harness Guardrails",
-              status: "COMPLETED",
-              conclusion: "FAILURE",
-              detailsUrl: "https://example.test/log",
-            },
+      ciMonitorSnapshotReceived(
+        snapshot({
+          prRecords: [
+            record({
+              state: "failed",
+              summary: "1 failing check",
+              failingChecks: [
+                {
+                  name: "Harness Guardrails",
+                  status: "COMPLETED",
+                  conclusion: "FAILURE",
+                  detailsUrl: "https://example.test/log",
+                },
+              ],
+            }),
           ],
         }),
       ),
@@ -128,14 +156,18 @@ describe("ciMonitor", () => {
 
     state = ciMonitorSlice.reducer(
       state,
-      ciMonitorRecordUpdated(
-        record({
-          state: "unavailable",
-          summary: "CI monitor unavailable",
-          prUrl: null,
-          prNumber: null,
-          headRefName: null,
-          error: "gh pr view failed: authentication required",
+      ciMonitorSnapshotReceived(
+        snapshot({
+          prRecords: [
+            record({
+              state: "unavailable",
+              summary: "CI monitor unavailable",
+              prUrl: null,
+              prNumber: null,
+              headRefName: null,
+              error: "gh pr view failed: authentication required",
+            }),
+          ],
         }),
       ),
     );
@@ -144,12 +176,40 @@ describe("ciMonitor", () => {
 
     state = ciMonitorSlice.reducer(
       state,
-      ciMonitorRecordUpdated(record({ state: "passed", summary: "3 checks passed" })),
+      ciMonitorSnapshotReceived(
+        snapshot({ prRecords: [record({ state: "passed", summary: "3 checks passed" })] }),
+      ),
     );
     expect(state.recordsByTaskPath[taskPath].state).toBe("passed");
     expect(state.recordsByTaskPath[taskPath].failingChecks).toEqual([]);
 
-    state = ciMonitorSlice.reducer(state, ciMonitorTaskCleared({ taskPath }));
+    state = ciMonitorSlice.reducer(state, ciMonitorSnapshotReceived(snapshot({ prRecords: [] })));
     expect(state.recordsByTaskPath[taskPath]).toBeUndefined();
+  });
+
+  it("applies backend snapshots with independent PR and harness/control CI sources", () => {
+    const state = ciMonitorSlice.reducer(
+      undefined,
+      ciMonitorSnapshotReceived(
+        snapshot({
+          prRecords: [record({ state: "passed", summary: "3 checks passed" })],
+          workspaceHealth: workspaceHealth({
+            state: "failed",
+            summary: "Harness/control CI failed: Harness Guardrails",
+            failingChecks: [
+              {
+                name: "Harness Guardrails",
+                status: "completed",
+                conclusion: "failure",
+                detailsUrl: "https://github.com/acme/km-repo-tasks/actions/runs/42",
+              },
+            ],
+          }),
+        }),
+      ),
+    );
+    expect(state.recordsByTaskPath[taskPath].state).toBe("passed");
+    expect(state.workspaceHealth?.state).toBe("failed");
+    expect(state.workspaceHealth?.repository).toBe("acme/km-repo-tasks");
   });
 });

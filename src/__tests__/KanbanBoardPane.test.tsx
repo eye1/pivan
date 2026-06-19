@@ -187,6 +187,38 @@ describe("KanbanBoardPane", () => {
     expect(within(qaCard).getByText("E0008")).toBeDefined();
   });
 
+  it("shows harness/control CI workspace health independently of task PR cards", () => {
+    renderBoardWithEditorToolbar({
+      workspace: makeWorkspaceSummary(),
+      selectedTaskPath: null,
+      onOpenTask,
+      onOpenArtifact,
+      workspaceCiMonitorRecord: {
+        source: "harness-control",
+        repository: "acme/km-repo-tasks",
+        branch: "main",
+        state: "failed",
+        summary: "Harness/control CI failed: Harness Guardrails",
+        checkedAt: "2026-06-19T00:01:00Z",
+        runId: 42,
+        runName: "Harness Guardrails",
+        runUrl: "https://github.com/acme/km-repo-tasks/actions/runs/42",
+        headSha: "abc123",
+        failingChecks: [],
+        pendingChecks: [],
+        error: null,
+      },
+    });
+
+    const banner = screen.getByLabelText("Harness/control CI health");
+    expect(banner).toHaveTextContent("Harness/control CI failed: Harness Guardrails");
+    expect(banner).toHaveTextContent("acme/km-repo-tasks@main");
+    expect(within(banner).getByRole("link", { name: "Open run" })).toHaveAttribute(
+      "href",
+      "https://github.com/acme/km-repo-tasks/actions/runs/42",
+    );
+  });
+
   it("shows a task-specific card summary and richer tooltip", () => {
     renderBoard();
     expect(

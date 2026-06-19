@@ -1,17 +1,22 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { CiMonitorCheck, CiMonitorState } from "../types";
+import { listen } from "@tauri-apps/api/event";
+import type { TrackedPrTask } from "../lib/ciMonitor";
+import type { CiMonitorSnapshot } from "../types";
 
-export type QueryPrCiStatusResponse = {
-  state: Exclude<CiMonitorState, "unavailable">;
-  summary: string;
-  prNumber: number | null;
-  prUrl: string | null;
-  headRefName: string | null;
-  checkedAt: string;
-  failingChecks: CiMonitorCheck[];
-  pendingChecks: CiMonitorCheck[];
+export type StartCiMonitorSchedulerRequest = {
+  workspaceRoot: string;
+  trackedPrTasks: TrackedPrTask[];
+  intervalMs?: number;
 };
 
-export function queryPrCiStatus(prRef: string, repoPath?: string | null) {
-  return invoke<QueryPrCiStatusResponse>("query_pr_ci_status", { prRef, repoPath });
+export function startCiMonitorScheduler(request: StartCiMonitorSchedulerRequest) {
+  return invoke<void>("start_ci_monitor_scheduler", { request });
+}
+
+export function stopCiMonitorScheduler() {
+  return invoke<void>("stop_ci_monitor_scheduler");
+}
+
+export function onCiMonitorSnapshot(callback: (snapshot: CiMonitorSnapshot) => void) {
+  return listen<CiMonitorSnapshot>("ci-monitor:snapshot", (event) => callback(event.payload));
 }

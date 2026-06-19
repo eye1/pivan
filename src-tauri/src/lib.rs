@@ -22,6 +22,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use workspace_ops::current_workspace_root;
 
 pub(crate) type DictationState = std::sync::Mutex<dictation::DictationManager>;
+pub(crate) type CiMonitorSchedulerState = ci_monitor_ops::CiMonitorSchedulerState;
 
 #[cfg(test)]
 pub(crate) mod test_support {
@@ -445,6 +446,46 @@ async fn query_pr_ci_status(
     .map_err(|err| format!("CI monitor job failed to join: {err}"))?
 }
 
+#[tauri::command]
+async fn query_ci_monitor_snapshot(
+    request: ci_monitor_ops::CiMonitorStartRequest,
+) -> Result<ci_monitor_ops::CiMonitorSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(move || ci_monitor_ops::query_ci_monitor_snapshot(request))
+        .await
+        .map_err(|err| format!("CI monitor snapshot job failed to join: {err}"))
+}
+
+#[tauri::command]
+fn start_ci_monitor_scheduler(
+    app: AppHandle,
+    state: State<CiMonitorSchedulerState>,
+    request: ci_monitor_ops::CiMonitorStartRequest,
+) -> Result<(), String> {
+    let (stop_tx, stop_rx) = ci_monitor_ops::scheduler_channel();
+    let interval = ci_monitor_ops::scheduler_interval(&request);
+    {
+        let mut scheduler = state
+            .lock()
+            .map_err(|err| format!("Failed to lock CI monitor scheduler: {err}"))?;
+        scheduler.replace(stop_tx);
+    }
+
+    tauri::async_runtime::spawn_blocking(move || loop {
+        let snapshot = ci_monitor_ops::query_ci_monitor_snapshot(request.clone());
+        let _ = app.emit("ci-monitor:snapshot", snapshot);
+        match stop_rx.recv_timeout(interval) {
+            Ok(_) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+        }
+    });
+    Ok(())
+}
+
+#[tauri::command]
+fn stop_ci_monitor_scheduler(state: State<CiMonitorSchedulerState>) -> Result<(), String> {
+    ci_monitor_ops::stop_scheduler(&state)
+}
+
 // ── Pi RPC commands ──
 
 fn pi_rpc_start_session_inner<R: Runtime>(
@@ -740,6 +781,7 @@ pub fn run() {
         })
         .manage(SessionIdState::default())
         .manage(DictationState::default())
+        .manage(CiMonitorSchedulerState::default())
         .manage(RpcGlobalState::new())
         .setup(|app| {
             #[cfg(debug_assertions)]
@@ -797,6 +839,9 @@ pub fn run() {
             sync_workspace_on_pi_turn_done,
             sync_workspace_harness_changes,
             query_pr_ci_status,
+            query_ci_monitor_snapshot,
+            start_ci_monitor_scheduler,
+            stop_ci_monitor_scheduler,
             pi_rpc_start_session,
             pi_rpc_get_available_models_snapshot,
             pi_rpc_get_settings_snapshot,

@@ -140,9 +140,9 @@ type KanbanSchedulerMetadata = {
   lastOutcome: string | null;
 };
 
-export type CiMonitorState = "passed" | "pending" | "failed" | "unknown" | "unavailable";
+type CiMonitorState = "passed" | "pending" | "failed" | "unknown" | "unavailable";
 
-export type CiMonitorCheck = {
+type CiMonitorCheck = {
   name: string;
   status: string | null;
   conclusion: string | null;
@@ -161,6 +161,28 @@ export type CiMonitorRecord = {
   failingChecks: CiMonitorCheck[];
   pendingChecks: CiMonitorCheck[];
   error: string | null;
+};
+
+export type WorkspaceCiMonitorRecord = {
+  source: "harness-control";
+  repository: string | null;
+  branch: string;
+  state: CiMonitorState;
+  summary: string;
+  checkedAt: string;
+  runId: number | null;
+  runName: string | null;
+  runUrl: string | null;
+  headSha: string | null;
+  failingChecks: CiMonitorCheck[];
+  pendingChecks: CiMonitorCheck[];
+  error: string | null;
+};
+
+export type CiMonitorSnapshot = {
+  checkedAt: string;
+  prRecords: CiMonitorRecord[];
+  workspaceHealth: WorkspaceCiMonitorRecord;
 };
 
 export type KanbanMetadata = {
