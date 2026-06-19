@@ -1,3 +1,4 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { describeWorkspaceCiIndicator } from "../lib/workspaceCiIndicator";
 import type { WorkspaceCiMonitorRecord } from "../types";
 
@@ -20,7 +21,7 @@ export function WorkspaceCiIndicator({ record }: { record: WorkspaceCiMonitorRec
         className={className}
         title={view.tooltip}
         aria-label={`${view.ariaLabel}. ${view.navigationTarget.label}`}
-        onClick={() => window.open(view.navigationTarget!.url, "_blank", "noopener,noreferrer")}
+        onClick={() => void openUrl(view.navigationTarget!.url)}
       >
         <span className="workspace-ci-indicator-dot" aria-hidden="true" />
         <span>{view.label}</span>

@@ -18,10 +18,13 @@ import { recentsSlice } from "../store/slices/recentsSlice";
 import { ciMonitorSlice } from "../store/slices/ciMonitorSlice";
 import { makeProjectFileTab } from "./factories";
 
-const { mockRequestHarnessGitCleanup, mockKanbanFilterToggle } = vi.hoisted(() => ({
-  mockRequestHarnessGitCleanup: vi.fn(),
-  mockKanbanFilterToggle: vi.fn(),
-}));
+const { mockRequestHarnessGitCleanup, mockKanbanFilterToggle, mockCiIndicatorOpenUrl } = vi.hoisted(
+  () => ({
+    mockRequestHarnessGitCleanup: vi.fn(),
+    mockKanbanFilterToggle: vi.fn(),
+    mockCiIndicatorOpenUrl: vi.fn(() => Promise.resolve()),
+  }),
+);
 
 // ---------------------------------------------------------------------------
 // Store
@@ -50,6 +53,10 @@ function createTestStore(initialState: Record<string, unknown> = {}) {
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: mockCiIndicatorOpenUrl,
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -498,7 +505,7 @@ describe("EditorArea component", () => {
   });
 
   it("renders compact pending harness/control CI state next to Memory and opens the current run URL", () => {
-    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    mockCiIndicatorOpenUrl.mockClear();
     const state = makeTabStoreState([]);
     state.ciMonitor = {
       recordsByTaskPath: {},
@@ -546,16 +553,13 @@ describe("EditorArea component", () => {
     );
 
     fireEvent.click(ciButton);
-    expect(openSpy).toHaveBeenCalledWith(
+    expect(mockCiIndicatorOpenUrl).toHaveBeenCalledWith(
       "https://github.com/spletnik/km-repo-tasks/actions/runs/42",
-      "_blank",
-      "noopener,noreferrer",
     );
-    openSpy.mockRestore();
   });
 
   it("opens repository Actions for completed harness/control CI even when a previous run URL is present", () => {
-    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+    mockCiIndicatorOpenUrl.mockClear();
     const state = makeTabStoreState([]);
     state.ciMonitor = {
       recordsByTaskPath: {},
@@ -597,12 +601,9 @@ describe("EditorArea component", () => {
     );
 
     fireEvent.click(ciButton);
-    expect(openSpy).toHaveBeenCalledWith(
+    expect(mockCiIndicatorOpenUrl).toHaveBeenCalledWith(
       "https://github.com/spletnik/km-repo-tasks/actions",
-      "_blank",
-      "noopener,noreferrer",
     );
-    openSpy.mockRestore();
   });
 
   it("renders unknown-repository harness/control CI as inert status without button affordance", () => {
