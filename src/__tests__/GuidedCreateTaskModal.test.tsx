@@ -48,6 +48,7 @@ describe("GuidedCreateTaskModal", () => {
       "friction scan",
       "increase test coverage",
       "improve code abstraction/refactoring",
+      "improve documentation",
       "Choose an epic…",
       "E0007 — repohub-gui",
     ]);
@@ -115,6 +116,31 @@ describe("GuidedCreateTaskModal", () => {
       target: { mode: "new", proposedEpicName: "Automation research" },
     });
     expect(screen.getByText(/New epic requests start as clarification/)).toBeInTheDocument();
+  });
+
+  it("shows documentation template help without adding extra modal fields", async () => {
+    const onStart = vi.fn(() => Promise.resolve());
+    render(<GuidedCreateTaskModal workspace={workspace} onCancel={vi.fn()} onStart={onStart} />);
+
+    fireEvent.change(screen.getByLabelText("Task type"), {
+      target: { value: "improve-documentation" },
+    });
+    expect(screen.getByText(/compact docs improvements/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("Recent Pi session lookback")).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Epic"), { target: { value: "E0007" } });
+    fireEvent.change(screen.getByLabelText("Rough idea"), {
+      target: { value: "Find docs drift after recent Create task changes." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(onStart).toHaveBeenCalledWith({
+      idea: "Find docs drift after recent Create task changes.",
+      category: "improve-documentation",
+      frictionLookbackSessions: undefined,
+      target: { mode: "existing", epicId: "E0007" },
+    });
   });
 
   it("shows friction lookback only for friction scans", async () => {

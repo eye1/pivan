@@ -20,6 +20,11 @@ export const GUIDED_CREATE_TASK_CATEGORIES = [
     label: "improve code abstraction/refactoring",
     description: "Find bounded behavior-preserving refactor candidates.",
   },
+  {
+    id: "improve-documentation",
+    label: "improve documentation",
+    description: "Find compact docs improvements and recent-change drift.",
+  },
 ] as const;
 
 type GuidedCreateTaskCategoryId = (typeof GUIDED_CREATE_TASK_CATEGORIES)[number]["id"];
@@ -153,6 +158,14 @@ function categoryGuidance(intake: GuidedCreateTaskIntake): string {
         "- Inspect code hotspots, ownership boundaries, and architecture docs before proposing scope.",
         "- Keep the candidate bounded and behavior-preserving, with validation seams and rollback risk called out explicitly.",
         "- Avoid vague cleanup tickets; draft around a specific abstraction boundary or repeated pattern with observable maintainability benefit.",
+      ].join("\n");
+    case "improve-documentation":
+      return [
+        "Category-specific analysis: improve documentation",
+        "- Inspect RepoHub GUI repo docs that match the idea and recent-change context: README.md, docs/*, and adjacent release-note docs only when relevant.",
+        "- Check whether recent GUI/workflow changes are reflected accurately in those docs before proposing scope; call out the exact drift or opportunity found.",
+        "- Optimize for compact agent-facing documentation: a brief useful codebase summary plus high-value read-on-demand routing that avoids expensive whole-codebase parsing without adding excessive mandatory context.",
+        "- Check duplicate or overlapping documentation tasks before drafting, and keep the candidate to one small, high-value docs improvement unless the operator explicitly asks for a broader audit.",
       ].join("\n");
     default:
       return "Category-specific analysis: unavailable — stop and ask the operator to select a quick task category.";

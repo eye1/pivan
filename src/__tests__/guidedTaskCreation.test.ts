@@ -164,6 +164,42 @@ describe("guided task creation prompt", () => {
     expect(prompt).not.toContain("Friction lookback:");
   });
 
+  it("builds documentation-improvement prompt guidance with compact docs principles", () => {
+    const prompt = buildGuidedCreateTaskPrompt({
+      workspace,
+      intake: {
+        idea: "Check whether recent Create task changes are reflected in docs.",
+        category: "improve-documentation",
+        target: { mode: "existing", epicId: "E0007" },
+      },
+    });
+
+    expect(
+      validateGuidedCreateTaskIntake(
+        {
+          idea: "Find docs drift.",
+          category: "improve-documentation",
+          target: { mode: "existing", epicId: "E0007" },
+        },
+        workspace,
+      ).errors,
+    ).toEqual([]);
+    expect(prompt).toContain("Task template: improve documentation");
+    expect(prompt).toContain("Category-specific analysis: improve documentation");
+    expect(prompt).toContain(
+      "README.md, docs/*, and adjacent release-note docs only when relevant",
+    );
+    expect(prompt).toContain("recent GUI/workflow changes are reflected accurately");
+    expect(prompt).toContain("compact agent-facing documentation");
+    expect(prompt).toContain(
+      "brief useful codebase summary plus high-value read-on-demand routing",
+    );
+    expect(prompt).toContain("avoids expensive whole-codebase parsing");
+    expect(prompt).toContain("without adding excessive mandatory context");
+    expect(prompt).toContain("Check duplicate or overlapping documentation tasks");
+    expect(prompt).not.toContain("Friction lookback:");
+  });
+
   it("builds a new-epic prompt as a blocked handoff unless canonical epic creation is available", () => {
     const prompt = buildGuidedCreateTaskPrompt({
       workspace,
