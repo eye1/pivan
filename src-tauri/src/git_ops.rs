@@ -1,7 +1,7 @@
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Output};
 use std::sync::{Mutex, OnceLock};
 
 use rayon::prelude::*;
@@ -47,6 +47,50 @@ struct GitRepoCandidate {
     repo_name: Option<String>,
     worktree_name: Option<String>,
     display_prefix: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct GeneratedConflictResolution {
+    resolved_paths: BTreeSet<String>,
+    actions: Vec<String>,
+    commands: Vec<String>,
+    validation: Vec<String>,
+}
+
+impl GeneratedConflictResolution {
+    fn merge(&mut self, other: GeneratedConflictResolution) {
+        self.resolved_paths.extend(other.resolved_paths);
+        self.actions.extend(other.actions);
+        self.commands.extend(other.commands);
+        self.validation.extend(other.validation);
+    }
+
+    fn summary(&self) -> String {
+        let paths = self
+            .resolved_paths
+            .iter()
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(", ");
+        let validation = if self.validation.is_empty() {
+            "validation: regenerated paths staged and rebase continued".to_string()
+        } else {
+            format!("validation: {}", self.validation.join("; "))
+        };
+        let commands = if self.commands.is_empty() {
+            "commands: none recorded".to_string()
+        } else {
+            format!("commands: {}", self.commands.join("; "))
+        };
+        let actions = if self.actions.is_empty() {
+            "actions: regenerated generated summaries".to_string()
+        } else {
+            format!("actions: {}", self.actions.join("; "))
+        };
+        format!(
+            "Auto-resolved generated summary conflicts ({paths}). {actions}. {commands}. {validation}."
+        )
+    }
 }
 
 pub(crate) fn list_all_git_changes() -> Result<Vec<GitRepoStatus>, String> {
@@ -231,10 +275,22 @@ fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
 
     match run_git_command(&repo_root, ["pull", "--rebase", "origin", "main"]) {
         Ok(()) => Ok(format!("Pulled {behind} remote commit(s).")),
-        Err(err) => {
-            let _ = run_git_command(&repo_root, ["rebase", "--abort"]);
-            Err(err)
-        }
+        Err(err) => match resolve_generated_summary_rebase_conflicts(&repo_root) {
+            Ok(Some(resolution)) => Ok(format!(
+                "Pulled {behind} remote commit(s). {}",
+                resolution.summary()
+            )),
+            Ok(None) => {
+                let _ = run_git_command(&repo_root, ["rebase", "--abort"]);
+                Err(err)
+            }
+            Err(resolve_err) => {
+                let _ = run_git_command(&repo_root, ["rebase", "--abort"]);
+                Err(format!(
+                    "{err}\nGenerated summary conflict autoresolver stopped: {resolve_err}"
+                ))
+            }
+        },
     }
 }
 
@@ -328,8 +384,11 @@ fn push_workspace_commits(repo_root: &Path, committed_files: usize) -> Result<St
             Ok("Workspace changes committed locally; nothing to push.".to_string())
         }
     } else {
-        push_with_rebase_retry(repo_root)?;
-        Ok(format!("Pushed {unpushed} workspace commit(s)."))
+        let resolution = push_with_rebase_retry(repo_root)?;
+        let suffix = resolution
+            .map(|report| format!(" {}", report.summary()))
+            .unwrap_or_default();
+        Ok(format!("Pushed {unpushed} workspace commit(s).{suffix}"))
     }
 }
 
@@ -397,14 +456,15 @@ fn sync_operational_state_paths_from_primary_main(
     )?;
 
     let unpushed = unpushed_commit_count(repo_root)?;
-    run_git_command(repo_root, ["push", "origin", "main"])
+    let resolution = push_with_rebase_retry(repo_root)
         .map_err(|err| format!("Primary checkout harness sync push failed: {err}"))?;
 
-    Ok(operational_pushed_message(
-        alignment_message,
-        unpushed,
-        selected_paths.len(),
-    ))
+    let mut message = operational_pushed_message(alignment_message, unpushed, selected_paths.len());
+    if let Some(report) = resolution {
+        message.push(' ');
+        message.push_str(&report.summary());
+    }
+    Ok(message)
 }
 
 fn validate_operational_state_paths(paths: &[String], error_prefix: &str) -> Result<(), String> {
@@ -746,11 +806,19 @@ fn unpushed_commit_count(repo_root: &Path) -> Result<u32, String> {
     )
 }
 
-fn push_with_rebase_retry(repo_root: &Path) -> Result<(), String> {
+fn push_with_rebase_retry(repo_root: &Path) -> Result<Option<GeneratedConflictResolution>, String> {
     let mut last_err = None;
+    let mut combined_resolution = GeneratedConflictResolution::default();
+    let mut resolved_any = false;
     for attempt in 1..=3 {
         match run_git_command(repo_root, ["push", "origin", "main"]) {
-            Ok(()) => return Ok(()),
+            Ok(()) => {
+                return Ok(if resolved_any {
+                    Some(combined_resolution)
+                } else {
+                    None
+                });
+            }
             Err(err) => last_err = Some(err),
         }
         if attempt == 3 {
@@ -759,13 +827,398 @@ fn push_with_rebase_retry(repo_root: &Path) -> Result<(), String> {
         let _ = run_git_command(repo_root, ["fetch", "origin", "main", "--quiet"]);
         match run_git_command(repo_root, ["pull", "--rebase", "origin", "main"]) {
             Ok(()) => {}
-            Err(_) => {
-                let _ = run_git_command(repo_root, ["rebase", "--abort"]);
-                break;
-            }
+            Err(pull_err) => match resolve_generated_summary_rebase_conflicts(repo_root) {
+                Ok(Some(resolution)) => {
+                    resolved_any = true;
+                    combined_resolution.merge(resolution);
+                }
+                Ok(None) => {
+                    let _ = run_git_command(repo_root, ["rebase", "--abort"]);
+                    last_err = Some(pull_err);
+                    break;
+                }
+                Err(resolve_err) => {
+                    let _ = run_git_command(repo_root, ["rebase", "--abort"]);
+                    return Err(format!(
+                        "{pull_err}\nGenerated summary conflict autoresolver stopped: {resolve_err}"
+                    ));
+                }
+            },
         }
     }
     Err(last_err.unwrap_or_else(|| format!("Git push failed in {}", repo_root.display())))
+}
+
+fn resolve_generated_summary_rebase_conflicts(
+    repo_root: &Path,
+) -> Result<Option<GeneratedConflictResolution>, String> {
+    if !is_rebase_in_progress(repo_root)? {
+        return Ok(None);
+    }
+
+    let mut report = GeneratedConflictResolution::default();
+    let mut resolved_any = false;
+    for _ in 0..20 {
+        let unresolved_paths = unmerged_paths(repo_root)?;
+        if !unresolved_paths.is_empty() {
+            let partial = resolve_generated_summary_conflict_set(repo_root, &unresolved_paths)?;
+            resolved_any = true;
+            report.merge(partial);
+        }
+
+        if !is_rebase_in_progress(repo_root)? {
+            break;
+        }
+
+        let output = run_git_output(
+            repo_root,
+            ["-c", "core.editor=true", "rebase", "--continue"],
+        )?;
+        if output.status.success() {
+            continue;
+        }
+
+        if !unmerged_paths(repo_root)?.is_empty() {
+            continue;
+        }
+
+        let combined_output = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stderr),
+            String::from_utf8_lossy(&output.stdout)
+        );
+        if combined_output.contains("No changes")
+            || combined_output.contains("previous cherry-pick is now empty")
+            || combined_output.contains("patch contents already upstream")
+        {
+            run_git_command(repo_root, ["rebase", "--skip"])?;
+            report
+                .actions
+                .push("skipped an empty regenerated sync commit".to_string());
+            continue;
+        }
+
+        return Err(format!(
+            "git rebase --continue failed after generated conflict regeneration: {}",
+            combined_output.trim()
+        ));
+    }
+
+    if is_rebase_in_progress(repo_root)? {
+        return Err(
+            "rebase still in progress after generated conflict resolver iteration limit"
+                .to_string(),
+        );
+    }
+
+    Ok(if resolved_any { Some(report) } else { None })
+}
+
+fn resolve_generated_summary_conflict_set(
+    repo_root: &Path,
+    unresolved_paths: &[String],
+) -> Result<GeneratedConflictResolution, String> {
+    let mut report = GeneratedConflictResolution::default();
+    let mut safe_paths = Vec::new();
+    let mut unsafe_paths = Vec::new();
+    let mut full_epic_regen = BTreeSet::new();
+    let mut single_epic_regen = BTreeSet::new();
+    let mut readme_conflicted = false;
+
+    for rel in unresolved_paths {
+        if rel == "README.md" {
+            safe_paths.push(rel.clone());
+            readme_conflicted = true;
+        } else if let Some(epic_slug) = epic_index_conflict_slug(rel) {
+            safe_paths.push(rel.clone());
+            full_epic_regen.insert(epic_slug);
+        } else if let Some(epic_slug) = epic_status_conflict_slug(repo_root, rel)? {
+            safe_paths.push(rel.clone());
+            single_epic_regen.insert(epic_slug);
+        } else {
+            unsafe_paths.push(rel.clone());
+        }
+    }
+
+    if !unsafe_paths.is_empty() {
+        return Err(format!(
+            "unsafe or ambiguous conflicts remain: {}. Generated autoresolution only handles README.md, epics/*/INDEX.md, and status-only epics/*/epic.md conflicts; source-of-truth task files, content, source, protocol, binary, and ambiguous epic.md conflicts stay stopped.",
+            unsafe_paths.join(", ")
+        ));
+    }
+
+    if safe_paths.is_empty() {
+        return Ok(report);
+    }
+
+    checkout_ours(repo_root, &safe_paths)?;
+    report.actions.push(format!(
+        "restored generated conflict inputs from upstream side for {}",
+        safe_paths.join(", ")
+    ));
+    report
+        .commands
+        .push(format!("git checkout --ours -- {}", safe_paths.join(" ")));
+
+    if readme_conflicted {
+        for epic_slug in epics_with_tasks(repo_root)? {
+            single_epic_regen.insert(epic_slug);
+        }
+    }
+
+    let mut sync_targets = BTreeSet::new();
+    for epic_slug in full_epic_regen {
+        for task_id in task_ids_for_epic(repo_root, &epic_slug)? {
+            sync_targets.insert((epic_slug.clone(), task_id));
+        }
+    }
+    for epic_slug in single_epic_regen {
+        let task_id = first_task_id_for_epic(repo_root, &epic_slug)?;
+        sync_targets.insert((epic_slug, task_id));
+    }
+
+    if sync_targets.is_empty() {
+        return Err(
+            "no task checklists found to regenerate generated summary conflicts".to_string(),
+        );
+    }
+
+    let mut stage_paths = safe_paths.iter().cloned().collect::<BTreeSet<_>>();
+    for (epic_slug, task_id) in sync_targets {
+        run_sync_progress(repo_root, &epic_slug, &task_id)?;
+        report.commands.push(format!(
+            "python3 scripts/rh-sync-progress.py {epic_slug} {task_id}"
+        ));
+        stage_paths.insert("README.md".to_string());
+        stage_paths.insert(format!("epics/{epic_slug}/INDEX.md"));
+        stage_paths.insert(format!("epics/{epic_slug}/epic.md"));
+    }
+
+    let stage_paths = stage_paths
+        .into_iter()
+        .filter(|rel| repo_root.join(rel).exists())
+        .collect::<Vec<_>>();
+    git_add_paths(repo_root, &stage_paths)?;
+    report
+        .commands
+        .push(format!("git add -- {}", stage_paths.join(" ")));
+    report.resolved_paths.extend(safe_paths);
+
+    let remaining = unmerged_paths(repo_root)?;
+    if !remaining.is_empty() {
+        return Err(format!(
+            "generated conflict regeneration left unresolved paths: {}",
+            remaining.join(", ")
+        ));
+    }
+    report
+        .validation
+        .push("no unmerged paths remain after regeneration".to_string());
+    Ok(report)
+}
+
+fn epic_index_conflict_slug(rel: &str) -> Option<String> {
+    let parts = rel.split('/').collect::<Vec<_>>();
+    if parts.len() == 3
+        && parts[0] == "epics"
+        && parts[1].starts_with('E')
+        && parts[2] == "INDEX.md"
+    {
+        Some(parts[1].to_string())
+    } else {
+        None
+    }
+}
+
+fn epic_status_conflict_slug(repo_root: &Path, rel: &str) -> Result<Option<String>, String> {
+    let parts = rel.split('/').collect::<Vec<_>>();
+    if !(parts.len() == 3
+        && parts[0] == "epics"
+        && parts[1].starts_with('E')
+        && parts[2] == "epic.md")
+    {
+        return Ok(None);
+    }
+    if epic_conflict_is_status_only(&repo_root.join(rel))? {
+        Ok(Some(parts[1].to_string()))
+    } else {
+        Ok(None)
+    }
+}
+
+fn epic_conflict_is_status_only(path: &Path) -> Result<bool, String> {
+    let text = fs::read_to_string(path).map_err(|err| {
+        format!(
+            "Failed to read conflicted epic.md {}: {err}",
+            path.display()
+        )
+    })?;
+    let mut in_conflict = false;
+    let mut saw_separator = false;
+    let mut saw_conflict = false;
+
+    for line in text.lines() {
+        if line.starts_with("<<<<<<< ") {
+            if in_conflict {
+                return Ok(false);
+            }
+            in_conflict = true;
+            saw_separator = false;
+            saw_conflict = true;
+            continue;
+        }
+        if in_conflict && line.starts_with("=======") {
+            saw_separator = true;
+            continue;
+        }
+        if in_conflict && line.starts_with(">>>>>>> ") {
+            if !saw_separator {
+                return Ok(false);
+            }
+            in_conflict = false;
+            continue;
+        }
+        if in_conflict && !line.trim().is_empty() && !line.starts_with("**Status:**") {
+            return Ok(false);
+        }
+    }
+
+    Ok(saw_conflict && !in_conflict)
+}
+
+fn epics_with_tasks(repo_root: &Path) -> Result<Vec<String>, String> {
+    let epics_dir = repo_root.join("epics");
+    let mut epics = Vec::new();
+    for entry in read_sorted_dirs(&epics_dir)? {
+        let epic_slug = entry.file_name().to_string_lossy().to_string();
+        if !task_ids_for_epic(repo_root, &epic_slug)?.is_empty() {
+            epics.push(epic_slug);
+        }
+    }
+    Ok(epics)
+}
+
+fn first_task_id_for_epic(repo_root: &Path, epic_slug: &str) -> Result<String, String> {
+    task_ids_for_epic(repo_root, epic_slug)?
+        .into_iter()
+        .next()
+        .ok_or_else(|| format!("No vN/checklist.md tasks found for epic {epic_slug}"))
+}
+
+fn task_ids_for_epic(repo_root: &Path, epic_slug: &str) -> Result<Vec<String>, String> {
+    let epic_dir = repo_root.join("epics").join(epic_slug);
+    let mut task_ids = Vec::new();
+    for entry in read_sorted_dirs(&epic_dir)? {
+        let name = entry.file_name().to_string_lossy().to_string();
+        let Some(task_id) = name.split('-').next().filter(|part| part.starts_with('T')) else {
+            continue;
+        };
+        if task_dir_has_versioned_checklist(&entry.path())? {
+            task_ids.push(task_id.to_string());
+        }
+    }
+    Ok(task_ids)
+}
+
+fn task_dir_has_versioned_checklist(task_dir: &Path) -> Result<bool, String> {
+    for entry in read_sorted_dirs(task_dir)? {
+        let name = entry.file_name().to_string_lossy().to_string();
+        if name
+            .strip_prefix('v')
+            .map(|suffix| !suffix.is_empty() && suffix.chars().all(|c| c.is_ascii_digit()))
+            .unwrap_or(false)
+            && entry.path().join("checklist.md").is_file()
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn run_sync_progress(repo_root: &Path, epic_slug: &str, task_id: &str) -> Result<(), String> {
+    let script = repo_root.join("scripts/rh-sync-progress.py");
+    if !script.is_file() {
+        return Err(format!(
+            "Cannot regenerate generated conflict paths because {} is missing",
+            script.display()
+        ));
+    }
+    let output = Command::new("python3")
+        .current_dir(repo_root)
+        .args(["scripts/rh-sync-progress.py", epic_slug, task_id])
+        .output()
+        .map_err(|err| {
+            format!("Failed to run rh-sync-progress.py for {epic_slug} {task_id}: {err}")
+        })?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "rh-sync-progress.py failed for {epic_slug} {task_id}: {}{}",
+            String::from_utf8_lossy(&output.stderr).trim(),
+            String::from_utf8_lossy(&output.stdout).trim()
+        ))
+    }
+}
+
+fn checkout_ours(repo_root: &Path, paths: &[String]) -> Result<(), String> {
+    let mut args = vec![
+        "checkout".to_string(),
+        "--ours".to_string(),
+        "--".to_string(),
+    ];
+    args.extend(paths.iter().cloned());
+    run_git_command_dynamic(repo_root, &args)
+}
+
+fn unmerged_paths(repo_root: &Path) -> Result<Vec<String>, String> {
+    let output = run_git_output(repo_root, ["status", "--porcelain=v1", "-z"])?;
+    if !output.status.success() {
+        return Err(format!(
+            "Failed to inspect unmerged paths: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut paths = Vec::new();
+    for record in stdout.split('\0').filter(|record| !record.is_empty()) {
+        if record.len() < 4 {
+            continue;
+        }
+        let status = &record[..2];
+        let is_unmerged = status.contains('U') || matches!(status, "AA" | "DD");
+        if is_unmerged {
+            let path = record[3..]
+                .split(" -> ")
+                .last()
+                .unwrap_or("")
+                .trim_end_matches('/')
+                .to_string();
+            if !path.is_empty() {
+                paths.push(path);
+            }
+        }
+    }
+    Ok(paths)
+}
+
+fn is_rebase_in_progress(repo_root: &Path) -> Result<bool, String> {
+    let rebase_merge = run_git(repo_root, ["rev-parse", "--git-path", "rebase-merge"])?;
+    let rebase_apply = run_git(repo_root, ["rev-parse", "--git-path", "rebase-apply"])?;
+    Ok(
+        repo_root.join(rebase_merge.trim()).exists()
+            || repo_root.join(rebase_apply.trim()).exists(),
+    )
+}
+
+fn run_git_output<const N: usize>(repo_root: &Path, args: [&str; N]) -> Result<Output, String> {
+    Command::new("git")
+        .arg("-C")
+        .arg(repo_root)
+        .args(args)
+        .output()
+        .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))
 }
 
 /// Thread pool for parallel repo scanning. Created once, reused across all scans.
@@ -1727,6 +2180,148 @@ mod tests {
     }
 
     #[test]
+    fn test_commit_and_push_workspace_autoresolves_generated_conflicts() {
+        let workspace = init_generated_sync_workspace();
+        let remote = attach_bare_origin(workspace.path());
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+
+        fs::write(
+            peer.join("README.md"),
+            "# Workspace\n\nremote generated row\n",
+        )
+        .unwrap();
+        fs::write(
+            peer.join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nremote generated row\n",
+        )
+        .unwrap();
+        git_commit_all(&peer, "remote generated sync");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        fs::write(
+            workspace.path().join("README.md"),
+            "# Workspace\n\nlocal generated row\n",
+        )
+        .unwrap();
+        fs::write(
+            workspace.path().join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nlocal generated row\n",
+        )
+        .unwrap();
+
+        let message = commit_and_push_workspace(
+            workspace.path(),
+            &[
+                "README.md".to_string(),
+                "epics/E0001-demo/INDEX.md".to_string(),
+            ],
+        )
+        .unwrap();
+
+        assert!(
+            message.contains("Auto-resolved generated summary conflicts"),
+            "unexpected sync message: {message}"
+        );
+        assert!(workspace_status_lines(workspace.path()).unwrap().is_empty());
+        git_ok(workspace.path(), &["fetch", "origin", "main", "--quiet"]);
+        let readme_on_main = run_git(workspace.path(), ["show", "origin/main:README.md"]).unwrap();
+        assert!(readme_on_main.contains("synced E0001-demo T001"));
+    }
+
+    #[test]
+    fn test_generated_conflict_autoresolver_stops_for_mixed_unsafe_conflicts() {
+        let workspace = init_generated_sync_workspace();
+        let remote = attach_bare_origin(workspace.path());
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+
+        fs::write(
+            peer.join("README.md"),
+            "# Workspace\n\nremote generated row\n",
+        )
+        .unwrap();
+        fs::write(peer.join("operator-notes.md"), "remote notes\n").unwrap();
+        git_commit_all(&peer, "remote mixed sync");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        fs::write(
+            workspace.path().join("README.md"),
+            "# Workspace\n\nlocal generated row\n",
+        )
+        .unwrap();
+        fs::write(workspace.path().join("operator-notes.md"), "local notes\n").unwrap();
+        git_commit_all(workspace.path(), "local mixed sync");
+
+        let err = push_with_rebase_retry(workspace.path()).unwrap_err();
+
+        assert!(err.contains("unsafe or ambiguous conflicts remain"));
+        assert!(err.contains("operator-notes.md"));
+        assert!(!is_rebase_in_progress(workspace.path()).unwrap());
+    }
+
+    #[test]
+    fn test_generated_conflict_autoresolver_stops_for_ambiguous_epic_md_conflict() {
+        let workspace = init_generated_sync_workspace();
+        let remote = attach_bare_origin(workspace.path());
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+
+        fs::write(
+            peer.join("epics/E0001-demo/epic.md"),
+            "# Epic\n\n**Status:** 🟡 In progress\n\nRemote human prose.\n",
+        )
+        .unwrap();
+        git_commit_all(&peer, "remote epic prose");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        fs::write(
+            workspace.path().join("epics/E0001-demo/epic.md"),
+            "# Epic\n\n**Status:** 🟡 In progress\n\nLocal human prose.\n",
+        )
+        .unwrap();
+        git_commit_all(workspace.path(), "local epic prose");
+
+        let err = push_with_rebase_retry(workspace.path()).unwrap_err();
+
+        assert!(err.contains("unsafe or ambiguous conflicts remain"));
+        assert!(err.contains("epics/E0001-demo/epic.md"));
+        assert!(!is_rebase_in_progress(workspace.path()).unwrap());
+    }
+
+    #[test]
+    fn test_generated_conflict_autoresolver_stops_when_checklists_are_missing() {
+        let workspace = init_generated_workspace_without_checklists();
+        let remote = attach_bare_origin(workspace.path());
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+
+        fs::write(
+            peer.join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nremote generated row\n",
+        )
+        .unwrap();
+        git_commit_all(&peer, "remote generated index");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        fs::write(
+            workspace.path().join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nlocal generated row\n",
+        )
+        .unwrap();
+        git_commit_all(workspace.path(), "local generated index");
+
+        let err = push_with_rebase_retry(workspace.path()).unwrap_err();
+
+        assert!(err.contains("no task checklists found"));
+        assert!(!is_rebase_in_progress(workspace.path()).unwrap());
+    }
+
+    #[test]
     fn test_feature_branch_sync_skips_hidden_worktree_push() {
         let workspace = init_workspace(false);
         let task_dir = workspace
@@ -1913,6 +2508,72 @@ mod tests {
         assert_eq!(statuses.len(), 1);
         assert_eq!(statuses[0].repo_root, canonical_display(workspace.path()));
         assert_eq!(statuses[0].files[0].repo_relative_path, "README.md");
+    }
+
+    fn init_generated_sync_workspace() -> TempDir {
+        let workspace = init_workspace(false);
+        write_fake_sync_script(workspace.path());
+        fs::create_dir_all(workspace.path().join("epics/E0001-demo/T001-generated/v1")).unwrap();
+        fs::write(
+            workspace
+                .path()
+                .join("epics/E0001-demo/T001-generated/v1/checklist.md"),
+            "## Status: 🟡 In progress\n**Progress:** █░░░░░░░░░  10%\n",
+        )
+        .unwrap();
+        fs::write(
+            workspace.path().join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nbase generated row\n",
+        )
+        .unwrap();
+        fs::write(
+            workspace.path().join("epics/E0001-demo/epic.md"),
+            "# Epic\n\n**Status:** 🟡 In progress\n\nBase human prose.\n",
+        )
+        .unwrap();
+        fs::write(workspace.path().join("operator-notes.md"), "base notes\n").unwrap();
+        git_commit_all(workspace.path(), "add generated sync fixtures");
+        workspace
+    }
+
+    fn init_generated_workspace_without_checklists() -> TempDir {
+        let workspace = init_workspace(false);
+        write_fake_sync_script(workspace.path());
+        fs::create_dir_all(workspace.path().join("epics/E0001-demo")).unwrap();
+        fs::write(
+            workspace.path().join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nbase generated row\n",
+        )
+        .unwrap();
+        fs::write(
+            workspace.path().join("epics/E0001-demo/epic.md"),
+            "# Epic\n\n**Status:** 🟡 In progress\n",
+        )
+        .unwrap();
+        git_commit_all(
+            workspace.path(),
+            "add generated sync fixtures without tasks",
+        );
+        workspace
+    }
+
+    fn write_fake_sync_script(workspace_root: &Path) {
+        fs::create_dir_all(workspace_root.join("scripts")).unwrap();
+        fs::write(
+            workspace_root.join("scripts/rh-sync-progress.py"),
+            r##"#!/usr/bin/env python3
+import sys
+from pathlib import Path
+root = Path.cwd()
+epic, task = sys.argv[1], sys.argv[2]
+epic_dir = root / "epics" / epic
+(root / "README.md").write_text(f"# Workspace\n\nsynced {epic} {task}\n")
+(epic_dir / "INDEX.md").write_text(f"# Index\n\nsynced {epic} {task}\n")
+(epic_dir / "epic.md").write_text("# Epic\n\n**Status:** 🟡 In progress\n\nBody preserved by fake sync.\n")
+print(f"synced {epic} {task}")
+"##,
+        )
+        .unwrap();
     }
 
     fn init_workspace(with_repos_dir: bool) -> TempDir {
