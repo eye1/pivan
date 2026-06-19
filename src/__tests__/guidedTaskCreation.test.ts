@@ -187,9 +187,17 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Task template: improve documentation");
     expect(prompt).toContain("Category-specific analysis: improve documentation");
     expect(prompt).toContain(
-      "README.md, docs/*, and adjacent release-note docs only when relevant",
+      "Derive the documentation corpus from the selected epic and its repo context",
     );
-    expect(prompt).toContain("recent GUI/workflow changes are reflected accurately");
+    expect(prompt).toContain("epic.md, INDEX.md, and repos.md when present");
+    expect(prompt).toContain(
+      "repo-local docs such as README.md, docs/*, and release-note docs when they match the idea",
+    );
+    expect(prompt).toContain(
+      "recent code, product, or workflow changes in the selected repo context are reflected accurately",
+    );
+    expect(prompt).not.toContain("RepoHub GUI repo docs");
+    expect(prompt).not.toContain("recent GUI/workflow changes");
     expect(prompt).toContain("compact agent-facing documentation");
     expect(prompt).toContain(
       "brief useful codebase summary plus high-value read-on-demand routing",
