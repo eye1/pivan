@@ -150,31 +150,20 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
     let pi_resolution = locate_pi_binary();
     let path_only_known = matches!(pi_resolution, ExecResolution::KnownLocation(_));
     let Some(pi_path) = pi_resolution.path().map(str::to_string) else {
-        checks.push(result!(
-            "pi-cli",
-            "Pi CLI",
-            "required",
-            "failed",
-            "Pi CLI is required because RepoHub starts AI sessions through `pi --mode rpc`.",
-            Some("which pi".to_string()),
-            Some(PI_NOT_FOUND_SUMMARY.to_string()),
-            Some(PI_INSTALL_COMMAND),
-            Some(PI_DOCS_URL),
-            true,
-        ));
-        let setup_log = build_setup_log(&checks);
-        return PiReadinessReport {
-            status: "missing".to_string(),
-            summary: "Install Pi before starting a RepoHub AI session.".to_string(),
-            pi_path: None,
-            version: None,
+        checks.push(pi_cli_not_found_check());
+        return build_pi_readiness_report(
+            (
+                "missing".to_string(),
+                "Install Pi before starting a RepoHub AI session.".to_string(),
+                None,
+            ),
+            None,
+            None,
             selected_model,
-            model_count: 0,
-            agent_dir: agent_dir_text,
-            smoke_command: None,
+            0,
+            &agent_dir_text,
             checks,
-            setup_log,
-        };
+        );
     };
 
     let version_run = run_command(&pi_path, &["--version"], None, Duration::from_secs(5));
@@ -182,7 +171,115 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
         .success()
         .then(|| version_run.stdout.trim().to_string())
         .filter(|value| !value.is_empty());
-    checks.push(if version_run.success() {
+    checks.push(pi_cli_version_check(
+        &version_run,
+        &pi_path,
+        path_only_known,
+    ));
+
+    if !version_run.success() {
+        return build_pi_readiness_report(
+            (
+                "unknown".to_string(),
+                "Pi was found, but the CLI version check failed.".to_string(),
+                None,
+            ),
+            Some(pi_path),
+            version,
+            selected_model,
+            0,
+            &agent_dir_text,
+            checks,
+        );
+    }
+
+    let rpc = run_rpc_models_check(&pi_path, selected_model.as_deref());
+    checks.push(pi_rpc_check(&rpc));
+
+    if !rpc.success {
+        return build_pi_readiness_report(
+            (
+                "rpc-failed".to_string(),
+                "Pi is installed, but RPC startup/readiness failed.".to_string(),
+                None,
+            ),
+            Some(pi_path),
+            version,
+            selected_model,
+            0,
+            &agent_dir_text,
+            checks,
+        );
+    }
+
+    checks.push(pi_models_check(rpc.model_count));
+    checks.push(default_model_check_status(
+        &selected_model,
+        rpc.selected_model_found,
+    ));
+
+    let outcome = pi_readiness_outcome(rpc.model_count, &selected_model, rpc.selected_model_found);
+    build_pi_readiness_report(
+        outcome,
+        Some(pi_path),
+        version,
+        selected_model,
+        rpc.model_count,
+        &agent_dir_text,
+        checks,
+    )
+}
+
+/// Assemble a `PiReadinessReport` from the collected checks, deriving the
+/// `setup_log` so every return path (early failure or final ready state) uses
+/// one constructor. `outcome` carries the `(status, summary, smoke_command)`
+/// triple decided by the caller.
+fn build_pi_readiness_report(
+    outcome: (String, String, Option<String>),
+    pi_path: Option<String>,
+    version: Option<String>,
+    selected_model: Option<String>,
+    model_count: usize,
+    agent_dir: &str,
+    checks: Vec<PrerequisiteCheckResult>,
+) -> PiReadinessReport {
+    let (status, summary, smoke_command) = outcome;
+    let setup_log = build_setup_log(&checks);
+    PiReadinessReport {
+        status,
+        summary,
+        pi_path,
+        version,
+        selected_model,
+        model_count,
+        agent_dir: agent_dir.to_string(),
+        smoke_command,
+        checks,
+        setup_log,
+    }
+}
+
+fn pi_cli_not_found_check() -> PrerequisiteCheckResult {
+    result!(
+        "pi-cli",
+        "Pi CLI",
+        "required",
+        "failed",
+        "Pi CLI is required because RepoHub starts AI sessions through `pi --mode rpc`.",
+        Some("which pi".to_string()),
+        Some(PI_NOT_FOUND_SUMMARY.to_string()),
+        Some(PI_INSTALL_COMMAND),
+        Some(PI_DOCS_URL),
+        true,
+    )
+}
+
+fn pi_cli_version_check(
+    version_run: &CommandRun,
+    pi_path: &str,
+    path_only_known: bool,
+) -> PrerequisiteCheckResult {
+    if version_run.success() {
         result!(
             "pi-cli",
             "Pi CLI",
@@ -196,7 +293,7 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
             Some(version_run.command.clone()),
             Some(format!(
                 "{}\nfound at {}{}",
-                summarize_run(&version_run),
+                summarize_run(version_run),
                 pi_path,
                 if path_only_known {
                     PI_OFF_PATH_NOTE
@@ -216,31 +313,16 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
             "failed",
             "Pi was found, but it did not return a version within the bounded check.",
             Some(version_run.command.clone()),
-            Some(summarize_run(&version_run)),
+            Some(summarize_run(version_run)),
             Some(PI_INSTALL_COMMAND),
             Some(PI_DOCS_URL),
             true,
         )
-    });
-
-    if !version_run.success() {
-        let setup_log = build_setup_log(&checks);
-        return PiReadinessReport {
-            status: "unknown".to_string(),
-            summary: "Pi was found, but the CLI version check failed.".to_string(),
-            pi_path: Some(pi_path),
-            version,
-            selected_model,
-            model_count: 0,
-            agent_dir: agent_dir_text,
-            smoke_command: None,
-            checks,
-            setup_log,
-        };
     }
+}
 
-    let rpc = run_rpc_models_check(&pi_path, selected_model.as_deref());
-    checks.push(if rpc.success {
+fn pi_rpc_check(rpc: &RpcModelsRun) -> PrerequisiteCheckResult {
+    if rpc.success {
         result!(
             "pi-rpc",
             "Pi RPC",
@@ -266,25 +348,11 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
             Some(PI_DOCS_URL),
             true,
         )
-    });
-
-    if !rpc.success {
-        let setup_log = build_setup_log(&checks);
-        return PiReadinessReport {
-            status: "rpc-failed".to_string(),
-            summary: "Pi is installed, but RPC startup/readiness failed.".to_string(),
-            pi_path: Some(pi_path),
-            version,
-            selected_model,
-            model_count: 0,
-            agent_dir: agent_dir_text,
-            smoke_command: None,
-            checks,
-            setup_log,
-        };
     }
+}
 
-    checks.push(if rpc.model_count > 0 {
+fn pi_models_check(model_count: usize) -> PrerequisiteCheckResult {
+    if model_count > 0 {
         result!(
             "pi-models",
             "Models/auth",
@@ -292,7 +360,7 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
             "passed",
             "Pi returned at least one available model. This indicates a usable provider/model path is visible to Pi without exposing secrets.",
             Some("get_available_models".to_string()),
-            Some(format!("{} available model(s)", rpc.model_count)),
+            Some(format!("{} available model(s)", model_count)),
             None,
             Some(PI_DOCS_URL),
             true,
@@ -310,19 +378,23 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
             Some(PI_DOCS_URL),
             true,
         )
-    });
+    }
+}
 
-    let default_model_status =
-        default_model_check_status(&selected_model, rpc.selected_model_found);
-    checks.push(default_model_status);
-
-    let (status, summary, smoke_command) = if rpc.model_count == 0 {
+/// Map the final rpc/models/selected-model state to the readiness status,
+/// summary, and optional smoke command.
+fn pi_readiness_outcome(
+    model_count: usize,
+    selected_model: &Option<String>,
+    selected_model_found: bool,
+) -> (String, String, Option<String>) {
+    if model_count == 0 {
         (
             "no-model".to_string(),
             "Pi RPC works, but no usable model/auth path is visible yet.".to_string(),
             None,
         )
-    } else if selected_model.is_some() && !rpc.selected_model_found {
+    } else if selected_model.is_some() && !selected_model_found {
         (
             "degraded".to_string(),
             "Pi has available models, but the configured default model was not returned."
@@ -335,20 +407,6 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
             "Pi is ready for RepoHub AI sessions.".to_string(),
             Some(non_mutating_smoke_command()),
         )
-    };
-
-    let setup_log = build_setup_log(&checks);
-    PiReadinessReport {
-        status,
-        summary,
-        pi_path: Some(pi_path),
-        version,
-        selected_model,
-        model_count: rpc.model_count,
-        agent_dir: agent_dir_text,
-        smoke_command,
-        checks,
-        setup_log,
     }
 }
 
