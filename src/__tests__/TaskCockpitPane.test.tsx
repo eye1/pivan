@@ -15,9 +15,21 @@ import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factor
 // Mocks — hoist before imports that consume them
 // ---------------------------------------------------------------------------
 
+const readWorkspaceFileMock = vi.hoisted(() => vi.fn(async (path: string) => `disk:${path}`));
+const readWorkspaceAssetDataUrlMock = vi.hoisted(() =>
+  vi.fn(async () => "data:image/png;base64,abc"),
+);
+
 // Mock Tauri shell opener
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn(() => Promise.resolve()),
+}));
+
+vi.mock("../services/workspace", () => ({
+  readWorkspaceFile: readWorkspaceFileMock,
+  readWorkspaceAssetDataUrl: readWorkspaceAssetDataUrlMock,
+  writeWorkspaceFile: vi.fn(async () => undefined),
+  openWorkspacePathInDefaultApp: vi.fn(async () => undefined),
 }));
 
 // Mock shared components
@@ -162,6 +174,8 @@ function renderCockpitWithAiActivity(activityLog: unknown[]) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  readWorkspaceFileMock.mockImplementation(async (path: string) => `disk:${path}`);
+  readWorkspaceAssetDataUrlMock.mockResolvedValue("data:image/png;base64,abc");
 });
 
 describe("TaskCockpitPane — smoke", () => {
@@ -667,7 +681,9 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
     expect(screen.getByText("Latest AI message")).toBeTruthy();
-    expect(screen.getByText(/Here is the \*\*latest\*\* assistant answer/)).toBeTruthy();
+    const richLatestAi = document.querySelector(".task-cockpit-ai-message-rich");
+    expect(richLatestAi?.textContent).toContain("Here is the latest assistant answer");
+    expect(richLatestAi?.querySelector("strong")?.textContent).toBe("latest");
     expect(
       document
         .querySelector(".task-cockpit-ai-message-rich")
@@ -827,7 +843,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Message 2 of 2")).toBeTruthy();
   });
 
-  it("opens links in latest assistant preview even when no task is selected", async () => {
+  it("opens Markdown links in latest assistant preview even when no task is selected", async () => {
     renderCockpit({
       workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
       harness: {
@@ -864,6 +880,98 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(screen.getByRole("button", { name: "external" }));
 
     await waitFor(() => expect(openUrl).toHaveBeenCalledWith("https://example.com"));
+  });
+
+  it("autolinks raw URLs in completed latest assistant preview", async () => {
+    renderCockpitWithAiActivity([
+      {
+        type: "text",
+        delta: "PR merged: https://github.com/spletnik/repohub-gui/pull/64.",
+        ts: 1000,
+      },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    const rawUrl = screen.getByRole("button", {
+      name: "https://github.com/spletnik/repohub-gui/pull/64",
+    });
+    expect(rawUrl.classList.contains("pi-markdown-link-button")).toBe(true);
+    expect(document.querySelector(".task-cockpit-ai-message-rich")?.textContent).toContain(
+      "pull/64.",
+    );
+
+    fireEvent.click(rawUrl);
+
+    await waitFor(() =>
+      expect(openUrl).toHaveBeenCalledWith("https://github.com/spletnik/repohub-gui/pull/64"),
+    );
+  });
+
+  it("routes workspace-relative and file URL links from completed latest assistant preview", async () => {
+    const { store } = renderCockpit({
+      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: [
+              {
+                type: "text",
+                delta: "Open [workspace](docs/readme.md) and [file](file:///ws/README.md)",
+                ts: 1000,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByRole("button", { name: "workspace" }));
+    fireEvent.click(screen.getByRole("button", { name: "file" }));
+
+    await waitFor(() => expect(readWorkspaceFileMock).toHaveBeenCalledWith("/ws/docs/readme.md"));
+    await waitFor(() => expect(readWorkspaceFileMock).toHaveBeenCalledWith("/ws/README.md"));
+    const openedTabs = Object.values(store.getState().tabs.byId).map((tab) => tab.path);
+    expect(openedTabs).toContain("/ws/docs/readme.md");
+    expect(openedTabs).toContain("/ws/README.md");
+  });
+
+  it("keeps unsafe latest assistant preview links inert", () => {
+    renderCockpitWithAiActivity([
+      {
+        type: "text",
+        delta: "[unsafe](javascript:alert(1)) and [safe](https://example.com/safe)",
+        ts: 1000,
+      },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    const unsafe = screen.getByText("unsafe");
+    expect(unsafe.tagName).toBe("SPAN");
+    expect(screen.queryByRole("button", { name: "unsafe" })).toBeNull();
+
+    fireEvent.click(unsafe);
+    expect(openUrl).not.toHaveBeenCalled();
+    expect(readWorkspaceFileMock).not.toHaveBeenCalled();
   });
 
   it("removes General file lists while Diff remains source-file filtered", () => {

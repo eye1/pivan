@@ -40,6 +40,7 @@ import {
 } from "../components/StructuredChecklistPane";
 import { TracePreviewPane } from "../components/StructuredTracePane";
 import { CockpitTurnTimeline } from "../components/CockpitTurnTimeline";
+import { PiTextBody } from "../components/PiActivityEntry";
 import { getTurnFiles, getVisibleTurns } from "../lib/cockpit";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { LazyActivityDetails } from "../components/LazyActivityDetails";
@@ -646,22 +647,6 @@ export function TaskCockpitPane() {
   }
 
   function renderLatestAssistantMessage() {
-    const aiTab = selectedAiMessage
-      ? {
-          id: `task-cockpit-ai-message-preview:${selectedAiMessage.id}`,
-          path: task?.path ?? "assistant-message.md",
-          name: "assistant-message.md",
-          content: selectedAiMessage.body,
-          savedContent: selectedAiMessage.body,
-          isDirty: false,
-          language: "markdown",
-          isMarkdown: true,
-          isImage: false,
-          imageUrl: null,
-          isReadOnly: true,
-          kind: "task-artifact" as const,
-        }
-      : null;
     return (
       <section className="cockpit-session-widget task-cockpit-ai-message-tab-widget">
         <div className="cockpit-session-widget-header">
@@ -690,7 +675,7 @@ export function TaskCockpitPane() {
             </div>
           ) : null}
         </div>
-        {selectedAiMessage && aiTab ? (
+        {selectedAiMessage ? (
           <div className="task-cockpit-ai-message-card task-cockpit-ai-message-card-full">
             <div className="task-cockpit-ai-message-markdown task-cockpit-ai-message-markdown-full">
               {selectedAiMessageIsStreaming ? (
@@ -699,9 +684,9 @@ export function TaskCockpitPane() {
                 </pre>
               ) : (
                 <div className="task-cockpit-ai-message-rich pi-entry-markdown">
-                  <MarkdownContent
-                    tab={aiTab}
-                    content={selectedAiMessage.body}
+                  <PiTextBody
+                    text={selectedAiMessage.body}
+                    renderMarkdown={true}
                     onOpenMarkdownLink={(href) =>
                       void handleMarkdownLinkClick(
                         `${workspaceRoot ?? ""}/__pi_rpc_activity__.md`,
