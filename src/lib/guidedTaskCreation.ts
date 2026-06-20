@@ -120,7 +120,7 @@ function existingEpicTargetSummary(epic: EpicSummary | null, epicId: string): st
     `Epic path: ${epic.path}`,
     `Epic status: ${epic.statusText ?? "unknown"}`,
     `Current task count: ${epic.tasks.length}`,
-    `Read for task lookup: ${epic.path}/INDEX.md`,
+    `Duplicate/overlap lookup: run a bounded grep/scan of ${epic.path}/INDEX.md for task id/slug/title matches against the candidate (e.g. grep -nEi 'TNNN|<slug-fragment>|<title-keyword>' ${epic.path}/INDEX.md); do not read the full index into context.`,
   ].join("\n");
 }
 
@@ -162,7 +162,7 @@ function categoryGuidance(intake: GuidedCreateTaskIntake): string {
     case "improve-documentation":
       return [
         "Category-specific analysis: improve documentation",
-        "- Derive the documentation corpus from the selected epic and its repo context: read the selected epic's epic.md, INDEX.md, and repos.md when present, then inspect only relevant repo-local docs such as README.md, docs/*, and release-note docs when they match the idea.",
+        "- Derive the documentation corpus from the selected epic and its repo context: read the selected epic's epic.md and repos.md when present, and use a bounded grep/scan of the epic INDEX.md for relevant task/doc references instead of loading the full task index into context; then inspect only relevant repo-local docs such as README.md, docs/*, and release-note docs when they match the idea.",
         "- Check whether recent code, product, or workflow changes in the selected repo context are reflected accurately in those docs before proposing scope; call out the exact drift or opportunity found.",
         "- Optimize for compact agent-facing documentation: a brief useful codebase summary plus high-value read-on-demand routing that avoids expensive whole-codebase parsing without adding excessive mandatory context.",
         "- Check duplicate or overlapping documentation tasks before drafting, and keep the candidate to one small, high-value docs improvement unless the operator explicitly asks for a broader audit.",
@@ -223,10 +223,10 @@ ${intake.idea.trim()}
 ${categoryGuidance(intake) ? `${categoryGuidance(intake)}\n\n` : ""}Required prereads before drafting any ticket:
 1. Read CLAUDE.md.
 2. Read .claude/commands/rh-task.md and .claude/commands/rh-task-new.md.
-3. For an existing target epic, read the selected epic epic.md and INDEX.md; do not rely on this prompt as the task catalog.
+3. For an existing target epic, read the selected epic epic.md (required). Do not read the full epic INDEX.md into context; the compact epic metadata above plus a bounded duplicate/overlap lookup is sufficient. Do not rely on this prompt as the full task catalog.
 4. Search/read relevant repo docs/code/task artifacts implied by the idea before proposing scope.
-5. Check the selected epic's current tasks for duplicate or overlapping work by reading its INDEX.md/checklists as needed.
-6. If a new epic is requested, inspect README.md and existing epic INDEX.md files only as needed for overlap; avoid dumping all current tasks into the conversation.
+5. Check the selected epic's current tasks for duplicate or overlapping work using a bounded lookup: grep/scan the epic INDEX.md for task id/slug/title matches against the candidate (e.g. grep -nEi 'TNNN|<slug-fragment>|<title-keyword>' <epic-path>/INDEX.md) and read only the few candidate matching checklists, not the whole catalog.
+6. If a new epic is requested, inspect README.md and run bounded grep/scans of existing epic INDEX.md files only as needed for overlap; avoid dumping all current tasks into the conversation.
 
 Ready-to-create contract — do not create the task until every item is gathered or explicitly marked unavailable and confirmed:
 ${REQUIRED_CONTRACT.map((item) => `- ${item}`).join("\n")}

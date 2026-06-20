@@ -122,7 +122,11 @@ describe("guided task creation prompt", () => {
     );
     expect(prompt).toContain("Epic count: 2");
     expect(prompt).toContain("Current task count: 1");
-    expect(prompt).toContain("Read for task lookup: /workspace/epics/E0007-repohub-gui/INDEX.md");
+    expect(prompt).toContain(
+      "Duplicate/overlap lookup: run a bounded grep/scan of /workspace/epics/E0007-repohub-gui/INDEX.md",
+    );
+    expect(prompt).toContain("do not read the full index into context");
+    expect(prompt).not.toContain("Read for task lookup");
     expect(prompt).toContain(
       "Read .claude/commands/rh-task.md and .claude/commands/rh-task-new.md",
     );
@@ -191,7 +195,11 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain(
       "Derive the documentation corpus from the selected epic and its repo context",
     );
-    expect(prompt).toContain("epic.md, INDEX.md, and repos.md when present");
+    expect(prompt).toContain("epic.md and repos.md when present");
+    expect(prompt).toContain(
+      "use a bounded grep/scan of the epic INDEX.md for relevant task/doc references",
+    );
+    expect(prompt).toContain("instead of loading the full task index into context");
     expect(prompt).toContain(
       "repo-local docs such as README.md, docs/*, and release-note docs when they match the idea",
     );
@@ -226,5 +234,32 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Proposed epic name: Automation research");
     expect(prompt).toContain("the GUI does not directly create new epics");
     expect(prompt).toContain("Do not silently invent an epic folder");
+  });
+
+  it("replaces the mandatory full epic INDEX.md read with a bounded duplicate/overlap lookup", () => {
+    const prompt = buildGuidedCreateTaskPrompt({
+      workspace,
+      now: new Date("2026-06-15T12:20:00.000Z"),
+      intake: {
+        idea: "Add a small UX polish task.",
+        category: "general",
+        target: { mode: "existing", epicId: "E0007" },
+      },
+    });
+
+    // No mandatory full-index read for existing epics.
+    expect(prompt).not.toContain("Read for task lookup");
+    expect(prompt).not.toMatch(/read the selected epic[^.]*INDEX\.md;/i);
+    // epic.md remains a required preread.
+    expect(prompt).toContain("read the selected epic epic.md (required)");
+    // Bounded duplicate/overlap lookup instruction is present and strengthened.
+    expect(prompt).toContain("Duplicate/overlap lookup: run a bounded grep/scan");
+    expect(prompt).toContain("do not read the full index into context");
+    expect(prompt).toContain("Do not read the full epic INDEX.md into context");
+    expect(prompt).toContain(
+      "Check the selected epic's current tasks for duplicate or overlapping work",
+    );
+    expect(prompt).toContain("grep/scan the epic INDEX.md for task id/slug/title matches");
+    expect(prompt).toContain("read only the few candidate matching checklists");
   });
 });
