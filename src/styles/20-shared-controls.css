@@ -126,6 +126,14 @@
   line-height: 1.45;
 }
 
+.guided-create-task-overrides {
+  margin-top: 4px;
+}
+
+.guided-create-task-overrides-help {
+  margin: 4px 0 0;
+}
+
 .modal-copy {
   margin: 0;
   color: #cbd5e1;

@@ -1,7 +1,15 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GuidedCreateTaskModal } from "../components/GuidedCreateTaskModal";
 import type { WorkspaceSummary } from "../types";
+
+const piRpcGetAvailableModelsSnapshotMock = vi.hoisted(() => vi.fn());
+const piRpcGetSettingsSnapshotMock = vi.hoisted(() => vi.fn());
+
+vi.mock("../services/piRpc", () => ({
+  piRpcGetAvailableModelsSnapshot: piRpcGetAvailableModelsSnapshotMock,
+  piRpcGetSettingsSnapshot: piRpcGetSettingsSnapshotMock,
+}));
 
 const workspace: WorkspaceSummary = {
   root: "/workspace",
@@ -29,6 +37,18 @@ const workspace: WorkspaceSummary = {
   ],
 };
 
+beforeEach(() => {
+  vi.clearAllMocks();
+  piRpcGetAvailableModelsSnapshotMock.mockResolvedValue({ models: [] });
+  piRpcGetSettingsSnapshotMock.mockResolvedValue({
+    settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
+  });
+});
+
+function taskTypeOptions() {
+  return (screen.getByLabelText("Task type") as HTMLSelectElement).options;
+}
+
 describe("GuidedCreateTaskModal", () => {
   it("captures idea and existing epic, starts Pi clarification, and closes", async () => {
     const onStart = vi.fn(() => Promise.resolve());
@@ -41,16 +61,12 @@ describe("GuidedCreateTaskModal", () => {
     expect(
       screen.queryByLabelText("Start a Pi clarification session with this intake contract."),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getAllByRole("option").map((option) => (option as HTMLOptionElement).textContent),
-    ).toEqual([
+    expect(Array.from(taskTypeOptions()).map((option) => option.textContent)).toEqual([
       "General task (no template)",
       "friction scan",
       "increase test coverage",
       "improve code abstraction/refactoring",
       "improve documentation",
-      "Choose an epic…",
-      "E0007 — repohub-gui",
     ]);
     expect(screen.getByText(/standard guided task flow/)).toBeInTheDocument();
 
@@ -64,12 +80,15 @@ describe("GuidedCreateTaskModal", () => {
     fireEvent.click(start);
 
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
-    expect(onStart).toHaveBeenCalledWith({
-      idea: "Make task creation easier.",
-      category: "increase-test-coverage",
-      frictionLookbackSessions: undefined,
-      target: { mode: "existing", epicId: "E0007" },
-    });
+    expect(onStart).toHaveBeenCalledWith(
+      {
+        idea: "Make task creation easier.",
+        category: "increase-test-coverage",
+        frictionLookbackSessions: undefined,
+        target: { mode: "existing", epicId: "E0007" },
+      },
+      undefined,
+    );
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 
@@ -84,12 +103,15 @@ describe("GuidedCreateTaskModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
 
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
-    expect(onStart).toHaveBeenCalledWith({
-      idea: "Add a small UX polish task.",
-      category: "general",
-      frictionLookbackSessions: undefined,
-      target: { mode: "existing", epicId: "E0007" },
-    });
+    expect(onStart).toHaveBeenCalledWith(
+      {
+        idea: "Add a small UX polish task.",
+        category: "general",
+        frictionLookbackSessions: undefined,
+        target: { mode: "existing", epicId: "E0007" },
+      },
+      undefined,
+    );
   });
 
   it("handles new epic intake with concise handoff copy", async () => {
@@ -109,12 +131,15 @@ describe("GuidedCreateTaskModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
 
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
-    expect(onStart).toHaveBeenCalledWith({
-      idea: "Create a new family of tasks.",
-      category: "improve-code-abstraction-refactoring",
-      frictionLookbackSessions: undefined,
-      target: { mode: "new", proposedEpicName: "Automation research" },
-    });
+    expect(onStart).toHaveBeenCalledWith(
+      {
+        idea: "Create a new family of tasks.",
+        category: "improve-code-abstraction-refactoring",
+        frictionLookbackSessions: undefined,
+        target: { mode: "new", proposedEpicName: "Automation research" },
+      },
+      undefined,
+    );
     expect(screen.getByText(/New epic requests start as clarification/)).toBeInTheDocument();
   });
 
@@ -135,12 +160,15 @@ describe("GuidedCreateTaskModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
 
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
-    expect(onStart).toHaveBeenCalledWith({
-      idea: "Find docs drift after recent Create task changes.",
-      category: "improve-documentation",
-      frictionLookbackSessions: undefined,
-      target: { mode: "existing", epicId: "E0007" },
-    });
+    expect(onStart).toHaveBeenCalledWith(
+      {
+        idea: "Find docs drift after recent Create task changes.",
+        category: "improve-documentation",
+        frictionLookbackSessions: undefined,
+        target: { mode: "existing", epicId: "E0007" },
+      },
+      undefined,
+    );
   });
 
   it("shows friction lookback only for friction scans", async () => {
@@ -162,12 +190,15 @@ describe("GuidedCreateTaskModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
 
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
-    expect(onStart).toHaveBeenCalledWith({
-      idea: "Find process friction worth ticketing.",
-      category: "friction-scan",
-      frictionLookbackSessions: 20,
-      target: { mode: "existing", epicId: "E0007" },
-    });
+    expect(onStart).toHaveBeenCalledWith(
+      {
+        idea: "Find process friction worth ticketing.",
+        category: "friction-scan",
+        frictionLookbackSessions: 20,
+        target: { mode: "existing", epicId: "E0007" },
+      },
+      undefined,
+    );
   });
 
   it("surfaces failed Pi session starts without closing", async () => {
@@ -205,5 +236,62 @@ describe("GuidedCreateTaskModal", () => {
     fireEvent.keyDown(window, { key: "Escape" });
 
     expect(onCancel).toHaveBeenCalledTimes(2);
+  });
+
+  it("passes selected model and thinking overrides to onStart", async () => {
+    piRpcGetAvailableModelsSnapshotMock.mockResolvedValue({
+      models: [{ provider: "openai", id: "gpt-5" }],
+    });
+    const onStart = vi.fn(() => Promise.resolve());
+    render(<GuidedCreateTaskModal workspace={workspace} onCancel={vi.fn()} onStart={onStart} />);
+
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Choose model override" })).not.toBeDisabled(),
+    );
+
+    fireEvent.change(screen.getByLabelText("Epic"), { target: { value: "E0007" } });
+    fireEvent.change(screen.getByLabelText("Rough idea"), {
+      target: { value: "Clarify with a stronger model." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Choose model override" }));
+    const picker = screen.getByRole("dialog", { name: "Choose Create task model" });
+    fireEvent.click(within(picker).getByText("openai/gpt-5"));
+    fireEvent.change(screen.getByLabelText(/Thinking/), { target: { value: "high" } });
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(onStart).toHaveBeenCalledWith(
+      {
+        idea: "Clarify with a stronger model.",
+        category: "general",
+        frictionLookbackSessions: undefined,
+        target: { mode: "existing", epicId: "E0007" },
+      },
+      { model: { provider: "openai", id: "gpt-5" }, thinkingLevel: "high" },
+    );
+  });
+
+  it("defaults to no override and stays startable when model/settings choices cannot load", async () => {
+    piRpcGetAvailableModelsSnapshotMock.mockRejectedValue(new Error("pi unavailable"));
+    piRpcGetSettingsSnapshotMock.mockRejectedValue(new Error("settings missing"));
+    const onStart = vi.fn(() => Promise.resolve());
+    render(<GuidedCreateTaskModal workspace={workspace} onCancel={vi.fn()} onStart={onStart} />);
+
+    await waitFor(() => expect(screen.getByText(/Model choices unavailable/)).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Choose model override" })).toBeDisabled();
+    // Safe-default thinking levels still render.
+    expect(screen.getByText("xhigh")).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Epic"), { target: { value: "E0007" } });
+    fireEvent.change(screen.getByLabelText("Rough idea"), {
+      target: { value: "Proceed with defaults." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(onStart).toHaveBeenCalledWith(
+      expect.objectContaining({ category: "general" }),
+      undefined,
+    );
   });
 });

@@ -9,6 +9,7 @@ import { formatError } from "../../lib/format";
 import { piRpcSendInput, piRpcSendRaw, piRpcStartSession } from "../../services/piRpc";
 import { applyDefaultPiModelPreference } from "../../lib/defaultPiModel";
 import { applyDefaultPiThinkingLevelPreference } from "../../lib/defaultPiThinking";
+import type { PiSessionOverrides } from "../../lib/piSessionOverrides";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../slices/harnessSlice";
 import {
   initialPromptSent,
@@ -33,10 +34,10 @@ function sessionNameFor(intake: GuidedCreateTaskIntake, sessionId: string) {
 
 export const startGuidedCreateTaskSession = createAsyncThunk<
   { rpcSessionId: string; cockpitSessionId: number; prompt: string },
-  { intake: GuidedCreateTaskIntake }
+  { intake: GuidedCreateTaskIntake; sessionOverrides?: PiSessionOverrides | null }
 >(
   "guidedTaskCreation/startSession",
-  async ({ intake }, { dispatch, getState, rejectWithValue }) => {
+  async ({ intake, sessionOverrides }, { dispatch, getState, rejectWithValue }) => {
     try {
       const workspace = (getState() as RootState).workspace.summary;
       if (!workspace) throw new Error("Workspace summary is not loaded.");
@@ -55,14 +56,54 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
         rpcSessionId,
         JSON.stringify({ type: "set_session_name", name: sessionName }),
       );
-      const defaultModelResult = await applyDefaultPiModelPreference({
-        sessionId: rpcSessionId,
-        defaultModel: (getState() as RootState).uiPrefs.defaultPiModel,
-      });
-      const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
-        sessionId: rpcSessionId,
-        defaultLevel: (getState() as RootState).uiPrefs.defaultPiThinkingLevel,
-      });
+
+      // Apply explicit per-session overrides before the initial prompt. When no
+      // explicit override is selected, fall back to the saved App Settings
+      // default model/thinking level (matching Kanban Start precedence). Any
+      // apply/default failure is non-fatal: collect a warning and proceed with
+      // Pi defaults so Create task is not blocked.
+      const overrideWarnings: string[] = [];
+      if (sessionOverrides?.model) {
+        try {
+          await piRpcSendRaw(
+            rpcSessionId,
+            JSON.stringify({
+              type: "set_model",
+              provider: sessionOverrides.model.provider,
+              modelId: sessionOverrides.model.id,
+            }),
+          );
+        } catch (error) {
+          overrideWarnings.push(
+            `Model override could not be applied (${formatError(error, "apply model override")}).`,
+          );
+        }
+      } else {
+        const defaultModelResult = await applyDefaultPiModelPreference({
+          sessionId: rpcSessionId,
+          defaultModel: (getState() as RootState).uiPrefs.defaultPiModel,
+        });
+        if (defaultModelResult.warning) overrideWarnings.push(defaultModelResult.warning);
+      }
+      if (sessionOverrides?.thinkingLevel) {
+        try {
+          await piRpcSendRaw(
+            rpcSessionId,
+            JSON.stringify({ type: "set_thinking_level", level: sessionOverrides.thinkingLevel }),
+          );
+        } catch (error) {
+          overrideWarnings.push(
+            `Thinking override could not be applied (${formatError(error, "apply thinking override")}).`,
+          );
+        }
+      } else {
+        const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
+          sessionId: rpcSessionId,
+          defaultLevel: (getState() as RootState).uiPrefs.defaultPiThinkingLevel,
+        });
+        if (defaultThinkingResult.warning) overrideWarnings.push(defaultThinkingResult.warning);
+      }
+
       dispatch(
         initialPromptSent({
           sessionId: rpcSessionId,
@@ -82,7 +123,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
       dispatch(userLiveSessionChanged(cockpitSessionId));
       dispatch(turnRunning(rpcSessionId));
       await piRpcSendInput(rpcSessionId, prompt);
-      dispatch(workspaceErrorSet(defaultThinkingResult.warning ?? defaultModelResult.warning));
+      dispatch(workspaceErrorSet(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null));
       return { rpcSessionId, cockpitSessionId, prompt };
     } catch (error) {
       const message = formatError(error, "start guided task creation");

@@ -59,6 +59,7 @@ import {
 import { onShowAbout } from "../services/about";
 import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
 import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
+import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 
 import { useEditWindow } from "../hooks/useEditWindow";
 import { DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
@@ -355,8 +356,11 @@ export function EditorArea() {
     await dispatch(startKanbanSchedulerDispatcher({ task, hitlGates, sessionOverrides })).unwrap();
   }
 
-  async function startGuidedTaskSession(intake: GuidedCreateTaskIntake) {
-    await dispatch(startGuidedCreateTaskSession({ intake })).unwrap();
+  async function startGuidedTaskSession(
+    intake: GuidedCreateTaskIntake,
+    sessionOverrides?: PiSessionOverrides,
+  ) {
+    await dispatch(startGuidedCreateTaskSession({ intake, sessionOverrides })).unwrap();
   }
 
   async function resumeKanbanDispatcherForTask(task: TaskSummary) {

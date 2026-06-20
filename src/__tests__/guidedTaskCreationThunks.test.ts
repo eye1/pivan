@@ -187,4 +187,106 @@ describe("startGuidedCreateTaskSession", () => {
     expect(state.harness.liveCockpitSessionId).toBeNull();
     expect(state.piRpc.sessions["guided-create-task-20260615-230000Z"]?.status).toBe("connecting");
   });
+
+  it("applies an explicit model override before the prompt and skips the saved default", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    store.dispatch(defaultPiModelSet({ provider: "openai", id: "gpt-5" }));
+
+    await (store.dispatch as AppDispatch)(
+      startGuidedCreateTaskSession({
+        intake,
+        sessionOverrides: { model: { provider: "anthropic", id: "claude-opus" } },
+      }),
+    ).unwrap();
+
+    const rawPayloads = piRpcSendRawMock.mock.calls.map(([, payload]) => payload);
+    expect(rawPayloads).toContain(
+      JSON.stringify({ type: "set_model", provider: "anthropic", modelId: "claude-opus" }),
+    );
+    // Explicit override path does not also apply the saved default.
+    expect(piRpcGetAvailableModelsSnapshotMock).not.toHaveBeenCalled();
+    const modelOrder =
+      piRpcSendRawMock.mock.invocationCallOrder[
+        piRpcSendRawMock.mock.calls.findIndex(([, payload]) => payload.includes("set_model"))
+      ];
+    expect(modelOrder).toBeLessThan(piRpcSendInputMock.mock.invocationCallOrder[0]);
+    expect((store.getState() as RootState).uiPrefs.workspaceError).toBeNull();
+  });
+
+  it("applies an explicit thinking override before the prompt and skips the saved default", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    store.dispatch(defaultPiThinkingLevelSet("high"));
+
+    await (store.dispatch as AppDispatch)(
+      startGuidedCreateTaskSession({
+        intake,
+        sessionOverrides: { thinkingLevel: "low" },
+      }),
+    ).unwrap();
+
+    const rawPayloads = piRpcSendRawMock.mock.calls.map(([, payload]) => payload);
+    expect(rawPayloads).toContain(JSON.stringify({ type: "set_thinking_level", level: "low" }));
+    expect(rawPayloads).not.toContain(
+      JSON.stringify({ type: "set_thinking_level", level: "high" }),
+    );
+    const thinkingOrder =
+      piRpcSendRawMock.mock.invocationCallOrder[
+        piRpcSendRawMock.mock.calls.findIndex(([, payload]) =>
+          payload.includes("set_thinking_level"),
+        )
+      ];
+    expect(thinkingOrder).toBeLessThan(piRpcSendInputMock.mock.invocationCallOrder[0]);
+    expect((store.getState() as RootState).uiPrefs.workspaceError).toBeNull();
+  });
+
+  it("applies both selected overrides before the initial guided prompt", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+
+    await (store.dispatch as AppDispatch)(
+      startGuidedCreateTaskSession({
+        intake,
+        sessionOverrides: {
+          model: { provider: "openai", id: "gpt-5" },
+          thinkingLevel: "high",
+        },
+      }),
+    ).unwrap();
+
+    expect(piRpcSendRawMock).toHaveBeenCalledWith(
+      "guided-create-task-20260615-230000Z",
+      JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+    );
+    expect(piRpcSendRawMock).toHaveBeenCalledWith(
+      "guided-create-task-20260615-230000Z",
+      JSON.stringify({ type: "set_thinking_level", level: "high" }),
+    );
+    const rawOrder = piRpcSendRawMock.mock.invocationCallOrder;
+    const inputOrder = piRpcSendInputMock.mock.invocationCallOrder[0];
+    expect(Math.max(...rawOrder)).toBeLessThan(inputOrder);
+    expect((store.getState() as RootState).uiPrefs.workspaceError).toBeNull();
+  });
+
+  it("continues with Pi defaults and records a warning when override application fails", async () => {
+    piRpcSendRawMock.mockImplementation(async (_sessionId, payload) => {
+      if (payload.includes("set_model")) throw new Error("model unavailable");
+      return undefined;
+    });
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+
+    await (store.dispatch as AppDispatch)(
+      startGuidedCreateTaskSession({
+        intake,
+        sessionOverrides: { model: { provider: "openai", id: "gpt-5" } },
+      }),
+    ).unwrap();
+
+    expect(piRpcSendInputMock).toHaveBeenCalledTimes(1);
+    expect((store.getState() as RootState).uiPrefs.workspaceError).toContain(
+      "Model override could not be applied",
+    );
+  });
 });

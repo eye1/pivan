@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { GuidedCreateTaskIntake, GuidedCreateTaskTemplateId } from "../lib/guidedTaskCreation";
 import {
   GUIDED_CREATE_TASK_CATEGORIES,
@@ -7,6 +7,11 @@ import {
 } from "../lib/guidedTaskCreation";
 import type { WorkspaceSummary } from "../types";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
+import {
+  PiSessionOverridesFieldset,
+  type PiSessionOverridesFieldsetHandle,
+  type PiSessionOverrides,
+} from "./PiSessionOverridesFieldset";
 
 type GuidedCreateTaskStage = "draft" | "starting" | "failed";
 
@@ -17,7 +22,7 @@ export function GuidedCreateTaskModal({
 }: {
   workspace: WorkspaceSummary | null;
   onCancel: () => void;
-  onStart: (intake: GuidedCreateTaskIntake) => Promise<void>;
+  onStart: (intake: GuidedCreateTaskIntake, sessionOverrides?: PiSessionOverrides) => Promise<void>;
 }) {
   const [idea, setIdea] = useState("");
   const [category, setCategory] = useState<GuidedCreateTaskTemplateId>("general");
@@ -27,6 +32,7 @@ export function GuidedCreateTaskModal({
   const [proposedEpicName, setProposedEpicName] = useState("");
   const [stage, setStage] = useState<GuidedCreateTaskStage>("draft");
   const [error, setError] = useState<string | null>(null);
+  const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
 
   const intake: GuidedCreateTaskIntake = useMemo(
     () => ({
@@ -50,7 +56,7 @@ export function GuidedCreateTaskModal({
     setStage("starting");
     setError(null);
     try {
-      await onStart(intake);
+      await onStart(intake, overridesRef.current?.buildOverrides());
       onCancel();
     } catch (startError) {
       setStage("failed");
@@ -188,6 +194,17 @@ export function GuidedCreateTaskModal({
             handoff.
           </p>
         ) : null}
+
+        <PiSessionOverridesFieldset
+          ref={overridesRef}
+          disabled={stage === "starting"}
+          legend="Optional Pi session overrides"
+          modelPickerTitle="Choose Create task model"
+          className="guided-create-task-overrides"
+        />
+        <p className="modal-help-text guided-create-task-overrides-help">
+          Overrides apply only to this clarification session, not the eventual task ticket.
+        </p>
 
         {validation.errors.length > 0 ? (
           <ul className="modal-error-list" role="alert">
