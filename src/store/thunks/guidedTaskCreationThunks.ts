@@ -10,6 +10,7 @@ import { piRpcSendInput, piRpcSendRaw, piRpcStartSession } from "../../services/
 import { applyDefaultPiModelPreference } from "../../lib/defaultPiModel";
 import { applyDefaultPiThinkingLevelPreference } from "../../lib/defaultPiThinking";
 import type { PiSessionOverrides } from "../../lib/piSessionOverrides";
+import { LIVE_COCKPIT_TAB_ID } from "../../types";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../slices/harnessSlice";
 import {
   initialPromptSent,
@@ -17,7 +18,13 @@ import {
   sessionConnecting,
   turnRunning,
 } from "../slices/piRpcSlice";
-import { workspaceErrorSet } from "../slices/uiPrefsSlice";
+import { userTabActivated } from "../slices/tabsSlice";
+import {
+  cockpitRailPanelSet,
+  sidebarViewChanged,
+  userCockpitShown,
+  workspaceErrorSet,
+} from "../slices/uiPrefsSlice";
 import type { RootState } from "../store";
 
 function sessionNameFor(intake: GuidedCreateTaskIntake, sessionId: string) {
@@ -121,6 +128,10 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
         }),
       );
       dispatch(userLiveSessionChanged(cockpitSessionId));
+      dispatch(sidebarViewChanged("pi-sessions"));
+      dispatch(cockpitRailPanelSet("session"));
+      dispatch(userCockpitShown());
+      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
       dispatch(turnRunning(rpcSessionId));
       await piRpcSendInput(rpcSessionId, prompt);
       dispatch(workspaceErrorSet(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null));

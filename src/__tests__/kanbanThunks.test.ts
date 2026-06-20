@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, vi } from "vitest";
-import type { KanbanMetadata, TaskSummary } from "../types";
+import { LIVE_COCKPIT_TAB_ID, type KanbanMetadata, type TaskSummary } from "../types";
 import type { AppDispatch } from "../store/store";
 import { createTestStore } from "./factories/store";
 import { makeTaskSummary } from "./factories";
@@ -16,7 +16,14 @@ import {
   piRpcSendRawAndWaitForResponse,
   piRpcStartSession,
 } from "../services/piRpc";
-import { defaultPiModelSet, defaultPiThinkingLevelSet } from "../store/slices/uiPrefsSlice";
+import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
+import { userTabActivated } from "../store/slices/tabsSlice";
+import {
+  cockpitRailPanelSet,
+  defaultPiModelSet,
+  defaultPiThinkingLevelSet,
+  sidebarViewChanged,
+} from "../store/slices/uiPrefsSlice";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -144,6 +151,34 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(prompt).toContain("Selected HITL gates for this run");
     expect(prompt).toContain("QA manual smoke gate: run required validation");
     expect(prompt).toContain("Review/PR gate: open or update the PR and wait for green CI");
+  });
+
+  it("lands explicit Start task launch in Sidebar Pi Sessions and Cockpit Session over an existing Pi tab", async () => {
+    const store = createTestStore();
+    store.dispatch(
+      piRpcSessionRegistered({
+        cockpitSessionId: 9,
+        rpcSessionId: "pi-session-existing",
+        label: "Existing Pi",
+      }),
+    );
+    store.dispatch(userLiveSessionChanged(9));
+    store.dispatch(sidebarViewChanged("project"));
+    store.dispatch(cockpitRailPanelSet("trace"));
+    store.dispatch(userTabActivated("project-file:/ws/README.md"));
+
+    await (store.dispatch as AppDispatch)(
+      startKanbanSchedulerDispatcher({
+        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+      }),
+    ).unwrap();
+
+    const state = store.getState();
+    expect(state.harness.liveCockpitSessionId).toBe(12);
+    expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
+    expect(state.uiPrefs.cockpitVisible).toBe(true);
+    expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
+    expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
   it("does not send model or thinking override commands when Start uses defaults", async () => {
@@ -324,6 +359,24 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(piRpcSendInput).toHaveBeenCalledTimes(1);
     const uiPrefs = store.getState().uiPrefs;
     expect(uiPrefs.workspaceError).toContain("Model override could not be applied");
+  });
+
+  it("does not apply Start task landing behavior to Kanban Resume", async () => {
+    const store = createTestStore();
+    store.dispatch(sidebarViewChanged("project"));
+    store.dispatch(cockpitRailPanelSet("trace"));
+    store.dispatch(userTabActivated("project-file:/ws/README.md"));
+
+    await (store.dispatch as AppDispatch)(
+      resumeKanbanSchedulerDispatcher({ task: task() }),
+    ).unwrap();
+
+    const state = store.getState();
+    expect(state.harness.liveCockpitSessionId).toBe(12);
+    expect(state.uiPrefs.sidebarView).toBe("project");
+    expect(state.uiPrefs.cockpitVisible).toBe(false);
+    expect(state.uiPrefs.activeCockpitRailPanel).toBe("trace");
+    expect(state.tabs.activeTabId).toBe("project-file:/ws/README.md");
   });
 
   it("switches to the preserved session before sending only the minimal resume work input", async () => {

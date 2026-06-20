@@ -1,5 +1,5 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
-import type { TaskSummary } from "../../types";
+import { LIVE_COCKPIT_TAB_ID, type TaskSummary } from "../../types";
 import {
   createWorkspaceFile,
   readWorkspaceFile,
@@ -45,7 +45,13 @@ import {
   turnRunning,
   userInputSent,
 } from "../slices/piRpcSlice";
-import { workspaceErrorSet } from "../slices/uiPrefsSlice";
+import { userTabActivated } from "../slices/tabsSlice";
+import {
+  cockpitRailPanelSet,
+  sidebarViewChanged,
+  userCockpitShown,
+  workspaceErrorSet,
+} from "../slices/uiPrefsSlice";
 import { processTaskActivatedForLivePiRpcSession } from "./harnessThunks";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
 import type { RootState } from "../store";
@@ -279,6 +285,10 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         }),
       );
       dispatch(userLiveSessionChanged(cockpitSessionId));
+      dispatch(sidebarViewChanged("pi-sessions"));
+      dispatch(cockpitRailPanelSet("session"));
+      dispatch(userCockpitShown());
+      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
       await dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: task.path })).unwrap();
       dispatch(
         initialPromptSent({

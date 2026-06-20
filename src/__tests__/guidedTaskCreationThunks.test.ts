@@ -1,12 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
-import { defaultPiModelSet, defaultPiThinkingLevelSet } from "../store/slices/uiPrefsSlice";
+import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
+import { userTabActivated } from "../store/slices/tabsSlice";
+import {
+  cockpitRailPanelSet,
+  defaultPiModelSet,
+  defaultPiThinkingLevelSet,
+  sidebarViewChanged,
+} from "../store/slices/uiPrefsSlice";
 import { createTestStore } from "./factories/store";
 import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
 import type { WorkspaceSummary } from "../types";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import type { AppDispatch, RootState } from "../store/store";
+import { LIVE_COCKPIT_TAB_ID } from "../types";
 
 const piRpcStartSessionMock = vi.hoisted(() => vi.fn());
 const piRpcSendRawMock = vi.hoisted(() => vi.fn());
@@ -102,6 +110,31 @@ describe("startGuidedCreateTaskSession", () => {
     );
     expect(state.harness.liveCockpitSessionId).toBe(42);
     expect(state.uiPrefs.workspaceError).toBeNull();
+  });
+
+  it("lands an explicit Create task launch in Sidebar Pi Sessions and Cockpit Session over an existing Pi tab", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    store.dispatch(
+      piRpcSessionRegistered({
+        cockpitSessionId: 7,
+        rpcSessionId: "pi-session-existing",
+        label: "Existing Pi",
+      }),
+    );
+    store.dispatch(userLiveSessionChanged(7));
+    store.dispatch(sidebarViewChanged("project"));
+    store.dispatch(cockpitRailPanelSet("trace"));
+    store.dispatch(userTabActivated("project-file:/workspace/README.md"));
+
+    await (store.dispatch as AppDispatch)(startGuidedCreateTaskSession({ intake })).unwrap();
+
+    const state = store.getState() as RootState;
+    expect(state.harness.liveCockpitSessionId).toBe(42);
+    expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
+    expect(state.uiPrefs.cockpitVisible).toBe(true);
+    expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
+    expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
   it("applies a saved default model before sending the guided initial prompt", async () => {
