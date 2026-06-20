@@ -584,6 +584,15 @@
   background: #26282c;
 }
 
+.task-cockpit-details-pane {
+  flex: 1;
+  min-height: 0;
+}
+
+.task-cockpit-details-scroll {
+  padding-top: 0;
+}
+
 .task-cockpit-general-grid {
   flex: 1;
   min-height: 0;

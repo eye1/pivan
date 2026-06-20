@@ -3,7 +3,14 @@ import type { SidebarView } from "../../types";
 import type { DefaultPiModel } from "../../lib/defaultPiModel";
 import type { DefaultPiThinkingLevel } from "../../lib/defaultPiThinking";
 
-export type CockpitRailPanel = "general" | "checklist" | "trace" | "plan" | "diff" | "ai";
+export type CockpitRailPanel =
+  | "general"
+  | "checklist"
+  | "trace"
+  | "plan"
+  | "diff"
+  | "ai"
+  | "details";
 
 export interface Notification {
   id: string;

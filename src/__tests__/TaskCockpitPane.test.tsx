@@ -10,6 +10,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { TaskCockpitPane } from "../surfaces/TaskCockpitPane";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factories";
+import type { KanbanMetadata } from "../types";
 
 // ---------------------------------------------------------------------------
 // Mocks — hoist before imports that consume them
@@ -35,6 +36,9 @@ vi.mock("../services/workspace", () => ({
 // Mock shared components
 vi.mock("../sharedComponents", () => ({
   EmptyState: vi.fn(({ title }: { title: string }) => <div data-testid="empty-state">{title}</div>),
+  TaskStatusBadge: vi.fn(({ task }: { task: { statusText?: string | null } }) => (
+    <span>{task.statusText}</span>
+  )),
   MarkdownContent: vi.fn(
     ({
       content,
@@ -114,6 +118,16 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
     workspace: {
       ...((overrides.workspace as object) ?? {}),
     },
+    selection: {
+      epicId: null,
+      taskPath: null,
+      browsedPath: null,
+      ...((overrides.selection as object) ?? {}),
+    },
+    git: {
+      allReposGitStatus: null,
+      ...((overrides.git as object) ?? {}),
+    },
     uiPrefs: {
       ...((overrides.uiPrefs as object) ?? {}),
     },
@@ -127,6 +141,14 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
       bySessionId: {},
       byPath: {},
       ...((overrides.diffRecords as object) ?? {}),
+    },
+    ciMonitor: {
+      recordsByTaskPath: {},
+      workspaceHealth: null,
+      inFlight: false,
+      lastSweepAt: null,
+      lastError: null,
+      ...((overrides.ciMonitor as object) ?? {}),
     },
   };
 
@@ -168,6 +190,33 @@ function renderCockpitWithAiActivity(activityLog: unknown[]) {
   });
 }
 
+function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
+  return {
+    modeType: "Dispatcher-managed",
+    autonomyLevel: "A3",
+    ownerSession: null,
+    lastUpdated: "2026-06-20 09:00",
+    currentLane: "Coding",
+    substate: "Running",
+    returnCount: 0,
+    targetReturnLane: null,
+    repos: ["repohub-gui"],
+    baseBranch: "origin/main",
+    featureBranch: "e0007-t347-cockpit-details-tab-kanban-reuse",
+    pr: null,
+    deployTarget: "none",
+    guardrails: [],
+    handoffNextAction: "Keep implementing the Cockpit Details tab.",
+    handoffResumePrompt: "Resume T347 from the live cockpit.",
+    handoffEvidence: "Trace entry 09:00.",
+    transitions: [{ raw: "2026-06-20 — Coding → Coding — Running." }],
+    pushback: null,
+    scheduler: null,
+    warnings: [],
+    ...overrides,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Smoke — renders without crash
 // ---------------------------------------------------------------------------
@@ -198,10 +247,19 @@ describe("TaskCockpitPane — smoke", () => {
     expect(screen.getByRole("button", { name: /Plan/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Diff/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Latest AI/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Details/i })).toBeTruthy();
     const tabLabels = Array.from(document.querySelectorAll(".task-cockpit-tab")).map((tab) =>
       tab.textContent?.replace(/^[^A-Za-z]+/, ""),
     );
-    expect(tabLabels).toEqual(["General", "Checklist", "Trace", "Plan", "Diff", "Latest AI"]);
+    expect(tabLabels).toEqual([
+      "General",
+      "Checklist",
+      "Trace",
+      "Plan",
+      "Diff",
+      "Latest AI",
+      "Details",
+    ]);
     expect(screen.queryByRole("button", { name: /Review/i })).toBeNull();
   });
 
@@ -324,6 +382,117 @@ describe("TaskCockpitPane — with data", () => {
 
     expect(screen.getByText("T190 — kanban-cockpit-status-context")).toBeTruthy();
     expect(screen.queryByText("T999 — wrong-task")).toBeNull();
+  });
+
+  it("renders shared Kanban task detail content in the Details tab for the live task", () => {
+    const task = makeTaskSummary({
+      id: "T347",
+      slug: "cockpit-details-tab-kanban-reuse",
+      path: "/ws/epics/E0007/T347-cockpit-details-tab-kanban-reuse",
+      latestVersion: "v1",
+      progressPercent: 10,
+      goalText: "Reuse Kanban detail rendering inside Cockpit.",
+      whatsLeftText: "Phase 3 — Implement Cockpit Details tab.",
+      kanban: kanbanMetadata(),
+    });
+
+    renderCockpit({
+      workspace: {
+        summary: makeWorkspaceSummary({
+          epics: [
+            {
+              id: "E0007",
+              slug: "repohub-gui",
+              path: "/ws/epics/E0007",
+              statusText: null,
+              tasks: [task],
+            },
+          ],
+        }),
+      },
+      harness: { liveCockpitSessionId: 1, piRpcSessionIds: [1] },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: task.path,
+            cockpitChecklistPath: `${task.path}/v1/checklist.md`,
+            cockpitChecklistContent: "# Test Checklist",
+            cockpitTracePath: `${task.path}/v1/trace.md`,
+            cockpitTraceContent: "# Test Trace",
+            cockpitPlanPath: `${task.path}/v1/plan.md`,
+            cockpitPlanContent: "# Test Plan",
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Details/i }));
+    const detail = screen.getByLabelText("Cockpit task detail");
+    expect(detail.textContent).toContain("Task brief");
+    expect(detail.textContent).toContain("Reuse Kanban detail rendering inside Cockpit.");
+    expect(detail.textContent).toContain("Phase 3 — Implement Cockpit Details tab.");
+    expect(detail.textContent).toContain("Operator next step");
+    expect(detail.textContent).toContain("Keep implementing the Cockpit Details tab.");
+    expect(detail.textContent).toContain("Review and branch context");
+    expect(detail.textContent).toContain("e0007-t347-cockpit-details-tab-kanban-reuse");
+    expect(screen.getByRole("button", { name: "Open transition form" })).toBeTruthy();
+  });
+
+  it("uses the live Cockpit task for Details instead of sidebar selection", () => {
+    const liveTask = makeTaskSummary({
+      id: "T347",
+      slug: "live-cockpit-task",
+      path: "/ws/epics/E0007/T347-live-cockpit-task",
+      goalText: "Live task detail should win.",
+    });
+    const sidebarTask = makeTaskSummary({
+      id: "T999",
+      slug: "sidebar-selected-task",
+      path: "/ws/epics/E0007/T999-sidebar-selected-task",
+      goalText: "Sidebar task detail should not render.",
+    });
+
+    renderCockpit({
+      workspace: {
+        summary: makeWorkspaceSummary({
+          epics: [
+            {
+              id: "E0007",
+              slug: "repohub-gui",
+              path: "/ws/epics/E0007",
+              statusText: null,
+              tasks: [liveTask, sidebarTask],
+            },
+          ],
+        }),
+      },
+      selection: { epicId: "E0007", taskPath: sidebarTask.path, browsedPath: sidebarTask.path },
+      harness: { liveCockpitSessionId: 1 },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: liveTask.path,
+            cockpitChecklistPath: `${liveTask.path}/v1/checklist.md`,
+            cockpitChecklistContent: "# Live Checklist",
+            cockpitTracePath: null,
+            cockpitTraceContent: null,
+            cockpitPlanPath: null,
+            cockpitPlanContent: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /Details/i }));
+    const detail = screen.getByLabelText("Cockpit task detail");
+    expect(detail.textContent).toContain("Live task detail should win.");
+    expect(detail.textContent).not.toContain("Sidebar task detail should not render.");
+    expect(screen.getByText("T347 — live-cockpit-task")).toBeTruthy();
+    expect(screen.queryByText("T999 — sidebar-selected-task")).toBeNull();
   });
 
   it("switches plan into the cockpit instead of opening a separate rail", () => {

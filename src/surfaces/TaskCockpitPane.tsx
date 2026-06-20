@@ -23,6 +23,11 @@ import {
 } from "../store/selectors/sessionsSelectors";
 import { openFile, openTaskArtifactForTask } from "../store/thunks/tabsThunks";
 import {
+  applyKanbanTransition,
+  resumeKanbanSchedulerDispatcher,
+  startKanbanSchedulerDispatcher,
+} from "../store/thunks/kanbanThunks";
+import {
   revealFileInProjectBrowser,
   revealTaskPathInProjectBrowser,
 } from "../store/thunks/workspaceThunks";
@@ -33,6 +38,9 @@ import type { OpenTab, TaskSummary } from "../types";
 import { findTaskForPath, parseChecklistDocument, parseTraceDocument } from "../parsers";
 import { joinPath } from "../parsers";
 import { formatError } from "../lib/format";
+import { deriveKanbanCards, type KanbanCard } from "../lib/kanbanBoard";
+import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../lib/kanbanScheduler";
+import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
 import { EmptyState, MarkdownContent } from "../sharedComponents";
 import {
   TaskStatusCockpitMeta,
@@ -45,8 +53,13 @@ import { getTurnFiles, getVisibleTurns } from "../lib/cockpit";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { workspaceRelativePath } from "../utils";
 import { CockpitGeneralWidgets } from "../components/CockpitGeneralWidgets";
+import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
+import { StartTaskConfirmationDialog } from "../components/kanban/KanbanStartTaskDialog";
+import { KanbanTransitionModal } from "../components/kanban/KanbanTransitionModal";
 import { deriveAiSessionContext } from "../lib/aiSessionContext";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
+import { selectAllReposGitStatus } from "../store/selectors/gitSelectors";
+import { selectCiMonitorRecordsByTaskPath } from "../store/selectors/ciMonitorSelectors";
 
 // TaskCockpitPane — main live cockpit surface.
 // T129: the cockpit is a selected-task tabbed workspace. Checklist, trace,
@@ -59,6 +72,7 @@ const COCKPIT_TABS = [
   { id: "plan", label: "Plan", icon: "📝" },
   { id: "diff", label: "Diff", icon: "Δ" },
   { id: "ai", label: "Latest AI", icon: "💬" },
+  { id: "details", label: "Details", icon: "ℹ️" },
 ] as const;
 
 type CockpitTabId = (typeof COCKPIT_TABS)[number]["id"];
@@ -95,9 +109,20 @@ export function TaskCockpitPane() {
 
   const cockpitTaskPath = useAppSelector(selectCockpitTaskPath);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
+  const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
+  const liveCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
+  const ciMonitorRecordsByTaskPath = useAppSelector(selectCiMonitorRecordsByTaskPath);
   const cockpitEntry = useMemo(
     () =>
       cockpitTaskPath && workspace ? (findTaskForPath(workspace, cockpitTaskPath) ?? null) : null,
+    [cockpitTaskPath, workspace],
+  );
+  const cockpitKanbanCard = useMemo(
+    () =>
+      cockpitTaskPath && workspace
+        ? (deriveKanbanCards(workspace.epics).find((card) => card.task.path === cockpitTaskPath) ??
+          null)
+        : null,
     [cockpitTaskPath, workspace],
   );
   const task: TaskSummary | null = cockpitEntry?.task ?? null;
@@ -135,7 +160,21 @@ export function TaskCockpitPane() {
   const cockpitFollowLatest = useAppSelector(selectCockpitFollowLatest);
 
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
+  const [startDialogTaskPath, setStartDialogTaskPath] = useState<string | null>(null);
+  const [transitionTaskPath, setTransitionTaskPath] = useState<string | null>(null);
+  const [transitionSaving, setTransitionSaving] = useState(false);
+  const [transitionError, setTransitionError] = useState<string | null>(null);
+  const [dispatcherSaving, setDispatcherSaving] = useState(false);
+  const [dispatcherError, setDispatcherError] = useState<string | null>(null);
   const workspaceRoot = workspace?.root ?? null;
+  const detailsStartDialogCard =
+    startDialogTaskPath && cockpitKanbanCard?.task.path === startDialogTaskPath
+      ? cockpitKanbanCard
+      : null;
+  const detailsTransitionCard =
+    transitionTaskPath && cockpitKanbanCard?.task.path === transitionTaskPath
+      ? cockpitKanbanCard
+      : null;
 
   const checklistTab = makeArtifactTab(
     "task-cockpit-checklist",
@@ -212,6 +251,51 @@ export function TaskCockpitPane() {
   function selectDiff(selection: typeof cockpitDiffSelection) {
     if (liveCockpitSessionId !== null) {
       dispatch(cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection, source: "user" }));
+    }
+  }
+
+  async function startDetailsDispatcher(
+    nextTask: TaskSummary,
+    hitlGates: KanbanStartHitlGates,
+    sessionOverrides?: KanbanStartSessionOverrides,
+  ) {
+    setDispatcherSaving(true);
+    setDispatcherError(null);
+    try {
+      await dispatch(
+        startKanbanSchedulerDispatcher({ task: nextTask, hitlGates, sessionOverrides }),
+      ).unwrap();
+      setStartDialogTaskPath(null);
+    } catch (error) {
+      setDispatcherError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDispatcherSaving(false);
+    }
+  }
+
+  async function resumeDetailsDispatcher(nextTask: TaskSummary) {
+    setDispatcherSaving(true);
+    setDispatcherError(null);
+    try {
+      await dispatch(resumeKanbanSchedulerDispatcher({ task: nextTask })).unwrap();
+    } catch (error) {
+      setDispatcherError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setDispatcherSaving(false);
+    }
+  }
+
+  async function submitDetailsTransition(request: KanbanTransitionRequest) {
+    if (!detailsTransitionCard) return;
+    setTransitionSaving(true);
+    setTransitionError(null);
+    try {
+      await dispatch(applyKanbanTransition({ task: detailsTransitionCard.task, request })).unwrap();
+      setTransitionTaskPath(null);
+    } catch (error) {
+      setTransitionError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setTransitionSaving(false);
     }
   }
 
@@ -449,6 +533,64 @@ export function TaskCockpitPane() {
     );
   }
 
+  function renderDetailsTab() {
+    if (!task) {
+      return (
+        <EmptyState
+          title="No live task details"
+          body="Details appear once the live Pi session is associated with a task."
+        />
+      );
+    }
+    if (!workspace) {
+      return (
+        <EmptyState
+          title="Workspace summary unavailable"
+          body="Refresh the workspace so the cockpit can derive the Kanban detail model."
+        />
+      );
+    }
+    if (!cockpitKanbanCard) {
+      return (
+        <EmptyState
+          title="Task details unavailable"
+          body="The live task is not present in the finalized Kanban card projection yet."
+        />
+      );
+    }
+
+    return (
+      <div
+        className="kanban-detail-rail task-cockpit-details-pane"
+        aria-label="Cockpit task detail"
+      >
+        <KanbanTaskDetailContent
+          card={cockpitKanbanCard}
+          mode="cockpit"
+          className="task-cockpit-details-scroll"
+          onOpenTask={() => dispatch(cockpitRailPanelSet("general"))}
+          onOpenArtifact={(nextTask, fileName) =>
+            dispatch(openTaskArtifactForTask({ task: nextTask, fileName, source: "task-cockpit" }))
+          }
+          onShowTransition={(nextCard: KanbanCard) => {
+            setTransitionError(null);
+            setTransitionTaskPath(nextCard.task.path);
+          }}
+          onStartDispatcher={(nextTask) => {
+            setDispatcherError(null);
+            setStartDialogTaskPath(nextTask.path);
+          }}
+          onResumeDispatcher={(nextTask) => resumeDetailsDispatcher(nextTask)}
+          dispatcherSaving={dispatcherSaving}
+          dispatcherError={dispatcherError}
+          allReposGitStatus={allReposGitStatus}
+          liveCockpitSessionIds={liveCockpitSessionIds}
+          ciMonitorRecord={ciMonitorRecordsByTaskPath[cockpitKanbanCard.task.path]}
+        />
+      </div>
+    );
+  }
+
   function renderDiffTab() {
     return (
       <div className="task-cockpit-split-tab task-cockpit-diff-tab">
@@ -474,6 +616,8 @@ export function TaskCockpitPane() {
         return renderDiffTab();
       case "ai":
         return renderLatestAssistantMessage();
+      case "details":
+        return renderDetailsTab();
       case "general":
       default:
         return renderGeneralTab();
@@ -587,6 +731,28 @@ export function TaskCockpitPane() {
       <section className={`task-cockpit-tab-panel tab-${activeCockpitTab}`}>
         {renderActiveTab()}
       </section>
+
+      {detailsStartDialogCard ? (
+        <StartTaskConfirmationDialog
+          key={detailsStartDialogCard.task.path}
+          task={detailsStartDialogCard.task}
+          saving={dispatcherSaving}
+          error={dispatcherError}
+          onCancel={() => setStartDialogTaskPath(null)}
+          onStart={(gates, sessionOverrides) =>
+            void startDetailsDispatcher(detailsStartDialogCard.task, gates, sessionOverrides)
+          }
+        />
+      ) : null}
+      {detailsTransitionCard ? (
+        <KanbanTransitionModal
+          card={detailsTransitionCard}
+          saving={transitionSaving}
+          error={transitionError}
+          onCancel={() => setTransitionTaskPath(null)}
+          onSubmit={(request) => void submitDetailsTransition(request)}
+        />
+      ) : null}
     </div>
   );
 }
