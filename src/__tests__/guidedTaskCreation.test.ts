@@ -4,6 +4,10 @@ import {
   validateGuidedCreateTaskIntake,
   type GuidedCreateTaskIntake,
 } from "../lib/guidedTaskCreation";
+import {
+  guidedCreateTaskCategoryGuidance,
+  renderGuidedCreateTaskPrompt,
+} from "../promptTemplates/guidedCreateTaskPrompt";
 import type { WorkspaceSummary } from "../types";
 
 const workspace: WorkspaceSummary = {
@@ -67,6 +71,28 @@ describe("guided task creation prompt", () => {
       "Describe the task idea before starting clarification.",
       "Selected epic E9999 is not in the current workspace summary.",
     ]);
+  });
+
+  it("renders the centralized guided prompt template with protocol placeholders", () => {
+    const prompt = renderGuidedCreateTaskPrompt({
+      startedIso: "2026-06-15T12:20:00.000Z",
+      templateSummary: "friction scan",
+      frictionLookbackLine: "\n- Friction lookback: 10 recent Pi sessions maximum",
+      targetSummary: "Existing epic E0007-repohub-gui",
+      workspaceContext: "Workspace root: /workspace\nEpic count: 2",
+      idea: "  Find recent process friction.  ",
+      categoryGuidance: guidedCreateTaskCategoryGuidance({
+        category: "friction-scan",
+        frictionLookbackSessions: 10,
+      }),
+    });
+
+    expect(prompt).toContain("Operator confirmation to create the final ticket");
+    expect(prompt).toContain("Task template: friction scan");
+    expect(prompt).toContain("Operator's rough idea:\nFind recent process friction.");
+    expect(prompt).toContain("RepoHub questionnaire protocol block");
+    expect(prompt).toContain('"style":"confirmation"');
+    expect(prompt).toContain("harness/process findings must follow the E0006 proposed-stub rules");
   });
 
   it("builds a generic prompt without quick-template guidance", () => {

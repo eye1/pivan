@@ -13,6 +13,11 @@ import { formatError } from "../../lib/format";
 import { applyDefaultPiModelPreference } from "../../lib/defaultPiModel";
 import { applyDefaultPiThinkingLevelPreference } from "../../lib/defaultPiThinking";
 import {
+  buildKanbanCleanSessionResumePrompt,
+  buildKanbanPreflightResumePrompt,
+  buildKanbanRunningResumePrompt,
+} from "../../promptTemplates/kanbanHandoffPrompts";
+import {
   assertKanbanFinalizationState,
   buildKanbanSchedulerFiles,
   buildMissingSessionReconciliationRequest,
@@ -191,7 +196,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
           version: task.latestVersion,
           deadline,
           nextAction: "One-click task run is starting a Pi session.",
-          resumePrompt: `Resume ${task.id} by opening the linked Pi session for task run ${runId}.`,
+          resumePrompt: buildKanbanPreflightResumePrompt({ taskId: task.id, runId }),
           evidence: `One-click task run preflight passed for ${task.id}.`,
           traceSummary: `One-click Kanban task run ${runId} passed preflight and is starting a Pi RPC session.`,
           hitlGates: selectedHitlGates,
@@ -313,7 +318,12 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
               : "Pi RPC session started",
           nextAction:
             "One Pi session is active for this task. Watch the Pi session panel/cockpit for progress.",
-          resumePrompt: `Resume ${task.id} by opening cockpit session ${cockpitSessionId} / Pi RPC session ${rpcSessionId} for one-click task run ${runId}.`,
+          resumePrompt: buildKanbanRunningResumePrompt({
+            taskId: task.id,
+            cockpitSessionId,
+            rpcSessionId,
+            runId,
+          }),
           evidence:
             overrideWarnings.length > 0
               ? `Pi RPC cockpit session ${cockpitSessionId} started for one-click task run ${runId}; ${overrideWarnings.join(" ")}`
@@ -418,7 +428,11 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
           lastOutcome: `Resumed preserved Pi session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId}.`,
           nextAction:
             "Preserved Pi session is resumed in a clean GUI Pi shell; continue from canonical task files after the short `resume work` input.",
-          resumePrompt: `Resume ${task.id} by opening clean GUI Pi session ${rpcSessionId}; the resume button sends exactly \`resume work\` after switching to ${sessionPath}.`,
+          resumePrompt: buildKanbanCleanSessionResumePrompt({
+            taskId: task.id,
+            rpcSessionId,
+            sessionPath,
+          }),
           evidence: `Clean GUI Pi RPC cockpit session ${cockpitSessionId} resumed preserved Pi session file ${sessionPath} and sent \`resume work\` via Pi RPC input; previous GUI link ${previousPiSession}.`,
           traceSummary: `Resumed preserved Pi session for Kanban run ${runId}: clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} switched to ${sessionPath}.`,
         },

@@ -1,0 +1,97 @@
+import type { KanbanMetadata, TaskSummary } from "../types";
+import { DEFAULT_HITL_GATES, type KanbanStartHitlGates } from "../lib/kanbanSchedulerTypes";
+import {
+  formatHitlGateSummary,
+  formatPolicyExceptions,
+  normalizeKanbanStartHitlGates,
+} from "../lib/kanbanSchedulerPolicy";
+
+function buildRepoHubTaskBacklinkBlock(task: TaskSummary) {
+  const checklistPath = `${task.path}/${task.latestVersion ?? "v1"}/checklist.md`;
+  return `## RepoHub task\n\n- Task: ${task.id} — ${task.slug}\n- Checklist: ${checklistPath}\n- Task folder: ${task.path}`;
+}
+
+export function renderSingleCardDispatcherPrompt({
+  task,
+  metadata,
+  runId,
+  deadline,
+  hitlGates = DEFAULT_HITL_GATES,
+}: {
+  task: TaskSummary;
+  metadata: KanbanMetadata | null | undefined;
+  runId: string;
+  deadline: string;
+  hitlGates?: Partial<KanbanStartHitlGates> | null;
+}) {
+  const policySummary = formatPolicyExceptions(metadata);
+  const selectedHitlGates = normalizeKanbanStartHitlGates(hitlGates);
+  const hitlGateSummary = formatHitlGateSummary(selectedHitlGates);
+  const latestVersion = task.latestVersion ?? "latest";
+  const taskVersionPath = task.latestVersion
+    ? `${task.path}/${task.latestVersion}`
+    : `${task.path}/<latest-vN>`;
+  const transitionCommand =
+    'python3 repos/repohub-gui/scripts/kanban_session_transition.py <task-or-vN-path> --phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done --next-action "..." --evidence "..."';
+  const worktreeCommand = `repos/repohub-gui/scripts/task_worktree.sh --task ${task.id}-${task.slug}`;
+  const prHelperCommand = 'scripts/task_pr.sh --title "<task title>" --body-file <pr-body.md>';
+  const smokeAssetHelperCommand =
+    'scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>';
+  const terminalVerifierCommand =
+    "python3 scripts/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path> [--pr-json <file>]";
+
+  return `You are the single RepoHub Kanban task-run session for ${task.id} ${task.slug}. Follow CLAUDE.md and the canonical RepoHub task workflow. Do not invent a separate Kanban workflow, phase plan, or handoff theater; execute the existing checklist/plan end-to-end in this one visible Pi RPC session when policy allows, and stop only for real blockers/gates.
+
+Task: ${task.id} ${task.slug}
+Task path: ${task.path}
+Version: ${latestVersion}
+Version path: ${taskVersionPath}
+Run ID: ${runId}
+Lane: ${metadata?.currentLane ?? "Coding"}
+Session model: one Pi RPC session for this task
+Deadline: ${deadline}
+
+Policy summary:
+${policySummary}
+
+Run contract:
+- Launch style: Kanban dispatcher-managed one-session run. Execution semantics still come from this run contract plus task/epic/repo policy, not from a separate Kanban workflow.
+- Required fields: autonomy level, selected HITL gates, forbidden actions, evidence requirements, terminalization rules.
+- No selected HITL gates means execute end-to-end when policy allows and stop only for real blockers/gates.
+
+HITL gate selection:
+${hitlGateSummary}
+
+Read first:
+1. ${taskVersionPath}/checklist.md
+2. ${taskVersionPath}/plan.md
+3. ${taskVersionPath}/trace.md
+4. ${taskVersionPath}/kanban.md
+
+These canonical task files are the task truth. Kanban is only operational state and must stay aligned with reality.
+
+Run-contract execution notes:
+- Execute the next unfinished checklist/plan work directly; do not ask the operator unless a real blocker/gate occurs.
+- Treat planning and analysis as implicit prerequisites of ticket creation, not separate Kanban lanes; still read plan.md and understand the task scope before editing.
+- Preserve hard task/epic policy gates even when this run contract allows end-to-end execution; for example, E0006 proposed/unapproved harness-improvement tasks cannot execute until approved.
+- For source changes, follow the active task/epic branch, PR, validation, smoke, and release-note policy. For E0007 GUI source changes, prefer the canonical worktree helper before source edits: ${worktreeCommand}. It resolves absolute paths under repos/_worktrees/repohub-gui/, prints branch/base/worktree facts to record in task state, and keeps the primary checkout on main.
+- For RepoHub PR creation, prefer the local helper from the task worktree after committing reviewed source changes: ${prHelperCommand}. It must create/update without gh pr create --json, then query metadata with gh pr view --json.
+- For E0007 GUI source changes, include the required dev-app smoke. When the changed behavior has a visual surface, record a valid screenshot path; repeated screenshot failures are not completion evidence unless there is an explicit operator-approved blocker/fallback with helper diagnostics.
+- When automatic visual smoke captured screenshots, run the PR asset helper from the source worktree before terminalization: ${smokeAssetHelperCommand}. Commit the generated .github/pr-assets/<task-id>/ files and include the printed durable GitHub file-link Markdown in the PR body/comment. The primary screenshot evidence contract is an authenticated github.com/.../blob/main/.github/pr-assets/... link that survives feature-branch cleanup in this private repo; public/raw inline image rendering is not required. Do not use generic local-only/no-upload-target fallback text when a source branch exists and the helper can run; fallback requires helper diagnostics, unavailable PR/source-branch context, no captured screenshot, non-visual scope, explicit operator-approved fallback, or a verified technical limitation plus artifact paths.
+- After each meaningful change or discovery, update trace.md/checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled.
+- Keep kanban.md current with run state, lane/substate, linked session, next action, evidence, PR metadata, and blockers. For phase/lane moves, prefer:
+${transitionCommand}
+- When opening or updating the task PR, include this backlink section so GitHub → task navigation is reliable:
+
+${buildRepoHubTaskBacklinkBlock(task)}
+
+Terminalization:
+- Do not leave terminal states in Coding and do not start another worker/session.
+- If a PR is open, first evaluate selected HITL gates and task/epic/repo safe-auto-merge policy; perform any allowed ordinary checked PR merge before terminal verifier close routing. An ordinary checked PR merge is not a protected-branch bypass/direct push.
+- Before any terminal Kanban state (Done, Done evidence pending, needs-operator, failed, or blocked), run the workspace terminal verifier and route by its printed RESULT:
+${terminalVerifierCommand}
+- RESULT close-eligible: run the normal close ceremony when no explicit human gate remains; if a human gate remains, set needs-operator with the exact gate.
+- RESULT needs-operator, failed, or blocked: set kanban.md to the exact gate with evidence and next action.
+- RESULT safe-to-continue: continue the unfinished task work.
+- Never deploy, push directly to protected branches, bypass branch protection, or bypass failed checks/guardrails unless explicitly approved.`;
+}

@@ -1,4 +1,9 @@
 import type { TaskSummary } from "../types";
+import {
+  DEFAULT_KANBAN_START_EVIDENCE,
+  DEFAULT_KANBAN_START_NEXT_ACTION,
+  DEFAULT_KANBAN_START_RESUME_PROMPT,
+} from "../promptTemplates/kanbanHandoffPrompts";
 import { buildTaskSpecificKanbanPolicy } from "./kanbanAutonomy";
 import {
   KANBAN_SCHEDULER_RUN_STATES,
@@ -170,9 +175,9 @@ function baseKanbanTemplate(task: TaskSummary, timestamp: string) {
 
 ## Handoff
 
-**Next action:** Start one Pi session to complete the task from canonical task files.
-**Resume prompt:** Read checklist.md, plan.md, trace.md, and kanban.md, then complete the task end-to-end.
-**Evidence:** Created by one-click Kanban task start.
+**Next action:** ${DEFAULT_KANBAN_START_NEXT_ACTION}
+**Resume prompt:** ${DEFAULT_KANBAN_START_RESUME_PROMPT}
+**Evidence:** ${DEFAULT_KANBAN_START_EVIDENCE}
 
 ## Scheduler
 

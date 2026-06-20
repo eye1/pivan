@@ -2,6 +2,7 @@ import type { KanbanMetadata, TaskSummary } from "../types";
 import { isTaskCreationFinalized, taskCreationNotFinalizedReason } from "./taskCreationState";
 import { normalizeSingleLine } from "./kanbanSchedulerPolicy";
 import type { KanbanSchedulerRunState } from "./kanbanSchedulerTypes";
+import { buildKanbanInterruptedResumePrompt } from "../promptTemplates/kanbanHandoffPrompts";
 
 export type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "./kanbanSchedulerTypes";
 export { normalizeKanbanStartHitlGates } from "./kanbanSchedulerPolicy";
@@ -185,7 +186,7 @@ export function buildMissingSessionReconciliationRequest({
     lastOutcome: outcome,
     nextAction:
       "Resume task run or review the interrupted Pi RPC session before starting another run.",
-    resumePrompt: `Resume ${task.id} run ${scheduler.runId} by opening a clean Pi session, issuing /resume for the preserved Pi session file, then reading checklist.md, plan.md, trace.md, and kanban.md.`,
+    resumePrompt: buildKanbanInterruptedResumePrompt({ taskId: task.id, runId: scheduler.runId }),
     evidence: outcome,
     traceSummary: `Kanban reconciliation marked run ${scheduler.runId} as ${deadlineExceeded ? "timeout" : "interrupted"}: ${outcome}`,
   };

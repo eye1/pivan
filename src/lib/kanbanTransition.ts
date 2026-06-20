@@ -1,4 +1,8 @@
 import type { KanbanMetadata, TaskSummary } from "../types";
+import {
+  DEFAULT_KANBAN_TRANSITION_RESUME_PROMPT,
+  buildKanbanTransitionResumePrompt,
+} from "../promptTemplates/kanbanHandoffPrompts";
 
 export const KANBAN_TRANSITION_LANES = [
   "Intake",
@@ -154,7 +158,7 @@ function baseKanbanTemplate(task: TaskSummary, timestamp: string) {
 ## Handoff
 
 **Next action:** Continue from the recorded Kanban transition.
-**Resume prompt:** Open the task cockpit and read the latest trace checkpoint.
+**Resume prompt:** ${DEFAULT_KANBAN_TRANSITION_RESUME_PROMPT}
 **Evidence:** Created from the Kanban board transition workflow.
 
 ## Transitions
@@ -199,7 +203,7 @@ function deriveHandoffFields({
     ),
     resumePrompt: firstNonEmpty(
       metadata?.handoffResumePrompt,
-      `Open checklist.md, trace.md, and kanban.md, then continue from ${targetLane}.`,
+      buildKanbanTransitionResumePrompt(targetLane),
     ),
     evidence: firstNonEmpty(
       metadata?.handoffEvidence,

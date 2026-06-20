@@ -8,6 +8,8 @@ import {
   deriveKanbanSessionTraceability,
   deriveSingleCardDispatcherEligibility,
 } from "../lib/kanbanScheduler";
+import { renderSingleCardDispatcherPrompt } from "../promptTemplates/kanbanDispatcherPrompt";
+import { buildKanbanRunningResumePrompt } from "../promptTemplates/kanbanHandoffPrompts";
 import { makeTaskSummary } from "./factories";
 
 function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
@@ -142,6 +144,29 @@ describe("kanbanScheduler", () => {
 
     expect(blocked.eligible).toBe(false);
     expect(blocked.reasons.join(" ")).toContain("Circuit breaker");
+  });
+
+  it("renders the centralized one-session dispatcher prompt template", () => {
+    const prompt = renderSingleCardDispatcherPrompt({
+      task: task(),
+      metadata: metadata(),
+      runId: "workflow-1",
+      deadline: "2026-06-05 10:30",
+    });
+
+    expect(prompt).toContain("single RepoHub Kanban task-run session");
+    expect(prompt).toContain("Run contract:");
+    expect(prompt).toContain("HITL gate selection:");
+    expect(prompt).toContain("scripts/task_pr.sh --title");
+    expect(prompt).toContain("## RepoHub task\n\n- Task: T148 — pi-rpc-scheduler-poc");
+    expect(
+      buildKanbanRunningResumePrompt({
+        taskId: "T148",
+        cockpitSessionId: 7,
+        rpcSessionId: "kanban-task-workflow-1",
+        runId: "workflow-1",
+      }),
+    ).toContain("cockpit session 7 / Pi RPC session kanban-task-workflow-1");
   });
 
   it("builds a one-session task-run prompt from task metadata", () => {

@@ -1,0 +1,57 @@
+export const DEFAULT_KANBAN_START_NEXT_ACTION =
+  "Start one Pi session to complete the task from canonical task files.";
+export const DEFAULT_KANBAN_START_RESUME_PROMPT =
+  "Read checklist.md, plan.md, trace.md, and kanban.md, then complete the task end-to-end.";
+export const DEFAULT_KANBAN_START_EVIDENCE = "Created by one-click Kanban task start.";
+export const DEFAULT_KANBAN_TRANSITION_RESUME_PROMPT =
+  "Open the task cockpit and read the latest trace checkpoint.";
+
+export function buildKanbanPreflightResumePrompt({
+  taskId,
+  runId,
+}: {
+  taskId: string;
+  runId: string;
+}) {
+  return `Resume ${taskId} by opening the linked Pi session for task run ${runId}.`;
+}
+
+export function buildKanbanRunningResumePrompt({
+  taskId,
+  cockpitSessionId,
+  rpcSessionId,
+  runId,
+}: {
+  taskId: string;
+  cockpitSessionId: number;
+  rpcSessionId: string;
+  runId: string;
+}) {
+  return `Resume ${taskId} by opening cockpit session ${cockpitSessionId} / Pi RPC session ${rpcSessionId} for one-click task run ${runId}.`;
+}
+
+export function buildKanbanCleanSessionResumePrompt({
+  taskId,
+  rpcSessionId,
+  sessionPath,
+}: {
+  taskId: string;
+  rpcSessionId: string;
+  sessionPath: string;
+}) {
+  return `Resume ${taskId} by opening clean GUI Pi session ${rpcSessionId}; the resume button sends exactly \`resume work\` after switching to ${sessionPath}.`;
+}
+
+export function buildKanbanInterruptedResumePrompt({
+  taskId,
+  runId,
+}: {
+  taskId: string;
+  runId: string;
+}) {
+  return `Resume ${taskId} run ${runId} by opening a clean Pi session, issuing /resume for the preserved Pi session file, then reading checklist.md, plan.md, trace.md, and kanban.md.`;
+}
+
+export function buildKanbanTransitionResumePrompt(targetLane: string) {
+  return `Open checklist.md, trace.md, and kanban.md, then continue from ${targetLane}.`;
+}
