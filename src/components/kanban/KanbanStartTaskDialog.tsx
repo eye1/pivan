@@ -5,16 +5,9 @@ import { piRpcGetAvailableModelsSnapshot, piRpcGetSettingsSnapshot } from "../..
 import type { AvailableModel } from "../../types/piRpc";
 import { ModelPickerModal } from "../PiModelPickerModal";
 import { formatPiModelLabel, piModelValue } from "../../lib/defaultPiModel";
+import { uniqueThinkingLevels } from "../../lib/defaultPiThinking";
 
-const THINKING_LEVEL_FALLBACK = ["off", "minimal", "low", "medium", "high", "xhigh"];
 const DEFAULT_CHOICE = "";
-
-function uniqueThinkingLevels(value: unknown) {
-  const levels = Array.isArray(value)
-    ? value.filter((candidate): candidate is string => typeof candidate === "string")
-    : [];
-  return levels.length > 0 ? Array.from(new Set(levels)) : THINKING_LEVEL_FALLBACK;
-}
 
 export function StartTaskConfirmationDialog({
   task,
@@ -35,7 +28,7 @@ export function StartTaskConfirmationDialog({
   const [thinkingChoice, setThinkingChoice] = useState(DEFAULT_CHOICE);
   const [models, setModels] = useState<AvailableModel[]>([]);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
-  const [thinkingLevels, setThinkingLevels] = useState<string[]>(THINKING_LEVEL_FALLBACK);
+  const [thinkingLevels, setThinkingLevels] = useState<readonly string[]>([]);
   const [loadingChoices, setLoadingChoices] = useState(true);
   const [choiceWarning, setChoiceWarning] = useState<string | null>(null);
 
@@ -62,7 +55,7 @@ export function StartTaskConfirmationDialog({
       if (settingsResult.status === "fulfilled") {
         setThinkingLevels(uniqueThinkingLevels(settingsResult.value.settings?.thinkingLevels));
       } else {
-        setThinkingLevels(THINKING_LEVEL_FALLBACK);
+        setThinkingLevels(uniqueThinkingLevels(undefined));
         warnings.push(
           "Thinking choices loaded from safe defaults because Pi settings were unavailable.",
         );

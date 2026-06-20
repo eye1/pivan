@@ -4,9 +4,10 @@ import { AppSettingsModal } from "../components/AppSettingsModal";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 
-const { mockRunPiReadinessCheck, mockGetAvailableModels } = vi.hoisted(() => ({
+const { mockRunPiReadinessCheck, mockGetAvailableModels, mockGetSettings } = vi.hoisted(() => ({
   mockRunPiReadinessCheck: vi.fn(),
   mockGetAvailableModels: vi.fn(),
+  mockGetSettings: vi.fn(),
 }));
 
 vi.mock("../services/piReadiness", () => ({
@@ -15,6 +16,7 @@ vi.mock("../services/piReadiness", () => ({
 
 vi.mock("../services/piRpc", () => ({
   piRpcGetAvailableModelsSnapshot: () => mockGetAvailableModels(),
+  piRpcGetSettingsSnapshot: () => mockGetSettings(),
   piRpcSendRaw: vi.fn(),
 }));
 
@@ -36,6 +38,9 @@ beforeEach(() => {
       { provider: "openai", id: "gpt-5" },
       { provider: "anthropic", id: "claude-sonnet" },
     ],
+  });
+  mockGetSettings.mockResolvedValue({
+    settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
   });
   mockRunPiReadinessCheck.mockResolvedValue({
     status: "ready",
@@ -61,7 +66,9 @@ describe("AppSettingsModal", () => {
     expect(screen.queryByRole("checkbox", { name: /Auto-commit/i })).toBeNull();
     expect(screen.getByRole("checkbox", { name: /Hide completed tasks/i })).toBeTruthy();
     expect(screen.getByText("Default Pi model")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Use Pi default" })).toBeTruthy();
+    expect(screen.getByText("Default Pi thinking level")).toBeTruthy();
+    // Two rows render a "Use Pi default" clear button (model + thinking).
+    expect(screen.getAllByRole("button", { name: "Use Pi default" }).length).toBe(2);
     expect(screen.getByLabelText("Pi readiness status")).toBeTruthy();
   });
 
@@ -85,7 +92,7 @@ describe("AppSettingsModal", () => {
   it("sets and clears the default Pi model through the filterable picker", async () => {
     const { store } = renderModal();
 
-    fireEvent.click(screen.getByRole("button", { name: "Choose" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[0]);
     const picker = await screen.findByRole("dialog", { name: "Choose Default Pi Model" });
     fireEvent.change(screen.getByPlaceholderText("Filter models..."), {
       target: { value: "sonnet" },
@@ -104,8 +111,41 @@ describe("AppSettingsModal", () => {
     );
     expect(screen.getAllByText("anthropic/claude-sonnet").length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getByRole("button", { name: "Use Pi default" }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Use Pi default" })[0]);
     expect(store.getState().uiPrefs.defaultPiModel).toBeNull();
+  });
+
+  it("sets and clears the default Pi thinking level through the chooser", async () => {
+    const { store } = renderModal();
+
+    // The thinking row is the second Choose button.
+    fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
+    const picker = await screen.findByRole("dialog", {
+      name: "Choose Default Pi Thinking Level",
+    });
+    fireEvent.click(within(picker).getByText("high"));
+
+    await waitFor(() => expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBe("high"));
+    expect(localStorage.getItem("repohub-gui.default-pi-thinking-level")).toBe(
+      JSON.stringify("high"),
+    );
+
+    // Clear via the thinking row's Use Pi default button (second one).
+    fireEvent.click(screen.getAllByRole("button", { name: "Use Pi default" })[1]);
+    expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBeNull();
+  });
+
+  it("falls back to safe thinking levels when Pi settings are unavailable", async () => {
+    mockGetSettings.mockRejectedValueOnce(new Error("no pi"));
+    renderModal();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Choose" })[1]);
+    const picker = await screen.findByRole("dialog", {
+      name: "Choose Default Pi Thinking Level",
+    });
+    // Safe fallback list is rendered even when settings fail to load.
+    expect(within(picker).getByText("medium")).toBeTruthy();
+    expect(within(picker).getByText("xhigh")).toBeTruthy();
   });
 
   it("toggles hide completed tasks through the existing uiPrefs persistence path", () => {

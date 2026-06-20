@@ -19,11 +19,17 @@ const {
   mockPiRpcCloseSession,
   mockPiRpcSendRaw,
   mockPiRpcGetAvailableModelsSnapshot,
+  mockPiRpcGetSettingsSnapshot,
 } = vi.hoisted(() => ({
   mockPiRpcStartSession: vi.fn(() => Promise.resolve(7)),
   mockPiRpcCloseSession: vi.fn(() => Promise.resolve()),
   mockPiRpcSendRaw: vi.fn(() => Promise.resolve()),
   mockPiRpcGetAvailableModelsSnapshot: vi.fn(() => Promise.resolve({ models: [] })),
+  mockPiRpcGetSettingsSnapshot: vi.fn(() =>
+    Promise.resolve({
+      settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
+    }),
+  ),
 }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -39,6 +45,7 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendRaw: (...args: unknown[]) => mockPiRpcSendRaw(...args),
   piRpcGetAvailableModelsSnapshot: (...args: unknown[]) =>
     mockPiRpcGetAvailableModelsSnapshot(...args),
+  piRpcGetSettingsSnapshot: (...args: unknown[]) => mockPiRpcGetSettingsSnapshot(...args),
 }));
 
 vi.mock("../hooks/usePiRpcEvents", () => ({
@@ -79,6 +86,7 @@ function createStore(overrides: Record<string, unknown> = {}) {
         workspaceError: null,
         sidebarHidden: false,
         defaultPiModel: null,
+        defaultPiThinkingLevel: null,
         cockpitVisible: false,
         recentsPickerVisible: false,
         aiMessagesPickerVisible: false,
@@ -125,6 +133,9 @@ describe("PiSessionPanel", () => {
     mockPiRpcStartSession.mockResolvedValue(7);
     mockPiRpcSendRaw.mockResolvedValue(undefined);
     mockPiRpcGetAvailableModelsSnapshot.mockResolvedValue({ models: [] });
+    mockPiRpcGetSettingsSnapshot.mockResolvedValue({
+      settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
+    });
   });
 
   it("renders Pi placeholder when no sessions exist", () => {
@@ -175,6 +186,7 @@ describe("PiSessionPanel", () => {
         workspaceError: null,
         sidebarHidden: false,
         defaultPiModel: { provider: "openai", id: "gpt-5" },
+        defaultPiThinkingLevel: null,
         cockpitVisible: false,
         recentsPickerVisible: false,
         aiMessagesPickerVisible: false,
@@ -189,6 +201,38 @@ describe("PiSessionPanel", () => {
       expect(mockPiRpcSendRaw).toHaveBeenCalledWith(
         expect.stringMatching(/^pi-session-/),
         JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+      ),
+    );
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
+  });
+
+  it("applies the saved default thinking level to a new manual Pi session", async () => {
+    const store = createStore({
+      uiPrefs: {
+        sidebarView: "tasks",
+        sidebarWidth: 280,
+        piPanelHeight: 300,
+        hideDone: false,
+        activeCockpitRailPanel: "checklist",
+        notifications: [],
+        workspaceError: null,
+        sidebarHidden: false,
+        defaultPiModel: null,
+        defaultPiThinkingLevel: "high",
+        cockpitVisible: false,
+        recentsPickerVisible: false,
+        aiMessagesPickerVisible: false,
+        aiMessagesPickerIncludeThinking: false,
+      },
+    });
+    renderPiSessionPanel(store);
+
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+
+    await waitFor(() =>
+      expect(mockPiRpcSendRaw).toHaveBeenCalledWith(
+        expect.stringMatching(/^pi-session-/),
+        JSON.stringify({ type: "set_thinking_level", level: "high" }),
       ),
     );
     expect(store.getState().uiPrefs.workspaceError).toBeNull();

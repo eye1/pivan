@@ -11,6 +11,7 @@ import {
 } from "../../lib/kanbanTransition";
 import { formatError } from "../../lib/format";
 import { applyDefaultPiModelPreference } from "../../lib/defaultPiModel";
+import { applyDefaultPiThinkingLevelPreference } from "../../lib/defaultPiThinking";
 import {
   assertKanbanFinalizationState,
   buildKanbanSchedulerFiles,
@@ -256,6 +257,12 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
             `Thinking override could not be applied (${formatError(error, "apply thinking override")}).`,
           );
         }
+      } else {
+        const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
+          sessionId: rpcSessionId,
+          defaultLevel: (getState() as RootState).uiPrefs.defaultPiThinkingLevel,
+        });
+        if (defaultThinkingResult.warning) overrideWarnings.push(defaultThinkingResult.warning);
       }
       dispatch(sessionConnected(rpcSessionId));
       dispatch(

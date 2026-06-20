@@ -8,6 +8,7 @@ import {
 import { formatError } from "../../lib/format";
 import { piRpcSendInput, piRpcSendRaw, piRpcStartSession } from "../../services/piRpc";
 import { applyDefaultPiModelPreference } from "../../lib/defaultPiModel";
+import { applyDefaultPiThinkingLevelPreference } from "../../lib/defaultPiThinking";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../slices/harnessSlice";
 import {
   initialPromptSent,
@@ -58,6 +59,10 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
         sessionId: rpcSessionId,
         defaultModel: (getState() as RootState).uiPrefs.defaultPiModel,
       });
+      const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
+        sessionId: rpcSessionId,
+        defaultLevel: (getState() as RootState).uiPrefs.defaultPiThinkingLevel,
+      });
       dispatch(
         initialPromptSent({
           sessionId: rpcSessionId,
@@ -77,7 +82,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
       dispatch(userLiveSessionChanged(cockpitSessionId));
       dispatch(turnRunning(rpcSessionId));
       await piRpcSendInput(rpcSessionId, prompt);
-      dispatch(workspaceErrorSet(defaultModelResult.warning));
+      dispatch(workspaceErrorSet(defaultThinkingResult.warning ?? defaultModelResult.warning));
       return { rpcSessionId, cockpitSessionId, prompt };
     } catch (error) {
       const message = formatError(error, "start guided task creation");

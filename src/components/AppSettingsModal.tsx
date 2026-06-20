@@ -3,18 +3,24 @@ import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
   defaultPiModelCleared,
   defaultPiModelSet,
+  defaultPiThinkingLevelCleared,
+  defaultPiThinkingLevelSet,
   hideDoneToggled,
   workspaceErrorSet,
 } from "../store/slices/uiPrefsSlice";
 import {
   selectDefaultPiModel,
   selectDefaultPiModelLabel,
+  selectDefaultPiThinkingLevel,
+  selectDefaultPiThinkingLevelLabel,
 } from "../store/selectors/uiPrefsSelectors";
 import { changeWorkspaceSelection } from "../store/thunks/workspaceThunks";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 import { PiReadinessPanel } from "./PiReadinessPanel";
 import { ModelPickerModal } from "./PiModelPickerModal";
-import { piRpcGetAvailableModelsSnapshot } from "../services/piRpc";
+import { ThinkingLevelPickerModal } from "./ThinkingLevelPickerModal";
+import { piRpcGetAvailableModelsSnapshot, piRpcGetSettingsSnapshot } from "../services/piRpc";
+import { uniqueThinkingLevels } from "../lib/defaultPiThinking";
 import type { AvailableModel } from "../types/piRpc";
 
 export function AppSettingsModal({ onClose }: { onClose: () => void }) {
@@ -22,10 +28,15 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const hideDone = useAppSelector((s) => s.uiPrefs.hideDone);
   const defaultPiModel = useAppSelector(selectDefaultPiModel);
   const defaultPiModelLabel = useAppSelector(selectDefaultPiModelLabel);
+  const defaultPiThinkingLevel = useAppSelector(selectDefaultPiThinkingLevel);
+  const defaultPiThinkingLevelLabel = useAppSelector(selectDefaultPiThinkingLevelLabel);
   const workspaceRoot = useAppSelector((s) => s.workspace.summary?.root ?? null);
   const [modelPickerModels, setModelPickerModels] = useState<AvailableModel[]>([]);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [modelPickerLoading, setModelPickerLoading] = useState(false);
+  const [thinkingLevels, setThinkingLevels] = useState<readonly string[]>([]);
+  const [thinkingPickerOpen, setThinkingPickerOpen] = useState(false);
+  const [thinkingPickerLoading, setThinkingPickerLoading] = useState(false);
 
   useModalEscapeClose(onClose);
 
@@ -41,6 +52,25 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
       dispatch(workspaceErrorSet(`Failed to load Pi models for default model setting: ${message}`));
     } finally {
       setModelPickerLoading(false);
+    }
+  }
+
+  async function openDefaultThinkingPicker() {
+    setThinkingPickerLoading(true);
+    try {
+      const snapshot = await piRpcGetSettingsSnapshot();
+      setThinkingLevels(uniqueThinkingLevels(snapshot.settings?.thinkingLevels));
+      dispatch(workspaceErrorSet(null));
+    } catch (error) {
+      // Pi settings unavailable — still open the chooser with the safe fallback list.
+      setThinkingLevels(uniqueThinkingLevels(undefined));
+      const message = error instanceof Error ? error.message : String(error);
+      dispatch(
+        workspaceErrorSet(`Pi thinking levels unavailable; showing safe defaults. ${message}`),
+      );
+    } finally {
+      setThinkingPickerLoading(false);
+      setThinkingPickerOpen(true);
     }
   }
 
@@ -155,6 +185,35 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
                 </button>
               </span>
             </div>
+            <div className="app-setting-row app-setting-action-row">
+              <span className="app-setting-copy">
+                <span className="app-setting-label">Default Pi thinking level</span>
+                <span className="app-setting-description">
+                  {defaultPiThinkingLevel
+                    ? `New GUI-launched Pi sessions use ${defaultPiThinkingLevelLabel} thinking when available.`
+                    : "Use Pi's configured default unless you choose a GUI-local default thinking level."}
+                </span>
+              </span>
+              <span className="app-setting-actions">
+                <span className="app-setting-value">{defaultPiThinkingLevelLabel}</span>
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  onClick={() => void openDefaultThinkingPicker()}
+                  disabled={thinkingPickerLoading}
+                >
+                  {thinkingPickerLoading ? "Loading…" : "Choose"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  onClick={() => dispatch(defaultPiThinkingLevelCleared())}
+                  disabled={!defaultPiThinkingLevel}
+                >
+                  Use Pi default
+                </button>
+              </span>
+            </div>
           </section>
 
           <PiReadinessPanel />
@@ -166,6 +225,15 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
             models={modelPickerModels}
             onSelectModel={(model) => dispatch(defaultPiModelSet(model))}
             onClose={() => setModelPickerOpen(false)}
+          />
+        ) : null}
+
+        {thinkingPickerOpen ? (
+          <ThinkingLevelPickerModal
+            title="Choose Default Pi Thinking Level"
+            levels={thinkingLevels}
+            onSelectLevel={(level) => dispatch(defaultPiThinkingLevelSet(level))}
+            onClose={() => setThinkingPickerOpen(false)}
           />
         ) : null}
 
