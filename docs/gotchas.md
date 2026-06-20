@@ -127,5 +127,3 @@ For Screen Recording/TCC prompt confusion, inspect the active production identit
 ```bash
 scripts/prod_app_identity.sh
 ```
-
-**Historical note:** Older macOS 26 / `tao` builds crashed with SIGABRT when opening the `.app` or bundled binary because `did_finish_launching` panicked on an `AEOpenDocuments` Apple Event. That workaround is stale as of 2026-06-02: the bundled binary can be launched safely through `./launch-prod.sh`. Avoid LaunchServices `open` for screenshot smoke because it does not preserve the same environment/capture behavior; target-bundle or raw-binary fallback remains available for emergency debugging, but it is not the preferred stable Screen Recording/TCC path.
