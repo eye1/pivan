@@ -12,6 +12,7 @@ import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { gitSlice } from "../store/slices/gitSlice";
 import { workspaceSlice } from "../store/slices/workspaceSlice";
 import { selectionSlice } from "../store/slices/selectionSlice";
+import { LIVE_COCKPIT_TAB_ID } from "../types";
 
 const { mockRequestHarnessGitCleanup } = vi.hoisted(() => ({
   mockRequestHarnessGitCleanup: vi.fn(),
@@ -70,6 +71,10 @@ vi.mock("../components/DiffFileListItem", () => ({
 
 vi.mock("../components/EpicTaskGroup", () => ({
   EpicTaskGroup: () => null,
+}));
+
+vi.mock("../surfaces/PiSessionPanel", () => ({
+  PiSessionsSidebarPane: () => "Pi Sessions Pane",
 }));
 
 // ---------------------------------------------------------------------------
@@ -144,6 +149,43 @@ describe("Sidebar", () => {
     expect(tasksTab.querySelector(".tab-icon svg")).toBeTruthy();
     expect(filesTab.querySelector(".tab-icon svg")).toBeTruthy();
     expect(diffTab.querySelector(".tab-icon svg")).toBeTruthy();
+  });
+
+  it("opens Cockpit Session from the Pi Sessions sidebar tab when a live Pi session exists", () => {
+    const store = createStore();
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 42,
+        rpcSessionId: "kanban-task-workflow-20260620-224042",
+        label: "T353 sidebar-pi-sessions-open-cockpit-session",
+      }),
+    );
+    store.dispatch(harnessSlice.actions.liveSessionChanged(42));
+    store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("trace"));
+
+    renderSidebar(store);
+    fireEvent.click(screen.getByRole("button", { name: "Pi Sessions (⌘4)" }));
+
+    const state = store.getState();
+    expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
+    expect(state.uiPrefs.cockpitVisible).toBe(true);
+    expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
+    expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
+  it("only switches Sidebar to Pi Sessions when no live Pi session exists", () => {
+    const store = createStore();
+    store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("trace"));
+
+    renderSidebar(store);
+    fireEvent.click(screen.getByRole("button", { name: "Pi Sessions (⌘4)" }));
+
+    const state = store.getState();
+    expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
+    expect(state.harness.piRpcSessionIds).toEqual([]);
+    expect(state.uiPrefs.cockpitVisible).toBe(false);
+    expect(state.uiPrefs.activeCockpitRailPanel).toBe("trace");
+    expect(state.tabs.activeTabId).toBeNull();
   });
 
   it("renders task surface when sidebarView is tasks and workspace is available", () => {

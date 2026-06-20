@@ -17,6 +17,7 @@ import { workspaceSlice } from "../store/slices/workspaceSlice";
 import { selectionSlice } from "../store/slices/selectionSlice";
 import { piRpcSlice } from "../store/slices/piRpcSlice";
 import { diffRecordsSlice, diffRecordUpserted } from "../store/slices/diffRecordsSlice";
+import { LIVE_COCKPIT_TAB_ID } from "../types";
 
 const {
   mockPiRpcStartSession,
@@ -294,6 +295,39 @@ describe("PiSessionPanel", () => {
         .getAttribute("aria-selected"),
     ).toBe("true");
     expect(mockPiRpcStartSession).not.toHaveBeenCalled();
+  });
+
+  it("opens Cockpit Session when an existing Sidebar Pi Sessions row is clicked", async () => {
+    const { store } = renderPiSessionPanel();
+
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 11,
+        rpcSessionId: "kanban-task-workflow-20260607-120004",
+        label: "T183 kanban-pi-session-tab-task-naming",
+      }),
+    );
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 12,
+        rpcSessionId: "guided-create-task-20260620-224042Z",
+        label: "Create task · sidebar-pi-sessions-open-cockpit-session · E0007",
+      }),
+    );
+    store.dispatch(harnessSlice.actions.liveSessionChanged(11));
+    store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("trace"));
+
+    const secondTab = await screen.findByRole("tab", {
+      name: /Create task · sidebar-pi-sessions-open-cockpit-session · E0007/,
+    });
+    fireEvent.click(secondTab);
+
+    await waitFor(() => expect(secondTab.getAttribute("aria-selected")).toBe("true"));
+    const state = store.getState() as any;
+    expect(state.harness.liveCockpitSessionId).toBe(12);
+    expect(state.uiPrefs.cockpitVisible).toBe(true);
+    expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
+    expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
   it("focuses a newly registered guided Create task Pi tab even when another Pi tab is active", async () => {

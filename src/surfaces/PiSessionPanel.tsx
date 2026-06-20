@@ -304,9 +304,10 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       if (tab?.cockpitSessionId != null) {
         dispatch(userLiveSessionChanged(tab.cockpitSessionId));
       }
+      showSessionCockpit();
       setPiFocusCounter((c) => c + 1);
     },
-    [dispatch, displayedPiTabs],
+    [dispatch, displayedPiTabs, showSessionCockpit],
   );
 
   const closePiSession = useCallback(
