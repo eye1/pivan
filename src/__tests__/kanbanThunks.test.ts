@@ -10,12 +10,13 @@ import {
 import { createWorkspaceFile } from "../services/workspace";
 import {
   piRpcGetAvailableModelsSnapshot,
+  piRpcGetSettingsSnapshot,
   piRpcSendInput,
   piRpcSendRaw,
   piRpcSendRawAndWaitForResponse,
   piRpcStartSession,
 } from "../services/piRpc";
-import { defaultPiModelSet } from "../store/slices/uiPrefsSlice";
+import { defaultPiModelSet, defaultPiThinkingLevelSet } from "../store/slices/uiPrefsSlice";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -37,6 +38,9 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendRawAndWaitForResponse: vi.fn(async () => undefined),
   piRpcSendInput: vi.fn(async () => undefined),
   piRpcGetAvailableModelsSnapshot: vi.fn(async () => ({ models: [] })),
+  piRpcGetSettingsSnapshot: vi.fn(async () => ({
+    settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
+  })),
   piRpcFindSessionPathByName: vi.fn(async () => "/Users/test/.pi/agent/sessions/workflow-1.jsonl"),
   piRpcLoadSessionActivity: vi.fn(async () => ({ sessionPath: "/session.jsonl", entries: [] })),
   piRpcSendAbort: vi.fn(async () => undefined),
@@ -110,6 +114,9 @@ describe("kanbanThunks — scheduler dispatchers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValue({ models: [] });
+    vi.mocked(piRpcGetSettingsSnapshot).mockResolvedValue({
+      settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
+    });
     vi.mocked(piRpcSendRawAndWaitForResponse).mockResolvedValue(undefined);
   });
 
@@ -194,6 +201,81 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(rawPayloads.some((payload) => payload.includes("set_model"))).toBe(false);
     expect(store.getState().uiPrefs.workspaceError).toContain(
       "Default Pi model openai/missing is unavailable; using Pi default.",
+    );
+  });
+
+  it("applies the saved default thinking level before the initial Kanban prompt when no explicit override is selected", async () => {
+    const store = createTestStore();
+    store.dispatch(defaultPiThinkingLevelSet("high"));
+
+    await (store.dispatch as AppDispatch)(
+      startKanbanSchedulerDispatcher({
+        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+      }),
+    ).unwrap();
+
+    const [sessionId] = vi.mocked(piRpcStartSession).mock.calls[0];
+    expect(piRpcSendRaw).toHaveBeenCalledWith(
+      sessionId,
+      JSON.stringify({ type: "set_thinking_level", level: "high" }),
+    );
+    const thinkingCallOrder = vi
+      .mocked(piRpcSendRaw)
+      .mock.calls.findIndex(([, payload]) => payload.includes("set_thinking_level"));
+    expect(vi.mocked(piRpcSendRaw).mock.invocationCallOrder[thinkingCallOrder]).toBeLessThan(
+      vi.mocked(piRpcSendInput).mock.invocationCallOrder[0],
+    );
+  });
+
+  it("explicit per-run thinking override wins over the saved default thinking level", async () => {
+    const store = createTestStore();
+    store.dispatch(defaultPiThinkingLevelSet("high"));
+
+    await (store.dispatch as AppDispatch)(
+      startKanbanSchedulerDispatcher({
+        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+        sessionOverrides: { thinkingLevel: "low" },
+      }),
+    ).unwrap();
+
+    const rawPayloads = vi.mocked(piRpcSendRaw).mock.calls.map(([, payload]) => payload);
+    // Explicit override is applied; saved default is not also sent.
+    expect(rawPayloads).toContain(JSON.stringify({ type: "set_thinking_level", level: "low" }));
+    expect(rawPayloads).not.toContain(
+      JSON.stringify({ type: "set_thinking_level", level: "high" }),
+    );
+  });
+
+  it("sends no thinking command when the saved default is cleared and no override is selected", async () => {
+    const store = createTestStore();
+
+    await (store.dispatch as AppDispatch)(
+      startKanbanSchedulerDispatcher({
+        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+      }),
+    ).unwrap();
+
+    const rawPayloads = vi.mocked(piRpcSendRaw).mock.calls.map(([, payload]) => payload);
+    expect(rawPayloads.some((payload) => payload.includes("set_thinking_level"))).toBe(false);
+  });
+
+  it("falls back to Pi default and records a warning when the saved thinking level is unavailable", async () => {
+    vi.mocked(piRpcGetSettingsSnapshot).mockResolvedValueOnce({
+      settings: { thinkingLevels: ["off", "low", "medium"] },
+    });
+    const store = createTestStore();
+    store.dispatch(defaultPiThinkingLevelSet("xhigh"));
+
+    await (store.dispatch as AppDispatch)(
+      startKanbanSchedulerDispatcher({
+        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+      }),
+    ).unwrap();
+
+    const rawPayloads = vi.mocked(piRpcSendRaw).mock.calls.map(([, payload]) => payload);
+    expect(rawPayloads.some((payload) => payload.includes("set_thinking_level"))).toBe(false);
+    expect(store.getState().uiPrefs.workspaceError).toContain(
+      "Default Pi thinking level xhigh is unavailable; using Pi default.",
     );
   });
 

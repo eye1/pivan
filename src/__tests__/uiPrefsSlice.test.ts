@@ -13,6 +13,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     activeCockpitRailPanel: "checklist",
     sidebarHidden: false,
     defaultPiModel: null,
+    defaultPiThinkingLevel: null,
     cockpitVisible: false,
     recentsPickerVisible: false,
     aiMessagesPickerVisible: false,
@@ -158,6 +159,38 @@ describe("uiPrefsSlice — default Pi model", () => {
 
     expect(state.defaultPiModel).toBeNull();
     expect(localStorage.setItem).toHaveBeenCalledWith("repohub-gui.default-pi-model", "null");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// defaultPiThinkingLevelSet / defaultPiThinkingLevelCleared
+// ---------------------------------------------------------------------------
+
+describe("uiPrefsSlice — default Pi thinking level", () => {
+  it("initial state is null (Use Pi default)", () => {
+    const state = reducer(undefined, { type: "@@INIT" });
+    expect(state.defaultPiThinkingLevel).toBeNull();
+  });
+
+  it("sets and persists the GUI-local default thinking level", () => {
+    const state = reducer(undefined, actions.defaultPiThinkingLevelSet("high"));
+
+    expect(state.defaultPiThinkingLevel).toBe("high");
+    expect(localStorage.setItem).toHaveBeenCalledWith(
+      "repohub-gui.default-pi-thinking-level",
+      JSON.stringify("high"),
+    );
+  });
+
+  it("clears and persists the Pi default fallback", () => {
+    const prev = makeUiPrefsState({ defaultPiThinkingLevel: "high" });
+    const state = reducer(prev, actions.defaultPiThinkingLevelCleared());
+
+    expect(state.defaultPiThinkingLevel).toBeNull();
+    expect(localStorage.setItem).toHaveBeenCalledWith(
+      "repohub-gui.default-pi-thinking-level",
+      "null",
+    );
   });
 });
 

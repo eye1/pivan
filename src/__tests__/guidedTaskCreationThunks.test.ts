@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
-import { defaultPiModelSet } from "../store/slices/uiPrefsSlice";
+import { defaultPiModelSet, defaultPiThinkingLevelSet } from "../store/slices/uiPrefsSlice";
 import { createTestStore } from "./factories/store";
 import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
 import type { WorkspaceSummary } from "../types";
@@ -12,12 +12,14 @@ const piRpcStartSessionMock = vi.hoisted(() => vi.fn());
 const piRpcSendRawMock = vi.hoisted(() => vi.fn());
 const piRpcSendInputMock = vi.hoisted(() => vi.fn());
 const piRpcGetAvailableModelsSnapshotMock = vi.hoisted(() => vi.fn());
+const piRpcGetSettingsSnapshotMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../services/piRpc", () => ({
   piRpcStartSession: piRpcStartSessionMock,
   piRpcSendRaw: piRpcSendRawMock,
   piRpcSendInput: piRpcSendInputMock,
   piRpcGetAvailableModelsSnapshot: piRpcGetAvailableModelsSnapshotMock,
+  piRpcGetSettingsSnapshot: piRpcGetSettingsSnapshotMock,
 }));
 
 const workspace: WorkspaceSummary = {
@@ -48,6 +50,9 @@ beforeEach(() => {
   piRpcSendRawMock.mockResolvedValue(undefined);
   piRpcSendInputMock.mockResolvedValue(undefined);
   piRpcGetAvailableModelsSnapshotMock.mockResolvedValue({ models: [] });
+  piRpcGetSettingsSnapshotMock.mockResolvedValue({
+    settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
+  });
 });
 
 afterEach(() => {
@@ -117,6 +122,33 @@ describe("startGuidedCreateTaskSession", () => {
     const inputOrder = piRpcSendInputMock.mock.invocationCallOrder[0];
     expect(Math.max(...rawOrders)).toBeLessThan(inputOrder);
     expect((store.getState() as RootState).uiPrefs.workspaceError).toBeNull();
+  });
+
+  it("applies a saved default thinking level before sending the guided initial prompt", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+    store.dispatch(defaultPiThinkingLevelSet("high"));
+
+    await (store.dispatch as AppDispatch)(startGuidedCreateTaskSession({ intake })).unwrap();
+
+    expect(piRpcSendRawMock).toHaveBeenCalledWith(
+      "guided-create-task-20260615-230000Z",
+      JSON.stringify({ type: "set_thinking_level", level: "high" }),
+    );
+    const rawOrders = piRpcSendRawMock.mock.invocationCallOrder;
+    const inputOrder = piRpcSendInputMock.mock.invocationCallOrder[0];
+    expect(Math.max(...rawOrders)).toBeLessThan(inputOrder);
+    expect((store.getState() as RootState).uiPrefs.workspaceError).toBeNull();
+  });
+
+  it("sends no thinking command when the saved default thinking level is cleared", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspace));
+
+    await (store.dispatch as AppDispatch)(startGuidedCreateTaskSession({ intake })).unwrap();
+
+    const rawPayloads = piRpcSendRawMock.mock.calls.map(([, payload]) => payload);
+    expect(rawPayloads.some((payload) => payload.includes("set_thinking_level"))).toBe(false);
   });
 
   it("rejects and sets a workspace error when the workspace summary is missing", async () => {

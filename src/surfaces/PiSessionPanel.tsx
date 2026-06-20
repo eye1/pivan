@@ -13,6 +13,7 @@ import { selectPiStatuses } from "../store/selectors/piRpcSelectors";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import { piRpcStartSession, piRpcCloseSession } from "../services/piRpc";
 import { applyDefaultPiModelPreference } from "../lib/defaultPiModel";
+import { applyDefaultPiThinkingLevelPreference } from "../lib/defaultPiThinking";
 import {
   sessionConnecting,
   sessionConnected,
@@ -65,6 +66,9 @@ export function PiSessionPanel() {
   const dispatch = useAppDispatch();
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
   const defaultPiModel = useAppSelector((s: RootState) => s.uiPrefs.defaultPiModel ?? null);
+  const defaultPiThinkingLevel = useAppSelector(
+    (s: RootState) => s.uiPrefs.defaultPiThinkingLevel ?? null,
+  );
   const piStatuses = useAppSelector(selectPiStatuses);
   const registeredCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
   const rpcSessionIdByCockpitId = useAppSelector(
@@ -199,15 +203,19 @@ export function PiSessionPanel() {
         sessionId: sid,
         defaultModel: defaultPiModel,
       });
+      const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
+        sessionId: sid,
+        defaultLevel: defaultPiThinkingLevel,
+      });
       dispatch(sessionConnected(sid));
       setPiTabs((prev) => prev.map((t) => (t.sessionId === sid ? { ...t, cockpitSessionId } : t)));
       dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sid }));
       dispatch(userLiveSessionChanged(cockpitSessionId));
-      dispatch(workspaceErrorSet(defaultModelResult.warning));
+      dispatch(workspaceErrorSet(defaultThinkingResult.warning ?? defaultModelResult.warning));
       setPiFocusCounter((c) => c + 1);
     });
     return sid;
-  }, [defaultPiModel, dispatch, workspaceRoot]);
+  }, [defaultPiModel, defaultPiThinkingLevel, dispatch, workspaceRoot]);
 
   const selectPiTab = useCallback(
     (sessionId: string) => {

@@ -1,4 +1,5 @@
 import { formatPiModelLabel } from "../../lib/defaultPiModel";
+import { formatPiThinkingLevelLabel } from "../../lib/defaultPiThinking";
 import type { RootState } from "../store";
 
 export const selectWorkspaceError = (s: RootState) => s.uiPrefs.workspaceError;
@@ -12,3 +13,7 @@ export const selectDefaultPiModelLabel = (s: RootState) => {
   const model = selectDefaultPiModel(s);
   return model ? formatPiModelLabel(model) : "Use Pi default";
 };
+export const selectDefaultPiThinkingLevel = (s: RootState) =>
+  s.uiPrefs.defaultPiThinkingLevel ?? null;
+export const selectDefaultPiThinkingLevelLabel = (s: RootState) =>
+  formatPiThinkingLevelLabel(selectDefaultPiThinkingLevel(s));
