@@ -28,6 +28,8 @@ RepoHub is a macOS desktop app built with Tauri 2, React 19, TypeScript, Vite, a
 
 The normal operator flow is: select a task, run Pi in the Pi Harness panel, and monitor progress in the live cockpit.
 
+For the public product overview (positioning, the five-step product loop, operator UI flow, and the local-first data-trust boundary), see [`product-overview.md`](product-overview.md).
+
 ## Read-on-demand map
 
 | If you are touching / verifying...                                                               | Read                                                           |

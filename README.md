@@ -1,6 +1,23 @@
 # RepoHub
 
-Desktop GUI for the RepoHub harness — macOS app built with Tauri 2 + React 19 + TypeScript.
+**Kanban + Cockpit for Agentic Coding** — a local-first macOS app that turns AI coding work into an observable, governable loop. Create tasks through guided intake, choose autonomy or human-in-the-loop gates, watch execution live in the cockpit, and review code movement before closing the loop. Built with Tauri 2 + React 19 + Rust.
+
+> Not an IDE, not a terminal, not Jira. RepoHub is the **operator layer** for agentic coding — where work is created, governed, parallelized, observed, reviewed, and synced.
+
+## What RepoHub is
+
+RepoHub is the product/operator layer for agentic coding. Agents operate in the code; the operator works above them — creating tasks, setting gates, steering execution, and approving outcomes — in one local-first window instead of stitching together terminals, tickets, diffs, and chat logs.
+
+**The product loop:** Create Task → Set Gates → Agent Session → Cockpit → Review/Done.
+
+- **Kanban board** — cards carry workflow state, run policy, gates, and handoff context; cards decide what runs.
+- **Guided task creation** — AI-guided questionnaires extract the right context up front so the resulting card becomes durable execution state.
+- **Autonomy & HITL gates** — choose end-to-end autonomy or stop at QA smoke, review, PR approval, or final operator confirmation, per task.
+- **Live cockpit** — reasoning, tool calls, edits, checks, and file activity in real time so review and steering start early.
+- **Git worktree parallelism** — task-scoped worktrees let one operator run multiple tasks in parallel without branch collisions.
+- **Local-first, git-synced** — task state lives in versioned files, **no database, no cloud, no telemetry**; state syncs through git and stays readable in plain files if the app is closed.
+
+For the operator UI flow (select a task on the board and choose autonomy/HITL), see [`docs/product-overview.md`](docs/product-overview.md).
 
 ## Topology
 
@@ -265,16 +282,17 @@ cargo llvm-cov --manifest-path src-tauri/Cargo.toml --summary-only
 
 ## Docs
 
-| Doc                                                                    | What                                                                                  |
-| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| [docs/repohub-gui-overview.md](docs/repohub-gui-overview.md)           | Compact required agent quickstart and read-on-demand router                           |
-| [docs/agent-codebase-guide.md](docs/agent-codebase-guide.md)           | Codebase map, ownership rules, app surfaces, and runtime model                        |
-| [docs/agent-task-workflow.md](docs/agent-task-workflow.md)             | Worktree, validation, PR, release-note, and smoke evidence workflow                   |
-| [docs/state-architecture.md](docs/state-architecture.md)               | Redux slices, A1–A15 rules, selectors, testing, and the dev-only action/state log     |
-| [docs/integration-event-sources.md](docs/integration-event-sources.md) | Pi RPC, file-watcher, and native-git event sources                                    |
-| [docs/dev-bridge.md](docs/dev-bridge.md)                               | Debug-only HTTP bridge and screenshot smoke-test workflow                             |
-| [docs/checklist-schema.md](docs/checklist-schema.md)                   | Checklist parsing schema; canonical copy will move to the harness repo during cutover |
-| [docs/release-notes.md](docs/release-notes.md)                         | Release-note workflow, close-time checklist, and examples                             |
+| Doc                                                                    | What                                                                                             |
+| ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [docs/product-overview.md](docs/product-overview.md)                   | Product positioning, the five-step product loop, features, data-trust boundary, operator UI flow |
+| [docs/repohub-gui-overview.md](docs/repohub-gui-overview.md)           | Compact required agent quickstart and read-on-demand router                                      |
+| [docs/agent-codebase-guide.md](docs/agent-codebase-guide.md)           | Codebase map, ownership rules, app surfaces, and runtime model                                   |
+| [docs/agent-task-workflow.md](docs/agent-task-workflow.md)             | Worktree, validation, PR, release-note, and smoke evidence workflow                              |
+| [docs/state-architecture.md](docs/state-architecture.md)               | Redux slices, A1–A15 rules, selectors, testing, and the dev-only action/state log                |
+| [docs/integration-event-sources.md](docs/integration-event-sources.md) | Pi RPC, file-watcher, and native-git event sources                                               |
+| [docs/dev-bridge.md](docs/dev-bridge.md)                               | Debug-only HTTP bridge and screenshot smoke-test workflow                                        |
+| [docs/checklist-schema.md](docs/checklist-schema.md)                   | Checklist parsing schema; canonical copy will move to the harness repo during cutover            |
+| [docs/release-notes.md](docs/release-notes.md)                         | Release-note workflow, close-time checklist, and examples                                        |
 
 ## Stack
 
