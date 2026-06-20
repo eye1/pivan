@@ -200,6 +200,7 @@ export function GuidedCreateTaskModal({
           disabled={stage === "starting"}
           legend="Optional Pi session overrides"
           modelPickerTitle="Choose Create task model"
+          thinkingPickerTitle="Choose Create task thinking"
           className="guided-create-task-overrides"
         />
         <p className="modal-help-text guided-create-task-overrides-help">

@@ -1,7 +1,8 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from "react";
+import { forwardRef, useEffect, useId, useImperativeHandle, useMemo, useState } from "react";
 import { piRpcGetAvailableModelsSnapshot, piRpcGetSettingsSnapshot } from "../services/piRpc";
 import type { AvailableModel } from "../types/piRpc";
 import { ModelPickerModal } from "./PiModelPickerModal";
+import { ThinkingLevelPickerModal } from "./ThinkingLevelPickerModal";
 import { formatPiModelLabel, piModelValue } from "../lib/defaultPiModel";
 import { uniqueThinkingLevels } from "../lib/defaultPiThinking";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
@@ -31,6 +32,7 @@ export const PiSessionOverridesFieldset = forwardRef<
     disabled?: boolean;
     legend?: string;
     modelPickerTitle?: string;
+    thinkingPickerTitle?: string;
     className?: string;
   }
 >(function PiSessionOverridesFieldset(
@@ -38,6 +40,7 @@ export const PiSessionOverridesFieldset = forwardRef<
     disabled,
     legend = "Optional Pi session overrides",
     modelPickerTitle = "Choose model",
+    thinkingPickerTitle = "Choose thinking level",
     className,
   },
   ref,
@@ -46,6 +49,7 @@ export const PiSessionOverridesFieldset = forwardRef<
   const [thinkingChoice, setThinkingChoice] = useState(DEFAULT_CHOICE);
   const [models, setModels] = useState<AvailableModel[]>([]);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
+  const [thinkingPickerOpen, setThinkingPickerOpen] = useState(false);
   const [thinkingLevels, setThinkingLevels] = useState<readonly string[]>([]);
   const [loadingChoices, setLoadingChoices] = useState(true);
   const [choiceWarning, setChoiceWarning] = useState<string | null>(null);
@@ -89,6 +93,9 @@ export const PiSessionOverridesFieldset = forwardRef<
     };
   }, []);
 
+  const modelHelpId = useId();
+  const thinkingHelpId = useId();
+
   const selectedModel = useMemo(
     () => models.find((model) => piModelValue(model) === modelChoice) ?? null,
     [modelChoice, models],
@@ -118,15 +125,16 @@ export const PiSessionOverridesFieldset = forwardRef<
   return (
     <fieldset className={fieldsetClassName}>
       <legend>{legend}</legend>
-      <label>
-        <span>Model</span>
-        <span className="kanban-start-model-picker-row">
+      <div className="kanban-start-override-field">
+        <span className="kanban-start-override-label">Model</span>
+        <span className="kanban-start-override-picker-row">
           <button
             type="button"
             className="secondary-button compact-button"
             onClick={() => setModelPickerOpen(true)}
             disabled={disabled || models.length === 0}
             aria-label="Choose model override"
+            aria-describedby={modelHelpId}
           >
             {selectedModel ? formatPiModelLabel(selectedModel) : "Use Pi default/configured model"}
           </button>
@@ -141,28 +149,38 @@ export const PiSessionOverridesFieldset = forwardRef<
             </button>
           ) : null}
         </span>
-        <small>
+        <small id={modelHelpId}>
           {models.length > 0
             ? "Optional per-run override. Leave unset to use the App Settings default or Pi default."
             : "Model override unavailable; Pi default will be used."}
         </small>
-      </label>
-      <label>
-        <span>Thinking</span>
-        <select
-          value={thinkingChoice}
-          onChange={(event) => setThinkingChoice(event.target.value)}
-          disabled={disabled}
-        >
-          <option value={DEFAULT_CHOICE}>Use Pi default/configured thinking</option>
-          {thinkingLevels.map((level) => (
-            <option key={level} value={level}>
-              {level}
-            </option>
-          ))}
-        </select>
-        <small>Applied only to this session before its initial prompt.</small>
-      </label>
+      </div>
+      <div className="kanban-start-override-field">
+        <span className="kanban-start-override-label">Thinking</span>
+        <span className="kanban-start-override-picker-row">
+          <button
+            type="button"
+            className="secondary-button compact-button"
+            onClick={() => setThinkingPickerOpen(true)}
+            disabled={disabled || thinkingLevels.length === 0}
+            aria-label="Choose thinking override"
+            aria-describedby={thinkingHelpId}
+          >
+            {thinkingChoice || "Use Pi default/configured thinking"}
+          </button>
+          {thinkingChoice ? (
+            <button
+              type="button"
+              className="secondary-button compact-button"
+              onClick={() => setThinkingChoice(DEFAULT_CHOICE)}
+              disabled={disabled}
+            >
+              Clear
+            </button>
+          ) : null}
+        </span>
+        <small id={thinkingHelpId}>Applied only to this session before its initial prompt.</small>
+      </div>
       <p className="kanban-start-override-note" role="status">
         {loadingChoices
           ? "Loading Pi model/thinking choices…"
@@ -176,6 +194,14 @@ export const PiSessionOverridesFieldset = forwardRef<
           models={models}
           onSelectModel={(model) => setModelChoice(piModelValue(model))}
           onClose={() => setModelPickerOpen(false)}
+        />
+      ) : null}
+      {thinkingPickerOpen ? (
+        <ThinkingLevelPickerModal
+          title={thinkingPickerTitle}
+          levels={thinkingLevels}
+          onSelectLevel={(level) => setThinkingChoice(level)}
+          onClose={() => setThinkingPickerOpen(false)}
         />
       ) : null}
     </fieldset>

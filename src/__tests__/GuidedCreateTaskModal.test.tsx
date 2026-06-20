@@ -238,6 +238,44 @@ describe("GuidedCreateTaskModal", () => {
     expect(onCancel).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps the Thinking picker on its explicit control and clears selected overrides", async () => {
+    const onStart = vi.fn(() => Promise.resolve());
+    render(<GuidedCreateTaskModal workspace={workspace} onCancel={vi.fn()} onStart={onStart} />);
+
+    await waitFor(() => expect(screen.getByText(/No override is selected/)).toBeInTheDocument());
+    const overrides = screen.getByRole("group", { name: "Optional Pi session overrides" });
+    const thinkingButton = within(overrides).getByRole("button", {
+      name: "Choose thinking override",
+    });
+    expect(thinkingButton).toHaveTextContent("Use Pi default/configured thinking");
+
+    fireEvent.click(within(overrides).getByText("Thinking"));
+    fireEvent.click(
+      within(overrides).getByText("Applied only to this session before its initial prompt."),
+    );
+    fireEvent.click(overrides);
+    expect(screen.queryByRole("dialog", { name: "Choose Create task thinking" })).toBeNull();
+
+    fireEvent.click(thinkingButton);
+    const picker = screen.getByRole("dialog", { name: "Choose Create task thinking" });
+    fireEvent.click(within(picker).getByText("high"));
+    expect(thinkingButton).toHaveTextContent("high");
+    fireEvent.click(within(overrides).getByRole("button", { name: "Clear" }));
+    expect(thinkingButton).toHaveTextContent("Use Pi default/configured thinking");
+
+    fireEvent.change(screen.getByLabelText("Epic"), { target: { value: "E0007" } });
+    fireEvent.change(screen.getByLabelText("Rough idea"), {
+      target: { value: "Proceed after clearing the thinking override." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+
+    await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
+    expect(onStart).toHaveBeenCalledWith(
+      expect.objectContaining({ category: "general" }),
+      undefined,
+    );
+  });
+
   it("passes selected model and thinking overrides to onStart", async () => {
     piRpcGetAvailableModelsSnapshotMock.mockResolvedValue({
       models: [{ provider: "openai", id: "gpt-5" }],
@@ -256,7 +294,9 @@ describe("GuidedCreateTaskModal", () => {
     fireEvent.click(screen.getByRole("button", { name: "Choose model override" }));
     const picker = screen.getByRole("dialog", { name: "Choose Create task model" });
     fireEvent.click(within(picker).getByText("openai/gpt-5"));
-    fireEvent.change(screen.getByLabelText(/Thinking/), { target: { value: "high" } });
+    fireEvent.click(screen.getByRole("button", { name: "Choose thinking override" }));
+    const thinkingPicker = screen.getByRole("dialog", { name: "Choose Create task thinking" });
+    fireEvent.click(within(thinkingPicker).getByText("high"));
     fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
 
     await waitFor(() => expect(onStart).toHaveBeenCalledTimes(1));
@@ -279,8 +319,15 @@ describe("GuidedCreateTaskModal", () => {
 
     await waitFor(() => expect(screen.getByText(/Model choices unavailable/)).toBeInTheDocument());
     expect(screen.getByRole("button", { name: "Choose model override" })).toBeDisabled();
-    // Safe-default thinking levels still render.
-    expect(screen.getByText("xhigh")).toBeInTheDocument();
+    const thinkingButton = screen.getByRole("button", { name: "Choose thinking override" });
+    expect(thinkingButton).not.toBeDisabled();
+    // Safe-default thinking levels still render through the picker.
+    fireEvent.click(thinkingButton);
+    const thinkingPicker = await screen.findByRole("dialog", {
+      name: "Choose Create task thinking",
+    });
+    expect(within(thinkingPicker).getByText("xhigh")).toBeInTheDocument();
+    fireEvent.click(within(thinkingPicker).getByRole("button", { name: "Cancel" }));
 
     fireEvent.change(screen.getByLabelText("Epic"), { target: { value: "E0007" } });
     fireEvent.change(screen.getByLabelText("Rough idea"), {

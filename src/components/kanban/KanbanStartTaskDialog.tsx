@@ -54,6 +54,7 @@ export function StartTaskConfirmationDialog({
           disabled={saving}
           legend="Optional Pi session overrides"
           modelPickerTitle="Choose Kanban Start Model"
+          thinkingPickerTitle="Choose Kanban Start Thinking"
         />
 
         <fieldset className="kanban-pushback-fields kanban-hitl-gates">

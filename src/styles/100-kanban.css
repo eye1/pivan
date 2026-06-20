@@ -583,7 +583,8 @@
 
 .kanban-transition-field,
 .kanban-transition-grid label,
-.kanban-pushback-fields label {
+.kanban-pushback-fields label,
+.kanban-start-override-field {
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -595,7 +596,8 @@
 
 .kanban-transition-field span,
 .kanban-transition-grid span,
-.kanban-pushback-fields label span {
+.kanban-pushback-fields label span,
+.kanban-start-override-label {
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -645,6 +647,7 @@
   line-height: 1.35;
 }
 
+.kanban-start-override-picker-row,
 .kanban-start-model-picker-row {
   display: flex;
   flex-wrap: wrap;
@@ -653,8 +656,18 @@
   letter-spacing: normal;
 }
 
+.kanban-start-override-picker-row .compact-button,
 .kanban-start-model-picker-row .compact-button {
+  display: inline-flex;
+  min-height: 31px;
+  align-items: center;
   justify-content: flex-start;
+}
+
+.kanban-start-override-picker-row .compact-button:first-child,
+.kanban-start-model-picker-row .compact-button:first-child {
+  flex: 1 1 190px;
+  text-align: left;
 }
 
 .kanban-start-overrides small,

@@ -500,7 +500,9 @@ describe("KanbanBoardPane", () => {
       target: { value: "gpt" },
     });
     fireEvent.click(within(picker).getByText("openai/gpt-5"));
-    fireEvent.change(within(dialog).getByLabelText(/Thinking/), { target: { value: "high" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Choose thinking override" }));
+    const thinkingPicker = screen.getByRole("dialog", { name: "Choose Kanban Start Thinking" });
+    fireEvent.click(within(thinkingPicker).getByText("high"));
     fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
 
     await waitFor(() =>
@@ -557,7 +559,12 @@ describe("KanbanBoardPane", () => {
       expect(within(dialog).getByText(/Model choices unavailable/)).toBeDefined(),
     );
     expect(within(dialog).getByRole("button", { name: "Choose model override" })).toBeDisabled();
-    expect(within(dialog).getByText("xhigh")).toBeDefined();
+    const thinkingButton = within(dialog).getByRole("button", { name: "Choose thinking override" });
+    expect(thinkingButton).toBeEnabled();
+    fireEvent.click(thinkingButton);
+    const thinkingPicker = screen.getByRole("dialog", { name: "Choose Kanban Start Thinking" });
+    expect(within(thinkingPicker).getByText("xhigh")).toBeDefined();
+    fireEvent.click(within(thinkingPicker).getByRole("button", { name: "Cancel" }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
 
     await waitFor(() =>
