@@ -130,6 +130,35 @@ function getSectionField(content: string, sectionTitle: string, label: string): 
   return line ? normalizeSingleLine(line.slice(targetPrefix.length)) : null;
 }
 
+function succeededTerminalHandoffSignal(request: EffectiveSchedulerRequest) {
+  return [
+    request.evidence,
+    request.lastOutcome,
+    request.nextAction,
+    request.resumePrompt,
+    request.traceSummary,
+  ]
+    .map((value) => normalizeSingleLine(value))
+    .filter(Boolean)
+    .join("\n");
+}
+
+function hasPrUrlOrNoPrRationale(signal: string) {
+  return (
+    /https:\/\/github\.com\/\S+\/pull\/\d+\b/.test(signal) ||
+    /\bPR:\s*N\/A\s*[—-]\s*\S/.test(signal)
+  );
+}
+
+function assertSucceededTerminalHandoffPrEvidence(request: EffectiveSchedulerRequest) {
+  if (request.runState !== "succeeded") return;
+  const signal = succeededTerminalHandoffSignal(request);
+  if (hasPrUrlOrNoPrRationale(signal)) return;
+  throw new Error(
+    "Succeeded Kanban terminal handoff evidence must include a GitHub PR URL or `PR: N/A — <reason>`.",
+  );
+}
+
 export function assertKanbanFinalizationState(kanbanContent: string) {
   const runState = getSectionField(kanbanContent, "Scheduler", "Run state");
   if (runState !== "succeeded") return;
@@ -242,6 +271,7 @@ export function buildKanbanSchedulerFiles({
   if (!normalizeSingleLine(request.traceSummary)) throw new Error("Trace summary is required.");
 
   const effectiveRequest = effectiveSchedulerRequest(request);
+  assertSucceededTerminalHandoffPrEvidence(effectiveRequest);
   const lines = ensureKanbanContent(task, existingKanbanContent, timestamp).split("\n");
   setSectionField(lines, "Mode", "Type", "Dispatcher-managed");
   setSectionField(lines, "Mode", "Autonomy level", "A3");

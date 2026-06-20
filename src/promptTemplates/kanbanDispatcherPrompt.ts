@@ -85,6 +85,13 @@ ${transitionCommand}
 
 ${buildRepoHubTaskBacklinkBlock(task)}
 
+Final operator-facing response:
+- End the session with a \`Terminal handoff\` section; this is the operator's fast task-close summary, not a replacement for canonical task-state updates.
+- The first content line under \`Terminal handoff\` must be \`PR: <url>\` when a PR exists. Do not bury the PR URL inside prose, bullets, validation text, or GitHub metadata when a PR exists.
+- If no PR applies, the first content line must be \`PR: N/A — <reason>\` with a concrete reason such as \`docs/audit-only task\`, \`local-only investigation\`, or \`blocked before source changes\`.
+- Include these fields in the terminal handoff: final task status/final state; repo/branch/base; commit SHA(s); validation commands/results; GitHub CI/check state; smoke evidence and screenshot/asset links or N/A rationale; release-note decision/fragment; terminal verifier result; PR merge state; worktree/branch cleanup state; final task/Kanban state; and the exact next action/gate.
+- Use truthful gated outcomes: PR open, Review/PR approval required, CI failed, validation/smoke failed, blocked, no-PR task, or merged/close-eligible as applicable. Do not claim Done while any preserved terminalization gate remains.
+
 Terminalization:
 - Do not leave terminal states in Coding and do not start another worker/session.
 - If a PR is open, first evaluate selected HITL gates and task/epic/repo safe-auto-merge policy; perform any allowed ordinary checked PR merge before terminal verifier close routing. An ordinary checked PR merge is not a protected-branch bypass/direct push.

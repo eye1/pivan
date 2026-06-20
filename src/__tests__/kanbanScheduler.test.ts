@@ -242,6 +242,16 @@ describe("kanbanScheduler", () => {
     expect(prompt).not.toContain("use 'scripts/kanban_session_transition.py'");
     expect(prompt).toContain("## RepoHub task");
     expect(prompt).toContain("- Task: T148 — pi-rpc-scheduler-poc");
+    expect(prompt).toContain("Final operator-facing response:");
+    expect(prompt).toContain("End the session with a `Terminal handoff` section");
+    expect(prompt).toContain("must be `PR: <url>` when a PR exists");
+    expect(prompt).toContain("Do not bury the PR URL inside prose");
+    expect(prompt).toContain("must be `PR: N/A — <reason>`");
+    expect(prompt).toContain("final task status/final state");
+    expect(prompt).toContain("terminal verifier result");
+    expect(prompt).toContain("worktree/branch cleanup state");
+    expect(prompt).toContain("final task/Kanban state");
+    expect(prompt).toContain("exact next action/gate");
     expect(prompt).toContain("Terminalization:");
     expect(prompt).toContain("Do not leave terminal states in Coding");
     expect(prompt).toContain(
@@ -391,7 +401,8 @@ describe("kanbanScheduler", () => {
           "PR #20 opened, safe auto-merge preconditions satisfied, merged PR #20, post-merge smoke passed.",
         nextAction: "All lifecycle requirements complete; await operator close confirmation.",
         resumePrompt: "Review recorded validation and smoke evidence.",
-        evidence: "PR #20 merged; CI green; validation and dev-app smoke passed.",
+        evidence:
+          "Terminal handoff: PR: https://github.com/spletnik/repohub-gui/pull/20; PR #20 merged; CI green; validation and dev-app smoke passed.",
         traceSummary: "Worker safely merged PR #20 and recorded post-merge smoke.",
       },
     });
@@ -401,6 +412,51 @@ describe("kanbanScheduler", () => {
     expect(built.kanbanContent).toContain("**Substate:** Complete");
     expect(built.kanbanContent).not.toContain("**Current lane:** Review/PR");
     expect(built.kanbanContent).not.toContain("**Substate:** PR open");
+  });
+
+  it("requires succeeded terminal handoff evidence to include a PR URL or explicit no-PR rationale", () => {
+    expect(() =>
+      buildKanbanSchedulerFiles({
+        task: task(),
+        existingKanbanContent: "# Kanban\n",
+        existingTraceContent: "# Trace\n",
+        timestamp: "2026-06-05 11:07",
+        request: {
+          runState: "succeeded",
+          runId: "workflow-20260605-101500",
+          attempt: 1,
+          controller: "gui-kanban-one-click",
+          lastOutcome: "Task completed and validation passed.",
+          nextAction: "Close task.",
+          resumePrompt: "Review evidence.",
+          evidence: "Validation and smoke passed.",
+          traceSummary: "Worker completed task.",
+        },
+      }),
+    ).toThrow(/GitHub PR URL or `PR: N\/A/);
+
+    const noPr = buildKanbanSchedulerFiles({
+      task: task(),
+      existingKanbanContent: "# Kanban\n",
+      existingTraceContent: "# Trace\n",
+      timestamp: "2026-06-05 11:08",
+      request: {
+        runState: "succeeded",
+        runId: "workflow-20260605-101501",
+        attempt: 1,
+        controller: "gui-kanban-one-click",
+        lastOutcome: "Docs-only audit task completed.",
+        nextAction: "Close task.",
+        resumePrompt: "Review recorded audit evidence.",
+        evidence:
+          "Terminal handoff:\nPR: N/A — docs/audit-only task with no source branch. Validation passed.",
+        traceSummary: "Worker completed no-PR task.",
+      },
+    });
+
+    expect(noPr.kanbanContent).toContain(
+      "**Evidence:** Terminal handoff: PR: N/A — docs/audit-only task with no source branch. Validation passed.",
+    );
   });
 
   it("rejects stale card-facing state for succeeded finalization", () => {
