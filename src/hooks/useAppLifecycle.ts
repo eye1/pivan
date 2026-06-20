@@ -19,6 +19,7 @@ const SIDEBAR_TAB_SHORTCUTS: Record<string, SidebarView> = {
   "1": "tasks",
   "2": "project",
   "3": "diff",
+  "4": "pi-sessions",
 };
 
 export function useAppLifecycle() {

@@ -40,7 +40,7 @@ src/
 ├── surfaces/              ← one surface component per file
 │   ├── Sidebar.tsx
 │   ├── EditorArea.tsx
-│   ├── PiSessionPanel.tsx
+│   ├── PiSessionPanel.tsx      ← Pi session shell/provider + Sidebar list/Cockpit dock
 │   └── TaskCockpitPane.tsx
 ├── components/            ← sub-components scoped to specific surfaces
 ├── lib/                   ← pure non-React logic modules
@@ -119,23 +119,22 @@ Checklist parsing reads status from the first `**Status:** ...` or `## Status: .
 
 ```text
 ┌──────────────┬────────────────────────────────────────┐
-│   Sidebar    │         Editor / Cockpit tabs           │
-│  tasks/files │                                         │
-│    / diff    │                                         │
-├──────────────┴────────────────────────────────────────┤
-│              Pi RPC session panel (tabs)               │
-└────────────────────────────────────────────────────────┘
+│   Sidebar    │         Editor / Cockpit / Kanban       │
+│ tasks/files/ │   Cockpit Session tab hosts Pi Harness  │
+│ diff/pi tabs │                                        │
+└──────────────┴────────────────────────────────────────┘
 ```
 
-Sidebar and Pi panel dimensions are user-resizable and persisted as UI preferences.
+The Sidebar width is user-resizable and persisted as a UI preference. Pi session navigation lives in the Sidebar Pi Sessions tab; the full Pi Harness UI is docked in the Cockpit Session tab.
 
 ### Sidebar views
 
-| View  | Purpose                                                  |
-| ----- | -------------------------------------------------------- |
-| Tasks | Epic/task tree with status badges; opens task artifacts. |
-| Files | Project tree with expand/collapse and fuzzy search.      |
-| Diff  | Changed-file list and read-only git diffs.               |
+| View        | Purpose                                                        |
+| ----------- | -------------------------------------------------------------- |
+| Tasks       | Epic/task tree with status badges; opens task artifacts.       |
+| Files       | Project tree with expand/collapse and fuzzy search.            |
+| Diff        | Changed-file list and read-only git diffs.                     |
+| Pi Sessions | Active Pi RPC session list with select, rename, close controls. |
 
 ### Editor tab variants
 
@@ -161,8 +160,9 @@ RepoHub uses static React diff tables instead of Monaco diff editors for read-on
 
 ## Live cockpit model
 
-The cockpit is a read-only singleton tab. It can show these task tabs:
+The cockpit is a singleton tab with a first **Session** tab for the live Pi Harness plus read-only task/activity tabs:
 
+- **Session** — full live/selected Pi Harness UI: activity feed, prompt/input, questions, model/settings/session-tree controls, slash commands, autocomplete, and focus handling.
 - **General** — latest assistant markdown, failed tool calls, docs read, collapsed non-file tool-call entries.
 - **Checklist** — parsed active checklist.
 - **Trace** — parsed trace checkpoints.
@@ -179,7 +179,7 @@ There is no embedded terminal support: no PTY commands, no xterm surface, no ter
 
 Kanban-started Pi RPC sessions store explicit task context in `harnessSlice.piRpcSessionContextByCockpitId[sid]`; cockpit selectors prefer that context so heuristic activity cannot retarget the session. Manual Pi sessions use fallback `sessionsSlice.byId[sid].taskPath`. File-watcher `.lock` events can activate a task only for the live registered Pi RPC cockpit session and only when they do not conflict with explicit Kanban context.
 
-Clicking a Pi tab dispatches one user fact (`userLiveSessionChanged(sid)`). It does not change sidebar selection or active editor tabs. The cockpit re-derives content from the new live session if the user has opened it.
+Clicking a Pi session in the Sidebar Pi Sessions tab dispatches one user fact (`userLiveSessionChanged(sid)`). It does not change sidebar task selection or active editor tabs. The cockpit re-derives content from the new live session if the user has opened it.
 
 ## Event-source summary
 
@@ -187,7 +187,7 @@ The complete contract is in [`integration-event-sources.md`](integration-event-s
 
 | Source                        | Effect                                                              |
 | ----------------------------- | ------------------------------------------------------------------- |
-| Pi prompt/RPC activity        | Starts Pi panel running state and cockpit turn facts.               |
+| Pi prompt/RPC activity        | Starts Pi session running state and cockpit turn facts.             |
 | `pi-rpc:done` / idle          | Closes the current cockpit turn.                                    |
 | `pi-rpc:file-editing`         | Sets `editingNowPath` for cockpit activity.                         |
 | `pi-rpc:file-edited`          | Records edit/write diff facts and refreshes touched open tabs.      |
@@ -198,14 +198,14 @@ The complete contract is in [`integration-event-sources.md`](integration-event-s
 
 No external event type may open, hide, retarget, or activate a UI surface.
 
-## Pi Harness panel key files
+## Pi session shell and Harness key files
 
 | File                              | Purpose                                                                            |
 | --------------------------------- | ---------------------------------------------------------------------------------- |
 | `src-tauri/src/pi_rpc_ops.rs`     | RPC subprocess manager, event parsing, command translation, edit-location capture. |
-| `src/surfaces/PiSessionPanel.tsx` | Pi tab/session panel shell.                                                        |
-| `src/surfaces/PiHarnessPanel.tsx` | Activity feed, prompt, model/settings/session tree controls.                       |
-| `src/store/slices/piRpcSlice.ts`  | Multi-session Pi panel state.                                                      |
+| `src/surfaces/PiSessionPanel.tsx` | Pi session shell/provider, Sidebar session list, Cockpit harness dock, dev-bridge open/send routing. |
+| `src/surfaces/PiHarnessPanel.tsx` | Activity feed, prompt, model/settings/session tree controls.                                      |
+| `src/store/slices/piRpcSlice.ts`  | Multi-session Pi runtime state.                                                                    |
 | `src/services/piRpc.ts`           | Typed Tauri invoke wrappers.                                                       |
 | `src/hooks/usePiRpcEvents.ts`     | Tauri event subscriptions and routing.                                             |
 | `src/lib/pi.ts`                   | Pure panel/RPC helper functions.                                                   |
@@ -240,7 +240,7 @@ The Kanban board is the app landing surface on fresh launch/restart. `EditorArea
 
 Ownership notes for this surface:
 
-- The board pane lives under `components/` (not `surfaces/`) because it is mounted inside the editor area as the landing tab rather than being a top-level shell surface like the sidebar or Pi panel.
+- The board pane lives under `components/` (not `surfaces/`) because it is mounted inside the editor area as the landing tab rather than being a top-level shell surface like the Sidebar or Pi session shell.
 - Kanban logic is pure and lives in `lib/kanban*.ts`; UI sub-components under `components/kanban/` consume it and never duplicate scheduling/transition rules.
 - Autonomy/HITL-gate state is authored into `kanban.md`, parsed by the Rust parser, and read back through `TaskSummary.kanban`; the UI displays and transitions it but does not re-derive the canonical rules.
 - Dispatcher session context follows the same harness-fact/user-fact boundary as the rest of the Pi RPC surface — see [`state-architecture.md`](state-architecture.md) rather than restating the rule here.
@@ -249,7 +249,7 @@ Ownership notes for this surface:
 
 Pi RPC and file-watcher facts own live cockpit data. The GUI intentionally does not persist an active task across restarts. On startup, task selection is blank and the editor lands on the Kanban board projection until user or live-session activity says otherwise.
 
-Persisted UI preferences are deliberately limited to preference-like values such as hidden done tasks, sidebar visibility/width, and Pi panel height. Do not add localStorage keys for active task/epic/session selection; that would recreate stale phantom state after restart.
+Persisted UI preferences are deliberately limited to preference-like values such as hidden done tasks, sidebar visibility/width, and default Pi model/thinking preferences. Do not add localStorage keys for active task/epic/session selection; that would recreate stale phantom state after restart.
 
 ## Removed runtime paths
 

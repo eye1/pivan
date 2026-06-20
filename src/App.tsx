@@ -13,7 +13,7 @@ import { selectWorkspaceError, selectSidebarHidden } from "./store/selectors/uiP
 import type { ProjectTreeNode } from "./types";
 import { Sidebar } from "./surfaces/Sidebar";
 import { EditorArea } from "./surfaces/EditorArea";
-import { PiSessionPanel } from "./surfaces/PiSessionPanel";
+import { PiSessionShellProvider } from "./surfaces/PiSessionPanel";
 import { WorkspaceSetupWizard } from "./components/WorkspaceSetupWizard";
 import { loadWorkspaceFromCurrentDirectory } from "./store/thunks/workspaceThunks";
 
@@ -40,13 +40,7 @@ function App() {
 
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
-  const {
-    sidebarWidth,
-    piPanelHeight,
-    workspaceLayoutRef,
-    startSidebarResize,
-    startPiPanelResize,
-  } = useShellLayout();
+  const { sidebarWidth, workspaceLayoutRef, startSidebarResize } = useShellLayout();
 
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
   const fileSearchInputRef = useRef<HTMLInputElement | null>(null);
@@ -79,128 +73,117 @@ function App() {
   // Render
 
   return (
-    <div
-      className="app-shell"
-      style={{
-        ["--sidebar-width" as string]: `${sidebarWidth}px`,
-      }}
-    >
-      {workspaceError ? (
-        <div className="error-banner">
-          <span className="error-banner-message">{workspaceError}</span>
-          <button
-            type="button"
-            className="error-banner-dismiss"
-            onClick={() => dispatch(workspaceErrorSet(null))}
-          >
-            ×
-          </button>
-        </div>
-      ) : null}
-      {notifications.map((n) => (
-        <div key={n.id} className={`notification-banner ${n.type}`}>
-          <span className="notification-banner-message">{n.message}</span>
-          <button
-            type="button"
-            className="notification-banner-dismiss"
-            onClick={() => dispatch(notificationDismiss(n.id))}
-          >
-            ×
-          </button>
-        </div>
-      ))}
-
+    <PiSessionShellProvider>
       <div
-        className="window-drag-strip"
-        data-tauri-drag-region
-        aria-hidden="true"
-        title="Drag to move the window"
-        onMouseDown={startWindowDrag}
-      />
-      <div
-        className="control-area-window-drag-target"
-        data-tauri-drag-region
-        aria-hidden="true"
-        onMouseDown={startWindowDrag}
-      />
-
-      <main
-        ref={workspaceLayoutRef}
-        className="workspace-layout"
+        className="app-shell"
         style={{
           ["--sidebar-width" as string]: `${sidebarWidth}px`,
-          ["--pi-panel-height" as string]: `${piPanelHeight}px`,
         }}
       >
-        {!workspace ? (
-          <WorkspaceSetupWizard
-            onWorkspaceReady={() => {
-              void dispatch(loadWorkspaceFromCurrentDirectory());
-            }}
-          />
-        ) : null}
-        <div className={`top-layout${sidebarHidden ? " sidebar-collapsed" : ""}`}>
-          <Sidebar
-            isFileSearchVisible={isFileSearchVisible}
-            setIsFileSearchVisible={setIsFileSearchVisible}
-            fileSearchQuery={fileSearchQuery}
-            setFileSearchQuery={setFileSearchQuery}
-            fileSearchResults={fileSearchResults}
-            isSearchingFiles={isSearchingFiles}
-            projectTreeRef={projectTreeRef as RefObject<TreeApi<ProjectTreeNode> | null>}
-            fileSearchInputRef={fileSearchInputRef as RefObject<HTMLInputElement | null>}
-          />
-
-          <div
-            className="panel-resizer vertical-resizer"
-            onMouseDown={startSidebarResize}
-            role="separator"
-            aria-orientation="vertical"
-            aria-label="Resize sidebar"
-          >
+        {workspaceError ? (
+          <div className="error-banner">
+            <span className="error-banner-message">{workspaceError}</span>
             <button
-              className="sidebar-collapse-btn"
-              onClick={(e) => {
-                e.stopPropagation();
-                dispatch(sidebarHiddenSet(true));
-              }}
-              title="Hide sidebar"
-              aria-label="Hide sidebar"
+              type="button"
+              className="error-banner-dismiss"
+              onClick={() => dispatch(workspaceErrorSet(null))}
             >
-              ◀
+              ×
             </button>
           </div>
-
-          <button
-            className="sidebar-show-toggle"
-            onClick={() => dispatch(sidebarHiddenSet(false))}
-            title="Show sidebar"
-            aria-label="Show sidebar"
-          >
-            ▶
-          </button>
-
-          <EditorArea />
-        </div>
+        ) : null}
+        {notifications.map((n) => (
+          <div key={n.id} className={`notification-banner ${n.type}`}>
+            <span className="notification-banner-message">{n.message}</span>
+            <button
+              type="button"
+              className="notification-banner-dismiss"
+              onClick={() => dispatch(notificationDismiss(n.id))}
+            >
+              ×
+            </button>
+          </div>
+        ))}
 
         <div
-          className="panel-resizer horizontal-resizer"
-          onMouseDown={startPiPanelResize}
-          role="separator"
-          aria-orientation="horizontal"
-          aria-label="Resize Pi session panel"
+          className="window-drag-strip"
+          data-tauri-drag-region
+          aria-hidden="true"
+          title="Drag to move the window"
+          onMouseDown={startWindowDrag}
+        />
+        <div
+          className="control-area-window-drag-target"
+          data-tauri-drag-region
+          aria-hidden="true"
+          onMouseDown={startWindowDrag}
         />
 
-        <section className="panel bottom-panel">
-          <PiSessionPanel />
-        </section>
-      </main>
+        <main
+          ref={workspaceLayoutRef}
+          className="workspace-layout"
+          style={{
+            ["--sidebar-width" as string]: `${sidebarWidth}px`,
+          }}
+        >
+          {!workspace ? (
+            <WorkspaceSetupWizard
+              onWorkspaceReady={() => {
+                void dispatch(loadWorkspaceFromCurrentDirectory());
+              }}
+            />
+          ) : null}
+          <div className={`top-layout${sidebarHidden ? " sidebar-collapsed" : ""}`}>
+            <Sidebar
+              isFileSearchVisible={isFileSearchVisible}
+              setIsFileSearchVisible={setIsFileSearchVisible}
+              fileSearchQuery={fileSearchQuery}
+              setFileSearchQuery={setFileSearchQuery}
+              fileSearchResults={fileSearchResults}
+              isSearchingFiles={isSearchingFiles}
+              projectTreeRef={projectTreeRef as RefObject<TreeApi<ProjectTreeNode> | null>}
+              fileSearchInputRef={fileSearchInputRef as RefObject<HTMLInputElement | null>}
+            />
 
-      <CreateEntryModal />
-      <DeleteEntryModal />
-      <RecentsPickerModal />
-      <AiMessagesPickerModal />
-    </div>
+            <div
+              className="panel-resizer vertical-resizer"
+              onMouseDown={startSidebarResize}
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Resize sidebar"
+            >
+              <button
+                className="sidebar-collapse-btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  dispatch(sidebarHiddenSet(true));
+                }}
+                title="Hide sidebar"
+                aria-label="Hide sidebar"
+              >
+                ◀
+              </button>
+            </div>
+
+            <button
+              className="sidebar-show-toggle"
+              onClick={() => dispatch(sidebarHiddenSet(false))}
+              title="Show sidebar"
+              aria-label="Show sidebar"
+            >
+              ▶
+            </button>
+
+            <EditorArea />
+          </div>
+        </main>
+
+        <CreateEntryModal />
+        <DeleteEntryModal />
+        <RecentsPickerModal />
+        <AiMessagesPickerModal />
+      </div>
+    </PiSessionShellProvider>
   );
 }
 

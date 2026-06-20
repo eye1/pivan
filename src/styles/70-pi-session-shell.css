@@ -3,24 +3,23 @@
   font-weight: 700;
 }
 
-.pi-session-panel-body {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  background: #26282c;
+.pi-session-hidden-runtime-host {
+  position: fixed;
+  left: -10000px;
+  top: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
 }
 
-.pi-session-layout {
-  display: grid;
-  grid-template-columns: 108px minmax(0, 1fr);
-  gap: 4px;
+.pi-sessions-sidebar-surface,
+.task-cockpit-session-tab,
+.pi-session-cockpit-dock {
+  display: flex;
+  flex-direction: column;
   flex: 1;
-  min-height: 0;
-}
-
-.pi-session-tab-column {
-  display: flex;
-  flex-direction: column;
   min-height: 0;
 }
 
@@ -36,6 +35,13 @@
 .pi-session-tab-button {
   padding: 5px 6px;
   background: #313336;
+}
+
+.pi-session-sidebar-list .pi-session-tab-button {
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
 }
 
 .pi-session-tab-main {
@@ -57,6 +63,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
   max-width: 100%;
+}
+
+.pi-session-tab-subtitle {
+  color: var(--text-muted);
+  font-size: 10px;
+  text-transform: capitalize;
 }
 
 @keyframes status-pulse {
@@ -95,8 +107,14 @@
 .pi-session-stack {
   min-height: 0;
   display: flex;
+  flex: 1;
   flex-direction: column;
   position: relative;
+}
+
+.pi-session-stack--cockpit {
+  background: #1a1b1e;
+  border-radius: 8px;
 }
 
 .diff-viewer-pane {
@@ -136,6 +154,19 @@
   font-size: 13px;
   color: #c2c5cc;
   background: #26282c;
+}
+
+.pi-session-placeholder--cockpit {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  justify-content: center;
+  padding: 24px;
+}
+
+.pi-sessions-shortcut-hint {
+  font-size: 11px;
 }
 
 .pi-session-line {

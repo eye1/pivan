@@ -8,7 +8,6 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
   return {
     sidebarView: "tasks",
     sidebarWidth: 310,
-    piPanelHeight: 260,
     hideDone: false,
     activeCockpitRailPanel: "checklist",
     sidebarHidden: false,
@@ -47,9 +46,8 @@ describe("uiPrefsSlice — initial state", () => {
     const state = reducer(undefined, { type: "@@INIT" });
     expect(state.sidebarView).toBe("tasks");
     expect(state.sidebarWidth).toBe(310);
-    expect(state.piPanelHeight).toBe(260);
     expect(state.hideDone).toBe(false);
-    expect(state.activeCockpitRailPanel).toBe("general");
+    expect(state.activeCockpitRailPanel).toBe("session");
     expect(state.sidebarHidden).toBe(false);
     expect(state.defaultPiModel).toBeNull();
     expect(state.cockpitVisible).toBe(false);
@@ -84,18 +82,6 @@ describe("uiPrefsSlice — sidebarWidthChanged", () => {
 });
 
 // ---------------------------------------------------------------------------
-// piPanelHeightChanged
-// ---------------------------------------------------------------------------
-
-describe("uiPrefsSlice — piPanelHeightChanged", () => {
-  it("updates Pi panel height and persists", () => {
-    const state = reducer(undefined, actions.piPanelHeightChanged(350));
-    expect(state.piPanelHeight).toBe(350);
-    expect(localStorage.setItem).toHaveBeenCalledWith("repohub-gui.pi-panel-height", "350");
-  });
-});
-
-// ---------------------------------------------------------------------------
 // hideDoneToggled
 // ---------------------------------------------------------------------------
 
@@ -120,6 +106,11 @@ describe("uiPrefsSlice — cockpitRailPanelSet", () => {
   it("switches active cockpit tab", () => {
     const state = reducer(undefined, actions.cockpitRailPanelSet("diff"));
     expect(state.activeCockpitRailPanel).toBe("diff");
+  });
+
+  it("switches to the Session cockpit tab", () => {
+    const state = reducer(undefined, actions.cockpitRailPanelSet("session"));
+    expect(state.activeCockpitRailPanel).toBe("session");
   });
 });
 

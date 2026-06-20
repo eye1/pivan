@@ -48,7 +48,7 @@ export function SettingsModal({
             Settings
           </h2>
           <p id="pi-settings-description" className="pi-settings-intro">
-            Tune session preferences without leaving the active Pi panel.
+            Tune session preferences without leaving the active Pi session.
           </p>
         </div>
         <div className="pi-settings-list">

@@ -54,6 +54,9 @@ describe("useAppLifecycle shortcuts", () => {
 
     fireEvent.keyDown(input, { key: "1", metaKey: true });
     expect(store.getState().uiPrefs.sidebarView).toBe("tasks");
+
+    fireEvent.keyDown(input, { key: "4", metaKey: true });
+    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
   });
 
   it("does not intercept Ctrl or modified numeric shortcuts", () => {
@@ -62,6 +65,8 @@ describe("useAppLifecycle shortcuts", () => {
     fireEvent.keyDown(window, { key: "2", ctrlKey: true });
     fireEvent.keyDown(window, { key: "3", metaKey: true, shiftKey: true });
     fireEvent.keyDown(window, { key: "1", metaKey: true, altKey: true });
+    fireEvent.keyDown(window, { key: "4", ctrlKey: true });
+    fireEvent.keyDown(window, { key: "4", metaKey: true, shiftKey: true });
 
     expect(store.getState().uiPrefs.sidebarView).toBe("tasks");
   });

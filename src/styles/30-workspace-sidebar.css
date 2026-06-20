@@ -1,6 +1,5 @@
 .workspace-layout {
   --sidebar-width: 320px;
-  --pi-panel-height: 260px;
   --sidebar-traffic-light-clearance: 16px;
   display: flex;
   flex-direction: column;
@@ -23,8 +22,7 @@
 }
 
 .left-sidebar,
-.editor-panel,
-.bottom-panel {
+.editor-panel {
   border-radius: 10px;
   min-height: 0;
 }
@@ -39,10 +37,6 @@
 
 .left-sidebar {
   padding-top: var(--sidebar-traffic-light-clearance, 12px);
-}
-
-.bottom-panel {
-  height: var(--pi-panel-height);
 }
 
 .panel {
@@ -104,11 +98,6 @@
   color: var(--text-main);
   background: #3a3c40;
   border-color: var(--text-muted);
-}
-
-.horizontal-resizer {
-  height: 1px;
-  cursor: row-resize;
 }
 
 .panel-header {

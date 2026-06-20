@@ -41,6 +41,7 @@ import { ProjectTreePanel } from "../components/ProjectTreePanel";
 import { EpicTaskGroup } from "../components/EpicTaskGroup";
 import { DiffRepoGroup } from "../components/DiffRepoGroup";
 import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";
+import { PiSessionsSidebarPane } from "./PiSessionPanel";
 
 // Sidebar — left panel (tasks / files / diff views + nav tabs)
 //
@@ -223,6 +224,31 @@ export function Sidebar({
             </span>
             <span className="tab-shortcut" aria-hidden="true">
               ⌘3
+            </span>
+          </button>
+          <button
+            className={
+              sidebarView === "pi-sessions"
+                ? "tab sidebar-tab-button active"
+                : "tab sidebar-tab-button"
+            }
+            onClick={() => dispatch(sidebarViewChanged("pi-sessions"))}
+            title="Pi Sessions (⌘4)"
+            aria-label="Pi Sessions (⌘4)"
+          >
+            <span className="tab-icon" aria-hidden="true">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5">
+                <path d="M3.2 4.5h9.6v5.4H3.2z" strokeLinejoin="round" />
+                <path d="M5 12.2h6" strokeLinecap="round" />
+                <path d="M6.2 9.9 5.6 12.2" strokeLinecap="round" />
+                <path d="M9.8 9.9 10.4 12.2" strokeLinecap="round" />
+                <path d="M6 6.2h.01" strokeLinecap="round" />
+                <path d="M10 6.2h.01" strokeLinecap="round" />
+                <path d="M6.5 8.2h3" strokeLinecap="round" />
+              </svg>
+            </span>
+            <span className="tab-shortcut" aria-hidden="true">
+              ⌘4
             </span>
           </button>
         </div>
@@ -613,6 +639,8 @@ export function Sidebar({
                 </div>
               )}
             </section>
+          ) : sidebarView === "pi-sessions" ? (
+            <PiSessionsSidebarPane />
           ) : (
             <EmptyState
               title="Task explorer unavailable"

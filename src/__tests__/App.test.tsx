@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import type { ReactNode } from "react";
 import { beforeEach, describe, it, expect, vi } from "vitest";
 
 // App.tsx imports ~12 custom hooks and Tauri services at module level.
@@ -50,7 +51,6 @@ vi.mock("../store/hooks", () => ({
       uiPrefs: {
         sidebarView: "tasks",
         sidebarWidth: 310,
-        piPanelHeight: 260,
         hideDone: false,
         activeCockpitRailPanel: "checklist",
         sidebarHidden: false,
@@ -123,8 +123,6 @@ vi.mock("../hooks/useUiPreferences", () => ({
     setSidebarView: vi.fn(),
     sidebarWidth: 310,
     setSidebarWidth: vi.fn(),
-    piPanelHeight: 260,
-    setPiPanelHeight: vi.fn(),
     hideDone: false,
     setHideDone: vi.fn(),
     activeCockpitRailPanel: "checklist" as const,
@@ -203,7 +201,6 @@ vi.mock("../hooks/useCockpitSessionState", () => ({
 vi.mock("../hooks/usePanelResize", () => ({
   usePanelResize: () => ({
     startSidebarResize: vi.fn(),
-    startPiPanelResize: vi.fn(),
   }),
 }));
 
@@ -220,7 +217,7 @@ vi.mock("../surfaces/EditorArea", () => ({
 }));
 
 vi.mock("../surfaces/PiSessionPanel", () => ({
-  PiSessionPanel: () => null,
+  PiSessionShellProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
 describe("App", () => {

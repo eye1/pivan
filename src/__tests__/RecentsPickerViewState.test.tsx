@@ -5,6 +5,7 @@ import { Provider } from "react-redux";
 import { createTestStore } from "./factories/store";
 import { EditorArea } from "../surfaces/EditorArea";
 import { RecentsPickerModal } from "../components/RecentsPickerModal";
+import { PiSessionShellContext, type PiSessionShellContextValue } from "../hooks/usePiSessionShell";
 import { fileOpened } from "../store/slices/recentsSlice";
 import { tabMarkdownModeChanged, tabOpened, userTabActivated } from "../store/slices/tabsSlice";
 import { userRecentsPickerShown } from "../store/slices/uiPrefsSlice";
@@ -87,6 +88,21 @@ vi.mock("../hooks/useDictation", () => ({
   }),
 }));
 
+const piSessionShellTestValue: PiSessionShellContextValue = {
+  tabs: [],
+  activePiSessionId: null,
+  effectiveActivePiSessionId: null,
+  activeTab: null,
+  focusCounter: 0,
+  canOpenPiSession: true,
+  openPiSession: vi.fn(() => "pi-session-test"),
+  selectPiSession: vi.fn(),
+  renamePiSession: vi.fn(),
+  promptRenamePiSession: vi.fn(),
+  closePiSession: vi.fn(async () => undefined),
+  registerHarnessHost: vi.fn(),
+};
+
 function makeTab(path: string, name: string, content: string, isMarkdown = false): OpenTab {
   return {
     id: `project:${path}`,
@@ -124,8 +140,10 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
 
     render(
       <Provider store={store}>
-        <EditorArea />
-        <RecentsPickerModal />
+        <PiSessionShellContext.Provider value={piSessionShellTestValue}>
+          <EditorArea />
+          <RecentsPickerModal />
+        </PiSessionShellContext.Provider>
       </Provider>,
     );
 
@@ -197,8 +215,10 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
 
     render(
       <Provider store={store}>
-        <EditorArea />
-        <RecentsPickerModal />
+        <PiSessionShellContext.Provider value={piSessionShellTestValue}>
+          <EditorArea />
+          <RecentsPickerModal />
+        </PiSessionShellContext.Provider>
       </Provider>,
     );
 

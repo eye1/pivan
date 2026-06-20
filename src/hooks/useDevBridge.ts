@@ -138,7 +138,7 @@ export function useDevBridge() {
           return { ok: true, toggled: "cockpit" };
         case "open-pi-session":
         case "send-pi-input":
-          // PiSessionPanel owns Pi tab local state, so these commands report there.
+          // PiSessionShellProvider owns Pi session shell state, so these commands report there.
           return null;
         case "click-selector": {
           if (!command.selector) {

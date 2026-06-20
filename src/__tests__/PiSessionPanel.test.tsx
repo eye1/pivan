@@ -2,9 +2,13 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
-import React from "react";
 import { renderWithProviders } from "./test-utils";
-import { PiSessionPanel } from "../surfaces/PiSessionPanel";
+import {
+  PiSessionHarnessDock,
+  PiSessionShellProvider,
+  PiSessionsSidebarPane,
+} from "../surfaces/PiSessionPanel";
+import { usePiSessionShell } from "../hooks/usePiSessionShell";
 import { tabsSlice } from "../store/slices/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
@@ -79,9 +83,8 @@ function createStore(overrides: Record<string, unknown> = {}) {
       uiPrefs: {
         sidebarView: "tasks",
         sidebarWidth: 280,
-        piPanelHeight: 300,
         hideDone: false,
-        activeCockpitRailPanel: "checklist",
+        activeCockpitRailPanel: "session",
         notifications: [],
         workspaceError: null,
         sidebarHidden: false,
@@ -120,10 +123,33 @@ function createStore(overrides: Record<string, unknown> = {}) {
   });
 }
 
+function PiSessionPanelHarness() {
+  const { canOpenPiSession, openPiSession } = usePiSessionShell();
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => openPiSession({ showCockpit: true })}
+        disabled={!canOpenPiSession}
+        title="New Pi Harness Session"
+      >
+        🤖
+      </button>
+      <PiSessionsSidebarPane />
+      <PiSessionHarnessDock />
+    </>
+  );
+}
+
 function renderPiSessionPanel(store = createStore()) {
   return {
     store,
-    ...renderWithProviders(React.createElement(PiSessionPanel), { store }),
+    ...renderWithProviders(
+      <PiSessionShellProvider>
+        <PiSessionPanelHarness />
+      </PiSessionShellProvider>,
+      { store },
+    ),
   };
 }
 
@@ -179,9 +205,8 @@ describe("PiSessionPanel", () => {
       uiPrefs: {
         sidebarView: "tasks",
         sidebarWidth: 280,
-        piPanelHeight: 300,
         hideDone: false,
-        activeCockpitRailPanel: "checklist",
+        activeCockpitRailPanel: "session",
         notifications: [],
         workspaceError: null,
         sidebarHidden: false,
@@ -211,9 +236,8 @@ describe("PiSessionPanel", () => {
       uiPrefs: {
         sidebarView: "tasks",
         sidebarWidth: 280,
-        piPanelHeight: 300,
         hideDone: false,
-        activeCockpitRailPanel: "checklist",
+        activeCockpitRailPanel: "session",
         notifications: [],
         workspaceError: null,
         sidebarHidden: false,
@@ -439,9 +463,10 @@ describe("PiSessionPanel", () => {
 
     await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
     const previousLabel = screen.getByRole("tab").textContent?.replace("×", "");
-    fireEvent.doubleClick(screen.getByTitle("Double-click or press F2 to rename this Pi tab"));
+    fireEvent.doubleClick(screen.getByTitle("Double-click or press F2 to rename this Pi session"));
 
-    expect(promptSpy).toHaveBeenCalledWith("Rename Pi tab", previousLabel);
+    expect(previousLabel).toContain("connected");
+    expect(promptSpy).toHaveBeenCalledWith("Rename Pi tab", expect.stringMatching(/^Pi \d+$/));
     expect(screen.getByText("Renamed Pi")).toBeDefined();
     promptSpy.mockRestore();
   });
@@ -475,7 +500,7 @@ describe("PiSessionPanel", () => {
         screen.getByRole("tab", { name: /T183 kanban-pi-session-tab-task-naming/ }),
       ).toBeDefined(),
     );
-    fireEvent.doubleClick(screen.getByTitle("Double-click or press F2 to rename this Pi tab"));
+    fireEvent.doubleClick(screen.getByTitle("Double-click or press F2 to rename this Pi session"));
 
     expect(screen.getByText("Operator label")).toBeDefined();
 
@@ -533,6 +558,6 @@ describe("PiSessionPanel", () => {
       workspace: { summary: null, directoryEntries: {}, expandedPaths: [], loadingDirectories: [] },
     });
     const { container } = renderPiSessionPanel(store);
-    expect(container.querySelector(".pi-session-panel-body")).toBeDefined();
+    expect(container.querySelector(".pi-sessions-sidebar-surface")).toBeDefined();
   });
 });

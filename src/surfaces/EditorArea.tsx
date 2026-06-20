@@ -26,7 +26,7 @@ import {
   agentDiffTabUpdated,
   userTabActivated,
 } from "../store/slices/tabsSlice";
-import { userCockpitShown } from "../store/slices/uiPrefsSlice";
+import { cockpitRailPanelSet, userCockpitShown } from "../store/slices/uiPrefsSlice";
 import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
 import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
@@ -35,6 +35,7 @@ import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../lib/k
 import { EmptyState } from "../sharedComponents";
 import { resolveTabMarkdownMode } from "../lib/editor";
 import { TaskCockpitPane } from "./TaskCockpitPane";
+import { usePiSessionShell } from "../hooks/usePiSessionShell";
 import { TabEditorPane } from "./TabEditorPane";
 import { KanbanBoardPane, type KanbanFilterToolbarState } from "../components/KanbanBoardPane";
 import { AboutDialog } from "../components/AboutDialog";
@@ -202,6 +203,7 @@ export function EditorArea() {
   const [showGuidedCreateTask, setShowGuidedCreateTask] = useState(false);
   const [kanbanFilterToolbarState, setKanbanFilterToolbarState] =
     useState<KanbanFilterToolbarState | null>(null);
+  const { openPiSession, canOpenPiSession } = usePiSessionShell();
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
@@ -290,6 +292,14 @@ export function EditorArea() {
     setShowGuidedCreateTask(true);
   }, []);
 
+  const handleNewPiSession = useCallback(() => {
+    hideKanbanBoard();
+    dispatch(cockpitRailPanelSet("session"));
+    dispatch(userCockpitShown());
+    dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+    openPiSession({ showCockpit: true });
+  }, [dispatch, hideKanbanBoard, openPiSession]);
+
   const handleKanbanFilterToolbarStateChange = useCallback(
     (state: KanbanFilterToolbarState | null) => setKanbanFilterToolbarState(state),
     [],
@@ -315,16 +325,28 @@ export function EditorArea() {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const isCommandOnly = event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
-      if (isCommandOnly && event.key === "5") {
+      if (isCommandOnly && event.key === "6") {
         event.preventDefault();
         event.stopPropagation();
         openKanbanBoard();
         return;
       }
-      if (isCommandOnly && event.key === "4") {
+      if (isCommandOnly && event.key === "5") {
         event.preventDefault();
         event.stopPropagation();
         handleCockpitToggle();
+        return;
+      }
+      if (
+        event.metaKey &&
+        !event.ctrlKey &&
+        !event.altKey &&
+        event.shiftKey &&
+        event.key.toLowerCase() === "n"
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+        handleNewPiSession();
         return;
       }
       if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "t") {
@@ -335,7 +357,7 @@ export function EditorArea() {
     };
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, [handleCockpitToggle, openGuidedCreateTask, openKanbanBoard]);
+  }, [handleCockpitToggle, handleNewPiSession, openGuidedCreateTask, openKanbanBoard]);
 
   function openKanbanTask(task: TaskSummary) {
     void dispatch(openTaskByPath({ taskPath: task.path }));
@@ -455,6 +477,16 @@ export function EditorArea() {
               +T
             </button>
 
+            <button
+              className="editor-action-btn"
+              onClick={handleNewPiSession}
+              disabled={!canOpenPiSession}
+              title="New Pi Session (⌘⇧N)"
+              aria-label="New Pi Session"
+            >
+              🤖
+            </button>
+
             {showKanbanBoard ? (
               <button
                 type="button"
@@ -493,7 +525,7 @@ export function EditorArea() {
             <button
               className={`editor-action-btn${!showKanbanBoard && activeTab?.kind === "live-cockpit" ? " active" : ""}`}
               onClick={handleCockpitToggle}
-              title="Toggle cockpit (⌘4)"
+              title="Toggle cockpit (⌘5)"
             >
               ⚙
             </button>
@@ -502,7 +534,7 @@ export function EditorArea() {
             <button
               className={`editor-action-btn${showKanbanBoard ? " active" : ""}`}
               onClick={openKanbanBoard}
-              title="Open Kanban board (⌘5)"
+              title="Open Kanban board (⌘6)"
               aria-label="Open Kanban board"
             >
               ▦

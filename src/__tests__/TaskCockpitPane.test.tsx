@@ -86,6 +86,10 @@ vi.mock("../hooks/useCockpitAutoSelect", () => ({
   useCockpitAutoSelect: vi.fn(() => null),
 }));
 
+vi.mock("../surfaces/PiSessionPanel", () => ({
+  PiSessionHarnessDock: vi.fn(() => <div data-testid="pi-session-harness-dock" />),
+}));
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
@@ -238,6 +242,12 @@ describe("TaskCockpitPane — smoke", () => {
   it("renders the cockpit task tabs", () => {
     renderCockpit();
 
+    const sessionTab = screen.getByRole("button", { name: /Session/i });
+    expect(sessionTab).toBeTruthy();
+    expect(sessionTab.textContent).toContain("🤖");
+    expect(sessionTab.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByTestId("pi-session-harness-dock")).toBeTruthy();
+
     const generalTab = screen.getByRole("button", { name: /General/i });
     expect(generalTab).toBeTruthy();
     expect(generalTab.textContent).toContain("🧭");
@@ -252,6 +262,7 @@ describe("TaskCockpitPane — smoke", () => {
       tab.textContent?.replace(/^[^A-Za-z]+/, ""),
     );
     expect(tabLabels).toEqual([
+      "Session",
       "General",
       "Checklist",
       "Trace",
@@ -625,6 +636,8 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+
     expect(screen.getByText("Tool calls")).toBeTruthy();
     const toolCallList = document.querySelector(".task-cockpit-tool-call-list");
     expect(toolCallList?.textContent).toContain("bash");
@@ -781,6 +794,8 @@ describe("TaskCockpitPane — with data", () => {
         },
       },
     });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
     expect(screen.queryByText("Latest AI message")).toBeNull();
     expect(screen.queryByText(/Here is the \*\*latest\*\* assistant answer/)).toBeNull();

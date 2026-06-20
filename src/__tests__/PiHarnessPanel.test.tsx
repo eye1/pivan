@@ -380,7 +380,7 @@ describe("PiHarnessPanel — input behavior", () => {
     expect(store.getState().piRpc.sessions.s1.isRunning).toBe(false);
   });
 
-  it("grows multiline input up to half of the Pi panel height", () => {
+  it("grows multiline input up to half of the Pi Harness height", () => {
     renderPanel();
     const panel = document.querySelector(".pi-panel") as HTMLDivElement;
     const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;

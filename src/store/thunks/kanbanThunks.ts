@@ -317,7 +317,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
               ? `Pi RPC session started; override warning: ${overrideWarnings.join(" ")}`
               : "Pi RPC session started",
           nextAction:
-            "One Pi session is active for this task. Watch the Pi session panel/cockpit for progress.",
+            "One Pi session is active for this task. Watch the Sidebar Pi Sessions tab and Cockpit Session tab for progress.",
           resumePrompt: buildKanbanRunningResumePrompt({
             taskId: task.id,
             cockpitSessionId,

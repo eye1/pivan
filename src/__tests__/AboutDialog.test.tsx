@@ -96,17 +96,33 @@ describe("AboutDialog", () => {
       screen.getByText("Open Recent AI messages; press again to include thinking"),
     ).toBeTruthy();
     expect(screen.getByText("⌘4")).toBeTruthy();
+    expect(screen.getByText("Show Sidebar Pi Sessions")).toBeTruthy();
+    expect(screen.getByText("⌘5")).toBeTruthy();
     expect(screen.getByText("Show or hide the live cockpit")).toBeTruthy();
+    expect(screen.getByText("⌘6")).toBeTruthy();
+    expect(screen.getByText("Open the Kanban board")).toBeTruthy();
     expect(screen.getByText("⌘⇧T")).toBeTruthy();
     expect(screen.getByText("Create task")).toBeTruthy();
-    expect(screen.getByText("⌘5")).toBeTruthy();
-    expect(screen.getByText("Open the Kanban board")).toBeTruthy();
+    expect(screen.getByText("⌘⇧N")).toBeTruthy();
+    expect(screen.getByText("New Pi Session")).toBeTruthy();
     expect(screen.getByText("⌘⇧D")).toBeTruthy();
 
     const shortcutKeys = Array.from(
       screen.getByLabelText("Application shortcuts").querySelectorAll("kbd"),
     ).map((element) => element.textContent);
-    expect(shortcutKeys).toEqual(["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘E", "⌘⇧E", "⌘⇧T", "⌘⇧D"]);
+    expect(shortcutKeys).toEqual([
+      "⌘1",
+      "⌘2",
+      "⌘3",
+      "⌘4",
+      "⌘5",
+      "⌘6",
+      "⌘E",
+      "⌘⇧E",
+      "⌘⇧T",
+      "⌘⇧N",
+      "⌘⇧D",
+    ]);
   });
 
   it("collapses diagnostics by default and expands them on request", async () => {

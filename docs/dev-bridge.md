@@ -220,7 +220,7 @@ scripts/dev_bridge.sh toggle-cockpit
 
 ### `open-pi-session`
 
-Create/select a new Pi RPC session tab in the bottom Pi panel.
+Create/select a new Pi RPC session, list it in the Sidebar Pi Sessions tab, and dock its full harness UI in the Cockpit Session tab.
 
 ```bash
 scripts/dev_bridge.sh open-pi-session
@@ -228,14 +228,14 @@ scripts/dev_bridge.sh open-pi-session
 
 ### `send-pi-input`
 
-Send text to the active Pi session. This uses the same Pi panel send path as user input, so slash commands work too.
+Send text to the active Pi session. This uses the same Pi Harness send path as user input, so slash commands work too.
 
 ```bash
 scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
 scripts/dev_bridge.sh send-pi-input 'Smoke test: reply with exactly repohub gui smoke ok and do not edit files.'
 ```
 
-If no Pi session is active, call `open-pi-session` first.
+If no Pi session is active, call `open-pi-session` first. The command uses the same shell seam as the Editor toolbar New Pi Session action.
 
 ### `open-git-diff`
 
@@ -432,7 +432,7 @@ Frontend:
 
 - `src/services/devBridgeEvents.ts` wraps the Tauri event subscription
 - `src/hooks/useDevBridge.ts` handles global Redux/cockpit commands
-- `src/surfaces/PiSessionPanel.tsx` handles Pi-tab-local commands (`open-pi-session`, `send-pi-input` routing)
+- `src/surfaces/PiSessionPanel.tsx` owns the Pi session shell/provider, Sidebar session list, Cockpit harness dock, and `open-pi-session` / `send-pi-input` bridge routing
 - `src/surfaces/PiHarnessPanel.tsx` receives `send-pi-input` via a bridge DOM event and calls the normal send path
 
 Scripts:
@@ -467,6 +467,6 @@ Remaining useful future additions:
 
 - The capture-only endpoint is for app-owned screenshot evidence, not general production automation.
 - Full production bridge use for UI-driving commands remains explicitly opt-in per launch.
-- Pi tab state is local React state in `PiSessionPanel`, so not everything can be done via pure Redux dispatch.
+- Pi session tab/list state is local React state in `PiSessionShellProvider`, so not everything can be done via pure Redux dispatch.
 - `send-pi-input` requires an active Pi session and may still depend on model/API availability unless the input is a local slash command such as `/name`.
 - Screenshots review current live Tauri state; browser/Vite preview screenshots are not equivalent.

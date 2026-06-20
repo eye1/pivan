@@ -150,7 +150,7 @@ Current Redux store slices. One file per slice, single-responsibility.
 | `tabsSlice`      | `openTabs`, `activeTabId`, per-tab/per-path `markdownMode`                                                                                                                                                                                                                     | `useTabs` (state portion)                                                          |
 | `gitSlice`       | `allReposGitStatus`, `selectedDiffPath`, `diffOriginalContent`, `diffModifiedContent`, `pendingGitSyncPaths`, `isGitSyncRunning`, loading/notice state                                                                                                                         | `useGitDiff` (state portion) + native git sync gating                              |
 | `workspaceSlice` | `workspace`, `directoryEntries`, `expandedPaths`, `loadingDirectories`, `projectSelectedPath`                                                                                                                                                                                   | `useWorkspaceTree` (state portion), controlled project tree selection              |
-| `uiPrefsSlice`   | `sidebarView`, `sidebarWidth`, `piPanelHeight`, `hideDone`, `activeCockpitRailPanel`, `sidebarHidden`, `defaultPiModel`, `defaultPiThinkingLevel`, `cockpitVisible`, `recentsPickerVisible`, `aiMessagesPickerVisible`, `aiMessagesPickerIncludeThinking`, `notifications`, `workspaceError` | `useUiPreferences`, App.tsx local `useState` cells                                 |
+| `uiPrefsSlice`   | `sidebarView`, `sidebarWidth`, `hideDone`, `activeCockpitRailPanel`, `sidebarHidden`, `defaultPiModel`, `defaultPiThinkingLevel`, `cockpitVisible`, `recentsPickerVisible`, `aiMessagesPickerVisible`, `aiMessagesPickerIncludeThinking`, `notifications`, `workspaceError` | persisted/user-driven UI preferences and shell intent                              |
 | `recentsSlice`   | bounded recent file entries and ordering                                                                                                                                                                                                                                      | cross-surface recent file picker data                                              |
 | `modalSlice`     | create/delete file-entry modal requests                                                                                                                                                                                                                                       | create/delete modal state formerly local to sidebar                                |
 | `piRpcSlice`     | Pi RPC session connection/running status, activity log, active questions, error state                                                                                                                                                                                          | Pi Harness panel runtime state                                                     |
@@ -166,7 +166,6 @@ Current Redux store slices. One file per slice, single-responsibility.
 | ------------------------------------------- | ----------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `sidebarView`                               | `uiPrefs`   | ❌              | Cross-component (Sidebar + revealFileInProjectBrowser). Defaults to "tasks" on restart.                                                              |
 | `sidebarWidth`                              | `uiPrefs`   | ✅ localStorage | Persisted, cross-component (App + usePanelResize)                                                                                                    |
-| `piPanelHeight`                             | `uiPrefs`   | ✅ localStorage | Persisted, cross-component (App + usePanelResize)                                                                                                    |
 | `hideDone`                                  | `uiPrefs`   | ✅ localStorage | Persisted, cross-component (Sidebar + App grouping)                                                                                                  |
 | `sidebarHidden`                             | `uiPrefs`   | ✅ localStorage | Persisted across reload, cross-component (App layout + resizer)                                                                                      |
 | `defaultPiModel`                            | `uiPrefs`   | ✅ localStorage | T300 — GUI-local user preference for the default model applied to fresh GUI-launched Pi sessions when available. Null preserves Pi's configured default. |
@@ -177,8 +176,8 @@ Current Redux store slices. One file per slice, single-responsibility.
 | `aiMessagesPickerIncludeThinking`           | `uiPrefs`   | ❌              | User-driven Cmd+Shift+E repeat toggle while the AI picker is open; defaults assistant-only on each open.                                              |
 | `notifications`                             | `uiPrefs`   | ❌              | Persistent GUI notifications for native git sync and similar operator-visible failures.                                                               |
 | `workspaceError`                            | `uiPrefs`   | ❌              | Cross-component error banner + dispatch sites (thunks, hooks)                                                                                        |
-| `activeCockpitRailPanel`                    | `uiPrefs`   | ❌              | Cross-component active cockpit tab (`general`/`checklist`/`trace`/`plan`/`diff`)                                                            |
-| `sessionStatuses`                           | `harness`   | ❌              | Cross-component (Pi session panel + live cockpit status)                                                                                             |
+| `activeCockpitRailPanel`                    | `uiPrefs`   | ❌              | Cross-component active cockpit tab (`session`/`general`/`checklist`/`trace`/`plan`/`diff`/`ai`/`details`)                                      |
+| `sessionStatuses`                           | `harness`   | ❌              | Cross-component (Sidebar Pi Sessions list + live cockpit status)                                                                                     |
 | `sessionActivity`                           | `harness`   | ❌              | Async lifecycle (Pi RPC events), cross-component (editingNowPath, turns)                                                                             |
 | `liveCockpitSessionId`                      | `harness`   | ❌              | Numeric Pi RPC cockpit session ID for live-follow gating                                                                                             |
 | `piRpcSessionIds`                           | `harness`   | ❌              | Registered numeric Pi RPC cockpit session IDs for `.lock` activation gating                                                                          |
@@ -200,7 +199,7 @@ Current Redux store slices. One file per slice, single-responsibility.
 | `directoryEntries`                          | `workspace` | ❌              | Cross-component (project tree + file ops)                                                                                                            |
 | `expandedPaths`                             | `workspace` | ❌              | Cross-component (project tree + reveal operations)                                                                                                   |
 | `projectSelectedPath`                       | `workspace` | ❌              | Controlled-view selection for project tree reveal/file creation flows.                                                                                |
-| `per-session taskPath`                      | `sessions`  | ❌              | Async lifecycle (file-watcher task activation), cross-component (Pi panel + cockpit)                                                                 |
+| `per-session taskPath`                      | `sessions`  | ❌              | Async lifecycle (file-watcher task activation), cross-component (Pi session shell + cockpit)                                                         |
 | `per-session diffSelection`                 | `sessions`  | ❌              | Cross-component (cockpit diff + EditorArea)                                                                                                          |
 | `per-session cockpit checklist/trace/plan content` | `sessions` | ❌        | Async lifecycle (task activation/artifact refresh), cross-component (cockpit checklist, trace, and plan tabs)                                          |
 | `recents entries`                           | `recents`   | ❌              | Cross-component recently opened files list and picker ranking.                                                                                       |
@@ -226,7 +225,7 @@ Current Redux store slices. One file per slice, single-responsibility.
 
 **Out of slice (stays in `useState`/refs):**
 
-- Pi Harness local UI state (typed prompt input, model/settings/session-tree picker visibility, compaction spinner, focus counter) — local to one surface.
+- Pi session shell and Pi Harness local UI state (tab labels/active session in `PiSessionShellProvider`; typed prompt input, model/settings/session-tree picker visibility, compaction spinner, focus counter in the harness shell) — local to the Pi session surface seam.
 - Imperative handles: `monacoEditorsRef`, `monacoViewStatesRef`, `markdownPreviewRef`, `activeTabIdRef`, `projectTreeRef`, `workspaceLayoutRef`, `fileSearchInputRef`
 - `useDictation` state machine — self-contained, no consumers
 - `useFileSearch` query/results — debounced view-only
@@ -299,7 +298,7 @@ Some actions concern multiple slices. Use `extraReducers` + `createAction` for a
 - Tauri `invoke` calls go inside thunks (`createAsyncThunk`).
 - Tauri event subscriptions live in dedicated listener/hook modules:
   - `fileWatcherListener.ts` — subscribes to `file-changed` and `directory-changed`, dispatches per-route thunks via `computeFileWatchRoutes` and Pi RPC `.lock` task activation.
-  - `usePiRpcEvents.ts` — subscribes to typed `pi-rpc:*` events for the active Pi panel session and writes Pi panel/cockpit facts.
+  - `usePiRpcEvents.ts` — subscribes to typed `pi-rpc:*` events for each mounted Pi session and writes Pi session/cockpit facts.
     The file-watcher listener starts from `App.tsx` useEffect at app boot. These modules are not RTK listener middleware; they are plain async wrappers around `listen<T>(...)` and return unlisten functions.
 - No redux-saga. Not justified by the complexity here.
 
@@ -307,7 +306,7 @@ Some actions concern multiple slices. Use `extraReducers` + `createAction` for a
 
 ## localStorage Persistence
 
-Persistable uiPrefs (`sidebarWidth`, `piPanelHeight`, `hideDone`, `sidebarHidden`, `defaultPiModel`, `defaultPiThinkingLevel`) are written to `localStorage` inline inside their reducer bodies in `uiPrefsSlice.ts`. The writes use a `persistPref(key, value)` helper defined at the top of the slice file. Initial state reads via `loadPref<T>(key, fallback)` at the top of the slice.
+Persistable uiPrefs (`sidebarWidth`, `hideDone`, `sidebarHidden`, `defaultPiModel`, `defaultPiThinkingLevel`) are written to `localStorage` inline inside their reducer bodies in `uiPrefsSlice.ts`. The writes use a `persistPref(key, value)` helper defined at the top of the slice file. Initial state reads via `loadPref<T>(key, fallback)` at the top of the slice.
 
 T172 removed the GUI-owned auto-commit preference. Native Pi lifecycle git sync now stages only harness/control operational paths; broader worktree/source auto-commit remains outside RepoHub and may be handled by external hooks/config where configured. Production builds enable native Pi lifecycle git sync by default. Dev builds disable it by default; set `VITE_REPOHUB_DEV_NATIVE_GIT_SYNC=1` at dev launch only when intentionally testing that native sync path.
 

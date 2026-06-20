@@ -54,6 +54,7 @@ import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { workspaceRelativePath } from "../utils";
 import { CockpitGeneralWidgets } from "../components/CockpitGeneralWidgets";
 import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
+import { PiSessionHarnessDock } from "./PiSessionPanel";
 import { StartTaskConfirmationDialog } from "../components/kanban/KanbanStartTaskDialog";
 import { KanbanTransitionModal } from "../components/kanban/KanbanTransitionModal";
 import { deriveAiSessionContext } from "../lib/aiSessionContext";
@@ -66,6 +67,7 @@ import { selectCiMonitorRecordsByTaskPath } from "../store/selectors/ciMonitorSe
 // plan, diff, and general session context live inside cockpit tabs.
 
 const COCKPIT_TABS = [
+  { id: "session", label: "Session", icon: "🤖" },
   { id: "general", label: "General", icon: "🧭" },
   { id: "checklist", label: "Checklist", icon: "📋" },
   { id: "trace", label: "Trace", icon: "🕘" },
@@ -143,7 +145,7 @@ export function TaskCockpitPane() {
   const activeCockpitRailPanel = useAppSelector((s: RootState) => s.uiPrefs.activeCockpitRailPanel);
   const activeCockpitTab: CockpitTabId = isCockpitTabId(activeCockpitRailPanel)
     ? activeCockpitRailPanel
-    : "general";
+    : "session";
 
   const liveCockpitSessionId = useAppSelector(selectLiveCockpitSessionId);
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
@@ -523,6 +525,14 @@ export function TaskCockpitPane() {
     );
   }
 
+  function renderSessionTab() {
+    return (
+      <section className="task-cockpit-session-tab" aria-label="Cockpit Session Pi Harness">
+        <PiSessionHarnessDock />
+      </section>
+    );
+  }
+
   function renderGeneralTab() {
     return (
       <CockpitGeneralWidgets
@@ -606,6 +616,8 @@ export function TaskCockpitPane() {
 
   function renderActiveTab() {
     switch (activeCockpitTab) {
+      case "session":
+        return renderSessionTab();
       case "checklist":
         return renderChecklistTab();
       case "trace":

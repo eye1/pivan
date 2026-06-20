@@ -26,7 +26,7 @@ RepoHub is a macOS desktop app built with Tauri 2, React 19, TypeScript, Vite, a
 - inspecting git diffs;
 - watching live Pi RPC activity in the cockpit.
 
-The normal operator flow is: select a task, run Pi in the Pi Harness panel, and monitor progress in the live cockpit.
+The normal operator flow is: select a task, manage Pi sessions from the Sidebar Pi Sessions tab, run Pi in the Cockpit Session tab, and monitor progress in the live cockpit.
 
 For the public product overview (positioning, the five-step product loop, operator UI flow, and the local-first data-trust boundary), see [`product-overview.md`](product-overview.md).
 
@@ -34,7 +34,7 @@ For the public product overview (positioning, the five-step product loop, operat
 
 | If you are touching / verifying...                                                               | Read                                                           |
 | ------------------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
-| Code location, ownership boundaries, app surfaces, workspace model, Pi panel structure           | [`agent-codebase-guide.md`](agent-codebase-guide.md)           |
+| Code location, ownership boundaries, app surfaces, workspace model, Pi session shell structure   | [`agent-codebase-guide.md`](agent-codebase-guide.md)           |
 | Worktree setup, validation, dev launch, PR, release-note, and smoke evidence flow                | [`agent-task-workflow.md`](agent-task-workflow.md)             |
 | Redux slices, selectors, action naming, A13/A14/A15 state rules, action log, watcher performance | [`state-architecture.md`](state-architecture.md)               |
 | Pi RPC events, file watcher routes, native git sync, removed runtime paths                       | [`integration-event-sources.md`](integration-event-sources.md) |
@@ -46,7 +46,7 @@ For the public product overview (positioning, the five-step product loop, operat
 ## Hot code ownership map
 
 - `src/App.tsx` and `src/App.css` — app shell, global layout/styles, cross-surface composition only.
-- `src/surfaces/` — top-level UI surfaces such as Sidebar, Editor Area, Pi Session Panel, and Task Cockpit.
+- `src/surfaces/` — top-level UI surfaces such as Sidebar, Editor Area, the Pi session shell/Cockpit dock, and Task Cockpit.
 - `src/components/` — focused sub-components scoped to surfaces.
 - `src/hooks/` — one React lifecycle per hook; no UI rendering ownership.
 - `src/lib/`, `src/harness/`, `src/parsers/` — pure logic; no React/JSX.

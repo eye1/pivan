@@ -1,4 +1,4 @@
-export type SidebarView = "project" | "tasks" | "diff";
+export type SidebarView = "project" | "tasks" | "diff" | "pi-sessions";
 export type MarkdownMode = "source" | "preview" | "split";
 
 export type WorkspaceSummary = {

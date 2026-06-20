@@ -6,7 +6,7 @@ RepoHub has three native, supported runtime data sources:
 
 | Source                | Transport                                                                                                       | Purpose                                                                                                                                                                                 |
 | --------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pi RPC subprocess     | Tauri `pi-rpc:*` events from `src-tauri/src/pi_rpc_ops.rs`                                                      | Pi panel activity, cockpit turn boundaries, edit/write cockpit diffs, question UI, session status                                                                                       |
+| Pi RPC subprocess     | Tauri `pi-rpc:*` events from `src-tauri/src/pi_rpc_ops.rs`                                                      | Pi session activity, cockpit turn boundaries, edit/write cockpit diffs, question UI, session status                                                                                     |
 | File watcher          | Tauri `file-changed` / `directory-changed` / `git-metadata-changed` events from `src-tauri/src/file_watcher.rs` | Open-tab refresh, workspace/task summary refresh, task artifact refresh, `.lock` task activation for live Pi RPC cockpit sessions, git status/diff refresh after commits/branch changes |
 | Native git operations | Tauri commands from `src-tauri/src/git_ops.rs`                                                                  | Pull on Pi connect, commit/push on Pi lifecycle flush, manual commit/push, persistent failure notifications                                                                             |
 
@@ -35,9 +35,9 @@ Native Pi RPC mode emits GUI-internal Tauri events directly from `src-tauri/src/
 
 | Tauri event                                                                      | Source                                               | Frontend handling                                                                                                              |
 | -------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `pi-rpc:status`                                                                  | RPC connection/status changes                        | Pi panel connection state; disconnected clears cockpit session facts for the numeric Pi RPC cockpit session.                   |
-| `pi-rpc:text` / `pi-rpc:thinking` / `pi-rpc:tool-use` / `pi-rpc:toolcall-update` | First activity in a turn                             | Ensures Pi panel running state and starts a cockpit turn when no turn is active.                                               |
-| `pi-rpc:done`                                                                    | Turn completion                                      | Sets Pi panel idle and closes the cockpit turn.                                                                                |
+| `pi-rpc:status`                                                                  | RPC connection/status changes                        | Pi session connection state; disconnected clears cockpit session facts for the numeric Pi RPC cockpit session.                 |
+| `pi-rpc:text` / `pi-rpc:thinking` / `pi-rpc:tool-use` / `pi-rpc:toolcall-update` | First activity in a turn                             | Ensures Pi session running state and starts a cockpit turn when no turn is active.                                             |
+| `pi-rpc:done`                                                                    | Turn completion                                      | Sets Pi session idle and closes the cockpit turn.                                                                              |
 | `pi-rpc:file-editing`                                                            | `tool_execution_start` for `edit` / `write`          | Sets cockpit `editingNowPath` for the numeric Pi RPC cockpit session.                                                          |
 | `pi-rpc:file-edited`                                                             | `tool_execution_end` for successful `edit` / `write` | Records deterministic before/after diff models plus hunk metadata in cockpit session activity and refreshes touched open tabs. |
 
@@ -118,7 +118,7 @@ For manual/agent-driven smoke tests, RepoHub exposes a local HTTP bridge that em
 
 | Layer                                | Test file                                | Coverage                                                            |
 | ------------------------------------ | ---------------------------------------- | ------------------------------------------------------------------- |
-| Pi RPC frontend event handling       | `src/__tests__/usePiRpcEvents.test.tsx`  | Pi panel event routing plus native cockpit turn start/idle/cleanup. |
+| Pi RPC frontend event handling       | `src/__tests__/usePiRpcEvents.test.tsx`  | Pi session event routing plus native cockpit turn start/idle/cleanup. |
 | Cockpit task activation/file refresh | `src/__tests__/harnessThunks.test.ts`    | Pi RPC-only `.lock` activation and file-watcher cockpit refresh.    |
 | Frontend session activity            | `src/__tests__/sessionActivity.test.ts`  | Turn/edit activity reducer model.                                   |
 | Rust Pi RPC integration              | `src-tauri/src/pi_rpc_ops.rs` tests      | RPC event mapping, edit/write diff capture, command translation.    |

@@ -1,0 +1,35 @@
+import { createContext, useContext } from "react";
+
+interface PiTabInfo {
+  sessionId: string;
+  cockpitSessionId: number | null;
+  label: string;
+}
+
+export interface PiSessionTabView extends PiTabInfo {
+  status: string;
+  isActive: boolean;
+}
+
+export interface PiSessionShellContextValue {
+  tabs: PiSessionTabView[];
+  activePiSessionId: string | null;
+  effectiveActivePiSessionId: string | null;
+  activeTab: PiSessionTabView | null;
+  focusCounter: number;
+  canOpenPiSession: boolean;
+  openPiSession: (options?: { showCockpit?: boolean }) => string | null;
+  selectPiSession: (sessionId: string) => void;
+  renamePiSession: (sessionId: string, newName: string) => void;
+  promptRenamePiSession: (sessionId: string, currentName: string) => void;
+  closePiSession: (sessionId: string) => Promise<void>;
+  registerHarnessHost: (node: HTMLDivElement | null) => void;
+}
+
+export const PiSessionShellContext = createContext<PiSessionShellContextValue | null>(null);
+
+export function usePiSessionShell(): PiSessionShellContextValue {
+  const value = useContext(PiSessionShellContext);
+  if (!value) throw new Error("usePiSessionShell must be used within PiSessionShellProvider");
+  return value;
+}

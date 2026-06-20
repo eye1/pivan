@@ -4,6 +4,7 @@ import type { DefaultPiModel } from "../../lib/defaultPiModel";
 import type { DefaultPiThinkingLevel } from "../../lib/defaultPiThinking";
 
 export type CockpitRailPanel =
+  | "session"
   | "general"
   | "checklist"
   | "trace"
@@ -22,7 +23,6 @@ export interface Notification {
 export interface UiPrefsState {
   sidebarView: SidebarView;
   sidebarWidth: number;
-  piPanelHeight: number;
   hideDone: boolean;
   activeCockpitRailPanel: CockpitRailPanel;
   sidebarHidden: boolean;
@@ -60,9 +60,8 @@ function persistPref<T>(key: string, value: T) {
 const initialState: UiPrefsState = {
   sidebarView: "tasks" as SidebarView, // default to Tasks tab on restart
   sidebarWidth: loadPref<number>("repohub-gui.sidebar-width", 310),
-  piPanelHeight: loadPref<number>("repohub-gui.pi-panel-height", 260),
   hideDone: loadPref<boolean>("repohub-gui.hide-done", false),
-  activeCockpitRailPanel: "general",
+  activeCockpitRailPanel: "session",
   sidebarHidden: loadPref<boolean>("repohub-gui.sidebar-hidden", false),
   defaultPiModel: loadPref<DefaultPiModel | null>("repohub-gui.default-pi-model", null),
   defaultPiThinkingLevel: loadPref<DefaultPiThinkingLevel>(
@@ -87,10 +86,6 @@ export const uiPrefsSlice = createSlice({
     sidebarWidthChanged(state, action: PayloadAction<number>) {
       state.sidebarWidth = action.payload;
       persistPref("repohub-gui.sidebar-width", action.payload);
-    },
-    piPanelHeightChanged(state, action: PayloadAction<number>) {
-      state.piPanelHeight = action.payload;
-      persistPref("repohub-gui.pi-panel-height", action.payload);
     },
     hideDoneToggled(state) {
       state.hideDone = !state.hideDone;
@@ -173,7 +168,6 @@ export const uiPrefsSlice = createSlice({
 export const {
   sidebarViewChanged,
   sidebarWidthChanged,
-  piPanelHeightChanged,
   hideDoneToggled,
   cockpitRailPanelSet,
   sidebarHiddenSet,
