@@ -1,534 +1,274 @@
 # RepoHub — State Architecture
 
-**Date:** 2026-05-27
-**Task:** T119 — Architecture violations cleanup (current state map refresh)
+**Date:** 2026-06-22
+**Task:** T370 — compact state architecture guide
 
-This document is the canonical reference for the Redux Toolkit state architecture established in T053 and reconciled in T119. Future agents making state-touching changes should consult this before implementation and update the slice/boundary tables when state is added or removed.
+This is the canonical agent-facing guide for RepoHub GUI Redux/state work. Read the quick rules first, then open the source files named in the routing tables for field-level truth. Do not use this document as a per-field inventory; update it when ownership, boundaries, or rules change.
 
 ---
 
-## Architecture decisions V3 (consistency pass)
+## Quick rules for state-touching agents
 
-- **A10 — Single-cell rule.** Every state value has exactly one home. If a value is in a slice, no component holds a parallel `useState`; if a value is in component-local `useState`, no slice has a field shadowing it. Drift is a bug.
-- **A11 — Redux-or-local boundary list.** This document ships a canonical table (§State boundary) categorising every state value as Redux (with slice + reason) or local (with hook/component + reason). Adding state means adding a row.
-- **A12 — Tests are typed.** No `tsconfig` exclusion of `src/__tests__`. No `it.skip` to dodge breakage. If a test breaks during a refactor, fix it or delete it with rationale.
-- **A13 — One action per logical event; derivation over orchestration.** (T056) Thunks dispatch more than one action only for multi-fact IO transactions (e.g. `loadStarted → loadLoaded/loadFailed`). Cross-cutting invariants live in **selectors**, not at N dispatch sites. `extraReducers` for **intra-slice reactions only** — the slice reacts to a foreign action because its own state needs cleanup, not because it's orchestrating another slice. Listener middleware describes external events (one action per event); does not orchestrate further actions or do IO.
+1. **One value, one home.** A value is Redux, component-local, or an imperative ref — never shadowed in two places.
+2. **Classify new state before coding.** Cross-component, async lifecycle, persisted preference, or app-domain data usually belongs in Redux. Single-surface UI mechanics stay local.
+3. **Source truth lives in code.** For exact fields and reducers, inspect `src/store/store.ts`, `src/store/slices/*Slice.ts`, and the matching selectors/thunks/listeners.
+4. **One logical event → one action.** Do not fix invariants by dispatching action chains from many sites; derive cross-cutting state in selectors.
+5. **External events write facts only.** Pi RPC, file watcher, native git, and backend events never express UI intent such as opening/closing/activating views.
+6. **User gestures own UI intent.** Selecting tasks, switching tabs, choosing the live session, and showing/hiding cockpit are user actions.
+7. **Controlled views sync one-way from Redux.** Libraries with internal state (react-arborist, Monaco) are projections of Redux, not alternate sources of truth.
+8. **Every kept field must have a reader.** Add or keep a slice field only with at least one selector/component reader.
+9. **Keep reducers/selectors cheap.** Anything likely to exceed a frame or trigger bursty filesystem/backend work needs throttling, debouncing, cancellation, or backend async work.
+10. **Tests stay typed and real.** Do not exclude tests from TypeScript or skip failures to land a state refactor.
 
-### A13 worked example: cockpit-lifetime invariant (before → after T056)
+## Read-on-demand source map
 
-The invariant: _"the live-cockpit tab exists when a task is selected for the live session, and only then."_
+| Need                                   | Open                                                                                                       |
+| -------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Registered slices / root state shape   | `src/store/store.ts`                                                                                       |
+| Exact fields, reducers, action names   | `src/store/slices/*Slice.ts`                                                                               |
+| Read models and derived state          | `src/store/selectors/*Selectors.ts`, plus local selectors near the surface when no dedicated module exists |
+| IO and multi-step transactions         | `src/store/thunks/*Thunks.ts`                                                                              |
+| File watcher routing/backpressure      | `src/store/fileWatcherListener.ts`, `src/store/fileWatcherRoutes.ts`                                       |
+| Pi RPC event routing                   | `src/hooks/usePiRpcEvents.ts`, `src/hooks/piRpcEventRouting.ts`, `src/services/piRpcEvents.ts`             |
+| Event-source catalog                   | [`integration-event-sources.md`](integration-event-sources.md)                                             |
+| Performance audit and watcher policies | [`event-performance-audit.md`](event-performance-audit.md)                                                 |
+| Codebase/surface ownership             | [`agent-codebase-guide.md`](agent-codebase-guide.md)                                                       |
 
-**Before T056** — maintained imperatively at 3+ dispatch sites:
+---
 
-- `harnessThunks.ts:55` — `dispatch(tabClosed(LIVE_COCKPIT_TAB_ID))` on `session-ended`
-- `tabsThunks.openTaskCockpit` — `dispatch(tabOpened(cockpitTab))` on task select
-- Bug fixes added two more sites (V3 smoke bugs #1, #5)
+## Architecture rules A10-A15
 
-Forgetting any site broke the invariant. Each fix added fragility.
+### A10 — Single-cell rule
 
-**After T056** — derived in one selector:
+Every state value has exactly one home. If a value is in a slice, no component keeps a parallel `useState`; if it is local state, no slice shadows it. Drift is a bug.
 
-```ts
-export const selectLiveCockpitTab = createSelector(
-  [selectSelectedTaskPath, (s) => s.harness.liveCockpitSessionId, (s) => s.harness.sessionStatuses],
-  (taskPath, liveSid, statuses) => {
-    if (!taskPath || liveSid === null || !statuses[liveSid]) return null;
-    return makeCockpitTab(taskPath /* content from sessionsSlice */);
-  },
-);
+### A11 — Redux-or-local boundary routing
 
-export const selectVisibleTabs = createSelector(
-  [selectOpenTabs, selectLiveCockpitTab],
-  (physical, cockpit) => (cockpit ? [...physical, cockpit] : physical),
-);
-```
+This document owns the slice/local ownership boundary at a stable level. It intentionally routes field-level truth to source files because fields change frequently. When adding state:
 
-The cockpit doesn't live in `tabs.byId`. It's a synthetic tab appended by `selectVisibleTabs` when conditions are met. `session-ended` just clears the session status — the selector derives absence. Bugs #1 and #5 become structurally impossible.
+- classify it as Redux, local `useState`, or `useRef`/imperative handle before implementation;
+- update the slice/local ownership tables here only when the new state changes the boundary, adds a slice, or creates a new cross-surface category;
+- otherwise update the source file, selector, tests, and any focused docs that own the feature.
+
+### A12 — Tests are typed
+
+No `tsconfig` exclusion of `src/__tests__`. No `it.skip` to dodge breakage. If a test breaks during a refactor, fix it or delete it with rationale.
+
+### A13 — One action per logical event; derivation over orchestration
+
+Thunks may dispatch multiple actions only for multi-fact IO transactions, such as `loadStarted → loadLoaded/loadFailed` or “write a diff record, mark the file edited, then refresh touched tabs.” Cross-cutting invariants belong in selectors, not repeated dispatch chains.
+
+`extraReducers` are for intra-slice reactions only: a slice may react to a foreign action because its own state needs cleanup or UX adjustment. They must not orchestrate another slice.
+
+**Pattern:** the live cockpit tab/marker is derived from user visibility and live session data. Event handlers write session facts; selectors decide what the UI can render.
+
+<a id="a14--harness-updates-per-session-data-user-updates-ui-state-the-two-layers-never-cross-t057"></a>
 
 ### A14 — Harness updates per-session data; user updates UI state. The two layers never cross. (T057)
 
-Native Pi RPC and file-watcher events write **only** to per-session/domain slices (`harnessSlice.sessionStatuses`, `harnessSlice.sessionActivity`, `sessionsSlice.cockpit*`, `sessionsSlice.taskPath`, workspace/tabs/git slices). They never dispatch into UI-state actions (`tabActivated`, `liveSessionChanged`, `taskOpened`, `selectionCleared`, `cockpitShown`, `cockpitHidden`).
+Pi RPC, file-watcher, native git, and backend events write only domain/session facts such as:
 
-The user controls cockpit visibility (`uiPrefsSlice.cockpitVisible`), active tab (`tabsSlice.activeTabId`), live session (`harnessSlice.liveCockpitSessionId`), and sidebar selection (`selectionSlice.*`) — through direct UI gestures. Native events write data in the background regardless of visibility; when the user opens the cockpit, selectors derive current state from `sessions.byId[liveSid]`.
+- `harnessSlice.sessionStatuses`, `sessionActivity`, Pi RPC session registration/context;
+- `sessionsSlice` cockpit task path, diff selection/follow flag, checklist/trace/plan content;
+- `piRpcSlice` connection, running, activity, active question, and error facts;
+- `diffRecordsSlice`, `workspaceSlice`, `tabsSlice` content refreshes, and `gitSlice` status/diff/native-sync facts;
+- `ciMonitorSlice` CI sweep and PR/workspace health snapshots.
+
+User gestures own UI intent:
+
+- sidebar/task selection: `selectionSlice` user actions;
+- active/open tabs and markdown mode: `tabsSlice` user actions;
+- live session: `harnessSlice.liveCockpitSessionId` via `userLiveSessionChanged`;
+- cockpit visibility and rail panel: `uiPrefsSlice` user actions.
+
+External events may keep data warm in the background. They must not open, hide, retarget, or activate a UI surface. When the user opens the cockpit, selectors derive current content from the live session and task artifacts.
 
 #### A14.1 — Slice-field-must-have-reader subrule
 
-Every slice field added or kept must have at least **one selector or component reader**. Orphaned fields that are set by reducers but never read are deleted before the task closes. This prevents orphan drift (lesson from T053 V3 `workspaceError`/`sidebarHidden` and T056 `cockpitContentReady`).
+Every slice field added or kept must have at least one selector or component reader. Delete orphan fields before close. This prevents reducer-only drift.
 
 #### A14.2 — Event contract: what external events may and may not do
 
-Four rules define the boundary between external events (Pi RPC, file watcher, native git) and UI state. This is a consolidated restatement of A13 + A14 — it's the quick reference to check before adding a new event handler or listener.
+1. **External events may write domain/session facts only.** They may dispatch data writes for harness/session/workspace/tabs content/git/Pi RPC/CI facts.
+2. **External events must not dispatch UI intent actions.** Forbidden in listeners/thunks handling external events: `tabActivated`, `tabClosed`, `liveSessionChanged`, `taskOpened`, `selectionCleared`, `cockpitShown`, `cockpitHidden`.
+3. **Derived UI changes happen through selectors.** If new facts should affect what appears, derive it from state; do not imperatively dispatch UI actions from the event handler.
+4. **Only user gestures dispatch UI intent actions.** Clicks, keyboard shortcuts, and explicit surface controls are the source of UI intent.
 
-1. **External events may write domain/session facts only.** They may dispatch per-session data writes (`harnessSlice.sessionStatuses`, `sessionsSlice.*`, `workspaceSlice.*`, `tabsSlice.*` for content, `gitSlice.*`). They must never dispatch UI intent actions.
-2. **External events must not dispatch UI intent actions.** Forbidden in any listener or harness thunk: `tabActivated`, `tabClosed`, `liveSessionChanged`, `taskOpened`, `selectionCleared`, `cockpitShown`, `cockpitHidden`.
-3. **Derived UI changes must happen through selectors.** If the UI should change in response to new domain data (e.g. "show the live cockpit when a task is active"), derive it in a selector — don't imperatively dispatch a UI action from the event handler.
-4. **User gestures are the only source of UI intent actions.** Only direct user interaction (clicking a tab, toggling the cockpit button, selecting a sidebar item) dispatches the six forbidden actions above. This keeps the UI predictable: what the user didn't click doesn't change.
-
-Violating this contract is the most common path to Redux event-clusterfuck. Adding a `dispatch(tabActivated(...))` inside a harness thunk or listener creates a mystery cascade — the component sees a tab change it didn't request and reacts, which fires more effects, which dispatches more actions. The contract prevents this class of bug entirely.
-
-#### A14 worked example: cockpit visibility (before → after T057)
-
-**Before T057** — external agent events mutated UI state at multiple sites:
-
-- Pre-route: `dispatch(tabActivated(LIVE_COCKPIT_TAB_ID))` when agent started
-- Post-`task-activated`: `dispatch(tabActivated(LIVE_COCKPIT_TAB_ID))` to show cockpit
-- Post-`task-activated`: `dispatch(liveSessionChanged(eventSessionId))` cross-session jump
-- Post-`task-activated`: `dispatch(taskOpened(...))` sidebar follows harness
-
-Forgetting any of these caused visibility gaps (T056 smoke bugs #1-#7). The harness was orchestrating UI state.
-
-**After T057** — one boolean, no harness mutation:
-
-```ts
-// uiPrefsSlice — fully user-driven, persisted
-cockpitVisible: boolean; // default: false — Kanban is the landing surface; cockpit opens by explicit user action
-userCockpitShown(); // user clicked cockpit button
-userCockpitHidden(); // user clicked cockpit close
-
-// tabsSelectors — visibility derived from user flag
-const COCKPIT_MARKER_TAB: LiveCockpitTab = { id: "task-cockpit:live" /* no content fields */ };
-export const selectLiveCockpitTab = createSelector([selectCockpitVisible], (visible) =>
-  visible ? COCKPIT_MARKER_TAB : null,
-);
-
-// cockpitSelectors — content derived from sessionsSlice
-// (no tab-object field reads; no harness-can-mutate-this path)
-```
-
-Pi RPC/file-watcher event handlers dispatch zero UI-state actions. They write per-session data into `sessionsSlice`; selectors derive cockpit content from `sessions.byId[liveSid]`. The user opens/closes via `cockpitVisible`. Two layers, never crossing.
+Violating this contract creates mystery cascades: an external event changes a view the user did not request, a component effect reacts, and more dispatches follow. Keep the boundary strict.
 
 ### A15 — Controlled-view pattern: view libraries are driven one-way from Redux (T080)
 
-View libraries that maintain internal state (react-arborist, Monaco Editor) are **controlled views**: Redux is the single source of truth for domain state; the view library is a projection of that state.
+View libraries with internal state are controlled projections of Redux.
 
-**The pattern:**
+1. Redux owns domain state such as `workspace.expandedPaths`, `workspace.projectSelectedPath`, or tab content metadata.
+2. A single `useEffect` computes a diff from previous Redux state and calls view-library imperative methods (`open`, `close`, `setValue`, `select`) only to reconcile the projection.
+3. View-library callbacks (`onToggle`, `onChange`, `onScroll`) never dispatch Redux actions. Omit them or make them no-ops unless they are truly local.
+4. User gestures dispatch to Redux from component event handlers; Redux changes then flow one way back into the view library.
 
-1. Redux owns the relevant state (e.g. `workspace.expandedPaths`, `tabs.content`).
-2. A single `useEffect` does **diff-based one-way sync** from Redux → view library:
-   - Compute diff between previous and current Redux state (via `useRef`).
-   - Call view-library imperative methods (`open`/`close`, `setValue`/`getValue`) to reconcile.
-3. **View-library callbacks (`onToggle`, `onChange`, etc.) are firewalled from Redux.** They are not provided, or are provided as no-ops. No Redux dispatch ever runs inside a view-library callback.
-4. User gestures dispatch directly to Redux from component event handlers (`onClick`, `onKeyDown`):
-   - User clicks a directory → `onClick` → `dispatch(syncDirectoryOpenState({path, isOpen: !node.isOpen}))` → Redux → useEffect → `treeRef.open/close`.
-   - This is a **two-gate architecture**: the user gate (event handler → Redux) and the sync gate (useEffect → view library). Programmatic operations (reveal, file creation) use only the sync gate.
-
-**Why:** Without A15, programmatic state changes and user gestures share the same callback channel (e.g. react-arborist's `onToggle`), making it impossible to distinguish them. A `useEffect` that calls `treeRef.open()` fires `onToggle`, which dispatches to Redux, which updates Redux state, which triggers the useEffect again — a self-fighting loop. This is the exact class of bug fixed in T080 (folder collapse after reveal required 2 clicks).
-
-**Enforcement:**
-
-- **Architectural boundary:** `treeRef` is internal to `ProjectTreePanel`. It is never passed to thunks or any code outside the component chain (App → Sidebar → ProjectTreePanel). Thunks update Redux; the useEffect syncs to the tree. This makes it structurally impossible for thunks to call `treeRef.open()`, `treeRef.select()`, or `treeRef.close()` — the A15 pattern is enforced by design, not by convention.
-- **Redux for selection:** `workspace.projectSelectedPath` replaces imperative `treeRef.select()` calls. Reveal and file-creation thunks dispatch `projectSelectedPathSet(path)`; the useEffect syncs it to the tree.
-- ESLint: `no-user-action-in-effect` forbids `dispatch(userXxx(...))` inside `useEffect` callbacks — covers the most common violation pattern.
-- Convention: view-library callback props (`onToggle`, `onChange`, `onScroll`) on controlled components are either omitted or are no-ops (`() => {}`). They never contain dispatch calls.
-
-**Implications for existing code:**
-
-- `src/components/ProjectTreePanel.tsx` — the `<Tree onToggle={...}>` was removed (T080); the tree is now fully controlled via the diff-based useEffect.
-- `src/store/thunks/fileEntryThunks.ts` — removed imperative `treeRef.current?.open()` calls; `expandedPathsSet` in Redux is sufficient.
-- `src/store/thunks/workspaceThunks.ts` `revealFileInProjectBrowser` — removed imperative `treeRef.current?.open()` calls.
-- The `useEffect` in `ProjectTreePanel` now computes a diff (`prevExpandedRef`) and calls `open()`/`close()` only for changed paths.
-
-### Surviving extraReducers (post-T056 inventory)
-
-| Slice            | Listens to              | Verdict                                                                                                                                                                                                                                                   |
-| ---------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `harnessSlice`   | `sessions/sessionEnded` | **Keep.** Intra-slice cleanup: when sessionsSlice deletes a session, harnessSlice drops its status+activity entries.                                                                                                                                      |
-| `selectionSlice` | `workspace/loaded`      | **Deleted (T056).** Was dead code (empty body, comment-only). Selection validity is now derived by `selectSelectedEpicId`/`selectSelectedTaskPath` validating against `workspace.summary`.                                                                |
-| `uiPrefsSlice`   | `selection/taskOpened`  | **Keep with UX rationale.** Auto-switch sidebar to "tasks" when a task is opened is a UX feature, not an invariant. The user can manually switch back without deselecting, so the user's intent belongs in stored state. Intra-slice reaction is correct. |
+This avoids feedback loops where a programmatic `treeRef.open()` fires `onToggle`, dispatches to Redux, and fights the sync effect.
 
 ---
 
-## Slice Boundaries
+## Slice boundaries
 
-Current Redux store slices. One file per slice, single-responsibility.
+Current root reducer entries are registered in `src/store/store.ts`. The table below names ownership at a stable level; inspect each slice file for exact fields/actions.
 
-| Slice            | Owns                                                                                                                                                                                                                                                                           | Replaces / reason                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------- |
-| `harnessSlice`   | `sessionStatuses`, `sessionActivity`, `liveCockpitSessionId`, `piRpcSessionIds`, `piRpcSessionIdByCockpitId`, `piRpcSessionLabelByCockpitId`, `piRpcSessionContextByCockpitId`                                                                                                  | Pi RPC cockpit/session activity state + explicit Kanban task context + `harness/activity.ts` |
-| `sessionsSlice`  | per-cockpit-session `{taskPath, cockpitDiffSelection, cockpitFollowLatest, cockpitChecklist*, cockpitTrace*, cockpitPlan*}`                                                                                                                       | `useCockpitSessionState`, legacy session task-path maps       |
-| `selectionSlice` | `epicId`, `taskPath`, `browsedPath`                                                                                                                                                                                                                                            | `useSelectionState`                                                                |
-| `tabsSlice`      | `openTabs`, `activeTabId`, per-tab/per-path `markdownMode`                                                                                                                                                                                                                     | `useTabs` (state portion)                                                          |
-| `gitSlice`       | `allReposGitStatus`, `selectedDiffPath`, `diffOriginalContent`, `diffModifiedContent`, `pendingGitSyncPaths`, `isGitSyncRunning`, loading/notice state                                                                                                                         | `useGitDiff` (state portion) + native git sync gating                              |
-| `workspaceSlice` | `workspace`, `directoryEntries`, `expandedPaths`, `loadingDirectories`, `projectSelectedPath`                                                                                                                                                                                   | `useWorkspaceTree` (state portion), controlled project tree selection              |
-| `uiPrefsSlice`   | `sidebarView`, `sidebarWidth`, `hideDone`, `activeCockpitRailPanel`, `sidebarHidden`, `defaultPiModel`, `defaultPiThinkingLevel`, `cockpitVisible`, `recentsPickerVisible`, `aiMessagesPickerVisible`, `aiMessagesPickerIncludeThinking`, `notifications`, `workspaceError` | persisted/user-driven UI preferences and shell intent                              |
-| `recentsSlice`   | bounded recent file entries and ordering                                                                                                                                                                                                                                      | cross-surface recent file picker data                                              |
-| `modalSlice`     | create/delete file-entry modal requests                                                                                                                                                                                                                                       | create/delete modal state formerly local to sidebar                                |
-| `piRpcSlice`     | Pi RPC session connection/running status, activity log, active questions, error state                                                                                                                                                                                          | Pi Harness panel runtime state                                                     |
-| `diffRecordsSlice` | full edit/diff records keyed by id plus `bySessionId`/`byPath` indexes; session-scoped records are cleared on Pi cockpit session close/disconnect                                                                                                                           | shared full before/after payload store for cockpit/Pi activity without duplication |
+| Slice         | Owns                                                                                                                                                                            | Primary source                                                                                         |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `harness`     | Cockpit session statuses/activity, live session id, Pi RPC cockpit-id mappings, dispatcher/Kanban context                                                                       | `src/store/slices/harnessSlice.ts`, `src/store/selectors/harnessSelectors.ts`                          |
+| `sessions`    | Per-cockpit task path, cockpit diff selection/follow flag, task artifact content paths/text                                                                                     | `src/store/slices/sessionsSlice.ts`, `src/store/selectors/sessionsSelectors.ts`, `cockpitSelectors.ts` |
+| `selection`   | Selected epic/task and browsed task path                                                                                                                                        | `src/store/slices/selectionSlice.ts`, `src/store/selectors/selectionSelectors.ts`                      |
+| `tabs`        | Open tabs/order, active tab, activation request sequence, markdown modes, editor view snapshots, tab content metadata                                                           | `src/store/slices/tabsSlice.ts`, `src/store/selectors/tabsSelectors.ts`                                |
+| `git`         | Multi-repo status, selected diff, diff payload text, loading/notice state, native git sync queue/in-flight state                                                                | `src/store/slices/gitSlice.ts`, `src/store/selectors/gitSelectors.ts`, `src/store/thunks/gitThunks.ts` |
+| `workspace`   | Workspace summary, directory entries/loading, expanded paths, controlled project-tree selection                                                                                 | `src/store/slices/workspaceSlice.ts`, `src/store/thunks/workspaceThunks.ts`                            |
+| `uiPrefs`     | User preferences and UI intent: sidebar view/width/hidden state, hide-done, cockpit rail/visibility, model/thinking defaults, picker visibility, notifications, workspace error | `src/store/slices/uiPrefsSlice.ts`, `src/store/selectors/uiPrefsSelectors.ts`                          |
+| `recents`     | Bounded recent file entries and positions                                                                                                                                       | `src/store/slices/recentsSlice.ts`, `src/store/selectors/recentsSelectors.ts`                          |
+| `modal`       | Create/delete file-entry modal requests                                                                                                                                         | `src/store/slices/modalSlice.ts`                                                                       |
+| `piRpc`       | Pi RPC connection/running status, activity log, streaming text/thinking/tool/question/error state                                                                               | `src/store/slices/piRpcSlice.ts`, `src/store/selectors/piRpcSelectors.ts`                              |
+| `diffRecords` | Full before/after edit records keyed by id with session/path indexes                                                                                                            | `src/store/slices/diffRecordsSlice.ts`, `src/lib/diffRecords.ts`                                       |
+| `ciMonitor`   | CI monitor records by task path, workspace health snapshot, sweep status/error                                                                                                  | `src/store/slices/ciMonitorSlice.ts`, `src/store/selectors/ciMonitorSelectors.ts`                      |
 
----
+### Local-state boundary
 
-## State boundary (A11)
+Keep state local when it is single-surface, transient, or an imperative handle with no cross-component reader. Current categories include:
 
-### Redux — persists via localStorage and/or cross-component readers
+- editor keystroke buffer and Monaco refs/view states;
+- Pi session shell UI controls that are local to the harness panel seam;
+- file search query/results/visibility;
+- dictation state;
+- diff-view collapse/expand presentation state;
+- edit dialog paging/window state;
+- button-local notices/in-flight flags;
+- panel resize drag state;
+- DOM/input/tree refs and other imperative handles.
 
-| Value                                       | Slice       | Persisted       | Why Redux                                                                                                                                            |
-| ------------------------------------------- | ----------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sidebarView`                               | `uiPrefs`   | ❌              | Cross-component (Sidebar + revealFileInProjectBrowser). Defaults to "tasks" on restart.                                                              |
-| `sidebarWidth`                              | `uiPrefs`   | ✅ localStorage | Persisted, cross-component (App + usePanelResize)                                                                                                    |
-| `hideDone`                                  | `uiPrefs`   | ✅ localStorage | Persisted, cross-component (Sidebar + App grouping)                                                                                                  |
-| `sidebarHidden`                             | `uiPrefs`   | ✅ localStorage | Persisted across reload, cross-component (App layout + resizer)                                                                                      |
-| `defaultPiModel`                            | `uiPrefs`   | ✅ localStorage | T300 — GUI-local user preference for the default model applied to fresh GUI-launched Pi sessions when available. Null preserves Pi's configured default. |
-| `defaultPiThinkingLevel`                    | `uiPrefs`   | ✅ localStorage | T340 — GUI-local user preference for the default thinking level applied to fresh GUI-launched Pi sessions when no explicit per-run override is chosen. Null preserves Pi's configured default. |
-| `cockpitVisible`                            | `uiPrefs`   | ❌              | T057/T119/T171 — user-driven cockpit visibility. Defaults false because Kanban is the app landing surface; harness/file-watcher/Pi events never touch it. Cross-component (App + EditorArea + selectors). Not persisted across restarts. |
-| `recentsPickerVisible`                      | `uiPrefs`   | ❌              | User-driven Cmd+E modal visibility, read by recents picker selectors/components.                                                                      |
-| `aiMessagesPickerVisible`                   | `uiPrefs`   | ❌              | User-driven Cmd+Shift+E assistant/thinking message picker visibility, read by picker selectors/components.                                            |
-| `aiMessagesPickerIncludeThinking`           | `uiPrefs`   | ❌              | User-driven Cmd+Shift+E repeat toggle while the AI picker is open; defaults assistant-only on each open.                                              |
-| `notifications`                             | `uiPrefs`   | ❌              | Persistent GUI notifications for native git sync and similar operator-visible failures.                                                               |
-| `workspaceError`                            | `uiPrefs`   | ❌              | Cross-component error banner + dispatch sites (thunks, hooks)                                                                                        |
-| `activeCockpitRailPanel`                    | `uiPrefs`   | ❌              | Cross-component active cockpit tab (`session`/`general`/`checklist`/`trace`/`plan`/`diff`/`ai`/`details`)                                      |
-| `sessionStatuses`                           | `harness`   | ❌              | Cross-component (Sidebar Pi Sessions list + live cockpit status)                                                                                     |
-| `sessionActivity`                           | `harness`   | ❌              | Async lifecycle (Pi RPC events), cross-component (editingNowPath, turns)                                                                             |
-| `liveCockpitSessionId`                      | `harness`   | ❌              | Numeric Pi RPC cockpit session ID for live-follow gating                                                                                             |
-| `piRpcSessionIds`                           | `harness`   | ❌              | Registered numeric Pi RPC cockpit session IDs for `.lock` activation gating                                                                          |
-| `piRpcSessionIdByCockpitId`                 | `harness`   | ❌              | Maps numeric cockpit session ID → Pi RPC UUID for live session routing                                                                         |
-| `piRpcSessionLabelByCockpitId`              | `harness`   | ❌              | Explicit tab labels for externally registered Pi RPC sessions, especially Kanban-started sessions.                                                    |
-| `piRpcSessionContextByCockpitId`            | `harness`   | ❌              | Explicit Kanban session context (`runId`, epic/task id, slug, and task path) keyed by cockpit session; cockpit task selectors prefer it over heuristic remembered task paths. |
-| `selectedEpicId`                            | `selection` | ❌              | Cross-component (Sidebar + App grouping + workspace refresh)                                                                                         |
-| `selectedTaskPath`                          | `selection` | ❌              | Cross-component (Sidebar + EditorArea + cockpit)                                                                                                     |
-| `browsedTaskPath`                           | `selection` | ❌              | Cross-component (Sidebar highlight + workspace refresh)                                                                                              |
-| `openTabs`                                  | `tabs`      | ❌              | Cross-component (App + EditorArea + harness listener file refresh)                                                                                   |
-| `activeTabId`                               | `tabs`      | ❌              | Cross-component (App + EditorArea)                                                                                                                   |
-| `activationRequestId`                       | `tabs`      | ❌              | User-intent sequence for repeated tab activations; lets EditorArea react to idempotent Cockpit activation requests such as Sidebar Pi session row clicks while preserving Kanban as an explicit overlay. |
-| `allReposGitStatus`                         | `git`       | ❌              | Async lifecycle (multi-repo diff scan), cross-component (Sidebar diff + per-repo commit refresh)                                                     |
-| `pendingGitSyncPaths`                       | `git`       | ❌              | File-watcher-observed paths that can trigger native Pi lifecycle git sync when eligible                                                              |
-| `isGitSyncRunning` / `lastGitSyncAttemptAt` | `git`       | ❌              | Native git sync in-flight/retry state for watcher-gated Pi lifecycle flushes                                                                         |
-| `selectedDiffPath`                          | `git`       | ❌              | Cross-component (Sidebar diff + EditorArea diff viewer)                                                                                              |
-| `diffOriginalContent`                       | `git`       | ❌              | Async lifecycle (git diff load)                                                                                                                      |
-| `diffModifiedContent`                       | `git`       | ❌              | Async lifecycle (git diff load)                                                                                                                      |
-| `workspace`                                 | `workspace` | ❌              | Cross-component (entire app — Sidebar, EditorArea, cockpit, harness)                                                                                 |
-| `directoryEntries`                          | `workspace` | ❌              | Cross-component (project tree + file ops)                                                                                                            |
-| `expandedPaths`                             | `workspace` | ❌              | Cross-component (project tree + reveal operations)                                                                                                   |
-| `projectSelectedPath`                       | `workspace` | ❌              | Controlled-view selection for project tree reveal/file creation flows.                                                                                |
-| `per-session taskPath`                      | `sessions`  | ❌              | Async lifecycle (file-watcher task activation), cross-component (Pi session shell + cockpit)                                                         |
-| `per-session diffSelection`                 | `sessions`  | ❌              | Cross-component (cockpit diff + EditorArea)                                                                                                          |
-| `per-session cockpit checklist/trace/plan content` | `sessions` | ❌        | Async lifecycle (task activation/artifact refresh), cross-component (cockpit checklist, trace, and plan tabs)                                          |
-| `recents entries`                           | `recents`   | ❌              | Cross-component recently opened files list and picker ranking.                                                                                       |
-| `createEntryRequest` / `deleteEntryRequest` | `modal`     | ❌              | Sidebar starts create/delete flows; modal components render/clear the request; thunks consume it.                                                    |
-| `piRpc.sessions[*].status/activityLog/activeQuestion/error` | `piRpc` | ❌ | Pi Harness panel runtime state; selectors/components render status, activity, active questions, and diff payloads.                                    |
-| `diffRecords.byId/order/bySessionId/byPath` | `diffRecords` | ❌            | Full before/after edit records shared by cockpit and Pi activity; session-scoped cleanup runs on Pi close/disconnect.                                |
-
-### Local-state — deliberately not in Redux (single-component, no persistence)
-
-| Value                                                      | Hook / Component                    | Why local                                                                     |
-| ---------------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------- |
-| `isWhatsLeftExpanded`                                      | `App.tsx` `useState`                | Single-component toggle                                                       |
-| `fileSearchQuery`, `fileSearchResults`, `isSearchingFiles` | `useFileSearch` `useState`          | Debounced view-only, no cross-component readers                               |
-| `isFileSearchVisible`                                      | `useFileSearch` `useState`          | View-only search panel toggle                                                 |
-| `expandedRepoRoots`                                        | `Sidebar.tsx` `useState`            | Diff-view-only collapse/expand presentation state; no cross-component readers |
-| `dictationState`                                           | `useDictation` `useState`           | Speech-recognition state machine, fire-and-forget, no consumers               |
-| `editWindow` state (selectedEditIdx, windowStart)          | `useEditWindow` `useState`          | Modal lifecycle for a single edit dialog                                      |
-| `commitAndPush` notice/in-flight                           | `useCommitAndPushAction` `useState` | Single button's notice + busy state                                           |
-| `panelResize` drag state                                   | `usePanelResize` `useState`         | Drag-in-progress, not persistent state                                        |
-| `resolveGitHubUrl` result                                  | `useResolveGitHubUrl` `useState`    | Derived async; no state to share                                              |
-| `monacoEditorsRef`, `monacoViewStatesRef`                  | `EditorArea` `useRef`               | Imperative editor handles                                                     |
-| Editor tab `content` per-keystroke                         | `EditorArea` `useState`             | Local-first, debounced to `tabs/contentSaved` thunk                           |
-
-**Out of slice (stays in `useState`/refs):**
-
-- Pi session shell and Pi Harness local UI state (tab labels/active session in `PiSessionShellProvider`; typed prompt input, model/settings/session-tree picker visibility, compaction spinner, focus counter in the harness shell) — local to the Pi session surface seam.
-- Imperative handles: `monacoEditorsRef`, `monacoViewStatesRef`, `markdownPreviewRef`, `activeTabIdRef`, `projectTreeRef`, `workspaceLayoutRef`, `fileSearchInputRef`
-- `useDictation` state machine — self-contained, no consumers
-- `useFileSearch` query/results — debounced view-only
-- `useCommitAndPushAction` notice/in-flight — view-only
-- `usePanelResize` — drag-in-progress only
-- `isWhatsLeftExpanded` — local to one component
-- Editor `tab.content` per-keystroke — see §Editor content rule
-
-_(`workspaceError` was migrated to `uiPrefsSlice` during T053 V3 — see Redux table above.)_
+If local state later gains cross-surface readers, classify it again and move it to Redux in one task.
 
 ---
 
-## Action Naming
+## Action naming and cross-slice reactions
 
-`<slice>/<eventVerbed>` — past tense for things that happened, imperative when the action is a command not yet committed.
+Action names use `<slice>/<eventVerbed>`: past tense for facts that happened, imperative only for commands not yet committed.
 
 Examples:
 
+```text
+selection/taskOpened      git/statusLoaded
+tabs/activated            tabs/contentSaved
+sessions/cockpitContentLoaded
+harness/agentBusy         workspace/directoryLoaded
+uiPrefs/sidebarViewChanged
+ciMonitor/ciMonitorSnapshotReceived
 ```
-selection/taskOpened      selection/epicSelected
-git/statusLoaded          git/statusLoadFailed
-tabs/closed               tabs/activated
-sessions/ended            sessions/diffSelected
-harness/agentBusy          harness/agentIdle
-workspace/directoryLoaded  uiPrefs/sidebarViewChanged
-```
 
----
+Current `extraReducers` are intentionally minimal:
 
-## Cross-Slice Events
+| Slice          | Listens to             | Why                                                                                                     |
+| -------------- | ---------------------- | ------------------------------------------------------------------------------------------------------- |
+| `uiPrefsSlice` | `selection/taskOpened` | UX reaction: keep the Sidebar on the Tasks view when a task is opened. The user can switch views again. |
 
-Some actions concern multiple slices. Use `extraReducers` + `createAction` for actions that don't naturally belong to one slice:
-
-- `sessions/ended` — `sessionsSlice` reducer + `harnessSlice` extraReducer
-- `selection/taskOpened` — `selectionSlice` reducer + `uiPrefsSlice` extraReducer (sets `sidebarView = "tasks"`)
-- (T056) `workspace/loaded` extraReducer in `selectionSlice` deleted — dead code. Selection validity is derived by validating selectors.
-
----
-
-## Editor Content Rule (per-keystroke local-first)
-
-- Each editor component holds **local** `useState` for in-progress content.
-- On debounced autosave (350ms), dispatch `tabs/contentSaved({tabId, content})`.
-- `isDirty` computed locally: `local !== savedContent`. Never stored in Redux.
-- Open-from-disk / refresh dispatches `tabs/contentLoaded({tabId, content})`.
-
----
+Do not add `extraReducers` to coordinate UI flows. Prefer selectors for invariants and explicit thunks only for IO transactions.
 
 ## Selectors
 
-- One file per slice: `src/store/selectors/<slice>Selectors.ts`.
-- Trivial selectors are inline arrow functions.
-- Derived selectors use `createSelector` from `@reduxjs/toolkit`.
-- **View-model selectors** format: `selectCommitButton(state) → {disabled, label, busy}`.
-- All `disabled={…}` predicates become named selectors; components render the result verbatim.
+- Put reusable derived reads in `src/store/selectors/` or a focused surface selector module.
+- Use trivial inline selectors only for direct reads that are not shared.
+- Use `createSelector` for derived objects/arrays or policies that would otherwise live in component effects.
+- View-model selectors should expose render-ready decisions, for example `selectCommitButton(state) → { disabled, label, busy }`.
+- Components should render selector output verbatim; avoid duplicating disabled/visibility predicates across components.
+- If a slice has no selector module, check current call sites before adding one; create the module when the read becomes shared or derived.
+
+**Pattern from cockpit diff auto-select:** pure policy lives in a selector; a thin hook compares desired vs current and dispatches one domain action when they differ. Do not keep policy in refs and effects spread across a component.
+
+## Editor content rule
+
+- In-progress editor text is local to the editor component.
+- Debounced autosave dispatches `tabs/contentSaved({ tabId, content })`.
+- Disk open/refresh dispatches `tabs/contentLoaded`/refresh actions.
+- Dirty state is derived locally by comparing local content to saved tab content; never store `isDirty` in Redux.
 
 ---
 
-## Side Effects
+## Side effects and event backpressure
 
-### Performance and event-backpressure rules
+- Tauri `invoke` calls belong in thunks or typed service wrappers called by thunks/hooks.
+- Tauri event subscriptions belong in listener/hook modules (`fileWatcherListener.ts`, `usePiRpcEvents.ts`, service event wrappers), not in render components.
+- Reducers, selectors, and synchronous event handlers should stay within one UI frame (~16ms).
+- Backend commands expected to exceed ~50ms, traverse large trees, spawn processes, parse large files, or hit the network must be async and move blocking work off the UI thread.
+- Backend/file-watcher bursts require named backpressure: coalesce, debounce, throttle, latest-only cancellation, or a bounded queue.
+- Watcher-heavy routes must never dispatch unbounded expensive thunks directly.
+- Manual user actions may be immediate but must still move long-running work to backend jobs or thunks with loading/error state.
 
-- **16ms UI-frame rule:** reducers, selectors, and synchronous frontend event handlers must not do work expected to exceed one frame. If a Redux action repeatedly appears as `perf/reduxSlowAction`, split/coalesce the event or move work out of the reducer/render path.
-- **50ms backend-command rule:** Tauri commands expected to exceed ~50ms, spawn subprocesses, traverse directories recursively, parse large files, or do network work must be `async` commands and run blocking work via `tauri::async_runtime::spawn_blocking`.
-- **Backend-event rule:** work triggered by backend events (`file-changed`, `directory-changed`, `git-metadata-changed`, `pi-rpc:*`) must have explicit backpressure: coalesce, debounce, throttle, latest-only cancellation, or a bounded queue.
-- **Watcher-heavy-work rule:** file watcher routes must never dispatch unbounded expensive thunks directly. Every expensive watcher route needs a named throttle/debounce policy and tests.
-- **Manual user actions are allowed to be immediate, not blocking.** They may bypass watcher throttles, but long-running work still belongs in backend jobs and should show UI loading state.
-- Current event/performance audit: [event-performance-audit.md](event-performance-audit.md).
+See [`event-performance-audit.md`](event-performance-audit.md) for the current audit and follow-up queue.
 
-- Tauri `invoke` calls go inside thunks (`createAsyncThunk`).
-- Tauri event subscriptions live in dedicated listener/hook modules:
-  - `fileWatcherListener.ts` — subscribes to `file-changed` and `directory-changed`, dispatches per-route thunks via `computeFileWatchRoutes` and Pi RPC `.lock` task activation.
-  - `usePiRpcEvents.ts` — subscribes to typed `pi-rpc:*` events for each mounted Pi session and writes Pi session/cockpit facts.
-    The file-watcher listener starts from `App.tsx` useEffect at app boot. These modules are not RTK listener middleware; they are plain async wrappers around `listen<T>(...)` and return unlisten functions.
-- No redux-saga. Not justified by the complexity here.
+## File watcher facts
+
+Rust emits `file-changed`, `directory-changed`, and `git-metadata-changed` events with noisy paths filtered in the backend. The frontend listener then plans routes and dispatches data updates only.
+
+Current frontend routes include:
+
+| Event/match                                                                 | Data action                                                                               |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Workspace file change eligible for native Pi git sync                       | mark pending git sync path and schedule harness cleanup                                   |
+| `.git` metadata while diff surface is live                                  | debounced `loadAllGitStatus({ background: true })` and selected diff reload               |
+| Open clean tab's file changed                                               | refresh tab content from disk                                                             |
+| Task artifacts (`checklist.md`, `plan.md`, `trace.md`, `kanban.md`) changed | refresh workspace summary / live cockpit artifact content when loaded                     |
+| File changed while diff surface is live                                     | debounced git status and selected diff reload                                             |
+| Directory changed under expanded project tree                               | reload the affected directory                                                             |
+| `.lock` changed for live registered Pi RPC session                          | remember/activate the task for that live session unless explicit Kanban context conflicts |
+
+A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent.
+
+## Pi RPC event facts
+
+`usePiRpcEvents.ts` subscribes to typed Pi RPC events through service wrappers. It writes Pi runtime facts, harness session activity, diff records, cockpit content, and git-sync outcomes. It may notify users about git-sync issues. It must not open/close/activate tabs or cockpit; Pi session row clicks and cockpit controls are user gestures.
+
+## localStorage persistence
+
+Persisted Redux state is intentionally limited to preference-like `uiPrefs` values such as sidebar width, hidden sidebar, hide-done, default Pi model, and default thinking level. Active task/epic/session selection and cockpit visibility are not persisted; startup should not resurrect phantom context.
+
+The current persistence helper lives in `uiPrefsSlice.ts` (`loadPref`/`persistPref`). Inline localStorage writes in reducers are an intentional, synchronous preference shortcut; do not generalize them to domain/session facts.
 
 ---
 
-## localStorage Persistence
+## Action log and perf trace
 
-Persistable uiPrefs (`sidebarWidth`, `hideDone`, `sidebarHidden`, `defaultPiModel`, `defaultPiThinkingLevel`) are written to `localStorage` inline inside their reducer bodies in `uiPrefsSlice.ts`. The writes use a `persistPref(key, value)` helper defined at the top of the slice file. Initial state reads via `loadPref<T>(key, fallback)` at the top of the slice.
+The action log is a debug aid, not a runtime requirement.
 
-T172 removed the GUI-owned auto-commit preference. Native Pi lifecycle git sync now stages only harness/control operational paths; broader worktree/source auto-commit remains outside RepoHub and may be handled by external hooks/config where configured. Production builds enable native Pi lifecycle git sync by default. Dev builds disable it by default; set `VITE_REPOHUB_DEV_NATIVE_GIT_SYNC=1` at dev launch only when intentionally testing that native sync path.
+- `actionLogMiddleware` registers only when dev/default settings or explicit localStorage override enable it.
+- Backend log append is debug-build gated.
+- Logs write JSONL under `<workspace_root>/.repohub-gui-state-log/` and rotate around 10 MB.
+- High-frequency Pi RPC stream actions are coalesced before writing.
+- Each slice may register a lightweight `logDigest` when useful.
 
-Inline `localStorage.setItem` in a reducer is a Redux purity nit, but localStorage is synchronous and deterministic; reducers stay observably pure for state transitions. The pattern is intentional — no custom persistence middleware is needed.
-
----
-
-## Testing Strategy
-
-- **Reducer tests:** pure `(state, action) => newState`. One test file per slice. No React.
-- **Selector tests:** `selector(state) → expected`. One test file per selector module.
-- **Thunk tests:** mock Tauri `invoke`, dispatch thunk, assert action sequence.
-- **Component tests:** updated to wrap in `<Provider store={mockStore}>`.
-- **Integration:** existing `App.test.tsx` smoke test stays with a real store.
-- **Live visual smoke:** use the local HTTP bridge and targeted screenshot scripts documented in [dev-bridge.md](dev-bridge.md) when a test must drive local React state/Tauri runtime that Redux-only tests cannot reach. Production exposes a capture-only endpoint by default for app-owned screenshots; full production UI-driving bridge runs are explicit opt-in with `REPOHUB_SMOKE_BRIDGE=1`.
-
----
-
-## Action Log (DEV MODE ONLY)
-
-The action log is a **debug aid, never a runtime requirement**. It is enabled only in dev builds.
-
-**Two-layer gating:**
-
-1. **Frontend gate:** `actionLogMiddleware` registered only when `import.meta.env.DEV === true`.
-2. **Backend gate:** Tauri command `append_state_log_line` gated on `cfg!(debug_assertions)`.
-
-**Override knobs** (for rare manual flip, not advertised in main docs):
+Manual overrides:
 
 ```js
-localStorage.setItem("repohub-gui.state-log", "force-on"); // enable in release
-localStorage.setItem("repohub-gui.state-log", "force-off"); // disable in dev
-```
-
-**Schema (when enabled):**
-
-```jsonc
-{
-  "ts": "2026-05-09T18:30:00.123Z",
-  "appSessionId": "uuid-stable-per-app-launch",
-  "type": "git/statusLoaded",
-  "payload": { "fileCount": 8, "branch": "main" },
-  "digest": {
-    "git.selectedDiffPath": "src/App.tsx",
-    "git.fileCount": 8,
-  },
-  "duration_ms_since_prev": 142,
-}
-```
-
-- **File path:** `<workspace_root>/.repohub-gui-state-log/<YYYY-MM-DD>.jsonl`
-- **Rotation:** when current file exceeds 10 MB, rename to `<date>.<N>.jsonl`
-- **Streaming coalescing:** high-frequency pi RPC stream actions (`piRpc/toolCallUpdate`, `piRpc/textReceived`, `piRpc/thinkingReceived`) are window-coalesced before writing JSONL. The log keeps one summary entry per short burst instead of one line per token/chunk.
-- **Primary use:** developer/agent debugging of runtime behaviour, event ordering, and noisy/offender action types.
-- **Tail active log:** `tail .repohub-gui-state-log/$(date +%F).jsonl` or `scripts/repohub-state-tail.sh [N]`
-
-**Perf trace overlay (manual RCA):**
-
-For release/dev freezes, enable the low-volume perf overlay separately from full action logging:
-
-```js
-localStorage.setItem("repohub-gui.perf-trace", "on");
-// optional: full Redux action chain in release
 localStorage.setItem("repohub-gui.state-log", "force-on");
+localStorage.setItem("repohub-gui.state-log", "force-off");
+localStorage.setItem("repohub-gui.perf-trace", "on");
 ```
 
-This writes `perf/*` JSONL lines into the same `.repohub-gui-state-log` directory, including file-watcher events/routes, scheduled watcher dispatches, git status/diff/sync durations, Redux reducer actions over 16ms, and main-thread stalls over 80ms. Summarize latest chains with:
+Use `node scripts/perf-trace-graph.mjs .` to summarize perf traces when investigating freezes or watcher/action storms.
 
-```bash
-node scripts/perf-trace-graph.mjs .
-```
+## Testing strategy
 
-**Quick offender scan (top action types by bytes in newest log):**
+- Reducer tests: pure `(state, action) → newState`.
+- Selector tests: fixtures in, derived value out.
+- Thunk tests: mock Tauri/service calls and assert action sequence/final state.
+- Component tests: render with a Provider/mock store when Redux is involved.
+- Integration smoke: use app/dev bridge only for runtime behavior Redux-only tests cannot cover.
+- Never use skipped tests or TypeScript exclusions as state-refactor escape hatches.
 
-```bash
-python3 - <<'PY'
-import collections, json, pathlib
-files = sorted(pathlib.Path('.repohub-gui-state-log').glob('*.jsonl'), key=lambda p: p.stat().st_mtime)
-if not files:
-    raise SystemExit('No state log files found')
-path = files[-1]
-counts = collections.Counter()
-bytes_by_type = collections.Counter()
-for line in path.open():
-    obj = json.loads(line)
-    t = obj.get('type', '?')
-    counts[t] += 1
-    bytes_by_type[t] += len(line)
-print(path)
-for t, n in bytes_by_type.most_common(12):
-    print(f"{t}\tlines={counts[t]}\tbytes={n}")
-PY
-```
+## Adding or changing state checklist
 
----
+Before close, a state-touching task should be able to answer:
 
-## File Watcher (T055)
-
-The file watcher replaces the 3-second polling interval with event-driven filesystem change
-detection. A Rust-side watcher (`notify` + `notify-debouncer-mini`) monitors the workspace
-root recursively and emits Tauri events on actual filesystem changes; the frontend listener
-routes each event to existing thunks. No polling. No new Redux actions or reducers.
-
-### Rust-side watcher (`src-tauri/src/file_watcher.rs`)
-
-- **Crate:** `notify-debouncer-mini` (100ms per-path debounce window).
-- **Startup:** backend-only, once at app init in `lib.rs::setup()`. No runtime workspace switch.
-- **Events:** `file-changed { path, kind }`, `directory-changed { path, kind }`, and `git-metadata-changed { path, kind }`.
-- **Symlinks:** followed (the `notify` default).
-- **Tear-down:** drop of managed state on app close stops the watcher thread.
-
-### Ignore-pattern list
-
-Hardcoded path-component matching (no regex). No events emitted for paths under these
-directories or matching these file names:
-
-```
-.git/  node_modules/  dist/  coverage/  .repohub-gui-state-log/  target/
-__pycache__/  .pytest_cache/  .idea/  .vscode/  .DS_Store  .next/  build/
-```
-
-`.git/` has a narrow exception for metadata that changes git status/diff without touching working-tree files. The watcher emits `git-metadata-changed` for `.git/index`, `.git/HEAD`, `.git/packed-refs`, `.git/refs/**`, `.git/logs/HEAD`, and worktree metadata under `.git/worktrees/<name>/HEAD`, `.git/worktrees/<name>/index`, and `.git/worktrees/<name>/logs/HEAD` in the workspace root repo and nested `repos/*` repos. Noisy internals such as `.git/objects/**`, hooks, config, and worktree `gitdir` files remain ignored.
-
-### Frontend listener (`src/store/fileWatcherListener.ts`)
-
-Single Tauri event subscription with promise-serialised StrictMode safety and a
-plan-and-dispatch pattern. 50ms per-dispatch-target coalesce collapses
-burst writes (e.g. `git checkout` of 50 files) into one trailing-edge dispatch per thunk.
-
-**Routing table (event → thunk):**
-
-| Event + match                                                      | Dispatch                                                                         |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------------------- |
-| non-noisy `file-changed` under workspace root but outside `repos/` | `gitSyncPathMarked()` (debounced/coalesced pending native sync path)             |
-| `git-metadata-changed` for allowed `.git` metadata                 | 1000ms-debounced `loadAllGitStatus({ background: true })` + selected diff reload |
-| `file-changed` on a tab's underlying path                          | `refreshOpenCleanTabsFromDisk()`                                                 |
-| `file-changed` on `epics/**/checklist.md`, `plan.md`, `trace.md`   | `refreshWorkspaceSummary()`                                                      |
-| `file-changed` on any path in workspace while Diff is open         | `loadAllGitStatus()`                                                             |
-| `file-changed` on an open git-diff tab path                        | `loadDiff({ path, openTabs })`                                                   |
-| `directory-changed` inside `expandedPaths`                         | `ensureDirectoryLoaded({ path, forceRefresh: true, silent: true })`              |
-| `directory-changed` on workspace-root child                        | `refreshWorkspaceSummary()`                                                      |
-
-### A14 conformance
-
-The file-watcher listener follows A14 identically to the harness listener: dispatches only
-per-domain data writes (workspace, tabs, git). Pending native sync tracking is a git-domain fact:
-file changes mark `git.pendingGitSyncPaths`, while Pi lifecycle events call a git thunk that flushes
-only eligible pending paths. UI-state actions (`userTabActivated`, `userTabClosed`,
-`userLiveSessionChanged`, `userTaskOpened`, `userSelectionCleared`, `userCockpitShown`, `userCockpitHidden`)
-are forbidden. Failures from file-watcher-triggered IO may surface via the
-`workspaceErrorSet` carve-out (audit Finding 1), and native git sync failures surface as persistent
-notifications.
-
-### Action log impact
-
-The `actionLog.ts` EXCLUDED_PATTERNS was trimmed to `["harness/refreshTouchedFiles"]`.
-Formerly-excluded poll-driven actions (`workspace/refreshProjectTree`,
-`tabs/refreshOpenCleanTabsFromDisk`, `workspace/ensureDirectoryLoaded`) are now rare and
-meaningful — dispatched only on actual filesystem changes.
-
----
-
-## Per-Slice logDigest Interface
-
-Each slice optionally exports:
-
-```ts
-export const logDigest = (state: SliceState): Record<string, unknown> => ({
-  /* ... */
-});
-```
-
-Per-slice `serializePayload` for actions with bulky payloads:
-
-```ts
-// Example: tabs/contentSaved strips content, only logs {tabId, sizeBytes}
-```
-
----
-
-## Concrete Example: Adding a feature to an existing slice
-
-1. Add a new reducer to the slice file.
-2. Add the corresponding selector (trivial or `createSelector`).
-3. If it needs IO, add/create a thunk.
-4. If it crosses slices, use `extraReducers`.
-5. Update component to use `useAppSelector` + `useAppDispatch`.
-6. Write tests: reducer transitions, selector output, thunk action sequence.
-
----
-
-## T065 — Cockpit auto-select policy as derivation (selector + hook pattern)
-
-`TaskCockpitPane` held a 38-line `useEffect` with three `useRef`s implementing a **policy**: "when live-diff is on, select the newest file; when newest changes, follow it; when neither, leave selection alone." This policy is pure state derivation, not component concern.
-
-**Pattern:** extract policy to a memoized selector + a thin custom hook that watches it and dispatches when desired ≠ current:
-
-```ts
-// store/selectors/cockpitSelectors.ts
-export const selectDesiredCockpitDiff = createSelector(
-  [selectVisibleTurnsForLiveSession, selectCockpitDiffSelection],
-  (turns, currentSelection) => {
-    /* pure derivation */
-  },
-);
-
-// hooks/useCockpitAutoSelect.ts
-export function useCockpitAutoSelect(liveCockpitSessionId: number | null) {
-  const dispatch = useAppDispatch();
-  const desired = useAppSelector(selectDesiredCockpitDiff);
-  const current = useAppSelector(selectCockpitDiffSelection);
-  useEffect(() => {
-    if (liveCockpitSessionId === null) return;
-    if (sameSelection(desired, current)) return;
-    dispatch(cockpitDiffSelected({ sessionId: liveCockpitSessionId, selection: desired }));
-  }, [desired, current, liveCockpitSessionId, dispatch]);
-}
-```
-
-- Zero refs, zero local state.
-- The selector is pure → testable with fixture data.
-- The hook dispatches one action (`cockpitDiffSelected`) when derived state differs from actual state.
-- Aligns with A13: derivation lives in the selector, not at N dispatch sites.
-
+- Where is the single home for the value?
+- Is it Redux, local, or an imperative ref, and why?
+- Which selector/component reads every new slice field?
+- Is any UI change derived rather than orchestrated by external event dispatch?
+- Are Pi RPC/file-watcher/native-git handlers free of UI intent actions?
+- Are controlled-view callbacks firewalled from Redux dispatch?
+- Are expensive routes throttled/debounced/coalesced and tested where practical?
+- Did you update this guide only for durable boundary/rule changes and route volatile field details back to source?
