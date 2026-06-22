@@ -27,7 +27,11 @@ import {
   agentDiffTabUpdated,
   userTabActivated,
 } from "../store/slices/tabsSlice";
-import { cockpitRailPanelSet, userCockpitShown } from "../store/slices/uiPrefsSlice";
+import {
+  cockpitRailPanelSet,
+  sidebarViewChanged,
+  userCockpitShown,
+} from "../store/slices/uiPrefsSlice";
 import { useDictation } from "../hooks/useDictation";
 import type { RootState } from "../store/store";
 import type { AgentDiffTab, EditRecord, MarkdownMode, TaskSummary } from "../types";
@@ -330,6 +334,7 @@ export function EditorArea() {
 
   const handleNewPiSession = useCallback(() => {
     hideKanbanBoard();
+    dispatch(sidebarViewChanged("pi-sessions"));
     dispatch(cockpitRailPanelSet("session"));
     dispatch(userCockpitShown());
     dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
@@ -505,7 +510,21 @@ export function EditorArea() {
               title="Create task (⌘⇧T)"
               aria-label="Create task"
             >
-              +T
+              <svg
+                className="editor-create-task-icon"
+                viewBox="0 0 16 16"
+                width="14"
+                height="14"
+                aria-hidden="true"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <rect x="2.75" y="2.75" width="10.5" height="10.5" rx="2" />
+                <path d="M8 5.25v5.5M5.25 8h5.5" />
+              </svg>
             </button>
 
             <button

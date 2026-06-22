@@ -601,6 +601,11 @@ describe("EditorArea component", () => {
       "Open live cockpit (⌘5)",
       "Open Kanban board (⌘6)",
     ]);
+    const createTaskButton = screen.getByTitle("Create task (⌘⇧T)");
+    expect(createTaskButton).toHaveAttribute("aria-label", "Create task");
+    expect(createTaskButton).not.toHaveTextContent("+T");
+    expect(createTaskButton.querySelector(".editor-create-task-icon")).toBeTruthy();
+
     const cockpitButton = screen.getByTitle("Open live cockpit (⌘5)");
     const kanbanButton = screen.getByTitle("Open Kanban board (⌘6)");
     expect(cockpitButton).toHaveTextContent("Cockpit");
@@ -775,12 +780,17 @@ describe("EditorArea component", () => {
 
     fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
     expect(mockOpenPiSession).toHaveBeenCalledWith({ showCockpit: true });
+    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
 
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("project"));
     mockOpenPiSession.mockClear();
     fireEvent.keyDown(window, { key: "n", metaKey: true, shiftKey: true });
     expect(mockOpenPiSession).toHaveBeenCalledWith({ showCockpit: true });
+    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
+    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
   it("shows the Kanban Filters action only on the Kanban board surface", async () => {

@@ -146,6 +146,11 @@ button.workspace-ci-indicator:hover {
   border-color: var(--accent-color, #3b82f6);
 }
 
+.editor-create-task-icon {
+  display: block;
+  pointer-events: none;
+}
+
 .editor-action-btn--featured {
   width: auto;
   min-width: 86px;
