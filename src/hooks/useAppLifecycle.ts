@@ -5,6 +5,7 @@ import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
 import type { SidebarView } from "../types";
 import {
+  sidebarHiddenSet,
   sidebarViewChanged,
   userAiMessagesPickerShown,
   userAiMessagesPickerThinkingToggled,
@@ -28,6 +29,8 @@ export function useAppLifecycle() {
   const aiMessagesPickerVisible = useAppSelector(
     (s: RootState) => s.uiPrefs.aiMessagesPickerVisible,
   );
+  const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
+  const sidebarHidden = useAppSelector((s: RootState) => s.uiPrefs.sidebarHidden);
 
   useEffect(() => {
     setPerformanceTraceWorkspaceRoot(workspaceRoot);
@@ -42,7 +45,22 @@ export function useAppLifecycle() {
       if (e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey && sidebarViewShortcut) {
         e.preventDefault();
         e.stopPropagation();
-        dispatch(sidebarViewChanged(sidebarViewShortcut));
+        // T374 — Sidebar numeric shortcuts act as quick expand/collapse toggles:
+        //   hidden -> reveal and select the requested tab;
+        //   visible + different tab -> switch to the requested tab;
+        //   visible + already active tab -> collapse the Sidebar.
+        // Hidden state takes precedence over the same-tab case so a collapsed Sidebar
+        // always expands, even when the requested tab is already the active sidebarView.
+        if (sidebarHidden) {
+          if (sidebarView !== sidebarViewShortcut) {
+            dispatch(sidebarViewChanged(sidebarViewShortcut));
+          }
+          dispatch(sidebarHiddenSet(false));
+        } else if (sidebarView === sidebarViewShortcut) {
+          dispatch(sidebarHiddenSet(true));
+        } else {
+          dispatch(sidebarViewChanged(sidebarViewShortcut));
+        }
         return;
       }
 
@@ -63,5 +81,5 @@ export function useAppLifecycle() {
     };
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, [aiMessagesPickerVisible, dispatch]);
+  }, [aiMessagesPickerVisible, dispatch, sidebarHidden, sidebarView]);
 }

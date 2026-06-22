@@ -14,8 +14,8 @@ function Harness() {
   return <input aria-label="Pi prompt" />;
 }
 
-function renderLifecycle() {
-  const store = createTestStore();
+function renderLifecycle(preloadedState?: Parameters<typeof createTestStore>[0]) {
+  const store = createTestStore(preloadedState);
   renderWithProviders(<Harness />, { store });
   return store;
 }
@@ -85,5 +85,86 @@ describe("useAppLifecycle shortcuts", () => {
     expect(dispatched).toBe(false);
     expect(event.defaultPrevented).toBe(true);
     expect(store.getState().uiPrefs.sidebarView).toBe("project");
+  });
+
+  // T374 — Sidebar shortcut expand/collapse toggle semantics.
+  it("reveals the Sidebar and selects the requested tab when collapsed", () => {
+    const store = renderLifecycle({
+      uiPrefs: {
+        ...createTestStore().getState().uiPrefs,
+        sidebarHidden: true,
+        sidebarView: "tasks",
+      },
+    });
+
+    fireEvent.keyDown(window, { key: "2", metaKey: true });
+
+    const state = store.getState().uiPrefs;
+    expect(state.sidebarHidden).toBe(false);
+    expect(state.sidebarView).toBe("project");
+  });
+
+  it("reveals the Sidebar even when the requested tab is already the active view", () => {
+    const store = renderLifecycle({
+      uiPrefs: {
+        ...createTestStore().getState().uiPrefs,
+        sidebarHidden: true,
+        sidebarView: "tasks",
+      },
+    });
+
+    fireEvent.keyDown(window, { key: "1", metaKey: true });
+
+    const state = store.getState().uiPrefs;
+    expect(state.sidebarHidden).toBe(false);
+    expect(state.sidebarView).toBe("tasks");
+  });
+
+  it("collapses the Sidebar when the shortcut targets the visible active tab", () => {
+    const store = renderLifecycle();
+    // Default sidebarView is "tasks" and sidebarHidden is false.
+    fireEvent.keyDown(window, { key: "1", metaKey: true });
+
+    const state = store.getState().uiPrefs;
+    expect(state.sidebarHidden).toBe(true);
+    expect(state.sidebarView).toBe("tasks");
+  });
+
+  it("switches tabs and keeps the Sidebar visible when the shortcut targets a different tab", () => {
+    const store = renderLifecycle();
+    fireEvent.keyDown(window, { key: "3", metaKey: true });
+
+    const state = store.getState().uiPrefs;
+    expect(state.sidebarHidden).toBe(false);
+    expect(state.sidebarView).toBe("diff");
+  });
+
+  it("performs a full show -> collapse sequence on repeated same-tab shortcuts", () => {
+    const store = renderLifecycle({
+      uiPrefs: {
+        ...createTestStore().getState().uiPrefs,
+        sidebarHidden: true,
+        sidebarView: "diff",
+      },
+    });
+
+    // Hidden + same tab -> reveal (no redundant view dispatch).
+    fireEvent.keyDown(window, { key: "3", metaKey: true });
+    expect(store.getState().uiPrefs).toMatchObject({ sidebarHidden: false, sidebarView: "diff" });
+
+    // Visible + same tab -> collapse.
+    fireEvent.keyDown(window, { key: "3", metaKey: true });
+    expect(store.getState().uiPrefs).toMatchObject({ sidebarHidden: true, sidebarView: "diff" });
+  });
+
+  it("keeps the top-level Pi Sessions shortcut Sidebar-only and never opens the cockpit", () => {
+    const store = renderLifecycle();
+
+    fireEvent.keyDown(window, { key: "4", metaKey: true });
+
+    const state = store.getState();
+    expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
+    expect(state.uiPrefs.cockpitVisible).toBe(false);
+    expect(state.harness.liveCockpitSessionId).toBeNull();
   });
 });

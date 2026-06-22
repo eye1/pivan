@@ -9,10 +9,10 @@ const REPO_URL = "https://github.com/spletnik/repohub-gui";
 const LATEST_RELEASE_URL = "https://github.com/spletnik/repohub-gui/releases/latest";
 
 const APP_SHORTCUTS = [
-  { keys: "⌘1", action: "Show Sidebar Tasks" },
-  { keys: "⌘2", action: "Show Sidebar Files" },
-  { keys: "⌘3", action: "Show Sidebar Diff" },
-  { keys: "⌘4", action: "Show Sidebar Pi Sessions" },
+  { keys: "⌘1", action: "Toggle Sidebar Tasks" },
+  { keys: "⌘2", action: "Toggle Sidebar Files" },
+  { keys: "⌘3", action: "Toggle Sidebar Diff" },
+  { keys: "⌘4", action: "Toggle Sidebar Pi Sessions" },
   { keys: "⌘5", action: "Open the live cockpit" },
   { keys: "⌘6", action: "Open the Kanban board" },
   { keys: "⌘E", action: "Open Recent files" },

@@ -81,11 +81,11 @@ describe("AboutDialog", () => {
 
     expect(screen.getByRole("heading", { name: "Shortcuts" })).toBeTruthy();
     expect(screen.getByText("⌘1")).toBeTruthy();
-    expect(screen.getByText("Show Sidebar Tasks")).toBeTruthy();
+    expect(screen.getByText("Toggle Sidebar Tasks")).toBeTruthy();
     expect(screen.getByText("⌘2")).toBeTruthy();
-    expect(screen.getByText("Show Sidebar Files")).toBeTruthy();
+    expect(screen.getByText("Toggle Sidebar Files")).toBeTruthy();
     expect(screen.getByText("⌘3")).toBeTruthy();
-    expect(screen.getByText("Show Sidebar Diff")).toBeTruthy();
+    expect(screen.getByText("Toggle Sidebar Diff")).toBeTruthy();
     expect(screen.getByText("⌘E")).toBeTruthy();
     expect(screen.getByText("Open Recent files")).toBeTruthy();
     expect(screen.getByText("⌘⇧E")).toBeTruthy();
@@ -93,7 +93,7 @@ describe("AboutDialog", () => {
       screen.getByText("Open Recent AI messages; press again to include thinking"),
     ).toBeTruthy();
     expect(screen.getByText("⌘4")).toBeTruthy();
-    expect(screen.getByText("Show Sidebar Pi Sessions")).toBeTruthy();
+    expect(screen.getByText("Toggle Sidebar Pi Sessions")).toBeTruthy();
     expect(screen.getByText("⌘5")).toBeTruthy();
     expect(screen.getByText("Open the live cockpit")).toBeTruthy();
     expect(screen.getByText("⌘6")).toBeTruthy();
