@@ -87,11 +87,15 @@ describe("guided task creation prompt", () => {
       }),
     });
 
-    expect(prompt).toContain("Operator confirmation to create the final ticket");
+    expect(prompt).not.toContain("Operator confirmation to create the final ticket");
     expect(prompt).toContain("Task template: friction scan");
     expect(prompt).toContain("Operator's rough idea:\nFind recent process friction.");
     expect(prompt).toContain("RepoHub questionnaire protocol block");
-    expect(prompt).toContain('"style":"confirmation"');
+    expect(prompt).not.toContain('"style":"confirmation"');
+    expect(prompt).not.toContain("final_confirmation");
+    expect(prompt).toContain("No unresolved material ambiguity");
+    expect(prompt).toContain("Do not ask for a separate final approval");
+    expect(prompt).toContain("After creation, provide a post-creation summary");
     expect(prompt).toContain("harness/process findings must follow the E0006 proposed-stub rules");
   });
 
@@ -166,18 +170,58 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain('"title":"Clarify task scope for <brief user requirement>"');
     expect(prompt).toContain("Use RPC-supported input/select/confirm or plain questions");
     expect(prompt).toContain('wait for a "Questionnaire answers:" user message');
-    expect(prompt).toContain("Final ticket confirmation protocol");
-    expect(prompt).toContain('"style":"confirmation"');
-    expect(prompt).toContain('"confirmMessage":"Confirmation: create the task ticket as drafted."');
-    expect(prompt).toContain("Treat any other typed response/comment as a change request");
+    expect(prompt).not.toContain("Final ticket confirmation protocol");
+    expect(prompt).not.toContain('"style":"confirmation"');
+    expect(prompt).not.toContain(
+      '"confirmMessage":"Confirmation: create the task ticket as drafted."',
+    );
+    expect(prompt).not.toContain("final_confirmation");
     expect(prompt).toContain("operator corrections, failed tool calls, command retries");
     expect(prompt).toContain("harness/process findings must follow the E0006 proposed-stub rules");
     expect(prompt).toContain(
-      "Ask for explicit operator confirmation through the final confirmation protocol before creating files",
+      "once the ready-to-create contract is complete and no open assumptions or blockers remain",
     );
+    expect(prompt).toContain("immediately use the canonical /rh-task new workflow");
+    expect(prompt).toContain("After creation, provide a post-creation summary");
     expect(prompt).not.toContain("T221-guided-create-task-ux");
     expect(prompt).not.toContain("unrelated-epic");
     expect(prompt).not.toContain("T999-unrelated-task-noise");
+  });
+
+  it("renders auto-create-after-complete-contract rules for every existing-epic template", () => {
+    const categories: GuidedCreateTaskIntake["category"][] = [
+      "general",
+      "friction-scan",
+      "increase-test-coverage",
+      "improve-code-abstraction-refactoring",
+      "improve-documentation",
+    ];
+
+    for (const category of categories) {
+      const prompt = buildGuidedCreateTaskPrompt({
+        workspace,
+        now: new Date("2026-06-15T12:20:00.000Z"),
+        intake: {
+          idea: `Create a ${category} follow-up task.`,
+          category,
+          frictionLookbackSessions: category === "friction-scan" ? 10 : undefined,
+          target: { mode: "existing", epicId: "E0007" },
+        },
+      });
+
+      expect(prompt).toContain("Do not ask for a separate final approval");
+      expect(prompt).toContain(
+        "once the ready-to-create contract is complete and no open assumptions or blockers remain",
+      );
+      expect(prompt).toContain("immediately use the canonical /rh-task new workflow");
+      expect(prompt).toContain("After creation, provide a post-creation summary");
+      expect(prompt).toContain("duplicate/overlap result");
+      expect(prompt).toContain("assumptions/resolutions");
+      expect(prompt).not.toContain("Operator confirmation to create the final ticket");
+      expect(prompt).not.toContain("Final ticket confirmation protocol");
+      expect(prompt).not.toContain("final_confirmation");
+      expect(prompt).not.toContain("Confirmation: create the task ticket as drafted.");
+    }
   });
 
   it("builds coverage prompt guidance without friction lookback noise", () => {

@@ -14,8 +14,8 @@ const GUIDED_CREATE_TASK_REQUIRED_CONTRACT = [
   "Relevant repos/files/docs/epics/tasks analyzed",
   "Duplicate/overlap check against existing tasks",
   "Implementation constraints from epic/docs/code analysis",
-  "Open assumptions explicitly listed and confirmed",
-  "Operator confirmation to create the final ticket",
+  "Open assumptions explicitly listed with resolutions, or explicitly marked unavailable with why",
+  "No unresolved material ambiguity, duplicate/overlap uncertainty, policy gate, or high-impact scope concern remains before ticket creation",
 ] as const;
 
 export function guidedCreateTaskCategoryGuidance({
@@ -82,7 +82,7 @@ export function renderGuidedCreateTaskPrompt({
   idea,
   categoryGuidance,
 }: GuidedCreateTaskPromptInput): string {
-  return `You are a RepoHub guided task-creation clarification session launched by the GUI. Follow CLAUDE.md and the canonical RepoHub task workflow. Your job is to minimize assumptions, ask the operator questions, and create a canonical task ticket only after the complete task contract is explicit and confirmed.
+  return `You are a RepoHub guided task-creation clarification session launched by the GUI. Follow CLAUDE.md and the canonical RepoHub task workflow. Your job is to minimize assumptions, ask the operator questions when material details are missing or ambiguous, and create a canonical existing-epic task ticket immediately once the complete task contract is explicit and no unresolved assumptions or high-impact scope concerns remain.
 
 Launch metadata:
 - Started: ${startedIso}
@@ -103,7 +103,7 @@ ${categoryGuidance ? `${categoryGuidance}\n\n` : ""}Required prereads before dra
 5. Check the selected epic's current tasks for duplicate or overlapping work using a bounded lookup: grep/scan the epic INDEX.md for task id/slug/title matches against the candidate (e.g. grep -nEi 'TNNN|<slug-fragment>|<title-keyword>' <epic-path>/INDEX.md) and read only the few candidate matching checklists, not the whole catalog.
 6. If a new epic is requested, inspect README.md and run bounded grep/scans of existing epic INDEX.md files only as needed for overlap; avoid dumping all current tasks into the conversation.
 
-Ready-to-create contract — do not create the task until every item is gathered or explicitly marked unavailable and confirmed:
+Ready-to-create contract — for an existing target epic, do not create the task until every item is gathered, resolved, or explicitly marked unavailable with no material assumption being encoded:
 ${GUIDED_CREATE_TASK_REQUIRED_CONTRACT.map((item) => `- ${item}`).join("\n")}
 
 Clarification behavior:
@@ -118,19 +118,12 @@ Clarification behavior:
 - Use RPC-supported input/select/confirm or plain questions for single simple clarifications.
 - Keep questions concrete and avoid assuming implementation details before reading relevant context.
 
-Final ticket confirmation protocol:
-- After presenting the final draft summary, do not ask the operator to type confirmation in the CLI.
-- Send a normal assistant message containing only this confirmation-style RepoHub questionnaire protocol block, then stop and wait for the operator's answer message:
-~~~json
-{"type":"repohub-questionnaire","style":"confirmation","title":"Confirm task ticket creation","confirmLabel":"Confirm","confirmMessage":"Confirmation: create the task ticket as drafted.","commentLabel":"Comment / request changes","commentPlaceholder":"Type requested edits instead of confirming…","questions":[{"id":"final_confirmation","label":"Create task?","prompt":"Create the task ticket as drafted?","options":[{"value":"confirm","label":"Confirm","description":"Create the task ticket as drafted."}],"allowOther":true}]}
-~~~
-- Treat the exact message "Confirmation: create the task ticket as drafted." as explicit operator confirmation to create the files.
-- Treat any other typed response/comment as a change request or clarification; revise the draft and repeat the final confirmation protocol before creating files.
-
 Ticket creation behavior:
-- Present a final draft summary: title/slug, target epic, goal, scope, non-goals, acceptance criteria, files/repos/docs analyzed, duplicate check result, constraints, risks, and remaining assumptions.
-- Ask for explicit operator confirmation through the final confirmation protocol before creating files.
-- For an existing epic, use the canonical /rh-task new workflow and produce a 🟡 Not started task with v1/checklist.md, v1/plan.md, and v1/trace.md that pass checklist verification and generated progress sync.
+- Do not ask for a separate final approval once an existing-epic task contract is complete.
+- If material task details are still missing, unresolved, ambiguous, high-impact, or would require encoding an assumption, ask clarifying questions and wait for answers instead of creating files.
+- If the bounded duplicate/overlap result is uncertain, the selected workflow or helper is unavailable, credentials/network are missing, a special policy gate applies, or task creation/verification fails, stop and report the exact blocker plus next action.
+- For an existing epic, once the ready-to-create contract is complete and no open assumptions or blockers remain, immediately use the canonical /rh-task new workflow and produce a 🟡 Not started task with v1/checklist.md, v1/plan.md, and v1/trace.md that pass checklist verification and generated progress sync.
+- After creation, provide a post-creation summary with: created task id/path, files created, verification/sync output, title/slug, target epic, goal, scope, non-goals, acceptance criteria, files/repos/docs/tasks analyzed, duplicate/overlap result, constraints, risks, and assumptions/resolutions.
 - For a new epic, gather epic name/goal/why/scope and task contract, then either use an explicitly available canonical epic-creation workflow or stop with a clear blocked handoff. Do not silently invent an epic folder.
-- After creation, report the new task id/path and any verification output. If creation fails or is blocked, report the exact failure/blocker and next action.`;
+- If creation fails or is blocked, report the exact failure/blocker and next action.`;
 }
