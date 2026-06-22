@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { QuestionnaireToolWidget } from "../components/QuestionnaireToolWidget";
 
@@ -64,6 +64,8 @@ describe("QuestionnaireToolWidget", () => {
     expect(screen.queryByText(/RepoHub fallback UI is active/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Native tool error:/)).not.toBeInTheDocument();
     expect(screen.getByText("Which shortcuts should the ticket require?")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open in dialog" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     const send = screen.getByRole("button", { name: "Send answers to Pi" });
     expect(send).toBeDisabled();
@@ -97,17 +99,13 @@ describe("QuestionnaireToolWidget", () => {
     );
   });
 
-  it("renders a provided title only in the dialog while keeping the inline label generic", () => {
+  it("keeps a provided title out of the inline widget and does not mount a dialog", () => {
     render(<QuestionnaireToolWidget input={titledInput} onSubmitAnswers={vi.fn()} />);
 
     expect(screen.getByText("Questionnaire")).toBeInTheDocument();
     expect(screen.queryByText("Clarify shortcut task scope")).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Open in dialog" }));
-
-    const dialog = screen.getByRole("dialog", { name: "Clarify shortcut task scope" });
-    expect(within(dialog).getByText("Clarify shortcut task scope")).toBeInTheDocument();
-    expect(within(dialog).getByText("2 questions")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open in dialog" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it("renders confirmation-style questionnaires as Confirm plus comment submission", () => {
@@ -115,6 +113,8 @@ describe("QuestionnaireToolWidget", () => {
     render(<QuestionnaireToolWidget input={confirmationInput} onSubmitAnswers={onSubmitAnswers} />);
 
     expect(screen.getByLabelText("Confirmation")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Open in dialog" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByText("Create the task ticket as drafted?")).toBeInTheDocument();
     expect(
       screen.getByText("Sends: Confirmation: create the task ticket as drafted."),
@@ -146,35 +146,11 @@ describe("QuestionnaireToolWidget", () => {
     expect(screen.getByRole("button", { name: "Response sent" })).toBeDisabled();
   });
 
-  it("opens a larger dialog with a fallback title and submits answers from it", () => {
-    const onSubmitAnswers = vi.fn();
-    render(<QuestionnaireToolWidget input={input} onSubmitAnswers={onSubmitAnswers} />);
+  it("does not render an open-dialog affordance or modal path", () => {
+    render(<QuestionnaireToolWidget input={input} onSubmitAnswers={vi.fn()} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Open in dialog" }));
-
-    const dialog = screen.getByRole("dialog", { name: "Questionnaire" });
-    expect(within(dialog).getByText("2 questions")).toBeInTheDocument();
-    expect(
-      within(dialog).getByText("Which shortcuts should the ticket require?"),
-    ).toBeInTheDocument();
-
-    const actionRow = within(dialog)
-      .getByRole("button", { name: "Close" })
-      .closest(".modal-actions");
-    expect(actionRow).toBeTruthy();
-    expect(actionRow?.querySelector("button:nth-of-type(1)")?.textContent).toBe("Close");
-    expect(actionRow?.querySelector("button:nth-of-type(2)")?.textContent).toBe(
-      "Send answers to Pi",
-    );
-
-    fireEvent.click(within(dialog).getByLabelText(/Audit all discoverable shortcuts/));
-    fireEvent.click(within(dialog).getByLabelText(/Create and start immediately/));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send answers to Pi" }));
-
-    expect(onSubmitAnswers).toHaveBeenCalledWith(
-      "Questionnaire answers:\n- Shortcuts (shortcut_scope): user selected: Audit all discoverable shortcuts [audit_all]\n- Execution (ticket_style): user selected: Create and start immediately [start_immediate]",
-    );
+    expect(screen.queryByRole("button", { name: "Open in dialog" })).not.toBeInTheDocument();
     expect(screen.queryByRole("dialog", { name: "Questionnaire" })).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Answers sent" })).toBeDisabled();
+    expect(document.querySelector(".pi-questionnaire-dialog")).toBeNull();
   });
 });

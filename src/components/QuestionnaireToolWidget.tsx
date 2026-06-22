@@ -24,7 +24,6 @@ export function QuestionnaireToolWidget({
   const widgetId = useId();
   const [answers, setAnswers] = useState<Record<string, QuestionnaireAnswer>>({});
   const [submitted, setSubmitted] = useState(false);
-  const [dialogOpen, setDialogOpen] = useState(false);
   const [confirmationComment, setConfirmationComment] = useState("");
 
   if (!payload) {
@@ -41,26 +40,23 @@ export function QuestionnaireToolWidget({
   const canSubmitConfirmation = Boolean(onSubmitAnswers) && !submitted && !disabled;
   const canSubmitComment = canSubmitConfirmation && Boolean(confirmationComment.trim());
 
-  function submit({ closeDialog = false }: { closeDialog?: boolean } = {}) {
+  function submit() {
     if (!canSubmit) return;
     onSubmitAnswers?.(formatQuestionnaireAnswers(parsedPayload, Object.values(answers)));
     setSubmitted(true);
-    if (closeDialog) setDialogOpen(false);
   }
 
-  function submitConfirmation({ closeDialog = false }: { closeDialog?: boolean } = {}) {
+  function submitConfirmation() {
     if (!canSubmitConfirmation || !isConfirmationQuestionnaire(parsedPayload)) return;
     onSubmitAnswers?.(parsedPayload.confirmation.confirmMessage);
     setSubmitted(true);
-    if (closeDialog) setDialogOpen(false);
   }
 
-  function submitComment({ closeDialog = false }: { closeDialog?: boolean } = {}) {
+  function submitComment() {
     const comment = confirmationComment.trim();
     if (!canSubmitComment || !comment) return;
     onSubmitAnswers?.(comment);
     setSubmitted(true);
-    if (closeDialog) setDialogOpen(false);
   }
 
   function updateAnswer(answer: QuestionnaireAnswer) {
@@ -71,7 +67,6 @@ export function QuestionnaireToolWidget({
   }
 
   const questionCount = `${parsedPayload.questions.length} question${parsedPayload.questions.length === 1 ? "" : "s"}`;
-  const dialogTitle = parsedPayload.title ?? (isConfirmation ? "Confirmation" : "Questionnaire");
   const widgetLabel = isConfirmation ? "Confirmation" : "Questionnaire";
 
   return (
@@ -106,14 +101,6 @@ export function QuestionnaireToolWidget({
         />
       )}
       <div className="pi-questionnaire-actions">
-        <button
-          type="button"
-          className="secondary-button compact-button"
-          disabled={submitted}
-          onClick={() => setDialogOpen(true)}
-        >
-          Open in dialog
-        </button>
         {isConfirmation ? null : (
           <button
             type="button"
@@ -129,78 +116,6 @@ export function QuestionnaireToolWidget({
         ) : null}
         {isConfirmation && submitted ? <span className="pi-tool-meta">Response sent</span> : null}
       </div>
-      {dialogOpen ? (
-        <div className="modal-backdrop" role="presentation" onClick={() => setDialogOpen(false)}>
-          <div
-            className="modal-card pi-questionnaire-dialog"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={`${widgetId}-dialog-title`}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="pi-questionnaire-dialog-header">
-              <div>
-                <div id={`${widgetId}-dialog-title`} className="hero-title modal-title">
-                  {dialogTitle}
-                </div>
-                <div className="modal-help-text">
-                  {isConfirmation
-                    ? "Confirm the final draft or send a comment instead."
-                    : questionCount}
-                </div>
-              </div>
-            </div>
-            {isConfirmation ? (
-              <QuestionnaireConfirmationView
-                payload={parsedPayload}
-                comment={confirmationComment}
-                disabled={submitted || disabled}
-                submitted={submitted}
-                submitDisabled={!canSubmitConfirmation}
-                commentSubmitDisabled={!canSubmitComment}
-                onCommentChange={setConfirmationComment}
-                onConfirm={() => submitConfirmation({ closeDialog: true })}
-                onSubmitComment={() => submitComment({ closeDialog: true })}
-              />
-            ) : (
-              <QuestionnaireQuestionList
-                payload={parsedPayload}
-                answers={answers}
-                disabled={submitted || disabled}
-                onAnswer={updateAnswer}
-                namePrefix={`${widgetId}-dialog`}
-              />
-            )}
-            <div className="pi-questionnaire-actions pi-questionnaire-dialog-actions modal-actions">
-              {!isConfirmation && !allAnswered ? (
-                <span className="pi-tool-meta modal-actions-meta">
-                  Answer all questions to continue.
-                </span>
-              ) : null}
-              {isConfirmation && submitted ? (
-                <span className="pi-tool-meta modal-actions-meta">Response sent</span>
-              ) : null}
-              <button
-                type="button"
-                className="secondary-button compact-button"
-                onClick={() => setDialogOpen(false)}
-              >
-                Close
-              </button>
-              {!isConfirmation ? (
-                <button
-                  type="button"
-                  className="secondary-button compact-button active-toggle"
-                  disabled={!canSubmit}
-                  onClick={() => submit({ closeDialog: true })}
-                >
-                  {submitted ? "Answers sent" : "Send answers to Pi"}
-                </button>
-              ) : null}
-            </div>
-          </div>
-        </div>
-      ) : null}
     </div>
   );
 }

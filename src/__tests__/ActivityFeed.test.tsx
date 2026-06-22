@@ -1,5 +1,5 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { act, fireEvent, within } from "@testing-library/react";
+import { act, fireEvent } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import { ActivityFeed } from "../components/ActivityFeed";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
@@ -155,7 +155,8 @@ describe("ActivityFeed", () => {
     expect(container.textContent).not.toContain("Native tool error");
     expect(container.textContent).not.toContain("Cannot read properties of undefined");
     expect(container.textContent).toContain("What should be included?");
-    expect(container.textContent).toContain("Open in dialog");
+    expect(container.textContent).not.toContain("Open in dialog");
+    expect(container.querySelector(".pi-questionnaire-dialog")).toBeNull();
     expect(container.querySelectorAll(".pi-questionnaire-header")).toHaveLength(0);
   });
 
@@ -177,13 +178,11 @@ describe("ActivityFeed", () => {
     expect(container.textContent).not.toContain("repohub-questionnaire");
     expect(container.textContent).not.toContain("Clarify scope for shortcut task");
     expect(container.textContent).toContain("What should be included?");
-    expect(container.textContent).toContain("Open in dialog");
+    expect(container.textContent).not.toContain("Open in dialog");
+    expect(container.querySelector(".pi-questionnaire-dialog")).toBeNull();
 
-    fireEvent.click(getByRole("button", { name: "Open in dialog" }));
-    const dialog = getByRole("dialog", { name: "Clarify scope for shortcut task" });
-
-    fireEvent.click(within(dialog).getByLabelText(/Answer A/));
-    fireEvent.click(within(dialog).getByRole("button", { name: "Send answers to Pi" }));
+    fireEvent.click(getByRole("radio", { name: /Answer A/ }));
+    fireEvent.click(getByRole("button", { name: "Send answers to Pi" }));
 
     expect(onSubmitAnswers).toHaveBeenCalledWith(
       "Questionnaire answers:\n- Scope (scope): user selected: Answer A [a]",
