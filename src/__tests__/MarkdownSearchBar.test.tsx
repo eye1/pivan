@@ -2,6 +2,7 @@ import { createRef } from "react";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MarkdownSearchBar } from "../components/MarkdownSearchBar";
+import { installScrollIntoViewMock } from "./test-utils";
 
 const { mockMark, mockUnmark } = vi.hoisted(() => ({
   mockMark: vi.fn(),
@@ -55,7 +56,7 @@ describe("MarkdownSearchBar", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.clearAllMocks();
-    Element.prototype.scrollIntoView = vi.fn();
+    installScrollIntoViewMock(Element.prototype);
   });
 
   afterEach(() => {

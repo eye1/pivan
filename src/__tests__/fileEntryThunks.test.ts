@@ -1,16 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { configureStore } from "@reduxjs/toolkit";
 import { createEntry, deleteEntry } from "../store/thunks/fileEntryThunks";
-import {
-  modalSlice,
-  createEntryRequestSet,
-  deleteEntryRequestSet,
-} from "../store/slices/modalSlice";
-import { workspaceSlice } from "../store/slices/workspaceSlice";
-import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
-import { tabsSlice, tabOpened } from "../store/slices/tabsSlice";
-import { gitSlice, gitDiffPathSelected } from "../store/slices/gitSlice";
-import { recentsSlice } from "../store/slices/recentsSlice";
+import { createEntryRequestSet, deleteEntryRequestSet } from "../store/slices/modalSlice";
+import { tabOpened } from "../store/slices/tabsSlice";
+import { gitDiffPathSelected } from "../store/slices/gitSlice";
+import { createTestStore } from "./factories";
 import type { RootState } from "../store/store";
 
 const {
@@ -43,16 +36,7 @@ vi.mock("../services/workspace", () => ({
 }));
 
 function createStore() {
-  return configureStore({
-    reducer: {
-      modal: modalSlice.reducer,
-      workspace: workspaceSlice.reducer,
-      uiPrefs: uiPrefsSlice.reducer,
-      tabs: tabsSlice.reducer,
-      git: gitSlice.reducer,
-      recents: recentsSlice.reducer,
-    },
-  });
+  return createTestStore();
 }
 
 function openProjectTab(path: string) {

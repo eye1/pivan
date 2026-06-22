@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { AboutDialog } from "../components/AboutDialog";
-import { readAppCssWithImports, renderWithProviders } from "./test-utils";
+import { installClipboardMock, readAppCssWithImports, renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import type { AboutInfo } from "../services/about";
@@ -58,10 +58,7 @@ function renderAboutDialog() {
 beforeEach(() => {
   vi.clearAllMocks();
   mockGetAboutInfo.mockResolvedValue(ABOUT_INFO);
-  Object.defineProperty(navigator, "clipboard", {
-    configurable: true,
-    value: { writeText: vi.fn(() => Promise.resolve()) },
-  });
+  installClipboardMock();
 });
 
 describe("AboutDialog", () => {

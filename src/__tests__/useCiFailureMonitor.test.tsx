@@ -1,8 +1,14 @@
-import { act, renderHook } from "@testing-library/react";
-import { Provider } from "react-redux";
+import { act } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ReactNode } from "react";
-import { createTestStore } from "./factories/store";
+import {
+  createTestStore,
+  makeCiMonitorSnapshot,
+  makeEpicSummary,
+  makeKanbanMetadata,
+  makeTaskSummary,
+  makeWorkspaceSummary,
+} from "./factories";
+import { renderHookWithProviders } from "./test-utils";
 import { useCiFailureMonitor } from "../hooks/useCiFailureMonitor";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import type { CiMonitorSnapshot, WorkspaceSummary } from "../types";
@@ -23,81 +29,36 @@ vi.mock("../services/ciMonitor", () => ({
 const CI_MONITOR_INTERVAL_MS = 5 * 60 * 1000;
 
 function workspaceWithTrackedPr(): WorkspaceSummary {
-  return {
-    root: "/ws",
+  return makeWorkspaceSummary({
     repos: [{ name: "repohub-gui", path: "/ws/repos/repohub-gui", isGitRepo: true }],
     epics: [
-      {
-        id: "E0007",
-        slug: "repohub-gui",
-        path: "/ws/epics/E0007-repohub-gui",
+      makeEpicSummary({
         statusText: null,
         tasks: [
-          {
+          makeTaskSummary({
             id: "T312",
             slug: "ci-failure-monitoring",
             path: "/ws/epics/E0007-repohub-gui/T312-ci",
-            hasChecklist: true,
-            latestVersion: "v1",
             statusText: "🟡 In progress",
             progressText: "70%",
             progressPercent: 70,
-            lock: null,
-            kanban: {
-              modeType: "Dispatcher-managed",
-              autonomyLevel: "A3",
-              ownerSession: null,
-              lastUpdated: null,
+            kanban: makeKanbanMetadata({
               currentLane: "Review/PR",
-              substate: "Running",
-              returnCount: 0,
-              targetReturnLane: null,
-              repos: ["repohub-gui"],
-              baseBranch: "origin/main",
               featureBranch: "feature",
-              pr: null,
               prUrl: "https://github.com/acme/repo/pull/7",
               prNumber: "#7",
               prState: "open",
               prCi: "pending",
-              prTaskLink: null,
-              deployTarget: "none",
-              guardrails: [],
-              handoffNextAction: null,
-              handoffResumePrompt: null,
-              handoffEvidence: null,
-              transitions: [],
-              pushback: null,
-              scheduler: null,
-              warnings: [],
-            },
-          },
+            }),
+          }),
         ],
-      },
+      }),
     ],
-  };
+  });
 }
 
 function snapshot() {
-  return {
-    checkedAt: "2026-06-19T00:00:00Z",
-    prRecords: [],
-    workspaceHealth: {
-      source: "harness-control" as const,
-      repository: "acme/km-repo-tasks",
-      branch: "main",
-      state: "passed" as const,
-      summary: "ok",
-      checkedAt: "2026-06-19T00:00:00Z",
-      runId: 1,
-      runName: "CI",
-      runUrl: "https://example.test/run/1",
-      headSha: "abc",
-      failingChecks: [],
-      pendingChecks: [],
-      error: null,
-    },
-  };
+  return makeCiMonitorSnapshot();
 }
 
 async function flush() {
@@ -115,11 +76,7 @@ describe("useCiFailureMonitor", () => {
 
   it("is a no-op when there is no workspace", async () => {
     const store = createTestStore();
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <Provider store={store}>{children}</Provider>
-    );
-
-    renderHook(() => useCiFailureMonitor(), { wrapper });
+    renderHookWithProviders(() => useCiFailureMonitor(), { store });
     await flush();
 
     expect(mockOnCiMonitorSnapshot).not.toHaveBeenCalled();
@@ -130,10 +87,6 @@ describe("useCiFailureMonitor", () => {
   it("starts the sweep, subscribes to snapshots, and requests the scheduler with tracked PR tasks", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspaceWithTrackedPr()));
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <Provider store={store}>{children}</Provider>
-    );
-
     const unlisten = vi.fn();
     let snapshotCallback: ((snapshot: CiMonitorSnapshot) => void) | null = null;
     mockOnCiMonitorSnapshot.mockImplementationOnce((cb: (snapshot: CiMonitorSnapshot) => void) => {
@@ -141,7 +94,7 @@ describe("useCiFailureMonitor", () => {
       return Promise.resolve(unlisten);
     });
 
-    renderHook(() => useCiFailureMonitor(), { wrapper });
+    renderHookWithProviders(() => useCiFailureMonitor(), { store });
     await flush();
 
     // Sweep started immediately.
@@ -174,13 +127,9 @@ describe("useCiFailureMonitor", () => {
   it("records a listener failure as a sweep error", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspaceWithTrackedPr()));
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <Provider store={store}>{children}</Provider>
-    );
-
     mockOnCiMonitorSnapshot.mockImplementationOnce(() => Promise.reject(new Error("listen boom")));
 
-    renderHook(() => useCiFailureMonitor(), { wrapper });
+    renderHookWithProviders(() => useCiFailureMonitor(), { store });
     await flush();
 
     const ci = store.getState().ciMonitor;
@@ -192,14 +141,10 @@ describe("useCiFailureMonitor", () => {
   it("records a scheduler start failure as a sweep error", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspaceWithTrackedPr()));
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <Provider store={store}>{children}</Provider>
-    );
-
     mockOnCiMonitorSnapshot.mockResolvedValueOnce(vi.fn());
     mockStartCiMonitorScheduler.mockRejectedValueOnce(new Error("scheduler boom"));
 
-    renderHook(() => useCiFailureMonitor(), { wrapper });
+    renderHookWithProviders(() => useCiFailureMonitor(), { store });
     await flush();
 
     const ci = store.getState().ciMonitor;
@@ -210,14 +155,10 @@ describe("useCiFailureMonitor", () => {
   it("unlistens and stops the scheduler on cleanup", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspaceWithTrackedPr()));
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <Provider store={store}>{children}</Provider>
-    );
-
     const unlisten = vi.fn();
     mockOnCiMonitorSnapshot.mockResolvedValueOnce(unlisten);
 
-    const { unmount } = renderHook(() => useCiFailureMonitor(), { wrapper });
+    const { unmount } = renderHookWithProviders(() => useCiFailureMonitor(), { store });
     await flush();
 
     unmount();
@@ -229,10 +170,6 @@ describe("useCiFailureMonitor", () => {
   it("cleans up the listener if unmount happens before listen resolves (cancelled branch)", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspaceWithTrackedPr()));
-    const wrapper = ({ children }: { children: ReactNode }) => (
-      <Provider store={store}>{children}</Provider>
-    );
-
     const lateUnlisten = vi.fn();
     let resolveListen!: () => void;
     mockOnCiMonitorSnapshot.mockImplementationOnce(
@@ -242,7 +179,7 @@ describe("useCiFailureMonitor", () => {
         }),
     );
 
-    const { unmount } = renderHook(() => useCiFailureMonitor(), { wrapper });
+    const { unmount } = renderHookWithProviders(() => useCiFailureMonitor(), { store });
     // Unmount before the listen promise resolves.
     unmount();
 

@@ -12,7 +12,15 @@ import React, { type ReactElement } from "react";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { Provider } from "react-redux";
-import { act, render, type RenderResult, type RenderOptions } from "@testing-library/react";
+import {
+  act,
+  render,
+  renderHook,
+  type RenderResult,
+  type RenderOptions,
+  type RenderHookOptions,
+  type RenderHookResult,
+} from "@testing-library/react";
 import { vi } from "vitest";
 import type { EnhancedStore } from "@reduxjs/toolkit";
 import type { RootState } from "../store/store";
@@ -29,7 +37,13 @@ export {
   makeAgentDiffTab,
 } from "./factories";
 export { makeCockpitTurn, makeTurnFile, makeEditRecord, makeTurnWithFiles } from "./factories";
-export { makeWorkspaceSummary } from "./factories";
+export { makeWorkspaceSummary, makeEpicSummary } from "./factories";
+export { makeKanbanMetadata, makeKanbanGuardrail } from "./factories";
+export {
+  makeCiMonitorRecord,
+  makeCiMonitorSnapshot,
+  makeWorkspaceCiMonitorRecord,
+} from "./factories";
 
 // ---------------------------------------------------------------------------
 // Source helpers
@@ -130,9 +144,20 @@ export function installResizeObserverMock() {
 // renderWithProviders
 // ---------------------------------------------------------------------------
 
-interface RenderWithProvidersOptions extends Omit<RenderOptions, "wrapper"> {
+interface ProviderTestOptions {
   preloadedState?: Partial<RootState>;
   store?: EnhancedStore;
+}
+
+interface RenderWithProvidersOptions extends Omit<RenderOptions, "wrapper">, ProviderTestOptions {}
+
+type RenderHookWithProvidersOptions<Props> = Omit<RenderHookOptions<Props>, "wrapper"> &
+  ProviderTestOptions;
+
+function makeProviderWrapper(store: EnhancedStore) {
+  return function Wrapper({ children }: { children: React.ReactNode }) {
+    return <Provider store={store}>{children}</Provider>;
+  };
 }
 
 /**
@@ -149,12 +174,24 @@ export function renderWithProviders(
 ): RenderResult & { store: EnhancedStore } {
   const { preloadedState, store = createTestStore(preloadedState), ...renderOptions } = options;
 
-  function Wrapper({ children }: { children: React.ReactNode }) {
-    return <Provider store={store}>{children}</Provider>;
-  }
-
-  const renderResult = render(ui, { wrapper: Wrapper, ...renderOptions });
+  const renderResult = render(ui, { wrapper: makeProviderWrapper(store), ...renderOptions });
   return { store, ...renderResult };
+}
+
+/**
+ * Render a hook with a Redux Provider and test store. Use for hook tests that
+ * previously repeated local Provider wrappers around renderHook().
+ */
+export function renderHookWithProviders<Result, Props = unknown>(
+  callback: (initialProps: Props) => Result,
+  options: RenderHookWithProvidersOptions<Props> = {},
+): RenderHookResult<Result, Props> & { store: EnhancedStore } {
+  const { preloadedState, store = createTestStore(preloadedState), ...renderOptions } = options;
+  const hookResult = renderHook(callback, {
+    wrapper: makeProviderWrapper(store),
+    ...renderOptions,
+  });
+  return { store, ...hookResult };
 }
 
 // ---------------------------------------------------------------------------

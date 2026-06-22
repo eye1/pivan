@@ -1,9 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { renderHook, act } from "@testing-library/react";
-import React from "react";
-import { Provider } from "react-redux";
-import { configureStore } from "@reduxjs/toolkit";
-import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
+import { act } from "@testing-library/react";
+import { createTestStore } from "./factories";
+import { renderHookWithProviders } from "./test-utils";
 import { useFileSearch } from "../hooks/useFileSearch";
 
 const { mockSearchWorkspaceFiles } = vi.hoisted(() => ({
@@ -14,15 +12,9 @@ vi.mock("../services/workspace", () => ({
   searchWorkspaceFiles: mockSearchWorkspaceFiles,
 }));
 
-function createTestStore() {
-  return configureStore({ reducer: { uiPrefs: uiPrefsSlice.reducer } });
-}
-
 function renderHook_(enabled: boolean) {
   const store = createTestStore();
-  const wrapper = ({ children }: { children: React.ReactNode }) =>
-    React.createElement(Provider, { store, children });
-  return { ...renderHook(() => useFileSearch({ enabled }), { wrapper }), store };
+  return renderHookWithProviders(() => useFileSearch({ enabled }), { store });
 }
 
 describe("useFileSearch", () => {

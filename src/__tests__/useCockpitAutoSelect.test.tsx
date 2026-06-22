@@ -1,10 +1,7 @@
 import { describe, it, expect } from "vitest";
-import { renderHook } from "@testing-library/react";
-import { configureStore } from "@reduxjs/toolkit";
-import { Provider } from "react-redux";
-import type { ReactNode } from "react";
+import { createTestStore } from "./factories";
+import { renderHookWithProviders } from "./test-utils";
 import {
-  harnessSlice,
   agentBusy,
   agentIdle,
   fileEdited,
@@ -18,24 +15,13 @@ import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
 // ---------------------------------------------------------------------------
 
 function createStore() {
-  const store = configureStore({
-    reducer: {
-      harness: harnessSlice.reducer,
-      sessions: sessionsSlice.reducer,
-    },
-  });
+  const store = createTestStore();
   store.dispatch(userLiveSessionChanged(1));
   store.dispatch(sessionsSlice.actions.sessionCreated(1));
   return store;
 }
 
 type AppStore = ReturnType<typeof createStore>;
-
-function wrapper(store: AppStore) {
-  return function Wrapper({ children }: { children: ReactNode }) {
-    return <Provider store={store}>{children}</Provider>;
-  };
-}
 
 function seedTurn(store: AppStore) {
   store.dispatch(agentBusy({ sessionId: 1, now: 1000, note: "work" }));
@@ -59,7 +45,7 @@ describe("useCockpitAutoSelect", () => {
     const store = createStore();
     seedTurn(store);
 
-    renderHook(() => useCockpitAutoSelect(null), { wrapper: wrapper(store) });
+    renderHookWithProviders(() => useCockpitAutoSelect(null), { store });
 
     // State should be unchanged (no cockpitDiffSelected dispatch)
     const state = store.getState();
@@ -69,7 +55,7 @@ describe("useCockpitAutoSelect", () => {
   it("auto-selects newest edited file when no current selection exists", () => {
     const store = createStore();
     seedTurn(store);
-    renderHook(() => useCockpitAutoSelect(1), { wrapper: wrapper(store) });
+    renderHookWithProviders(() => useCockpitAutoSelect(1), { store });
 
     const state = store.getState();
     const selection = state.sessions.byId[1]?.cockpitDiffSelection;
@@ -86,7 +72,7 @@ describe("useCockpitAutoSelect", () => {
       payload: { sessionId: 1, selection: { path: "/a.ts" } },
     });
 
-    renderHook(() => useCockpitAutoSelect(1), { wrapper: wrapper(store) });
+    renderHookWithProviders(() => useCockpitAutoSelect(1), { store });
 
     // Selection should still be the same (no re-dispatch)
     const after = store.getState();

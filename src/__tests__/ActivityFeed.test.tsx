@@ -1,6 +1,6 @@
 import { beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent } from "@testing-library/react";
-import { configureStore } from "@reduxjs/toolkit";
+import { createTestStore } from "./factories";
 import { ActivityFeed } from "../components/ActivityFeed";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import {
@@ -19,7 +19,7 @@ function renderFeed(
   onSubmitQuestionnaireAnswers?: (message: string) => void,
   onHydrateCompactEntry?: (compactId: string) => void,
 ) {
-  const store = configureStore({ reducer: (state = {}) => state });
+  const store = createTestStore();
   return renderWithProviders(
     <ActivityFeed
       activityLog={activityLog}

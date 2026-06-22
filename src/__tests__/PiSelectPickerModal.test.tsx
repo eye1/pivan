@@ -1,11 +1,12 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SelectPickerModal } from "../components/PiSelectPickerModal";
+import { installScrollIntoViewMock } from "./test-utils";
 
 describe("SelectPickerModal", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    HTMLElement.prototype.scrollIntoView = vi.fn();
+    installScrollIntoViewMock();
   });
 
   it("filters items and selects by click", () => {

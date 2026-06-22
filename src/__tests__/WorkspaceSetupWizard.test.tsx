@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { WorkspaceSetupWizard } from "../components/WorkspaceSetupWizard";
+import { installClipboardMock } from "./test-utils";
 
 const {
   mockGetSetupState,
@@ -264,10 +265,7 @@ describe("WorkspaceSetupWizard", () => {
   });
 
   it("renders prerequisite warning cards with copy and docs actions", async () => {
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText: vi.fn(() => Promise.resolve()) },
-    });
+    installClipboardMock();
     render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
 
     await screen.findByText("GitHub CLI");

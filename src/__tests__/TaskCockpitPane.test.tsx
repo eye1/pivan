@@ -9,7 +9,12 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { TaskCockpitPane } from "../surfaces/TaskCockpitPane";
 import { renderWithProviders } from "./test-utils";
-import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factories";
+import {
+  createTestStore,
+  makeKanbanMetadata,
+  makeTaskSummary,
+  makeWorkspaceSummary,
+} from "./factories";
 import type { KanbanMetadata } from "../types";
 
 // ---------------------------------------------------------------------------
@@ -195,30 +200,14 @@ function renderCockpitWithAiActivity(activityLog: unknown[]) {
 }
 
 function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
-  return {
-    modeType: "Dispatcher-managed",
-    autonomyLevel: "A3",
-    ownerSession: null,
-    lastUpdated: "2026-06-20 09:00",
-    currentLane: "Coding",
-    substate: "Running",
-    returnCount: 0,
-    targetReturnLane: null,
-    repos: ["repohub-gui"],
-    baseBranch: "origin/main",
+  return makeKanbanMetadata({
     featureBranch: "e0007-t347-cockpit-details-tab-kanban-reuse",
-    pr: null,
-    deployTarget: "none",
-    guardrails: [],
     handoffNextAction: "Keep implementing the Cockpit Details tab.",
     handoffResumePrompt: "Resume T347 from the live cockpit.",
     handoffEvidence: "Trace entry 09:00.",
     transitions: [{ raw: "2026-06-20 — Coding → Coding — Running." }],
-    pushback: null,
-    scheduler: null,
-    warnings: [],
     ...overrides,
-  };
+  });
 }
 
 // ---------------------------------------------------------------------------

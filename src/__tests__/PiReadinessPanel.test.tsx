@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PiReadinessPanel } from "../components/PiReadinessPanel";
+import { installClipboardMock } from "./test-utils";
 
 const { mockRunPiReadinessCheck, mockOpenUrl } = vi.hoisted(() => ({
   mockRunPiReadinessCheck: vi.fn(),
@@ -44,10 +45,7 @@ const readyReport = {
 describe("PiReadinessPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: { writeText: vi.fn(() => Promise.resolve()) },
-    });
+    installClipboardMock();
     mockRunPiReadinessCheck.mockResolvedValue(readyReport);
   });
 

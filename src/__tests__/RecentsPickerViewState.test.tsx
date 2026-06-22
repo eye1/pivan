@@ -1,8 +1,8 @@
 import React from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { Provider } from "react-redux";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { createTestStore } from "./factories/store";
+import { installScrollIntoViewMock, renderWithProviders } from "./test-utils";
 import { EditorArea } from "../surfaces/EditorArea";
 import { RecentsPickerModal } from "../components/RecentsPickerModal";
 import { PiSessionShellContext, type PiSessionShellContextValue } from "../hooks/usePiSessionShell";
@@ -125,7 +125,7 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
     vi.clearAllMocks();
     mountedEditors.length = 0;
     writeWorkspaceFileMock.mockResolvedValue(undefined);
-    HTMLElement.prototype.scrollIntoView = vi.fn();
+    installScrollIntoViewMock();
   });
 
   it("snapshots cursor/scroll on recents switch and restores them when switching back", async () => {
@@ -138,13 +138,12 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
     store.dispatch(fileOpened({ path: tabB.path, source: "project" }));
     store.dispatch(fileOpened({ path: tabA.path, source: "project" }));
 
-    render(
-      <Provider store={store}>
-        <PiSessionShellContext.Provider value={piSessionShellTestValue}>
-          <EditorArea />
-          <RecentsPickerModal />
-        </PiSessionShellContext.Provider>
-      </Provider>,
+    renderWithProviders(
+      <PiSessionShellContext.Provider value={piSessionShellTestValue}>
+        <EditorArea />
+        <RecentsPickerModal />
+      </PiSessionShellContext.Provider>,
+      { store },
     );
 
     expect(screen.getAllByTestId("mock-monaco-editor")).toHaveLength(1);
@@ -213,13 +212,12 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
     store.dispatch(fileOpened({ path: tabB.path, source: "project" }));
     store.dispatch(fileOpened({ path: tabA.path, source: "project" }));
 
-    render(
-      <Provider store={store}>
-        <PiSessionShellContext.Provider value={piSessionShellTestValue}>
-          <EditorArea />
-          <RecentsPickerModal />
-        </PiSessionShellContext.Provider>
-      </Provider>,
+    renderWithProviders(
+      <PiSessionShellContext.Provider value={piSessionShellTestValue}>
+        <EditorArea />
+        <RecentsPickerModal />
+      </PiSessionShellContext.Provider>,
+      { store },
     );
 
     expect(screen.getByText("Markdown A")).toBeDefined();

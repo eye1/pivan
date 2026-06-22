@@ -1,18 +1,16 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { configureStore } from "@reduxjs/toolkit";
-import { selectionSlice } from "../store/slices/selectionSlice";
-import { workspaceSlice, workspaceLoaded } from "../store/slices/workspaceSlice";
+import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
-import { makeWorkspaceSummary } from "./factories";
+import {
+  createTestStore,
+  makeEpicSummary,
+  makeTaskSummary,
+  makeWorkspaceSummary,
+} from "./factories";
 import type { RootState } from "../store/store";
 
 function createStore() {
-  return configureStore({
-    reducer: {
-      selection: selectionSlice.reducer,
-      workspace: workspaceSlice.reducer,
-    },
-  });
+  return createTestStore();
 }
 
 describe("selectionThunks — openTaskByPath", () => {
@@ -35,25 +33,19 @@ describe("selectionThunks — openTaskByPath", () => {
       workspaceLoaded(
         makeWorkspaceSummary({
           epics: [
-            {
-              id: "E0007",
-              slug: "repohub-gui",
-              path: "/ws/epics/E0007-repohub-gui",
+            makeEpicSummary({
               statusText: "In progress",
               tasks: [
-                {
+                makeTaskSummary({
                   id: "T112",
                   slug: "coverage-expansion-tests",
                   path: "/ws/epics/E0007-repohub-gui/T112-coverage-expansion-tests",
-                  hasChecklist: true,
-                  latestVersion: "v1",
                   statusText: "In progress",
                   progressText: "35%",
                   progressPercent: 35,
-                  lock: null,
-                },
+                }),
               ],
-            },
+            }),
           ],
         }),
       ),

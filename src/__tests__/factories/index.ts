@@ -9,3 +9,6 @@ export {
 export { makeCockpitTurn, makeTurnFile, makeEditRecord, makeTurnWithFiles } from "./turn";
 export { createTestStore } from "./store";
 export { makeWorkspaceSummary } from "./workspace";
+export { makeEpicSummary } from "./epic";
+export { makeKanbanMetadata, makeKanbanGuardrail } from "./kanban";
+export { makeCiMonitorRecord, makeCiMonitorSnapshot, makeWorkspaceCiMonitorRecord } from "./ci";

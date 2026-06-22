@@ -2,7 +2,7 @@
 
 Shared factory functions for creating test data. Located in `src/__tests__/factories/`.
 
-Shared render, store, Tauri mock, and DOM setup helpers live in `src/__tests__/test-utils.tsx`. Prefer `createTestStore()`, `renderWithProviders(<Component />, { store })`, `installScrollIntoViewMock()`, `installClipboardMock()`, and `installResizeObserverMock()` over repeating local Provider wrappers or DOM global stubs in tests.
+Shared render, store, Tauri mock, and DOM setup helpers live in `src/__tests__/test-utils.tsx`. Prefer `createTestStore()`, `renderWithProviders(<Component />, { store })`, `renderHookWithProviders(() => useHook(), { store })`, `installScrollIntoViewMock()`, `installClipboardMock()`, and `installResizeObserverMock()` over repeating local Provider wrappers or DOM global stubs in tests.
 
 ## Contribution guide
 
@@ -61,14 +61,29 @@ const turn = makeCockpitTurn({ turnId: "custom" });
 const turnWithFiles = makeTurnWithFiles(["/a.ts", "/b.ts"]);
 ```
 
+### Workspace/task/Kanban metadata
+
+| Function                            | Returns             | Purpose                                |
+| ----------------------------------- | ------------------- | -------------------------------------- |
+| `makeWorkspaceSummary(overrides?)`  | `WorkspaceSummary`  | Workspace metadata with explicit epics |
+| `makeEpicSummary(overrides?)`       | `EpicSummary`       | Epic metadata with explicit tasks      |
+| `makeTaskSummary(overrides?)`       | `TaskSummary`       | Task summary with sensible defaults    |
+| `makeKanbanMetadata(overrides?)`    | `KanbanMetadata`    | Dispatcher/Kanban metadata defaults    |
+| `makeKanbanGuardrail(overrides?)`   | `KanbanGuardrail`   | Guardrail row defaults                 |
+| `makeCiMonitorRecord(overrides?)`   | `CiMonitorRecord`   | Task PR CI monitor state               |
+| `makeCiMonitorSnapshot(overrides?)` | `CiMonitorSnapshot` | Full CI monitor event payload          |
+
+Use these builders for high-volume workspace/task/Kanban tests. Override only the fields the assertion cares about; keep one-off local literals only when unusual malformed or partial input is the behavior under test.
+
 ### DOM and setup helpers
 
-| Function                        | Purpose                                                        |
-| ------------------------------- | -------------------------------------------------------------- |
-| `renderWithProviders(ui, opts)` | Component render helper with Redux Provider and test store     |
-| `installScrollIntoViewMock()`   | Reusable row/focus reveal stub                                 |
-| `installClipboardMock()`        | Reusable `navigator.clipboard.writeText` stub for copy actions |
-| `installResizeObserverMock()`   | Reusable ResizeObserver stub plus async `triggerResize` helper |
+| Function                            | Purpose                                                        |
+| ----------------------------------- | -------------------------------------------------------------- |
+| `renderWithProviders(ui, opts)`     | Component render helper with Redux Provider and test store     |
+| `renderHookWithProviders(cb, opts)` | Hook render helper with Redux Provider and test store          |
+| `installScrollIntoViewMock()`       | Reusable row/focus reveal stub                                 |
+| `installClipboardMock()`            | Reusable `navigator.clipboard.writeText` stub for copy actions |
+| `installResizeObserverMock()`       | Reusable ResizeObserver stub plus async `triggerResize` helper |
 
 ### `mocks.ts`
 
@@ -88,9 +103,7 @@ mockTauriServices();
 
 ### `task.ts`
 
-| Function                      | Returns       | Purpose                             |
-| ----------------------------- | ------------- | ----------------------------------- |
-| `makeTaskSummary(overrides?)` | `TaskSummary` | Task summary with sensible defaults |
+See Workspace/task/Kanban metadata above.
 
 ### `event.ts`
 

@@ -1,9 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { configureStore } from "@reduxjs/toolkit";
-import { gitSlice, gitSyncPathMarked } from "../store/slices/gitSlice";
-import { tabsSlice } from "../store/slices/tabsSlice";
-import { workspaceSlice, workspaceLoaded } from "../store/slices/workspaceSlice";
-import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
+import { gitSyncPathMarked } from "../store/slices/gitSlice";
+import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { createTestStore } from "./factories";
 import {
   loadAllGitStatus,
   commitAndPushRepo,
@@ -47,23 +45,8 @@ vi.mock("../services/workspace", () => ({
 }));
 
 function createStore() {
-  const store = configureStore({
-    reducer: {
-      git: gitSlice.reducer,
-      tabs: tabsSlice.reducer,
-      workspace: workspaceSlice.reducer,
-      uiPrefs: uiPrefsSlice.reducer,
-    },
-  });
-
-  store.dispatch(
-    workspaceLoaded({
-      root: "/ws",
-      epics: [],
-      repos: [],
-    }),
-  );
-
+  const store = createTestStore();
+  store.dispatch(workspaceLoaded({ root: "/ws", epics: [], repos: [] }));
   return store;
 }
 

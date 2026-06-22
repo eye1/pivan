@@ -2,7 +2,13 @@ import { useState } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { KanbanBoardPane } from "../components/KanbanBoardPane";
-import { makeTaskSummary, makeWorkspaceSummary } from "./factories";
+import {
+  makeEpicSummary,
+  makeKanbanGuardrail,
+  makeKanbanMetadata,
+  makeTaskSummary,
+  makeWorkspaceSummary,
+} from "./factories";
 import type { GitRepoStatus, KanbanMetadata } from "../types";
 import { piRpcGetAvailableModelsSnapshot, piRpcGetSettingsSnapshot } from "../services/piRpc";
 
@@ -53,59 +59,30 @@ function renderBoardWithEditorToolbar(props: Parameters<typeof KanbanBoardPane>[
 }
 
 function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
-  return {
+  return makeKanbanMetadata({
     modeType: "Hybrid",
     autonomyLevel: "A2",
     ownerSession: "agent",
     lastUpdated: "2026-06-03 19:50",
     currentLane: "Review/PR",
     substate: "Needs operator",
-    returnCount: 0,
-    targetReturnLane: null,
-    repos: ["repohub-gui"],
-    baseBranch: "origin/main",
-    featureBranch: "e0007-test",
     pr: "#1",
-    deployTarget: "none",
     guardrails: [
-      {
-        label: "Tests passed",
-        checked: true,
-        status: null,
-        group: null,
-        evidence: null,
-        reason: null,
-        command: null,
-      },
-      {
-        label: "Smoke passed",
-        checked: false,
-        status: null,
-        group: null,
-        evidence: null,
-        reason: null,
-        command: null,
-      },
+      makeKanbanGuardrail({ label: "Tests passed" }),
+      makeKanbanGuardrail({ label: "Smoke passed", checked: false }),
     ],
     handoffNextAction: "Review explicit metadata.",
     handoffResumePrompt: "Resume with the PR detail rail.",
     handoffEvidence: "Trace entry 19:50.",
     transitions: [{ raw: "2026-06-03 — QA → Review/PR — Ready for review." }],
-    pushback: null,
-    scheduler: null,
-    warnings: [],
     ...overrides,
-  };
+  });
 }
 
 function renderBoard(selectedTaskPath = "/ws/epics/E0007/T140-projection-board") {
   const workspace = makeWorkspaceSummary({
     epics: [
-      {
-        id: "E0007",
-        slug: "repohub-gui",
-        path: "/ws/epics/E0007-repohub-gui",
-        statusText: "🟡 In progress",
+      makeEpicSummary({
         tasks: [
           makeTaskSummary({
             id: "T140",
@@ -125,12 +102,11 @@ function renderBoard(selectedTaskPath = "/ws/epics/E0007/T140-projection-board")
             progressText: "0%",
           }),
         ],
-      },
-      {
+      }),
+      makeEpicSummary({
         id: "E0008",
         slug: "other-epic",
         path: "/ws/epics/E0008-other-epic",
-        statusText: "🟡 In progress",
         tasks: [
           makeTaskSummary({
             id: "T200",
@@ -141,7 +117,7 @@ function renderBoard(selectedTaskPath = "/ws/epics/E0007/T140-projection-board")
             progressText: "75%",
           }),
         ],
-      },
+      }),
     ],
   });
   return renderBoardWithEditorToolbar({

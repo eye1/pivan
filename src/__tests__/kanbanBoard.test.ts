@@ -1,55 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { deriveKanbanCards, groupKanbanCardsByLane } from "../lib/kanbanBoard";
-import { makeTaskSummary, makeWorkspaceSummary } from "./factories";
+import {
+  makeEpicSummary,
+  makeKanbanGuardrail,
+  makeKanbanMetadata,
+  makeTaskSummary,
+  makeWorkspaceSummary,
+} from "./factories";
 import type { KanbanMetadata } from "../types";
 
-function makeKanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
-  return {
+function testKanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
+  return makeKanbanMetadata({
     modeType: "Hybrid",
     autonomyLevel: "A2",
-    ownerSession: null,
-    lastUpdated: null,
     currentLane: "QA",
-    substate: "Running",
-    returnCount: 0,
-    targetReturnLane: null,
-    repos: ["repohub-gui"],
-    baseBranch: "origin/main",
-    featureBranch: "e0007-test",
-    pr: null,
-    deployTarget: "none",
-    guardrails: [
-      {
-        label: "Tests passed",
-        checked: true,
-        status: null,
-        group: null,
-        evidence: null,
-        reason: null,
-        command: null,
-      },
-    ],
+    guardrails: [makeKanbanGuardrail()],
     handoffNextAction: "Use the explicit handoff.",
-    handoffResumePrompt: null,
-    handoffEvidence: null,
-    transitions: [],
-    pushback: null,
-    scheduler: null,
-    warnings: [],
     ...overrides,
-  };
+  });
 }
 
 function laneForTask(overrides: Parameters<typeof makeTaskSummary>[0]) {
-  const [card] = deriveKanbanCards([
-    {
-      id: "E0007",
-      slug: "repohub-gui",
-      path: "/ws/epics/E0007-repohub-gui",
-      statusText: "🟡 In progress",
-      tasks: [makeTaskSummary(overrides)],
-    },
-  ]);
+  const [card] = deriveKanbanCards([makeEpicSummary({ tasks: [makeTaskSummary(overrides)] })]);
   return card?.laneId;
 }
 
@@ -121,7 +93,7 @@ describe("kanbanBoard derivation", () => {
         tasks: [
           makeTaskSummary({
             progressPercent: 20,
-            kanban: makeKanbanMetadata({ currentLane: "Review/PR" }),
+            kanban: testKanbanMetadata({ currentLane: "Review/PR" }),
           }),
         ],
       },
@@ -147,19 +119,19 @@ describe("kanbanBoard derivation", () => {
             id: "T150",
             statusText: "🟡 In progress",
             progressPercent: 10,
-            kanban: makeKanbanMetadata({ currentLane: "Plan" }),
+            kanban: testKanbanMetadata({ currentLane: "Plan" }),
           }),
           makeTaskSummary({
             id: "T151",
             statusText: "🟡 In progress",
             progressPercent: 30,
-            kanban: makeKanbanMetadata({ currentLane: "Analysis" }),
+            kanban: testKanbanMetadata({ currentLane: "Analysis" }),
           }),
           makeTaskSummary({
             id: "T152",
             statusText: "🟡 Not started",
             progressPercent: 0,
-            kanban: makeKanbanMetadata({ currentLane: "Plan" }),
+            kanban: testKanbanMetadata({ currentLane: "Plan" }),
           }),
         ],
       },
@@ -185,7 +157,7 @@ describe("kanbanBoard derivation", () => {
           makeTaskSummary({
             statusText: "✅ Done",
             progressPercent: 100,
-            kanban: makeKanbanMetadata({
+            kanban: testKanbanMetadata({
               currentLane: "Review/PR",
               substate: "Done evidence pending",
               scheduler: {
@@ -223,7 +195,7 @@ describe("kanbanBoard derivation", () => {
         tasks: [
           makeTaskSummary({
             progressPercent: 70,
-            kanban: makeKanbanMetadata({ currentLane: "Invented lane" }),
+            kanban: testKanbanMetadata({ currentLane: "Invented lane" }),
           }),
         ],
       },
@@ -276,7 +248,7 @@ describe("kanbanBoard derivation", () => {
         tasks: [
           makeTaskSummary({
             progressPercent: 80,
-            kanban: makeKanbanMetadata({
+            kanban: testKanbanMetadata({
               guardrails: [
                 {
                   label: "Smoke passed",
@@ -330,7 +302,7 @@ describe("kanbanBoard derivation", () => {
         tasks: [
           makeTaskSummary({
             progressPercent: 80,
-            kanban: makeKanbanMetadata({
+            kanban: testKanbanMetadata({
               substate: "Failed guardrail — Needs operator",
               deployTarget: "prod",
               pr: "#1",
