@@ -102,6 +102,10 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Do not ask for a separate final approval");
     expect(prompt).toContain("After creation, provide a post-creation summary");
     expect(prompt).toContain("harness/process findings must follow the E0006 proposed-stub rules");
+    expect(prompt).toContain(
+      "summarize the actual scan as a concise ranked findings/recommendations list",
+    );
+    expect(prompt).toContain("Do not default to scanner/tooling improvements");
   });
 
   it("builds a generic prompt without quick-template guidance", () => {
@@ -182,6 +186,20 @@ describe("guided task creation prompt", () => {
     );
     expect(prompt).not.toContain("final_confirmation");
     expect(prompt).toContain("operator corrections, failed tool calls, command retries");
+    expect(prompt).toContain(
+      "summarize the actual scan as a concise ranked findings/recommendations list",
+    );
+    expect(prompt).toContain("likely time/cost waste");
+    expect(prompt).toContain(
+      "Create the highest-value actionable candidate that addresses a scan finding",
+    );
+    expect(prompt).toContain("Do not default to scanner/tooling improvements");
+    expect(prompt).toContain(
+      "only when the scan evidence shows the scanner/tooling gap is the primary blocker",
+    );
+    expect(prompt).toContain(
+      "discarded ranked findings briefly in the final post-creation summary",
+    );
     expect(prompt).toContain("harness/process findings must follow the E0006 proposed-stub rules");
     expect(prompt).toContain(
       "once the ready-to-create contract is complete and no open assumptions or blockers remain",

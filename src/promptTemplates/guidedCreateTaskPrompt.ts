@@ -40,8 +40,10 @@ export function guidedCreateTaskCategoryGuidance({
         `Category-specific analysis: friction scan`,
         `- Inspect at most ${frictionLookbackSessions} recent Pi sessions across this workspace; keep the scan bounded and summarize the evidence used.`,
         "- Look for operator corrections, failed tool calls, command retries, wrong initial approaches, and research-heavy/codebase-scanning friction that indicates reusable work.",
+        "- Before choosing a ticket, summarize the actual scan as a concise ranked findings/recommendations list with the evidence, likely time/cost waste, and proposed improvement for each high-value finding.",
         "- Classify findings by routing layer before drafting: task-scope items stay in the affected task, epic-scope work may become a task in the selected epic, and harness/process findings must follow the E0006 proposed-stub rules from CLAUDE.md/rh-checkpoint rather than being forced into the selected epic.",
-        "- Prefer one clearly scoped candidate task over a grab bag; explain any discarded findings briefly in the final draft.",
+        "- Create the highest-value actionable candidate that addresses a scan finding. Do not default to scanner/tooling improvements; choose one only when the scan evidence shows the scanner/tooling gap is the primary blocker.",
+        "- Prefer one clearly scoped candidate task over a grab bag; explain any discarded ranked findings briefly in the final post-creation summary.",
       ].join("\n");
     case "increase-test-coverage":
       return [
