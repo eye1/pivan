@@ -1366,6 +1366,17 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Diff/i }));
     expect(screen.getByTestId("session-file-list")).toBeTruthy();
+    expect(document.querySelector(".task-cockpit-diff-tab")?.children).toHaveLength(2);
+    expect(
+      document
+        .querySelector(".task-cockpit-diff-tab")
+        ?.children[0]?.querySelector('[data-testid="session-file-list"]'),
+    ).toBeTruthy();
+    expect(
+      document
+        .querySelector(".task-cockpit-diff-tab")
+        ?.children[1]?.querySelector('[data-testid="diff-pane"]'),
+    ).toBeTruthy();
     expect(screen.getAllByText("1").length).toBeGreaterThan(0);
     expect(screen.queryByText("checklist.md")).toBeNull();
   });
