@@ -224,6 +224,13 @@ export function TaskCockpitPane() {
 
   useCockpitAutoSelect(liveCockpitSessionId);
 
+  const handleReadFileOpen = useCallback(
+    (path: string) => {
+      void dispatch(openFile({ path, source: "project" }));
+    },
+    [dispatch],
+  );
+
   const handleMarkdownLinkClick = useCallback(
     async (tabPath: string, href: string | undefined) => {
       const target = resolveMarkdownLinkTarget(tabPath, href);
@@ -682,6 +689,7 @@ export function TaskCockpitPane() {
         piRpcActivityLog={piRpcActivityLog}
         aiSessionContext={aiSessionContext}
         workspaceRoot={workspaceRoot}
+        onOpenReadFile={handleReadFileOpen}
       />
     );
   }

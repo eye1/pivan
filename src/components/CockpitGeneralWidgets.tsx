@@ -140,10 +140,12 @@ export function CockpitGeneralWidgets({
   piRpcActivityLog,
   aiSessionContext,
   workspaceRoot,
+  onOpenReadFile,
 }: {
   piRpcActivityLog: PiRpcActivityEntry[];
   aiSessionContext: AiSessionContext;
   workspaceRoot: string | null;
+  onOpenReadFile: (path: string) => void;
 }) {
   const cockpitToolCalls = buildCockpitToolCallEntries(piRpcActivityLog);
   const failedToolCalls = aiSessionContext.failedToolCalls;
@@ -184,12 +186,18 @@ export function CockpitGeneralWidgets({
           <div className="task-cockpit-skill-list" aria-label="Markdown files read">
             {markdownReads.map((read) => (
               <article key={read.path} className="task-cockpit-skill-row cockpit-read-file-row">
-                <span className="cockpit-read-file-main">
+                <button
+                  type="button"
+                  className="cockpit-read-file-main cockpit-read-file-open-button"
+                  onClick={() => onOpenReadFile(read.path)}
+                  aria-label={`Open ${read.name}`}
+                  title={`Open ${workspaceRelativePath(read.path, workspaceRoot)}`}
+                >
                   <span className="cockpit-read-file-name">{read.name}</span>
                   <span className="cockpit-read-file-path">
                     {workspaceRelativePath(read.path, workspaceRoot)}
                   </span>
-                </span>
+                </button>
                 <span className="cockpit-read-file-meta">
                   <span className="cockpit-read-file-meta-part">
                     {read.readCount} read{read.readCount === 1 ? "" : "s"}
@@ -236,12 +244,18 @@ export function CockpitGeneralWidgets({
                 key={`${load.kind}:${load.name}`}
                 className="task-cockpit-skill-row cockpit-read-file-row"
               >
-                <span className="cockpit-read-file-main">
+                <button
+                  type="button"
+                  className="cockpit-read-file-main cockpit-read-file-open-button"
+                  onClick={() => onOpenReadFile(load.path)}
+                  aria-label={`Open ${load.name}`}
+                  title={`Open ${workspaceRelativePath(load.path, workspaceRoot)}`}
+                >
                   <span className="cockpit-read-file-name">{load.name}</span>
                   <span className="cockpit-read-file-path">
                     {workspaceRelativePath(load.path, workspaceRoot)}
                   </span>
-                </span>
+                </button>
                 <span className="cockpit-read-file-meta">
                   <span className="cockpit-read-file-meta-part">{load.kind}</span>{" "}
                   <span className="cockpit-read-file-meta-separator">·</span>{" "}

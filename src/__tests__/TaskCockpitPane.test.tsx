@@ -681,6 +681,150 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-general-quadrant-tools")).toBeTruthy();
   });
 
+  it("opens Markdown read name/path text through the normal project file tab path", async () => {
+    const { store } = renderCockpit({
+      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: [
+              {
+                type: "tool-use",
+                id: "read-markdown",
+                name: "read",
+                input: { path: "/ws/epics/E0007/T001-test/v1/plan.md" },
+                ts: 1000,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "read-markdown",
+                toolName: "read",
+                filePath: "/ws/epics/E0007/T001-test/v1/plan.md",
+                content: "# Plan",
+                isError: false,
+                ts: 1001,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    const markdownWidget = document.querySelector(".task-cockpit-markdown-reads-widget");
+    expect(markdownWidget).toBeTruthy();
+    const markdownRow = markdownWidget!.querySelector(".cockpit-read-file-row") as HTMLElement;
+    expect(within(markdownRow).queryByRole("button", { name: /1 read/ })).toBeNull();
+    fireEvent.click(markdownRow.querySelector(".cockpit-read-file-meta")!);
+    expect(readWorkspaceFileMock).not.toHaveBeenCalled();
+
+    fireEvent.click(within(markdownRow).getByRole("button", { name: "Open plan.md" }));
+
+    await waitFor(() =>
+      expect(readWorkspaceFileMock).toHaveBeenCalledWith("/ws/epics/E0007/T001-test/v1/plan.md"),
+    );
+    const openedTabs = Object.values(store.getState().tabs.byId);
+    expect(openedTabs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: "/ws/epics/E0007/T001-test/v1/plan.md",
+          kind: "project-file",
+        }),
+      ]),
+    );
+  });
+
+  it("opens Skills & commands read name/path text through the normal project file tab path", async () => {
+    const { store } = renderCockpit({
+      workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: [
+              {
+                type: "tool-use",
+                id: "read-command",
+                name: "read",
+                input: { path: "/ws/.claude/commands/rh-checkpoint.md" },
+                ts: 1000,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "read-command",
+                toolName: "read",
+                filePath: "/ws/.claude/commands/rh-checkpoint.md",
+                content: "# Checkpoint",
+                isError: false,
+                ts: 1001,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+    const skillsWidget = document.querySelector(".task-cockpit-skills-widget");
+    expect(skillsWidget).toBeTruthy();
+    const commandRow = skillsWidget!.querySelector(".cockpit-read-file-row") as HTMLElement;
+    expect(within(commandRow).queryByRole("button", { name: /command/ })).toBeNull();
+    fireEvent.click(commandRow.querySelector(".cockpit-read-file-meta")!);
+    expect(readWorkspaceFileMock).not.toHaveBeenCalled();
+
+    fireEvent.click(within(commandRow).getByRole("button", { name: "Open rh-checkpoint" }));
+
+    await waitFor(() =>
+      expect(readWorkspaceFileMock).toHaveBeenCalledWith("/ws/.claude/commands/rh-checkpoint.md"),
+    );
+    const openedTabs = Object.values(store.getState().tabs.byId);
+    expect(openedTabs).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          path: "/ws/.claude/commands/rh-checkpoint.md",
+          kind: "project-file",
+        }),
+      ]),
+    );
+  });
+
   it("surfaces Markdown reads, failed tools, skills, and commands in General and moves AI message to its own tab", () => {
     renderCockpit({
       harness: {
