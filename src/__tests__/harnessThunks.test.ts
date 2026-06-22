@@ -1,12 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { configureStore } from "@reduxjs/toolkit";
-import { harnessSlice } from "../store/slices/harnessSlice";
-import { sessionsSlice } from "../store/slices/sessionsSlice";
-import { selectionSlice } from "../store/slices/selectionSlice";
-import { tabsSlice } from "../store/slices/tabsSlice";
-import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
-import { workspaceSlice, workspaceLoaded } from "../store/slices/workspaceSlice";
-import { diffRecordsSlice, diffRecordUpserted } from "../store/slices/diffRecordsSlice";
+import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 import {
   processPiRpcFileEdited,
   processTaskActivatedForLivePiRpcSession,
@@ -15,7 +9,7 @@ import {
 import { selectVisibleTabs } from "../store/selectors/tabsSelectors";
 import { selectCockpitTaskPath } from "../store/selectors/cockpitSelectors";
 import { diffPayloadIdentity } from "../lib/diffRecords";
-import { makeWorkspaceSummary } from "./factories";
+import { createTestStore, makeWorkspaceSummary } from "./factories";
 import type { RootState } from "../store/store";
 
 const { mockScan, mockReadFile } = vi.hoisted(() => ({
@@ -66,30 +60,20 @@ const WS = makeWorkspaceSummary({
   ],
 });
 
-function createStore() {
-  const store = configureStore({
-    reducer: {
-      harness: harnessSlice.reducer,
-      sessions: sessionsSlice.reducer,
-      selection: selectionSlice.reducer,
-      tabs: tabsSlice.reducer,
-      uiPrefs: uiPrefsSlice.reducer,
-      workspace: workspaceSlice.reducer,
-      diffRecords: diffRecordsSlice.reducer,
-    },
-  });
+function createHarnessStore() {
+  const store = createTestStore();
   store.dispatch(workspaceLoaded(WS));
   return store;
 }
 
-function setupLivePiRpcSession(store: ReturnType<typeof createStore>, sessionId: number) {
+function setupLivePiRpcSession(store: ReturnType<typeof createHarnessStore>, sessionId: number) {
   store.dispatch({ type: "sessions/sessionCreated", payload: sessionId });
   store.dispatch({ type: "harness/piRpcSessionRegistered", payload: sessionId });
   store.dispatch({ type: "harness/liveSessionChanged", payload: sessionId });
 }
 
 function setupLiveSession(
-  store: ReturnType<typeof createStore>,
+  store: ReturnType<typeof createHarnessStore>,
   sessionId: number,
   taskPath = TASK_PATH,
 ) {
@@ -106,7 +90,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
   });
 
   it("activates a task only for the live Pi RPC cockpit session", async () => {
-    const store = createStore();
+    const store = createHarnessStore();
     setupLivePiRpcSession(store, 1);
 
     await store.dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: TASK_PATH }));
@@ -121,7 +105,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
   });
 
   it("does not let heuristic activation overwrite explicit Kanban session context", async () => {
-    const store = createStore();
+    const store = createHarnessStore();
     store.dispatch({ type: "sessions/sessionCreated", payload: 1 });
     store.dispatch({
       type: "harness/piRpcSessionRegistered",
@@ -148,7 +132,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
   });
 
   it("does not activate a task for a plain embedded Pi session", async () => {
-    const store = createStore();
+    const store = createHarnessStore();
     store.dispatch({ type: "sessions/sessionCreated", payload: 1 });
     store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
 
@@ -160,7 +144,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
   });
 
   it("can associate a specific registered Pi RPC cockpit session without changing live UI intent", async () => {
-    const store = createStore();
+    const store = createHarnessStore();
     setupLivePiRpcSession(store, 1);
     store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
     store.dispatch({ type: "harness/piRpcSessionRegistered", payload: 2 });
@@ -178,7 +162,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
   });
 
   it("refreshes live cockpit content when watched cockpit files change", async () => {
-    const store = createStore();
+    const store = createHarnessStore();
     setupLiveSession(store, 1);
     store.dispatch({
       type: "sessions/cockpitContentLoaded",
@@ -208,7 +192,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
   });
 
   it("canonicalizes relative Pi edit paths to workspace paths", async () => {
-    const store = createStore();
+    const store = createHarnessStore();
     setupLiveSession(store, 1);
 
     await store.dispatch(
@@ -229,7 +213,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
   });
 
   it("preserves session diff records while clearing stale diff selection when a new task activates", async () => {
-    const store = createStore();
+    const store = createHarnessStore();
     setupLivePiRpcSession(store, 1);
     store.dispatch({
       type: "sessions/cockpitDiffSelected",
@@ -257,7 +241,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
   });
 
   it("keeps cockpit visibility user-driven while content follows live session", async () => {
-    const store = createStore();
+    const store = createHarnessStore();
     setupLivePiRpcSession(store, 1);
     store.dispatch({ type: "uiPrefs/cockpitShown" });
 
@@ -271,7 +255,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
   });
 
   it("keeps cockpit out of visible tabs until the operator opens it", () => {
-    const store = createStore();
+    const store = createHarnessStore();
     store.dispatch({
       type: "selection/taskOpened",
       payload: { epicId: "E0001", taskPath: TASK_PATH },

@@ -1,13 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { configureStore } from "@reduxjs/toolkit";
-import { workspaceSlice } from "../store/slices/workspaceSlice";
-import { selectionSlice } from "../store/slices/selectionSlice";
-import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import {
   loadWorkspaceFromCurrentDirectory,
   refreshWorkspaceSummary,
 } from "../store/thunks/workspaceThunks";
-import { makeWorkspaceSummary } from "./factories";
+import { createTestStore, makeWorkspaceSummary } from "./factories";
 import type { RootState } from "../store/store";
 
 // ---------------------------------------------------------------------------
@@ -42,16 +38,6 @@ const WS = makeWorkspaceSummary({
   repos: [],
 });
 
-function createStore() {
-  return configureStore({
-    reducer: {
-      workspace: workspaceSlice.reducer,
-      selection: selectionSlice.reducer,
-      uiPrefs: uiPrefsSlice.reducer,
-    },
-  });
-}
-
 // ---------------------------------------------------------------------------
 // loadWorkspaceFromCurrentDirectory
 // ---------------------------------------------------------------------------
@@ -67,7 +53,7 @@ describe("workspaceThunks — loadWorkspaceFromCurrentDirectory", () => {
       { name: "README.md", path: "/ws/README.md", isDirectory: false },
       { name: "epics", path: "/ws/epics", isDirectory: true },
     ]);
-    const store = createStore();
+    const store = createTestStore();
 
     await store.dispatch(loadWorkspaceFromCurrentDirectory());
 
@@ -82,7 +68,7 @@ describe("workspaceThunks — loadWorkspaceFromCurrentDirectory", () => {
 
   it("surfaces scan failure as workspace error", async () => {
     mockScan.mockRejectedValue(new Error("no workspace found"));
-    const store = createStore();
+    const store = createTestStore();
 
     await store.dispatch(loadWorkspaceFromCurrentDirectory());
 
@@ -94,7 +80,7 @@ describe("workspaceThunks — loadWorkspaceFromCurrentDirectory", () => {
   it("loads workspace even when root directory read fails", async () => {
     mockScan.mockResolvedValue(WS);
     mockReadDir.mockRejectedValue(new Error("permission denied"));
-    const store = createStore();
+    const store = createTestStore();
 
     await store.dispatch(loadWorkspaceFromCurrentDirectory());
 
@@ -115,7 +101,7 @@ describe("workspaceThunks — refreshWorkspaceSummary", () => {
 
   it("refreshes workspace summary in-place", async () => {
     mockScan.mockResolvedValue(WS);
-    const store = createStore();
+    const store = createTestStore();
     // Pre-populate with stale data
     store.dispatch({
       type: "workspace/loaded",
@@ -132,7 +118,7 @@ describe("workspaceThunks — refreshWorkspaceSummary", () => {
 
   it("returns null and sets error on scan failure", async () => {
     mockScan.mockRejectedValue(new Error("scan failed"));
-    const store = createStore();
+    const store = createTestStore();
 
     const result = await store.dispatch(refreshWorkspaceSummary());
 

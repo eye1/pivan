@@ -2,7 +2,7 @@
 
 Shared factory functions for creating test data. Located in `src/__tests__/factories/`.
 
-Shared render, store, Tauri mock, and DOM setup helpers live in `src/__tests__/test-utils.tsx`. Prefer `renderWithProviders(<Component />, { store })`, `installScrollIntoViewMock()`, and `installResizeObserverMock()` over repeating local Provider wrappers or DOM global stubs in component tests.
+Shared render, store, Tauri mock, and DOM setup helpers live in `src/__tests__/test-utils.tsx`. Prefer `createTestStore()`, `renderWithProviders(<Component />, { store })`, `installScrollIntoViewMock()`, `installClipboardMock()`, and `installResizeObserverMock()` over repeating local Provider wrappers or DOM global stubs in tests.
 
 ## Contribution guide
 
@@ -16,9 +16,9 @@ Shared render, store, Tauri mock, and DOM setup helpers live in `src/__tests__/t
 
 ### `store.ts`
 
-| Function                           | Returns         | Purpose                                                                                                                                                |
-| ---------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `createTestStore(preloadedState?)` | `EnhancedStore` | Redux store with all 8 slices (harness, sessions, selection, tabs, git, workspace, uiPrefs, modal). Pass `preloadedState` to seed slices before tests. |
+| Function                           | Returns          | Purpose                                                                                                                                                                                                                |
+| ---------------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `createTestStore(preloadedState?)` | typed test store | Redux store with the production-equivalent reducer set. Pass `preloadedState` to seed slices before tests. Use this for thunk/selector tests unless the test intentionally proves custom reducer or middleware wiring. |
 
 ```ts
 import { createTestStore } from "./factories";
@@ -60,6 +60,15 @@ import { makeCockpitTurn, makeTurnWithFiles } from "./factories";
 const turn = makeCockpitTurn({ turnId: "custom" });
 const turnWithFiles = makeTurnWithFiles(["/a.ts", "/b.ts"]);
 ```
+
+### DOM and setup helpers
+
+| Function                        | Purpose                                                        |
+| ------------------------------- | -------------------------------------------------------------- |
+| `renderWithProviders(ui, opts)` | Component render helper with Redux Provider and test store     |
+| `installScrollIntoViewMock()`   | Reusable row/focus reveal stub                                 |
+| `installClipboardMock()`        | Reusable `navigator.clipboard.writeText` stub for copy actions |
+| `installResizeObserverMock()`   | Reusable ResizeObserver stub plus async `triggerResize` helper |
 
 ### `mocks.ts`
 

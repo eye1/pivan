@@ -2,6 +2,7 @@ import { createRef } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectTreePanel } from "../components/ProjectTreePanel";
+import { installClipboardMock, installResizeObserverMock } from "./test-utils";
 import type { ProjectTreeNode } from "../types";
 
 const { mockOpenUrl, mockResolveGitHubUrl } = vi.hoisted(() => ({
@@ -123,22 +124,12 @@ function renderPanel(overrides: Partial<React.ComponentProps<typeof ProjectTreeP
   return { ...render(<ProjectTreePanel {...props} />), props };
 }
 
-class ResizeObserverMock {
-  observe = vi.fn();
-  disconnect = vi.fn();
-}
-
 describe("ProjectTreePanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockResolveGitHubUrl.mockResolvedValue("https://github.test/repo/blob/main/docs/readme.md");
-    Object.defineProperty(globalThis, "ResizeObserver", {
-      value: ResizeObserverMock,
-      configurable: true,
-    });
-    Object.assign(navigator, {
-      clipboard: { writeText: vi.fn(() => Promise.resolve()) },
-    });
+    installResizeObserverMock();
+    installClipboardMock();
   });
 
   it("renders directory and file rows with selected and loading state", () => {

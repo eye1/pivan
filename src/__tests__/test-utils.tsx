@@ -80,6 +80,22 @@ export async function flushAnimationFrames(count = 2) {
   }
 }
 
+/**
+ * Stub navigator.clipboard.writeText for copy-link/path UI tests.
+ * Returns both the clipboard object and writeText mock for assertions.
+ */
+export function installClipboardMock() {
+  const writeText = vi.fn(() => Promise.resolve());
+  const clipboard: Pick<Clipboard, "writeText"> = { writeText };
+
+  Object.defineProperty(navigator, "clipboard", {
+    value: clipboard,
+    configurable: true,
+  });
+
+  return { clipboard, writeText };
+}
+
 export function installResizeObserverMock() {
   const callbacks: ResizeObserverCallback[] = [];
 

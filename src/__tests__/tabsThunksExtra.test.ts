@@ -1,10 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { configureStore } from "@reduxjs/toolkit";
-import { tabsSlice, tabOpened, gitDiffTabOpened } from "../store/slices/tabsSlice";
-import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
-import { recentsSlice } from "../store/slices/recentsSlice";
+import { tabOpened, gitDiffTabOpened } from "../store/slices/tabsSlice";
 import { refreshActiveTab, refreshOpenCleanTabsFromDisk } from "../store/thunks/tabsThunks";
 import type { RootState } from "../store/store";
+import { createTestStore } from "./factories";
 
 const { mockReadFile, mockReadAsset } = vi.hoisted(() => ({
   mockReadFile: vi.fn(),
@@ -17,16 +15,6 @@ vi.mock("../services/workspace", () => ({
   writeWorkspaceFile: vi.fn(),
   openWorkspacePathInDefaultApp: vi.fn(),
 }));
-
-function createStore() {
-  return configureStore({
-    reducer: {
-      tabs: tabsSlice.reducer,
-      uiPrefs: uiPrefsSlice.reducer,
-      recents: recentsSlice.reducer,
-    },
-  });
-}
 
 function projectTab(path: string, content = "old", isDirty = false) {
   return tabOpened({
@@ -70,7 +58,7 @@ describe("tabsThunks extra coverage", () => {
   it("refreshes changed clean text/image tabs and skips dirty or diff tabs", async () => {
     mockReadFile.mockResolvedValue("new markdown");
     mockReadAsset.mockResolvedValue("data:image/png;base64,new");
-    const store = createStore();
+    const store = createTestStore();
     store.dispatch(projectTab("/ws/notes.md", "old markdown", false));
     store.dispatch(projectTab("/ws/dirty.md", "dirty content", true));
     store.dispatch(imageTab("/ws/logo.png"));
@@ -91,7 +79,7 @@ describe("tabsThunks extra coverage", () => {
 
   it("filters refresh to a single path when requested", async () => {
     mockReadFile.mockResolvedValue("filtered content");
-    const store = createStore();
+    const store = createTestStore();
     store.dispatch(projectTab("/ws/a.md"));
     store.dispatch(projectTab("/ws/b.md"));
 
@@ -103,7 +91,7 @@ describe("tabsThunks extra coverage", () => {
 
   it("refreshes the active markdown tab from disk", async () => {
     mockReadFile.mockResolvedValue("# updated");
-    const store = createStore();
+    const store = createTestStore();
     store.dispatch(projectTab("/ws/plan.md", "# old"));
 
     await store.dispatch(refreshActiveTab());
@@ -116,7 +104,7 @@ describe("tabsThunks extra coverage", () => {
 
   it("surfaces refreshActiveTab read failures", async () => {
     mockReadFile.mockRejectedValue(new Error("ENOENT"));
-    const store = createStore();
+    const store = createTestStore();
     store.dispatch(projectTab("/ws/trace.md", "# old"));
 
     await store.dispatch(refreshActiveTab());
@@ -126,7 +114,7 @@ describe("tabsThunks extra coverage", () => {
   });
 
   it("returns early when the active tab is a git diff", async () => {
-    const store = createStore();
+    const store = createTestStore();
     store.dispatch(gitDiffTabOpened({ path: "/ws/notes.md" }));
 
     await store.dispatch(refreshActiveTab());

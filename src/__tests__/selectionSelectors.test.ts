@@ -1,8 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { configureStore } from "@reduxjs/toolkit";
-import { selectionSlice } from "../store/slices/selectionSlice";
-import { workspaceSlice, workspaceLoaded } from "../store/slices/workspaceSlice";
-import { makeWorkspaceSummary } from "./factories";
+import { workspaceLoaded } from "../store/slices/workspaceSlice";
+import { createTestStore, makeWorkspaceSummary } from "./factories";
 import {
   selectSelectedEpicId,
   selectSelectedTaskPath,
@@ -14,15 +12,6 @@ import type { RootState } from "../store/store";
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-function createStore() {
-  return configureStore({
-    reducer: {
-      selection: selectionSlice.reducer,
-      workspace: workspaceSlice.reducer,
-    },
-  });
-}
 
 const WS = makeWorkspaceSummary({
   epics: [
@@ -54,7 +43,7 @@ const WS = makeWorkspaceSummary({
 
 describe("selectionSelectors — validating (T056 B2)", () => {
   it("selectSelectedEpicId returns epic when it exists in workspace", () => {
-    const store = createStore();
+    const store = createTestStore();
     store.dispatch(workspaceLoaded(WS));
     store.dispatch({
       type: "selection/taskOpened",
@@ -65,7 +54,7 @@ describe("selectionSelectors — validating (T056 B2)", () => {
   });
 
   it("selectSelectedEpicId returns null when epic not in workspace", () => {
-    const store = createStore();
+    const store = createTestStore();
     store.dispatch(workspaceLoaded(WS));
     // Set a stale epic ID that doesn't exist in the workspace
     store.dispatch({ type: "selection/epicSelected", payload: "E0999" });
@@ -74,7 +63,7 @@ describe("selectionSelectors — validating (T056 B2)", () => {
   });
 
   it("selectSelectedTaskPath returns task path when it exists in workspace", () => {
-    const store = createStore();
+    const store = createTestStore();
     store.dispatch(workspaceLoaded(WS));
     store.dispatch({
       type: "selection/taskOpened",
@@ -87,7 +76,7 @@ describe("selectionSelectors — validating (T056 B2)", () => {
   });
 
   it("selectSelectedTaskPath returns null when task not in workspace", () => {
-    const store = createStore();
+    const store = createTestStore();
     store.dispatch(workspaceLoaded(WS));
     // Set a stale task path that doesn't exist
     store.dispatch({
@@ -99,7 +88,7 @@ describe("selectionSelectors — validating (T056 B2)", () => {
   });
 
   it("selectSelectedTaskPath returns null when workspace not loaded", () => {
-    const store = createStore();
+    const store = createTestStore();
     store.dispatch({
       type: "selection/taskOpened",
       payload: { epicId: "E0001", taskPath: "/ws/epics/E0001-test-epic/T001-test-task" },
@@ -109,7 +98,7 @@ describe("selectionSelectors — validating (T056 B2)", () => {
   });
 
   it("selectBrowsedTaskPath returns null when stale", () => {
-    const store = createStore();
+    const store = createTestStore();
     store.dispatch(workspaceLoaded(WS));
     store.dispatch({
       type: "selection/taskBrowsed",
@@ -120,7 +109,7 @@ describe("selectionSelectors — validating (T056 B2)", () => {
   });
 
   it("selectHighlightedTaskPath falls back to selected when browsed is stale", () => {
-    const store = createStore();
+    const store = createTestStore();
     store.dispatch(workspaceLoaded(WS));
     store.dispatch({
       type: "selection/taskOpened",
@@ -138,7 +127,7 @@ describe("selectionSelectors — validating (T056 B2)", () => {
   });
 
   it("selectHighlightedTaskPath returns browsed when valid", () => {
-    const store = createStore();
+    const store = createTestStore();
     store.dispatch(workspaceLoaded(WS));
     store.dispatch({
       type: "selection/taskOpened",
