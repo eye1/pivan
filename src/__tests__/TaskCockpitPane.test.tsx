@@ -5,7 +5,7 @@
  * and basic UI structure.
  */
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { TaskCockpitPane } from "../surfaces/TaskCockpitPane";
 import { renderWithProviders } from "./test-utils";
@@ -443,7 +443,14 @@ describe("TaskCockpitPane — with data", () => {
     const detail = screen.getByLabelText("Cockpit task detail");
     expect(detail.textContent).toContain("Task brief");
     expect(detail.textContent).toContain("Reuse Kanban detail rendering inside Cockpit.");
-    expect(detail.textContent).toContain("Phase 3 — Implement Cockpit Details tab.");
+    expect(detail.textContent).not.toContain("What's left:");
+    expect(detail.textContent).not.toContain("Phase 3 — Implement Cockpit Details tab.");
+    expect(detail.textContent).not.toContain("Summary source:");
+    expect(within(detail).queryByRole("button", { name: "Open cockpit" })).toBeNull();
+    expect(within(detail).getByRole("button", { name: "Checklist" })).toBeTruthy();
+    expect(within(detail).getByRole("button", { name: "Plan" })).toBeTruthy();
+    expect(within(detail).getByRole("button", { name: "Trace" })).toBeTruthy();
+    expect(within(detail).getByRole("button", { name: "kanban.md" })).toBeTruthy();
     expect(detail.textContent).toContain("Operator next step");
     expect(detail.textContent).toContain("Keep implementing the Cockpit Details tab.");
     expect(detail.textContent).toContain("Review and branch context");

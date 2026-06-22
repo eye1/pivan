@@ -6,7 +6,6 @@ import { KanbanTaskDetailContent } from "./KanbanTaskDetailContent";
 export function KanbanDetailRail({
   card,
   onClose,
-  onOpenTask,
   onOpenArtifact,
   onShowTransition,
   onStartDispatcher,
@@ -53,7 +52,6 @@ export function KanbanDetailRail({
 
       <KanbanTaskDetailContent
         card={card}
-        onOpenTask={onOpenTask}
         onOpenArtifact={onOpenArtifact}
         onShowTransition={onShowTransition}
         onStartDispatcher={onStartDispatcher}

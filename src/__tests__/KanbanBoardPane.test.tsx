@@ -372,9 +372,9 @@ describe("KanbanBoardPane", () => {
     expect(
       within(detail).getByText("Make metadata easy to review from the detail rail."),
     ).toBeDefined();
-    expect(
-      within(detail).getByText(/Phase 4 — Open PR and capture smoke evidence\./),
-    ).toBeDefined();
+    expect(within(detail).queryByText(/What's left:/)).toBeNull();
+    expect(within(detail).queryByText(/Phase 4 — Open PR and capture smoke evidence\./)).toBeNull();
+    expect(within(detail).queryByText(/Summary source:/)).toBeNull();
     const taskFilesHeading = within(detail).getByText("Task files");
     const nextStepHeading = within(detail).getByText("Operator next step");
     expect(
@@ -389,6 +389,11 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText("Guardrails and blockers")).toBeNull();
     expect(within(detail).getByText("Review and branch context")).toBeDefined();
     expect(within(detail).getByText("Task files")).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "Checklist" })).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "Plan" })).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "Trace" })).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "kanban.md" })).toBeDefined();
+    expect(within(detail).queryByRole("button", { name: "Open cockpit" })).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Start workflow" })).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
     expect(within(detail).queryByText("Advanced policy and scheduler metadata")).toBeNull();
@@ -1254,7 +1259,7 @@ describe("KanbanBoardPane", () => {
     expect(screen.getByText("Enter return criteria.")).toBeDefined();
   });
 
-  it("opens details from cards, cockpit explicitly, and artifacts from the detail rail", () => {
+  it("opens details from cards and artifacts from the detail rail without cockpit navigation", () => {
     renderBoard();
     const projectionCard = screen.getByText("projection-board").closest("article")!;
 
@@ -1266,10 +1271,8 @@ describe("KanbanBoardPane", () => {
     expect(within(projectionCard).queryByText("Checklist")).toBeNull();
 
     const detail = screen.getByLabelText("Kanban task detail");
-    fireEvent.click(within(detail).getByText("Open cockpit"));
-    expect(onOpenTask).toHaveBeenCalledWith(
-      expect.objectContaining({ id: "T140", slug: "projection-board" }),
-    );
+    expect(within(detail).queryByRole("button", { name: "Open cockpit" })).toBeNull();
+    expect(onOpenTask).not.toHaveBeenCalled();
 
     fireEvent.click(within(detail).getByText("Checklist"));
     expect(onOpenArtifact).toHaveBeenCalledWith(

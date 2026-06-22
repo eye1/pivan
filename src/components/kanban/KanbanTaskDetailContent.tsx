@@ -20,7 +20,6 @@ type KanbanTaskDetailContentMode = "kanban" | "cockpit";
 
 export type KanbanTaskDetailContentProps = {
   card: KanbanCard;
-  onOpenTask: (task: TaskSummary) => void;
   onOpenArtifact: (task: TaskSummary, fileName: string) => void;
   onShowTransition: (card: KanbanCard) => void;
   onStartDispatcher?: StartDispatcherHandler;
@@ -36,7 +35,6 @@ export type KanbanTaskDetailContentProps = {
 
 export function KanbanTaskDetailContent({
   card,
-  onOpenTask,
   onOpenArtifact,
   onShowTransition,
   onStartDispatcher,
@@ -72,7 +70,6 @@ export function KanbanTaskDetailContent({
       (metadata?.modeType === "Dispatcher-managed" && dispatcherEligibility.eligible)),
   );
   const nextActionText = metadata?.handoffNextAction ?? card.nextAction;
-  const whatsLeftText = task.whatsLeftText ?? "Open the checklist for the current phase list.";
   const evidenceText =
     metadata?.handoffEvidence ?? scheduler?.lastOutcome ?? "No explicit evidence recorded yet.";
   const blockerItems = [
@@ -91,10 +88,6 @@ export function KanbanTaskDetailContent({
       <section className="kanban-detail-section kanban-task-brief">
         <h3>Task brief</h3>
         <p className="kanban-detail-lede">{card.summary}</p>
-        <p>
-          <strong>What's left:</strong> {whatsLeftText}
-        </p>
-        <p className="kanban-branch-muted">Summary source: {card.summarySource}</p>
         <div className="kanban-card-overlays">
           <CardSignalBadges
             card={card}
@@ -296,13 +289,6 @@ export function KanbanTaskDetailContent({
               Resume task run
             </button>
           ) : null}
-          <button
-            type="button"
-            className="secondary-button compact-button"
-            onClick={() => onOpenTask(task)}
-          >
-            Open cockpit
-          </button>
         </div>
         {dispatcherError ? <p className="kanban-error-text">{dispatcherError}</p> : null}
       </section>

@@ -578,7 +578,6 @@ export function TaskCockpitPane() {
           card={cockpitKanbanCard}
           mode="cockpit"
           className="task-cockpit-details-scroll"
-          onOpenTask={() => dispatch(cockpitRailPanelSet("general"))}
           onOpenArtifact={(nextTask, fileName) =>
             dispatch(openTaskArtifactForTask({ task: nextTask, fileName, source: "task-cockpit" }))
           }
