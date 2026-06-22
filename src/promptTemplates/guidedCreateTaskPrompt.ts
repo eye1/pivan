@@ -18,6 +18,13 @@ const GUIDED_CREATE_TASK_REQUIRED_CONTRACT = [
   "No unresolved material ambiguity, duplicate/overlap uncertainty, policy gate, or high-impact scope concern remains before ticket creation",
 ] as const;
 
+const GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP = [
+  "Gather the complete task contract before creation, then write the detailed durable contract once in v1/plan.md: problem/motivation, desired outcome, scope/non-goals, acceptance criteria, implementation phases, analyzed context, duplicate/overlap result, constraints, risks, and assumption resolutions.",
+  "Keep v1/checklist.md concise and current-state oriented: canonical nav links, status/progress/task-creation state, ## 👉 What's left, a short ## Goal, ## Phases with actionable checkbox items mirroring the plan phases, plus only resume-critical blockers/branch/PR/smoke facts as execution starts.",
+  "Do not copy the full acceptance criteria, scope/non-goals, analyzed context lists, duplicate/overlap details, constraints, risks, or assumptions narrative into both plan.md and checklist.md; checklist notes should be compact pointers, not a second plan.",
+  "Keep v1/trace.md as the running execution log for deltas and evidence, not a copied planning narrative.",
+] as const;
+
 export function guidedCreateTaskCategoryGuidance({
   category,
   frictionLookbackSessions,
@@ -105,6 +112,9 @@ ${categoryGuidance ? `${categoryGuidance}\n\n` : ""}Required prereads before dra
 
 Ready-to-create contract — for an existing target epic, do not create the task until every item is gathered, resolved, or explicitly marked unavailable with no material assumption being encoded:
 ${GUIDED_CREATE_TASK_REQUIRED_CONTRACT.map((item) => `- ${item}`).join("\n")}
+
+Task artifact ownership — avoid duplicating the task contract across files:
+${GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP.map((item) => `- ${item}`).join("\n")}
 
 Clarification behavior:
 - Ask follow-up questions whenever any material detail is missing or ambiguous.
