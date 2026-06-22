@@ -51,13 +51,13 @@ export const processPiRpcFileEdited = createAsyncThunk<
 
 export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
   void,
-  { taskPath: string; filePaths?: string[] }
+  { taskPath: string; filePaths?: string[]; sessionId?: number }
 >(
   "harness/processTaskActivatedForLivePiRpcSession",
-  async ({ taskPath, filePaths = [] }, { dispatch, getState }) => {
+  async ({ taskPath, filePaths = [], sessionId }, { dispatch, getState }) => {
     const state = getState() as RootState;
-    const targetSessionId = state.harness.liveCockpitSessionId;
-    if (targetSessionId === null) return;
+    const targetSessionId = sessionId ?? state.harness.liveCockpitSessionId;
+    if (targetSessionId === null || targetSessionId === undefined) return;
     if (!state.harness.piRpcSessionIds.includes(targetSessionId)) return;
 
     const explicitContext = state.harness.piRpcSessionContextByCockpitId?.[targetSessionId] ?? null;

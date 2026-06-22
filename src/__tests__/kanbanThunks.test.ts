@@ -39,6 +39,12 @@ vi.mock("../services/workspace", () => ({
   scanCurrentWorkspace: vi.fn(async () => ({ root: "/ws", epics: [], repos: [] })),
 }));
 
+const { mockProcessTaskActivatedForLivePiRpcSession } = vi.hoisted(() => ({
+  mockProcessTaskActivatedForLivePiRpcSession: vi.fn((_payload: unknown) =>
+    Object.assign(Promise.resolve(), { unwrap: () => Promise.resolve() }),
+  ),
+}));
+
 vi.mock("../services/piRpc", () => ({
   piRpcStartSession: vi.fn(async () => 12),
   piRpcSendRaw: vi.fn(async () => undefined),
@@ -54,8 +60,8 @@ vi.mock("../services/piRpc", () => ({
 }));
 
 vi.mock("../store/thunks/harnessThunks", () => ({
-  processTaskActivatedForLivePiRpcSession: () => () =>
-    Object.assign(Promise.resolve(), { unwrap: () => Promise.resolve() }),
+  processTaskActivatedForLivePiRpcSession: (payload: unknown) => () =>
+    mockProcessTaskActivatedForLivePiRpcSession(payload),
 }));
 
 function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
@@ -125,6 +131,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
     });
     vi.mocked(piRpcSendRawAndWaitForResponse).mockResolvedValue(undefined);
+    mockProcessTaskActivatedForLivePiRpcSession.mockClear();
   });
 
   it("writes selected Start task HITL gates to kanban.md and the initial prompt", async () => {
@@ -377,6 +384,27 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(state.uiPrefs.cockpitVisible).toBe(false);
     expect(state.uiPrefs.activeCockpitRailPanel).toBe("trace");
     expect(state.tabs.activeTabId).toBe("project-file:/ws/README.md");
+  });
+
+  it("preserves explicit Kanban task context and loads cockpit task artifacts on Resume", async () => {
+    const store = createTestStore();
+    const resumedTask = task();
+
+    await (store.dispatch as AppDispatch)(
+      resumeKanbanSchedulerDispatcher({ task: resumedTask }),
+    ).unwrap();
+
+    const context = store.getState().harness.piRpcSessionContextByCockpitId[12];
+    expect(context).toMatchObject({
+      rpcSessionId: "kanban-task-workflow-1-resume-2",
+      runId: "workflow-1",
+      taskId: "T207",
+      taskSlug: "kanban-cockpit-open-resume-fixes",
+      taskPath: resumedTask.path,
+    });
+    expect(mockProcessTaskActivatedForLivePiRpcSession).toHaveBeenCalledWith({
+      taskPath: resumedTask.path,
+    });
   });
 
   it("switches to the preserved session before sending only the minimal resume work input", async () => {

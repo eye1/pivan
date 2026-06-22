@@ -159,6 +159,24 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("");
   });
 
+  it("can associate a specific registered Pi RPC cockpit session without changing live UI intent", async () => {
+    const store = createStore();
+    setupLivePiRpcSession(store, 1);
+    store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
+    store.dispatch({ type: "harness/piRpcSessionRegistered", payload: 2 });
+
+    await store.dispatch(
+      processTaskActivatedForLivePiRpcSession({ sessionId: 2, taskPath: OTHER_TASK_PATH }),
+    );
+
+    const state = store.getState() as RootState;
+    expect(state.harness.liveCockpitSessionId).toBe(1);
+    expect(state.sessions.byId[2]?.taskPath).toBe(OTHER_TASK_PATH);
+    expect(state.sessions.byId[2]?.cockpitChecklistPath).toBe(`${OTHER_TASK_PATH}/v1/checklist.md`);
+    expect(state.sessions.byId[1]?.taskPath).toBeNull();
+    expect(state.uiPrefs.cockpitVisible).toBe(false);
+  });
+
   it("refreshes live cockpit content when watched cockpit files change", async () => {
     const store = createStore();
     setupLiveSession(store, 1);

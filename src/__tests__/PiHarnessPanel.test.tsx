@@ -8,8 +8,10 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { act, fireEvent, screen } from "@testing-library/react";
 import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
 import { flushAnimationFrames, installResizeObserverMock, renderWithProviders } from "./test-utils";
-import { createTestStore } from "./factories";
+import { createTestStore, makeTaskSummary, makeWorkspaceSummary } from "./factories";
 import { textReceived } from "../store/slices/piRpcSlice";
+import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
+import { workspaceLoaded } from "../store/slices/workspaceSlice";
 
 let triggerContentResize: () => Promise<void>;
 
@@ -27,20 +29,32 @@ const {
   mockSendAnswer,
   mockSendAbort,
   mockSendRaw,
+  mockLoadSessionActivity,
+  mockReadWorkspaceFile,
+  mockScanWorkspace,
   mockUsePiRpcEvents,
   mockSettingsModal,
   resetPiRpcEventSetters,
   setSettingsDataFromMock,
+  setResumeSessionsFromMock,
 } = vi.hoisted(() => {
-  let latestSetters: { setSettingsData?: (data: Record<string, unknown>) => void } | null = null;
+  let latestSetters: {
+    setSettingsData?: (data: Record<string, unknown>) => void;
+    setResumeSessions?: (
+      sessions: Array<{ id: string; path: string; label: string; timestamp: string }>,
+    ) => void;
+  } | null = null;
 
   return {
     mockSendInput: vi.fn(),
     mockSendAnswer: vi.fn(),
     mockSendAbort: vi.fn(),
     mockSendRaw: vi.fn(),
+    mockLoadSessionActivity: vi.fn(),
+    mockReadWorkspaceFile: vi.fn(),
+    mockScanWorkspace: vi.fn(),
     mockUsePiRpcEvents: vi.fn((...args: unknown[]) => {
-      latestSetters = args[4] as { setSettingsData?: (data: Record<string, unknown>) => void };
+      latestSetters = args[4] as typeof latestSetters;
       return vi.fn();
     }),
     mockSettingsModal: vi.fn(() => <div data-testid="settings-modal" />),
@@ -50,6 +64,11 @@ const {
     setSettingsDataFromMock: (data: Record<string, unknown>) => {
       latestSetters?.setSettingsData?.(data);
     },
+    setResumeSessionsFromMock: (
+      sessions: Array<{ id: string; path: string; label: string; timestamp: string }>,
+    ) => {
+      latestSetters?.setResumeSessions?.(sessions);
+    },
   };
 });
 
@@ -58,6 +77,12 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendAnswer: (...args: unknown[]) => mockSendAnswer(...args),
   piRpcSendAbort: (...args: unknown[]) => mockSendAbort(...args),
   piRpcSendRaw: (...args: unknown[]) => mockSendRaw(...args),
+  piRpcLoadSessionActivity: (...args: unknown[]) => mockLoadSessionActivity(...args),
+}));
+
+vi.mock("../services/workspace", () => ({
+  scanCurrentWorkspace: () => mockScanWorkspace(),
+  readWorkspaceFile: (path: string) => mockReadWorkspaceFile(path),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -71,7 +96,25 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 
 // Mock sub-components to avoid deep rendering
 vi.mock("../components/PiSelectPickerModal", () => ({
-  SelectPickerModal: vi.fn(() => null),
+  SelectPickerModal: vi.fn(
+    ({
+      title,
+      items,
+      onSelect,
+    }: {
+      title: string;
+      items: unknown[];
+      onSelect: (item: unknown) => void;
+    }) => (
+      <div data-testid={`select-picker-${title}`}>
+        {items.map((item, index) => (
+          <button key={index} onClick={() => onSelect(item)}>
+            {(item as { label?: string }).label ?? String(item)}
+          </button>
+        ))}
+      </div>
+    ),
+  ),
 }));
 vi.mock("../components/PiModelPickerModal", () => ({
   ModelPickerModal: vi.fn(() => null),
@@ -108,10 +151,16 @@ interface RenderOptions {
   sessionStatus?: "disconnected" | "connecting" | "connected" | "idle" | "running" | "error";
   isRunning?: boolean;
   isConnected?: boolean;
+  cockpitSessionId?: number | null;
 }
 
 function renderPanel(opts: RenderOptions = {}) {
-  const { sessionStatus = "idle", isRunning = false, isConnected = true } = opts;
+  const {
+    sessionStatus = "idle",
+    isRunning = false,
+    isConnected = true,
+    cockpitSessionId = null,
+  } = opts;
 
   const store = createTestStore({
     piRpc: {
@@ -129,7 +178,10 @@ function renderPanel(opts: RenderOptions = {}) {
     },
   });
 
-  const result = renderWithProviders(<PiHarnessPanel sessionId="s1" />, { store });
+  const result = renderWithProviders(
+    <PiHarnessPanel sessionId="s1" cockpitSessionId={cockpitSessionId} />,
+    { store },
+  );
 
   return result;
 }
@@ -143,6 +195,10 @@ beforeEach(() => {
   mockSendAnswer.mockReset();
   mockSendAbort.mockReset();
   mockSendRaw.mockReset();
+  mockLoadSessionActivity.mockReset();
+  mockReadWorkspaceFile.mockReset();
+  mockScanWorkspace.mockReset();
+  mockReadWorkspaceFile.mockResolvedValue("# Task artifact");
   mockUsePiRpcEvents.mockClear();
   mockSettingsModal.mockClear();
   resetPiRpcEventSetters();
@@ -391,6 +447,112 @@ describe("PiHarnessPanel — input behavior", () => {
 
     expect(textarea.style.height).toBe("120px");
     expect(textarea.style.overflowY).toBe("auto");
+  });
+});
+
+describe("PiHarnessPanel — manual /resume task association", () => {
+  const task = makeTaskSummary({
+    id: "T356",
+    slug: "pi-resume-task-cockpit-selection",
+    path: "/ws/epics/E0007-repohub-gui/T356-pi-resume-task-cockpit-selection",
+  });
+  const workspace = makeWorkspaceSummary({
+    root: "/ws",
+    epics: [
+      {
+        id: "E0007",
+        slug: "repohub-gui",
+        path: "/ws/epics/E0007-repohub-gui",
+        statusText: "🟡 In progress",
+        tasks: [task],
+      },
+    ],
+  });
+
+  it("associates a recognized resumed session with the cockpit task without sending an auto prompt", async () => {
+    mockScanWorkspace.mockResolvedValue(workspace);
+    const { store } = renderPanel({ cockpitSessionId: 7 });
+    store.dispatch(workspaceLoaded(workspace));
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "s1" }));
+    store.dispatch(userLiveSessionChanged(7));
+    mockLoadSessionActivity.mockResolvedValue({
+      sessionPath: "/tmp/session.jsonl",
+      entries: [{ type: "user-input", text: "prior input", ts: 1 }],
+    });
+
+    act(() => {
+      setResumeSessionsFromMock([
+        {
+          id: "session-1",
+          path: "/tmp/session.jsonl",
+          label: "T356 workflow-20260622 pi-resume-task-cockpit-selection",
+          timestamp: "2026-06-22T08:57:00Z",
+        },
+      ]);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /T356 workflow/ }));
+    });
+
+    expect(mockSendRaw).toHaveBeenCalledWith(
+      "s1",
+      JSON.stringify({ type: "resume_session", sessionPath: "/tmp/session.jsonl" }),
+    );
+    expect(mockSendInput).not.toHaveBeenCalled();
+    expect(store.getState().sessions.byId[7]?.taskPath).toBe(task.path);
+    expect(store.getState().sessions.byId[7]?.cockpitChecklistPath).toBe(
+      `${task.path}/v1/checklist.md`,
+    );
+    expect(store.getState().uiPrefs.cockpitVisible).toBe(false);
+    expect(store.getState().tabs.activeTabId).not.toBe("task-cockpit:live");
+  });
+
+  it("clears stale cockpit task artifacts for unmatched resumed sessions", async () => {
+    mockScanWorkspace.mockResolvedValue(workspace);
+    const { store } = renderPanel({ cockpitSessionId: 7 });
+    store.dispatch(workspaceLoaded(workspace));
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "s1" }));
+    store.dispatch(userLiveSessionChanged(7));
+    store.dispatch({
+      type: "sessions/taskRemembered",
+      payload: { sessionId: 7, taskPath: task.path },
+    });
+    store.dispatch({
+      type: "sessions/cockpitContentLoaded",
+      payload: {
+        sessionId: 7,
+        checklistPath: `${task.path}/v1/checklist.md`,
+        checklistContent: "stale checklist",
+        tracePath: `${task.path}/v1/trace.md`,
+        traceContent: "stale trace",
+        planPath: `${task.path}/v1/plan.md`,
+        planContent: "stale plan",
+      },
+    });
+    mockLoadSessionActivity.mockResolvedValue({
+      sessionPath: "/tmp/scratch.jsonl",
+      entries: [{ type: "user-input", text: "scratch", ts: 1 }],
+    });
+
+    act(() => {
+      setResumeSessionsFromMock([
+        {
+          id: "scratch",
+          path: "/tmp/scratch.jsonl",
+          label: "scratch exploration",
+          timestamp: "2026-06-22T08:57:00Z",
+        },
+      ]);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "scratch exploration" }));
+    });
+
+    expect(store.getState().sessions.byId[7]?.taskPath).toBeNull();
+    expect(store.getState().sessions.byId[7]?.cockpitChecklistContent).toBe("");
+    expect(mockSendInput).not.toHaveBeenCalled();
   });
 });
 

@@ -35,10 +35,13 @@ import {
 
 import { formatError, formatRelativeTime } from "../lib/format";
 import { deriveResumedCockpitStateFromPiActivity } from "../lib/cockpitResume";
+import { inferTaskForResumedPiSession } from "../lib/piSessionTaskInference";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
 import { diffRecordsUpserted } from "../store/slices/diffRecordsSlice";
 import { sessionActivityLoaded } from "../store/slices/harnessSlice";
+import { sessionCleared } from "../store/slices/sessionsSlice";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
+import { processTaskActivatedForLivePiRpcSession } from "../store/thunks/harnessThunks";
 import { openFile } from "../store/thunks/tabsThunks";
 
 // ── Extracted sub-components ──
@@ -160,7 +163,8 @@ export function PiHarnessPanel({
     selectPiRpcActivityLogForSession(s, sessionId),
   );
   const error = sessionState?.error ?? null;
-  const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
+  const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
+  const workspaceRoot = workspaceSummary?.root ?? null;
   const currentThinkingLevel =
     typeof settingsData?.thinkingLevel === "string" && settingsData.thinkingLevel.trim()
       ? settingsData.thinkingLevel.trim()
@@ -641,9 +645,25 @@ export function PiHarnessPanel({
             const s = item as (typeof resumeSessions)[0];
             setActiveSessionPath(s.path);
             void piRpcLoadSessionActivity(s.path)
-              .then((history) => {
+              .then(async (history) => {
                 dispatch(activityLoaded({ sessionId, entries: history.entries }));
                 if (cockpitSessionId !== null && cockpitSessionId !== undefined) {
+                  const inferredTask = inferTaskForResumedPiSession({
+                    workspace: workspaceSummary ?? null,
+                    session: s,
+                    entries: history.entries,
+                  });
+                  if (inferredTask) {
+                    await dispatch(
+                      processTaskActivatedForLivePiRpcSession({
+                        sessionId: cockpitSessionId,
+                        taskPath: inferredTask.taskPath,
+                      }),
+                    ).unwrap();
+                  } else {
+                    dispatch(sessionCleared(cockpitSessionId));
+                  }
+
                   const resumed = deriveResumedCockpitStateFromPiActivity({
                     entries: history.entries,
                     sessionId: cockpitSessionId,
