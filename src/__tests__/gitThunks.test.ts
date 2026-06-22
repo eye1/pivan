@@ -52,6 +52,8 @@ function createStore() {
 
 const INDEX_LOCK_ERROR =
   "Git command failed in /ws: fatal: Unable to create '/ws/.git/index.lock': File exists. Another git process seems to be running in this repository.";
+const UNPUSHED_COMMITS_ERROR =
+  "Primary checkout has 1 unpushed commit(s); refusing to move main before harness sync.";
 
 describe("gitThunks", () => {
   beforeEach(() => {
@@ -302,6 +304,72 @@ describe("gitThunks", () => {
 
     expect(mockSyncWorkspaceOnPiStart).toHaveBeenCalledTimes(1);
     expect(store.getState().uiPrefs.notifications).toEqual([]);
+  });
+
+  it("runHarnessGitCleanup suppresses the first transient unpushed-commit cleanup failure", async () => {
+    mockSyncWorkspaceHarnessChanges.mockRejectedValue(new Error(UNPUSHED_COMMITS_ERROR));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
+
+    expect(store.getState().git.isGitSyncRunning).toBe(false);
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(mockListAllGitChanges).toHaveBeenCalledTimes(1);
+  });
+
+  it("runHarnessGitCleanup shows one auto-dismissing info toast for persistent unpushed-commit cleanup failures", async () => {
+    mockSyncWorkspaceHarnessChanges.mockRejectedValue(new Error(UNPUSHED_COMMITS_ERROR));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/trace.md" }));
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/checklist.md" }));
+
+    const notifications = store.getState().uiPrefs.notifications;
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]).toMatchObject({
+      type: "info",
+      autoDismissMs: 8000,
+    });
+    expect(notifications[0]?.message).toContain("unpushed local commit");
+    expect(notifications[0]?.message).toContain("RepoHub will retry automatically");
+    expect(notifications[0]?.message.toLowerCase()).not.toContain("force-push");
+    expect(notifications[0]?.message.toLowerCase()).not.toContain("rebase");
+    expect(notifications[0]?.message.toLowerCase()).not.toContain("discard");
+  });
+
+  it("runHarnessGitCleanup resets unpushed-commit suppression after a successful cleanup", async () => {
+    mockSyncWorkspaceHarnessChanges
+      .mockRejectedValueOnce(new Error(UNPUSHED_COMMITS_ERROR))
+      .mockResolvedValueOnce("Operational state already matches main; nothing to push.")
+      .mockRejectedValueOnce(new Error(UNPUSHED_COMMITS_ERROR));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/trace.md" }));
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/checklist.md" }));
+
+    expect(mockSyncWorkspaceOnPiStart).toHaveBeenCalledTimes(1);
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+  });
+
+  it("runHarnessGitCleanup treats a non-matching unpushed/divergence message as a persistent error", async () => {
+    mockSyncWorkspaceHarnessChanges.mockRejectedValue(
+      new Error("Primary checkout is 3 commits ahead and 2 behind origin/main."),
+    );
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
+
+    expect(store.getState().uiPrefs.notifications[0]).toMatchObject({
+      type: "error",
+      message:
+        "Harness git cleanup failed after /ws/README.md: Primary checkout is 3 commits ahead and 2 behind origin/main.",
+    });
   });
 
   it("runHarnessGitCleanup pushes a persistent error notification on non-lock failure", async () => {

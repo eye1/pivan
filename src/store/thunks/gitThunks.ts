@@ -31,27 +31,48 @@ import { markNativeGitSyncAttempt } from "../harnessGitRefreshScheduler";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
 
 const GIT_STATUS_THROTTLE_MS = 10_000;
-const HARNESS_INDEX_LOCK_INFO_AUTO_DISMISS_MS = 8_000;
+const HARNESS_CLEANUP_TRANSIENT_INFO_AUTO_DISMISS_MS = 8_000;
+const HARNESS_CLEANUP_INDEX_LOCK_INFO_MESSAGE =
+  "Another Git process is holding .git/index.lock during harness cleanup. RepoHub will retry automatically; no action is needed unless this keeps happening.";
+const HARNESS_CLEANUP_UNPUSHED_COMMITS_INFO_MESSAGE =
+  "The primary RepoHub checkout has an unpushed local commit, so harness cleanup paused before moving main. RepoHub will retry automatically; no action is needed unless this keeps happening.";
 let gitStatusScanInFlight = false;
 let gitStatusScanRerunRequested = false;
 let lastGitStatusScanStartedAt = Number.NEGATIVE_INFINITY;
 let scheduledGitStatusScan: ReturnType<typeof setTimeout> | null = null;
-let consecutiveHarnessIndexLockCleanupFailures = 0;
-let harnessIndexLockCleanupNoticeShownForEpisode = false;
 
-function resetHarnessIndexLockCleanupEpisode() {
-  consecutiveHarnessIndexLockCleanupFailures = 0;
-  harnessIndexLockCleanupNoticeShownForEpisode = false;
+type HarnessCleanupTransientKind = "index-lock" | "unpushed-commits";
+
+interface HarnessCleanupTransientEpisode {
+  kind: HarnessCleanupTransientKind;
+  consecutiveFailures: number;
+  noticeShown: boolean;
 }
 
-function isHarnessIndexLockContentionError(error: unknown): boolean {
+let harnessCleanupTransientEpisode: HarnessCleanupTransientEpisode | null = null;
+
+function resetHarnessCleanupTransientEpisode() {
+  harnessCleanupTransientEpisode = null;
+}
+
+function classifyHarnessCleanupTransientError(error: unknown): HarnessCleanupTransientKind | null {
   const rawMessage = error instanceof Error ? error.message : String(error);
   const normalizedMessage = rawMessage.replace(/\\/g, "/").toLowerCase();
-  return (
+  if (
     normalizedMessage.includes("unable to create") &&
     normalizedMessage.includes(".git/index.lock") &&
     normalizedMessage.includes("file exists")
-  );
+  ) {
+    return "index-lock";
+  }
+  if (
+    normalizedMessage.includes("primary checkout has") &&
+    normalizedMessage.includes("unpushed commit") &&
+    normalizedMessage.includes("refusing to move main before harness sync")
+  ) {
+    return "unpushed-commits";
+  }
+  return null;
 }
 
 export const loadAllGitStatus = createAsyncThunk<
@@ -245,7 +266,7 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
 
     const state = getState() as RootState;
     if (state.git.lastGitSyncAttemptAt === null) {
-      resetHarnessIndexLockCleanupEpisode();
+      resetHarnessCleanupTransientEpisode();
     }
     if (state.git.isGitSyncRunning) return;
 
@@ -262,7 +283,7 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
         ok: true,
       });
       dispatch(gitSyncSucceeded({ paths: [] }));
-      resetHarnessIndexLockCleanupEpisode();
+      resetHarnessCleanupTransientEpisode();
       [cleanupMessage, pullMessage]
         .filter((message) => message.startsWith("⚠️"))
         .forEach((message) => {
@@ -282,25 +303,34 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
       tracePerformance("harnessGitCleanupEnd", { reasonPath, ok: false });
       dispatch(gitSyncFailed());
       const message = error instanceof Error ? error.message : String(error);
-      if (isHarnessIndexLockContentionError(error)) {
-        consecutiveHarnessIndexLockCleanupFailures += 1;
-        if (
-          consecutiveHarnessIndexLockCleanupFailures >= 2 &&
-          !harnessIndexLockCleanupNoticeShownForEpisode
-        ) {
-          harnessIndexLockCleanupNoticeShownForEpisode = true;
+      const transientKind = classifyHarnessCleanupTransientError(error);
+      if (transientKind !== null) {
+        if (harnessCleanupTransientEpisode?.kind === transientKind) {
+          harnessCleanupTransientEpisode.consecutiveFailures += 1;
+        } else {
+          harnessCleanupTransientEpisode = {
+            kind: transientKind,
+            consecutiveFailures: 1,
+            noticeShown: false,
+          };
+        }
+        const episode = harnessCleanupTransientEpisode;
+        if (episode.consecutiveFailures >= 2 && !episode.noticeShown) {
+          episode.noticeShown = true;
           dispatch(
             notificationPush({
-              id: `harness-git-cleanup:index-lock:${Date.now()}`,
+              id: `harness-git-cleanup:${transientKind}:${Date.now()}`,
               type: "info",
               message:
-                "Another Git process is holding .git/index.lock during harness cleanup. RepoHub will retry automatically; no action is needed unless this keeps happening.",
-              autoDismissMs: HARNESS_INDEX_LOCK_INFO_AUTO_DISMISS_MS,
+                transientKind === "index-lock"
+                  ? HARNESS_CLEANUP_INDEX_LOCK_INFO_MESSAGE
+                  : HARNESS_CLEANUP_UNPUSHED_COMMITS_INFO_MESSAGE,
+              autoDismissMs: HARNESS_CLEANUP_TRANSIENT_INFO_AUTO_DISMISS_MS,
             }),
           );
         }
       } else {
-        resetHarnessIndexLockCleanupEpisode();
+        resetHarnessCleanupTransientEpisode();
         dispatch(
           notificationPush({
             id: `harness-git-cleanup:${Date.now()}`,
