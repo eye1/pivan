@@ -48,7 +48,7 @@ import {
 } from "../components/StructuredChecklistPane";
 import { TracePreviewPane } from "../components/StructuredTracePane";
 import { CockpitTurnTimeline } from "../components/CockpitTurnTimeline";
-import { PiTextBody } from "../components/PiActivityEntry";
+import { ActivityEntry, PiTextBody } from "../components/PiActivityEntry";
 import { getTurnFiles, getVisibleTurns } from "../lib/cockpit";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { workspaceRelativePath } from "../utils";
@@ -58,9 +58,16 @@ import { PiSessionHarnessDock } from "./PiSessionPanel";
 import { StartTaskConfirmationDialog } from "../components/kanban/KanbanStartTaskDialog";
 import { KanbanTransitionModal } from "../components/kanban/KanbanTransitionModal";
 import { deriveAiSessionContext } from "../lib/aiSessionContext";
+import type { AiActivityCategory, AiActivityToolCallItem } from "../lib/aiActivityBrowser";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
 import { selectAllReposGitStatus } from "../store/selectors/gitSelectors";
 import { selectCiMonitorRecordsByTaskPath } from "../store/selectors/ciMonitorSelectors";
+import { piRpcHydrateActivityEntry } from "../services/piRpc";
+import {
+  compactHydrationFailed,
+  compactHydrationStarted,
+  compactHydrationSucceeded,
+} from "../store/slices/piRpcSlice";
 
 // TaskCockpitPane — main live cockpit surface.
 // T129: the cockpit is a selected-task tabbed workspace. Checklist, trace,
@@ -195,6 +202,9 @@ export function TaskCockpitPane() {
   );
 
   const {
+    aiActivityBrowser,
+    aiActivityEnabledCategories,
+    setAiActivityCategoryEnabled,
     aiMessageCounts,
     browsableAiMessages,
     selectedAiMessage,
@@ -248,6 +258,28 @@ export function TaskCockpitPane() {
       }
     },
     [dispatch],
+  );
+
+  const hydrateCompactActivityEntry = useCallback(
+    (compactId: string) => {
+      if (!livePiRpcSessionId) return;
+      const compactEntry = piRpcActivityLog.find(
+        (entry) => entry.type === "compact" && entry.id === compactId,
+      );
+      if (!compactEntry || compactEntry.type !== "compact" || !compactEntry.hydrateRef) return;
+      dispatch(compactHydrationStarted({ sessionId: livePiRpcSessionId, compactId }));
+      void piRpcHydrateActivityEntry(compactEntry.hydrateRef, compactEntry.originalType)
+        .then(({ entry }) => {
+          dispatch(compactHydrationSucceeded({ sessionId: livePiRpcSessionId, compactId, entry }));
+        })
+        .catch((error: unknown) => {
+          const message = error instanceof Error ? error.message : String(error);
+          dispatch(
+            compactHydrationFailed({ sessionId: livePiRpcSessionId, compactId, error: message }),
+          );
+        });
+    },
+    [dispatch, livePiRpcSessionId, piRpcActivityLog],
   );
 
   function selectDiff(selection: typeof cockpitDiffSelection) {
@@ -420,7 +452,91 @@ export function TaskCockpitPane() {
     );
   }
 
+  function renderAiActivityToggle(category: AiActivityCategory, label: string, count: number) {
+    return (
+      <label className="secondary-button compact-button task-cockpit-ai-category-toggle">
+        <input
+          type="checkbox"
+          checked={aiActivityEnabledCategories[category]}
+          onChange={(event) => setAiActivityCategoryEnabled(category, event.currentTarget.checked)}
+        />
+        <span>
+          {label} {count}
+        </span>
+      </label>
+    );
+  }
+
+  function renderCompactHydrationAction(
+    entry: Extract<(typeof piRpcActivityLog)[number], { type: "compact" }> | undefined,
+  ) {
+    if (!entry?.hydrateRef || entry.hydratedEntry) return null;
+    return (
+      <button
+        type="button"
+        className="secondary-button compact-button"
+        disabled={entry.hydrateStatus === "loading"}
+        onClick={() => hydrateCompactActivityEntry(entry.id)}
+      >
+        {entry.hydrateStatus === "loading" ? "Loading original…" : "Expand original"}
+      </button>
+    );
+  }
+
+  function renderToolActivity(item: AiActivityToolCallItem) {
+    return (
+      <div className="task-cockpit-tool-call-body task-cockpit-ai-tool-call-browser">
+        <div className="task-cockpit-tool-call-section">
+          <strong>Input</strong>
+          {item.inputEntry ? (
+            <ActivityEntry
+              entry={item.inputEntry}
+              isStreaming={false}
+              collapsed={false}
+              isPendingTool={item.status === "running"}
+              isRunning={isLivePiRpcRunning}
+              onHydrateCompactEntry={hydrateCompactActivityEntry}
+            />
+          ) : item.streamingEntry ? (
+            <ActivityEntry
+              entry={item.streamingEntry}
+              isStreaming={true}
+              collapsed={false}
+              isRunning={isLivePiRpcRunning}
+            />
+          ) : (
+            <>
+              <pre className="pi-entry-pre">{item.inputPreview}</pre>
+              {renderCompactHydrationAction(item.inputCompactEntry)}
+            </>
+          )}
+        </div>
+        <div className="task-cockpit-tool-call-section task-cockpit-tool-call-result">
+          <strong>Result</strong>
+          {item.resultEntry ? (
+            <ActivityEntry
+              entry={item.resultEntry}
+              isStreaming={false}
+              collapsed={false}
+              isRunning={isLivePiRpcRunning}
+              onHydrateCompactEntry={hydrateCompactActivityEntry}
+            />
+          ) : item.resultCompactEntry ? (
+            <>
+              <pre className="pi-entry-pre">{item.resultPreview}</pre>
+              {renderCompactHydrationAction(item.resultCompactEntry)}
+            </>
+          ) : (
+            <span>Waiting for Pi RPC result…</span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   function renderLatestAssistantMessage() {
+    const selectedIsMessage = selectedAiMessage?.kind === "message";
+    const selectedIsTool = selectedAiMessage?.kind === "tool";
     return (
       <section className="cockpit-session-widget task-cockpit-ai-message-tab-widget">
         <div className="cockpit-session-widget-header">
@@ -430,15 +546,17 @@ export function TaskCockpitPane() {
               {selectedAiMessage
                 ? selectedAiMessageIsStreaming
                   ? "Live preview from the current Pi response."
-                  : isShowingLatestAiMessage
-                    ? selectedAiMessage.kind === "assistant"
-                      ? "Newest completed assistant output from the live Pi session."
-                      : "Newest completed thinking output from the live Pi session."
-                    : `Browsing prior ${selectedAiMessage.label.toLowerCase()} output from the live Pi session.`
-                : "Assistant or thinking output appears here when the session responds."}
+                  : selectedIsTool
+                    ? `Browsing ${selectedAiMessage.name} tool-call activity from the live Pi session.`
+                    : isShowingLatestAiMessage
+                      ? selectedAiMessage.category === "assistant"
+                        ? "Newest completed assistant output from the live Pi session."
+                        : "Newest completed thinking output from the live Pi session."
+                      : `Browsing prior ${selectedAiMessage.label.toLowerCase()} output from the live Pi session.`
+                : "Assistant, thinking, or tool-call activity appears here when enabled and captured."}
             </p>
           </div>
-          {aiSessionContext.messages.length > 0 ? (
+          {aiActivityBrowser.items.length > 0 ? (
             <div className="cockpit-session-widget-count-group" aria-label="AI message counts">
               <span className="cockpit-session-widget-count">
                 Assistant {aiMessageCounts.assistant}
@@ -446,43 +564,68 @@ export function TaskCockpitPane() {
               <span className="cockpit-session-widget-count">
                 Thinking {aiMessageCounts.thinking}
               </span>
+              <span className="cockpit-session-widget-count">
+                Tool Calls {aiMessageCounts.tool}
+              </span>
             </div>
           ) : null}
         </div>
+        <div className="task-cockpit-ai-message-controls" aria-label="AI activity categories">
+          {renderAiActivityToggle("assistant", "Assistant", aiMessageCounts.assistant)}
+          {renderAiActivityToggle("thinking", "Thinking", aiMessageCounts.thinking)}
+          {renderAiActivityToggle("tool", "Tool Calls", aiMessageCounts.tool)}
+        </div>
         {selectedAiMessage ? (
           <div className="task-cockpit-ai-message-card task-cockpit-ai-message-card-full">
-            <div className="task-cockpit-ai-message-markdown task-cockpit-ai-message-markdown-full">
-              {selectedAiMessageIsStreaming ? (
-                <pre className="task-cockpit-ai-message-plain pi-entry-pre">
-                  {selectedAiMessage.body}
-                </pre>
-              ) : (
-                <div className="task-cockpit-ai-message-rich pi-entry-markdown">
-                  <PiTextBody
-                    text={selectedAiMessage.body}
-                    renderMarkdown={true}
-                    onOpenMarkdownLink={(href) =>
-                      void handleMarkdownLinkClick(
-                        `${workspaceRoot ?? ""}/__pi_rpc_activity__.md`,
-                        href,
-                      )
-                    }
-                  />
-                </div>
-              )}
-            </div>
+            {selectedIsMessage ? (
+              <div className="task-cockpit-ai-message-markdown task-cockpit-ai-message-markdown-full">
+                {selectedAiMessageIsStreaming ? (
+                  <pre className="task-cockpit-ai-message-plain pi-entry-pre">
+                    {selectedAiMessage.body}
+                  </pre>
+                ) : (
+                  <div className="task-cockpit-ai-message-rich pi-entry-markdown">
+                    <PiTextBody
+                      text={selectedAiMessage.body}
+                      renderMarkdown={true}
+                      onOpenMarkdownLink={(href) =>
+                        void handleMarkdownLinkClick(
+                          `${workspaceRoot ?? ""}/__pi_rpc_activity__.md`,
+                          href,
+                        )
+                      }
+                    />
+                    {selectedAiMessage.compactId
+                      ? renderCompactHydrationAction(
+                          piRpcActivityLog.find(
+                            (entry) =>
+                              entry.type === "compact" && entry.id === selectedAiMessage.compactId,
+                          ) as
+                            | Extract<(typeof piRpcActivityLog)[number], { type: "compact" }>
+                            | undefined,
+                        )
+                      : null}
+                  </div>
+                )}
+              </div>
+            ) : selectedIsTool ? (
+              renderToolActivity(selectedAiMessage)
+            ) : null}
             <div className="task-cockpit-ai-message-actions">
               <div className="task-cockpit-ai-message-status">
                 <span>{isAiPinnedToLatest ? "Pinned to latest" : "Browsing history"}</span>
                 <span>
-                  Message {selectedAiMessagePosition} of {browsableAiMessages.length}
+                  {selectedIsTool ? "Activity" : "Message"} {selectedAiMessagePosition} of{" "}
+                  {browsableAiMessages.length}
                 </span>
                 <span>
                   {selectedAiMessageIsStreaming
                     ? "Live preview"
-                    : selectedAiMessage.isCompacted
-                      ? "Summary retained"
-                      : "Full text available"}
+                    : selectedIsTool
+                      ? selectedAiMessage.status
+                      : selectedAiMessage.isCompacted
+                        ? "Summary retained"
+                        : "Full text available"}
                 </span>
               </div>
               <div className="task-cockpit-ai-message-controls" aria-label="AI message browsing">
@@ -518,7 +661,7 @@ export function TaskCockpitPane() {
           </div>
         ) : (
           <div className="cockpit-read-files-empty">
-            No assistant or thinking messages captured yet.
+            No activity captured for the currently enabled categories.
           </div>
         )}
       </section>

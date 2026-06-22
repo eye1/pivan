@@ -74,12 +74,6 @@ function formatToolResultDetails(
   return parts.length > 0 ? parts.join("\n\n") : result.isError ? "failed" : "completed";
 }
 
-const FILE_ACTIVITY_TOOL_NAMES = new Set(["read", "edit", "write"]);
-
-function isGeneralToolCall(entry: Extract<PiRpcActivityEntry, { type: "tool-use" }>): boolean {
-  return !FILE_ACTIVITY_TOOL_NAMES.has(entry.name.toLowerCase());
-}
-
 function buildCockpitToolCallEntries(log: PiRpcActivityEntry[]): CockpitToolCallEntry[] {
   const resultsByToolId = new Map<string, Extract<PiRpcActivityEntry, { type: "tool-result" }>>();
   for (const entry of log) {
@@ -88,7 +82,7 @@ function buildCockpitToolCallEntries(log: PiRpcActivityEntry[]): CockpitToolCall
   return log
     .filter(
       (entry): entry is Extract<PiRpcActivityEntry, { type: "tool-use" }> =>
-        entry.type === "tool-use" && isGeneralToolCall(entry),
+        entry.type === "tool-use",
     )
     .map((entry) => ({
       id: entry.id,
@@ -321,7 +315,7 @@ export function CockpitGeneralWidgets({
             <p>
               {cockpitToolCalls.length === 0
                 ? "Pi RPC tool calls appear here as the session runs."
-                : "Collapsed Pi RPC tool-call entries from the live session."}
+                : "Collapsed Pi RPC tool-call entries from the whole live session."}
             </p>
           </div>
           {cockpitToolCalls.length > 0 ? (

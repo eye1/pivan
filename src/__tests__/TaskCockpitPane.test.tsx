@@ -557,7 +557,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByTestId("markdown-content").textContent).toContain("# Test Plan");
   });
 
-  it("shows only non-file Pi RPC tool calls in the General tab", () => {
+  it("shows all Pi RPC tool calls in the General tab", () => {
     renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
@@ -651,9 +651,9 @@ describe("TaskCockpitPane — with data", () => {
     expect(toolCallList?.textContent).toContain("shell");
     expect(toolCallList?.textContent).toContain("npm test");
     expect(toolCallList?.textContent).toContain("passed");
-    expect(toolCallList?.textContent).not.toContain("read");
-    expect(toolCallList?.textContent).not.toContain("edit");
-    expect(toolCallList?.textContent).not.toContain("write");
+    expect(toolCallList?.textContent).toContain("read");
+    expect(toolCallList?.textContent).toContain("edit");
+    expect(toolCallList?.textContent).toContain("write");
     expect(screen.queryByText("Result")).toBeNull();
 
     const summary = toolCallList?.querySelector("summary");
@@ -1013,7 +1013,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.queryByTestId("markdown-content")).toBeNull();
   });
 
-  it("shows zero Assistant count with Thinking count and thinking fallback preview", () => {
+  it("defaults to assistant-only, then shows Thinking when enabled", () => {
     renderCockpitWithAiActivity([
       { type: "thinking", delta: "Only thinking fallback", complete: true, ts: 1000 },
       { type: "thinking", delta: "Latest thinking fallback", complete: true, ts: 2000 },
@@ -1023,6 +1023,11 @@ describe("TaskCockpitPane — with data", () => {
     const counts = screen.getByLabelText("AI message counts");
     expect(counts.textContent).toContain("Assistant 0");
     expect(counts.textContent).toContain("Thinking 2");
+    expect(
+      screen.getByText("No activity captured for the currently enabled categories."),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText("Thinking 2"));
     expect(
       screen.getByText("Newest completed thinking output from the live Pi session."),
     ).toBeTruthy();

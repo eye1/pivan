@@ -1,9 +1,20 @@
 import { useCallback, useMemo, useState } from "react";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import type { AiSessionContext } from "../lib/aiSessionContext";
+import {
+  deriveAiActivityBrowser,
+  type AiActivityBrowserItem,
+  type AiActivityCategory,
+} from "../lib/aiActivityBrowser";
+
+const DEFAULT_ENABLED_CATEGORIES: Record<AiActivityCategory, boolean> = {
+  assistant: true,
+  thinking: false,
+  tool: false,
+};
 
 export function useCockpitAiMessageBrowser({
-  aiSessionContext,
+  aiSessionContext: _aiSessionContext,
   piRpcActivityLog,
   isLivePiRpcRunning,
 }: {
@@ -12,29 +23,21 @@ export function useCockpitAiMessageBrowser({
   isLivePiRpcRunning: boolean;
 }) {
   const [isAiPinnedToLatest, setIsAiPinnedToLatest] = useState(true);
-  const [selectedAiMessageId, setSelectedAiMessageId] = useState<string | null>(null);
+  const [selectedAiItemId, setSelectedAiItemId] = useState<string | null>(null);
+  const [enabledCategories, setEnabledCategories] = useState(DEFAULT_ENABLED_CATEGORIES);
 
-  const browsableAiMessages = useMemo(() => {
-    const assistantMessages = aiSessionContext.messages.filter(
-      (message) => message.kind === "assistant",
-    );
-    return assistantMessages.length > 0
-      ? assistantMessages
-      : aiSessionContext.messages.filter((message) => message.kind === "thinking");
-  }, [aiSessionContext.messages]);
+  const aiActivityBrowser = useMemo(
+    () => deriveAiActivityBrowser(piRpcActivityLog),
+    [piRpcActivityLog],
+  );
+
+  const browsableAiMessages = useMemo(
+    () => aiActivityBrowser.items.filter((item) => enabledCategories[item.category]),
+    [aiActivityBrowser.items, enabledCategories],
+  );
 
   const latestAiMessage = browsableAiMessages[0] ?? null;
-  const aiMessageCounts = useMemo(
-    () =>
-      aiSessionContext.messages.reduce(
-        (counts, message) => {
-          counts[message.kind] += 1;
-          return counts;
-        },
-        { assistant: 0, thinking: 0 },
-      ),
-    [aiSessionContext.messages],
-  );
+  const aiMessageCounts = aiActivityBrowser.counts;
 
   const latestAiMessageIsStreaming = useMemo(() => {
     if (!isLivePiRpcRunning || !latestAiMessage) return false;
@@ -45,8 +48,8 @@ export function useCockpitAiMessageBrowser({
 
   const selectedAiMessage = isAiPinnedToLatest
     ? latestAiMessage
-    : ((selectedAiMessageId
-        ? (browsableAiMessages.find((message) => message.id === selectedAiMessageId) ?? null)
+    : ((selectedAiItemId
+        ? (browsableAiMessages.find((message) => message.id === selectedAiItemId) ?? null)
         : null) ?? latestAiMessage);
   const selectedAiMessageIndex = selectedAiMessage
     ? browsableAiMessages.findIndex((message) => message.id === selectedAiMessage.id)
@@ -68,23 +71,39 @@ export function useCockpitAiMessageBrowser({
       if (!nextMessage) return;
       if (nextIndex === 0) {
         setIsAiPinnedToLatest(true);
-        setSelectedAiMessageId(null);
+        setSelectedAiItemId(null);
         return;
       }
       setIsAiPinnedToLatest(false);
-      setSelectedAiMessageId(nextMessage.id);
+      setSelectedAiItemId(nextMessage.id);
     },
     [browsableAiMessages, selectedAiMessage, selectedAiMessageIndex],
   );
 
   const pinLatestAiMessage = useCallback(() => {
     setIsAiPinnedToLatest(true);
-    setSelectedAiMessageId(null);
+    setSelectedAiItemId(null);
   }, []);
 
+  const setAiActivityCategoryEnabled = useCallback(
+    (category: AiActivityCategory, enabled: boolean) => {
+      setEnabledCategories((current) => {
+        const next = { ...current, [category]: enabled };
+        if (!next.assistant && !next.thinking && !next.tool) return current;
+        return next;
+      });
+      setIsAiPinnedToLatest(true);
+      setSelectedAiItemId(null);
+    },
+    [],
+  );
+
   return {
+    aiActivityBrowser,
+    aiActivityEnabledCategories: enabledCategories,
+    setAiActivityCategoryEnabled,
     aiMessageCounts,
-    browsableAiMessages,
+    browsableAiMessages: browsableAiMessages as AiActivityBrowserItem[],
     selectedAiMessage,
     selectedAiMessageIsStreaming,
     selectedAiMessagePosition,
