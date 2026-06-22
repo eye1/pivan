@@ -98,7 +98,7 @@ describe("AboutDialog", () => {
     expect(screen.getByText("⌘4")).toBeTruthy();
     expect(screen.getByText("Show Sidebar Pi Sessions")).toBeTruthy();
     expect(screen.getByText("⌘5")).toBeTruthy();
-    expect(screen.getByText("Show or hide the live cockpit")).toBeTruthy();
+    expect(screen.getByText("Open the live cockpit")).toBeTruthy();
     expect(screen.getByText("⌘6")).toBeTruthy();
     expect(screen.getByText("Open the Kanban board")).toBeTruthy();
     expect(screen.getByText("⌘⇧T")).toBeTruthy();

@@ -112,6 +112,14 @@ export const openTaskArtifactForTask = createAsyncThunk<
   },
 );
 
+export const userOpenCockpit = createAsyncThunk<void, void>(
+  "tabs/userOpenCockpit",
+  async (_unused, { dispatch }) => {
+    dispatch(userCockpitShown());
+    dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+  },
+);
+
 export const userToggleCockpit = createAsyncThunk<void, void>(
   "tabs/userToggleCockpit",
   async (_unused, { dispatch, getState }) => {
@@ -121,14 +129,12 @@ export const userToggleCockpit = createAsyncThunk<void, void>(
     const physicalTabs = selectOpenTabs(state).filter((tab) => tab.kind !== "live-cockpit");
 
     if (!visible || activeTab?.kind !== "live-cockpit") {
-      dispatch(userCockpitShown());
-      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+      await dispatch(userOpenCockpit()).unwrap();
       return;
     }
 
     if (physicalTabs.length === 0) {
-      dispatch(userCockpitShown());
-      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+      await dispatch(userOpenCockpit()).unwrap();
       return;
     }
 

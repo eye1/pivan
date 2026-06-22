@@ -286,7 +286,7 @@ describe("EditorArea component", () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
 
-    fireEvent.click(screen.getByTitle("Toggle cockpit (⌘5)"));
+    fireEvent.click(screen.getByTitle("Open live cockpit (⌘5)"));
 
     await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
     expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
@@ -304,7 +304,7 @@ describe("EditorArea component", () => {
     fireEvent.click(screen.getByTitle("Open Kanban board (⌘6)"));
     expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
 
-    fireEvent.click(screen.getByTitle("Toggle cockpit (⌘5)"));
+    fireEvent.click(screen.getByTitle("Open live cockpit (⌘5)"));
 
     await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
     expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
@@ -388,6 +388,40 @@ describe("EditorArea component", () => {
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
+  it("opens cockpit from a normal file tab without restoring the file on repeat", async () => {
+    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
+    const store = createTestStore(makeTabStoreState([fileTab], fileTab.id));
+    renderEditorArea(store);
+
+    fireEvent.click(screen.getByTitle("Open live cockpit (⌘5)"));
+    await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
+
+    fireEvent.click(screen.getByTitle("Open live cockpit (⌘5)"));
+
+    expect(screen.queryByTestId("mock-editor")).toBeNull();
+    expect(store.getState().uiPrefs.cockpitVisible).toBe(true);
+    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
+  it("keeps an already-visible cockpit visible for repeated toolbar and ⌘5 actions", async () => {
+    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
+    const state = makeTabStoreState([fileTab], LIVE_COCKPIT_TAB_ID);
+    state.tabs.previousActiveTabId = fileTab.id;
+    state.uiPrefs.cockpitVisible = true;
+    const store = createTestStore(state);
+    renderEditorArea(store);
+
+    expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined();
+
+    fireEvent.click(screen.getByTitle("Open live cockpit (⌘5)"));
+    fireEvent.keyDown(window, { key: "5", metaKey: true });
+
+    expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined();
+    expect(screen.queryByTestId("mock-editor")).toBeNull();
+    expect(store.getState().uiPrefs.cockpitVisible).toBe(true);
+    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
   it("keeps cockpit navigation explicit after Kanban opens over cockpit and an AI message tab is opened", async () => {
     const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
     const state = makeTabStoreState([fileTab], LIVE_COCKPIT_TAB_ID);
@@ -412,7 +446,7 @@ describe("EditorArea component", () => {
     await waitFor(() => expect(screen.getByText("assistant message")).toBeDefined());
     expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
 
-    fireEvent.click(screen.getByTitle("Toggle cockpit (⌘5)"));
+    fireEvent.click(screen.getByTitle("Open live cockpit (⌘5)"));
 
     await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
     expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
@@ -534,7 +568,7 @@ describe("EditorArea component", () => {
       "Create task (⌘⇧T)",
       "New Pi Session (⌘⇧N)",
       "Filters",
-      "Toggle cockpit (⌘5)",
+      "Open live cockpit (⌘5)",
       "Open Kanban board (⌘6)",
       "Start dictation (F5)",
       "App Settings",
@@ -553,7 +587,7 @@ describe("EditorArea component", () => {
     expect(groupTitles).toEqual([
       ["Refresh content"],
       ["Create task (⌘⇧T)", "New Pi Session (⌘⇧N)", "Filters"],
-      ["Toggle cockpit (⌘5)", "Open Kanban board (⌘6)"],
+      ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)"],
       ["Start dictation (F5)", "App Settings", "About RepoHub"],
       [],
     ]);

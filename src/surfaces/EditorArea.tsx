@@ -18,7 +18,7 @@ import {
 import {
   openTaskArtifactForTask,
   refreshActiveTab,
-  userToggleCockpit,
+  userOpenCockpit,
 } from "../store/thunks/tabsThunks";
 import { loadDiff } from "../store/thunks/gitThunks";
 import { requestHarnessGitCleanup } from "../store/harnessGitCleanupScheduler";
@@ -324,15 +324,10 @@ export function EditorArea() {
     };
   }, []);
 
-  const handleCockpitToggle = useCallback(() => {
+  const handleCockpitOpen = useCallback(() => {
     hideKanbanBoard();
-    if (showKanbanBoard) {
-      dispatch(userCockpitShown());
-      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-      return;
-    }
-    dispatch(userToggleCockpit());
-  }, [dispatch, hideKanbanBoard, showKanbanBoard]);
+    dispatch(userOpenCockpit());
+  }, [dispatch, hideKanbanBoard]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -346,7 +341,7 @@ export function EditorArea() {
       if (isCommandOnly && event.key === "5") {
         event.preventDefault();
         event.stopPropagation();
-        handleCockpitToggle();
+        handleCockpitOpen();
         return;
       }
       if (
@@ -369,7 +364,7 @@ export function EditorArea() {
     };
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, [handleCockpitToggle, handleNewPiSession, openGuidedCreateTask, openKanbanBoard]);
+  }, [handleCockpitOpen, handleNewPiSession, openGuidedCreateTask, openKanbanBoard]);
 
   function openKanbanTask(task: TaskSummary) {
     void dispatch(openTaskByPath({ taskPath: task.path }));
@@ -533,11 +528,12 @@ export function EditorArea() {
           <span className="editor-toolbar-divider" aria-hidden="true" />
 
           <div className="editor-toolbar-group">
-            {/* Cockpit toggle */}
+            {/* Cockpit open */}
             <button
               className={`editor-action-btn${!showKanbanBoard && activeTab?.kind === "live-cockpit" ? " active" : ""}`}
-              onClick={handleCockpitToggle}
-              title="Toggle cockpit (⌘5)"
+              onClick={handleCockpitOpen}
+              title="Open live cockpit (⌘5)"
+              aria-label="Open live cockpit"
             >
               ⚙
             </button>

@@ -13,7 +13,7 @@ const APP_SHORTCUTS = [
   { keys: "⌘2", action: "Show Sidebar Files" },
   { keys: "⌘3", action: "Show Sidebar Diff" },
   { keys: "⌘4", action: "Show Sidebar Pi Sessions" },
-  { keys: "⌘5", action: "Show or hide the live cockpit" },
+  { keys: "⌘5", action: "Open the live cockpit" },
   { keys: "⌘6", action: "Open the Kanban board" },
   { keys: "⌘E", action: "Open Recent files" },
   { keys: "⌘⇧E", action: "Open Recent AI messages; press again to include thinking" },
