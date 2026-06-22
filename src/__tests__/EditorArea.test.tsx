@@ -7,7 +7,7 @@ import { renderWithProviders } from "./test-utils";
 import { EditorArea } from "../surfaces/EditorArea";
 import type { OpenTab, MarkdownMode } from "../types";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
-import { aiMessageTabOpened, tabsSlice } from "../store/slices/tabsSlice";
+import { aiMessageTabOpened, tabsSlice, userTabActivated } from "../store/slices/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
@@ -309,6 +309,63 @@ describe("EditorArea component", () => {
     await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
     expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
     expect(store.getState().uiPrefs.cockpitVisible).toBe(true);
+    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
+  it("reveals cockpit when a repeated live-cockpit activation occurs under Kanban", async () => {
+    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
+    const state = makeTabStoreState([fileTab], LIVE_COCKPIT_TAB_ID);
+    state.tabs.previousActiveTabId = fileTab.id;
+    state.uiPrefs.cockpitVisible = true;
+    const store = createTestStore(state);
+    renderEditorArea(store);
+
+    fireEvent.click(screen.getByTitle("Open Kanban board (⌘6)"));
+    expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
+
+    store.dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+
+    await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
+    expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
+    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
+  it("reveals cockpit from a file tab when a Pi session row requests live cockpit", async () => {
+    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
+    const store = createTestStore(makeTabStoreState([fileTab], fileTab.id));
+    renderEditorArea(store);
+
+    store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("session"));
+    store.dispatch(uiPrefsSlice.actions.cockpitShown());
+    store.dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+
+    await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
+    expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
+    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
+  it("reveals cockpit from an AI-message tab when a Pi session row requests live cockpit", async () => {
+    const aiMessageTab = {
+      ...makeProjectFileTab({
+        id: "ai-message:assistant-1",
+        path: "ai-message:assistant-1",
+        name: "assistant message",
+      }),
+      kind: "ai-message" as const,
+      isReadOnly: true,
+      aiMessageKind: "assistant" as const,
+      aiMessageTs: 1000,
+    };
+    const store = createTestStore(makeTabStoreState([aiMessageTab], aiMessageTab.id));
+    renderEditorArea(store);
+
+    store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("session"));
+    store.dispatch(uiPrefsSlice.actions.cockpitShown());
+    store.dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+
+    await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
+    expect(screen.queryByText("assistant message")).toBeNull();
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 

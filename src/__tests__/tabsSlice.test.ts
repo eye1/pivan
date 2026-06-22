@@ -143,6 +143,20 @@ describe("tabsSlice — close and activation edge cases", () => {
     expect(state.previousActiveTabId).toBeNull();
   });
 
+  it("records repeated activation requests even when the active tab is unchanged", () => {
+    let state = tabsSlice.reducer(
+      undefined,
+      tabOpened(makeTab({ id: "project:/a.ts", path: "/a.ts" })),
+    );
+    const initialRequestId = state.activationRequestId;
+
+    state = tabsSlice.reducer(state, userTabActivated("project:/a.ts"));
+    state = tabsSlice.reducer(state, userTabActivated("project:/a.ts"));
+
+    expect(state.activeTabId).toBe("project:/a.ts");
+    expect(state.activationRequestId).toBe(initialRequestId + 2);
+  });
+
   it("closing a missing tab only clears stale previous-active state", () => {
     let state = tabsSlice.reducer(
       undefined,

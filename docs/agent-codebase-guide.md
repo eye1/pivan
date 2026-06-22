@@ -179,7 +179,7 @@ There is no embedded terminal support: no PTY commands, no xterm surface, no ter
 
 Kanban-started Pi RPC sessions store explicit task context in `harnessSlice.piRpcSessionContextByCockpitId[sid]`; cockpit selectors prefer that context so heuristic activity cannot retarget the session. Manual Pi sessions use fallback `sessionsSlice.byId[sid].taskPath`. File-watcher `.lock` events can activate a task only for the live registered Pi RPC cockpit session and only when they do not conflict with explicit Kanban context.
 
-Clicking a Pi session in the Sidebar Pi Sessions tab dispatches one user fact (`userLiveSessionChanged(sid)`). It does not change sidebar task selection or active editor tabs. The cockpit re-derives content from the new live session if the user has opened it.
+Clicking an individual Pi session row in the Sidebar Pi Sessions tab is an explicit user navigation intent: it selects that live session, shows the Cockpit Session rail, activates the singleton Cockpit tab, and clears any Kanban overlay so the clicked session is visible. The top-level Sidebar Pi Sessions tab/icon remains view-only; it changes only the sidebar view and does not open or retarget Cockpit.
 
 ## Event-source summary
 

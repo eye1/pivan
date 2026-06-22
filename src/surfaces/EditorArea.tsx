@@ -5,6 +5,7 @@ import {
   selectActiveTab,
   selectActiveTabId,
   selectActiveTabEditorViewState,
+  selectTabActivationRequestId,
 } from "../store/selectors/tabsSelectors";
 import {
   selectAllReposGitStatus,
@@ -191,13 +192,21 @@ function DiffViewerPane({
 
 const KANBAN_EMPTY_ANCHOR = "__kanban-empty-anchor__";
 
+type KanbanAnchor = {
+  tabId: string;
+  activationRequestId: number;
+};
+
 export function EditorArea() {
   const dispatch = useAppDispatch();
   const { dictationState, toggleDictation } = useDictation();
   // Kanban is the app landing surface on fresh launch/restart. Anchor it to the
   // empty-tab state only; explicit tab/cockpit navigation changes the active
   // anchor and therefore leaves the board without any harness-driven UI action.
-  const [kanbanAnchorTabId, setKanbanAnchorTabId] = useState<string | null>(KANBAN_EMPTY_ANCHOR);
+  const [kanbanAnchor, setKanbanAnchor] = useState<KanbanAnchor | null>({
+    tabId: KANBAN_EMPTY_ANCHOR,
+    activationRequestId: 0,
+  });
   const [showAbout, setShowAbout] = useState(false);
   const [showAppSettings, setShowAppSettings] = useState(false);
   const [showGuidedCreateTask, setShowGuidedCreateTask] = useState(false);
@@ -215,8 +224,11 @@ export function EditorArea() {
   const openTabs = useAppSelector(selectOpenTabs);
   const activeTabId = useAppSelector(selectActiveTabId);
   const activeTab = useAppSelector(selectActiveTab);
+  const tabActivationRequestId = useAppSelector(selectTabActivationRequestId);
   const currentKanbanAnchor = activeTabId ?? KANBAN_EMPTY_ANCHOR;
-  const showKanbanBoard = kanbanAnchorTabId === currentKanbanAnchor;
+  const showKanbanBoard =
+    kanbanAnchor?.tabId === currentKanbanAnchor &&
+    kanbanAnchor.activationRequestId === tabActivationRequestId;
 
   const markdownModes = useAppSelector((s: RootState) => s.tabs.markdownModeByTabId);
   const markdownModesByPath = useAppSelector((s: RootState) => s.tabs.markdownModeByPath ?? {});
@@ -281,11 +293,11 @@ export function EditorArea() {
   const activeTabEditorViewState = useAppSelector(selectActiveTabEditorViewState);
 
   const openKanbanBoard = useCallback(() => {
-    setKanbanAnchorTabId(currentKanbanAnchor);
-  }, [currentKanbanAnchor]);
+    setKanbanAnchor({ tabId: currentKanbanAnchor, activationRequestId: tabActivationRequestId });
+  }, [currentKanbanAnchor, tabActivationRequestId]);
 
   const hideKanbanBoard = useCallback(() => {
-    setKanbanAnchorTabId(null);
+    setKanbanAnchor(null);
   }, []);
 
   const openGuidedCreateTask = useCallback(() => {

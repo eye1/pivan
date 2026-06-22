@@ -21,6 +21,7 @@ interface TabsState {
   order: string[];
   activeTabId: string | null;
   previousActiveTabId: string | null;
+  activationRequestId: number;
   markdownModeByTabId: Record<string, MarkdownMode>;
   markdownModeByPath: Record<string, MarkdownMode>;
   editorViewStateByTabId: Record<string, TabEditorViewState>;
@@ -32,6 +33,7 @@ const initialState: TabsState = {
   order: [],
   activeTabId: null,
   previousActiveTabId: null,
+  activationRequestId: 0,
   markdownModeByTabId: {},
   markdownModeByPath: {},
   editorViewStateByTabId: {},
@@ -69,6 +71,7 @@ export const tabsSlice = createSlice({
 
     /** Activate a tab by id (physical or virtual). */
     tabActivated(state, action: PayloadAction<string | null>) {
+      state.activationRequestId = (state.activationRequestId ?? 0) + 1;
       if (state.activeTabId !== action.payload) {
         state.previousActiveTabId = state.activeTabId;
       }
