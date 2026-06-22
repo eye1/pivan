@@ -3,10 +3,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   createTestStore,
   makeCiMonitorSnapshot,
-  makeEpicSummary,
-  makeKanbanMetadata,
-  makeTaskSummary,
-  makeWorkspaceSummary,
+  makeKanbanTaskScenario,
+  makeRepohubWorkspaceWithTasks,
 } from "./factories";
 import { renderHookWithProviders } from "./test-utils";
 import { useCiFailureMonitor } from "../hooks/useCiFailureMonitor";
@@ -29,32 +27,31 @@ vi.mock("../services/ciMonitor", () => ({
 const CI_MONITOR_INTERVAL_MS = 5 * 60 * 1000;
 
 function workspaceWithTrackedPr(): WorkspaceSummary {
-  return makeWorkspaceSummary({
-    repos: [{ name: "repohub-gui", path: "/ws/repos/repohub-gui", isGitRepo: true }],
-    epics: [
-      makeEpicSummary({
-        statusText: null,
-        tasks: [
-          makeTaskSummary({
-            id: "T312",
-            slug: "ci-failure-monitoring",
-            path: "/ws/epics/E0007-repohub-gui/T312-ci",
-            statusText: "🟡 In progress",
-            progressText: "70%",
-            progressPercent: 70,
-            kanban: makeKanbanMetadata({
-              currentLane: "Review/PR",
-              featureBranch: "feature",
-              prUrl: "https://github.com/acme/repo/pull/7",
-              prNumber: "#7",
-              prState: "open",
-              prCi: "pending",
-            }),
-          }),
-        ],
+  return makeRepohubWorkspaceWithTasks(
+    [
+      makeKanbanTaskScenario({
+        id: "T312",
+        slug: "ci-failure-monitoring",
+        path: "/ws/epics/E0007-repohub-gui/T312-ci",
+        progressText: "70%",
+        progressPercent: 70,
+        kanban: {
+          currentLane: "Review/PR",
+          featureBranch: "feature",
+          prUrl: "https://github.com/acme/repo/pull/7",
+          prNumber: "#7",
+          prState: "open",
+          prCi: "pending",
+        },
       }),
     ],
-  });
+    {
+      epicOverrides: { statusText: null },
+      workspaceOverrides: {
+        repos: [{ name: "repohub-gui", path: "/ws/repos/repohub-gui", isGitRepo: true }],
+      },
+    },
+  );
 }
 
 function snapshot() {

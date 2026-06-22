@@ -4,8 +4,8 @@ import {
   makeEpicSummary,
   makeKanbanGuardrail,
   makeKanbanMetadata,
+  makeRepohubWorkspaceWithTasks,
   makeTaskSummary,
-  makeWorkspaceSummary,
 } from "./factories";
 import type { KanbanMetadata } from "../types";
 
@@ -207,26 +207,16 @@ describe("kanbanBoard derivation", () => {
   });
 
   it("derives cards with epic context and overlays", () => {
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [
-            makeTaskSummary({
-              id: "T140",
-              slug: "projection-board",
-              path: "/ws/epics/E0007/T140",
-              statusText: "🟡 In progress — blocked by test",
-              progressPercent: 70,
-              lock: { owner: "agent", started: "2026-06-03T00:00:00Z" },
-            }),
-          ],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([
+      makeTaskSummary({
+        id: "T140",
+        slug: "projection-board",
+        path: "/ws/epics/E0007/T140",
+        statusText: "🟡 In progress — blocked by test",
+        progressPercent: 70,
+        lock: { owner: "agent", started: "2026-06-03T00:00:00Z" },
+      }),
+    ]);
 
     const [card] = deriveKanbanCards(workspace.epics);
     expect(card?.epicId).toBe("E0007");

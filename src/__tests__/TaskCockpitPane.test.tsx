@@ -12,6 +12,7 @@ import { renderWithProviders } from "./test-utils";
 import {
   createTestStore,
   makeKanbanMetadata,
+  makeRepohubWorkspaceWithTasks,
   makeTaskSummary,
   makeWorkspaceSummary,
 } from "./factories";
@@ -286,17 +287,7 @@ describe("TaskCockpitPane — with data", () => {
 
     renderCockpit({
       workspace: {
-        summary: makeWorkspaceSummary({
-          epics: [
-            {
-              id: "E0007",
-              slug: "repohub-gui",
-              path: "/ws/epics/E0007",
-              statusText: null,
-              tasks: [task],
-            },
-          ],
-        }),
+        summary: makeRepohubWorkspaceWithTasks([task]),
       },
       harness: {
         liveCockpitSessionId: 1,
@@ -337,17 +328,7 @@ describe("TaskCockpitPane — with data", () => {
 
     renderCockpit({
       workspace: {
-        summary: makeWorkspaceSummary({
-          epics: [
-            {
-              id: "E0007",
-              slug: "repohub-gui",
-              path: "/ws/epics/E0007",
-              statusText: null,
-              tasks: [kanbanTask, wrongTask],
-            },
-          ],
-        }),
+        summary: makeRepohubWorkspaceWithTasks([kanbanTask, wrongTask]),
       },
       harness: {
         liveCockpitSessionId: 7,
@@ -398,17 +379,7 @@ describe("TaskCockpitPane — with data", () => {
 
     renderCockpit({
       workspace: {
-        summary: makeWorkspaceSummary({
-          epics: [
-            {
-              id: "E0007",
-              slug: "repohub-gui",
-              path: "/ws/epics/E0007",
-              statusText: null,
-              tasks: [task],
-            },
-          ],
-        }),
+        summary: makeRepohubWorkspaceWithTasks([task]),
       },
       harness: { liveCockpitSessionId: 1, piRpcSessionIds: [1] },
       sessions: {
@@ -463,17 +434,7 @@ describe("TaskCockpitPane — with data", () => {
 
     renderCockpit({
       workspace: {
-        summary: makeWorkspaceSummary({
-          epics: [
-            {
-              id: "E0007",
-              slug: "repohub-gui",
-              path: "/ws/epics/E0007",
-              statusText: null,
-              tasks: [liveTask, sidebarTask],
-            },
-          ],
-        }),
+        summary: makeRepohubWorkspaceWithTasks([liveTask, sidebarTask]),
       },
       selection: { epicId: "E0007", taskPath: sidebarTask.path, browsedPath: sidebarTask.path },
       harness: { liveCockpitSessionId: 1 },
@@ -512,17 +473,7 @@ describe("TaskCockpitPane — with data", () => {
 
     renderCockpit({
       workspace: {
-        summary: makeWorkspaceSummary({
-          epics: [
-            {
-              id: "E0007",
-              slug: "repohub-gui",
-              path: "/ws/epics/E0007",
-              statusText: null,
-              tasks: [task],
-            },
-          ],
-        }),
+        summary: makeRepohubWorkspaceWithTasks([task]),
       },
       harness: { liveCockpitSessionId: 1 },
       sessions: {

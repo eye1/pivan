@@ -3,8 +3,8 @@ import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
 import {
   createTestStore,
-  makeEpicSummary,
-  makeTaskSummary,
+  makeRepohubTask,
+  makeRepohubWorkspaceWithTasks,
   makeWorkspaceSummary,
 } from "./factories";
 import type { RootState } from "../store/store";
@@ -31,23 +31,18 @@ describe("selectionThunks — openTaskByPath", () => {
     const store = createStore();
     store.dispatch(
       workspaceLoaded(
-        makeWorkspaceSummary({
-          epics: [
-            makeEpicSummary({
+        makeRepohubWorkspaceWithTasks(
+          [
+            makeRepohubTask({
+              id: "T112",
+              slug: "coverage-expansion-tests",
               statusText: "In progress",
-              tasks: [
-                makeTaskSummary({
-                  id: "T112",
-                  slug: "coverage-expansion-tests",
-                  path: "/ws/epics/E0007-repohub-gui/T112-coverage-expansion-tests",
-                  statusText: "In progress",
-                  progressText: "35%",
-                  progressPercent: 35,
-                }),
-              ],
+              progressText: "35%",
+              progressPercent: 35,
             }),
           ],
-        }),
+          { epicOverrides: { statusText: "In progress" } },
+        ),
       ),
     );
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeWorkspaceSummary } from "./factories";
+import { makeRepohubTask, makeRepohubWorkspaceWithTasks, makeWorkspaceSummary } from "./factories";
 import { buildAncestorPaths, buildProjectTree, findTaskForPath } from "../parsers/project-tree";
 
 describe("buildProjectTree", () => {
@@ -88,29 +88,18 @@ describe("buildAncestorPaths", () => {
 
 describe("findTaskForPath", () => {
   it("returns the matching epic and task when present", () => {
-    const summary = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
+    const summary = makeRepohubWorkspaceWithTasks(
+      [
+        makeRepohubTask({
+          id: "T112",
+          slug: "coverage-expansion-tests",
           statusText: "In progress",
-          tasks: [
-            {
-              id: "T112",
-              slug: "coverage-expansion-tests",
-              path: "/ws/epics/E0007-repohub-gui/T112-coverage-expansion-tests",
-              hasChecklist: true,
-              latestVersion: "v1",
-              statusText: "In progress",
-              progressText: "5%",
-              progressPercent: 5,
-              lock: null,
-            },
-          ],
-        },
+          progressText: "5%",
+          progressPercent: 5,
+        }),
       ],
-    });
+      { epicOverrides: { statusText: "In progress" } },
+    );
 
     expect(
       findTaskForPath(summary, "/ws/epics/E0007-repohub-gui/T112-coverage-expansion-tests"),

@@ -1,32 +1,25 @@
 import { describe, expect, it } from "vitest";
 import { inferTaskForResumedPiSession } from "../lib/piSessionTaskInference";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
-import { makeTaskSummary, makeWorkspaceSummary } from "./factories";
+import {
+  makeRepohubEpicWithTasks,
+  makeRepohubTask,
+  makeRepohubWorkspaceWithTasks,
+  makeTaskSummary,
+  makeWorkspaceSummary,
+} from "./factories";
 
-const task356 = makeTaskSummary({
+const task356 = makeRepohubTask({
   id: "T356",
   slug: "pi-resume-task-cockpit-selection",
-  path: "/ws/epics/E0007-repohub-gui/T356-pi-resume-task-cockpit-selection",
 });
-const task170 = makeTaskSummary({
+const task170 = makeRepohubTask({
   id: "T170",
   slug: "kanban-pi-session-traceability-resume",
-  path: "/ws/epics/E0007-repohub-gui/T170-kanban-pi-session-traceability-resume",
 });
 
 function workspace(tasks = [task356, task170]) {
-  return makeWorkspaceSummary({
-    root: "/ws",
-    epics: [
-      {
-        id: "E0007",
-        slug: "repohub-gui",
-        path: "/ws/epics/E0007-repohub-gui",
-        statusText: "🟡 In progress",
-        tasks,
-      },
-    ],
-  });
+  return makeRepohubWorkspaceWithTasks(tasks);
 }
 
 describe("inferTaskForResumedPiSession", () => {
@@ -88,13 +81,7 @@ describe("inferTaskForResumedPiSession", () => {
     const summary = makeWorkspaceSummary({
       root: "/ws",
       epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: null,
-          tasks: [task356],
-        },
+        makeRepohubEpicWithTasks([task356], { statusText: null }),
         {
           id: "E0008",
           slug: "other",

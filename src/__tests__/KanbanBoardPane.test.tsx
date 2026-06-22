@@ -6,8 +6,8 @@ import {
   makeEpicSummary,
   makeKanbanGuardrail,
   makeKanbanMetadata,
+  makeRepohubWorkspaceWithTasks,
   makeTaskSummary,
-  makeWorkspaceSummary,
 } from "./factories";
 import type { GitRepoStatus, KanbanMetadata } from "../types";
 import { piRpcGetAvailableModelsSnapshot, piRpcGetSettingsSnapshot } from "../services/piRpc";
@@ -80,46 +80,46 @@ function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata
 }
 
 function renderBoard(selectedTaskPath = "/ws/epics/E0007/T140-projection-board") {
-  const workspace = makeWorkspaceSummary({
-    epics: [
-      makeEpicSummary({
-        tasks: [
-          makeTaskSummary({
-            id: "T140",
-            slug: "projection-board",
-            path: "/ws/epics/E0007/T140-projection-board",
-            statusText: "🟡 In progress",
-            progressPercent: 50,
-            progressText: "50%",
-            goalText: "Make the projection board easy to understand at a glance.",
-          }),
-          makeTaskSummary({
-            id: "T141",
-            slug: "metadata-parser",
-            path: "/ws/epics/E0007/T141-metadata-parser",
-            statusText: "🟡 Not started",
-            progressPercent: 0,
-            progressText: "0%",
-          }),
-        ],
+  const workspace = makeRepohubWorkspaceWithTasks(
+    [
+      makeTaskSummary({
+        id: "T140",
+        slug: "projection-board",
+        path: "/ws/epics/E0007/T140-projection-board",
+        statusText: "🟡 In progress",
+        progressPercent: 50,
+        progressText: "50%",
+        goalText: "Make the projection board easy to understand at a glance.",
       }),
-      makeEpicSummary({
-        id: "E0008",
-        slug: "other-epic",
-        path: "/ws/epics/E0008-other-epic",
-        tasks: [
-          makeTaskSummary({
-            id: "T200",
-            slug: "qa-task",
-            path: "/ws/epics/E0008/T200-qa-task",
-            statusText: "🟡 In progress",
-            progressPercent: 75,
-            progressText: "75%",
-          }),
-        ],
+      makeTaskSummary({
+        id: "T141",
+        slug: "metadata-parser",
+        path: "/ws/epics/E0007/T141-metadata-parser",
+        statusText: "🟡 Not started",
+        progressPercent: 0,
+        progressText: "0%",
       }),
     ],
-  });
+    {
+      extraEpics: [
+        makeEpicSummary({
+          id: "E0008",
+          slug: "other-epic",
+          path: "/ws/epics/E0008-other-epic",
+          tasks: [
+            makeTaskSummary({
+              id: "T200",
+              slug: "qa-task",
+              path: "/ws/epics/E0008/T200-qa-task",
+              statusText: "🟡 In progress",
+              progressPercent: 75,
+              progressText: "75%",
+            }),
+          ],
+        }),
+      ],
+    },
+  );
   return renderBoardWithEditorToolbar({
     workspace,
     selectedTaskPath,
@@ -173,17 +173,7 @@ describe("KanbanBoardPane", () => {
       progressText: "50%",
     });
     renderBoardWithEditorToolbar({
-      workspace: makeWorkspaceSummary({
-        epics: [
-          {
-            id: "E0007",
-            slug: "repohub-gui",
-            path: "/ws/epics/E0007-repohub-gui",
-            statusText: "🟡 In progress",
-            tasks: [task],
-          },
-        ],
-      }),
+      workspace: makeRepohubWorkspaceWithTasks([task]),
       selectedTaskPath: null,
       onOpenTask,
       onOpenArtifact,
@@ -262,20 +252,10 @@ describe("KanbanBoardPane", () => {
   });
 
   it("includes done tasks by default and supports explicit done elimination", () => {
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [
-            makeTaskSummary({ id: "T001", slug: "closed-task", statusText: "✅ Done" }),
-            makeTaskSummary({ id: "T002", slug: "active-task", statusText: "🟡 In progress" }),
-          ],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([
+      makeTaskSummary({ id: "T001", slug: "closed-task", statusText: "✅ Done" }),
+      makeTaskSummary({ id: "T002", slug: "active-task", statusText: "🟡 In progress" }),
+    ]);
 
     renderBoardWithEditorToolbar({
       workspace,
@@ -292,34 +272,24 @@ describe("KanbanBoardPane", () => {
   });
 
   it("renders explicit kanban metadata and detail rail sections", () => {
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [
-            makeTaskSummary({
-              id: "T141",
-              slug: "metadata-parser",
-              path: "/ws/epics/E0007/T141-metadata-parser",
-              statusText: "🟡 In progress",
-              progressPercent: 20,
-              goalText: "Make metadata easy to review from the detail rail.",
-              whatsLeftText: "Phase 4 — Open PR and capture smoke evidence.",
-              kanban: kanbanMetadata({
-                allowedActions: ["Run focused tests"],
-                forbiddenActions: ["Merge PR"],
-                timeBudget: "45 min / $2",
-                stopConditions: ["Guardrail fails"],
-                lanePersona: "Integrator",
-              }),
-            }),
-          ],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([
+      makeTaskSummary({
+        id: "T141",
+        slug: "metadata-parser",
+        path: "/ws/epics/E0007/T141-metadata-parser",
+        statusText: "🟡 In progress",
+        progressPercent: 20,
+        goalText: "Make metadata easy to review from the detail rail.",
+        whatsLeftText: "Phase 4 — Open PR and capture smoke evidence.",
+        kanban: kanbanMetadata({
+          allowedActions: ["Run focused tests"],
+          forbiddenActions: ["Merge PR"],
+          timeBudget: "45 min / $2",
+          stopConditions: ["Guardrail fails"],
+          lanePersona: "Integrator",
+        }),
+      }),
+    ]);
 
     render(
       <KanbanBoardPane
@@ -395,17 +365,7 @@ describe("KanbanBoardPane", () => {
       progressPercent: 0,
       latestVersion: "v1",
     });
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [workflowTask],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([workflowTask]);
 
     render(
       <KanbanBoardPane
@@ -448,17 +408,7 @@ describe("KanbanBoardPane", () => {
         substate: "Ready",
       }),
     });
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [dispatchableTask],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([dispatchableTask]);
 
     render(
       <KanbanBoardPane
@@ -510,17 +460,7 @@ describe("KanbanBoardPane", () => {
         substate: "Ready",
       }),
     });
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [dispatchableTask],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([dispatchableTask]);
 
     render(
       <KanbanBoardPane
@@ -595,17 +535,7 @@ describe("KanbanBoardPane", () => {
         guardrails: [],
       }),
     });
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [initializedTask],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([initializedTask]);
 
     render(
       <KanbanBoardPane
@@ -650,17 +580,7 @@ describe("KanbanBoardPane", () => {
         substate: "Ready",
       }),
     });
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [dispatchableTask],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([dispatchableTask]);
 
     render(
       <KanbanBoardPane
@@ -710,17 +630,7 @@ describe("KanbanBoardPane", () => {
         substate: "Ready",
       }),
     });
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [openDetailTask, dispatchableTask],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([openDetailTask, dispatchableTask]);
 
     render(
       <KanbanBoardPane
@@ -787,17 +697,7 @@ describe("KanbanBoardPane", () => {
         },
       }),
     });
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [interruptedTask],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([interruptedTask]);
 
     render(
       <KanbanBoardPane
@@ -836,17 +736,7 @@ describe("KanbanBoardPane", () => {
         substate: "Ready",
       }),
     });
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [dispatchableTask],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([dispatchableTask]);
 
     render(
       <KanbanBoardPane
@@ -902,17 +792,7 @@ describe("KanbanBoardPane", () => {
         },
       }),
     });
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [interruptedTask],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([interruptedTask]);
 
     render(
       <KanbanBoardPane
@@ -963,17 +843,7 @@ describe("KanbanBoardPane", () => {
         },
       }),
     });
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [dispatchableTask],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([dispatchableTask]);
     render(
       <KanbanBoardPane
         workspace={workspace}
@@ -997,33 +867,23 @@ describe("KanbanBoardPane", () => {
   });
 
   it("renders read-only branch and PR status from git root metadata", () => {
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [
-            makeTaskSummary({
-              id: "T145",
-              slug: "branch-pr",
-              path: "/ws/epics/E0007/T145-branch-pr",
-              statusText: "🟡 In progress",
-              progressPercent: 85,
-              kanban: kanbanMetadata({
-                featureBranch: "e0007-t145",
-                pr: "https://github.com/spletnik/repohub-gui/pull/5",
-                prNumber: "5",
-                prState: "clean",
-                prCi: "green",
-                prTaskLink: "epics/E0007/T145-branch-pr/v1/checklist.md",
-              }),
-            }),
-          ],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([
+      makeTaskSummary({
+        id: "T145",
+        slug: "branch-pr",
+        path: "/ws/epics/E0007/T145-branch-pr",
+        statusText: "🟡 In progress",
+        progressPercent: 85,
+        kanban: kanbanMetadata({
+          featureBranch: "e0007-t145",
+          pr: "https://github.com/spletnik/repohub-gui/pull/5",
+          prNumber: "5",
+          prState: "clean",
+          prCi: "green",
+          prTaskLink: "epics/E0007/T145-branch-pr/v1/checklist.md",
+        }),
+      }),
+    ]);
     const gitStatus: GitRepoStatus = {
       repoRoot: "/ws/repos/_worktrees/repohub-gui/e0007-t145",
       displayName: "repohub-gui / e0007-t145",
@@ -1072,39 +932,29 @@ describe("KanbanBoardPane", () => {
   });
 
   it("hides guardrail entry UI while preserving card guardrail overlays", () => {
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [
-            makeTaskSummary({
-              id: "T144",
-              slug: "guardrails",
-              path: "/ws/epics/E0007/T144-guardrails",
-              statusText: "🟡 In progress",
-              progressPercent: 75,
-              kanban: kanbanMetadata({
-                currentLane: "QA",
-                guardrails: [
-                  {
-                    label: "Smoke passed",
-                    checked: false,
-                    status: "failed",
-                    group: "Smoke",
-                    evidence: "trace 14:00",
-                    reason: "Detail rail stayed open",
-                    command: "scripts/dev_bridge.sh smoke",
-                  },
-                ],
-              }),
-            }),
+    const workspace = makeRepohubWorkspaceWithTasks([
+      makeTaskSummary({
+        id: "T144",
+        slug: "guardrails",
+        path: "/ws/epics/E0007/T144-guardrails",
+        statusText: "🟡 In progress",
+        progressPercent: 75,
+        kanban: kanbanMetadata({
+          currentLane: "QA",
+          guardrails: [
+            {
+              label: "Smoke passed",
+              checked: false,
+              status: "failed",
+              group: "Smoke",
+              evidence: "trace 14:00",
+              reason: "Detail rail stayed open",
+              command: "scripts/dev_bridge.sh smoke",
+            },
           ],
-        },
-      ],
-    });
+        }),
+      }),
+    ]);
 
     render(
       <KanbanBoardPane
@@ -1130,26 +980,16 @@ describe("KanbanBoardPane", () => {
 
   it("opens simplified transition modal and submits only transition choices", async () => {
     const onApplyTransition = vi.fn().mockResolvedValue(undefined);
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [
-            makeTaskSummary({
-              id: "T141",
-              slug: "metadata-parser",
-              path: "/ws/epics/E0007/T141-metadata-parser",
-              statusText: "🟡 In progress",
-              progressPercent: 75,
-              kanban: kanbanMetadata({ currentLane: "QA", substate: "Running" }),
-            }),
-          ],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([
+      makeTaskSummary({
+        id: "T141",
+        slug: "metadata-parser",
+        path: "/ws/epics/E0007/T141-metadata-parser",
+        statusText: "🟡 In progress",
+        progressPercent: 75,
+        kanban: kanbanMetadata({ currentLane: "QA", substate: "Running" }),
+      }),
+    ]);
 
     render(
       <KanbanBoardPane
@@ -1192,26 +1032,16 @@ describe("KanbanBoardPane", () => {
   });
 
   it("requires structured pushback fields for return transitions", () => {
-    const workspace = makeWorkspaceSummary({
-      epics: [
-        {
-          id: "E0007",
-          slug: "repohub-gui",
-          path: "/ws/epics/E0007-repohub-gui",
-          statusText: "🟡 In progress",
-          tasks: [
-            makeTaskSummary({
-              id: "T141",
-              slug: "metadata-parser",
-              path: "/ws/epics/E0007/T141-metadata-parser",
-              statusText: "🟡 In progress",
-              progressPercent: 90,
-              kanban: kanbanMetadata({ currentLane: "Review/PR", substate: "Needs operator" }),
-            }),
-          ],
-        },
-      ],
-    });
+    const workspace = makeRepohubWorkspaceWithTasks([
+      makeTaskSummary({
+        id: "T141",
+        slug: "metadata-parser",
+        path: "/ws/epics/E0007/T141-metadata-parser",
+        statusText: "🟡 In progress",
+        progressPercent: 90,
+        kanban: kanbanMetadata({ currentLane: "Review/PR", substate: "Needs operator" }),
+      }),
+    ]);
 
     render(
       <KanbanBoardPane
