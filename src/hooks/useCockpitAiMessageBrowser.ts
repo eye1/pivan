@@ -7,24 +7,21 @@ import {
   type AiActivityCategory,
 } from "../lib/aiActivityBrowser";
 
-const DEFAULT_ENABLED_CATEGORIES: Record<AiActivityCategory, boolean> = {
-  assistant: true,
-  thinking: false,
-  tool: false,
-};
-
 export function useCockpitAiMessageBrowser({
   aiSessionContext: _aiSessionContext,
   piRpcActivityLog,
   isLivePiRpcRunning,
+  enabledCategories,
+  onEnabledCategoryChange,
 }: {
   aiSessionContext: AiSessionContext;
   piRpcActivityLog: PiRpcActivityEntry[];
   isLivePiRpcRunning: boolean;
+  enabledCategories: Record<AiActivityCategory, boolean>;
+  onEnabledCategoryChange: (category: AiActivityCategory, enabled: boolean) => void;
 }) {
   const [isAiPinnedToLatest, setIsAiPinnedToLatest] = useState(true);
   const [selectedAiItemId, setSelectedAiItemId] = useState<string | null>(null);
-  const [enabledCategories, setEnabledCategories] = useState(DEFAULT_ENABLED_CATEGORIES);
 
   const aiActivityBrowser = useMemo(
     () => deriveAiActivityBrowser(piRpcActivityLog),
@@ -87,15 +84,11 @@ export function useCockpitAiMessageBrowser({
 
   const setAiActivityCategoryEnabled = useCallback(
     (category: AiActivityCategory, enabled: boolean) => {
-      setEnabledCategories((current) => {
-        const next = { ...current, [category]: enabled };
-        if (!next.assistant && !next.thinking && !next.tool) return current;
-        return next;
-      });
+      onEnabledCategoryChange(category, enabled);
       setIsAiPinnedToLatest(true);
       setSelectedAiItemId(null);
     },
-    [],
+    [onEnabledCategoryChange],
   );
 
   return {

@@ -139,6 +139,7 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
       ...((overrides.git as object) ?? {}),
     },
     uiPrefs: {
+      cockpitAiActivityEnabledCategories: { assistant: true, thinking: false, tool: false },
       ...((overrides.uiPrefs as object) ?? {}),
     },
     piRpc: {
@@ -166,7 +167,7 @@ function renderCockpit(overrides: Record<string, unknown> = {}) {
 
   const result = renderWithProviders(<TaskCockpitPane />, { store });
 
-  return result;
+  return { ...result, store };
 }
 
 function renderCockpitWithAiActivity(activityLog: unknown[]) {
@@ -1128,6 +1129,61 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText(/Only thinking fallback/)).toBeTruthy();
     expect(screen.getByText("Browsing history")).toBeTruthy();
     expect(screen.getByText("Message 2 of 2")).toBeTruthy();
+  });
+
+  it("remembers Latest AI category filters after the cockpit surface remounts", () => {
+    const { store, unmount } = renderCockpitWithAiActivity([
+      { type: "thinking", delta: "Only thinking fallback", complete: true, ts: 1000 },
+      { type: "thinking", delta: "Latest thinking fallback", complete: true, ts: 2000 },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByLabelText("Thinking 2"));
+    expect(screen.getByText(/Latest thinking fallback/)).toBeTruthy();
+
+    unmount();
+    renderWithProviders(<TaskCockpitPane />, { store });
+
+    expect((screen.getByLabelText("Assistant 0") as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByLabelText("Thinking 2") as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText(/Latest thinking fallback/)).toBeTruthy();
+  });
+
+  it("keeps Latest AI controls in a footer sibling and expands read tool-call content", () => {
+    renderCockpitWithAiActivity([
+      { type: "tool-use", id: "read-1", name: "read", input: { path: "src/App.tsx" }, ts: 1000 },
+      {
+        type: "tool-result",
+        toolUseId: "read-1",
+        toolName: "read",
+        filePath: "src/App.tsx",
+        content: "const app = true;",
+        isError: false,
+        resultMeta: "1 line · 17 chars",
+        ts: 1001,
+      },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByLabelText("Tool Calls 1"));
+
+    const card = document.querySelector(".task-cockpit-ai-message-card");
+    const body = card?.querySelector(".task-cockpit-ai-message-body");
+    const footer = card?.querySelector(".task-cockpit-ai-message-actions");
+    expect(body).toBeTruthy();
+    expect(footer).toBeTruthy();
+    expect(body?.nextElementSibling).toBe(footer);
+
+    const toolBrowser = document.querySelector(".task-cockpit-ai-tool-call-browser");
+    const readInput = toolBrowser?.querySelector("details.pi-tool-read") as HTMLDetailsElement;
+    const readResult = Array.from(toolBrowser?.querySelectorAll("details") ?? []).find((entry) =>
+      entry.textContent?.includes("Read result"),
+    ) as HTMLDetailsElement;
+
+    expect(readInput.open).toBe(true);
+    expect(readInput.textContent).toContain('"path": "src/App.tsx"');
+    expect(readResult.open).toBe(true);
+    expect(readResult.textContent).toContain("Open read file");
   });
 
   it("opens Markdown links in latest assistant preview even when no task is selected", async () => {

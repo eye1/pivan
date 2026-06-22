@@ -17,6 +17,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     recentsPickerVisible: false,
     aiMessagesPickerVisible: false,
     aiMessagesPickerIncludeThinking: false,
+    cockpitAiActivityEnabledCategories: { assistant: true, thinking: false, tool: false },
     notifications: [],
     workspaceError: null,
     ...overrides,
@@ -54,6 +55,11 @@ describe("uiPrefsSlice — initial state", () => {
     expect(state.recentsPickerVisible).toBe(false);
     expect(state.aiMessagesPickerVisible).toBe(false);
     expect(state.aiMessagesPickerIncludeThinking).toBe(false);
+    expect(state.cockpitAiActivityEnabledCategories).toEqual({
+      assistant: true,
+      thinking: false,
+      tool: false,
+    });
     expect(state.workspaceError).toBeNull();
   });
 });
@@ -199,6 +205,53 @@ describe("uiPrefsSlice — cockpit visibility", () => {
     const prev = makeUiPrefsState({ cockpitVisible: true });
     const state = reducer(prev, userCockpitHidden());
     expect(state.cockpitVisible).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// AI messages picker
+// ---------------------------------------------------------------------------
+
+describe("uiPrefsSlice — Latest AI category filters", () => {
+  it("remembers user-selected categories for the app session without persisting", () => {
+    const withThinking = reducer(
+      undefined,
+      actions.cockpitAiActivityCategoryEnabledSet({ category: "thinking", enabled: true }),
+    );
+    const withTools = reducer(
+      withThinking,
+      actions.cockpitAiActivityCategoryEnabledSet({ category: "tool", enabled: true }),
+    );
+    const assistantOff = reducer(
+      withTools,
+      actions.cockpitAiActivityCategoryEnabledSet({ category: "assistant", enabled: false }),
+    );
+
+    expect(assistantOff.cockpitAiActivityEnabledCategories).toEqual({
+      assistant: false,
+      thinking: true,
+      tool: true,
+    });
+    expect(localStorage.setItem).not.toHaveBeenCalledWith(
+      expect.stringContaining("cockpit-ai"),
+      expect.anything(),
+    );
+  });
+
+  it("keeps at least one Latest AI category enabled", () => {
+    const assistantOnly = makeUiPrefsState({
+      cockpitAiActivityEnabledCategories: { assistant: true, thinking: false, tool: false },
+    });
+    const state = reducer(
+      assistantOnly,
+      actions.cockpitAiActivityCategoryEnabledSet({ category: "assistant", enabled: false }),
+    );
+
+    expect(state.cockpitAiActivityEnabledCategories).toEqual({
+      assistant: true,
+      thinking: false,
+      tool: false,
+    });
   });
 });
 

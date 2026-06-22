@@ -26,6 +26,7 @@ export interface EntryProps {
   entry: PiRpcActivityEntry;
   isStreaming: boolean;
   collapsed?: boolean;
+  defaultExpandedToolContent?: boolean;
   isPendingTool?: boolean;
   isRunning?: boolean;
   renderMarkdown?: boolean;
@@ -39,6 +40,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
   entry,
   isStreaming,
   collapsed,
+  defaultExpandedToolContent = false,
   isPendingTool,
   isRunning,
   renderMarkdown = true,
@@ -121,7 +123,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       );
 
     case "tool-use": {
-      // Tools that show editable diffs stay open; all others collapsed
+      // Latest AI can force tool details open while the session feed keeps older tools lazy/collapsed.
       const toolDisplay = getToolDisplayInfo(entry.name, entry.input);
       const isEditTool = entry.name === "edit" || entry.name === "write";
       // Until the result arrives, keep file tools visibly active and show the best
@@ -143,6 +145,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
           <LazyActivityDetails
             className="pi-entry-collapsible pi-tool-entry"
             summaryClassName="pi-entry-summary pi-tool-summary"
+            defaultOpen={defaultExpandedToolContent && !collapsed}
             summary={
               <>
                 <span className="pi-tool-icon">{toolDisplay.icon}</span>
@@ -177,7 +180,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
       return (
         <details
           className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}`}
-          open={isPendingTool}
+          open={isPendingTool || (defaultExpandedToolContent && !collapsed)}
         >
           <summary className="pi-entry-summary pi-tool-summary">
             <span className="pi-tool-icon">{toolDisplay.icon}</span>
@@ -214,8 +217,10 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         <LazyActivityDetails
           className="pi-entry-collapsible"
           summaryClassName="pi-entry-summary pi-tool-summary"
-          defaultOpen={!isFileDiffResult && !collapsed}
-          lazy={isFileDiffResult}
+          defaultOpen={
+            defaultExpandedToolContent && !collapsed ? true : !isFileDiffResult && !collapsed
+          }
+          lazy={isFileDiffResult && !(defaultExpandedToolContent && !collapsed)}
           summary={
             <>
               <span className="pi-tool-icon">
@@ -338,6 +343,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
                   entry={entry.hydratedEntry}
                   isStreaming={false}
                   collapsed={false}
+                  defaultExpandedToolContent={defaultExpandedToolContent}
                   isPendingTool={false}
                   isRunning={isRunning}
                   renderMarkdown={renderMarkdown}

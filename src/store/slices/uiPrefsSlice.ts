@@ -13,6 +13,15 @@ export type CockpitRailPanel =
   | "ai"
   | "details";
 
+type CockpitAiActivityCategory = "assistant" | "thinking" | "tool";
+type CockpitAiActivityEnabledCategories = Record<CockpitAiActivityCategory, boolean>;
+
+const DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES: CockpitAiActivityEnabledCategories = {
+  assistant: true,
+  thinking: false,
+  tool: false,
+};
+
 export interface Notification {
   id: string;
   type: "info" | "warning" | "error";
@@ -39,6 +48,8 @@ export interface UiPrefsState {
   aiMessagesPickerVisible: boolean;
   /** T136 v2 — repeated AI picker shortcut toggles thinking entries while picker is open */
   aiMessagesPickerIncludeThinking: boolean;
+  /** T379 — user-owned Latest AI category filters; session-scoped, not persisted. */
+  cockpitAiActivityEnabledCategories: CockpitAiActivityEnabledCategories;
   /** T084/T377 — notifications; `autoDismissMs` makes low-severity notices transient. */
   notifications: Notification[];
   workspaceError: string | null;
@@ -73,6 +84,7 @@ const initialState: UiPrefsState = {
   recentsPickerVisible: false, // not persisted — ephemeral UI state
   aiMessagesPickerVisible: false, // not persisted — ephemeral UI state
   aiMessagesPickerIncludeThinking: false, // not persisted — assistant-only by default
+  cockpitAiActivityEnabledCategories: DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES, // not persisted — reset on app restart
   notifications: [],
   workspaceError: null,
 };
@@ -146,6 +158,18 @@ export const uiPrefsSlice = createSlice({
     aiMessagesPickerThinkingToggled(state) {
       state.aiMessagesPickerIncludeThinking = !state.aiMessagesPickerIncludeThinking;
     },
+    /** T379 — user toggles Latest AI category filters; keep at least one category enabled. */
+    cockpitAiActivityCategoryEnabledSet(
+      state,
+      action: PayloadAction<{ category: CockpitAiActivityCategory; enabled: boolean }>,
+    ) {
+      const next = {
+        ...state.cockpitAiActivityEnabledCategories,
+        [action.payload.category]: action.payload.enabled,
+      };
+      if (!next.assistant && !next.thinking && !next.tool) return;
+      state.cockpitAiActivityEnabledCategories = next;
+    },
     /** T084/T377 — push a notification; persistent unless it carries `autoDismissMs`. */
     notificationPush(state, action: PayloadAction<Notification>) {
       state.notifications.push(action.payload);
@@ -183,6 +207,7 @@ export const {
   aiMessagesPickerShown: userAiMessagesPickerShown,
   aiMessagesPickerHidden: userAiMessagesPickerHidden,
   aiMessagesPickerThinkingToggled: userAiMessagesPickerThinkingToggled,
+  cockpitAiActivityCategoryEnabledSet,
   notificationPush,
   notificationDismiss,
   workspaceErrorSet,
