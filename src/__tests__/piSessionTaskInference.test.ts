@@ -17,6 +17,10 @@ const task170 = makeRepohubTask({
   id: "T170",
   slug: "kanban-pi-session-traceability-resume",
 });
+const task375 = makeRepohubTask({
+  id: "T375",
+  slug: "reduce-guided-task-plan-checklist-duplication",
+});
 
 function workspace(tasks = [task356, task170]) {
   return makeRepohubWorkspaceWithTasks(tasks);
@@ -109,5 +113,55 @@ describe("inferTaskForResumedPiSession", () => {
         entries: [{ type: "user-input", text: "hello", ts: 1 }],
       }),
     ).toBeNull();
+  });
+
+  it("does not infer an existing task from resumed guided Create task references", () => {
+    expect(
+      inferTaskForResumedPiSession({
+        workspace: workspace([task356, task170, task375]),
+        session: {
+          id: "guided-create-task-20260622-140000Z",
+          label: "Create task · bug fix · E0007 guided-create-task-20260622-140000Z",
+          path: "/Users/example/.pi/agent/sessions/ws/guided-create-task.jsonl",
+        },
+        entries: [
+          {
+            type: "initial-prompt",
+            text: "Duplicate scan found T375-reduce-guided-task-plan-checklist-duplication as context only.",
+            ts: 1,
+            source: "manual",
+          },
+          {
+            type: "tool-result",
+            toolUseId: "read-1",
+            content:
+              "/ws/epics/E0007-repohub-gui/T375-reduce-guided-task-plan-checklist-duplication/v1/checklist.md",
+            isError: false,
+            ts: 2,
+          },
+        ],
+      }),
+    ).toBeNull();
+  });
+
+  it("still honors an explicit taskPath in guided Create resumed activity", () => {
+    const result = inferTaskForResumedPiSession({
+      workspace: workspace([task356, task170, task375]),
+      session: {
+        id: "guided-create-task-20260622-140000Z",
+        label: "Create task · bug fix · E0007 guided-create-task-20260622-140000Z",
+      },
+      entries: [
+        {
+          type: "initial-prompt",
+          text: "Prompt body mentions T375-reduce-guided-task-plan-checklist-duplication as background.",
+          ts: 1,
+          source: "manual",
+          taskPath: task356.path,
+        },
+      ],
+    });
+
+    expect(result).toMatchObject({ taskPath: task356.path, source: "explicit-task-path" });
   });
 });

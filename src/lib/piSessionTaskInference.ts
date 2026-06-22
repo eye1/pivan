@@ -1,5 +1,6 @@
 import type { TaskSummary, WorkspaceSummary } from "../types";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import { isGuidedCreateTaskSessionReference } from "./piSessionTaskAssociation";
 
 interface ResumablePiSessionReference {
   id?: string | null;
@@ -208,6 +209,7 @@ export function inferTaskForResumedPiSession({
   const explicitMatch = resolveBucket(explicitBucket, workspace);
   if (explicitMatch) return explicitMatch;
   if (explicitBucket.taskPaths.size > 1) return null;
+  if (isGuidedCreateTaskSessionReference(session)) return null;
 
   const sessionMetadataBucket: CandidateBucket = {
     source: "session-metadata",

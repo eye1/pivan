@@ -104,6 +104,45 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.uiPrefs.cockpitVisible).toBe(false);
   });
 
+  it("clears stale task content instead of assigning .lock changes to guided Create task sessions", async () => {
+    const store = createHarnessStore();
+    store.dispatch({ type: "sessions/sessionCreated", payload: 1 });
+    store.dispatch({
+      type: "harness/piRpcSessionRegistered",
+      payload: {
+        cockpitSessionId: 1,
+        rpcSessionId: "guided-create-task-20260622-140000Z",
+        label: "Create task · bug fix · E0007",
+      },
+    });
+    store.dispatch({ type: "harness/liveSessionChanged", payload: 1 });
+    store.dispatch({
+      type: "sessions/taskRemembered",
+      payload: { sessionId: 1, taskPath: OTHER_TASK_PATH },
+    });
+    store.dispatch({
+      type: "sessions/cockpitContentLoaded",
+      payload: {
+        sessionId: 1,
+        checklistPath: `${OTHER_TASK_PATH}/v1/checklist.md`,
+        checklistContent: "# stale checklist",
+        tracePath: `${OTHER_TASK_PATH}/v1/trace.md`,
+        traceContent: "# stale trace",
+        planPath: `${OTHER_TASK_PATH}/v1/plan.md`,
+        planContent: "# stale plan",
+      },
+    });
+
+    await store.dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: TASK_PATH }));
+
+    const state = store.getState() as RootState;
+    expect(state.sessions.byId[1]?.taskPath).toBeNull();
+    expect(state.sessions.byId[1]?.cockpitChecklistPath).toBeNull();
+    expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("");
+    expect(selectCockpitTaskPath(state)).toBeNull();
+    expect(mockReadFile).not.toHaveBeenCalled();
+  });
+
   it("does not let heuristic activation overwrite explicit Kanban session context", async () => {
     const store = createHarnessStore();
     store.dispatch({ type: "sessions/sessionCreated", payload: 1 });

@@ -9,6 +9,7 @@ import { findTaskForPath, joinPath } from "../../parsers";
 import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../../services/workspace";
 import { tabsRefreshedFromDisk } from "../slices/tabsSlice";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
+import { isGuidedCreateTaskSessionReference } from "../../lib/piSessionTaskAssociation";
 
 export const processPiRpcFileEdited = createAsyncThunk<
   void,
@@ -62,6 +63,17 @@ export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
 
     const explicitContext = state.harness.piRpcSessionContextByCockpitId?.[targetSessionId] ?? null;
     if (explicitContext && explicitContext.taskPath !== taskPath) {
+      return;
+    }
+
+    if (
+      !explicitContext &&
+      isGuidedCreateTaskSessionReference({
+        rpcSessionId: state.harness.piRpcSessionIdByCockpitId?.[targetSessionId],
+        label: state.harness.piRpcSessionLabelByCockpitId?.[targetSessionId],
+      })
+    ) {
+      dispatch(sessionCleared(targetSessionId));
       return;
     }
 
