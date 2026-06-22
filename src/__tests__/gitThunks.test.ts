@@ -50,6 +50,9 @@ function createStore() {
   return store;
 }
 
+const INDEX_LOCK_ERROR =
+  "Git command failed in /ws: fatal: Unable to create '/ws/.git/index.lock': File exists. Another git process seems to be running in this repository.";
+
 describe("gitThunks", () => {
   beforeEach(() => {
     vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "1");
@@ -253,7 +256,55 @@ describe("gitThunks", () => {
     expect(store.getState().git.isGitSyncRunning).toBe(false);
   });
 
-  it("runHarnessGitCleanup pushes a notification on failure", async () => {
+  it("runHarnessGitCleanup suppresses the first transient index.lock cleanup failure", async () => {
+    mockSyncWorkspaceHarnessChanges.mockRejectedValue(new Error(INDEX_LOCK_ERROR));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
+
+    expect(store.getState().git.isGitSyncRunning).toBe(false);
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(mockListAllGitChanges).toHaveBeenCalledTimes(1);
+  });
+
+  it("runHarnessGitCleanup shows one auto-dismissing info toast for persistent index.lock cleanup failures", async () => {
+    mockSyncWorkspaceHarnessChanges.mockRejectedValue(new Error(INDEX_LOCK_ERROR));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/trace.md" }));
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/checklist.md" }));
+
+    const notifications = store.getState().uiPrefs.notifications;
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]).toMatchObject({
+      type: "info",
+      autoDismissMs: 8000,
+    });
+    expect(notifications[0]?.message).toContain("Another Git process");
+    expect(notifications[0]?.message).toContain("RepoHub will retry automatically");
+    expect(notifications[0]?.message.toLowerCase()).not.toContain("remove");
+  });
+
+  it("runHarnessGitCleanup resets index.lock suppression after a successful cleanup", async () => {
+    mockSyncWorkspaceHarnessChanges
+      .mockRejectedValueOnce(new Error(INDEX_LOCK_ERROR))
+      .mockResolvedValueOnce("Operational state already matches main; nothing to push.")
+      .mockRejectedValueOnce(new Error(INDEX_LOCK_ERROR));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/trace.md" }));
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/checklist.md" }));
+
+    expect(mockSyncWorkspaceOnPiStart).toHaveBeenCalledTimes(1);
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+  });
+
+  it("runHarnessGitCleanup pushes a persistent error notification on non-lock failure", async () => {
     mockSyncWorkspaceHarnessChanges.mockRejectedValue(new Error("push failed"));
     mockListAllGitChanges.mockResolvedValue([]);
     const store = createStore();
@@ -261,9 +312,10 @@ describe("gitThunks", () => {
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
 
     expect(store.getState().git.isGitSyncRunning).toBe(false);
-    expect(store.getState().uiPrefs.notifications[0]?.message).toBe(
-      "Harness git cleanup failed after /ws/README.md: push failed",
-    );
+    expect(store.getState().uiPrefs.notifications[0]).toMatchObject({
+      type: "error",
+      message: "Harness git cleanup failed after /ws/README.md: push failed",
+    });
   });
 
   it("commitAndPushRepo refreshes all-repo status and diff content", async () => {

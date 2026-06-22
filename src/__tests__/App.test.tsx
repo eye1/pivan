@@ -14,6 +14,13 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 const mocks = vi.hoisted(() => ({
   startDragging: vi.fn(() => Promise.resolve()),
+  dispatch: vi.fn(),
+  notifications: [] as Array<{
+    id: string;
+    type: "info" | "warning" | "error";
+    message: string;
+    autoDismissMs?: number;
+  }>,
 }));
 
 vi.mock("@tauri-apps/api/window", () => ({
@@ -22,10 +29,13 @@ vi.mock("@tauri-apps/api/window", () => ({
 
 beforeEach(() => {
   mocks.startDragging.mockClear();
+  mocks.dispatch.mockClear();
+  mocks.notifications = [];
+  vi.useRealTimers();
 });
 
 vi.mock("../store/hooks", () => ({
-  useAppDispatch: () => vi.fn(),
+  useAppDispatch: () => mocks.dispatch,
   useAppSelector: vi.fn((selector: (state: unknown) => unknown) => {
     return selector({
       harness: {
@@ -58,7 +68,7 @@ vi.mock("../store/hooks", () => ({
         recentsPickerVisible: false,
         aiMessagesPickerVisible: false,
         aiMessagesPickerIncludeThinking: false,
-        notifications: [],
+        notifications: mocks.notifications,
         workspaceError: null,
       },
       modal: { createEntryRequest: null, deleteEntryRequest: null },
@@ -233,6 +243,34 @@ describe("App", () => {
     const { default: App } = await import("../App");
     const { container } = render(<App />);
     expect(container.querySelector(".app-shell")).toBeDefined();
+  });
+
+  it("auto-dismisses transient notifications after their timeout", async () => {
+    vi.useFakeTimers();
+    mocks.notifications = [
+      {
+        id: "n1",
+        type: "info",
+        message: "RepoHub will retry automatically.",
+        autoDismissMs: 5000,
+      },
+    ];
+
+    const { act, render } = await import("@testing-library/react");
+    const { default: App } = await import("../App");
+    const { container } = render(<App />);
+
+    expect(container.querySelector(".notification-banner.info")?.textContent).toContain(
+      "RepoHub will retry automatically.",
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+
+    expect(mocks.dispatch).toHaveBeenCalledWith({
+      type: "uiPrefs/notificationDismiss",
+      payload: "n1",
+    });
   });
 
   it("renders the Tauri window drag strip", async () => {

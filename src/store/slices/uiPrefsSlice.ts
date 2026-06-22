@@ -15,8 +15,9 @@ export type CockpitRailPanel =
 
 export interface Notification {
   id: string;
-  type: "warning" | "error";
+  type: "info" | "warning" | "error";
   message: string;
+  autoDismissMs?: number;
 }
 
 /** @public */
@@ -38,7 +39,7 @@ export interface UiPrefsState {
   aiMessagesPickerVisible: boolean;
   /** T136 v2 — repeated AI picker shortcut toggles thinking entries while picker is open */
   aiMessagesPickerIncludeThinking: boolean;
-  /** T084 — persistent notifications (not auto-cleared by thunks). */
+  /** T084/T377 — notifications; `autoDismissMs` makes low-severity notices transient. */
   notifications: Notification[];
   workspaceError: string | null;
 }
@@ -145,7 +146,7 @@ export const uiPrefsSlice = createSlice({
     aiMessagesPickerThinkingToggled(state) {
       state.aiMessagesPickerIncludeThinking = !state.aiMessagesPickerIncludeThinking;
     },
-    /** T084 — push a notification (native git sync backlog, etc.). Survives until dismissed. */
+    /** T084/T377 — push a notification; persistent unless it carries `autoDismissMs`. */
     notificationPush(state, action: PayloadAction<Notification>) {
       state.notifications.push(action.payload);
     },

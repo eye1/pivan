@@ -4,11 +4,7 @@ import { type TreeApi } from "react-arborist";
 import "./App.css";
 import { useAppDispatch, useAppSelector } from "./store/hooks";
 import type { RootState } from "./store/store";
-import {
-  workspaceErrorSet,
-  sidebarHiddenSet,
-  notificationDismiss,
-} from "./store/slices/uiPrefsSlice";
+import { workspaceErrorSet, sidebarHiddenSet } from "./store/slices/uiPrefsSlice";
 import { selectWorkspaceError, selectSidebarHidden } from "./store/selectors/uiPrefsSelectors";
 import type { ProjectTreeNode } from "./types";
 import { Sidebar } from "./surfaces/Sidebar";
@@ -27,6 +23,7 @@ import { CreateEntryModal } from "./components/CreateEntryModal";
 import { DeleteEntryModal } from "./components/DeleteEntryModal";
 import { AiMessagesPickerModal } from "./components/AiMessagesPickerModal";
 import { RecentsPickerModal } from "./components/RecentsPickerModal";
+import { NotificationBanner } from "./components/NotificationBanner";
 import { useShellLayout } from "./hooks/useShellLayout";
 import { useAppLifecycle } from "./hooks/useAppLifecycle";
 import { useDevBridge } from "./hooks/useDevBridge";
@@ -93,16 +90,7 @@ function App() {
           </div>
         ) : null}
         {notifications.map((n) => (
-          <div key={n.id} className={`notification-banner ${n.type}`}>
-            <span className="notification-banner-message">{n.message}</span>
-            <button
-              type="button"
-              className="notification-banner-dismiss"
-              onClick={() => dispatch(notificationDismiss(n.id))}
-            >
-              ×
-            </button>
-          </div>
+          <NotificationBanner key={n.id} notification={n} />
         ))}
 
         <div

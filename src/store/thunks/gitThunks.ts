@@ -31,10 +31,28 @@ import { markNativeGitSyncAttempt } from "../harnessGitRefreshScheduler";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
 
 const GIT_STATUS_THROTTLE_MS = 10_000;
+const HARNESS_INDEX_LOCK_INFO_AUTO_DISMISS_MS = 8_000;
 let gitStatusScanInFlight = false;
 let gitStatusScanRerunRequested = false;
 let lastGitStatusScanStartedAt = Number.NEGATIVE_INFINITY;
 let scheduledGitStatusScan: ReturnType<typeof setTimeout> | null = null;
+let consecutiveHarnessIndexLockCleanupFailures = 0;
+let harnessIndexLockCleanupNoticeShownForEpisode = false;
+
+function resetHarnessIndexLockCleanupEpisode() {
+  consecutiveHarnessIndexLockCleanupFailures = 0;
+  harnessIndexLockCleanupNoticeShownForEpisode = false;
+}
+
+function isHarnessIndexLockContentionError(error: unknown): boolean {
+  const rawMessage = error instanceof Error ? error.message : String(error);
+  const normalizedMessage = rawMessage.replace(/\\/g, "/").toLowerCase();
+  return (
+    normalizedMessage.includes("unable to create") &&
+    normalizedMessage.includes(".git/index.lock") &&
+    normalizedMessage.includes("file exists")
+  );
+}
 
 export const loadAllGitStatus = createAsyncThunk<
   void,
@@ -226,6 +244,9 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
     if (!isNativePiGitSyncEnabled()) return;
 
     const state = getState() as RootState;
+    if (state.git.lastGitSyncAttemptAt === null) {
+      resetHarnessIndexLockCleanupEpisode();
+    }
     if (state.git.isGitSyncRunning) return;
 
     markNativeGitSyncAttempt();
@@ -241,6 +262,7 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
         ok: true,
       });
       dispatch(gitSyncSucceeded({ paths: [] }));
+      resetHarnessIndexLockCleanupEpisode();
       [cleanupMessage, pullMessage]
         .filter((message) => message.startsWith("⚠️"))
         .forEach((message) => {
@@ -260,13 +282,33 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
       tracePerformance("harnessGitCleanupEnd", { reasonPath, ok: false });
       dispatch(gitSyncFailed());
       const message = error instanceof Error ? error.message : String(error);
-      dispatch(
-        notificationPush({
-          id: `harness-git-cleanup:${Date.now()}`,
-          type: "error",
-          message: `Harness git cleanup failed after ${reasonPath}: ${message}`,
-        }),
-      );
+      if (isHarnessIndexLockContentionError(error)) {
+        consecutiveHarnessIndexLockCleanupFailures += 1;
+        if (
+          consecutiveHarnessIndexLockCleanupFailures >= 2 &&
+          !harnessIndexLockCleanupNoticeShownForEpisode
+        ) {
+          harnessIndexLockCleanupNoticeShownForEpisode = true;
+          dispatch(
+            notificationPush({
+              id: `harness-git-cleanup:index-lock:${Date.now()}`,
+              type: "info",
+              message:
+                "Another Git process is holding .git/index.lock during harness cleanup. RepoHub will retry automatically; no action is needed unless this keeps happening.",
+              autoDismissMs: HARNESS_INDEX_LOCK_INFO_AUTO_DISMISS_MS,
+            }),
+          );
+        }
+      } else {
+        resetHarnessIndexLockCleanupEpisode();
+        dispatch(
+          notificationPush({
+            id: `harness-git-cleanup:${Date.now()}`,
+            type: "error",
+            message: `Harness git cleanup failed after ${reasonPath}: ${message}`,
+          }),
+        );
+      }
       await dispatch(loadAllGitStatus({ background: true }));
     }
   },

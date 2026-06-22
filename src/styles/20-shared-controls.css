@@ -296,6 +296,12 @@
   line-height: 1.4;
 }
 
+.notification-banner.info {
+  background: #123044;
+  color: #bae6fd;
+  border-bottom: 1px solid #1d4e6a;
+}
+
 .notification-banner.warning {
   background: #5c3d0e;
   color: #fde68a;
@@ -322,6 +328,10 @@
   cursor: pointer;
   opacity: 0.7;
   padding: 0 2px;
+}
+
+.notification-banner.info .notification-banner-dismiss {
+  color: #bae6fd;
 }
 
 .notification-banner.warning .notification-banner-dismiss {

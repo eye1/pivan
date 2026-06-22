@@ -228,6 +228,46 @@ describe("uiPrefsSlice — AI messages picker", () => {
 });
 
 // ---------------------------------------------------------------------------
+// notifications
+// ---------------------------------------------------------------------------
+
+describe("uiPrefsSlice — notifications", () => {
+  it("stores low-severity auto-dismissing info notifications", () => {
+    const state = reducer(
+      undefined,
+      actions.notificationPush({
+        id: "n1",
+        type: "info",
+        message: "RepoHub will retry automatically.",
+        autoDismissMs: 8000,
+      }),
+    );
+
+    expect(state.notifications).toEqual([
+      {
+        id: "n1",
+        type: "info",
+        message: "RepoHub will retry automatically.",
+        autoDismissMs: 8000,
+      },
+    ]);
+  });
+
+  it("dismisses notifications by id", () => {
+    const prev = makeUiPrefsState({
+      notifications: [
+        { id: "n1", type: "info", message: "Retrying", autoDismissMs: 8000 },
+        { id: "n2", type: "error", message: "Needs action" },
+      ],
+    });
+
+    const state = reducer(prev, actions.notificationDismiss("n1"));
+
+    expect(state.notifications).toEqual([{ id: "n2", type: "error", message: "Needs action" }]);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // workspaceErrorSet
 // ---------------------------------------------------------------------------
 
