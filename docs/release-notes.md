@@ -34,6 +34,48 @@ Before closing a repo-changing task:
 
 Use this runbook when the operator asks to cut a RepoHub release. Release cuts remain PR-gated; git tags, GitHub releases, notarization/distribution, and announcement are explicit operator approval gates unless the task plan delegates them.
 
+### Fast helper path
+
+For routine patch releases, use `scripts/release_full.py` to automate the repetitive mechanics and reduce context/tool churn:
+
+```bash
+# From a task-scoped release worktree after choosing the version.
+python3 scripts/release_full.py cut --version 0.1.7 --task T123 --execute
+
+# Optional preview/dry-run forms; these do not modify or publish.
+python3 scripts/release_full.py cut --version 0.1.7 --task T123
+python3 scripts/release_full.py release-body \
+  --version 0.1.7 \
+  --asset RepoHub.GUI_0.1.7_aarch64.dmg \
+  --sha256 <digest> \
+  --signing-status "- Signed with ...\n- Not notarized ..."
+
+# From clean canonical main after the PR is merged and the operator/task has
+# authorized publication gates.
+python3 scripts/release_full.py publish \
+  --version 0.1.7 \
+  --sign "Apple Development: Example (TEAMID)" \
+  --signing-status "- Signed with Apple Development identity.\n- Not notarized; macOS may require an explicit trust decision." \
+  --execute
+```
+
+The helper intentionally does **not** create a worktree, commit, open/merge the PR, wait for CI, notarize, or announce the release. Those remain explicit task/runbook steps. `publish` is dry-run by default and only packages/tags/creates the GitHub release when `--execute` is present.
+
+### Faster validation profile
+
+For version/release-note-only cuts where no app source, dependencies, workflows, scripts, or build behavior changed, agents may use this shorter local pre-PR validation profile and rely on GitHub CI for the full matrix:
+
+```bash
+python3 scripts/release_full.py self-test
+python3 scripts/collect_release_note_fragments.py --check
+python3 scripts/collect_release_note_fragments.py
+npm run version:check
+npm run build
+git diff --check
+```
+
+Still run app-visible version smoke before PR/release handoff, and still wait for GitHub PR CI before merge plus post-merge main CI before publication when practical. If the release task changes source code, workflow config, dependencies, scripts, packaging helpers, or build behavior, run the broader relevant local validation instead of the shorter profile.
+
 ### 1. Prepare the release branch
 
 1. Start from a task-scoped worktree/branch based on `origin/main`.
