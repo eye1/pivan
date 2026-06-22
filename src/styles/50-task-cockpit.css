@@ -970,6 +970,7 @@
   color: var(--text-heading);
 }
 
+.task-cockpit-turn-meta,
 .task-cockpit-turn-file-meta,
 .task-cockpit-diff-subtitle {
   color: var(--text-soft);
@@ -993,6 +994,13 @@
 
 .task-cockpit-turn-status.complete {
   color: var(--text-soft);
+}
+
+.task-cockpit-turn-files {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
 }
 
 .task-cockpit-turn-file {
@@ -1024,12 +1032,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.task-cockpit-turn-file-path.full-path {
-  margin-top: 2px;
-  color: var(--text-dim);
-  font-size: 10px;
 }
 
 .task-cockpit-turn-file-actions {

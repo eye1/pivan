@@ -51,50 +51,65 @@ export function CockpitSessionFileList({
     );
   }
 
+  const totalEdits = files.reduce((total, file) => total + file.editCount, 0);
+
   return (
     <div className="task-cockpit-timeline-list" aria-label="Session diff files">
-      {files.map((file) => {
-        const isSelected = selected?.path === file.path;
-        const displayPath = workspaceRelativePath(file.path, workspaceRoot);
-        const badges = fileBadges(file);
-        return (
-          <article
-            key={file.path}
-            className={`task-cockpit-turn-file session-file${isSelected ? " selected" : ""}`}
-          >
-            <button
-              className="task-cockpit-turn-file-main"
-              onClick={() => onSelect({ path: file.path })}
-            >
-              <span className="task-cockpit-turn-file-path">
-                {displayPath.split("/").pop() || displayPath}
-              </span>
-              <span className="task-cockpit-turn-file-meta">
-                {file.editCount} edit{file.editCount === 1 ? "" : "s"}
-                {badges.length > 0 ? ` · ${badges.join(" · ")}` : ""} · latest{" "}
-                {relativeTime(file.lastEditTs)}
-              </span>
-              <span className="task-cockpit-turn-file-path full-path">{displayPath}</span>
-            </button>
-            <div className="task-cockpit-turn-file-actions">
-              <button
-                className="secondary-button compact-button icon-button"
-                onClick={() => onRevealFile(file.path)}
-                title="Reveal file"
-              >
-                📁
-              </button>
-              <button
-                className="secondary-button compact-button"
-                onClick={() => onOpenAgentDiffTab(file.path, file.edits)}
-                title="Open diff in a tab"
-              >
-                ↗
-              </button>
+      <article className="task-cockpit-turn-card session-files-card">
+        <div className="task-cockpit-turn-header session-files-header">
+          <div>
+            <div className="task-cockpit-turn-title">Session files</div>
+            <div className="task-cockpit-turn-meta">
+              {files.length} file{files.length === 1 ? "" : "s"} · {totalEdits} edit
+              {totalEdits === 1 ? "" : "s"}
             </div>
-          </article>
-        );
-      })}
+          </div>
+        </div>
+        <div className="task-cockpit-turn-files">
+          {files.map((file) => {
+            const isSelected = selected?.path === file.path;
+            const displayPath = workspaceRelativePath(file.path, workspaceRoot);
+            const badges = fileBadges(file);
+            return (
+              <div
+                key={file.path}
+                className={`task-cockpit-turn-file session-file${isSelected ? " selected" : ""}`}
+              >
+                <button
+                  className="task-cockpit-turn-file-main"
+                  onClick={() => onSelect({ path: file.path })}
+                  title={displayPath}
+                >
+                  <span className="task-cockpit-turn-file-path">
+                    {displayPath.split("/").pop() || displayPath}
+                  </span>
+                  <span className="task-cockpit-turn-file-meta">
+                    {file.editCount} edit{file.editCount === 1 ? "" : "s"}
+                    {badges.length > 0 ? ` · ${badges.join(" · ")}` : ""} · latest{" "}
+                    {relativeTime(file.lastEditTs)}
+                  </span>
+                </button>
+                <div className="task-cockpit-turn-file-actions">
+                  <button
+                    className="secondary-button compact-button icon-button"
+                    onClick={() => onRevealFile(file.path)}
+                    title="Reveal file"
+                  >
+                    📁
+                  </button>
+                  <button
+                    className="secondary-button compact-button"
+                    onClick={() => onOpenAgentDiffTab(file.path, file.edits)}
+                    title="Open diff in a tab"
+                  >
+                    ↗
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </article>
     </div>
   );
 }

@@ -40,7 +40,7 @@ describe("CockpitSessionFileList", () => {
     expect(screen.getByText("No session diffs yet")).toBeDefined();
   });
 
-  it("renders session files without turn cards", () => {
+  it("renders session files in one old-style list card without turn grouping", () => {
     const { container } = render(
       <CockpitSessionFileList
         files={[makeSessionFile({ editCount: 2, edits: [makeEditRecord(), makeEditRecord(1100)] })]}
@@ -50,8 +50,11 @@ describe("CockpitSessionFileList", () => {
         onOpenAgentDiffTab={vi.fn()}
       />,
     );
-    expect(container.querySelector(".task-cockpit-turn-card")).toBeNull();
+    expect(container.querySelectorAll(".task-cockpit-turn-card")).toHaveLength(1);
+    expect(screen.getByText("Session files")).toBeDefined();
+    expect(screen.queryByText(/^Turn /)).toBeNull();
     expect(screen.getByText("App.tsx")).toBeDefined();
+    expect(container.querySelector(".task-cockpit-turn-meta")?.textContent).toContain("1 file");
     expect(container.querySelector(".task-cockpit-turn-file-meta")?.textContent).toContain(
       "2 edits",
     );
