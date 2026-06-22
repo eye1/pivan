@@ -593,6 +593,22 @@ describe("EditorArea component", () => {
     ]);
     expect(toolbar?.querySelectorAll(".editor-toolbar-divider")).toHaveLength(4);
 
+    const featuredButtons = Array.from(
+      toolbar?.querySelectorAll(".editor-action-btn--featured") ?? [],
+    );
+    expect(featuredButtons.map((button) => button.getAttribute("title"))).toEqual([
+      "Open live cockpit (⌘5)",
+      "Open Kanban board (⌘6)",
+    ]);
+    const cockpitButton = screen.getByTitle("Open live cockpit (⌘5)");
+    const kanbanButton = screen.getByTitle("Open Kanban board (⌘6)");
+    expect(cockpitButton).toHaveTextContent("Cockpit");
+    expect(cockpitButton.querySelector(".editor-action-shortcut")?.textContent?.trim()).toBe("⌘5");
+    expect(cockpitButton).toHaveAttribute("aria-label", "Open live cockpit");
+    expect(kanbanButton).toHaveTextContent("Kanban");
+    expect(kanbanButton.querySelector(".editor-action-shortcut")?.textContent?.trim()).toBe("⌘6");
+    expect(kanbanButton).toHaveAttribute("aria-label", "Open Kanban board");
+
     const aboutButton = screen.getByTitle("About RepoHub");
     const statusGroup = aboutButton.parentElement?.nextElementSibling?.nextElementSibling;
     const workspaceCiIndicator = container.querySelector(".workspace-ci-indicator");
