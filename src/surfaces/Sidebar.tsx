@@ -1,11 +1,6 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type TreeApi } from "react-arborist";
-import {
-  LIVE_COCKPIT_TAB_ID,
-  type FileSearchResult,
-  type GitChangedFile,
-  type ProjectTreeNode,
-} from "../types";
+import { type FileSearchResult, type GitChangedFile, type ProjectTreeNode } from "../types";
 import { shallowEqual } from "react-redux";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
@@ -19,15 +14,10 @@ import {
   selectSelectedDiffPath,
   selectReposWithChanges,
 } from "../store/selectors/gitSelectors";
-import {
-  cockpitRailPanelSet,
-  sidebarViewChanged,
-  hideDoneToggled,
-  userCockpitShown,
-} from "../store/slices/uiPrefsSlice";
+import { sidebarViewChanged, hideDoneToggled } from "../store/slices/uiPrefsSlice";
 import { epicSelected } from "../store/slices/selectionSlice";
 import { gitDiffPathSelected } from "../store/slices/gitSlice";
-import { gitDiffTabOpened, userTabActivated } from "../store/slices/tabsSlice";
+import { gitDiffTabOpened } from "../store/slices/tabsSlice";
 import {
   openFile,
   openFileWithSystemApp,
@@ -90,10 +80,6 @@ export function Sidebar({
   const reposWithChanges = useAppSelector(selectReposWithChanges, shallowEqual);
   const isLoadingAllReposGitStatus = useAppSelector(selectIsLoadingAllReposGitStatus);
   const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
-  const liveCockpitSessionId = useAppSelector((s: RootState) => s.harness.liveCockpitSessionId);
-  const registeredPiSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
-  const hasLivePiSession =
-    liveCockpitSessionId !== null && registeredPiSessionIds.includes(liveCockpitSessionId);
   const skipNextDiffEffectCleanupRef = useRef(false);
 
   const requestDiffSurfaceCleanup = useCallback(() => {
@@ -110,11 +96,7 @@ export function Sidebar({
 
   const activatePiSessionsSidebar = useCallback(() => {
     dispatch(sidebarViewChanged("pi-sessions"));
-    if (!hasLivePiSession) return;
-    dispatch(cockpitRailPanelSet("session"));
-    dispatch(userCockpitShown());
-    dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-  }, [dispatch, hasLivePiSession]);
+  }, [dispatch]);
 
   useEffect(() => {
     if (sidebarView !== "diff") return;

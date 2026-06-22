@@ -12,7 +12,6 @@ import { sessionsSlice } from "../store/slices/sessionsSlice";
 import { gitSlice } from "../store/slices/gitSlice";
 import { workspaceSlice } from "../store/slices/workspaceSlice";
 import { selectionSlice } from "../store/slices/selectionSlice";
-import { LIVE_COCKPIT_TAB_ID } from "../types";
 
 const { mockRequestHarnessGitCleanup } = vi.hoisted(() => ({
   mockRequestHarnessGitCleanup: vi.fn(),
@@ -151,7 +150,7 @@ describe("Sidebar", () => {
     expect(diffTab.querySelector(".tab-icon svg")).toBeTruthy();
   });
 
-  it("opens Cockpit Session from the Pi Sessions sidebar tab when a live Pi session exists", () => {
+  it("switches only the Sidebar to Pi Sessions when a live Pi session exists", () => {
     const store = createStore();
     store.dispatch(
       harnessSlice.actions.piRpcSessionRegistered({
@@ -162,15 +161,17 @@ describe("Sidebar", () => {
     );
     store.dispatch(harnessSlice.actions.liveSessionChanged(42));
     store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("trace"));
+    store.dispatch(tabsSlice.actions.tabActivated("project-file:/ws/README.md"));
 
     renderSidebar(store);
     fireEvent.click(screen.getByRole("button", { name: "Pi Sessions (⌘4)" }));
 
     const state = store.getState();
     expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
-    expect(state.uiPrefs.cockpitVisible).toBe(true);
-    expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
-    expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+    expect(state.harness.liveCockpitSessionId).toBe(42);
+    expect(state.uiPrefs.cockpitVisible).toBe(false);
+    expect(state.uiPrefs.activeCockpitRailPanel).toBe("trace");
+    expect(state.tabs.activeTabId).toBe("project-file:/ws/README.md");
   });
 
   it("only switches Sidebar to Pi Sessions when no live Pi session exists", () => {
