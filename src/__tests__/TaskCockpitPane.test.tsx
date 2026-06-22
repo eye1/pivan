@@ -1067,6 +1067,13 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Pinned to latest")).toBeTruthy();
     expect(screen.getByText("Message 1 of 3")).toBeTruthy();
 
+    const actionArea = document.querySelector(".task-cockpit-ai-message-actions");
+    expect(actionArea).toBeTruthy();
+    expect(within(actionArea as HTMLElement).getByLabelText("Assistant 3")).toBeTruthy();
+    expect(within(actionArea as HTMLElement).getByLabelText("Thinking 0")).toBeTruthy();
+    expect(within(actionArea as HTMLElement).getByLabelText("Tool Calls 0")).toBeTruthy();
+    expect(screen.queryByText("Full text available")).toBeNull();
+
     const previous = screen.getByRole("button", { name: "Previous AI message" });
     const next = screen.getByRole("button", { name: "Next AI message" });
     const latest = screen.getByRole("button", { name: "Show latest AI message" });

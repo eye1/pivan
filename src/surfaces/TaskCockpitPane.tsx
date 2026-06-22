@@ -472,6 +472,16 @@ export function TaskCockpitPane() {
     );
   }
 
+  function renderAiActivityCategoryControls() {
+    return (
+      <div className="task-cockpit-ai-category-controls" aria-label="AI activity categories">
+        {renderAiActivityToggle("assistant", "Assistant", aiMessageCounts.assistant)}
+        {renderAiActivityToggle("thinking", "Thinking", aiMessageCounts.thinking)}
+        {renderAiActivityToggle("tool", "Tool Calls", aiMessageCounts.tool)}
+      </div>
+    );
+  }
+
   function renderCompactHydrationAction(
     entry: Extract<(typeof piRpcActivityLog)[number], { type: "compact" }> | undefined,
   ) {
@@ -575,11 +585,6 @@ export function TaskCockpitPane() {
             </div>
           ) : null}
         </div>
-        <div className="task-cockpit-ai-message-controls" aria-label="AI activity categories">
-          {renderAiActivityToggle("assistant", "Assistant", aiMessageCounts.assistant)}
-          {renderAiActivityToggle("thinking", "Thinking", aiMessageCounts.thinking)}
-          {renderAiActivityToggle("tool", "Tool Calls", aiMessageCounts.tool)}
-        </div>
         {selectedAiMessage ? (
           <div className="task-cockpit-ai-message-card task-cockpit-ai-message-card-full">
             {selectedIsMessage ? (
@@ -623,51 +628,64 @@ export function TaskCockpitPane() {
                   {selectedIsTool ? "Activity" : "Message"} {selectedAiMessagePosition} of{" "}
                   {browsableAiMessages.length}
                 </span>
-                <span>
-                  {selectedAiMessageIsStreaming
-                    ? "Live preview"
-                    : selectedIsTool
-                      ? selectedAiMessage.status
-                      : selectedAiMessage.isCompacted
-                        ? "Summary retained"
-                        : "Full text available"}
-                </span>
+                {selectedAiMessageIsStreaming ||
+                selectedIsTool ||
+                (selectedIsMessage && selectedAiMessage.isCompacted) ? (
+                  <span>
+                    {selectedAiMessageIsStreaming
+                      ? "Live preview"
+                      : selectedIsTool
+                        ? selectedAiMessage.status
+                        : "Summary retained"}
+                  </span>
+                ) : null}
               </div>
-              <div className="task-cockpit-ai-message-controls" aria-label="AI message browsing">
-                <button
-                  type="button"
-                  className="secondary-button compact-button"
-                  onClick={() => browseAiMessage("older")}
-                  disabled={!hasOlderAiMessage}
-                  aria-label="Previous AI message"
-                >
-                  Previous
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button compact-button"
-                  onClick={() => browseAiMessage("newer")}
-                  disabled={!hasNewerAiMessage}
-                  aria-label="Next AI message"
-                >
-                  Next
-                </button>
-                <button
-                  type="button"
-                  className="secondary-button compact-button"
-                  onClick={pinLatestAiMessage}
-                  disabled={isAiPinnedToLatest && isShowingLatestAiMessage}
-                  aria-label="Show latest AI message"
-                >
-                  Latest
-                </button>
+              <div
+                className="task-cockpit-ai-message-controls task-cockpit-ai-message-controls-bottom"
+                aria-label="AI activity controls"
+              >
+                {renderAiActivityCategoryControls()}
+                <div className="task-cockpit-ai-browse-controls" aria-label="AI message browsing">
+                  <button
+                    type="button"
+                    className="secondary-button compact-button"
+                    onClick={() => browseAiMessage("older")}
+                    disabled={!hasOlderAiMessage}
+                    aria-label="Previous AI message"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button compact-button"
+                    onClick={() => browseAiMessage("newer")}
+                    disabled={!hasNewerAiMessage}
+                    aria-label="Next AI message"
+                  >
+                    Next
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-button compact-button"
+                    onClick={pinLatestAiMessage}
+                    disabled={isAiPinnedToLatest && isShowingLatestAiMessage}
+                    aria-label="Show latest AI message"
+                  >
+                    Latest
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         ) : (
-          <div className="cockpit-read-files-empty">
-            No activity captured for the currently enabled categories.
-          </div>
+          <>
+            <div className="cockpit-read-files-empty">
+              No activity captured for the currently enabled categories.
+            </div>
+            <div className="task-cockpit-ai-message-actions task-cockpit-ai-message-empty-actions">
+              {renderAiActivityCategoryControls()}
+            </div>
+          </>
         )}
       </section>
     );

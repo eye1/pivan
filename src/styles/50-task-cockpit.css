@@ -738,11 +738,22 @@
 }
 
 .task-cockpit-ai-message-status,
-.task-cockpit-ai-message-controls {
+.task-cockpit-ai-message-controls,
+.task-cockpit-ai-category-controls,
+.task-cockpit-ai-browse-controls {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+.task-cockpit-ai-message-controls-bottom {
+  justify-content: flex-end;
+  gap: 8px 12px;
+}
+
+.task-cockpit-ai-message-empty-actions {
+  justify-content: flex-end;
 }
 
 .task-cockpit-ai-message-status span:not(:last-child)::after {
