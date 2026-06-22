@@ -1,4 +1,4 @@
-import type { CockpitTurn, CockpitTurnFile } from "../types";
+import type { CockpitSessionFile, CockpitTurn, CockpitTurnFile, EditRecord } from "../types";
 
 // ── agentDiffWindow — shared diff-edit-window pagination helpers ──
 
@@ -24,8 +24,7 @@ export function initialWindowStart(editCount: number): number {
 
 // ── cockpitTurnHelpers — harness-path filtering and turn file helpers ──
 
-/** @public used internally by getCockpitDiffFiles */
-export function isHarnessReviewPath(path: string): boolean {
+function isHarnessReviewPath(path: string): boolean {
   return (
     /\/epics\//.test(path) ||
     /\/audits\//.test(path) ||
@@ -39,10 +38,61 @@ function getAllTurnFiles(turn: CockpitTurn): CockpitTurnFile[] {
   return Object.values(turn.files).sort((left, right) => right.lastEditTs - left.lastEditTs);
 }
 
-export function getTurnFiles(turn: CockpitTurn): CockpitTurnFile[] {
+function getTurnFiles(turn: CockpitTurn): CockpitTurnFile[] {
   return getAllTurnFiles(turn).filter((file) => !isHarnessReviewPath(file.path));
 }
 
-export function getVisibleTurns(turns: CockpitTurn[]): CockpitTurn[] {
-  return turns.filter((turn) => getTurnFiles(turn).length > 0);
+function isNewFileEdit(edit: EditRecord): boolean {
+  return edit.before.length === 0 && edit.after.length > 0;
+}
+
+function isDeleteEdit(edit: EditRecord): boolean {
+  return edit.before.length > 0 && edit.after.length === 0;
+}
+
+function isWriteEdit(edit: EditRecord): boolean {
+  return edit.toolName === "write";
+}
+
+function summarizeSessionFile(path: string, edits: EditRecord[]): CockpitSessionFile {
+  const firstEditTs = edits[0]?.ts ?? 0;
+  const lastEditTs = edits[edits.length - 1]?.ts ?? firstEditTs;
+  return {
+    path,
+    firstEditTs,
+    lastEditTs,
+    edits,
+    editCount: edits.length,
+    hasWrite: edits.some(isWriteEdit),
+    hasNewFile: edits.some(isNewFileEdit),
+    hasDelete: edits.some(isDeleteEdit),
+    hunkCount: edits.reduce((total, edit) => total + (edit.hunks?.length ?? 0), 0),
+  };
+}
+
+export function getSessionFiles(turns: CockpitTurn[]): CockpitSessionFile[] {
+  const editsByPath = new Map<string, EditRecord[]>();
+
+  for (const turn of [...turns].reverse()) {
+    for (const file of getTurnFiles(turn)) {
+      const existing = editsByPath.get(file.path) ?? [];
+      editsByPath.set(file.path, [...existing, ...file.edits]);
+    }
+  }
+
+  return Array.from(editsByPath.entries())
+    .map(([path, edits]) => summarizeSessionFile(path, edits))
+    .filter((file) => file.editCount > 0)
+    .sort(
+      (left, right) => right.lastEditTs - left.lastEditTs || left.path.localeCompare(right.path),
+    );
+}
+
+export function canShowAllEdits(edits: EditRecord[]): boolean {
+  if (edits.length <= 1) return false;
+  if (edits.some((edit) => edit.source === "pi-rpc-tool-result-diff")) return false;
+  for (let index = 1; index < edits.length; index += 1) {
+    if ((edits[index - 1]?.after ?? "") !== (edits[index]?.before ?? "")) return false;
+  }
+  return true;
 }

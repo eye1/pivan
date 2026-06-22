@@ -64,7 +64,7 @@ import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 
 import { useEditWindow } from "../hooks/useEditWindow";
-import { DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
+import { canShowAllEdits, DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 
 function AgentDiffViewer({
@@ -81,11 +81,22 @@ function AgentDiffViewer({
   const edits: EditRecord[] = tab.agentDiffEdits;
   const selectedEditIndex = tab.agentDiffSelectedIndex;
   const windowStart = tab.agentDiffWindowStart;
+  const canShowTotalDiff = canShowAllEdits(edits);
   const { visibleEdits, olderCount, newerCount, original, modified } = useEditWindow(
     edits,
     selectedEditIndex,
     windowStart,
+    { allowTotal: canShowTotalDiff },
   );
+  const effectiveSelectedEditIndex =
+    !canShowTotalDiff && selectedEditIndex === "total" ? edits.length - 1 : selectedEditIndex;
+  const selectedEdit: EditRecord | undefined =
+    effectiveSelectedEditIndex === "total"
+      ? edits[edits.length - 1]
+      : typeof effectiveSelectedEditIndex === "number"
+        ? edits[effectiveSelectedEditIndex]
+        : undefined;
+  const usePiToolHunkDiff = selectedEdit?.source === "pi-rpc-tool-result-diff";
 
   if (!isActive) {
     return <div className="agent-diff-viewer agent-diff-viewer--inactive" />;
@@ -122,22 +133,35 @@ function AgentDiffViewer({
             +{newerCount} newer ►
           </button>
         )}
-        {edits.length > 1 && (
+        {edits.length > 1 && canShowTotalDiff && (
           <button
             className={`agent-diff-edit-tab total${selectedEditIndex === "total" ? " active" : ""}`}
             onClick={() => onSelectEdit("total")}
           >
-            ∑ total
+            All edits
           </button>
         )}
       </div>
       <div className="editor-pane diff-editor-pane">
         <ReadOnlyDiffViewer
-          key={`agent-diff:${tab.id}:${String(selectedEditIndex)}`}
+          key={`agent-diff:${tab.id}:${String(effectiveSelectedEditIndex)}`}
           original={original}
           modified={modified}
           splitView
-          testId="agent-read-only-diff-viewer"
+          className={usePiToolHunkDiff ? "pi-tool-diff-agent" : undefined}
+          testId={usePiToolHunkDiff ? "pi-tool-diff-agent" : "agent-read-only-diff-viewer"}
+          hunkDiffPayload={
+            usePiToolHunkDiff && selectedEdit
+              ? {
+                  before: selectedEdit.before,
+                  after: selectedEdit.after,
+                  source: selectedEdit.source,
+                  toolCallId: selectedEdit.toolCallId,
+                  toolName: selectedEdit.toolName,
+                  hunks: selectedEdit.hunks ?? [],
+                }
+              : undefined
+          }
         />
       </div>
     </div>

@@ -23,10 +23,7 @@ function reduce(
 // Helper to seed a session with diff selection + task path
 function seedFullSession(state: SessionsState, sid: number = 1): SessionsState {
   let s = reduce(state, taskRemembered({ sessionId: sid, taskPath: "/ws/epics/E0001/T001" }));
-  s = reduce(
-    s,
-    cockpitDiffSelected({ sessionId: sid, selection: { turnId: "t1", path: "/a.ts" } }),
-  );
+  s = reduce(s, cockpitDiffSelected({ sessionId: sid, selection: { path: "/a.ts" } }));
   return s;
 }
 
@@ -93,20 +90,20 @@ describe("sessionsSlice — session removed", () => {
 
 describe("sessionsSlice — cockpit diff selection", () => {
   it("sets cockpit diff selection", () => {
-    const sel = { turnId: "t1", path: "/a.ts" };
+    const sel = { path: "/a.ts" };
     const s = reduce(emptyState, cockpitDiffSelected({ sessionId: 1, selection: sel }));
     expect(s.byId[1].cockpitDiffSelection).toEqual(sel);
   });
 
   it("clears cockpit diff selection", () => {
-    const sel = { turnId: "t1", path: "/a.ts" };
+    const sel = { path: "/a.ts" };
     let s = reduce(emptyState, cockpitDiffSelected({ sessionId: 1, selection: sel }));
     s = reduce(s, cockpitDiffSelected({ sessionId: 1, selection: null }));
     expect(s.byId[1].cockpitDiffSelection).toBeNull();
   });
 
   it("disables follow-latest only for explicit user selections", () => {
-    const sel = { turnId: "t1", path: "/a.ts" };
+    const sel = { path: "/a.ts" };
     let s = reduce(
       emptyState,
       cockpitDiffSelected({ sessionId: 1, selection: sel, source: "auto" }),
@@ -133,6 +130,6 @@ describe("sessionsSlice — multi-session isolation", () => {
 
     expect(s.byId[1].taskPath).toBeNull();
     expect(s.byId[2].taskPath).toBe("/ws/epics/E0001/T001");
-    expect(s.byId[2].cockpitDiffSelection).toEqual({ turnId: "t1", path: "/a.ts" });
+    expect(s.byId[2].cockpitDiffSelection).toEqual({ path: "/a.ts" });
   });
 });

@@ -1,8 +1,8 @@
 import { useMemo } from "react";
-import type { CockpitDiffSelection, CockpitTurn, EditRecord } from "../types";
-import { formatTurnClock, relativeTime, workspaceRelativePath } from "../utils";
+import type { CockpitDiffSelection, CockpitSessionFile, EditRecord } from "../types";
+import { relativeTime, workspaceRelativePath } from "../utils";
 import { EmptyState } from "../sharedComponents";
-import { DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
+import { canShowAllEdits, DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
 import { useEditWindow } from "../hooks/useEditWindow";
 import { ReadOnlyDiffViewer } from "./ReadOnlyDiffViewer";
 
@@ -10,25 +10,23 @@ import { ReadOnlyDiffViewer } from "./ReadOnlyDiffViewer";
 
 export function CockpitDiffPane({
   selection,
-  turns,
+  files,
   followLatest = true,
   onFollowLatestChange,
   workspaceRoot = null,
 }: {
   selection: CockpitDiffSelection | null;
-  turns: CockpitTurn[];
+  files: CockpitSessionFile[];
   followLatest?: boolean;
   onFollowLatestChange?: (enabled: boolean) => void;
   workspaceRoot?: string | null;
 }) {
   const selectedFile = useMemo(() => {
     if (!selection) return null;
-    const turn = turns.find((candidate) => candidate.turnId === selection.turnId);
-    const file = turn?.files[selection.path];
-    return turn && file ? { turn, file } : null;
-  }, [selection, turns]);
-  const edits = selectedFile?.file.edits ?? [];
-  const canShowTotalDiff = !edits.some((edit) => edit.source === "pi-rpc-tool-result-diff");
+    return files.find((candidate) => candidate.path === selection.path) ?? null;
+  }, [selection, files]);
+  const edits = selectedFile?.edits ?? [];
+  const canShowTotalDiff = canShowAllEdits(edits);
   const {
     visibleEdits,
     olderCount,
@@ -60,7 +58,7 @@ export function CockpitDiffPane({
 
   if (!selection || !selectedFile) {
     return (
-      <EmptyState title="Pick a file" body="Select a file from a turn to inspect its diff here." />
+      <EmptyState title="Pick a file" body="Select a session file to inspect its edits here." />
     );
   }
 
@@ -68,7 +66,7 @@ export function CockpitDiffPane({
     return (
       <EmptyState
         title="No inline diff"
-        body="This file was captured as touched, but no before/after diff payload is available for the selected turn."
+        body="This file was captured as touched, but no before/after diff payload is available for the session."
       />
     );
   }
@@ -78,11 +76,11 @@ export function CockpitDiffPane({
       <div className="task-cockpit-diff-meta">
         <div>
           <div className="task-cockpit-diff-title">
-            {selectedFile.file.path.split("/").pop() ?? selectedFile.file.path}
+            {selectedFile.path.split("/").pop() ?? selectedFile.path}
           </div>
           <div className="task-cockpit-diff-subtitle">
-            {workspaceRelativePath(selectedFile.file.path, workspaceRoot)} · turn{" "}
-            {formatTurnClock(selectedFile.turn.startedTs)}
+            {workspaceRelativePath(selectedFile.path, workspaceRoot)} · {edits.length} edit
+            {edits.length === 1 ? "" : "s"} across this Pi session
           </div>
         </div>
         <div className="task-cockpit-diff-actions">
@@ -138,7 +136,7 @@ export function CockpitDiffPane({
             className={`agent-diff-edit-tab total${selectedEditIdx === "total" ? " active" : ""}`}
             onClick={() => setSelectedEditIdx("total")}
           >
-            ∑ total
+            All edits
           </button>
         ) : null}
       </div>

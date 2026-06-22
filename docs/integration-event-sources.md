@@ -41,7 +41,7 @@ Native Pi RPC mode emits GUI-internal Tauri events directly from `src-tauri/src/
 | `pi-rpc:file-editing`                                                            | `tool_execution_start` for `edit` / `write`          | Sets cockpit `editingNowPath` for the numeric Pi RPC cockpit session.                                                          |
 | `pi-rpc:file-edited`                                                             | `tool_execution_end` for successful `edit` / `write` | Records deterministic before/after diff models plus hunk metadata in cockpit session activity and refreshes touched open tabs. |
 
-For successful `edit`, `diffPayload` is built from Pi's own `tool_execution_end.result.details.diff`, not from a parent-side filesystem preimage read. These hunk/context models use `source: "pi-rpc-tool-result-diff"`; cockpit displays individual edit diffs in Monaco and hides `∑ total` because aggregate full-file comparison would be invalid. `write` uses the file-edit finalizer path and records write/new-file ranges.
+For successful `edit`, `diffPayload` is built from Pi's own `tool_execution_end.result.details.diff`, not from a parent-side filesystem preimage read. These hunk/context models use `source: "pi-rpc-tool-result-diff"`; cockpit displays individual edit diffs in Monaco and hides `All edits` because aggregate full-file comparison would be invalid. `write` uses the file-edit finalizer path and records write/new-file ranges. Deletion diffs are shown only when the Pi edit/write pipeline emits a truthful before/after payload (before non-empty, after empty); shell `rm`, watcher-only deletes, and non-Pi paths are intentionally unsupported for Cockpit Diff deletion rendering.
 
 ---
 

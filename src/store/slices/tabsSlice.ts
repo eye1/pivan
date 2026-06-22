@@ -9,7 +9,7 @@ import type {
 } from "../../types";
 import { buildTabId } from "../../parsers/path-helpers";
 import { inferLanguage } from "../../parsers/path-helpers";
-import { initialWindowStart } from "../../lib/cockpit";
+import { canShowAllEdits, initialWindowStart } from "../../lib/cockpit";
 
 // Tabs slice — owns open tabs, active tab, markdown mode settings.
 // Largest slice (~400 LOC). Editor content per-keystroke stays local (A4);
@@ -195,7 +195,7 @@ export const tabsSlice = createSlice({
         isReadOnly: true,
         kind: "agent-diff",
         agentDiffEdits: edits,
-        agentDiffSelectedIndex: edits.length > 1 ? "total" : 0,
+        agentDiffSelectedIndex: canShowAllEdits(edits) ? "total" : Math.max(0, edits.length - 1),
         agentDiffWindowStart: initialWindowStart(edits.length),
       };
       if (!state.byId[tabId]) state.order.push(tabId);

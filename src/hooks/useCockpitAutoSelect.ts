@@ -8,7 +8,7 @@ import type { CockpitDiffSelection } from "../types";
 function sameSelection(a: CockpitDiffSelection | null, b: CockpitDiffSelection | null): boolean {
   if (a === null && b === null) return true;
   if (a === null || b === null) return false;
-  return a.turnId === b.turnId && a.path === b.path;
+  return a.path === b.path;
 }
 
 /** Watches selectDesiredCockpitDiff and dispatches cockpitDiffSelected when desired ≠ current. */

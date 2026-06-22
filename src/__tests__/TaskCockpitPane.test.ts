@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { getVisibleTurns, isHarnessReviewPath } from "../lib/cockpit";
+import { getSessionFiles } from "../lib/cockpit";
 import { makeCockpitTurn } from "./factories";
 
-describe("getVisibleTurns", () => {
-  it("keeps touched-file placeholders even when files have no captured diffs", () => {
+describe("getSessionFiles cockpit projection", () => {
+  it("keeps touched-file placeholders out of the Diff panel when no captured diffs exist", () => {
     const hiddenTurn = makeCockpitTurn({
       turnId: "turn-hidden",
       files: {
@@ -27,10 +27,12 @@ describe("getVisibleTurns", () => {
       },
     });
 
-    expect(getVisibleTurns([hiddenTurn, visibleTurn])).toEqual([hiddenTurn, visibleTurn]);
+    expect(getSessionFiles([hiddenTurn, visibleTurn]).map((file) => file.path)).toEqual([
+      "/src/with-diff.ts",
+    ]);
   });
 
-  it("filters harness/task-management files out of reviewable turns", () => {
+  it("filters harness/task-management files out of session files", () => {
     const harnessTurn = makeCockpitTurn({
       turnId: "turn-harness",
       files: {
@@ -54,58 +56,45 @@ describe("getVisibleTurns", () => {
       },
     });
 
-    expect(
-      isHarnessReviewPath(
-        harnessTurn.files[
-          "/workspace/epics/E0007-repohub-gui/T038-remaining-known-fixes-batch/checklist.md"
-        ]!.path,
-      ),
-    ).toBe(true);
-    expect(getVisibleTurns([harnessTurn, codeTurn]).map((turn) => turn.turnId)).toEqual([
-      "turn-code",
+    expect(getSessionFiles([harnessTurn, codeTurn]).map((file) => file.path)).toEqual([
+      "/workspace/repohub-gui/src/App.tsx",
     ]);
   });
 
-  it("keeps turn order for reviewable turns", () => {
-    const newerVisibleTurn = makeCockpitTurn({
+  it("sorts session files by latest edit while preserving per-file chronological edits", () => {
+    const newerTurn = makeCockpitTurn({
       turnId: "turn-newer",
       startedTs: 2000,
       files: {
-        "/src/newer.ts": {
-          path: "/src/newer.ts",
+        "/src/same.ts": {
+          path: "/src/same.ts",
           firstEditTs: 2000,
           lastEditTs: 2001,
-          edits: [{ ts: 2001, before: "x", after: "y" }],
+          edits: [{ ts: 2001, before: "b", after: "c" }],
+        },
+        "/src/newer.ts": {
+          path: "/src/newer.ts",
+          firstEditTs: 2100,
+          lastEditTs: 2101,
+          edits: [{ ts: 2101, before: "x", after: "y" }],
         },
       },
     });
-    const hiddenTurn = makeCockpitTurn({
-      turnId: "turn-hidden",
-      startedTs: 1500,
-      files: {
-        "/src/no-diff.ts": {
-          path: "/src/no-diff.ts",
-          firstEditTs: 1500,
-          lastEditTs: 1501,
-          edits: [],
-        },
-      },
-    });
-    const olderVisibleTurn = makeCockpitTurn({
+    const olderTurn = makeCockpitTurn({
       turnId: "turn-older",
       startedTs: 1000,
       files: {
-        "/src/older.ts": {
-          path: "/src/older.ts",
+        "/src/same.ts": {
+          path: "/src/same.ts",
           firstEditTs: 1000,
           lastEditTs: 1001,
-          edits: [{ ts: 1001, before: "m", after: "n" }],
+          edits: [{ ts: 1001, before: "a", after: "b" }],
         },
       },
     });
 
-    expect(
-      getVisibleTurns([newerVisibleTurn, hiddenTurn, olderVisibleTurn]).map((turn) => turn.turnId),
-    ).toEqual(["turn-newer", "turn-hidden", "turn-older"]);
+    const files = getSessionFiles([newerTurn, olderTurn]);
+    expect(files.map((file) => file.path)).toEqual(["/src/newer.ts", "/src/same.ts"]);
+    expect(files[1].edits.map((edit) => edit.before)).toEqual(["a", "b"]);
   });
 });

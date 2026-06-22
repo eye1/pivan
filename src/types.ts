@@ -368,6 +368,18 @@ export type CockpitTurnFile = {
   edits: EditRecord[];
 };
 
+export type CockpitSessionFile = {
+  path: string;
+  firstEditTs: number;
+  lastEditTs: number;
+  edits: EditRecord[];
+  editCount: number;
+  hasWrite: boolean;
+  hasNewFile: boolean;
+  hasDelete: boolean;
+  hunkCount: number;
+};
+
 export type CockpitTurn = {
   turnId: string;
   cockpitSessionId: number;
@@ -385,7 +397,6 @@ export type SessionActivity = {
 };
 
 export type CockpitDiffSelection = {
-  turnId: string;
   path: string;
 };
 

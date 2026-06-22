@@ -1,12 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
-import type { CockpitDiffSelection, CockpitTurn, EditRecord } from "../types";
-import { makeCockpitTurn, makeTurnFile } from "./factories";
-
-// ---------------------------------------------------------------------------
-// CockpitDiffPane component rendering
-// ---------------------------------------------------------------------------
+import type { CockpitDiffSelection, CockpitSessionFile, EditRecord } from "../types";
+import { makeEditRecord } from "./factories";
 
 const { mockReadOnlyDiffViewer } = vi.hoisted(() => ({
   mockReadOnlyDiffViewer: vi.fn(
@@ -59,29 +55,29 @@ vi.mock("../hooks/useEditWindow", () => ({
   }),
 }));
 
-vi.mock("../parsers", () => ({
-  inferLanguage: vi.fn(() => "typescript"),
-}));
-
 vi.mock("../utils", () => ({
-  formatTurnClock: vi.fn(() => "12:00 AM"),
   relativeTime: vi.fn(() => "1m ago"),
   workspaceRelativePath: vi.fn(() => "repohub-gui/src/App.tsx"),
 }));
 
-function makeTurnWithEdits(editCount: number, source?: EditRecord["source"]): CockpitTurn {
-  const file = makeTurnFile("/ws/repohub-gui/src/App.tsx", editCount);
-  if (source) {
-    file.edits = file.edits.map((edit) => ({ ...edit, source }));
-  }
-  return makeCockpitTurn({
-    turnId: "turn-1",
-    startedTs: 1000,
-    files: {
-      "/ws/repohub-gui/src/App.tsx": file,
-    },
-  });
+function makeSessionFile(editCount: number, source?: EditRecord["source"]): CockpitSessionFile {
+  const edits = Array.from({ length: editCount }, (_, i) =>
+    makeEditRecord(1000 + i * 100, i === 0 ? "before 0" : `after ${i - 1}`, `after ${i}`),
+  ).map((edit) => (source ? { ...edit, source } : edit));
+  return {
+    path: "/ws/repohub-gui/src/App.tsx",
+    firstEditTs: edits[0]?.ts ?? 0,
+    lastEditTs: edits[edits.length - 1]?.ts ?? 0,
+    edits,
+    editCount: edits.length,
+    hasWrite: false,
+    hasNewFile: false,
+    hasDelete: false,
+    hunkCount: edits.reduce((total, edit) => total + (edit.hunks?.length ?? 0), 0),
+  };
 }
+
+const selection: CockpitDiffSelection = { path: "/ws/repohub-gui/src/App.tsx" };
 
 describe("CockpitDiffPane component", () => {
   beforeEach(() => {
@@ -89,34 +85,24 @@ describe("CockpitDiffPane component", () => {
   });
 
   it("shows 'Pick a file' empty state when selection is null", () => {
-    render(<CockpitDiffPane selection={null} turns={[]} />);
+    render(<CockpitDiffPane selection={null} files={[]} />);
     expect(screen.getByText("Pick a file")).toBeDefined();
-    expect(screen.getByText(/Select a file from a turn/)).toBeDefined();
+    expect(screen.getByText(/Select a session file/)).toBeDefined();
   });
 
-  it("shows 'Pick a file' empty state when selection turn not found in turns", () => {
-    const selection: CockpitDiffSelection = { turnId: "nonexistent", path: "/src/App.tsx" };
-    render(<CockpitDiffPane selection={selection} turns={[]} />);
+  it("shows 'Pick a file' empty state when selection path is not in session files", () => {
+    render(<CockpitDiffPane selection={{ path: "/src/App.tsx" }} files={[]} />);
     expect(screen.getByText("Pick a file")).toBeDefined();
   });
 
   it("shows 'No inline diff' state when selected file has zero edits", () => {
-    const turn = makeTurnWithEdits(0);
-    const selection: CockpitDiffSelection = {
-      turnId: "turn-1",
-      path: "/ws/repohub-gui/src/App.tsx",
-    };
-    render(<CockpitDiffPane selection={selection} turns={[turn]} />);
+    const file = makeSessionFile(0);
+    render(<CockpitDiffPane selection={selection} files={[file]} />);
     expect(screen.getByText("No inline diff")).toBeDefined();
   });
 
-  it("renders edit tabs when edits exist", () => {
-    const turn = makeTurnWithEdits(3);
-    const selection: CockpitDiffSelection = {
-      turnId: "turn-1",
-      path: "/ws/repohub-gui/src/App.tsx",
-    };
-    render(<CockpitDiffPane selection={selection} turns={[turn]} />);
+  it("renders edit tabs and safe All edits when full-file edits form a continuous chain", () => {
+    render(<CockpitDiffPane selection={selection} files={[makeSessionFile(3)]} />);
     const diff = screen.getByTestId("cockpit-read-only-diff-viewer");
     expect(diff).toBeDefined();
     expect(diff.getAttribute("data-original")).toBe("original content");
@@ -124,15 +110,12 @@ describe("CockpitDiffPane component", () => {
     expect(diff.getAttribute("data-split-view")).toBe("false");
     expect(diff.getAttribute("data-has-line-click")).toBe("false");
     expect(screen.queryByText(/Click line numbers to add review comments/)).toBeNull();
-    // Should show the total button for multi-edit files
-    expect(screen.getByText("∑ total")).toBeDefined();
+    expect(screen.getByText("All edits")).toBeDefined();
   });
 
-  it("hides total button and passes hunk line data for hunk-sourced Pi tool-result diffs", () => {
-    const turn = makeTurnWithEdits(3, "pi-rpc-tool-result-diff");
-    turn.files["/ws/repohub-gui/src/App.tsx"]!.edits = turn.files[
-      "/ws/repohub-gui/src/App.tsx"
-    ]!.edits.map((edit) => ({
+  it("hides All edits and passes hunk line data for hunk-sourced Pi tool-result diffs", () => {
+    const file = makeSessionFile(3, "pi-rpc-tool-result-diff");
+    file.edits = file.edits.map((edit) => ({
       ...edit,
       toolName: "edit",
       hunks: [
@@ -147,52 +130,41 @@ describe("CockpitDiffPane component", () => {
         },
       ],
     }));
-    const selection: CockpitDiffSelection = {
-      turnId: "turn-1",
-      path: "/ws/repohub-gui/src/App.tsx",
-    };
-    render(<CockpitDiffPane selection={selection} turns={[turn]} />);
-    expect(screen.queryByText("∑ total")).toBeNull();
+    file.hunkCount = 3;
+    render(<CockpitDiffPane selection={selection} files={[file]} />);
+    expect(screen.queryByText("All edits")).toBeNull();
     expect(screen.getByTestId("pi-tool-diff-cockpit")).toBeDefined();
     expect(screen.getByTestId("pi-tool-diff-cockpit").getAttribute("data-has-hunk-payload")).toBe(
       "true",
     );
   });
 
-  it("displays cockpit diff paths relative to the workspace root", () => {
-    const turn = makeTurnWithEdits(1);
-    const selection: CockpitDiffSelection = {
-      turnId: "turn-1",
-      path: "/ws/repohub-gui/src/App.tsx",
-    };
-    render(<CockpitDiffPane selection={selection} turns={[turn]} workspaceRoot="/ws" />);
+  it("hides All edits when before/after chain continuity is broken", () => {
+    const file = makeSessionFile(2);
+    file.edits[1] = { ...file.edits[1]!, before: "not previous after" };
+    render(<CockpitDiffPane selection={selection} files={[file]} />);
+    expect(screen.queryByText("All edits")).toBeNull();
+  });
 
+  it("displays cockpit diff paths relative to the workspace root", () => {
+    render(
+      <CockpitDiffPane selection={selection} files={[makeSessionFile(1)]} workspaceRoot="/ws" />,
+    );
     expect(screen.getByText(/repohub-gui\/src\/App\.tsx/)).toBeDefined();
   });
 
   it("does not render review/comment affordances in the diff pane header", () => {
-    const turn = makeTurnWithEdits(1);
-    const selection: CockpitDiffSelection = {
-      turnId: "turn-1",
-      path: "/ws/repohub-gui/src/App.tsx",
-    };
-    render(<CockpitDiffPane selection={selection} turns={[turn]} />);
-
+    render(<CockpitDiffPane selection={selection} files={[makeSessionFile(1)]} />);
     expect(screen.queryByText(/Review/)).toBeNull();
     expect(screen.queryByText(/add comments/i)).toBeNull();
   });
 
   it("renders and toggles the follow-latest affordance", () => {
-    const turn = makeTurnWithEdits(1);
-    const selection: CockpitDiffSelection = {
-      turnId: "turn-1",
-      path: "/ws/repohub-gui/src/App.tsx",
-    };
     const onFollowLatestChange = vi.fn();
     render(
       <CockpitDiffPane
         selection={selection}
-        turns={[turn]}
+        files={[makeSessionFile(1)]}
         followLatest={false}
         onFollowLatestChange={onFollowLatestChange}
       />,
@@ -203,22 +175,12 @@ describe("CockpitDiffPane component", () => {
   });
 
   it("shows newer overflow button when more than 5 edits", () => {
-    const turn = makeTurnWithEdits(8);
-    const selection: CockpitDiffSelection = {
-      turnId: "turn-1",
-      path: "/ws/repohub-gui/src/App.tsx",
-    };
-    render(<CockpitDiffPane selection={selection} turns={[turn]} />);
+    render(<CockpitDiffPane selection={selection} files={[makeSessionFile(8)]} />);
     expect(screen.getByText(/newer/)).toBeDefined();
   });
 
   it("does not show newer overflow when 5 or fewer edits", () => {
-    const turn = makeTurnWithEdits(3);
-    const selection: CockpitDiffSelection = {
-      turnId: "turn-1",
-      path: "/ws/repohub-gui/src/App.tsx",
-    };
-    render(<CockpitDiffPane selection={selection} turns={[turn]} />);
+    render(<CockpitDiffPane selection={selection} files={[makeSessionFile(3)]} />);
     expect(screen.queryByText(/newer/)).toBeNull();
     expect(screen.queryByText(/older/)).toBeNull();
   });

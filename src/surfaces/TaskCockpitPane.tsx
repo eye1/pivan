@@ -9,13 +9,13 @@ import {
   selectCockpitChecklist,
   selectCockpitTrace,
   selectCockpitPlan,
+  selectCockpitSessionFiles,
 } from "../store/selectors/cockpitSelectors";
 import { selectPiRpcActivityLogForSession } from "../store/selectors/piRpcSelectors";
 import {
   selectLiveCockpitSessionId,
   selectLivePiRpcSessionId,
   selectEditingNowPath,
-  selectTurns,
 } from "../store/selectors/harnessSelectors";
 import {
   selectCockpitDiffSelection,
@@ -47,9 +47,8 @@ import {
   ChecklistStructuredPane,
 } from "../components/StructuredChecklistPane";
 import { TracePreviewPane } from "../components/StructuredTracePane";
-import { CockpitTurnTimeline } from "../components/CockpitTurnTimeline";
+import { CockpitSessionFileList } from "../components/CockpitSessionFileList";
 import { ActivityEntry, PiTextBody } from "../components/PiActivityEntry";
-import { getTurnFiles, getVisibleTurns } from "../lib/cockpit";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
 import { workspaceRelativePath } from "../utils";
 import { CockpitGeneralWidgets } from "../components/CockpitGeneralWidgets";
@@ -157,7 +156,7 @@ export function TaskCockpitPane() {
   const liveCockpitSessionId = useAppSelector(selectLiveCockpitSessionId);
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
   const editingNowPath = useAppSelector(selectEditingNowPath);
-  const turns = useAppSelector(selectTurns);
+  const cockpitSessionFiles = useAppSelector(selectCockpitSessionFiles);
   const piRpcActivityLog = useAppSelector((s: RootState) =>
     selectPiRpcActivityLogForSession(s, livePiRpcSessionId),
   );
@@ -195,7 +194,6 @@ export function TaskCockpitPane() {
   const planTab = makeArtifactTab("task-cockpit-plan", planPath, planContent, "plan.md");
   const structuredChecklist = checklistTab ? parseChecklistDocument(checklistContent) : null;
   const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
-  const visibleTurns = useMemo(() => getVisibleTurns(turns), [turns]);
   const aiSessionContext = useMemo(
     () => deriveAiSessionContext(piRpcActivityLog),
     [piRpcActivityLog],
@@ -433,8 +431,8 @@ export function TaskCockpitPane() {
 
   function renderTimeline() {
     return (
-      <CockpitTurnTimeline
-        turns={visibleTurns}
+      <CockpitSessionFileList
+        files={cockpitSessionFiles}
         selected={cockpitDiffSelection}
         onSelect={selectDiff}
         onRevealFile={(filePath) => dispatch(revealFileInProjectBrowser({ filePath }))}
@@ -448,7 +446,7 @@ export function TaskCockpitPane() {
     return (
       <CockpitDiffPane
         selection={cockpitDiffSelection}
-        turns={visibleTurns}
+        files={cockpitSessionFiles}
         followLatest={cockpitFollowLatest}
         onFollowLatestChange={(enabled) => {
           if (liveCockpitSessionId !== null)
@@ -786,13 +784,7 @@ export function TaskCockpitPane() {
     }
   }
 
-  const diffFileCount = useMemo(() => {
-    const paths = new Set<string>();
-    for (const turn of visibleTurns) {
-      for (const file of getTurnFiles(turn)) paths.add(file.path);
-    }
-    return paths.size;
-  }, [visibleTurns]);
+  const diffFileCount = cockpitSessionFiles.length;
   const activeArtifact =
     activeCockpitTab === "checklist"
       ? { task, fileName: "checklist.md", enabled: Boolean(task) }

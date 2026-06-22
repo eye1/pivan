@@ -69,15 +69,11 @@ describe("useCockpitAutoSelect", () => {
   it("auto-selects newest edited file when no current selection exists", () => {
     const store = createStore();
     seedTurn(store);
-    const before = store.getState();
-    const newest = before.harness.sessionActivity[1]?.turns[0];
-    expect(newest).toBeDefined();
-
     renderHook(() => useCockpitAutoSelect(1), { wrapper: wrapper(store) });
 
     const state = store.getState();
     const selection = state.sessions.byId[1]?.cockpitDiffSelection;
-    expect(selection).toEqual({ turnId: newest!.turnId, path: "/a.ts" });
+    expect(selection).toEqual({ path: "/a.ts" });
   });
 
   it("does not dispatch when desired === current", () => {
@@ -85,24 +81,15 @@ describe("useCockpitAutoSelect", () => {
     seedTurn(store);
 
     // Pre-set current selection to match what the selector will return
-    const state = store.getState();
-    const turns = state.harness.sessionActivity[1]?.turns ?? [];
-    const newest = turns[0];
-    expect(newest).toBeDefined();
-
-    // Set current selection = newest file (which is what the selector returns)
     store.dispatch({
       type: "sessions/cockpitDiffSelected",
-      payload: { sessionId: 1, selection: { turnId: newest.turnId, path: "/a.ts" } },
+      payload: { sessionId: 1, selection: { path: "/a.ts" } },
     });
 
     renderHook(() => useCockpitAutoSelect(1), { wrapper: wrapper(store) });
 
     // Selection should still be the same (no re-dispatch)
     const after = store.getState();
-    expect(after.sessions.byId[1]?.cockpitDiffSelection).toEqual({
-      turnId: newest.turnId,
-      path: "/a.ts",
-    });
+    expect(after.sessions.byId[1]?.cockpitDiffSelection).toEqual({ path: "/a.ts" });
   });
 });

@@ -73,8 +73,8 @@ vi.mock("../components/StructuredTracePane", () => ({
   TracePreviewPane: vi.fn(() => <div data-testid="trace-pane" />),
 }));
 
-vi.mock("../components/CockpitTurnTimeline", () => ({
-  CockpitTurnTimeline: vi.fn(() => <div data-testid="turn-timeline" />),
+vi.mock("../components/CockpitSessionFileList", () => ({
+  CockpitSessionFileList: vi.fn(() => <div data-testid="session-file-list" />),
 }));
 
 vi.mock("../components/CockpitDiffPane", () => ({
@@ -667,7 +667,7 @@ describe("TaskCockpitPane — with data", () => {
 
     expect(screen.queryByText("Files read")).toBeNull();
     expect(screen.queryByText("Files touched")).toBeNull();
-    expect(screen.queryByTestId("turn-timeline")).toBeNull();
+    expect(screen.queryByTestId("session-file-list")).toBeNull();
     const quadrants = document.querySelectorAll(
       ".task-cockpit-general-grid > .task-cockpit-general-quadrant",
     );
@@ -1358,7 +1358,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.queryByText("Files touched")).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: /Diff/i }));
-    expect(screen.getByTestId("turn-timeline")).toBeTruthy();
+    expect(screen.getByTestId("session-file-list")).toBeTruthy();
     expect(screen.getAllByText("1").length).toBeGreaterThan(0);
     expect(screen.queryByText("checklist.md")).toBeNull();
   });

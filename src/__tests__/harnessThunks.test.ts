@@ -233,7 +233,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     setupLivePiRpcSession(store, 1);
     store.dispatch({
       type: "sessions/cockpitDiffSelected",
-      payload: { sessionId: 1, selection: { turnId: "old-turn", path: "/ws/old.ts" } },
+      payload: { sessionId: 1, selection: { path: "/ws/old.ts" } },
     });
     store.dispatch(
       diffRecordUpserted({

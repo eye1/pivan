@@ -294,13 +294,16 @@ describe("tabsSlice — diff and message tabs", () => {
     );
     state = tabsSlice.reducer(
       state,
-      agentDiffTabOpened({ path: "/ws/a.ts", edits: [edit, { ...edit, ts: 2 }] }),
+      agentDiffTabOpened({
+        path: "/ws/a.ts",
+        edits: [edit, { ...edit, ts: 2, before: "new", after: "newer" }],
+      }),
     );
     const tabId = "agent-diff:/ws/a.ts";
 
     expect(state.byId[tabId]).toMatchObject({
       kind: "agent-diff",
-      agentDiffEdits: [edit, { ...edit, ts: 2 }],
+      agentDiffEdits: [edit, { ...edit, ts: 2, before: "new", after: "newer" }],
       agentDiffSelectedIndex: "total",
       agentDiffWindowStart: 0,
     });

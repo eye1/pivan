@@ -177,6 +177,7 @@ vi.mock("../lib/cockpit", () => ({
     };
   },
   initialWindowStart: () => 0,
+  canShowAllEdits: () => true,
 }));
 
 vi.mock("../lib/format", () => ({
