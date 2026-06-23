@@ -169,6 +169,22 @@ describe("kanbanScheduler", () => {
     ).toContain("cockpit session 7 / Pi RPC session kanban-task-workflow-1");
   });
 
+  it("renders workspace-repo worktree preflight instructions in one-session prompts", () => {
+    const prompt = renderSingleCardDispatcherPrompt({
+      task: task(),
+      metadata: metadata(),
+      runId: "workflow-1",
+      deadline: "2026-06-05 10:30",
+    });
+
+    expect(prompt).toContain("For workspace-repo (`km-repo-tasks`) source changes");
+    expect(prompt).toContain("repos/_worktrees/km-repo-tasks/<branch>/");
+    expect(prompt).toContain(
+      "do not run `git checkout -b` or `git switch -c` in the primary workspace checkout",
+    );
+    expect(prompt).toContain("stop if the primary workspace checkout is already off `main`");
+  });
+
   it("builds a one-session task-run prompt from task metadata", () => {
     const prompt = buildSingleCardDispatcherPrompt({
       task: task(),
