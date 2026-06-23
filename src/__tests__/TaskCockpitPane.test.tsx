@@ -244,10 +244,10 @@ describe("TaskCockpitPane — smoke", () => {
     expect(generalTab.textContent).toContain("🧭");
     expect(generalTab.textContent).not.toContain("⌁");
     expect(screen.getByRole("button", { name: /Checklist/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Trace/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Trace" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Plan/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Diff/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Latest AI/i })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /AI Trace/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Details/i })).toBeTruthy();
     const tabLabels = Array.from(document.querySelectorAll(".task-cockpit-tab")).map((tab) =>
       tab.textContent?.replace(/^[^A-Za-z]+/, ""),
@@ -259,7 +259,7 @@ describe("TaskCockpitPane — smoke", () => {
       "Trace",
       "Plan",
       "Diff",
-      "Latest AI",
+      "AI Trace",
       "Details",
     ]);
     expect(screen.queryByRole("button", { name: /Review/i })).toBeNull();
@@ -616,7 +616,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-general-quadrant-ai")).toBeNull();
     expect(document.querySelector(".task-cockpit-general-quadrant-markdown")).toBeTruthy();
     expect(screen.getByText("Markdown files read")).toBeTruthy();
-    expect(screen.queryByText("Latest AI message")).toBeNull();
+    expect(screen.queryByRole("heading", { name: /^AI Trace$/ })).toBeNull();
     expect(document.querySelector(".task-cockpit-general-quadrant-context")).toBeTruthy();
     expect(document.querySelector(".task-cockpit-general-quadrant-failed")).toBeTruthy();
     expect(document.querySelector(".task-cockpit-general-quadrant-tools")).toBeTruthy();
@@ -889,7 +889,7 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
-    expect(screen.queryByText("Latest AI message")).toBeNull();
+    expect(screen.queryByRole("heading", { name: /^AI Trace$/ })).toBeNull();
     expect(screen.queryByText(/Here is the \*\*latest\*\* assistant answer/)).toBeNull();
     expect(screen.getByText("Markdown files read")).toBeTruthy();
     expect(screen.getByText("plan.md")).toBeTruthy();
@@ -955,8 +955,8 @@ describe("TaskCockpitPane — with data", () => {
       "chars",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
-    expect(screen.getByText("Latest AI message")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    expect(screen.getByRole("heading", { name: /^AI Trace$/ })).toBeTruthy();
     const richLatestAi = document.querySelector(".task-cockpit-ai-message-rich");
     expect(richLatestAi?.textContent).toContain("Here is the latest assistant answer");
     expect(richLatestAi?.querySelector("strong")?.textContent).toBe("latest");
@@ -975,7 +975,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "text", delta: "Latest assistant answer", ts: 2000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
     const counts = screen.getByLabelText("AI message counts");
     expect(counts.textContent).toContain("Assistant 2");
     expect(counts.textContent).toContain("Thinking 1");
@@ -989,7 +989,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "text", delta: "Second assistant answer", ts: 2000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
     const counts = screen.getByLabelText("AI message counts");
     expect(counts.textContent).toContain("Assistant 2");
     expect(counts.textContent).toContain("Thinking 0");
@@ -1003,7 +1003,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "text", delta: "Newest assistant answer", ts: 3000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
     expect(screen.getByText(/Newest assistant answer/)).toBeTruthy();
     expect(screen.getByText("Pinned to latest")).toBeTruthy();
     expect(screen.getByText("Message 1 of 3")).toBeTruthy();
@@ -1054,7 +1054,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "text", delta: "Latest assistant answer", ts: 2000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
     fireEvent.click(screen.getByRole("button", { name: "Previous AI message" }));
     expect(screen.getByText(/Older assistant answer/)).toBeTruthy();
     expect(screen.getByText("Browsing history")).toBeTruthy();
@@ -1098,7 +1098,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
     expect(document.querySelector(".task-cockpit-ai-message-plain")?.textContent).toContain(
       "Streaming **plain** assistant",
     );
@@ -1111,7 +1111,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "thinking", delta: "Latest thinking fallback", complete: true, ts: 2000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
     const counts = screen.getByLabelText("AI message counts");
     expect(counts.textContent).toContain("Assistant 0");
     expect(counts.textContent).toContain("Thinking 2");
@@ -1137,7 +1137,7 @@ describe("TaskCockpitPane — with data", () => {
       { type: "thinking", delta: "Latest thinking fallback", complete: true, ts: 2000 },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
     fireEvent.click(screen.getByLabelText("Thinking 2"));
     expect(screen.getByText(/Latest thinking fallback/)).toBeTruthy();
 
@@ -1164,7 +1164,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
     fireEvent.click(screen.getByLabelText("Tool Calls 1"));
 
     const card = document.querySelector(".task-cockpit-ai-message-card");
@@ -1219,7 +1219,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
     fireEvent.click(screen.getByRole("button", { name: "external" }));
 
     await waitFor(() => expect(openUrl).toHaveBeenCalledWith("https://example.com"));
@@ -1234,7 +1234,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
     const rawUrl = screen.getByRole("button", {
       name: "https://github.com/spletnik/repohub-gui/pull/64",
     });
@@ -1287,7 +1287,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     });
 
-    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
     fireEvent.click(screen.getByRole("button", { name: "workspace" }));
     fireEvent.click(screen.getByRole("button", { name: "file" }));
 
@@ -1307,7 +1307,7 @@ describe("TaskCockpitPane — with data", () => {
       },
     ]);
 
-    fireEvent.click(screen.getByRole("button", { name: /Latest AI/i }));
+    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
     const unsafe = screen.getByText("unsafe");
     expect(unsafe.tagName).toBe("SPAN");
     expect(screen.queryByRole("button", { name: "unsafe" })).toBeNull();

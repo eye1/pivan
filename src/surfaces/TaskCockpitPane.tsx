@@ -83,7 +83,7 @@ const COCKPIT_TABS = [
   { id: "trace", label: "Trace", icon: "🕘" },
   { id: "plan", label: "Plan", icon: "📝" },
   { id: "diff", label: "Diff", icon: "Δ" },
-  { id: "ai", label: "Latest AI", icon: "💬" },
+  { id: "ai", label: "AI Trace", icon: "💬" },
   { id: "details", label: "Details", icon: "ℹ️" },
 ] as const;
 
@@ -575,7 +575,7 @@ export function TaskCockpitPane() {
       <section className="cockpit-session-widget task-cockpit-ai-message-tab-widget">
         <div className="cockpit-session-widget-header">
           <div>
-            <h3>Latest AI message</h3>
+            <h3>AI Trace</h3>
             <p>
               {selectedAiMessage
                 ? selectedAiMessageIsStreaming
