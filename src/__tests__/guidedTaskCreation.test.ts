@@ -103,6 +103,10 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("After creation, provide a post-creation summary");
     expect(prompt).toContain("harness/process findings must follow the E0001 proposal guidance");
     expect(prompt).toContain(".agents/skills/rh-task/e0001-proposals.md");
+    expect(prompt).toContain("E0001 (harness-improvements) target epic distinction");
+    expect(prompt).toContain("complete creation contract is the approval");
+    expect(prompt).toContain("no separate 🔵 Proposed gate");
+    expect(prompt).toContain("friction-scan-surfaced harness findings route to 🔵 Proposed");
     expect(prompt).not.toContain("E0006 proposed-stub rules");
     expect(prompt).toContain(
       "summarize the actual scan as a concise ranked findings/recommendations list",
@@ -260,6 +264,9 @@ describe("guided task creation prompt", () => {
       expect(prompt).toContain("Do not copy the full acceptance criteria");
       expect(prompt).toContain("checklist notes should be compact pointers, not a second plan");
       expect(prompt).toContain("Keep v1/trace.md as the running execution log");
+      expect(prompt).toContain("E0001 (harness-improvements) target epic distinction");
+      expect(prompt).toContain("complete creation contract is the approval");
+      expect(prompt).toContain("no separate 🔵 Proposed gate");
       expect(prompt).not.toContain("Operator confirmation to create the final ticket");
       expect(prompt).not.toContain("Final ticket confirmation protocol");
       expect(prompt).not.toContain("final_confirmation");
