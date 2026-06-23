@@ -69,7 +69,7 @@ Thunks may dispatch multiple actions only for multi-fact IO transactions, such a
 Pi RPC, file-watcher, native git, and backend events write only domain/session facts such as:
 
 - `harnessSlice.sessionStatuses`, `sessionActivity`, Pi RPC session registration/context;
-- `sessionsSlice` cockpit task path, diff selection/follow flag, checklist/trace/plan content;
+- `sessionsSlice` cockpit task path, diff selection/follow flag, checklist/trace/friction/plan content;
 - `piRpcSlice` connection, running, activity, active question, and error facts;
 - `diffRecordsSlice`, `workspaceSlice`, `tabsSlice` content refreshes, and `gitSlice` status/diff/native-sync facts;
 - `ciMonitorSlice` CI sweep and PR/workspace health snapshots.
@@ -207,15 +207,15 @@ Rust emits `file-changed`, `directory-changed`, and `git-metadata-changed` event
 
 Current frontend routes include:
 
-| Event/match                                                                 | Data action                                                                               |
-| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Workspace file change eligible for native Pi git sync                       | mark pending git sync path and schedule harness cleanup                                   |
-| `.git` metadata while diff surface is live                                  | debounced `loadAllGitStatus({ background: true })` and selected diff reload               |
-| Open clean tab's file changed                                               | refresh tab content from disk                                                             |
-| Task artifacts (`checklist.md`, `plan.md`, `trace.md`, `kanban.md`) changed | refresh workspace summary / live cockpit artifact content when loaded                     |
-| File changed while diff surface is live                                     | debounced git status and selected diff reload                                             |
-| Directory changed under expanded project tree                               | reload the affected directory                                                             |
-| `.lock` changed for live registered Pi RPC session                          | remember/activate the task for that live session unless explicit Kanban context conflicts |
+| Event/match                                                                                | Data action                                                                               |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| Workspace file change eligible for native Pi git sync                                      | mark pending git sync path and schedule harness cleanup                                   |
+| `.git` metadata while diff surface is live                                                 | debounced `loadAllGitStatus({ background: true })` and selected diff reload               |
+| Open clean tab's file changed                                                              | refresh tab content from disk                                                             |
+| Task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`, `kanban.md`) changed | refresh workspace summary / live cockpit artifact content when loaded                     |
+| File changed while diff surface is live                                                    | debounced git status and selected diff reload                                             |
+| Directory changed under expanded project tree                                              | reload the affected directory                                                             |
+| `.lock` changed for live registered Pi RPC session                                         | remember/activate the task for that live session unless explicit Kanban context conflicts |
 
 A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent.
 

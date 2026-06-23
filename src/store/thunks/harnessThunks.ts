@@ -132,6 +132,8 @@ const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
           checklistContent: "",
           tracePath: null,
           traceContent: null,
+          frictionPath: null,
+          frictionContent: null,
           planPath: null,
           planContent: null,
         }),
@@ -142,11 +144,13 @@ const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
     const versionPath = joinPath(task.path, task.latestVersion);
     const checklistPath = joinPath(versionPath, "checklist.md");
     const tracePath = joinPath(versionPath, "trace.md");
+    const frictionPath = joinPath(versionPath, "friction.md");
     const planPath = joinPath(versionPath, "plan.md");
 
-    const [checklistContent, traceContent, planContent] = await Promise.all([
+    const [checklistContent, traceContent, frictionContent, planContent] = await Promise.all([
       readWorkspaceFile(checklistPath).catch(() => ""),
       readWorkspaceFile(tracePath).catch(() => null),
+      readWorkspaceFile(frictionPath).catch(() => null),
       readWorkspaceFile(planPath).catch(() => null),
     ]);
 
@@ -157,6 +161,8 @@ const loadCockpitContent = createAsyncThunk<void, { sessionId: number }>(
         checklistContent,
         tracePath,
         traceContent,
+        frictionPath,
+        frictionContent,
         planPath,
         planContent,
       }),
@@ -175,17 +181,21 @@ const refreshCockpitContentIfTouched = createAsyncThunk<
   const touchedSet = new Set(filePaths);
   const checklistHit = session.cockpitChecklistPath && touchedSet.has(session.cockpitChecklistPath);
   const traceHit = session.cockpitTracePath && touchedSet.has(session.cockpitTracePath);
+  const frictionHit = session.cockpitFrictionPath && touchedSet.has(session.cockpitFrictionPath);
   const planHit = session.cockpitPlanPath && touchedSet.has(session.cockpitPlanPath);
 
-  if (!checklistHit && !traceHit && !planHit) return;
+  if (!checklistHit && !traceHit && !frictionHit && !planHit) return;
 
-  const [checklistContent, traceContent, planContent] = await Promise.all([
+  const [checklistContent, traceContent, frictionContent, planContent] = await Promise.all([
     checklistHit && session.cockpitChecklistPath
       ? readWorkspaceFile(session.cockpitChecklistPath).catch(() => session.cockpitChecklistContent)
       : Promise.resolve(session.cockpitChecklistContent),
     traceHit && session.cockpitTracePath
       ? readWorkspaceFile(session.cockpitTracePath).catch(() => session.cockpitTraceContent)
       : Promise.resolve(session.cockpitTraceContent),
+    frictionHit && session.cockpitFrictionPath
+      ? readWorkspaceFile(session.cockpitFrictionPath).catch(() => null)
+      : Promise.resolve(session.cockpitFrictionContent),
     planHit && session.cockpitPlanPath
       ? readWorkspaceFile(session.cockpitPlanPath).catch(() => session.cockpitPlanContent)
       : Promise.resolve(session.cockpitPlanContent),
@@ -198,6 +208,8 @@ const refreshCockpitContentIfTouched = createAsyncThunk<
       checklistContent: checklistContent!,
       tracePath: session.cockpitTracePath,
       traceContent,
+      frictionPath: session.cockpitFrictionPath,
+      frictionContent,
       planPath: session.cockpitPlanPath,
       planContent,
     }),

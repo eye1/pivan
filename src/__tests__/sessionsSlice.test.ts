@@ -53,6 +53,8 @@ describe("sessionsSlice — session cleared", () => {
         checklistContent: "# old",
         tracePath: "/ws/task/v1/trace.md",
         traceContent: "# trace",
+        frictionPath: "/ws/task/v1/friction.md",
+        frictionContent: "# friction",
         planPath: "/ws/task/v1/plan.md",
         planContent: "# plan",
       }),
@@ -69,6 +71,8 @@ describe("sessionsSlice — session cleared", () => {
       cockpitChecklistContent: "",
       cockpitTracePath: null,
       cockpitTraceContent: null,
+      cockpitFrictionPath: null,
+      cockpitFrictionContent: null,
       cockpitPlanPath: null,
       cockpitPlanContent: null,
     });

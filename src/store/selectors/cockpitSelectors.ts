@@ -44,6 +44,18 @@ export const selectCockpitTrace = createSelector(
   },
 );
 
+export const selectCockpitFriction = createSelector(
+  [(s: RootState) => s.harness.liveCockpitSessionId, (s: RootState) => s.sessions.byId],
+  (liveSid, byId) => {
+    if (liveSid === null) return { path: null, content: null };
+    const session = byId[liveSid];
+    return {
+      path: session?.cockpitFrictionPath ?? null,
+      content: session?.cockpitFrictionContent ?? null,
+    };
+  },
+);
+
 export const selectCockpitPlan = createSelector(
   [(s: RootState) => s.harness.liveCockpitSessionId, (s: RootState) => s.sessions.byId],
   (liveSid, byId) => {

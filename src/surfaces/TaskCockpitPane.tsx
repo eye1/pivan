@@ -8,6 +8,7 @@ import {
   selectCockpitTaskPath,
   selectCockpitChecklist,
   selectCockpitTrace,
+  selectCockpitFriction,
   selectCockpitPlan,
   selectCockpitSessionFiles,
 } from "../store/selectors/cockpitSelectors";
@@ -74,13 +75,14 @@ import {
 
 // TaskCockpitPane — main live cockpit surface.
 // T129: the cockpit is a selected-task tabbed workspace. Checklist, trace,
-// plan, diff, and general session context live inside cockpit tabs.
+// friction, plan, diff, and general session context live inside cockpit tabs.
 
 const COCKPIT_TABS = [
   { id: "session", label: "Session", icon: "🤖" },
   { id: "general", label: "General", icon: "🧭" },
   { id: "checklist", label: "Checklist", icon: "📋" },
   { id: "trace", label: "Trace", icon: "🕘" },
+  { id: "friction", label: "Friction", icon: "⚠️" },
   { id: "plan", label: "Plan", icon: "📝" },
   { id: "diff", label: "Diff", icon: "Δ" },
   { id: "ai", label: "AI Trace", icon: "💬" },
@@ -148,6 +150,10 @@ export function TaskCockpitPane() {
   const tracePath = cockpitTrace.path;
   const traceContent = cockpitTrace.content;
 
+  const cockpitFriction = useAppSelector(selectCockpitFriction);
+  const frictionPath = cockpitFriction.path;
+  const frictionContent = cockpitFriction.content;
+
   const cockpitPlan = useAppSelector(selectCockpitPlan);
   const planPath = cockpitPlan.path;
   const planContent = cockpitPlan.content;
@@ -198,6 +204,12 @@ export function TaskCockpitPane() {
     "checklist.md",
   );
   const traceTab = makeArtifactTab("task-cockpit-trace", tracePath, traceContent, "trace.md");
+  const frictionTab = makeArtifactTab(
+    "task-cockpit-friction",
+    frictionPath,
+    frictionContent,
+    "friction.md",
+  );
   const planTab = makeArtifactTab("task-cockpit-plan", planPath, planContent, "plan.md");
   const structuredChecklist = checklistTab ? parseChecklistDocument(checklistContent) : null;
   const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
@@ -417,6 +429,34 @@ export function TaskCockpitPane() {
     }
     return (
       <EmptyState title="Trace unavailable" body="This task has no readable trace artifact yet." />
+    );
+  }
+
+  function renderFrictionTab() {
+    if (!task) {
+      return (
+        <EmptyState
+          title="No friction"
+          body="Friction findings appear here once the live session is associated with a task."
+        />
+      );
+    }
+    if (!frictionTab || frictionContent === null) {
+      return (
+        <EmptyState
+          title="No friction findings"
+          body="This task version has no readable friction.md artifact yet. The task-state sweep creates it only when findings are recorded."
+        />
+      );
+    }
+    return (
+      <div className="markdown-preview task-cockpit-friction-preview">
+        <MarkdownContent
+          tab={frictionTab}
+          content={frictionContent}
+          onOpenMarkdownLink={(href) => handleMarkdownLinkClick(frictionTab.path, href)}
+        />
+      </div>
     );
   }
 
@@ -810,6 +850,8 @@ export function TaskCockpitPane() {
         return renderChecklistTab();
       case "trace":
         return renderTraceTab();
+      case "friction":
+        return renderFrictionTab();
       case "plan":
         return renderPlanTab();
       case "diff":
@@ -830,9 +872,11 @@ export function TaskCockpitPane() {
       ? { task, fileName: "checklist.md", enabled: Boolean(task) }
       : activeCockpitTab === "trace"
         ? { task, fileName: "trace.md", enabled: Boolean(task?.latestVersion) }
-        : activeCockpitTab === "plan"
-          ? { task, fileName: "plan.md", enabled: Boolean(task?.latestVersion) }
-          : null;
+        : activeCockpitTab === "friction" && frictionContent !== null
+          ? { task, fileName: "friction.md", enabled: Boolean(task?.latestVersion) }
+          : activeCockpitTab === "plan"
+            ? { task, fileName: "plan.md", enabled: Boolean(task?.latestVersion) }
+            : null;
 
   return (
     <div className="task-cockpit-surface task-cockpit-pane">

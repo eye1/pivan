@@ -99,9 +99,26 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.taskPath).toBe(TASK_PATH);
     expect(state.harness.sessionActivity[1]).toBeDefined();
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toContain("# Test checklist");
+    expect(state.sessions.byId[1]?.cockpitFrictionPath).toBe(`${TASK_PATH}/v1/friction.md`);
+    expect(state.sessions.byId[1]?.cockpitFrictionContent).toContain("# Test checklist");
     expect(state.sessions.byId[1]?.cockpitPlanPath).toBe(`${TASK_PATH}/v1/plan.md`);
     expect(state.sessions.byId[1]?.cockpitPlanContent).toContain("# Test checklist");
     expect(state.uiPrefs.cockpitVisible).toBe(false);
+  });
+
+  it("treats a missing friction artifact as absent while retaining its refresh path", async () => {
+    const store = createHarnessStore();
+    setupLivePiRpcSession(store, 1);
+    mockReadFile.mockImplementation((path: string) => {
+      if (path.endsWith("/friction.md")) return Promise.reject(new Error("missing"));
+      return Promise.resolve(`# content for ${path}`);
+    });
+
+    await store.dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: TASK_PATH }));
+
+    const state = store.getState() as RootState;
+    expect(state.sessions.byId[1]?.cockpitFrictionPath).toBe(`${TASK_PATH}/v1/friction.md`);
+    expect(state.sessions.byId[1]?.cockpitFrictionContent).toBeNull();
   });
 
   it("clears stale task content instead of assigning .lock changes to guided Create task sessions", async () => {
@@ -128,6 +145,8 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
         checklistContent: "# stale checklist",
         tracePath: `${OTHER_TASK_PATH}/v1/trace.md`,
         traceContent: "# stale trace",
+        frictionPath: `${OTHER_TASK_PATH}/v1/friction.md`,
+        frictionContent: "# stale friction",
         planPath: `${OTHER_TASK_PATH}/v1/plan.md`,
         planContent: "# stale plan",
       },
@@ -139,6 +158,8 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.taskPath).toBeNull();
     expect(state.sessions.byId[1]?.cockpitChecklistPath).toBeNull();
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("");
+    expect(state.sessions.byId[1]?.cockpitFrictionPath).toBeNull();
+    expect(state.sessions.byId[1]?.cockpitFrictionContent).toBeNull();
     expect(selectCockpitTaskPath(state)).toBeNull();
     expect(mockReadFile).not.toHaveBeenCalled();
   });
@@ -211,6 +232,8 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
         checklistContent: "# old content",
         tracePath: null,
         traceContent: null,
+        frictionPath: TASK_PATH + "/v1/friction.md",
+        frictionContent: null,
         planPath: TASK_PATH + "/v1/plan.md",
         planContent: "# old plan",
       },
@@ -221,12 +244,14 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     await store.dispatch(
       refreshLiveCockpitContentForTouchedFiles([
         TASK_PATH + "/v1/checklist.md",
+        TASK_PATH + "/v1/friction.md",
         TASK_PATH + "/v1/plan.md",
       ]),
     );
 
     const state = store.getState() as RootState;
     expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# refreshed content");
+    expect(state.sessions.byId[1]?.cockpitFrictionContent).toBe("# refreshed content");
     expect(state.sessions.byId[1]?.cockpitPlanContent).toBe("# refreshed content");
   });
 

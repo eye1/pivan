@@ -9,9 +9,11 @@ Quick-reference for diagnosing common GUI issues. Read this when the app breaks 
 **Cause:** Vite cached a broken module graph (usually from importing a file before it existed on disk).
 
 **Fix:**
+
 ```bash
 rm -rf node_modules/.vite
 ```
+
 Then kill + restart `npx tauri dev`.
 
 ## Vite HMR storm — UI blinking / sluggish
@@ -27,6 +29,7 @@ Then kill + restart `npx tauri dev`.
 **Symptom:** Short UI freezes while typing or while task files are changing; state log shows repeated file-watcher, cockpit refresh, or git status actions.
 
 **Quick scan:**
+
 ```bash
 python3 - <<'PY'
 import collections, json, pathlib
@@ -42,7 +45,7 @@ for action, count in counts.most_common(15):
 PY
 ```
 
-**Threshold:** Hundreds of `harness/refreshLiveCockpitContentForTouchedFiles`, `harness/refreshCockpitIfTouched`, or `git/loadAllStatus` entries during ordinary typing is a regression. Expected behavior is: live cockpit refresh dispatches only for the active checklist/trace/plan paths, and GUI autosave marks a file as recently saved before writing so watcher downstream refreshes cannot race the save marker.
+**Threshold:** Hundreds of `harness/refreshLiveCockpitContentForTouchedFiles`, `harness/refreshCockpitIfTouched`, or `git/loadAllStatus` entries during ordinary typing is a regression. Expected behavior is: live cockpit refresh dispatches only for the active checklist/trace/friction/plan paths, and GUI autosave marks a file as recently saved before writing so watcher downstream refreshes cannot race the save marker.
 
 **Fix pattern:** pre-filter event routes before dispatching async thunks; do not dispatch a thunk that will immediately no-op after emitting pending/fulfilled actions. For autosave watcher races, mark the path before `writeWorkspaceFile()` and clear the marker on write failure.
 
@@ -65,11 +68,13 @@ Runtime overrides still work after restart: `localStorage.setItem("repohub-gui.s
 **Symptom:** Typing in a `.ts`/`.js` file, cursor immediately jumps to top of file.
 
 **Root cause chain:**
+
 1. Autosave calls `tabContentSaved` reducer which updates `tab.content`
 2. `TabEditorPane` has a `useEffect([tab.content, tab.isDirty, tab.isReadOnly])` that calls `editorRef.current?.setValue(tab.content)` — even when the editor already has that content
 3. `setValue()` replaces all content, resetting cursor to 0
 
 **Fix pattern** (applied in T097):
+
 - **Reducer:** `tabContentSaved` must NOT touch `tab.content` — only update `savedContent` and `isDirty`. The content is already in memory.
 - **Effect:** Only depend on `[tab.content]` — `isDirty` transitions are noise.
 - **Guard:** Compare a cached ref (`editorContentRef`) before calling `setValue()` — skip if content matches.
@@ -92,6 +97,7 @@ Runtime overrides still work after restart: `localStorage.setItem("repohub-gui.s
 ## App restart — isolated dev process / stale port cleanup
 
 **One instance:** Only kill the specific `tauri dev` instance. Never `pkill -f repohub-gui` — it kills production builds too. `launch-dev.sh` prints the temp config path and ports for the instance.
+
 ```bash
 pkill -f "/tmp/repohub-gui-tauri-dev-<instance>.json" 2>/dev/null
 lsof -ti:<vite-port> | xargs kill -9
@@ -100,6 +106,7 @@ KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
 ```
 
 **Accumulated stale smoke/dev servers:** Review the process audit before cleanup. The helper groups RepoHub npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, current-task/locked/non-closed task groups, and refuses ambiguous groups. Cleanup requires an explicit execute flag and never uses broad `pkill -f repohub-gui` patterns.
+
 ```bash
 node scripts/dev_process_audit.mjs inventory
 node scripts/dev_process_audit.mjs cleanup          # dry-run kill plan

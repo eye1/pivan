@@ -95,7 +95,7 @@ The GUI re-scans at startup, on focus, and from file-watcher events. The Rust fi
 
 ## Live cockpit and Pi RPC
 
-The cockpit is a singleton user-driven surface. Its Session tab hosts the live/selected Pi Harness UI; its read-only task/activity tabs include General, Checklist, Trace, Plan, and Diff. Cockpit visibility is `uiPrefsSlice.cockpitVisible`; harness events must not auto-open, hide, or retarget it. Content is derived from the live Pi RPC session via selectors. See [`state-architecture.md`](state-architecture.md) for A14.
+The cockpit is a singleton user-driven surface. Its Session tab hosts the live/selected Pi Harness UI; its read-only task/activity tabs include General, Checklist, Trace, Friction, Plan, and Diff. Cockpit visibility is `uiPrefsSlice.cockpitVisible`; harness events must not auto-open, hide, or retarget it. Content is derived from the live Pi RPC session via selectors. See [`state-architecture.md`](state-architecture.md) for A14.
 
 Each Pi tab starts `pi --mode rpc` through Rust `pi_rpc_start_session`. The backend assigns a numeric cockpit session ID for GUI state while the Pi RPC UUID remains the stdin/RPC routing key. There is no embedded terminal support: no PTY commands, xterm surface, terminal-output events, or shell tab list.
 

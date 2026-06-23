@@ -166,6 +166,10 @@ describe("computeFileWatchRoutes", () => {
           .refreshWorkspaceSummary,
       ).toBe(true);
       expect(
+        computeFileWatchRoutes(fileEvent(`${ROOT}/epics/E0001/T001/v1/friction.md`), state())
+          .refreshWorkspaceSummary,
+      ).toBe(true);
+      expect(
         computeFileWatchRoutes(fileEvent(`${ROOT}/epics/E0001/T001/v1/kanban.md`), state())
           .refreshWorkspaceSummary,
       ).toBe(true);

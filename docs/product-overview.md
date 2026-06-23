@@ -18,14 +18,14 @@ Built with Tauri 2 + React 19 + Rust. The supported agent runtime is `pi --mode 
 2. **Set Gates** — choose end-to-end autonomy or add human-in-the-loop gates: QA smoke, review, PR approval, or final operator confirmation.
 3. **Agent Session** — launch or resume work with task context, constraints, gate policy, and handoff history attached from the start.
 4. **Cockpit** — watch reasoning, tool calls, edits, checks, and file activity in real time so review and steering can start early.
-5. **Review / Done** — inspect diffs beside checklist, trace, plan, smoke evidence, and PR state; approve, steer, or close with history preserved in versioned files.
+5. **Review / Done** — inspect diffs beside checklist, trace, friction, plan, smoke evidence, and PR state; approve, steer, or close with history preserved in versioned files.
 
 ## Features
 
 - **Kanban board** — cards carry workflow state, run policy, gates, and handoff context for agent-operated work. Cards decide what runs.
 - **Guided task creation** — structured prompts/questionnaires extract missing context before work starts, reducing prompt ambiguity and assumption-driven coding.
 - **Autonomy & HITL gates** — operators choose the right level of freedom per task: end-to-end autonomy or explicit QA, review, PR approval, and final confirmation gates.
-- **Live cockpit** — agent events, file activity, diffs, and checklist/trace/plan context surfaced in real time.
+- **Live cockpit** — agent events, file activity, diffs, and checklist/trace/friction/plan context surfaced in real time.
 - **Git + worktrees** — multi-repo state, task-scoped branches, and worktree isolation support parallel execution and review without branch collisions.
 - **Guardrails** — TypeScript, lint, formatting, frontend tests, Rust checks, coverage, and dead-code detection run as release guardrails.
 - **Traceable releases** — structured release notes and task-linked changes connect what shipped to why it changed and how it was validated.
@@ -39,7 +39,7 @@ Built with Tauri 2 + React 19 + Rust. The supported agent runtime is `pi --mode 
    - **Review/PR approval** — pause for PR review/approval before merge.
    - Final operator confirmation before the task is marked Done.
 4. **Launch the agent** — the dispatcher opens a Pi RPC session with task context, constraints, gate policy, and handoff history attached. Watch it fill in the live cockpit.
-5. **Steer and close** — monitor the cockpit, intervene at gates, review diffs beside checklist/trace/plan, and close the task with evidence preserved in versioned files.
+5. **Steer and close** — monitor the cockpit, intervene at gates, review diffs beside checklist/trace/friction/plan, and close the task with evidence preserved in versioned files.
 
 ## Data-trust boundary
 

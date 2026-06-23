@@ -252,6 +252,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
             7: {
               cockpitChecklistPath: "/ws/epics/E0007-demo/T001-demo/v1/checklist.md",
               cockpitTracePath: "/ws/epics/E0007-demo/T001-demo/v1/trace.md",
+              cockpitFrictionPath: "/ws/epics/E0007-demo/T001-demo/v1/friction.md",
               cockpitPlanPath: "/ws/epics/E0007-demo/T001-demo/v1/plan.md",
             },
           },
@@ -271,10 +272,11 @@ describe("fileWatcherListener pending git sync tracking", () => {
     stop();
   });
 
-  it("coalesces live cockpit refresh only for the active checklist/trace/plan paths", async () => {
+  it("coalesces live cockpit refresh only for the active checklist/trace/friction/plan paths", async () => {
     const dispatch = vi.fn();
     const checklistPath = "/ws/epics/E0007-demo/T001-demo/v1/checklist.md";
     const tracePath = "/ws/epics/E0007-demo/T001-demo/v1/trace.md";
+    const frictionPath = "/ws/epics/E0007-demo/T001-demo/v1/friction.md";
     const planPath = "/ws/epics/E0007-demo/T001-demo/v1/plan.md";
     const getState = () =>
       state({
@@ -284,6 +286,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
             7: {
               cockpitChecklistPath: checklistPath,
               cockpitTracePath: tracePath,
+              cockpitFrictionPath: frictionPath,
               cockpitPlanPath: planPath,
             },
           },
@@ -293,17 +296,19 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
     handlers["file-changed"]?.({ payload: { path: checklistPath, kind: "modified" } });
     handlers["file-changed"]?.({ payload: { path: tracePath, kind: "modified" } });
+    handlers["file-changed"]?.({ payload: { path: frictionPath, kind: "modified" } });
     handlers["file-changed"]?.({ payload: { path: planPath, kind: "modified" } });
     await vi.advanceTimersByTimeAsync(60);
 
     expect(mockRefreshLiveCockpitContent).toHaveBeenCalledWith([
       checklistPath,
       tracePath,
+      frictionPath,
       planPath,
     ]);
     expect(dispatch).toHaveBeenCalledWith({
       type: "harness/refreshLiveCockpitContentForTouchedFiles",
-      payload: [checklistPath, tracePath, planPath],
+      payload: [checklistPath, tracePath, frictionPath, planPath],
     });
     stop();
   });

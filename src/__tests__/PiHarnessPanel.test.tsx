@@ -526,6 +526,8 @@ describe("PiHarnessPanel — manual /resume task association", () => {
         checklistContent: "stale checklist",
         tracePath: `${task.path}/v1/trace.md`,
         traceContent: "stale trace",
+        frictionPath: `${task.path}/v1/friction.md`,
+        frictionContent: "stale friction",
         planPath: `${task.path}/v1/plan.md`,
         planContent: "stale plan",
       },

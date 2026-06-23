@@ -8,6 +8,7 @@ export type CockpitRailPanel =
   | "general"
   | "checklist"
   | "trace"
+  | "friction"
   | "plan"
   | "diff"
   | "ai"

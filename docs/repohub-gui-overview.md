@@ -21,7 +21,7 @@ This is the required E0007 pre-read for RepoHub tasks. It is intentionally short
 RepoHub is a macOS desktop app built with Tauri 2, React 19, TypeScript, Vite, and Rust. It gives the operator one window for:
 
 - browsing/editing workspace files;
-- viewing active task artifacts (`checklist.md`, `plan.md`, `trace.md`);
+- viewing active task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`);
 - running Pi RPC harness sessions in GUI tabs;
 - inspecting git diffs;
 - watching live Pi RPC activity in the cockpit.

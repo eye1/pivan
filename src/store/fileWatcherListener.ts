@@ -60,6 +60,7 @@ function isLiveCockpitArtifactPath(path: string, state: RootState): boolean {
   return (
     path === session.cockpitChecklistPath ||
     path === session.cockpitTracePath ||
+    path === session.cockpitFrictionPath ||
     path === session.cockpitPlanPath
   );
 }
