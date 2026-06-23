@@ -101,7 +101,9 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Keep v1/trace.md as the running execution log");
     expect(prompt).toContain("Do not ask for a separate final approval");
     expect(prompt).toContain("After creation, provide a post-creation summary");
-    expect(prompt).toContain("harness/process findings must follow the E0006 proposed-stub rules");
+    expect(prompt).toContain("harness/process findings must follow the E0001 proposal guidance");
+    expect(prompt).toContain(".claude/skills/rh-task/e0001-proposals.md");
+    expect(prompt).not.toContain("E0006 proposed-stub rules");
     expect(prompt).toContain(
       "summarize the actual scan as a concise ranked findings/recommendations list",
     );
@@ -166,9 +168,11 @@ describe("guided task creation prompt", () => {
     );
     expect(prompt).toContain("do not read the full index into context");
     expect(prompt).not.toContain("Read for task lookup");
-    expect(prompt).toContain(
-      "Read .claude/commands/rh-task.md and .claude/commands/rh-task-new.md",
-    );
+    expect(prompt).toContain("Read .claude/skills/rh-task/SKILL.md");
+    expect(prompt).toContain(".claude/skills/rh-task/task-state.md");
+    expect(prompt).toContain("Read .claude/skills/rh-task/task-lifecycle.md");
+    expect(prompt).not.toContain("Read .claude/commands/rh-task.md");
+    expect(prompt).not.toContain(".claude/commands/rh-task-new.md");
     expect(prompt).toContain(
       "Check the selected epic's current tasks for duplicate or overlapping work",
     );
@@ -200,11 +204,17 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain(
       "discarded ranked findings briefly in the final post-creation summary",
     );
-    expect(prompt).toContain("harness/process findings must follow the E0006 proposed-stub rules");
+    expect(prompt).toContain("harness/process findings must follow the E0001 proposal guidance");
+    expect(prompt).toContain(".claude/skills/rh-task/task-state.md");
+    expect(prompt).toContain(".claude/skills/rh-task/e0001-proposals.md");
+    expect(prompt).not.toContain("E0006 proposed-stub rules");
+    expect(prompt).not.toContain(".claude/commands/rh-task-state.md");
     expect(prompt).toContain(
       "once the ready-to-create contract is complete and no open assumptions or blockers remain",
     );
-    expect(prompt).toContain("immediately use the canonical /rh-task new workflow");
+    expect(prompt).toContain(
+      "immediately use the canonical task-creation workflow from .claude/skills/rh-task/task-lifecycle.md",
+    );
     expect(prompt).toContain("After creation, provide a post-creation summary");
     expect(prompt).not.toContain("T221-guided-create-task-ux");
     expect(prompt).not.toContain("unrelated-epic");
@@ -236,7 +246,9 @@ describe("guided task creation prompt", () => {
       expect(prompt).toContain(
         "once the ready-to-create contract is complete and no open assumptions or blockers remain",
       );
-      expect(prompt).toContain("immediately use the canonical /rh-task new workflow");
+      expect(prompt).toContain(
+        "immediately use the canonical task-creation workflow from .claude/skills/rh-task/task-lifecycle.md",
+      );
       expect(prompt).toContain("After creation, provide a post-creation summary");
       expect(prompt).toContain("duplicate/overlap result");
       expect(prompt).toContain("assumptions/resolutions");

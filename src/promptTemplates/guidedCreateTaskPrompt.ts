@@ -41,7 +41,7 @@ export function guidedCreateTaskCategoryGuidance({
         `- Inspect at most ${frictionLookbackSessions} recent Pi sessions across this workspace; keep the scan bounded and summarize the evidence used.`,
         "- Look for operator corrections, failed tool calls, command retries, wrong initial approaches, and research-heavy/codebase-scanning friction that indicates reusable work.",
         "- Before choosing a ticket, summarize the actual scan as a concise ranked findings/recommendations list with the evidence, likely time/cost waste, and proposed improvement for each high-value finding.",
-        "- Classify findings by routing layer before drafting: task-scope items stay in the affected task, epic-scope work may become a task in the selected epic, and harness/process findings must follow the E0006 proposed-stub rules from CLAUDE.md and .claude/commands/rh-task-state.md rather than being forced into the selected epic.",
+        "- Classify findings by routing layer before drafting: task-scope items stay in the affected task, epic-scope work may become a task in the selected epic, and harness/process findings must follow the E0001 proposal guidance from CLAUDE.md, .claude/skills/rh-task/task-state.md, and .claude/skills/rh-task/e0001-proposals.md rather than being forced into the selected epic.",
         "- Create the highest-value actionable candidate that addresses a scan finding. Do not default to scanner/tooling improvements; choose one only when the scan evidence shows the scanner/tooling gap is the primary blocker.",
         "- Prefer one clearly scoped candidate task over a grab bag; explain any discarded ranked findings briefly in the final post-creation summary.",
       ].join("\n");
@@ -106,11 +106,12 @@ ${idea.trim()}
 
 ${categoryGuidance ? `${categoryGuidance}\n\n` : ""}Required prereads before drafting any ticket:
 1. Read CLAUDE.md.
-2. Read .claude/commands/rh-task.md and .claude/commands/rh-task-new.md.
-3. For an existing target epic, read the selected epic epic.md (required). Do not read the full epic INDEX.md into context; the compact epic metadata above plus a bounded duplicate/overlap lookup is sufficient. Do not rely on this prompt as the full task catalog.
-4. Search/read relevant repo docs/code/task artifacts implied by the idea before proposing scope.
-5. Check the selected epic's current tasks for duplicate or overlapping work using a bounded lookup: grep/scan the epic INDEX.md for task id/slug/title matches against the candidate (e.g. grep -nEi 'TNNN|<slug-fragment>|<title-keyword>' <epic-path>/INDEX.md) and read only the few candidate matching checklists, not the whole catalog.
-6. If a new epic is requested, inspect README.md and run bounded grep/scans of existing epic INDEX.md files only as needed for overlap; avoid dumping all current tasks into the conversation.
+2. Read .claude/skills/rh-task/SKILL.md and .claude/skills/rh-task/task-state.md.
+3. Read .claude/skills/rh-task/task-lifecycle.md for task creation workflow details before creating task files.
+4. For an existing target epic, read the selected epic epic.md (required). Do not read the full epic INDEX.md into context; the compact epic metadata above plus a bounded duplicate/overlap lookup is sufficient. Do not rely on this prompt as the full task catalog.
+5. Search/read relevant repo docs/code/task artifacts implied by the idea before proposing scope.
+6. Check the selected epic's current tasks for duplicate or overlapping work using a bounded lookup: grep/scan the epic INDEX.md for task id/slug/title matches against the candidate (e.g. grep -nEi 'TNNN|<slug-fragment>|<title-keyword>' <epic-path>/INDEX.md) and read only the few candidate matching checklists, not the whole catalog.
+7. If a new epic is requested, inspect README.md and run bounded grep/scans of existing epic INDEX.md files only as needed for overlap; avoid dumping all current tasks into the conversation.
 
 Ready-to-create contract — for an existing target epic, do not create the task until every item is gathered, resolved, or explicitly marked unavailable with no material assumption being encoded:
 ${GUIDED_CREATE_TASK_REQUIRED_CONTRACT.map((item) => `- ${item}`).join("\n")}
@@ -134,7 +135,7 @@ Ticket creation behavior:
 - Do not ask for a separate final approval once an existing-epic task contract is complete.
 - If material task details are still missing, unresolved, ambiguous, high-impact, or would require encoding an assumption, ask clarifying questions and wait for answers instead of creating files.
 - If the bounded duplicate/overlap result is uncertain, the selected workflow or helper is unavailable, credentials/network are missing, a special policy gate applies, or task creation/verification fails, stop and report the exact blocker plus next action.
-- For an existing epic, once the ready-to-create contract is complete and no open assumptions or blockers remain, immediately use the canonical /rh-task new workflow and produce a 🟡 Not started task with v1/checklist.md, v1/plan.md, and v1/trace.md that pass checklist verification and generated progress sync.
+- For an existing epic, once the ready-to-create contract is complete and no open assumptions or blockers remain, immediately use the canonical task-creation workflow from .claude/skills/rh-task/task-lifecycle.md and produce a 🟡 Not started task with v1/checklist.md, v1/plan.md, and v1/trace.md that pass checklist verification and generated progress sync.
 - After creation, provide a post-creation summary with: created task id/path, files created, verification/sync output, title/slug, target epic, goal, scope, non-goals, acceptance criteria, files/repos/docs/tasks analyzed, duplicate/overlap result, constraints, risks, and assumptions/resolutions.
 - For a new epic, gather epic name/goal/why/scope and task contract, then either use an explicitly available canonical epic-creation workflow or stop with a clear blocked handoff. Do not silently invent an epic folder.
 - If creation fails or is blocked, report the exact failure/blocker and next action.`;
