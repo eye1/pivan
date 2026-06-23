@@ -724,15 +724,15 @@ describe("TaskCockpitPane — with data", () => {
                 type: "tool-use",
                 id: "read-command",
                 name: "read",
-                input: { path: "/ws/.claude/commands/rh-checkpoint.md" },
+                input: { path: "/ws/.claude/commands/rh-task-state.md" },
                 ts: 1000,
               },
               {
                 type: "tool-result",
                 toolUseId: "read-command",
                 toolName: "read",
-                filePath: "/ws/.claude/commands/rh-checkpoint.md",
-                content: "# Checkpoint",
+                filePath: "/ws/.claude/commands/rh-task-state.md",
+                content: "# Task State",
                 isError: false,
                 ts: 1001,
               },
@@ -750,16 +750,16 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(commandRow.querySelector(".cockpit-read-file-meta")!);
     expect(readWorkspaceFileMock).not.toHaveBeenCalled();
 
-    fireEvent.click(within(commandRow).getByRole("button", { name: "Open rh-checkpoint" }));
+    fireEvent.click(within(commandRow).getByRole("button", { name: "Open rh-task-state" }));
 
     await waitFor(() =>
-      expect(readWorkspaceFileMock).toHaveBeenCalledWith("/ws/.claude/commands/rh-checkpoint.md"),
+      expect(readWorkspaceFileMock).toHaveBeenCalledWith("/ws/.claude/commands/rh-task-state.md"),
     );
     const openedTabs = Object.values(store.getState().tabs.byId);
     expect(openedTabs).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          path: "/ws/.claude/commands/rh-checkpoint.md",
+          path: "/ws/.claude/commands/rh-task-state.md",
           kind: "project-file",
         }),
       ]),
@@ -813,14 +813,14 @@ describe("TaskCockpitPane — with data", () => {
                 type: "tool-use",
                 id: "read-command",
                 name: "read",
-                input: { path: "/ws/.claude/commands/rh-checkpoint.md" },
+                input: { path: "/ws/.claude/commands/rh-task-state.md" },
                 ts: 1003,
               },
               {
                 type: "tool-result",
                 toolUseId: "read-command",
                 toolName: "read",
-                filePath: "/ws/.claude/commands/rh-checkpoint.md",
+                filePath: "/ws/.claude/commands/rh-task-state.md",
                 content: "command",
                 isError: false,
                 resultMeta: "20 lines",
@@ -930,7 +930,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(failedToolList?.textContent).toContain("npm test");
     expect(screen.getByText("Skills & commands read")).toBeTruthy();
     expect(screen.getByText("rh-gh-git")).toBeTruthy();
-    expect(screen.getByText("rh-checkpoint")).toBeTruthy();
+    expect(screen.getByText("rh-task-state")).toBeTruthy();
     expect(screen.getByLabelText("Skills and commands read totals").textContent).toContain(
       "Total 12 B",
     );

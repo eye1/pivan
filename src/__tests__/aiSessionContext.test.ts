@@ -28,14 +28,14 @@ describe("deriveAiSessionContext", () => {
         type: "tool-use",
         id: "read-command",
         name: "read",
-        input: { path: "/ws/.claude/commands/rh-checkpoint.md" },
+        input: { path: "/ws/.claude/commands/rh-task-state.md" },
         ts: 1004,
       },
       {
         type: "tool-result",
         toolUseId: "read-command",
         toolName: "read",
-        filePath: "/ws/.claude/commands/rh-checkpoint.md",
+        filePath: "/ws/.claude/commands/rh-task-state.md",
         content: "command",
         isError: false,
         resultMeta: "20 lines",
@@ -73,7 +73,7 @@ describe("deriveAiSessionContext", () => {
     expect(context.contextLoads).toEqual([
       expect.objectContaining({
         kind: "command",
-        name: "rh-checkpoint",
+        name: "rh-task-state",
         readCount: 1,
         size: expect.objectContaining({ label: "7 B" }),
       }),
