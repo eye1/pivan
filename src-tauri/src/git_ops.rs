@@ -935,7 +935,7 @@ fn is_versioned_task_state_path(rel: &str) -> bool {
             .unwrap_or(false)
         && matches!(
             parts[4],
-            "checklist.md" | "plan.md" | "trace.md" | "kanban.md"
+            "checklist.md" | "plan.md" | "trace.md" | "kanban.md" | "friction.md"
         )
 }
 
@@ -1971,6 +1971,9 @@ mod tests {
         assert!(!is_harness_path(".claude/commands/rh-task.md"));
         assert!(is_harness_path(
             "epics/E0007-repohub-gui/T111-task/v3/plan.md"
+        ));
+        assert!(is_harness_path(
+            "epics/E0007-repohub-gui/T111-task/v3/friction.md"
         ));
         assert!(!is_harness_path(
             "epics/E0007-repohub-gui/T111-task/content/spec.md"
