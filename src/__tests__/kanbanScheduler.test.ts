@@ -194,7 +194,7 @@ describe("kanbanScheduler", () => {
     });
 
     expect(prompt).toContain("single RepoHub Kanban task-run session");
-    expect(prompt).toContain("Follow CLAUDE.md and the canonical RepoHub task workflow");
+    expect(prompt).toContain("Follow AGENTS.md and the canonical RepoHub task workflow");
     expect(prompt).toContain("Do not invent a separate Kanban workflow");
     expect(prompt).toContain("execute the existing checklist/plan end-to-end");
     expect(prompt).toContain("Session model: one Pi RPC session for this task");

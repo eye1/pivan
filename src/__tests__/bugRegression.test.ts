@@ -332,7 +332,7 @@ describe("mergeCommands", () => {
     { name: "model", description: "Model", source: "builtin" },
   ];
 
-  it("returns builtins-only when rpc and claude are empty", () => {
+  it("returns builtins-only when rpc and workspace commands are empty", () => {
     const result = mergeCommands(builtins, [], []);
     expect(result).toHaveLength(3);
     expect(result.map((c) => c.name)).toEqual(["compact", "fork", "model"]);
@@ -354,23 +354,23 @@ describe("mergeCommands", () => {
     expect(fork?.description).toBe("Override");
   });
 
-  it("claude commands are included and override builtins", () => {
-    const claude = [{ name: "compact", description: "Claude compact", source: "claude-command" }];
-    const result = mergeCommands(builtins, [], claude);
+  it("agent command docs are included and override builtins", () => {
+    const agent = [{ name: "compact", description: "Agent compact", source: "agent-command" }];
+    const result = mergeCommands(builtins, [], agent);
     expect(result).toHaveLength(3);
     const compact = result.find((c) => c.name === "compact");
-    expect(compact?.source).toBe("claude-command");
+    expect(compact?.source).toBe("agent-command");
   });
 
   it("produces same result regardless of parameter order", () => {
-    // Simulates claude-commands arriving before vs after get_commands
+    // Simulates agent-commands arriving before vs after get_commands
     const rpc = [{ name: "browse", description: "Browse", source: "rpc" }];
-    const claude = [{ name: "audit", description: "Audit", source: "claude-command" }];
+    const agent = [{ name: "audit", description: "Audit", source: "agent-command" }];
     // The function signature order is fixed; the "order" test verifies that
     // swapping which source has a given name doesn't change the merge result.
-    const result1 = mergeCommands(builtins, rpc, claude);
-    const result2 = mergeCommands(builtins, claude, rpc);
-    // Same set of names regardless of rpc vs claude placement
+    const result1 = mergeCommands(builtins, rpc, agent);
+    const result2 = mergeCommands(builtins, agent, rpc);
+    // Same set of names regardless of rpc vs agent-command placement
     const names1 = result1.map((c) => c.name).sort();
     const names2 = result2.map((c) => c.name).sort();
     expect(names1).toEqual(names2);
@@ -378,8 +378,8 @@ describe("mergeCommands", () => {
 
   it("sorts output alphabetically", () => {
     const rpc = [{ name: "zzz", description: "z", source: "rpc" }];
-    const claude = [{ name: "aaa", description: "a", source: "claude-command" }];
-    const result = mergeCommands(builtins, rpc, claude);
+    const agent = [{ name: "aaa", description: "a", source: "agent-command" }];
+    const result = mergeCommands(builtins, rpc, agent);
     const names = result.map((c) => c.name);
     expect(names[0]).toBe("aaa");
     expect(names[names.length - 1]).toBe("zzz");

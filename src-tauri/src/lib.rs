@@ -624,16 +624,16 @@ fn pi_rpc_send_raw_inner<R: Runtime>(
                 return Ok(());
             }
             "get_commands" => {
-                // Emit claude commands from .claude/commands/ before forwarding to pi.
+                // Emit RepoHub command docs from .agents/commands/ before forwarding to pi.
                 // Pi's response (extensions) arrives separately via the event loop.
                 if let Ok(ws_root) = crate::workspace_ops::current_workspace_root() {
                     let ws_path = std::path::Path::new(&ws_root);
-                    let claude_cmds = crate::pi_rpc_ops::scan_claude_commands(ws_path);
+                    let agent_cmds = crate::pi_rpc_ops::scan_agent_commands(ws_path);
                     let _ = app.emit(
-                        "pi-rpc:claude-commands",
+                        "pi-rpc:workspace-commands",
                         serde_json::json!({
                             "sessionId": session_id,
-                            "commands": claude_cmds,
+                            "commands": agent_cmds,
                         }),
                     );
                 }
@@ -1194,16 +1194,16 @@ mod tests {
     }
 
     #[test]
-    fn pi_rpc_send_raw_get_commands_emits_claude_commands_and_forwards_raw() {
+    fn pi_rpc_send_raw_get_commands_emits_agent_commands_and_forwards_raw() {
         let _env = env_guard();
         let workspace = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(workspace.path().join("epics")).unwrap();
         std::fs::create_dir_all(workspace.path().join("scripts")).unwrap();
-        std::fs::create_dir_all(workspace.path().join(".claude/commands")).unwrap();
-        std::fs::write(workspace.path().join("CLAUDE.md"), "# test\n").unwrap();
+        std::fs::create_dir_all(workspace.path().join(".agents/commands")).unwrap();
+        std::fs::write(workspace.path().join("AGENTS.md"), "# test\n").unwrap();
         std::fs::write(workspace.path().join("README.md"), "# test\n").unwrap();
         std::fs::write(
-            workspace.path().join(".claude/commands/rh-sample.md"),
+            workspace.path().join(".agents/commands/rh-sample.md"),
             "# Sample command\n\nbody",
         )
         .unwrap();
@@ -1211,7 +1211,7 @@ mod tests {
         let _cwd = CwdGuard::set(workspace.path());
         let app = test_app();
         let capture = insert_capture_session(&app, "s4");
-        let (payloads, id) = collect_event_payloads(&app, "pi-rpc:claude-commands");
+        let (payloads, id) = collect_event_payloads(&app, "pi-rpc:workspace-commands");
         let raw = serde_json::json!({"type":"get_commands"}).to_string();
 
         pi_rpc_send_raw_inner(
@@ -1234,7 +1234,7 @@ mod tests {
         assert!(!commands.is_empty());
         assert!(commands
             .iter()
-            .any(|command| command["source"] == "claude-command"));
+            .any(|command| command["source"] == "agent-command"));
     }
 
     #[test]

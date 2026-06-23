@@ -11,14 +11,14 @@ describe("deriveAiSessionContext", () => {
         type: "tool-use",
         id: "read-skill",
         name: "read",
-        input: { path: "/ws/.claude/skills/rh-gh-git/SKILL.md" },
+        input: { path: "/ws/.agents/skills/rh-gh-git/SKILL.md" },
         ts: 1002,
       },
       {
         type: "tool-result",
         toolUseId: "read-skill",
         toolName: "read",
-        filePath: "/ws/.claude/skills/rh-gh-git/SKILL.md",
+        filePath: "/ws/.agents/skills/rh-gh-git/SKILL.md",
         content: "skill",
         isError: false,
         resultMeta: "10 lines",
@@ -28,14 +28,14 @@ describe("deriveAiSessionContext", () => {
         type: "tool-use",
         id: "read-command",
         name: "read",
-        input: { path: "/ws/.claude/commands/rh-task-state.md" },
+        input: { path: "/ws/.agents/commands/rh-task-state.md" },
         ts: 1004,
       },
       {
         type: "tool-result",
         toolUseId: "read-command",
         toolName: "read",
-        filePath: "/ws/.claude/commands/rh-task-state.md",
+        filePath: "/ws/.agents/commands/rh-task-state.md",
         content: "command",
         isError: false,
         resultMeta: "20 lines",
@@ -86,7 +86,7 @@ describe("deriveAiSessionContext", () => {
     ]);
   });
 
-  it("detects startup command and skill docs from nested config paths", () => {
+  it("detects startup, canonical agent command, and skill docs from nested config paths", () => {
     const context = deriveAiSessionContext([
       {
         type: "tool-use",
@@ -103,6 +103,13 @@ describe("deriveAiSessionContext", () => {
         name: "read",
         input: { file_path: "/Users/eyeone/.pi/commands/session-audit.md" },
         ts: 11,
+      },
+      {
+        type: "tool-use",
+        id: "agent-command",
+        name: "read",
+        input: { file_path: "/workspace/.agents/commands/rh-verify.md" },
+        ts: 11.5,
       },
       {
         type: "compact",
@@ -127,6 +134,7 @@ describe("deriveAiSessionContext", () => {
 
     expect(context.contextLoads).toEqual([
       expect.objectContaining({ kind: "skill", name: "ast-grep", readCount: 1 }),
+      expect.objectContaining({ kind: "command", name: "rh-verify", readCount: 1 }),
       expect.objectContaining({ kind: "command", name: "session-audit", readCount: 1 }),
       expect.objectContaining({ kind: "command", name: "code-review", readCount: 1 }),
     ]);

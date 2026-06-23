@@ -34,7 +34,7 @@ import {
   onPiRpcResponse,
   onPiRpcError,
   onPiRpcToolCallUpdate,
-  onPiRpcClaudeCommands,
+  onPiRpcWorkspaceCommands,
 } from "../services/piRpcEvents";
 import {
   sessionConnected,
@@ -120,7 +120,7 @@ export function usePiRpcEvents(
   /** File-edited is emitted before tool-result for GUI-owned edit/write calls; skip duplicate result ingestion. */
   const seenFileEditedRecordIdsRef = useRef<Set<string>>(new Set());
   /** Command sources as explicit state so merge is deterministic regardless of event order. */
-  const [claudeCommands, setClaudeCommands] = useState<
+  const [workspaceCommands, setWorkspaceCommands] = useState<
     Array<{ name: string; description: string; source: string }>
   >([]);
   const [rpcCommands, setRpcCommands] = useState<
@@ -145,8 +145,8 @@ export function usePiRpcEvents(
 
   // Derive merged commands deterministically from all three sources
   const allCommands = useMemo(
-    () => mergeCommands(builtins, rpcCommands, claudeCommands),
-    [builtins, rpcCommands, claudeCommands],
+    () => mergeCommands(builtins, rpcCommands, workspaceCommands),
+    [builtins, rpcCommands, workspaceCommands],
   );
 
   // Sync merged commands to parent whenever they change
@@ -641,7 +641,7 @@ export function usePiRpcEvents(
       );
 
       listeners.push(
-        await onPiRpcClaudeCommands((payload) => {
+        await onPiRpcWorkspaceCommands((payload) => {
           if (
             !shouldHandlePiRpcSessionEvent({
               cancelled,
@@ -650,7 +650,7 @@ export function usePiRpcEvents(
             })
           )
             return;
-          setClaudeCommands(payload.commands ?? []);
+          setWorkspaceCommands(payload.commands ?? []);
         }),
       );
 

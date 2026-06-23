@@ -67,7 +67,7 @@ vi.mock("../services/piRpcEvents", () => {
     onPiRpcResponse: subscribe("response"),
     onPiRpcError: subscribe("error"),
     onPiRpcToolCallUpdate: subscribe("toolCallUpdate"),
-    onPiRpcClaudeCommands: subscribe("claudeCommands"),
+    onPiRpcWorkspaceCommands: subscribe("workspaceCommands"),
   };
 });
 
@@ -160,9 +160,9 @@ describe("usePiRpcEvents", () => {
         command: "get_commands",
         data: { commands: [{ name: "browse", description: "Browse", source: "rpc" }] },
       });
-      handlers.claudeCommands?.({
+      handlers.workspaceCommands?.({
         sessionId: "sid-1",
-        commands: [{ name: "rh-task", description: "Task", source: "claude-command" }],
+        commands: [{ name: "rh-task", description: "Task", source: "agent-command" }],
       });
     });
     await flush();

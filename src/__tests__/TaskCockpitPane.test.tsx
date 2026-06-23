@@ -814,14 +814,14 @@ describe("TaskCockpitPane — with data", () => {
                 type: "tool-use",
                 id: "read-command",
                 name: "read",
-                input: { path: "/ws/.claude/commands/rh-task-state.md" },
+                input: { path: "/ws/.agents/commands/rh-task-state.md" },
                 ts: 1000,
               },
               {
                 type: "tool-result",
                 toolUseId: "read-command",
                 toolName: "read",
-                filePath: "/ws/.claude/commands/rh-task-state.md",
+                filePath: "/ws/.agents/commands/rh-task-state.md",
                 content: "# Task State",
                 isError: false,
                 ts: 1001,
@@ -843,13 +843,13 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(within(commandRow).getByRole("button", { name: "Open rh-task-state" }));
 
     await waitFor(() =>
-      expect(readWorkspaceFileMock).toHaveBeenCalledWith("/ws/.claude/commands/rh-task-state.md"),
+      expect(readWorkspaceFileMock).toHaveBeenCalledWith("/ws/.agents/commands/rh-task-state.md"),
     );
     const openedTabs = Object.values(store.getState().tabs.byId);
     expect(openedTabs).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          path: "/ws/.claude/commands/rh-task-state.md",
+          path: "/ws/.agents/commands/rh-task-state.md",
           kind: "project-file",
         }),
       ]),
@@ -886,14 +886,14 @@ describe("TaskCockpitPane — with data", () => {
                 type: "tool-use",
                 id: "read-skill",
                 name: "read",
-                input: { path: "/ws/.claude/skills/rh-gh-git/SKILL.md" },
+                input: { path: "/ws/.agents/skills/rh-gh-git/SKILL.md" },
                 ts: 1001,
               },
               {
                 type: "tool-result",
                 toolUseId: "read-skill",
                 toolName: "read",
-                filePath: "/ws/.claude/skills/rh-gh-git/SKILL.md",
+                filePath: "/ws/.agents/skills/rh-gh-git/SKILL.md",
                 content: "skill",
                 isError: false,
                 resultMeta: "12 lines",
@@ -903,14 +903,14 @@ describe("TaskCockpitPane — with data", () => {
                 type: "tool-use",
                 id: "read-command",
                 name: "read",
-                input: { path: "/ws/.claude/commands/rh-task-state.md" },
+                input: { path: "/ws/.agents/commands/rh-task-state.md" },
                 ts: 1003,
               },
               {
                 type: "tool-result",
                 toolUseId: "read-command",
                 toolName: "read",
-                filePath: "/ws/.claude/commands/rh-task-state.md",
+                filePath: "/ws/.agents/commands/rh-task-state.md",
                 content: "command",
                 isError: false,
                 resultMeta: "20 lines",

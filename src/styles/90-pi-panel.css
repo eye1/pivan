@@ -1766,6 +1766,7 @@
   background: rgba(255, 170, 80, 0.2);
   color: #ffaa50;
 }
+.pi-ac-source-agent-command,
 .pi-ac-source-claude-command {
   background: rgba(255, 255, 255, 0.08);
   color: var(--text-muted);

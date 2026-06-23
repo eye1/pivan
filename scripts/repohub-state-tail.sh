@@ -9,7 +9,7 @@ set -euo pipefail
 
 WS_ROOT="$(pwd)"
 while [ "$WS_ROOT" != "/" ]; do
-  if [ -d "$WS_ROOT/epics" ] && [ -f "$WS_ROOT/README.md" ] && [ -d "$WS_ROOT/scripts" ] && { [ -f "$WS_ROOT/AGENTS.md" ] || [ -f "$WS_ROOT/CLAUDE.md" ]; } && { [ -d "$WS_ROOT/scripts/agent" ] || [ -d "$WS_ROOT/.claude/commands" ] || [ -f "$WS_ROOT/scripts/rh-checklist.py" ]; }; then
+  if [ -d "$WS_ROOT/epics" ] && [ -f "$WS_ROOT/README.md" ] && [ -d "$WS_ROOT/scripts" ] && [ -f "$WS_ROOT/AGENTS.md" ] && { [ -d "$WS_ROOT/scripts/agent" ] || [ -d "$WS_ROOT/.agents/commands" ] || [ -f "$WS_ROOT/scripts/rh-checklist.py" ]; }; then
     break
   fi
   WS_ROOT="$(dirname "$WS_ROOT")"

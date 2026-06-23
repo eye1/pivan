@@ -1968,7 +1968,7 @@ mod tests {
         assert!(is_harness_path("epics/E0007-repohub-gui/INDEX.md"));
         assert!(is_harness_path("epics/E0007-repohub-gui/epic.md"));
         assert!(is_harness_path("README.md"));
-        assert!(!is_harness_path(".claude/commands/rh-task.md"));
+        assert!(!is_harness_path(".agents/commands/rh-task.md"));
         assert!(is_harness_path(
             "epics/E0007-repohub-gui/T111-task/v3/plan.md"
         ));
@@ -3019,7 +3019,7 @@ print(f"synced {epic} {task}")
         if with_repos_dir {
             fs::create_dir_all(dir.path().join("repos")).unwrap();
         }
-        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "workspace\n").unwrap();
         fs::write(dir.path().join(".gitignore"), "repos/\n").unwrap();
 

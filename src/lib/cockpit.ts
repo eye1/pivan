@@ -29,7 +29,7 @@ function isHarnessReviewPath(path: string): boolean {
     /\/epics\//.test(path) ||
     /\/audits\//.test(path) ||
     /\/reports\//.test(path) ||
-    /\/(CLAUDE|README|SETUP|MEMORY|repos)\.md$/.test(path) ||
+    /\/(AGENTS|CLAUDE|README|SETUP|MEMORY|repos)\.md$/.test(path) ||
     /\/(INDEX|epic|checklist|plan|trace)\.md$/.test(path)
   );
 }

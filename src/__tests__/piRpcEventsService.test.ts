@@ -16,7 +16,7 @@ import {
   onPiRpcCompactionEnd,
   onPiRpcResponse,
   onPiRpcError,
-  onPiRpcClaudeCommands,
+  onPiRpcWorkspaceCommands,
 } from "../services/piRpcEvents";
 
 const { mockListen } = vi.hoisted(() => ({
@@ -75,9 +75,9 @@ describe("piRpcEvents service wrappers", () => {
     ],
     ["error", onPiRpcError, "pi-rpc:error", { sessionId: "s1", message: "boom" }],
     [
-      "claude-commands",
-      onPiRpcClaudeCommands,
-      "pi-rpc:claude-commands",
+      "workspace-commands",
+      onPiRpcWorkspaceCommands,
+      "pi-rpc:workspace-commands",
       { sessionId: "s1", commands: [] },
     ],
   ])(

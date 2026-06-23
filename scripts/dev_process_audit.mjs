@@ -55,10 +55,10 @@ function parseArgs(argv) {
 }
 
 function isHarnessRoot(candidate) {
-  const hasInstructionMarker = existsSync(resolve(candidate, "AGENTS.md")) || existsSync(resolve(candidate, "CLAUDE.md"));
+  const hasInstructionMarker = existsSync(resolve(candidate, "AGENTS.md"));
   const hasAgentTooling =
     existsSync(resolve(candidate, "scripts/agent")) ||
-    existsSync(resolve(candidate, ".claude/commands")) ||
+    existsSync(resolve(candidate, ".agents/commands")) ||
     existsSync(resolve(candidate, "scripts/rh-checklist.py"));
   return (
     existsSync(resolve(candidate, "epics")) &&

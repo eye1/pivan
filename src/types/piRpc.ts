@@ -96,7 +96,7 @@ export interface PiRpcResponsePayload {
   data: unknown;
 }
 
-export interface PiRpcClaudeCommandsPayload {
+export interface PiRpcWorkspaceCommandsPayload {
   sessionId: string;
   commands: Array<{ name: string; description: string; source: string }>;
 }

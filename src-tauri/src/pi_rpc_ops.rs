@@ -2535,10 +2535,10 @@ fn spawn_initial_prompt_sender(
     });
 }
 
-/// Scan .claude/commands/ for workspace slash commands (rh-* prefixed .md files).
+/// Scan .agents/commands/ for workspace slash commands (rh-* prefixed .md files).
 /// Parses the first H1 heading as the command description.
-pub(crate) fn scan_claude_commands(workspace_root: &Path) -> Vec<serde_json::Value> {
-    let dir = workspace_root.join(".claude/commands");
+pub(crate) fn scan_agent_commands(workspace_root: &Path) -> Vec<serde_json::Value> {
+    let dir = workspace_root.join(".agents/commands");
     if !dir.exists() {
         return vec![];
     }
@@ -2570,7 +2570,7 @@ pub(crate) fn scan_claude_commands(workspace_root: &Path) -> Vec<serde_json::Val
             cmds.push(serde_json::json!({
                 "name": name,
                 "description": description,
-                "source": "claude-command"
+                "source": "agent-command"
             }));
         }
     }
@@ -3621,25 +3621,37 @@ mod tests {
     }
 
     #[test]
-    fn test_scan_claude_commands_reads_h1_and_skips_non_markdown() {
+    fn test_scan_agent_commands_reads_h1_and_skips_non_markdown() {
         let dir = tempdir().unwrap();
-        let commands_dir = dir.path().join(".claude/commands");
+        let commands_dir = dir.path().join(".agents/commands");
         fs::create_dir_all(&commands_dir).unwrap();
         fs::write(commands_dir.join("rh-task.md"), "# Task runner\n\nbody").unwrap();
         fs::write(commands_dir.join("rh-empty.md"), "no heading").unwrap();
         fs::write(commands_dir.join("notes.txt"), "# ignore").unwrap();
 
-        let commands = scan_claude_commands(dir.path());
+        let commands = scan_agent_commands(dir.path());
 
         assert_eq!(commands.len(), 2);
         assert!(commands.iter().any(|command| {
             command["name"] == "rh-task"
                 && command["description"] == "Task runner"
-                && command["source"] == "claude-command"
+                && command["source"] == "agent-command"
         }));
         assert!(commands
             .iter()
             .any(|command| { command["name"] == "rh-empty" && command["description"] == "" }));
+    }
+
+    #[test]
+    fn test_scan_agent_commands_ignores_legacy_claude_commands() {
+        let dir = tempdir().unwrap();
+        let commands_dir = dir.path().join(".claude/commands");
+        fs::create_dir_all(&commands_dir).unwrap();
+        fs::write(commands_dir.join("rh-task.md"), "# Legacy task runner\n").unwrap();
+
+        let commands = scan_agent_commands(dir.path());
+
+        assert!(commands.is_empty());
     }
 
     #[test]

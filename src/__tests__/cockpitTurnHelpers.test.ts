@@ -32,8 +32,8 @@ describe("getSessionFiles", () => {
         lastEditTs: 1000,
         edits: [edit(1000, "a", "b")],
       },
-      "/ws/CLAUDE.md": {
-        path: "/ws/CLAUDE.md",
+      "/ws/AGENTS.md": {
+        path: "/ws/AGENTS.md",
         firstEditTs: 1000,
         lastEditTs: 1000,
         edits: [edit(1000)],

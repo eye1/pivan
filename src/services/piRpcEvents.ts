@@ -17,7 +17,7 @@ import type {
   PiRpcDonePayload,
   PiRpcResponsePayload,
   PiRpcToolCallUpdatePayload,
-  PiRpcClaudeCommandsPayload,
+  PiRpcWorkspaceCommandsPayload,
 } from "../types/piRpc";
 
 export function onPiRpcStatus(handler: (payload: PiRpcStatusPayload) => void): Promise<UnlistenFn> {
@@ -106,8 +106,10 @@ export function onPiRpcError(handler: (payload: PiRpcErrorPayload) => void): Pro
   return listen<PiRpcErrorPayload>("pi-rpc:error", (e) => handler(e.payload));
 }
 
-export function onPiRpcClaudeCommands(
-  handler: (payload: PiRpcClaudeCommandsPayload) => void,
+export function onPiRpcWorkspaceCommands(
+  handler: (payload: PiRpcWorkspaceCommandsPayload) => void,
 ): Promise<UnlistenFn> {
-  return listen<PiRpcClaudeCommandsPayload>("pi-rpc:claude-commands", (e) => handler(e.payload));
+  return listen<PiRpcWorkspaceCommandsPayload>("pi-rpc:workspace-commands", (e) =>
+    handler(e.payload),
+  );
 }

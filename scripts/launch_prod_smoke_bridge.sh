@@ -13,7 +13,7 @@ DRY_RUN="${REPOHUB_DRY_RUN:-0}"
 find_harness_root() {
   current="$1"
   while [ "$current" != "/" ]; do
-    if [ -d "$current/epics" ] && [ -f "$current/README.md" ] && [ -d "$current/scripts" ] && { [ -f "$current/AGENTS.md" ] || [ -f "$current/CLAUDE.md" ]; } && { [ -d "$current/scripts/agent" ] || [ -d "$current/.claude/commands" ] || [ -f "$current/scripts/rh-checklist.py" ]; }; then
+    if [ -d "$current/epics" ] && [ -f "$current/README.md" ] && [ -d "$current/scripts" ] && [ -f "$current/AGENTS.md" ] && { [ -d "$current/scripts/agent" ] || [ -d "$current/.agents/commands" ] || [ -f "$current/scripts/rh-checklist.py" ]; }; then
       printf '%s\n' "$current"
       return 0
     fi

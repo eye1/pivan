@@ -62,9 +62,9 @@ describe("Pi RPC command-source helpers", () => {
     ]);
   });
 
-  it("derives the same merged commands when claude commands arrive before or after RPC commands", () => {
-    const claudeCommands = [
-      { name: "rh-task", description: "Task workflow", source: "claude-command" },
+  it("derives the same merged commands when workspace commands arrive before or after RPC commands", () => {
+    const workspaceCommands = [
+      { name: "rh-task", description: "Task workflow", source: "agent-command" },
     ];
     const rpcPayload = {
       sessionId: "s1",
@@ -82,10 +82,10 @@ describe("Pi RPC command-source helpers", () => {
         rpcFirst = commands;
       },
     });
-    const afterRpcThenClaude = mergeCommands(builtins, rpcFirst, claudeCommands);
+    const afterRpcThenWorkspace = mergeCommands(builtins, rpcFirst, workspaceCommands);
 
     let rpcSecond: CommandEntry[] = [];
-    const beforeRpcThenAfter = mergeCommands(builtins, rpcSecond, claudeCommands);
+    const beforeRpcThenAfter = mergeCommands(builtins, rpcSecond, workspaceCommands);
     handlePiRpcResponse({
       payload: rpcPayload,
       sessionId: "s1",
@@ -95,7 +95,7 @@ describe("Pi RPC command-source helpers", () => {
         rpcSecond = commands;
       },
     });
-    const afterClaudeThenRpc = mergeCommands(builtins, rpcSecond, claudeCommands);
+    const afterWorkspaceThenRpc = mergeCommands(builtins, rpcSecond, workspaceCommands);
 
     expect(beforeRpcThenAfter.map((command) => command.name)).toEqual([
       "compact",
@@ -103,8 +103,8 @@ describe("Pi RPC command-source helpers", () => {
       "model",
       "rh-task",
     ]);
-    expect(afterRpcThenClaude).toEqual(afterClaudeThenRpc);
-    expect(afterClaudeThenRpc.map((command) => command.name)).toEqual([
+    expect(afterRpcThenWorkspace).toEqual(afterWorkspaceThenRpc);
+    expect(afterWorkspaceThenRpc.map((command) => command.name)).toEqual([
       "browse",
       "compact",
       "fork",
@@ -113,15 +113,15 @@ describe("Pi RPC command-source helpers", () => {
     ]);
   });
 
-  it("deduplicates by command name with priority claude-command over rpc over builtin", () => {
+  it("deduplicates by command name with priority agent-command over rpc over builtin", () => {
     const merged = mergeCommands(
       builtins,
       [{ name: "fork", description: "RPC fork", source: "rpc" }],
-      [{ name: "fork", description: "Workspace fork", source: "claude-command" }],
+      [{ name: "fork", description: "Workspace fork", source: "agent-command" }],
     );
 
     expect(merged.filter((command) => command.name === "fork")).toEqual([
-      { name: "fork", description: "Workspace fork", source: "claude-command" },
+      { name: "fork", description: "Workspace fork", source: "agent-command" },
     ]);
   });
 });

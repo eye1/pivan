@@ -187,19 +187,19 @@ export interface CommandEntry {
 }
 
 /**
- * Merge builtin, RPC, and claude commands deterministically.
- * Source priority for duplicate names: claude-command > rpc > builtin.
+ * Merge builtin, RPC, and workspace command docs deterministically.
+ * Source priority for duplicate names: agent-command/claude-command > rpc > builtin.
  * Result is de-duplicated by command name and sorted alphabetically.
  */
 export function mergeCommands(
   builtins: CommandEntry[],
   rpcCommands: CommandEntry[],
-  claudeCommands: CommandEntry[],
+  workspaceCommands: CommandEntry[],
 ): CommandEntry[] {
   const byName = new Map<string, CommandEntry>();
   for (const command of builtins) byName.set(command.name, command);
   for (const command of rpcCommands) byName.set(command.name, command);
-  for (const command of claudeCommands) byName.set(command.name, command);
+  for (const command of workspaceCommands) byName.set(command.name, command);
   return [...byName.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 

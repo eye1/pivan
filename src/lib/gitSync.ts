@@ -57,6 +57,8 @@ function isDeniedReviewedDeliverable(relativePath: string): boolean {
     relativePath.startsWith("repohub-gui/") ||
     relativePath.startsWith("scripts/") ||
     relativePath.startsWith(".github/") ||
+    relativePath.startsWith(".agents/commands/") ||
+    relativePath.startsWith(".agents/skills/") ||
     relativePath.startsWith(".claude/commands/") ||
     relativePath.startsWith(".claude/hooks/") ||
     relativePath.startsWith(".pi/") ||

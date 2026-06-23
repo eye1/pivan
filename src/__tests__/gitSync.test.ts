@@ -33,7 +33,7 @@ describe("gitSync path classification", () => {
   });
 
   it("keeps reviewed deliverables out of direct-to-main harness sync", () => {
-    expect(classifyGitSyncPath(`${ROOT}/.claude/commands/rh-task.md`, ROOT).className).toBe(
+    expect(classifyGitSyncPath(`${ROOT}/.agents/commands/rh-task.md`, ROOT).className).toBe(
       "workspace",
     );
     expect(classifyGitSyncPath(`${ROOT}/epics/E0007/T114/v1/plan.md`, ROOT).className).toBe(

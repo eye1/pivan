@@ -40,7 +40,7 @@ export function renderSingleCardDispatcherPrompt({
   const terminalVerifierCommand =
     "python3 scripts/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path> [--pr-json <file>]";
 
-  return `You are the single RepoHub Kanban task-run session for ${task.id} ${task.slug}. Follow CLAUDE.md and the canonical RepoHub task workflow. Do not invent a separate Kanban workflow, phase plan, or handoff theater; execute the existing checklist/plan end-to-end in this one visible Pi RPC session when policy allows, and stop only for real blockers/gates.
+  return `You are the single RepoHub Kanban task-run session for ${task.id} ${task.slug}. Follow AGENTS.md and the canonical RepoHub task workflow. Do not invent a separate Kanban workflow, phase plan, or handoff theater; execute the existing checklist/plan end-to-end in this one visible Pi RPC session when policy allows, and stop only for real blockers/gates.
 
 Task: ${task.id} ${task.slug}
 Task path: ${task.path}

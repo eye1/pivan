@@ -15,6 +15,8 @@ function acSourceClass(source: string): string {
       return "pi-ac-source-prompt";
     case "skill":
       return "pi-ac-source-skill";
+    case "agent-command":
+      return "pi-ac-source-agent-command";
     case "claude-command":
       return "pi-ac-source-claude-command";
     default:

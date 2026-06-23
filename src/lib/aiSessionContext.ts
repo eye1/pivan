@@ -116,6 +116,7 @@ function contextLoadFromPath(
 
   const commandsIndex = lowerParts.lastIndexOf("commands");
   const configRootIndex = Math.max(
+    lowerParts.lastIndexOf(".agents"),
     lowerParts.lastIndexOf(".claude"),
     lowerParts.lastIndexOf(".pi"),
   );

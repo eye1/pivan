@@ -836,28 +836,20 @@ struct WorkspaceMarkerSpec {
 }
 
 fn has_harness_instruction_marker(path: &Path) -> bool {
-    path.join("AGENTS.md").is_file() || path.join("CLAUDE.md").is_file()
+    path.join("AGENTS.md").is_file()
 }
 
 fn has_harness_agent_tooling_marker(path: &Path) -> bool {
     path.join("scripts/agent").is_dir()
-        || path.join(".claude/commands").is_dir()
+        || path.join(".agents/commands").is_dir()
         || path.join("scripts/rh-checklist.py").is_file()
-}
-
-fn either_path_label(path: &Path, current: &str, legacy: &str) -> String {
-    format!(
-        "{} or {}",
-        path.join(current).display(),
-        path.join(legacy).display()
-    )
 }
 
 fn required_workspace_markers(path: &Path) -> Vec<WorkspaceMarkerSpec> {
     vec![
         WorkspaceMarkerSpec {
-            label: "AGENTS.md or CLAUDE.md",
-            path: either_path_label(path, "AGENTS.md", "CLAUDE.md"),
+            label: "AGENTS.md",
+            path: path.join("AGENTS.md").display().to_string(),
             kind: "file",
             exists: has_harness_instruction_marker(path),
         },
@@ -880,8 +872,12 @@ fn required_workspace_markers(path: &Path) -> Vec<WorkspaceMarkerSpec> {
             exists: path.join("scripts").is_dir(),
         },
         WorkspaceMarkerSpec {
-            label: "scripts/agent/ or .claude/commands/",
-            path: either_path_label(path, "scripts/agent", ".claude/commands"),
+            label: "scripts/agent/ or .agents/commands/",
+            path: format!(
+                "{} or {}",
+                path.join("scripts/agent").display(),
+                path.join(".agents/commands").display()
+            ),
             kind: "directory",
             exists: has_harness_agent_tooling_marker(path),
         },
@@ -1321,8 +1317,8 @@ mod tests {
             PathBuf::from("/home/user/workspace/epics/E0007")
         );
         assert_eq!(
-            normalize_workspace_candidate(workspace, "CLAUDE.md"),
-            PathBuf::from("/home/user/workspace/CLAUDE.md")
+            normalize_workspace_candidate(workspace, "AGENTS.md"),
+            PathBuf::from("/home/user/workspace/AGENTS.md")
         );
     }
 
@@ -1379,6 +1375,14 @@ mod tests {
         fs::write(path.join("README.md"), "").unwrap();
     }
 
+    fn create_agents_commands_harness_root(path: &Path) {
+        fs::create_dir_all(path.join("epics")).unwrap();
+        fs::create_dir_all(path.join("scripts")).unwrap();
+        fs::create_dir_all(path.join(".agents/commands")).unwrap();
+        fs::write(path.join("AGENTS.md"), "").unwrap();
+        fs::write(path.join("README.md"), "").unwrap();
+    }
+
     #[test]
     fn test_is_workspace_root_accepts_current_harness_layout() {
         let dir = tempfile::tempdir().unwrap();
@@ -1387,9 +1391,16 @@ mod tests {
     }
 
     #[test]
-    fn test_is_workspace_root_accepts_legacy_harness_layout() {
+    fn test_is_workspace_root_rejects_legacy_claude_only_layout() {
         let dir = tempfile::tempdir().unwrap();
         create_legacy_harness_root(dir.path());
+        assert!(!is_workspace_root(dir.path()));
+    }
+
+    #[test]
+    fn test_is_workspace_root_accepts_agents_commands_layout() {
+        let dir = tempfile::tempdir().unwrap();
+        create_agents_commands_harness_root(dir.path());
         assert!(is_workspace_root(dir.path()));
     }
 
@@ -1538,7 +1549,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("epics")).unwrap();
         fs::create_dir(dir.path().join("repos")).unwrap();
-        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
         let summary = scan_workspace(dir.path().to_path_buf()).unwrap();
         assert!(summary.epics.is_empty());
@@ -1550,7 +1561,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("epics")).unwrap();
         fs::create_dir(dir.path().join("repos")).unwrap();
-        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
 
         // Create an epic
@@ -1589,7 +1600,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("epics")).unwrap();
         fs::create_dir(dir.path().join("repos")).unwrap();
-        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
 
         let epic_dir = dir.path().join("epics/E0007-repohub-gui");
@@ -1613,7 +1624,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("epics")).unwrap();
         fs::create_dir(dir.path().join("repos")).unwrap();
-        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
 
         fs::create_dir(dir.path().join("epics/.DS_Store")).unwrap();
@@ -1638,7 +1649,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("epics")).unwrap();
         fs::create_dir(dir.path().join("repos")).unwrap();
-        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
 
         // Create two repo directories
@@ -1658,7 +1669,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("epics")).unwrap();
         fs::create_dir(dir.path().join("repos")).unwrap();
-        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
 
         let epic_dir = dir.path().join("epics/E0007-repohub-gui");
@@ -1696,14 +1707,11 @@ mod tests {
         let result = validate_workspace_candidate(dir.path());
 
         assert!(!result.valid);
+        assert!(result.errors.iter().any(|err| err.contains("AGENTS.md")));
         assert!(result
             .errors
             .iter()
-            .any(|err| err.contains("AGENTS.md or CLAUDE.md")));
-        assert!(result
-            .errors
-            .iter()
-            .any(|err| err.contains("scripts/agent/ or .claude/commands/")));
+            .any(|err| err.contains("scripts/agent/ or .agents/commands/")));
     }
 
     #[test]
@@ -1719,18 +1727,22 @@ mod tests {
         assert!(result
             .markers
             .iter()
-            .any(|marker| marker.label == "AGENTS.md or CLAUDE.md" && marker.exists));
+            .any(|marker| marker.label == "AGENTS.md" && marker.exists));
     }
 
     #[test]
-    fn test_validate_workspace_candidate_accepts_legacy_harness_root() {
+    fn test_validate_workspace_candidate_rejects_legacy_claude_only_root() {
         let dir = tempfile::tempdir().unwrap();
         create_legacy_harness_root(dir.path());
 
         let result = validate_workspace_candidate(dir.path());
 
-        assert!(result.valid);
-        assert!(result.errors.is_empty());
+        assert!(!result.valid);
+        assert!(result.errors.iter().any(|err| err.contains("AGENTS.md")));
+        assert!(result
+            .errors
+            .iter()
+            .any(|err| err.contains("scripts/agent/ or .agents/commands/")));
     }
 
     #[test]
