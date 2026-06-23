@@ -256,9 +256,7 @@ describe("guided task creation prompt", () => {
       expect(prompt).toContain("detailed durable contract once in v1/plan.md");
       expect(prompt).toContain("Keep v1/checklist.md concise and current-state oriented");
       expect(prompt).toContain("## 👉 What's left");
-      expect(prompt).toContain(
-        "## Phases with actionable checkbox items mirroring the plan phases",
-      );
+      expect(prompt).toContain("## Phases with granular actionable checkbox items");
       expect(prompt).toContain("Do not copy the full acceptance criteria");
       expect(prompt).toContain("checklist notes should be compact pointers, not a second plan");
       expect(prompt).toContain("Keep v1/trace.md as the running execution log");

@@ -19,8 +19,8 @@ const GUIDED_CREATE_TASK_REQUIRED_CONTRACT = [
 ] as const;
 
 const GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP = [
-  "Gather the complete task contract before creation, then write the detailed durable contract once in v1/plan.md: problem/motivation, desired outcome, scope/non-goals, acceptance criteria, implementation phases, analyzed context, duplicate/overlap result, constraints, risks, and assumption resolutions.",
-  "Keep v1/checklist.md concise and current-state oriented: canonical nav links, status/progress/task-creation state, ## 👉 What's left, a short ## Goal, ## Phases with actionable checkbox items mirroring the plan phases, plus only resume-critical blockers/branch/PR/smoke facts as execution starts.",
+  "Gather the complete task contract before creation, then write the detailed durable contract once in v1/plan.md: problem/motivation, desired outcome, scope/non-goals, acceptance criteria, high-level implementation strategy, analyzed context, duplicate/overlap result, constraints, risks, and assumption resolutions.",
+  "Keep v1/checklist.md concise and current-state oriented: canonical nav links, status/progress/task-creation state, ## 👉 What's left, a short ## Goal, ## Phases with granular actionable checkbox items (phase names may align with the plan's high-level strategy), plus only resume-critical blockers/branch/PR/smoke facts as execution starts.",
   "Do not copy the full acceptance criteria, scope/non-goals, analyzed context lists, duplicate/overlap details, constraints, risks, or assumptions narrative into both plan.md and checklist.md; checklist notes should be compact pointers, not a second plan.",
   "Keep v1/trace.md as the running execution log for deltas and evidence, not a copied planning narrative.",
 ] as const;
