@@ -54,10 +54,25 @@ function parseArgs(argv) {
   return options;
 }
 
+function isHarnessRoot(candidate) {
+  const hasInstructionMarker = existsSync(resolve(candidate, "AGENTS.md")) || existsSync(resolve(candidate, "CLAUDE.md"));
+  const hasAgentTooling =
+    existsSync(resolve(candidate, "scripts/agent")) ||
+    existsSync(resolve(candidate, ".claude/commands")) ||
+    existsSync(resolve(candidate, "scripts/rh-checklist.py"));
+  return (
+    existsSync(resolve(candidate, "epics")) &&
+    existsSync(resolve(candidate, "README.md")) &&
+    existsSync(resolve(candidate, "scripts")) &&
+    hasInstructionMarker &&
+    hasAgentTooling
+  );
+}
+
 function findHarnessRoot(start) {
   let current = start;
   while (current !== dirname(current)) {
-    if (existsSync(resolve(current, "epics")) && existsSync(resolve(current, "CLAUDE.md"))) return current;
+    if (isHarnessRoot(current)) return current;
     current = dirname(current);
   }
   return "";

@@ -1198,6 +1198,7 @@ mod tests {
         let _env = env_guard();
         let workspace = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(workspace.path().join("epics")).unwrap();
+        std::fs::create_dir_all(workspace.path().join("scripts")).unwrap();
         std::fs::create_dir_all(workspace.path().join(".claude/commands")).unwrap();
         std::fs::write(workspace.path().join("CLAUDE.md"), "# test\n").unwrap();
         std::fs::write(workspace.path().join("README.md"), "# test\n").unwrap();
@@ -1276,7 +1277,8 @@ mod tests {
         }
         let workspace = dir.path().join("workspace");
         std::fs::create_dir_all(workspace.join("epics")).unwrap();
-        std::fs::write(workspace.join("CLAUDE.md"), "# test\n").unwrap();
+        std::fs::create_dir_all(workspace.join("scripts/agent")).unwrap();
+        std::fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
         std::fs::write(workspace.join("README.md"), "# test\n").unwrap();
         let _root = EnvVarGuard::set("KM_REPO_TASKS_ROOT", &workspace);
         let _path = EnvVarGuard::set("PATH", format!("{}:/usr/bin:/bin", bin_dir.display()));

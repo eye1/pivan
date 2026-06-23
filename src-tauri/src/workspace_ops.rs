@@ -828,17 +828,63 @@ fn recommended_workspace_path() -> PathBuf {
         .unwrap_or_else(|_| PathBuf::from(DEFAULT_WORKSPACE_RELATIVE_PATH))
 }
 
-fn required_workspace_markers(path: &Path) -> Vec<(&'static str, PathBuf, &'static str)> {
+struct WorkspaceMarkerSpec {
+    label: &'static str,
+    path: String,
+    kind: &'static str,
+    exists: bool,
+}
+
+fn has_harness_instruction_marker(path: &Path) -> bool {
+    path.join("AGENTS.md").is_file() || path.join("CLAUDE.md").is_file()
+}
+
+fn has_harness_agent_tooling_marker(path: &Path) -> bool {
+    path.join("scripts/agent").is_dir()
+        || path.join(".claude/commands").is_dir()
+        || path.join("scripts/rh-checklist.py").is_file()
+}
+
+fn either_path_label(path: &Path, current: &str, legacy: &str) -> String {
+    format!(
+        "{} or {}",
+        path.join(current).display(),
+        path.join(legacy).display()
+    )
+}
+
+fn required_workspace_markers(path: &Path) -> Vec<WorkspaceMarkerSpec> {
     vec![
-        ("CLAUDE.md", path.join("CLAUDE.md"), "file"),
-        ("epics/", path.join("epics"), "directory"),
-        ("README.md", path.join("README.md"), "file"),
-        (
-            ".claude/commands/",
-            path.join(".claude/commands"),
-            "directory",
-        ),
-        ("scripts/", path.join("scripts"), "directory"),
+        WorkspaceMarkerSpec {
+            label: "AGENTS.md or CLAUDE.md",
+            path: either_path_label(path, "AGENTS.md", "CLAUDE.md"),
+            kind: "file",
+            exists: has_harness_instruction_marker(path),
+        },
+        WorkspaceMarkerSpec {
+            label: "epics/",
+            path: path.join("epics").display().to_string(),
+            kind: "directory",
+            exists: path.join("epics").is_dir(),
+        },
+        WorkspaceMarkerSpec {
+            label: "README.md",
+            path: path.join("README.md").display().to_string(),
+            kind: "file",
+            exists: path.join("README.md").is_file(),
+        },
+        WorkspaceMarkerSpec {
+            label: "scripts/",
+            path: path.join("scripts").display().to_string(),
+            kind: "directory",
+            exists: path.join("scripts").is_dir(),
+        },
+        WorkspaceMarkerSpec {
+            label: "scripts/agent/ or .claude/commands/",
+            path: either_path_label(path, "scripts/agent", ".claude/commands"),
+            kind: "directory",
+            exists: has_harness_agent_tooling_marker(path),
+        },
     ]
 }
 
@@ -852,20 +898,15 @@ fn validate_workspace_candidate(path: &Path) -> WorkspaceValidationResult {
 
     let markers = required_workspace_markers(path)
         .into_iter()
-        .map(|(label, marker_path, kind)| {
-            let exists = match kind {
-                "file" => marker_path.is_file(),
-                "directory" => marker_path.is_dir(),
-                _ => marker_path.exists(),
-            };
-            if !exists {
-                errors.push(format!("Missing {} {}", kind, label));
+        .map(|marker| {
+            if !marker.exists {
+                errors.push(format!("Missing {} {}", marker.kind, marker.label));
             }
             WorkspaceMarkerStatus {
-                label: label.to_string(),
-                path: marker_path.display().to_string(),
-                kind: kind.to_string(),
-                exists,
+                label: marker.label.to_string(),
+                path: marker.path,
+                kind: marker.kind.to_string(),
+                exists: marker.exists,
             }
         })
         .collect::<Vec<_>>();
@@ -945,8 +986,10 @@ fn resolve_workspace_root(start_dir: &Path) -> Result<PathBuf, String> {
 
 fn is_workspace_root(path: &Path) -> bool {
     path.join("epics").is_dir()
-        && path.join("CLAUDE.md").is_file()
         && path.join("README.md").is_file()
+        && path.join("scripts").is_dir()
+        && has_harness_instruction_marker(path)
+        && has_harness_agent_tooling_marker(path)
 }
 
 fn scan_epics(epics_root: &Path) -> Result<Vec<EpicSummary>, String> {
@@ -1321,27 +1364,59 @@ mod tests {
     // Workspace root detection
     // -----------------------------------------------------------------------
 
+    fn create_current_harness_root(path: &Path) {
+        fs::create_dir_all(path.join("epics")).unwrap();
+        fs::create_dir_all(path.join("scripts/agent")).unwrap();
+        fs::write(path.join("AGENTS.md"), "").unwrap();
+        fs::write(path.join("README.md"), "").unwrap();
+    }
+
+    fn create_legacy_harness_root(path: &Path) {
+        fs::create_dir_all(path.join("epics")).unwrap();
+        fs::create_dir_all(path.join("scripts")).unwrap();
+        fs::create_dir_all(path.join(".claude/commands")).unwrap();
+        fs::write(path.join("CLAUDE.md"), "").unwrap();
+        fs::write(path.join("README.md"), "").unwrap();
+    }
+
     #[test]
-    fn test_is_workspace_root_true() {
+    fn test_is_workspace_root_accepts_current_harness_layout() {
         let dir = tempfile::tempdir().unwrap();
-        fs::create_dir(dir.path().join("epics")).unwrap();
-        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
-        fs::write(dir.path().join("README.md"), "").unwrap();
+        create_current_harness_root(dir.path());
+        assert!(is_workspace_root(dir.path()));
+    }
+
+    #[test]
+    fn test_is_workspace_root_accepts_legacy_harness_layout() {
+        let dir = tempfile::tempdir().unwrap();
+        create_legacy_harness_root(dir.path());
         assert!(is_workspace_root(dir.path()));
     }
 
     #[test]
     fn test_is_workspace_root_missing_epics() {
         let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::create_dir_all(dir.path().join("scripts/agent")).unwrap();
+        fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
         assert!(!is_workspace_root(dir.path()));
     }
 
     #[test]
-    fn test_is_workspace_root_missing_claude_md() {
+    fn test_is_workspace_root_missing_instruction_marker() {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("epics")).unwrap();
+        fs::create_dir_all(dir.path().join("scripts/agent")).unwrap();
+        fs::write(dir.path().join("README.md"), "").unwrap();
+        assert!(!is_workspace_root(dir.path()));
+    }
+
+    #[test]
+    fn test_is_workspace_root_missing_agent_tooling_marker() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("epics")).unwrap();
+        fs::create_dir(dir.path().join("scripts")).unwrap();
+        fs::write(dir.path().join("AGENTS.md"), "").unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
         assert!(!is_workspace_root(dir.path()));
     }
@@ -1608,18 +1683,14 @@ mod tests {
     }
 
     fn create_valid_setup_workspace(path: &Path) {
-        fs::create_dir_all(path.join("epics")).unwrap();
-        fs::create_dir_all(path.join(".claude/commands")).unwrap();
-        fs::create_dir_all(path.join("scripts")).unwrap();
-        fs::write(path.join("CLAUDE.md"), "").unwrap();
-        fs::write(path.join("README.md"), "").unwrap();
+        create_current_harness_root(path);
     }
 
     #[test]
     fn test_validate_workspace_candidate_requires_setup_markers() {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir_all(dir.path().join("epics")).unwrap();
-        fs::write(dir.path().join("CLAUDE.md"), "").unwrap();
+        fs::create_dir_all(dir.path().join("scripts")).unwrap();
         fs::write(dir.path().join("README.md"), "").unwrap();
 
         let result = validate_workspace_candidate(dir.path());
@@ -1628,20 +1699,38 @@ mod tests {
         assert!(result
             .errors
             .iter()
-            .any(|err| err.contains(".claude/commands")));
-        assert!(result.errors.iter().any(|err| err.contains("scripts/")));
+            .any(|err| err.contains("AGENTS.md or CLAUDE.md")));
+        assert!(result
+            .errors
+            .iter()
+            .any(|err| err.contains("scripts/agent/ or .claude/commands/")));
     }
 
     #[test]
-    fn test_validate_workspace_candidate_accepts_full_harness_root() {
+    fn test_validate_workspace_candidate_accepts_current_harness_root() {
         let dir = tempfile::tempdir().unwrap();
-        create_valid_setup_workspace(dir.path());
+        create_current_harness_root(dir.path());
 
         let result = validate_workspace_candidate(dir.path());
 
         assert!(result.valid);
         assert!(result.errors.is_empty());
         assert_eq!(result.markers.len(), 5);
+        assert!(result
+            .markers
+            .iter()
+            .any(|marker| marker.label == "AGENTS.md or CLAUDE.md" && marker.exists));
+    }
+
+    #[test]
+    fn test_validate_workspace_candidate_accepts_legacy_harness_root() {
+        let dir = tempfile::tempdir().unwrap();
+        create_legacy_harness_root(dir.path());
+
+        let result = validate_workspace_candidate(dir.path());
+
+        assert!(result.valid);
+        assert!(result.errors.is_empty());
     }
 
     #[test]
@@ -1738,9 +1827,7 @@ mod tests {
         clear_runtime_workspace_root();
 
         let workspace = home.path().join("selected-workspace");
-        fs::create_dir_all(workspace.join("epics")).unwrap();
-        fs::write(workspace.join("CLAUDE.md"), "").unwrap();
-        fs::write(workspace.join("README.md"), "").unwrap();
+        create_current_harness_root(&workspace);
         persist_workspace_selection(&workspace);
 
         let resolved = current_workspace_root();

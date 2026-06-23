@@ -116,7 +116,14 @@ describe("WorkspaceSetupWizard", () => {
     mockValidateWorkspaceRoot.mockResolvedValue({
       path: "/workspace",
       valid: true,
-      markers: [{ label: "CLAUDE.md", path: "/workspace/CLAUDE.md", kind: "file", exists: true }],
+      markers: [
+        {
+          label: "AGENTS.md or CLAUDE.md",
+          path: "/workspace/AGENTS.md or /workspace/CLAUDE.md",
+          kind: "file",
+          exists: true,
+        },
+      ],
       errors: [],
     });
     mockSelectWorkspaceRoot.mockResolvedValue({ root: "/workspace", epics: [], repos: [] });
@@ -144,15 +151,23 @@ describe("WorkspaceSetupWizard", () => {
       path: "/not-a-workspace",
       valid: false,
       markers: [
-        { label: "CLAUDE.md", path: "/not-a-workspace/CLAUDE.md", kind: "file", exists: false },
         {
-          label: ".claude/commands/",
-          path: "/not-a-workspace/.claude/commands",
+          label: "AGENTS.md or CLAUDE.md",
+          path: "/not-a-workspace/AGENTS.md or /not-a-workspace/CLAUDE.md",
+          kind: "file",
+          exists: false,
+        },
+        {
+          label: "scripts/agent/ or .claude/commands/",
+          path: "/not-a-workspace/scripts/agent or /not-a-workspace/.claude/commands",
           kind: "directory",
           exists: false,
         },
       ],
-      errors: ["Missing required file: CLAUDE.md", "Missing required directory: .claude/commands/"],
+      errors: [
+        "Missing file AGENTS.md or CLAUDE.md",
+        "Missing directory scripts/agent/ or .claude/commands/",
+      ],
     });
 
     mockPickWorkspaceRoot.mockResolvedValue("/not-a-workspace");
@@ -162,8 +177,8 @@ describe("WorkspaceSetupWizard", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Choose folder…" }));
 
     await screen.findByText("This folder is not a valid km-repo-tasks workspace yet.");
-    expect(screen.getByText("CLAUDE.md")).toBeTruthy();
-    expect(screen.getByText(".claude/commands/")).toBeTruthy();
+    expect(screen.getByText("AGENTS.md or CLAUDE.md")).toBeTruthy();
+    expect(screen.getByText("scripts/agent/ or .claude/commands/")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Use this workspace" })).toBeDisabled();
     expect(mockSelectWorkspaceRoot).not.toHaveBeenCalled();
     expect(mockRunPrerequisiteChecks).toHaveBeenCalledTimes(1);
