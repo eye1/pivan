@@ -8,11 +8,7 @@ import { formatError } from "../lib/format";
 import { workspaceErrorSet } from "../store/slices/uiPrefsSlice";
 import { saveTabContent, openFile } from "../store/thunks/tabsThunks";
 import { tabContentDirtied, tabEditorSnapshotCaptured } from "../store/slices/tabsSlice";
-import {
-  isMarkdownSplitMode,
-  shouldRenderMarkdownEditorPane,
-  shouldRenderMarkdownPreviewPane,
-} from "../lib/editor";
+import { shouldRenderMarkdownEditorPane, shouldRenderMarkdownPreviewPane } from "../lib/editor";
 import { MarkdownPreviewPane } from "../components/MarkdownPreviewPane";
 import { registerMonacoInjector } from "../hooks/dictationTextInjection";
 
@@ -384,29 +380,6 @@ export function TabEditorPane({
     return cancelRestore;
   }, [markdownMode, tab.id]);
 
-  // Markdown scroll sync — registered in a separate effect so onMount stays stable.
-  const markdownScrollSyncRegistered = useRef(false);
-  useEffect(() => {
-    if (!tab.isMarkdown) return;
-    const editor = mountedEditor;
-    if (!editor || markdownScrollSyncRegistered.current) return;
-    markdownScrollSyncRegistered.current = true;
-    const disposable = editor.onDidScrollChange(() => {
-      const previewEl = markdownPreviewRef.current;
-      if (!previewEl) return;
-      const scrollableHeight = previewEl.scrollHeight - previewEl.clientHeight;
-      if (scrollableHeight <= 0) return;
-      const totalEditorScrollable = editor.getScrollHeight() - editor.getLayoutInfo().height;
-      if (totalEditorScrollable <= 0) return;
-      const ratio = editor.getScrollTop() / totalEditorScrollable;
-      previewEl.scrollTop = ratio * scrollableHeight;
-    });
-    return () => {
-      markdownScrollSyncRegistered.current = false;
-      disposable.dispose();
-    };
-  }, [tab.isMarkdown, mountedEditor]);
-
   // Markdown link click handler
   const handleMarkdownLinkClick = useCallback(
     async (href: string | undefined) => {
@@ -464,9 +437,8 @@ export function TabEditorPane({
 
   // Render markdown or plain-text editor
   if (tab.isMarkdown) {
-    const splitMode = isMarkdownSplitMode(markdownMode);
     return (
-      <div className={splitMode ? "markdown-layout split" : "markdown-layout"}>
+      <div className="markdown-layout">
         {shouldRenderMarkdownEditorPane(markdownMode) ? (
           <div className="editor-pane markdown-pane">
             <Editor

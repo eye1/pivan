@@ -182,19 +182,19 @@ describe("tabsSlice — markdown modes and content updates", () => {
       state,
       tabMarkdownModeChanged({ tabId: "project:/notes.md", mode: "preview" }),
     );
-    state = tabsSlice.reducer(state, tabMarkdownModeChanged({ tabId: "missing", mode: "split" }));
+    state = tabsSlice.reducer(state, tabMarkdownModeChanged({ tabId: "missing", mode: "source" }));
     state = tabsSlice.reducer(
       state,
       tabOpened(makeTab({ id: "project:/code.ts", path: "/code.ts" })),
     );
     state = tabsSlice.reducer(
       state,
-      tabMarkdownModeChanged({ tabId: "project:/code.ts", mode: "split" }),
+      tabMarkdownModeChanged({ tabId: "project:/code.ts", mode: "source" }),
     );
 
     expect(state.markdownModeByTabId["project:/notes.md"]).toBe("preview");
     expect(state.markdownModeByPath["/notes.md"]).toBe("preview");
-    expect(state.markdownModeByTabId.missing).toBe("split");
+    expect(state.markdownModeByTabId.missing).toBe("source");
     expect(state.markdownModeByPath["/code.ts"]).toBeUndefined();
   });
 
@@ -203,7 +203,7 @@ describe("tabsSlice — markdown modes and content updates", () => {
       undefined,
       tabOpened(makeTab({ id: "project:/notes.md", path: "/notes.md", isMarkdown: true })),
     );
-    state = tabsSlice.reducer(state, tabsSlice.actions.globalMarkdownModeChanged("split"));
+    state = tabsSlice.reducer(state, tabsSlice.actions.globalMarkdownModeChanged("source"));
     state = tabsSlice.reducer(
       state,
       tabMarkdownModeChanged({ tabId: "project:/notes.md", mode: "preview" }),
@@ -211,7 +211,7 @@ describe("tabsSlice — markdown modes and content updates", () => {
 
     state = tabsSlice.reducer(state, userTabClosed("project:/notes.md"));
 
-    expect(state.globalMarkdownMode).toBe("split");
+    expect(state.globalMarkdownMode).toBe("source");
     expect(state.markdownModeByTabId["project:/notes.md"]).toBeUndefined();
     expect(state.markdownModeByPath["/notes.md"]).toBe("preview");
   });

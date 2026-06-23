@@ -26,12 +26,11 @@ const appTsxSource = fs.readFileSync(path.join(repoRoot, "src/App.tsx"), "utf8")
 // ---------------------------------------------------------------------------
 
 describe("TabEditorPane extraction (T069)", () => {
-  it("TabEditorPane owns localContent, isWhatsLeftExpanded, autosave, scroll-sync, dictation", () => {
+  it("TabEditorPane owns localContent, isWhatsLeftExpanded, autosave, dictation", () => {
     expect(tabEditorPaneSource).toContain("scheduleAutosave");
     expect(tabEditorPaneSource).toContain("isWhatsLeftExpanded");
     expect(tabEditorPaneSource).toContain("saveTabContent");
     expect(tabEditorPaneSource).toContain("autosaveTimerRef");
-    expect(tabEditorPaneSource).toContain("editor.onDidScrollChange");
     expect(tabEditorPaneSource).toContain("registerMonacoInjector");
   });
 
@@ -65,14 +64,16 @@ describe("TabEditorPane extraction (T069)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Markdown split-view scroll-sync (in TabEditorPane post-T069)
+// Markdown pane rendering (in TabEditorPane post-T069)
+// T386 removed the "split" side-by-side mode and its editor-to-preview
+// scroll-sync. Only source and preview modes remain; preview scroll restore
+// per tab is preserved via markdownPreviewScrollTop/Left view-state fields.
 // ---------------------------------------------------------------------------
 
-describe("markdown split-view scroll-sync (in TabEditorPane)", () => {
-  it("editor.onDidScrollChange drives the preview scrollTop via a ratio", () => {
-    expect(tabEditorPaneSource).toContain("editor.onDidScrollChange");
-    expect(tabEditorPaneSource).toMatch(/markdownPreviewRef\.current/);
-    expect(tabEditorPaneSource).toMatch(/previewEl\.scrollTop\s*=/);
+describe("markdown pane rendering (in TabEditorPane)", () => {
+  it("does not register editor-to-preview scroll sync (split mode removed)", () => {
+    expect(tabEditorPaneSource).not.toContain("onDidScrollChange");
+    expect(tabEditorPaneSource).not.toContain("isMarkdownSplitMode");
   });
 
   it("scrollBeyondLastLine is disabled on the markdown editor", () => {
@@ -82,11 +83,15 @@ describe("markdown split-view scroll-sync (in TabEditorPane)", () => {
   it("uses centralized pane-render helpers from markdownTabRender", () => {
     expect(tabEditorPaneSource).toContain("shouldRenderMarkdownEditorPane(markdownMode)");
     expect(tabEditorPaneSource).toContain("shouldRenderMarkdownPreviewPane(markdownMode)");
-    expect(tabEditorPaneSource).toContain("isMarkdownSplitMode(markdownMode)");
   });
 
   it("MarkdownPreviewPane always receives scrollRef (own ref per instance)", () => {
     expect(tabEditorPaneSource).toMatch(/scrollRef=\{markdownPreviewRef\}/);
+  });
+
+  it("preserves preview scroll restore per tab via view-state fields", () => {
+    expect(tabEditorPaneSource).toContain("markdownPreviewScrollTop");
+    expect(tabEditorPaneSource).toContain("markdownPreviewScrollLeft");
   });
 });
 

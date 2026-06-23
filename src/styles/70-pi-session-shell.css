@@ -186,8 +186,4 @@
   .top-layout.sidebar-collapsed {
     grid-template-columns: 0px 0px 12px minmax(0, 1fr);
   }
-
-  .markdown-layout.split {
-    grid-template-columns: 1fr;
-  }
 }

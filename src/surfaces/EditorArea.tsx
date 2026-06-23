@@ -290,7 +290,7 @@ export function EditorArea() {
 
   const markdownMode: MarkdownMode = useMemo(() => {
     if (showKanbanBoard) return "preview";
-    if (!activeTab) return "split";
+    if (!activeTab) return "preview";
     if (
       activeTab.isReadOnly ||
       activeTab.kind === "live-cockpit" ||
@@ -446,7 +446,7 @@ export function EditorArea() {
           <div className="tab-strip">
             {(activeTab.isReadOnly
               ? (["preview"] as MarkdownMode[])
-              : (["source", "preview", "split"] as MarkdownMode[])
+              : (["source", "preview"] as MarkdownMode[])
             ).map((mode) => (
               <button
                 key={mode}

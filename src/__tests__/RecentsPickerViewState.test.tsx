@@ -201,7 +201,7 @@ describe("Cmd+E recents tab switching preserves editor view state", () => {
     });
   });
 
-  it("preserves the selected markdown source/preview/split mode across recents switches", async () => {
+  it("preserves the selected markdown source/preview mode across recents switches", async () => {
     const tabA = makeTab("/tmp/t118-cmd-e-a.md", "t118-cmd-e-a.md", "# Markdown A\n", true);
     const tabB = makeTab("/tmp/t118-cmd-e-b.ts", "t118-cmd-e-b.ts", "content B\n");
     const store = createTestStore();

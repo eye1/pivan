@@ -148,7 +148,6 @@ vi.mock("../components/MarkdownPreviewPane", () => ({
 }));
 
 vi.mock("../lib/editor", () => ({
-  isMarkdownSplitMode: vi.fn(() => false),
   resolveTabMarkdownMode: vi.fn(() => "source" as MarkdownMode),
   shouldRenderMarkdownEditorPane: vi.fn(() => true),
   shouldRenderMarkdownPreviewPane: vi.fn(() => false),

@@ -42,7 +42,3 @@ export function shouldRenderMarkdownEditorPane(mode: MarkdownMode): boolean {
 export function shouldRenderMarkdownPreviewPane(mode: MarkdownMode): boolean {
   return mode !== "source";
 }
-
-export function isMarkdownSplitMode(mode: MarkdownMode): boolean {
-  return mode === "split";
-}
