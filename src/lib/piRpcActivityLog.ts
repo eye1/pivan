@@ -197,6 +197,73 @@ function isDiffActivityEntry(entry: PiRpcActivityEntry): boolean {
   return entry.type === "tool-result" && Boolean(entry.diffRecordId || entry.diffPayload);
 }
 
+function hydrateRefQueueKey(entry: PiRpcActivityEntry): string | null {
+  if (entry.type === "text" || entry.type === "thinking") {
+    return `${entry.type}:${entry.delta}`;
+  }
+  if (entry.type === "tool-use") {
+    return `tool-use:${entry.id}`;
+  }
+  if (entry.type === "tool-result") {
+    return `tool-result:${entry.toolUseId}:${entry.toolName ?? ""}`;
+  }
+  if (entry.type === "compact") {
+    return [
+      "compact",
+      entry.originalType,
+      entry.title,
+      entry.detail ?? "",
+      entry.meta ?? "",
+      entry.toolUseId ?? "",
+      entry.toolName ?? "",
+      entry.filePath ?? "",
+      entry.resultMeta ?? "",
+    ].join("\u0000");
+  }
+  return null;
+}
+
+function enqueueHydrateRef(
+  queues: Map<string, PiRpcActivityHydrateRef[]>,
+  entry: PiRpcActivityEntry,
+): void {
+  const hydrateRef =
+    hydratableEntryRef(entry) ?? (entry.type === "compact" ? entry.hydrateRef : undefined);
+  if (!hydrateRef) return;
+  const key = hydrateRefQueueKey(entry);
+  if (!key) return;
+  const queue = queues.get(key) ?? [];
+  queue.push(hydrateRef);
+  queues.set(key, queue);
+}
+
+function takeHydrateRef(
+  queues: Map<string, PiRpcActivityHydrateRef[]>,
+  entry: PiRpcActivityEntry,
+): PiRpcActivityHydrateRef | undefined {
+  const key = hydrateRefQueueKey(entry);
+  if (!key) return undefined;
+  const queue = queues.get(key);
+  if (!queue?.length) return undefined;
+  return queue.shift();
+}
+
+function attachHydrateRef(
+  entry: PiRpcActivityEntry,
+  hydrateRef: PiRpcActivityHydrateRef,
+): PiRpcActivityEntry {
+  if (
+    entry.type === "text" ||
+    entry.type === "thinking" ||
+    entry.type === "tool-use" ||
+    entry.type === "tool-result" ||
+    entry.type === "compact"
+  ) {
+    return { ...entry, hydrateRef };
+  }
+  return entry;
+}
+
 function compactHistoricalActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntry[] {
   const fullActivityStart = Math.max(0, log.length - FULL_ACTIVITY_WINDOW);
   let diffEntriesSeenFromNewest = 0;
@@ -220,4 +287,28 @@ function compactHistoricalActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntr
 
 export function trimAndCompactActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntry[] {
   return compactHistoricalActivity(log);
+}
+
+export function restoreHydrateRefsFromDurableActivity(
+  currentLog: PiRpcActivityEntry[],
+  durableEntries: PiRpcActivityEntry[],
+): PiRpcActivityEntry[] {
+  const queues = new Map<string, PiRpcActivityHydrateRef[]>();
+  for (const entry of durableEntries) {
+    enqueueHydrateRef(queues, entry);
+  }
+  for (const entry of compactHistoricalActivity(durableEntries)) {
+    enqueueHydrateRef(queues, entry);
+  }
+
+  let changed = false;
+  const restored = currentLog.map((entry) => {
+    if (hydratableEntryRef(entry) || (entry.type === "compact" && entry.hydrateRef)) return entry;
+    const hydrateRef = takeHydrateRef(queues, entry);
+    if (!hydrateRef) return entry;
+    changed = true;
+    return attachHydrateRef(entry, hydrateRef);
+  });
+
+  return changed ? restored : currentLog;
 }

@@ -20,6 +20,7 @@ import {
   questionAnswered,
   userInputSent,
   initialPromptSent,
+  activityHydrateRefsRestored,
   compactHydrationFailed,
   compactHydrationStarted,
   compactHydrationSucceeded,
@@ -46,6 +47,7 @@ function emptySession(): PiRpcSessionState {
     activityLog: [],
     activeQuestion: null,
     error: null,
+    activeSessionPath: null,
   };
 }
 
@@ -922,6 +924,111 @@ describe("piRpcSlice — activity log viewport compaction", () => {
     const first = state.sessions["s1"].activityLog[0];
     expect(first.type).toBe("compact");
     expect(first.type === "compact" ? first.hydrateRef?.messageId : null).toBe("message-0");
+  });
+
+  it("restores durable hydrate refs from session history before live entries are compacted", () => {
+    let state = withSession({
+      s1: {
+        ...emptySession(),
+        activityLog: Array.from({ length: 101 }, (_, i) => ({
+          type: "text" as const,
+          delta: `assistant-${i}`,
+          ts: i,
+        })),
+      },
+    });
+
+    state = reduce(
+      state,
+      activityHydrateRefsRestored({
+        sessionId: "s1",
+        sessionPath: "/tmp/session.jsonl",
+        entries: Array.from({ length: 101 }, (_, i) => ({
+          type: "text" as const,
+          delta: `assistant-${i}`,
+          ts: i,
+          hydrateRef: {
+            sessionPath: "/tmp/session.jsonl",
+            lineNumber: i + 1,
+            messageId: `message-${i}`,
+            blockIndex: 0,
+          },
+        })),
+      }),
+    );
+
+    expect(state.sessions["s1"].activeSessionPath).toBe("/tmp/session.jsonl");
+
+    state = reduce(state, thinkingReceived({ sessionId: "s1", delta: "overflow" }));
+
+    const first = state.sessions["s1"].activityLog[0];
+    expect(first.type).toBe("compact");
+    expect(first.type === "compact" ? first.hydrateRef?.messageId : null).toBe("message-0");
+  });
+
+  it("restores durable hydrate refs for live tool-use and tool-result entries", () => {
+    let state = withSession({
+      s1: {
+        ...emptySession(),
+        activityLog: [
+          { type: "tool-use", id: "call-1", name: "bash", input: { command: "echo ok" }, ts: 1 },
+          {
+            type: "tool-result",
+            toolUseId: "call-1",
+            toolName: "bash",
+            content: "ok",
+            isError: false,
+            ts: 2,
+          },
+        ],
+      },
+    });
+
+    state = reduce(
+      state,
+      activityHydrateRefsRestored({
+        sessionId: "s1",
+        entries: [
+          {
+            type: "tool-use",
+            id: "call-1",
+            name: "bash",
+            input: { command: "echo ok" },
+            ts: 1,
+            hydrateRef: {
+              sessionPath: "/tmp/session.jsonl",
+              lineNumber: 10,
+              messageId: "assistant-1",
+              blockIndex: 0,
+              toolUseId: "call-1",
+            },
+          },
+          {
+            type: "tool-result",
+            toolUseId: "call-1",
+            toolName: "bash",
+            content: "ok",
+            isError: false,
+            ts: 2,
+            hydrateRef: {
+              sessionPath: "/tmp/session.jsonl",
+              lineNumber: 11,
+              messageId: "result-1",
+              toolUseId: "call-1",
+            },
+          },
+        ],
+      }),
+    );
+
+    expect(state.sessions["s1"].activityLog[0]).toMatchObject({
+      type: "tool-use",
+      hydrateRef: { messageId: "assistant-1" },
+    });
+    expect(state.sessions["s1"].activityLog[1]).toMatchObject({
+      type: "tool-result",
+      hydrateRef: { messageId: "result-1" },
+    });
   });
 
   it("stores hydrated compact content for the current session and records failures", () => {

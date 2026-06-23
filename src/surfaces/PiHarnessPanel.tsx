@@ -28,6 +28,7 @@ import {
   clearActivity,
   clearError,
   activityLoaded,
+  activityHydrateRefsRestored,
   compactHydrationFailed,
   compactHydrationStarted,
   compactHydrationSucceeded,
@@ -90,6 +91,7 @@ export function PiHarnessPanel({
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingCockpitPromptRef = useRef<string | null>(null);
   const lastSentInputRef = useRef<string | null>(null);
+  const wasRunningOrCompactingRef = useRef(false);
 
   // ── Session-scoped data state (written by Pi RPC events only) ──
   const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
@@ -159,6 +161,7 @@ export function PiHarnessPanel({
   const isRunning = sessionState?.isRunning ?? false;
   const isConnected = sessionState?.isConnected ?? false;
   const status = sessionState?.status ?? "disconnected";
+  const durableSessionPath = sessionState?.activeSessionPath ?? activeSessionPath;
   const activityLog = useAppSelector((s: RootState) =>
     selectPiRpcActivityLogForSession(s, sessionId),
   );
@@ -203,6 +206,33 @@ export function PiHarnessPanel({
     },
     [dispatch, workspaceRoot],
   );
+
+  useEffect(() => {
+    const wasRunningOrCompacting = wasRunningOrCompactingRef.current;
+    const isNowRunningOrCompacting = isRunning || isCompacting;
+    wasRunningOrCompactingRef.current = isNowRunningOrCompacting;
+    if (!durableSessionPath || isNowRunningOrCompacting || !wasRunningOrCompacting) return;
+
+    let cancelled = false;
+    void piRpcLoadSessionActivity(durableSessionPath)
+      .then((history) => {
+        if (cancelled) return;
+        dispatch(
+          activityHydrateRefsRestored({
+            sessionId,
+            entries: history.entries,
+            sessionPath: history.sessionPath,
+          }),
+        );
+      })
+      .catch((error: unknown) => {
+        console.warn("Failed to refresh Pi session activity hydration refs", error);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [dispatch, durableSessionPath, isCompacting, isRunning, sessionId]);
 
   const handleHydrateCompactEntry = useCallback(
     (compactId: string) => {
@@ -646,7 +676,13 @@ export function PiHarnessPanel({
             setActiveSessionPath(s.path);
             void piRpcLoadSessionActivity(s.path)
               .then(async (history) => {
-                dispatch(activityLoaded({ sessionId, entries: history.entries }));
+                dispatch(
+                  activityLoaded({
+                    sessionId,
+                    entries: history.entries,
+                    sessionPath: history.sessionPath,
+                  }),
+                );
                 if (cockpitSessionId !== null && cockpitSessionId !== undefined) {
                   const inferredTask = inferTaskForResumedPiSession({
                     workspace: workspaceSummary ?? null,
@@ -717,7 +753,13 @@ export function PiHarnessPanel({
             if (activeSessionPath) {
               void piRpcLoadSessionActivity(activeSessionPath, entryId)
                 .then((history) => {
-                  dispatch(activityLoaded({ sessionId, entries: history.entries }));
+                  dispatch(
+                    activityLoaded({
+                      sessionId,
+                      entries: history.entries,
+                      sessionPath: history.sessionPath,
+                    }),
+                  );
                 })
                 .catch((error: unknown) => {
                   console.warn("Failed to load fork base activity", error);

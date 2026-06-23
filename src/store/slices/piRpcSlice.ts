@@ -3,6 +3,7 @@ import type { PiRpcDiffPayload } from "../../types";
 import {
   compactionStatusLabel,
   measureReadResultSize,
+  restoreHydrateRefsFromDurableActivity,
   toolInputPath,
   trimAndCompactActivity,
 } from "../../lib/piRpcActivityLog";
@@ -100,6 +101,7 @@ export type PiRpcSessionState = {
   activityLog: PiRpcActivityEntry[];
   activeQuestion: { id: string; method: string; params: unknown } | null;
   error: string | null;
+  activeSessionPath?: string | null;
 };
 
 /** @public */
@@ -117,6 +119,7 @@ const createInitialSessionState = (sessionId: string): PiRpcSessionState => ({
   activityLog: [],
   activeQuestion: null,
   error: null,
+  activeSessionPath: null,
 });
 
 const initialState: PiRpcState = {
@@ -497,12 +500,32 @@ export const piRpcSlice = createSlice({
 
     activityLoaded(
       state,
-      action: PayloadAction<{ sessionId: string; entries: PiRpcActivityEntry[] }>,
+      action: PayloadAction<{
+        sessionId: string;
+        entries: PiRpcActivityEntry[];
+        sessionPath?: string | null;
+      }>,
     ) {
-      const { sessionId: sid, entries } = action.payload;
+      const { sessionId: sid, entries, sessionPath } = action.payload;
       if (!state.sessions[sid]) return;
       state.sessions[sid].activityLog = trimAndCompactActivity(entries);
       state.sessions[sid].error = null;
+      if (sessionPath) state.sessions[sid].activeSessionPath = sessionPath;
+    },
+
+    activityHydrateRefsRestored(
+      state,
+      action: PayloadAction<{
+        sessionId: string;
+        entries: PiRpcActivityEntry[];
+        sessionPath?: string | null;
+      }>,
+    ) {
+      const { sessionId: sid, entries, sessionPath } = action.payload;
+      const session = state.sessions[sid];
+      if (!session) return;
+      session.activityLog = restoreHydrateRefsFromDurableActivity(session.activityLog, entries);
+      if (sessionPath) session.activeSessionPath = sessionPath;
     },
 
     compactHydrationStarted(
@@ -591,6 +614,7 @@ export const {
   userInputSent,
   initialPromptSent,
   activityLoaded,
+  activityHydrateRefsRestored,
   compactHydrationStarted,
   compactHydrationSucceeded,
   compactHydrationFailed,
