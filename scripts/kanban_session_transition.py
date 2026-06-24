@@ -9,6 +9,9 @@ read-only terminal verifier remains the lifecycle gate.
 from __future__ import annotations
 
 import argparse
+import re
+import subprocess
+import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -120,6 +123,45 @@ def resolve_kanban_path(path: Path) -> Path:
     return versions[-1] / "kanban.md"
 
 
+def find_harness_workspace(path: Path) -> Path:
+    current = path.resolve()
+    if current.is_file():
+        current = current.parent
+    for candidate in [current, *current.parents]:
+        if (candidate / "epics").is_dir() and (candidate / "scripts" / "agent" / "rh-sync-progress.py").is_file():
+            return candidate
+    raise SystemExit(f"could not find RepoHub harness workspace for {path}")
+
+
+def task_identity_from_kanban(kanban_path: Path) -> tuple[Path, str, str]:
+    version_dir = kanban_path.resolve().parent
+    task_dir = version_dir.parent
+    epic_dir = task_dir.parent
+    if not re.match(r"^T\d{3,4}-", task_dir.name):
+        raise SystemExit(f"could not derive task directory from {kanban_path}")
+    if not re.match(r"^E\d{4}-", epic_dir.name):
+        raise SystemExit(f"could not derive epic directory from {kanban_path}")
+    workspace = find_harness_workspace(epic_dir)
+    return workspace, epic_dir.name, task_dir.name.split("-", 1)[0]
+
+
+def sync_index_row_on_done(kanban_path: Path) -> None:
+    workspace, epic_slug, task_id = task_identity_from_kanban(kanban_path)
+    completed = subprocess.run(
+        ["python3", "scripts/agent/rh-sync-progress.py", epic_slug, task_id],
+        cwd=workspace,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if completed.stdout:
+        print(completed.stdout, end="")
+    if completed.stderr:
+        print(completed.stderr, end="", file=sys.stderr)
+    if completed.returncode != 0:
+        raise SystemExit(f"INDEX.md row sync failed for {epic_slug}/{task_id}")
+
+
 def parse_transition(args: argparse.Namespace) -> Transition:
     if args.phase:
         lane, substate, run_state = PHASE_DEFAULTS[args.phase]
@@ -201,6 +243,8 @@ def main() -> int:
     note = normalize_single_line(args.transition_note or outcome)
     append_transition(lines, f"{args.timestamp} — {previous_lane} → {transition.lane} — {note}")
     kanban_path.write_text("\n".join(lines).rstrip() + "\n")
+    if transition.lane == "Done":
+        sync_index_row_on_done(kanban_path)
     print(f"updated {kanban_path}: {previous_lane} -> {transition.lane} / {transition.substate} ({transition.run_state})")
     return 0
 

@@ -9,6 +9,10 @@ if [ -z "${KM_REPO_TASKS_ROOT:-}" ]; then
   export KM_REPO_TASKS_ROOT="$HOME/IdeaProjects/km-repo-tasks"
 fi
 
+echo "━━━ Python script tests ━━━"
+python3 -m unittest discover scripts/tests
+
+echo ""
 echo "━━━ Format (Prettier + rustfmt) ━━━"
 npm run format
 
