@@ -246,7 +246,10 @@ describe("TaskCockpitPane — smoke", () => {
     expect(screen.getByRole("button", { name: /Checklist/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Trace" })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Plan/i })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Diff/i })).toBeTruthy();
+    const diffTab = screen.getByRole("button", { name: /Diff/i });
+    expect(diffTab).toBeTruthy();
+    expect(diffTab.textContent).toContain("🔺");
+    expect(diffTab.textContent).not.toContain("Δ");
     expect(screen.getByRole("button", { name: /AI Trace/i })).toBeTruthy();
     expect(screen.getByRole("button", { name: /Details/i })).toBeTruthy();
     const tabLabels = Array.from(document.querySelectorAll(".task-cockpit-tab")).map((tab) =>
