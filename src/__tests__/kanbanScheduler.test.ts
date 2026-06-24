@@ -612,6 +612,96 @@ describe("kanbanScheduler", () => {
     expect(missing.reason).toContain("not live");
   });
 
+  it("derives resume availability for closed operator-gate runs without hiding review context", () => {
+    const reviewTask = task({
+      id: "T005",
+      slug: "ceo-local-memory-session-architecture",
+      statusText: "🟡 In progress",
+      kanban: metadata({
+        currentLane: "Review/PR",
+        substate: "PR open",
+        pr: "https://github.com/spletnik/staffera-v2/pull/353",
+        prNumber: "353",
+        prState: "open",
+        prCi: "green",
+        handoffNextAction: "PR #353 is green and open; wait for operator review/merge decision.",
+        scheduler: {
+          runState: "needs-operator",
+          runId: "workflow-20260624-104134",
+          attempt: 1,
+          controller: "gui-kanban-one-click",
+          piSession: "kanban-task-workflow-20260624-104134 cockpit:13",
+          started: "2026-06-24 10:41",
+          deadline: "2026-06-24 11:11",
+          lastHeartbeat: "2026-06-24 13:05",
+          pauseRequested: null,
+          stopRequested: null,
+          stopReason: null,
+          lastOutcome:
+            "PR #353 green; terminal verifier RESULT: needs-operator because PR is open.",
+        },
+      }),
+    });
+
+    const closed = deriveKanbanSessionTraceability(reviewTask, []);
+    expect(closed.activeRecordedRun).toBe(false);
+    expect(closed.liveLinkedSession).toBe(false);
+    expect(closed.resumeAvailable).toBe(true);
+    expect(closed.reason).toContain("not live");
+    expect(reviewTask.kanban?.currentLane).toBe("Review/PR");
+    expect(reviewTask.kanban?.prState).toBe("open");
+    expect(deriveKanbanSessionTraceability(reviewTask, [13]).resumeAvailable).toBe(false);
+  });
+
+  it("does not expose resume for terminal lifecycle tasks or missing scheduler sessions", () => {
+    const recorded = metadata({
+      substate: "resume available",
+      scheduler: {
+        runState: "needs-operator",
+        runId: "workflow-1",
+        attempt: 1,
+        controller: "gui-kanban-one-click",
+        piSession: "kanban-task-workflow-1 cockpit:7",
+        started: null,
+        deadline: null,
+        lastHeartbeat: null,
+        pauseRequested: null,
+        stopRequested: null,
+        stopReason: null,
+        lastOutcome: "Recorded Pi RPC session is not live.",
+      },
+    });
+
+    expect(
+      deriveKanbanSessionTraceability(task({ statusText: "✅ Done", kanban: recorded }), [])
+        .resumeAvailable,
+    ).toBe(false);
+    expect(
+      deriveKanbanSessionTraceability(task({ statusText: "❌ Cancelled", kanban: recorded }), [])
+        .resumeAvailable,
+    ).toBe(false);
+    expect(
+      deriveKanbanSessionTraceability(
+        task({ kanban: metadata({ scheduler: { ...recorded.scheduler!, runId: null } }) }),
+        [],
+      ).resumeAvailable,
+    ).toBe(false);
+    expect(
+      deriveKanbanSessionTraceability(
+        task({ kanban: metadata({ scheduler: { ...recorded.scheduler!, piSession: null } }) }),
+        [],
+      ).resumeAvailable,
+    ).toBe(false);
+    expect(
+      deriveKanbanSessionTraceability(
+        task({
+          kanban: metadata({ scheduler: { ...recorded.scheduler!, runState: "succeeded" } }),
+        }),
+        [],
+      ).resumeAvailable,
+    ).toBe(false);
+  });
+
   it("builds missing-session reconciliation and preserved-session resume prompts", () => {
     const interruptedTask = task({
       kanban: metadata({

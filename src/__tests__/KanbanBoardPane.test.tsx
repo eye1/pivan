@@ -817,6 +817,117 @@ describe("KanbanBoardPane", () => {
     expect(onResumeDispatcher).toHaveBeenCalledWith(interruptedTask);
   });
 
+  it("shows resume action for a closed Review/PR operator-gate session while preserving PR context", () => {
+    const reviewTask = makeTaskSummary({
+      id: "T005",
+      slug: "ceo-local-memory-session-architecture",
+      path: "/ws/epics/E0012/T005-ceo-local-memory-session-architecture",
+      statusText: "🟡 In progress",
+      progressPercent: 99,
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        currentLane: "Review/PR",
+        substate: "PR open",
+        repos: ["staffera-v2"],
+        baseBranch: "main",
+        featureBranch: "feature/T005-ceo-local-memory-session-architecture",
+        pr: "https://github.com/spletnik/staffera-v2/pull/353",
+        prNumber: "353",
+        prState: "open",
+        prCi: "green",
+        prTaskLink: "PR body links RepoHub T005",
+        handoffNextAction: "PR #353 is green and open; wait for operator review/merge decision.",
+        handoffResumePrompt:
+          "Resume T005 by opening cockpit session 13 / Pi RPC session kanban-task-workflow-20260624-104134.",
+        handoffEvidence:
+          "terminal verifier RESULT: needs-operator only because PR is open/unmerged.",
+        scheduler: {
+          runState: "needs-operator",
+          runId: "workflow-20260624-104134",
+          attempt: 1,
+          controller: "gui-kanban-one-click",
+          piSession: "kanban-task-workflow-20260624-104134 cockpit:13",
+          started: "2026-06-24 10:41",
+          deadline: "2026-06-24 11:11",
+          lastHeartbeat: "2026-06-24 13:05",
+          pauseRequested: "no",
+          stopRequested: "no",
+          stopReason: "none",
+          lastOutcome:
+            "PR #353 head 448f166c; CI passed; terminal verifier RESULT: needs-operator only because PR is open/unmerged.",
+        },
+      }),
+    });
+    const workspace = makeRepohubWorkspaceWithTasks([reviewTask]);
+
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onResumeDispatcher={onResumeDispatcher}
+        liveCockpitSessionIds={[]}
+      />,
+    );
+
+    const card = screen.getByText("ceo-local-memory-session-architecture").closest("article")!;
+    expect(within(card).getByText("resume available")).toBeDefined();
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(within(detail).getByText("Review/PR")).toBeDefined();
+    expect(within(detail).getByText(/PR recorded · open · CI green/)).toBeDefined();
+    expect(within(detail).getByText(/needs operator review/)).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
+  });
+
+  it("hides resume action when a recorded Review/PR session is still live", () => {
+    const reviewTask = makeTaskSummary({
+      id: "T005",
+      slug: "ceo-local-memory-session-architecture",
+      path: "/ws/epics/E0012/T005-ceo-local-memory-session-architecture",
+      statusText: "🟡 In progress",
+      progressPercent: 99,
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        currentLane: "Review/PR",
+        substate: "PR open",
+        scheduler: {
+          runState: "needs-operator",
+          runId: "workflow-20260624-104134",
+          attempt: 1,
+          controller: "gui-kanban-one-click",
+          piSession: "kanban-task-workflow-20260624-104134 cockpit:13",
+          started: "2026-06-24 10:41",
+          deadline: "2026-06-24 11:11",
+          lastHeartbeat: "2026-06-24 13:05",
+          pauseRequested: "no",
+          stopRequested: "no",
+          stopReason: "none",
+          lastOutcome: "PR open; needs operator review.",
+        },
+      }),
+    });
+    const workspace = makeRepohubWorkspaceWithTasks([reviewTask]);
+
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onResumeDispatcher={onResumeDispatcher}
+        liveCockpitSessionIds={[13]}
+      />,
+    );
+
+    const card = screen.getByText("ceo-local-memory-session-architecture").closest("article")!;
+    expect(within(card).queryByText("resume available")).toBeNull();
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(within(detail).queryByRole("button", { name: "Resume task run" })).toBeNull();
+  });
+
   it("shows active run details without manual dispatcher outcome controls", () => {
     const dispatchableTask = makeTaskSummary({
       id: "T148",

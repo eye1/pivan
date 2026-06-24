@@ -17,6 +17,7 @@ export type KanbanSchedulerEligibility = {
 const OPERATOR_ONLY_LANES = new Set(["Integrate", "Done"]);
 
 const UNSAFE_STATUS_MARKERS = ["✅ Done", "❌ Cancelled", "🔴 Blocked"];
+const TERMINAL_LIFECYCLE_STATUS_MARKERS = ["✅ Done", "❌ Cancelled"];
 const ACTIVE_DISPATCHER_STATES = new Set<KanbanSchedulerRunState>([
   "queued",
   "preflight",
@@ -27,6 +28,10 @@ const ACTIVE_DISPATCHER_STATES = new Set<KanbanSchedulerRunState>([
   "handoff-writing",
 ]);
 const OPERATOR_GATE_STATES = new Set<KanbanSchedulerRunState>(["blocked", "needs-operator"]);
+const NON_RESUMABLE_TERMINAL_RUN_STATES = new Set<KanbanSchedulerRunState>([
+  "succeeded",
+  "cancelled",
+]);
 const CIRCUIT_BREAKER_STATES = new Set<KanbanSchedulerRunState>(["failed", "timeout", "cancelled"]);
 const CIRCUIT_BREAKER_ATTEMPT_LIMIT = 3;
 
@@ -132,16 +137,30 @@ export function deriveKanbanSessionTraceability(
     signal.includes("not live") ||
     signal.includes("interrupted") ||
     signal.includes("preserved pi session");
-  const resumeAvailable = Boolean(
-    piSession && ((activeRecordedRun && !liveLinkedSession) || explicitInterrupted),
+  const hasRecordedSchedulerSession = Boolean(
+    scheduler?.runId &&
+    piSession &&
+    (link.rpcSessionId || scheduler?.piSessionName || scheduler?.piSessionPath),
   );
+  const terminalLifecycleStatus = TERMINAL_LIFECYCLE_STATUS_MARKERS.some((marker) =>
+    (task.statusText ?? "").includes(marker),
+  );
+  const nonResumableTerminalRun = NON_RESUMABLE_TERMINAL_RUN_STATES.has(runState);
+  const closedRecordedRunCanResume = Boolean(
+    hasRecordedSchedulerSession &&
+    !liveLinkedSession &&
+    !terminalLifecycleStatus &&
+    !nonResumableTerminalRun &&
+    (activeRecordedRun || OPERATOR_GATE_STATES.has(runState) || explicitInterrupted),
+  );
+  const resumeAvailable = closedRecordedRunCanResume;
 
   return {
     activeRecordedRun,
     liveLinkedSession,
     resumeAvailable,
     reason: resumeAvailable
-      ? activeRecordedRun && !liveLinkedSession
+      ? activeRecordedRun || OPERATOR_GATE_STATES.has(runState)
         ? DEAD_SESSION_SIGNAL
         : "Recorded run is interrupted; resume available."
       : null,
