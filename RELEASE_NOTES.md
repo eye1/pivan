@@ -2,7 +2,7 @@
 
 RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
-**Current app version:** 0.1.6
+**Current app version:** 0.1.7
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -20,6 +20,138 @@ Use this section for changes that have already been promoted into the published 
 ### Security
 
 ### Internal
+
+
+## 0.1.7 — 2026-06-24
+
+### Added
+
+- T389 / PR #254 — Added a Cockpit Friction tab after Trace so operators can read task-local `friction.md` findings in the live task cockpit, with an empty state when no findings have been recorded.
+  - Technical: Cockpit task-artifact loading and file-watcher refresh now include the active version's optional `friction.md` alongside checklist, trace, and plan.
+  - Risk/Migration: none.
+
+### Changed
+
+- T394 — Cut RepoHub `0.1.7` with synchronized app/package/Tauri/Cargo metadata, promoted release notes, and a streamlined release handoff.
+  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.
+  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body.
+
+
+- T127 — Guided Create task clarification now distinguishes operator-initiated E0001 harness tasks from auto friction-scan proposals: an operator-initiated E0001 task with a Target layer and preliminary Cost estimate in the plan is created as `🟡 Not started` with no `🔵 Proposed` gate; only friction-scan-surfaced harness findings route to `🔵 Proposed`.
+  - Technical: adds an E0001 target-epic distinction bullet to the guided task-creation prompt's ticket-creation behavior, mirrored to focused tests.
+  - Risk/Migration: none.
+
+- T364 — Reimagined Cockpit Latest AI as a category-filtered activity browser for assistant messages, thinking, and tool calls while keeping assistant-only as the default.
+  - Technical: Adds compact activity-browser derivation, tool-use/result pairing, on-demand compact-entry hydration, and whole-session tool-call counting in Cockpit General.
+  - Risk/Migration: none.
+
+- T364 v2 — Moved Cockpit Latest AI category filters down into the browsing controls and removed redundant full-text availability copy.
+  - Technical: keeps assistant-only defaults and category counts while colocating filters with Previous/Next/Latest controls.
+  - Risk/Migration: none.
+
+- T365 / PR #229 — Cockpit Diff now groups Pi-captured edits by file across the whole active session, with per-file edit navigation and a safe All edits view only when the captured before/after chain can be aggregated truthfully.
+  - Technical: Hunk-only Pi tool-result diffs remain individual-edit only; Pi write/new-file and Pi-captured deletion payloads are surfaced in the session-file edit sequence when before/after data is available.
+  - Risk/Migration: none.
+
+- T365 — Refined the Cockpit Diff session-file layout so it feels closer to the original side-by-side file list and diff viewer while still grouping edits by file across the full active Pi session.
+  - Technical: The Diff panel keeps file-only selection and safe All edits gating; only the session-file navigation presentation was adjusted.
+  - Risk/Migration: none.
+
+- T365 — Restored Cockpit Diff to a true left/right layout with session files on the left and the selected diff on the right, while preserving session-level file grouping without per-turn grouping.
+  - Technical: The responsive collapse threshold now only switches to one column at narrow/mobile widths.
+  - Risk/Migration: none.
+
+- T366 — Added a full-release helper to automate release metadata cuts, release-note promotion, release-body generation, and explicitly gated GitHub release publication.
+  - Technical: `scripts/release_full.py` provides dry-run/self-test paths, `cut`, `release-body`, and `publish` subcommands, while keeping PR/CI and publication gates explicit.
+  - Risk/Migration: release publication still requires `--execute`; notarization and Developer ID signing remain separate operator-controlled gates.
+
+- T367 / PR #228 — Cockpit General read-widget file/name text now opens the corresponding file in a RepoHub editor tab.
+  - Technical: wires Markdown and Skills/commands read rows through the existing in-app `openFile` path while leaving read metadata display-only.
+  - Risk/Migration: none.
+
+- T370 — Compacted the state architecture guide so agents can follow Redux/state guardrails with less mandatory reading while routing field-level details to source files.
+  - Technical: documents current slice ownership including `ciMonitor`, preserves A13/A14/A14.2/A15 boundaries, and replaces stale high-churn inventories with source-of-truth routing.
+  - Risk/Migration: none.
+
+- T371 — Compact the bridge and screenshot smoke reference so agents can find the quick path, command categories, and evidence contract with less duplicated workflow prose.
+  - Technical: Preserves the `dev-bridge.md#smoke-evidence-contract` anchor and routes exact command syntax to repo-local scripts.
+  - Risk/Migration: none.
+
+- T372 — Compacted the Cockpit task header and Cockpit tab rail so the active tab content area gets more usable vertical space.
+  - Technical: CSS-only density pass on `.task-cockpit-surface` (gap 10→6px), `.task-cockpit-header` (padding 10/12→7/10px, radius 12→9px), `.task-cockpit-title` (15px), `.task-cockpit-live-row` (margin-top 6→3px), `.task-cockpit-tabs` (padding/gap 6→4px, radius 12→9px), and `.task-cockpit-tab` (min-height 30→26px, padding 5/10→3/8px, gap 6→4px, radius 9→7px). No JSX, tab order, labels, icons, ARIA/pressed, Diff badge, or task action changes.
+  - Risk/Migration: none.
+
+- T374 — Sidebar numeric shortcuts `⌘1`–`⌘4` now toggle expand/collapse: they reveal and select the requested tab when the Sidebar is collapsed, switch tabs when it is visible on a different tab, and collapse the Sidebar when the requested tab is already active.
+  - Technical: `useAppLifecycle.ts` reads `uiPrefs.sidebarView` and `uiPrefs.sidebarHidden` and dispatches `sidebarViewChanged`/`sidebarHiddenSet`; About dialog shortcut wording updated from "Show Sidebar …" to "Toggle Sidebar …".
+  - Risk/Migration: none.
+
+- T375 — Guided task creation now tells agents to keep the detailed task contract in `plan.md` and keep `checklist.md` focused on concise execution state.
+  - Technical: Adds shared prompt-template guidance and regression coverage across existing-epic guided task categories.
+  - Risk/Migration: none.
+
+- T376 — Guided friction-scan task creation now asks agents to rank actual scan findings before creating the highest-value follow-up task.
+  - Technical: Scanner/tooling follow-ups are now explicitly conditional on evidence that scan tooling is the primary blocker.
+  - Risk/Migration: none.
+
+- T380 — Polished the Editor toolbar Create task control with a plus-in-box icon and made manual New Pi Session launches land in Sidebar Pi Sessions while opening Cockpit Session.
+  - Technical: Applies only to explicit toolbar and `⌘⇧N` user gestures; passive Pi/session events remain data-only.
+  - Risk/Migration: none.
+
+- T381 — Compacted the agent task-workflow and codebase guides so RepoHub maintainers can load the required safety guidance with less duplicated prose.
+  - Technical: Routes volatile CI, smoke, release-note, and Kanban source-map details to the canonical docs, scripts, and source directories instead of duplicating per-file inventories.
+  - Risk/Migration: none; documentation-only change.
+
+- T384 — Renamed the Cockpit AI activity tab from "Latest AI" to "AI Trace" (title-case, matching sibling tabs like Session, General, Diff) and updated the in-tab heading from "Latest AI message" to "AI Trace" for consistency.
+  - Technical: Pure visible-copy change to `src/surfaces/TaskCockpitPane.tsx`; no behavior, state, or layout changes.
+  - Risk/Migration: none.
+
+- T390 — Updated RepoHub GUI resource awareness for the AGENTS.md harness layout.
+  - Technical: Workspace validation, Kanban/guided-task prompts, read tracking, and retained command-doc autocomplete now use `AGENTS.md`, `.agents/skills/**`, and `.agents/commands/**` as canonical resources while treating legacy Claude paths as historical compatibility reads.
+  - Risk/Migration: Workspaces should use the AGENTS.md/.agents layout from the T124 harness migration; Claude-only workspace markers are no longer accepted as current RepoHub configuration.
+
+### Fixed
+
+- T377 / PR #242 — Suppressed one-off harness cleanup `.git/index.lock` contention errors and now shows a brief informational retry notice only when the lock persists.
+  - Technical: narrows suppression to the harness cleanup path and keeps non-lock Git cleanup failures persistent and actionable.
+  - Risk/Migration: none.
+
+- T378 — Guided Create task sessions no longer show unrelated existing task artifacts in Cockpit when duplicate scans or prompt context mention prior tasks.
+  - Technical: guided-create Pi RPC sessions now bypass heuristic task inference and live `.lock` activation unless an explicit task context is present.
+  - Risk/Migration: none.
+
+- T379 — Stabilized the Cockpit Latest AI footer while browsing tool calls, remembered Latest AI category filters when returning to Cockpit, and expanded tool-call/read details by default.
+  - Technical: Latest AI now uses a dedicated scroll body above its footer, stores category filter intent in session-scoped UI preferences, and opts into expanded tool content without changing the Session feed defaults.
+  - Risk/Migration: none.
+
+- T382 — Suppressed one-off harness cleanup `Primary checkout has N unpushed commit(s)` guard errors and now shows a brief informational retry notice only when the condition persists across consecutive cleanup attempts.
+  - Technical: generalizes the T377 transient harness-cleanup episode classifier to also cover the primary-checkout unpushed-commit guard from `align_primary_main_to_origin_preserving_worktree`; first matching failure is quiet, a consecutive matching failure shows one auto-dismissing info toast, success resets the episode. Backend refusal to move `main` over local commits is unchanged; non-matching cleanup failures remain persistent actionable errors.
+  - Risk/Migration: none.
+
+- T383 — Updated guided task-creation and cockpit command-read references to the canonical `/rh-task-state` workflow after the old task-state command name was retired.
+  - Technical: Refreshes prompt wording and command-read fixtures without adding compatibility migration logic.
+  - Risk/Migration: none.
+
+- T387 — Restored Cockpit Session compact-entry expansion for resumed Pi sessions so older assistant, thinking, tool-input, and tool-result rows can hydrate original content from the durable session file when available.
+  - Technical: refreshes compact hydrate references from the loaded Pi session history after resumed-session turns without retaining full historical bodies in Redux.
+  - Risk/Migration: none.
+
+- T392 / PR #255 — Guided Create task clarification sessions now preread the current RepoHub task workflow skill docs instead of retired task command files.
+  - Technical: updates the prompt’s task-creation and friction-routing guidance to reference `.claude/skills/rh-task/*` docs and E0001 proposal routing.
+  - Risk/Migration: none.
+
+- T393 — Updated harness workspace detection so the current restructured layout with `AGENTS.md` and `scripts/agent/` is accepted without requiring legacy root `CLAUDE.md` or `.claude/commands/` markers.
+  - Technical: aligns production/dev launch helpers, worktree/process utilities, and workspace setup validation with current and legacy marker sets.
+  - Risk/Migration: legacy `CLAUDE.md` / `.claude/commands/` workspaces remain accepted for compatibility.
+
+### Removed
+
+- T362 — Removed the Pi questionnaire widget's Open in dialog affordance so questionnaire and confirmation prompts stay inline in the Cockpit Session surface.
+  - Technical: Removes the unused questionnaire modal path while preserving inline answer, Other, confirm, and comment submissions.
+  - Risk/Migration: none.
+
+- T386 — Removed the side-by-side "split" markdown editor mode; markdown files now offer only Source and Preview modes.
+  - Technical: Dropped the `MarkdownMode` `"split"` literal, the editor-to-preview scroll-sync handler, the `.markdown-layout.split` CSS, and the `isMarkdownSplitMode` helper. Per-tab preview scroll restore is preserved.
+  - Risk/Migration: none. Markdown mode state is session-scoped (the tabs slice is not persisted to localStorage) and the narrowed `MarkdownMode` type prevents new `"split"` dispatches at compile time.
 
 
 ## 0.1.6 — 2026-06-22
