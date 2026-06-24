@@ -787,14 +787,14 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
         );
     };
 
-    let script = workspace_path.join("scripts/rh-validate-harness.py");
+    let script = workspace_path.join("scripts/agent/rh-validate-harness.py");
     if !script.is_file() {
         return result!(
             "harness-validation",
             "Harness validation",
             "required",
             "failed",
-            "The selected workspace is missing scripts/rh-validate-harness.py, so RepoHub harness validation cannot run.",
+            "The selected workspace is missing scripts/agent/rh-validate-harness.py, so RepoHub harness validation cannot run.",
             None,
             Some(format!("missing {}", script.display())),
             Some("Select the km-repo-tasks checkout root, not a nested folder"),
@@ -805,7 +805,7 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
 
     let run = run_command(
         "python3",
-        &["scripts/rh-validate-harness.py"],
+        &["scripts/agent/rh-validate-harness.py"],
         Some(workspace_path),
         Duration::from_secs(10),
     );
@@ -831,7 +831,7 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
             "RepoHub harness validation failed. Fix the reported workspace issue, then retry.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
-            Some("python3 scripts/rh-validate-harness.py"),
+            Some("python3 scripts/agent/rh-validate-harness.py"),
             Some(INSTALL_DOCS_URL),
             true,
         )

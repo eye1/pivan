@@ -469,7 +469,7 @@ fn regenerate_generated_summary_paths(
     for (epic_slug, task_id) in sync_targets {
         run_sync_progress(repo_root, &epic_slug, &task_id)?;
         report.commands.push(format!(
-            "python3 scripts/rh-sync-progress.py {epic_slug} {task_id}"
+            "python3 scripts/agent/rh-sync-progress.py {epic_slug} {task_id}"
         ));
     }
     Ok(())
@@ -1136,7 +1136,7 @@ fn resolve_generated_summary_conflict_set(
     for (epic_slug, task_id) in sync_targets {
         run_sync_progress(repo_root, &epic_slug, &task_id)?;
         report.commands.push(format!(
-            "python3 scripts/rh-sync-progress.py {epic_slug} {task_id}"
+            "python3 scripts/agent/rh-sync-progress.py {epic_slug} {task_id}"
         ));
         stage_paths.insert("README.md".to_string());
         stage_paths.insert(format!("epics/{epic_slug}/INDEX.md"));
@@ -1340,7 +1340,7 @@ fn task_dir_has_versioned_checklist(task_dir: &Path) -> Result<bool, String> {
 }
 
 fn run_sync_progress(repo_root: &Path, epic_slug: &str, task_id: &str) -> Result<(), String> {
-    let script = repo_root.join("scripts/rh-sync-progress.py");
+    let script = repo_root.join("scripts/agent/rh-sync-progress.py");
     if !script.is_file() {
         return Err(format!(
             "Cannot regenerate generated conflict paths because {} is missing",
@@ -1349,7 +1349,7 @@ fn run_sync_progress(repo_root: &Path, epic_slug: &str, task_id: &str) -> Result
     }
     let output = Command::new("python3")
         .current_dir(repo_root)
-        .args(["scripts/rh-sync-progress.py", epic_slug, task_id])
+        .args(["scripts/agent/rh-sync-progress.py", epic_slug, task_id])
         .output()
         .map_err(|err| {
             format!("Failed to run rh-sync-progress.py for {epic_slug} {task_id}: {err}")
@@ -2995,9 +2995,9 @@ mod tests {
     }
 
     fn write_fake_sync_script(workspace_root: &Path) {
-        fs::create_dir_all(workspace_root.join("scripts")).unwrap();
+        fs::create_dir_all(workspace_root.join("scripts/agent")).unwrap();
         fs::write(
-            workspace_root.join("scripts/rh-sync-progress.py"),
+            workspace_root.join("scripts/agent/rh-sync-progress.py"),
             r##"#!/usr/bin/env python3
 import sys
 from pathlib import Path

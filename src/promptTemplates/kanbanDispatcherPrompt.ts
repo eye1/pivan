@@ -38,7 +38,7 @@ export function renderSingleCardDispatcherPrompt({
   const smokeAssetHelperCommand =
     'scripts/pr_smoke_assets.sh --task <TNNN> --label "<scenario>" --screenshot <path>';
   const terminalVerifierCommand =
-    "python3 scripts/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path> [--pr-json <file>]";
+    "python3 scripts/agent/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path> [--pr-json <file>]";
 
   return `You are the single RepoHub Kanban task-run session for ${task.id} ${task.slug}. Follow AGENTS.md and the canonical RepoHub task workflow. Do not invent a separate Kanban workflow, phase plan, or handoff theater; execute the existing checklist/plan end-to-end in this one visible Pi RPC session when policy allows, and stop only for real blockers/gates.
 

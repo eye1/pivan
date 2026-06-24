@@ -271,8 +271,9 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("Terminalization:");
     expect(prompt).toContain("Do not leave terminal states in Coding");
     expect(prompt).toContain(
-      "python3 scripts/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path>",
+      "python3 scripts/agent/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path>",
     );
+    expect(prompt).not.toContain("python3 scripts/rh-kanban-terminal-state.py --soft-exit");
     expect(prompt).toContain("RESULT close-eligible");
     expect(prompt).toContain("RESULT needs-operator, failed, or blocked");
     expect(prompt).toContain("RESULT safe-to-continue");

@@ -1,7 +1,7 @@
 # Checklist Schema v1 — canonical spec
 
 The **only** valid format for `vN/checklist.md` files in this workspace.
-The `scripts/rh-checklist.py` API writes this format. The GUI `checklist-parser.ts` expects this format.
+The `scripts/agent/rh-checklist.py` API writes this format. The GUI `checklist-parser.ts` expects this format.
 
 ---
 
