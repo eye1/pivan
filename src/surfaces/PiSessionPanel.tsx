@@ -11,6 +11,7 @@ import {
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { selectPiStatuses } from "../store/selectors/piRpcSelectors";
+import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
 import {
   cockpitRailPanelSet,
   userCockpitShown,
@@ -138,6 +139,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     (s: RootState) => s.harness.piRpcSessionContextByCockpitId ?? {},
   );
   const liveCockpitSessionId = useAppSelector((s: RootState) => s.harness.liveCockpitSessionId);
+  const cockpitVisible = useAppSelector(selectCockpitVisible);
   const registeredPiTabs = useMemo(
     () =>
       registeredCockpitSessionIds.flatMap((cockpitSessionId) => {
@@ -350,10 +352,21 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       if (tab?.cockpitSessionId != null) {
         dispatch(userLiveSessionChanged(tab.cockpitSessionId));
       }
-      showSessionCockpit();
+      // T397 — selecting an individual Sidebar Pi session row always reveals
+      // the singleton Cockpit and activates the live cockpit tab, but only
+      // lands on the Session rail when Cockpit was not already visible. When
+      // Cockpit is already open, the operator's active rail panel (Trace,
+      // Plan, Diff, etc.) is preserved across session switches. Explicit
+      // launch flows (openPiSession/dev-bridge) still force Session via
+      // showSessionCockpit().
+      if (!cockpitVisible) {
+        dispatch(cockpitRailPanelSet("session"));
+      }
+      dispatch(userCockpitShown());
+      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
       setPiFocusCounter((c) => c + 1);
     },
-    [dispatch, displayedPiTabs, showSessionCockpit],
+    [cockpitVisible, dispatch, displayedPiTabs],
   );
 
   const closePiSession = useCallback(

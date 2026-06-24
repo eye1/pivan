@@ -356,6 +356,56 @@ describe("PiSessionPanel", () => {
     expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
+  it("preserves the active Cockpit rail panel when switching rows while Cockpit is visible", async () => {
+    const store = createStore({
+      uiPrefs: {
+        sidebarView: "tasks",
+        sidebarWidth: 280,
+        hideDone: false,
+        activeCockpitRailPanel: "trace",
+        notifications: [],
+        workspaceError: null,
+        sidebarHidden: false,
+        defaultPiModel: null,
+        defaultPiThinkingLevel: null,
+        cockpitVisible: true,
+        recentsPickerVisible: false,
+        aiMessagesPickerVisible: false,
+        aiMessagesPickerIncludeThinking: false,
+      },
+    });
+    renderPiSessionPanel(store);
+
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 11,
+        rpcSessionId: "kanban-task-workflow-20260607-120004",
+        label: "T183 kanban-pi-session-tab-task-naming",
+      }),
+    );
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 12,
+        rpcSessionId: "guided-create-task-20260620-224042Z",
+        label: "Create task · sidebar-pi-sessions-open-cockpit-session · E0007",
+      }),
+    );
+    store.dispatch(harnessSlice.actions.liveSessionChanged(11));
+
+    const secondTab = await screen.findByRole("tab", {
+      name: /Create task · sidebar-pi-sessions-open-cockpit-session · E0007/,
+    });
+    fireEvent.click(secondTab);
+
+    await waitFor(() => expect(secondTab.getAttribute("aria-selected")).toBe("true"));
+    const state = store.getState() as any;
+    expect(state.harness.liveCockpitSessionId).toBe(12);
+    expect(state.uiPrefs.cockpitVisible).toBe(true);
+    // T397 — the operator-selected Trace rail is preserved across the switch.
+    expect(state.uiPrefs.activeCockpitRailPanel).toBe("trace");
+    expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
   it("focuses a newly registered guided Create task Pi tab even when another Pi tab is active", async () => {
     const { store } = renderPiSessionPanel();
 
