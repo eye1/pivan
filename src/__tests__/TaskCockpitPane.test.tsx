@@ -419,7 +419,15 @@ describe("TaskCockpitPane — with data", () => {
     expect(detail.textContent).toContain("Operator next step");
     expect(detail.textContent).toContain("Keep implementing the Cockpit Details tab.");
     expect(detail.textContent).toContain("Review and branch context");
+    expect(detail.textContent).toContain("Repo");
+    expect(detail.textContent).toContain("Base branch");
+    expect(detail.textContent).toContain("Feature branch");
+    expect(detail.textContent).toContain("Task backlink in PR");
+    expect(detail.textContent).toContain("Dirty state");
     expect(detail.textContent).toContain("e0007-t347-cockpit-details-tab-kanban-reuse");
+    expect(detail.textContent).not.toContain("Advanced branch diagnostics");
+    expect(detail.textContent).not.toContain("Deploy target");
+    expect(detail.textContent).not.toContain("Target confidence");
     expect(screen.getByRole("button", { name: "Open transition form" })).toBeTruthy();
   });
 

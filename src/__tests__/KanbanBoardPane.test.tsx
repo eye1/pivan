@@ -335,6 +335,14 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText("Substate")).toBeNull();
     expect(within(detail).queryByText("Guardrails and blockers")).toBeNull();
     expect(within(detail).getByText("Review and branch context")).toBeDefined();
+    expect(within(detail).getByText("Repo")).toBeDefined();
+    expect(within(detail).getByText("Base branch")).toBeDefined();
+    expect(within(detail).getByText("Feature branch")).toBeDefined();
+    expect(within(detail).getByText("Task backlink in PR")).toBeDefined();
+    expect(within(detail).getByText("Dirty state")).toBeDefined();
+    expect(within(detail).queryByText("Advanced branch diagnostics")).toBeNull();
+    expect(within(detail).queryByText("Deploy target")).toBeNull();
+    expect(within(detail).queryByText("Target confidence")).toBeNull();
     expect(within(detail).getByText("Task files")).toBeDefined();
     expect(within(detail).getByRole("button", { name: "Checklist" })).toBeDefined();
     expect(within(detail).getByRole("button", { name: "Plan" })).toBeDefined();
@@ -1037,10 +1045,20 @@ describe("KanbanBoardPane", () => {
     expect(
       within(detail).getByText(/epics\/E0007\/T145-branch-pr\/v1\/checklist.md/),
     ).toBeDefined();
-    expect(within(detail).getAllByText(/Feature worktree/).length).toBeGreaterThan(0);
-    expect(within(detail).getByText("origin/e0007-t145")).toBeDefined();
-    expect(within(detail).getByText("ahead 1")).toBeDefined();
-    expect(within(detail).getByText(/Read-only: push, merge, deploy/)).toBeDefined();
+    expect(within(detail).getByText("Repo")).toBeDefined();
+    expect(within(detail).getByText("repohub-gui")).toBeDefined();
+    expect(within(detail).getByText("Base branch")).toBeDefined();
+    expect(within(detail).getByText("origin/main")).toBeDefined();
+    expect(within(detail).getByText("Feature branch")).toBeDefined();
+    expect(within(detail).getByText("e0007-t145")).toBeDefined();
+    expect(within(detail).getByText("Task backlink in PR")).toBeDefined();
+    expect(within(detail).getByText("Dirty state")).toBeDefined();
+    expect(within(detail).getByText("1 dirty file")).toBeDefined();
+    expect(within(detail).queryByText("Advanced branch diagnostics")).toBeNull();
+    expect(within(detail).queryByText("Matched root")).toBeNull();
+    expect(within(detail).queryByText("origin/e0007-t145")).toBeNull();
+    expect(within(detail).queryByText("ahead 1")).toBeNull();
+    expect(within(detail).queryByText(/Read-only: push, merge, deploy/)).toBeNull();
   });
 
   it("hides guardrail entry UI while preserving card guardrail overlays", () => {

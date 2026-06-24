@@ -319,50 +319,6 @@ export function KanbanTaskDetailContent({
             </dd>
           </div>
         </dl>
-        <details className="kanban-advanced-controls">
-          <summary>Advanced branch diagnostics</summary>
-          <dl className="kanban-detail-grid">
-            <div>
-              <dt>Deploy target</dt>
-              <dd>{metadataText(metadata?.deployTarget)}</dd>
-            </div>
-            <div>
-              <dt>Matched root</dt>
-              <dd>
-                {branchPr.matchedRootLabel ?? "—"}
-                {branchPr.matchedRootKindLabel ? (
-                  <span className="kanban-branch-muted"> · {branchPr.matchedRootKindLabel}</span>
-                ) : null}
-              </dd>
-            </div>
-            <div>
-              <dt>Current branch</dt>
-              <dd>{metadataText(branchPr.branchLabel)}</dd>
-            </div>
-            <div>
-              <dt>Upstream</dt>
-              <dd>{metadataText(branchPr.upstreamLabel)}</dd>
-            </div>
-            <div>
-              <dt>Ahead/behind</dt>
-              <dd>{metadataText(branchPr.aheadBehindLabel)}</dd>
-            </div>
-            <div>
-              <dt>Target confidence</dt>
-              <dd>{branchPr.targetConfidenceLabel}</dd>
-            </div>
-            <div>
-              <dt>Approval boundary</dt>
-              <dd>{branchPr.approvalBoundaryLabel}</dd>
-            </div>
-            <div>
-              <dt>Lane source</dt>
-              <dd>
-                {card.laneSource} · {card.laneReason}
-              </dd>
-            </div>
-          </dl>
-        </details>
       </section>
 
       <details className="kanban-detail-section kanban-advanced-controls">
