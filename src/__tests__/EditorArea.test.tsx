@@ -773,20 +773,34 @@ describe("EditorArea component", () => {
     expect(await screen.findByRole("dialog", { name: "Create task" })).toBeTruthy();
   });
 
-  it("opens a new Pi session with the toolbar button and ⌘⇧N shortcut", () => {
+  it("opens the Manual Pi Session dialog with the toolbar button and ⌘⇧N shortcut", async () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
 
     fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
-    expect(mockOpenPiSession).toHaveBeenCalledWith({ showCockpit: true });
-    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
-    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
-    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+    // Dialog should appear instead of calling openPiSession immediately
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: "New Pi Session" })).toBeTruthy(),
+    );
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
 
-    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("project"));
-    mockOpenPiSession.mockClear();
+    // Cancel the dialog
+    fireEvent.click(screen.getByText("Cancel"));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "New Pi Session" })).toBeNull(),
+    );
+
+    // ⌘⇧N opens the dialog too
     fireEvent.keyDown(window, { key: "n", metaKey: true, shiftKey: true });
-    expect(mockOpenPiSession).toHaveBeenCalledWith({ showCockpit: true });
+    await waitFor(() =>
+      expect(screen.getByRole("dialog", { name: "New Pi Session" })).toBeTruthy(),
+    );
+
+    // Start session from the dialog triggers openPiSession with no overrides
+    fireEvent.click(screen.getByText("Start session"));
+    await waitFor(() =>
+      expect(mockOpenPiSession).toHaveBeenCalledWith({ showCockpit: true, overrides: undefined }),
+    );
     expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);

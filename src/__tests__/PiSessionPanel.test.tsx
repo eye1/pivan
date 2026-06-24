@@ -136,6 +136,32 @@ function PiSessionPanelHarness() {
       >
         🤖
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          openPiSession({
+            showCockpit: true,
+            overrides: { model: { provider: "openai", id: "gpt-5" } },
+          })
+        }
+        disabled={!canOpenPiSession}
+        title="New Pi Session with Model Override"
+      >
+        🤖+M
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          openPiSession({
+            showCockpit: true,
+            overrides: { thinkingLevel: "high" },
+          })
+        }
+        disabled={!canOpenPiSession}
+        title="New Pi Session with Thinking Override"
+      >
+        🤖+T
+      </button>
       <PiSessionsSidebarPane />
       <PiSessionHarnessDock />
     </>
@@ -593,5 +619,116 @@ describe("PiSessionPanel", () => {
     });
     const { container } = renderPiSessionPanel(store);
     expect(container.querySelector(".pi-sessions-sidebar-surface")).toBeDefined();
+  });
+
+  it("applies explicit model override to a new manual Pi session, skipping App Settings default model", async () => {
+    mockPiRpcGetAvailableModelsSnapshot.mockResolvedValueOnce({
+      models: [{ provider: "anthropic", id: "claude-sonnet-4-20250514" }],
+    });
+    const store = createStore({
+      uiPrefs: {
+        sidebarView: "tasks",
+        sidebarWidth: 280,
+        hideDone: false,
+        activeCockpitRailPanel: "session",
+        notifications: [],
+        workspaceError: null,
+        sidebarHidden: false,
+        defaultPiModel: { provider: "openai", id: "gpt-4" },
+        defaultPiThinkingLevel: null,
+        cockpitVisible: false,
+        recentsPickerVisible: false,
+        aiMessagesPickerVisible: false,
+        aiMessagesPickerIncludeThinking: false,
+      },
+    });
+    renderPiSessionPanel(store);
+
+    fireEvent.click(screen.getByTitle("New Pi Session with Model Override"));
+
+    await waitFor(() =>
+      expect(mockPiRpcSendRaw).toHaveBeenCalledWith(
+        expect.stringMatching(/^pi-session-/),
+        JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+      ),
+    );
+    // Should NOT send the App Settings default model (gpt-4)
+    const calls = mockPiRpcSendRaw.mock.calls;
+    const modelCalls = calls.filter(
+      ([_sid, payload]: [string, string]) =>
+        typeof payload === "string" && payload.includes('"type":"set_model"'),
+    );
+    expect(modelCalls).toHaveLength(1);
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
+  });
+
+  it("applies explicit thinking override to a new manual Pi session, skipping App Settings default thinking", async () => {
+    const store = createStore({
+      uiPrefs: {
+        sidebarView: "tasks",
+        sidebarWidth: 280,
+        hideDone: false,
+        activeCockpitRailPanel: "session",
+        notifications: [],
+        workspaceError: null,
+        sidebarHidden: false,
+        defaultPiModel: null,
+        defaultPiThinkingLevel: "low",
+        cockpitVisible: false,
+        recentsPickerVisible: false,
+        aiMessagesPickerVisible: false,
+        aiMessagesPickerIncludeThinking: false,
+      },
+    });
+    renderPiSessionPanel(store);
+
+    fireEvent.click(screen.getByTitle("New Pi Session with Thinking Override"));
+
+    await waitFor(() =>
+      expect(mockPiRpcSendRaw).toHaveBeenCalledWith(
+        expect.stringMatching(/^pi-session-/),
+        JSON.stringify({ type: "set_thinking_level", level: "high" }),
+      ),
+    );
+    // Should NOT send the App Settings default thinking level (low)
+    const calls = mockPiRpcSendRaw.mock.calls;
+    const thinkingCalls = calls.filter(
+      ([_sid, payload]: [string, string]) =>
+        typeof payload === "string" && payload.includes("set_thinking_level"),
+    );
+    expect(thinkingCalls).toHaveLength(1);
+    expect(store.getState().uiPrefs.workspaceError).toBeNull();
+  });
+
+  it("surfaces model override apply failure as a non-fatal warning without aborting the session", async () => {
+    mockPiRpcSendRaw.mockRejectedValueOnce(new Error("Connection lost"));
+    const { store } = renderPiSessionPanel();
+
+    fireEvent.click(screen.getByTitle("New Pi Session with Model Override"));
+
+    await waitFor(() => {
+      const state = store.getState() as any;
+      expect(state.uiPrefs.workspaceError).toContain("Model override could not be applied");
+    });
+    // Session should still register (connected)
+    await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
+    const state = store.getState() as any;
+    expect(state.harness.piRpcSessionIds).toEqual([7]);
+  });
+
+  it("surfaces thinking override apply failure as a non-fatal warning without aborting the session", async () => {
+    mockPiRpcSendRaw.mockRejectedValueOnce(new Error("Unsupported level"));
+    const store = createStore();
+    renderPiSessionPanel(store);
+
+    fireEvent.click(screen.getByTitle("New Pi Session with Thinking Override"));
+
+    await waitFor(() => {
+      const state = store.getState() as any;
+      expect(state.uiPrefs.workspaceError).toContain("Thinking override could not be applied");
+    });
+    await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
+    const state = store.getState() as any;
+    expect(state.harness.piRpcSessionIds).toEqual([7]);
   });
 });

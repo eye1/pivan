@@ -46,6 +46,7 @@ import { KanbanBoardPane, type KanbanFilterToolbarState } from "../components/Ka
 import { AboutDialog } from "../components/AboutDialog";
 import { AppSettingsModal } from "../components/AppSettingsModal";
 import { GuidedCreateTaskModal } from "../components/GuidedCreateTaskModal";
+import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
 import { WorkspaceCiIndicator } from "../components/WorkspaceCiIndicator";
@@ -238,6 +239,7 @@ export function EditorArea() {
   const [showAbout, setShowAbout] = useState(false);
   const [showAppSettings, setShowAppSettings] = useState(false);
   const [showGuidedCreateTask, setShowGuidedCreateTask] = useState(false);
+  const [showManualPiSession, setShowManualPiSession] = useState(false);
   const [kanbanFilterToolbarState, setKanbanFilterToolbarState] =
     useState<KanbanFilterToolbarState | null>(null);
   const { openPiSession, canOpenPiSession } = usePiSessionShell();
@@ -333,13 +335,21 @@ export function EditorArea() {
   }, []);
 
   const handleNewPiSession = useCallback(() => {
-    hideKanbanBoard();
-    dispatch(sidebarViewChanged("pi-sessions"));
-    dispatch(cockpitRailPanelSet("session"));
-    dispatch(userCockpitShown());
-    dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-    openPiSession({ showCockpit: true });
-  }, [dispatch, hideKanbanBoard, openPiSession]);
+    setShowManualPiSession(true);
+  }, []);
+
+  const startManualPiSession = useCallback(
+    (overrides?: PiSessionOverrides) => {
+      setShowManualPiSession(false);
+      hideKanbanBoard();
+      dispatch(sidebarViewChanged("pi-sessions"));
+      dispatch(cockpitRailPanelSet("session"));
+      dispatch(userCockpitShown());
+      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+      openPiSession({ showCockpit: true, overrides });
+    },
+    [dispatch, hideKanbanBoard, openPiSession],
+  );
 
   const handleKanbanFilterToolbarStateChange = useCallback(
     (state: KanbanFilterToolbarState | null) => setKanbanFilterToolbarState(state),
@@ -754,6 +764,12 @@ export function EditorArea() {
           workspace={workspaceSummary}
           onCancel={() => setShowGuidedCreateTask(false)}
           onStart={startGuidedTaskSession}
+        />
+      ) : null}
+      {showManualPiSession ? (
+        <ManualPiSessionDialog
+          onCancel={() => setShowManualPiSession(false)}
+          onStart={startManualPiSession}
         />
       ) : null}
     </section>

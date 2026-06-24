@@ -17,7 +17,7 @@ import {
   workspaceErrorSet,
 } from "../store/slices/uiPrefsSlice";
 import { userTabActivated } from "../store/slices/tabsSlice";
-import { piRpcStartSession, piRpcCloseSession } from "../services/piRpc";
+import { piRpcStartSession, piRpcCloseSession, piRpcSendRaw } from "../services/piRpc";
 import { applyDefaultPiModelPreference } from "../lib/defaultPiModel";
 import { applyDefaultPiThinkingLevelPreference } from "../lib/defaultPiThinking";
 import {
@@ -28,6 +28,8 @@ import {
 } from "../store/slices/piRpcSlice";
 import { onDevBridgeCommand, reportDevBridgeResult } from "../services/devBridgeEvents";
 import { routePiCommand } from "../lib/pi";
+import type { PiSessionOverrides } from "../lib/piSessionOverrides";
+import { formatError } from "../lib/format";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 import { EmptyState } from "../sharedComponents";
 import {
@@ -263,33 +265,77 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   );
 
   const openPiSession = useCallback(
-    (options?: { showCockpit?: boolean }) => {
+    (options?: { showCockpit?: boolean; overrides?: PiSessionOverrides }) => {
       if (!workspaceRoot) return null;
       if (options?.showCockpit) showSessionCockpit();
       piTabCounter += 1;
       const sid = `pi-session-${crypto.randomUUID()}`;
       const label = `Pi ${piTabCounter}`;
+      const overrides = options?.overrides;
 
       dispatch(sessionConnecting(sid));
       setPiTabs((prev) => [...prev, { sessionId: sid, cockpitSessionId: null, label }]);
       setActivePiSessionId(sid);
 
       void piRpcStartSession(sid).then(async (cockpitSessionId) => {
-        const defaultModelResult = await applyDefaultPiModelPreference({
-          sessionId: sid,
-          defaultModel: defaultPiModel,
-        });
-        const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
-          sessionId: sid,
-          defaultLevel: defaultPiThinkingLevel,
-        });
+        const overrideWarnings: string[] = [];
+
+        // Apply explicit per-session overrides before defaults, matching
+        // Kanban Start and guided Create task precedence. When no explicit
+        // override is selected, fall back to the saved App Settings
+        // default model/thinking level. Any apply/default failure is
+        // non-fatal: collect a warning and proceed with Pi defaults.
+        if (overrides?.model) {
+          try {
+            await piRpcSendRaw(
+              sid,
+              JSON.stringify({
+                type: "set_model",
+                provider: overrides.model.provider,
+                modelId: overrides.model.id,
+              }),
+            );
+          } catch (error) {
+            overrideWarnings.push(
+              `Model override could not be applied (${formatError(error, "apply model override")}).`,
+            );
+          }
+        } else {
+          const defaultModelResult = await applyDefaultPiModelPreference({
+            sessionId: sid,
+            defaultModel: defaultPiModel,
+          });
+          if (defaultModelResult.warning) overrideWarnings.push(defaultModelResult.warning);
+        }
+
+        if (overrides?.thinkingLevel) {
+          try {
+            await piRpcSendRaw(
+              sid,
+              JSON.stringify({ type: "set_thinking_level", level: overrides.thinkingLevel }),
+            );
+          } catch (error) {
+            overrideWarnings.push(
+              `Thinking override could not be applied (${formatError(error, "apply thinking override")}).`,
+            );
+          }
+        } else {
+          const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
+            sessionId: sid,
+            defaultLevel: defaultPiThinkingLevel,
+          });
+          if (defaultThinkingResult.warning) overrideWarnings.push(defaultThinkingResult.warning);
+        }
+
         dispatch(sessionConnected(sid));
         setPiTabs((prev) =>
           prev.map((t) => (t.sessionId === sid ? { ...t, cockpitSessionId } : t)),
         );
         dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sid }));
         dispatch(userLiveSessionChanged(cockpitSessionId));
-        dispatch(workspaceErrorSet(defaultThinkingResult.warning ?? defaultModelResult.warning));
+        dispatch(
+          workspaceErrorSet(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null),
+        );
         setPiFocusCounter((c) => c + 1);
       });
       return sid;

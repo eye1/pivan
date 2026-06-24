@@ -1,4 +1,5 @@
 import { createContext, useContext } from "react";
+import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 
 interface PiTabInfo {
   sessionId: string;
@@ -18,7 +19,10 @@ export interface PiSessionShellContextValue {
   activeTab: PiSessionTabView | null;
   focusCounter: number;
   canOpenPiSession: boolean;
-  openPiSession: (options?: { showCockpit?: boolean }) => string | null;
+  openPiSession: (options?: {
+    showCockpit?: boolean;
+    overrides?: PiSessionOverrides;
+  }) => string | null;
   selectPiSession: (sessionId: string) => void;
   renamePiSession: (sessionId: string, newName: string) => void;
   promptRenamePiSession: (sessionId: string, currentName: string) => void;
