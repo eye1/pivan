@@ -15,6 +15,11 @@ import { KanbanDetailRail } from "./kanban/KanbanDetailRail";
 import { KanbanFilterToggle } from "./kanban/KanbanFilters";
 import { StartTaskConfirmationDialog } from "./kanban/KanbanStartTaskDialog";
 import { KanbanTransitionModal } from "./kanban/KanbanTransitionModal";
+import { useAppSelector } from "../store/hooks";
+import {
+  selectDefaultKanbanQaSmokeGate,
+  selectDefaultKanbanReviewPrGate,
+} from "../store/selectors/uiPrefsSelectors";
 import {
   ALL_LANE_IDS,
   ALL_STATUS_IDS,
@@ -76,6 +81,8 @@ export function KanbanBoardPane({
   const [epicFilterTouched, setEpicFilterTouched] = useState(
     () => persistedFilters.epicFilterTouched ?? false,
   );
+  const defaultQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
+  const defaultReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);
   const [detailTaskPath, setDetailTaskPath] = useState<string | null>(null);
   const [transitionTaskPath, setTransitionTaskPath] = useState<string | null>(null);
   const [startDialogTaskPath, setStartDialogTaskPath] = useState<string | null>(null);
@@ -393,6 +400,8 @@ export function KanbanBoardPane({
             task={startDialogCard.task}
             saving={dispatcherSaving}
             error={dispatcherError}
+            defaultQaSmokeGate={defaultQaSmokeGate}
+            defaultReviewPrGate={defaultReviewPrGate}
             onCancel={() => setStartDialogTaskPath(null)}
             onStart={(gates, sessionOverrides) =>
               void startDispatcher(startDialogCard.task, gates, sessionOverrides)

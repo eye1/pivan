@@ -17,3 +17,6 @@ export const selectDefaultPiThinkingLevel = (s: RootState) =>
   s.uiPrefs.defaultPiThinkingLevel ?? null;
 export const selectDefaultPiThinkingLevelLabel = (s: RootState) =>
   formatPiThinkingLevelLabel(selectDefaultPiThinkingLevel(s));
+export const selectDefaultKanbanQaSmokeGate = (s: RootState) => s.uiPrefs.defaultKanbanQaSmokeGate;
+export const selectDefaultKanbanReviewPrGate = (s: RootState) =>
+  s.uiPrefs.defaultKanbanReviewPrGate;

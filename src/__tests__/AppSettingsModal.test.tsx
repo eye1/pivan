@@ -168,4 +168,32 @@ describe("AppSettingsModal", () => {
 
     expect(onClose).toHaveBeenCalledTimes(3);
   });
+
+  it("toggles Kanban Start HITL gate defaults through checkboxes", () => {
+    const { store } = renderModal();
+
+    const qaSmoke = screen.getByRole("checkbox", {
+      name: /Default QA manual smoke confirmation gate/i,
+    });
+    const reviewPr = screen.getByRole("checkbox", {
+      name: /Default Review\/PR approval before merge gate/i,
+    });
+
+    expect(qaSmoke).toBeTruthy();
+    expect(reviewPr).toBeTruthy();
+    expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(false);
+    expect(store.getState().uiPrefs.defaultKanbanReviewPrGate).toBe(false);
+
+    fireEvent.click(qaSmoke);
+    expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(true);
+    expect(localStorage.getItem("repohub-gui.kanban-default-qa-smoke-gate")).toBe("true");
+
+    fireEvent.click(reviewPr);
+    expect(store.getState().uiPrefs.defaultKanbanReviewPrGate).toBe(true);
+    expect(localStorage.getItem("repohub-gui.kanban-default-review-pr-gate")).toBe("true");
+
+    fireEvent.click(qaSmoke);
+    expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(false);
+    expect(store.getState().uiPrefs.defaultKanbanReviewPrGate).toBe(true);
+  });
 });

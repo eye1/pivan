@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
+  defaultKanbanQaSmokeGateSet,
+  defaultKanbanReviewPrGateSet,
   defaultPiModelCleared,
   defaultPiModelSet,
   defaultPiThinkingLevelCleared,
@@ -9,6 +11,8 @@ import {
   workspaceErrorSet,
 } from "../store/slices/uiPrefsSlice";
 import {
+  selectDefaultKanbanQaSmokeGate,
+  selectDefaultKanbanReviewPrGate,
   selectDefaultPiModel,
   selectDefaultPiModelLabel,
   selectDefaultPiThinkingLevel,
@@ -26,6 +30,8 @@ import type { AvailableModel } from "../types/piRpc";
 export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const dispatch = useAppDispatch();
   const hideDone = useAppSelector((s) => s.uiPrefs.hideDone);
+  const defaultKanbanQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
+  const defaultKanbanReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);
   const defaultPiModel = useAppSelector(selectDefaultPiModel);
   const defaultPiModelLabel = useAppSelector(selectDefaultPiModelLabel);
   const defaultPiThinkingLevel = useAppSelector(selectDefaultPiThinkingLevel);
@@ -113,6 +119,45 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
                 type="checkbox"
                 checked={hideDone}
                 onChange={() => dispatch(hideDoneToggled())}
+              />
+            </label>
+          </section>
+
+          <section
+            className="app-settings-section app-settings-section-card"
+            aria-labelledby="app-settings-kanban-title"
+          >
+            <h3 id="app-settings-kanban-title" className="app-settings-section-title">
+              Kanban
+            </h3>
+            <label className="app-setting-row">
+              <span className="app-setting-copy">
+                <span className="app-setting-label">Default QA manual smoke confirmation gate</span>
+                <span className="app-setting-description">
+                  Preselect the QA manual smoke HITL gate when opening a Kanban Start task dialog.
+                  You can still toggle it for each run.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={defaultKanbanQaSmokeGate}
+                onChange={(e) => dispatch(defaultKanbanQaSmokeGateSet(e.target.checked))}
+              />
+            </label>
+            <label className="app-setting-row">
+              <span className="app-setting-copy">
+                <span className="app-setting-label">
+                  Default Review/PR approval before merge gate
+                </span>
+                <span className="app-setting-description">
+                  Preselect the Review/PR approval HITL gate when opening a Kanban Start task
+                  dialog. You can still toggle it for each run.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={defaultKanbanReviewPrGate}
+                onChange={(e) => dispatch(defaultKanbanReviewPrGateSet(e.target.checked))}
               />
             </label>
           </section>

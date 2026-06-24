@@ -12,15 +12,21 @@ export function StartTaskConfirmationDialog({
   error,
   onCancel,
   onStart,
+  defaultQaSmokeGate = false,
+  defaultReviewPrGate = false,
 }: {
   task: TaskSummary;
   saving: boolean;
   error: string | null;
   onCancel: () => void;
   onStart: (gates: KanbanStartHitlGates, sessionOverrides?: KanbanStartSessionOverrides) => void;
+  /** T396 — App Settings default for QA manual smoke gate (optional, defaults to false) */
+  defaultQaSmokeGate?: boolean;
+  /** T396 — App Settings default for Review/PR approval gate (optional, defaults to false) */
+  defaultReviewPrGate?: boolean;
 }) {
-  const [qaManualSmoke, setQaManualSmoke] = useState(false);
-  const [reviewPr, setReviewPr] = useState(false);
+  const [qaManualSmoke, setQaManualSmoke] = useState(defaultQaSmokeGate);
+  const [reviewPr, setReviewPr] = useState(defaultReviewPrGate);
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
 
   return (

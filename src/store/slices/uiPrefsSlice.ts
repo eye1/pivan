@@ -54,6 +54,10 @@ export interface UiPrefsState {
   /** T084/T377 — notifications; `autoDismissMs` makes low-severity notices transient. */
   notifications: Notification[];
   workspaceError: string | null;
+  /** T396 — GUI-local default Kanban Start QA manual smoke gate; persisted, default false */
+  defaultKanbanQaSmokeGate: boolean;
+  /** T396 — GUI-local default Kanban Start Review/PR approval gate; persisted, default false */
+  defaultKanbanReviewPrGate: boolean;
 }
 
 function loadPref<T>(key: string, fallback: T): T {
@@ -88,6 +92,8 @@ const initialState: UiPrefsState = {
   cockpitAiActivityEnabledCategories: DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES, // not persisted — reset on app restart
   notifications: [],
   workspaceError: null,
+  defaultKanbanQaSmokeGate: loadPref<boolean>("repohub-gui.kanban-default-qa-smoke-gate", false),
+  defaultKanbanReviewPrGate: loadPref<boolean>("repohub-gui.kanban-default-review-pr-gate", false),
 };
 
 export const uiPrefsSlice = createSlice({
@@ -183,6 +189,16 @@ export const uiPrefsSlice = createSlice({
       if (state.workspaceError === action.payload) return;
       state.workspaceError = action.payload;
     },
+    /** T396 — user sets the default QA manual smoke gate for Kanban Start dialogs */
+    defaultKanbanQaSmokeGateSet(state, action: PayloadAction<boolean>) {
+      state.defaultKanbanQaSmokeGate = action.payload;
+      persistPref("repohub-gui.kanban-default-qa-smoke-gate", action.payload);
+    },
+    /** T396 — user sets the default Review/PR approval gate for Kanban Start dialogs */
+    defaultKanbanReviewPrGateSet(state, action: PayloadAction<boolean>) {
+      state.defaultKanbanReviewPrGate = action.payload;
+      persistPref("repohub-gui.kanban-default-review-pr-gate", action.payload);
+    },
   },
   extraReducers: (builder) => {
     builder.addCase("selection/taskOpened", (state) => {
@@ -212,4 +228,6 @@ export const {
   notificationPush,
   notificationDismiss,
   workspaceErrorSet,
+  defaultKanbanQaSmokeGateSet,
+  defaultKanbanReviewPrGateSet,
 } = uiPrefsSlice.actions;

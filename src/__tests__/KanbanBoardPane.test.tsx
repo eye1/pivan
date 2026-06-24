@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { KanbanBoardPane } from "../components/KanbanBoardPane";
+import { renderWithProviders } from "./test-utils";
 import {
   makeEpicSummary,
   makeKanbanGuardrail,
@@ -55,7 +56,7 @@ function renderBoardWithEditorToolbar(props: Parameters<typeof KanbanBoardPane>[
     );
   }
 
-  return render(<BoardWithEditorToolbar />);
+  return renderWithProviders(<BoardWithEditorToolbar />);
 }
 
 function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
@@ -291,7 +292,7 @@ describe("KanbanBoardPane", () => {
       }),
     ]);
 
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -367,7 +368,7 @@ describe("KanbanBoardPane", () => {
     });
     const workspace = makeRepohubWorkspaceWithTasks([workflowTask]);
 
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -410,7 +411,7 @@ describe("KanbanBoardPane", () => {
     });
     const workspace = makeRepohubWorkspaceWithTasks([dispatchableTask]);
 
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -462,7 +463,7 @@ describe("KanbanBoardPane", () => {
     });
     const workspace = makeRepohubWorkspaceWithTasks([dispatchableTask]);
 
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -537,7 +538,7 @@ describe("KanbanBoardPane", () => {
     });
     const workspace = makeRepohubWorkspaceWithTasks([initializedTask]);
 
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -582,7 +583,7 @@ describe("KanbanBoardPane", () => {
     });
     const workspace = makeRepohubWorkspaceWithTasks([dispatchableTask]);
 
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -632,7 +633,7 @@ describe("KanbanBoardPane", () => {
     });
     const workspace = makeRepohubWorkspaceWithTasks([openDetailTask, dispatchableTask]);
 
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -699,7 +700,7 @@ describe("KanbanBoardPane", () => {
     });
     const workspace = makeRepohubWorkspaceWithTasks([interruptedTask]);
 
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -738,7 +739,7 @@ describe("KanbanBoardPane", () => {
     });
     const workspace = makeRepohubWorkspaceWithTasks([dispatchableTask]);
 
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -794,7 +795,7 @@ describe("KanbanBoardPane", () => {
     });
     const workspace = makeRepohubWorkspaceWithTasks([interruptedTask]);
 
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -844,7 +845,7 @@ describe("KanbanBoardPane", () => {
       }),
     });
     const workspace = makeRepohubWorkspaceWithTasks([dispatchableTask]);
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -898,7 +899,7 @@ describe("KanbanBoardPane", () => {
       files: [{ path: "/ws/src/file.ts", repoRelativePath: "src/file.ts", status: "M" }],
     };
 
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -956,7 +957,7 @@ describe("KanbanBoardPane", () => {
       }),
     ]);
 
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -991,7 +992,7 @@ describe("KanbanBoardPane", () => {
       }),
     ]);
 
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -1043,7 +1044,7 @@ describe("KanbanBoardPane", () => {
       }),
     ]);
 
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
         selectedTaskPath={null}
@@ -1088,7 +1089,7 @@ describe("KanbanBoardPane", () => {
   });
 
   it("renders an empty state when workspace is unavailable", () => {
-    render(
+    renderWithProviders(
       <KanbanBoardPane
         workspace={null}
         selectedTaskPath={null}

@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createTestStore } from "./factories/store";
-import { defaultPiModelSet, defaultPiThinkingLevelSet } from "../store/slices/uiPrefsSlice";
 import {
+  defaultKanbanQaSmokeGateSet,
+  defaultKanbanReviewPrGateSet,
+  defaultPiModelSet,
+  defaultPiThinkingLevelSet,
+} from "../store/slices/uiPrefsSlice";
+import {
+  selectDefaultKanbanQaSmokeGate,
+  selectDefaultKanbanReviewPrGate,
   selectDefaultPiModel,
   selectDefaultPiModelLabel,
   selectDefaultPiThinkingLevel,
@@ -39,5 +46,39 @@ describe("uiPrefsSelectors — default Pi thinking level", () => {
 
     expect(selectDefaultPiThinkingLevel(store.getState())).toBe("high");
     expect(selectDefaultPiThinkingLevelLabel(store.getState())).toBe("high");
+  });
+});
+
+describe("uiPrefsSelectors — default Kanban Start HITL gates", () => {
+  it("returns false (no defaults) for a fresh store", () => {
+    const store = createTestStore();
+
+    expect(selectDefaultKanbanQaSmokeGate(store.getState())).toBe(false);
+    expect(selectDefaultKanbanReviewPrGate(store.getState())).toBe(false);
+  });
+
+  it("returns the persisted QA smoke gate default", () => {
+    const store = createTestStore();
+    store.dispatch(defaultKanbanQaSmokeGateSet(true));
+
+    expect(selectDefaultKanbanQaSmokeGate(store.getState())).toBe(true);
+    expect(selectDefaultKanbanReviewPrGate(store.getState())).toBe(false);
+  });
+
+  it("returns the persisted Review/PR gate default", () => {
+    const store = createTestStore();
+    store.dispatch(defaultKanbanReviewPrGateSet(true));
+
+    expect(selectDefaultKanbanReviewPrGate(store.getState())).toBe(true);
+    expect(selectDefaultKanbanQaSmokeGate(store.getState())).toBe(false);
+  });
+
+  it("returns both defaults when both are set", () => {
+    const store = createTestStore();
+    store.dispatch(defaultKanbanQaSmokeGateSet(true));
+    store.dispatch(defaultKanbanReviewPrGateSet(true));
+
+    expect(selectDefaultKanbanQaSmokeGate(store.getState())).toBe(true);
+    expect(selectDefaultKanbanReviewPrGate(store.getState())).toBe(true);
   });
 });

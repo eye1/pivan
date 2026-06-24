@@ -20,6 +20,8 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     cockpitAiActivityEnabledCategories: { assistant: true, thinking: false, tool: false },
     notifications: [],
     workspaceError: null,
+    defaultKanbanQaSmokeGate: false,
+    defaultKanbanReviewPrGate: false,
     ...overrides,
   };
 }
@@ -61,6 +63,8 @@ describe("uiPrefsSlice — initial state", () => {
       tool: false,
     });
     expect(state.workspaceError).toBeNull();
+    expect(state.defaultKanbanQaSmokeGate).toBe(false);
+    expect(state.defaultKanbanReviewPrGate).toBe(false);
   });
 });
 
@@ -317,6 +321,53 @@ describe("uiPrefsSlice — notifications", () => {
     const state = reducer(prev, actions.notificationDismiss("n1"));
 
     expect(state.notifications).toEqual([{ id: "n2", type: "error", message: "Needs action" }]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// defaultKanbanQaSmokeGateSet / defaultKanbanReviewPrGateSet (T396)
+// ---------------------------------------------------------------------------
+
+describe("uiPrefsSlice — Kanban Start HITL gate defaults", () => {
+  it("initializes both gate defaults to false (autonomous by default)", () => {
+    const state = reducer(undefined, { type: "@@INIT" });
+    expect(state.defaultKanbanQaSmokeGate).toBe(false);
+    expect(state.defaultKanbanReviewPrGate).toBe(false);
+  });
+
+  it("sets the QA manual smoke default and persists", () => {
+    const state = reducer(undefined, actions.defaultKanbanQaSmokeGateSet(true));
+    expect(state.defaultKanbanQaSmokeGate).toBe(true);
+    expect(state.defaultKanbanReviewPrGate).toBe(false);
+    expect(localStorage.setItem).toHaveBeenCalledWith(
+      "repohub-gui.kanban-default-qa-smoke-gate",
+      "true",
+    );
+  });
+
+  it("sets the Review/PR approval default and persists", () => {
+    const state = reducer(undefined, actions.defaultKanbanReviewPrGateSet(true));
+    expect(state.defaultKanbanReviewPrGate).toBe(true);
+    expect(state.defaultKanbanQaSmokeGate).toBe(false);
+    expect(localStorage.setItem).toHaveBeenCalledWith(
+      "repohub-gui.kanban-default-review-pr-gate",
+      "true",
+    );
+  });
+
+  it("clears each gate independently", () => {
+    const prev = makeUiPrefsState({
+      defaultKanbanQaSmokeGate: true,
+      defaultKanbanReviewPrGate: true,
+    });
+    const state = reducer(prev, actions.defaultKanbanQaSmokeGateSet(false));
+
+    expect(state.defaultKanbanQaSmokeGate).toBe(false);
+    expect(state.defaultKanbanReviewPrGate).toBe(true);
+    expect(localStorage.setItem).toHaveBeenCalledWith(
+      "repohub-gui.kanban-default-qa-smoke-gate",
+      "false",
+    );
   });
 });
 
