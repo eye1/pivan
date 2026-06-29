@@ -17,6 +17,7 @@ import {
   makeWorkspaceSummary,
 } from "./factories";
 import type { KanbanMetadata } from "../types";
+import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 
 // ---------------------------------------------------------------------------
 // Mocks — hoist before imports that consume them
@@ -1080,6 +1081,124 @@ describe("TaskCockpitPane — with data", () => {
         ?.classList.contains("pi-entry-markdown"),
     ).toBe(true);
     expect(screen.queryByRole("button", { name: /Open message/i })).toBeNull();
+  });
+
+  it("renders every failed tool call row, including compact historical entries", () => {
+    const failedActivity: PiRpcActivityEntry[] = [
+      ...Array.from(
+        { length: 7 },
+        (_, index): PiRpcActivityEntry => ({
+          type: "tool-result",
+          toolUseId: `bash-fail-${index}`,
+          toolName: "bash",
+          content: `failed command ${index}`,
+          isError: true,
+          ts: 1000 + index,
+        }),
+      ),
+      {
+        type: "compact",
+        id: "old-compact-failure",
+        title: "Result: bash",
+        detail: "old compact command",
+        meta: "old compact failure detail",
+        originalType: "tool-result",
+        toolUseId: "old-compact-failure",
+        toolName: "bash",
+        isError: true,
+        ts: 900,
+      },
+    ];
+
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: failedActivity,
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+
+    expect(screen.getByText("8 failed")).toBeTruthy();
+    const failedToolRows = document.querySelectorAll(
+      ".task-cockpit-failed-tool-list .task-cockpit-failed-tool-call",
+    );
+    expect(failedToolRows).toHaveLength(8);
+    const failedToolText = document.querySelector(".task-cockpit-failed-tool-list")?.textContent;
+    expect(failedToolText).toContain("failed command 6");
+    expect(failedToolText).toContain("old compact failure detail");
+  });
+
+  it("shows the Largest tool results top-10 cap as shown-of-total exact rows", () => {
+    const toolActivity: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
+      type: "tool-result" as const,
+      toolUseId: `bash-${index}`,
+      toolName: "bash",
+      content: "x".repeat(index + 1),
+      isError: false,
+      ts: 1000 + index,
+    }));
+
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: toolActivity,
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+
+    expect(screen.getByLabelText("Largest tool result totals").textContent).toContain(
+      "10 of 12 exact shown",
+    );
+    const largestToolRows = document.querySelectorAll(
+      ".task-cockpit-largest-results-widget .task-cockpit-tool-call",
+    );
+    expect(largestToolRows).toHaveLength(10);
   });
 
   it("shows split Assistant and Thinking counts for mixed AI messages", () => {

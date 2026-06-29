@@ -90,6 +90,10 @@ export function CockpitGeneralWidgets({
   const contextLoadTotalSize = aiSessionContext.contextLoadTotalSize;
   const markdownReads = aiSessionContext.markdownReads;
   const markdownReadTotalSize = aiSessionContext.markdownReadTotalSize;
+  const largestToolResultsShownLabel =
+    largestToolResults.rows.length === largestToolResults.exactResultCount
+      ? `${largestToolResults.rows.length} exact shown`
+      : `${largestToolResults.rows.length} of ${largestToolResults.exactResultCount} exact shown`;
 
   return (
     <div className="task-cockpit-general-stack" aria-label="General tab session overview">
@@ -233,7 +237,7 @@ export function CockpitGeneralWidgets({
               className="task-cockpit-tool-call-list task-cockpit-failed-tool-list"
               aria-label="Failed Pi RPC tool calls"
             >
-              {failedToolCalls.slice(0, 6).map((call) => (
+              {failedToolCalls.map((call) => (
                 <LazyActivityDetails
                   key={`${call.id}:${call.ts}`}
                   className="task-cockpit-tool-call task-cockpit-failed-tool-call"
@@ -276,9 +280,7 @@ export function CockpitGeneralWidgets({
                 className="cockpit-session-widget-count-group"
                 aria-label="Largest tool result totals"
               >
-                <span className="cockpit-session-widget-count">
-                  {largestToolResults.rows.length} shown
-                </span>
+                <span className="cockpit-session-widget-count">{largestToolResultsShownLabel}</span>
                 {largestToolResults.unavailableResultCount > 0 ? (
                   <span className="cockpit-session-widget-count">
                     {largestToolResults.unavailableResultCount} size unavailable

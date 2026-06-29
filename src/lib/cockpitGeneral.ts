@@ -20,6 +20,7 @@ export interface LargestToolResultRow {
 export interface LargestToolResultsModel {
   rows: LargestToolResultRow[];
   completedResultCount: number;
+  exactResultCount: number;
   unavailableResultCount: number;
 }
 
@@ -281,9 +282,11 @@ export function deriveLargestExactToolResults(
   }
 
   rows.sort((left, right) => right.bytes - left.bytes || right.ts - left.ts);
+  const exactResultCount = rows.length;
   return {
     rows: rows.slice(0, limit),
     completedResultCount,
+    exactResultCount,
     unavailableResultCount,
   };
 }

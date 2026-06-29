@@ -42,6 +42,7 @@ describe("deriveLargestExactToolResults", () => {
     const result = deriveLargestExactToolResults(log);
 
     expect(result.completedResultCount).toBe(1);
+    expect(result.exactResultCount).toBe(1);
     expect(result.unavailableResultCount).toBe(0);
     expect(result.rows.map((row) => row.name)).toEqual(["bash"]);
     expect(result.rows[0]).toEqual(expect.objectContaining({ bytes: 2, sizeLabel: "2 B" }));
@@ -86,6 +87,7 @@ describe("deriveLargestExactToolResults", () => {
     const result = deriveLargestExactToolResults(log);
 
     expect(result.rows).toHaveLength(10);
+    expect(result.exactResultCount).toBe(12);
     expect(result.rows[0]).toEqual(expect.objectContaining({ bytes: 12 }));
     expect(result.rows.some((row) => row.id.includes("compact-sized"))).toBe(false);
     expect(result.rows.some((row) => row.id.includes("compact-unsized"))).toBe(false);
