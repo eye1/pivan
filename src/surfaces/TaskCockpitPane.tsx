@@ -53,8 +53,8 @@ import {
 } from "../components/StructuredChecklistPane";
 import { TracePreviewPane } from "../components/StructuredTracePane";
 import { CockpitSessionFileList } from "../components/CockpitSessionFileList";
-import { ActivityEntry, PiTextBody } from "../components/PiActivityEntry";
 import { CockpitDiffPane } from "../components/CockpitDiffPane";
+import { CockpitAiTracePane } from "../components/CockpitAiTracePane";
 import { workspaceRelativePath } from "../utils";
 import { CockpitGeneralWidgets } from "../components/CockpitGeneralWidgets";
 import { KanbanTaskDetailContent } from "../components/kanban/KanbanTaskDetailContent";
@@ -62,7 +62,7 @@ import { PiSessionHarnessDock } from "./PiSessionPanel";
 import { StartTaskConfirmationDialog } from "../components/kanban/KanbanStartTaskDialog";
 import { KanbanTransitionModal } from "../components/kanban/KanbanTransitionModal";
 import { deriveAiSessionContext } from "../lib/aiSessionContext";
-import type { AiActivityCategory, AiActivityToolCallItem } from "../lib/aiActivityBrowser";
+import type { AiActivityCategory } from "../lib/aiActivityBrowser";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
 import { selectAllReposGitStatus } from "../store/selectors/gitSelectors";
 import { selectCiMonitorRecordsByTaskPath } from "../store/selectors/ciMonitorSelectors";
@@ -513,243 +513,30 @@ export function TaskCockpitPane() {
     );
   }
 
-  function renderAiActivityToggle(category: AiActivityCategory, label: string, count: number) {
+  function renderAiTraceTab() {
     return (
-      <label className="secondary-button compact-button task-cockpit-ai-category-toggle">
-        <input
-          type="checkbox"
-          checked={aiActivityEnabledCategories[category]}
-          onChange={(event) => setAiActivityCategoryEnabled(category, event.currentTarget.checked)}
-        />
-        <span>
-          {label} {count}
-        </span>
-      </label>
-    );
-  }
-
-  function renderAiActivityCategoryControls() {
-    return (
-      <div className="task-cockpit-ai-category-controls" aria-label="AI activity categories">
-        {renderAiActivityToggle("assistant", "Assistant", aiMessageCounts.assistant)}
-        {renderAiActivityToggle("thinking", "Thinking", aiMessageCounts.thinking)}
-        {renderAiActivityToggle("tool", "Tool Calls", aiMessageCounts.tool)}
-      </div>
-    );
-  }
-
-  function renderCompactHydrationAction(
-    entry: Extract<(typeof piRpcActivityLog)[number], { type: "compact" }> | undefined,
-  ) {
-    if (!entry?.hydrateRef || entry.hydratedEntry) return null;
-    return (
-      <button
-        type="button"
-        className="secondary-button compact-button"
-        disabled={entry.hydrateStatus === "loading"}
-        onClick={() => hydrateCompactActivityEntry(entry.id)}
-      >
-        {entry.hydrateStatus === "loading" ? "Loading original…" : "Expand original"}
-      </button>
-    );
-  }
-
-  function renderToolActivity(item: AiActivityToolCallItem) {
-    return (
-      <div className="task-cockpit-tool-call-body task-cockpit-ai-tool-call-browser">
-        <div className="task-cockpit-tool-call-section">
-          <strong>Input</strong>
-          {item.inputEntry ? (
-            <ActivityEntry
-              entry={item.inputEntry}
-              isStreaming={false}
-              collapsed={false}
-              defaultExpandedToolContent={true}
-              isPendingTool={item.status === "running"}
-              isRunning={isLivePiRpcRunning}
-              onHydrateCompactEntry={hydrateCompactActivityEntry}
-            />
-          ) : item.streamingEntry ? (
-            <ActivityEntry
-              entry={item.streamingEntry}
-              isStreaming={true}
-              collapsed={false}
-              defaultExpandedToolContent={true}
-              isRunning={isLivePiRpcRunning}
-            />
-          ) : (
-            <>
-              <pre className="pi-entry-pre">{item.inputPreview}</pre>
-              {renderCompactHydrationAction(item.inputCompactEntry)}
-            </>
-          )}
-        </div>
-        <div className="task-cockpit-tool-call-section task-cockpit-tool-call-result">
-          <strong>Result</strong>
-          {item.resultEntry ? (
-            <ActivityEntry
-              entry={item.resultEntry}
-              isStreaming={false}
-              collapsed={false}
-              defaultExpandedToolContent={true}
-              isRunning={isLivePiRpcRunning}
-              onHydrateCompactEntry={hydrateCompactActivityEntry}
-            />
-          ) : item.resultCompactEntry ? (
-            <>
-              <pre className="pi-entry-pre">{item.resultPreview}</pre>
-              {renderCompactHydrationAction(item.resultCompactEntry)}
-            </>
-          ) : (
-            <span>Waiting for Pi RPC result…</span>
-          )}
-        </div>
-      </div>
-    );
-  }
-
-  function renderLatestAssistantMessage() {
-    const selectedIsMessage = selectedAiMessage?.kind === "message";
-    const selectedIsTool = selectedAiMessage?.kind === "tool";
-    return (
-      <section className="cockpit-session-widget task-cockpit-ai-message-tab-widget">
-        <div className="cockpit-session-widget-header">
-          <div>
-            <h3>AI Trace</h3>
-            <p>
-              {selectedAiMessage
-                ? selectedAiMessageIsStreaming
-                  ? "Live preview from the current Pi response."
-                  : selectedIsTool
-                    ? `Browsing ${selectedAiMessage.name} tool-call activity from the live Pi session.`
-                    : isShowingLatestAiMessage
-                      ? selectedAiMessage.category === "assistant"
-                        ? "Newest completed assistant output from the live Pi session."
-                        : "Newest completed thinking output from the live Pi session."
-                      : `Browsing prior ${selectedAiMessage.label.toLowerCase()} output from the live Pi session.`
-                : "Assistant, thinking, or tool-call activity appears here when enabled and captured."}
-            </p>
-          </div>
-          {aiActivityBrowser.items.length > 0 ? (
-            <div className="cockpit-session-widget-count-group" aria-label="AI message counts">
-              <span className="cockpit-session-widget-count">
-                Assistant {aiMessageCounts.assistant}
-              </span>
-              <span className="cockpit-session-widget-count">
-                Thinking {aiMessageCounts.thinking}
-              </span>
-              <span className="cockpit-session-widget-count">
-                Tool Calls {aiMessageCounts.tool}
-              </span>
-            </div>
-          ) : null}
-        </div>
-        {selectedAiMessage ? (
-          <div className="task-cockpit-ai-message-card task-cockpit-ai-message-card-full">
-            <div className="task-cockpit-ai-message-body">
-              {selectedIsMessage ? (
-                <div className="task-cockpit-ai-message-markdown task-cockpit-ai-message-markdown-full">
-                  {selectedAiMessageIsStreaming ? (
-                    <pre className="task-cockpit-ai-message-plain pi-entry-pre">
-                      {selectedAiMessage.body}
-                    </pre>
-                  ) : (
-                    <div className="task-cockpit-ai-message-rich pi-entry-markdown">
-                      <PiTextBody
-                        text={selectedAiMessage.body}
-                        renderMarkdown={true}
-                        onOpenMarkdownLink={(href) =>
-                          void handleMarkdownLinkClick(
-                            `${workspaceRoot ?? ""}/__pi_rpc_activity__.md`,
-                            href,
-                          )
-                        }
-                      />
-                      {selectedAiMessage.compactId
-                        ? renderCompactHydrationAction(
-                            piRpcActivityLog.find(
-                              (entry) =>
-                                entry.type === "compact" &&
-                                entry.id === selectedAiMessage.compactId,
-                            ) as
-                              | Extract<(typeof piRpcActivityLog)[number], { type: "compact" }>
-                              | undefined,
-                          )
-                        : null}
-                    </div>
-                  )}
-                </div>
-              ) : selectedIsTool ? (
-                renderToolActivity(selectedAiMessage)
-              ) : null}
-            </div>
-            <div className="task-cockpit-ai-message-actions">
-              <div className="task-cockpit-ai-message-status">
-                <span>{isAiPinnedToLatest ? "Pinned to latest" : "Browsing history"}</span>
-                <span>
-                  {selectedIsTool ? "Activity" : "Message"} {selectedAiMessagePosition} of{" "}
-                  {browsableAiMessages.length}
-                </span>
-                {selectedAiMessageIsStreaming ||
-                selectedIsTool ||
-                (selectedIsMessage && selectedAiMessage.isCompacted) ? (
-                  <span>
-                    {selectedAiMessageIsStreaming
-                      ? "Live preview"
-                      : selectedIsTool
-                        ? selectedAiMessage.status
-                        : "Summary retained"}
-                  </span>
-                ) : null}
-              </div>
-              <div
-                className="task-cockpit-ai-message-controls task-cockpit-ai-message-controls-bottom"
-                aria-label="AI activity controls"
-              >
-                {renderAiActivityCategoryControls()}
-                <div className="task-cockpit-ai-browse-controls" aria-label="AI message browsing">
-                  <button
-                    type="button"
-                    className="secondary-button compact-button"
-                    onClick={() => browseAiMessage("older")}
-                    disabled={!hasOlderAiMessage}
-                    aria-label="Previous AI message"
-                  >
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary-button compact-button"
-                    onClick={() => browseAiMessage("newer")}
-                    disabled={!hasNewerAiMessage}
-                    aria-label="Next AI message"
-                  >
-                    Next
-                  </button>
-                  <button
-                    type="button"
-                    className="secondary-button compact-button"
-                    onClick={pinLatestAiMessage}
-                    disabled={isAiPinnedToLatest && isShowingLatestAiMessage}
-                    aria-label="Show latest AI message"
-                  >
-                    Latest
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : (
-          <>
-            <div className="cockpit-read-files-empty">
-              No activity captured for the currently enabled categories.
-            </div>
-            <div className="task-cockpit-ai-message-actions task-cockpit-ai-message-empty-actions">
-              {renderAiActivityCategoryControls()}
-            </div>
-          </>
-        )}
-      </section>
+      <CockpitAiTracePane
+        aiActivityBrowser={aiActivityBrowser}
+        aiActivityEnabledCategories={aiActivityEnabledCategories}
+        setAiActivityCategoryEnabled={setAiActivityCategoryEnabled}
+        aiMessageCounts={aiMessageCounts}
+        browsableAiMessages={browsableAiMessages}
+        selectedAiMessage={selectedAiMessage}
+        selectedAiMessageIsStreaming={selectedAiMessageIsStreaming}
+        selectedAiMessagePosition={selectedAiMessagePosition}
+        isAiPinnedToLatest={isAiPinnedToLatest}
+        isShowingLatestAiMessage={isShowingLatestAiMessage}
+        hasOlderAiMessage={hasOlderAiMessage}
+        hasNewerAiMessage={hasNewerAiMessage}
+        browseAiMessage={browseAiMessage}
+        pinLatestAiMessage={pinLatestAiMessage}
+        isLivePiRpcRunning={isLivePiRpcRunning}
+        piRpcActivityLog={piRpcActivityLog}
+        onHydrateCompactEntry={hydrateCompactActivityEntry}
+        onOpenMarkdownLink={(href) =>
+          void handleMarkdownLinkClick(`${workspaceRoot ?? ""}/__pi_rpc_activity__.md`, href)
+        }
+      />
     );
   }
 
@@ -857,7 +644,7 @@ export function TaskCockpitPane() {
       case "diff":
         return renderDiffTab();
       case "ai":
-        return renderLatestAssistantMessage();
+        return renderAiTraceTab();
       case "details":
         return renderDetailsTab();
       case "general":
