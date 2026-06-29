@@ -279,6 +279,10 @@ describe("tabsSlice — diff and message tabs", () => {
     });
     expect(state.activeTabId).toBe(tabId);
 
+    const previousActiveBeforeSameTabOpen = state.previousActiveTabId;
+    state = tabsSlice.reducer(state, gitDiffTabOpened({ path: "/ws/src/file.ts" }));
+    expect(state.previousActiveTabId).toBe(previousActiveBeforeSameTabOpen);
+
     state = tabsSlice.reducer(state, userTabActivated("project:/a.ts"));
     state = tabsSlice.reducer(state, gitDiffTabOpened({ path: "/ws/src/file.ts" }));
 
@@ -323,6 +327,38 @@ describe("tabsSlice — diff and message tabs", () => {
 
     expect(state.byId[tabId]).toMatchObject({ agentDiffSelectedIndex: 1, agentDiffWindowStart: 1 });
     expect(state.byId["project:/a.ts"]).not.toHaveProperty("agentDiffSelectedIndex");
+  });
+
+  it("opens non-chainable agent diff tabs on the latest edit and replaces existing content", () => {
+    let state = tabsSlice.reducer(
+      undefined,
+      agentDiffTabOpened({
+        path: "/ws/non-chain.ts",
+        edits: [
+          { ts: 1, before: "a", after: "b" },
+          { ts: 2, before: "x", after: "y" },
+        ],
+      }),
+    );
+    state = tabsSlice.reducer(
+      state,
+      agentDiffTabOpened({
+        path: "/ws/non-chain.ts",
+        edits: [
+          { ts: 3, before: "m", after: "n" },
+          { ts: 4, before: "p", after: "q" },
+        ],
+      }),
+    );
+
+    expect(state.order).toEqual(["agent-diff:/ws/non-chain.ts"]);
+    expect(state.byId["agent-diff:/ws/non-chain.ts"]).toMatchObject({
+      agentDiffSelectedIndex: 1,
+      agentDiffEdits: [
+        { ts: 3, before: "m", after: "n" },
+        { ts: 4, before: "p", after: "q" },
+      ],
+    });
   });
 
   it("opens AI message tabs in preview mode and replaces existing message tabs", () => {

@@ -204,6 +204,86 @@ describe("Sidebar", () => {
     expect(screen.getByText("Tasks")).toBeDefined();
   });
 
+  it("renders the project surface and routes search UI through stable props", () => {
+    const store = createStore();
+    const setIsFileSearchVisible = vi.fn();
+    store.dispatch(
+      workspaceSlice.actions.workspaceLoaded({
+        root: "/ws",
+        epics: [],
+        repos: [],
+      }),
+    );
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("project"));
+
+    renderSidebar(store, { setIsFileSearchVisible });
+
+    expect(screen.getByText("Files")).toBeDefined();
+    fireEvent.click(screen.getByRole("button", { name: "Search files" }));
+    expect(setIsFileSearchVisible).toHaveBeenCalledWith(true);
+  });
+
+  it("shows a project-unavailable empty state when Files is selected without a workspace", () => {
+    const store = createStore();
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("project"));
+
+    renderSidebar(store);
+
+    expect(screen.getByText("Workspace unavailable")).toBeDefined();
+  });
+
+  it("clears file search input and visibility from the project search row", () => {
+    const store = createStore();
+    const setIsFileSearchVisible = vi.fn();
+    const setFileSearchQuery = vi.fn();
+    store.dispatch(
+      workspaceSlice.actions.workspaceLoaded({
+        root: "/ws",
+        epics: [],
+        repos: [],
+      }),
+    );
+    store.dispatch(uiPrefsSlice.actions.sidebarViewChanged("project"));
+
+    renderSidebar(store, {
+      isFileSearchVisible: true,
+      fileSearchQuery: "plan",
+      setIsFileSearchVisible,
+      setFileSearchQuery,
+    });
+
+    expect(screen.getByLabelText("Search filenames")).toHaveValue("plan");
+    fireEvent.click(screen.getByRole("button", { name: "Close search" }));
+    expect(setIsFileSearchVisible).toHaveBeenCalledWith(false);
+    expect(setFileSearchQuery).toHaveBeenCalledWith("");
+  });
+
+  it("toggles the task hide-done filter through Redux user intent", () => {
+    const store = createStore();
+    store.dispatch(
+      workspaceSlice.actions.workspaceLoaded({
+        root: "/ws",
+        epics: [],
+        repos: [],
+      }),
+    );
+
+    renderSidebar(store);
+
+    fireEvent.click(screen.getByRole("button", { name: "Hide done" }));
+    expect(store.getState().uiPrefs.hideDone).toBe(true);
+    expect(screen.getByRole("button", { name: "Show done" })).toBeDefined();
+  });
+
+  it("renders the generic unavailable fallback for an unknown sidebar view", () => {
+    const store = createStore();
+    store.dispatch({ type: "uiPrefs/sidebarViewChanged", payload: "unknown" });
+
+    renderSidebar(store);
+
+    expect(screen.getByText("Task explorer unavailable")).toBeDefined();
+  });
+
   it("requests guarded harness cleanup immediately when the diff sidebar tab is clicked", () => {
     const store = createStore();
     store.dispatch(

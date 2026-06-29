@@ -307,12 +307,30 @@ describe("actionLog middleware", () => {
       payload: [{ id: "project:/a.md", path: "/a.md", content: "secret", savedContent: "saved" }],
     });
     store.dispatch({
+      type: "tabs/tabOpened",
+      payload: { id: "project:/b.md", path: "/b.md", content: "open secret", savedContent: "open" },
+    });
+    store.dispatch({
+      type: "tabs/tabContentLoaded",
+      payload: { tabId: "project:/a.md", content: "fresh secret" },
+    });
+    store.dispatch({
       type: "tabs/tabEditorSnapshotCaptured",
       payload: { tabId: "project:/a.md", content: "draft secret", viewState: { scrollTop: 4 } },
     });
     store.dispatch({
       type: "git/gitDiffLoaded",
       payload: { path: "/a.md", original: "old secret", modified: "new secret" },
+    });
+    store.dispatch({
+      type: "sessions/cockpitContentLoaded",
+      payload: {
+        sessionId: 7,
+        checklistPath: "/ws/task/v1/checklist.md",
+        checklistContent: "checklist secret",
+        tracePath: "/ws/task/v1/trace.md",
+        traceContent: "trace secret",
+      },
     });
 
     expect(parseEntry(0)).toMatchObject({
@@ -323,12 +341,30 @@ describe("actionLog middleware", () => {
       },
     });
     expect(parseEntry(1)).toMatchObject({
+      type: "tabs/tabOpened",
+      payload: { id: "project:/b.md", path: "/b.md", contentLen: 11, savedContentLen: 4 },
+    });
+    expect(parseEntry(2)).toMatchObject({
+      type: "tabs/tabContentLoaded",
+      payload: { tabId: "project:/a.md", contentLen: 12 },
+    });
+    expect(parseEntry(3)).toMatchObject({
       type: "tabs/tabEditorSnapshotCaptured",
       payload: { tabId: "project:/a.md", contentLen: 12, hasViewState: true },
     });
-    expect(parseEntry(2)).toMatchObject({
+    expect(parseEntry(4)).toMatchObject({
       type: "git/gitDiffLoaded",
       payload: { path: "/a.md", originalLen: 10, modifiedLen: 10 },
+    });
+    expect(parseEntry(5)).toMatchObject({
+      type: "sessions/cockpitContentLoaded",
+      payload: {
+        sessionId: 7,
+        checklistPath: "/ws/task/v1/checklist.md",
+        checklistLen: 16,
+        tracePath: "/ws/task/v1/trace.md",
+        traceLen: 12,
+      },
     });
     expect(JSON.stringify(invokeMock.mock.calls)).not.toContain("secret");
   });
@@ -374,22 +410,32 @@ describe("actionLog middleware", () => {
     });
   });
 
-  it("summarizes unknown arrays, primitive payloads, and empty payloads", async () => {
+  it("summarizes workspace tree actions, unknown arrays, primitive payloads, and empty payloads", async () => {
     const { store } = await createTestStore();
 
+    store.dispatch({
+      type: "workspace/directoryLoaded",
+      payload: { path: "/ws", entries: [{ name: "secret.md" }, { name: "plain.txt" }] },
+    });
+    store.dispatch({
+      type: "workspace/refreshSummary/fulfilled",
+      payload: { root: "/ws", epics: [{ id: "E1" }], repos: [{ name: "r" }] },
+    });
     store.dispatch({ type: "unknown/array", payload: ["secret", "values"] });
     store.dispatch({ type: "unknown/string", payload: "secret text" });
     store.dispatch({ type: "unknown/null", payload: null });
     store.dispatch({ type: "unknown/undefined" });
 
-    expect(parseEntry(0).payload).toMatchObject({
+    expect(parseEntry(0).payload).toEqual({ path: "/ws", entryCount: 2 });
+    expect(parseEntry(1).payload).toEqual({ root: "/ws", epicCount: 1, repoCount: 1 });
+    expect(parseEntry(2).payload).toMatchObject({
       payloadType: "array",
       itemCount: 2,
       sizeEstimate: expect.any(Number),
     });
-    expect(parseEntry(1).payload).toEqual({ payloadType: "string", sizeEstimate: 11 });
-    expect(parseEntry(2).payload).toEqual({});
-    expect(parseEntry(3).payload).toEqual({});
+    expect(parseEntry(3).payload).toEqual({ payloadType: "string", sizeEstimate: 11 });
+    expect(parseEntry(4).payload).toEqual({});
+    expect(parseEntry(5).payload).toEqual({});
   });
 
   it("skips noisy actions before serialization", async () => {

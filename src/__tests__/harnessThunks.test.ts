@@ -12,14 +12,16 @@ import { diffPayloadIdentity } from "../lib/diffRecords";
 import { createTestStore, makeWorkspaceSummary } from "./factories";
 import type { RootState } from "../store/store";
 
-const { mockScan, mockReadFile } = vi.hoisted(() => ({
+const { mockScan, mockReadFile, mockReadAssetDataUrl } = vi.hoisted(() => ({
   mockScan: vi.fn(),
   mockReadFile: vi.fn(),
+  mockReadAssetDataUrl: vi.fn(),
 }));
 
 vi.mock("../services/workspace", () => ({
   scanCurrentWorkspace: () => mockScan(),
   readWorkspaceFile: (path: string) => mockReadFile(path),
+  readWorkspaceAssetDataUrl: (path: string) => mockReadAssetDataUrl(path),
 }));
 
 const TASK_PATH = "/ws/epics/E0001-test-epic/T001-test-task";
@@ -87,6 +89,7 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     vi.clearAllMocks();
     mockScan.mockResolvedValue(WS);
     mockReadFile.mockResolvedValue("# Test checklist\n\n- [ ] item");
+    mockReadAssetDataUrl.mockResolvedValue("data:image/png;base64,refreshed");
   });
 
   it("activates a task only for the live Pi RPC cockpit session", async () => {
@@ -274,6 +277,190 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     const recordId = `pi:1:tool-1:/ws/src/a.ts:${diffPayloadIdentity({ before: "old", after: "new" })}`;
     expect(state.diffRecords.byId[recordId]?.path).toBe("/ws/src/a.ts");
     expect(state.harness.sessionActivity[1]?.turns[0].files["/ws/src/a.ts"]).toBeDefined();
+  });
+
+  it("refreshes touched clean tabs while preserving dirty edits and image data URLs", async () => {
+    const store = createHarnessStore();
+    setupLiveSession(store, 1);
+    mockReadFile.mockImplementation((path: string) => Promise.resolve(`# refreshed ${path}`));
+
+    store.dispatch({
+      type: "tabs/tabOpened",
+      payload: {
+        id: "project:/ws/src/a.ts",
+        path: "/ws/src/a.ts",
+        name: "a.ts",
+        content: "old",
+        savedContent: "old",
+        isDirty: false,
+        language: "typescript",
+        isMarkdown: false,
+        isImage: false,
+        imageUrl: null,
+        isReadOnly: false,
+        kind: "project-file",
+      },
+    });
+    store.dispatch({
+      type: "tabs/tabOpened",
+      payload: {
+        id: "project:/ws/src/dirty.ts",
+        path: "/ws/src/dirty.ts",
+        name: "dirty.ts",
+        content: "local edit",
+        savedContent: "old",
+        isDirty: true,
+        language: "typescript",
+        isMarkdown: false,
+        isImage: false,
+        imageUrl: null,
+        isReadOnly: false,
+        kind: "project-file",
+      },
+    });
+    store.dispatch({
+      type: "tabs/tabOpened",
+      payload: {
+        id: "project:/ws/assets/logo.png",
+        path: "/ws/assets/logo.png",
+        name: "logo.png",
+        content: "",
+        savedContent: "",
+        isDirty: false,
+        language: "plaintext",
+        isMarkdown: false,
+        isImage: true,
+        imageUrl: "old-url",
+        isReadOnly: true,
+        kind: "project-file",
+      },
+    });
+
+    await store.dispatch(
+      processPiRpcFileEdited({
+        sessionId: 1,
+        filePath: "/ws/src/a.ts",
+        diffPayload: { before: "old", after: "new" },
+      }),
+    );
+    await store.dispatch(
+      processPiRpcFileEdited({
+        sessionId: 1,
+        filePath: "/ws/src/dirty.ts",
+        diffPayload: { before: "old", after: "local edit" },
+      }),
+    );
+    await store.dispatch(
+      processPiRpcFileEdited({
+        sessionId: 1,
+        filePath: "/ws/assets/logo.png",
+        diffPayload: { before: "", after: "binary" },
+      }),
+    );
+
+    const state = store.getState() as RootState;
+    expect(state.tabs.byId["project:/ws/src/a.ts"]?.content).toBe("# refreshed /ws/src/a.ts");
+    expect(state.tabs.byId["project:/ws/src/a.ts"]?.isDirty).toBe(false);
+    expect(state.tabs.byId["project:/ws/src/dirty.ts"]?.content).toBe("local edit");
+    expect(state.tabs.byId["project:/ws/assets/logo.png"]?.imageUrl).toBe(
+      "data:image/png;base64,refreshed",
+    );
+  });
+
+  it("keeps existing tab content when touched file refresh fails", async () => {
+    const store = createHarnessStore();
+    setupLiveSession(store, 1);
+    mockReadFile.mockRejectedValueOnce(new Error("gone"));
+
+    store.dispatch({
+      type: "tabs/tabOpened",
+      payload: {
+        id: "project:/ws/src/missing.ts",
+        path: "/ws/src/missing.ts",
+        name: "missing.ts",
+        content: "keep me",
+        savedContent: "keep me",
+        isDirty: false,
+        language: "typescript",
+        isMarkdown: false,
+        isImage: false,
+        imageUrl: null,
+        isReadOnly: true,
+        kind: "project-file",
+      },
+    });
+
+    await store.dispatch(
+      processPiRpcFileEdited({
+        sessionId: 1,
+        filePath: "/ws/src/missing.ts",
+        diffPayload: { before: "old", after: "new" },
+      }),
+    );
+
+    expect((store.getState() as RootState).tabs.byId["project:/ws/src/missing.ts"]?.content).toBe(
+      "keep me",
+    );
+  });
+
+  it("leaves cockpit content unchanged when touched files do not match current cockpit paths", async () => {
+    const store = createHarnessStore();
+    setupLiveSession(store, 1);
+    store.dispatch({
+      type: "sessions/cockpitContentLoaded",
+      payload: {
+        sessionId: 1,
+        checklistPath: TASK_PATH + "/v1/checklist.md",
+        checklistContent: "# old content",
+        tracePath: TASK_PATH + "/v1/trace.md",
+        traceContent: "# old trace",
+        frictionPath: TASK_PATH + "/v1/friction.md",
+        frictionContent: null,
+        planPath: TASK_PATH + "/v1/plan.md",
+        planContent: "# old plan",
+      },
+    });
+
+    await store.dispatch(refreshLiveCockpitContentForTouchedFiles([TASK_PATH + "/v1/other.md"]));
+
+    const state = store.getState() as RootState;
+    expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# old content");
+    expect(mockReadFile).not.toHaveBeenCalledWith(TASK_PATH + "/v1/checklist.md");
+  });
+
+  it("preserves previous cockpit artifact content when refresh reads fail", async () => {
+    const store = createHarnessStore();
+    setupLiveSession(store, 1);
+    store.dispatch({
+      type: "sessions/cockpitContentLoaded",
+      payload: {
+        sessionId: 1,
+        checklistPath: TASK_PATH + "/v1/checklist.md",
+        checklistContent: "# old checklist",
+        tracePath: TASK_PATH + "/v1/trace.md",
+        traceContent: "# old trace",
+        frictionPath: TASK_PATH + "/v1/friction.md",
+        frictionContent: "# old friction",
+        planPath: TASK_PATH + "/v1/plan.md",
+        planContent: "# old plan",
+      },
+    });
+    mockReadFile.mockRejectedValue(new Error("read failed"));
+
+    await store.dispatch(
+      refreshLiveCockpitContentForTouchedFiles([
+        TASK_PATH + "/v1/checklist.md",
+        TASK_PATH + "/v1/trace.md",
+        TASK_PATH + "/v1/friction.md",
+        TASK_PATH + "/v1/plan.md",
+      ]),
+    );
+
+    const state = store.getState() as RootState;
+    expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# old checklist");
+    expect(state.sessions.byId[1]?.cockpitTraceContent).toBe("# old trace");
+    expect(state.sessions.byId[1]?.cockpitFrictionContent).toBeNull();
+    expect(state.sessions.byId[1]?.cockpitPlanContent).toBe("# old plan");
   });
 
   it("preserves session diff records while clearing stale diff selection when a new task activates", async () => {
