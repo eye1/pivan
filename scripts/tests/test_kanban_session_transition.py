@@ -92,6 +92,27 @@ class TestKanbanSessionTransition(unittest.TestCase):
         (v1 / "kanban.md").write_text(KANBAN)
         return v1
 
+    def run_phase_transition(self, v1: Path, phase: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                str(v1),
+                "--phase",
+                phase,
+                "--next-action",
+                "Continue.",
+                "--evidence",
+                f"{phase} evidence recorded.",
+                "--timestamp",
+                "2026-06-24 10:05",
+            ],
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+
     def run_done_transition(self, v1: Path) -> subprocess.CompletedProcess[str]:
         return subprocess.run(
             [
@@ -112,6 +133,30 @@ class TestKanbanSessionTransition(unittest.TestCase):
             stderr=subprocess.PIPE,
             check=False,
         )
+
+    def test_review_pr_transition_keeps_autonomous_run_running(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = self.make_workspace(Path(tmp))
+
+            result = self.run_phase_transition(v1, "review-pr")
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            kanban = (v1 / "kanban.md").read_text()
+            self.assertIn("**Current lane:** Review/PR", kanban)
+            self.assertIn("**Substate:** PR open", kanban)
+            self.assertIn("**Run state:** running", kanban)
+
+    def test_needs_operator_transition_remains_explicit_human_gate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            v1 = self.make_workspace(Path(tmp))
+
+            result = self.run_phase_transition(v1, "needs-operator")
+
+            self.assertEqual(result.returncode, 0, result.stderr)
+            kanban = (v1 / "kanban.md").read_text()
+            self.assertIn("**Current lane:** Review/PR", kanban)
+            self.assertIn("**Substate:** Needs operator", kanban)
+            self.assertIn("**Run state:** needs-operator", kanban)
 
     def test_done_transition_syncs_index_row_and_is_idempotent(self):
         with tempfile.TemporaryDirectory() as tmp:

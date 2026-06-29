@@ -19,7 +19,7 @@ from pathlib import Path
 PHASE_DEFAULTS = {
     "coding": ("Coding", "Running", "running"),
     "qa": ("QA", "Running", "running"),
-    "review-pr": ("Review/PR", "PR open", "needs-operator"),
+    "review-pr": ("Review/PR", "PR open", "running"),
     "needs-operator": ("Review/PR", "Needs operator", "needs-operator"),
     "ci-failed": ("Review/PR", "CI failed", "failed"),
     "validation-failed": ("Review/PR", "Validation failed", "failed"),

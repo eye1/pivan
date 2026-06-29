@@ -82,7 +82,7 @@ Run-contract execution notes:
 - After each meaningful change or discovery, update trace.md/checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled.
 - Keep kanban.md current with run state, lane/substate, linked session, next action, evidence, PR metadata, and blockers. For phase/lane moves, prefer:
 ${transitionCommand}
-- After opening/updating a task PR, promptly transition to Review/PR and populate PR metadata; do not leave an open PR in Coding except transiently within the same tool batch.
+- After opening/updating a task PR, promptly transition to Review/PR and populate PR metadata; Review/PR lane movement is not itself a human gate. Use \`needs-operator\` only when a selected HITL gate, terminal verifier result, failure, or policy block requires operator intervention; do not leave an open PR in Coding except transiently within the same tool batch.
 - Use QA when validation/smoke is the durable current state, a selected QA/manual-smoke gate exists, or validation/smoke fails and needs visible routing. Do not add artificial QA churn for instantaneous local validation with no durable wait, gate, or failure.
 - When opening or updating the task PR, include this backlink section so GitHub → task navigation is reliable:
 
