@@ -3,7 +3,7 @@ import { deriveLargestExactToolResults } from "../lib/cockpitGeneral";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 
 describe("deriveLargestExactToolResults", () => {
-  it("ranks completed tool results by exact retained bytes and read metadata only", () => {
+  it("ranks completed non-read tool results by exact retained bytes and excludes file reads", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "tool-use", id: "small", name: "bash", input: { command: "echo ok" }, ts: 1 },
       {
@@ -41,16 +41,13 @@ describe("deriveLargestExactToolResults", () => {
 
     const result = deriveLargestExactToolResults(log);
 
-    expect(result.completedResultCount).toBe(3);
-    expect(result.unavailableResultCount).toBe(1);
-    expect(result.rows.map((row) => row.name)).toEqual(["read", "bash"]);
-    expect(result.rows[0]).toEqual(
-      expect.objectContaining({ filePath: "/ws/large.md", bytes: 1536, sizeLabel: "1.5 KB" }),
-    );
-    expect(result.rows[1]).toEqual(expect.objectContaining({ bytes: 2, sizeLabel: "2 B" }));
+    expect(result.completedResultCount).toBe(1);
+    expect(result.unavailableResultCount).toBe(0);
+    expect(result.rows.map((row) => row.name)).toEqual(["bash"]);
+    expect(result.rows[0]).toEqual(expect.objectContaining({ bytes: 2, sizeLabel: "2 B" }));
   });
 
-  it("limits to the top ten and includes compacted results only when exact bytes remain", () => {
+  it("limits to the top ten and includes compacted non-read results only when exact bytes remain", () => {
     const log: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
       type: "tool-result" as const,
       toolUseId: `tool-${index}`,
@@ -89,9 +86,8 @@ describe("deriveLargestExactToolResults", () => {
     const result = deriveLargestExactToolResults(log);
 
     expect(result.rows).toHaveLength(10);
-    expect(result.rows[0]).toEqual(
-      expect.objectContaining({ id: expect.stringContaining("compact-sized"), bytes: 4096 }),
-    );
+    expect(result.rows[0]).toEqual(expect.objectContaining({ bytes: 12 }));
+    expect(result.rows.some((row) => row.id.includes("compact-sized"))).toBe(false);
     expect(result.rows.some((row) => row.id.includes("compact-unsized"))).toBe(false);
     expect(result.unavailableResultCount).toBe(1);
   });

@@ -160,13 +160,18 @@ function resultDetail(
   return parts.length > 0 ? parts.join("\n\n") : "Compacted result; exact content unavailable.";
 }
 
+function isReadToolResult(toolName: string | undefined | null): boolean {
+  return (toolName ?? "").toLowerCase() === "read";
+}
+
 function rowFromToolResult(
   entry: Extract<PiRpcActivityEntry, { type: "tool-result" }>,
   toolUse: ToolUseSnapshot | null,
 ): LargestToolResultRow | null {
+  const name = entry.toolName ?? toolUse?.name ?? "tool";
+  if (isReadToolResult(name)) return null;
   const bytes = exactBytesFromToolResult(entry);
   if (bytes === null) return null;
-  const name = entry.toolName ?? toolUse?.name ?? "tool";
   const input = toolUse?.input;
   const filePath = entry.filePath ?? toolUse?.path ?? toolInputPath(input) ?? null;
   return {
@@ -195,6 +200,7 @@ function rowFromCompactResult(
   if (bytes === null) return null;
   const hydrated = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
   const name = hydrated?.toolName ?? compactToolName(entry);
+  if (isReadToolResult(name)) return null;
   const input = toolUse?.input;
   const filePath =
     hydrated?.filePath ?? entry.filePath ?? toolUse?.path ?? toolInputPath(input) ?? null;
@@ -250,14 +256,20 @@ export function deriveLargestExactToolResults(
     }
 
     if (entry.type === "tool-result") {
-      completedResultCount += 1;
       const row = rowFromToolResult(entry, toolUses.get(entry.toolUseId) ?? null);
+      if (!row && isReadToolResult(entry.toolName ?? toolUses.get(entry.toolUseId)?.name)) continue;
+      completedResultCount += 1;
       if (row) rows.push(row);
       else unavailableResultCount += 1;
       continue;
     }
 
     if (entry.type === "compact" && entry.originalType === "tool-result") {
+      const compactName =
+        entry.hydratedEntry?.type === "tool-result"
+          ? (entry.hydratedEntry.toolName ?? compactToolName(entry))
+          : compactToolName(entry);
+      if (isReadToolResult(compactName)) continue;
       completedResultCount += 1;
       const hydratedToolUseId =
         entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry.toolUseId : undefined;

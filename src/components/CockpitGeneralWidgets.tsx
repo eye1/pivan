@@ -40,9 +40,11 @@ function SessionContextToolbar({ model }: { model: CockpitSessionToolbarModel })
   const taskLabel = model.taskLabel ?? "No task associated";
   const cockpitSession =
     model.liveCockpitSessionId === null
-      ? "Cockpit session unavailable"
-      : `Cockpit ${model.liveCockpitSessionId}`;
-  const rpcSession = model.livePiRpcSessionId ?? "Pi RPC unavailable";
+      ? "Cockpit ID unavailable"
+      : `Cockpit ID ${model.liveCockpitSessionId}`;
+  const rpcSession = model.livePiRpcSessionId
+    ? `Pi RPC ID ${model.livePiRpcSessionId}`
+    : "Pi RPC ID unavailable";
   const sessionPath = model.sessionPath ?? "Session file path unavailable/loading";
 
   return (
@@ -282,8 +284,8 @@ export function CockpitGeneralWidgets({
               <h3>Largest tool results</h3>
               <p>
                 {largestToolResults.completedResultCount === 0
-                  ? "Completed Pi RPC tool results appear here once exact result sizes are available."
-                  : "Top 10 completed Pi RPC tool results ranked by exact bytes only."}
+                  ? "Completed non-read Pi RPC tool results appear here once exact result sizes are available."
+                  : "Top 10 completed non-read Pi RPC tool results ranked by exact bytes only."}
               </p>
             </div>
             {largestToolResults.completedResultCount > 0 ? (
@@ -304,7 +306,7 @@ export function CockpitGeneralWidgets({
           </div>
           {largestToolResults.completedResultCount === 0 ? (
             <div className="cockpit-read-files-empty">
-              No tool results captured for this Pi session.
+              No non-read tool results captured for this Pi session.
             </div>
           ) : largestToolResults.rows.length === 0 ? (
             <div className="cockpit-read-files-empty">
