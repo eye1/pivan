@@ -256,6 +256,10 @@ describe("kanbanScheduler", () => {
       "--phase coding|qa|review-pr|needs-operator|ci-failed|validation-failed|blocked|done",
     );
     expect(prompt).not.toContain("use 'scripts/kanban_session_transition.py'");
+    expect(prompt).toContain("After opening/updating a task PR, promptly transition to Review/PR");
+    expect(prompt).toContain("do not leave an open PR in Coding except transiently");
+    expect(prompt).toContain("Use QA when validation/smoke is the durable current state");
+    expect(prompt).toContain("Do not add artificial QA churn for instantaneous local validation");
     expect(prompt).toContain("## RepoHub task");
     expect(prompt).toContain("- Task: T148 — pi-rpc-scheduler-poc");
     expect(prompt).toContain("Final operator-facing response:");
