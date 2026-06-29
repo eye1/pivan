@@ -272,7 +272,7 @@ export function CockpitGeneralWidgets({
               <p>
                 {largestToolResults.completedResultCount === 0
                   ? "Completed non-read Pi RPC tool results appear here once exact result sizes are available."
-                  : "Top 10 completed non-read Pi RPC tool results ranked by exact bytes only."}
+                  : "Session-wide top 10 completed non-read Pi RPC tool results ranked by exact bytes only."}
               </p>
             </div>
             {largestToolResults.completedResultCount > 0 ? (
@@ -283,7 +283,8 @@ export function CockpitGeneralWidgets({
                 <span className="cockpit-session-widget-count">{largestToolResultsShownLabel}</span>
                 {largestToolResults.unavailableResultCount > 0 ? (
                   <span className="cockpit-session-widget-count">
-                    {largestToolResults.unavailableResultCount} size unavailable
+                    {largestToolResults.unavailableResultCount} session result
+                    {largestToolResults.unavailableResultCount === 1 ? "" : "s"} size unavailable
                   </span>
                 ) : null}
               </div>

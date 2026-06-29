@@ -2,6 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { PiRpcDiffPayload } from "../../types";
 import {
   compactionStatusLabel,
+  measureExactResultBytes,
   measureReadResultSize,
   restoreHydrateRefsFromDurableActivity,
   toolInputPath,
@@ -53,6 +54,7 @@ export type PiRpcHydratableActivityEntry =
       isError: boolean;
       ts: number;
       resultMeta?: string;
+      exactResultBytes?: number;
       readSize?: ReadResultSizeMetadata;
       hydrateRef?: PiRpcActivityHydrateRef;
     };
@@ -90,6 +92,7 @@ export type PiRpcActivityEntry =
       diffRecordId?: string;
       isError?: boolean;
       resultMeta?: string;
+      exactResultBytes?: number;
       readSize?: ReadResultSizeMetadata;
     };
 
@@ -367,6 +370,8 @@ export const piRpcSlice = createSlice({
       const resolvedFilePath = filePath ?? toolInputPath(matchingToolUse?.input);
       const omitReadContent = resolvedToolName === "read" && Boolean(resolvedFilePath) && !isError;
       const readSize = omitReadContent ? measureReadResultSize(content) : null;
+      const exactResultBytes =
+        resolvedToolName?.toLowerCase() === "read" ? null : measureExactResultBytes(content);
       addActivity(session, {
         type: "tool-result",
         toolUseId,
@@ -377,6 +382,7 @@ export const piRpcSlice = createSlice({
         ...(resolvedFilePath ? { filePath: resolvedFilePath } : {}),
         ...(diffRecordId ? { diffRecordId } : {}),
         ...(diffPayload && !diffRecordId ? { diffPayload } : {}),
+        ...(exactResultBytes !== null ? { exactResultBytes } : {}),
         ...(readSize ? { resultMeta: readSize.label, readSize } : {}),
       });
     },

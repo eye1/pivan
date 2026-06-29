@@ -44,14 +44,20 @@ function formatBytes(bytes: number): string {
   return `${mib.toFixed(mib >= 10 ? 0 : 1)} MB`;
 }
 
+function validExactBytes(bytes?: number | null): number | null {
+  return typeof bytes === "number" && Number.isFinite(bytes) && bytes >= 0 ? bytes : null;
+}
+
 function exactBytesFromReadSize(readSize?: ReadResultSizeMetadata | null): number | null {
   if (!readSize) return null;
-  return Number.isFinite(readSize.bytes) && readSize.bytes >= 0 ? readSize.bytes : null;
+  return validExactBytes(readSize.bytes);
 }
 
 function exactBytesFromToolResult(
   entry: Extract<PiRpcActivityEntry, { type: "tool-result" }>,
 ): number | null {
+  const retainedBytes = validExactBytes(entry.exactResultBytes);
+  if (retainedBytes !== null) return retainedBytes;
   const readBytes = exactBytesFromReadSize(entry.readSize);
   if (readBytes !== null) return readBytes;
   if (entry.content.length > 0) return utf8ByteLength(entry.content);
@@ -61,6 +67,8 @@ function exactBytesFromToolResult(
 function exactBytesFromCompactResult(
   entry: Extract<PiRpcActivityEntry, { type: "compact" }>,
 ): number | null {
+  const retainedBytes = validExactBytes(entry.exactResultBytes);
+  if (retainedBytes !== null) return retainedBytes;
   const readBytes = exactBytesFromReadSize(entry.readSize);
   if (readBytes !== null) return readBytes;
   const hydrated = entry.hydratedEntry;
@@ -266,16 +274,17 @@ export function deriveLargestExactToolResults(
     }
 
     if (entry.type === "compact" && entry.originalType === "tool-result") {
-      const compactName =
-        entry.hydratedEntry?.type === "tool-result"
-          ? (entry.hydratedEntry.toolName ?? compactToolName(entry))
-          : compactToolName(entry);
-      if (isReadToolResult(compactName)) continue;
-      completedResultCount += 1;
       const hydratedToolUseId =
         entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry.toolUseId : undefined;
       const toolUseId = entry.toolUseId ?? hydratedToolUseId;
-      const row = rowFromCompactResult(entry, toolUseId ? (toolUses.get(toolUseId) ?? null) : null);
+      const toolUse = toolUseId ? (toolUses.get(toolUseId) ?? null) : null;
+      const compactName =
+        entry.hydratedEntry?.type === "tool-result"
+          ? (entry.hydratedEntry.toolName ?? toolUse?.name ?? compactToolName(entry))
+          : (toolUse?.name ?? compactToolName(entry));
+      if (isReadToolResult(compactName)) continue;
+      completedResultCount += 1;
+      const row = rowFromCompactResult(entry, toolUse);
       if (row) rows.push(row);
       else unavailableResultCount += 1;
     }

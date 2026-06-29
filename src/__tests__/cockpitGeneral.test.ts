@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deriveLargestExactToolResults } from "../lib/cockpitGeneral";
+import { trimAndCompactActivity } from "../lib/piRpcActivityLog";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 
 describe("deriveLargestExactToolResults", () => {
@@ -73,12 +74,25 @@ describe("deriveLargestExactToolResults", () => {
     });
     log.push({
       type: "compact",
+      id: "compact-exact",
+      title: "Result: bash",
+      detail: "history only",
+      meta: "compacted",
+      originalType: "tool-result",
+      ts: 21,
+      toolUseId: "compact-exact",
+      toolName: "bash",
+      isError: false,
+      exactResultBytes: 20,
+    });
+    log.push({
+      type: "compact",
       id: "compact-unsized",
       title: "Result: bash",
       detail: "history only",
       meta: "999 KB",
       originalType: "tool-result",
-      ts: 21,
+      ts: 22,
       toolUseId: "compact-unsized",
       toolName: "bash",
       isError: false,
@@ -87,10 +101,46 @@ describe("deriveLargestExactToolResults", () => {
     const result = deriveLargestExactToolResults(log);
 
     expect(result.rows).toHaveLength(10);
-    expect(result.exactResultCount).toBe(12);
-    expect(result.rows[0]).toEqual(expect.objectContaining({ bytes: 12 }));
+    expect(result.exactResultCount).toBe(13);
+    expect(result.rows[0]).toEqual(expect.objectContaining({ bytes: 20 }));
     expect(result.rows.some((row) => row.id.includes("compact-sized"))).toBe(false);
+    expect(result.rows.some((row) => row.id.includes("compact-exact"))).toBe(true);
     expect(result.rows.some((row) => row.id.includes("compact-unsized"))).toBe(false);
     expect(result.unavailableResultCount).toBe(1);
+  });
+
+  it("keeps session-wide top results after older non-read activity compacts", () => {
+    const olderLargest = {
+      type: "tool-result" as const,
+      toolUseId: "old-largest",
+      toolName: "bash",
+      content: "x".repeat(5000),
+      isError: false,
+      ts: 1,
+    };
+    const recentResults: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
+      type: "tool-result" as const,
+      toolUseId: `recent-${index}`,
+      toolName: "bash",
+      content: "x".repeat(index + 1),
+      isError: false,
+      ts: 200 + index,
+    }));
+    const filler: PiRpcActivityEntry[] = Array.from({ length: 100 }, (_, index) => ({
+      type: "text" as const,
+      delta: `message ${index}`,
+      ts: 2 + index,
+    }));
+
+    const compacted = trimAndCompactActivity([olderLargest, ...filler, ...recentResults]);
+    const result = deriveLargestExactToolResults(compacted);
+
+    expect(compacted[0]).toMatchObject({ type: "compact", exactResultBytes: 5000 });
+    expect(result.rows[0]).toEqual(
+      expect.objectContaining({ name: "bash", bytes: 5000, preview: expect.any(String) }),
+    );
+    expect(result.rows).toHaveLength(10);
+    expect(result.exactResultCount).toBe(13);
+    expect(result.unavailableResultCount).toBe(0);
   });
 });

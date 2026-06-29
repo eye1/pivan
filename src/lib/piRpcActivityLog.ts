@@ -23,7 +23,7 @@ function byteLength(value: unknown): number {
   }
 }
 
-function utf8ByteLength(text: string): number {
+export function measureExactResultBytes(text: string): number {
   return new TextEncoder().encode(text).length;
 }
 
@@ -33,7 +33,7 @@ export function measureReadResultSize(text: string): ReadResultSizeMetadata {
   return {
     lines,
     chars,
-    bytes: utf8ByteLength(text),
+    bytes: measureExactResultBytes(text),
     label: `${lines} ${lines === 1 ? "line" : "lines"} · ${chars} ${chars === 1 ? "char" : "chars"}`,
   };
 }
@@ -123,6 +123,11 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         ? ` · ${entry.diffPayload.hunks.length} hunks`
         : "";
       const resultMeta = entry.resultMeta ?? lineCharMeta(entry.content);
+      const exactResultBytes =
+        entry.exactResultBytes ??
+        (entry.toolName?.toLowerCase() === "read"
+          ? undefined
+          : measureExactResultBytes(entry.content));
       return {
         type: "compact",
         id: `tool-result:${entry.toolUseId}:${entry.ts}`,
@@ -137,6 +142,11 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
         ...(entry.diffRecordId ? { diffRecordId: entry.diffRecordId } : {}),
         isError: entry.isError,
         resultMeta,
+        ...(typeof exactResultBytes === "number" &&
+        Number.isFinite(exactResultBytes) &&
+        exactResultBytes >= 0
+          ? { exactResultBytes }
+          : {}),
         ...(entry.readSize ? { readSize: entry.readSize } : {}),
         ...compactHydrationFields(entry),
       };
@@ -218,6 +228,7 @@ function hydrateRefQueueKey(entry: PiRpcActivityEntry): string | null {
       entry.toolName ?? "",
       entry.filePath ?? "",
       entry.resultMeta ?? "",
+      entry.exactResultBytes ?? "",
     ].join("\u0000");
   }
   return null;

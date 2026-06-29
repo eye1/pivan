@@ -704,7 +704,9 @@ describe("TaskCockpitPane — with data", () => {
     expect(sessionContextText).not.toContain("Pi RPC ID");
     expect(screen.getByText("Largest tool results")).toBeTruthy();
     const toolCallList = document.querySelector(".task-cockpit-largest-results-widget");
-    expect(toolCallList?.textContent).toContain("Top 10 completed non-read Pi RPC tool results");
+    expect(toolCallList?.textContent).toContain(
+      "Session-wide top 10 completed non-read Pi RPC tool results",
+    );
     expect(toolCallList?.textContent).not.toContain("2 KB");
     expect(toolCallList?.textContent).toContain("bash");
     expect(toolCallList?.textContent).toContain("shell");
@@ -1199,6 +1201,71 @@ describe("TaskCockpitPane — with data", () => {
       ".task-cockpit-largest-results-widget .task-cockpit-tool-call",
     );
     expect(largestToolRows).toHaveLength(10);
+  });
+
+  it("shows compacted session-wide exact rows and unavailable counts in Largest tool results", () => {
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: [
+              {
+                type: "compact",
+                id: "old-bash",
+                title: "Result: bash",
+                detail: "older compacted output preview",
+                meta: "compacted",
+                originalType: "tool-result",
+                ts: 1000,
+                toolUseId: "old-bash",
+                toolName: "bash",
+                exactResultBytes: 4096,
+                isError: false,
+              },
+              {
+                type: "compact",
+                id: "old-unavailable",
+                title: "Result: bash",
+                detail: "older compacted output without exact bytes",
+                meta: "999 KB",
+                originalType: "tool-result",
+                ts: 1001,
+                toolUseId: "old-unavailable",
+                toolName: "bash",
+                isError: false,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+
+    const largestToolWidget = document.querySelector(".task-cockpit-largest-results-widget");
+    expect(largestToolWidget?.textContent).toContain("1 exact shown");
+    expect(largestToolWidget?.textContent).toContain("1 session result size unavailable");
+    expect(largestToolWidget?.textContent).toContain("4.0 KB");
+    expect(largestToolWidget?.textContent).toContain("older compacted output preview");
   });
 
   it("shows split Assistant and Thinking counts for mixed AI messages", () => {

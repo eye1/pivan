@@ -2,15 +2,19 @@ import { describe, expect, it } from "vitest";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import {
   compactionStatusLabel,
+  measureExactResultBytes,
   measureReadResultSize,
   trimAndCompactActivity,
 } from "../lib/piRpcActivityLog";
 
 describe("piRpcActivityLog helpers", () => {
-  it("measures read result labels without changing slice state shape", () => {
+  it("measures exact UTF-8 result bytes without changing slice state shape", () => {
+    expect(measureExactResultBytes("one\ntwo")).toBe(7);
+    expect(measureExactResultBytes("π")).toBe(2);
     expect(measureReadResultSize("one\ntwo")).toMatchObject({
       lines: 2,
       chars: 7,
+      bytes: 7,
       label: "2 lines · 7 chars",
     });
   });
@@ -29,7 +33,7 @@ describe("piRpcActivityLog helpers", () => {
     expect(compacted[2]).toEqual(log[2]);
   });
 
-  it("retains compact metadata for older tool results", () => {
+  it("retains compact metadata for older tool results without preserving read bodies as exact rows", () => {
     const log: PiRpcActivityEntry[] = Array.from({ length: 101 }, (_, index) =>
       index === 0
         ? {
@@ -51,6 +55,34 @@ describe("piRpcActivityLog helpers", () => {
       detail: "README.md",
       resultMeta: "1 line · 5 chars",
     });
+    expect(trimAndCompactActivity(log)[0]).not.toHaveProperty("exactResultBytes");
+  });
+
+  it("preserves exact non-read result bytes when older activity is compacted", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-result",
+        toolUseId: "tool-1",
+        toolName: "bash",
+        content: "π".repeat(1024),
+        isError: false,
+        ts: 1,
+      },
+      ...Array.from({ length: 100 }, (_, index) => ({
+        type: "text" as const,
+        delta: `message ${index}`,
+        ts: index + 2,
+      })),
+    ];
+
+    expect(trimAndCompactActivity(log)[0]).toMatchObject({
+      type: "compact",
+      title: "Result: bash",
+      exactResultBytes: 2048,
+    });
+    expect((trimAndCompactActivity(log)[0] as { detail?: string }).detail?.length).toBeLessThan(
+      250,
+    );
   });
 
   it("keeps compaction status labels stable", () => {

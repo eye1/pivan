@@ -496,6 +496,7 @@ describe("piRpcSlice — toolUseEnded", () => {
       bytes: 17,
       label: "2 lines · 17 chars",
     });
+    expect((result as { exactResultBytes?: unknown }).exactResultBytes).toBeUndefined();
   });
 
   it("infers read metadata from the matching tool-use before omitting contents", () => {
@@ -528,6 +529,23 @@ describe("piRpcSlice — toolUseEnded", () => {
       bytes: 17,
       label: "2 lines · 17 chars",
     });
+    expect((result as { exactResultBytes?: unknown }).exactResultBytes).toBeUndefined();
+  });
+
+  it("stores exact UTF-8 result bytes for non-read tool results", () => {
+    let state = withSession({ s1: { ...emptySession(), isRunning: true } });
+    state = reduce(
+      state,
+      toolUseEnded({
+        sessionId: "s1",
+        toolUseId: "t1",
+        content: "ππ",
+        isError: false,
+        toolName: "bash",
+      }),
+    );
+    const result = state.sessions["s1"].activityLog[0];
+    expect((result as { exactResultBytes?: number }).exactResultBytes).toBe(4);
   });
 
   it("marks errors with isError=true", () => {
