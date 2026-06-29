@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
     message: string;
     autoDismissMs?: number;
   }>,
+  workspaceSummary: null as { root: string; epics: [] } | null,
 }));
 
 vi.mock("@tauri-apps/api/window", () => ({
@@ -31,6 +32,7 @@ beforeEach(() => {
   mocks.startDragging.mockClear();
   mocks.dispatch.mockClear();
   mocks.notifications = [];
+  mocks.workspaceSummary = null;
   vi.useRealTimers();
 });
 
@@ -57,7 +59,12 @@ vi.mock("../store/hooks", () => ({
         isLoadingDiff: false,
         diffNotice: null,
       },
-      workspace: { summary: null, directoryEntries: {}, expandedPaths: [], loadingDirectories: [] },
+      workspace: {
+        summary: mocks.workspaceSummary,
+        directoryEntries: {},
+        expandedPaths: [],
+        loadingDirectories: [],
+      },
       uiPrefs: {
         sidebarView: "tasks",
         sidebarWidth: 310,
@@ -208,6 +215,10 @@ vi.mock("../hooks/useCockpitSessionState", () => ({
   }),
 }));
 
+vi.mock("../hooks/useCiFailureMonitor", () => ({
+  useCiFailureMonitor: vi.fn(),
+}));
+
 vi.mock("../hooks/usePanelResize", () => ({
   usePanelResize: () => ({
     startSidebarResize: vi.fn(),
@@ -231,7 +242,13 @@ vi.mock("../surfaces/PiSessionPanel", () => ({
 }));
 
 vi.mock("../components/WorkspaceSetupWizard", () => ({
-  WorkspaceSetupWizard: () => <div data-testid="startup-readiness-wizard" />,
+  WorkspaceSetupWizard: ({ onContinueAnyway }: { onContinueAnyway?: () => void }) => (
+    <div data-testid="startup-readiness-wizard">
+      <button type="button" onClick={onContinueAnyway}>
+        Continue anyway for this launch
+      </button>
+    </div>
+  ),
 }));
 
 describe("App", () => {
@@ -247,6 +264,22 @@ describe("App", () => {
     const { default: App } = await import("../App");
     const { container } = render(<App />);
     expect(container.querySelector(".app-shell")).toBeDefined();
+  });
+
+  it("hides startup readiness after continue-anyway before rendering the app surface", async () => {
+    mocks.workspaceSummary = { root: "/workspace", epics: [] };
+
+    const { fireEvent, render, screen } = await import("@testing-library/react");
+    const { default: App } = await import("../App");
+    const { container } = render(<App />);
+
+    expect(screen.getByTestId("startup-readiness-wizard")).toBeTruthy();
+    expect(container.querySelector(".top-layout")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue anyway for this launch" }));
+
+    expect(screen.queryByTestId("startup-readiness-wizard")).toBeNull();
+    expect(container.querySelector(".top-layout")).toBeDefined();
   });
 
   it("auto-dismisses transient notifications after their timeout", async () => {
