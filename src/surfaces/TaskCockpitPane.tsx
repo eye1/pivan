@@ -780,9 +780,6 @@ export function TaskCockpitPane() {
         workspaceRoot={workspaceRoot}
         sessionToolbar={{
           piSessionLabel: livePiSessionLabel,
-          taskLabel: task ? `${task.id} — ${task.slug}` : null,
-          liveCockpitSessionId,
-          livePiRpcSessionId,
           sessionPath: livePiSessionPath,
         }}
         onOpenReadFile={handleReadFileOpen}

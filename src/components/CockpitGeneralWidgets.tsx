@@ -10,9 +10,6 @@ import { workspaceRelativePath } from "../utils";
 
 export interface CockpitSessionToolbarModel {
   piSessionLabel: string | null;
-  taskLabel: string | null;
-  liveCockpitSessionId: number | null;
-  livePiRpcSessionId: string | null;
   sessionPath: string | null;
 }
 
@@ -37,14 +34,6 @@ function LargestToolResultBody({ row }: { row: LargestToolResultRow }) {
 
 function SessionContextToolbar({ model }: { model: CockpitSessionToolbarModel }) {
   const sessionLabel = model.piSessionLabel ?? "No live Pi session";
-  const taskLabel = model.taskLabel ?? "No task associated";
-  const cockpitSession =
-    model.liveCockpitSessionId === null
-      ? "Cockpit ID unavailable"
-      : `Cockpit ID ${model.liveCockpitSessionId}`;
-  const rpcSession = model.livePiRpcSessionId
-    ? `Pi RPC ID ${model.livePiRpcSessionId}`
-    : "Pi RPC ID unavailable";
   const sessionPath = model.sessionPath ?? "Session file path unavailable/loading";
 
   return (
@@ -52,18 +41,12 @@ function SessionContextToolbar({ model }: { model: CockpitSessionToolbarModel })
       className="cockpit-session-widget task-cockpit-session-context-toolbar"
       aria-label="Live session context"
     >
-      <div className="task-cockpit-session-context-primary">
-        <span className="task-cockpit-session-context-kicker">Live session</span>
-        <strong title={sessionLabel}>{sessionLabel}</strong>
-      </div>
-      <div className="task-cockpit-session-context-items">
-        <span title={taskLabel}>{taskLabel}</span>
-        <span>{cockpitSession}</span>
-        <span title={rpcSession}>{rpcSession}</span>
-        <span className="task-cockpit-session-context-path" title={sessionPath}>
-          {sessionPath}
-        </span>
-      </div>
+      <strong className="task-cockpit-session-context-label" title={sessionLabel}>
+        {sessionLabel}
+      </strong>
+      <span className="task-cockpit-session-context-path" title={sessionPath}>
+        {sessionPath}
+      </span>
     </section>
   );
 }

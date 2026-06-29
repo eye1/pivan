@@ -695,12 +695,12 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
-    expect(screen.getByLabelText("Live session context").textContent).toContain("Operator label");
-    expect(screen.getByLabelText("Live session context").textContent).toContain("Cockpit ID 1");
-    expect(screen.getByLabelText("Live session context").textContent).toContain("Pi RPC ID rpc-1");
-    expect(screen.getByLabelText("Live session context").textContent).toContain(
-      "/ws/.pi/sessions/rpc-1.jsonl",
-    );
+    const sessionContextText = screen.getByLabelText("Live session context").textContent;
+    expect(sessionContextText).toContain("Operator label");
+    expect(sessionContextText).toContain("/ws/.pi/sessions/rpc-1.jsonl");
+    expect(sessionContextText).not.toContain("Cockpit");
+    expect(sessionContextText).not.toContain("Pi RPC");
+    expect(sessionContextText).not.toContain("Pi RPC ID");
     expect(screen.getByText("Largest tool results")).toBeTruthy();
     const toolCallList = document.querySelector(".task-cockpit-largest-results-widget");
     expect(toolCallList?.textContent).toContain("Top 10 completed non-read Pi RPC tool results");

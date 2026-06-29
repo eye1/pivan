@@ -629,57 +629,35 @@
 .task-cockpit-session-context-toolbar {
   flex: 0 0 auto;
   display: grid;
-  grid-template-columns: minmax(160px, 0.34fr) minmax(0, 1fr);
+  grid-template-columns: minmax(150px, 0.28fr) minmax(0, 1fr);
   align-items: center;
   gap: 8px 12px;
   padding: 6px 9px;
 }
 
-.task-cockpit-session-context-primary,
-.task-cockpit-session-context-items {
-  min-width: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.task-cockpit-session-context-primary strong,
-.task-cockpit-session-context-items span {
+.task-cockpit-session-context-label,
+.task-cockpit-session-context-path {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.task-cockpit-session-context-primary strong {
+.task-cockpit-session-context-label {
   color: var(--text-heading);
   font-size: 12px;
 }
 
-.task-cockpit-session-context-kicker,
-.task-cockpit-session-context-items span {
+.task-cockpit-session-context-path {
+  justify-self: end;
+  max-width: min(56vw, 680px);
   border: 1px solid #3b3e44;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.04);
   padding: 2px 7px;
   color: var(--text-soft);
-  font-size: 10px;
-}
-
-.task-cockpit-session-context-kicker {
-  flex: 0 0 auto;
-  color: var(--text-dim);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-
-.task-cockpit-session-context-items {
-  justify-content: flex-end;
-}
-
-.task-cockpit-session-context-path {
-  max-width: min(46vw, 520px);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
 }
 
 .task-cockpit-general-grid {
@@ -1188,12 +1166,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .task-cockpit-session-context-items {
-    justify-content: flex-start;
-    flex-wrap: wrap;
-  }
-
   .task-cockpit-session-context-path {
+    justify-self: stretch;
     max-width: 100%;
   }
 
