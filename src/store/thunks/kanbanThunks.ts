@@ -268,7 +268,10 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
       });
 
       dispatch(sessionConnecting(rpcSessionId));
-      const cockpitSessionId = await piRpcStartSession(rpcSessionId);
+      const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
+        piHypaRuntimeCompressionEnabled: (getState() as RootState).uiPrefs
+          .piHypaRuntimeCompressionEnabled,
+      });
       await piRpcSendRaw(
         rpcSessionId,
         JSON.stringify({ type: "set_session_name", name: sessionName }),
@@ -400,7 +403,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
 
 export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: TaskSummary }>(
   "kanban/resumeSchedulerDispatcher",
-  async ({ task }, { dispatch, rejectWithValue }) => {
+  async ({ task }, { dispatch, getState, rejectWithValue }) => {
     try {
       const scheduler = task.kanban?.scheduler;
       if (!scheduler?.runId || !scheduler.piSession) {
@@ -429,7 +432,10 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       const resumeInput = "resume work";
 
       dispatch(sessionConnecting(rpcSessionId));
-      const cockpitSessionId = await piRpcStartSession(rpcSessionId);
+      const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
+        piHypaRuntimeCompressionEnabled: (getState() as RootState).uiPrefs
+          .piHypaRuntimeCompressionEnabled,
+      });
       await piRpcSendRaw(
         rpcSessionId,
         JSON.stringify({ type: "set_session_name", name: sessionName }),

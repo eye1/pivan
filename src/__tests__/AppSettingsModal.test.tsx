@@ -67,6 +67,8 @@ describe("AppSettingsModal", () => {
     expect(screen.getByRole("checkbox", { name: /Hide completed tasks/i })).toBeTruthy();
     expect(screen.getByText("Default Pi model")).toBeTruthy();
     expect(screen.getByText("Default Pi thinking level")).toBeTruthy();
+    expect(screen.getByText("Experimental Pi Hypa runtime compression")).toBeTruthy();
+    expect(screen.getByText(/third-party package npm:@hypabolic\/pi-hypa@0\.1\.6/)).toBeTruthy();
     // Two rows render a "Use Pi default" clear button (model + thinking).
     expect(screen.getAllByRole("button", { name: "Use Pi default" }).length).toBe(2);
     expect(screen.getByLabelText("Pi readiness status")).toBeTruthy();
@@ -156,6 +158,19 @@ describe("AppSettingsModal", () => {
 
     expect(store.getState().uiPrefs.hideDone).toBe(true);
     expect(localStorage.getItem("repohub-gui.hide-done")).toBe("true");
+  });
+
+  it("toggles the experimental Pi Hypa runtime compression setting", () => {
+    const { store } = renderModal();
+    const hypaToggle = screen.getByRole("checkbox", {
+      name: /Experimental Pi Hypa runtime compression/i,
+    });
+
+    expect(store.getState().uiPrefs.piHypaRuntimeCompressionEnabled).toBe(false);
+    fireEvent.click(hypaToggle);
+
+    expect(store.getState().uiPrefs.piHypaRuntimeCompressionEnabled).toBe(true);
+    expect(localStorage.getItem("repohub-gui.pi-hypa-runtime-compression-enabled")).toBe("true");
   });
 
   it("closes from the Close button, backdrop, and Escape while focused in settings", () => {

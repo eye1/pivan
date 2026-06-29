@@ -83,7 +83,11 @@ describe("startGuidedCreateTaskSession", () => {
     expect(payload.prompt).toContain("Task template: increase test coverage");
     expect(payload.prompt).toContain("Existing epic E0007-repohub-gui");
 
-    expect(piRpcStartSessionMock).toHaveBeenCalledWith("guided-create-task-20260615-230000Z");
+    expect(piRpcStartSessionMock).toHaveBeenCalledWith(
+      "guided-create-task-20260615-230000Z",
+      undefined,
+      { piHypaRuntimeCompressionEnabled: false },
+    );
     expect(piRpcSendRawMock).toHaveBeenCalledWith(
       "guided-create-task-20260615-230000Z",
       JSON.stringify({

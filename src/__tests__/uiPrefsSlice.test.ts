@@ -13,6 +13,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     sidebarHidden: false,
     defaultPiModel: null,
     defaultPiThinkingLevel: null,
+    piHypaRuntimeCompressionEnabled: false,
     cockpitVisible: false,
     recentsPickerVisible: false,
     aiMessagesPickerVisible: false,
@@ -53,6 +54,7 @@ describe("uiPrefsSlice — initial state", () => {
     expect(state.activeCockpitRailPanel).toBe("session");
     expect(state.sidebarHidden).toBe(false);
     expect(state.defaultPiModel).toBeNull();
+    expect(state.piHypaRuntimeCompressionEnabled).toBe(false);
     expect(state.cockpitVisible).toBe(false);
     expect(state.recentsPickerVisible).toBe(false);
     expect(state.aiMessagesPickerVisible).toBe(false);
@@ -191,6 +193,33 @@ describe("uiPrefsSlice — default Pi thinking level", () => {
     expect(localStorage.setItem).toHaveBeenCalledWith(
       "repohub-gui.default-pi-thinking-level",
       "null",
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// piHypaRuntimeCompressionEnabledSet
+// ---------------------------------------------------------------------------
+
+describe("uiPrefsSlice — Pi Hypa runtime compression", () => {
+  it("sets and persists the experimental runtime compression flag", () => {
+    const state = reducer(undefined, actions.piHypaRuntimeCompressionEnabledSet(true));
+
+    expect(state.piHypaRuntimeCompressionEnabled).toBe(true);
+    expect(localStorage.setItem).toHaveBeenCalledWith(
+      "repohub-gui.pi-hypa-runtime-compression-enabled",
+      "true",
+    );
+  });
+
+  it("clears and persists the experimental runtime compression flag", () => {
+    const prev = makeUiPrefsState({ piHypaRuntimeCompressionEnabled: true });
+    const state = reducer(prev, actions.piHypaRuntimeCompressionEnabledSet(false));
+
+    expect(state.piHypaRuntimeCompressionEnabled).toBe(false);
+    expect(localStorage.setItem).toHaveBeenCalledWith(
+      "repohub-gui.pi-hypa-runtime-compression-enabled",
+      "false",
     );
   });
 });

@@ -158,7 +158,11 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(latestKanbanWrite?.[2]).toContain("**QA manual smoke:** selected");
     expect(latestKanbanWrite?.[2]).toContain("**Review/PR approval:** selected");
 
-    expect(piRpcStartSession).toHaveBeenCalledWith(expect.stringMatching(/^kanban-task-workflow-/));
+    expect(piRpcStartSession).toHaveBeenCalledWith(
+      expect.stringMatching(/^kanban-task-workflow-/),
+      undefined,
+      { piHypaRuntimeCompressionEnabled: false },
+    );
     const [, prompt] = vi.mocked(piRpcSendInput).mock.calls[0];
     expect(prompt).toContain("Selected HITL gates for this run");
     expect(prompt).toContain("QA manual smoke gate: run required validation");

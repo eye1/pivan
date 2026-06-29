@@ -12,6 +12,7 @@ use tauri::{AppHandle, Emitter, Runtime};
 use crate::workspace_ops::current_workspace_root;
 
 const MAX_RPC_DIFF_PAYLOAD_BYTES: usize = 200 * 1024;
+const PI_HYPA_RUNTIME_PACKAGE: &str = "npm:@hypabolic/pi-hypa@0.1.6";
 
 // ── Public types ──
 
@@ -1153,6 +1154,7 @@ fn finalize_pending_file_edit(pending: PendingFileEdit) -> Result<PiRpcDiffPaylo
 pub(crate) fn spawn_rpc_session<R: Runtime>(
     session_id: &str,
     session_prompt: Option<&str>,
+    pi_hypa_runtime_compression_enabled: bool,
     app_handle: AppHandle<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     numeric_id: u32,
@@ -1164,8 +1166,9 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
 
     let mut command = Command::new(&pi_bin);
     command
-        .args(["--mode", "rpc"])
+        .args(pi_rpc_command_args(pi_hypa_runtime_compression_enabled))
         .env("PATH", crate::exec_env::augmented_path())
+        .env("HYPA_PI_SKIP_CLI_INSTALL", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -1176,17 +1179,45 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
 
     let child = command
         .spawn()
-        .map_err(|e| format!("Failed to spawn pi --mode rpc: {e}"))?;
+        .map_err(|e| format_pi_spawn_error(e, pi_hypa_runtime_compression_enabled))?;
 
     run_event_loop(
         session_id,
         session_prompt,
         child,
+        pi_hypa_runtime_compression_enabled,
         app_handle,
         state,
         numeric_id,
     )?;
     Ok(())
+}
+
+fn pi_rpc_command_args(pi_hypa_runtime_compression_enabled: bool) -> Vec<&'static str> {
+    if pi_hypa_runtime_compression_enabled {
+        vec!["-e", PI_HYPA_RUNTIME_PACKAGE, "--mode", "rpc"]
+    } else {
+        vec!["--mode", "rpc"]
+    }
+}
+
+fn pi_hypa_startup_error_message() -> String {
+    format!(
+        "Pi exited before the RPC handshake while launching with runtime package {PI_HYPA_RUNTIME_PACKAGE}. Disable Experimental Pi Hypa runtime compression in App Settings, then start a new Pi session, or retry after package/network issues are resolved."
+    )
+}
+
+fn format_pi_spawn_error(
+    error: std::io::Error,
+    pi_hypa_runtime_compression_enabled: bool,
+) -> String {
+    if pi_hypa_runtime_compression_enabled {
+        format!(
+            "Failed to spawn pi -e {PI_HYPA_RUNTIME_PACKAGE} --mode rpc: {error}. Disable Experimental Pi Hypa runtime compression in App Settings, then start a new Pi session, or retry after package/network issues are resolved."
+        )
+    } else {
+        format!("Failed to spawn pi --mode rpc: {error}")
+    }
 }
 
 // ── Gap-closure helpers (file-based operations) ──
@@ -1998,6 +2029,7 @@ fn run_event_loop<R: Runtime>(
     session_id: &str,
     session_prompt: Option<&str>,
     mut child: std::process::Child,
+    pi_hypa_runtime_compression_enabled: bool,
     app_handle: AppHandle<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     numeric_id: u32,
@@ -2012,7 +2044,13 @@ fn run_event_loop<R: Runtime>(
     let state_clone = state.clone();
 
     std::thread::spawn(move || {
-        run_stdout_event_loop(&mut child, BufReader::new(stdout), emitter, state_clone);
+        run_stdout_event_loop(
+            &mut child,
+            BufReader::new(stdout),
+            emitter,
+            state_clone,
+            pi_hypa_runtime_compression_enabled,
+        );
     });
 
     if let Some(prompt) = session_prompt {
@@ -2454,12 +2492,14 @@ fn run_stdout_event_loop<R: Runtime>(
     stdout: impl BufRead,
     emitter: EventLoopEmitter<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
+    pi_hypa_runtime_compression_enabled: bool,
 ) {
     emitter.emit_status("connecting");
     emitter.emit_status("connected");
 
     let mut reader = stdout;
     let mut line = String::new();
+    let mut saw_stdout_event = false;
     let mut tool_call_acc: ToolCallAccumulator = HashMap::new();
     let mut pending_file_edits: PendingFileEditMap = HashMap::new();
 
@@ -2467,12 +2507,16 @@ fn run_stdout_event_loop<R: Runtime>(
         line.clear();
         match reader.read_line(&mut line) {
             Ok(0) => {
+                if pi_hypa_runtime_compression_enabled && !saw_stdout_event {
+                    emitter.handle_error(pi_hypa_startup_error_message(), false);
+                }
                 emitter.emit_status("disconnected");
                 remove_session_handle(&state, &emitter.sid);
                 stop_child(child);
                 break;
             }
             Ok(_) => {
+                saw_stdout_event = true;
                 handle_stdout_line(&line, &emitter, &mut tool_call_acc, &mut pending_file_edits)
             }
             Err(error) => {
@@ -2637,6 +2681,43 @@ mod tests {
 
     fn capture_send_raw_output(input: &str) -> Result<String, String> {
         capture_handle_output(|handle| handle.send_raw(input))
+    }
+
+    #[test]
+    fn pi_rpc_command_args_preserve_base_rpc_launch_when_hypa_disabled() {
+        assert_eq!(pi_rpc_command_args(false), vec!["--mode", "rpc"]);
+    }
+
+    #[test]
+    fn pi_rpc_command_args_attach_pinned_hypa_package_before_rpc_mode() {
+        assert_eq!(
+            pi_rpc_command_args(true),
+            vec!["-e", "npm:@hypabolic/pi-hypa@0.1.6", "--mode", "rpc"]
+        );
+    }
+
+    #[test]
+    fn pi_hypa_startup_error_names_package_and_disable_path() {
+        let message = pi_hypa_startup_error_message();
+        assert!(message.contains("npm:@hypabolic/pi-hypa@0.1.6"));
+        assert!(message.contains("Disable Experimental Pi Hypa runtime compression"));
+    }
+
+    #[test]
+    fn pi_spawn_error_names_hypa_package_only_when_enabled() {
+        let enabled = format_pi_spawn_error(
+            std::io::Error::new(std::io::ErrorKind::NotFound, "missing"),
+            true,
+        );
+        assert!(enabled.contains("pi -e npm:@hypabolic/pi-hypa@0.1.6 --mode rpc"));
+        assert!(enabled.contains("Disable Experimental Pi Hypa runtime compression"));
+
+        let disabled = format_pi_spawn_error(
+            std::io::Error::new(std::io::ErrorKind::NotFound, "missing"),
+            false,
+        );
+        assert!(disabled.contains("pi --mode rpc"));
+        assert!(!disabled.contains("pi-hypa"));
     }
 
     #[test]

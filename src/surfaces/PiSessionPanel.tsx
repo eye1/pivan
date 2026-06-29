@@ -128,6 +128,9 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const defaultPiThinkingLevel = useAppSelector(
     (s: RootState) => s.uiPrefs.defaultPiThinkingLevel ?? null,
   );
+  const piHypaRuntimeCompressionEnabled = useAppSelector(
+    (s: RootState) => s.uiPrefs.piHypaRuntimeCompressionEnabled,
+  );
   const piStatuses = useAppSelector(selectPiStatuses);
   const registeredCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
   const rpcSessionIdByCockpitId = useAppSelector(
@@ -288,70 +291,79 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       setPiTabs((prev) => [...prev, { sessionId: sid, cockpitSessionId: null, label }]);
       setActivePiSessionId(sid);
 
-      void piRpcStartSession(sid).then(async (cockpitSessionId) => {
-        const overrideWarnings: string[] = [];
+      void piRpcStartSession(sid, undefined, { piHypaRuntimeCompressionEnabled }).then(
+        async (cockpitSessionId) => {
+          const overrideWarnings: string[] = [];
 
-        // Apply explicit per-session overrides before defaults, matching
-        // Kanban Start and guided Create task precedence. When no explicit
-        // override is selected, fall back to the saved App Settings
-        // default model/thinking level. Any apply/default failure is
-        // non-fatal: collect a warning and proceed with Pi defaults.
-        if (overrides?.model) {
-          try {
-            await piRpcSendRaw(
-              sid,
-              JSON.stringify({
-                type: "set_model",
-                provider: overrides.model.provider,
-                modelId: overrides.model.id,
-              }),
-            );
-          } catch (error) {
-            overrideWarnings.push(
-              `Model override could not be applied (${formatError(error, "apply model override")}).`,
-            );
+          // Apply explicit per-session overrides before defaults, matching
+          // Kanban Start and guided Create task precedence. When no explicit
+          // override is selected, fall back to the saved App Settings
+          // default model/thinking level. Any apply/default failure is
+          // non-fatal: collect a warning and proceed with Pi defaults.
+          if (overrides?.model) {
+            try {
+              await piRpcSendRaw(
+                sid,
+                JSON.stringify({
+                  type: "set_model",
+                  provider: overrides.model.provider,
+                  modelId: overrides.model.id,
+                }),
+              );
+            } catch (error) {
+              overrideWarnings.push(
+                `Model override could not be applied (${formatError(error, "apply model override")}).`,
+              );
+            }
+          } else {
+            const defaultModelResult = await applyDefaultPiModelPreference({
+              sessionId: sid,
+              defaultModel: defaultPiModel,
+            });
+            if (defaultModelResult.warning) overrideWarnings.push(defaultModelResult.warning);
           }
-        } else {
-          const defaultModelResult = await applyDefaultPiModelPreference({
-            sessionId: sid,
-            defaultModel: defaultPiModel,
-          });
-          if (defaultModelResult.warning) overrideWarnings.push(defaultModelResult.warning);
-        }
 
-        if (overrides?.thinkingLevel) {
-          try {
-            await piRpcSendRaw(
-              sid,
-              JSON.stringify({ type: "set_thinking_level", level: overrides.thinkingLevel }),
-            );
-          } catch (error) {
-            overrideWarnings.push(
-              `Thinking override could not be applied (${formatError(error, "apply thinking override")}).`,
-            );
+          if (overrides?.thinkingLevel) {
+            try {
+              await piRpcSendRaw(
+                sid,
+                JSON.stringify({ type: "set_thinking_level", level: overrides.thinkingLevel }),
+              );
+            } catch (error) {
+              overrideWarnings.push(
+                `Thinking override could not be applied (${formatError(error, "apply thinking override")}).`,
+              );
+            }
+          } else {
+            const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
+              sessionId: sid,
+              defaultLevel: defaultPiThinkingLevel,
+            });
+            if (defaultThinkingResult.warning) overrideWarnings.push(defaultThinkingResult.warning);
           }
-        } else {
-          const defaultThinkingResult = await applyDefaultPiThinkingLevelPreference({
-            sessionId: sid,
-            defaultLevel: defaultPiThinkingLevel,
-          });
-          if (defaultThinkingResult.warning) overrideWarnings.push(defaultThinkingResult.warning);
-        }
 
-        dispatch(sessionConnected(sid));
-        setPiTabs((prev) =>
-          prev.map((t) => (t.sessionId === sid ? { ...t, cockpitSessionId } : t)),
-        );
-        dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sid, label }));
-        dispatch(userLiveSessionChanged(cockpitSessionId));
-        dispatch(
-          workspaceErrorSet(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null),
-        );
-        setPiFocusCounter((c) => c + 1);
-      });
+          dispatch(sessionConnected(sid));
+          setPiTabs((prev) =>
+            prev.map((t) => (t.sessionId === sid ? { ...t, cockpitSessionId } : t)),
+          );
+          dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sid, label }));
+          dispatch(userLiveSessionChanged(cockpitSessionId));
+          dispatch(
+            workspaceErrorSet(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null),
+          );
+          setPiFocusCounter((c) => c + 1);
+        },
+      );
       return sid;
     },
-    [defaultPiModel, defaultPiThinkingLevel, dispatch, showSessionCockpit, workspaceRoot],
+    [
+      defaultPiModel,
+      defaultPiThinkingLevel,
+      dispatch,
+      piHypaRuntimeCompressionEnabled,
+      showSessionCockpit,
+      workspaceRoot,
+    ],
   );
 
   const selectPiSession = useCallback(

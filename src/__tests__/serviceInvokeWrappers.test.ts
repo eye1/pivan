@@ -284,6 +284,7 @@ describe("service invoke wrappers", () => {
     expect(mockInvoke).toHaveBeenNthCalledWith(1, "pi_rpc_start_session", {
       sessionId: "sid-1",
       sessionPrompt: "hello",
+      piHypaRuntimeCompressionEnabled: false,
     });
     expect(mockInvoke).toHaveBeenNthCalledWith(2, "pi_rpc_get_available_models_snapshot");
     expect(mockInvoke).toHaveBeenNthCalledWith(3, "pi_rpc_get_settings_snapshot");
@@ -312,6 +313,21 @@ describe("service invoke wrappers", () => {
     expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_start_session", {
       sessionId: "sid-2",
       sessionPrompt: null,
+      piHypaRuntimeCompressionEnabled: false,
+    });
+  });
+
+  it("passes the experimental Pi Hypa runtime compression flag when enabled", async () => {
+    mockInvoke.mockResolvedValueOnce(10);
+
+    await expect(
+      piRpcStartSession("sid-3", undefined, { piHypaRuntimeCompressionEnabled: true }),
+    ).resolves.toBe(10);
+
+    expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_start_session", {
+      sessionId: "sid-3",
+      sessionPrompt: null,
+      piHypaRuntimeCompressionEnabled: true,
     });
   });
 });

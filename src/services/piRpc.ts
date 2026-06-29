@@ -7,10 +7,15 @@ import type {
 } from "../store/slices/piRpcSlice";
 import type { AvailableModel, PiRpcResponsePayload } from "../types/piRpc";
 
-export function piRpcStartSession(sessionId: string, sessionPrompt?: string): Promise<number> {
+export function piRpcStartSession(
+  sessionId: string,
+  sessionPrompt?: string,
+  options?: { piHypaRuntimeCompressionEnabled?: boolean },
+): Promise<number> {
   return invoke<number>("pi_rpc_start_session", {
     sessionId,
     sessionPrompt: sessionPrompt ?? null,
+    piHypaRuntimeCompressionEnabled: options?.piHypaRuntimeCompressionEnabled ?? false,
   });
 }
 

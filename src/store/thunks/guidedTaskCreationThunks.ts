@@ -58,7 +58,10 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
           : `new epic: ${intake.target.proposedEpicName}`;
 
       dispatch(sessionConnecting(rpcSessionId));
-      const cockpitSessionId = await piRpcStartSession(rpcSessionId);
+      const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
+        piHypaRuntimeCompressionEnabled: (getState() as RootState).uiPrefs
+          .piHypaRuntimeCompressionEnabled,
+      });
       await piRpcSendRaw(
         rpcSessionId,
         JSON.stringify({ type: "set_session_name", name: sessionName }),
