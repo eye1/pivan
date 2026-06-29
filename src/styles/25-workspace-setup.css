@@ -505,6 +505,11 @@
   color: var(--warning-fg);
 }
 
+.workspace-setup-message .inline-action {
+  margin-left: 8px;
+  padding: 4px 8px;
+}
+
 .workspace-prerequisites-header,
 .pi-readiness-header {
   display: flex;

@@ -25,6 +25,9 @@ import { PiReadinessPanel } from "./PiReadinessPanel";
 
 type SetupStep = "select" | "clone";
 
+const PREREQUISITE_SETUP_DOCS_URL =
+  "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks";
+
 type WorkspaceSetupWizardProps = {
   onWorkspaceReady: () => void;
   onStartupReady?: () => void;
@@ -149,8 +152,8 @@ function PrerequisitePanel({
           <div className="workspace-setup-eyebrow">Prerequisite checks</div>
           <h2>Make setup failures actionable</h2>
           <p>
-            Checks are read-only, bounded, and retryable. Required blockers are separated from
-            warnings such as optional GitHub CLI readiness.
+            Checks are read-only, bounded, and retryable. Missing software should be handled by the
+            installer-level RepoHub Prerequisites.pkg path first, then rechecked here.
           </p>
         </div>
         <button type="button" className="secondary-button" onClick={onRetry} disabled={busy}>
@@ -163,6 +166,18 @@ function PrerequisitePanel({
           RepoHub can run reliably.
         </div>
       ) : null}
+      <div className="workspace-setup-message">
+        Run <strong>RepoHub Prerequisites.pkg</strong> from the RepoHub DMG to install or launch
+        setup for Git, GitHub CLI, Node/npm, Python 3, and Pi. Authentication remains interactive
+        and operator-owned; retry these checks after the installer finishes.
+        <button
+          type="button"
+          className="secondary-button inline-action"
+          onClick={() => void openUrl(PREREQUISITE_SETUP_DOCS_URL)}
+        >
+          Open setup PKG docs
+        </button>
+      </div>
       <div className="workspace-check-groups">
         <div>
           <h3>Required</h3>
@@ -435,8 +450,9 @@ export function WorkspaceSetupWizard({
             </h2>
             <p>
               RepoHub checks workspace, Git/GitHub, Pi RPC/model readiness, app identity, and
-              harness validation on every launch. Warning-only Python, Node.js, and npm checks stay
-              visible but do not block startup.
+              harness validation on every launch. Missing software routes to the installer-level
+              RepoHub Prerequisites.pkg path; auth/model setup stays interactive. Warning-only
+              Python, Node.js, and npm checks stay visible but do not block startup.
             </p>
           </div>
           {startupReadiness.ready ? (

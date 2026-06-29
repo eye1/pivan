@@ -18,6 +18,8 @@ DRY_RUN=0
 PRINT_CONFIG=0
 SIGN_IDENTITY="${REPOHUB_CODESIGN_IDENTITY:-}"
 NO_SIGN=0
+INCLUDE_PREREQ_PKG=0
+PREREQ_PKG_PATH=""
 STAGED_APP=""
 TMP_ROOT="tmp/release-dmg"
 ARCH_LABEL=""
@@ -37,6 +39,10 @@ Options:
   --app-path PATH        Stage/install signed app at an explicit .app path
   --sign IDENTITY        Codesign installed app with this identity
   --no-sign              Do not pass a signing identity to install-prod.sh
+  --include-prerequisite-pkg
+                          Build/copy RepoHub Prerequisites.pkg into the DMG root
+  --prerequisite-pkg PATH
+                          Copy an existing prerequisite PKG into the DMG root
   --dry-run              Print resolved config and check required local tools only
   --print-config         Print resolved config and exit
   -h, --help             Show this help
@@ -90,6 +96,16 @@ while [ $# -gt 0 ]; do
       NO_SIGN=1
       shift
       ;;
+    --include-prerequisite-pkg)
+      INCLUDE_PREREQ_PKG=1
+      shift
+      ;;
+    --prerequisite-pkg)
+      if [ $# -lt 2 ]; then echo "--prerequisite-pkg requires a value" >&2; exit 2; fi
+      INCLUDE_PREREQ_PKG=1
+      PREREQ_PKG_PATH="$2"
+      shift 2
+      ;;
     --dry-run)
       DRY_RUN=1
       shift
@@ -140,6 +156,8 @@ print_config() {
   echo "staged_app=$STAGED_APP"
   echo "sign_identity=${SIGN_IDENTITY:-<none>}"
   echo "no_sign=$NO_SIGN"
+  echo "include_prerequisite_pkg=$INCLUDE_PREREQ_PKG"
+  echo "prerequisite_pkg_path=${PREREQ_PKG_PATH:-<build automatically>}"
   echo "arch_label=$ARCH_LABEL"
 }
 
@@ -151,6 +169,14 @@ check_tools() {
       missing=1
     fi
   done
+  if [ "$INCLUDE_PREREQ_PKG" -eq 1 ] && [ -z "$PREREQ_PKG_PATH" ]; then
+    for tool in pkgbuild pkgutil; do
+      if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "❌ missing required tool for prerequisite PKG: $tool" >&2
+        missing=1
+      fi
+    done
+  fi
   if ! command -v codesign >/dev/null 2>&1; then
     echo "❌ missing required tool: codesign" >&2
     missing=1
@@ -169,6 +195,10 @@ check_tools
 
 if [ "$DRY_RUN" -eq 1 ]; then
   print_config
+  if [ "$INCLUDE_PREREQ_PKG" -eq 1 ] && [ -z "$PREREQ_PKG_PATH" ]; then
+    echo ""
+    scripts/package-prerequisite-pkg.sh --dry-run
+  fi
   echo "✅ dry-run checks passed"
   exit 0
 fi
@@ -304,6 +334,21 @@ else
   cp -R "$STAGED_APP" "$DMG_SRC/$APP_NAME"
 fi
 
+INCLUDED_PREREQ_SUMMARY="not included"
+if [ "$INCLUDE_PREREQ_PKG" -eq 1 ]; then
+  if [ -z "$PREREQ_PKG_PATH" ]; then
+    PREREQ_OUTPUT_DIR="$TMP_ROOT/prerequisite-pkg"
+    scripts/package-prerequisite-pkg.sh --output-dir "$PREREQ_OUTPUT_DIR"
+    PREREQ_PKG_PATH="$(find "$PREREQ_OUTPUT_DIR" -name 'RepoHub.Prerequisites_*.pkg' -type f | sort | tail -n 1)"
+  fi
+  if [ -z "$PREREQ_PKG_PATH" ] || [ ! -f "$PREREQ_PKG_PATH" ]; then
+    echo "❌ prerequisite PKG missing: ${PREREQ_PKG_PATH:-<none>}" >&2
+    exit 1
+  fi
+  cp "$PREREQ_PKG_PATH" "$DMG_SRC/RepoHub Prerequisites.pkg"
+  INCLUDED_PREREQ_SUMMARY="$PREREQ_PKG_PATH -> RepoHub Prerequisites.pkg"
+fi
+
 echo "💿 Creating DMG from signed installed app..."
 echo "   Source app: $STAGED_APP"
 echo "   Output:     $OUTPUT_PATH"
@@ -334,6 +379,7 @@ cat <<EOF
 artifact: $OUTPUT_PATH
 version:  $EFFECTIVE_VERSION
 sha256:   $SHA256
+setup_pkg: $INCLUDED_PREREQ_SUMMARY
 
 Signing summary:
 $SIGN_SUMMARY

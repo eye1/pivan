@@ -40,7 +40,7 @@ The app resolves the harness workspace through `KM_REPO_TASKS_ROOT` first, then 
 
 ## New-machine install with km-repo-tasks
 
-Most operators do **not** need this source repo. If you use RepoHub to work on other applications, download the latest DMG from [GitHub Releases](https://github.com/spletnik/repohub-gui/releases/latest), install/copy `RepoHub GUI.app` to `~/Applications/RepoHub GUI.app`, clone `km-repo-tasks`, and run the lightweight harness check:
+Most operators do **not** need this source repo. If you use RepoHub to work on other applications, download the latest DMG from [GitHub Releases](https://github.com/spletnik/repohub-gui/releases/latest), install/copy `RepoHub GUI.app` to `~/Applications/RepoHub GUI.app`, then run `RepoHub Prerequisites.pkg` from the DMG when the release includes it. The prerequisite PKG installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe; it never writes SSH keys, GitHub credentials, Pi auth files, provider config, or secrets. After it finishes, clone `km-repo-tasks` and run the lightweight harness check:
 
 ```bash
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
@@ -171,7 +171,22 @@ For a real release branch, pass the approved release version and `--persist-vers
 ./package-release-dmg.sh --version 0.1.5 --persist-version --sign "Developer ID Application: Example (TEAMID)"
 ```
 
-The helper does not notarize, create tags, create GitHub releases, or upload assets. Public no-warning distribution still requires Developer ID Application signing and Apple notarization.
+Build the companion prerequisite setup PKG directly when you need to test or hand off the installer-level prerequisite path:
+
+```bash
+scripts/package-prerequisite-pkg.sh --dry-run
+scripts/package-prerequisite-pkg.sh --no-sign
+```
+
+Include that PKG in the verified DMG root with:
+
+```bash
+./package-release-dmg.sh --include-prerequisite-pkg --no-sign
+```
+
+The DMG helper will copy the artifact as `RepoHub Prerequisites.pkg`. The PKG postinstall logs to `/var/log/repohub-prerequisites.log`, uses an existing Homebrew installation for `gh`, Node/npm, and Python 3 when available, launches Apple Command Line Tools setup for Git/Python fallback, installs Pi with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` after npm is ready, and leaves `gh auth login` plus Pi `/login` or model setup as explicit interactive next steps.
+
+The helper does not notarize, create tags, create GitHub releases, upload assets, or publish the prerequisite PKG. Public no-warning distribution still requires Developer ID Application signing for the app, Developer ID Installer signing for the PKG, and Apple notarization/stapling.
 
 ## Release notes
 
