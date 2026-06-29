@@ -386,6 +386,40 @@ describe("gitThunks", () => {
     });
   });
 
+  it("runHarnessGitCleanup routes scheduled network failures to the network indicator without toast spam", async () => {
+    mockSyncWorkspaceHarnessChanges.mockRejectedValue(
+      new Error(
+        "ssh: connect to host github.com port 22: Undefined error: 0\nfatal: Could not read from remote repository.",
+      ),
+    );
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
+
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(store.getState().networkAvailability.outage).toMatchObject({
+      dependency: "git",
+      kind: "ssh",
+      sourceAction: "harness git cleanup after scheduled-refresh",
+    });
+  });
+
+  it("runHarnessGitCleanup clears network outage after a covered successful cleanup", async () => {
+    mockSyncWorkspaceHarnessChanges
+      .mockRejectedValueOnce(new Error("Could not resolve host: github.com"))
+      .mockResolvedValueOnce("Operational state already matches main; nothing to push.");
+    mockSyncWorkspaceOnPiStart.mockResolvedValue("Workspace already up to date.");
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
+    expect(store.getState().networkAvailability.outage).not.toBeNull();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
+    expect(store.getState().networkAvailability.outage).toBeNull();
+  });
+
   it("commitAndPushRepo refreshes all-repo status and diff content", async () => {
     mockCommitAndPushAll.mockResolvedValue("Committed and pushed abc123");
     mockListAllGitChanges

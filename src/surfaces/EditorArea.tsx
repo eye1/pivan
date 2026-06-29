@@ -48,6 +48,7 @@ import { AppSettingsModal } from "../components/AppSettingsModal";
 import { GuidedCreateTaskModal } from "../components/GuidedCreateTaskModal";
 import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import { MemoryIndicator } from "../components/MemoryIndicator";
+import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
 import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
 import { WorkspaceCiIndicator } from "../components/WorkspaceCiIndicator";
 import { relativeTime } from "../utils";
@@ -69,6 +70,7 @@ import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 
 import { useEditWindow } from "../hooks/useEditWindow";
+import { useNetworkAvailabilityRecovery } from "../hooks/useNetworkAvailabilityRecovery";
 import { canShowAllEdits, DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 
@@ -228,6 +230,7 @@ type KanbanAnchor = {
 
 export function EditorArea() {
   const dispatch = useAppDispatch();
+  useNetworkAvailabilityRecovery();
   const { dictationState, toggleDictation } = useDictation();
   // Kanban is the app landing surface on fresh launch/restart. Anchor it to the
   // empty-tab state only; explicit tab/cockpit navigation changes the active
@@ -669,6 +672,7 @@ export function EditorArea() {
           <span className="editor-toolbar-divider" aria-hidden="true" />
 
           <div className="editor-toolbar-group editor-toolbar-group--status">
+            <NetworkAvailabilityIndicator />
             <WorkspaceCiIndicator record={workspaceCiMonitorRecord} />
             <MemoryIndicator />
           </div>

@@ -27,7 +27,8 @@
 }
 
 .memory-indicator,
-.workspace-ci-indicator {
+.workspace-ci-indicator,
+.network-availability-indicator {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -56,12 +57,25 @@ button.workspace-ci-indicator:hover {
   color: var(--text-main);
 }
 
-.workspace-ci-indicator-dot {
+.workspace-ci-indicator-dot,
+.network-availability-indicator-dot {
   width: 6px;
   height: 6px;
   border-radius: 999px;
   background: currentColor;
   opacity: 0.8;
+}
+
+.network-availability-indicator {
+  border-color: rgba(244, 174, 60, 0.58);
+  color: var(--warning-fg, #f59e0b);
+  background: rgba(244, 174, 60, 0.14);
+}
+
+.network-availability-indicator--checking {
+  border-color: rgba(88, 166, 255, 0.58);
+  color: var(--accent-color, #3b82f6);
+  background: rgba(88, 166, 255, 0.14);
 }
 
 .workspace-ci-indicator--muted {

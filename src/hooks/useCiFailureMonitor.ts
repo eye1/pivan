@@ -12,6 +12,11 @@ import {
   startCiMonitorScheduler,
   stopCiMonitorScheduler,
 } from "../services/ciMonitor";
+import { classifyNetworkFailure } from "../lib/networkAvailability";
+import {
+  networkAvailabilityCleared,
+  networkUnavailableDetected,
+} from "../store/slices/networkAvailabilitySlice";
 
 const CI_MONITOR_INTERVAL_MS = 5 * 60 * 1000;
 
@@ -29,6 +34,23 @@ export function useCiFailureMonitor() {
     dispatch(ciMonitorSweepStarted());
     onCiMonitorSnapshot((snapshot) => {
       dispatch(ciMonitorSnapshotReceived(snapshot));
+      const networkError = [
+        snapshot.workspaceHealth.error,
+        ...snapshot.prRecords.map((record) => record.error),
+      ]
+        .filter((error): error is string => Boolean(error))
+        .map((error) => classifyNetworkFailure(error))
+        .find((classification) => classification !== null);
+      if (networkError) {
+        dispatch(
+          networkUnavailableDetected({
+            classification: networkError,
+            sourceAction: "CI monitor",
+          }),
+        );
+      } else if (snapshot.workspaceHealth.state !== "unavailable") {
+        dispatch(networkAvailabilityCleared({ checkedAt: Date.now() }));
+      }
     })
       .then((fn) => {
         if (cancelled) {
@@ -54,10 +76,20 @@ export function useCiFailureMonitor() {
       intervalMs: CI_MONITOR_INTERVAL_MS,
     }).catch((error) => {
       if (!cancelled) {
+        const message = error instanceof Error ? error.message : String(error);
+        const networkError = classifyNetworkFailure(error);
+        if (networkError) {
+          dispatch(
+            networkUnavailableDetected({
+              classification: networkError,
+              sourceAction: "CI monitor scheduler",
+            }),
+          );
+        }
         dispatch(
           ciMonitorSweepFinished({
             checkedAt: new Date().toISOString(),
-            error: error instanceof Error ? error.message : String(error),
+            error: message,
           }),
         );
       }

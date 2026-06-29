@@ -11,6 +11,7 @@ import { modalSlice } from "./slices/modalSlice";
 import { piRpcSlice } from "./slices/piRpcSlice";
 import { diffRecordsSlice } from "./slices/diffRecordsSlice";
 import { ciMonitorSlice } from "./slices/ciMonitorSlice";
+import { networkAvailabilitySlice } from "./slices/networkAvailabilitySlice";
 import { actionLogMiddleware } from "./middleware/actionLog";
 
 /**
@@ -34,6 +35,7 @@ export const store = configureStore({
     piRpc: piRpcSlice.reducer,
     diffRecords: diffRecordsSlice.reducer,
     ciMonitor: ciMonitorSlice.reducer,
+    networkAvailability: networkAvailabilitySlice.reducer,
   },
   middleware: (getDefaultMiddleware) => {
     const chain = getDefaultMiddleware();

@@ -61,10 +61,15 @@ import {
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
+import {
+  networkAvailabilityCleared,
+  networkUnavailableDetected,
+} from "../store/slices/networkAvailabilitySlice";
 import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
 import { flushPendingGitSync, loadAllGitStatus } from "../store/thunks/gitThunks";
 import { syncWorkspaceOnPiStart } from "../services/git";
 import { isNativePiGitSyncEnabled } from "../lib/nativeGitSync";
+import { classifyNetworkFailure } from "../lib/networkAvailability";
 import {
   TURN_DONE_GIT_SYNC_RETRY_DELAY_MS,
   compactionLabel,
@@ -228,6 +233,7 @@ export function usePiRpcEvents(
 
       void syncWorkspaceOnPiStart()
         .then((message) => {
+          dispatch(networkAvailabilityCleared({ checkedAt: Date.now() }));
           if (message.startsWith("⚠️")) {
             notifyGitSyncIssue(message);
           }
@@ -235,7 +241,17 @@ export function usePiRpcEvents(
         })
         .catch((error: unknown) => {
           const message = error instanceof Error ? error.message : String(error);
-          notifyGitSyncIssue(`Pi git sync failed: ${message}`);
+          const networkFailure = classifyNetworkFailure(error);
+          if (networkFailure) {
+            dispatch(
+              networkUnavailableDetected({
+                classification: networkFailure,
+                sourceAction: "Pi start git sync",
+              }),
+            );
+          } else {
+            notifyGitSyncIssue(`Pi git sync failed: ${message}`);
+          }
           void dispatch(loadAllGitStatus({ background: true }));
         });
     };

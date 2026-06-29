@@ -23,8 +23,13 @@ import {
   gitSyncFailed,
 } from "../slices/gitSlice";
 import { notificationPush, workspaceErrorSet } from "../slices/uiPrefsSlice";
+import {
+  networkAvailabilityCleared,
+  networkUnavailableDetected,
+} from "../slices/networkAvailabilitySlice";
 import { selectEligiblePendingGitSyncPaths } from "../selectors/gitSelectors";
 import { formatError } from "../../lib/format";
+import { classifyNetworkFailure } from "../../lib/networkAvailability";
 import { isNativePiGitSyncEnabled } from "../../lib/nativeGitSync";
 import { tracePerformance } from "../../lib/performanceTrace";
 import { markNativeGitSyncAttempt } from "../harnessGitRefreshScheduler";
@@ -229,6 +234,7 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
         ok: true,
       });
       dispatch(gitSyncSucceeded({ paths: pendingPaths }));
+      dispatch(networkAvailabilityCleared({ checkedAt: Date.now() }));
       if (message.startsWith("⚠️")) {
         dispatch(
           notificationPush({
@@ -247,13 +253,23 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
       });
       dispatch(gitSyncFailed());
       const message = error instanceof Error ? error.message : String(error);
-      dispatch(
-        notificationPush({
-          id: `pi-git-sync:${sessionId}:${Date.now()}`,
-          type: "error",
-          message: `Pi git sync failed: ${message}`,
-        }),
-      );
+      const networkFailure = classifyNetworkFailure(error);
+      if (networkFailure) {
+        dispatch(
+          networkUnavailableDetected({
+            classification: networkFailure,
+            sourceAction: "Pi git sync",
+          }),
+        );
+      } else {
+        dispatch(
+          notificationPush({
+            id: `pi-git-sync:${sessionId}:${Date.now()}`,
+            type: "error",
+            message: `Pi git sync failed: ${message}`,
+          }),
+        );
+      }
       await dispatch(loadAllGitStatus({ background: true }));
     }
   },
@@ -283,6 +299,7 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
         ok: true,
       });
       dispatch(gitSyncSucceeded({ paths: [] }));
+      dispatch(networkAvailabilityCleared({ checkedAt: Date.now() }));
       resetHarnessCleanupTransientEpisode();
       [cleanupMessage, pullMessage]
         .filter((message) => message.startsWith("⚠️"))
@@ -330,14 +347,25 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
           );
         }
       } else {
-        resetHarnessCleanupTransientEpisode();
-        dispatch(
-          notificationPush({
-            id: `harness-git-cleanup:${Date.now()}`,
-            type: "error",
-            message: `Harness git cleanup failed after ${reasonPath}: ${message}`,
-          }),
-        );
+        const networkFailure = classifyNetworkFailure(error);
+        if (networkFailure) {
+          resetHarnessCleanupTransientEpisode();
+          dispatch(
+            networkUnavailableDetected({
+              classification: networkFailure,
+              sourceAction: `harness git cleanup after ${reasonPath}`,
+            }),
+          );
+        } else {
+          resetHarnessCleanupTransientEpisode();
+          dispatch(
+            notificationPush({
+              id: `harness-git-cleanup:${Date.now()}`,
+              type: "error",
+              message: `Harness git cleanup failed after ${reasonPath}: ${message}`,
+            }),
+          );
+        }
       }
       await dispatch(loadAllGitStatus({ background: true }));
     }
