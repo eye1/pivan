@@ -25,7 +25,7 @@ import { PiReadinessPanel } from "./PiReadinessPanel";
 
 type SetupStep = "select" | "clone";
 
-const PREREQUISITE_SETUP_DOCS_URL =
+const UNIFIED_INSTALLER_DOCS_URL =
   "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks";
 
 type WorkspaceSetupWizardProps = {
@@ -153,7 +153,7 @@ function PrerequisitePanel({
           <h2>Make setup failures actionable</h2>
           <p>
             Checks are read-only, bounded, and retryable. Missing software should be handled by the
-            installer-level RepoHub Prerequisites.pkg path first, then rechecked here.
+            one-step Install RepoHub.pkg path first, then rechecked here.
           </p>
         </div>
         <button type="button" className="secondary-button" onClick={onRetry} disabled={busy}>
@@ -167,15 +167,15 @@ function PrerequisitePanel({
         </div>
       ) : null}
       <div className="workspace-setup-message">
-        Run <strong>RepoHub Prerequisites.pkg</strong> from the RepoHub DMG to install or launch
-        setup for Git, GitHub CLI, Node/npm, Python 3, and Pi. Authentication remains interactive
-        and operator-owned; retry these checks after the installer finishes.
+        Run the one-step <strong>Install RepoHub.pkg</strong> installer to install RepoHub GUI and
+        set up Git, GitHub CLI, Node/npm, Python 3, and Pi in one flow. Authentication remains
+        interactive and operator-owned; retry these checks after the installer finishes.
         <button
           type="button"
           className="secondary-button inline-action"
-          onClick={() => void openUrl(PREREQUISITE_SETUP_DOCS_URL)}
+          onClick={() => void openUrl(UNIFIED_INSTALLER_DOCS_URL)}
         >
-          Open setup PKG docs
+          Open installer docs
         </button>
       </div>
       <div className="workspace-check-groups">
@@ -450,9 +450,9 @@ export function WorkspaceSetupWizard({
             </h2>
             <p>
               RepoHub checks workspace, Git/GitHub, Pi RPC/model readiness, app identity, and
-              harness validation on every launch. Missing software routes to the installer-level
-              RepoHub Prerequisites.pkg path; auth/model setup stays interactive. Warning-only
-              Python, Node.js, and npm checks stay visible but do not block startup.
+              harness validation on every launch. Missing software routes to the one-step Install
+              RepoHub.pkg path; auth/model setup stays interactive. Warning-only Python, Node.js,
+              and npm checks stay visible but do not block startup.
             </p>
           </div>
           {startupReadiness.ready ? (

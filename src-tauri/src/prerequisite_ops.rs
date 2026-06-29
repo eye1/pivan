@@ -18,7 +18,7 @@ const GITHUB_KEYCHAIN_DOCS_URL: &str =
 const GH_DOCS_URL: &str = "https://cli.github.com/manual/gh_auth_login";
 const PI_DOCS_URL: &str = "https://github.com/earendil-works/pi-coding-agent";
 const RELEASE_DOCS_URL: &str = "https://github.com/spletnik/repohub-gui/releases/latest";
-const SETUP_PKG_DOCS_URL: &str =
+const UNIFIED_INSTALLER_DOCS_URL: &str =
     "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks";
 
 /// Canonical Pi install command (npm is the documented distribution).
@@ -284,11 +284,11 @@ fn pi_cli_not_found_check() -> PrerequisiteCheckResult {
         "Pi CLI",
         "required",
         "failed",
-        "Pi CLI is required because RepoHub starts AI sessions through `pi --mode rpc`. Run RepoHub Prerequisites.pkg to install Pi through the documented npm path after Node/npm are available.",
+        "Pi CLI is required because RepoHub starts AI sessions through `pi --mode rpc`. Run Install RepoHub.pkg to install RepoHub and set up Pi through the documented npm path after Node/npm are available.",
         Some("which pi".to_string()),
         Some(PI_NOT_FOUND_SUMMARY.to_string()),
         Some(PI_INSTALL_COMMAND),
-        Some(SETUP_PKG_DOCS_URL),
+        Some(UNIFIED_INSTALLER_DOCS_URL),
         true,
     )
 }
@@ -450,11 +450,11 @@ fn check_git() -> PrerequisiteCheckResult {
             "Git",
             "required",
             "failed",
-            "Git is required to clone km-repo-tasks and keep task state synced. RepoHub Prerequisites.pkg can launch the Apple Command Line Tools installer prompt for Git, then you can retry checks.",
+            "Git is required to clone km-repo-tasks and keep task state synced. Install RepoHub.pkg can launch the Apple Command Line Tools installer prompt for Git, then you can retry checks.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("xcode-select --install"),
-            Some(SETUP_PKG_DOCS_URL),
+            Some(UNIFIED_INSTALLER_DOCS_URL),
             true,
         )
     }
@@ -584,11 +584,11 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
             "GitHub CLI",
             "warning",
             "warning",
-            "GitHub CLI is used for PR and CI workflows. RepoHub Prerequisites.pkg can install `gh` through an existing Homebrew setup, but `gh auth login` remains an interactive operator-owned step.",
+            "GitHub CLI is used for PR and CI workflows. Install RepoHub.pkg can install `gh` through an existing Homebrew setup, but `gh auth login` remains an interactive operator-owned step.",
             Some("which gh".to_string()),
             Some(GH_NOT_FOUND_SUMMARY.to_string()),
             Some("brew install gh && gh auth login"),
-            Some(SETUP_PKG_DOCS_URL),
+            Some(UNIFIED_INSTALLER_DOCS_URL),
             true,
         );
     };
@@ -676,11 +676,11 @@ fn check_pi_cli() -> PrerequisiteCheckResult {
             "Pi CLI",
             "required",
             "failed",
-            "Pi CLI is required because RepoHub starts AI sessions through `pi --mode rpc`. RepoHub Prerequisites.pkg installs Pi through the documented npm path after Node/npm are available; Pi auth remains interactive.",
+            "Pi CLI is required because RepoHub starts AI sessions through `pi --mode rpc`. Install RepoHub.pkg installs Pi through the documented npm path after Node/npm are available; Pi auth remains interactive.",
             Some("which pi".to_string()),
             Some(PI_NOT_FOUND_SUMMARY.to_string()),
             Some(PI_INSTALL_COMMAND),
-            Some(SETUP_PKG_DOCS_URL),
+            Some(UNIFIED_INSTALLER_DOCS_URL),
             true,
         );
     };
@@ -797,11 +797,11 @@ fn check_python3() -> PrerequisiteCheckResult {
             "Python 3",
             "warning",
             "warning",
-            "Python 3 was not available to the app. This does not block startup, but workspace helper scripts and validations may fail until Python is installed or available on PATH. RepoHub Prerequisites.pkg can install Python 3 through Homebrew when available or launch the Apple tools fallback.",
+            "Python 3 was not available to the app. This does not block startup, but workspace helper scripts and validations may fail until Python is installed or available on PATH. Install RepoHub.pkg can install Python 3 through Homebrew when available or launch the Apple tools fallback.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("xcode-select --install  # or install Python 3 with Homebrew/pyenv"),
-            Some(SETUP_PKG_DOCS_URL),
+            Some(UNIFIED_INSTALLER_DOCS_URL),
             true,
         )
     }
@@ -828,11 +828,11 @@ fn check_node() -> PrerequisiteCheckResult {
             "Node.js",
             "warning",
             "warning",
-            "Node.js was not available to the app. RepoHub Prerequisites.pkg can install Node/npm through an existing Homebrew setup; npm is also required for the documented Pi CLI install path.",
+            "Node.js was not available to the app. Install RepoHub.pkg can install Node/npm through an existing Homebrew setup; npm is also required for the documented Pi CLI install path.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("brew install node  # or install Node.js with nvm"),
-            Some(SETUP_PKG_DOCS_URL),
+            Some(UNIFIED_INSTALLER_DOCS_URL),
             true,
         )
     }
@@ -859,11 +859,11 @@ fn check_npm() -> PrerequisiteCheckResult {
             "npm",
             "warning",
             "warning",
-            "npm was not available to the app. RepoHub Prerequisites.pkg can install Node/npm through an existing Homebrew setup before installing Pi with the documented npm command.",
+            "npm was not available to the app. Install RepoHub.pkg can install Node/npm through an existing Homebrew setup before installing Pi with the documented npm command.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("brew install node  # npm ships with Node.js"),
-            Some(SETUP_PKG_DOCS_URL),
+            Some(UNIFIED_INSTALLER_DOCS_URL),
             true,
         )
     }

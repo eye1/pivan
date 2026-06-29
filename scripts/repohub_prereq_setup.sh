@@ -316,7 +316,7 @@ verify_all() {
   if [ "$missing" -eq 0 ]; then
     log "VERIFY: all prerequisite tools were found."
   else
-    log "VERIFY: $missing prerequisite tool(s) still missing. Run the setup PKG or follow the deferred actions above."
+    log "VERIFY: $missing prerequisite tool(s) still missing. Run Install RepoHub.pkg (or the support prerequisite setup PKG) or follow the deferred actions above."
   fi
   return "$missing"
 }

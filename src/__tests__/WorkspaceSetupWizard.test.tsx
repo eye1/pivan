@@ -276,11 +276,11 @@ describe("WorkspaceSetupWizard", () => {
     expect(screen.getByText(/git-credential-osxkeychain wants to use/)).toBeTruthy();
   });
 
-  it("routes missing software to the setup PKG docs", async () => {
+  it("routes missing software to the unified installer docs", async () => {
     render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
 
-    expect(await screen.findByText("RepoHub Prerequisites.pkg")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Open setup PKG docs" }));
+    expect(await screen.findByText("Install RepoHub.pkg")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Open installer docs" }));
     expect(mockOpenUrl).toHaveBeenCalledWith(
       "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks",
     );

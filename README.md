@@ -40,7 +40,7 @@ The app resolves the harness workspace through `KM_REPO_TASKS_ROOT` first, then 
 
 ## New-machine install with km-repo-tasks
 
-Most operators do **not** need this source repo. If you use RepoHub to work on other applications, download the latest DMG from [GitHub Releases](https://github.com/spletnik/repohub-gui/releases/latest), install/copy `RepoHub GUI.app` to `~/Applications/RepoHub GUI.app`, then run `RepoHub Prerequisites.pkg` from the DMG when the release includes it. The prerequisite PKG installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe; it never writes SSH keys, GitHub credentials, Pi auth files, provider config, or secrets. After it finishes, clone `km-repo-tasks` and run the lightweight harness check:
+Most operators do **not** need this source repo. If you use RepoHub to work on other applications, download the latest `Install.RepoHub_<version>_<arch>.pkg` installer from [GitHub Releases](https://github.com/spletnik/repohub-gui/releases/latest), verify its published `sha256`, then run the one-step `Install RepoHub.pkg` flow. The unified installer installs `RepoHub GUI.app` to `/Applications/RepoHub GUI.app` and installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe; it never writes SSH keys, GitHub credentials, Pi auth files, provider config, or secrets. After it finishes, clone `km-repo-tasks` and run the lightweight harness check:
 
 ```bash
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
@@ -50,13 +50,13 @@ scripts/bootstrap-repohub-machine.sh
 nohup ~/Applications/RepoHub\ GUI.app/Contents/MacOS/repohub-gui >/tmp/repohub-gui-prod.log 2>&1 &
 ```
 
-Release assets use the canonical uploaded name `RepoHub.GUI_<version>_aarch64.dmg` for current Apple Silicon builds. Verify the downloaded file against the `sha256` value published in the release body before opening it:
+Unified installer assets use the canonical uploaded name `Install.RepoHub_<version>_aarch64.pkg` for current Apple Silicon builds. Verify the downloaded file against the `sha256` value published in the release body before opening it:
 
 ```bash
-shasum -a 256 ~/Downloads/RepoHub.GUI_<version>_aarch64.dmg
+shasum -a 256 ~/Downloads/Install.RepoHub_<version>_aarch64.pkg
 ```
 
-If the release notes say the build is not notarized, macOS may require an explicit operator trust decision on first open. Broad distribution, notarization, tags, and GitHub release publication remain maintainer/operator-gated.
+DMG artifacts remain available for maintainer/support flows that need to inspect or hand off the app bundle directly, but normal operators should run the unified installer first and use startup readiness only to recheck software, auth, model, and workspace configuration. If the release notes say the build is not notarized, macOS may require an explicit operator trust decision on first open. Broad distribution, notarization, tags, and GitHub release publication remain maintainer/operator-gated.
 
 The full operator-facing guide lives in `km-repo-tasks/docs/install-new-machine.md`.
 
@@ -156,7 +156,14 @@ The full production smoke bridge (`scripts/launch_prod_smoke_bridge.sh`) is stil
 
 ## Release/local beta DMG packaging
 
-Use [`package-release-dmg.sh`](package-release-dmg.sh) for local beta and release-candidate DMG handoff artifacts. The helper builds through the production path, installs/signs the app with [`install-prod.sh`](install-prod.sh), creates the canonical `RepoHub.GUI_<version>_<arch>.dmg` from that installed app, mounts the DMG, verifies the mounted app signature/version, and prints a SHA-256 checksum.
+Use [`scripts/package-unified-installer-pkg.sh`](scripts/package-unified-installer-pkg.sh) for the normal one-step macOS installer handoff. The helper builds through the production path, installs/signs the app into a package payload, reuses the audited prerequisite setup helper in the PKG postinstall step, and prints a SHA-256 checksum plus app/installer signature summaries.
+
+```bash
+scripts/package-unified-installer-pkg.sh --dry-run --no-sign
+scripts/package-unified-installer-pkg.sh --no-sign
+```
+
+Use [`package-release-dmg.sh`](package-release-dmg.sh) for local beta and release-candidate DMG support artifacts. The helper builds through the production path, installs/signs the app with [`install-prod.sh`](install-prod.sh), creates the canonical `RepoHub.GUI_<version>_<arch>.dmg` from that installed app, mounts the DMG, verifies the mounted app signature/version, and prints a SHA-256 checksum.
 
 Local beta versions should use prerelease names such as `0.1.5-b01` and must not be published as GitHub releases without explicit operator approval:
 
@@ -171,22 +178,18 @@ For a real release branch, pass the approved release version and `--persist-vers
 ./package-release-dmg.sh --version 0.1.5 --persist-version --sign "Developer ID Application: Example (TEAMID)"
 ```
 
-Build the companion prerequisite setup PKG directly when you need to test or hand off the installer-level prerequisite path:
+Build the lower-level prerequisite setup PKG directly only when you need a maintainer/support artifact for the prerequisite action matrix:
 
 ```bash
 scripts/package-prerequisite-pkg.sh --dry-run
 scripts/package-prerequisite-pkg.sh --no-sign
 ```
 
-Include that PKG in the verified DMG root with:
+The support DMG helper can still copy that artifact as `RepoHub Prerequisites.pkg` with `./package-release-dmg.sh --include-prerequisite-pkg --no-sign`, but this is no longer the normal operator-facing install path.
 
-```bash
-./package-release-dmg.sh --include-prerequisite-pkg --no-sign
-```
+Both PKG flows log prerequisite setup to `/var/log/repohub-prerequisites.log`, use an existing Homebrew installation for `gh`, Node/npm, and Python 3 when available, launch Apple Command Line Tools setup for Git/Python fallback, install Pi with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` after npm is ready, and leave `gh auth login` plus Pi `/login` or model setup as explicit interactive next steps.
 
-The DMG helper will copy the artifact as `RepoHub Prerequisites.pkg`. The PKG postinstall logs to `/var/log/repohub-prerequisites.log`, uses an existing Homebrew installation for `gh`, Node/npm, and Python 3 when available, launches Apple Command Line Tools setup for Git/Python fallback, installs Pi with `npm install -g --ignore-scripts @earendil-works/pi-coding-agent` after npm is ready, and leaves `gh auth login` plus Pi `/login` or model setup as explicit interactive next steps.
-
-The helper does not notarize, create tags, create GitHub releases, upload assets, or publish the prerequisite PKG. Public no-warning distribution still requires Developer ID Application signing for the app, Developer ID Installer signing for the PKG, and Apple notarization/stapling.
+The helpers do not notarize, create tags, create GitHub releases, upload assets, or publish installer artifacts. Public no-warning distribution still requires Developer ID Application signing for the app, Developer ID Installer signing for the PKG, and Apple notarization/stapling.
 
 ## Release notes
 
