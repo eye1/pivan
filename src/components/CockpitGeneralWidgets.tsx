@@ -8,11 +8,6 @@ import {
 import { LazyActivityDetails } from "./LazyActivityDetails";
 import { workspaceRelativePath } from "../utils";
 
-export interface CockpitSessionToolbarModel {
-  piSessionLabel: string | null;
-  sessionPath: string | null;
-}
-
 function formatToolInput(name: string, input: unknown): string {
   return toolInputDetail(name, input);
 }
@@ -29,25 +24,6 @@ function LargestToolResultBody({ row }: { row: LargestToolResultRow }) {
         <pre>{row.detail}</pre>
       </div>
     </div>
-  );
-}
-
-function SessionContextToolbar({ model }: { model: CockpitSessionToolbarModel }) {
-  const sessionLabel = model.piSessionLabel ?? "No live Pi session";
-  const sessionPath = model.sessionPath ?? "Session file path unavailable/loading";
-
-  return (
-    <section
-      className="cockpit-session-widget task-cockpit-session-context-toolbar"
-      aria-label="Live session context"
-    >
-      <strong className="task-cockpit-session-context-label" title={sessionLabel}>
-        {sessionLabel}
-      </strong>
-      <span className="task-cockpit-session-context-path" title={sessionPath}>
-        {sessionPath}
-      </span>
-    </section>
   );
 }
 
@@ -75,13 +51,11 @@ export function CockpitGeneralWidgets({
   piRpcActivityLog,
   aiSessionContext,
   workspaceRoot,
-  sessionToolbar,
   onOpenReadFile,
 }: {
   piRpcActivityLog: PiRpcActivityEntry[];
   aiSessionContext: AiSessionContext;
   workspaceRoot: string | null;
-  sessionToolbar: CockpitSessionToolbarModel;
   onOpenReadFile: (path: string) => void;
 }) {
   const largestToolResults = deriveLargestExactToolResults(piRpcActivityLog, 10);
@@ -97,7 +71,6 @@ export function CockpitGeneralWidgets({
 
   return (
     <div className="task-cockpit-general-stack" aria-label="General tab session overview">
-      <SessionContextToolbar model={sessionToolbar} />
       <div
         className="task-cockpit-general-grid"
         aria-label="General tab four-quadrant session overview"

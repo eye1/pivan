@@ -600,7 +600,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.queryByRole("button", { name: "Open raw friction.md" })).toBeNull();
   });
 
-  it("shows the session toolbar and largest exact Pi RPC tool results in the General tab", () => {
+  it("removes the General session toolbar and still renders the four-quadrant General widgets", () => {
     renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
@@ -696,12 +696,13 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
-    const sessionContextText = screen.getByLabelText("Live session context").textContent;
-    expect(sessionContextText).toContain("Operator label");
-    expect(sessionContextText).toContain("/ws/.pi/sessions/rpc-1.jsonl");
-    expect(sessionContextText).not.toContain("Cockpit");
-    expect(sessionContextText).not.toContain("Pi RPC");
-    expect(sessionContextText).not.toContain("Pi RPC ID");
+    // T413: the General session toolbar is removed — no Live session context label should be present
+    expect(screen.queryByLabelText("Live session context")).toBeNull();
+    // T413: the session path fallback text must not appear anywhere in General
+    expect(document.querySelector(".task-cockpit-general-stack")?.textContent).not.toContain(
+      "Session file path unavailable/loading",
+    );
+    // adjacent General content is still present
     expect(screen.getByText("Largest tool results")).toBeTruthy();
     const toolCallList = document.querySelector(".task-cockpit-largest-results-widget");
     expect(toolCallList?.textContent).toContain(
