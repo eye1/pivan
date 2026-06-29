@@ -162,6 +162,16 @@ export const harnessSlice = createSlice({
       }
     },
 
+    piRpcSessionLabelChanged(
+      state,
+      action: PayloadAction<{ cockpitSessionId: number; label: string }>,
+    ) {
+      const label = action.payload.label.trim();
+      if (!label) return;
+      state.piRpcSessionLabelByCockpitId ??= {};
+      state.piRpcSessionLabelByCockpitId[action.payload.cockpitSessionId] = label;
+    },
+
     piRpcSessionUnregistered(state, action: PayloadAction<number>) {
       const sid = action.payload;
       state.piRpcSessionLabelByCockpitId ??= {};
@@ -187,6 +197,7 @@ export const {
   harnessSessionEnded,
   liveSessionChanged: userLiveSessionChanged,
   piRpcSessionRegistered,
+  piRpcSessionLabelChanged,
   piRpcSessionUnregistered,
 } = harnessSlice.actions;
 

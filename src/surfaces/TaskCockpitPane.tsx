@@ -168,6 +168,17 @@ export function TaskCockpitPane() {
 
   const liveCockpitSessionId = useAppSelector(selectLiveCockpitSessionId);
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
+  const livePiSessionLabel = useAppSelector((s: RootState) => {
+    const sid = s.harness.liveCockpitSessionId;
+    if (sid === null) return null;
+    return s.harness.piRpcSessionLabelByCockpitId?.[sid]?.trim() || null;
+  });
+  const livePiSessionPath = useAppSelector((s: RootState) => {
+    const sid = s.harness.liveCockpitSessionId;
+    if (sid === null) return null;
+    const rpcSessionId = s.harness.piRpcSessionIdByCockpitId?.[sid];
+    return rpcSessionId ? (s.piRpc.sessions[rpcSessionId]?.activeSessionPath ?? null) : null;
+  });
   const editingNowPath = useAppSelector(selectEditingNowPath);
   const cockpitSessionFiles = useAppSelector(selectCockpitSessionFiles);
   const piRpcActivityLog = useAppSelector((s: RootState) =>
@@ -767,6 +778,13 @@ export function TaskCockpitPane() {
         piRpcActivityLog={piRpcActivityLog}
         aiSessionContext={aiSessionContext}
         workspaceRoot={workspaceRoot}
+        sessionToolbar={{
+          piSessionLabel: livePiSessionLabel,
+          taskLabel: task ? `${task.id} — ${task.slug}` : null,
+          liveCockpitSessionId,
+          livePiRpcSessionId,
+          sessionPath: livePiSessionPath,
+        }}
         onOpenReadFile={handleReadFileOpen}
       />
     );

@@ -568,7 +568,7 @@ describe("PiSessionPanel", () => {
 
   it("renames a Pi tab from the tab label affordance using the /name route", async () => {
     const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("Renamed Pi");
-    renderPiSessionPanel();
+    const { store } = renderPiSessionPanel();
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
 
     await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
@@ -578,6 +578,7 @@ describe("PiSessionPanel", () => {
     expect(previousLabel).toContain("connected");
     expect(promptSpy).toHaveBeenCalledWith("Rename Pi tab", expect.stringMatching(/^Pi \d+$/));
     expect(screen.getByText("Renamed Pi")).toBeDefined();
+    expect((store.getState() as any).harness.piRpcSessionLabelByCockpitId[7]).toBe("Renamed Pi");
     promptSpy.mockRestore();
   });
 
@@ -613,6 +614,9 @@ describe("PiSessionPanel", () => {
     fireEvent.doubleClick(screen.getByTitle("Double-click or press F2 to rename this Pi session"));
 
     expect(screen.getByText("Operator label")).toBeDefined();
+    expect((store.getState() as any).harness.piRpcSessionLabelByCockpitId[11]).toBe(
+      "Operator label",
+    );
 
     store.dispatch(
       harnessSlice.actions.piRpcSessionRegistered({

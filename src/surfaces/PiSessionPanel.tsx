@@ -5,6 +5,7 @@ import type { RootState } from "../store/store";
 import {
   userLiveSessionChanged,
   piRpcSessionRegistered,
+  piRpcSessionLabelChanged,
   piRpcSessionUnregistered,
   harnessSessionEnded,
 } from "../store/slices/harnessSlice";
@@ -233,6 +234,15 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
 
   const renamePiSession = useCallback(
     (sessionId: string, newName: string) => {
+      const registered = registeredPiTabs.find((tab) => tab.sessionId === sessionId);
+      if (registered?.cockpitSessionId !== undefined) {
+        dispatch(
+          piRpcSessionLabelChanged({
+            cockpitSessionId: registered.cockpitSessionId,
+            label: newName,
+          }),
+        );
+      }
       setPiTabs((prev) => {
         const existing = prev.find((tab) => tab.sessionId === sessionId);
         if (existing) {
@@ -240,7 +250,6 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
             tab.sessionId === sessionId ? { ...tab, label: newName } : tab,
           );
         }
-        const registered = registeredPiTabs.find((tab) => tab.sessionId === sessionId);
         return [
           ...prev,
           {
@@ -251,7 +260,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
         ];
       });
     },
-    [registeredPiTabs],
+    [dispatch, registeredPiTabs],
   );
 
   const promptRenamePiSession = useCallback(
@@ -333,7 +342,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
         setPiTabs((prev) =>
           prev.map((t) => (t.sessionId === sid ? { ...t, cockpitSessionId } : t)),
         );
-        dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sid }));
+        dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sid, label }));
         dispatch(userLiveSessionChanged(cockpitSessionId));
         dispatch(
           workspaceErrorSet(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null),

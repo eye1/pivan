@@ -599,11 +599,12 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.queryByRole("button", { name: "Open raw friction.md" })).toBeNull();
   });
 
-  it("shows all Pi RPC tool calls in the General tab", () => {
+  it("shows the session toolbar and largest exact Pi RPC tool results in the General tab", () => {
     renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
         piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+        piRpcSessionLabelByCockpitId: { 1: "Operator label" },
       },
       sessions: {
         byId: {
@@ -623,6 +624,7 @@ describe("TaskCockpitPane — with data", () => {
             status: "idle",
             activeQuestion: null,
             error: null,
+            activeSessionPath: "/ws/.pi/sessions/rpc-1.jsonl",
             activityLog: [
               {
                 type: "tool-use",
@@ -638,7 +640,13 @@ describe("TaskCockpitPane — with data", () => {
                 filePath: "/ws/repohub-gui/src/App.tsx",
                 content: "",
                 isError: false,
-                resultMeta: "10 lines · 100 chars",
+                readSize: {
+                  lines: 10,
+                  chars: 100,
+                  bytes: 2048,
+                  label: "10 lines · 100 chars · 2 KB",
+                },
+                resultMeta: "10 lines · 100 chars · 2 KB",
                 ts: 1001,
               },
               {
@@ -687,15 +695,23 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
-    expect(screen.getByText("Tool calls")).toBeTruthy();
-    const toolCallList = document.querySelector(".task-cockpit-tool-call-list");
+    expect(screen.getByLabelText("Live session context").textContent).toContain("Operator label");
+    expect(screen.getByLabelText("Live session context").textContent).toContain("Cockpit 1");
+    expect(screen.getByLabelText("Live session context").textContent).toContain("rpc-1");
+    expect(screen.getByLabelText("Live session context").textContent).toContain(
+      "/ws/.pi/sessions/rpc-1.jsonl",
+    );
+    expect(screen.getByText("Largest tool results")).toBeTruthy();
+    const toolCallList = document.querySelector(".task-cockpit-largest-results-widget");
+    expect(toolCallList?.textContent).toContain("Top 10 completed Pi RPC tool results");
+    expect(toolCallList?.textContent).toContain("read");
+    expect(toolCallList?.textContent).toContain("2 KB");
     expect(toolCallList?.textContent).toContain("bash");
     expect(toolCallList?.textContent).toContain("shell");
     expect(toolCallList?.textContent).toContain("npm test");
     expect(toolCallList?.textContent).toContain("passed");
-    expect(toolCallList?.textContent).toContain("read");
     expect(toolCallList?.textContent).toContain("edit");
-    expect(toolCallList?.textContent).toContain("write");
+    expect(toolCallList?.textContent).not.toContain("write");
     expect(screen.queryByText("Result")).toBeNull();
 
     const summary = toolCallList?.querySelector("summary");
@@ -703,9 +719,7 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(summary!);
     expect(screen.getByText("Result")).toBeTruthy();
     const inputPre = toolCallList?.querySelector(".task-cockpit-tool-call-section pre");
-    expect(inputPre?.textContent).toBe("npm test");
-    expect(inputPre?.textContent).not.toContain("command");
-    expect(toolCallList?.textContent).toContain("passed");
+    expect(inputPre?.textContent).toContain("App.tsx");
 
     expect(screen.queryByText("Files read")).toBeNull();
     expect(screen.queryByText("Files touched")).toBeNull();
