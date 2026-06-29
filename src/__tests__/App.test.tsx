@@ -230,6 +230,10 @@ vi.mock("../surfaces/PiSessionPanel", () => ({
   PiSessionShellProvider: ({ children }: { children: ReactNode }) => <>{children}</>,
 }));
 
+vi.mock("../components/WorkspaceSetupWizard", () => ({
+  WorkspaceSetupWizard: () => <div data-testid="startup-readiness-wizard" />,
+}));
+
 describe("App", () => {
   it("can be imported without throwing", async () => {
     // Dynamic import to ensure all mocks are in place

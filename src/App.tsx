@@ -28,6 +28,7 @@ import { useShellLayout } from "./hooks/useShellLayout";
 import { useAppLifecycle } from "./hooks/useAppLifecycle";
 import { useDevBridge } from "./hooks/useDevBridge";
 import { useCiFailureMonitor } from "./hooks/useCiFailureMonitor";
+import { useStartupGateState } from "./hooks/useStartupGateState";
 
 function App() {
   const dispatch = useAppDispatch();
@@ -37,6 +38,9 @@ function App() {
 
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
+  const startupGate = useStartupGateState(workspace?.root);
+  const mainAppAllowed = Boolean(workspace) && (startupGate.ready || startupGate.continuedAnyway);
+  const showStartupReadiness = !startupGate.ready || !workspace;
   const { sidebarWidth, workspaceLayoutRef, startSidebarResize } = useShellLayout();
 
   const projectTreeRef = useRef<TreeApi<ProjectTreeNode> | null>(null);
@@ -114,56 +118,61 @@ function App() {
             ["--sidebar-width" as string]: `${sidebarWidth}px`,
           }}
         >
-          {!workspace ? (
+          {showStartupReadiness ? (
             <WorkspaceSetupWizard
               onWorkspaceReady={() => {
                 void dispatch(loadWorkspaceFromCurrentDirectory());
               }}
+              onStartupReady={startupGate.markReady}
+              onContinueAnyway={startupGate.continueAnyway}
+              continuedAnyway={startupGate.continuedAnyway}
             />
           ) : null}
-          <div className={`top-layout${sidebarHidden ? " sidebar-collapsed" : ""}`}>
-            <Sidebar
-              isFileSearchVisible={isFileSearchVisible}
-              setIsFileSearchVisible={setIsFileSearchVisible}
-              fileSearchQuery={fileSearchQuery}
-              setFileSearchQuery={setFileSearchQuery}
-              fileSearchResults={fileSearchResults}
-              isSearchingFiles={isSearchingFiles}
-              projectTreeRef={projectTreeRef as RefObject<TreeApi<ProjectTreeNode> | null>}
-              fileSearchInputRef={fileSearchInputRef as RefObject<HTMLInputElement | null>}
-            />
+          {mainAppAllowed ? (
+            <div className={`top-layout${sidebarHidden ? " sidebar-collapsed" : ""}`}>
+              <Sidebar
+                isFileSearchVisible={isFileSearchVisible}
+                setIsFileSearchVisible={setIsFileSearchVisible}
+                fileSearchQuery={fileSearchQuery}
+                setFileSearchQuery={setFileSearchQuery}
+                fileSearchResults={fileSearchResults}
+                isSearchingFiles={isSearchingFiles}
+                projectTreeRef={projectTreeRef as RefObject<TreeApi<ProjectTreeNode> | null>}
+                fileSearchInputRef={fileSearchInputRef as RefObject<HTMLInputElement | null>}
+              />
 
-            <div
-              className="panel-resizer vertical-resizer"
-              onMouseDown={startSidebarResize}
-              role="separator"
-              aria-orientation="vertical"
-              aria-label="Resize sidebar"
-            >
-              <button
-                className="sidebar-collapse-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  dispatch(sidebarHiddenSet(true));
-                }}
-                title="Hide sidebar"
-                aria-label="Hide sidebar"
+              <div
+                className="panel-resizer vertical-resizer"
+                onMouseDown={startSidebarResize}
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize sidebar"
               >
-                ◀
+                <button
+                  className="sidebar-collapse-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    dispatch(sidebarHiddenSet(true));
+                  }}
+                  title="Hide sidebar"
+                  aria-label="Hide sidebar"
+                >
+                  ◀
+                </button>
+              </div>
+
+              <button
+                className="sidebar-show-toggle"
+                onClick={() => dispatch(sidebarHiddenSet(false))}
+                title="Show sidebar"
+                aria-label="Show sidebar"
+              >
+                ▶
               </button>
+
+              <EditorArea />
             </div>
-
-            <button
-              className="sidebar-show-toggle"
-              onClick={() => dispatch(sidebarHiddenSet(false))}
-              title="Show sidebar"
-              aria-label="Show sidebar"
-            >
-              ▶
-            </button>
-
-            <EditorArea />
-          </div>
+          ) : null}
         </main>
 
         <CreateEntryModal />

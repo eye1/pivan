@@ -146,6 +146,9 @@ pub(crate) fn run_prerequisite_checks(workspace_path: Option<String>) -> Prerequ
         check_gh_auth(),
         check_pi_cli(),
         check_app_identity(),
+        check_python3(),
+        check_node(),
+        check_npm(),
         check_harness_validation(workspace_path.as_deref()),
     ];
 
@@ -768,6 +771,99 @@ fn check_app_identity() -> PrerequisiteCheckResult {
             Some(RELEASE_DOCS_URL),
             true,
         ),
+    }
+}
+
+fn check_python3() -> PrerequisiteCheckResult {
+    let run = run_command("python3", &["--version"], None, Duration::from_secs(3));
+    if run.success() {
+        result!(
+            "python3",
+            "Python 3",
+            "warning",
+            "passed",
+            "Python 3 is available for workspace harness validation and helper scripts.",
+            Some(run.command.clone()),
+            Some(summarize_run(&run)),
+            None,
+            Some(INSTALL_DOCS_URL),
+            true,
+        )
+    } else {
+        result!(
+            "python3",
+            "Python 3",
+            "warning",
+            "warning",
+            "Python 3 was not available to the app. This does not block startup, but workspace helper scripts and validations may fail until Python is installed or available on PATH.",
+            Some(run.command.clone()),
+            Some(summarize_run(&run)),
+            Some("xcode-select --install  # or install Python 3 with Homebrew/pyenv"),
+            Some(INSTALL_DOCS_URL),
+            true,
+        )
+    }
+}
+
+fn check_node() -> PrerequisiteCheckResult {
+    let run = run_command("node", &["--version"], None, Duration::from_secs(3));
+    if run.success() {
+        result!(
+            "node",
+            "Node.js",
+            "warning",
+            "passed",
+            "Node.js is available for RepoHub GUI development workflows.",
+            Some(run.command.clone()),
+            Some(summarize_run(&run)),
+            None,
+            Some(INSTALL_DOCS_URL),
+            true,
+        )
+    } else {
+        result!(
+            "node",
+            "Node.js",
+            "warning",
+            "warning",
+            "Node.js was not available to the app. This does not block normal operator startup, but GUI development workflows need Node.js.",
+            Some(run.command.clone()),
+            Some(summarize_run(&run)),
+            Some("brew install node  # or install Node.js with nvm"),
+            Some(INSTALL_DOCS_URL),
+            true,
+        )
+    }
+}
+
+fn check_npm() -> PrerequisiteCheckResult {
+    let run = run_command("npm", &["--version"], None, Duration::from_secs(3));
+    if run.success() {
+        result!(
+            "npm",
+            "npm",
+            "warning",
+            "passed",
+            "npm is available for RepoHub GUI development workflows and Pi CLI installation guidance.",
+            Some(run.command.clone()),
+            Some(summarize_run(&run)),
+            None,
+            Some(INSTALL_DOCS_URL),
+            true,
+        )
+    } else {
+        result!(
+            "npm",
+            "npm",
+            "warning",
+            "warning",
+            "npm was not available to the app. This does not block normal operator startup, but GUI development workflows and the documented Pi install command need npm.",
+            Some(run.command.clone()),
+            Some(summarize_run(&run)),
+            Some("brew install node  # npm ships with Node.js"),
+            Some(INSTALL_DOCS_URL),
+            true,
+        )
     }
 }
 
