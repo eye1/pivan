@@ -102,6 +102,11 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Do not ask for a separate final approval");
     expect(prompt).toContain("After creation, provide a post-creation summary");
     expect(prompt).toContain("harness/process findings must follow the E0001 proposal guidance");
+    expect(prompt).toContain(
+      ".agents/skills/rh-task/task-state.md` Step 0 / `What counts as friction`",
+    );
+    expect(prompt).toContain("`epics/*/T*/v*/friction.md`");
+    expect(prompt).toContain("do not substitute a local prompt taxonomy");
     expect(prompt).toContain(".agents/skills/rh-task/e0001-proposals.md");
     expect(prompt).toContain("E0001 (harness-improvements) target epic distinction");
     expect(prompt).toContain("complete creation contract is the approval");
@@ -193,7 +198,13 @@ describe("guided task creation prompt", () => {
       '"confirmMessage":"Confirmation: create the task ticket as drafted."',
     );
     expect(prompt).not.toContain("final_confirmation");
-    expect(prompt).toContain("operator corrections, failed tool calls, command retries");
+    expect(prompt).toContain(
+      ".agents/skills/rh-task/task-state.md` Step 0 / `What counts as friction`",
+    );
+    expect(prompt).toContain("related task-local friction artifacts");
+    expect(prompt).toContain("`epics/*/T*/v*/friction.md`");
+    expect(prompt).toContain("do not substitute a local prompt taxonomy");
+    expect(prompt).not.toContain("operator corrections, failed tool calls, command retries");
     expect(prompt).toContain(
       "summarize the actual scan as a concise ranked findings/recommendations list",
     );

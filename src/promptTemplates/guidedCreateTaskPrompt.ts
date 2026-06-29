@@ -38,8 +38,8 @@ export function guidedCreateTaskCategoryGuidance({
     case "friction-scan":
       return [
         `Category-specific analysis: friction scan`,
-        `- Inspect at most ${frictionLookbackSessions} recent Pi sessions across this workspace; keep the scan bounded and summarize the evidence used.`,
-        "- Look for operator corrections, failed tool calls, command retries, wrong initial approaches, and research-heavy/codebase-scanning friction that indicates reusable work.",
+        `- Inspect at most ${frictionLookbackSessions} recent Pi sessions across this workspace plus related task-local friction artifacts such as \`epics/*/T*/v*/friction.md\`; keep the scan bounded and summarize the evidence used.`,
+        "- Use `.agents/skills/rh-task/task-state.md` Step 0 / `What counts as friction` as the canonical friction definition and routing source; do not substitute a local prompt taxonomy.",
         "- Before choosing a ticket, summarize the actual scan as a concise ranked findings/recommendations list with the evidence, likely time/cost waste, and proposed improvement for each high-value finding.",
         "- Classify findings by routing layer before drafting: task-scope items stay in the affected task, epic-scope work may become a task in the selected epic, and harness/process findings must follow the E0001 proposal guidance from AGENTS.md, .agents/skills/rh-task/task-state.md, and .agents/skills/rh-task/e0001-proposals.md rather than being forced into the selected epic.",
         "- Create the highest-value actionable candidate that addresses a scan finding. Do not default to scanner/tooling improvements; choose one only when the scan evidence shows the scanner/tooling gap is the primary blocker.",
