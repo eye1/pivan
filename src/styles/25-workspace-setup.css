@@ -8,6 +8,13 @@
   background: var(--bg-root);
 }
 
+.workspace-setup-wizard.startup-readiness-continued {
+  position: relative;
+  inset: auto;
+  max-height: min(48vh, 520px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
 .workspace-setup-shell {
   width: min(1360px, 100%);
   margin: 0 auto;
@@ -17,6 +24,7 @@
 }
 
 .workspace-setup-hero,
+.startup-readiness-banner,
 .workspace-setup-card,
 .workspace-prerequisites,
 .pi-readiness-panel {
@@ -129,6 +137,7 @@
   gap: 8px;
 }
 
+.startup-readiness-banner,
 .workspace-setup-card,
 .workspace-prerequisites,
 .pi-readiness-panel {
@@ -139,10 +148,66 @@
   border-radius: 12px;
 }
 
+.startup-readiness-banner,
 .workspace-setup-card,
 .workspace-prerequisites,
 .pi-readiness-panel {
   padding: 14px;
+}
+
+.startup-readiness-banner h2,
+.startup-readiness-banner p {
+  margin: 0;
+}
+
+.startup-readiness-banner h2 {
+  color: var(--text-heading);
+  font-size: 20px;
+  letter-spacing: -0.025em;
+}
+
+.startup-readiness-banner p {
+  color: var(--text-soft);
+  line-height: 1.45;
+}
+
+.startup-readiness-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.startup-readiness-blockers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.startup-readiness-blockers article {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid var(--warning-border);
+  border-radius: 10px;
+  background: var(--warning-bg);
+  color: var(--warning-fg);
+}
+
+.startup-readiness-blockers strong {
+  color: var(--text-heading);
+}
+
+.startup-readiness-blockers span {
+  width: fit-content;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.14);
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
 }
 
 .workspace-setup-card {
@@ -338,6 +403,11 @@
   background: var(--accent-strong);
 }
 
+.primary-button.danger {
+  border-color: var(--warning-border);
+  background: var(--danger-fg);
+}
+
 .primary-button:disabled {
   opacity: 0.45;
   cursor: default;
@@ -421,6 +491,12 @@
   color: var(--text-main);
   font-size: 12px;
   line-height: 1.4;
+}
+
+.workspace-setup-message.success {
+  border: 1px solid var(--success-border);
+  background: var(--success-bg);
+  color: var(--success-fg);
 }
 
 .workspace-setup-message.warning {

@@ -1,6 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useState } from "react";
 import type {
+  PiReadinessReport,
   PrerequisiteCheckReport,
   PrerequisiteCheckResult,
   WorkspaceClonePlan,
@@ -18,12 +19,17 @@ import {
   validateWorkspaceRoot,
 } from "../services/workspace";
 import { formatError } from "../lib/format";
+import { evaluateStartupReadiness } from "../lib/startupReadiness";
+import { runPiReadinessCheck } from "../services/piReadiness";
 import { PiReadinessPanel } from "./PiReadinessPanel";
 
 type SetupStep = "select" | "clone";
 
 type WorkspaceSetupWizardProps = {
   onWorkspaceReady: () => void;
+  onStartupReady?: () => void;
+  onContinueAnyway?: () => void;
+  continuedAnyway?: boolean;
 };
 
 function formatCommand(command: string[]) {
@@ -189,7 +195,12 @@ function PrerequisitePanel({
   );
 }
 
-export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardProps) {
+export function WorkspaceSetupWizard({
+  onWorkspaceReady,
+  onStartupReady,
+  onContinueAnyway,
+  continuedAnyway = false,
+}: WorkspaceSetupWizardProps) {
   const [setupState, setSetupState] = useState<WorkspaceSetupState | null>(null);
   const [step, setStep] = useState<SetupStep>("select");
   const [selectedPath, setSelectedPath] = useState("");
@@ -199,6 +210,9 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
   const [prerequisiteReport, setPrerequisiteReport] = useState<PrerequisiteCheckReport | null>(
     null,
   );
+  const [piReport, setPiReport] = useState<PiReadinessReport | null>(null);
+  const [piBusy, setPiBusy] = useState(true);
+  const [piError, setPiError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [checksBusy, setChecksBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -212,6 +226,18 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
       setMessage(formatError(error, "run prerequisite checks"));
     } finally {
       setChecksBusy(false);
+    }
+  };
+
+  const refreshPiReadiness = async () => {
+    setPiBusy(true);
+    setPiError(null);
+    try {
+      setPiReport(await runPiReadinessCheck());
+    } catch (error) {
+      setPiError(formatError(error, "check Pi readiness"));
+    } finally {
+      setPiBusy(false);
     }
   };
 
@@ -232,6 +258,7 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
           errors: [],
         });
         void refreshPrerequisites(state.workspaceRoot);
+        void refreshPiReadiness();
       })
       .catch((error) => {
         if (!cancelled) setMessage(formatError(error, "load workspace setup"));
@@ -248,6 +275,19 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
   }, [clonePlan, setupState]);
 
   const activeWorkspaceForChecks = validation?.valid ? selectedPath : setupState?.workspaceRoot;
+  const startupReadiness = evaluateStartupReadiness({
+    setupState,
+    prerequisiteReport,
+    piReport,
+    prerequisiteBusy: checksBusy,
+    piBusy,
+  });
+
+  useEffect(() => {
+    if (startupReadiness.ready && setupState?.hasWorkspace) {
+      onStartupReady?.();
+    }
+  }, [onStartupReady, setupState?.hasWorkspace, startupReadiness.ready]);
 
   const validateSelectedPath = async (path: string) => {
     const result = await validateWorkspaceRoot(path);
@@ -364,7 +404,10 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
   };
 
   return (
-    <section className="workspace-setup-wizard" aria-label="First-run workspace setup wizard">
+    <section
+      className={`workspace-setup-wizard${continuedAnyway ? " startup-readiness-continued" : ""}`}
+      aria-label="Startup readiness setup wizard"
+    >
       <div className="workspace-setup-shell">
         <header className="workspace-setup-hero">
           <div>
@@ -381,6 +424,55 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
             <li>3 Pi readiness</li>
           </ol>
         </header>
+
+        <section className="startup-readiness-banner" aria-label="Startup readiness gate">
+          <div>
+            <div className="workspace-setup-eyebrow">Startup readiness gate</div>
+            <h2>
+              {startupReadiness.ready
+                ? "Ready to open RepoHub"
+                : "Readiness checks must pass before startup"}
+            </h2>
+            <p>
+              RepoHub checks workspace, Git/GitHub, Pi RPC/model readiness, app identity, and
+              harness validation on every launch. Warning-only Python, Node.js, and npm checks stay
+              visible but do not block startup.
+            </p>
+          </div>
+          {startupReadiness.ready ? (
+            <div className="workspace-setup-message success">All strict startup checks passed.</div>
+          ) : (
+            <div className="startup-readiness-actions">
+              {startupReadiness.checking ? (
+                <span className="workspace-setup-message">Checking readiness…</span>
+              ) : null}
+              {setupState?.hasWorkspace && onContinueAnyway ? (
+                <button type="button" className="primary-button danger" onClick={onContinueAnyway}>
+                  Continue anyway for this launch
+                </button>
+              ) : null}
+            </div>
+          )}
+          {startupReadiness.blockers.length ? (
+            <div className="startup-readiness-blockers" aria-label="Startup blockers">
+              {startupReadiness.blockers.map((blocker) => (
+                <article key={`${blocker.source}:${blocker.id}`}>
+                  <strong>Startup blocker: {blocker.title}</strong>
+                  <span>{blocker.status}</span>
+                  <p>
+                    Open the matching readiness card below for details, retry, and next actions.
+                  </p>
+                </article>
+              ))}
+            </div>
+          ) : null}
+          {continuedAnyway && startupReadiness.blockers.length ? (
+            <div className="workspace-setup-message warning">
+              Continue-anyway is active for this launch only. Failed checks remain visible and
+              retryable here; they are not marked healthy.
+            </div>
+          ) : null}
+        </section>
 
         <div className="workspace-setup-content">
           <div className="workspace-setup-primary">
@@ -525,7 +617,12 @@ export function WorkspaceSetupWizard({ onWorkspaceReady }: WorkspaceSetupWizardP
           </div>
 
           <div className="workspace-setup-secondary">
-            <PiReadinessPanel />
+            <PiReadinessPanel
+              report={piReport}
+              busy={piBusy}
+              error={piError}
+              onRetry={() => void refreshPiReadiness()}
+            />
             <PrerequisitePanel
               report={prerequisiteReport}
               busy={checksBusy}

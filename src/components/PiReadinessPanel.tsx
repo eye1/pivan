@@ -90,37 +90,60 @@ function PiReadinessCheckCard({ check }: { check: PrerequisiteCheckResult }) {
   );
 }
 
-export function PiReadinessPanel() {
-  const [report, setReport] = useState<PiReadinessReport | null>(null);
-  const [busy, setBusy] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+type PiReadinessPanelProps = {
+  report?: PiReadinessReport | null;
+  busy?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
+};
+
+export function PiReadinessPanel({
+  report: controlledReport,
+  busy: controlledBusy,
+  error: controlledError,
+  onRetry,
+}: PiReadinessPanelProps = {}) {
+  const controlled =
+    controlledReport !== undefined || controlledBusy !== undefined || onRetry !== undefined;
+  const [localReport, setLocalReport] = useState<PiReadinessReport | null>(null);
+  const [localBusy, setLocalBusy] = useState(true);
+  const [localError, setLocalError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (controlled) return;
     let cancelled = false;
     void runPiReadinessCheck()
       .then((nextReport) => {
-        if (!cancelled) setReport(nextReport);
+        if (!cancelled) setLocalReport(nextReport);
       })
       .catch((readinessError: unknown) => {
-        if (!cancelled) setError(formatError(readinessError, "check Pi readiness"));
+        if (!cancelled) setLocalError(formatError(readinessError, "check Pi readiness"));
       })
       .finally(() => {
-        if (!cancelled) setBusy(false);
+        if (!cancelled) setLocalBusy(false);
       });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [controlled]);
+
+  const report = controlledReport !== undefined ? controlledReport : localReport;
+  const busy = controlledBusy !== undefined ? controlledBusy : localBusy;
+  const error = controlledError !== undefined ? controlledError : localError;
 
   const refresh = async () => {
-    setBusy(true);
-    setError(null);
+    if (onRetry) {
+      onRetry();
+      return;
+    }
+    setLocalBusy(true);
+    setLocalError(null);
     try {
-      setReport(await runPiReadinessCheck());
+      setLocalReport(await runPiReadinessCheck());
     } catch (readinessError) {
-      setError(formatError(readinessError, "check Pi readiness"));
+      setLocalError(formatError(readinessError, "check Pi readiness"));
     } finally {
-      setBusy(false);
+      setLocalBusy(false);
     }
   };
 
