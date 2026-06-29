@@ -13,6 +13,11 @@ use crate::workspace_ops::current_workspace_root;
 
 const MAX_RPC_DIFF_PAYLOAD_BYTES: usize = 200 * 1024;
 const PI_HYPA_RUNTIME_PACKAGE: &str = "npm:@hypabolic/pi-hypa@0.1.6";
+// Pi installs runtime `-e npm:...` packages into the temporary npm extension
+// project rooted at sha256("npm-")[0..8]. Keep the directory on PATH for
+// Hypa-enabled sessions so shell commands rewritten to bare `hypa ...` can
+// resolve the runtime package's node_modules/.bin shim without a global install.
+const PI_TEMPORARY_NPM_EXTENSION_HASH: &str = "f35b2129";
 
 // ── Public types ──
 
@@ -1167,7 +1172,10 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     let mut command = Command::new(&pi_bin);
     command
         .args(pi_rpc_command_args(pi_hypa_runtime_compression_enabled))
-        .env("PATH", crate::exec_env::augmented_path())
+        .env(
+            "PATH",
+            pi_rpc_child_path(pi_hypa_runtime_compression_enabled),
+        )
         .env("HYPA_PI_SKIP_CLI_INSTALL", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -1198,6 +1206,50 @@ fn pi_rpc_command_args(pi_hypa_runtime_compression_enabled: bool) -> Vec<&'stati
         vec!["-e", PI_HYPA_RUNTIME_PACKAGE, "--mode", "rpc"]
     } else {
         vec!["--mode", "rpc"]
+    }
+}
+
+fn pi_rpc_child_path(pi_hypa_runtime_compression_enabled: bool) -> String {
+    let base_path = crate::exec_env::augmented_path();
+    if !pi_hypa_runtime_compression_enabled {
+        return base_path;
+    }
+
+    prepend_path_entry(&pi_hypa_runtime_npm_bin_dir(), &base_path)
+}
+
+fn pi_hypa_runtime_npm_bin_dir() -> PathBuf {
+    pi_agent_dir()
+        .unwrap_or_else(|_| PathBuf::from(".pi/agent"))
+        .join("tmp")
+        .join("extensions")
+        .join("npm")
+        .join(PI_TEMPORARY_NPM_EXTENSION_HASH)
+        .join("node_modules")
+        .join(".bin")
+}
+
+fn prepend_path_entry(entry: &Path, base_path: &str) -> String {
+    let entry_string = entry.to_string_lossy().to_string();
+    if std::env::split_paths(base_path).any(|path| path == entry) {
+        return base_path.to_string();
+    }
+    if base_path.is_empty() {
+        return entry_string;
+    }
+
+    let mut paths = vec![entry.to_path_buf()];
+    paths.extend(std::env::split_paths(base_path));
+    std::env::join_paths(paths)
+        .map(|joined| joined.to_string_lossy().to_string())
+        .unwrap_or_else(|_| format!("{}{}{}", entry_string, path_list_separator(), base_path))
+}
+
+fn path_list_separator() -> &'static str {
+    if cfg!(windows) {
+        ";"
+    } else {
+        ":"
     }
 }
 
@@ -2694,6 +2746,36 @@ mod tests {
             pi_rpc_command_args(true),
             vec!["-e", "npm:@hypabolic/pi-hypa@0.1.6", "--mode", "rpc"]
         );
+    }
+
+    #[test]
+    fn pi_rpc_child_path_preserves_disabled_launch_path() {
+        let _env_guard = env_guard();
+        let home = tempdir().unwrap();
+        let _home = HomeGuard::set(home.path());
+        let _path = EnvVarGuard::set("PATH", "/usr/bin:/bin");
+
+        let path = pi_rpc_child_path(false);
+
+        assert!(path.contains("/usr/bin"));
+        assert!(!path.contains("tmp/extensions/npm/f35b2129/node_modules/.bin"));
+    }
+
+    #[test]
+    fn pi_rpc_child_path_adds_hypa_runtime_npm_bin_when_enabled() {
+        let _env_guard = env_guard();
+        let home = tempdir().unwrap();
+        let _home = HomeGuard::set(home.path());
+        let _path = EnvVarGuard::set("PATH", "/usr/bin:/bin");
+        let expected = home
+            .path()
+            .join(".pi/agent/tmp/extensions/npm/f35b2129/node_modules/.bin");
+
+        let path = pi_rpc_child_path(true);
+        let parts: Vec<_> = std::env::split_paths(&path).collect();
+
+        assert_eq!(parts.first(), Some(&expected));
+        assert!(path.contains("/usr/bin"));
     }
 
     #[test]
