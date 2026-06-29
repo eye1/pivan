@@ -17,6 +17,10 @@ export function commitAndPushAll(path: string, message?: string) {
   return invoke<string>("commit_and_push_all", { path, message });
 }
 
+export function commitAndPushSelected(path: string, selectedPaths: string[], message: string) {
+  return invoke<string>("commit_and_push_selected", { path, selectedPaths, message });
+}
+
 export function syncWorkspaceOnPiStart() {
   return invoke<string>("sync_workspace_on_pi_start");
 }

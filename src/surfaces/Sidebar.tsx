@@ -30,7 +30,11 @@ import {
   refreshProjectTree,
   syncDirectoryOpenState,
 } from "../store/thunks/workspaceThunks";
-import { commitAndPushRepo, loadAllGitStatus } from "../store/thunks/gitThunks";
+import {
+  commitAndPushRepo,
+  commitAndPushSelectedRepo,
+  loadAllGitStatus,
+} from "../store/thunks/gitThunks";
 import { requestHarnessGitCleanup } from "../store/harnessGitCleanupScheduler";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
 import { buildProjectTree } from "../parsers";
@@ -637,6 +641,15 @@ export function Sidebar({
                       }
                       onCommitAndPush={() =>
                         dispatch(commitAndPushRepo(repoStatus.repoRoot)).unwrap()
+                      }
+                      onCommitSelected={(selectedPaths, message) =>
+                        dispatch(
+                          commitAndPushSelectedRepo({
+                            path: repoStatus.repoRoot,
+                            selectedPaths,
+                            message,
+                          }),
+                        ).unwrap()
                       }
                     />
                   ))}

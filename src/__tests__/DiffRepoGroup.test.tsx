@@ -138,4 +138,59 @@ describe("DiffRepoGroup", () => {
 
     expect(screen.getByText("⬆")).toBeDefined();
   });
+
+  it("opens selected-file commit modal and validates message before confirming", () => {
+    render(
+      <DiffRepoGroup
+        label="km-repo-tasks (harness)"
+        repoStatus={{ ...repoStatus, repoRoot: "/ws" }}
+        selectedDiffPath={null}
+        isExpanded={true}
+        showCommitAction={true}
+        onToggleExpanded={vi.fn()}
+        onOpenDiff={vi.fn()}
+        onCommitAndPush={vi.fn().mockResolvedValue("ok")}
+        onCommitSelected={vi.fn().mockResolvedValue("selected ok")}
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText("Commit selected files in km-repo-tasks (harness)"));
+
+    expect(screen.getByRole("dialog", { name: "Commit selected harness files" })).toBeDefined();
+    expect(screen.getByDisplayValue("wip: commit selected harness files")).toBeDefined();
+    expect(screen.getByLabelText(/ai-mvps\/README.md/)).toBeChecked();
+
+    fireEvent.change(screen.getByLabelText("Commit message"), { target: { value: "   " } });
+    expect(screen.getByText("Commit selected")).toBeDisabled();
+  });
+
+  it("commits only selected modal paths with edited message", async () => {
+    const onCommitSelected = vi.fn().mockResolvedValue("selected ok");
+    render(
+      <DiffRepoGroup
+        label="km-repo-tasks (harness)"
+        repoStatus={{ ...repoStatus, repoRoot: "/ws" }}
+        selectedDiffPath={null}
+        isExpanded={true}
+        showCommitAction={true}
+        onToggleExpanded={vi.fn()}
+        onOpenDiff={vi.fn()}
+        onCommitAndPush={vi.fn().mockResolvedValue("ok")}
+        onCommitSelected={onCommitSelected}
+      />,
+    );
+
+    fireEvent.click(screen.getByLabelText("Commit selected files in km-repo-tasks (harness)"));
+    fireEvent.click(screen.getByLabelText(/ai-mvps\/new.txt/));
+    fireEvent.change(screen.getByLabelText("Commit message"), {
+      target: { value: "wip: selected files" },
+    });
+    fireEvent.click(screen.getByText("Commit selected"));
+
+    await screen.findByText("selected ok");
+    expect(onCommitSelected).toHaveBeenCalledWith(
+      ["/ws/repos/ai-mvps/README.md"],
+      "wip: selected files",
+    );
+  });
 });

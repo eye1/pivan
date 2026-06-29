@@ -5,6 +5,7 @@ import { createTestStore } from "./factories";
 import {
   loadAllGitStatus,
   commitAndPushRepo,
+  commitAndPushSelectedRepo,
   flushPendingGitSync,
   runHarnessGitCleanup,
 } from "../store/thunks/gitThunks";
@@ -13,6 +14,7 @@ const {
   mockListAllGitChanges,
   mockReadGitHeadFile,
   mockCommitAndPushAll,
+  mockCommitAndPushSelected,
   mockSyncWorkspaceOnPiStart,
   mockSyncWorkspaceOnPiTurnDone,
   mockSyncWorkspaceHarnessChanges,
@@ -22,6 +24,7 @@ const {
   mockListAllGitChanges: vi.fn(),
   mockReadGitHeadFile: vi.fn(),
   mockCommitAndPushAll: vi.fn(),
+  mockCommitAndPushSelected: vi.fn(),
   mockSyncWorkspaceOnPiStart: vi.fn(),
   mockSyncWorkspaceOnPiTurnDone: vi.fn(),
   mockSyncWorkspaceHarnessChanges: vi.fn(),
@@ -33,6 +36,8 @@ vi.mock("../services/git", () => ({
   listAllGitChanges: () => mockListAllGitChanges(),
   readGitHeadFile: (path: string) => mockReadGitHeadFile(path),
   commitAndPushAll: (path: string, message?: string) => mockCommitAndPushAll(path, message),
+  commitAndPushSelected: (path: string, selectedPaths: string[], message: string) =>
+    mockCommitAndPushSelected(path, selectedPaths, message),
   syncWorkspaceOnPiStart: () => mockSyncWorkspaceOnPiStart(),
   syncWorkspaceOnPiTurnDone: (pendingPaths: string[]) =>
     mockSyncWorkspaceOnPiTurnDone(pendingPaths),
@@ -64,6 +69,7 @@ describe("gitThunks", () => {
     mockListAllGitChanges.mockReset();
     mockReadGitHeadFile.mockReset();
     mockCommitAndPushAll.mockReset();
+    mockCommitAndPushSelected.mockReset();
     mockSyncWorkspaceOnPiStart.mockReset();
     mockSyncWorkspaceOnPiTurnDone.mockReset();
     mockSyncWorkspaceHarnessChanges.mockReset();
@@ -551,5 +557,46 @@ describe("gitThunks", () => {
     expect(state.git.selectedDiffPath).toBe("/ws/repos/km-payment/src/main.ts");
     expect(state.git.diffOriginalContent).toBe("old content");
     expect(state.git.diffModifiedContent).toBe("new content");
+  });
+
+  it("commitAndPushSelectedRepo commits selected paths and refreshes status/diff content", async () => {
+    mockCommitAndPushSelected.mockResolvedValue("Committed and pushed def456");
+    mockListAllGitChanges
+      .mockResolvedValueOnce([
+        {
+          repoRoot: "/ws",
+          branch: "main",
+          files: [{ path: "/ws/README.md", repoRelativePath: "README.md", status: "M" }],
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          repoRoot: "/ws",
+          branch: "main",
+          files: [{ path: "/ws/trace.md", repoRelativePath: "trace.md", status: "M" }],
+        },
+      ]);
+    mockReadGitHeadFile.mockResolvedValue("old trace");
+    mockReadWorkspaceFile.mockResolvedValue("new trace");
+
+    const store = createStore();
+    await store.dispatch(loadAllGitStatus());
+    const result = await store.dispatch(
+      commitAndPushSelectedRepo({
+        path: "/ws",
+        selectedPaths: ["/ws/README.md"],
+        message: "wip: selected",
+      }),
+    );
+
+    expect(result.type).toBe("git/commitAndPushSelectedRepo/fulfilled");
+    expect(mockCommitAndPushSelected).toHaveBeenCalledWith(
+      "/ws",
+      ["/ws/README.md"],
+      "wip: selected",
+    );
+    expect(mockListAllGitChanges).toHaveBeenCalledTimes(2);
+    expect(mockReadGitHeadFile).toHaveBeenCalledWith("/ws/trace.md");
+    expect(mockReadWorkspaceFile).toHaveBeenCalledWith("/ws/trace.md");
   });
 });

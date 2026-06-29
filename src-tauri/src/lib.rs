@@ -410,6 +410,18 @@ async fn commit_and_push_all(path: String, message: Option<String>) -> Result<St
 }
 
 #[tauri::command]
+async fn commit_and_push_selected(
+    path: String,
+    selected_paths: Vec<String>,
+    message: Option<String>,
+) -> Result<String, String> {
+    run_git_job("commit_and_push_selected", move || {
+        git_ops::commit_and_push_selected(path, selected_paths, message)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn sync_workspace_on_pi_start() -> Result<String, String> {
     run_git_job(
         "sync_workspace_on_pi_start",
@@ -784,6 +796,7 @@ pub fn run() {
             read_git_head_file,
             resolve_git_hub_url,
             commit_and_push_all,
+            commit_and_push_selected,
             sync_workspace_on_pi_start,
             sync_workspace_on_pi_turn_done,
             sync_workspace_harness_changes,

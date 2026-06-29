@@ -567,6 +567,13 @@
   gap: 6px;
 }
 
+.diff-commit-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
 .diff-commit-button {
   min-width: 32px;
   padding: 2px 8px;
@@ -626,6 +633,44 @@
 .diff-status-note.info {
   color: var(--text-soft);
   background: rgba(78, 81, 87, 0.18);
+}
+
+.selected-commit-modal {
+  width: min(560px, calc(100vw - 32px));
+  gap: 10px;
+}
+
+.selected-commit-file-list {
+  display: flex;
+  max-height: 260px;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.2);
+}
+
+.selected-commit-file-row {
+  display: grid;
+  grid-template-columns: auto minmax(64px, auto) minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: var(--text-main);
+  font-size: 12px;
+}
+
+.selected-commit-status {
+  color: var(--text-soft);
+  font-size: 11px;
+  text-transform: uppercase;
+}
+
+.selected-commit-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sidebar-search-input {

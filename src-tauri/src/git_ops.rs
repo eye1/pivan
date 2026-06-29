@@ -223,6 +223,70 @@ pub(crate) fn commit_and_push_all(path: String, message: Option<String>) -> Resu
     ))
 }
 
+pub(crate) fn commit_and_push_selected(
+    path: String,
+    selected_paths: Vec<String>,
+    message: Option<String>,
+) -> Result<String, String> {
+    let workspace_root = current_workspace_root()?;
+    let target_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
+    let repo_root = match resolve_git_root(&target_path)? {
+        Some(repo_root) => repo_root,
+        None => return Err("No git repository found for the current diff context.".to_string()),
+    };
+    let workspace_repo_root = resolve_git_root(&workspace_root)?
+        .ok_or_else(|| "No git repository found for the workspace root.".to_string())?;
+    if repo_root != workspace_repo_root {
+        return Err(
+            "Selected-file commits are only supported for the km-repo-tasks harness repo."
+                .to_string(),
+        );
+    }
+
+    let trimmed_message = message
+        .as_deref()
+        .unwrap_or("wip: commit selected harness files")
+        .trim();
+    if trimmed_message.is_empty() {
+        return Err("Commit message is required.".to_string());
+    }
+
+    let requested_paths =
+        selected_file_paths_to_repo_relative(&workspace_root, &repo_root, &selected_paths)?;
+    let selected_status_paths = selected_status_paths_for_commit(&repo_root, &requested_paths)?;
+    if selected_status_paths.is_empty() {
+        return Ok("No selected files had changes to commit.".to_string());
+    }
+
+    git_add_paths(&repo_root, &selected_status_paths)?;
+    if !has_staged_changes_for_paths(&repo_root, &selected_status_paths)? {
+        return Ok("Selected files already match HEAD; nothing to commit.".to_string());
+    }
+
+    let mut commit_args = vec![
+        "commit".to_string(),
+        "-m".to_string(),
+        trimmed_message.to_string(),
+        "--".to_string(),
+    ];
+    commit_args.extend(selected_status_paths.iter().cloned());
+    run_git_command_dynamic(&repo_root, &commit_args)?;
+    run_git_command(&repo_root, ["push"])?;
+
+    let short_hash = run_git(&repo_root, ["rev-parse", "--short", "HEAD"])?;
+    let subject = run_git(&repo_root, ["log", "-1", "--pretty=%s"])?;
+    let file_count = requested_paths.len();
+    let file_label = if file_count == 1 { "file" } else { "files" };
+
+    Ok(format!(
+        "Committed and pushed {} ({} selected {}). {}",
+        short_hash.trim(),
+        file_count,
+        file_label,
+        subject.trim()
+    ))
+}
+
 pub(crate) fn sync_workspace_on_pi_start() -> Result<String, String> {
     let _guard = GIT_SYNC_LOCK
         .lock()
@@ -1051,6 +1115,100 @@ fn git_add_paths(repo_root: &Path, paths: &[String]) -> Result<(), String> {
     }
 
     Ok(())
+}
+
+fn selected_file_paths_to_repo_relative(
+    workspace_root: &Path,
+    repo_root: &Path,
+    paths: &[String],
+) -> Result<Vec<String>, String> {
+    if paths.is_empty() {
+        return Err("Select at least one changed file to commit.".to_string());
+    }
+
+    let mut rel_paths = BTreeSet::new();
+    for path in paths {
+        let selected_path = ensure_workspace_path_allow_missing(workspace_root, path)?;
+        let rel = selected_path
+            .strip_prefix(workspace_root)
+            .or_else(|_| selected_path.strip_prefix(repo_root))
+            .map_err(|_| format!("Selected path is outside the harness repo: {path}"))?
+            .to_string_lossy()
+            .replace('\\', "/");
+        if rel.is_empty() || rel.starts_with("repos/") || rel == ".git" || rel.starts_with(".git/")
+        {
+            return Err(format!("Selected path is not a harness-root file: {rel}"));
+        }
+        rel_paths.insert(rel);
+    }
+
+    Ok(rel_paths.into_iter().collect())
+}
+
+fn selected_status_paths_for_commit(
+    repo_root: &Path,
+    requested_paths: &[String],
+) -> Result<Vec<String>, String> {
+    let requested = requested_paths.iter().cloned().collect::<BTreeSet<_>>();
+    let mut selected = BTreeSet::new();
+    let status_lines = workspace_status_lines(repo_root)?;
+
+    for line in status_lines {
+        if line.len() < 4 {
+            continue;
+        }
+        let raw_path = line[3..].trim().trim_end_matches('/');
+        let mut rename_parts = raw_path.split(" -> ");
+        let first_path = rename_parts
+            .next()
+            .unwrap_or(raw_path)
+            .trim_end_matches('/');
+        let final_path = rename_parts
+            .last()
+            .unwrap_or(first_path)
+            .trim_end_matches('/');
+        if requested.contains(final_path) {
+            selected.insert(final_path.to_string());
+            if final_path != first_path {
+                selected.insert(first_path.to_string());
+            }
+        }
+    }
+
+    let missing = requested.difference(&selected).cloned().collect::<Vec<_>>();
+    if !missing.is_empty() {
+        return Err(format!(
+            "Selected path(s) have no current harness changes: {}",
+            missing.join(", ")
+        ));
+    }
+
+    Ok(selected.into_iter().collect())
+}
+
+fn has_staged_changes_for_paths(repo_root: &Path, paths: &[String]) -> Result<bool, String> {
+    let mut args = vec![
+        "diff".to_string(),
+        "--cached".to_string(),
+        "--quiet".to_string(),
+        "--".to_string(),
+    ];
+    args.extend(paths.iter().cloned());
+    let output = Command::new("git")
+        .arg("-C")
+        .arg(repo_root)
+        .args(args)
+        .output()
+        .map_err(|err| format!("Failed to run git in {}: {}", repo_root.display(), err))?;
+    match output.status.code() {
+        Some(0) => Ok(false),
+        Some(1) => Ok(true),
+        _ => Err(format!(
+            "Git command failed in {}: {}",
+            repo_root.display(),
+            String::from_utf8_lossy(&output.stderr).trim()
+        )),
+    }
 }
 
 fn has_staged_changes(repo_root: &Path) -> Result<bool, String> {
@@ -3107,6 +3265,93 @@ mod tests {
         assert_eq!(statuses[0].files[0].repo_relative_path, "README.md");
     }
 
+    #[test]
+    fn test_commit_and_push_selected_commits_only_requested_harness_files() {
+        let _env_guard = crate::test_support::env_guard();
+        let workspace = init_workspace(false);
+        let _remote = attach_bare_origin(workspace.path());
+        std::env::set_var("KM_REPO_TASKS_ROOT", workspace.path());
+
+        fs::write(workspace.path().join("README.md"), "selected edit\n").unwrap();
+        fs::write(workspace.path().join("selected-new.md"), "selected new\n").unwrap();
+        fs::remove_file(workspace.path().join(".gitignore")).unwrap();
+        fs::write(workspace.path().join("operator-notes.md"), "leave dirty\n").unwrap();
+
+        let message = commit_and_push_selected(
+            workspace.path().display().to_string(),
+            vec![
+                workspace.path().join("README.md").display().to_string(),
+                workspace
+                    .path()
+                    .join("selected-new.md")
+                    .display()
+                    .to_string(),
+                workspace.path().join(".gitignore").display().to_string(),
+            ],
+            Some("test: selected harness files".to_string()),
+        )
+        .unwrap();
+
+        std::env::remove_var("KM_REPO_TASKS_ROOT");
+        assert!(
+            message.contains("3 selected files"),
+            "unexpected message: {message}"
+        );
+        assert_eq!(
+            run_git(workspace.path(), ["log", "-1", "--pretty=%s"])
+                .unwrap()
+                .trim(),
+            "test: selected harness files"
+        );
+        let status = run_git(
+            workspace.path(),
+            ["status", "--porcelain=v1", "--untracked-files=all"],
+        )
+        .unwrap();
+        assert!(
+            status.contains("?? operator-notes.md"),
+            "unselected file should remain dirty: {status}"
+        );
+        assert!(
+            !status.contains("README.md")
+                && !status.contains("selected-new.md")
+                && !status.contains(".gitignore"),
+            "selected files should be clean: {status}"
+        );
+    }
+
+    #[test]
+    fn test_commit_and_push_selected_rejects_nested_repo_paths() {
+        let _env_guard = crate::test_support::env_guard();
+        let workspace = init_workspace(true);
+        let nested = init_nested_repo(workspace.path(), "km-payment");
+        let _remote = attach_bare_origin(workspace.path());
+        std::env::set_var("KM_REPO_TASKS_ROOT", workspace.path());
+        fs::write(nested.join("src/main.ts"), "dirty nested\n").unwrap();
+
+        let err = commit_and_push_selected(
+            nested.display().to_string(),
+            vec![nested.join("src/main.ts").display().to_string()],
+            Some("test: nested".to_string()),
+        )
+        .unwrap_err();
+
+        std::env::remove_var("KM_REPO_TASKS_ROOT");
+        assert!(err.contains("only supported for the km-repo-tasks harness repo"));
+    }
+
+    #[test]
+    fn test_selected_status_paths_include_rename_source() {
+        let workspace = init_workspace(false);
+        git_ok(workspace.path(), &["mv", "README.md", "NOTES.md"]);
+
+        let selected =
+            selected_status_paths_for_commit(workspace.path(), &["NOTES.md".to_string()]).unwrap();
+
+        assert!(selected.contains(&"NOTES.md".to_string()));
+        assert!(selected.contains(&"README.md".to_string()));
+    }
+
     fn init_generated_sync_workspace() -> TempDir {
         let workspace = init_workspace(false);
         write_fake_sync_script(workspace.path());
@@ -3176,6 +3421,7 @@ print(f"synced {epic} {task}")
     fn init_workspace(with_repos_dir: bool) -> TempDir {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir_all(dir.path().join("epics")).unwrap();
+        fs::create_dir_all(dir.path().join("scripts/agent")).unwrap();
         if with_repos_dir {
             fs::create_dir_all(dir.path().join("repos")).unwrap();
         }

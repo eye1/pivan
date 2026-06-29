@@ -3,13 +3,14 @@ import {
   listAllGitChanges,
   readGitHeadFile,
   commitAndPushAll,
+  commitAndPushSelected,
   syncWorkspaceOnPiStart,
   syncWorkspaceOnPiTurnDone,
   syncWorkspaceHarnessChanges,
 } from "../../services/git";
 import { readWorkspaceFile } from "../../services/workspace";
 import type { OpenTab } from "../../types";
-import type { RootState } from "../store";
+import type { AppDispatch, RootState } from "../store";
 import {
   allReposGitLoadStarted,
   allReposGitStatusLoaded,
@@ -443,18 +444,40 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
   },
 );
 
+async function refreshGitStatusAndSelectedDiff(
+  dispatch: AppDispatch,
+  getState: () => unknown,
+): Promise<void> {
+  await dispatch(loadAllGitStatus());
+
+  const state = getState() as RootState;
+  const selectedDiffPath = state.git.selectedDiffPath;
+  if (selectedDiffPath) {
+    const openTabs = Object.values(state.tabs.byId);
+    await dispatch(loadDiff({ path: selectedDiffPath, openTabs }));
+  }
+}
+
 export const commitAndPushRepo = createAsyncThunk<string, string>(
   "git/commitAndPushRepo",
   async (path, { dispatch, getState }) => {
     const result = await commitAndPushAll(path, "wip: commit all uncommitted files");
-    await dispatch(loadAllGitStatus());
+    await refreshGitStatusAndSelectedDiff(dispatch as AppDispatch, getState);
+    return result;
+  },
+);
 
-    const state = getState() as RootState;
-    const selectedDiffPath = state.git.selectedDiffPath;
-    if (selectedDiffPath) {
-      const openTabs = Object.values(state.tabs.byId);
-      await dispatch(loadDiff({ path: selectedDiffPath, openTabs }));
-    }
+export type CommitAndPushSelectedRepoPayload = {
+  path: string;
+  selectedPaths: string[];
+  message: string;
+};
+
+export const commitAndPushSelectedRepo = createAsyncThunk<string, CommitAndPushSelectedRepoPayload>(
+  "git/commitAndPushSelectedRepo",
+  async ({ path, selectedPaths, message }, { dispatch, getState }) => {
+    const result = await commitAndPushSelected(path, selectedPaths, message);
+    await refreshGitStatusAndSelectedDiff(dispatch as AppDispatch, getState);
     return result;
   },
 );

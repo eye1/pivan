@@ -4,6 +4,7 @@ import {
   readGitHeadFile,
   resolveGitHubUrl,
   commitAndPushAll,
+  commitAndPushSelected,
   syncWorkspaceOnPiStart,
   syncWorkspaceOnPiTurnDone,
   syncWorkspaceHarnessChanges,
@@ -65,6 +66,7 @@ describe("service invoke wrappers", () => {
     mockInvoke.mockResolvedValueOnce("head");
     mockInvoke.mockResolvedValueOnce("https://github.com/org/repo");
     mockInvoke.mockResolvedValueOnce("done");
+    mockInvoke.mockResolvedValueOnce("selected done");
     mockInvoke.mockResolvedValueOnce("pulled");
     mockInvoke.mockResolvedValueOnce("synced");
     mockInvoke.mockResolvedValueOnce("cleaned");
@@ -75,6 +77,9 @@ describe("service invoke wrappers", () => {
     await expect(readGitHeadFile("/repo/file.ts")).resolves.toBe("head");
     await expect(resolveGitHubUrl("/repo/file.ts")).resolves.toBe("https://github.com/org/repo");
     await expect(commitAndPushAll("/repo", "message")).resolves.toBe("done");
+    await expect(
+      commitAndPushSelected("/repo", ["/repo/README.md"], "selected message"),
+    ).resolves.toBe("selected done");
     await expect(syncWorkspaceOnPiStart()).resolves.toBe("pulled");
     await expect(syncWorkspaceOnPiTurnDone(["/repo/README.md"])).resolves.toBe("synced");
     await expect(syncWorkspaceHarnessChanges()).resolves.toBe("cleaned");
@@ -86,11 +91,16 @@ describe("service invoke wrappers", () => {
       path: "/repo",
       message: "message",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(5, "sync_workspace_on_pi_start");
-    expect(mockInvoke).toHaveBeenNthCalledWith(6, "sync_workspace_on_pi_turn_done", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(5, "commit_and_push_selected", {
+      path: "/repo",
+      selectedPaths: ["/repo/README.md"],
+      message: "selected message",
+    });
+    expect(mockInvoke).toHaveBeenNthCalledWith(6, "sync_workspace_on_pi_start");
+    expect(mockInvoke).toHaveBeenNthCalledWith(7, "sync_workspace_on_pi_turn_done", {
       pendingPaths: ["/repo/README.md"],
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(7, "sync_workspace_harness_changes");
+    expect(mockInvoke).toHaveBeenNthCalledWith(8, "sync_workspace_harness_changes");
   });
 
   it("calls workspace commands with the expected payloads", async () => {

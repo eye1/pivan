@@ -1,8 +1,11 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { isNewGitStatus } from "../parsers";
 import type { GitChangedFile, GitRepoStatus } from "../types";
+import { formatError } from "../lib/format";
 import { useCommitAndPushAction } from "../hooks/useCommitAndPushAction";
 import { DiffFileListItem } from "./DiffFileListItem";
+
+const DEFAULT_SELECTED_COMMIT_MESSAGE = "wip: commit selected harness files";
 
 function formatTrackingSummary(repoStatus: GitRepoStatus): string | null {
   const parts: string[] = [];
@@ -10,6 +13,16 @@ function formatTrackingSummary(repoStatus: GitRepoStatus): string | null {
   if (repoStatus.aheadBy && repoStatus.aheadBy > 0) parts.push(`↑${repoStatus.aheadBy}`);
   if (repoStatus.behindBy && repoStatus.behindBy > 0) parts.push(`↓${repoStatus.behindBy}`);
   return parts.length > 0 ? parts.join(" ") : null;
+}
+
+function statusLabel(file: GitChangedFile): string {
+  const status = file.status.trim();
+  if (status === "??") return "new";
+  if (status === "A") return "added";
+  if (status === "D") return "deleted";
+  if (status === "M") return "modified";
+  if (status === "R") return "renamed";
+  return status || "changed";
 }
 
 export function DiffRepoGroup({
@@ -22,6 +35,7 @@ export function DiffRepoGroup({
   onOpenDiff,
   onRevealFile,
   onCommitAndPush,
+  onCommitSelected,
 }: {
   label: string;
   repoStatus: GitRepoStatus;
@@ -32,6 +46,7 @@ export function DiffRepoGroup({
   onOpenDiff: (file: GitChangedFile) => void;
   onRevealFile?: (file: GitChangedFile) => void;
   onCommitAndPush: () => Promise<string>;
+  onCommitSelected?: (paths: string[], message: string) => Promise<string>;
 }) {
   const groupedFiles = useMemo(
     () => ({
@@ -43,7 +58,67 @@ export function DiffRepoGroup({
 
   const { isCommittingAll, commitNotice, handleCommitAndPushAll } =
     useCommitAndPushAction(onCommitAndPush);
+  const [selectedModalOpen, setSelectedModalOpen] = useState(false);
+  const [selectedPaths, setSelectedPaths] = useState<Set<string>>(new Set());
+  const [selectedCommitMessage, setSelectedCommitMessage] = useState(
+    DEFAULT_SELECTED_COMMIT_MESSAGE,
+  );
+  const [selectedCommitError, setSelectedCommitError] = useState<string | null>(null);
+  const [selectedCommitNotice, setSelectedCommitNotice] = useState<string | null>(null);
+  const [isCommittingSelected, setIsCommittingSelected] = useState(false);
   const trackingSummary = formatTrackingSummary(repoStatus);
+  const activeNotice = selectedCommitNotice
+    ? { tone: "success" as const, message: selectedCommitNotice }
+    : commitNotice;
+  const selectedCount = selectedPaths.size;
+  const trimmedSelectedMessage = selectedCommitMessage.trim();
+  const canCommitSelected =
+    selectedCount > 0 && trimmedSelectedMessage.length > 0 && !isCommittingSelected;
+
+  const openSelectedCommitModal = () => {
+    setSelectedPaths(new Set(repoStatus.files.map((file) => file.path)));
+    setSelectedCommitMessage(DEFAULT_SELECTED_COMMIT_MESSAGE);
+    setSelectedCommitError(null);
+    setSelectedCommitNotice(null);
+    setSelectedModalOpen(true);
+  };
+
+  const toggleSelectedPath = (path: string) => {
+    setSelectedCommitError(null);
+    setSelectedPaths((prev) => {
+      const next = new Set(prev);
+      if (next.has(path)) {
+        next.delete(path);
+      } else {
+        next.add(path);
+      }
+      return next;
+    });
+  };
+
+  const handleSelectedCommit = async () => {
+    if (!onCommitSelected || isCommittingSelected) return;
+    if (selectedCount === 0) {
+      setSelectedCommitError("Choose at least one changed file to commit.");
+      return;
+    }
+    if (!trimmedSelectedMessage) {
+      setSelectedCommitError("Enter a commit message.");
+      return;
+    }
+
+    setIsCommittingSelected(true);
+    setSelectedCommitError(null);
+    try {
+      const result = await onCommitSelected(Array.from(selectedPaths), trimmedSelectedMessage);
+      setSelectedCommitNotice(result);
+      setSelectedModalOpen(false);
+    } catch (error) {
+      setSelectedCommitError(formatError(error, "commit selected files"));
+    } finally {
+      setIsCommittingSelected(false);
+    }
+  };
 
   return (
     <section className={`diff-repo-group${isExpanded ? " expanded" : " collapsed"}`}>
@@ -85,30 +160,57 @@ export function DiffRepoGroup({
           </span>
         </button>
         {showCommitAction ? (
-          <button
-            className={
-              isCommittingAll
-                ? "secondary-button compact-button diff-commit-button in-progress"
-                : "secondary-button compact-button diff-commit-button"
-            }
-            onClick={() => {
-              void handleCommitAndPushAll();
-            }}
-            disabled={isCommittingAll || repoStatus.files.length === 0}
-            title={`Commit and push changes in ${label}`}
-          >
-            {isCommittingAll ? (
-              <span className="diff-commit-button-label">
-                <span className="button-spinner" aria-hidden="true" /> Committing…
-              </span>
-            ) : (
-              "⬆"
-            )}
-          </button>
+          <div className="diff-commit-actions" aria-label={`Commit actions for ${label}`}>
+            {onCommitSelected ? (
+              <button
+                type="button"
+                className={
+                  isCommittingSelected
+                    ? "secondary-button compact-button diff-commit-button in-progress"
+                    : "secondary-button compact-button diff-commit-button"
+                }
+                onClick={openSelectedCommitModal}
+                disabled={isCommittingAll || isCommittingSelected || repoStatus.files.length === 0}
+                title={`Commit selected files in ${label}`}
+                aria-label={`Commit selected files in ${label}`}
+              >
+                {isCommittingSelected ? (
+                  <span className="diff-commit-button-label">
+                    <span className="button-spinner" aria-hidden="true" /> Selected…
+                  </span>
+                ) : (
+                  "☑"
+                )}
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={
+                isCommittingAll
+                  ? "secondary-button compact-button diff-commit-button in-progress"
+                  : "secondary-button compact-button diff-commit-button"
+              }
+              onClick={() => {
+                setSelectedCommitNotice(null);
+                void handleCommitAndPushAll();
+              }}
+              disabled={isCommittingAll || isCommittingSelected || repoStatus.files.length === 0}
+              title={`Commit and push all changes in ${label}`}
+              aria-label={`Commit and push all changes in ${label}`}
+            >
+              {isCommittingAll ? (
+                <span className="diff-commit-button-label">
+                  <span className="button-spinner" aria-hidden="true" /> Committing…
+                </span>
+              ) : (
+                "⬆"
+              )}
+            </button>
+          </div>
         ) : null}
       </div>
-      {commitNotice ? (
-        <div className={`diff-status-note ${commitNotice.tone}`}>{commitNotice.message}</div>
+      {activeNotice ? (
+        <div className={`diff-status-note ${activeNotice.tone}`}>{activeNotice.message}</div>
       ) : null}
       <div className="diff-repo-path" title={repoStatus.repoRoot}>
         {repoStatus.repoRoot}
@@ -152,6 +254,72 @@ export function DiffRepoGroup({
                 </ul>
               )}
             </section>
+          </div>
+        </div>
+      ) : null}
+      {selectedModalOpen ? (
+        <div className="modal-backdrop" role="presentation">
+          <div
+            className="modal-card selected-commit-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="selected-commit-title"
+          >
+            <h2 id="selected-commit-title" className="modal-title">
+              Commit selected harness files
+            </h2>
+            <p className="modal-help-text">
+              Choose the changed files to include. Unselected harness files remain dirty after the
+              commit and push.
+            </p>
+            <label className="modal-label">
+              Commit message
+              <input
+                className="modal-input"
+                value={selectedCommitMessage}
+                onChange={(event) => {
+                  setSelectedCommitMessage(event.target.value);
+                  setSelectedCommitError(null);
+                }}
+                disabled={isCommittingSelected}
+              />
+            </label>
+            <div className="selected-commit-file-list" aria-label="Changed harness files">
+              {repoStatus.files.map((file) => (
+                <label key={file.path} className="selected-commit-file-row">
+                  <input
+                    type="checkbox"
+                    checked={selectedPaths.has(file.path)}
+                    onChange={() => toggleSelectedPath(file.path)}
+                    disabled={isCommittingSelected}
+                  />
+                  <span className="selected-commit-status">{statusLabel(file)}</span>
+                  <span className="selected-commit-path">{file.repoRelativePath}</span>
+                </label>
+              ))}
+            </div>
+            <p className="modal-help-text">{selectedCount} selected</p>
+            {selectedCommitError ? <p className="modal-error">{selectedCommitError}</p> : null}
+            <div className="modal-actions">
+              <button
+                type="button"
+                className="secondary-button compact-button"
+                onClick={() => setSelectedModalOpen(false)}
+                disabled={isCommittingSelected}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="primary-button compact-button"
+                onClick={() => {
+                  void handleSelectedCommit();
+                }}
+                disabled={!canCommitSelected}
+              >
+                {isCommittingSelected ? "Committing…" : "Commit selected"}
+              </button>
+            </div>
           </div>
         </div>
       ) : null}
