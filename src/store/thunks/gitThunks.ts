@@ -22,7 +22,7 @@ import {
   gitSyncSucceeded,
   gitSyncFailed,
 } from "../slices/gitSlice";
-import { notificationPush, workspaceErrorSet } from "../slices/uiPrefsSlice";
+import { notificationDismiss, notificationPush, workspaceErrorSet } from "../slices/uiPrefsSlice";
 import {
   networkAvailabilityCleared,
   networkUnavailableDetected,
@@ -37,16 +37,20 @@ import { refreshWorkspaceSummary } from "./workspaceThunks";
 
 const GIT_STATUS_THROTTLE_MS = 10_000;
 const HARNESS_CLEANUP_TRANSIENT_INFO_AUTO_DISMISS_MS = 8_000;
+const PI_TURN_DONE_GIT_SYNC_TRANSIENT_INFO_AUTO_DISMISS_MS = 8_000;
 const HARNESS_CLEANUP_INDEX_LOCK_INFO_MESSAGE =
   "Another Git process is holding .git/index.lock during harness cleanup. RepoHub will retry automatically; no action is needed unless this keeps happening.";
 const HARNESS_CLEANUP_UNPUSHED_COMMITS_INFO_MESSAGE =
   "The primary RepoHub checkout has an unpushed local commit, so harness cleanup paused before moving main. RepoHub will retry automatically; no action is needed unless this keeps happening.";
+const PI_TURN_DONE_DIRTY_REBASE_INFO_MESSAGE =
+  "The primary RepoHub checkout is temporarily busy with local changes, so Pi git sync paused. RepoHub will retry automatically; no action is needed unless this keeps happening.";
 let gitStatusScanInFlight = false;
 let gitStatusScanRerunRequested = false;
 let lastGitStatusScanStartedAt = Number.NEGATIVE_INFINITY;
 let scheduledGitStatusScan: ReturnType<typeof setTimeout> | null = null;
 
 type HarnessCleanupTransientKind = "index-lock" | "unpushed-commits";
+type NativePiTurnDoneGitSyncTransientKind = "dirty-rebase";
 
 interface HarnessCleanupTransientEpisode {
   kind: HarnessCleanupTransientKind;
@@ -54,10 +58,28 @@ interface HarnessCleanupTransientEpisode {
   noticeShown: boolean;
 }
 
+interface NativePiTurnDoneGitSyncTransientEpisode {
+  kind: NativePiTurnDoneGitSyncTransientKind;
+  consecutiveFailures: number;
+  noticeShown: boolean;
+  noticeId: string | null;
+}
+
 let harnessCleanupTransientEpisode: HarnessCleanupTransientEpisode | null = null;
+let nativePiTurnDoneGitSyncTransientEpisode: NativePiTurnDoneGitSyncTransientEpisode | null = null;
 
 function resetHarnessCleanupTransientEpisode() {
   harnessCleanupTransientEpisode = null;
+}
+
+function resetNativePiTurnDoneGitSyncTransientEpisode(
+  dispatch?: (action: ReturnType<typeof notificationDismiss>) => void,
+) {
+  const noticeId = nativePiTurnDoneGitSyncTransientEpisode?.noticeId;
+  if (noticeId && dispatch) {
+    dispatch(notificationDismiss(noticeId));
+  }
+  nativePiTurnDoneGitSyncTransientEpisode = null;
 }
 
 function classifyHarnessCleanupTransientError(error: unknown): HarnessCleanupTransientKind | null {
@@ -78,6 +100,21 @@ function classifyHarnessCleanupTransientError(error: unknown): HarnessCleanupTra
     return "unpushed-commits";
   }
   return null;
+}
+
+function classifyNativePiTurnDoneGitSyncTransientError(
+  error: unknown,
+): NativePiTurnDoneGitSyncTransientKind | null {
+  const rawMessage = error instanceof Error ? error.message : String(error);
+  const normalizedMessage = rawMessage.replace(/\\/g, "/").toLowerCase();
+  const isPullRebaseRefusal =
+    normalizedMessage.includes("cannot pull with rebase") ||
+    normalizedMessage.includes("cannot rebase");
+  const hasDirtyWorktreeReason =
+    normalizedMessage.includes("unstaged changes") ||
+    normalizedMessage.includes("uncommitted changes") ||
+    normalizedMessage.includes("your index contains uncommitted changes");
+  return isPullRebaseRefusal && hasDirtyWorktreeReason ? "dirty-rebase" : null;
 }
 
 export const loadAllGitStatus = createAsyncThunk<
@@ -213,6 +250,9 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
     if (!isNativePiGitSyncEnabled()) return;
 
     const state = getState() as RootState;
+    if (state.git.lastGitSyncAttemptAt === null) {
+      resetNativePiTurnDoneGitSyncTransientEpisode(dispatch);
+    }
     if (state.git.isGitSyncRunning) return;
 
     const pendingPaths = selectEligiblePendingGitSyncPaths(state);
@@ -235,6 +275,7 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
       });
       dispatch(gitSyncSucceeded({ paths: pendingPaths }));
       dispatch(networkAvailabilityCleared({ checkedAt: Date.now() }));
+      resetNativePiTurnDoneGitSyncTransientEpisode(dispatch);
       if (message.startsWith("⚠️")) {
         dispatch(
           notificationPush({
@@ -253,22 +294,52 @@ export const flushPendingGitSync = createAsyncThunk<void, { sessionId: string }>
       });
       dispatch(gitSyncFailed());
       const message = error instanceof Error ? error.message : String(error);
-      const networkFailure = classifyNetworkFailure(error);
-      if (networkFailure) {
-        dispatch(
-          networkUnavailableDetected({
-            classification: networkFailure,
-            sourceAction: "Pi git sync",
-          }),
-        );
+      const transientKind = classifyNativePiTurnDoneGitSyncTransientError(error);
+      if (transientKind !== null) {
+        if (nativePiTurnDoneGitSyncTransientEpisode?.kind === transientKind) {
+          nativePiTurnDoneGitSyncTransientEpisode.consecutiveFailures += 1;
+        } else {
+          nativePiTurnDoneGitSyncTransientEpisode = {
+            kind: transientKind,
+            consecutiveFailures: 1,
+            noticeShown: false,
+            noticeId: null,
+          };
+        }
+        const episode = nativePiTurnDoneGitSyncTransientEpisode;
+        if (episode.consecutiveFailures >= 2 && !episode.noticeShown) {
+          const noticeId = `pi-git-sync:${transientKind}:${sessionId}:${Date.now()}`;
+          episode.noticeShown = true;
+          episode.noticeId = noticeId;
+          dispatch(
+            notificationPush({
+              id: noticeId,
+              type: "info",
+              message: PI_TURN_DONE_DIRTY_REBASE_INFO_MESSAGE,
+              autoDismissMs: PI_TURN_DONE_GIT_SYNC_TRANSIENT_INFO_AUTO_DISMISS_MS,
+            }),
+          );
+        }
       } else {
-        dispatch(
-          notificationPush({
-            id: `pi-git-sync:${sessionId}:${Date.now()}`,
-            type: "error",
-            message: `Pi git sync failed: ${message}`,
-          }),
-        );
+        const networkFailure = classifyNetworkFailure(error);
+        if (networkFailure) {
+          resetNativePiTurnDoneGitSyncTransientEpisode(dispatch);
+          dispatch(
+            networkUnavailableDetected({
+              classification: networkFailure,
+              sourceAction: "Pi git sync",
+            }),
+          );
+        } else {
+          resetNativePiTurnDoneGitSyncTransientEpisode(dispatch);
+          dispatch(
+            notificationPush({
+              id: `pi-git-sync:${sessionId}:${Date.now()}`,
+              type: "error",
+              message: `Pi git sync failed: ${message}`,
+            }),
+          );
+        }
       }
       await dispatch(loadAllGitStatus({ background: true }));
     }

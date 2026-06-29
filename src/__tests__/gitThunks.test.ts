@@ -54,11 +54,21 @@ const INDEX_LOCK_ERROR =
   "Git command failed in /ws: fatal: Unable to create '/ws/.git/index.lock': File exists. Another git process seems to be running in this repository.";
 const UNPUSHED_COMMITS_ERROR =
   "Primary checkout has 1 unpushed commit(s); refusing to move main before harness sync.";
+const DIRTY_REBASE_ERROR =
+  "Git command failed in /ws: error: cannot pull with rebase: You have unstaged changes.";
 
 describe("gitThunks", () => {
   beforeEach(() => {
     vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "1");
     vi.clearAllMocks();
+    mockListAllGitChanges.mockReset();
+    mockReadGitHeadFile.mockReset();
+    mockCommitAndPushAll.mockReset();
+    mockSyncWorkspaceOnPiStart.mockReset();
+    mockSyncWorkspaceOnPiTurnDone.mockReset();
+    mockSyncWorkspaceHarnessChanges.mockReset();
+    mockReadWorkspaceFile.mockReset();
+    mockScanCurrentWorkspace.mockReset();
     mockScanCurrentWorkspace.mockResolvedValue({ root: "/ws", epics: [], repos: [] });
     mockSyncWorkspaceOnPiStart.mockResolvedValue("Workspace already up to date.");
   });
@@ -194,6 +204,87 @@ describe("gitThunks", () => {
     expect(store.getState().uiPrefs.notifications[0]?.message).toBe(
       "Pi git sync failed: push failed",
     );
+  });
+
+  it("flushPendingGitSync suppresses the first transient dirty-rebase failure", async () => {
+    mockSyncWorkspaceOnPiTurnDone.mockRejectedValue(new Error(DIRTY_REBASE_ERROR));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
+
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+
+    expect(store.getState().git.pendingGitSyncPaths).toEqual(["/ws/README.md"]);
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(mockListAllGitChanges).toHaveBeenCalledTimes(1);
+  });
+
+  it("flushPendingGitSync shows one auto-dismissing info toast for repeated dirty-rebase failures", async () => {
+    mockSyncWorkspaceOnPiTurnDone.mockRejectedValue(new Error(DIRTY_REBASE_ERROR));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
+
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+
+    const notifications = store.getState().uiPrefs.notifications;
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]).toMatchObject({
+      type: "info",
+      autoDismissMs: 8000,
+    });
+    expect(notifications[0]?.message).toContain("temporarily busy with local changes");
+    expect(notifications[0]?.message).toContain("RepoHub will retry automatically");
+    expect(notifications[0]?.message.toLowerCase()).not.toContain("stash");
+    expect(notifications[0]?.message.toLowerCase()).not.toContain("discard");
+    expect(notifications[0]?.message.toLowerCase()).not.toContain("force");
+  });
+
+  it("flushPendingGitSync resets dirty-rebase suppression and clears transient notice after success", async () => {
+    mockSyncWorkspaceOnPiTurnDone
+      .mockRejectedValueOnce(new Error(DIRTY_REBASE_ERROR))
+      .mockRejectedValueOnce(new Error(DIRTY_REBASE_ERROR))
+      .mockResolvedValueOnce("Pushed 1 workspace commit(s).")
+      .mockRejectedValueOnce(new Error(DIRTY_REBASE_ERROR));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
+
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+    expect(store.getState().uiPrefs.notifications).toHaveLength(1);
+
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+
+    store.dispatch(gitSyncPathMarked("/ws/trace.md"));
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+  });
+
+  it("flushPendingGitSync preserves persistent errors for non-transient failures after a transient episode", async () => {
+    mockSyncWorkspaceOnPiTurnDone
+      .mockRejectedValueOnce(new Error(DIRTY_REBASE_ERROR))
+      .mockRejectedValueOnce(new Error(DIRTY_REBASE_ERROR))
+      .mockRejectedValueOnce(new Error("push failed"));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+    store.dispatch(gitSyncPathMarked("/ws/README.md"));
+
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+    expect(store.getState().uiPrefs.notifications).toHaveLength(1);
+
+    await store.dispatch(flushPendingGitSync({ sessionId: "sid-1" }));
+
+    expect(store.getState().uiPrefs.notifications).toEqual([
+      expect.objectContaining({
+        type: "error",
+        message: "Pi git sync failed: push failed",
+      }),
+    ]);
   });
 
   it("runHarnessGitCleanup invokes native harness cleanup, pulls origin, and refreshes workspace state", async () => {
