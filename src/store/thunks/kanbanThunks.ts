@@ -45,6 +45,7 @@ import {
   turnRunning,
   userInputSent,
 } from "../slices/piRpcSlice";
+import type { PiRpcActivityEntry } from "../slices/piRpcSlice";
 import { userTabActivated } from "../slices/tabsSlice";
 import {
   cockpitRailPanelSet,
@@ -100,6 +101,44 @@ async function readOptionalWorkspaceFile(path: string) {
   } catch {
     return null;
   }
+}
+
+type KanbanResumeAutoPromptDecision = {
+  shouldSend: boolean;
+  reason: string;
+};
+
+function meaningfulResumeActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry | null {
+  if (entry.type === "status") return null;
+  if (entry.type === "text" && entry.delta.trim().length === 0) return null;
+  if (entry.type === "thinking" && entry.delta.trim().length === 0) return null;
+  if (entry.type === "user-input" && entry.text.trim().length === 0) return null;
+  return entry;
+}
+
+function shouldSuppressResumeAutoPrompt(entry: PiRpcActivityEntry): boolean {
+  if (entry.type === "text") return true;
+  if (entry.type === "question") return true;
+  return entry.type === "compact" && entry.originalType === "text";
+}
+
+function deriveKanbanResumeAutoPromptDecision(
+  entries: PiRpcActivityEntry[],
+): KanbanResumeAutoPromptDecision {
+  const latestMeaningful = [...entries].reverse().find(meaningfulResumeActivityEntry);
+  if (!latestMeaningful) {
+    return { shouldSend: true, reason: "no meaningful preserved-session activity was available" };
+  }
+  if (shouldSuppressResumeAutoPrompt(latestMeaningful)) {
+    return {
+      shouldSend: false,
+      reason: `latest meaningful preserved-session activity is ${latestMeaningful.type}, so the session appears to be awaiting operator input`,
+    };
+  }
+  return {
+    shouldSend: true,
+    reason: `latest meaningful preserved-session activity is ${latestMeaningful.type}, so continuation input is still needed`,
+  };
 }
 
 async function writeKanbanAndTrace({
@@ -396,6 +435,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
         JSON.stringify({ type: "set_session_name", name: sessionName }),
       );
       const history = await piRpcLoadSessionActivity(sessionPath);
+      const autoPromptDecision = deriveKanbanResumeAutoPromptDecision(history.entries);
       dispatch(activityLoaded({ sessionId: rpcSessionId, entries: history.entries }));
       await piRpcSendRawAndWaitForResponse(
         rpcSessionId,
@@ -403,9 +443,6 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
         ["resume_session", "switch_session"],
       );
       dispatch(sessionConnected(rpcSessionId));
-      dispatch(userInputSent({ sessionId: rpcSessionId, text: resumeInput }));
-      dispatch(turnRunning(rpcSessionId));
-      await piRpcSendInput(rpcSessionId, resumeInput);
       dispatch(
         piRpcSessionRegistered({
           cockpitSessionId,
@@ -415,7 +452,16 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
         }),
       );
       dispatch(userLiveSessionChanged(cockpitSessionId));
+      dispatch(sidebarViewChanged("pi-sessions"));
+      dispatch(cockpitRailPanelSet("session"));
+      dispatch(userCockpitShown());
+      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
       await dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: task.path })).unwrap();
+      if (autoPromptDecision.shouldSend) {
+        dispatch(userInputSent({ sessionId: rpcSessionId, text: resumeInput }));
+        dispatch(turnRunning(rpcSessionId));
+        await piRpcSendInput(rpcSessionId, resumeInput);
+      }
 
       const built = buildKanbanSchedulerFiles({
         task,
@@ -435,16 +481,24 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
           continuationOf: previousPiSession,
           deadline,
           stopReason: reconciliationRequest?.lastOutcome ?? scheduler.stopReason,
-          lastOutcome: `Resumed preserved Pi session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId}.`,
-          nextAction:
-            "Preserved Pi session is resumed in a clean GUI Pi shell; continue from canonical task files after the short `resume work` input.",
+          lastOutcome: autoPromptDecision.shouldSend
+            ? `Resumed preserved Pi session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} and sent \`${resumeInput}\`.`
+            : `Resumed preserved Pi session file ${sessionPath} for run ${runId} in clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} without auto-sending \`${resumeInput}\` because ${autoPromptDecision.reason}.`,
+          nextAction: autoPromptDecision.shouldSend
+            ? "Preserved Pi session is resumed in a clean GUI Pi shell; continue from canonical task files after the short `resume work` input."
+            : "Preserved Pi session is resumed in the Cockpit Session tab and appears to be awaiting operator input; review the resumed session and provide the next operator input if needed.",
           resumePrompt: buildKanbanCleanSessionResumePrompt({
             taskId: task.id,
             rpcSessionId,
             sessionPath,
+            autoPromptSent: autoPromptDecision.shouldSend,
           }),
-          evidence: `Clean GUI Pi RPC cockpit session ${cockpitSessionId} resumed preserved Pi session file ${sessionPath} and sent \`resume work\` via Pi RPC input; previous GUI link ${previousPiSession}.`,
-          traceSummary: `Resumed preserved Pi session for Kanban run ${runId}: clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} switched to ${sessionPath}.`,
+          evidence: autoPromptDecision.shouldSend
+            ? `Clean GUI Pi RPC cockpit session ${cockpitSessionId} resumed preserved Pi session file ${sessionPath} and sent \`${resumeInput}\` via Pi RPC input; previous GUI link ${previousPiSession}. Prompt gate: ${autoPromptDecision.reason}.`
+            : `Clean GUI Pi RPC cockpit session ${cockpitSessionId} resumed preserved Pi session file ${sessionPath} and suppressed \`${resumeInput}\`; previous GUI link ${previousPiSession}. Prompt gate: ${autoPromptDecision.reason}.`,
+          traceSummary: autoPromptDecision.shouldSend
+            ? `Resumed preserved Pi session for Kanban run ${runId}: clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} switched to ${sessionPath} and sent \`${resumeInput}\`.`
+            : `Resumed preserved Pi session for Kanban run ${runId}: clean GUI Pi RPC session ${rpcSessionId} / cockpit ${cockpitSessionId} switched to ${sessionPath} and suppressed \`${resumeInput}\` because ${autoPromptDecision.reason}.`,
         },
       });
 

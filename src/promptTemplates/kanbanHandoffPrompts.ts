@@ -34,11 +34,16 @@ export function buildKanbanCleanSessionResumePrompt({
   taskId,
   rpcSessionId,
   sessionPath,
+  autoPromptSent = true,
 }: {
   taskId: string;
   rpcSessionId: string;
   sessionPath: string;
+  autoPromptSent?: boolean;
 }) {
+  if (!autoPromptSent) {
+    return `Resume ${taskId} by opening clean GUI Pi session ${rpcSessionId}; preserved history appears to be awaiting operator input, so the resume button does not auto-send \`resume work\` after switching to ${sessionPath}.`;
+  }
   return `Resume ${taskId} by opening clean GUI Pi session ${rpcSessionId}; the resume button sends exactly \`resume work\` after switching to ${sessionPath}.`;
 }
 

@@ -11,6 +11,7 @@ import { createWorkspaceFile } from "../services/workspace";
 import {
   piRpcGetAvailableModelsSnapshot,
   piRpcGetSettingsSnapshot,
+  piRpcLoadSessionActivity,
   piRpcSendInput,
   piRpcSendRaw,
   piRpcSendRawAndWaitForResponse,
@@ -131,6 +132,10 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
     });
     vi.mocked(piRpcSendRawAndWaitForResponse).mockResolvedValue(undefined);
+    vi.mocked(piRpcLoadSessionActivity).mockResolvedValue({
+      sessionPath: "/session.jsonl",
+      entries: [],
+    });
     mockProcessTaskActivatedForLivePiRpcSession.mockClear();
   });
 
@@ -368,7 +373,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(uiPrefs.workspaceError).toContain("Model override could not be applied");
   });
 
-  it("does not apply Start task landing behavior to Kanban Resume", async () => {
+  it("lands explicit Kanban Resume in Sidebar Pi Sessions and Cockpit Session over an existing tab", async () => {
     const store = createTestStore();
     store.dispatch(sidebarViewChanged("project"));
     store.dispatch(cockpitRailPanelSet("trace"));
@@ -380,10 +385,10 @@ describe("kanbanThunks — scheduler dispatchers", () => {
 
     const state = store.getState();
     expect(state.harness.liveCockpitSessionId).toBe(12);
-    expect(state.uiPrefs.sidebarView).toBe("project");
-    expect(state.uiPrefs.cockpitVisible).toBe(false);
-    expect(state.uiPrefs.activeCockpitRailPanel).toBe("trace");
-    expect(state.tabs.activeTabId).toBe("project-file:/ws/README.md");
+    expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
+    expect(state.uiPrefs.cockpitVisible).toBe(true);
+    expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
+    expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
   it("preserves explicit Kanban task context and loads cockpit task artifacts on Resume", async () => {
@@ -405,6 +410,46 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(mockProcessTaskActivatedForLivePiRpcSession).toHaveBeenCalledWith({
       taskPath: resumedTask.path,
     });
+  });
+
+  it("suppresses resume work when preserved session history ends with assistant output", async () => {
+    vi.mocked(piRpcLoadSessionActivity).mockResolvedValueOnce({
+      sessionPath: "/session.jsonl",
+      entries: [
+        { type: "user-input", text: "resume work", ts: 1000 },
+        { type: "status", status: "connected", ts: 1001 },
+        { type: "text", delta: "Done. Please review the PR.", ts: 1002 },
+      ],
+    });
+    const store = createTestStore();
+
+    await (store.dispatch as AppDispatch)(
+      resumeKanbanSchedulerDispatcher({ task: task() }),
+    ).unwrap();
+
+    expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledWith(
+      "kanban-task-workflow-1-resume-2",
+      JSON.stringify({
+        type: "resume_session",
+        sessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
+      }),
+      ["resume_session", "switch_session"],
+    );
+    expect(piRpcSendInput).not.toHaveBeenCalled();
+
+    const state = store.getState();
+    expect(state.harness.liveCockpitSessionId).toBe(12);
+    expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
+    expect(state.uiPrefs.cockpitVisible).toBe(true);
+    expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
+    expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+    const piState = state.piRpc.sessions["kanban-task-workflow-1-resume-2"];
+    expect(
+      piState?.activityLog.filter(
+        (entry: { type: string; text?: string }) =>
+          entry.type === "user-input" && entry.text === "resume work",
+      ),
+    ).toHaveLength(1);
   });
 
   it("switches to the preserved session before sending only the minimal resume work input", async () => {
