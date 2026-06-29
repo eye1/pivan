@@ -2,7 +2,7 @@
 
 RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
-**Current app version:** 0.1.7
+**Current app version:** 0.1.8
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -20,6 +20,78 @@ Use this section for changes that have already been promoted into the published 
 ### Security
 
 ### Internal
+
+
+## 0.1.8 — 2026-06-29
+
+### Added
+
+- T395 — Manual New Pi Session now presents optional model and thinking overrides before starting the session, matching the pattern already used by Kanban Start and Create task.
+  - The Editor toolbar 🤖 button and ⌘⇧N shortcut open an override dialog instead of starting a session immediately.
+  - No override is selected by default; leaving either field unset preserves the saved App Settings default or Pi's own default.
+  - Override application failures are non-blocking: the session continues with Pi defaults and a concise warning is shown.
+  - Technical: reused the shared `PiSessionOverridesFieldset` component and extended `openPiSession` to accept optional `PiSessionOverrides`.
+
+- T396 — Added restart-persistent App Settings defaults for Kanban Start HITL gate checkboxes.
+  - App Settings now includes two Kanban section checkboxes: Default QA manual smoke confirmation gate and Default Review/PR approval before merge gate.
+  - When both are off (the default), Kanban Start dialogs remain unchanged — no gates preselected, preserving autonomous end-to-end execution.
+  - When a gate default is enabled, the Kanban Start dialog preselects that checkbox on every open while still allowing per-run override.
+  - Risk/Migration: none. Existing installs default to both gates off.
+
+- T401 — Added a toolbar network availability indicator for covered RepoHub Git/GitHub outages so background offline failures are visible without repeating persistent error toasts.
+  - Technical: covered native harness git sync and CI monitor network failures feed a derived Redux status with periodic recovery clearing.
+  - Risk/Migration: none.
+
+### Changed
+
+- T407 — Cut RepoHub `0.1.8` with synchronized app/package/Tauri/Cargo metadata, promoted release notes, and a streamlined release handoff.
+  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.
+  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body.
+
+
+- T130 — Updated the Kanban session transition helper so Done transitions sync the task's epic INDEX.md row from checklist state before terminalization.
+  - Risk/Migration: no user migration; the helper now fails fast if the harness progress sync step cannot run.
+
+- T397 — Switching between individual Sidebar Pi Sessions rows now preserves the active Cockpit rail tab when Cockpit is already visible.
+  - Clicking a different Pi session row while Cockpit is open on Trace, Plan, Diff, Latest AI, General, or Details keeps that rail selected instead of forcing Cockpit back to the Session rail.
+  - When Cockpit is hidden/not visible, row clicks keep the previous behavior: reveal Cockpit and land on the Session rail.
+  - Explicit launch flows (New Pi Session, Guided Create task, Kanban Start, dev-bridge open-pi-session) still land on Cockpit Session.
+  - Risk/Migration: none. The top-level Sidebar Pi Sessions tab remains view-only; no persistent state was added.
+
+- T399 — Replaced the Diff cockpit tab icon `Δ` (Greek uppercase Delta) with `🔺` (Red Triangle Pointed Up) emoji so it visually aligns with the other emoji cockpit tab icons.
+  - The Diff tab was the last cockpit tab with a plain-text Unicode icon, making it appear smaller and misaligned compared to the emoji icons used by all other tabs.
+  - No tab behavior, ordering, badge functionality, or sidebar Diff icon was affected.
+  - Risk/Migration: none.
+
+- T404 — Kanban Resume now opens the resumed Pi session in Cockpit Session and only auto-sends `resume work` when preserved session history indicates continuation is needed.
+  - Technical: Gates the continuation prompt on the latest meaningful preserved-session activity while preserving the exact `resume work` input for interrupted/non-assistant histories.
+  - Risk/Migration: none.
+
+- T405 — Updated Cockpit General with a compact live-session context toolbar for Pi session label and persisted session path plus a largest exact non-read tool-results widget so operators can quickly spot high-volume Pi RPC tool outputs without duplicating file-read surfaces.
+  - Technical: ranks completed non-read tool results only when exact retained content bytes is available; read/file results and unavailable sizes are excluded rather than estimated.
+  - Risk/Migration: none.
+
+### Fixed
+
+- T132 — Fixed stale root-level script paths so Kanban task-run prompts, generated-summary sync, and first-run harness validation point at the post-T122 `scripts/agent/` layout instead of the removed root-level `scripts/` paths.
+  - Technical: Updated `kanbanDispatcherPrompt.ts` terminal verifier command, `git_ops.rs` `run_sync_progress` caller + report string + test fixture, `prerequisite_ops.rs` harness-validation script path, and `docs/checklist-schema.md`. Focused `kanbanScheduler.test.ts` now asserts the canonical path and rejects the stale root-level verifier path. Backward-compatibility workspace detectors and historical stub-text matchers were intentionally left as fallbacks.
+  - Risk/Migration: none. Workspace root detection still accepts older layouts via the existing `scripts/agent`/`.agents/commands`/`scripts/rh-checklist.py` fallback chain.
+
+- T398 — Kanban now offers Resume for dispatcher-managed Review/PR or operator-gate runs when their recorded Pi RPC session is closed/not live, while preserving PR/review context and avoiding false Resume actions for live or terminal runs.
+  - Risk/Migration: none.
+
+- T402 — Native harness sync now auto-recovers from safe generated summary drift during primary checkout alignment while preserving local task state.
+  - Technical: The resolver restores and regenerates `README.md`, epic `INDEX.md`, and status-only epic `epic.md` changes before continuing fast-forward sync.
+  - Risk/Migration: none.
+
+- T406 — Cockpit General now shows every failed tool call retained in the live session activity instead of silently showing only the newest six, while keeping Largest tool results explicitly capped with shown-of-total copy.
+  - Technical: Failed tool rows now render the full derived list, and Largest tool results reports top-10 rows as exact shown-of-total when more exact rows are available.
+  - Risk/Migration: none.
+
+### Removed
+
+- T400 — Removed the Advanced branch diagnostics section from Kanban and Cockpit task details while keeping the normal review and branch context summary visible.
+  - Risk/Migration: none.
 
 
 ## 0.1.7 — 2026-06-24
