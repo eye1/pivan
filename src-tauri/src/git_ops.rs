@@ -401,6 +401,19 @@ fn is_regenerable_generated_summary_path(rel: &str) -> bool {
     rel == "README.md" || epic_index_conflict_slug(rel).is_some()
 }
 
+fn is_dirty_regenerable_generated_summary_path(
+    repo_root: &Path,
+    rel: &str,
+) -> Result<bool, String> {
+    if is_regenerable_generated_summary_path(rel) {
+        return Ok(true);
+    }
+    if epic_status_path_slug(rel).is_some() {
+        return epic_status_dirty_diff_is_status_only(repo_root, rel);
+    }
+    Ok(false)
+}
+
 fn resolve_dirty_generated_summary_fast_forward(
     repo_root: &Path,
     dirty_status: &[String],
@@ -409,23 +422,43 @@ fn resolve_dirty_generated_summary_fast_forward(
         .iter()
         .filter_map(|line| status_line_path(line))
         .collect::<Vec<_>>();
-    if dirty_paths.is_empty()
-        || dirty_paths
-            .iter()
-            .any(|path| !is_regenerable_generated_summary_path(path))
-    {
+    if dirty_paths.is_empty() {
+        return Ok(None);
+    }
+
+    let remote_changed_paths = remote_changed_paths_since_head(repo_root)?;
+    let mut generated_paths = Vec::new();
+    let mut preserved_paths = Vec::new();
+    let mut blocked_paths = Vec::new();
+    for path in dirty_paths {
+        if is_dirty_regenerable_generated_summary_path(repo_root, &path)? {
+            generated_paths.push(path);
+        } else if remote_changed_paths.contains(&path) {
+            blocked_paths.push(path);
+        } else {
+            preserved_paths.push(path);
+        }
+    }
+
+    if generated_paths.is_empty() || !blocked_paths.is_empty() {
         return Ok(None);
     }
 
     let mut report = GeneratedConflictResolution::default();
-    checkout_head(repo_root, &dirty_paths)?;
+    checkout_head(repo_root, &generated_paths)?;
     report.actions.push(format!(
         "restored dirty generated summary files before fast-forward: {}",
-        dirty_paths.join(", ")
+        generated_paths.join(", ")
     ));
+    if !preserved_paths.is_empty() {
+        report.actions.push(format!(
+            "preserved local source-of-truth dirty files: {}",
+            preserved_paths.join(", ")
+        ));
+    }
     report
         .commands
-        .push(format!("git checkout -- {}", dirty_paths.join(" ")));
+        .push(format!("git checkout -- {}", generated_paths.join(" ")));
 
     run_git_command(repo_root, ["merge", "--ff-only", "origin/main", "--quiet"])?;
     report
@@ -435,12 +468,49 @@ fn resolve_dirty_generated_summary_fast_forward(
         .commands
         .push("git merge --ff-only origin/main --quiet".to_string());
 
-    regenerate_generated_summary_paths(repo_root, &dirty_paths, &mut report)?;
+    regenerate_generated_summary_paths(repo_root, &generated_paths, &mut report)?;
     report
         .validation
         .push("fast-forward completed and generated summaries regenerated".to_string());
-    report.resolved_paths.extend(dirty_paths);
+    report.resolved_paths.extend(generated_paths);
     Ok(Some(report))
+}
+
+fn remote_changed_paths_since_head(repo_root: &Path) -> Result<HashSet<String>, String> {
+    let output = run_git(
+        repo_root,
+        ["diff", "--name-only", "HEAD..origin/main", "--"],
+    )?;
+    Ok(output
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(|line| line.to_string())
+        .collect())
+}
+
+fn epic_status_dirty_diff_is_status_only(repo_root: &Path, rel: &str) -> Result<bool, String> {
+    let unstaged = run_git(repo_root, ["diff", "--unified=0", "--", rel])?;
+    let staged = run_git(repo_root, ["diff", "--cached", "--unified=0", "--", rel])?;
+    let combined = format!("{unstaged}\n{staged}");
+    let mut saw_change = false;
+    for line in combined.lines() {
+        if line.starts_with("+++")
+            || line.starts_with("---")
+            || line.starts_with("@@")
+            || line.starts_with("diff ")
+            || line.starts_with("index ")
+        {
+            continue;
+        }
+        if let Some(changed_line) = line.strip_prefix('+').or_else(|| line.strip_prefix('-')) {
+            saw_change = true;
+            if !changed_line.trim().is_empty() && !changed_line.starts_with("**Status:**") {
+                return Ok(false);
+            }
+        }
+    }
+    Ok(saw_change)
 }
 
 fn regenerate_generated_summary_paths(
@@ -459,6 +529,9 @@ fn regenerate_generated_summary_paths(
             for task_id in task_ids_for_epic(repo_root, &epic_slug)? {
                 sync_targets.insert((epic_slug.clone(), task_id));
             }
+        } else if let Some(epic_slug) = epic_status_path_slug(rel) {
+            let task_id = first_task_id_for_epic(repo_root, &epic_slug)?;
+            sync_targets.insert((epic_slug, task_id));
         }
     }
 
@@ -730,15 +803,25 @@ fn align_primary_main_to_origin_preserving_worktree(
         return Ok(None);
     }
 
-    run_git_command(repo_root, ["merge", "--ff-only", "origin/main", "--quiet"]).map_err(|err| {
-        format!(
-            "⚠️ Primary checkout could not fast-forward to origin/main without overwriting local work; harness sync skipped. Resolve or stash conflicting local changes, then retry. {err}"
-        )
-    })?;
-    Ok(Some(
-        "Primary checkout fast-forwarded to origin/main without overwriting dirty files."
-            .to_string(),
-    ))
+    let dirty_status = workspace_status_lines(repo_root)?;
+    match run_git_command(repo_root, ["merge", "--ff-only", "origin/main", "--quiet"]) {
+        Ok(()) => Ok(Some(
+            "Primary checkout fast-forwarded to origin/main without overwriting dirty files."
+                .to_string(),
+        )),
+        Err(err) => match resolve_dirty_generated_summary_fast_forward(repo_root, &dirty_status) {
+            Ok(Some(resolution)) => Ok(Some(format!(
+                "Primary checkout fast-forwarded to origin/main after generated-summary autoresolution. {}",
+                resolution.summary()
+            ))),
+            Ok(None) => Err(format!(
+                "⚠️ Primary checkout could not fast-forward to origin/main without overwriting local work; harness sync skipped. Resolve or stash conflicting local changes, then retry. {err}"
+            )),
+            Err(resolve_err) => Err(format!(
+                "⚠️ Primary checkout could not fast-forward to origin/main while auto-resolving generated summaries; harness sync skipped. Review generated summary state, then retry. {resolve_err}"
+            )),
+        },
+    }
 }
 
 fn current_branch(repo_root: &Path) -> Result<Option<String>, String> {
@@ -1235,18 +1318,23 @@ fn epic_index_conflict_slug(rel: &str) -> Option<String> {
 }
 
 fn epic_status_conflict_slug(repo_root: &Path, rel: &str) -> Result<Option<String>, String> {
-    let parts = rel.split('/').collect::<Vec<_>>();
-    if !(parts.len() == 3
-        && parts[0] == "epics"
-        && parts[1].starts_with('E')
-        && parts[2] == "epic.md")
-    {
+    let Some(epic_slug) = epic_status_path_slug(rel) else {
         return Ok(None);
-    }
+    };
     if epic_conflict_is_status_only(&repo_root.join(rel))? {
-        Ok(Some(parts[1].to_string()))
+        Ok(Some(epic_slug))
     } else {
         Ok(None)
+    }
+}
+
+fn epic_status_path_slug(rel: &str) -> Option<String> {
+    let parts = rel.split('/').collect::<Vec<_>>();
+    if parts.len() == 3 && parts[0] == "epics" && parts[1].starts_with('E') && parts[2] == "epic.md"
+    {
+        Some(parts[1].to_string())
+    } else {
+        None
     }
 }
 
@@ -2480,6 +2568,78 @@ mod tests {
         assert!(fs::read_to_string(workspace.path().join("README.md"))
             .unwrap()
             .contains("synced E0001-demo T001"));
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap()
+        );
+    }
+
+    #[test]
+    fn test_primary_main_alignment_autoresolves_generated_summaries_with_task_state_dirt() {
+        let workspace = init_generated_sync_workspace();
+        let remote = attach_bare_origin(workspace.path());
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+        fs::write(
+            peer.join("README.md"),
+            "# Workspace\n\nremote generated row\n",
+        )
+        .unwrap();
+        fs::write(
+            peer.join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nremote generated row\n",
+        )
+        .unwrap();
+        fs::write(
+            peer.join("epics/E0001-demo/epic.md"),
+            "# Epic\n\n**Status:** ✅ Done\n\nBase human prose.\n",
+        )
+        .unwrap();
+        git_commit_all(&peer, "remote generated summaries");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        let trace_path = workspace
+            .path()
+            .join("epics/E0001-demo/T001-generated/v1/trace.md");
+        fs::write(&trace_path, "local trace must survive\n").unwrap();
+        fs::write(
+            workspace.path().join("README.md"),
+            "# Workspace\n\nlocal generated row\n",
+        )
+        .unwrap();
+        fs::write(
+            workspace.path().join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nlocal generated row\n",
+        )
+        .unwrap();
+        fs::write(
+            workspace.path().join("epics/E0001-demo/epic.md"),
+            "# Epic\n\n**Status:** 🟡 In progress — local generated drift\n\nBase human prose.\n",
+        )
+        .unwrap();
+
+        let message = align_primary_main_to_origin_preserving_worktree(workspace.path())
+            .unwrap()
+            .unwrap();
+
+        assert!(
+            message.contains("generated-summary autoresolution"),
+            "unexpected sync message: {message}"
+        );
+        assert!(message.contains("preserved local source-of-truth dirty files"));
+        assert_eq!(
+            fs::read_to_string(&trace_path).unwrap(),
+            "local trace must survive\n"
+        );
+        assert!(fs::read_to_string(workspace.path().join("README.md"))
+            .unwrap()
+            .contains("synced E0001-demo T001"));
+        assert!(
+            fs::read_to_string(workspace.path().join("epics/E0001-demo/epic.md"))
+                .unwrap()
+                .contains("Body preserved by fake sync")
+        );
         assert_eq!(
             run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
             run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap()
