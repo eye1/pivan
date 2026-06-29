@@ -226,7 +226,7 @@ jobs:
       - run: npm ci
       - name: Run coverage shard
         run: npx vitest run --coverage --shard=${{ matrix.shard }}/3 --reporter=blob --coverage.reporter=json-summary
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: vitest-blob-${{ matrix.shard }}
           path: .vitest-reports/*.json
@@ -246,7 +246,7 @@ jobs:
           cache: "npm"
           cache-dependency-path: package-lock.json
       - run: npm ci
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v7
         with:
           pattern: vitest-blob-*
           path: .vitest-reports
@@ -279,11 +279,16 @@ jobs:
 
   rust-lint-build:
     name: Rust (Clippy / Build)
-    runs-on: macos-latest
+    runs-on: macos-15
     needs: classify-changes
     if: ${{ needs.classify-changes.outputs.full_ci == 'true' }}
     steps:
       - uses: actions/checkout@v6
+      - name: Remove preloaded untrusted aws/tap
+        run: |
+          if brew tap | grep -Fxq 'aws/tap'; then
+            brew untap aws/tap
+          fi
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
@@ -323,11 +328,16 @@ jobs:
 
   rust-coverage:
     name: Rust Coverage
-    runs-on: macos-latest
+    runs-on: macos-15
     needs: classify-changes
     if: ${{ needs.classify-changes.outputs.full_ci == 'true' }}
     steps:
       - uses: actions/checkout@v6
+      - name: Remove preloaded untrusted aws/tap
+        run: |
+          if brew tap | grep -Fxq 'aws/tap'; then
+            brew untap aws/tap
+          fi
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: stable
@@ -361,13 +371,18 @@ jobs:
 
   rust-udeps:
     name: Rust Dependencies (cargo-udeps)
-    runs-on: macos-latest
+    runs-on: macos-15
     needs: classify-changes
     if: ${{ needs.classify-changes.outputs.full_ci == 'true' }}
     env:
       UDEPS_TOOLCHAIN: nightly-2026-06-06
     steps:
       - uses: actions/checkout@v6
+      - name: Remove preloaded untrusted aws/tap
+        run: |
+          if brew tap | grep -Fxq 'aws/tap'; then
+            brew untap aws/tap
+          fi
       - uses: actions-rust-lang/setup-rust-toolchain@v1
         with:
           toolchain: ${{ env.UDEPS_TOOLCHAIN }}
