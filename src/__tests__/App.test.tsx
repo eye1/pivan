@@ -73,8 +73,6 @@ vi.mock("../store/hooks", () => ({
         sidebarHidden: false,
         cockpitVisible: true,
         recentsPickerVisible: false,
-        aiMessagesPickerVisible: false,
-        aiMessagesPickerIncludeThinking: false,
         notifications: mocks.notifications,
         workspaceError: null,
       },

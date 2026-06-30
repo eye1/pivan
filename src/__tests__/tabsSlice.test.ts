@@ -9,7 +9,6 @@ import {
   tabMarkdownModeChanged,
   gitDiffTabOpened,
   agentDiffTabOpened,
-  aiMessageTabOpened,
   agentDiffTabUpdated,
   tabsRefreshedFromDisk,
   userTabActivated,
@@ -359,29 +358,5 @@ describe("tabsSlice — diff and message tabs", () => {
         { ts: 4, before: "p", after: "q" },
       ],
     });
-  });
-
-  it("opens AI message tabs in preview mode and replaces existing message tabs", () => {
-    let state = tabsSlice.reducer(
-      undefined,
-      aiMessageTabOpened({ id: "m1", kind: "assistant", label: "Assistant", body: "hello", ts: 1 }),
-    );
-    state = tabsSlice.reducer(
-      state,
-      aiMessageTabOpened({ id: "m1", kind: "thinking", label: "Thinking", body: "hmm", ts: 2 }),
-    );
-
-    expect(state.order).toEqual(["ai-message:m1"]);
-    expect(state.byId["ai-message:m1"]).toMatchObject({
-      kind: "ai-message",
-      name: "Thinking message",
-      content: "hmm",
-      aiMessageKind: "thinking",
-      aiMessageTs: 2,
-      isReadOnly: true,
-    });
-    expect(state.markdownModeByTabId["ai-message:m1"]).toBe("preview");
-    expect(state.previousActiveTabId).toBe("ai-message:m1");
-    expect(state.activeTabId).toBe("ai-message:m1");
   });
 });

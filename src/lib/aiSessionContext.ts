@@ -2,7 +2,7 @@ import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../store/slices
 
 type AiSessionMessageKind = "assistant" | "thinking";
 
-export interface AiSessionMessage {
+interface AiSessionMessage {
   id: string;
   kind: AiSessionMessageKind;
   label: string;

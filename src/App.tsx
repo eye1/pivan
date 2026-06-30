@@ -21,7 +21,6 @@ import { useDiffPathSync } from "./hooks/useDiffPathSync";
 import { useFileSearchAutoFocus } from "./hooks/useFileSearchAutoFocus";
 import { CreateEntryModal } from "./components/CreateEntryModal";
 import { DeleteEntryModal } from "./components/DeleteEntryModal";
-import { AiMessagesPickerModal } from "./components/AiMessagesPickerModal";
 import { RecentsPickerModal } from "./components/RecentsPickerModal";
 import { NotificationBanner } from "./components/NotificationBanner";
 import { useShellLayout } from "./hooks/useShellLayout";
@@ -178,7 +177,6 @@ function App() {
         <CreateEntryModal />
         <DeleteEntryModal />
         <RecentsPickerModal />
-        <AiMessagesPickerModal />
       </div>
     </PiSessionShellProvider>
   );

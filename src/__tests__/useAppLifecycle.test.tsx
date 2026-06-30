@@ -27,19 +27,18 @@ describe("useAppLifecycle shortcuts", () => {
     fireEvent.keyDown(window, { key: "e", metaKey: true });
 
     expect(store.getState().uiPrefs.recentsPickerVisible).toBe(true);
-    expect(store.getState().uiPrefs.aiMessagesPickerVisible).toBe(false);
   });
 
-  it("opens AI messages assistant-only, then toggles thinking when repeated while open", () => {
+  it("ignores Cmd+Shift+E and never opens the removed AI messages picker", () => {
     const store = renderLifecycle();
 
     fireEvent.keyDown(window, { key: "e", metaKey: true, shiftKey: true });
-    expect(store.getState().uiPrefs.aiMessagesPickerVisible).toBe(true);
-    expect(store.getState().uiPrefs.aiMessagesPickerIncludeThinking).toBe(false);
-
     fireEvent.keyDown(window, { key: "e", metaKey: true, shiftKey: true });
-    expect(store.getState().uiPrefs.aiMessagesPickerVisible).toBe(true);
-    expect(store.getState().uiPrefs.aiMessagesPickerIncludeThinking).toBe(true);
+
+    expect(store.getState().uiPrefs.recentsPickerVisible).toBe(false);
+    const state = store.getState().uiPrefs as unknown as Record<string, unknown>;
+    expect(state).not.toHaveProperty("aiMessagesPickerVisible");
+    expect(state).not.toHaveProperty("aiMessagesPickerIncludeThinking");
   });
 
   it("switches Sidebar tabs with command-only numeric shortcuts even from focused inputs", () => {

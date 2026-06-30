@@ -3,7 +3,6 @@ import type {
   MarkdownMode,
   OpenTab,
   AgentDiffTab,
-  AiMessageTab,
   EditRecord,
   TabEditorViewState,
 } from "../../types";
@@ -204,42 +203,6 @@ export const tabsSlice = createSlice({
       state.activeTabId = tabId;
     },
 
-    /** Open a read-only AI transcript message tab. */
-    aiMessageTabOpened(
-      state,
-      action: PayloadAction<{
-        id: string;
-        kind: "assistant" | "thinking";
-        label: string;
-        body: string;
-        ts: number;
-      }>,
-    ) {
-      const message = action.payload;
-      const tabId = `ai-message:${message.id}`;
-      const tab: AiMessageTab = {
-        id: tabId,
-        path: tabId,
-        name: `${message.label} message`,
-        content: message.body,
-        savedContent: message.body,
-        isDirty: false,
-        language: "markdown",
-        isMarkdown: true,
-        isImage: false,
-        imageUrl: null,
-        isReadOnly: true,
-        kind: "ai-message",
-        aiMessageKind: message.kind,
-        aiMessageTs: message.ts,
-      };
-      if (!state.byId[tabId]) state.order.push(tabId);
-      state.byId[tabId] = tab;
-      state.markdownModeByTabId[tabId] = "preview";
-      state.previousActiveTabId = state.activeTabId;
-      state.activeTabId = tabId;
-    },
-
     /** Update agent diff tab window state. */
     agentDiffTabUpdated(
       state,
@@ -275,7 +238,6 @@ export const {
   tabMarkdownModeChanged,
   gitDiffTabOpened,
   agentDiffTabOpened,
-  aiMessageTabOpened,
   agentDiffTabUpdated,
   tabsRefreshedFromDisk,
 } = tabsSlice.actions;

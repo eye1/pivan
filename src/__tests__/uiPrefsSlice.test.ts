@@ -16,8 +16,6 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     piHypaRuntimeCompressionEnabled: false,
     cockpitVisible: false,
     recentsPickerVisible: false,
-    aiMessagesPickerVisible: false,
-    aiMessagesPickerIncludeThinking: false,
     cockpitAiActivityEnabledCategories: { assistant: true, thinking: false, tool: false },
     notifications: [],
     workspaceError: null,
@@ -57,8 +55,6 @@ describe("uiPrefsSlice — initial state", () => {
     expect(state.piHypaRuntimeCompressionEnabled).toBe(false);
     expect(state.cockpitVisible).toBe(false);
     expect(state.recentsPickerVisible).toBe(false);
-    expect(state.aiMessagesPickerVisible).toBe(false);
-    expect(state.aiMessagesPickerIncludeThinking).toBe(false);
     expect(state.cockpitAiActivityEnabledCategories).toEqual({
       assistant: true,
       thinking: false,
@@ -285,31 +281,6 @@ describe("uiPrefsSlice — Latest AI category filters", () => {
       thinking: false,
       tool: false,
     });
-  });
-});
-
-// ---------------------------------------------------------------------------
-// AI messages picker
-// ---------------------------------------------------------------------------
-
-describe("uiPrefsSlice — AI messages picker", () => {
-  it("opens assistant-only by default", () => {
-    const prev = reducer(undefined, actions.aiMessagesPickerThinkingToggled());
-    expect(prev.aiMessagesPickerIncludeThinking).toBe(true);
-
-    const state = reducer(prev, actions.aiMessagesPickerShown());
-
-    expect(state.aiMessagesPickerVisible).toBe(true);
-    expect(state.aiMessagesPickerIncludeThinking).toBe(false);
-  });
-
-  it("toggles thinking visibility while picker is open", () => {
-    const open = reducer(undefined, actions.aiMessagesPickerShown());
-    const withThinking = reducer(open, actions.aiMessagesPickerThinkingToggled());
-    const assistantOnly = reducer(withThinking, actions.aiMessagesPickerThinkingToggled());
-
-    expect(withThinking.aiMessagesPickerIncludeThinking).toBe(true);
-    expect(assistantOnly.aiMessagesPickerIncludeThinking).toBe(false);
   });
 });
 

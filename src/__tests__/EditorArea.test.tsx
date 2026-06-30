@@ -7,7 +7,7 @@ import { renderWithProviders } from "./test-utils";
 import { EditorArea } from "../surfaces/EditorArea";
 import type { OpenTab, MarkdownMode } from "../types";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
-import { aiMessageTabOpened, tabsSlice, userTabActivated } from "../store/slices/tabsSlice";
+import { tabsSlice, userTabActivated } from "../store/slices/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
 import { harnessSlice } from "../store/slices/harnessSlice";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
@@ -349,19 +349,9 @@ describe("EditorArea component", () => {
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
-  it("reveals cockpit from an AI-message tab when a Pi session row requests live cockpit", async () => {
-    const aiMessageTab = {
-      ...makeProjectFileTab({
-        id: "ai-message:assistant-1",
-        path: "ai-message:assistant-1",
-        name: "assistant message",
-      }),
-      kind: "ai-message" as const,
-      isReadOnly: true,
-      aiMessageKind: "assistant" as const,
-      aiMessageTs: 1000,
-    };
-    const store = createTestStore(makeTabStoreState([aiMessageTab], aiMessageTab.id));
+  it("reveals cockpit from a normal file tab when a Pi session row requests live cockpit", async () => {
+    const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
+    const store = createTestStore(makeTabStoreState([fileTab], fileTab.id));
     renderEditorArea(store);
 
     store.dispatch(uiPrefsSlice.actions.cockpitRailPanelSet("session"));
@@ -369,7 +359,7 @@ describe("EditorArea component", () => {
     store.dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
 
     await waitFor(() => expect(screen.getByTestId("mock-cockpit-pane")).toBeDefined());
-    expect(screen.queryByText("assistant message")).toBeNull();
+    expect(screen.queryByText("notes.md")).toBeNull();
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
@@ -426,7 +416,7 @@ describe("EditorArea component", () => {
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
-  it("keeps cockpit navigation explicit after Kanban opens over cockpit and an AI message tab is opened", async () => {
+  it("keeps cockpit navigation explicit after Kanban opens over cockpit and a normal file tab is activated", async () => {
     const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
     const state = makeTabStoreState([fileTab], LIVE_COCKPIT_TAB_ID);
     state.tabs.previousActiveTabId = fileTab.id;
@@ -437,17 +427,8 @@ describe("EditorArea component", () => {
     fireEvent.click(screen.getByTitle("Open Kanban board (⌘6)"));
     expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
 
-    store.dispatch(
-      aiMessageTabOpened({
-        id: "assistant-1",
-        kind: "assistant",
-        label: "assistant",
-        body: "Assistant answer",
-        ts: 1000,
-      }),
-    );
-
-    await waitFor(() => expect(screen.getByText("assistant message")).toBeDefined());
+    store.dispatch(userTabActivated(fileTab.id));
+    await waitFor(() => expect(screen.getByText("notes.md")).toBeDefined());
     expect(screen.queryByTestId("mock-kanban-board")).toBeNull();
 
     fireEvent.click(screen.getByTitle("Open live cockpit (⌘5)"));
@@ -497,19 +478,15 @@ describe("EditorArea component", () => {
     }
   });
 
-  it("keeps Kanban open when the toolbar action repeats over an AI-message tab", () => {
-    const aiMessageTab = {
-      ...makeProjectFileTab({
-        id: "ai-message:assistant-1",
-        path: "ai-message:assistant-1",
-        name: "assistant message",
-      }),
-      kind: "ai-message" as const,
+  it("keeps Kanban open when the toolbar action repeats over a read-only markdown tab", () => {
+    const markdownTab = makeProjectFileTab({
+      id: "project:/ws/notes.md",
+      path: "/ws/notes.md",
+      name: "notes.md",
+      isMarkdown: true,
       isReadOnly: true,
-      aiMessageKind: "assistant" as const,
-      aiMessageTs: 1000,
-    };
-    const store = createTestStore(makeTabStoreState([aiMessageTab], aiMessageTab.id));
+    });
+    const store = createTestStore(makeTabStoreState([markdownTab], markdownTab.id));
     renderEditorArea(store);
 
     fireEvent.click(screen.getByTitle("Open Kanban board (⌘6)"));
@@ -518,8 +495,8 @@ describe("EditorArea component", () => {
     fireEvent.click(screen.getByTitle("Open Kanban board (⌘6)"));
 
     expect(screen.getByTestId("mock-kanban-board")).toBeDefined();
-    expect(screen.queryByText("assistant message")).toBeNull();
-    expect(store.getState().tabs.activeTabId).toBe(aiMessageTab.id);
+    expect(screen.queryByText("notes.md")).toBeNull();
+    expect(store.getState().tabs.activeTabId).toBe(markdownTab.id);
   });
 
   it("renders project-file tab with editor", () => {

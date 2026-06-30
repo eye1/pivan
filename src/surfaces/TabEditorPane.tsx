@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react";
-import { useAppDispatch, useAppSelector } from "../store/hooks";
+import { useAppDispatch } from "../store/hooks";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import Editor, { type OnMount } from "@monaco-editor/react";
 import type { MarkdownMode, OpenTab, TabEditorViewState } from "../types";
@@ -78,7 +78,6 @@ export function TabEditorPane({
   viewState?: TabEditorViewState | null;
 }) {
   const dispatch = useAppDispatch();
-  const workspaceRoot = useAppSelector((s) => s.workspace.summary?.root ?? null);
 
   // Local content — managed by Monaco in uncontrolled mode.
   // The autosave reads from mountedEditor.getValue() directly.
@@ -383,9 +382,7 @@ export function TabEditorPane({
   // Markdown link click handler
   const handleMarkdownLinkClick = useCallback(
     async (href: string | undefined) => {
-      const basePath =
-        tab.kind === "ai-message" ? `${workspaceRoot ?? ""}/__pi_rpc_activity__.md` : tab.path;
-      const target = resolveMarkdownLinkTarget(basePath, href);
+      const target = resolveMarkdownLinkTarget(tab.path, href);
 
       if (target.type === "external") {
         try {
@@ -408,10 +405,7 @@ export function TabEditorPane({
         await dispatch(
           openFile({
             path: target.path,
-            source:
-              tab.kind === "project-file" || tab.kind === "ai-message"
-                ? "project"
-                : "task-artifact",
+            source: tab.kind === "project-file" ? "project" : "task-artifact",
           }),
         ).unwrap();
         dispatch(workspaceErrorSet(null));
@@ -419,7 +413,7 @@ export function TabEditorPane({
         dispatch(workspaceErrorSet(formatError(error, `open link ${href}`)));
       }
     },
-    [dispatch, tab.kind, tab.path, workspaceRoot],
+    [dispatch, tab.kind, tab.path],
   );
 
   const handleToggleWhatsLeft = useCallback(() => {

@@ -47,10 +47,6 @@ export interface UiPrefsState {
   cockpitVisible: boolean;
   /** T083 — recents picker modal visibility; purely user-driven */
   recentsPickerVisible: boolean;
-  /** T135 — AI message picker modal visibility; purely user-driven */
-  aiMessagesPickerVisible: boolean;
-  /** T136 v2 — repeated AI picker shortcut toggles thinking entries while picker is open */
-  aiMessagesPickerIncludeThinking: boolean;
   /** T379 — user-owned Latest AI category filters; session-scoped, not persisted. */
   cockpitAiActivityEnabledCategories: CockpitAiActivityEnabledCategories;
   /** T084/T377 — notifications; `autoDismissMs` makes low-severity notices transient. */
@@ -93,8 +89,6 @@ const initialState: UiPrefsState = {
   ),
   cockpitVisible: false, // not persisted — cockpit opens only through explicit user action
   recentsPickerVisible: false, // not persisted — ephemeral UI state
-  aiMessagesPickerVisible: false, // not persisted — ephemeral UI state
-  aiMessagesPickerIncludeThinking: false, // not persisted — assistant-only by default
   cockpitAiActivityEnabledCategories: DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES, // not persisted — reset on app restart
   notifications: [],
   workspaceError: null,
@@ -163,19 +157,6 @@ export const uiPrefsSlice = createSlice({
     recentsPickerHidden(state) {
       state.recentsPickerVisible = false;
     },
-    /** T135 — user opens AI messages picker via shortcut/button */
-    aiMessagesPickerShown(state) {
-      state.aiMessagesPickerVisible = true;
-      state.aiMessagesPickerIncludeThinking = false;
-    },
-    /** T135 — user dismisses AI messages picker */
-    aiMessagesPickerHidden(state) {
-      state.aiMessagesPickerVisible = false;
-    },
-    /** T136 v2 — user repeats Cmd+Shift+E while picker is open */
-    aiMessagesPickerThinkingToggled(state) {
-      state.aiMessagesPickerIncludeThinking = !state.aiMessagesPickerIncludeThinking;
-    },
     /** T379 — user toggles Latest AI category filters; keep at least one category enabled. */
     cockpitAiActivityCategoryEnabledSet(
       state,
@@ -233,9 +214,6 @@ export const {
   cockpitHidden: userCockpitHidden,
   recentsPickerShown: userRecentsPickerShown,
   recentsPickerHidden: userRecentsPickerHidden,
-  aiMessagesPickerShown: userAiMessagesPickerShown,
-  aiMessagesPickerHidden: userAiMessagesPickerHidden,
-  aiMessagesPickerThinkingToggled: userAiMessagesPickerThinkingToggled,
   cockpitAiActivityCategoryEnabledSet,
   notificationPush,
   notificationDismiss,

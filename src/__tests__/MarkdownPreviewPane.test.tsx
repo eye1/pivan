@@ -2,7 +2,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { MarkdownPreviewPane } from "../components/MarkdownPreviewPane";
 import { makeTaskArtifactTab } from "./factories";
-import type { OpenTab } from "../types";
 import { readAppCssWithImports } from "./test-utils";
 
 // ---------------------------------------------------------------------------
@@ -43,26 +42,6 @@ vi.mock("../sharedComponents", () => ({
 // ---------------------------------------------------------------------------
 // MarkdownPreviewPane
 // ---------------------------------------------------------------------------
-
-function makeAiMessageTab(overrides: Partial<OpenTab> = {}): OpenTab {
-  return {
-    id: "ai-message:assistant-1",
-    path: "/ws/__pi_rpc_activity__.md",
-    name: "Assistant message",
-    content: "# Assistant output\n\n- Bullet with `code` and [link](https://example.com)",
-    savedContent: "# Assistant output\n\n- Bullet with `code` and [link](https://example.com)",
-    isDirty: false,
-    language: "markdown",
-    isMarkdown: true,
-    isImage: false,
-    imageUrl: null,
-    isReadOnly: true,
-    kind: "ai-message",
-    aiMessageKind: "assistant",
-    aiMessageTs: 1,
-    ...overrides,
-  } as OpenTab;
-}
 
 describe("MarkdownPreviewPane", () => {
   beforeEach(() => {
@@ -142,24 +121,6 @@ describe("MarkdownPreviewPane", () => {
     expect(
       container.querySelector(".markdown-preview")?.classList.contains("pi-entry-markdown"),
     ).toBe(false);
-    expect(container.querySelector(".assistant-message-markdown-preview")).toBeNull();
-  });
-
-  it("uses the scoped Pi markdown presentation for opened Assistant message tabs", () => {
-    const tab = makeAiMessageTab();
-    const { container } = render(
-      <MarkdownPreviewPane
-        tab={tab}
-        isWhatsLeftExpanded={false}
-        onToggleWhatsLeft={vi.fn()}
-        onOpenMarkdownLink={vi.fn()}
-      />,
-    );
-
-    expect(container.querySelector(".assistant-message-preview-wrapper")).not.toBeNull();
-    const preview = container.querySelector(".markdown-preview");
-    expect(preview?.classList.contains("assistant-message-markdown-preview")).toBe(true);
-    expect(preview?.classList.contains("pi-entry-markdown")).toBe(true);
   });
 
   it("keeps the Markdown preview and Monaco editor themes black and compact", () => {
@@ -172,12 +133,9 @@ describe("MarkdownPreviewPane", () => {
     expect(appCss).toContain("background-color: #090a0c !important");
   });
 
-  it("keeps Assistant message markdown styling scoped away from normal Markdown previews", () => {
+  it("keeps Pi entry markdown scoped to Pi surfaces only", () => {
     const appCss = readAppCssWithImports();
     expect(appCss).toMatch(/\.pi-entry-markdown\s*\{[^}]*line-height:\s*1\.2;/s);
-    expect(appCss).toMatch(
-      /\.assistant-message-markdown-preview \.markdown-link-button\s*\{[^}]*border-bottom:/s,
-    );
     expect(appCss).not.toMatch(/\.markdown-preview\.pi-entry-markdown\s*\{/);
   });
 

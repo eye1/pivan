@@ -88,10 +88,10 @@ describe("AboutDialog", () => {
     expect(screen.getByText("Toggle Sidebar Diff")).toBeTruthy();
     expect(screen.getByText("⌘E")).toBeTruthy();
     expect(screen.getByText("Open Recent files")).toBeTruthy();
-    expect(screen.getByText("⌘⇧E")).toBeTruthy();
+    expect(screen.queryByText("⌘⇧E")).toBeNull();
     expect(
-      screen.getByText("Open Recent AI messages; press again to include thinking"),
-    ).toBeTruthy();
+      screen.queryByText("Open Recent AI messages; press again to include thinking"),
+    ).toBeNull();
     expect(screen.getByText("⌘4")).toBeTruthy();
     expect(screen.getByText("Toggle Sidebar Pi Sessions")).toBeTruthy();
     expect(screen.getByText("⌘5")).toBeTruthy();
@@ -107,19 +107,7 @@ describe("AboutDialog", () => {
     const shortcutKeys = Array.from(
       screen.getByLabelText("Application shortcuts").querySelectorAll("kbd"),
     ).map((element) => element.textContent);
-    expect(shortcutKeys).toEqual([
-      "⌘1",
-      "⌘2",
-      "⌘3",
-      "⌘4",
-      "⌘5",
-      "⌘6",
-      "⌘E",
-      "⌘⇧E",
-      "⌘⇧T",
-      "⌘⇧N",
-      "⌘⇧D",
-    ]);
+    expect(shortcutKeys).toEqual(["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘E", "⌘⇧T", "⌘⇧N", "⌘⇧D"]);
   });
 
   it("collapses diagnostics by default and expands them on request", async () => {

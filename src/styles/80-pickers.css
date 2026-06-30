@@ -119,35 +119,3 @@
   color: var(--text-dim);
   font-size: 13px;
 }
-
-.ai-messages-picker-card {
-  width: min(760px, calc(100vw - 64px));
-}
-
-.ai-messages-picker-list {
-  max-height: min(520px, calc(100vh - 220px));
-}
-
-.ai-messages-picker-item {
-  align-items: stretch;
-  flex-direction: column;
-  gap: 4px;
-  text-align: left;
-}
-
-.ai-messages-picker-title-line {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-}
-
-.ai-messages-picker-preview {
-  display: -webkit-box;
-  overflow: hidden;
-  color: var(--text-soft);
-  font-size: 12px;
-  line-height: 1.35;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-}

@@ -452,7 +452,7 @@ export function EditorArea() {
   const showRefreshButton =
     showKanbanBoard ||
     (!showKanbanBoard &&
-      ((activeTab?.isMarkdown && activeTab.kind !== "ai-message") ||
+      (activeTab?.isMarkdown ||
         activeTab?.kind === "live-cockpit" ||
         activeTab?.kind === "git-diff"));
 

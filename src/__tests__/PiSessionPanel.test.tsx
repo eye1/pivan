@@ -93,8 +93,6 @@ function createStore(overrides: Record<string, unknown> = {}) {
         defaultPiThinkingLevel: null,
         cockpitVisible: false,
         recentsPickerVisible: false,
-        aiMessagesPickerVisible: false,
-        aiMessagesPickerIncludeThinking: false,
       },
       harness: {
         sessionStatuses: {},
@@ -241,8 +239,6 @@ describe("PiSessionPanel", () => {
         defaultPiThinkingLevel: null,
         cockpitVisible: false,
         recentsPickerVisible: false,
-        aiMessagesPickerVisible: false,
-        aiMessagesPickerIncludeThinking: false,
       },
     });
     renderPiSessionPanel(store);
@@ -272,8 +268,6 @@ describe("PiSessionPanel", () => {
         defaultPiThinkingLevel: "high",
         cockpitVisible: false,
         recentsPickerVisible: false,
-        aiMessagesPickerVisible: false,
-        aiMessagesPickerIncludeThinking: false,
       },
     });
     renderPiSessionPanel(store);
@@ -370,8 +364,6 @@ describe("PiSessionPanel", () => {
         defaultPiThinkingLevel: null,
         cockpitVisible: true,
         recentsPickerVisible: false,
-        aiMessagesPickerVisible: false,
-        aiMessagesPickerIncludeThinking: false,
       },
     });
     renderPiSessionPanel(store);
@@ -692,8 +684,6 @@ describe("PiSessionPanel", () => {
         defaultPiThinkingLevel: null,
         cockpitVisible: false,
         recentsPickerVisible: false,
-        aiMessagesPickerVisible: false,
-        aiMessagesPickerIncludeThinking: false,
       },
     });
     renderPiSessionPanel(store);
@@ -730,8 +720,6 @@ describe("PiSessionPanel", () => {
         defaultPiThinkingLevel: "low",
         cockpitVisible: false,
         recentsPickerVisible: false,
-        aiMessagesPickerVisible: false,
-        aiMessagesPickerIncludeThinking: false,
       },
     });
     renderPiSessionPanel(store);

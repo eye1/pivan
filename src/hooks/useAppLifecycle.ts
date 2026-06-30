@@ -7,8 +7,6 @@ import type { SidebarView } from "../types";
 import {
   sidebarHiddenSet,
   sidebarViewChanged,
-  userAiMessagesPickerShown,
-  userAiMessagesPickerThinkingToggled,
   userRecentsPickerShown,
 } from "../store/slices/uiPrefsSlice";
 import {
@@ -26,9 +24,6 @@ const SIDEBAR_TAB_SHORTCUTS: Record<string, SidebarView> = {
 export function useAppLifecycle() {
   const dispatch = useAppDispatch();
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
-  const aiMessagesPickerVisible = useAppSelector(
-    (s: RootState) => s.uiPrefs.aiMessagesPickerVisible,
-  );
   const sidebarView = useAppSelector((s: RootState) => s.uiPrefs.sidebarView);
   const sidebarHidden = useAppSelector((s: RootState) => s.uiPrefs.sidebarHidden);
 
@@ -64,22 +59,14 @@ export function useAppLifecycle() {
         return;
       }
 
-      if ((e.metaKey || e.ctrlKey) && e.key === "e") {
+      if ((e.metaKey || e.ctrlKey) && e.key === "e" && !e.shiftKey) {
         e.preventDefault();
         e.stopPropagation();
-        if (e.shiftKey) {
-          dispatch(
-            aiMessagesPickerVisible
-              ? userAiMessagesPickerThinkingToggled()
-              : userAiMessagesPickerShown(),
-          );
-        } else {
-          dispatch(userRecentsPickerShown());
-        }
+        dispatch(userRecentsPickerShown());
         return;
       }
     };
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, [aiMessagesPickerVisible, dispatch, sidebarHidden, sidebarView]);
+  }, [dispatch, sidebarHidden, sidebarView]);
 }

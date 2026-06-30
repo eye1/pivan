@@ -16,7 +16,6 @@ const APP_SHORTCUTS = [
   { keys: "⌘5", action: "Open the live cockpit" },
   { keys: "⌘6", action: "Open the Kanban board" },
   { keys: "⌘E", action: "Open Recent files" },
-  { keys: "⌘⇧E", action: "Open Recent AI messages; press again to include thinking" },
   { keys: "⌘⇧T", action: "Create task" },
   { keys: "⌘⇧N", action: "New Pi Session" },
   { keys: "⌘⇧D", action: "Start or stop dictation" },
