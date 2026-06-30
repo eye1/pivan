@@ -27,6 +27,25 @@ export interface LargestToolResultsModel {
   totalExactSizeLabel: string;
 }
 
+export interface LargestFileReadRow {
+  id: string;
+  toolName: string;
+  filePath: string;
+  fileName: string;
+  bytes: number;
+  sizeLabel: string;
+  ts: number;
+}
+
+export interface LargestFileReadsModel {
+  rows: LargestFileReadRow[];
+  completedReadCount: number;
+  exactReadCount: number;
+  unavailableReadCount: number;
+  totalExactBytes: number;
+  totalExactSizeLabel: string;
+}
+
 interface ToolUseSnapshot {
   id: string;
   name: string;
@@ -76,6 +95,26 @@ function exactBytesFromCompactResult(
   if (readBytes !== null) return readBytes;
   const hydrated = entry.hydratedEntry;
   if (hydrated?.type === "tool-result") return exactBytesFromToolResult(hydrated);
+  return null;
+}
+
+function exactBytesFromReadResult(
+  entry: Extract<PiRpcActivityEntry, { type: "tool-result" }>,
+): number | null {
+  const readBytes = exactBytesFromReadSize(entry.readSize);
+  if (readBytes !== null) return readBytes;
+  return validExactBytes(entry.exactResultBytes);
+}
+
+function exactBytesFromCompactReadResult(
+  entry: Extract<PiRpcActivityEntry, { type: "compact" }>,
+): number | null {
+  const readBytes = exactBytesFromReadSize(entry.readSize);
+  if (readBytes !== null) return readBytes;
+  const retainedBytes = validExactBytes(entry.exactResultBytes);
+  if (retainedBytes !== null) return retainedBytes;
+  const hydrated = entry.hydratedEntry;
+  if (hydrated?.type === "tool-result") return exactBytesFromReadResult(hydrated);
   return null;
 }
 
@@ -133,6 +172,11 @@ function compactToolName(entry: Extract<PiRpcActivityEntry, { type: "compact" }>
   if (entry.title.startsWith("Result: ")) return entry.title.slice("Result: ".length);
   if (entry.title.startsWith("Tool: ")) return entry.title.slice("Tool: ".length);
   return "tool";
+}
+
+function fileNameFromPath(path: string): string {
+  const parts = path.split(/[\\/]+/).filter(Boolean);
+  return parts[parts.length - 1] ?? path;
 }
 
 function resultPreview(
@@ -235,6 +279,43 @@ function rowFromCompactResult(
   };
 }
 
+function rowFromFileReadResult(
+  entry: Extract<PiRpcActivityEntry, { type: "tool-result" }>,
+  toolUse: ToolUseSnapshot | null,
+  filePath: string,
+): LargestFileReadRow | null {
+  const bytes = exactBytesFromReadResult(entry);
+  if (bytes === null) return null;
+  return {
+    id: `file-read:${entry.toolUseId}:${entry.ts}`,
+    toolName: entry.toolName ?? toolUse?.name ?? "read",
+    filePath,
+    fileName: fileNameFromPath(filePath),
+    bytes,
+    sizeLabel: formatBytes(bytes),
+    ts: entry.ts,
+  };
+}
+
+function rowFromCompactFileReadResult(
+  entry: Extract<PiRpcActivityEntry, { type: "compact" }>,
+  toolUse: ToolUseSnapshot | null,
+  filePath: string,
+): LargestFileReadRow | null {
+  const bytes = exactBytesFromCompactReadResult(entry);
+  if (bytes === null) return null;
+  const hydrated = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
+  return {
+    id: `compact-file-read:${entry.id}:${entry.ts}`,
+    toolName: hydrated?.toolName ?? toolUse?.name ?? compactToolName(entry),
+    filePath,
+    fileName: fileNameFromPath(filePath),
+    bytes,
+    sizeLabel: formatBytes(bytes),
+    ts: entry.ts,
+  };
+}
+
 export function deriveLargestExactToolResults(
   activityLog: PiRpcActivityEntry[],
   limit = 10,
@@ -301,6 +382,84 @@ export function deriveLargestExactToolResults(
     completedResultCount,
     exactResultCount,
     unavailableResultCount,
+    totalExactBytes,
+    totalExactSizeLabel: formatBytes(totalExactBytes),
+  };
+}
+
+export function deriveLargestExactFileReads(
+  activityLog: PiRpcActivityEntry[],
+  limit = 10,
+): LargestFileReadsModel {
+  const toolUses = new Map<string, ToolUseSnapshot>();
+  const rows: LargestFileReadRow[] = [];
+  let completedReadCount = 0;
+  let unavailableReadCount = 0;
+
+  for (const entry of activityLog) {
+    if (entry.type === "tool-use") {
+      toolUses.set(entry.id, {
+        id: entry.id,
+        name: entry.name,
+        input: entry.input,
+        path: toolInputPath(entry.input),
+        ts: entry.ts,
+      });
+      continue;
+    }
+
+    if (entry.type === "compact" && entry.originalType === "tool-use" && entry.toolUseId) {
+      toolUses.set(entry.toolUseId, {
+        id: entry.toolUseId,
+        name: compactToolName(entry),
+        input: undefined,
+        path: entry.filePath ?? null,
+        ts: entry.ts,
+      });
+      continue;
+    }
+
+    if (entry.type === "tool-result") {
+      const toolUse = toolUses.get(entry.toolUseId) ?? null;
+      const name = entry.toolName ?? toolUse?.name ?? null;
+      if (!isReadToolResult(name) || entry.isError) continue;
+      const filePath = entry.filePath ?? toolUse?.path ?? toolInputPath(toolUse?.input) ?? null;
+      if (!filePath) continue;
+      completedReadCount += 1;
+      const row = rowFromFileReadResult(entry, toolUse, filePath);
+      if (row) rows.push(row);
+      else unavailableReadCount += 1;
+      continue;
+    }
+
+    if (entry.type === "compact" && entry.originalType === "tool-result") {
+      const hydrated = entry.hydratedEntry?.type === "tool-result" ? entry.hydratedEntry : null;
+      const toolUseId = entry.toolUseId ?? hydrated?.toolUseId;
+      const toolUse = toolUseId ? (toolUses.get(toolUseId) ?? null) : null;
+      const name = hydrated?.toolName ?? toolUse?.name ?? compactToolName(entry);
+      if (!isReadToolResult(name) || (hydrated?.isError ?? Boolean(entry.isError))) continue;
+      const filePath =
+        hydrated?.filePath ??
+        entry.filePath ??
+        toolUse?.path ??
+        toolInputPath(toolUse?.input) ??
+        null;
+      if (!filePath) continue;
+      completedReadCount += 1;
+      const row = rowFromCompactFileReadResult(entry, toolUse, filePath);
+      if (row) rows.push(row);
+      else unavailableReadCount += 1;
+    }
+  }
+
+  rows.sort((left, right) => right.bytes - left.bytes || right.ts - left.ts);
+  const exactReadCount = rows.length;
+  const totalExactBytes = rows.reduce((total, row) => total + row.bytes, 0);
+  return {
+    rows: rows.slice(0, limit),
+    completedReadCount,
+    exactReadCount,
+    unavailableReadCount,
     totalExactBytes,
     totalExactSizeLabel: formatBytes(totalExactBytes),
   };

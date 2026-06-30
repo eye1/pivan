@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deriveLargestExactToolResults } from "../lib/cockpitGeneral";
+import { deriveLargestExactFileReads, deriveLargestExactToolResults } from "../lib/cockpitGeneral";
 import { trimAndCompactActivity } from "../lib/piRpcActivityLog";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 
@@ -253,5 +253,237 @@ describe("deriveLargestExactToolResults", () => {
     expect(result.rows.some((row) => row.name === "hypa_read")).toBe(false);
     expect(result.completedResultCount).toBe(2);
     expect(result.exactResultCount).toBe(2);
+  });
+});
+
+describe("deriveLargestExactFileReads", () => {
+  it("includes all successful read-equivalent file types and ranks exact bytes largest first", () => {
+    const log: PiRpcActivityEntry[] = [
+      { type: "tool-use", id: "md", name: "read", input: { path: "/ws/task/plan.md" }, ts: 1 },
+      {
+        type: "tool-result",
+        toolUseId: "md",
+        toolName: "read",
+        filePath: "/ws/task/plan.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 2, chars: 20, bytes: 2000, label: "2 lines · 20 chars · 2 KB" },
+        ts: 2,
+      },
+      { type: "tool-use", id: "ts", name: "read", input: { path: "/ws/src/App.tsx" }, ts: 3 },
+      {
+        type: "tool-result",
+        toolUseId: "ts",
+        toolName: "read",
+        filePath: "/ws/src/App.tsx",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 10, bytes: 5000, label: "1 line · 10 chars · 5 KB" },
+        ts: 4,
+      },
+      {
+        type: "tool-use",
+        id: "skill",
+        name: "hypa_read",
+        input: { path: "/ws/.agents/skills/rh-task/SKILL.md" },
+        ts: 5,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "skill",
+        toolName: "hypa_read",
+        filePath: "/ws/.agents/skills/rh-task/SKILL.md",
+        content: "retained hypa output",
+        exactResultBytes: 3000,
+        isError: false,
+        ts: 6,
+      },
+      {
+        type: "tool-use",
+        id: "command",
+        name: "hypa_read",
+        input: { file_path: "/ws/.agents/commands/rh-verify.md" },
+        ts: 7,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "command",
+        toolName: "hypa_read",
+        filePath: "/ws/.agents/commands/rh-verify.md",
+        content: "retained command output",
+        exactResultBytes: 3000,
+        isError: false,
+        ts: 8,
+      },
+    ];
+
+    const result = deriveLargestExactFileReads(log);
+
+    expect(result.completedReadCount).toBe(4);
+    expect(result.exactReadCount).toBe(4);
+    expect(result.unavailableReadCount).toBe(0);
+    expect(result.totalExactBytes).toBe(13000);
+    expect(result.totalExactSizeLabel).toBe("13 KB");
+    expect(result.rows.map((row) => row.filePath)).toEqual([
+      "/ws/src/App.tsx",
+      "/ws/.agents/commands/rh-verify.md",
+      "/ws/.agents/skills/rh-task/SKILL.md",
+      "/ws/task/plan.md",
+    ]);
+    expect(result.rows.map((row) => row.toolName)).toEqual([
+      "read",
+      "hypa_read",
+      "hypa_read",
+      "read",
+    ]);
+  });
+
+  it("caps displayed exact rows at ten while totals include every exact read", () => {
+    const log: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
+      type: "tool-result" as const,
+      toolUseId: `read-${index}`,
+      toolName: "read",
+      filePath: `/ws/file-${index}.txt`,
+      content: "",
+      isError: false,
+      readSize: { lines: 1, chars: index + 1, bytes: index + 1, label: "1 line" },
+      ts: index,
+    }));
+
+    const result = deriveLargestExactFileReads(log);
+
+    expect(result.rows).toHaveLength(10);
+    expect(result.exactReadCount).toBe(12);
+    expect(result.totalExactBytes).toBe(78);
+    expect(result.rows[0]).toEqual(expect.objectContaining({ fileName: "file-11.txt", bytes: 12 }));
+    expect(result.rows[result.rows.length - 1]).toEqual(expect.objectContaining({ bytes: 3 }));
+  });
+
+  it("counts completed eligible reads without exact bytes as unavailable without estimating", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-result",
+        toolUseId: "known",
+        toolName: "read",
+        filePath: "/ws/known.txt",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 10, bytes: 100, label: "1 line · 10 chars" },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "unknown",
+        toolName: "read",
+        filePath: "/ws/unknown.txt",
+        content: "large content should not be measured here",
+        isError: false,
+        resultMeta: "999 lines · 999999 chars · 2 MB",
+        ts: 2,
+      },
+    ];
+
+    const result = deriveLargestExactFileReads(log);
+
+    expect(result.completedReadCount).toBe(2);
+    expect(result.exactReadCount).toBe(1);
+    expect(result.unavailableReadCount).toBe(1);
+    expect(result.totalExactBytes).toBe(100);
+    expect(result.rows).toEqual([expect.objectContaining({ filePath: "/ws/known.txt" })]);
+  });
+
+  it("excludes failed reads, in-flight reads, pathless reads, and non-read tools", () => {
+    const log: PiRpcActivityEntry[] = [
+      { type: "tool-use", id: "pending", name: "read", input: { path: "/ws/pending.md" }, ts: 1 },
+      {
+        type: "tool-result",
+        toolUseId: "failed",
+        toolName: "read",
+        filePath: "/ws/failed.md",
+        content: "not found",
+        isError: true,
+        exactResultBytes: 9,
+        ts: 2,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "pathless",
+        toolName: "read",
+        content: "",
+        isError: false,
+        readSize: { lines: 1, chars: 1, bytes: 1, label: "1 line" },
+        ts: 3,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "bash",
+        toolName: "bash",
+        content: "x".repeat(500),
+        isError: false,
+        exactResultBytes: 500,
+        ts: 4,
+      },
+    ];
+
+    const result = deriveLargestExactFileReads(log);
+
+    expect(result.completedReadCount).toBe(0);
+    expect(result.exactReadCount).toBe(0);
+    expect(result.rows).toEqual([]);
+  });
+
+  it("uses compacted read metadata when exact bytes survived compaction", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "compact",
+        id: "read-compact",
+        title: "Result: read",
+        detail: "/ws/old.md",
+        meta: "compacted",
+        originalType: "tool-result",
+        toolUseId: "old",
+        toolName: "read",
+        filePath: "/ws/old.md",
+        isError: false,
+        readSize: { lines: 10, chars: 10, bytes: 4096, label: "10 lines · 10 chars" },
+        ts: 1,
+      },
+      {
+        type: "compact",
+        id: "hypa-compact",
+        title: "Result: hypa_read",
+        detail: "/ws/large.json",
+        meta: "compacted",
+        originalType: "tool-result",
+        toolUseId: "hypa",
+        toolName: "hypa_read",
+        filePath: "/ws/large.json",
+        isError: false,
+        exactResultBytes: 8192,
+        ts: 2,
+      },
+      {
+        type: "compact",
+        id: "unknown-compact",
+        title: "Result: read",
+        detail: "/ws/unknown.md",
+        meta: "100 MB",
+        originalType: "tool-result",
+        toolUseId: "unknown",
+        toolName: "read",
+        filePath: "/ws/unknown.md",
+        isError: false,
+        ts: 3,
+      },
+    ];
+
+    const result = deriveLargestExactFileReads(log);
+
+    expect(result.completedReadCount).toBe(3);
+    expect(result.exactReadCount).toBe(2);
+    expect(result.unavailableReadCount).toBe(1);
+    expect(result.rows.map((row) => row.fileName)).toEqual(["large.json", "old.md"]);
+    expect(result.totalExactBytes).toBe(12288);
+    expect(result.totalExactSizeLabel).toBe("12 KB");
   });
 });

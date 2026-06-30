@@ -747,14 +747,21 @@ describe("TaskCockpitPane — with data", () => {
     expect(quadrants).toHaveLength(4);
     expect(document.querySelector(".task-cockpit-general-quadrant-ai")).toBeNull();
     expect(document.querySelector(".task-cockpit-general-quadrant-markdown")).toBeTruthy();
-    expect(screen.getByText("Markdown files read")).toBeTruthy();
+    expect(screen.getByText("Largest files read")).toBeTruthy();
+    const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
+    expect(largestFilesWidget?.textContent).toContain(
+      "Session-wide top 10 successful read-equivalent file reads",
+    );
+    expect(largestFilesWidget?.textContent).toContain("App.tsx");
+    expect(largestFilesWidget?.textContent).toContain("2.0 KB");
+    expect(screen.queryByText("Markdown files read")).toBeNull();
     expect(screen.queryByRole("heading", { name: /^AI Trace$/ })).toBeNull();
     expect(document.querySelector(".task-cockpit-general-quadrant-context")).toBeTruthy();
     expect(document.querySelector(".task-cockpit-general-quadrant-failed")).toBeTruthy();
     expect(document.querySelector(".task-cockpit-general-quadrant-tools")).toBeTruthy();
   });
 
-  it("opens Markdown read name/path text through the normal project file tab path", async () => {
+  it("opens Largest files read name/path text through the normal project file tab path", async () => {
     const { store } = renderCockpit({
       workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },
       harness: {
@@ -782,18 +789,24 @@ describe("TaskCockpitPane — with data", () => {
             activityLog: [
               {
                 type: "tool-use",
-                id: "read-markdown",
+                id: "read-source",
                 name: "read",
-                input: { path: "/ws/epics/E0007/T001-test/v1/plan.md" },
+                input: { path: "/ws/repohub-gui/src/App.tsx" },
                 ts: 1000,
               },
               {
                 type: "tool-result",
-                toolUseId: "read-markdown",
+                toolUseId: "read-source",
                 toolName: "read",
-                filePath: "/ws/epics/E0007/T001-test/v1/plan.md",
-                content: "# Plan",
+                filePath: "/ws/repohub-gui/src/App.tsx",
+                content: "",
                 isError: false,
+                readSize: {
+                  lines: 10,
+                  chars: 100,
+                  bytes: 2048,
+                  label: "10 lines · 100 chars · 2 KB",
+                },
                 ts: 1001,
               },
             ],
@@ -803,23 +816,25 @@ describe("TaskCockpitPane — with data", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
-    const markdownWidget = document.querySelector(".task-cockpit-markdown-reads-widget");
-    expect(markdownWidget).toBeTruthy();
-    const markdownRow = markdownWidget!.querySelector(".cockpit-read-file-row") as HTMLElement;
-    expect(within(markdownRow).queryByRole("button", { name: /1 read/ })).toBeNull();
-    fireEvent.click(markdownRow.querySelector(".cockpit-read-file-meta")!);
+    const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
+    expect(largestFilesWidget).toBeTruthy();
+    const largestFileRow = largestFilesWidget!.querySelector(
+      ".cockpit-read-file-row",
+    ) as HTMLElement;
+    expect(within(largestFileRow).queryByRole("button", { name: /2 KB/ })).toBeNull();
+    fireEvent.click(largestFileRow.querySelector(".cockpit-read-file-meta")!);
     expect(readWorkspaceFileMock).not.toHaveBeenCalled();
 
-    fireEvent.click(within(markdownRow).getByRole("button", { name: "Open plan.md" }));
+    fireEvent.click(within(largestFileRow).getByRole("button", { name: "Open App.tsx" }));
 
     await waitFor(() =>
-      expect(readWorkspaceFileMock).toHaveBeenCalledWith("/ws/epics/E0007/T001-test/v1/plan.md"),
+      expect(readWorkspaceFileMock).toHaveBeenCalledWith("/ws/repohub-gui/src/App.tsx"),
     );
     const openedTabs = Object.values(store.getState().tabs.byId);
     expect(openedTabs).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
-          path: "/ws/epics/E0007/T001-test/v1/plan.md",
+          path: "/ws/repohub-gui/src/App.tsx",
           kind: "project-file",
         }),
       ]),
@@ -898,7 +913,7 @@ describe("TaskCockpitPane — with data", () => {
     );
   });
 
-  it("surfaces Markdown reads, failed tools, skills, and commands in General and moves AI message to its own tab", () => {
+  it("surfaces largest file reads, failed tools, skills, and commands in General and moves AI message to its own tab", () => {
     renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
@@ -1023,32 +1038,38 @@ describe("TaskCockpitPane — with data", () => {
 
     expect(screen.queryByRole("heading", { name: /^AI Trace$/ })).toBeNull();
     expect(screen.queryByText(/Here is the \*\*latest\*\* assistant answer/)).toBeNull();
-    expect(screen.getByText("Markdown files read")).toBeTruthy();
+    expect(screen.getByText("Largest files read")).toBeTruthy();
+    expect(screen.queryByText("Markdown files read")).toBeNull();
     expect(screen.getByText("plan.md")).toBeTruthy();
-    expect(screen.getByText("trace.md")).toBeTruthy();
-    expect(screen.getByLabelText("Markdown read totals").textContent).toContain(
-      "Total 1.5 KB · 1 size unavailable",
+    expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
+      "1 exact shown",
     );
-    const markdownWidgetText = document.querySelector(
-      ".task-cockpit-markdown-reads-widget",
+    expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
+      "Total 1.5 KB",
+    );
+    expect(screen.getByLabelText("Largest files read totals").textContent).toContain(
+      "3 reads size unavailable",
+    );
+    const largestFilesWidgetText = document.querySelector(
+      ".task-cockpit-largest-files-widget",
     )?.textContent;
-    expect(markdownWidgetText).toContain("1 read");
-    expect(markdownWidgetText).toContain("1.5 KB");
-    expect(markdownWidgetText).toContain("size unavailable");
-    const markdownRows = document.querySelectorAll(
-      ".task-cockpit-markdown-reads-widget .cockpit-read-file-row",
+    expect(largestFilesWidgetText).toContain("1.5 KB");
+    expect(largestFilesWidgetText).toContain("size unavailable");
+    expect(largestFilesWidgetText).not.toContain("trace.md");
+    const largestFileRows = document.querySelectorAll(
+      ".task-cockpit-largest-files-widget .cockpit-read-file-row",
     );
-    expect(markdownRows).toHaveLength(2);
-    markdownRows.forEach((row) => {
+    expect(largestFileRows).toHaveLength(1);
+    largestFileRows.forEach((row) => {
       expect(row.querySelector(".cockpit-read-file-main .cockpit-read-file-name")).toBeTruthy();
       expect(row.querySelector(".cockpit-read-file-main .cockpit-read-file-path")).toBeTruthy();
       expect(
-        row.querySelector(".cockpit-read-file-meta .cockpit-read-file-meta-part"),
+        row.querySelector(".cockpit-read-file-meta .task-cockpit-result-size-badge"),
       ).toBeTruthy();
     });
-    expect(
-      document.querySelector(".task-cockpit-markdown-reads-widget")?.textContent,
-    ).not.toContain("chars");
+    expect(document.querySelector(".task-cockpit-largest-files-widget")?.textContent).not.toContain(
+      "chars",
+    );
     expect(screen.getByText("Failed tool calls")).toBeTruthy();
     const failedToolList = document.querySelector(".task-cockpit-failed-tool-list");
     expect(failedToolList?.querySelector(".task-cockpit-tool-call")).toBeTruthy();
@@ -1216,6 +1237,72 @@ describe("TaskCockpitPane — with data", () => {
       ".task-cockpit-largest-results-widget .task-cockpit-tool-call",
     );
     expect(largestToolRows).toHaveLength(10);
+  });
+
+  it("shows the Largest files read top-10 cap, totals, and unavailable fallback", () => {
+    const readActivity: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
+      type: "tool-result" as const,
+      toolUseId: `read-${index}`,
+      toolName: index % 2 === 0 ? "read" : "hypa_read",
+      filePath: `/ws/src/file-${index}.ts`,
+      content: "",
+      isError: false,
+      readSize: { lines: 1, chars: index + 1, bytes: index + 1, label: "1 line" },
+      ts: 1000 + index,
+    }));
+    readActivity.push({
+      type: "tool-result",
+      toolUseId: "unknown-size",
+      toolName: "read",
+      filePath: "/ws/src/unknown.ts",
+      content: "not measured",
+      isError: false,
+      ts: 2000,
+    });
+
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: readActivity,
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+
+    const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
+    expect(largestFilesTotals).toContain("10 of 12 exact shown");
+    expect(largestFilesTotals).toContain("Total 78 B");
+    expect(largestFilesTotals).toContain("1 read size unavailable");
+    const largestFileRows = document.querySelectorAll(
+      ".task-cockpit-largest-files-widget .cockpit-read-file-row",
+    );
+    expect(largestFileRows).toHaveLength(10);
+    expect(largestFileRows[0].textContent).toContain("file-11.ts");
+    expect(document.querySelector(".task-cockpit-largest-files-widget")?.textContent).not.toContain(
+      "unknown.ts",
+    );
   });
 
   it("shows compacted session-wide exact rows and unavailable counts in Largest tool results", () => {

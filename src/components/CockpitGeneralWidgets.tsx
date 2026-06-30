@@ -1,8 +1,10 @@
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import type { AiSessionContext, FailedToolCallSummary } from "../lib/aiSessionContext";
 import {
+  deriveLargestExactFileReads,
   deriveLargestExactToolResults,
   toolInputDetail,
+  type LargestFileReadRow,
   type LargestToolResultRow,
 } from "../lib/cockpitGeneral";
 import { LazyActivityDetails } from "./LazyActivityDetails";
@@ -25,6 +27,12 @@ function LargestToolResultBody({ row }: { row: LargestToolResultRow }) {
       </div>
     </div>
   );
+}
+
+function largestFilesShownLabel(rowsLength: number, exactReadCount: number): string {
+  return rowsLength === exactReadCount
+    ? `${rowsLength} exact shown`
+    : `${rowsLength} of ${exactReadCount} exact shown`;
 }
 
 function formatFailedToolInput(call: FailedToolCallSummary): string {
@@ -58,12 +66,15 @@ export function CockpitGeneralWidgets({
   workspaceRoot: string | null;
   onOpenReadFile: (path: string) => void;
 }) {
+  const largestFileReads = deriveLargestExactFileReads(piRpcActivityLog, 10);
   const largestToolResults = deriveLargestExactToolResults(piRpcActivityLog, 10);
   const failedToolCalls = aiSessionContext.failedToolCalls;
   const contextLoads = aiSessionContext.contextLoads;
   const contextLoadTotalSize = aiSessionContext.contextLoadTotalSize;
-  const markdownReads = aiSessionContext.markdownReads;
-  const markdownReadTotalSize = aiSessionContext.markdownReadTotalSize;
+  const largestFileReadsShownLabel = largestFilesShownLabel(
+    largestFileReads.rows.length,
+    largestFileReads.exactReadCount,
+  );
   const largestToolResultsShownLabel =
     largestToolResults.rows.length === largestToolResults.exactResultCount
       ? `${largestToolResults.rows.length} exact shown`
@@ -75,51 +86,64 @@ export function CockpitGeneralWidgets({
         className="task-cockpit-general-grid"
         aria-label="General tab four-quadrant session overview"
       >
-        <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-markdown task-cockpit-markdown-reads-widget">
+        <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-markdown task-cockpit-largest-files-widget">
           <div className="cockpit-session-widget-header">
             <div>
-              <h3>Markdown files read</h3>
+              <h3>Largest files read</h3>
               <p>
-                {markdownReads.length === 0
-                  ? "No Markdown read tool activity detected in this session."
-                  : "Successful Markdown file reads, excluding skills and slash commands."}
+                {largestFileReads.completedReadCount === 0
+                  ? "Completed read-equivalent file results appear here once exact sizes are available."
+                  : "Session-wide top 10 successful read-equivalent file reads ranked by exact bytes only."}
               </p>
             </div>
-            {markdownReads.length > 0 ? (
-              <div className="cockpit-session-widget-count-group" aria-label="Markdown read totals">
-                <span className="cockpit-session-widget-count">
-                  {markdownReads.length} file{markdownReads.length === 1 ? "" : "s"}
-                </span>
-                <span className="cockpit-session-widget-count">
-                  Total {markdownReadTotalSize.label}
-                </span>
+            {largestFileReads.completedReadCount > 0 ? (
+              <div
+                className="cockpit-session-widget-count-group"
+                aria-label="Largest files read totals"
+              >
+                <span className="cockpit-session-widget-count">{largestFileReadsShownLabel}</span>
+                {largestFileReads.exactReadCount > 0 ? (
+                  <span className="cockpit-session-widget-count">
+                    Total {largestFileReads.totalExactSizeLabel}
+                  </span>
+                ) : null}
+                {largestFileReads.unavailableReadCount > 0 ? (
+                  <span className="cockpit-session-widget-count">
+                    {largestFileReads.unavailableReadCount} read
+                    {largestFileReads.unavailableReadCount === 1 ? "" : "s"} size unavailable
+                  </span>
+                ) : null}
               </div>
             ) : null}
           </div>
-          {markdownReads.length === 0 ? (
-            <div className="cockpit-read-files-empty">No Markdown files read yet.</div>
+          {largestFileReads.completedReadCount === 0 ? (
+            <div className="cockpit-read-files-empty">
+              No read-equivalent file results captured for this Pi session.
+            </div>
+          ) : largestFileReads.rows.length === 0 ? (
+            <div className="cockpit-read-files-empty">
+              File reads exist, but none have exact size data available.
+            </div>
           ) : (
-            <div className="task-cockpit-skill-list" aria-label="Markdown files read">
-              {markdownReads.map((read) => (
-                <article key={read.path} className="task-cockpit-skill-row cockpit-read-file-row">
+            <div className="task-cockpit-skill-list" aria-label="Largest files read">
+              {largestFileReads.rows.map((read: LargestFileReadRow) => (
+                <article key={read.id} className="task-cockpit-skill-row cockpit-read-file-row">
                   <button
                     type="button"
                     className="cockpit-read-file-main cockpit-read-file-open-button"
-                    onClick={() => onOpenReadFile(read.path)}
-                    aria-label={`Open ${read.name}`}
-                    title={`Open ${workspaceRelativePath(read.path, workspaceRoot)}`}
+                    onClick={() => onOpenReadFile(read.filePath)}
+                    aria-label={`Open ${read.fileName}`}
+                    title={`Open ${workspaceRelativePath(read.filePath, workspaceRoot)}`}
                   >
-                    <span className="cockpit-read-file-name">{read.name}</span>
+                    <span className="cockpit-read-file-name">{read.fileName}</span>
                     <span className="cockpit-read-file-path">
-                      {workspaceRelativePath(read.path, workspaceRoot)}
+                      {workspaceRelativePath(read.filePath, workspaceRoot)}
                     </span>
                   </button>
                   <span className="cockpit-read-file-meta">
-                    <span className="cockpit-read-file-meta-part">
-                      {read.readCount} read{read.readCount === 1 ? "" : "s"}
-                    </span>{" "}
+                    <span className="task-cockpit-result-size-badge">{read.sizeLabel}</span>{" "}
                     <span className="cockpit-read-file-meta-separator">·</span>{" "}
-                    <span className="cockpit-read-file-meta-part">{read.size.label}</span>
+                    <span className="cockpit-read-file-meta-part">{read.toolName}</span>
                   </span>
                 </article>
               ))}
