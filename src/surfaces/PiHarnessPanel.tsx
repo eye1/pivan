@@ -1,14 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 // ── Types ──
 
-import type { AvailableModel, QuestionParams, TreeEntry } from "../types/piRpc";
+import type { QuestionParams } from "../types/piRpc";
 
 // ── Lib utilities ──
 
-import { routePiCommand } from "../lib/pi";
-import type { PiCommandAction } from "../lib/pi";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
 import {
@@ -16,12 +14,9 @@ import {
   piRpcLoadSessionActivity,
   piRpcSendInput,
   piRpcSendAnswer,
-  piRpcSendAbort,
   piRpcSendRaw,
 } from "../services/piRpc";
 import {
-  sessionError,
-  turnAborted,
   turnRunning,
   questionAnswered,
   userInputSent,
@@ -55,9 +50,10 @@ import { SettingsModal } from "../components/PiSettingsModal";
 // ── Hooks ──
 
 import { usePiRpcEvents } from "../hooks/usePiRpcEvents";
-import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { usePiAutocomplete } from "../hooks/usePiAutocomplete";
 import { useActivityAutoScroll } from "../hooks/useActivityAutoScroll";
+import { usePiHarnessRuntimeState } from "../hooks/usePiHarnessRuntimeState";
+import { usePiHarnessInputController } from "../hooks/usePiHarnessInputController";
 import { selectPiRpcActivityLogForSession } from "../store/selectors/piRpcSelectors";
 import { ActivityFeed } from "../components/ActivityFeed";
 import { PiHarnessInputBar } from "../components/PiHarnessInputBar";
@@ -90,39 +86,43 @@ export function PiHarnessPanel({
   const panelRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingCockpitPromptRef = useRef<string | null>(null);
-  const lastSentInputRef = useRef<string | null>(null);
   const wasRunningOrCompactingRef = useRef(false);
 
-  // ── Session-scoped data state (written by Pi RPC events only) ──
-  const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
-  const [currentModel, setCurrentModel] = useState<string | null>(null);
-  const [contextPct, setContextPct] = useState<number>(0);
-  const [sessionCost, setSessionCost] = useState<number>(0);
-  const [turnCount, setTurnCount] = useState<number>(0);
-  const [isCompacting, setIsCompacting] = useState(false);
-  const [compactionLabel, setCompactionLabel] = useState<string | null>(null);
-  const [resumeSessions, setResumeSessions] = useState<
-    Array<{ id: string; path: string; label: string; timestamp: string }>
-  >([]);
-  const [activeSessionPath, setActiveSessionPath] = useState<string | null>(null);
-  const [allCommands, setAllCommands] = useState<
-    Array<{ name: string; description: string; source: string }>
-  >([]);
-  const [settingsData, setSettingsData] = useState<Record<string, unknown> | null>(null);
-  const [treeEntries, setTreeEntries] = useState<TreeEntry[]>([]);
-
-  // ── Derived modal visibility (A14: data → visibility, user gesture → close) ──
-  const [userClosedModelPicker, setUserClosedModelPicker] = useState(false);
-  const [userClosedResumePicker, setUserClosedResumePicker] = useState(false);
-  const [userClosedTree, setUserClosedTree] = useState(false);
-  const [userClosedSettings, setUserClosedSettings] = useState(false);
-  const [userRequestedSettings, setUserRequestedSettings] = useState(false);
+  const {
+    availableModels,
+    currentModel,
+    contextPct,
+    sessionCost,
+    turnCount,
+    isCompacting,
+    setIsCompacting,
+    compactionLabel,
+    setCompactionLabel,
+    resumeSessions,
+    setResumeSessions,
+    activeSessionPath,
+    setActiveSessionPath,
+    allCommands,
+    settingsData,
+    treeEntries,
+    setTreeEntries,
+    userClosedModelPicker,
+    userClosedResumePicker,
+    userClosedTree,
+    userClosedSettings,
+    setUserClosedModelPicker,
+    setUserClosedResumePicker,
+    setUserClosedTree,
+    setUserClosedSettings,
+    setUserRequestedSettings,
+    showModelPicker,
+    showResumePicker,
+    showTree,
+    showSettings,
+    currentThinkingLevel,
+    rpcSetters,
+  } = usePiHarnessRuntimeState({ setInputText, inputRef });
   const [questionDismissed, setQuestionDismissed] = useState(false);
-
-  const showModelPicker = availableModels.length > 0 && !userClosedModelPicker;
-  const showResumePicker = resumeSessions.length > 0 && !userClosedResumePicker;
-  const showTree = treeEntries.length > 0 && !userClosedTree;
-  const showSettings = settingsData !== null && userRequestedSettings && !userClosedSettings;
 
   // ── Autocomplete hook (extracted from inline state) ──
   const ac = usePiAutocomplete(
@@ -168,11 +168,6 @@ export function PiHarnessPanel({
   const error = sessionState?.error ?? null;
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const workspaceRoot = workspaceSummary?.root ?? null;
-  const currentThinkingLevel =
-    typeof settingsData?.thinkingLevel === "string" && settingsData.thinkingLevel.trim()
-      ? settingsData.thinkingLevel.trim()
-      : null;
-
   const handleActivityMarkdownLinkClick = useCallback(
     async (rawHref: string | undefined) => {
       const target = resolveMarkdownLinkTarget(
@@ -272,36 +267,7 @@ export function PiHarnessPanel({
     inputRef.current?.focus();
   }, [userClosedModelPicker, userClosedResumePicker, userClosedTree, userClosedSettings]);
 
-  // ── Tauri event listeners (hook delegates to services/piRpcEvents.ts) ──
-  const rpcSetters = useMemo(
-    (): PiRpcEventSetters => ({
-      setCurrentModel,
-      setContextPct,
-      setSessionCost,
-      setTurnCount,
-      setAvailableModels: (models) => {
-        setAvailableModels(models);
-        setUserClosedModelPicker(false);
-      },
-      setAllCommands,
-      setResumeSessions: (sessions) => {
-        setResumeSessions(sessions);
-        setUserClosedResumePicker(false);
-      },
-      setInputText,
-      setSettingsData: (data) => {
-        setSettingsData(data);
-      },
-      setTreeEntries: (entries) => {
-        setTreeEntries(entries);
-        setUserClosedTree(false);
-      },
-      setIsCompacting,
-      setCompactionLabel,
-      inputRef,
-    }),
-    [],
-  );
+  // ── Tauri event listeners (hook delegates transport and detailed routing) ──
   usePiRpcEvents(
     sessionId,
     cockpitSessionId ?? null,
@@ -340,79 +306,26 @@ export function PiHarnessPanel({
     textarea.style.overflowY = textarea.scrollHeight > maxHeight ? "auto" : "hidden";
   }, [inputText]);
 
-  // ── Execute a command action ──
-  const executeAction = useCallback(
-    (action: PiCommandAction | null) => {
-      if (!action) return;
-      switch (action.type) {
-        case "rpc":
-          if (action.startCompacting) {
-            setIsCompacting(true);
-            setCompactionLabel("Compacting context...");
-          }
-          if (action.lockInput) dispatch(turnRunning(sessionId));
-          void piRpcSendRaw(sessionId, action.json);
-          break;
-        case "rpc+dispatch":
-          dispatch(userInputSent({ sessionId, text: action.dispatchText }));
-          void piRpcSendRaw(sessionId, action.json);
-          break;
-        case "error":
-          dispatch(sessionError({ sessionId, message: action.message, quiet: true }));
-          break;
-        case "rename":
-          if (onRename) onRename(action.name);
-          break;
-        case "show-settings":
-          setUserRequestedSettings(true);
-          setUserClosedSettings(false);
-          void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
-          break;
-        case "send-prompt":
-          // Fall through: unknown /command → send as prompt
-          break;
-        case "ignore":
-          break;
-      }
-    },
-    [dispatch, sessionId, onRename, setIsCompacting, setCompactionLabel],
-  );
+  const openSettings = useCallback(() => {
+    setUserRequestedSettings(true);
+    setUserClosedSettings(false);
+  }, [setUserClosedSettings, setUserRequestedSettings]);
 
-  // ── Send a message ──
-  const handleSend = useCallback(
-    (forceText?: string) => {
-      const raw = forceText ?? inputText;
-      if (!raw.trim() || isRunning || isCompacting) return;
-
-      const text = raw.trim();
-      setInputText("");
-      lastSentInputRef.current = text;
-
-      // Try command routing first
-      const action = routePiCommand(text, onRename);
-      if (action && action.type !== "send-prompt") {
-        executeAction(action);
-        return;
-      }
-
-      // Send as regular prompt
-      pendingCockpitPromptRef.current = text;
-      dispatch(userInputSent({ sessionId, text }));
-      dispatch(turnRunning(sessionId));
-      void piRpcSendInput(sessionId, text);
-    },
-    [dispatch, inputText, isRunning, isCompacting, sessionId, onRename, executeAction],
-  );
-
-  useEffect(() => {
-    const listener = (event: Event) => {
-      const detail = (event as CustomEvent<{ sessionId?: string; text?: string }>).detail;
-      if (detail?.sessionId !== sessionId || !detail.text) return;
-      handleSend(detail.text);
-    };
-    window.addEventListener("repohub-dev-bridge-send-pi-input", listener);
-    return () => window.removeEventListener("repohub-dev-bridge-send-pi-input", listener);
-  }, [handleSend, sessionId]);
+  const { handleSend, handleKeyDown } = usePiHarnessInputController({
+    sessionId,
+    inputText,
+    setInputText,
+    inputRef,
+    pendingCockpitPromptRef,
+    isRunning,
+    isCompacting,
+    setIsCompacting,
+    setCompactionLabel,
+    dispatch,
+    autocomplete: ac,
+    onRename,
+    onRequestSettings: openSettings,
+  });
 
   const handleQuestionnaireAnswers = useCallback(
     (message: string) => {
@@ -423,54 +336,7 @@ export function PiHarnessPanel({
       dispatch(turnRunning(sessionId));
       void piRpcSendInput(sessionId, text);
     },
-    [dispatch, isCompacting, isRunning, sessionId],
-  );
-
-  // ── Handle key events ──
-  const handleKeyDown = useCallback(
-    (e: React.KeyboardEvent) => {
-      // Autocomplete navigation
-      if (ac.handleAutocompleteKeyDown(e, handleSend, setInputText)) return;
-
-      if (e.key === "ArrowUp" && inputText.trim() === "" && lastSentInputRef.current) {
-        e.preventDefault();
-        setInputText(lastSentInputRef.current);
-        window.requestAnimationFrame(() => {
-          const input = inputRef.current;
-          if (!input) return;
-          input.selectionStart = input.value.length;
-          input.selectionEnd = input.value.length;
-        });
-        return;
-      }
-      if (e.key.toLowerCase() === "c" && e.ctrlKey && !e.metaKey && !e.altKey) {
-        const target = e.currentTarget as HTMLTextAreaElement;
-        const hasInputSelection = target.selectionStart !== target.selectionEnd;
-        const hasWindowSelection = Boolean(window.getSelection()?.toString());
-        if (hasInputSelection || hasWindowSelection) return;
-        e.preventDefault();
-        if (isRunning || isCompacting) {
-          void piRpcSendAbort(sessionId);
-          dispatch(turnAborted(sessionId));
-          return;
-        }
-        if (inputText.length > 0) setInputText("");
-        return;
-      }
-      if (e.key === "Escape") {
-        e.preventDefault();
-        if (isRunning) {
-          void piRpcSendAbort(sessionId);
-          dispatch(turnAborted(sessionId));
-        }
-        return;
-      }
-      if (e.key === "Enter" && !e.shiftKey) {
-        e.preventDefault();
-        handleSend();
-      }
-    },
-    [ac, handleSend, inputText, isRunning, isCompacting, sessionId, dispatch],
+    [dispatch, isCompacting, isRunning, pendingCockpitPromptRef, sessionId],
   );
 
   // ── Answer a question ──
@@ -619,8 +485,7 @@ export function PiHarnessPanel({
           void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_available_models" }));
         }}
         onOpenSettings={() => {
-          setUserRequestedSettings(true);
-          setUserClosedSettings(false);
+          openSettings();
           void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
         }}
       />

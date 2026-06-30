@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { mergeCommands, type CommandEntry } from "../lib/pi";
 import { rememberToolInfo, takeToolInfo } from "../lib/piRpcToolMetadata";
 import { handlePiRpcResponse } from "../hooks/piRpcResponseHandlers";
+import { createPiRpcEventRouter } from "../hooks/piRpcEventRouter";
 import type { PiRpcEventSetters } from "../hooks/usePiRpcEvents";
+import { sessionConnected, textReceived, turnRunning } from "../store/slices/piRpcSlice";
+import { agentBusy } from "../store/slices/harnessSlice";
 import {
   compactionLabel,
   piRpcDiffRecordSessionId,
@@ -167,6 +170,55 @@ describe("Pi RPC event routing helpers", () => {
     expect(compactionLabel("manual")).toBe("Compacting context...");
     expect(compactionLabel("overflow")).toBe("Context overflow detected, Auto-compacting...");
     expect(compactionLabel("other")).toBe("Auto-compacting...");
+  });
+});
+
+describe("Pi RPC event router", () => {
+  it("routes active-session connection and streaming events through explicit dependencies", () => {
+    const dispatch = vi.fn();
+    const runGitSync = vi.fn();
+    const pendingPromptRef = { current: "prompt preview" };
+    let compactionActive = false;
+    const router = createPiRpcEventRouter({
+      sessionId: "sid-1",
+      cockpitSessionId: 4,
+      isCancelled: () => false,
+      pendingPromptPreviewRef: pendingPromptRef,
+      dispatch: dispatch as never,
+      setters: makeSetters(),
+      runGitSync,
+      setRpcCommands: vi.fn(),
+      setWorkspaceCommands: vi.fn(),
+      state: {
+        turnActiveRef: { current: false },
+        toolInfoMap: new Map(),
+        seenFileEditedRecordIds: new Set(),
+        getCompactionActive: () => compactionActive,
+        setCompactionActive: (active) => {
+          compactionActive = active;
+        },
+      },
+    });
+
+    router.handleStatus({ sessionId: "sid-2", status: "connected" });
+    expect(dispatch).not.toHaveBeenCalled();
+
+    router.handleStatus({ sessionId: "sid-1", status: "connected" });
+    router.handleText({ sessionId: "sid-1", delta: "hello" });
+    router.handleText({ sessionId: "sid-1", delta: " again" });
+
+    expect(dispatch).toHaveBeenCalledWith(sessionConnected("sid-1"));
+    expect(runGitSync).toHaveBeenCalledWith("start");
+    expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(
+      agentBusy({ sessionId: 4, now: expect.any(Number), note: "prompt preview" }),
+    );
+    expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "hello" }));
+    expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: " again" }));
+    expect(
+      dispatch.mock.calls.filter(([action]) => action.type === turnRunning("sid-1").type),
+    ).toHaveLength(1);
+    expect(pendingPromptRef.current).toBeNull();
   });
 });
 

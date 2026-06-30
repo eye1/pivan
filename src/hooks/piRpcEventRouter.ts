@@ -1,0 +1,391 @@
+import type { Dispatch, MutableRefObject, SetStateAction } from "react";
+import type { AppDispatch } from "../store/store";
+import type { PiRpcDiffPayload } from "../types";
+import type {
+  PiRpcCompactionEndPayload,
+  PiRpcCompactionStartPayload,
+  PiRpcDonePayload,
+  PiRpcErrorPayload,
+  PiRpcFileEditedPayload,
+  PiRpcFileEditingPayload,
+  PiRpcQuestionPayload,
+  PiRpcResponsePayload,
+  PiRpcStatusPayload,
+  PiRpcTextPayload,
+  PiRpcToolCallUpdatePayload,
+  PiRpcToolResultPayload,
+  PiRpcToolUsePayload,
+  PiRpcWorkspaceCommandsPayload,
+} from "../types/piRpc";
+import {
+  buildPiRpcDiffRecordId,
+  canonicalizeDiffPath,
+  diffPayloadIdentity,
+} from "../lib/diffRecords";
+import { rememberToolInfo, takeToolInfo, type PiRpcToolInfoMap } from "../lib/piRpcToolMetadata";
+import { handlePiRpcResponse } from "./piRpcResponseHandlers";
+import { refreshPiRpcSessionSnapshot, refreshPiRpcStats } from "../services/piRpcRefresh";
+import {
+  compactionEnded,
+  compactionStarted,
+  questionReceived,
+  sessionConnected,
+  sessionDisconnected,
+  sessionError,
+  textReceived,
+  thinkingEnded,
+  thinkingReceived,
+  toolCallUpdate,
+  toolUseEnded,
+  toolUseStarted,
+  turnIdle,
+  turnRunning,
+} from "../store/slices/piRpcSlice";
+import {
+  agentBusy,
+  agentIdle,
+  fileEditing,
+  harnessSessionEnded,
+} from "../store/slices/harnessSlice";
+import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
+import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
+import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
+import type { PiRpcEventSetters } from "./usePiRpcEvents";
+import {
+  compactionLabel,
+  piRpcDiffRecordSessionId,
+  resolvePiRpcCockpitSessionId,
+  shouldHandlePiRpcSessionEvent,
+} from "./piRpcEventRouting";
+
+interface PiRpcEventRouterState {
+  turnActiveRef: MutableRefObject<boolean>;
+  toolInfoMap: PiRpcToolInfoMap;
+  seenFileEditedRecordIds: Set<string>;
+  getCompactionActive: () => boolean;
+  setCompactionActive: (active: boolean) => void;
+}
+
+interface PiRpcEventRouterDeps {
+  sessionId: string;
+  cockpitSessionId: number | null;
+  workspaceRoot?: string | null;
+  isCancelled: () => boolean;
+  pendingPromptPreviewRef: MutableRefObject<string | null>;
+  dispatch: AppDispatch;
+  setters: PiRpcEventSetters;
+  state: PiRpcEventRouterState;
+  runGitSync: (phase: "start" | "turn-done") => void;
+  setRpcCommands: Dispatch<
+    SetStateAction<Array<{ name: string; description: string; source: string }>>
+  >;
+  setWorkspaceCommands: Dispatch<
+    SetStateAction<Array<{ name: string; description: string; source: string }>>
+  >;
+}
+
+export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
+  const {
+    sessionId,
+    cockpitSessionId,
+    workspaceRoot,
+    pendingPromptPreviewRef,
+    dispatch,
+    setters,
+    state,
+    runGitSync,
+    setRpcCommands,
+    setWorkspaceCommands,
+  } = deps;
+
+  const shouldHandle = (payloadSessionId: string) =>
+    shouldHandlePiRpcSessionEvent({
+      cancelled: deps.isCancelled(),
+      payloadSessionId,
+      activeSessionId: sessionId,
+    });
+
+  const resolveCockpitSessionId = (payloadCockpitSessionId?: number): number | null =>
+    resolvePiRpcCockpitSessionId({ cockpitSessionId, payloadCockpitSessionId });
+
+  const diffRecordIdForPath = (
+    toolCallId: string | undefined,
+    path: string,
+    diffPayload?: PiRpcDiffPayload,
+  ): string =>
+    buildPiRpcDiffRecordId({
+      sessionId: piRpcDiffRecordSessionId(cockpitSessionId),
+      toolCallId,
+      path: canonicalizeDiffPath(path, workspaceRoot),
+      payloadIdentity: diffPayload ? diffPayloadIdentity(diffPayload) : undefined,
+    });
+
+  const markCockpitBusy = (note: string | null = null) => {
+    if (cockpitSessionId === null) return;
+    dispatch(agentBusy({ sessionId: cockpitSessionId, now: Date.now(), note }));
+  };
+
+  const markCockpitIdle = () => {
+    if (cockpitSessionId === null) return;
+    dispatch(agentIdle({ sessionId: cockpitSessionId, now: Date.now() }));
+  };
+
+  const clearCockpitSession = () => {
+    if (cockpitSessionId === null) return;
+    dispatch(harnessSessionEnded({ sessionId: cockpitSessionId }));
+    dispatch(cockpitSessionRemoved(cockpitSessionId));
+    dispatch(diffRecordsClearedForSession(cockpitSessionId));
+    state.seenFileEditedRecordIds.clear();
+  };
+
+  const ensureTurnRunning = () => {
+    if (state.turnActiveRef.current) return;
+    state.turnActiveRef.current = true;
+    dispatch(turnRunning(sessionId));
+    const promptPreview = pendingPromptPreviewRef.current;
+    pendingPromptPreviewRef.current = null;
+    markCockpitBusy(promptPreview);
+  };
+
+  const resetCompactionUi = () => {
+    state.setCompactionActive(false);
+    setters.setIsCompacting(false);
+    setters.setCompactionLabel(null);
+  };
+
+  return {
+    handleStatus(payload: PiRpcStatusPayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      const { status, message } = payload;
+      if (status === "connected") {
+        dispatch(sessionConnected(payload.sessionId));
+        runGitSync("start");
+        refreshPiRpcSessionSnapshot(payload.sessionId);
+      } else if (status === "disconnected") {
+        state.turnActiveRef.current = false;
+        resetCompactionUi();
+        runGitSync("turn-done");
+        dispatch(sessionDisconnected(payload.sessionId));
+        clearCockpitSession();
+      } else if (status === "idle") {
+        state.turnActiveRef.current = false;
+        resetCompactionUi();
+        dispatch(turnIdle(payload.sessionId));
+        markCockpitIdle();
+        refreshPiRpcSessionSnapshot(payload.sessionId);
+      } else if (message) {
+        state.turnActiveRef.current = false;
+        runGitSync("turn-done");
+        dispatch(sessionError({ sessionId: payload.sessionId, message }));
+      }
+    },
+
+    handleText(payload: PiRpcTextPayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      ensureTurnRunning();
+      dispatch(textReceived({ sessionId: payload.sessionId, delta: payload.delta }));
+    },
+
+    handleThinking(payload: PiRpcTextPayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      ensureTurnRunning();
+      dispatch(thinkingReceived({ sessionId: payload.sessionId, delta: payload.delta }));
+    },
+
+    handleThinkingEnd(payload: { sessionId: string }) {
+      if (!shouldHandle(payload.sessionId)) return;
+      dispatch(thinkingEnded(payload.sessionId));
+      refreshPiRpcStats(sessionId);
+    },
+
+    handleMessageEnd(payload: { sessionId: string }) {
+      if (!shouldHandle(payload.sessionId)) return;
+      refreshPiRpcStats(sessionId);
+    },
+
+    handleToolUse(payload: PiRpcToolUsePayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      ensureTurnRunning();
+      rememberToolInfo(state.toolInfoMap, payload);
+      dispatch(
+        toolUseStarted({
+          sessionId: payload.sessionId,
+          id: payload.id,
+          name: payload.name,
+          input: payload.input,
+        }),
+      );
+    },
+
+    handleToolCallUpdate(payload: PiRpcToolCallUpdatePayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      ensureTurnRunning();
+      dispatch(
+        toolCallUpdate({
+          sessionId: payload.sessionId,
+          id: payload.id,
+          name: payload.name,
+          input: payload.input,
+        }),
+      );
+    },
+
+    handleToolResult(payload: PiRpcToolResultPayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      const toolInfo = takeToolInfo(state.toolInfoMap, payload.toolUseId);
+      const resultCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
+      const diffRecordId =
+        payload.diffPayload && resultCockpitSessionId !== null && toolInfo?.filePath
+          ? diffRecordIdForPath(payload.toolUseId, toolInfo.filePath, payload.diffPayload)
+          : undefined;
+      dispatch(
+        toolUseEnded({
+          sessionId: payload.sessionId,
+          toolUseId: payload.toolUseId,
+          content: payload.content,
+          isError: Boolean(payload.isError),
+          toolName: toolInfo?.name,
+          filePath: toolInfo?.filePath,
+          diffRecordId,
+          diffPayload: diffRecordId ? undefined : payload.diffPayload,
+        }),
+      );
+      if (
+        payload.diffPayload &&
+        resultCockpitSessionId !== null &&
+        toolInfo?.filePath &&
+        diffRecordId &&
+        !state.seenFileEditedRecordIds.has(diffRecordId)
+      ) {
+        dispatch(
+          processPiRpcFileEdited({
+            sessionId: resultCockpitSessionId,
+            filePath: canonicalizeDiffPath(toolInfo.filePath, workspaceRoot),
+            diffPayload: payload.diffPayload,
+            rpcSessionId: payload.sessionId,
+            toolCallId: payload.toolUseId,
+            toolName: toolInfo.name,
+          }),
+        );
+      }
+      refreshPiRpcStats(sessionId);
+    },
+
+    handleFileEditing(payload: PiRpcFileEditingPayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      const targetCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
+      if (targetCockpitSessionId === null) return;
+      dispatch(fileEditing({ sessionId: targetCockpitSessionId, path: payload.filePath }));
+    },
+
+    handleFileEdited(payload: PiRpcFileEditedPayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      const targetCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
+      if (targetCockpitSessionId === null) return;
+      const canonicalPath = canonicalizeDiffPath(payload.filePath, workspaceRoot);
+      const diffRecordId = diffRecordIdForPath(
+        payload.toolUseId,
+        canonicalPath,
+        payload.diffPayload,
+      );
+      state.seenFileEditedRecordIds.add(diffRecordId);
+      dispatch(
+        processPiRpcFileEdited({
+          sessionId: targetCockpitSessionId,
+          filePath: canonicalPath,
+          diffPayload: payload.diffPayload,
+          rpcSessionId: payload.sessionId,
+          toolCallId: payload.toolUseId,
+          toolName: payload.name,
+        }),
+      );
+    },
+
+    handleQuestion(payload: PiRpcQuestionPayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      dispatch(
+        questionReceived({
+          sessionId: payload.sessionId,
+          id: payload.id,
+          method: payload.method,
+          title: payload.title,
+          options: payload.options,
+          message: payload.message,
+        }),
+      );
+    },
+
+    handleDone(payload: PiRpcDonePayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      state.turnActiveRef.current = false;
+      resetCompactionUi();
+      dispatch(turnIdle(payload.sessionId));
+      markCockpitIdle();
+      runGitSync("turn-done");
+      refreshPiRpcSessionSnapshot(payload.sessionId);
+    },
+
+    handleCompactionStart(payload: PiRpcCompactionStartPayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      const label = compactionLabel(payload.reason);
+      const wasCompacting = state.getCompactionActive();
+      state.setCompactionActive(true);
+      setters.setCompactionLabel(label);
+      setters.setIsCompacting(true);
+      ensureTurnRunning();
+      if (!wasCompacting) {
+        dispatch(compactionStarted({ sessionId: payload.sessionId, reason: payload.reason }));
+      }
+    },
+
+    handleCompactionEnd(payload: PiRpcCompactionEndPayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      state.setCompactionActive(false);
+      setters.setIsCompacting(false);
+      setters.setCompactionLabel(null);
+      dispatch(
+        compactionEnded({
+          sessionId: payload.sessionId,
+          reason: payload.reason,
+          aborted: payload.aborted,
+          willRetry: payload.willRetry,
+          errorMessage: payload.errorMessage,
+        }),
+      );
+      if (payload.errorMessage || payload.aborted || !payload.willRetry) {
+        state.turnActiveRef.current = false;
+        markCockpitIdle();
+        runGitSync("turn-done");
+      }
+    },
+
+    handleResponse(payload: PiRpcResponsePayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      handlePiRpcResponse({ payload, sessionId, dispatch, setters, setRpcCommands });
+    },
+
+    handleError(payload: PiRpcErrorPayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      if (payload.isContextOverflow) {
+        const label = compactionLabel("overflow");
+        setters.setCompactionLabel(label);
+        setters.setIsCompacting(true);
+        ensureTurnRunning();
+        if (!state.getCompactionActive()) {
+          state.setCompactionActive(true);
+          dispatch(compactionStarted({ sessionId: payload.sessionId, reason: "overflow" }));
+        }
+        return;
+      }
+      state.turnActiveRef.current = false;
+      resetCompactionUi();
+      runGitSync("turn-done");
+      dispatch(sessionError({ sessionId: payload.sessionId, message: payload.message }));
+    },
+
+    handleWorkspaceCommands(payload: PiRpcWorkspaceCommandsPayload) {
+      if (!shouldHandle(payload.sessionId)) return;
+      setWorkspaceCommands(payload.commands ?? []);
+    },
+  };
+}
