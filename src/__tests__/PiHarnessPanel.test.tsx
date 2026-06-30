@@ -154,15 +154,10 @@ interface RenderOptions {
   cockpitSessionId?: number | null;
 }
 
-function renderPanel(opts: RenderOptions = {}) {
-  const {
-    sessionStatus = "idle",
-    isRunning = false,
-    isConnected = true,
-    cockpitSessionId = null,
-  } = opts;
+function createPanelStore(opts: RenderOptions = {}) {
+  const { sessionStatus = "idle", isRunning = false, isConnected = true } = opts;
 
-  const store = createTestStore({
+  return createTestStore({
     piRpc: {
       sessions: {
         s1: {
@@ -177,6 +172,11 @@ function renderPanel(opts: RenderOptions = {}) {
       },
     },
   });
+}
+
+function renderPanel(opts: RenderOptions = {}) {
+  const { cockpitSessionId = null } = opts;
+  const store = createPanelStore(opts);
 
   const result = renderWithProviders(
     <PiHarnessPanel sessionId="s1" cockpitSessionId={cockpitSessionId} />,
@@ -388,6 +388,24 @@ describe("PiHarnessPanel — scroll policy", () => {
 });
 
 describe("PiHarnessPanel — input behavior", () => {
+  it("keeps Pi RPC event setters stable when parent draft handler identity changes", () => {
+    const store = createPanelStore();
+    const firstDraftHandler = vi.fn();
+    const secondDraftHandler = vi.fn();
+    const { rerender } = renderWithProviders(
+      <PiHarnessPanel sessionId="s1" draftText="" onDraftTextChange={firstDraftHandler} />,
+      { store },
+    );
+    const firstSetters =
+      mockUsePiRpcEvents.mock.calls[mockUsePiRpcEvents.mock.calls.length - 1]?.[4];
+
+    rerender(<PiHarnessPanel sessionId="s1" draftText="" onDraftTextChange={secondDraftHandler} />);
+    const secondSetters =
+      mockUsePiRpcEvents.mock.calls[mockUsePiRpcEvents.mock.calls.length - 1]?.[4];
+
+    expect(secondSetters).toBe(firstSetters);
+  });
+
   it("recalls the last sent command with ArrowUp when the entry is empty", () => {
     renderPanel();
     const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;

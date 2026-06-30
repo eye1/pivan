@@ -88,7 +88,15 @@ export function PiHarnessPanel({
   const dispatch = useAppDispatch();
   const [localInputText, setLocalInputText] = useState("");
   const inputText = draftText ?? localInputText;
-  const setInputText = onDraftTextChange ?? setLocalInputText;
+  const onDraftTextChangeRef = useRef(onDraftTextChange);
+  useEffect(() => {
+    onDraftTextChangeRef.current = onDraftTextChange;
+  }, [onDraftTextChange]);
+  const setInputText = useCallback((value: string) => {
+    const updateDraft = onDraftTextChangeRef.current;
+    if (updateDraft) updateDraft(value);
+    else setLocalInputText(value);
+  }, []);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingCockpitPromptRef = useRef<string | null>(null);
