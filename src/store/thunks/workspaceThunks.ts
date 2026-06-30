@@ -5,6 +5,8 @@ import {
   scanCurrentWorkspace,
   readWorkspaceDirectory,
   clearWorkspaceSelection,
+  selectWorkspaceRoot,
+  createWorkspaceScaffold,
 } from "../../services/workspace";
 import { buildAncestorPaths } from "../../parsers";
 import {
@@ -18,6 +20,7 @@ import {
   projectSelectedPathSet,
 } from "../slices/workspaceSlice";
 import { userSelectionCleared } from "../slices/selectionSlice";
+import { tabsCleared } from "../slices/tabsSlice";
 import { workspaceErrorSet, sidebarViewChanged } from "../slices/uiPrefsSlice";
 import { formatError } from "../../lib/format";
 
@@ -42,16 +45,67 @@ export const loadWorkspaceFromCurrentDirectory = createAsyncThunk<void, void>(
   },
 );
 
+type WorkspaceResetAction =
+  | ReturnType<typeof workspaceCleared>
+  | ReturnType<typeof userSelectionCleared>
+  | ReturnType<typeof tabsCleared>
+  | ReturnType<typeof workspaceErrorSet>;
+
+function resetWorkspaceUi(dispatch: (action: WorkspaceResetAction) => unknown) {
+  dispatch(workspaceCleared());
+  dispatch(userSelectionCleared());
+  dispatch(tabsCleared());
+  dispatch(workspaceErrorSet(null));
+}
+
 export const changeWorkspaceSelection = createAsyncThunk<void, void>(
   "workspace/changeSelection",
   async (_unused, { dispatch }) => {
     try {
       await clearWorkspaceSelection();
-      dispatch(workspaceCleared());
-      dispatch(userSelectionCleared());
-      dispatch(workspaceErrorSet(null));
+      resetWorkspaceUi(dispatch);
     } catch (error) {
       dispatch(workspaceErrorSet(formatError(error, "change workspace")));
+    }
+  },
+);
+
+export const switchWorkspaceSelection = createAsyncThunk<void, { path: string }>(
+  "workspace/switchSelection",
+  async ({ path }, { dispatch }) => {
+    try {
+      const summary = await selectWorkspaceRoot(path);
+      resetWorkspaceUi(dispatch);
+      dispatch(workspaceLoaded(summary));
+      dispatch(directoryLoadStarted(summary.root));
+      try {
+        const entries = await readWorkspaceDirectory(summary.root);
+        dispatch(directoryLoaded({ path: summary.root, entries }));
+      } catch (error) {
+        dispatch(workspaceErrorSet(formatError(error, "read root directory")));
+      }
+    } catch (error) {
+      dispatch(workspaceErrorSet(formatError(error, "switch workspace")));
+    }
+  },
+);
+
+export const createScaffoldedWorkspaceSelection = createAsyncThunk<void, { path: string }>(
+  "workspace/createScaffoldedSelection",
+  async ({ path }, { dispatch }) => {
+    try {
+      const summary = await createWorkspaceScaffold(path, true);
+      resetWorkspaceUi(dispatch);
+      dispatch(workspaceLoaded(summary));
+      dispatch(directoryLoadStarted(summary.root));
+      try {
+        const entries = await readWorkspaceDirectory(summary.root);
+        dispatch(directoryLoaded({ path: summary.root, entries }));
+      } catch (error) {
+        dispatch(workspaceErrorSet(formatError(error, "read root directory")));
+      }
+    } catch (error) {
+      dispatch(workspaceErrorSet(formatError(error, "create workspace")));
     }
   },
 );

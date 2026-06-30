@@ -43,6 +43,17 @@ export const tabsSlice = createSlice({
   name: "tabs",
   initialState,
   reducers: {
+    /** Clear all open tabs during an explicit workspace switch/create gesture. */
+    tabsCleared(state) {
+      state.byId = {};
+      state.order = [];
+      state.activeTabId = null;
+      state.previousActiveTabId = null;
+      state.activationRequestId = (state.activationRequestId ?? 0) + 1;
+      state.markdownModeByTabId = {};
+      state.editorViewStateByTabId = {};
+    },
+
     /** Open a new tab or replace an existing one with same id. */
     tabOpened(state, action: PayloadAction<OpenTab>) {
       const tab = action.payload;
@@ -228,6 +239,7 @@ export const tabsSlice = createSlice({
 });
 
 export const {
+  tabsCleared,
   tabOpened,
   tabClosed: userTabClosed,
   tabActivated: userTabActivated,

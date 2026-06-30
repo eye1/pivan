@@ -801,6 +801,27 @@
   line-height: 1.4;
 }
 
+.workspace-scaffold-preview {
+  display: grid;
+  gap: 4px;
+  max-height: 160px;
+  margin: 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-panel-strong);
+  color: var(--text-soft);
+  font-size: 12px;
+  list-style: none;
+}
+
+.workspace-scaffold-preview li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
 @media (max-width: 1160px) {
   .workspace-setup-content,
   .workspace-check-groups {

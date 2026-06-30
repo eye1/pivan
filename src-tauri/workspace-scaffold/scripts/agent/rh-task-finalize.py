@@ -1,0 +1,461 @@
+#!/usr/bin/env python3
+"""Finalize the deterministic tail of a RepoHub task close.
+
+This helper intentionally starts after the judgment-heavy close gates have been
+handled by the normal task workflow: final task-state/friction scan, completion
+evidence review, PR/merge/deploy decisions, and any human authorization. It
+composes the existing checklist verifier, Kanban terminal verifier, and progress
+sync helper, then removes the task lock only after a successful authorized close.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+from dataclasses import dataclass, field
+from datetime import datetime
+from pathlib import Path
+
+DONE_STATUS = "✅ Done"
+DONE_PROGRESS = "██████████ 100%"
+
+
+@dataclass
+class CommandResult:
+    argv: list[str]
+    returncode: int
+    stdout: str = ""
+    stderr: str = ""
+
+
+@dataclass
+class FinalizeContext:
+    workspace: Path
+    task_dir: Path
+    version_dir: Path
+    checklist_path: Path
+    kanban_path: Path | None
+    lock_path: Path
+    epic_slug: str
+    task_id: str
+
+
+@dataclass
+class FinalizeResult:
+    outcome: str
+    terminal_result: str | None = None
+    changed: list[str] = field(default_factory=list)
+    blockers: list[str] = field(default_factory=list)
+    commands: list[CommandResult] = field(default_factory=list)
+    next_action: str | None = None
+
+
+class FinalizeError(RuntimeError):
+    pass
+
+
+def version_sort_key(path: Path) -> tuple[int, str]:
+    match = re.fullmatch(r"v(\d+)", path.name)
+    return (int(match.group(1)) if match else -1, path.name)
+
+
+def latest_version_dir(task_dir: Path) -> Path | None:
+    versions = sorted((p for p in task_dir.glob("v*") if p.is_dir()), key=version_sort_key)
+    return versions[-1] if versions else None
+
+
+def find_workspace(path: Path) -> Path:
+    current = path.resolve()
+    if current.is_file():
+        current = current.parent
+    for candidate in [current, *current.parents]:
+        if (candidate / "scripts").is_dir() and (candidate / "epics").is_dir():
+            return candidate
+    raise FinalizeError(f"could not find workspace root for {path}")
+
+
+def resolve_context(input_path: Path) -> FinalizeContext:
+    path = input_path.resolve()
+    workspace = find_workspace(path)
+
+    if path.is_file():
+        if path.name not in {"checklist.md", "kanban.md"}:
+            raise FinalizeError(f"expected task directory, vN directory, checklist.md, or kanban.md: {path}")
+        version_dir = path.parent
+    elif (path / "checklist.md").is_file() or (path / "kanban.md").is_file():
+        version_dir = path
+    else:
+        latest = latest_version_dir(path)
+        if latest is None:
+            raise FinalizeError(f"could not find vN directory under {path}")
+        version_dir = latest
+
+    task_dir = version_dir.parent
+    if not re.match(r"^T\d{3,4}-", task_dir.name):
+        raise FinalizeError(f"could not derive task directory from {version_dir}")
+    epic_dir = task_dir.parent
+    if not re.match(r"^E\d{4}-", epic_dir.name):
+        raise FinalizeError(f"could not derive epic directory from {task_dir}")
+
+    checklist_path = version_dir / "checklist.md"
+    kanban_path = version_dir / "kanban.md"
+    return FinalizeContext(
+        workspace=workspace,
+        task_dir=task_dir,
+        version_dir=version_dir,
+        checklist_path=checklist_path,
+        kanban_path=kanban_path if kanban_path.is_file() else None,
+        lock_path=task_dir / ".lock",
+        epic_slug=epic_dir.name,
+        task_id=task_dir.name.split("-", 1)[0],
+    )
+
+
+def run_command(ctx: FinalizeContext, args: list[str]) -> CommandResult:
+    completed = subprocess.run(
+        args,
+        cwd=ctx.workspace,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    return CommandResult(args, completed.returncode, completed.stdout, completed.stderr)
+
+
+def read_checklist_status(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    for line in path.read_text().splitlines():
+        if line.startswith("## Status:"):
+            return line[len("## Status:") :].strip()
+        if line.startswith("**Status:**"):
+            return line[len("**Status:**") :].strip()
+    return None
+
+
+def checklist_has_unchecked_phase_items(path: Path) -> bool:
+    if not path.is_file():
+        return False
+    in_phases = False
+    for line in path.read_text().splitlines():
+        if re.match(r"^##\s+Phases?\b", line):
+            in_phases = True
+            continue
+        if in_phases and re.match(r"^##\s+", line):
+            in_phases = False
+        if in_phases and re.match(r"^\s*[-*]\s+\[ \]", line):
+            return True
+    return False
+
+
+def set_checklist_done(path: Path) -> bool:
+    text = path.read_text()
+    new_text, status_count = re.subn(r"^## Status:\s+.+$", f"## Status: {DONE_STATUS}", text, count=1, flags=re.MULTILINE)
+    if status_count == 0:
+        new_text, status_count = re.subn(r"^\*\*Status:\*\*\s+.+$", f"**Status:** {DONE_STATUS}", text, count=1, flags=re.MULTILINE)
+    if status_count == 0:
+        raise FinalizeError(f"missing Status line in {path}")
+
+    new_text, progress_count = re.subn(r"^\*\*Progress:\*\*\s+.+$", f"**Progress:** {DONE_PROGRESS}", new_text, count=1, flags=re.MULTILINE)
+    if progress_count == 0:
+        lines = new_text.splitlines()
+        insert_at = None
+        for index, line in enumerate(lines):
+            if line.startswith("## Status:") or line.startswith("**Status:**"):
+                insert_at = index + 1
+                break
+        if insert_at is None:
+            raise FinalizeError(f"missing Status line in {path}")
+        lines.insert(insert_at, f"**Progress:** {DONE_PROGRESS}")
+        new_text = "\n".join(lines) + "\n"
+
+    if new_text != text:
+        path.write_text(new_text)
+        return True
+    return False
+
+
+def markdown_section_bounds(lines: list[str], section: str) -> tuple[int, int] | None:
+    section_start = None
+    section_end = len(lines)
+    for index, line in enumerate(lines):
+        if line.strip().lower() == f"## {section}".lower():
+            section_start = index
+            break
+    if section_start is None:
+        return None
+    for index in range(section_start + 1, len(lines)):
+        if lines[index].startswith("## "):
+            section_end = index
+            break
+    return section_start, section_end
+
+
+def get_markdown_field(lines: list[str], section: str, label: str) -> str | None:
+    bounds = markdown_section_bounds(lines, section)
+    if bounds is None:
+        return None
+    start, end = bounds
+    prefix = f"**{label}:**"
+    for line in lines[start + 1 : end]:
+        if line.startswith(prefix):
+            return " ".join(line[len(prefix) :].split())
+    return None
+
+
+def set_markdown_field(lines: list[str], section: str, label: str, value: str) -> None:
+    bounds = markdown_section_bounds(lines, section)
+    if bounds is None:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.extend([f"## {section}", ""])
+        section_start = len(lines) - 2
+        section_end = len(lines)
+    else:
+        section_start, section_end = bounds
+
+    prefix = f"**{label}:**"
+    rendered = f"{prefix} {' '.join(value.split())}"
+    for index in range(section_start + 1, section_end):
+        if lines[index].startswith(prefix):
+            lines[index] = rendered
+            return
+    insert_at = section_end
+    while insert_at > section_start + 1 and lines[insert_at - 1].strip() == "":
+        insert_at -= 1
+    lines.insert(insert_at, rendered)
+
+
+def append_transition(lines: list[str], message: str) -> None:
+    section_start = None
+    section_end = len(lines)
+    for index, line in enumerate(lines):
+        if line.strip().lower() == "## transitions":
+            section_start = index
+            break
+    if section_start is None:
+        if lines and lines[-1].strip():
+            lines.append("")
+        lines.extend(["## Transitions", ""])
+        section_start = len(lines) - 2
+        section_end = len(lines)
+    else:
+        for index in range(section_start + 1, len(lines)):
+            if lines[index].startswith("## "):
+                section_end = index
+                break
+    insert_at = section_end
+    while insert_at > section_start + 1 and lines[insert_at - 1].strip() == "":
+        insert_at -= 1
+    lines.insert(insert_at, f"- {message}")
+
+
+def append_evidence_note(existing: str | None, note: str) -> str:
+    existing = " ".join((existing or "").split())
+    if not existing or existing == "pending":
+        return note
+    if note in existing:
+        return existing
+    return f"{existing}; {note}"
+
+
+def set_kanban_done(path: Path) -> bool:
+    text = path.read_text()
+    lines = text.splitlines()
+    note = "deterministic finalization tail completed by scripts/agent/rh-task-finalize.py"
+    existing_evidence = get_markdown_field(lines, "Handoff", "Evidence")
+    existing_outcome = get_markdown_field(lines, "Scheduler", "Last outcome")
+    set_markdown_field(lines, "Mode", "Last updated", datetime.now().strftime("%Y-%m-%d %H:%M"))
+    set_markdown_field(lines, "Lane", "Current lane", "Done")
+    set_markdown_field(lines, "Lane", "Substate", "Complete")
+    set_markdown_field(lines, "Handoff", "Next action", "Task closed; no further action.")
+    set_markdown_field(lines, "Handoff", "Evidence", append_evidence_note(existing_evidence, note))
+    set_markdown_field(lines, "Scheduler", "Run state", "succeeded")
+    set_markdown_field(lines, "Scheduler", "Last outcome", append_evidence_note(existing_outcome, "task finalized and closed by scripts/agent/rh-task-finalize.py"))
+    append_transition(lines, "finalize helper — task closed")
+    new_text = "\n".join(lines).rstrip() + "\n"
+    if new_text != text:
+        path.write_text(new_text)
+        return True
+    return False
+
+
+def parse_terminal_result(output: str) -> str | None:
+    match = re.search(r"^RESULT:\s*(\S+)", output, flags=re.MULTILINE)
+    return match.group(1) if match else None
+
+
+def verify_checklist(ctx: FinalizeContext, result: FinalizeResult) -> bool:
+    command = run_command(ctx, ["python3", "scripts/agent/rh-checklist.py", "verify", str(ctx.checklist_path)])
+    result.commands.append(command)
+    if command.returncode != 0:
+        detail = (command.stderr or command.stdout).strip() or "checklist verification failed"
+        result.blockers.append(detail)
+        return False
+    return True
+
+
+def run_terminal_verifier(ctx: FinalizeContext, pr_json: Path | None, result: FinalizeResult) -> str | None:
+    if ctx.kanban_path is None and pr_json is None:
+        return None
+    args = ["python3", "scripts/agent/rh-kanban-terminal-state.py", "--soft-exit", str(ctx.version_dir)]
+    if pr_json is not None:
+        args.extend(["--pr-json", str(pr_json)])
+    command = run_command(ctx, args)
+    result.commands.append(command)
+    terminal = parse_terminal_result(f"{command.stdout}\n{command.stderr}")
+    result.terminal_result = terminal
+    if command.returncode != 0 or not terminal:
+        detail = (command.stderr or command.stdout).strip() or "terminal verifier failed without RESULT"
+        result.blockers.append(detail)
+        return "failed"
+    return terminal
+
+
+def run_index_row_sync(ctx: FinalizeContext, result: FinalizeResult) -> bool:
+    """Sync the closing task's canonical INDEX.md row from checklist state before lock removal."""
+    command = run_command(ctx, ["python3", "scripts/agent/rh-sync-progress.py", ctx.epic_slug, ctx.task_id])
+    result.commands.append(command)
+    if command.returncode != 0:
+        detail = (command.stderr or command.stdout).strip() or "INDEX.md row sync failed"
+        result.blockers.append(detail)
+        return False
+    result.changed.append("synced INDEX.md row")
+    return True
+
+
+def remove_lock(ctx: FinalizeContext, result: FinalizeResult) -> None:
+    if ctx.lock_path.exists():
+        ctx.lock_path.unlink()
+        result.changed.append(f"removed {ctx.lock_path.relative_to(ctx.workspace)}")
+    else:
+        result.changed.append("lock already absent")
+
+
+def finalize(ctx: FinalizeContext, *, close_authorized: bool, pr_json: Path | None = None, dry_run: bool = False) -> FinalizeResult:
+    result = FinalizeResult(outcome="failed")
+
+    if not ctx.checklist_path.is_file():
+        result.blockers.append(f"missing checklist.md at {ctx.checklist_path}")
+        result.next_action = "Create or restore the active checklist before finalization."
+        return result
+
+    if not verify_checklist(ctx, result):
+        result.next_action = "Fix checklist schema/status, then rerun finalization."
+        return result
+
+    terminal = run_terminal_verifier(ctx, pr_json, result)
+    status = read_checklist_status(ctx.checklist_path) or ""
+
+    if terminal in {"needs-operator", "blocked", "failed", "safe-to-continue"}:
+        result.outcome = terminal
+        result.blockers.append(f"terminal verifier returned {terminal}")
+        result.next_action = "Resolve the terminal verifier finding before closing."
+        return result
+
+    if not close_authorized:
+        result.outcome = "needs-operator"
+        result.blockers.append("close authorization flag was not provided")
+        result.next_action = "Run only after final task-state sweep, evidence review, and required close authorization; pass --close-authorized."
+        return result
+
+    if terminal is None:
+        if not status.startswith(DONE_STATUS):
+            result.outcome = "needs-operator"
+            result.blockers.append("non-Kanban finalization requires checklist already marked ✅ Done")
+            result.next_action = "Complete the close ceremony status update, then rerun finalization."
+            return result
+    elif terminal != "close-eligible":
+        result.outcome = terminal or "failed"
+        result.blockers.append(f"terminal verifier returned {terminal or 'no result'}")
+        result.next_action = "Resolve verifier output before finalization."
+        return result
+
+    if checklist_has_unchecked_phase_items(ctx.checklist_path):
+        result.outcome = "needs-operator"
+        result.blockers.append("checklist still contains unchecked phase items")
+        result.next_action = "Mark completed phase items or record the real blocker before finalization."
+        return result
+
+    if dry_run:
+        result.outcome = "finalized"
+        result.next_action = "Dry run only; rerun without --dry-run to write finalization changes."
+        return result
+
+    if set_checklist_done(ctx.checklist_path):
+        result.changed.append(f"updated {ctx.checklist_path.relative_to(ctx.workspace)}")
+
+    if ctx.kanban_path is not None and set_kanban_done(ctx.kanban_path):
+        result.changed.append(f"updated {ctx.kanban_path.relative_to(ctx.workspace)}")
+
+    if not verify_checklist(ctx, result):
+        result.outcome = "failed"
+        result.next_action = "Fix checklist after final status update, then rerun finalization."
+        return result
+
+    if not run_index_row_sync(ctx, result):
+        result.outcome = "failed"
+        result.next_action = "Fix INDEX.md row sync failure; lock was left in place."
+        return result
+
+    remove_lock(ctx, result)
+    result.outcome = "finalized"
+    result.next_action = "Finalization complete."
+    return result
+
+
+def print_summary(result: FinalizeResult) -> None:
+    print(f"RESULT: {result.outcome}")
+    if result.terminal_result:
+        print(f"Terminal verifier: {result.terminal_result}")
+    if result.changed:
+        print("Changed:")
+        for item in result.changed:
+            print(f"- {item}")
+    if result.blockers:
+        print("Blockers:")
+        for item in result.blockers:
+            print(f"- {item}")
+    if result.next_action:
+        print(f"Next action: {result.next_action}")
+
+
+def exit_code(outcome: str) -> int:
+    return {
+        "finalized": 0,
+        "safe-to-continue": 2,
+        "needs-operator": 2,
+        "blocked": 3,
+        "failed": 3,
+    }.get(outcome, 1)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Finalize the deterministic tail of a RepoHub task close.")
+    parser.add_argument("path", type=Path, help="task directory, vN directory, checklist.md, or kanban.md")
+    parser.add_argument("--pr-json", type=Path, help="optional PR metadata JSON to pass to the Kanban terminal verifier")
+    parser.add_argument(
+        "--close-authorized",
+        action="store_true",
+        help="confirm that final task-state sweep, evidence checks, and all human gates have already been satisfied",
+    )
+    parser.add_argument("--dry-run", action="store_true", help="evaluate without writing final checklist/Kanban/sync/lock changes")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    try:
+        ctx = resolve_context(args.path)
+        pr_json = args.pr_json.resolve() if args.pr_json else None
+        result = finalize(ctx, close_authorized=args.close_authorized, pr_json=pr_json, dry_run=args.dry_run)
+    except Exception as exc:
+        result = FinalizeResult(outcome="failed", blockers=[str(exc)], next_action="Fix the reported finalization error, then rerun.")
+    print_summary(result)
+    return exit_code(result.outcome)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

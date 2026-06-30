@@ -5,15 +5,18 @@ import type {
   PrerequisiteCheckReport,
   PrerequisiteCheckResult,
   WorkspaceClonePlan,
+  WorkspaceScaffoldPlan,
   WorkspaceSetupState,
   WorkspaceValidationResult,
 } from "../types";
 import {
   cloneWorkspace,
+  createWorkspaceScaffold,
   getWorkspaceSetupState,
   pickDirectory,
   pickWorkspaceRoot,
   prepareWorkspaceClone,
+  prepareWorkspaceScaffold,
   runPrerequisiteChecks,
   selectWorkspaceRoot,
   validateWorkspaceRoot,
@@ -23,7 +26,7 @@ import { evaluateStartupReadiness } from "../lib/startupReadiness";
 import { runPiReadinessCheck } from "../services/piReadiness";
 import { PiReadinessPanel } from "./PiReadinessPanel";
 
-type SetupStep = "select" | "clone";
+type SetupStep = "select" | "clone" | "create";
 
 const UNIFIED_INSTALLER_DOCS_URL =
   "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks";
@@ -220,8 +223,10 @@ export function WorkspaceSetupWizard({
   const [step, setStep] = useState<SetupStep>("select");
   const [selectedPath, setSelectedPath] = useState("");
   const [cloneTarget, setCloneTarget] = useState("");
+  const [createTarget, setCreateTarget] = useState("");
   const [validation, setValidation] = useState<WorkspaceValidationResult | null>(null);
   const [clonePlan, setClonePlan] = useState<WorkspaceClonePlan | null>(null);
+  const [scaffoldPlan, setScaffoldPlan] = useState<WorkspaceScaffoldPlan | null>(null);
   const [prerequisiteReport, setPrerequisiteReport] = useState<PrerequisiteCheckReport | null>(
     null,
   );
@@ -263,6 +268,7 @@ export function WorkspaceSetupWizard({
         if (cancelled) return;
         setSetupState(state);
         setCloneTarget(state.recommendedPath);
+        setCreateTarget(state.recommendedPath);
         setClonePlan({
           remote: state.cloneRemote,
           targetPath: state.recommendedPath,
@@ -272,6 +278,9 @@ export function WorkspaceSetupWizard({
           targetExists: false,
           errors: [],
         });
+        void prepareWorkspaceScaffold(state.recommendedPath)
+          .then(setScaffoldPlan)
+          .catch(() => undefined);
         void refreshPrerequisites(state.workspaceRoot);
         void refreshPiReadiness();
       })
@@ -418,6 +427,62 @@ export function WorkspaceSetupWizard({
     }
   };
 
+  const prepareScaffoldTarget = async (targetPath: string) => {
+    const plan = await prepareWorkspaceScaffold(targetPath);
+    setScaffoldPlan(plan);
+    setMessage(
+      plan.canCreate
+        ? "Review the scaffold summary, then confirm only if this empty destination is correct."
+        : "Scaffold destination needs attention before RepoHub can create files.",
+    );
+  };
+
+  const handlePickCreateDestination = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const parentPath = await pickDirectory("Choose destination folder for new RepoHub workspace");
+      if (!parentPath) {
+        setMessage("Choose a destination folder before reviewing the workspace scaffold.");
+        return;
+      }
+      const targetPath = joinPath(parentPath, lastPathSegment(setupState?.recommendedPath));
+      setCreateTarget(targetPath);
+      setScaffoldPlan(null);
+      await prepareScaffoldTarget(targetPath);
+    } catch (error) {
+      setMessage(formatError(error, "choose scaffold destination"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handlePrepareScaffold = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await prepareScaffoldTarget(createTarget);
+    } catch (error) {
+      setMessage(formatError(error, "prepare workspace scaffold"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCreateScaffold = async () => {
+    if (!scaffoldPlan) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      await createWorkspaceScaffold(scaffoldPlan.targetPath, true);
+      onWorkspaceReady();
+    } catch (error) {
+      setMessage(formatError(error, "create workspace scaffold"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <section
       className={`workspace-setup-wizard${continuedAnyway ? " startup-readiness-continued" : ""}`}
@@ -523,6 +588,13 @@ export function WorkspaceSetupWizard({
                 >
                   Clone workspace
                 </button>
+                <button
+                  type="button"
+                  className={step === "create" ? "active" : ""}
+                  onClick={() => setStep("create")}
+                >
+                  Create new workspace
+                </button>
               </div>
 
               {step === "select" ? (
@@ -568,7 +640,9 @@ export function WorkspaceSetupWizard({
                   </div>
                   <MarkerList validation={validation} />
                 </div>
-              ) : (
+              ) : null}
+
+              {step === "clone" ? (
                 <div className="workspace-setup-panel">
                   <div className="workspace-picker-card">
                     <div>
@@ -622,11 +696,85 @@ export function WorkspaceSetupWizard({
                     </button>
                   </div>
                   <p className="workspace-setup-note">
-                    Clone is the only mutating setup action here, and it runs only after this
-                    confirmation page shows the remote, target path, and exact command.
+                    Clone is a mutating setup action, and it runs only after this confirmation page
+                    shows the remote, target path, and exact command.
                   </p>
                 </div>
-              )}
+              ) : null}
+
+              {step === "create" ? (
+                <div className="workspace-setup-panel">
+                  <div className="workspace-picker-card">
+                    <div>
+                      <h3>Create a fresh local RepoHub workspace</h3>
+                      <p>
+                        Choose an empty or nonexistent destination. RepoHub copies the
+                        app-maintained scaffold, initializes local git, and does not configure a
+                        remote.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={handlePickCreateDestination}
+                      disabled={busy}
+                    >
+                      {busy ? "Opening…" : "Choose destination…"}
+                    </button>
+                  </div>
+                  <div className="workspace-selected-folder" aria-label="Scaffold target folder">
+                    <span>Scaffold target folder</span>
+                    <code>{createTarget || "No destination selected yet"}</code>
+                  </div>
+                  <div className="workspace-setup-command" aria-label="Scaffold summary">
+                    <span>Scaffold summary</span>
+                    <code>
+                      {scaffoldPlan
+                        ? `${scaffoldPlan.fileCount} files and ${scaffoldPlan.directoryCount} folders; local git only, no remote`
+                        : "Review scaffold contents before creating files"}
+                    </code>
+                  </div>
+                  {scaffoldPlan?.entries.length ? (
+                    <ul className="workspace-scaffold-preview" aria-label="Scaffold preview">
+                      {scaffoldPlan.entries.slice(0, 12).map((entry) => (
+                        <li key={`${entry.kind}:${entry.path}`}>
+                          <code>{entry.path}</code> <span>{entry.kind}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  {scaffoldPlan?.errors.length ? (
+                    <ul className="workspace-setup-errors">
+                      {scaffoldPlan.errors.map((error) => (
+                        <li key={error}>{error}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                  <div className="workspace-setup-actions">
+                    <button
+                      type="button"
+                      className="secondary-button"
+                      onClick={handlePrepareScaffold}
+                      disabled={busy || createTarget.trim().length === 0}
+                    >
+                      Recheck scaffold
+                    </button>
+                    <button
+                      type="button"
+                      className="primary-button"
+                      onClick={handleCreateScaffold}
+                      disabled={busy || !scaffoldPlan?.canCreate}
+                    >
+                      Create and use workspace
+                    </button>
+                  </div>
+                  <p className="workspace-setup-note">
+                    Creation refuses non-empty folders and overwrites nothing. The resulting
+                    repository is initialized with local git only; no GitHub remote is created or
+                    pushed.
+                  </p>
+                </div>
+              ) : null}
 
               {message ? <div className="workspace-setup-message">{message}</div> : null}
             </div>

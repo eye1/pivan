@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Opt-in strict RepoHub INDEX.md audit before pushing.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+echo "RepoHub pre-push: strict INDEX.md audit"
+python3 scripts/agent/rh-index-audit.py

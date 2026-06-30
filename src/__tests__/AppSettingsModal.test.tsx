@@ -4,10 +4,28 @@ import { AppSettingsModal } from "../components/AppSettingsModal";
 import { renderWithProviders } from "./test-utils";
 import { createTestStore } from "./factories/store";
 
-const { mockRunPiReadinessCheck, mockGetAvailableModels, mockGetSettings } = vi.hoisted(() => ({
+const {
+  mockRunPiReadinessCheck,
+  mockGetAvailableModels,
+  mockGetSettings,
+  mockPickDirectory,
+  mockPickWorkspaceRoot,
+  mockPrepareWorkspaceScaffold,
+  mockSelectWorkspaceRoot,
+  mockCreateWorkspaceScaffold,
+  mockClearWorkspaceSelection,
+  mockReadWorkspaceDirectory,
+} = vi.hoisted(() => ({
   mockRunPiReadinessCheck: vi.fn(),
   mockGetAvailableModels: vi.fn(),
   mockGetSettings: vi.fn(),
+  mockPickDirectory: vi.fn(),
+  mockPickWorkspaceRoot: vi.fn(),
+  mockPrepareWorkspaceScaffold: vi.fn(),
+  mockSelectWorkspaceRoot: vi.fn(),
+  mockCreateWorkspaceScaffold: vi.fn(),
+  mockClearWorkspaceSelection: vi.fn(),
+  mockReadWorkspaceDirectory: vi.fn(),
 }));
 
 vi.mock("../services/piReadiness", () => ({
@@ -20,13 +38,25 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendRaw: vi.fn(),
 }));
 
+vi.mock("../services/workspace", () => ({
+  pickDirectory: (title: string) => mockPickDirectory(title),
+  pickWorkspaceRoot: () => mockPickWorkspaceRoot(),
+  prepareWorkspaceScaffold: (targetPath?: string) => mockPrepareWorkspaceScaffold(targetPath),
+  selectWorkspaceRoot: (path: string) => mockSelectWorkspaceRoot(path),
+  createWorkspaceScaffold: (path: string, confirmed: boolean) =>
+    mockCreateWorkspaceScaffold(path, confirmed),
+  clearWorkspaceSelection: () => mockClearWorkspaceSelection(),
+  readWorkspaceDirectory: (path: string) => mockReadWorkspaceDirectory(path),
+  scanCurrentWorkspace: vi.fn(),
+}));
+
 vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: vi.fn(),
 }));
 
-function renderModal() {
+function renderModal(preloadedState = {}) {
   const onClose = vi.fn();
-  const store = createTestStore();
+  const store = createTestStore(preloadedState);
   const renderResult = renderWithProviders(<AppSettingsModal onClose={onClose} />, { store });
   return { onClose, ...renderResult };
 }
@@ -42,6 +72,17 @@ beforeEach(() => {
   mockGetSettings.mockResolvedValue({
     settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
   });
+  mockPickDirectory.mockResolvedValue(null);
+  mockPickWorkspaceRoot.mockResolvedValue(null);
+  mockPrepareWorkspaceScaffold.mockResolvedValue({
+    targetPath: "/new-ws",
+    canCreate: true,
+    errors: [],
+  });
+  mockSelectWorkspaceRoot.mockResolvedValue({ root: "/other-ws", epics: [], repos: [] });
+  mockCreateWorkspaceScaffold.mockResolvedValue({ root: "/new-ws", epics: [], repos: [] });
+  mockClearWorkspaceSelection.mockResolvedValue(undefined);
+  mockReadWorkspaceDirectory.mockResolvedValue([]);
   mockRunPiReadinessCheck.mockResolvedValue({
     status: "ready",
     summary: "Pi is ready for RepoHub AI sessions.",
@@ -72,6 +113,32 @@ describe("AppSettingsModal", () => {
     // Two rows render a "Use Pi default" clear button (model + thinking).
     expect(screen.getAllByRole("button", { name: "Use Pi default" }).length).toBe(2);
     expect(screen.getByLabelText("Pi readiness status")).toBeTruthy();
+  });
+
+  it("blocks workspace switch and create controls while Pi sessions are registered", () => {
+    renderModal({
+      workspace: {
+        summary: { root: "/ws", epics: [], repos: [] },
+        directoryEntries: {},
+        expandedPaths: [],
+        loadingDirectories: [],
+        projectSelectedPath: null,
+      },
+      harness: {
+        sessionStatuses: {},
+        sessionActivity: {},
+        liveCockpitSessionId: 7,
+        piRpcSessionIds: [7],
+        piRpcSessionIdByCockpitId: { 7: "rpc-7" },
+        piRpcSessionLabelByCockpitId: {},
+        piRpcSessionContextByCockpitId: {},
+      },
+    });
+
+    expect(screen.getByText(/Workspace switching and creation are blocked/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Switch workspace" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Create new workspace" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Clear selection" })).toBeDisabled();
   });
 
   it("keeps the existing Close action outside the settings scroll body", () => {

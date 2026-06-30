@@ -1,0 +1,567 @@
+#!/usr/bin/env python3
+"""Verify Kanban terminal-state consistency for RepoHub task runs.
+
+Read-only verifier. It inspects a task version's kanban.md/checklist.md and,
+optionally, PR metadata exported from GitHub (for example `gh pr view --json ...`).
+By default, the CLI exits nonzero for gated/failed outcomes so CI and enforcement
+callers can fail fast. Use `--soft-exit`/`--report-only` for interactive
+terminalization flows that route by the printed `RESULT:` instead of the process
+exit status. It is a terminal-state verifier, not a safe-auto-merge decision
+engine: when policy allows an ordinary checked PR merge, merge first and then
+run this verifier with merged PR evidence. It reports one routing result:
+
+- safe-to-continue: non-terminal/in-progress state has no terminalization drift
+- needs-operator: a truthful operator/PR/approval gate is present
+- failed: failed validation/smoke/CI or inconsistent terminal state is present
+- close-eligible: checklist is done and Kanban/evidence agree lifecycle is complete
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+TERMINAL_RUN_STATES = {"succeeded", "needs-operator", "failed", "blocked"}
+DONE_SUBSTATES = {"done evidence pending", "complete", "closed", "done"}
+REVIEW_LANES = {"review/pr", "review", "pr"}
+SUCCESSFUL_CHECK_CONCLUSIONS = {"success", "skipped", "neutral"}
+PENDING_CHECK_STATUSES = {"queued", "requested", "waiting", "pending", "in_progress", "in progress"}
+OPEN_TASK_STATUSES = {"🟡 Not started", "🟡 In progress", "🔴 Blocked", "🔵 Proposed"}
+
+
+@dataclass
+class Finding:
+    severity: str  # failed | needs-operator | warn
+    message: str
+
+
+@dataclass
+class Result:
+    outcome: str
+    findings: list[Finding] = field(default_factory=list)
+
+
+@dataclass
+class PrState:
+    number: str | None = None
+    state: str | None = None
+    merged: bool | None = None
+    draft: bool = False
+    review_decision: str | None = None
+    body: str = ""
+    checks_failed: list[str] = field(default_factory=list)
+    checks_pending: list[str] = field(default_factory=list)
+
+    @property
+    def open_unmerged(self) -> bool:
+        state = (self.state or "").lower()
+        if self.merged is True:
+            return False
+        if state == "open":
+            return True
+        if self.merged is False and state in {"closed", "merged"}:
+            return True
+        return False
+
+    @property
+    def approval_required(self) -> bool:
+        decision = (self.review_decision or "").upper()
+        return self.draft or decision in {"REVIEW_REQUIRED", "CHANGES_REQUESTED"}
+
+
+@dataclass(frozen=True)
+class ScanScope:
+    epic_dir: Path
+    task_ids: frozenset[str] | None
+
+
+def parse_markdown_fields(path: Path) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    if not path.is_file():
+        return fields
+    for line in path.read_text().splitlines():
+        match = re.match(r"^\*\*([^*]+):\*\*\s*(.*)$", line)
+        if match:
+            fields[match.group(1).strip().lower()] = match.group(2).strip()
+    return fields
+
+
+def parse_checklist_status(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    for line in path.read_text().splitlines():
+        if line.startswith("## Status:"):
+            return line[len("## Status:") :].strip()
+        if line.startswith("**Status:**"):
+            return line[len("**Status:**") :].strip()
+    return None
+
+
+def extract_section(text: str, heading_re: str) -> str:
+    """Return one markdown ## section body, excluding later historical sections."""
+    lines = text.splitlines()
+    selected: list[str] = []
+    in_section = False
+    for line in lines:
+        if re.match(heading_re, line):
+            in_section = True
+            selected.append(line)
+            continue
+        if in_section and re.match(r"^##\s+", line):
+            break
+        if in_section:
+            selected.append(line)
+    return "\n".join(selected)
+
+
+def version_sort_key(path: Path) -> tuple[int, str]:
+    match = re.match(r"^v(\d+)$", path.name)
+    return (int(match.group(1)) if match else -1, path.name)
+
+
+def latest_version_dir(task_dir: Path) -> Path | None:
+    versions = sorted((p for p in task_dir.glob("v*") if p.is_dir()), key=version_sort_key)
+    return versions[-1] if versions else None
+
+
+def resolve_paths(path: Path) -> tuple[Path, Path]:
+    path = path.resolve()
+    if path.is_file():
+        if path.name == "kanban.md":
+            return path, path.with_name("checklist.md")
+        if path.name == "checklist.md":
+            return path.with_name("kanban.md"), path
+        raise ValueError(f"expected kanban.md, checklist.md, or a task/version directory: {path}")
+
+    if (path / "kanban.md").is_file() or (path / "checklist.md").is_file():
+        return path / "kanban.md", path / "checklist.md"
+
+    latest = latest_version_dir(path)
+    if latest is None:
+        raise ValueError(f"could not find vN directory under {path}")
+    return latest / "kanban.md", latest / "checklist.md"
+
+
+def text_has(pattern: str, text: str) -> bool:
+    return re.search(pattern, text, re.IGNORECASE) is not None
+
+
+def contains_required_smoke_signal(all_text: str) -> bool:
+    return text_has(r"\b(required|final|canonical|dev-app)\b[^\n]{0,80}\bsmoke\b|\bsmoke\b[^\n]{0,80}\b(required|final|canonical|dev-app)\b", all_text)
+
+
+def contains_smoke_pass(evidence_text: str) -> bool:
+    return text_has(r"\b(smoke|dev-app)[^\n.;]{0,120}\b(pass(?:ed)?|succeed(?:ed)?)\b|\b(pass(?:ed)?|succeed(?:ed)?)[^\n.;]{0,80}\b(smoke|dev-app)\b", evidence_text)
+
+
+def contains_validation_failure(text: str) -> bool:
+    return text_has(r"\b(validation|smoke)\b[^\n]{0,80}\b(fail(?:ed|ure)?|error)\b|\b(fail(?:ed|ure)?)\b[^\n]{0,80}\b(validation|smoke)\b", text)
+
+
+def contains_ci_failure(text: str) -> bool:
+    return text_has(r"\b(ci|checks?)\s*(failed|failing|failure|red)\b|\b(failed|failing)\s+(ci|checks?)\b|\b(ci|checks?)\b[^.;\n]{0,40}\b(status|conclusion)\s*[:=]\s*(failure|failed|red)\b", text)
+
+
+def contains_ci_pending(text: str) -> bool:
+    return text_has(r"\b(ci|check)s?\b[^\n]{0,80}\b(pending|queued|running|in progress|waiting)\b", text)
+
+
+def contains_operator_gate(text: str) -> bool:
+    return text_has(r"\b(needs operator|operator approval|approval required|merge approval required|human merge approval|missing credentials|missing network|blocked|unsafe branch|PR\s*#?\d+\s+is\s+open|PR open)\b", text)
+
+
+def contains_local_screenshot_path(text: str) -> bool:
+    return text_has(r"(?:^|[\s`(])(?:[\w./-]*/)?tmp/screenshots?/[^\s`)]+|local-only|local artifact|not committed", text)
+
+
+def contains_renderable_screenshot_image(text: str) -> bool:
+    return text_has(
+        r"!\[[^\]]*(?:smoke|screenshot|visual|image)[^\]]*\]\((?:https://raw\.githubusercontent\.com/|https://github\.com/[^)]+\?raw=1|[^)]*\.github/pr-assets/)[^)]+\)",
+        text,
+    )
+
+
+def contains_concrete_screenshot_fallback(text: str) -> bool:
+    return text_has(
+        r"(pr_smoke_assets\.sh|helper (?:failed|error|diagnostic)|source branch context (?:unavailable|missing)|pr context (?:unavailable|missing)|no captured screenshot|screenshot (?:was )?not captured|non-visual|no visual surface|operator-approved fallback|operator approved fallback|verified technical limitation|permission (?:denied|blocked)|not authorized)",
+        text,
+    )
+
+
+def contains_generic_screenshot_fallback(text: str) -> bool:
+    return text_has(r"no (?:upload|uploadable|linking) (?:target|mechanism|step)|not url-addressable|not github-renderable|local-only", text)
+
+
+def contains_pr_ref(text: str) -> bool:
+    return text_has(r"\bPR\s*#?\d+|pull/\d+|pull request", text)
+
+
+def pr_merged_in_text(text: str) -> bool:
+    return text_has(r"\bPR\s*#?\d+[^\n]{0,120}\bmerged\b|\bmerged\b[^\n]{0,120}\bPR\s*#?\d+|pull/\d+[^\n]{0,120}\bmerged\b", text)
+
+
+def load_pr_metadata(path: Path | None) -> list[PrState]:
+    if path is None:
+        return []
+    raw = json.loads(path.read_text())
+    items = raw if isinstance(raw, list) else [raw]
+    return [parse_pr_item(item) for item in items]
+
+
+def parse_pr_item(item: dict[str, Any]) -> PrState:
+    pr = PrState(
+        number=str(item.get("number")) if item.get("number") is not None else None,
+        state=str(item.get("state")) if item.get("state") is not None else None,
+        merged=item.get("merged") if isinstance(item.get("merged"), bool) else None,
+        draft=bool(item.get("isDraft") or item.get("draft")),
+        review_decision=str(item.get("reviewDecision")) if item.get("reviewDecision") is not None else None,
+        body=str(item.get("body") or ""),
+    )
+    if pr.merged is None:
+        merged_at = item.get("mergedAt") or item.get("mergeCommit") or item.get("mergeCommitOid")
+        if merged_at:
+            pr.merged = True
+        elif str(item.get("state", "")).upper() == "OPEN":
+            pr.merged = False
+
+    checks = item.get("statusCheckRollup") or item.get("checks") or []
+    if isinstance(checks, dict):
+        checks = checks.get("nodes", [])
+    for check in checks if isinstance(checks, list) else []:
+        if not isinstance(check, dict):
+            continue
+        name = str(check.get("name") or check.get("context") or check.get("workflowName") or "check")
+        conclusion = check.get("conclusion")
+        status = check.get("status") or check.get("state")
+        conclusion_norm = str(conclusion).lower() if conclusion is not None else ""
+        status_norm = str(status).lower() if status is not None else ""
+        if conclusion_norm and conclusion_norm not in SUCCESSFUL_CHECK_CONCLUSIONS:
+            pr.checks_failed.append(name)
+        elif status_norm in PENDING_CHECK_STATUSES or (status_norm and status_norm != "completed" and not conclusion_norm):
+            pr.checks_pending.append(name)
+        elif not conclusion_norm and not status_norm:
+            pr.checks_pending.append(name)
+    return pr
+
+
+def add_if(condition: bool, findings: list[Finding], severity: str, message: str) -> None:
+    if condition:
+        findings.append(Finding(severity, message))
+
+
+def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | None = None) -> Result:
+    pr_states = pr_states or []
+    findings: list[Finding] = []
+
+    if not kanban_path.is_file():
+        findings.append(Finding("failed", f"missing kanban.md at {kanban_path}"))
+        return Result("failed", findings)
+    if not checklist_path.is_file():
+        findings.append(Finding("failed", f"missing checklist.md at {checklist_path}"))
+        return Result("failed", findings)
+
+    kanban_text = kanban_path.read_text()
+    checklist_text = checklist_path.read_text()
+    all_text = f"{kanban_text}\n{checklist_text}"
+    fields = parse_markdown_fields(kanban_path)
+    checklist_status = parse_checklist_status(checklist_path) or ""
+
+    lane = fields.get("current lane", "")
+    lane_norm = lane.strip().lower()
+    substate = fields.get("substate", "")
+    substate_norm = substate.strip().lower()
+    run_state = fields.get("run state", "")
+    run_state_norm = run_state.strip().lower()
+    evidence = fields.get("evidence", "")
+    last_outcome = fields.get("last outcome", "")
+    stop_reason = fields.get("stop reason", "")
+    evidence_text = f"{evidence}\n{last_outcome}"
+    scheduler_text = f"{run_state}\n{lane}\n{substate}\n{last_outcome}\n{stop_reason}\n{evidence}"
+    whats_left_text = extract_section(checklist_text, r"^##\s+👉?\s*What'?s?\s+left")
+    active_requirement_text = f"{scheduler_text}\n{whats_left_text}"
+
+    add_if(
+        run_state_norm in TERMINAL_RUN_STATES and lane_norm == "coding",
+        findings,
+        "failed",
+        f"terminal scheduler state `{run_state}` is still in Coding lane; move Kanban to Review/PR, Done, or a blocker lane",
+    )
+
+    add_if(
+        contains_validation_failure(scheduler_text) and not (run_state_norm == "failed" and "validation failed" in substate_norm),
+        findings,
+        "failed",
+        "validation/smoke failure is recorded but Kanban is not `failed` with `Validation failed` substate",
+    )
+    add_if(
+        contains_ci_failure(scheduler_text) and not (run_state_norm == "failed" and "ci failed" in substate_norm),
+        findings,
+        "failed",
+        "CI failure is recorded but Kanban is not `failed` with `CI failed` substate",
+    )
+
+    for pr in pr_states:
+        label = f"PR #{pr.number}" if pr.number else "PR"
+        add_if(
+            pr.checks_failed,
+            findings,
+            "failed",
+            f"{label} has failing checks: {', '.join(pr.checks_failed)}",
+        )
+        add_if(
+            pr.checks_pending,
+            findings,
+            "needs-operator",
+            f"{label} has pending checks: {', '.join(pr.checks_pending)}",
+        )
+        add_if(
+            pr.open_unmerged,
+            findings,
+            "needs-operator",
+            f"{label} is open/unmerged; terminal close is unavailable until it is merged or routed to a Review/PR gate. Evaluate any allowed safe auto-merge before terminal verification.",
+        )
+        add_if(
+            pr.approval_required,
+            findings,
+            "needs-operator",
+            f"{label} requires review/merge approval or is draft",
+        )
+        if pr.body:
+            body_has_local_screenshot = contains_local_screenshot_path(pr.body)
+            body_has_renderable_screenshot = contains_renderable_screenshot_image(pr.body)
+            body_has_concrete_fallback = contains_concrete_screenshot_fallback(pr.body)
+            body_has_generic_fallback = contains_generic_screenshot_fallback(pr.body)
+            add_if(
+                body_has_local_screenshot
+                and not body_has_renderable_screenshot
+                and (body_has_generic_fallback or not body_has_concrete_fallback),
+                findings,
+                "failed",
+                f"{label} PR body records local smoke screenshot evidence without a GitHub-renderable image or concrete helper/technical fallback reason",
+            )
+
+    pr_ref_present = contains_pr_ref(all_text) or bool(pr_states)
+    pr_open_unmerged = any(pr.open_unmerged for pr in pr_states)
+    pr_pending = any(pr.checks_pending for pr in pr_states) or contains_ci_pending(scheduler_text)
+    pr_failed = any(pr.checks_failed for pr in pr_states) or contains_ci_failure(scheduler_text)
+    approval_required = any(pr.approval_required for pr in pr_states) or contains_operator_gate(scheduler_text)
+
+    is_done = checklist_status.startswith("✅ Done")
+    done_evidence_pending = "done evidence pending" in substate_norm
+
+    add_if(
+        is_done and pr_ref_present and not (pr_merged_in_text(evidence_text) or any(pr.merged for pr in pr_states)),
+        findings,
+        "needs-operator",
+        "checklist is ✅ Done but referenced PR is not evidenced as merged",
+    )
+    add_if(
+        is_done and (pr_pending or pr_failed),
+        findings,
+        "failed" if pr_failed else "needs-operator",
+        "checklist is ✅ Done while PR/CI checks are pending or failed",
+    )
+    add_if(
+        done_evidence_pending and (pr_pending or pr_failed),
+        findings,
+        "failed" if pr_failed else "needs-operator",
+        "Lane Substate is Done evidence pending while CI/checks are pending or failed",
+    )
+    add_if(
+        (is_done or done_evidence_pending) and contains_required_smoke_signal(active_requirement_text) and not contains_smoke_pass(evidence_text),
+        findings,
+        "failed",
+        "required/final smoke is referenced but no passing smoke evidence is recorded in Kanban Evidence/Last outcome",
+    )
+    add_if(
+        is_done and lane_norm != "done",
+        findings,
+        "failed",
+        f"checklist is ✅ Done but Current lane is `{lane or 'missing'}` instead of Done",
+    )
+    add_if(
+        is_done and run_state_norm != "succeeded",
+        findings,
+        "failed",
+        f"checklist is ✅ Done but Scheduler Run state is `{run_state or 'missing'}` instead of succeeded",
+    )
+
+    needs_operator_truth = pr_open_unmerged or approval_required
+    add_if(
+        needs_operator_truth
+        and not (
+            run_state_norm == "needs-operator"
+            and lane_norm in REVIEW_LANES
+            and ("pr open" in substate_norm or "approval" in substate_norm or "needs operator" in substate_norm or "blocked" in substate_norm)
+        ),
+        findings,
+        "needs-operator",
+        "operator/open-PR gate exists but Kanban is not `needs-operator` in Review/PR with a matching gate substate",
+    )
+
+    failed_truth = contains_validation_failure(scheduler_text) or pr_failed
+    if any(f.severity == "failed" for f in findings):
+        outcome = "failed"
+    elif needs_operator_truth or any(f.severity == "needs-operator" for f in findings):
+        outcome = "needs-operator"
+    elif (
+        (is_done and lane_norm == "done" and run_state_norm == "succeeded" and (substate_norm in DONE_SUBSTATES or substate_norm.startswith("done")))
+        or (done_evidence_pending and run_state_norm == "succeeded" and lane_norm != "coding")
+    ):
+        outcome = "close-eligible"
+    elif failed_truth:
+        outcome = "failed"
+    else:
+        outcome = "safe-to-continue"
+
+    return Result(outcome, findings)
+
+
+def print_result(result: Result) -> None:
+    print(f"RESULT: {result.outcome}")
+    if not result.findings:
+        print("Findings: none")
+        return
+    print("Findings:")
+    for finding in result.findings:
+        print(f"- {finding.severity}: {finding.message}")
+
+
+def exit_code(outcome: str) -> int:
+    return {
+        "safe-to-continue": 0,
+        "close-eligible": 0,
+        "needs-operator": 2,
+        "failed": 3,
+    }.get(outcome, 1)
+
+
+def resolve_scan_scope(root: Path, scope_values: list[str] | None) -> list[ScanScope] | None:
+    """Return None for full scan; a possibly-empty list for explicit scoped scans."""
+    if scope_values is None:
+        return None
+    epics_dir = (root / "epics").resolve()
+    scoped: dict[Path, frozenset[str] | None] = {}
+    for raw in scope_values:
+        value = raw.strip()
+        if not value:
+            continue
+        candidate = Path(value)
+        candidates = [candidate] if candidate.is_absolute() else [root / candidate, epics_dir / candidate]
+        resolved = next((path.resolve() for path in candidates if path.exists()), None)
+        if resolved is None:
+            matches = sorted(epics_dir.glob(f"{value}*")) if re.match(r"^E\d{4}", value) else []
+            if len(matches) == 1:
+                resolved = matches[0].resolve()
+            else:
+                raise ValueError(f"No epic/task path matches --scope {raw!r}")
+        try:
+            rel = resolved.relative_to(epics_dir)
+        except ValueError as exc:
+            raise ValueError(f"--scope path must be under epics/: {resolved}") from exc
+        if not rel.parts or not re.match(r"^E\d{4}-", rel.parts[0]):
+            raise ValueError(f"--scope path must name an epic/task under epics/: {resolved}")
+        epic_dir = epics_dir / rel.parts[0]
+        task_id = rel.parts[1].split("-", 1)[0] if len(rel.parts) >= 2 and re.match(r"^T\d{3,4}-", rel.parts[1]) else None
+        if task_id is None:
+            scoped[epic_dir] = None
+            continue
+        existing = scoped.get(epic_dir)
+        if existing is None and epic_dir in scoped:
+            continue
+        task_ids = set(existing or [])
+        task_ids.add(task_id)
+        scoped[epic_dir] = frozenset(task_ids)
+    return [ScanScope(epic_dir, task_ids) for epic_dir, task_ids in sorted(scoped.items(), key=lambda item: item[0].name)]
+
+
+def iter_open_kanban_tasks(root: Path, scope_values: list[str] | None = None) -> list[tuple[Path, Path, str]]:
+    epics_dir = root / "epics"
+    if not epics_dir.is_dir():
+        return []
+    scopes = resolve_scan_scope(root, scope_values)
+    task_roots: list[Path] = []
+    if scopes is None:
+        task_roots = sorted(epics_dir.glob("E[0-9][0-9][0-9][0-9]-*/T*-*"))
+    else:
+        for scope in scopes:
+            if scope.task_ids is None:
+                task_roots.extend(sorted(scope.epic_dir.glob("T*-*")))
+            else:
+                for task_id in sorted(scope.task_ids):
+                    task_roots.extend(sorted(scope.epic_dir.glob(f"{task_id}-*")))
+    tasks: list[tuple[Path, Path, str]] = []
+    seen: set[Path] = set()
+    for task_dir in task_roots:
+        if not task_dir.is_dir() or task_dir in seen:
+            continue
+        seen.add(task_dir)
+        latest = latest_version_dir(task_dir)
+        if latest is None:
+            continue
+        checklist_path = latest / "checklist.md"
+        kanban_path = latest / "kanban.md"
+        status = parse_checklist_status(checklist_path) or ""
+        if status in OPEN_TASK_STATUSES and kanban_path.is_file():
+            tasks.append((kanban_path, checklist_path, status))
+    return tasks
+
+
+def scan_open_tasks(root: Path, scope_values: list[str] | None = None) -> Result:
+    findings: list[Finding] = []
+    scanned = 0
+    acceptable = {"safe-to-continue", "needs-operator", "close-eligible"}
+    for kanban_path, checklist_path, status in iter_open_kanban_tasks(root, scope_values):
+        scanned += 1
+        result = verify(kanban_path, checklist_path)
+        rel = kanban_path.parent.relative_to(root) if kanban_path.is_relative_to(root) else kanban_path.parent
+        print(f"{rel}: {result.outcome} ({status})")
+        for finding in result.findings:
+            print(f"  - {finding.severity}: {finding.message}")
+        if result.outcome not in acceptable or any(f.severity == "failed" for f in result.findings):
+            findings.append(Finding("failed", f"{rel}: {result.outcome}"))
+            findings.extend(Finding(f.severity, f"{rel}: {f.message}") for f in result.findings if f.severity == "failed")
+    if scanned == 0:
+        print("No open Kanban task versions found.")
+    if findings:
+        return Result("failed", findings)
+    return Result("safe-to-continue")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Verify RepoHub Kanban terminal-state consistency (read-only).")
+    parser.add_argument("path", nargs="?", default=".", help="task directory, vN directory, kanban.md, checklist.md, or repo root with --scan-open")
+    parser.add_argument("--pr-json", type=Path, help="optional PR metadata JSON from gh pr view/list")
+    parser.add_argument("--scan-open", action="store_true", help="scan latest versions of open tasks with kanban.md; pass unless a failed verifier finding is found")
+    parser.add_argument("--scope", nargs="*", help="with --scan-open, limit scan to named epic/task directories; no values means scan nothing")
+    parser.add_argument(
+        "--soft-exit",
+        "--report-only",
+        action="store_true",
+        help="always exit 0 after printing RESULT/findings; intended for interactive/report-only flows",
+    )
+    args = parser.parse_args(argv)
+
+    try:
+        if args.scan_open:
+            result = scan_open_tasks(Path(args.path).resolve(), args.scope)
+        else:
+            kanban_path, checklist_path = resolve_paths(Path(args.path))
+            pr_states = load_pr_metadata(args.pr_json)
+            result = verify(kanban_path, checklist_path, pr_states)
+    except Exception as exc:  # keep CLI actionable for autonomous sessions
+        print("RESULT: failed", file=sys.stderr)
+        print(f"Findings:\n- failed: {exc}", file=sys.stderr)
+        return 0 if args.soft_exit else 1
+
+    print_result(result)
+    return 0 if args.soft_exit else exit_code(result.outcome)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

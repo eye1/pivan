@@ -273,6 +273,26 @@ fn prepare_workspace_clone(
 }
 
 #[tauri::command]
+fn prepare_workspace_scaffold(target_path: Option<String>) -> workspace_ops::WorkspaceScaffoldPlan {
+    workspace_ops::prepare_workspace_scaffold(target_path)
+}
+
+#[tauri::command]
+async fn create_workspace_scaffold(
+    app: AppHandle,
+    target_path: String,
+    confirmed: bool,
+) -> Result<WorkspaceSummary, String> {
+    let summary = tauri::async_runtime::spawn_blocking(move || {
+        workspace_ops::create_workspace_scaffold(target_path, confirmed)
+    })
+    .await
+    .map_err(|err| format!("Workspace scaffold job failed to join: {err}"))??;
+    start_workspace_runtime(&app, std::path::Path::new(&summary.root))?;
+    Ok(summary)
+}
+
+#[tauri::command]
 async fn clone_workspace(
     app: AppHandle,
     target_path: String,
@@ -782,6 +802,8 @@ pub fn run() {
             select_workspace_root,
             clear_workspace_selection,
             prepare_workspace_clone,
+            prepare_workspace_scaffold,
+            create_workspace_scaffold,
             clone_workspace,
             run_prerequisite_checks,
             run_pi_readiness_check,

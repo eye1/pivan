@@ -40,6 +40,21 @@ export type WorkspaceClonePlan = {
   errors: string[];
 };
 
+export type WorkspaceScaffoldPlan = {
+  targetPath: string;
+  parentPath: string;
+  canCreate: boolean;
+  targetExists: boolean;
+  targetEmpty: boolean;
+  fileCount: number;
+  directoryCount: number;
+  entries: Array<{
+    path: string;
+    kind: "file" | "directory" | string;
+  }>;
+  errors: string[];
+};
+
 export type PrerequisiteCheckResult = {
   id: string;
   title: string;

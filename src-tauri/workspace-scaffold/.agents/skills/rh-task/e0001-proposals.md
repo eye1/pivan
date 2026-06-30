@@ -1,0 +1,87 @@
+# rh-task helper — E0001 proposal stubs
+
+Use this helper only when the task-state sweep surfaces a harness-scope finding that should become an E0001 proposal.
+
+This helper covers the **auto friction-scan proposal** path only (`🔵 Proposed` stubs gated on layer+cost). Operator-initiated E0001 task creation is a different path: use the normal task-creation workflow in `task-lifecycle.md` and finalize as `🟡 Not started` once `v1/plan.md` includes a Target layer table and a preliminary Cost estimate. Do not route operator-initiated E0001 tasks through this `🔵 Proposed` helper.
+
+## Promotion filter
+
+Promote only when the fix targets a T1/T2 harness layer. Task/epic-scoped findings resolve inline, not as E0001 tasks.
+
+## Reserve the task ID
+
+Before writing files, reserve the ID atomically:
+
+```bash
+python3 scripts/agent/rh-reserve-task-id.py epics/E0001-harness-improvements <slug> --json
+```
+
+Use the returned `task_id`, `task_dir`, and `version_dir`; do not scan/increment task IDs manually. Stop on allocator errors, including duplicate IDs or invalid slugs.
+
+## Stub layout
+
+Split proposal narrative and checklist state so the checklist remains thin and GUI-friendly.
+
+### `v1/plan.md` — full proposal narrative
+
+Required shape:
+
+- `← [checklist](checklist.md)` nav line, blank line, then `# Plan — <title> (v1)`
+- Source / Problem — where the finding came from and what is broken
+- Proposed change — the fix
+- **Target layer** table
+- **Cost estimate** table + decision line
+- Acceptance criteria
+
+### `v1/checklist.md` — thin canonical-schema stub
+
+Required shape:
+
+- H1-first checklist nav: `# Task TNNN — <title>`, then `← [E000N-<epic>](../../INDEX.md)` and `→ [v1 plan](plan.md) · [v1 trace](trace.md)`
+- `## Status: 🔵 Proposed`
+- `**Epic:** harness-improvements`
+- `**Progress:** □□□□□□□□□□   0%`
+- `## 👉 What's left` → `Awaiting operator approval (layer + cost) — see [plan](v1/plan.md)`
+- `## Goal` → 1–3 line summary
+- No `## Phases` yet; add phases only when execution starts
+
+Also create an empty `v1/trace.md` with standard nav and heading.
+
+## Mandatory Target layer table
+
+```markdown
+| File | Tier | Why not a higher tier |
+|---|---|---|
+| <file> | T1/T2/T3 | <reason — e.g. "fleet-specific, not applicable outside fleet context"> |
+```
+
+For T1, justify universality instead: `applies to all epics, not scoped to a single context`.
+
+## Mandatory Cost estimate table
+
+```markdown
+| Change | File | Tier | Token delta |
+|---|---|---|---|
+| <description> | <file> | T1/T2/T3 | ±N tokens |
+
+Session cost delta: computed by `python3 scripts/agent/rh-calc-proposal-cost.py <input.json> --format markdown`
+Clarity impact: ±N turns/session × T1/T2/T3
+Operator time delta: <positive / neutral / negative> — <reason>
+Decision: <ship / don't ship / needs redesign>
+```
+
+Tier reference after the operational command-to-skill migration:
+
+| Tier | Typical files | Turns in scope |
+|---|---|---|
+| T1 | `AGENTS.md` | 100 |
+| T2 | session-hot operational skill files such as `rh-task/SKILL.md`, `rh-task/task-state.md`, `rh-epic/SKILL.md` | ~80 |
+| T3 | on-demand helper refs under `.agents/skills/` | ~20 |
+
+## Cost-script rule
+
+For new E0001 proposal cost, do not do arithmetic manually. Create a small JSON input and run `python3 scripts/agent/rh-calc-proposal-cost.py <input.json>` or `--stdin`. If structured `from`/`to` token inputs are missing, state that cost is unavailable pending script input rather than guessing.
+
+## Stub creation
+
+`scripts/agent/rh-pi-session-friction-scan.py` is scan/report only and must not create proposal stubs, reserve task IDs, compute proposal costs, or mutate task state. When a scan surfaces a harness-scope finding, create the E0001 proposal through the normal RepoHub task workflow and this helper's stub shape/cost-script rules; the operator still reviews layer + cost before implementation.

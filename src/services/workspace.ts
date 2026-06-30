@@ -5,6 +5,7 @@ import type {
   FileTreeEntry,
   PrerequisiteCheckReport,
   WorkspaceClonePlan,
+  WorkspaceScaffoldPlan,
   WorkspaceSetupState,
   WorkspaceSummary,
   WorkspaceValidationResult,
@@ -62,6 +63,14 @@ export function prepareWorkspaceClone(targetPath?: string, remote?: string) {
 
 export function cloneWorkspace(targetPath: string, confirmed: boolean, remote?: string) {
   return invoke<WorkspaceSummary>("clone_workspace", { targetPath, remote, confirmed });
+}
+
+export function prepareWorkspaceScaffold(targetPath?: string) {
+  return invoke<WorkspaceScaffoldPlan>("prepare_workspace_scaffold", { targetPath });
+}
+
+export function createWorkspaceScaffold(targetPath: string, confirmed: boolean) {
+  return invoke<WorkspaceSummary>("create_workspace_scaffold", { targetPath, confirmed });
 }
 
 export function runPrerequisiteChecks(workspacePath?: string) {

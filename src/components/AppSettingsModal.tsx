@@ -20,7 +20,12 @@ import {
   selectDefaultPiThinkingLevelLabel,
   selectPiHypaRuntimeCompressionEnabled,
 } from "../store/selectors/uiPrefsSelectors";
-import { changeWorkspaceSelection } from "../store/thunks/workspaceThunks";
+import {
+  changeWorkspaceSelection,
+  createScaffoldedWorkspaceSelection,
+  switchWorkspaceSelection,
+} from "../store/thunks/workspaceThunks";
+import { pickDirectory, pickWorkspaceRoot, prepareWorkspaceScaffold } from "../services/workspace";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 import { PiReadinessPanel } from "./PiReadinessPanel";
 import { ModelPickerModal } from "./PiModelPickerModal";
@@ -28,6 +33,15 @@ import { ThinkingLevelPickerModal } from "./ThinkingLevelPickerModal";
 import { piRpcGetAvailableModelsSnapshot, piRpcGetSettingsSnapshot } from "../services/piRpc";
 import { uniqueThinkingLevels } from "../lib/defaultPiThinking";
 import type { AvailableModel } from "../types/piRpc";
+
+function lastPathSegment(path: string | null | undefined) {
+  const parts = (path ?? "").split(/[\\/]+/).filter(Boolean);
+  return parts[parts.length - 1] || "km-repo-tasks";
+}
+
+function joinPath(parent: string, child: string) {
+  return `${parent.replace(/[\\/]+$/, "")}/${child}`;
+}
 
 export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const dispatch = useAppDispatch();
@@ -40,6 +54,10 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const defaultPiThinkingLevelLabel = useAppSelector(selectDefaultPiThinkingLevelLabel);
   const piHypaRuntimeCompressionEnabled = useAppSelector(selectPiHypaRuntimeCompressionEnabled);
   const workspaceRoot = useAppSelector((s) => s.workspace.summary?.root ?? null);
+  const activePiSessionCount = useAppSelector((s) => s.harness.piRpcSessionIds.length);
+  const workspaceActionsBlocked = activePiSessionCount > 0;
+  const [workspaceActionBusy, setWorkspaceActionBusy] = useState(false);
+  const [workspaceActionMessage, setWorkspaceActionMessage] = useState<string | null>(null);
   const [modelPickerModels, setModelPickerModels] = useState<AvailableModel[]>([]);
   const [modelPickerOpen, setModelPickerOpen] = useState(false);
   const [modelPickerLoading, setModelPickerLoading] = useState(false);
@@ -48,6 +66,52 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const [thinkingPickerLoading, setThinkingPickerLoading] = useState(false);
 
   useModalEscapeClose(onClose);
+
+  async function handleSwitchWorkspace() {
+    if (workspaceActionsBlocked) return;
+    setWorkspaceActionBusy(true);
+    setWorkspaceActionMessage(null);
+    try {
+      const path = await pickWorkspaceRoot();
+      if (!path) {
+        setWorkspaceActionMessage("Choose a workspace folder to switch RepoHub.");
+        return;
+      }
+      await dispatch(switchWorkspaceSelection({ path })).unwrap();
+      onClose();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setWorkspaceActionMessage(`Failed to switch workspace: ${message}`);
+    } finally {
+      setWorkspaceActionBusy(false);
+    }
+  }
+
+  async function handleCreateWorkspace() {
+    if (workspaceActionsBlocked) return;
+    setWorkspaceActionBusy(true);
+    setWorkspaceActionMessage(null);
+    try {
+      const parentPath = await pickDirectory("Choose destination folder for new RepoHub workspace");
+      if (!parentPath) {
+        setWorkspaceActionMessage("Choose a destination folder for the new RepoHub workspace.");
+        return;
+      }
+      const targetPath = joinPath(parentPath, lastPathSegment(workspaceRoot));
+      const plan = await prepareWorkspaceScaffold(targetPath);
+      if (!plan.canCreate) {
+        setWorkspaceActionMessage(plan.errors.join(" ") || "Destination is not ready.");
+        return;
+      }
+      await dispatch(createScaffoldedWorkspaceSelection({ path: plan.targetPath })).unwrap();
+      onClose();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      setWorkspaceActionMessage(`Failed to create workspace: ${message}`);
+    } finally {
+      setWorkspaceActionBusy(false);
+    }
+  }
 
   async function openDefaultModelPicker() {
     setModelPickerLoading(true);
@@ -176,12 +240,30 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
               <span className="app-setting-copy">
                 <span className="app-setting-label">Selected workspace</span>
                 <span className="app-setting-description">
-                  {workspaceRoot
-                    ? `RepoHub remembers ${workspaceRoot} across restarts. Change it to pick a different km-repo-tasks folder.`
-                    : "No workspace selected yet."}
+                  {workspaceActionsBlocked
+                    ? `Workspace switching and creation are blocked while ${activePiSessionCount} GUI Pi session${activePiSessionCount === 1 ? "" : "s"} are registered. Close Pi session tabs first.`
+                    : workspaceRoot
+                      ? `RepoHub remembers ${workspaceRoot} across restarts. Switch to another workspace or create a fresh local workspace.`
+                      : "No workspace selected yet. Choose an existing workspace or create a fresh local workspace."}
                 </span>
               </span>
               <span className="app-setting-actions">
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  onClick={() => void handleSwitchWorkspace()}
+                  disabled={workspaceActionBusy || workspaceActionsBlocked}
+                >
+                  {workspaceActionBusy ? "Working…" : "Switch workspace"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary-button compact-button"
+                  onClick={() => void handleCreateWorkspace()}
+                  disabled={workspaceActionBusy || workspaceActionsBlocked}
+                >
+                  Create new workspace
+                </button>
                 <button
                   type="button"
                   className="secondary-button compact-button"
@@ -189,12 +271,15 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
                     void dispatch(changeWorkspaceSelection());
                     onClose();
                   }}
-                  disabled={!workspaceRoot}
+                  disabled={!workspaceRoot || workspaceActionBusy || workspaceActionsBlocked}
                 >
-                  Change workspace
+                  Clear selection
                 </button>
               </span>
             </div>
+            {workspaceActionMessage ? (
+              <div className="workspace-setup-message">{workspaceActionMessage}</div>
+            ) : null}
           </section>
 
           <section

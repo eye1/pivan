@@ -1,0 +1,14 @@
+# Local source clones and worktrees
+/repos/*
+!/repos/.gitkeep
+
+# Task scratch and generated artifacts
+/tmp/*
+!/tmp/.gitkeep
+**/tmp/*
+!**/tmp/.gitkeep
+
+# Runtime/editor noise
+.DS_Store
+*.log
+.repohub-gui-state-log/

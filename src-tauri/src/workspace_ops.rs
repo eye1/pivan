@@ -24,6 +24,9 @@ const DEFAULT_WORKSPACE_RELATIVE_PATH: &str = "IdeaProjects/km-repo-tasks";
 // nested cwd) still remembers the workspace across relaunches.
 const WORKSPACE_STATE_RELATIVE_DIR: &str = "Library/Application Support/com.repohub.gui";
 const WORKSPACE_STATE_FILE_NAME: &str = "workspace.json";
+const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize RepoHub workspace scaffold";
+
+include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"));
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,6 +66,27 @@ pub(crate) struct WorkspaceClonePlan {
     command: Vec<String>,
     can_clone: bool,
     target_exists: bool,
+    errors: Vec<String>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkspaceScaffoldPreviewEntry {
+    path: String,
+    kind: String,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkspaceScaffoldPlan {
+    target_path: String,
+    parent_path: String,
+    can_create: bool,
+    target_exists: bool,
+    target_empty: bool,
+    file_count: usize,
+    directory_count: usize,
+    entries: Vec<WorkspaceScaffoldPreviewEntry>,
     errors: Vec<String>,
 }
 
@@ -116,6 +140,48 @@ pub(crate) fn prepare_workspace_clone(
         .unwrap_or_else(recommended_workspace_path);
     let remote = remote.unwrap_or_else(|| DEFAULT_WORKSPACE_REMOTE.to_string());
     build_clone_plan(target, remote)
+}
+
+pub(crate) fn prepare_workspace_scaffold(target_path: Option<String>) -> WorkspaceScaffoldPlan {
+    let target = target_path
+        .map(|path| expand_home_path(&path))
+        .unwrap_or_else(recommended_workspace_path);
+    build_scaffold_plan(target)
+}
+
+pub(crate) fn create_workspace_scaffold(
+    target_path: String,
+    confirmed: bool,
+) -> Result<WorkspaceSummary, String> {
+    if !confirmed {
+        return Err(
+            "Workspace scaffold requires explicit confirmation before creating files".to_string(),
+        );
+    }
+
+    let target = expand_home_path(&target_path);
+    let plan = build_scaffold_plan(target.clone());
+    if !plan.can_create {
+        return Err(format!(
+            "Workspace scaffold is not ready: {}",
+            plan.errors.join("; ")
+        ));
+    }
+
+    copy_workspace_scaffold(&target)?;
+    initialize_local_git(&target)?;
+
+    let validation = validate_workspace_candidate(&target);
+    if !validation.valid {
+        return Err(format!(
+            "Created scaffold did not validate as a RepoHub workspace: {}",
+            validation.errors.join("; ")
+        ));
+    }
+
+    set_runtime_workspace_root(target.clone());
+    persist_workspace_selection(&target);
+    scan_workspace(target)
 }
 
 pub(crate) fn clone_workspace(
@@ -967,6 +1033,163 @@ fn build_clone_plan(target: PathBuf, remote: String) -> WorkspaceClonePlan {
     }
 }
 
+fn build_scaffold_plan(target: PathBuf) -> WorkspaceScaffoldPlan {
+    let mut errors = Vec::new();
+    let target_exists = target.exists();
+    let target_empty = if target_exists && target.is_dir() {
+        fs::read_dir(&target)
+            .map(|mut entries| entries.next().is_none())
+            .unwrap_or(false)
+    } else {
+        false
+    };
+
+    if target.as_os_str().is_empty() {
+        errors.push("Target path is required".to_string());
+    }
+    if target_exists && !target.is_dir() {
+        errors.push(format!(
+            "Target path is not a directory: {}",
+            target.display()
+        ));
+    } else if target_exists && !target_empty {
+        errors.push(format!(
+            "Target folder is not empty; choose a nonexistent or empty folder: {}",
+            target.display()
+        ));
+    }
+
+    let parent_path = target
+        .parent()
+        .map(|parent| parent.display().to_string())
+        .unwrap_or_default();
+    if parent_path.is_empty() {
+        errors.push(format!(
+            "Target path has no parent directory: {}",
+            target.display()
+        ));
+    } else if let Some(parent) = target.parent() {
+        if !parent.exists() {
+            errors.push(format!(
+                "Parent folder does not exist: {}",
+                parent.display()
+            ));
+        } else if !parent.is_dir() {
+            errors.push(format!(
+                "Parent path is not a directory: {}",
+                parent.display()
+            ));
+        }
+    }
+
+    let entries = WORKSPACE_SCAFFOLD_DIRS
+        .iter()
+        .map(|path| WorkspaceScaffoldPreviewEntry {
+            path: (*path).to_string(),
+            kind: "directory".to_string(),
+        })
+        .chain(
+            WORKSPACE_SCAFFOLD_FILES
+                .iter()
+                .map(|(path, _)| WorkspaceScaffoldPreviewEntry {
+                    path: (*path).to_string(),
+                    kind: "file".to_string(),
+                }),
+        )
+        .take(80)
+        .collect::<Vec<_>>();
+
+    WorkspaceScaffoldPlan {
+        target_path: target.display().to_string(),
+        parent_path,
+        can_create: errors.is_empty(),
+        target_exists,
+        target_empty,
+        file_count: WORKSPACE_SCAFFOLD_FILES.len(),
+        directory_count: WORKSPACE_SCAFFOLD_DIRS.len(),
+        entries,
+        errors,
+    }
+}
+
+fn copy_workspace_scaffold(target: &Path) -> Result<(), String> {
+    fs::create_dir_all(target)
+        .map_err(|err| format!("Failed to create {}: {}", target.display(), err))?;
+
+    for relative in WORKSPACE_SCAFFOLD_DIRS {
+        let destination = target.join(relative);
+        fs::create_dir_all(&destination)
+            .map_err(|err| format!("Failed to create {}: {}", destination.display(), err))?;
+    }
+
+    for (relative, bytes) in WORKSPACE_SCAFFOLD_FILES {
+        let destination = target.join(relative);
+        if destination.exists() {
+            return Err(format!(
+                "Refusing to overwrite scaffold path {}",
+                destination.display()
+            ));
+        }
+        if let Some(parent) = destination.parent() {
+            fs::create_dir_all(parent)
+                .map_err(|err| format!("Failed to create {}: {}", parent.display(), err))?;
+        }
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&destination)
+            .map_err(|err| format!("Failed to create {}: {}", destination.display(), err))?;
+        file.write_all(bytes)
+            .map_err(|err| format!("Failed to write {}: {}", destination.display(), err))?;
+    }
+
+    Ok(())
+}
+
+fn initialize_local_git(target: &Path) -> Result<(), String> {
+    run_git_command(target, &["init"])?;
+    run_git_command(target, &["add", "."])?;
+    run_git_command(
+        target,
+        &[
+            "-c",
+            "user.name=RepoHub Scaffold",
+            "-c",
+            "user.email=repohub-scaffold@example.invalid",
+            "commit",
+            "-m",
+            WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE,
+        ],
+    )?;
+    let remotes = run_git_command(target, &["remote"])?;
+    if !remotes.trim().is_empty() {
+        return Err(format!(
+            "Local scaffold unexpectedly has git remotes configured: {}",
+            remotes.trim()
+        ));
+    }
+    Ok(())
+}
+
+fn run_git_command(target: &Path, args: &[&str]) -> Result<String, String> {
+    let output = Command::new("git")
+        .args(args)
+        .current_dir(target)
+        .output()
+        .map_err(|err| format!("Failed to run git {}: {}", args.join(" "), err))?;
+    if !output.status.success() {
+        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        let detail = if !stderr.is_empty() { stderr } else { stdout };
+        return Err(if detail.is_empty() {
+            format!("git {} failed", args.join(" "))
+        } else {
+            format!("git {} failed: {}", args.join(" "), detail)
+        });
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).to_string())
+}
+
 fn resolve_workspace_root(start_dir: &Path) -> Result<PathBuf, String> {
     for candidate in start_dir.ancestors() {
         if is_workspace_root(candidate) {
@@ -1743,6 +1966,68 @@ mod tests {
             .errors
             .iter()
             .any(|err| err.contains("scripts/agent/ or .agents/commands/")));
+    }
+
+    #[test]
+    fn test_scaffold_plan_requires_empty_or_missing_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("new-workspace");
+
+        let missing_plan = build_scaffold_plan(target.clone());
+        assert!(missing_plan.can_create);
+        assert!(!missing_plan.target_exists);
+        assert!(missing_plan.file_count >= 5);
+        assert!(missing_plan
+            .entries
+            .iter()
+            .any(|entry| entry.path == "AGENTS.md" && entry.kind == "file"));
+
+        fs::create_dir_all(&target).unwrap();
+        let empty_plan = build_scaffold_plan(target.clone());
+        assert!(empty_plan.can_create);
+        assert!(empty_plan.target_exists);
+        assert!(empty_plan.target_empty);
+
+        fs::write(target.join("existing.txt"), "content").unwrap();
+        let non_empty_plan = build_scaffold_plan(target);
+        assert!(!non_empty_plan.can_create);
+        assert!(non_empty_plan
+            .errors
+            .iter()
+            .any(|err| err.contains("not empty")));
+    }
+
+    #[test]
+    fn test_create_workspace_scaffold_validates_and_uses_local_git_only() {
+        let _guard = crate::test_support::env_guard();
+        let previous_env = env::var_os("KM_REPO_TASKS_ROOT");
+        env::remove_var("KM_REPO_TASKS_ROOT");
+        clear_runtime_workspace_root();
+
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("new-workspace");
+        let summary = create_workspace_scaffold(target.display().to_string(), true).unwrap();
+
+        assert_eq!(summary.root, target.display().to_string());
+        assert!(target.join("AGENTS.md").is_file());
+        assert!(target.join(".agents/skills/rh-task/SKILL.md").is_file());
+        assert!(target
+            .join("epics/E0001-harness-improvements/INDEX.md")
+            .is_file());
+        assert!(target.join(".git").is_dir());
+        assert!(validate_workspace_candidate(&target).valid);
+        assert!(summary.epics.iter().any(|epic| epic.id == "E0001"));
+
+        let remotes = run_git_command(&target, &["remote"]).unwrap();
+        assert!(remotes.trim().is_empty());
+        let log = run_git_command(&target, &["log", "--oneline", "-1"]).unwrap();
+        assert!(log.contains(WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE));
+
+        clear_runtime_workspace_root();
+        match previous_env {
+            Some(value) => env::set_var("KM_REPO_TASKS_ROOT", value),
+            None => env::remove_var("KM_REPO_TASKS_ROOT"),
+        }
     }
 
     #[test]

@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""
+rh-checklist.py verify — strict format enforcer for checklist.md.
+
+LLMs freely edit checklist.md. After every edit, run:
+    python3 scripts/agent/rh-checklist.py verify <path>
+
+Exit 0 = valid. Exit 1 = violation(s) printed to stderr.
+
+Rules enforce exactly what the GUI parser expects.
+"""
+
+import re
+import sys
+from pathlib import Path
+
+VALID_STATUSES = {
+    "🟡 Not started",
+    "🟡 In progress",
+    "✅ Done",
+    "🔴 Blocked",
+    "❌ Cancelled",
+    "🔵 Proposed",
+}
+
+BLOCKED_BY_RE = re.compile(r"^Blocked by:\s+E\d{4}/T\d{3,4}\s+[—–-]\s+.+")
+OPEN_PHASE_CONSISTENCY_STATUSES = {
+    "🟡 Not started",
+    "🟡 In progress",
+    "🔴 Blocked",
+    "🔵 Proposed",
+}
+PHASE_REF_RE = re.compile(r"^[-*]\s+\[x\]\s+Phase\s+(\S+)", re.IGNORECASE)
+PHASE_HEADING_RE = re.compile(r"^###\s+Phase\s+(\S+)")
+
+
+def is_blocked_by_line(line: str) -> bool:
+    """Return true for the documented structured blocker line."""
+    return bool(BLOCKED_BY_RE.match(line))
+
+
+def normalize_phase_id(raw: str) -> str:
+    """Normalize the Phase token shared by What's left rows and headings."""
+    return raw.strip().rstrip(":：.;,")
+
+
+def verify(path: Path) -> list[str]:
+    """Return list of violation strings. Empty list = valid."""
+    violations = []
+    content = path.read_text()
+    lines = content.splitlines()
+
+    # R1: H1 — must have "# Task TNNN" or "# Checklist" heading
+    h1_found = False
+    for line in lines:
+        if re.match(r'^#\s+(Task\s+T?\d{3,4}|Checklist)\s', line):
+            h1_found = True
+            break
+    if not h1_found:
+        violations.append("R1: Missing or invalid H1 (expected '# Task TNNN — Title')")
+
+    # R2+R3: Status section exists with exact canonical status
+    status_line = None
+    for i, line in enumerate(lines):
+        if re.match(r'^##\s+Status:', line):
+            status_line = line
+            break
+    if not status_line:
+        violations.append("R2: Missing '## Status:' section")
+    else:
+        status_val = status_line[len("## Status:"):].strip()
+        if status_val not in VALID_STATUSES:
+            allowed = ", ".join(sorted(VALID_STATUSES))
+            violations.append(f"R3: Status invalid (expected one of: {allowed})")
+
+    # R4: Epic and Progress metadata
+    meta_block = []
+    in_meta = False
+    for line in lines:
+        if re.match(r'^##\s+Status:', line):
+            in_meta = True
+            continue
+        if in_meta:
+            if re.match(r'^##\s+', line):
+                break
+            meta_block.append(line)
+    meta_text = "\n".join(meta_block)
+    if "**Epic:**" not in meta_text:
+        violations.append("R4: Missing '**Epic:**' metadata line")
+    if "**Progress:**" not in meta_text:
+        violations.append("R4: Missing '**Progress:**' metadata line")
+
+    # R5: Progress bar format — must be 10 blocks + " NNN%"
+    pm = re.search(r'\*\*Progress:\*\*\s+(.+)$', meta_text, re.MULTILINE)
+    if pm:
+        bar_text = pm.group(1).strip()
+        if not re.match(r'^[█░■□]{10}\s+\d{1,3}%$', bar_text):
+            violations.append("R5: Progress bar format invalid (expected: ██████░░░░  60%)")
+
+    # Determine if task is active (only active tasks must pass all rules)
+    status_val = status_line[len("## Status:"):].strip() if status_line else ""
+    is_active = status_val in {"🟡 Not started", "🟡 In progress", "🔵 Proposed"}
+
+    # R6: What's left section exists (required only for active tasks)
+    wl_found = False
+    for line in lines:
+        if re.match(r'^##\s+👉?\s*What\'?s?\s+left', line):
+            wl_found = True
+            break
+    if not wl_found and is_active:
+        violations.append("R6: Missing \"## 👉 What's left\" section")
+
+    # R7: Goal section exists (required only for active tasks)
+    goal_found = False
+    for line in lines:
+        if re.match(r'^##\s+Goal', line):
+            goal_found = True
+            break
+    if not goal_found and is_active:
+        violations.append("R7: Missing '## Goal' section")
+
+    # R8: Phases section exists (only if What's left has phase items; only for active)
+    phases_section = False
+    phases_in_whats_left = False
+    in_phases = False
+    in_wl = False
+    for line in lines:
+        if re.match(r'^##\s+👉?\s*What\'?s?\s+left', line):
+            in_wl = True
+            in_phases = False
+            continue
+        if in_wl and re.match(r'^##\s+', line):
+            in_wl = False
+        if in_wl and re.search(r'Phase\s+\d+', line):
+            phases_in_whats_left = True
+        if re.match(r'^##\s+Phases?\b', line):
+            phases_section = True
+            in_phases = True
+            continue
+        if in_phases and re.match(r'^##\s+', line):
+            in_phases = False
+    if phases_in_whats_left and not phases_section and is_active:
+        violations.append("R8: What's left references phases but no '## Phases' section found")
+
+    # R9: Phase headings must match "### Phase N — Name" format
+    if phases_section:
+        in_phases = False
+        for line in lines:
+            if re.match(r'^##\s+Phases?\b', line):
+                in_phases = True
+                continue
+            if in_phases and re.match(r'^##\s+', line):
+                in_phases = False
+            if in_phases and re.match(r'^###\s+', line):
+                if not re.match(r'^###\s+Phase\s+\S+\s+[-–—]\s+.+', line) and \
+                   not re.match(r'^###\s+Phase\s+\S+$', line):
+                    violations.append(f"R9: Phase heading format invalid: '{line.strip()[:60]}' (expected '### Phase N — Name' or '### Phase N')")
+
+    # R10: Checkbox items under phase headings; documented Blocked by lines may
+    # appear immediately under a phase heading before the phase's checkbox items.
+    if phases_section:
+        in_phases = False
+        in_phase = False
+        phase_seen_checkbox = False
+        for line in lines:
+            if re.match(r'^##\s+Phases?\b', line):
+                in_phases = True
+                continue
+            if in_phases and re.match(r'^##\s+', line):
+                in_phases = False
+                in_phase = False
+                phase_seen_checkbox = False
+            if in_phases:
+                if re.match(r'^###\s+Phase\s+\S+', line):
+                    in_phase = True
+                    phase_seen_checkbox = False
+                    continue
+                if in_phase:
+                    stripped = line.strip()
+                    is_checkbox = bool(re.match(r'^[-*]\s+\[[ x]\]', stripped))
+                    if is_checkbox:
+                        phase_seen_checkbox = True
+                    if (
+                        stripped
+                        and not is_checkbox
+                        and not re.match(r'^###\s+', stripped)
+                        and not stripped.startswith('```')
+                        and not (is_blocked_by_line(stripped) and not phase_seen_checkbox)
+                    ):
+                        violations.append(f"R10: Non-checkbox line in phase body: '{stripped[:60]}'")
+
+    # R13: In open tasks, completed What's left phase rows must agree with
+    # matching phase-body checkboxes. Closed/cancelled history is intentionally
+    # excluded so old terminal task files do not retroactively fail validation.
+    if status_val in OPEN_PHASE_CONSISTENCY_STATUSES:
+        completed_phase_ids = []
+        in_wl = False
+        for line in lines:
+            if re.match(r'^##\s+👉?\s*What\'?s?\s+left', line):
+                in_wl = True
+                continue
+            if in_wl and re.match(r'^##\s+', line):
+                in_wl = False
+            if in_wl:
+                match = PHASE_REF_RE.match(line.strip())
+                if match:
+                    completed_phase_ids.append(normalize_phase_id(match.group(1)))
+
+        if completed_phase_ids:
+            phase_unchecked: dict[str, list[str]] = {}
+            in_phases = False
+            current_phase = None
+            for line in lines:
+                if re.match(r'^##\s+Phases?\b', line):
+                    in_phases = True
+                    current_phase = None
+                    continue
+                if in_phases and re.match(r'^##\s+', line):
+                    in_phases = False
+                    current_phase = None
+                if not in_phases:
+                    continue
+                heading_match = PHASE_HEADING_RE.match(line)
+                if heading_match:
+                    current_phase = normalize_phase_id(heading_match.group(1))
+                    phase_unchecked.setdefault(current_phase, [])
+                    continue
+                if current_phase and re.match(r'^\s*[-*]\s+\[ \]', line):
+                    phase_unchecked.setdefault(current_phase, []).append(line.strip())
+
+            for phase_id in completed_phase_ids:
+                if phase_id not in phase_unchecked:
+                    violations.append(
+                        f"R13: Completed What's left phase has no matching phase heading: Phase {phase_id}"
+                    )
+                elif phase_unchecked[phase_id]:
+                    sample = phase_unchecked[phase_id][0][:60]
+                    violations.append(
+                        f"R13: Completed What's left phase still has unchecked items under Phase {phase_id}: '{sample}'"
+                    )
+
+    # R11: Notes section must be last (if present)
+    note_idx = None
+    section_count = 0
+    for i, line in enumerate(lines):
+        if re.match(r'^##\s+', line):
+            section_count += 1
+            if re.match(r'^##\s+Notes?\b', line, re.I):
+                note_idx = section_count
+    if note_idx is not None and note_idx != section_count:
+        violations.append("R11: '## Notes' must be the last section")
+
+    # R12: No orphaned text before the first ## section (after breadcrumbs + H1)
+    first_section_idx = None
+    for i, line in enumerate(lines):
+        if re.match(r'^##\s+', line):
+            first_section_idx = i
+            break
+    if first_section_idx is not None:
+        # Find H1 index
+        h1_idx = None
+        for i in range(first_section_idx):
+            if re.match(r'^#\s+', lines[i]):
+                h1_idx = i
+                break
+        # Check for orphan text between H1 and first ## section
+        check_start = (h1_idx + 1) if h1_idx is not None else 0
+        for i in range(check_start, first_section_idx):
+            stripped = lines[i].strip()
+            if stripped and not re.match(r'^\*\*[A-Za-z][A-Za-z0-9 /_-]*:\*\*|^[A-Za-z][A-Za-z0-9 /_-]*:|^[←→]\s+\[|^\|', stripped):
+                violations.append(f"R12: Orphaned text before first section: '{stripped[:60]}'")
+                break
+
+    return violations
+
+
+def main():
+    if len(sys.argv) != 3 or sys.argv[1] != "verify":
+        print("Usage: python3 scripts/agent/rh-checklist.py verify <path>", file=sys.stderr)
+        sys.exit(1)
+
+    path = Path(sys.argv[2])
+    if not path.exists():
+        print(f"File not found: {path}", file=sys.stderr)
+        sys.exit(1)
+
+    violations = verify(path)
+    if violations:
+        for v in violations:
+            print(v, file=sys.stderr)
+        sys.exit(1)
+
+    print("✅ valid")
+
+
+if __name__ == "__main__":
+    main()

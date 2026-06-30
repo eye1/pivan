@@ -10,14 +10,22 @@ import type { RootState } from "../store/store";
 // Mocks
 // ---------------------------------------------------------------------------
 
-const { mockScan, mockReadDir } = vi.hoisted(() => ({
-  mockScan: vi.fn(),
-  mockReadDir: vi.fn(),
-}));
+const { mockScan, mockReadDir, mockClearSelection, mockSelectRoot, mockCreateScaffold } =
+  vi.hoisted(() => ({
+    mockScan: vi.fn(),
+    mockReadDir: vi.fn(),
+    mockClearSelection: vi.fn(),
+    mockSelectRoot: vi.fn(),
+    mockCreateScaffold: vi.fn(),
+  }));
 
 vi.mock("../services/workspace", () => ({
   scanCurrentWorkspace: () => mockScan(),
   readWorkspaceDirectory: (path: string) => mockReadDir(path),
+  clearWorkspaceSelection: () => mockClearSelection(),
+  selectWorkspaceRoot: (path: string) => mockSelectRoot(path),
+  createWorkspaceScaffold: (path: string, confirmed: boolean) =>
+    mockCreateScaffold(path, confirmed),
 }));
 
 // ---------------------------------------------------------------------------

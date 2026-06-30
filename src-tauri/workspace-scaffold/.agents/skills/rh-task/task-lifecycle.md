@@ -1,0 +1,98 @@
+# rh-task helper — task lifecycle
+
+Read this helper for task creation, next-version iteration, release, and close ceremonies.
+
+## List tasks
+
+Read only the active epic's `INDEX.md`. Print its table as-is. No checklist reads, no recalculation, no writes.
+
+## Create a new task
+
+Operator-driven task creation uses the remote-visible stub helper. E0001 auto-generated proposed stubs are a different path; use `e0001-proposals.md` instead.
+
+1. Ask the user to describe the task. Do not create files until there is enough context for a title and slug.
+2. Publish a remote-visible minimal stub:
+
+   ```bash
+   python3 scripts/agent/rh-create-task-stub.py epics/E000N-<epic-name> <slug> --title "<Task title>" --json
+   ```
+
+   The helper fetches/pulls `origin/main`, reserves the ID, writes schema-valid `v1/` stubs, verifies the checklist, syncs generated summaries, commits only the stub/generated summary paths, and pushes to `origin/main`.
+3. Expand `v1/plan.md` before checklist expansion or execution. Include the durable task contract: goal/problem, desired outcome, scope/non-goals, acceptance criteria, analyzed context, constraints, risks, assumption resolutions, and high-level implementation strategy. Plan phase names/sequence may align with the checklist, but do not put the granular per-item execution checklist in `plan.md`.
+4. Decide status before rewriting `checklist.md`:
+   - `🟡 Not started` — default for ordinary newly-created tasks.
+   - `🟡 In progress` — only when the operator explicitly asks to start immediately and all gates pass.
+   - `🔵 Proposed` — reserved for E0001 harness-improvement proposal stubs only.
+   - E0001 user-initiated harness tasks: when the operator explicitly creates an E0001 task (not an auto friction-scan proposal), require a **Target layer** table and a best-effort preliminary **Cost estimate** in `v1/plan.md`, then finalize as `🟡 Not started`. The complete creation contract is the approval; do not impose a `🔵 Proposed` gate. Auto friction-scan proposals still use `🔵 Proposed` via `e0001-proposals.md`.
+5. Rewrite `v1/checklist.md` with canonical H1/nav/status/progress/goal/phase sections. The checklist owns current execution state and granular actionable checkbox items; it should not duplicate the plan's acceptance criteria, analyzed context, risk narrative, or assumption-resolution narrative. Include `**Task creation state:** finalized` after full expansion.
+6. Run `python3 scripts/agent/rh-checklist.py verify <path>`.
+7. For finalized new tasks, run `python3 scripts/agent/rh-plan-checklist-lint.py <vN-dir>` to catch duplicated checklist-style action steps in `plan.md` while allowing shared phase names/high-level sequencing.
+8. Keep `v1/trace.md` as the standard nav/heading unless there is real trace activity to append.
+9. Verify all three files have nav links.
+10. Update `epic.md` only if the new task introduces workstreams or motivations not already described.
+11. Run `python3 scripts/agent/rh-sync-progress.py <epic-slug> <task-id>`.
+
+## Start a new iteration
+
+1. Find `TNNN-*/` within the active epic.
+2. Read current checklist and highest `vN/` to understand what was done.
+3. Determine next version number.
+4. Claim the lock with `python3 scripts/agent/rh-lock.py <task>/.lock`.
+5. Create `TNNN-slug/vN+1/{plan.md, trace.md}`.
+6. Ask the user what the new iteration covers.
+7. Write `plan.md` before touching code.
+8. Update the checklist nav block to link the new version.
+9. Leave trace empty until real execution begins.
+10. Update checklist if scope now covers new repos/files/deliverables.
+11. Sync generated progress with `python3 scripts/agent/rh-sync-progress.py <epic-slug> <task-id>`.
+
+## Release a task lock
+
+Preconditions:
+
+1. Lock must exist; if not, report that the task is already available.
+2. Lock owner must match `git config user.name`, unless the operator explicitly requests force release.
+
+Release ceremony:
+
+1. Run the task-state sweep.
+2. Append a concise trace entry:
+
+   ```markdown
+   ### YYYY-MM-DD HH:MM — released by {owner}
+   - Released lock — task available for pickup.
+   - <note if provided>
+   ```
+
+3. Delete `.lock`.
+4. Do not edit `INDEX.md` or `README.md`; lock release does not change progress.
+5. Report that the task is available for pickup.
+
+## Close preconditions
+
+Refuse to close if any fail:
+
+1. **Close authorization** — close only when the active run contract authorizes lifecycle close. Operator confirmation is required when the run contract includes a lifecycle-close HITL gate, when no run contract exists and HITL gates were not selected, or when another human gate remains. In dispatcher-managed Kanban, terminal verifier `RESULT: close-eligible` is sufficient only when no task/epic/deploy/protected-branch-bypass/failed-guardrail/scope-change/human-review gate remains.
+2. **Completion evidence exists** — require evidence appropriate to scope: merged PR plus deploy verification when deployment is in scope; relevant harness CI/guardrails green on the PR head or merged commit for harness/control repo or protocol-file changes; built/signed artifact plus guardrails when an app build is the deliverable. Operator-approved guardrail bypasses must be recorded explicitly.
+3. **Release-note decision recorded for repo-changing tasks** — for each affected repo, check for `RELEASE_NOTES.md`, `CHANGELOG.md`, `.changeset/`, or repo-specific docs. Add/update the required entry or record why no note is required.
+4. **Task-scoped dev-server processes stopped or justified** — if localhost dev servers/smoke apps were launched, stop them before close or run `python3 scripts/hygiene/rh-dev-process-audit.py --commands` and record cleanup/keep evidence. Never use broad `pkill -f node`, `pkill -f npm`, or repo-name patterns.
+5. **No open PRs unless merge is allowed and performed first** — do not use close to decide merge eligibility. Evaluate run contract, HITL gates, and repo safe-auto-merge policy first.
+6. **Task-scoped source worktree cleaned or justified** — run `python3 scripts/hygiene/rh-worktree-audit.py --commands` and confirm the task worktree under `repos/_worktrees/` is removed via git worktree flow or has a recorded keep reason. Do not use `rm -rf`.
+7. **No foreign lock** — if `.lock` exists and owner differs from `git config user.name`, stop unless the operator explicitly force-claims/releases.
+
+For contracted Kanban autoclose, any failed precondition is not a close. Set `kanban.md` to the matching `needs-operator`, `failed`, or `blocked` state with exact evidence.
+
+## Close ceremony
+
+1. Run the final task-state sweep. The final sweep must explicitly harvest what the just-finished task taught the harness/process, not only overt corrections or retries. Step 0 creates any harness/epic proposals automatically.
+2. Confirm checklist truth: all phase checkboxes complete, evidence/human gates satisfied, and terminal state authorized. For Kanban autoclose, `Done evidence pending` plus `close-eligible` may still be `🟡 In progress` before finalization.
+3. Run:
+
+   ```bash
+   python3 scripts/agent/rh-task-finalize.py <task-or-vN-path> --close-authorized [--pr-json <file>]
+   ```
+
+   The helper verifies the checklist, runs terminal verifier when applicable, marks final Done/Kanban state only on an authorized close-eligible path, syncs generated progress, and removes `.lock` only after successful sync.
+4. Route helper results:
+   - `RESULT: finalized` — print close confirmation.
+   - `RESULT: needs-operator`, `blocked`, `failed`, or `safe-to-continue` — do not manually delete the lock or mark Done; follow the printed blocker/next action and update Kanban accordingly.

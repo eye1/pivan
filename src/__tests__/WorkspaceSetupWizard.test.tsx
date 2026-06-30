@@ -11,6 +11,8 @@ const {
   mockSelectWorkspaceRoot,
   mockPrepareWorkspaceClone,
   mockCloneWorkspace,
+  mockPrepareWorkspaceScaffold,
+  mockCreateWorkspaceScaffold,
   mockRunPrerequisiteChecks,
   mockRunPiReadinessCheck,
   mockOpenUrl,
@@ -22,6 +24,8 @@ const {
   mockSelectWorkspaceRoot: vi.fn(),
   mockPrepareWorkspaceClone: vi.fn(),
   mockCloneWorkspace: vi.fn(),
+  mockPrepareWorkspaceScaffold: vi.fn(),
+  mockCreateWorkspaceScaffold: vi.fn(),
   mockRunPrerequisiteChecks: vi.fn(),
   mockRunPiReadinessCheck: vi.fn(),
   mockOpenUrl: vi.fn(),
@@ -37,6 +41,9 @@ vi.mock("../services/workspace", () => ({
     mockPrepareWorkspaceClone(targetPath, remote),
   cloneWorkspace: (targetPath: string, confirmed: boolean, remote?: string) =>
     mockCloneWorkspace(targetPath, confirmed, remote),
+  prepareWorkspaceScaffold: (targetPath?: string) => mockPrepareWorkspaceScaffold(targetPath),
+  createWorkspaceScaffold: (targetPath: string, confirmed: boolean) =>
+    mockCreateWorkspaceScaffold(targetPath, confirmed),
   runPrerequisiteChecks: (workspacePath?: string) => mockRunPrerequisiteChecks(workspacePath),
 }));
 
@@ -68,6 +75,17 @@ describe("WorkspaceSetupWizard", () => {
     mockGetSetupState.mockResolvedValue(setupState);
     mockPickWorkspaceRoot.mockResolvedValue(null);
     mockPickDirectory.mockResolvedValue(null);
+    mockPrepareWorkspaceScaffold.mockResolvedValue({
+      targetPath: setupState.recommendedPath,
+      parentPath: "/Users/dev/IdeaProjects",
+      canCreate: false,
+      targetExists: false,
+      targetEmpty: false,
+      fileCount: 10,
+      directoryCount: 5,
+      entries: [],
+      errors: [],
+    });
     mockRunPrerequisiteChecks.mockResolvedValue({
       checks: [
         {
@@ -346,6 +364,46 @@ describe("WorkspaceSetupWizard", () => {
         true,
         setupState.cloneRemote,
       ),
+    );
+    expect(onWorkspaceReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("creates a new workspace only after scaffold review passes", async () => {
+    const onWorkspaceReady = vi.fn();
+    mockPrepareWorkspaceScaffold.mockResolvedValue({
+      targetPath: setupState.recommendedPath,
+      parentPath: "/Users/dev/IdeaProjects",
+      canCreate: true,
+      targetExists: false,
+      targetEmpty: false,
+      fileCount: 52,
+      directoryCount: 20,
+      entries: [{ path: "AGENTS.md", kind: "file" }],
+      errors: [],
+    });
+    mockCreateWorkspaceScaffold.mockResolvedValue({
+      root: setupState.recommendedPath,
+      epics: [],
+      repos: [],
+    });
+    mockPickDirectory.mockResolvedValue("/Users/dev/IdeaProjects");
+
+    render(<WorkspaceSetupWizard onWorkspaceReady={onWorkspaceReady} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Create new workspace" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose destination…" }));
+    await screen.findByText(
+      "Review the scaffold summary, then confirm only if this empty destination is correct.",
+    );
+    expect(mockPickDirectory).toHaveBeenCalledWith(
+      "Choose destination folder for new RepoHub workspace",
+    );
+    expect(screen.getByLabelText("Scaffold summary")).toHaveTextContent("52 files and 20 folders");
+
+    fireEvent.click(screen.getByRole("button", { name: "Create and use workspace" }));
+    await waitFor(() =>
+      expect(mockCreateWorkspaceScaffold).toHaveBeenCalledWith(setupState.recommendedPath, true),
     );
     expect(onWorkspaceReady).toHaveBeenCalledTimes(1);
   });
