@@ -945,7 +945,7 @@
 
 .task-cockpit-ai-tool-call-browser
   > .task-cockpit-tool-call-section:not(.task-cockpit-tool-call-result) {
-  flex: 0 1 auto;
+  flex: 0 0 auto;
   max-height: min(36%, 18rem);
   overflow: auto;
 }

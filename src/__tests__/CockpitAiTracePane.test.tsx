@@ -132,7 +132,12 @@ describe("CockpitAiTracePane", () => {
   flex-direction: column;
   overflow: hidden;
 }`);
-    expect(css).toContain("max-height: min(36%, 18rem);");
+    expect(css).toContain(`.task-cockpit-ai-tool-call-browser
+  > .task-cockpit-tool-call-section:not(.task-cockpit-tool-call-result) {
+  flex: 0 0 auto;
+  max-height: min(36%, 18rem);
+  overflow: auto;
+}`);
     expect(css)
       .toContain(`.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result .pi-entry-pre {
   flex: 1 1 auto;

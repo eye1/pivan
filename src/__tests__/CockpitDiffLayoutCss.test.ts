@@ -8,6 +8,10 @@ describe("Cockpit Diff layout CSS", () => {
     const bodyRule = css.match(/\.task-cockpit-ai-message-body\s*\{[^}]*\}/)?.[0] ?? "";
     const footerRule = css.match(/\.task-cockpit-ai-message-actions\s*\{[^}]*\}/)?.[0] ?? "";
     const toolBrowserRule = css.match(/\.task-cockpit-ai-tool-call-browser\s*\{[^}]*\}/)?.[0] ?? "";
+    const inputSectionRule =
+      css.match(
+        /\.task-cockpit-ai-tool-call-browser\s*>\s*\.task-cockpit-tool-call-section:not\(\.task-cockpit-tool-call-result\)\s*\{[^}]*\}/,
+      )?.[0] ?? "";
     const toolResultRule =
       css.match(
         /\.task-cockpit-ai-tool-call-browser > \.task-cockpit-tool-call-result\s*\{[^}]*\}/,
@@ -18,6 +22,8 @@ describe("Cockpit Diff layout CSS", () => {
     expect(bodyRule).toContain("overflow: hidden;");
     expect(footerRule).toContain("flex: 0 0 auto;");
     expect(toolBrowserRule).toContain("overflow: hidden;");
+    expect(inputSectionRule).toContain("flex: 0 0 auto;");
+    expect(inputSectionRule).toContain("overflow: auto;");
     expect(toolResultRule).toContain("flex: 1 1 auto;");
     expect(toolResultRule).toContain("overflow: hidden;");
   });
