@@ -333,16 +333,6 @@
   color: var(--text-soft);
 }
 
-.diff-repo-path {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--text-soft);
-  font-size: 10px;
-  line-height: 1.2;
-  padding-left: 22px;
-}
-
 .diff-repo-group-body {
   display: flex;
   flex-direction: column;

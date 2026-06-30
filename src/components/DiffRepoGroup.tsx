@@ -149,7 +149,7 @@ export function DiffRepoGroup({
                 <span className={`diff-repo-kind ${repoStatus.rootKind}`}>
                   {repoStatus.rootKindLabel}
                 </span>
-                {repoStatus.branch ? (
+                {repoStatus.branch && repoStatus.rootKind !== "feature-worktree" ? (
                   <span className="diff-repo-branch">{repoStatus.branch}</span>
                 ) : null}
                 {trackingSummary ? (
@@ -212,9 +212,6 @@ export function DiffRepoGroup({
       {activeNotice ? (
         <div className={`diff-status-note ${activeNotice.tone}`}>{activeNotice.message}</div>
       ) : null}
-      <div className="diff-repo-path" title={repoStatus.repoRoot}>
-        {repoStatus.repoRoot}
-      </div>
       {isExpanded ? (
         <div className="diff-repo-group-body">
           <div className="diff-file-groups compact">
