@@ -28,7 +28,8 @@
 
 .memory-indicator,
 .workspace-ci-indicator,
-.network-availability-indicator {
+.network-availability-indicator,
+.harness-divergence-indicator {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -58,7 +59,8 @@ button.workspace-ci-indicator:hover {
 }
 
 .workspace-ci-indicator-dot,
-.network-availability-indicator-dot {
+.network-availability-indicator-dot,
+.harness-divergence-indicator-dot {
   width: 6px;
   height: 6px;
   border-radius: 999px;
@@ -76,6 +78,24 @@ button.workspace-ci-indicator:hover {
   border-color: rgba(88, 166, 255, 0.58);
   color: var(--accent-color, #3b82f6);
   background: rgba(88, 166, 255, 0.14);
+}
+
+.harness-divergence-indicator {
+  border-color: rgba(168, 85, 247, 0.52);
+  color: var(--accent-purple, #a855f7);
+  background: rgba(168, 85, 247, 0.13);
+}
+
+.harness-divergence-indicator--behind {
+  border-color: rgba(88, 166, 255, 0.52);
+  color: var(--accent-color, #3b82f6);
+  background: rgba(88, 166, 255, 0.13);
+}
+
+.harness-divergence-indicator--ahead {
+  border-color: rgba(244, 174, 60, 0.52);
+  color: var(--warning-fg, #f59e0b);
+  background: rgba(244, 174, 60, 0.12);
 }
 
 .workspace-ci-indicator--muted {

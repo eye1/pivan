@@ -46,6 +46,7 @@ import { KanbanBoardPane, type KanbanFilterToolbarState } from "../components/Ka
 import { AboutDialog } from "../components/AboutDialog";
 import { AppSettingsModal } from "../components/AppSettingsModal";
 import { GuidedCreateTaskModal } from "../components/GuidedCreateTaskModal";
+import { HarnessDivergenceIndicator } from "../components/HarnessDivergenceIndicator";
 import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
@@ -677,6 +678,7 @@ export function EditorArea() {
           <span className="editor-toolbar-divider" aria-hidden="true" />
 
           <div className="editor-toolbar-group editor-toolbar-group--status">
+            <HarnessDivergenceIndicator />
             <NetworkAvailabilityIndicator />
             <WorkspaceCiIndicator record={workspaceCiMonitorRecord} />
             <MemoryIndicator />

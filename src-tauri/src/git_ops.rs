@@ -331,17 +331,42 @@ fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
         ));
     }
 
+    let dirty_status = workspace_status_lines(&repo_root)?;
     if state.ahead > 0 {
-        return Ok(format_sync_pull_hard_stop(
-            "native pull skipped because the harness checkout has local commit(s) ahead of origin/main",
-            &state,
-            &workspace_status_lines(&repo_root)?,
-            "Push or inspect the local commit(s), then retry sync; RepoHub will not rebase local commits automatically.",
-            None,
-        ));
+        let local_ahead = classify_local_ahead_commits(&repo_root)?;
+        if !local_ahead.unsafe_paths.is_empty() {
+            return Ok(format_sync_pull_hard_stop(
+                &format!(
+                    "native pull skipped because local-ahead commit(s) touch non-operational or ambiguous path(s): {}",
+                    local_ahead.unsafe_paths.join(", ")
+                ),
+                &state,
+                &dirty_status,
+                "Inspect, push, or move the local commit(s), then retry sync; RepoHub only auto-rebases operational harness state commits.",
+                None,
+            ));
+        }
+
+        return match push_with_rebase_retry(&repo_root) {
+            Ok(resolution) => {
+                let suffix = resolution
+                    .map(|report| format!(" {}", report.summary()))
+                    .unwrap_or_default();
+                Ok(format!(
+                    "Workspace branch divergence auto-resolved: rebased and pushed {} operational-only local commit(s) while applying {} remote commit(s).{}",
+                    state.ahead, state.behind, suffix
+                ))
+            }
+            Err(err) => Ok(format_sync_pull_hard_stop(
+                "native pull could not auto-resolve operational-only branch divergence",
+                &state,
+                &dirty_status,
+                "Review the git state, resolve any unsafe conflicts or transient Git/network issue, then retry sync.",
+                Some(&err),
+            )),
+        };
     }
 
-    let dirty_status = workspace_status_lines(&repo_root)?;
     let was_dirty = !dirty_status.is_empty();
     match run_git_command(&repo_root, ["merge", "--ff-only", "origin/main", "--quiet"]) {
         Ok(()) if was_dirty => Ok(format!(
@@ -557,8 +582,12 @@ fn epic_status_dirty_diff_is_status_only(repo_root: &Path, rel: &str) -> Result<
     let unstaged = run_git(repo_root, ["diff", "--unified=0", "--", rel])?;
     let staged = run_git(repo_root, ["diff", "--cached", "--unified=0", "--", rel])?;
     let combined = format!("{unstaged}\n{staged}");
+    Ok(diff_text_changes_are_status_only(&combined))
+}
+
+fn diff_text_changes_are_status_only(diff_text: &str) -> bool {
     let mut saw_change = false;
-    for line in combined.lines() {
+    for line in diff_text.lines() {
         if line.starts_with("+++")
             || line.starts_with("---")
             || line.starts_with("@@")
@@ -570,11 +599,11 @@ fn epic_status_dirty_diff_is_status_only(repo_root: &Path, rel: &str) -> Result<
         if let Some(changed_line) = line.strip_prefix('+').or_else(|| line.strip_prefix('-')) {
             saw_change = true;
             if !changed_line.trim().is_empty() && !changed_line.starts_with("**Status:**") {
-                return Ok(false);
+                return false;
             }
         }
     }
-    Ok(saw_change)
+    saw_change
 }
 
 fn regenerate_generated_summary_paths(
@@ -765,6 +794,22 @@ fn sync_operational_state_paths_from_primary_main(
     let alignment_message = align_primary_main_to_origin_preserving_worktree(repo_root)?;
     let selected_paths = selected_requested_operational_paths(repo_root, paths)?;
     if selected_paths.is_empty() {
+        let existing_unpushed = unpushed_commit_count(repo_root)?;
+        if existing_unpushed > 0 {
+            let local_ahead = classify_local_ahead_commits(repo_root)?;
+            if local_ahead.unsafe_paths.is_empty() {
+                let resolution = push_with_rebase_retry(repo_root)
+                    .map_err(|err| format!("Primary checkout harness sync push failed: {err}"))?;
+                let suffix = resolution
+                    .map(|report| format!(" {}", report.summary()))
+                    .unwrap_or_default();
+                return Ok(operational_existing_commits_pushed_message(
+                    alignment_message,
+                    existing_unpushed,
+                    suffix,
+                ));
+            }
+        }
         return Ok(operational_already_matches_message(alignment_message));
     }
 
@@ -846,6 +891,21 @@ fn operational_pushed_message(
     }
 }
 
+fn operational_existing_commits_pushed_message(
+    alignment_message: Option<String>,
+    unpushed: u32,
+    suffix: String,
+) -> String {
+    let pushed_message = format!(
+        "Pushed {unpushed} existing operational state commit{} from primary checkout.{suffix}",
+        if unpushed == 1 { "" } else { "s" }
+    );
+    match alignment_message {
+        Some(message) => format!("{message} {pushed_message}"),
+        None => pushed_message,
+    }
+}
+
 fn align_primary_main_to_origin_preserving_worktree(
     repo_root: &Path,
 ) -> Result<Option<String>, String> {
@@ -854,11 +914,19 @@ fn align_primary_main_to_origin_preserving_worktree(
     }
 
     run_git_command(repo_root, ["fetch", "origin", "main", "--quiet"])?;
-    let unpushed = unpushed_commit_count(repo_root)?;
-    if unpushed > 0 {
-        return Err(format!(
-            "Primary checkout has {unpushed} unpushed commit(s); refusing to move main before harness sync."
-        ));
+    let local_ahead = classify_local_ahead_commits(repo_root)?;
+    if local_ahead.count > 0 {
+        if !local_ahead.unsafe_paths.is_empty() {
+            return Err(format!(
+                "Primary checkout has {} unpushed commit(s) touching non-operational or ambiguous path(s): {}; harness sync skipped. Inspect or push the local commit(s) manually. RepoHub only auto-rebases operational harness state commits.",
+                local_ahead.count,
+                local_ahead.unsafe_paths.join(", ")
+            ));
+        }
+        return Ok(Some(format!(
+            "Primary checkout has {} operational-only unpushed commit(s); branch divergence will be rebased and pushed through generated-summary autoresolution if needed.",
+            local_ahead.count
+        )));
     }
 
     let local = run_git(repo_root, ["rev-parse", "HEAD"])?;
@@ -1228,6 +1296,64 @@ fn unpushed_commit_count(repo_root: &Path) -> Result<u32, String> {
             .parse::<u32>()
             .unwrap_or(0),
     )
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct LocalAheadClassification {
+    count: u32,
+    paths: Vec<String>,
+    unsafe_paths: Vec<String>,
+}
+
+fn classify_local_ahead_commits(repo_root: &Path) -> Result<LocalAheadClassification, String> {
+    let count = unpushed_commit_count(repo_root)?;
+    if count == 0 {
+        return Ok(LocalAheadClassification::default());
+    }
+
+    let output = run_git(
+        repo_root,
+        ["diff", "--name-only", "origin/main..HEAD", "--"],
+    )?;
+    let paths = output
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+        .map(ToString::to_string)
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>();
+
+    let mut unsafe_paths = Vec::new();
+    for rel in &paths {
+        if !is_operational_local_ahead_path(repo_root, rel)? {
+            unsafe_paths.push(rel.clone());
+        }
+    }
+
+    Ok(LocalAheadClassification {
+        count,
+        paths,
+        unsafe_paths,
+    })
+}
+
+fn is_operational_local_ahead_path(repo_root: &Path, rel: &str) -> Result<bool, String> {
+    if rel == "README.md" || epic_index_conflict_slug(rel).is_some() {
+        return Ok(true);
+    }
+    if epic_status_path_slug(rel).is_some() {
+        return epic_status_commit_diff_is_status_only(repo_root, rel);
+    }
+    Ok(is_task_lock_path(rel) || is_versioned_task_state_path(rel))
+}
+
+fn epic_status_commit_diff_is_status_only(repo_root: &Path, rel: &str) -> Result<bool, String> {
+    let diff = run_git(
+        repo_root,
+        ["diff", "--unified=0", "origin/main..HEAD", "--", rel],
+    )?;
+    Ok(diff_text_changes_are_status_only(&diff))
 }
 
 fn push_with_rebase_retry(repo_root: &Path) -> Result<Option<GeneratedConflictResolution>, String> {
@@ -1940,7 +2066,9 @@ fn collect_non_empty_repo_status(
     candidate: &GitRepoCandidate,
 ) -> Result<Option<GitRepoStatus>, String> {
     let status = build_repo_status(candidate)?;
-    if status.files.is_empty() {
+    let has_divergence = matches!(candidate.root_kind, GitRootKind::HarnessControl)
+        && (status.ahead_by.unwrap_or(0) > 0 || status.behind_by.unwrap_or(0) > 0);
+    if status.files.is_empty() && !has_divergence {
         return Ok(None);
     }
     Ok(Some(status))
@@ -2878,7 +3006,50 @@ mod tests {
     }
 
     #[test]
-    fn test_sync_pull_stops_for_local_commits_without_rebase() {
+    fn test_sync_pull_autoresolves_operational_local_ahead_generated_conflict() {
+        let workspace = init_generated_sync_workspace();
+        let remote = attach_bare_origin(workspace.path());
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+
+        fs::write(
+            peer.join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nremote generated row\n",
+        )
+        .unwrap();
+        git_commit_all(&peer, "remote generated index");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        fs::write(
+            workspace.path().join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nlocal generated row\n",
+        )
+        .unwrap();
+        git_commit_all(workspace.path(), "local operational generated index");
+
+        let message = sync_pull_rebase(workspace.path()).unwrap();
+
+        assert!(
+            message.contains("Workspace branch divergence auto-resolved"),
+            "unexpected sync message: {message}"
+        );
+        assert!(message.contains("Auto-resolved generated summary conflicts"));
+        assert!(workspace_status_lines(workspace.path()).unwrap().is_empty());
+        assert!(
+            fs::read_to_string(workspace.path().join("epics/E0001-demo/INDEX.md"))
+                .unwrap()
+                .contains("synced E0001-demo T001")
+        );
+        git_ok(workspace.path(), &["fetch", "origin", "main", "--quiet"]);
+        assert_eq!(
+            run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap(),
+            run_git(workspace.path(), ["rev-parse", "origin/main"]).unwrap()
+        );
+    }
+
+    #[test]
+    fn test_sync_pull_stops_for_unsafe_local_ahead_commits_without_rebase() {
         let workspace = init_workspace(false);
         let remote = attach_bare_origin(workspace.path());
         let original_head = run_git(workspace.path(), ["rev-parse", "HEAD"]).unwrap();
@@ -2899,7 +3070,8 @@ mod tests {
             message.starts_with("⚠️"),
             "unexpected sync message: {message}"
         );
-        assert!(message.contains("local commit(s) ahead"));
+        assert!(message.contains("non-operational or ambiguous path"));
+        assert!(message.contains("local-only.md"));
         assert_eq!(
             run_git(workspace.path(), ["rev-parse", "HEAD~1"]).unwrap(),
             original_head

@@ -1,0 +1,105 @@
+import { act, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import { HarnessDivergenceIndicator } from "../components/HarnessDivergenceIndicator";
+import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
+import { gitSlice } from "../store/slices/gitSlice";
+import { networkUnavailableDetected } from "../store/slices/networkAvailabilitySlice";
+import type { GitRepoStatus } from "../types";
+import { renderWithProviders } from "./test-utils";
+
+function harnessStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
+  return {
+    repoRoot: "/workspace/km-repo-tasks",
+    displayName: "km-repo-tasks",
+    rootKind: "harness-control",
+    rootKindLabel: "Harness control root",
+    repoName: "km-repo-tasks",
+    worktreeName: null,
+    branch: "main",
+    upstream: "origin/main",
+    aheadBy: 0,
+    behindBy: 0,
+    files: [],
+    ...overrides,
+  };
+}
+
+describe("HarnessDivergenceIndicator", () => {
+  it("is hidden when harness checkout has no branch divergence", () => {
+    renderWithProviders(<HarnessDivergenceIndicator />);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("renders ahead-only divergence with actionable accessible wording", () => {
+    const { store } = renderWithProviders(<HarnessDivergenceIndicator />);
+
+    act(() => {
+      store.dispatch(
+        gitSlice.actions.allReposGitStatusLoaded([harnessStatus({ aheadBy: 1, behindBy: 0 })]),
+      );
+    });
+
+    const indicator = screen.getByRole("status", {
+      name: /harness git divergence: 1 commit ahead of origin\/main/i,
+    });
+    expect(indicator.textContent).toBe("Git ↑1");
+    expect(indicator.getAttribute("title")).toContain("main ↔ origin/main");
+    expect(indicator.getAttribute("title")).toContain("inspect local commits");
+  });
+
+  it("renders behind-only divergence and clears when counts return to zero", () => {
+    const { store } = renderWithProviders(<HarnessDivergenceIndicator />);
+
+    act(() => {
+      store.dispatch(
+        gitSlice.actions.allReposGitStatusLoaded([harnessStatus({ aheadBy: 0, behindBy: 2 })]),
+      );
+    });
+
+    expect(screen.getByRole("status", { name: /2 commits behind origin\/main/i }).textContent).toBe(
+      "Git ↓2",
+    );
+
+    act(() => {
+      store.dispatch(gitSlice.actions.allReposGitStatusLoaded([harnessStatus()]));
+    });
+
+    expect(screen.queryByText("Git ↓2")).toBeNull();
+  });
+
+  it("renders split ahead-plus-behind divergence next to the network indicator without conflating them", () => {
+    const { store } = renderWithProviders(
+      <>
+        <HarnessDivergenceIndicator />
+        <NetworkAvailabilityIndicator />
+      </>,
+    );
+
+    act(() => {
+      store.dispatch(
+        gitSlice.actions.allReposGitStatusLoaded([harnessStatus({ aheadBy: 1, behindBy: 3 })]),
+      );
+      store.dispatch(
+        networkUnavailableDetected({
+          classification: {
+            kind: "ssh",
+            dependency: "git",
+            summary: "ssh: connect to host github.com port 22",
+          },
+          sourceAction: "scheduled-refresh",
+          failedAt: Date.UTC(2026, 5, 30, 9, 15),
+        }),
+      );
+    });
+
+    expect(
+      screen.getByRole("status", {
+        name: /harness git divergence: 1 commit ahead and 3 commits behind origin\/main/i,
+      }).textContent,
+    ).toBe("Git ⇅ 1/3");
+    expect(
+      screen.getByRole("status", { name: /git network unavailable from scheduled-refresh/i })
+        .textContent,
+    ).toBe("Net offline");
+  });
+});
