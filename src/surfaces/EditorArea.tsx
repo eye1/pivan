@@ -72,6 +72,7 @@ import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 import { useEditWindow } from "../hooks/useEditWindow";
 import { useNetworkAvailabilityRecovery } from "../hooks/useNetworkAvailabilityRecovery";
 import { canShowAllEdits, DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
+import { inferLanguage } from "../parsers";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 
 function AgentDiffViewer({
@@ -190,6 +191,8 @@ function DiffViewerPane({
   isLoadingDiff: boolean;
   isActive: boolean;
 }) {
+  const selectedDiffLanguage = selectedDiffPath ? inferLanguage(selectedDiffPath) : "plaintext";
+
   if (!isActive) {
     return <div className="diff-viewer-pane diff-viewer-pane--inactive" />;
   }
@@ -208,8 +211,10 @@ function DiffViewerPane({
           key={`git-diff:${selectedDiffPath}`}
           original={originalContent ?? ""}
           modified={modifiedContent ?? ""}
-          splitView
+          splitView={false}
           testId="git-read-only-diff-viewer"
+          enableSyntaxHighlight
+          syntaxHighlightLanguage={selectedDiffLanguage}
         />
       </div>
     </div>

@@ -84,12 +84,16 @@ vi.mock("../components/ReadOnlyDiffViewer", () => ({
     modified: string;
     splitView?: boolean;
     testId?: string;
+    enableSyntaxHighlight?: boolean;
+    syntaxHighlightLanguage?: string;
   }) => (
     <div
       data-testid={props.testId ?? "mock-read-only-diff-viewer"}
       data-original={props.original}
       data-modified={props.modified}
       data-split-view={String(props.splitView)}
+      data-enable-syntax-highlight={String(props.enableSyntaxHighlight)}
+      data-syntax-highlight-language={props.syntaxHighlightLanguage ?? ""}
     />
   ),
 }));
@@ -858,7 +862,7 @@ describe("EditorArea component", () => {
     });
   });
 
-  it("renders git diff tabs with the shared read-only diff viewer", () => {
+  it("renders git diff tabs with syntax highlighting enabled in unified mode", () => {
     const tab = {
       ...makeProjectFileTab({
         id: "git-diff:/ws/file.ts",
@@ -882,7 +886,9 @@ describe("EditorArea component", () => {
     const diff = screen.getByTestId("git-read-only-diff-viewer");
     expect(diff.getAttribute("data-original")).toBe("old git");
     expect(diff.getAttribute("data-modified")).toBe("new git");
-    expect(diff.getAttribute("data-split-view")).toBe("true");
+    expect(diff.getAttribute("data-split-view")).toBe("false");
+    expect(diff.getAttribute("data-enable-syntax-highlight")).toBe("true");
+    expect(diff.getAttribute("data-syntax-highlight-language")).toBe("typescript");
   });
 
   it("renders agent diff tabs with the shared read-only diff viewer", () => {
@@ -908,6 +914,8 @@ describe("EditorArea component", () => {
     expect(diff.getAttribute("data-original")).toBe("old agent");
     expect(diff.getAttribute("data-modified")).toBe("new agent");
     expect(diff.getAttribute("data-split-view")).toBe("true");
+    expect(diff.getAttribute("data-enable-syntax-highlight")).not.toBe("true");
+    expect(diff.getAttribute("data-syntax-highlight-language") ?? "").toBe("");
   });
 
   it("does not keep heavy read-only diff DOM mounted for inactive diff tabs", () => {
