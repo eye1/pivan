@@ -3,6 +3,7 @@ import type {
   PiRpcActivityHydrateRef,
   ReadResultSizeMetadata,
 } from "../store/slices/piRpcSlice";
+import { isReadEquivalentTool } from "./pi";
 
 const FULL_ACTIVITY_WINDOW = 200;
 const DIFF_ACTIVITY_WINDOW = 1000;
@@ -125,9 +126,7 @@ function compactActivityEntry(entry: PiRpcActivityEntry): PiRpcActivityEntry {
       const resultMeta = entry.resultMeta ?? lineCharMeta(entry.content);
       const exactResultBytes =
         entry.exactResultBytes ??
-        (entry.toolName?.toLowerCase() === "read"
-          ? undefined
-          : measureExactResultBytes(entry.content));
+        (isReadEquivalentTool(entry.toolName) ? undefined : measureExactResultBytes(entry.content));
       return {
         type: "compact",
         id: `tool-result:${entry.toolUseId}:${entry.ts}`,

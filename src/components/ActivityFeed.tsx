@@ -18,7 +18,13 @@ import {
   parseRepoHubQuestionnaireMessageParts,
   type QuestionnairePayload,
 } from "../lib/questionnaire";
-import { formatToolInput, formatToolResultMeta, getToolDisplayInfo, truncateJson } from "../lib/pi";
+import {
+  formatToolInput,
+  formatToolResultMeta,
+  getToolDisplayInfo,
+  isReadEquivalentTool,
+  truncateJson,
+} from "../lib/pi";
 
 interface ActivityFeedProps {
   activityLog: PiRpcActivityEntry[];
@@ -152,7 +158,7 @@ export function ActivityFeed({
         const tr = activityLog[resultIdx] as Extract<PiRpcActivityEntry, { type: "tool-result" }>;
         const isEditTool = tu.name === "edit";
         const isWriteTool = tu.name === "write";
-        const isReadTool = tu.name === "read";
+        const isReadTool = isReadEquivalentTool(tu.name);
         const isBashTool = tu.name === "bash";
         const toolInput = tu.input as Record<string, unknown>;
         const toolFilePath = (toolInput?.file_path as string) ?? (toolInput?.path as string) ?? "";

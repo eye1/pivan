@@ -112,6 +112,24 @@ export function buildEditDiffModels(input: unknown): { original: string; modifie
   };
 }
 
+// ── Read-equivalent tool classification ──
+
+const READ_EQUIVALENT_TOOLS = new Set(["read", "hypa_read"]);
+
+/**
+ * Returns true when the tool is a read-equivalent tool whose results
+ * should populate Cockpit read widgets, be excluded from Largest tool
+ * results, and render as read-file references in the Session tab feed.
+ *
+ * Canonical `read` and Pi Hypa safe-tools `hypa_read` are both read-
+ * equivalent. Non-read Hypa tools (`hypa_shell`, `hypa_grep`, etc.)
+ * are intentionally excluded.
+ */
+export function isReadEquivalentTool(toolName: string | undefined | null): boolean {
+  const normalized = (toolName ?? "").toLowerCase();
+  return READ_EQUIVALENT_TOOLS.has(normalized);
+}
+
 // ── piHarnessPanelUtils — pure utilities for the Pi Harness Panel ──
 
 export function truncateJson(val: unknown, maxLen = 80): string {
@@ -130,6 +148,7 @@ export function formatToolInput(name: string, input: unknown): string {
     case "edit":
       return ((args.file_path as string) ?? (args.path as string)) || "";
     case "read":
+    case "hypa_read":
       return ((args.path as string) ?? (args.file_path as string)) || "";
     case "grep":
       return (args.pattern as string) || "";
@@ -154,6 +173,7 @@ const TOOL_LABELS: Record<
 > = {
   bash: { icon: "$", label: "Bash", detailKind: "code", className: "pi-tool-bash" },
   read: { icon: "📖", label: "Read", detailKind: "path", className: "pi-tool-read" },
+  hypa_read: { icon: "📖", label: "Read", detailKind: "path", className: "pi-tool-read" },
   write: { icon: "✍️", label: "Write", detailKind: "path", className: "pi-tool-write" },
   edit: { icon: "✂️", label: "Edit", detailKind: "path", className: "pi-tool-edit" },
   grep: { icon: "🔎", label: "Grep", detailKind: "text", className: "pi-tool-grep" },

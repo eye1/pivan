@@ -1,4 +1,5 @@
 import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../store/slices/piRpcSlice";
+import { isReadEquivalentTool } from "./pi";
 
 type AiSessionMessageKind = "assistant" | "thinking";
 
@@ -346,7 +347,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
         path,
         ts: entry.ts,
       });
-      if (entry.name.toLowerCase() === "read") readToolUses.push(toolUses.get(entry.id)!);
+      if (isReadEquivalentTool(entry.name)) readToolUses.push(toolUses.get(entry.id)!);
       return;
     }
 
@@ -354,7 +355,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
       const toolUse = toolUses.get(entry.toolUseId);
       const name = entry.toolName ?? toolUse?.name ?? "tool";
       const path = entry.filePath ?? toolUse?.path ?? null;
-      if (name.toLowerCase() === "read") {
+      if (isReadEquivalentTool(name)) {
         readResultsSeen.add(entry.toolUseId);
         if (!entry.isError) {
           const readSize =
@@ -395,7 +396,7 @@ export function deriveAiSessionContext(activityLog: PiRpcActivityEntry[]): AiSes
 
     if (entry.type === "compact" && entry.originalType === "tool-result") {
       const name = compactToolName(entry);
-      if (name.toLowerCase() === "read" && !entry.isError) {
+      if (isReadEquivalentTool(name) && !entry.isError) {
         const readSize = entry.readSize ?? parseReadSizeMeta(entry.resultMeta ?? entry.meta);
         addContextLoad(
           contextLoads,
