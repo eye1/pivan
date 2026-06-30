@@ -1,3 +1,5 @@
+import { isReadEquivalentTool } from "./pi";
+
 type StreamingToolKind = "bash" | "write" | "edit" | "read" | "fallback";
 
 interface StreamingEditDraft {
@@ -137,7 +139,7 @@ function inferKind(
   if (toolName === "bash" || command) return "bash";
   if (toolName === "write" || (path && content && edits.length === 0)) return "write";
   if (toolName === "edit" || edits.length > 0) return "edit";
-  if (toolName === "read" || (path && !content)) return "read";
+  if (isReadEquivalentTool(toolName) || (path && !content)) return "read";
   return "fallback";
 }
 

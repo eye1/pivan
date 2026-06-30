@@ -1,4 +1,5 @@
 import type { PiRpcActivityEntry, ReadResultSizeMetadata } from "../store/slices/piRpcSlice";
+import { isReadEquivalentTool } from "./pi";
 
 export interface LargestToolResultRow {
   id: string;
@@ -172,7 +173,7 @@ function resultDetail(
 }
 
 function isReadToolResult(toolName: string | undefined | null): boolean {
-  return (toolName ?? "").toLowerCase() === "read";
+  return isReadEquivalentTool(toolName);
 }
 
 function rowFromToolResult(

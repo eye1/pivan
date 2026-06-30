@@ -3,7 +3,7 @@ import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { PiCodePreview, PiStaticDiffViewer } from "./PiStaticDiffViewer";
 import { PiReadFileReference } from "./PiReadFileReference";
 import { LazyActivityDetails } from "./LazyActivityDetails";
-import { formatToolResultMeta, getToolDisplayInfo } from "../lib/pi";
+import { formatToolResultMeta, getToolDisplayInfo, isReadEquivalentTool } from "../lib/pi";
 import { StreamingToolCallCard } from "./StreamingToolCallCard";
 import { PiTextBody, type PiMarkdownLinkHandler } from "./pi/PiMarkdown";
 export { PiTextBody } from "./pi/PiMarkdown";
@@ -206,7 +206,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
     case "tool-result": {
       // Use lightweight previews for file-backed tool results in the activity stream.
       const isWriteResult = entry.toolName === "write" && entry.filePath;
-      const isReadResult = entry.toolName === "read" && entry.filePath;
+      const isReadResult = isReadEquivalentTool(entry.toolName) && Boolean(entry.filePath);
       const isEmptyPreviousWrite = isWriteResult && entry.diffPayload?.before === "";
       const isFileDiffResult = Boolean(
         entry.diffPayload && entry.filePath && !isEmptyPreviousWrite,

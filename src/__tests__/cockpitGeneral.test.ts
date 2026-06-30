@@ -149,4 +149,109 @@ describe("deriveLargestExactToolResults", () => {
     expect(result.totalExactSizeLabel).toBe("5.0 KB");
     expect(result.unavailableResultCount).toBe(0);
   });
+
+  it("excludes hypa_read tool results from Largest tool results", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-use",
+        id: "hypa-read",
+        name: "hypa_read",
+        input: { path: "/ws/large.md" },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "hypa-read",
+        toolName: "hypa_read",
+        filePath: "/ws/large.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 10, chars: 5000, bytes: 5000, label: "10 lines · 5000 chars · 5 KB" },
+        ts: 2,
+      },
+      {
+        type: "tool-use",
+        id: "bash-1",
+        name: "bash",
+        input: { command: "echo hello" },
+        ts: 3,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "bash-1",
+        toolName: "bash",
+        content: "hello",
+        isError: false,
+        ts: 4,
+      },
+    ];
+
+    const result = deriveLargestExactToolResults(log);
+
+    // Only the bash result should appear; hypa_read is excluded
+    expect(result.rows.map((row) => row.name)).toEqual(["bash"]);
+    expect(result.completedResultCount).toBe(1);
+    expect(result.exactResultCount).toBe(1);
+  });
+
+  it("still includes non-read Hypa tools in Largest tool results", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-use",
+        id: "hypa-shell",
+        name: "hypa_shell",
+        input: { command: "find . -name '*.ts'" },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "hypa-shell",
+        toolName: "hypa_shell",
+        content: "x".repeat(500),
+        isError: false,
+        ts: 2,
+      },
+      {
+        type: "tool-use",
+        id: "hypa-grep",
+        name: "hypa_grep",
+        input: { pattern: "TODO" },
+        ts: 3,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "hypa-grep",
+        toolName: "hypa_grep",
+        content: "x".repeat(100),
+        isError: false,
+        ts: 4,
+      },
+      {
+        type: "tool-use",
+        id: "hypa-read",
+        name: "hypa_read",
+        input: { path: "/ws/readme.md" },
+        ts: 5,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "hypa-read",
+        toolName: "hypa_read",
+        filePath: "/ws/readme.md",
+        content: "",
+        isError: false,
+        readSize: { lines: 5, chars: 100, bytes: 2000, label: "5 lines · 100 chars · 2 KB" },
+        ts: 6,
+      },
+    ];
+
+    const result = deriveLargestExactToolResults(log);
+
+    // hypa_shell and hypa_grep should appear; hypa_read excluded
+    expect(result.rows.some((row) => row.name === "hypa_shell")).toBe(true);
+    expect(result.rows.some((row) => row.name === "hypa_grep")).toBe(true);
+    expect(result.rows.some((row) => row.name === "hypa_read")).toBe(false);
+    expect(result.completedResultCount).toBe(2);
+    expect(result.exactResultCount).toBe(2);
+  });
 });
