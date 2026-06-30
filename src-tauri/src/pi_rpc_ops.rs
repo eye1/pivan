@@ -1561,19 +1561,28 @@ fn message_content_text(content: &JsonValue) -> String {
         .map(|blocks| {
             blocks
                 .iter()
-                .filter_map(|block| block.get("text").and_then(|v| v.as_str()))
+                .filter_map(|block| text_like_value(block, &["text", "content", "output"]))
                 .collect::<Vec<_>>()
                 .join("\n")
         })
         .unwrap_or_default()
 }
 
+fn text_like_value(value: &JsonValue, keys: &[&str]) -> Option<String> {
+    keys.iter().find_map(|key| match value.get(*key) {
+        Some(JsonValue::String(text)) => Some(text.to_string()),
+        Some(other) if other.is_number() || other.is_boolean() => Some(other.to_string()),
+        _ => None,
+    })
+}
+
 fn block_text(block: &JsonValue, key: &str) -> String {
-    block
-        .get(key)
-        .and_then(|v| v.as_str())
-        .unwrap_or("")
-        .to_string()
+    let aliases: &[&str] = match key {
+        "text" => &["text", "content"],
+        "thinking" => &["thinking", "text", "content"],
+        _ => &[key],
+    };
+    text_like_value(block, aliases).unwrap_or_default()
 }
 
 fn session_activity_ts(message: &JsonValue, fallback: usize) -> u64 {
@@ -1722,15 +1731,15 @@ fn index_session_activity_tool_calls(
         return;
     };
     for block in blocks {
-        if block.get("type").and_then(|v| v.as_str()) != Some("toolCall") {
+        if !is_tool_call_block(block) {
             continue;
         }
-        let id = block.get("id").and_then(|v| v.as_str()).unwrap_or("");
+        let id = tool_call_block_id(block);
         if id.is_empty() {
             continue;
         }
-        let name = block.get("name").and_then(|v| v.as_str()).unwrap_or("tool");
-        let input = block.get("arguments").cloned().unwrap_or(JsonValue::Null);
+        let name = tool_call_block_name(block);
+        let input = tool_call_block_input(block);
         tool_calls.insert(id.to_string(), (name.to_string(), input));
     }
 }
@@ -1766,7 +1775,7 @@ fn append_session_activity_entries(
             line_number,
             ts,
         ),
-        "toolResult" => append_tool_result_activity(
+        "toolResult" | "tool_result" => append_tool_result_activity(
             entries,
             tool_calls,
             val,
@@ -1837,7 +1846,9 @@ fn append_assistant_activity_block(
             context,
         ),
         "text" => append_assistant_text_block(entries, "text", "text", block, block_index, context),
-        "toolCall" => append_tool_call_activity(entries, tool_calls, block, block_index, context),
+        raw_type if is_tool_call_type(raw_type) => {
+            append_tool_call_activity(entries, tool_calls, block, block_index, context)
+        }
         _ => {}
     }
 }
@@ -1889,6 +1900,43 @@ fn append_assistant_text_block(
     entries.push(entry);
 }
 
+fn is_tool_call_type(raw_type: &str) -> bool {
+    matches!(raw_type, "toolCall" | "tool_use" | "tool-call")
+}
+
+fn is_tool_call_block(block: &JsonValue) -> bool {
+    block
+        .get("type")
+        .and_then(|v| v.as_str())
+        .is_some_and(is_tool_call_type)
+}
+
+fn tool_call_block_id(block: &JsonValue) -> &str {
+    block
+        .get("id")
+        .or_else(|| block.get("toolCallId"))
+        .or_else(|| block.get("tool_use_id"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+}
+
+fn tool_call_block_name(block: &JsonValue) -> &str {
+    block
+        .get("name")
+        .or_else(|| block.get("toolName"))
+        .or_else(|| block.get("tool_name"))
+        .and_then(|v| v.as_str())
+        .unwrap_or("tool")
+}
+
+fn tool_call_block_input(block: &JsonValue) -> JsonValue {
+    block
+        .get("arguments")
+        .or_else(|| block.get("input"))
+        .cloned()
+        .unwrap_or(JsonValue::Null)
+}
+
 fn append_tool_call_activity(
     entries: &mut Vec<JsonValue>,
     tool_calls: &mut HashMap<String, (String, JsonValue)>,
@@ -1896,9 +1944,9 @@ fn append_tool_call_activity(
     block_index: usize,
     context: &SessionActivityLineContext<'_>,
 ) {
-    let id = block.get("id").and_then(|v| v.as_str()).unwrap_or("");
-    let name = block.get("name").and_then(|v| v.as_str()).unwrap_or("tool");
-    let input = block.get("arguments").cloned().unwrap_or(JsonValue::Null);
+    let id = tool_call_block_id(block);
+    let name = tool_call_block_name(block);
+    let input = tool_call_block_input(block);
     if !id.is_empty() {
         tool_calls.insert(id.to_string(), (name.to_string(), input.clone()));
     }
@@ -1930,6 +1978,8 @@ fn append_tool_result_activity(
     let content = message_content_text(message.get("content").unwrap_or(&JsonValue::Null));
     let tool_call_id = message
         .get("toolCallId")
+        .or_else(|| message.get("toolUseId"))
+        .or_else(|| message.get("tool_use_id"))
         .and_then(|v| v.as_str())
         .unwrap_or("");
     let stored_tool = tool_calls.get(tool_call_id);
@@ -1968,6 +2018,8 @@ fn session_activity_tool_name<'a>(
 ) -> &'a str {
     message
         .get("toolName")
+        .or_else(|| message.get("tool_name"))
+        .or_else(|| message.get("name"))
         .and_then(|v| v.as_str())
         .or_else(|| stored_tool.map(|(name, _)| name.as_str()))
         .unwrap_or("tool")
@@ -3294,6 +3346,159 @@ mod tests {
         assert_eq!(tool_result["hydrateRef"]["lineNumber"], 2);
         assert_eq!(tool_result["hydrateRef"]["messageId"], "result-1");
         assert_eq!(tool_result["hydrateRef"]["toolUseId"], "call_1");
+    }
+
+    #[test]
+    fn test_load_session_activity_preserves_resume_text_and_tool_calls() {
+        let dir = tempdir().unwrap();
+        let session_path = dir.path().join("what-this-repo.jsonl");
+        let user = serde_json::json!({
+            "type": "message",
+            "id": "user-1",
+            "message": {
+                "role": "user",
+                "timestamp": 1000,
+                "content": [{"type": "text", "text": "what this repo?"}]
+            }
+        });
+        let assistant_tools = serde_json::json!({
+            "type": "message",
+            "id": "assistant-tools",
+            "message": {
+                "role": "assistant",
+                "timestamp": 1001,
+                "content": [
+                    {
+                        "type": "thinking",
+                        "thinking": "**Evaluating repository details**\n\nI need to figure out which repository we're talking about. The user’s request is a bit vague."
+                    },
+                    {"type": "toolCall", "id": "call_skill", "name": "read", "arguments": {"path": ".agents/skills/rh-task/SKILL.md"}},
+                    {"type": "toolCall", "id": "call_readme", "name": "read", "arguments": {"path": "README.md", "limit": 120}}
+                ]
+            }
+        });
+        let skill_result = serde_json::json!({
+            "type": "message",
+            "id": "skill-result",
+            "message": {
+                "role": "toolResult",
+                "timestamp": 1002,
+                "toolCallId": "call_skill",
+                "toolName": "read",
+                "content": [{"type": "text", "text": "skill body"}]
+            }
+        });
+        let readme_result = serde_json::json!({
+            "type": "message",
+            "id": "readme-result",
+            "message": {
+                "role": "toolResult",
+                "timestamp": 1003,
+                "toolCallId": "call_readme",
+                "toolName": "read",
+                "content": [{"type": "text", "text": "repo README body"}]
+            }
+        });
+        let assistant_answer = serde_json::json!({
+            "type": "message",
+            "id": "assistant-answer",
+            "message": {
+                "role": "assistant",
+                "timestamp": 1004,
+                "content": [
+                    {
+                        "type": "thinking",
+                        "thinking": "**Clarifying the repo description**\n\nI need to provide a concise answer that mentions details from the README."
+                    },
+                    {
+                        "type": "text",
+                        "text": "This repo is **`km-repo-tasks`**: an AI-operated engineering workspace / task hub.\n\n- `epics/` — larger bodies of work\n- `.agents/skills/` — operational workflows"
+                    }
+                ]
+            }
+        });
+        fs::write(
+            &session_path,
+            format!(
+                "{}\n{}\n{}\n{}\n{}\n",
+                user, assistant_tools, skill_result, readme_result, assistant_answer
+            ),
+        )
+        .unwrap();
+
+        let loaded = load_session_activity(&session_path, 20, None).unwrap();
+        let entries = loaded["entries"].as_array().unwrap();
+
+        assert_eq!(entries[0]["type"], "user-input");
+        assert_eq!(entries[0]["text"], "what this repo?");
+        assert_eq!(entries[1]["type"], "thinking");
+        assert!(entries[1]["delta"]
+            .as_str()
+            .unwrap()
+            .contains("I need to figure out which repository"));
+        assert_eq!(entries[2]["type"], "tool-use");
+        assert_eq!(entries[2]["name"], "read");
+        assert_eq!(
+            entries[2]["input"]["path"],
+            ".agents/skills/rh-task/SKILL.md"
+        );
+        assert_eq!(entries[3]["type"], "tool-use");
+        assert_eq!(entries[4]["type"], "tool-result");
+        assert_eq!(entries[4]["toolUseId"], "call_skill");
+        assert_eq!(entries[6]["type"], "thinking");
+        assert!(entries[7]["delta"]
+            .as_str()
+            .unwrap()
+            .contains("This repo is"));
+        assert!(entries[7]["delta"].as_str().unwrap().contains("`epics/`"));
+    }
+
+    #[test]
+    fn test_load_session_activity_accepts_snake_case_tool_use_blocks() {
+        let dir = tempdir().unwrap();
+        let session_path = dir.path().join("snake-tool-use.jsonl");
+        let assistant = serde_json::json!({
+            "type": "message",
+            "id": "assistant-1",
+            "message": {
+                "role": "assistant",
+                "timestamp": 1000,
+                "content": [
+                    {"type": "thinking", "content": "checking tool"},
+                    {
+                        "type": "tool_use",
+                        "id": "call_snake",
+                        "tool_name": "hypa_read",
+                        "input": {"path": "README.md"}
+                    }
+                ]
+            }
+        });
+        let result = serde_json::json!({
+            "type": "message",
+            "id": "result-1",
+            "message": {
+                "role": "tool_result",
+                "timestamp": 1001,
+                "tool_use_id": "call_snake",
+                "content": [{"type": "text", "content": "read body"}]
+            }
+        });
+        fs::write(&session_path, format!("{}\n{}\n", assistant, result)).unwrap();
+
+        let loaded = load_session_activity(&session_path, 20, None).unwrap();
+        let entries = loaded["entries"].as_array().unwrap();
+
+        assert_eq!(entries[0]["type"], "thinking");
+        assert_eq!(entries[0]["delta"], "checking tool");
+        assert_eq!(entries[1]["type"], "tool-use");
+        assert_eq!(entries[1]["id"], "call_snake");
+        assert_eq!(entries[1]["name"], "hypa_read");
+        assert_eq!(entries[1]["input"]["path"], "README.md");
+        assert_eq!(entries[2]["type"], "tool-result");
+        assert_eq!(entries[2]["toolUseId"], "call_snake");
+        assert_eq!(entries[2]["toolName"], "hypa_read");
+        assert_eq!(entries[2]["content"], "read body");
     }
 
     #[test]
