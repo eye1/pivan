@@ -67,8 +67,8 @@ describe("AppSettingsModal", () => {
     expect(screen.getByRole("checkbox", { name: /Hide completed tasks/i })).toBeTruthy();
     expect(screen.getByText("Default Pi model")).toBeTruthy();
     expect(screen.getByText("Default Pi thinking level")).toBeTruthy();
-    expect(screen.getByText("Experimental Pi Hypa runtime compression")).toBeTruthy();
-    expect(screen.getByText(/third-party package npm:@hypabolic\/pi-hypa@0\.1\.6/)).toBeTruthy();
+    expect(screen.getByText("Experimental Pi Hypa safe tools mode")).toBeTruthy();
+    expect(screen.getByText(/safe replace mode/i)).toBeTruthy();
     // Two rows render a "Use Pi default" clear button (model + thinking).
     expect(screen.getAllByRole("button", { name: "Use Pi default" }).length).toBe(2);
     expect(screen.getByLabelText("Pi readiness status")).toBeTruthy();
@@ -160,12 +160,14 @@ describe("AppSettingsModal", () => {
     expect(localStorage.getItem("repohub-gui.hide-done")).toBe("true");
   });
 
-  it("toggles the experimental Pi Hypa runtime compression setting", () => {
+  it("toggles the experimental Pi Hypa safe tools mode setting", () => {
     const { store } = renderModal();
     const hypaToggle = screen.getByRole("checkbox", {
-      name: /Experimental Pi Hypa runtime compression/i,
+      name: /Experimental Pi Hypa safe tools mode/i,
     });
 
+    expect(screen.getByText(/safe replace mode/i)).toBeTruthy();
+    expect(screen.getByText(/avoid unsafe normal-shell rewrites/i)).toBeTruthy();
     expect(store.getState().uiPrefs.piHypaRuntimeCompressionEnabled).toBe(false);
     fireEvent.click(hypaToggle);
 

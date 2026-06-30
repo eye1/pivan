@@ -15,8 +15,8 @@ const MAX_RPC_DIFF_PAYLOAD_BYTES: usize = 200 * 1024;
 const PI_HYPA_RUNTIME_PACKAGE: &str = "npm:@hypabolic/pi-hypa@0.1.6";
 // Pi installs runtime `-e npm:...` packages into the temporary npm extension
 // project rooted at sha256("npm-")[0..8]. Keep the directory on PATH for
-// Hypa-enabled sessions so shell commands rewritten to bare `hypa ...` can
-// resolve the runtime package's node_modules/.bin shim without a global install.
+// Hypa-enabled sessions so Hypa-backed tools can resolve the runtime package's
+// node_modules/.bin shim without a global install.
 const PI_TEMPORARY_NPM_EXTENSION_HASH: &str = "f35b2129";
 
 // ── Public types ──
@@ -1176,11 +1176,14 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
             "PATH",
             pi_rpc_child_path(pi_hypa_runtime_compression_enabled),
         )
-        .env("HYPA_PI_SKIP_CLI_INSTALL", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .current_dir(&workspace_root);
+
+    for (key, value) in pi_rpc_child_env_vars(pi_hypa_runtime_compression_enabled) {
+        command.env(key, value);
+    }
 
     // RPC-mode sessions emit all cockpit facts through internal Tauri events;
     // no embedded-terminal HTTP event-ingestion environment is injected.
@@ -1216,6 +1219,24 @@ fn pi_rpc_child_path(pi_hypa_runtime_compression_enabled: bool) -> String {
     }
 
     prepend_path_entry(&pi_hypa_runtime_npm_bin_dir(), &base_path)
+}
+
+fn pi_rpc_child_env_vars(
+    pi_hypa_runtime_compression_enabled: bool,
+) -> Vec<(&'static str, &'static str)> {
+    let mut env_vars = vec![("HYPA_PI_SKIP_CLI_INSTALL", "1")];
+
+    if pi_hypa_runtime_compression_enabled {
+        // The package default (`additive`) keeps Pi's builtin `bash` active and
+        // rewrites normal shell commands through `hypa rewrite --json`. That can
+        // corrupt multiline/heredoc script bodies before execution. `replace`
+        // mode keeps the Hypa tool surface while disabling the builtin shell/file
+        // tools, so GUI-started Hypa sessions fail safe instead of rewriting
+        // ordinary `bash` payloads.
+        env_vars.push(("HYPA_PI_MODE", "replace"));
+    }
+
+    env_vars
 }
 
 fn pi_hypa_runtime_npm_bin_dir() -> PathBuf {
@@ -1255,7 +1276,7 @@ fn path_list_separator() -> &'static str {
 
 fn pi_hypa_startup_error_message() -> String {
     format!(
-        "Pi exited before the RPC handshake while launching with runtime package {PI_HYPA_RUNTIME_PACKAGE}. Disable Experimental Pi Hypa runtime compression in App Settings, then start a new Pi session, or retry after package/network issues are resolved."
+        "Pi exited before the RPC handshake while launching with runtime package {PI_HYPA_RUNTIME_PACKAGE}. Disable Experimental Pi Hypa safe tools mode in App Settings, then start a new Pi session, or retry after package/network issues are resolved."
     )
 }
 
@@ -1265,7 +1286,7 @@ fn format_pi_spawn_error(
 ) -> String {
     if pi_hypa_runtime_compression_enabled {
         format!(
-            "Failed to spawn pi -e {PI_HYPA_RUNTIME_PACKAGE} --mode rpc: {error}. Disable Experimental Pi Hypa runtime compression in App Settings, then start a new Pi session, or retry after package/network issues are resolved."
+            "Failed to spawn pi -e {PI_HYPA_RUNTIME_PACKAGE} --mode rpc: {error}. Disable Experimental Pi Hypa safe tools mode in App Settings, then start a new Pi session, or retry after package/network issues are resolved."
         )
     } else {
         format!("Failed to spawn pi --mode rpc: {error}")
@@ -2779,10 +2800,32 @@ mod tests {
     }
 
     #[test]
+    fn pi_rpc_child_env_vars_preserve_disabled_launch_without_hypa_mode() {
+        let env_vars = pi_rpc_child_env_vars(false);
+
+        assert_eq!(env_vars, vec![("HYPA_PI_SKIP_CLI_INSTALL", "1")]);
+    }
+
+    #[test]
+    fn pi_rpc_enabled_launch_uses_replace_mode_for_multiline_shell_safety() {
+        let heredoc_command = "python3 - <<'PY'\nprint('safe')\nPY";
+        let env_vars = pi_rpc_child_env_vars(true);
+
+        assert!(heredoc_command.contains("<<'PY'"));
+        assert_eq!(
+            env_vars,
+            vec![
+                ("HYPA_PI_SKIP_CLI_INSTALL", "1"),
+                ("HYPA_PI_MODE", "replace"),
+            ]
+        );
+    }
+
+    #[test]
     fn pi_hypa_startup_error_names_package_and_disable_path() {
         let message = pi_hypa_startup_error_message();
         assert!(message.contains("npm:@hypabolic/pi-hypa@0.1.6"));
-        assert!(message.contains("Disable Experimental Pi Hypa runtime compression"));
+        assert!(message.contains("Disable Experimental Pi Hypa safe tools mode"));
     }
 
     #[test]
@@ -2792,7 +2835,7 @@ mod tests {
             true,
         );
         assert!(enabled.contains("pi -e npm:@hypabolic/pi-hypa@0.1.6 --mode rpc"));
-        assert!(enabled.contains("Disable Experimental Pi Hypa runtime compression"));
+        assert!(enabled.contains("Disable Experimental Pi Hypa safe tools mode"));
 
         let disabled = format_pi_spawn_error(
             std::io::Error::new(std::io::ErrorKind::NotFound, "missing"),

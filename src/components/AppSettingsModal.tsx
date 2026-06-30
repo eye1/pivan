@@ -264,11 +264,12 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
             </div>
             <label className="app-setting-row">
               <span className="app-setting-copy">
-                <span className="app-setting-label">Experimental Pi Hypa runtime compression</span>
+                <span className="app-setting-label">Experimental Pi Hypa safe tools mode</span>
                 <span className="app-setting-description">
-                  Launch new GUI Pi sessions with third-party package
-                  {" npm:@hypabolic/pi-hypa@0.1.6"} attached at runtime. Experimental; applies only
-                  to new sessions and does not edit Pi package settings.
+                  Launch new GUI Pi sessions with {" npm:@hypabolic/pi-hypa@0.1.6"} attached in safe
+                  replace mode. Hypa tools stay available while Pi's builtin shell/file tools are
+                  replaced to avoid unsafe normal-shell rewrites of multiline commands. Applies only
+                  to new sessions and does not edit Pi package settings or install global shims.
                 </span>
               </span>
               <input
