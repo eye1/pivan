@@ -66,6 +66,8 @@ interface PiHarnessPanelProps {
   cockpitSessionId?: number | null;
   focusCounter?: number;
   onRename?: (name: string) => void;
+  draftText?: string;
+  onDraftTextChange?: (value: string) => void;
 }
 
 /**
@@ -80,9 +82,13 @@ export function PiHarnessPanel({
   cockpitSessionId,
   focusCounter,
   onRename,
+  draftText,
+  onDraftTextChange,
 }: PiHarnessPanelProps) {
   const dispatch = useAppDispatch();
-  const [inputText, setInputText] = useState("");
+  const [localInputText, setLocalInputText] = useState("");
+  const inputText = draftText ?? localInputText;
+  const setInputText = onDraftTextChange ?? setLocalInputText;
   const panelRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingCockpitPromptRef = useRef<string | null>(null);

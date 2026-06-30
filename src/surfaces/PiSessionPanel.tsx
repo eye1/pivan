@@ -84,11 +84,15 @@ function PiSessionHarnessStack({
   effectiveActivePiSessionId,
   focusCounter,
   renamePiSession,
+  inputDraftsBySessionId,
+  setInputDraftForSession,
 }: {
   tabs: PiSessionTabView[];
   effectiveActivePiSessionId: string | null;
   focusCounter: number;
   renamePiSession: (sessionId: string, name: string) => void;
+  inputDraftsBySessionId: Record<string, string>;
+  setInputDraftForSession: (sessionId: string, value: string) => void;
 }) {
   const showPlaceholder = tabs.length === 0;
 
@@ -106,6 +110,8 @@ function PiSessionHarnessStack({
             cockpitSessionId={tab.cockpitSessionId}
             focusCounter={effectiveActivePiSessionId === tab.sessionId ? focusCounter : undefined}
             onRename={(name) => renamePiSession(tab.sessionId, name)}
+            draftText={inputDraftsBySessionId[tab.sessionId] ?? ""}
+            onDraftTextChange={(value) => setInputDraftForSession(tab.sessionId, value)}
           />
         </div>
       ))}
@@ -169,6 +175,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
 
   const [piTabs, setPiTabs] = useState<PiTabInfo[]>([]);
   const [activePiSessionId, setActivePiSessionId] = useState<string | null>(null);
+  const [inputDraftsBySessionId, setInputDraftsBySessionId] = useState<Record<string, string>>({});
   const [piFocusCounter, setPiFocusCounter] = useState(0);
   const [harnessHost, setHarnessHost] = useState<HTMLDivElement | null>(null);
   const [fallbackHarnessHost, setFallbackHarnessHost] = useState<HTMLDivElement | null>(null);
@@ -211,6 +218,19 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     [displayedPiTabs, effectiveActivePiSessionId, piStatuses],
   );
   const activeTab = tabs.find((tab) => tab.sessionId === effectiveActivePiSessionId) ?? null;
+
+  const setInputDraftForSession = useCallback((sessionId: string, value: string) => {
+    setInputDraftsBySessionId((prev) => {
+      if (value === "") {
+        if (!(sessionId in prev)) return prev;
+        const next = { ...prev };
+        delete next[sessionId];
+        return next;
+      }
+      if (prev[sessionId] === value) return prev;
+      return { ...prev, [sessionId]: value };
+    });
+  }, []);
 
   useEffect(() => {
     if (!liveRegisteredPiTab) return;
@@ -402,6 +422,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
         : null;
 
       setPiTabs(remainingLocal);
+      setInputDraftForSession(sessionId, "");
       setActivePiSessionId((prev) => {
         const currentActiveSessionId = prev ?? effectiveActivePiSessionId;
         if (currentActiveSessionId !== sessionId) return prev;
@@ -422,7 +443,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
 
       await piRpcCloseSession(sessionId);
     },
-    [dispatch, displayedPiTabs, effectiveActivePiSessionId, piTabs],
+    [dispatch, displayedPiTabs, effectiveActivePiSessionId, piTabs, setInputDraftForSession],
   );
 
   useEffect(() => {
@@ -518,6 +539,8 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
               effectiveActivePiSessionId={effectiveActivePiSessionId}
               focusCounter={piFocusCounter}
               renamePiSession={renamePiSession}
+              inputDraftsBySessionId={inputDraftsBySessionId}
+              setInputDraftForSession={setInputDraftForSession}
             />,
             portalHost,
           )

@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { useState } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
@@ -178,6 +179,62 @@ function renderPiSessionPanel(store = createStore()) {
   };
 }
 
+function PiSessionPanelHarnessWithDockToggle() {
+  const [showSessionRail, setShowSessionRail] = useState(true);
+  const { canOpenPiSession, openPiSession } = usePiSessionShell();
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => openPiSession({ showCockpit: true })}
+        disabled={!canOpenPiSession}
+        title="New Pi Harness Session"
+      >
+        🤖
+      </button>
+      <PiSessionsSidebarPane />
+      <button type="button" onClick={() => setShowSessionRail(false)}>
+        General rail
+      </button>
+      <button type="button" onClick={() => setShowSessionRail(true)}>
+        Session rail
+      </button>
+      {showSessionRail ? <PiSessionHarnessDock /> : <section>General cockpit content</section>}
+    </>
+  );
+}
+
+function renderPiSessionPanelWithDockToggle(store = createStore()) {
+  return {
+    store,
+    ...renderWithProviders(
+      <PiSessionShellProvider>
+        <PiSessionPanelHarnessWithDockToggle />
+      </PiSessionShellProvider>,
+      { store },
+    ),
+  };
+}
+
+function getActivePiTextarea(): HTMLTextAreaElement {
+  const textarea = document.querySelector(".pi-session.active .pi-input-textarea");
+  if (!(textarea instanceof HTMLTextAreaElement)) throw new Error("Active Pi textarea not found");
+  return textarea;
+}
+
+function getActiveSendButton(): HTMLButtonElement {
+  const button = document.querySelector(".pi-session.active .pi-input-bar button");
+  if (!(button instanceof HTMLButtonElement)) throw new Error("Active Pi send button not found");
+  return button;
+}
+
+async function waitForActivePiTextarea(): Promise<HTMLTextAreaElement> {
+  await waitFor(() =>
+    expect(document.querySelector(".pi-session.active .pi-input-textarea")).toBeTruthy(),
+  );
+  return getActivePiTextarea();
+}
+
 describe("PiSessionPanel", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -220,6 +277,55 @@ describe("PiSessionPanel", () => {
     const state = store.getState() as any;
     expect(state.harness.piRpcSessionIds).toEqual([7]);
     expect(state.harness.liveCockpitSessionId).toBe(7);
+  });
+
+  it("preserves the active session input draft when Cockpit switches away from the Session rail", async () => {
+    renderPiSessionPanelWithDockToggle();
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+
+    const textarea = await waitForActivePiTextarea();
+    fireEvent.change(textarea, { target: { value: "draft copied from General context" } });
+
+    fireEvent.click(screen.getByText("General rail"));
+    expect(screen.getByText("General cockpit content")).toBeDefined();
+    fireEvent.click(screen.getByText("Session rail"));
+
+    await waitFor(() =>
+      expect(getActivePiTextarea().value).toBe("draft copied from General context"),
+    );
+  });
+
+  it("keeps drafts isolated by Pi session and clears them on send and close", async () => {
+    mockPiRpcStartSession
+      .mockResolvedValueOnce(7)
+      .mockResolvedValueOnce(8)
+      .mockResolvedValueOnce(9);
+    renderPiSessionPanelWithDockToggle();
+
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+    const firstDraft = await waitForActivePiTextarea();
+    fireEvent.change(firstDraft, { target: { value: "session one draft" } });
+
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+    await waitFor(() => expect(getActivePiTextarea().value).toBe(""));
+    fireEvent.change(getActivePiTextarea(), {
+      target: { value: "send and clear me" },
+    });
+    fireEvent.click(getActiveSendButton());
+    expect(getActivePiTextarea().value).toBe("");
+
+    const firstTab = screen.getAllByRole("tab")[0];
+    fireEvent.click(firstTab);
+    expect(getActivePiTextarea().value).toBe("session one draft");
+    const closeFirstTab = firstTab.querySelector(".pi-session-close-button");
+    if (!(closeFirstTab instanceof HTMLElement)) throw new Error("Close control not found");
+    fireEvent.click(closeFirstTab);
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(1));
+
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+    await waitFor(() => expect(getActivePiTextarea().value).toBe(""));
   });
 
   it("applies the saved default model to a new manual Pi session", async () => {
