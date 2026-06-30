@@ -218,7 +218,8 @@ def release_body(root: pathlib.Path, version: str, asset: str, sha256: str, sign
 ## Install / download
 
 - Download: `{asset}`
-- Recommended install path: `~/Applications/RepoHub GUI.app`
+- Normal operator path: verify the checksum, then run `Install RepoHub.pkg`.
+- The unified installer installs `RepoHub GUI.app` to `/Applications/RepoHub GUI.app` and runs safe prerequisite setup in the same installer session.
 - Verify checksum after download:
 
 ```bash
@@ -226,6 +227,8 @@ shasum -a 256 ~/Downloads/{asset}
 ```
 
 `sha256: {sha256}`
+
+Prerequisite setup logs to `/var/log/repohub-prerequisites.log`. GitHub auth, SSH keys, Pi auth/model setup, provider config, API keys, and workspace selection remain operator-owned post-install readiness steps.
 
 ## Signing / notarization status
 
@@ -267,14 +270,16 @@ def command_body(args: argparse.Namespace) -> int:
 
 
 def package_release(root: pathlib.Path, args: argparse.Namespace) -> pathlib.Path:
-    command = ["./package-release-dmg.sh"]
+    command = ["scripts/package-unified-installer-pkg.sh"]
     if args.sign:
-        command.extend(["--sign", args.sign])
+        command.extend(["--sign-app", args.sign])
+    if args.sign_installer:
+        command.extend(["--sign-installer", args.sign_installer])
     if args.no_sign:
         command.append("--no-sign")
     run(command, cwd=root)
     arch = "aarch64" if os.uname().machine == "arm64" else os.uname().machine
-    return root / "src-tauri/target/release/bundle/dmg" / f"RepoHub.GUI_{args.version}_{arch}.dmg"
+    return root / "src-tauri/target/release/bundle/pkg" / f"Install.RepoHub_{args.version}_{arch}.pkg"
 
 
 def command_publish(args: argparse.Namespace) -> int:
@@ -284,16 +289,17 @@ def command_publish(args: argparse.Namespace) -> int:
         raise ReleaseError(f"package.json version is {current_version(root)}, expected {args.version}")
 
     arch = "aarch64" if os.uname().machine == "arm64" else os.uname().machine
-    asset_name = f"RepoHub.GUI_{args.version}_{arch}.dmg"
+    asset_name = f"Install.RepoHub_{args.version}_{arch}.pkg"
     signing_status = args.signing_status or (
-        "- Signed with the configured local signing identity.\n"
-        "- Not notarized unless the packaging/signing setup performed notarization separately. Public no-warning distribution requires Developer ID Application signing plus Apple notarization."
+        "- App signed with the configured application signing identity when provided.\n"
+        "- Installer signed with the configured installer signing identity when provided.\n"
+        "- Not notarized unless the packaging/signing setup performed notarization separately. Public no-warning distribution requires Developer ID Application signing, Developer ID Installer signing, and Apple notarization/stapling."
     )
 
     if not args.execute:
         print("Dry run only. Re-run with --execute from clean main to package, tag, and publish.")
         print(f"Would require branch {args.base}; current branch is {current_branch(root)}")
-        print(f"Would package {asset_name}")
+        print(f"Would package unified installer {asset_name}")
         print(f"Would create/push tag {tag}")
         print(f"Would create GitHub release in {args.repo}")
         return 0
@@ -305,7 +311,7 @@ def command_publish(args: argparse.Namespace) -> int:
 
     asset_path = package_release(root, args)
     if not asset_path.exists():
-        raise ReleaseError(f"expected DMG not found: {asset_path}")
+        raise ReleaseError(f"expected unified installer PKG not found: {asset_path}")
     sha256 = run(["shasum", "-a", "256", str(asset_path)], cwd=root, capture=True).split()[0]
     body_path = root / "tmp" / f"release-{args.version}.md"
     body_path.parent.mkdir(parents=True, exist_ok=True)
@@ -358,9 +364,10 @@ def command_self_test(_: argparse.Namespace) -> int:
         assert "T999 — Fixed an example" in text
         assert "T998 — Cut RepoHub `0.1.1`" in text
         assert not list(frag_dir.glob("*.md"))
-        body = release_body(root, "0.1.1", "RepoHub.GUI_0.1.1_aarch64.dmg", "abc123", "- Signed.\n- Not notarized.")
+        body = release_body(root, "0.1.1", "Install.RepoHub_0.1.1_aarch64.pkg", "abc123", "- App signed.\n- Installer signed.\n- Not notarized.")
         assert "sha256: abc123" in body
-        assert "RepoHub.GUI_0.1.1_aarch64.dmg" in body
+        assert "Install.RepoHub_0.1.1_aarch64.pkg" in body
+        assert "Install RepoHub.pkg" in body
     print("✅ release_full.py self-test passed")
     return 0
 
@@ -384,14 +391,15 @@ def build_parser() -> argparse.ArgumentParser:
     body.add_argument("--output")
     body.set_defaults(func=command_body)
 
-    publish = sub.add_parser("publish", help="Package DMG, tag, and create GitHub release")
+    publish = sub.add_parser("publish", help="Package unified installer PKG, tag, and create GitHub release")
     publish.add_argument("--version", required=True)
     publish.add_argument("--repo", default="spletnik/repohub-gui")
     publish.add_argument("--base", default="main")
     publish.add_argument("--tag")
     sign_group = publish.add_mutually_exclusive_group()
-    sign_group.add_argument("--sign")
+    sign_group.add_argument("--sign", help="Application signing identity passed to package-unified-installer-pkg.sh --sign-app")
     sign_group.add_argument("--no-sign", action="store_true")
+    publish.add_argument("--sign-installer", help="Installer signing identity passed to package-unified-installer-pkg.sh --sign-installer")
     publish.add_argument("--signing-status")
     publish.add_argument("--execute", action="store_true", help="Actually package, tag, and publish")
     publish.set_defaults(func=command_publish)

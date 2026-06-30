@@ -40,6 +40,8 @@ The app resolves the harness workspace through `KM_REPO_TASKS_ROOT` first, then 
 
 ## New-machine install with km-repo-tasks
 
+See the canonical setup guide in [`SETUP.md`](SETUP.md) for the full normal-operator, contributor, and release-maintainer paths.
+
 Most operators do **not** need this source repo. If you use RepoHub to work on other applications, download the latest `Install.RepoHub_<version>_<arch>.pkg` installer from [GitHub Releases](https://github.com/spletnik/repohub-gui/releases/latest), verify its published `sha256`, then run the one-step `Install RepoHub.pkg` flow. The unified installer installs `RepoHub GUI.app` to `/Applications/RepoHub GUI.app` and installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe; it never writes SSH keys, GitHub credentials, Pi auth files, provider config, or secrets. After it finishes, clone `km-repo-tasks` and run the lightweight harness check:
 
 ```bash
@@ -154,7 +156,7 @@ REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
 
 The full production smoke bridge (`scripts/launch_prod_smoke_bridge.sh`) is still available for UI-driving commands, but screenshots should not depend on starting a second production instance.
 
-## Release/local beta DMG packaging
+## Installer and release packaging
 
 Use [`scripts/package-unified-installer-pkg.sh`](scripts/package-unified-installer-pkg.sh) for the normal one-step macOS installer handoff. The helper builds through the production path, installs/signs the app into a package payload, reuses the audited prerequisite setup helper in the PKG postinstall step, and prints a SHA-256 checksum plus app/installer signature summaries.
 
@@ -302,6 +304,7 @@ cargo llvm-cov --manifest-path src-tauri/Cargo.toml --summary-only
 
 | Doc                                                                    | What                                                                                             |
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [SETUP.md](SETUP.md)                                                   | Canonical normal-operator install, GUI contributor setup, and release maintainer setup guide     |
 | [docs/product-overview.md](docs/product-overview.md)                   | Product positioning, the five-step product loop, features, data-trust boundary, operator UI flow |
 | [docs/repohub-gui-overview.md](docs/repohub-gui-overview.md)           | Compact required agent quickstart and read-on-demand router                                      |
 | [docs/agent-codebase-guide.md](docs/agent-codebase-guide.md)           | Codebase map, ownership rules, app surfaces, and runtime model                                   |

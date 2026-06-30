@@ -46,20 +46,21 @@ python3 scripts/release_full.py cut --version 0.1.7 --task T123 --execute
 python3 scripts/release_full.py cut --version 0.1.7 --task T123
 python3 scripts/release_full.py release-body \
   --version 0.1.7 \
-  --asset RepoHub.GUI_0.1.7_aarch64.dmg \
+  --asset Install.RepoHub_0.1.7_aarch64.pkg \
   --sha256 <digest> \
-  --signing-status "- Signed with ...\n- Not notarized ..."
+  --signing-status "- App signed with ...\n- Installer signed with ...\n- Not notarized ..."
 
 # From clean canonical main after the PR is merged and the operator/task has
 # authorized publication gates.
 python3 scripts/release_full.py publish \
   --version 0.1.7 \
-  --sign "Apple Development: Example (TEAMID)" \
-  --signing-status "- Signed with Apple Development identity.\n- Not notarized; macOS may require an explicit trust decision." \
+  --sign "Developer ID Application: Example (TEAMID)" \
+  --sign-installer "Developer ID Installer: Example (TEAMID)" \
+  --signing-status "- App signed with Developer ID Application identity.\n- Installer signed with Developer ID Installer identity.\n- Not notarized; macOS may require an explicit trust decision." \
   --execute
 ```
 
-The helper intentionally does **not** create a worktree, commit, open/merge the PR, wait for CI, notarize, or announce the release. Those remain explicit task/runbook steps. `publish` is dry-run by default and only packages/tags/creates the GitHub release when `--execute` is present.
+The helper intentionally does **not** create a worktree, commit, open/merge the PR, wait for CI, notarize, or announce the release. Those remain explicit task/runbook steps. `publish` is dry-run by default and only packages the unified installer PKG, tags, and creates the GitHub release when `--execute` is present.
 
 ### Faster validation profile
 
@@ -146,27 +147,26 @@ Do not perform these actions without explicit operator approval:
 - notarizing, distributing, or uploading signed artifacts
 - announcing the release to users/operators
 
-When the operator approves GitHub release publication, standardize the public DMG handoff before uploading:
+When the operator approves GitHub release publication, standardize the public unified-installer handoff before uploading:
 
-1. Build the verified DMG from canonical `main` with `package-release-dmg.sh`, not by uploading Tauri's raw generated DMG. The helper installs/signs the app, creates `RepoHub.GUI_<version>_<arch>.dmg` from the installed app, mounts the DMG, verifies the mounted app signature/version, and prints the SHA-256 checksum:
+1. Build the verified PKG from canonical `main` with `scripts/package-unified-installer-pkg.sh`. The helper builds through the production path, installs/signs the app into the package payload, runs the audited prerequisite helper from the installer postinstall, and prints the canonical `Install.RepoHub_<version>_<arch>.pkg` path plus SHA-256 checksum:
    ```bash
-   ./package-release-dmg.sh --version <version> --persist-version --sign "Developer ID Application: Example (TEAMID)"
+   REPOHUB_CODESIGN_IDENTITY="Developer ID Application: Example (TEAMID)" \
+   REPOHUB_INSTALLER_SIGN_IDENTITY="Developer ID Installer: Example (TEAMID)" \
+     scripts/package-unified-installer-pkg.sh --version <version> --persist-version
    ```
-2. For local-only beta handoff, use a prerelease version such as `0.1.5-b01` without `--persist-version` unless the operator explicitly wants source metadata changed:
-   ```bash
-   REPOHUB_CODESIGN_IDENTITY="Apple Development: Example (TEAMID)" \
-     ./package-release-dmg.sh --version 0.1.5-b01
-   ```
-   Local beta DMGs are not tags, GitHub releases, uploads, or public distribution approvals.
+   For local unsigned proof only, use `scripts/package-unified-installer-pkg.sh --dry-run --no-sign` or `--no-sign`; do not publish unsigned public artifacts unless the task/operator explicitly accepts that release caveat.
+2. Use `package-release-dmg.sh` only for local beta/release-candidate support artifacts that need the app bundle directly. DMGs are not the normal operator-facing install path.
 3. In the GitHub release body, add a short install/download block that includes:
-   - latest/install guidance pointing operators to `~/Applications/RepoHub GUI.app`,
-   - the exact DMG asset filename,
-   - `sha256: <digest>` printed by `package-release-dmg.sh`,
-   - signing/notarization status, or an explicit trust exception if notarization was not performed.
-4. Public no-warning distribution requires Developer ID Application signing plus Apple notarization. Do not imply Apple Development/local signatures are sufficient for broad distribution.
+   - latest/install guidance telling normal operators to run `Install RepoHub.pkg`,
+   - the exact `Install.RepoHub_<version>_<arch>.pkg` asset filename,
+   - `sha256: <digest>` printed by `scripts/package-unified-installer-pkg.sh`,
+   - app signing, installer signing, and notarization status, or an explicit trust exception if notarization was not performed,
+   - prerequisite log path `/var/log/repohub-prerequisites.log` and the post-install readiness/auth/model/workspace recheck boundary.
+4. Public no-warning distribution requires Developer ID Application signing, Developer ID Installer signing, and Apple notarization/stapling. Do not imply Apple Development/local signatures are sufficient for broad distribution.
 5. After publishing, verify `https://github.com/spletnik/repohub-gui/releases/latest` resolves to the new release and that the release asset metadata digest matches the recorded checksum when GitHub exposes it.
 
-If any gate is not performed, leave the exact handoff state in the task checklist/trace (merged PR, version, commit SHA, validation, smoke evidence, DMG path/checksum if built, and the next operator action).
+If any gate is not performed, leave the exact handoff state in the task checklist/trace (merged PR, version, commit SHA, validation, smoke evidence, PKG path/checksum if built, signing/notarization status, and the next operator action).
 
 ## Synthetic examples
 
