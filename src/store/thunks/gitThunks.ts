@@ -43,6 +43,9 @@ const HARNESS_CLEANUP_INDEX_LOCK_INFO_MESSAGE =
   "Another Git process is holding .git/index.lock during harness cleanup. RepoHub will retry automatically; no action is needed unless this keeps happening.";
 const HARNESS_CLEANUP_UNPUSHED_COMMITS_INFO_MESSAGE =
   "The primary RepoHub checkout has an unpushed local commit, so harness cleanup paused before moving main. RepoHub will retry automatically; no action is needed unless this keeps happening.";
+const HARNESS_CLEANUP_DIRTY_REBASE_EXHAUSTED_FAILURES = 3;
+const HARNESS_CLEANUP_DIRTY_REBASE_EXHAUSTED_MESSAGE =
+  "Scheduled harness cleanup is still blocked because the primary RepoHub checkout has local changes and Git refused to rebase. RepoHub retried the cleanup several times and will keep retrying; commit or move the local changes, or wait for the condition to clear, then retry sync.";
 const PI_TURN_DONE_DIRTY_REBASE_INFO_MESSAGE =
   "The primary RepoHub checkout is temporarily busy with local changes, so Pi git sync paused. RepoHub will retry automatically; no action is needed unless this keeps happening.";
 let gitStatusScanInFlight = false;
@@ -50,7 +53,7 @@ let gitStatusScanRerunRequested = false;
 let lastGitStatusScanStartedAt = Number.NEGATIVE_INFINITY;
 let scheduledGitStatusScan: ReturnType<typeof setTimeout> | null = null;
 
-type HarnessCleanupTransientKind = "index-lock" | "unpushed-commits";
+type HarnessCleanupTransientKind = "index-lock" | "unpushed-commits" | "dirty-rebase";
 type NativePiTurnDoneGitSyncTransientKind = "dirty-rebase";
 
 interface HarnessCleanupTransientEpisode {
@@ -83,6 +86,19 @@ function resetNativePiTurnDoneGitSyncTransientEpisode(
   nativePiTurnDoneGitSyncTransientEpisode = null;
 }
 
+function classifyDirtyRebaseRefusal(error: unknown): "dirty-rebase" | null {
+  const rawMessage = error instanceof Error ? error.message : String(error);
+  const normalizedMessage = rawMessage.replace(/\\/g, "/").toLowerCase();
+  const isPullRebaseRefusal =
+    normalizedMessage.includes("cannot pull with rebase") ||
+    normalizedMessage.includes("cannot rebase");
+  const hasDirtyWorktreeReason =
+    normalizedMessage.includes("unstaged changes") ||
+    normalizedMessage.includes("uncommitted changes") ||
+    normalizedMessage.includes("your index contains uncommitted changes");
+  return isPullRebaseRefusal && hasDirtyWorktreeReason ? "dirty-rebase" : null;
+}
+
 function classifyHarnessCleanupTransientError(error: unknown): HarnessCleanupTransientKind | null {
   const rawMessage = error instanceof Error ? error.message : String(error);
   const normalizedMessage = rawMessage.replace(/\\/g, "/").toLowerCase();
@@ -100,22 +116,13 @@ function classifyHarnessCleanupTransientError(error: unknown): HarnessCleanupTra
   ) {
     return "unpushed-commits";
   }
-  return null;
+  return classifyDirtyRebaseRefusal(error);
 }
 
 function classifyNativePiTurnDoneGitSyncTransientError(
   error: unknown,
 ): NativePiTurnDoneGitSyncTransientKind | null {
-  const rawMessage = error instanceof Error ? error.message : String(error);
-  const normalizedMessage = rawMessage.replace(/\\/g, "/").toLowerCase();
-  const isPullRebaseRefusal =
-    normalizedMessage.includes("cannot pull with rebase") ||
-    normalizedMessage.includes("cannot rebase");
-  const hasDirtyWorktreeReason =
-    normalizedMessage.includes("unstaged changes") ||
-    normalizedMessage.includes("uncommitted changes") ||
-    normalizedMessage.includes("your index contains uncommitted changes");
-  return isPullRebaseRefusal && hasDirtyWorktreeReason ? "dirty-rebase" : null;
+  return classifyDirtyRebaseRefusal(error);
 }
 
 export const loadAllGitStatus = createAsyncThunk<
@@ -393,7 +400,11 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
       dispatch(gitSyncFailed());
       const message = error instanceof Error ? error.message : String(error);
       const transientKind = classifyHarnessCleanupTransientError(error);
-      if (transientKind !== null) {
+      const isScheduledDirtyRebase =
+        transientKind === "dirty-rebase" && reasonPath === "scheduled-refresh";
+      const shouldHandleAsTransient =
+        transientKind !== null && (transientKind !== "dirty-rebase" || isScheduledDirtyRebase);
+      if (shouldHandleAsTransient) {
         if (harnessCleanupTransientEpisode?.kind === transientKind) {
           harnessCleanupTransientEpisode.consecutiveFailures += 1;
         } else {
@@ -404,7 +415,21 @@ export const runHarnessGitCleanup = createAsyncThunk<void, { reasonPath: string 
           };
         }
         const episode = harnessCleanupTransientEpisode;
-        if (episode.consecutiveFailures >= 2 && !episode.noticeShown) {
+        if (transientKind === "dirty-rebase") {
+          if (
+            episode.consecutiveFailures >= HARNESS_CLEANUP_DIRTY_REBASE_EXHAUSTED_FAILURES &&
+            !episode.noticeShown
+          ) {
+            episode.noticeShown = true;
+            dispatch(
+              notificationPush({
+                id: `harness-git-cleanup:${transientKind}:${Date.now()}`,
+                type: "error",
+                message: HARNESS_CLEANUP_DIRTY_REBASE_EXHAUSTED_MESSAGE,
+              }),
+            );
+          }
+        } else if (episode.consecutiveFailures >= 2 && !episode.noticeShown) {
           episode.noticeShown = true;
           dispatch(
             notificationPush({

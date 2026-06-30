@@ -453,6 +453,76 @@ describe("gitThunks", () => {
     expect(store.getState().uiPrefs.notifications).toEqual([]);
   });
 
+  it("runHarnessGitCleanup keeps scheduled dirty-rebase cleanup failures quiet before retry exhaustion", async () => {
+    mockSyncWorkspaceHarnessChanges.mockRejectedValue(new Error(DIRTY_REBASE_ERROR));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
+
+    expect(store.getState().git.isGitSyncRunning).toBe(false);
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+    expect(mockListAllGitChanges).toHaveBeenCalledTimes(2);
+  });
+
+  it("runHarnessGitCleanup escalates scheduled dirty-rebase cleanup failures after retry exhaustion", async () => {
+    mockSyncWorkspaceHarnessChanges.mockRejectedValue(new Error(DIRTY_REBASE_ERROR));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
+
+    const notifications = store.getState().uiPrefs.notifications;
+    expect(notifications).toHaveLength(1);
+    expect(notifications[0]).toMatchObject({
+      type: "error",
+    });
+    expect(notifications[0]).not.toHaveProperty("autoDismissMs");
+    expect(notifications[0]?.message).toContain("primary RepoHub checkout has local changes");
+    expect(notifications[0]?.message).toContain("retried the cleanup several times");
+    expect(notifications[0]?.message).toContain("commit or move the local changes");
+    expect(notifications[0]?.message.toLowerCase()).not.toContain("discard");
+    expect(notifications[0]?.message.toLowerCase()).not.toContain("force");
+  });
+
+  it("runHarnessGitCleanup resets scheduled dirty-rebase exhaustion after a successful cleanup", async () => {
+    mockSyncWorkspaceHarnessChanges
+      .mockRejectedValueOnce(new Error(DIRTY_REBASE_ERROR))
+      .mockRejectedValueOnce(new Error(DIRTY_REBASE_ERROR))
+      .mockResolvedValueOnce("Operational state already matches main; nothing to push.")
+      .mockRejectedValueOnce(new Error(DIRTY_REBASE_ERROR));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
+    expect(mockSyncWorkspaceOnPiStart).toHaveBeenCalledTimes(1);
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "scheduled-refresh" }));
+    expect(store.getState().uiPrefs.notifications).toEqual([]);
+  });
+
+  it("runHarnessGitCleanup treats non-scheduled dirty-rebase cleanup failures as persistent errors", async () => {
+    mockSyncWorkspaceHarnessChanges.mockRejectedValue(new Error(DIRTY_REBASE_ERROR));
+    mockListAllGitChanges.mockResolvedValue([]);
+    const store = createStore();
+
+    await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
+
+    expect(store.getState().uiPrefs.notifications[0]).toMatchObject({
+      type: "error",
+      message: `Harness git cleanup failed after /ws/README.md: ${DIRTY_REBASE_ERROR}`,
+    });
+  });
+
   it("runHarnessGitCleanup treats a non-matching unpushed/divergence message as a persistent error", async () => {
     mockSyncWorkspaceHarnessChanges.mockRejectedValue(
       new Error("Primary checkout is 3 commits ahead and 2 behind origin/main."),
