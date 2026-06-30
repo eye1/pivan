@@ -449,10 +449,10 @@ export function WorkspaceSetupWizard({
                 : "Readiness checks must pass before startup"}
             </h2>
             <p>
-              RepoHub checks workspace, Git/GitHub, Pi RPC/model readiness, app identity, and
-              harness validation on every launch. Missing software routes to the one-step Install
-              RepoHub.pkg path; auth/model setup stays interactive. Warning-only Python, Node.js,
-              and npm checks stay visible but do not block startup.
+              RepoHub checks workspace, Git/GitHub, Pi RPC/model readiness, and harness validation
+              on every launch. Missing software routes to the one-step Install RepoHub.pkg path;
+              auth/model setup stays interactive. Warning-only Python, Node.js, and npm checks stay
+              visible but do not block startup.
             </p>
           </div>
           {startupReadiness.ready ? (

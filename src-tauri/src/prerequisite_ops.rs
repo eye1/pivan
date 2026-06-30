@@ -17,7 +17,6 @@ const GITHUB_KEYCHAIN_DOCS_URL: &str =
     "https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git";
 const GH_DOCS_URL: &str = "https://cli.github.com/manual/gh_auth_login";
 const PI_DOCS_URL: &str = "https://github.com/earendil-works/pi-coding-agent";
-const RELEASE_DOCS_URL: &str = "https://github.com/spletnik/repohub-gui/releases/latest";
 const UNIFIED_INSTALLER_DOCS_URL: &str =
     "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks";
 
@@ -147,7 +146,6 @@ pub(crate) fn run_prerequisite_checks(workspace_path: Option<String>) -> Prerequ
         check_github_keychain(),
         check_gh_auth(),
         check_pi_cli(),
-        check_app_identity(),
         check_python3(),
         check_node(),
         check_npm(),
@@ -721,58 +719,6 @@ fn check_pi_cli() -> PrerequisiteCheckResult {
             Some(PI_DOCS_URL),
             true,
         )
-    }
-}
-
-fn check_app_identity() -> PrerequisiteCheckResult {
-    let exe = env::current_exe();
-    match exe {
-        Ok(path) => {
-            let path_text = path.display().to_string();
-            let stable_app = path_text.contains("/Applications/RepoHub GUI.app/")
-                || path_text.contains("/Applications/RepoHub\\ GUI.app/")
-                || path_text.contains("/Applications/RepoHub GUI.app/Contents/MacOS/")
-                || path_text.contains("/Applications/RepoHub GUI.app");
-            if stable_app {
-                result!(
-                    "app-identity",
-                    "App identity",
-                    "required",
-                    "passed",
-                    "RepoHub is running from the stable installed app path, which keeps macOS permissions durable.",
-                    None,
-                    Some(path_text),
-                    None,
-                    Some(RELEASE_DOCS_URL),
-                    true,
-                )
-            } else {
-                result!(
-                    "app-identity",
-                    "App identity",
-                    "required",
-                    "warning",
-                    "RepoHub is running, but not from the stable installed app path. This is okay for development; normal operators should install to ~/Applications/RepoHub GUI.app for durable macOS permissions.",
-                    None,
-                    Some(path_text),
-                    Some("Install RepoHub GUI.app to ~/Applications/RepoHub GUI.app"),
-                    Some(RELEASE_DOCS_URL),
-                    true,
-                )
-            }
-        }
-        Err(err) => result!(
-            "app-identity",
-            "App identity",
-            "required",
-            "failed",
-            "RepoHub could not inspect its current executable path.",
-            None,
-            Some(err.to_string()),
-            Some("Install RepoHub GUI.app to ~/Applications/RepoHub GUI.app"),
-            Some(RELEASE_DOCS_URL),
-            true,
-        ),
     }
 }
 

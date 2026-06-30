@@ -40,7 +40,6 @@ const STRICT_PREREQUISITE_IDS = new Set([
   "github-ssh",
   "gh-auth",
   "pi-cli",
-  "app-identity",
   "harness-validation",
 ]);
 
@@ -149,7 +148,7 @@ export function evaluateStartupReadiness({
     blockers.push({
       id: "prerequisites-pending",
       title: "Prerequisite checks",
-      explanation: "RepoHub is still checking Git, GitHub, app identity, and harness readiness.",
+      explanation: "RepoHub is still checking Git, GitHub, and harness readiness.",
       source: "prerequisite",
       status: "pending",
     });

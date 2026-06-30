@@ -43,7 +43,6 @@ const readyPrerequisites: PrerequisiteCheckReport = {
     pass("github-ssh", "GitHub SSH"),
     pass("gh-auth", "GitHub CLI"),
     pass("pi-cli", "Pi CLI"),
-    pass("app-identity", "App identity"),
     pass("harness-validation", "Harness validation"),
     { ...pass("python3", "Python 3"), severity: "warning" },
     { ...pass("node", "Node.js"), severity: "warning" },
@@ -66,16 +65,13 @@ describe("evaluateStartupReadiness", () => {
     expect(policy.blockers).toHaveLength(0);
   });
 
-  it("blocks on GitHub CLI auth and app identity warnings under strict startup policy", () => {
+  it("blocks on GitHub CLI auth warnings under strict startup policy", () => {
     const policy = evaluateStartupReadiness({
       setupState,
       prerequisiteReport: {
         checks: readyPrerequisites.checks.map((check) => {
           if (check.id === "gh-auth") {
             return { ...check, status: "warning" as const, explanation: "gh auth missing" };
-          }
-          if (check.id === "app-identity") {
-            return { ...check, status: "warning" as const, explanation: "unstable app path" };
           }
           return check;
         }),
@@ -87,7 +83,21 @@ describe("evaluateStartupReadiness", () => {
     });
 
     expect(policy.ready).toBe(false);
-    expect(policy.blockers.map((blocker) => blocker.id)).toEqual(["gh-auth", "app-identity"]);
+    expect(policy.blockers.map((blocker) => blocker.id)).toEqual(["gh-auth"]);
+  });
+
+  it("allows startup without an App identity prerequisite when other strict checks pass", () => {
+    const policy = evaluateStartupReadiness({
+      setupState,
+      prerequisiteReport: readyPrerequisites,
+      piReport: readyPi,
+      prerequisiteBusy: false,
+      piBusy: false,
+    });
+
+    expect(policy.ready).toBe(true);
+    expect(policy.blockers).toHaveLength(0);
+    expect(policy.warnings).toHaveLength(0);
   });
 
   it("keeps Python, Node.js, and npm warning-only checks visible without blocking startup", () => {
