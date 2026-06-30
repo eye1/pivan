@@ -2,7 +2,7 @@
 
 RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
-**Current app version:** 0.1.8
+**Current app version:** 0.1.9
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -20,6 +20,98 @@ Use this section for changes that have already been promoted into the published 
 ### Security
 
 ### Internal
+
+
+## 0.1.9 — 2026-06-30
+
+### Added
+
+- T414 — Added an opt-in App Settings toggle that launches new GUI Pi RPC sessions with pinned third-party `npm:@hypabolic/pi-hypa@0.1.6` runtime compression attached.
+  - Technical: the default launch path remains `pi --mode rpc`; the experimental path uses runtime `-e` package attachment and skips Hypa's user-level CLI shim install.
+  - Risk/Migration: default off; existing sessions are unchanged.
+
+- T416 — Added a Sidebar Diff action for the harness repo that lets operators choose specific changed files, edit the commit message, then commit and push only those selected files.
+  - Technical: The selected-file path validates harness-root paths, preserves unselected dirty files, and refreshes repo status plus the selected diff after completion.
+  - Risk/Migration: none.
+
+- T419 — Added a macOS `RepoHub Prerequisites.pkg` setup artifact path for installing or launching setup for Git, GitHub CLI, Node/npm, Python 3, and Pi before RepoHub startup checks run.
+  - Technical: the release packaging flow can build the prerequisite PKG directly or include it in the verified DMG root as `RepoHub Prerequisites.pkg`.
+  - Risk/Migration: authentication and secrets remain operator-owned; run `gh auth login` and Pi `/login` or model setup interactively after installation when readiness checks request it.
+
+- T425 — Added Cockpit Diff syntax highlighting for common code and config files while preserving existing diff coloring, gutters, inline change highlights, and plaintext fallback behavior.
+  - Technical: Highlighting is an opt-in render-time path for the Cockpit Diff pane with no new dependency, Redux storage, or retained per-diff cache.
+  - Risk/Migration: none.
+
+### Changed
+
+- T430 — Cut RepoHub `0.1.9` with synchronized app/package/Tauri/Cargo metadata, promoted release notes, and a streamlined release handoff.
+  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.
+  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body.
+
+
+- T135 — Hardened Kanban task-run prompts so repo-changing sessions make PR-open Review/PR state and durable QA/smoke routing explicit before terminal handoff.
+  - Technical: Prompt guidance now calls out the existing transition helper, required PR metadata updates, and the no-noise QA rule for instantaneous local validation.
+  - Risk/Migration: none.
+
+- T408 / PR #277 — Cleaned up RepoHub CI workflow warnings by pinning Rust jobs to macOS 15, upgrading coverage artifact actions to Node 24-compatible versions, and removing the preloaded untrusted `aws/tap` before Rust setup.
+  - Technical: Preserves the existing fail-closed path classifier and heavy CI job coverage while reducing hosted-runner deprecation/trust noise.
+  - Risk/Migration: none.
+
+- T409 — Guided friction-scan task creation now points agents at the canonical task-state friction definition and includes related task-local `friction.md` artifacts in bounded scan evidence.
+  - Technical: keeps recommendation-first ranking and E0001 proposal routing while removing the prompt-local partial friction taxonomy.
+  - Risk/Migration: none.
+
+- T411 — RepoHub now holds startup on the setup/readiness surface until strict operator-environment checks pass or the operator explicitly continues anyway for the current launch.
+  - Startup blockers now include workspace validity, Git/GitHub readiness, Pi CLI/RPC/model readiness, and harness validation, while Python 3, Node.js, and npm are visible warning-only checks.
+  - Failed checks remain visible and retryable after continue-anyway instead of being marked healthy.
+  - Risk/Migration: partially configured operator environments may require the explicit continue-anyway action until strict readiness checks pass.
+
+- T422 — Changed the macOS install handoff to a one-step `Install RepoHub.pkg` flow that installs RepoHub GUI and runs safe prerequisite setup in the same installer session.
+  - Technical: added `scripts/package-unified-installer-pkg.sh` for the unified PKG while retaining the lower-level prerequisite PKG as a support artifact.
+  - Risk/Migration: authentication and secrets remain operator-owned; run `gh auth login` and Pi `/login` or model setup interactively after installation when readiness checks request it.
+
+- T423 — Moved the canonical setup guide into the RepoHub source repo and updated setup/release handoff docs around the unified `Install RepoHub.pkg` installer.
+  - Technical: adds repo-local `SETUP.md`, routes the release helper body/publish flow to `Install.RepoHub_<version>_<arch>.pkg`, and leaves DMG/prerequisite PKG artifacts as maintainer/support paths.
+  - Risk/Migration: normal operators should follow the unified installer flow and use readiness/App Settings for auth, model, and workspace rechecks after install.
+
+- T424 — Sidebar Diff: removed redundant worktree branch slug and visible absolute path from feature-worktree repo groups. The primary label already identifies the repo/worktree; the deduplicated summary keeps file counts, root kind, tracking status, and diff actions.
+  - Technical: Conditional logic hides the branch pill for `feature-worktree` roots; the `diff-repo-path` full-`repoRoot` row is removed from all DiffRepoGroup instances.
+  - Risk/Migration: none.
+
+- T426 — Startup readiness no longer checks App identity or blocks launch when RepoHub is running from a non-stable app path.
+  - Technical: the backend prerequisite report stops emitting `app-identity`, and the startup wizard copy/policy now focus on workspace, Git/GitHub, Pi, and harness readiness.
+  - Risk/Migration: Screen Recording/TCC troubleshooting still uses the separate production identity helpers; no action is required for normal startup.
+
+- T427 — Improved Cockpit Details and Kanban card detail readability with clearer label/value hierarchy and more compact handling for noisy run, PR, CI, and branch metadata.
+  - Risk/Migration: none.
+
+### Fixed
+
+- T137 — Fixed the Kanban Review/PR transition helper so autonomous PR-open runs remain running instead of being falsely routed to needs-operator when no HITL review gate is selected.
+  - Technical: `--phase review-pr` now preserves scheduler run state `running`, while `--phase needs-operator` remains the explicit human-gate path; focused helper and prompt tests cover both paths.
+  - Risk/Migration: none.
+
+- T410 — Fixed Cockpit General's Largest tool results widget so compacted older non-read Pi RPC tool results keep exact byte metadata and remain eligible for the session-wide top 10.
+  - Technical: stores a tiny exact byte count before result bodies are compacted instead of retaining full historical outputs.
+  - Risk/Migration: existing already-compacted results without exact metadata remain unavailable.
+
+- T412 / PR #280 — Suppressed stale red Pi git-sync error toasts for retryable dirty-worktree rebase refusals that RepoHub will retry automatically.
+  - Technical: first dirty-rebase turn-done failure is quiet, repeated failures show one auto-dismissing info notice, and successful sync clears the transient episode.
+  - Risk/Migration: none; non-transient git failures still surface as persistent errors.
+
+- T415 — Fixed Hypa-enabled Pi RPC sessions so shell commands rewritten through Hypa can find the runtime package's `hypa` binary without requiring a global install.
+  - Technical: Hypa-enabled launches prepend Pi's temporary runtime npm `.bin` directory to the child PATH while preserving the default disabled launch path.
+  - Risk/Migration: none.
+
+- T421 — Startup readiness continue-anyway now switches cleanly to the app surface instead of leaving the setup wizard over app smoke screenshots.
+  - Technical: The render policy hides the readiness wizard once continue-anyway is active while preserving the wizard when no workspace is available.
+  - Risk/Migration: none.
+
+### Removed
+
+- T413 — Removed the dead Cockpit → General session-context toolbar so the General tab no longer shows the `Session file path unavailable/loading` fallback widget.
+  - Technical: removed `CockpitSessionToolbarModel`, `SessionContextToolbar` component, `sessionToolbar` prop, and `livePiSessionLabel`/`livePiSessionPath` selectors with no remaining readers. The four-quadrant General widget grid layout is unchanged.
+  - Risk/Migration: none.
 
 
 ## 0.1.8 — 2026-06-29
