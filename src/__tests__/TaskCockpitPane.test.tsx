@@ -432,7 +432,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(detail.textContent).toContain("Base branch");
     expect(detail.textContent).toContain("Feature branch");
     expect(detail.textContent).toContain("Task backlink in PR");
-    expect(detail.textContent).toContain("Dirty state");
+    expect(detail.textContent).not.toContain("Dirty state");
     expect(detail.textContent).toContain("e0007-t347-cockpit-details-tab-kanban-reuse");
     expect(
       within(detail)
