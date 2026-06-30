@@ -1,6 +1,7 @@
 import type { MouseEvent, ReactNode } from "react";
 import { diffWordsWithSpace } from "diff";
 import type { DiffRow, DiffRowKind } from "../lib/diffRows";
+import { SYNTAX_TOKEN_CLASS_BY_KIND, tokenizeSyntaxLine } from "../lib/syntaxHighlight";
 
 type ModifiedLineClick = (line: number, event: MouseEvent<HTMLTableCellElement>) => void;
 
@@ -21,28 +22,76 @@ function clickableNewLineProps(
 
 type RenderRow = DiffRow & { inlineSide?: "old" | "new" };
 
-function inlineDiffNodes(oldText: string, newText: string, side: "old" | "new"): ReactNode[] {
+function renderSyntaxText(
+  text: string,
+  side: "old" | "new",
+  rowIndex: number,
+  partIndex: number,
+  syntaxHighlightLanguage?: string,
+): ReactNode {
+  if (!syntaxHighlightLanguage) return text;
+  const tokens = tokenizeSyntaxLine(text, syntaxHighlightLanguage);
+  if (tokens.every((token) => !token.kind)) return text;
+  return tokens.map((token, index) =>
+    token.kind ? (
+      <span
+        key={`${side}-${rowIndex}-${partIndex}-${index}`}
+        className={SYNTAX_TOKEN_CLASS_BY_KIND[token.kind]}
+      >
+        {token.text}
+      </span>
+    ) : (
+      token.text
+    ),
+  );
+}
+
+function inlineDiffNodes(
+  oldText: string,
+  newText: string,
+  side: "old" | "new",
+  rowIndex: number,
+  syntaxHighlightLanguage?: string,
+): ReactNode[] {
   return diffWordsWithSpace(oldText, newText).flatMap((part, index) => {
     if (part.added && side === "old") return [];
     if (part.removed && side === "new") return [];
     const changed = (side === "old" && part.removed) || (side === "new" && part.added);
+    const content = renderSyntaxText(part.value, side, rowIndex, index, syntaxHighlightLanguage);
     return [
       changed ? (
         <span key={index} className={`read-only-diff-inline ${side}`}>
-          {part.value}
+          {content}
         </span>
       ) : (
-        part.value
+        content
       ),
     ];
   });
 }
 
-function renderText(row: RenderRow, side: "old" | "new"): ReactNode {
+function renderText(
+  row: RenderRow,
+  side: "old" | "new",
+  rowIndex: number,
+  syntaxHighlightLanguage?: string,
+): ReactNode {
   if (row.kind === "changed" || row.inlineSide) {
-    return inlineDiffNodes(row.oldText, row.newText, row.inlineSide ?? side);
+    return inlineDiffNodes(
+      row.oldText,
+      row.newText,
+      row.inlineSide ?? side,
+      rowIndex,
+      syntaxHighlightLanguage,
+    );
   }
-  return side === "old" ? row.oldText : row.newText;
+  return renderSyntaxText(
+    side === "old" ? row.oldText : row.newText,
+    side,
+    rowIndex,
+    0,
+    syntaxHighlightLanguage,
+  );
 }
 
 function unifiedRows(rows: DiffRow[]): RenderRow[] {
@@ -59,10 +108,12 @@ function SplitSideTable({
   rows,
   side,
   onModifiedLineNumberClick,
+  syntaxHighlightLanguage,
 }: {
   rows: DiffRow[];
   side: "old" | "new";
   onModifiedLineNumberClick?: ModifiedLineClick;
+  syntaxHighlightLanguage?: string;
 }) {
   return (
     <table
@@ -94,7 +145,7 @@ function SplitSideTable({
               <td
                 className={`read-only-diff-text read-only-diff-text-${side} read-only-diff-${side}-side${changed ? " changed" : ""}`}
               >
-                <pre>{renderText(row, side)}</pre>
+                <pre>{renderText(row, side, index, syntaxHighlightLanguage)}</pre>
               </td>
             </tr>
           );
@@ -108,22 +159,29 @@ export function DiffTable({
   rows,
   mode,
   onModifiedLineNumberClick,
+  syntaxHighlightLanguage,
 }: {
   rows: DiffRow[];
   mode: "split" | "unified" | "compact";
   onModifiedLineNumberClick?: ModifiedLineClick;
+  syntaxHighlightLanguage?: string;
 }) {
   if (mode === "split") {
     return (
       <div className="read-only-diff-split-grid">
         <div className="read-only-diff-side-scroll read-only-diff-side-scroll-old">
-          <SplitSideTable rows={rows} side="old" />
+          <SplitSideTable
+            rows={rows}
+            side="old"
+            syntaxHighlightLanguage={syntaxHighlightLanguage}
+          />
         </div>
         <div className="read-only-diff-side-scroll read-only-diff-side-scroll-new">
           <SplitSideTable
             rows={rows}
             side="new"
             onModifiedLineNumberClick={onModifiedLineNumberClick}
+            syntaxHighlightLanguage={syntaxHighlightLanguage}
           />
         </div>
       </div>
@@ -134,7 +192,10 @@ export function DiffTable({
     return (
       <>
         {unifiedRows(rows).map((row, index) => {
-          const text = row.kind === "removed" ? renderText(row, "old") : renderText(row, "new");
+          const text =
+            row.kind === "removed"
+              ? renderText(row, "old", index, syntaxHighlightLanguage)
+              : renderText(row, "new", index, syntaxHighlightLanguage);
           const lineNo = row.kind === "removed" ? row.oldLineNumber : row.newLineNumber;
           const compactKind =
             row.kind === "removed" ? "old" : row.kind === "added" ? "new" : "meta";
@@ -159,7 +220,10 @@ export function DiffTable({
     <table className="read-only-diff-static read-only-diff-static--unified">
       <tbody>
         {unifiedRows(rows).map((row, index) => {
-          const text = row.kind === "removed" ? renderText(row, "old") : renderText(row, "new");
+          const text =
+            row.kind === "removed"
+              ? renderText(row, "old", index, syntaxHighlightLanguage)
+              : renderText(row, "new", index, syntaxHighlightLanguage);
           const marker =
             row.oldLineNumber === null && row.newLineNumber === null
               ? ""

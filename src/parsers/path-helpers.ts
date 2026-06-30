@@ -16,22 +16,64 @@ export function inferLanguage(path: string) {
       return "typescript";
     case "js":
     case "jsx":
+    case "mjs":
+    case "cjs":
       return "javascript";
     case "json":
+    case "jsonc":
       return "json";
     case "md":
       return "markdown";
     case "rs":
       return "rust";
     case "css":
+    case "scss":
+    case "sass":
+    case "less":
       return "css";
     case "html":
+    case "htm":
+    case "xml":
+    case "svg":
       return "html";
     case "yml":
     case "yaml":
       return "yaml";
     case "py":
       return "python";
+    case "sh":
+    case "bash":
+    case "zsh":
+    case "fish":
+      return "shell";
+    case "toml":
+    case "ini":
+    case "conf":
+    case "cfg":
+      return "toml";
+    case "sql":
+      return "sql";
+    case "go":
+      return "go";
+    case "rb":
+      return "ruby";
+    case "php":
+      return "php";
+    case "java":
+      return "java";
+    case "kt":
+    case "kts":
+      return "kotlin";
+    case "c":
+    case "h":
+      return "c";
+    case "cc":
+    case "cpp":
+    case "cxx":
+    case "hpp":
+      return "cpp";
+    case "swift":
+      return "swift";
     default:
       return "plaintext";
   }

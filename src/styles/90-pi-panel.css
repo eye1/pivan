@@ -709,6 +709,37 @@
   background: rgba(63, 185, 80, 0.42);
 }
 
+.task-cockpit-diff-pane .syntax-token-comment {
+  color: #7f8c8d;
+  font-style: italic;
+}
+
+.task-cockpit-diff-pane .syntax-token-string {
+  color: #d6b67d;
+}
+
+.task-cockpit-diff-pane .syntax-token-number,
+.task-cockpit-diff-pane .syntax-token-literal {
+  color: #9cdcfe;
+}
+
+.task-cockpit-diff-pane .syntax-token-keyword {
+  color: #c586c0;
+  font-weight: 600;
+}
+
+.task-cockpit-diff-pane .syntax-token-property {
+  color: #8ecae6;
+}
+
+.task-cockpit-diff-pane .syntax-token-tag {
+  color: #6bb6ff;
+}
+
+.task-cockpit-diff-pane .syntax-token-punctuation {
+  color: #d7d7a8;
+}
+
 .read-only-diff-empty-side,
 .read-only-diff-static {
   width: 100%;

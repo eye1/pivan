@@ -33,6 +33,58 @@ describe("ReadOnlyDiffViewer", () => {
     expect(viewer.querySelector(".read-only-diff-inline.new")?.textContent).toBe("9");
   });
 
+  it("renders syntax tokens only when explicitly enabled", () => {
+    render(
+      <ReadOnlyDiffViewer
+        original={"const value = 8;"}
+        modified={"const value = 9;"}
+        splitView={false}
+        enableSyntaxHighlight
+        syntaxHighlightLanguage="typescript"
+      />,
+    );
+
+    const viewer = screen.getByTestId("read-only-diff-viewer");
+    expect(viewer.className).toContain("read-only-diff-viewer--syntax-highlighted");
+    expect(viewer.querySelector(".syntax-token-keyword")?.textContent).toBe("const");
+    expect(
+      viewer.querySelector(".read-only-diff-inline.new .syntax-token-number")?.textContent,
+    ).toBe("9");
+  });
+
+  it("keeps non-cockpit callers plaintext by default", () => {
+    render(
+      <ReadOnlyDiffViewer
+        original={"const value = 8;"}
+        modified={"const value = 9;"}
+        splitView={false}
+        syntaxHighlightLanguage="typescript"
+      />,
+    );
+
+    const viewer = screen.getByTestId("read-only-diff-viewer");
+    expect(viewer.className).not.toContain("read-only-diff-viewer--syntax-highlighted");
+    expect(viewer.querySelector(".syntax-token-keyword")).toBeNull();
+    expect(viewer.querySelector(".read-only-diff-inline.new")?.textContent).toBe("9");
+  });
+
+  it("falls back to plaintext for unsupported languages", () => {
+    render(
+      <ReadOnlyDiffViewer
+        original={"alpha"}
+        modified={"beta"}
+        splitView={false}
+        enableSyntaxHighlight
+        syntaxHighlightLanguage="plaintext"
+      />,
+    );
+
+    const viewer = screen.getByTestId("read-only-diff-viewer");
+    expect(viewer.className).not.toContain("read-only-diff-viewer--syntax-highlighted");
+    expect(viewer.querySelector(".syntax-token-keyword")).toBeNull();
+    expect(screen.getByText("beta")).toBeDefined();
+  });
+
   it("uses a static empty-side fallback so deletions render as removed lines", () => {
     render(<ReadOnlyDiffViewer original={"removed\ncontent"} modified="" splitView />);
 

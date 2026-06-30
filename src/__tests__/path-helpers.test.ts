@@ -170,6 +170,14 @@ describe("inferLanguage", () => {
     expect(inferLanguage("/ws/config.json")).toBe("json");
   });
 
+  it("infers practical syntax-highlight languages for common code/config files", () => {
+    expect(inferLanguage("/ws/script.sh")).toBe("shell");
+    expect(inferLanguage("/ws/query.sql")).toBe("sql");
+    expect(inferLanguage("/ws/server.go")).toBe("go");
+    expect(inferLanguage("/ws/settings.toml")).toBe("toml");
+    expect(inferLanguage("/ws/styles.scss")).toBe("css");
+  });
+
   it("defaults to plaintext", () => {
     expect(inferLanguage("/ws/unknown.xyz")).toBe("plaintext");
   });

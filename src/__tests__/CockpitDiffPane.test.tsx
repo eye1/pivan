@@ -13,6 +13,8 @@ const { mockReadOnlyDiffViewer } = vi.hoisted(() => ({
       testId?: string;
       hunkDiffPayload?: unknown;
       onModifiedLineNumberClick?: unknown;
+      enableSyntaxHighlight?: boolean;
+      syntaxHighlightLanguage?: string;
     }) => (
       <div
         data-testid={props.testId ?? "mock-read-only-diff-viewer"}
@@ -21,6 +23,8 @@ const { mockReadOnlyDiffViewer } = vi.hoisted(() => ({
         data-split-view={String(props.splitView)}
         data-has-line-click={String(Boolean(props.onModifiedLineNumberClick))}
         data-has-hunk-payload={String(Boolean(props.hunkDiffPayload))}
+        data-enable-syntax-highlight={String(Boolean(props.enableSyntaxHighlight))}
+        data-syntax-highlight-language={props.syntaxHighlightLanguage ?? ""}
       />
     ),
   ),
@@ -109,6 +113,8 @@ describe("CockpitDiffPane component", () => {
     expect(diff.getAttribute("data-modified")).toBe("modified content");
     expect(diff.getAttribute("data-split-view")).toBe("false");
     expect(diff.getAttribute("data-has-line-click")).toBe("false");
+    expect(diff.getAttribute("data-enable-syntax-highlight")).toBe("true");
+    expect(diff.getAttribute("data-syntax-highlight-language")).toBe("typescript");
     expect(screen.queryByText(/Click line numbers to add review comments/)).toBeNull();
     expect(screen.getByText("All edits")).toBeDefined();
   });

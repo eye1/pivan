@@ -4,6 +4,7 @@ import { relativeTime, workspaceRelativePath } from "../utils";
 import { EmptyState } from "../sharedComponents";
 import { canShowAllEdits, DIFF_EDIT_WINDOW_SIZE } from "../lib/cockpit";
 import { useEditWindow } from "../hooks/useEditWindow";
+import { inferLanguage } from "../parsers";
 import { ReadOnlyDiffViewer } from "./ReadOnlyDiffViewer";
 
 // CockpitDiffPane
@@ -26,6 +27,7 @@ export function CockpitDiffPane({
     return files.find((candidate) => candidate.path === selection.path) ?? null;
   }, [selection, files]);
   const edits = selectedFile?.edits ?? [];
+  const selectedLanguage = selectedFile ? inferLanguage(selectedFile.path) : "plaintext";
   const canShowTotalDiff = canShowAllEdits(edits);
   const {
     visibleEdits,
@@ -147,6 +149,8 @@ export function CockpitDiffPane({
           splitView={false}
           className={usePiToolHunkDiff ? "pi-tool-diff-cockpit" : undefined}
           testId={usePiToolHunkDiff ? "pi-tool-diff-cockpit" : "cockpit-read-only-diff-viewer"}
+          enableSyntaxHighlight
+          syntaxHighlightLanguage={selectedLanguage}
           hunkDiffPayload={
             usePiToolHunkDiff && selectedEdit
               ? {

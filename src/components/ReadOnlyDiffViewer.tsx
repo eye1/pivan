@@ -1,4 +1,4 @@
-import type { MouseEvent } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import { DiffTable } from "./DiffTable";
 import {
   buildDiffRows,
@@ -9,6 +9,11 @@ import {
   lineCount,
   rowsWithContext,
 } from "../lib/diffRows";
+import {
+  supportsSyntaxHighlight,
+  SYNTAX_TOKEN_CLASS_BY_KIND,
+  tokenizeSyntaxLine,
+} from "../lib/syntaxHighlight";
 import type { PiRpcDiffPayload } from "../types";
 
 function clickableNewLineProps(
@@ -22,14 +27,35 @@ function clickableNewLineProps(
   };
 }
 
+function renderSyntaxText(
+  text: string,
+  lineIndex: number,
+  syntaxHighlightLanguage?: string,
+): ReactNode {
+  if (!syntaxHighlightLanguage) return text;
+  const tokens = tokenizeSyntaxLine(text, syntaxHighlightLanguage);
+  if (tokens.every((token) => !token.kind)) return text;
+  return tokens.map((token, index) =>
+    token.kind ? (
+      <span key={`empty-${lineIndex}-${index}`} className={SYNTAX_TOKEN_CLASS_BY_KIND[token.kind]}>
+        {token.text}
+      </span>
+    ) : (
+      token.text
+    ),
+  );
+}
+
 function EmptySideDiff({
   original,
   modified,
   onModifiedLineNumberClick,
+  syntaxHighlightLanguage,
 }: {
   original: string;
   modified: string;
   onModifiedLineNumberClick?: (line: number, event: MouseEvent<HTMLTableCellElement>) => void;
+  syntaxHighlightLanguage?: string;
 }) {
   const isDeletion = original.length > 0 && modified.length === 0;
   const value = isDeletion ? original : modified;
@@ -57,7 +83,7 @@ function EmptySideDiff({
               </td>
               <td className="read-only-diff-marker">{isDeletion ? "−" : "+"}</td>
               <td className="read-only-diff-text">
-                <pre>{line}</pre>
+                <pre>{renderSyntaxText(line, index, syntaxHighlightLanguage)}</pre>
               </td>
             </tr>
           );
@@ -78,6 +104,8 @@ export function ReadOnlyDiffViewer({
   maxRenderableChars = DEFAULT_DIFF_MAX_RENDERABLE_CHARS,
   onModifiedLineNumberClick,
   hunkDiffPayload,
+  enableSyntaxHighlight = false,
+  syntaxHighlightLanguage,
 }: {
   original: string;
   modified: string;
@@ -89,15 +117,22 @@ export function ReadOnlyDiffViewer({
   maxRenderableChars?: number;
   onModifiedLineNumberClick?: (line: number, event: MouseEvent<HTMLTableCellElement>) => void;
   hunkDiffPayload?: PiRpcDiffPayload;
+  enableSyntaxHighlight?: boolean;
+  syntaxHighlightLanguage?: string;
 }) {
   const totalLines = lineCount(original) + lineCount(modified);
   const totalChars = original.length + modified.length;
   const tooLarge = totalLines > maxRenderableLines || totalChars > maxRenderableChars;
   const hasEmptySide = original.length === 0 || modified.length === 0;
   const effectiveSplitView = splitView && !hasEmptySide;
+  const effectiveSyntaxHighlightLanguage =
+    enableSyntaxHighlight && supportsSyntaxHighlight(syntaxHighlightLanguage)
+      ? syntaxHighlightLanguage
+      : undefined;
   const rootClassName = [
     "read-only-diff-viewer",
     effectiveSplitView ? "read-only-diff-viewer--split" : "read-only-diff-viewer--unified",
+    effectiveSyntaxHighlightLanguage ? "read-only-diff-viewer--syntax-highlighted" : undefined,
     className,
   ]
     .filter(Boolean)
@@ -126,6 +161,7 @@ export function ReadOnlyDiffViewer({
           rows={rows}
           mode={effectiveSplitView ? "split" : "unified"}
           onModifiedLineNumberClick={onModifiedLineNumberClick}
+          syntaxHighlightLanguage={effectiveSyntaxHighlightLanguage}
         />
       </div>
     );
@@ -138,6 +174,7 @@ export function ReadOnlyDiffViewer({
           original={original}
           modified={modified}
           onModifiedLineNumberClick={onModifiedLineNumberClick}
+          syntaxHighlightLanguage={effectiveSyntaxHighlightLanguage}
         />
       </div>
     );
@@ -151,6 +188,7 @@ export function ReadOnlyDiffViewer({
         rows={rows}
         mode={effectiveSplitView ? "split" : "unified"}
         onModifiedLineNumberClick={onModifiedLineNumberClick}
+        syntaxHighlightLanguage={effectiveSyntaxHighlightLanguage}
       />
     </div>
   );
