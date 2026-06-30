@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import type { CiMonitorRecord, TaskSummary } from "../../types";
 import type { KanbanCard } from "../../lib/kanbanBoard";
-import { TaskStatusBadge } from "../../sharedComponents";
 import {
   deriveKanbanSessionTraceability,
   deriveSingleCardDispatcherEligibility,
@@ -90,9 +89,6 @@ export function KanbanCardView({
             {card.epicTag}
           </span>
           <span className="kanban-card-title">{task.slug}</span>
-          <span className="kanban-card-status">
-            <TaskStatusBadge task={task} />
-          </span>
           {card.overlays.locked ? (
             <span
               className="task-lock-indicator"

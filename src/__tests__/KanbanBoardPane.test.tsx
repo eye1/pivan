@@ -172,7 +172,8 @@ describe("KanbanBoardPane", () => {
     const projectionCard = screen.getByText("projection-board").closest("article")!;
     expect(within(projectionCard).queryByText("Lane")).toBeNull();
     expect(within(projectionCard).queryByText("Task status")).toBeNull();
-    expect(within(projectionCard).getByText("Active")).toBeDefined();
+    expect(within(projectionCard).queryByText("Active")).toBeNull();
+    expect(within(projectionCard).queryByText("Not started")).toBeNull();
     expect(screen.getByLabelText("Coding lane")).toBeDefined();
     const qaCard = screen.getByText("qa-task").closest("article")!;
     expect(within(qaCard).getByText("E0008")).toBeDefined();

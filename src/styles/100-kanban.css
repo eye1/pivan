@@ -252,6 +252,7 @@
 }
 
 .kanban-card-title {
+  flex: 1;
   min-width: 0;
   color: var(--text-main);
   font-size: 12px;
@@ -259,18 +260,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.kanban-card-status {
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-}
-
-.kanban-card-title-row .task-status-badge {
-  padding: 1px 6px;
-  font-size: 10px;
-  line-height: 1.35;
 }
 
 .kanban-detail-grid {
