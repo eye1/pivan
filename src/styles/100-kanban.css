@@ -275,29 +275,61 @@
 
 .kanban-detail-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 7px;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
 }
 
-.kanban-detail-grid > div {
+.kanban-detail-status-grid {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+
+.kanban-detail-field {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 4px;
+  border: 1px solid rgba(93, 97, 108, 0.48);
+  border-radius: 9px;
+  background: rgba(25, 27, 32, 0.38);
+  padding: 7px 8px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.025);
+}
+
+.kanban-detail-field-wide {
+  grid-column: 1 / -1;
 }
 
 .kanban-detail-grid dt {
-  color: var(--text-soft);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  color: var(--text-dim, var(--text-soft));
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.065em;
+  line-height: 1.2;
   text-transform: uppercase;
 }
 
 .kanban-detail-grid dd {
   margin: 0;
   color: var(--text-main);
+  font-size: 12px;
+  line-height: 1.35;
   overflow-wrap: anywhere;
+}
+
+.kanban-detail-field-noisy dd,
+.kanban-detail-metadata-grid dd {
+  font-size: 11px;
+  line-height: 1.38;
+}
+
+.kanban-detail-status-grid dd {
+  color: var(--text-heading);
+  font-weight: 650;
+}
+
+.kanban-detail-branch-grid dd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  font-size: 11px;
 }
 
 .kanban-branch-state {

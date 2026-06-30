@@ -315,6 +315,7 @@ describe("KanbanBoardPane", () => {
     const scrollRegion = within(detail).getByLabelText("Kanban task detail content");
     expect(closeButton.closest("header")?.className).toBe("kanban-detail-header");
     expect(scrollRegion.contains(closeButton)).toBe(false);
+    expect(scrollRegion.classList.contains("kanban-detail-content-kanban")).toBe(true);
     expect(within(detail).getByText("Task brief")).toBeDefined();
     expect(
       within(detail).getByText("Make metadata easy to review from the detail rail."),
@@ -331,7 +332,10 @@ describe("KanbanBoardPane", () => {
       ),
     ).toBe(true);
     expect(nextStepHeading).toBeDefined();
-    expect(within(detail).getByText(/PR \/ CI \/ review state/)).toBeDefined();
+    const prStateLabel = within(detail).getByText(/PR \/ CI \/ review state/);
+    expect(
+      prStateLabel.closest(".kanban-detail-field")?.classList.contains("kanban-detail-field-wide"),
+    ).toBe(true);
     expect(within(detail).queryByText("Substate")).toBeNull();
     expect(within(detail).queryByText("Guardrails and blockers")).toBeNull();
     expect(within(detail).getByText("Review and branch context")).toBeDefined();
@@ -357,6 +361,12 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText("Task-specific allowed actions")).toBeNull();
     expect(within(detail).getByText("Raw transitions and warnings")).toBeDefined();
     expect(within(detail).getByText("Resume with the PR detail rail.")).toBeDefined();
+    expect(
+      within(detail)
+        .getByText("Resume prompt")
+        .closest(".kanban-detail-field")
+        ?.classList.contains("kanban-detail-field-noisy"),
+    ).toBe(true);
     expect(within(detail).getByText("Trace entry 19:50.")).toBeDefined();
     expect(within(detail).getByText("e0007-test")).toBeDefined();
     fireEvent.click(within(detail).getByText("Raw transitions and warnings"));

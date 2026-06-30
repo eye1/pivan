@@ -407,6 +407,8 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Details/i }));
     const detail = screen.getByLabelText("Cockpit task detail");
+    const detailContent = within(detail).getByLabelText("Cockpit task detail content");
+    expect(detailContent.classList.contains("kanban-detail-content-cockpit")).toBe(true);
     expect(detail.textContent).toContain("Task brief");
     expect(detail.textContent).toContain("Reuse Kanban detail rendering inside Cockpit.");
     expect(detail.textContent).not.toContain("What's left:");
@@ -419,6 +421,12 @@ describe("TaskCockpitPane — with data", () => {
     expect(within(detail).getByRole("button", { name: "kanban.md" })).toBeTruthy();
     expect(detail.textContent).toContain("Operator next step");
     expect(detail.textContent).toContain("Keep implementing the Cockpit Details tab.");
+    expect(
+      within(detail)
+        .getByText("Evidence")
+        .closest(".kanban-detail-field")
+        ?.classList.contains("kanban-detail-field-wide"),
+    ).toBe(true);
     expect(detail.textContent).toContain("Review and branch context");
     expect(detail.textContent).toContain("Repo");
     expect(detail.textContent).toContain("Base branch");
@@ -426,6 +434,12 @@ describe("TaskCockpitPane — with data", () => {
     expect(detail.textContent).toContain("Task backlink in PR");
     expect(detail.textContent).toContain("Dirty state");
     expect(detail.textContent).toContain("e0007-t347-cockpit-details-tab-kanban-reuse");
+    expect(
+      within(detail)
+        .getByText("Feature branch")
+        .closest(".kanban-detail-field")
+        ?.classList.contains("kanban-detail-field-noisy"),
+    ).toBe(true);
     expect(detail.textContent).not.toContain("Advanced branch diagnostics");
     expect(detail.textContent).not.toContain("Deploy target");
     expect(detail.textContent).not.toContain("Target confidence");

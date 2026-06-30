@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { CiMonitorRecord, MultiRepoGitStatus, TaskSummary } from "../../types";
 import type { KanbanCard } from "../../lib/kanbanBoard";
 import { buildKanbanAutonomyPolicy } from "../../lib/kanbanAutonomy";
@@ -32,6 +33,25 @@ export type KanbanTaskDetailContentProps = {
   mode?: KanbanTaskDetailContentMode;
   className?: string;
 };
+
+function DetailField({
+  label,
+  children,
+  className,
+  valueClassName,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+  valueClassName?: string;
+}) {
+  return (
+    <div className={["kanban-detail-field", className].filter(Boolean).join(" ")}>
+      <dt>{label}</dt>
+      <dd className={valueClassName}>{children}</dd>
+    </div>
+  );
+}
 
 export function KanbanTaskDetailContent({
   card,
@@ -78,7 +98,14 @@ export function KanbanTaskDetailContent({
     ...autonomy.gates,
     ...(metadata?.warnings ?? []),
   ];
-  const scrollClassName = ["kanban-detail-scroll", className].filter(Boolean).join(" ");
+  const scrollClassName = [
+    "kanban-detail-scroll",
+    "kanban-detail-content",
+    `kanban-detail-content-${mode}`,
+    className,
+  ]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div
@@ -96,18 +123,9 @@ export function KanbanTaskDetailContent({
           />
         </div>
         <dl className="kanban-detail-grid kanban-detail-status-grid">
-          <div>
-            <dt>Task status</dt>
-            <dd>{metadataText(task.statusText, "unknown")}</dd>
-          </div>
-          <div>
-            <dt>Checklist progress</dt>
-            <dd>{task.progressPercent ?? 0}%</dd>
-          </div>
-          <div>
-            <dt>Current lane</dt>
-            <dd>{currentLaneLabel(card)}</dd>
-          </div>
+          <DetailField label="Task status">{metadataText(task.statusText, "unknown")}</DetailField>
+          <DetailField label="Checklist progress">{task.progressPercent ?? 0}%</DetailField>
+          <DetailField label="Current lane">{currentLaneLabel(card)}</DetailField>
         </dl>
       </section>
 
@@ -158,18 +176,17 @@ export function KanbanTaskDetailContent({
       <section className="kanban-detail-section">
         <h3>Operator next step</h3>
         <p className="kanban-next-action-callout">{nextActionText}</p>
-        <dl className="kanban-detail-grid">
-          <div>
-            <dt>Run state</dt>
-            <dd>{schedulerState}</dd>
-          </div>
-          <div>
-            <dt>Last outcome</dt>
-            <dd>{metadataText(scheduler?.lastOutcome)}</dd>
-          </div>
-          <div>
-            <dt>PR / CI / review state</dt>
-            <dd className="kanban-pr-state-row">
+        <dl className="kanban-detail-grid kanban-detail-metadata-grid">
+          <DetailField label="Run state">{schedulerState}</DetailField>
+          <DetailField label="Last outcome" className="kanban-detail-field-wide">
+            {metadataText(scheduler?.lastOutcome)}
+          </DetailField>
+          <DetailField
+            label="PR / CI / review state"
+            className="kanban-detail-field-wide"
+            valueClassName="kanban-pr-state-row"
+          >
+            <span>
               {branchPr.prHref ? (
                 <a
                   className="kanban-pr-link"
@@ -187,55 +204,42 @@ export function KanbanTaskDetailContent({
                 {branchPr.prStateLabel}
                 {branchPr.prCiLabel !== "—" ? ` · CI ${branchPr.prCiLabel}` : ""}
               </span>
-            </dd>
-          </div>
-          <div>
-            <dt>CI monitor</dt>
-            <dd>
-              {ciMonitorRecord ? (
-                <span
-                  className={ciMonitorRecord.state === "failed" ? "kanban-error-text" : undefined}
-                >
-                  {ciMonitorRecord.summary} · checked {ciMonitorRecord.checkedAt}
-                  {ciMonitorRecord.error ? ` · ${ciMonitorRecord.error}` : ""}
-                </span>
-              ) : (
-                "No monitor result yet"
-              )}
-            </dd>
-          </div>
-          <div>
-            <dt>Pi session</dt>
-            <dd>{metadataText(scheduler?.piSession ?? traceability.reason)}</dd>
-          </div>
-          <div>
-            <dt>Evidence</dt>
-            <dd>{evidenceText}</dd>
-          </div>
-          <div>
-            <dt>Last updated</dt>
-            <dd>{metadataText(metadata?.lastUpdated)}</dd>
-          </div>
-          <div>
-            <dt>Run ID</dt>
-            <dd>{metadataText(scheduler?.runId)}</dd>
-          </div>
-          <div>
-            <dt>Attempt</dt>
-            <dd>{metadataText(scheduler?.attempt)}</dd>
-          </div>
-          <div>
-            <dt>Deadline</dt>
-            <dd>{metadataText(scheduler?.deadline)}</dd>
-          </div>
-          <div>
-            <dt>Last heartbeat</dt>
-            <dd>{metadataText(scheduler?.lastHeartbeat)}</dd>
-          </div>
-          <div>
-            <dt>Resume prompt</dt>
-            <dd>{metadataText(metadata?.handoffResumePrompt, "No explicit resume prompt")}</dd>
-          </div>
+            </span>
+          </DetailField>
+          <DetailField label="CI monitor" className="kanban-detail-field-wide">
+            {ciMonitorRecord ? (
+              <span
+                className={ciMonitorRecord.state === "failed" ? "kanban-error-text" : undefined}
+              >
+                {ciMonitorRecord.summary} · checked {ciMonitorRecord.checkedAt}
+                {ciMonitorRecord.error ? ` · ${ciMonitorRecord.error}` : ""}
+              </span>
+            ) : (
+              "No monitor result yet"
+            )}
+          </DetailField>
+          <DetailField label="Pi session" className="kanban-detail-field-wide">
+            {metadataText(scheduler?.piSession ?? traceability.reason)}
+          </DetailField>
+          <DetailField
+            label="Evidence"
+            className="kanban-detail-field-wide kanban-detail-field-noisy"
+          >
+            {evidenceText}
+          </DetailField>
+          <DetailField label="Last updated">{metadataText(metadata?.lastUpdated)}</DetailField>
+          <DetailField label="Run ID" className="kanban-detail-field-noisy">
+            {metadataText(scheduler?.runId)}
+          </DetailField>
+          <DetailField label="Attempt">{metadataText(scheduler?.attempt)}</DetailField>
+          <DetailField label="Deadline">{metadataText(scheduler?.deadline)}</DetailField>
+          <DetailField label="Last heartbeat">{metadataText(scheduler?.lastHeartbeat)}</DetailField>
+          <DetailField
+            label="Resume prompt"
+            className="kanban-detail-field-wide kanban-detail-field-noisy"
+          >
+            {metadataText(metadata?.handoffResumePrompt, "No explicit resume prompt")}
+          </DetailField>
         </dl>
         {ciMonitorRecord?.failingChecks.length ? (
           <ul className="kanban-detail-list warning" aria-label="Failing CI checks">
@@ -295,29 +299,22 @@ export function KanbanTaskDetailContent({
 
       <section className="kanban-detail-section">
         <h3>Review and branch context</h3>
-        <dl className="kanban-detail-grid">
-          <div>
-            <dt>Repo</dt>
-            <dd>{branchPr.repoLabel}</dd>
-          </div>
-          <div>
-            <dt>Base branch</dt>
-            <dd>{branchPr.baseBranch}</dd>
-          </div>
-          <div>
-            <dt>Feature branch</dt>
-            <dd>{branchPr.featureBranch}</dd>
-          </div>
-          <div>
-            <dt>Task backlink in PR</dt>
-            <dd>{branchPr.prTaskLinkLabel}</dd>
-          </div>
-          <div>
-            <dt>Dirty state</dt>
-            <dd className={`kanban-branch-state ${branchPr.dirtyTone}`}>
-              {branchPr.dirtyStateLabel}
-            </dd>
-          </div>
+        <dl className="kanban-detail-grid kanban-detail-branch-grid">
+          <DetailField label="Repo">{branchPr.repoLabel}</DetailField>
+          <DetailField label="Base branch">{branchPr.baseBranch}</DetailField>
+          <DetailField
+            label="Feature branch"
+            className="kanban-detail-field-wide kanban-detail-field-noisy"
+          >
+            {branchPr.featureBranch}
+          </DetailField>
+          <DetailField label="Task backlink in PR">{branchPr.prTaskLinkLabel}</DetailField>
+          <DetailField
+            label="Dirty state"
+            valueClassName={`kanban-branch-state ${branchPr.dirtyTone}`}
+          >
+            {branchPr.dirtyStateLabel}
+          </DetailField>
         </dl>
       </section>
 
