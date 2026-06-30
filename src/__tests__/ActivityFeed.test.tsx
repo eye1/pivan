@@ -269,7 +269,7 @@ describe("ActivityFeed", () => {
     );
   });
 
-  it("renders read tool results as an open-file reference instead of file contents", () => {
+  it("renders completed read tool calls as visible summaries with lazy open-file details", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "tool-use", id: "read-1", name: "read", input: { path: "src/App.tsx" }, ts: 1 },
       {
@@ -282,15 +282,58 @@ describe("ActivityFeed", () => {
       },
     ];
 
-    const { container, getByText } = renderFeed(log, false);
+    const { container, getByText, queryByText } = renderFeed(log, false);
 
     expect(container.querySelector(".pi-tool-read")).not.toBeNull();
-    expect(container.textContent).toContain("Read");
-    expect(container.textContent).toContain("src/App.tsx");
-    expect(container.textContent).toContain("1 line · 17 chars");
+    expect(container.querySelector("details.pi-tool-entry")?.hasAttribute("open")).toBe(false);
+    expect(container.querySelector("summary.pi-tool-summary")?.textContent).toContain("Read");
+    expect(container.querySelector("summary.pi-tool-summary")?.textContent).toContain(
+      "src/App.tsx",
+    );
+    expect(container.querySelector("summary.pi-tool-summary")?.textContent).toContain(
+      "1 line · 17 chars",
+    );
+    expect(queryByText("Open read file")).toBeNull();
+    fireEvent.click(container.querySelector("summary.pi-tool-summary")!);
     expect(getByText("Open read file")).toBeDefined();
     expect(container.querySelector("[data-testid='pi-code-preview']")).toBeNull();
     expect(container.textContent).not.toContain("const app = true");
+  });
+
+  it("preserves hypa_read as a read-equivalent lazy completed tool entry", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-use",
+        id: "hypa-read-1",
+        name: "hypa_read",
+        input: { path: "/ws/epics/E0007/plan.md" },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "hypa-read-1",
+        toolName: "hypa_read",
+        content: "# plan\nlarge content should stay out of the collapsed feed",
+        isError: false,
+        resultMeta: "2 lines · 54 chars",
+        ts: 2,
+      },
+    ];
+
+    const { container, getByText, queryByText } = renderFeed(log, false);
+
+    expect(container.querySelector(".pi-tool-read")).not.toBeNull();
+    expect(container.querySelector("summary.pi-tool-summary")?.textContent).toContain("Read");
+    expect(container.querySelector("summary.pi-tool-summary")?.textContent).toContain(
+      "/ws/epics/E0007/plan.md",
+    );
+    expect(queryByText("Open read file")).toBeNull();
+    expect(container.textContent).not.toContain("large content should stay out");
+
+    fireEvent.click(container.querySelector("summary.pi-tool-summary")!);
+
+    expect(getByText("Open read file")).toBeDefined();
+    expect(container.textContent).not.toContain("large content should stay out");
   });
 
   it("keeps pending edit tool diffs collapsed by default", () => {
@@ -437,7 +480,7 @@ describe("ActivityFeed", () => {
     expect(diff.textContent).toContain("new");
   });
 
-  it("renders bash tool summaries with command and result metadata", () => {
+  it("renders completed bash tool calls as visible summaries with lazy result details", () => {
     const log: PiRpcActivityEntry[] = [
       { type: "tool-use", id: "bash-1", name: "bash", input: { command: "npm test" }, ts: 1 },
       { type: "tool-result", toolUseId: "bash-1", content: "ok\ndone", isError: false, ts: 2 },
@@ -446,8 +489,19 @@ describe("ActivityFeed", () => {
     const { container } = renderFeed(log, false);
 
     expect(container.querySelector(".pi-tool-bash")).not.toBeNull();
+    expect(container.querySelector("details.pi-tool-entry")?.hasAttribute("open")).toBe(false);
+    expect(container.querySelector("summary.pi-tool-summary")?.textContent).toContain("Bash");
+    expect(container.querySelector("summary.pi-tool-summary")?.textContent).toContain("npm test");
+    expect(container.querySelector("summary.pi-tool-summary")?.textContent).toContain(
+      "2 lines · 7 chars",
+    );
+    expect(container.querySelector(".pi-bash-command")).toBeNull();
+    expect(container.textContent).not.toContain("ok\ndone");
+
+    fireEvent.click(container.querySelector("summary.pi-tool-summary")!);
+
     expect(container.querySelector(".pi-bash-command")?.textContent).toBe("$ npm test");
-    expect(container.textContent).toContain("2 lines · 7 chars");
+    expect(container.textContent).toContain("ok\ndone");
   });
 
   it("renders streaming bash tool calls as command cards", () => {

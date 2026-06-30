@@ -208,7 +208,7 @@ export function ActivityFeed({
             key={i}
             className={`pi-entry-collapsible pi-tool-entry ${toolDisplay.className}${tr.isError ? " pi-tool-error" : ""}`}
             summaryClassName="pi-entry-summary pi-tool-summary"
-            lazy={isEditTool || isWriteTool}
+            lazy
             summary={
               <>
                 <span className="pi-tool-icon">{toolDisplay.icon}</span>
