@@ -1500,6 +1500,87 @@ describe("TaskCockpitPane — with data", () => {
     expect(readInput.textContent).toContain('"path": "src/App.tsx"');
     expect(readResult.open).toBe(true);
     expect(readResult.textContent).toContain("Open read file");
+    const sections = toolBrowser?.querySelectorAll(".task-cockpit-ai-tool-call-section");
+    expect(sections).toHaveLength(2);
+    expect(toolBrowser?.querySelectorAll(".task-cockpit-ai-tool-call-section-body")).toHaveLength(
+      2,
+    );
+  });
+
+  it("renders AI Trace bash tool calls with Pi-style cards and error result state", () => {
+    renderCockpitWithAiActivity([
+      { type: "tool-use", id: "bash-1", name: "bash", input: { command: "npm test" }, ts: 1000 },
+      {
+        type: "tool-result",
+        toolUseId: "bash-1",
+        toolName: "bash",
+        content: "failed with exit code 1",
+        isError: true,
+        ts: 1001,
+      },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    fireEvent.click(screen.getByLabelText("Tool Calls 1"));
+
+    const toolBrowser = document.querySelector(".task-cockpit-ai-tool-call-browser");
+    expect(toolBrowser).toBeTruthy();
+    const bashInput = toolBrowser?.querySelector("details.pi-tool-bash") as HTMLDetailsElement;
+    expect(bashInput.open).toBe(true);
+    expect(bashInput.querySelector(".pi-bash-command")?.textContent).toContain("$ npm test");
+    const result = Array.from(toolBrowser?.querySelectorAll("details") ?? []).find((entry) =>
+      entry.textContent?.includes("Tool result"),
+    ) as HTMLDetailsElement;
+    expect(result.open).toBe(true);
+    expect(result.textContent).toContain("error");
+    expect(result.textContent).toContain("failed with exit code 1");
+    expect(screen.getAllByText("error").length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("keeps compact AI Trace tool previews expandable without losing the spacious browser layout", () => {
+    renderCockpitWithAiActivity([
+      {
+        type: "compact",
+        id: "compact-use",
+        title: "Tool: bash",
+        detail: "npm run lint",
+        meta: "compacted input",
+        originalType: "tool-use",
+        toolUseId: "compact-tool",
+        toolName: "bash",
+        ts: 1000,
+        hydrateRef: { sessionPath: "/ws/.pi/sessions/rpc-1.jsonl", toolUseId: "compact-tool" },
+      },
+      {
+        type: "compact",
+        id: "compact-result",
+        title: "Result: bash",
+        detail: "lint output preview",
+        meta: "compacted result",
+        resultMeta: "42 lines",
+        originalType: "tool-result",
+        toolUseId: "compact-tool",
+        toolName: "bash",
+        ts: 1001,
+        hydrateRef: { sessionPath: "/ws/.pi/sessions/rpc-1.jsonl", toolUseId: "compact-tool" },
+      },
+    ]);
+
+    fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
+    fireEvent.click(screen.getByLabelText("Tool Calls 1"));
+
+    const toolBrowser = document.querySelector(".task-cockpit-ai-tool-call-browser");
+    expect(
+      toolBrowser?.classList.contains("task-cockpit-ai-tool-call-browser-pending-result"),
+    ).toBe(false);
+    expect(toolBrowser?.querySelectorAll(".task-cockpit-ai-tool-call-section-body")).toHaveLength(
+      2,
+    );
+    expect(toolBrowser?.textContent).toContain("npm run lint");
+    expect(toolBrowser?.textContent).toContain("42 lines");
+    expect(
+      within(toolBrowser as HTMLElement).getAllByRole("button", { name: "Expand original" }),
+    ).toHaveLength(2);
   });
 
   it("opens Markdown links in latest assistant preview even when no task is selected", async () => {
