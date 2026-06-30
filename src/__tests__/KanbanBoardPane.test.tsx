@@ -152,7 +152,21 @@ describe("KanbanBoardPane", () => {
     expect(
       screen.queryByPlaceholderText("Search tasks, epics, status, branch, next action"),
     ).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     expect(screen.queryByText("Status and overlays")).toBeNull();
+    expect(screen.queryByText("All states")).toBeNull();
+    expect(screen.queryByText("Hide done")).toBeNull();
+    expect(screen.queryByLabelText("Status: Todo")).toBeNull();
+    expect(screen.queryByLabelText("Status: Active")).toBeNull();
+    expect(screen.queryByLabelText("Status: Done")).toBeNull();
+    expect(screen.queryByLabelText("Status: Blocked")).toBeNull();
+    expect(screen.queryByLabelText("Status: Running")).toBeNull();
+    expect(screen.queryByLabelText("Status: Needs operator")).toBeNull();
+    expect(screen.queryByLabelText("Status: High risk")).toBeNull();
+    expect(screen.queryByLabelText("Status: QA failed")).toBeNull();
+    expect(screen.queryByLabelText("Status: PR ready")).toBeNull();
+    expect(screen.getByLabelText("Epic: E0007 — repohub-gui")).toBeDefined();
+    expect(screen.getByLabelText("Lane: Coding")).toBeDefined();
     expect(screen.getByText("projection-board")).toBeDefined();
     expect(screen.getByText("metadata-parser")).toBeDefined();
     const projectionCard = screen.getByText("projection-board").closest("article")!;
@@ -217,11 +231,11 @@ describe("KanbanBoardPane", () => {
     expect(cardButton.getAttribute("title")).toContain("Lane:");
   });
 
-  it("shows a board-level empty state when filters hide every card", () => {
+  it("shows a board-level empty state when epic filters hide every card", () => {
     renderBoard();
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    fireEvent.click(screen.getByLabelText("Status: Todo"));
-    fireEvent.click(screen.getByLabelText("Status: Active"));
+    fireEvent.click(screen.getByLabelText("Epic: E0007 — repohub-gui"));
+    fireEvent.click(screen.getByLabelText("Epic: E0008 — other-epic"));
     expect(screen.getByRole("status")).toHaveTextContent(
       "No Kanban cards match the current filters. Clear filters to bring cards back.",
     );
@@ -252,7 +266,17 @@ describe("KanbanBoardPane", () => {
     expect(screen.queryByLabelText("Lane: Plan")).toBeNull();
   });
 
-  it("includes done tasks by default and supports explicit done elimination", () => {
+  it("ignores stale persisted status filters so done cards stay visible", async () => {
+    localStorage.setItem(
+      "repohub-gui.kanban-filters",
+      JSON.stringify({
+        selectedEpicIds: [],
+        selectedLaneIds: ["done"],
+        selectedStatuses: ["todo", "active"],
+        filtersCollapsed: false,
+        epicFilterTouched: false,
+      }),
+    );
     const workspace = makeRepohubWorkspaceWithTasks([
       makeTaskSummary({ id: "T001", slug: "closed-task", statusText: "✅ Done" }),
       makeTaskSummary({ id: "T002", slug: "active-task", statusText: "🟡 In progress" }),
@@ -265,11 +289,13 @@ describe("KanbanBoardPane", () => {
       onOpenArtifact,
     });
 
-    expect(screen.getByText("active-task")).toBeDefined();
+    expect(screen.queryByText("active-task")).toBeNull();
     expect(screen.getByText("closed-task")).toBeDefined();
-    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-    fireEvent.click(screen.getByLabelText("Status: Done"));
-    expect(screen.queryByText("closed-task")).toBeNull();
+    expect(screen.queryByText("Status and overlays")).toBeNull();
+    expect(screen.queryByLabelText("Status: Done")).toBeNull();
+    await waitFor(() => {
+      expect(localStorage.getItem("repohub-gui.kanban-filters")).not.toContain("selectedStatuses");
+    });
   });
 
   it("renders explicit kanban metadata and detail rail sections", () => {

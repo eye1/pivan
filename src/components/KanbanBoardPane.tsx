@@ -22,10 +22,7 @@ import {
 } from "../store/selectors/uiPrefsSelectors";
 import {
   ALL_LANE_IDS,
-  ALL_STATUS_IDS,
-  STATUS_OPTIONS,
   allEpicIds,
-  cardMatchesStatus,
   loadKanbanFilterPrefs,
   normalizePersistedLaneIds,
   persistKanbanFilterPrefs,
@@ -34,7 +31,6 @@ import {
   type ConfirmedStartDispatcherHandler,
   type KanbanFilterToolbarState,
   type KanbanTransitionDraft,
-  type StatusFilter,
   type ResumeDispatcherHandler,
 } from "./kanban/kanbanBoardUi";
 
@@ -72,9 +68,6 @@ export function KanbanBoardPane({
   const [selectedLaneIds, setSelectedLaneIds] = useState<KanbanLaneId[]>(
     () => normalizePersistedLaneIds(persistedFilters.selectedLaneIds) ?? ALL_LANE_IDS,
   );
-  const [selectedStatuses, setSelectedStatuses] = useState<StatusFilter[]>(
-    () => persistedFilters.selectedStatuses ?? ALL_STATUS_IDS,
-  );
   const [filtersCollapsed, setFiltersCollapsed] = useState(
     () => persistedFilters.filtersCollapsed ?? true,
   );
@@ -99,11 +92,10 @@ export function KanbanBoardPane({
     persistKanbanFilterPrefs({
       selectedEpicIds,
       selectedLaneIds,
-      selectedStatuses,
       filtersCollapsed,
       epicFilterTouched,
     });
-  }, [epicFilterTouched, filtersCollapsed, selectedEpicIds, selectedLaneIds, selectedStatuses]);
+  }, [epicFilterTouched, filtersCollapsed, selectedEpicIds, selectedLaneIds]);
 
   useEffect(() => {
     if (!onFilterToolbarStateChange) return;
@@ -131,11 +123,9 @@ export function KanbanBoardPane({
     () =>
       allCards.filter(
         (card) =>
-          effectiveSelectedEpicIds.includes(card.epicId) &&
-          selectedLaneIds.includes(card.laneId) &&
-          cardMatchesStatus(card, selectedStatuses),
+          effectiveSelectedEpicIds.includes(card.epicId) && selectedLaneIds.includes(card.laneId),
       ),
-    [allCards, effectiveSelectedEpicIds, selectedLaneIds, selectedStatuses],
+    [allCards, effectiveSelectedEpicIds, selectedLaneIds],
   );
   const groupedCards = useMemo(() => groupKanbanCardsByLane(filteredCards), [filteredCards]);
   const visibleLanes = useMemo(
@@ -295,34 +285,6 @@ export function KanbanBoardPane({
                   ariaLabel={`Lane: ${lane.title}`}
                   checked={selectedLaneIds.includes(lane.id)}
                   onChange={() => setSelectedLaneIds((values) => toggleValue(values, lane.id))}
-                />
-              ))}
-            </div>
-          </fieldset>
-          <fieldset>
-            <legend>Status and overlays</legend>
-            <div className="kanban-filter-row">
-              <button
-                type="button"
-                className="kanban-filter-button"
-                onClick={() => setSelectedStatuses(ALL_STATUS_IDS)}
-              >
-                All states
-              </button>
-              <button
-                type="button"
-                className="kanban-filter-button"
-                onClick={() => setSelectedStatuses(["todo", "active"])}
-              >
-                Hide done
-              </button>
-              {STATUS_OPTIONS.map((option) => (
-                <KanbanFilterToggle
-                  key={option.id}
-                  label={option.label}
-                  ariaLabel={`Status: ${option.label}`}
-                  checked={selectedStatuses.includes(option.id)}
-                  onChange={() => setSelectedStatuses((values) => toggleValue(values, option.id))}
                 />
               ))}
             </div>
