@@ -252,11 +252,11 @@ scripts/prepare_worktree.sh
 ./test-all.sh
 
 # Common individual checks:
-npm run format                        # Prettier + rustfmt
-npm run lint                          # ESLint
-npm run build                         # TypeScript + Vite build
+npm run -s format                     # Prettier + rustfmt, quiet npm wrapper
+npm run -s lint                       # ESLint
+npm run -s build                      # TypeScript + Vite build
 npm test                              # Frontend tests (Vitest headless run)
-npm run test:coverage                 # Frontend tests + coverage
+npm run -s test:coverage              # Frontend tests + coverage
 npx knip --production                 # Dead code check
 python3 scripts/check-rust-backend-guardrails.py
 cargo test --manifest-path src-tauri/Cargo.toml
@@ -271,7 +271,7 @@ RepoHub uses Vitest, not Jest. Do not add Jest-only flags such as `--runInBand`,
 | Full frontend suite                     | `npm test`                                                                               |
 | Focused test files                      | `npm test -- src/__tests__/file.test.ts src/__tests__/other.test.tsx`                    |
 | Direct Vitest focused run               | `npx vitest run src/__tests__/file.test.ts`                                              |
-| Coverage                                | `npm run test:coverage`                                                                  |
+| Coverage                                | `npm run -s test:coverage`                                                               |
 | Watch mode while developing             | `npx vitest`                                                                             |
 | CI-style sharded coverage               | `npx vitest run --coverage --shard=1/3 --reporter=blob --coverage.reporter=json-summary` |
 | Serial-ish debugging without Jest flags | `npx vitest run <files> --no-file-parallelism --maxWorkers=1`                            |
@@ -294,7 +294,7 @@ GitHub Actions also publishes the frontend and Rust coverage summaries in the jo
 
 ```bash
 # Frontend coverage summary
-npm run test:coverage
+npm run -s test:coverage
 
 # Rust coverage summary
 cargo llvm-cov --manifest-path src-tauri/Cargo.toml --summary-only

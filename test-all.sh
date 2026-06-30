@@ -14,11 +14,11 @@ python3 -m unittest discover scripts/tests
 
 echo ""
 echo "━━━ Format (Prettier + rustfmt) ━━━"
-npm run format
+npm run -s format
 
 echo ""
 echo "━━━ Frontend coverage (Vitest) ━━━"
-npm run test:coverage
+npm run -s test:coverage
 
 echo ""
 echo "━━━ Dead code (knip) ━━━"

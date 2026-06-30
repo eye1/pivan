@@ -31,10 +31,10 @@ Useful local commands from the repo root:
 
 ```bash
 git diff --check
-npm run format          # Prettier + rustfmt
-npm run format:js       # Prettier check for JS/TS/CSS/MD as configured
-npm run lint
-npm run build
+npm run -s format       # Prettier + rustfmt, quiet npm wrapper
+npm run -s format:js    # Prettier check for JS/TS/CSS/MD as configured
+npm run -s lint
+npm run -s build
 npm test                # Vitest; do not use Jest-only flags
 npx knip --production
 python3 scripts/check-rust-backend-guardrails.py

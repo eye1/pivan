@@ -6,7 +6,7 @@
 # For release/local-beta DMG handoff, use ./package-release-dmg.sh after this
 # path so the artifact is rebuilt from the installed/signed app and verified.
 cd "$(dirname "$0")"
-npm run version:check
+npm run -s version:check
 echo "🔨 Building RepoHub (release)..."
 PATH="$PATH:/Users/eyeone/.cargo/bin" npx tauri build
 echo "✅ Build complete"

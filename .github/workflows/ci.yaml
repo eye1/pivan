@@ -173,10 +173,10 @@ jobs:
           - id: lint-format-ts
             name: Lint / Format / TS Build
             command: |
-              npm run version:check
-              npm run format:js
-              npm run lint
-              npm run build
+              npm run -s version:check
+              npm run -s format:js
+              npm run -s lint
+              npm run -s build
           - id: knip
             name: Dead Code Check (knip)
             command: npx knip --production
@@ -187,7 +187,7 @@ jobs:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: package-lock.json
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       - name: Run check
         run: ${{ matrix.command }}
       - name: Summary — Lint / Format / TS Build
@@ -223,7 +223,7 @@ jobs:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: package-lock.json
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       - name: Run coverage shard
         run: npx vitest run --coverage --shard=${{ matrix.shard }}/3 --reporter=blob --coverage.reporter=json-summary
       - uses: actions/upload-artifact@v6
@@ -245,7 +245,7 @@ jobs:
           node-version: "22"
           cache: "npm"
           cache-dependency-path: package-lock.json
-      - run: npm ci
+      - run: npm ci --no-audit --no-fund
       - uses: actions/download-artifact@v7
         with:
           pattern: vitest-blob-*
@@ -295,7 +295,7 @@ jobs:
           components: clippy,rustfmt
           rust-src-dir: src-tauri
       - name: Rust format
-        run: npm run format:rust
+        run: npm run -s format:rust
       - name: Rust backend guardrails
         run: python3 scripts/check-rust-backend-guardrails.py
       - name: Clippy

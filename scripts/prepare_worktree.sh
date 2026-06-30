@@ -103,8 +103,8 @@ if [ "$missing_npm_deps" -eq 1 ]; then
   if [ "$CHECK_ONLY" -eq 1 ]; then
     fail "npm dependencies are missing or stale in this worktree; run scripts/prepare_worktree.sh"
   fi
-  info "Installing npm dependencies with npm ci"
-  npm ci
+  info "Installing npm dependencies with npm ci --no-audit --no-fund"
+  npm ci --no-audit --no-fund
 else
   info "npm dependencies look ready"
 fi
@@ -143,8 +143,8 @@ fi
 cat <<'READY'
 
 Ready for validation. Common commands:
-  npm run format && npm run lint && npm run build
-  npm run test:coverage
+  npm run -s format && npm run -s lint && npm run -s build
+  npm run -s test:coverage
   npx knip --production
   python3 scripts/check-rust-backend-guardrails.py
   cargo test --manifest-path src-tauri/Cargo.toml
