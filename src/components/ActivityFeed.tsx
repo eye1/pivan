@@ -29,7 +29,8 @@ interface ActivityFeedProps {
   onHydrateCompactEntry?: (compactId: string) => void;
 }
 
-const COMPLETED_MARKDOWN_RENDER_WINDOW = 10;
+const COMPLETED_MARKDOWN_RENDER_WINDOW = 20;
+const RECENT_VISIBLE_NON_USER_WINDOW = 60;
 
 function questionnaireProtocolSummary(payload: QuestionnairePayload) {
   const isConfirmation = isConfirmationQuestionnaire(payload);
@@ -113,7 +114,9 @@ export function ActivityFeed({
       visibleNonUserIndexes.push(i);
     }
   }
-  const recentVisibleNonUserIndexes = new Set(visibleNonUserIndexes.slice(-30));
+  const recentVisibleNonUserIndexes = new Set(
+    visibleNonUserIndexes.slice(-RECENT_VISIBLE_NON_USER_WINDOW),
+  );
   const markdownIndexes: number[] = [];
   for (let i = activityLog.length - 1; i >= 0; i--) {
     const entry = activityLog[i];

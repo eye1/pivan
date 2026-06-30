@@ -686,6 +686,8 @@ fn pi_rpc_send_raw(
     pi_rpc_send_raw_inner(session_id, json, app, state)
 }
 
+const PI_RPC_SESSION_ACTIVITY_LOAD_LIMIT: usize = 400;
+
 #[tauri::command]
 fn pi_rpc_load_session_activity(
     session_path: String,
@@ -693,7 +695,7 @@ fn pi_rpc_load_session_activity(
 ) -> Result<serde_json::Value, String> {
     pi_rpc_ops::load_session_activity(
         std::path::Path::new(&session_path),
-        200,
+        PI_RPC_SESSION_ACTIVITY_LOAD_LIMIT,
         stop_message_id.as_deref(),
     )
 }

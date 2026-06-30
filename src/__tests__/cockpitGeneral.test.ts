@@ -130,7 +130,7 @@ describe("deriveLargestExactToolResults", () => {
       isError: false,
       ts: 200 + index,
     }));
-    const filler: PiRpcActivityEntry[] = Array.from({ length: 100 }, (_, index) => ({
+    const filler: PiRpcActivityEntry[] = Array.from({ length: 200 }, (_, index) => ({
       type: "text" as const,
       delta: `message ${index}`,
       ts: 2 + index,

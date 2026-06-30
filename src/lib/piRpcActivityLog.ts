@@ -4,7 +4,7 @@ import type {
   ReadResultSizeMetadata,
 } from "../store/slices/piRpcSlice";
 
-const FULL_ACTIVITY_WINDOW = 100;
+const FULL_ACTIVITY_WINDOW = 200;
 const DIFF_ACTIVITY_WINDOW = 1000;
 const COMPACT_DETAIL_CHARS = 180;
 
@@ -241,11 +241,18 @@ function enqueueHydrateRef(
   const hydrateRef =
     hydratableEntryRef(entry) ?? (entry.type === "compact" ? entry.hydrateRef : undefined);
   if (!hydrateRef) return;
+  const keys = new Set<string>();
   const key = hydrateRefQueueKey(entry);
-  if (!key) return;
-  const queue = queues.get(key) ?? [];
-  queue.push(hydrateRef);
-  queues.set(key, queue);
+  if (key) keys.add(key);
+  if (entry.type !== "compact") {
+    const compactKey = hydrateRefQueueKey(compactActivityEntry(entry));
+    if (compactKey) keys.add(compactKey);
+  }
+  for (const queuedKey of keys) {
+    const queue = queues.get(queuedKey) ?? [];
+    queue.push(hydrateRef);
+    queues.set(queuedKey, queue);
+  }
 }
 
 function takeHydrateRef(

@@ -864,11 +864,11 @@ describe("piRpcSlice — compaction lifecycle", () => {
 // ---------------------------------------------------------------------------
 
 describe("piRpcSlice — activity log viewport compaction", () => {
-  it("keeps all activity entries and compacts only entries older than the latest 100", () => {
+  it("keeps all activity entries and compacts only entries older than the latest 200", () => {
     let state = withSession({
       s1: {
         ...emptySession(),
-        activityLog: Array.from({ length: 200 }, (_, i) => ({
+        activityLog: Array.from({ length: 400 }, (_, i) => ({
           type: "thinking" as const,
           delta: `think-${i}`,
           ts: i,
@@ -879,22 +879,22 @@ describe("piRpcSlice — activity log viewport compaction", () => {
     state = reduce(state, textReceived({ sessionId: "s1", delta: "overflow" }));
 
     const log = state.sessions["s1"].activityLog;
-    expect(log).toHaveLength(201);
-    expect(log.slice(0, 101).every((entry) => entry.type === "compact")).toBe(true);
-    expect(log.slice(101).every((entry) => entry.type !== "compact")).toBe(true);
+    expect(log).toHaveLength(401);
+    expect(log.slice(0, 201).every((entry) => entry.type === "compact")).toBe(true);
+    expect(log.slice(201).every((entry) => entry.type !== "compact")).toBe(true);
     const lastEntry = log[log.length - 1];
     expect(lastEntry.type).toBe("text");
     expect((lastEntry as { delta: string }).delta).toBe("overflow");
   });
 
-  it("does not compact entries while the latest full window has 100 entries", () => {
+  it("does not compact entries while the latest full window has 200 entries", () => {
     let state = withSession({ s1: { ...emptySession(), activityLog: [] } });
-    for (let i = 0; i < 50; i++) {
+    for (let i = 0; i < 100; i++) {
       state = reduce(state, textReceived({ sessionId: "s1", delta: `m${i}` }));
       state = reduce(state, thinkingReceived({ sessionId: "s1", delta: "..." }));
     }
     const log = state.sessions["s1"].activityLog;
-    expect(log).toHaveLength(100);
+    expect(log).toHaveLength(200);
     expect(log.every((entry) => entry.type !== "compact")).toBe(true);
   });
 
@@ -923,7 +923,7 @@ describe("piRpcSlice — activity log viewport compaction", () => {
     let state = withSession({
       s1: {
         ...emptySession(),
-        activityLog: Array.from({ length: 101 }, (_, i) => ({
+        activityLog: Array.from({ length: 201 }, (_, i) => ({
           type: "text" as const,
           delta: `assistant-${i}`,
           ts: i,
@@ -944,11 +944,55 @@ describe("piRpcSlice — activity log viewport compaction", () => {
     expect(first.type === "compact" ? first.hydrateRef?.messageId : null).toBe("message-0");
   });
 
+  it("restores durable hydrate refs onto already compacted rows from full session history", () => {
+    let state = withSession({
+      s1: {
+        ...emptySession(),
+        activityLog: [
+          {
+            type: "compact" as const,
+            id: "text:1",
+            title: "Assistant",
+            detail: "assistant-1",
+            meta: "1 line · 11 chars",
+            originalType: "text",
+            ts: 1,
+          },
+        ],
+      },
+    });
+
+    state = reduce(
+      state,
+      activityHydrateRefsRestored({
+        sessionId: "s1",
+        entries: [
+          {
+            type: "text" as const,
+            delta: "assistant-1",
+            ts: 1,
+            hydrateRef: {
+              sessionPath: "/tmp/session.jsonl",
+              lineNumber: 1,
+              messageId: "message-1",
+              blockIndex: 0,
+            },
+          },
+        ],
+      }),
+    );
+
+    expect(state.sessions["s1"].activityLog[0]).toMatchObject({
+      type: "compact",
+      hydrateRef: { messageId: "message-1" },
+    });
+  });
+
   it("restores durable hydrate refs from session history before live entries are compacted", () => {
     let state = withSession({
       s1: {
         ...emptySession(),
-        activityLog: Array.from({ length: 101 }, (_, i) => ({
+        activityLog: Array.from({ length: 201 }, (_, i) => ({
           type: "text" as const,
           delta: `assistant-${i}`,
           ts: i,
@@ -961,7 +1005,7 @@ describe("piRpcSlice — activity log viewport compaction", () => {
       activityHydrateRefsRestored({
         sessionId: "s1",
         sessionPath: "/tmp/session.jsonl",
-        entries: Array.from({ length: 101 }, (_, i) => ({
+        entries: Array.from({ length: 201 }, (_, i) => ({
           type: "text" as const,
           delta: `assistant-${i}`,
           ts: i,

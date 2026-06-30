@@ -20,7 +20,7 @@ describe("piRpcActivityLog helpers", () => {
   });
 
   it("preserves recent activity and compacts older entries", () => {
-    const log: PiRpcActivityEntry[] = Array.from({ length: 102 }, (_, index) => ({
+    const log: PiRpcActivityEntry[] = Array.from({ length: 202 }, (_, index) => ({
       type: "text",
       delta: `message ${index}`,
       ts: index,
@@ -34,7 +34,7 @@ describe("piRpcActivityLog helpers", () => {
   });
 
   it("retains compact metadata for older tool results without preserving read bodies as exact rows", () => {
-    const log: PiRpcActivityEntry[] = Array.from({ length: 101 }, (_, index) =>
+    const log: PiRpcActivityEntry[] = Array.from({ length: 201 }, (_, index) =>
       index === 0
         ? {
             type: "tool-result",
@@ -68,7 +68,7 @@ describe("piRpcActivityLog helpers", () => {
         isError: false,
         ts: 1,
       },
-      ...Array.from({ length: 100 }, (_, index) => ({
+      ...Array.from({ length: 200 }, (_, index) => ({
         type: "text" as const,
         delta: `message ${index}`,
         ts: index + 2,
