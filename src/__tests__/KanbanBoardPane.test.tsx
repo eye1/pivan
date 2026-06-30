@@ -343,7 +343,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByText("Base branch")).toBeDefined();
     expect(within(detail).getByText("Feature branch")).toBeDefined();
     expect(within(detail).getByText("Task backlink in PR")).toBeDefined();
-    expect(within(detail).getByText("Dirty state")).toBeDefined();
+    expect(within(detail).queryByText("Dirty state")).toBeNull();
     expect(within(detail).queryByText("Advanced branch diagnostics")).toBeNull();
     expect(within(detail).queryByText("Deploy target")).toBeNull();
     expect(within(detail).queryByText("Target confidence")).toBeNull();
@@ -360,13 +360,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText("Debug: full merged policy lists")).toBeNull();
     expect(within(detail).queryByText("Task-specific allowed actions")).toBeNull();
     expect(within(detail).getByText("Raw transitions and warnings")).toBeDefined();
-    expect(within(detail).getByText("Resume with the PR detail rail.")).toBeDefined();
-    expect(
-      within(detail)
-        .getByText("Resume prompt")
-        .closest(".kanban-detail-field")
-        ?.classList.contains("kanban-detail-field-noisy"),
-    ).toBe(true);
+    expect(within(detail).queryByText("Resume prompt")).toBeNull();
     expect(within(detail).getByText("Trace entry 19:50.")).toBeDefined();
     expect(within(detail).getByText("e0007-test")).toBeDefined();
     fireEvent.click(within(detail).getByText("Raw transitions and warnings"));
@@ -989,8 +983,6 @@ describe("KanbanBoardPane", () => {
     const detail = screen.getByLabelText("Kanban task detail");
     expect(within(detail).getByText("kanban-dispatcher-workflow-1 cockpit:7")).toBeDefined();
     expect(within(detail).getByText("workflow-1")).toBeDefined();
-    expect(within(detail).getByText("2026-06-05 10:45")).toBeDefined();
-    expect(within(detail).getByText("2026-06-05 10:20")).toBeDefined();
     expect(within(detail).getByRole("button", { name: "Start task" })).toBeDisabled();
     expect(within(detail).queryByRole("button", { name: "Record success" })).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Record failure" })).toBeNull();
@@ -1062,8 +1054,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByText("Feature branch")).toBeDefined();
     expect(within(detail).getByText("e0007-t145")).toBeDefined();
     expect(within(detail).getByText("Task backlink in PR")).toBeDefined();
-    expect(within(detail).getByText("Dirty state")).toBeDefined();
-    expect(within(detail).getByText("1 dirty file")).toBeDefined();
+    expect(within(detail).queryByText("Dirty state")).toBeNull();
     expect(within(detail).queryByText("Advanced branch diagnostics")).toBeNull();
     expect(within(detail).queryByText("Matched root")).toBeNull();
     expect(within(detail).queryByText("origin/e0007-t145")).toBeNull();

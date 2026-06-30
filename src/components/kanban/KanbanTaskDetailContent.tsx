@@ -232,14 +232,6 @@ export function KanbanTaskDetailContent({
             {metadataText(scheduler?.runId)}
           </DetailField>
           <DetailField label="Attempt">{metadataText(scheduler?.attempt)}</DetailField>
-          <DetailField label="Deadline">{metadataText(scheduler?.deadline)}</DetailField>
-          <DetailField label="Last heartbeat">{metadataText(scheduler?.lastHeartbeat)}</DetailField>
-          <DetailField
-            label="Resume prompt"
-            className="kanban-detail-field-wide kanban-detail-field-noisy"
-          >
-            {metadataText(metadata?.handoffResumePrompt, "No explicit resume prompt")}
-          </DetailField>
         </dl>
         {ciMonitorRecord?.failingChecks.length ? (
           <ul className="kanban-detail-list warning" aria-label="Failing CI checks">
@@ -309,12 +301,6 @@ export function KanbanTaskDetailContent({
             {branchPr.featureBranch}
           </DetailField>
           <DetailField label="Task backlink in PR">{branchPr.prTaskLinkLabel}</DetailField>
-          <DetailField
-            label="Dirty state"
-            valueClassName={`kanban-branch-state ${branchPr.dirtyTone}`}
-          >
-            {branchPr.dirtyStateLabel}
-          </DetailField>
         </dl>
       </section>
 
