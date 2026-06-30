@@ -933,8 +933,53 @@
 .task-cockpit-ai-tool-call-browser {
   flex: 1 1 auto;
   min-height: 0;
-  align-content: start;
+  display: flex;
+  flex-direction: column;
+  align-content: stretch;
+  overflow: hidden;
+}
+
+.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-section {
+  min-height: 0;
+}
+
+.task-cockpit-ai-tool-call-browser
+  > .task-cockpit-tool-call-section:not(.task-cockpit-tool-call-result) {
+  flex: 0 1 auto;
+  max-height: min(36%, 18rem);
   overflow: auto;
+}
+
+.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result > .pi-entry-collapsible {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.task-cockpit-ai-tool-call-browser
+  > .task-cockpit-tool-call-result
+  > .pi-entry-collapsible
+  > .pi-entry-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result .pi-entry-pre {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
 }
 
 .task-cockpit-tool-call-body pre {

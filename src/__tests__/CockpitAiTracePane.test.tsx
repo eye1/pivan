@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { ComponentProps } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
@@ -71,6 +73,72 @@ describe("CockpitAiTracePane", () => {
       (screen.getByRole("button", { name: "Show latest AI message" }) as HTMLButtonElement)
         .disabled,
     ).toBe(true);
+  });
+
+  it("keeps tool-call result content in the expandable AI Trace body before scrolling", () => {
+    renderAiTracePane({
+      activityLog: [
+        {
+          type: "tool-use",
+          id: "bash-1",
+          name: "bash",
+          input: { command: "printf 'large result'" },
+          ts: 1000,
+        },
+        {
+          type: "tool-result",
+          toolUseId: "bash-1",
+          toolName: "bash",
+          content: Array.from({ length: 60 }, (_, index) => `result line ${index + 1}`).join("\n"),
+          isError: false,
+          resultMeta: "60 lines · 891 chars",
+          ts: 1001,
+        },
+      ],
+      enabledCategories: { assistant: false, thinking: false, tool: true },
+    });
+
+    const card = document.querySelector(".task-cockpit-ai-message-card");
+    const body = card?.querySelector(".task-cockpit-ai-message-body");
+    const footer = card?.querySelector(".task-cockpit-ai-message-actions");
+    const browser = body?.querySelector(".task-cockpit-ai-tool-call-browser");
+    const sections = Array.from(browser?.children ?? []);
+    const resultSection = browser?.querySelector(".task-cockpit-tool-call-result");
+    const resultDetails = resultSection?.querySelector("details") as HTMLDetailsElement | null;
+
+    expect(body?.nextElementSibling).toBe(footer);
+    expect(sections).toHaveLength(2);
+    expect(sections[0].textContent).toContain("Input");
+    expect(sections[1]).toBe(resultSection);
+    expect(resultDetails?.open).toBe(true);
+    expect(resultSection?.querySelector(".pi-entry-pre")?.textContent).toContain("result line 60");
+  });
+
+  it("keeps AI Trace result-panel scroll ownership scoped to the selected tool call", () => {
+    const css = readFileSync(resolve(__dirname, "../styles/50-task-cockpit.css"), "utf-8");
+
+    expect(css).toContain(`.task-cockpit-ai-tool-call-browser {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-content: stretch;
+  overflow: hidden;
+}`);
+    expect(css).toContain(`.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}`);
+    expect(css).toContain("max-height: min(36%, 18rem);");
+    expect(css)
+      .toContain(`.task-cockpit-ai-tool-call-browser > .task-cockpit-tool-call-result .pi-entry-pre {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}`);
   });
 
   it("keeps compact hydration action presentation inside the AI Trace boundary", () => {

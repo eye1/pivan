@@ -3,17 +3,23 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
 describe("Cockpit Diff layout CSS", () => {
-  it("keeps Latest AI content scrollable above a non-scrolling footer", () => {
+  it("keeps Latest AI content flexible above a non-scrolling footer", () => {
     const css = readFileSync(resolve(__dirname, "../styles/50-task-cockpit.css"), "utf-8");
     const bodyRule = css.match(/\.task-cockpit-ai-message-body\s*\{[^}]*\}/)?.[0] ?? "";
     const footerRule = css.match(/\.task-cockpit-ai-message-actions\s*\{[^}]*\}/)?.[0] ?? "";
     const toolBrowserRule = css.match(/\.task-cockpit-ai-tool-call-browser\s*\{[^}]*\}/)?.[0] ?? "";
+    const toolResultRule =
+      css.match(
+        /\.task-cockpit-ai-tool-call-browser > \.task-cockpit-tool-call-result\s*\{[^}]*\}/,
+      )?.[0] ?? "";
 
     expect(bodyRule).toContain("flex: 1 1 auto;");
     expect(bodyRule).toContain("min-height: 0;");
     expect(bodyRule).toContain("overflow: hidden;");
     expect(footerRule).toContain("flex: 0 0 auto;");
-    expect(toolBrowserRule).toContain("overflow: auto;");
+    expect(toolBrowserRule).toContain("overflow: hidden;");
+    expect(toolResultRule).toContain("flex: 1 1 auto;");
+    expect(toolResultRule).toContain("overflow: hidden;");
   });
 
   it("keeps the Diff tab as a left/right split until narrow mobile widths", () => {
