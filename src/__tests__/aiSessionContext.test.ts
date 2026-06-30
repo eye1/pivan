@@ -108,7 +108,7 @@ describe("deriveAiSessionContext", () => {
         type: "tool-use",
         id: "agent-command",
         name: "read",
-        input: { file_path: "/workspace/.agents/commands/rh-verify.md" },
+        input: { file_path: "/workspace/.agents/commands/rh-hygiene.md" },
         ts: 11.5,
       },
       {
@@ -134,7 +134,7 @@ describe("deriveAiSessionContext", () => {
 
     expect(context.contextLoads).toEqual([
       expect.objectContaining({ kind: "skill", name: "ast-grep", readCount: 1 }),
-      expect.objectContaining({ kind: "command", name: "rh-verify", readCount: 1 }),
+      expect.objectContaining({ kind: "command", name: "rh-hygiene", readCount: 1 }),
       expect.objectContaining({ kind: "command", name: "session-audit", readCount: 1 }),
       expect.objectContaining({ kind: "command", name: "code-review", readCount: 1 }),
     ]);
@@ -439,14 +439,14 @@ describe("deriveAiSessionContext", () => {
         type: "tool-use",
         id: "hypa-read-command",
         name: "hypa_read",
-        input: { path: "/ws/.agents/commands/rh-verify.md" },
+        input: { path: "/ws/.agents/commands/rh-research.md" },
         ts: 5,
       },
       {
         type: "tool-result",
         toolUseId: "hypa-read-command",
         toolName: "hypa_read",
-        filePath: "/ws/.agents/commands/rh-verify.md",
+        filePath: "/ws/.agents/commands/rh-research.md",
         content: "command content",
         isError: false,
         readSize: { lines: 5, chars: 30, bytes: 30, label: "5 lines · 30 chars" },
@@ -463,7 +463,7 @@ describe("deriveAiSessionContext", () => {
       }),
     ]);
     expect(context.contextLoads).toEqual([
-      expect.objectContaining({ kind: "command", name: "rh-verify", readCount: 1 }),
+      expect.objectContaining({ kind: "command", name: "rh-research", readCount: 1 }),
       expect.objectContaining({ kind: "skill", name: "rh-gh-git", readCount: 1 }),
     ]);
     expect(context.markdownReadTotalSize).toEqual(

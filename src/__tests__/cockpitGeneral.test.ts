@@ -302,14 +302,14 @@ describe("deriveLargestExactFileReads", () => {
         type: "tool-use",
         id: "command",
         name: "hypa_read",
-        input: { file_path: "/ws/.agents/commands/rh-verify.md" },
+        input: { file_path: "/ws/.agents/commands/rh-hygiene.md" },
         ts: 7,
       },
       {
         type: "tool-result",
         toolUseId: "command",
         toolName: "hypa_read",
-        filePath: "/ws/.agents/commands/rh-verify.md",
+        filePath: "/ws/.agents/commands/rh-hygiene.md",
         content: "retained command output",
         exactResultBytes: 3000,
         isError: false,
@@ -326,7 +326,7 @@ describe("deriveLargestExactFileReads", () => {
     expect(result.totalExactSizeLabel).toBe("13 KB");
     expect(result.rows.map((row) => row.filePath)).toEqual([
       "/ws/src/App.tsx",
-      "/ws/.agents/commands/rh-verify.md",
+      "/ws/.agents/commands/rh-hygiene.md",
       "/ws/.agents/skills/rh-task/SKILL.md",
       "/ws/task/plan.md",
     ]);

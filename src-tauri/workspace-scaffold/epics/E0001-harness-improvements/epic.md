@@ -2,7 +2,7 @@
 
 # Epic — Harness improvements
 
-**Status:** 🟡 In progress
+**Status:** 🔵 Active — ongoing
 
 ## Goal
 

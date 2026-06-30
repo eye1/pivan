@@ -5,7 +5,7 @@ Read-only guardrail for CI and local checks. It validates:
 - core harness files exist and are non-empty
 - AGENTS.md is the only root context file
 - .agents/skills/** is the only operational skill tree
-- .agents/commands/** contains retained command docs
+- .agents/commands/** contains the retained command docs
 - legacy Claude-specific source paths are absent
 - every epic is listed in README.md exactly once
 - every epic has canonical **Status:** metadata in epic.md
@@ -36,12 +36,8 @@ EXPECTED_SKILL_FILES = [
     Path("rh-resolve-conflicts/SKILL.md"),
 ]
 EXPECTED_COMMAND_FILES = [
-    Path("rh-audit.md"),
     Path("rh-hygiene.md"),
-    Path("rh-idea.md"),
-    Path("rh-report.md"),
     Path("rh-research.md"),
-    Path("rh-verify.md"),
 ]
 
 

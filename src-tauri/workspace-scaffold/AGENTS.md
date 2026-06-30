@@ -6,7 +6,7 @@
 
 ## Operational skills and retained commands — USE THESE
 
-Core RepoHub task/epic/state/conflict guidance lives in `.agents/skills/` as the canonical Agent Skills layout. Retained operator-facing command docs live in `.agents/commands/` only for `rh-audit`, `rh-hygiene`, `rh-idea`, `rh-report`, `rh-research`, and `rh-verify`.
+Core RepoHub task/epic/state/conflict guidance lives in `.agents/skills/` as the canonical Agent Skills layout. Retained operator-facing command docs live in `.agents/commands/` only for `rh-hygiene` and `rh-research`.
 
 ### Baseline skill reads for traceability
 
@@ -16,27 +16,28 @@ At session start or resume in this workspace, explicitly read these skill docs w
 
 The task-state sweep is not optional at natural breakpoints — it is **mandatory** at these specific triggers:
 
-| Trigger |
-|---|
-| Before switching tasks |
-| Before ending a session |
+| Trigger                                                 |
+| ------------------------------------------------------- |
+| Before switching tasks                                  |
+| Before ending a session                                 |
 | After a significant decision that changes plan or scope |
+
 ---
 
 ## Files in This Workspace
 
-| File / Folder   | Purpose                                                                                                                                                    |
-|---|---|
-| `epics/`        | Epic folders — each contains `epic.md`, `INDEX.md`, and task subfolders                                                                                    |
-| `README.md`     | Master index of all epics — update whenever an epic is added, completed, or its status changes                                                             |
-| `repos/`        | Local clones of all repos (e.g. `repos/km-payment`)                                                                                                        |
-| `epics/*/repos.md` | Per-epic repo catalog/router: relevant repo paths, branch names, commands, quirks, and required repo-local docs. Read the active epic's catalog when present. |
-| `scripts/`      | Permanent workspace tooling organized by audience: `agent/` task-state/lifecycle tools, `ci/` GitHub Actions entrypoints, `bootstrap/`, `hygiene/`, and `tests/`. |
-| `.githooks/`    | Optional local git hooks. Hooks are never auto-installed; operators opt in explicitly.                                                                       |
-| `tmp/`          | One-shot temp scripts, downloads, WIP — NOT committed as permanent tooling                                                                                 |
-| `audits/`       | Dated audit artifacts (e.g. `2026-04-07-001.md`) — produced by `/rh-audit`                                                                                 |
-| `reports/`      | Dated report artifacts (e.g. `2026-04-09-001.md`) — produced by `/rh-report`                                                                               |
-| `repohub-gui/` | Pointer to the dedicated RepoHub GUI source repo. Local source clone convention: `repos/repohub-gui`                                                        |
+| File / Folder      | Purpose                                                                                                                                                           |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `epics/`           | Epic folders — each contains `epic.md`, `INDEX.md`, and task subfolders                                                                                           |
+| `README.md`        | Master index of all epics — update whenever an epic is added, completed, or its status changes                                                                    |
+| `repos/`           | Local clones of all repos (e.g. `repos/km-payment`)                                                                                                               |
+| `epics/*/repos.md` | Per-epic repo catalog/router: relevant repo paths, branch names, commands, quirks, and required repo-local docs. Read the active epic's catalog when present.     |
+| `scripts/`         | Permanent workspace tooling organized by audience: `agent/` task-state/lifecycle tools, `ci/` GitHub Actions entrypoints, `bootstrap/`, `hygiene/`, and `tests/`. |
+| `.githooks/`       | Optional local git hooks. Hooks are never auto-installed; operators opt in explicitly.                                                                            |
+| `tmp/`             | One-shot temp scripts, downloads, WIP — NOT committed as permanent tooling                                                                                        |
+| `audits/`          | Dated audit artifacts (e.g. `2026-04-07-001.md`)                                                                                                                  |
+| `reports/`         | Dated report artifacts (e.g. `2026-04-09-001.md`)                                                                                                                 |
+| `repohub-gui/`     | Pointer to the dedicated RepoHub GUI source repo. Local source clone convention: `repos/repohub-gui`                                                              |
 
 ### Task folder structure
 
@@ -69,15 +70,18 @@ Blocked by: E000N/TNNN — <reason>
 ```
 
 **Placement:**
+
 - Task-level block (entire task blocked): place directly under the `## Status:` line
 - Phase-level block (one phase blocked, rest can proceed): place under the phase heading
 
 **Multiple blockers:** one line each.
 
 **INDEX.md:** When a task has a `Blocked by:` line, its INDEX.md Status cell must include the blocker reference so status summaries can surface it without reading checklist files:
+
 ```
 🟡 Phase 4 blocked — ⛔ E0006/T008
 ```
+
 ---
 
 ### Fleet-ops epics
@@ -90,10 +94,10 @@ The agent maintains a persistent memory store at `.agents/memory/`. Use it only 
 
 **Working conventions and rules belong in AGENTS.md, not memory.** Rules in AGENTS.md benefit all developers. Only put things in memory that are personal to a specific developer or too ephemeral/project-specific to be a standing rule.
 
-| Memory type | Use for |
-|---|---|
-| `user` | Developer role, expertise, preferences — personalises responses |
-| `project` | Ongoing initiatives, decisions, deadlines — context behind current work |
+| Memory type | Use for                                                                       |
+| ----------- | ----------------------------------------------------------------------------- |
+| `user`      | Developer role, expertise, preferences — personalises responses               |
+| `project`   | Ongoing initiatives, decisions, deadlines — context behind current work       |
 | `reference` | Where to find things in external systems (Linear, dashboards, Slack channels) |
 
 `MEMORY.md` is the index — always loaded into context. Task files (`plan.md`, `trace.md`, `checklist.md`) are scoped to a single task. Memory is workspace-wide across all sessions.
@@ -107,6 +111,7 @@ Friction capture (operator corrections, retries, wrong approaches, scope discove
 ### Task workflow
 
 Use the `rh-epic` skill workflow to enter a scope, then the `rh-task` skill workflow to create or manage tasks within it. Key rules:
+
 - Write `plan.md` **before** touching code. Write `trace.md` **during/after**.
 - Update `checklist.md` and `trace.md` immediately after **each action** — never batch updates to the end of a session.
 - `checklist.md` reflects only current state — no version narratives or history. That goes in `trace.md`.
@@ -140,4 +145,3 @@ Do not auto-install this hook; it is intentionally opt-in.
 ### Bash compatibility
 
 All `.sh` scripts in `scripts/` must be **bash 3.2 compatible** (macOS ships bash 3.2 — bash 4+ features fail silently).
-
