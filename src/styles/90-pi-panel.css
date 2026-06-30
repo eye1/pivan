@@ -709,34 +709,34 @@
   background: rgba(63, 185, 80, 0.42);
 }
 
-.task-cockpit-diff-pane .syntax-token-comment {
+.read-only-diff-viewer--syntax-highlighted .syntax-token-comment {
   color: #7f8c8d;
   font-style: italic;
 }
 
-.task-cockpit-diff-pane .syntax-token-string {
+.read-only-diff-viewer--syntax-highlighted .syntax-token-string {
   color: #d6b67d;
 }
 
-.task-cockpit-diff-pane .syntax-token-number,
-.task-cockpit-diff-pane .syntax-token-literal {
+.read-only-diff-viewer--syntax-highlighted .syntax-token-number,
+.read-only-diff-viewer--syntax-highlighted .syntax-token-literal {
   color: #9cdcfe;
 }
 
-.task-cockpit-diff-pane .syntax-token-keyword {
+.read-only-diff-viewer--syntax-highlighted .syntax-token-keyword {
   color: #c586c0;
   font-weight: 600;
 }
 
-.task-cockpit-diff-pane .syntax-token-property {
+.read-only-diff-viewer--syntax-highlighted .syntax-token-property {
   color: #8ecae6;
 }
 
-.task-cockpit-diff-pane .syntax-token-tag {
+.read-only-diff-viewer--syntax-highlighted .syntax-token-tag {
   color: #6bb6ff;
 }
 
-.task-cockpit-diff-pane .syntax-token-punctuation {
+.read-only-diff-viewer--syntax-highlighted .syntax-token-punctuation {
   color: #d7d7a8;
 }
 
