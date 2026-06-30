@@ -8,30 +8,12 @@ describe("Cockpit Diff layout CSS", () => {
     const bodyRule = css.match(/\.task-cockpit-ai-message-body\s*\{[^}]*\}/)?.[0] ?? "";
     const footerRule = css.match(/\.task-cockpit-ai-message-actions\s*\{[^}]*\}/)?.[0] ?? "";
     const toolBrowserRule = css.match(/\.task-cockpit-ai-tool-call-browser\s*\{[^}]*\}/)?.[0] ?? "";
-    const sectionBodyRule =
-      css.match(/\.task-cockpit-ai-tool-call-section-body\s*\{[^}]*\}/)?.[0] ?? "";
-    const aiPreRule =
-      css.match(
-        /\.task-cockpit-ai-tool-call-browser \.pi-code-preview,[\s\S]*?\.task-cockpit-ai-tool-call-browser pre\s*\{[^}]*\}/,
-      )?.[0] ?? "";
-    const generalToolPreRules =
-      css
-        .match(
-          /\.task-cockpit-tool-call-body:not\(\.task-cockpit-ai-tool-call-browser\) pre\s*\{[^}]*\}/g,
-        )
-        ?.join("\n") ?? "";
 
     expect(bodyRule).toContain("flex: 1 1 auto;");
     expect(bodyRule).toContain("min-height: 0;");
     expect(bodyRule).toContain("overflow: hidden;");
     expect(footerRule).toContain("flex: 0 0 auto;");
-    expect(toolBrowserRule).toContain("grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);");
-    expect(toolBrowserRule).toContain("overflow: hidden;");
-    expect(sectionBodyRule).toContain("flex: 1 1 auto;");
-    expect(sectionBodyRule).toContain("min-height: 0;");
-    expect(sectionBodyRule).toContain("overflow: auto;");
-    expect(aiPreRule).toContain("max-height: none;");
-    expect(generalToolPreRules).toContain("max-height: 180px;");
+    expect(toolBrowserRule).toContain("overflow: auto;");
   });
 
   it("keeps the Diff tab as a left/right split until narrow mobile widths", () => {

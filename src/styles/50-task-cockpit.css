@@ -933,62 +933,12 @@
 .task-cockpit-ai-tool-call-browser {
   flex: 1 1 auto;
   min-height: 0;
-  display: grid;
-  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
-  align-content: stretch;
-  overflow: hidden;
-}
-
-.task-cockpit-ai-tool-call-browser-pending-result {
-  grid-template-rows: minmax(0, 1fr) auto;
-}
-
-.task-cockpit-ai-tool-call-section {
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid #2d2f34;
-  border-radius: 8px;
-  background: #121315;
-}
-
-.task-cockpit-ai-tool-call-section-label {
-  flex: 0 0 auto;
-  padding: 6px 8px 4px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
-}
-
-.task-cockpit-ai-tool-call-section-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: auto;
-  padding: 6px 8px 8px;
-}
-
-.task-cockpit-ai-tool-call-section-body > .pi-entry-collapsible {
-  min-height: 0;
-}
-
-.task-cockpit-ai-tool-call-section-body > .pi-entry-collapsible[open] {
-  display: flex;
-  flex-direction: column;
-}
-
-.task-cockpit-ai-tool-call-section-body > .pi-entry-collapsible[open] > .pi-entry-body {
-  flex: 1 1 auto;
-  min-height: 0;
+  align-content: start;
   overflow: auto;
 }
 
-.task-cockpit-ai-tool-call-browser .pi-code-preview,
-.task-cockpit-ai-tool-call-browser .pi-static-diff,
-.task-cockpit-ai-tool-call-browser pre {
-  max-height: none;
-}
-
-.task-cockpit-ai-tool-call-browser pre,
-.task-cockpit-tool-call-body:not(.task-cockpit-ai-tool-call-browser) pre {
+.task-cockpit-tool-call-body pre {
+  max-height: 180px;
   margin: 0;
   overflow: auto;
   border: 1px solid #393b40;
@@ -1000,11 +950,6 @@
   white-space: pre-wrap;
 }
 
-.task-cockpit-tool-call-body:not(.task-cockpit-ai-tool-call-browser) pre {
-  max-height: 180px;
-}
-
-.task-cockpit-ai-tool-call-pending-result,
 .task-cockpit-tool-call-result.pending {
   color: var(--text-dim);
 }

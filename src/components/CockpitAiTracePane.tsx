@@ -96,65 +96,55 @@ export function CockpitAiTracePane({
   }
 
   function renderToolActivity(item: AiActivityToolCallItem) {
-    const hasResult = Boolean(item.resultEntry || item.resultCompactEntry);
-    const browserClassName = `task-cockpit-tool-call-body task-cockpit-ai-tool-call-browser${
-      hasResult ? "" : " task-cockpit-ai-tool-call-browser-pending-result"
-    }`;
     return (
-      <div className={browserClassName}>
-        <section className="task-cockpit-tool-call-section task-cockpit-ai-tool-call-section">
-          <strong className="task-cockpit-ai-tool-call-section-label">Input</strong>
-          <div className="task-cockpit-ai-tool-call-section-body">
-            {item.inputEntry ? (
-              <ActivityEntry
-                entry={item.inputEntry}
-                isStreaming={false}
-                collapsed={false}
-                defaultExpandedToolContent={true}
-                isPendingTool={item.status === "running"}
-                isRunning={isLivePiRpcRunning}
-                onHydrateCompactEntry={onHydrateCompactEntry}
-              />
-            ) : item.streamingEntry ? (
-              <ActivityEntry
-                entry={item.streamingEntry}
-                isStreaming={true}
-                collapsed={false}
-                defaultExpandedToolContent={true}
-                isRunning={isLivePiRpcRunning}
-              />
-            ) : (
-              <>
-                <pre className="pi-entry-pre">{item.inputPreview}</pre>
-                {renderCompactHydrationAction(item.inputCompactEntry)}
-              </>
-            )}
-          </div>
-        </section>
-        <section className="task-cockpit-tool-call-section task-cockpit-tool-call-result task-cockpit-ai-tool-call-section">
-          <strong className="task-cockpit-ai-tool-call-section-label">Result</strong>
-          <div className="task-cockpit-ai-tool-call-section-body">
-            {item.resultEntry ? (
-              <ActivityEntry
-                entry={item.resultEntry}
-                isStreaming={false}
-                collapsed={false}
-                defaultExpandedToolContent={true}
-                isRunning={isLivePiRpcRunning}
-                onHydrateCompactEntry={onHydrateCompactEntry}
-              />
-            ) : item.resultCompactEntry ? (
-              <>
-                <pre className="pi-entry-pre">{item.resultPreview}</pre>
-                {renderCompactHydrationAction(item.resultCompactEntry)}
-              </>
-            ) : (
-              <span className="task-cockpit-ai-tool-call-pending-result">
-                Waiting for Pi RPC result…
-              </span>
-            )}
-          </div>
-        </section>
+      <div className="task-cockpit-tool-call-body task-cockpit-ai-tool-call-browser">
+        <div className="task-cockpit-tool-call-section">
+          <strong>Input</strong>
+          {item.inputEntry ? (
+            <ActivityEntry
+              entry={item.inputEntry}
+              isStreaming={false}
+              collapsed={false}
+              defaultExpandedToolContent={true}
+              isPendingTool={item.status === "running"}
+              isRunning={isLivePiRpcRunning}
+              onHydrateCompactEntry={onHydrateCompactEntry}
+            />
+          ) : item.streamingEntry ? (
+            <ActivityEntry
+              entry={item.streamingEntry}
+              isStreaming={true}
+              collapsed={false}
+              defaultExpandedToolContent={true}
+              isRunning={isLivePiRpcRunning}
+            />
+          ) : (
+            <>
+              <pre className="pi-entry-pre">{item.inputPreview}</pre>
+              {renderCompactHydrationAction(item.inputCompactEntry)}
+            </>
+          )}
+        </div>
+        <div className="task-cockpit-tool-call-section task-cockpit-tool-call-result">
+          <strong>Result</strong>
+          {item.resultEntry ? (
+            <ActivityEntry
+              entry={item.resultEntry}
+              isStreaming={false}
+              collapsed={false}
+              defaultExpandedToolContent={true}
+              isRunning={isLivePiRpcRunning}
+              onHydrateCompactEntry={onHydrateCompactEntry}
+            />
+          ) : item.resultCompactEntry ? (
+            <>
+              <pre className="pi-entry-pre">{item.resultPreview}</pre>
+              {renderCompactHydrationAction(item.resultCompactEntry)}
+            </>
+          ) : (
+            <span>Waiting for Pi RPC result…</span>
+          )}
+        </div>
       </div>
     );
   }

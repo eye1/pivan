@@ -143,6 +143,18 @@ export function ActivityFeed({
     if (skip.has(i)) continue;
     const entry = activityLog[i];
 
+    if (
+      entry.type === "tool-call-streaming" &&
+      activityLog.some(
+        (candidate, candidateIndex) =>
+          candidateIndex > i &&
+          ((candidate.type === "tool-use" && candidate.id === entry.id) ||
+            (candidate.type === "tool-result" && candidate.toolUseId === entry.id)),
+      )
+    ) {
+      continue;
+    }
+
     // ── Tool-use + tool-result pairing ──
     if (entry.type === "tool-use" && "id" in entry) {
       const tu = entry as PiRpcActivityEntry & {

@@ -522,6 +522,53 @@ describe("ActivityFeed", () => {
     expect(container.textContent).toContain("streaming…");
   });
 
+  it("replaces completed streamed tool calls with a collapsed completed summary", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-call-streaming",
+        id: "s1",
+        name: "bash",
+        partialArgs: '{"command":"npm test -- --runInBand"}',
+        ts: 1,
+      },
+      {
+        type: "tool-use",
+        id: "s1",
+        name: "bash",
+        input: { command: "npm test -- --runInBand" },
+        ts: 2,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "s1",
+        toolName: "bash",
+        content: "ok\ndone",
+        isError: false,
+        ts: 3,
+      },
+    ];
+
+    const { container, queryByText } = renderFeed(log, false);
+    const completedTool = container.querySelector("details.pi-tool-entry.pi-tool-bash");
+
+    expect(container.textContent).not.toContain("streaming…");
+    expect(completedTool?.hasAttribute("open")).toBe(false);
+    expect(completedTool?.querySelector("summary")?.textContent).toContain("Bash");
+    expect(completedTool?.querySelector("summary")?.textContent).toContain(
+      "npm test -- --runInBand",
+    );
+    expect(completedTool?.querySelector("summary")?.textContent).toContain("2 lines · 7 chars");
+    expect(container.querySelector(".pi-bash-command")).toBeNull();
+    expect(queryByText("ok")).toBeNull();
+
+    fireEvent.click(completedTool!.querySelector("summary")!);
+
+    expect(container.querySelector(".pi-bash-command")?.textContent).toBe(
+      "$ npm test -- --runInBand",
+    );
+    expect(container.textContent).toContain("ok\ndone");
+  });
+
   it("renders streaming write tool calls with a lightweight content preview", () => {
     const log: PiRpcActivityEntry[] = [
       {
