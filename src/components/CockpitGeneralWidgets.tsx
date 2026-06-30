@@ -254,6 +254,11 @@ export function CockpitGeneralWidgets({
                 aria-label="Largest tool result totals"
               >
                 <span className="cockpit-session-widget-count">{largestToolResultsShownLabel}</span>
+                {largestToolResults.exactResultCount > 0 ? (
+                  <span className="cockpit-session-widget-count">
+                    Total {largestToolResults.totalExactSizeLabel}
+                  </span>
+                ) : null}
                 {largestToolResults.unavailableResultCount > 0 ? (
                   <span className="cockpit-session-widget-count">
                     {largestToolResults.unavailableResultCount} session result

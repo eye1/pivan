@@ -22,6 +22,8 @@ export interface LargestToolResultsModel {
   completedResultCount: number;
   exactResultCount: number;
   unavailableResultCount: number;
+  totalExactBytes: number;
+  totalExactSizeLabel: string;
 }
 
 interface ToolUseSnapshot {
@@ -292,10 +294,13 @@ export function deriveLargestExactToolResults(
 
   rows.sort((left, right) => right.bytes - left.bytes || right.ts - left.ts);
   const exactResultCount = rows.length;
+  const totalExactBytes = rows.reduce((total, row) => total + row.bytes, 0);
   return {
     rows: rows.slice(0, limit),
     completedResultCount,
     exactResultCount,
     unavailableResultCount,
+    totalExactBytes,
+    totalExactSizeLabel: formatBytes(totalExactBytes),
   };
 }

@@ -1209,9 +1209,9 @@ describe("TaskCockpitPane — with data", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /General/i }));
 
-    expect(screen.getByLabelText("Largest tool result totals").textContent).toContain(
-      "10 of 12 exact shown",
-    );
+    const largestToolTotals = screen.getByLabelText("Largest tool result totals").textContent;
+    expect(largestToolTotals).toContain("10 of 12 exact shown");
+    expect(largestToolTotals).toContain("Total 78 B");
     const largestToolRows = document.querySelectorAll(
       ".task-cockpit-largest-results-widget .task-cockpit-tool-call",
     );
@@ -1278,6 +1278,7 @@ describe("TaskCockpitPane — with data", () => {
 
     const largestToolWidget = document.querySelector(".task-cockpit-largest-results-widget");
     expect(largestToolWidget?.textContent).toContain("1 exact shown");
+    expect(largestToolWidget?.textContent).toContain("Total 4.0 KB");
     expect(largestToolWidget?.textContent).toContain("1 session result size unavailable");
     expect(largestToolWidget?.textContent).toContain("4.0 KB");
     expect(largestToolWidget?.textContent).toContain("older compacted output preview");

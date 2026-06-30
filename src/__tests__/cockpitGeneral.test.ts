@@ -45,6 +45,8 @@ describe("deriveLargestExactToolResults", () => {
     expect(result.completedResultCount).toBe(1);
     expect(result.exactResultCount).toBe(1);
     expect(result.unavailableResultCount).toBe(0);
+    expect(result.totalExactBytes).toBe(2);
+    expect(result.totalExactSizeLabel).toBe("2 B");
     expect(result.rows.map((row) => row.name)).toEqual(["bash"]);
     expect(result.rows[0]).toEqual(expect.objectContaining({ bytes: 2, sizeLabel: "2 B" }));
   });
@@ -102,6 +104,8 @@ describe("deriveLargestExactToolResults", () => {
 
     expect(result.rows).toHaveLength(10);
     expect(result.exactResultCount).toBe(13);
+    expect(result.totalExactBytes).toBe(98);
+    expect(result.totalExactSizeLabel).toBe("98 B");
     expect(result.rows[0]).toEqual(expect.objectContaining({ bytes: 20 }));
     expect(result.rows.some((row) => row.id.includes("compact-sized"))).toBe(false);
     expect(result.rows.some((row) => row.id.includes("compact-exact"))).toBe(true);
@@ -141,6 +145,8 @@ describe("deriveLargestExactToolResults", () => {
     );
     expect(result.rows).toHaveLength(10);
     expect(result.exactResultCount).toBe(13);
+    expect(result.totalExactBytes).toBe(5078);
+    expect(result.totalExactSizeLabel).toBe("5.0 KB");
     expect(result.unavailableResultCount).toBe(0);
   });
 });
