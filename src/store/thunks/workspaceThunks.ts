@@ -24,24 +24,45 @@ import { tabsCleared } from "../slices/tabsSlice";
 import { workspaceErrorSet, sidebarViewChanged } from "../slices/uiPrefsSlice";
 import { formatError } from "../../lib/format";
 
+type WorkspaceLoadAction =
+  | ReturnType<typeof workspaceLoaded>
+  | ReturnType<typeof userSelectionCleared>
+  | ReturnType<typeof workspaceErrorSet>
+  | ReturnType<typeof directoryLoadStarted>
+  | ReturnType<typeof directoryLoaded>;
+
+async function loadWorkspaceSummary(
+  summary: WorkspaceSummary,
+  dispatch: (action: WorkspaceLoadAction) => unknown,
+) {
+  dispatch(workspaceLoaded(summary));
+  dispatch(userSelectionCleared());
+  dispatch(workspaceErrorSet(null));
+  dispatch(directoryLoadStarted(summary.root));
+  try {
+    const entries = await readWorkspaceDirectory(summary.root);
+    dispatch(directoryLoaded({ path: summary.root, entries }));
+  } catch (error) {
+    dispatch(workspaceErrorSet(formatError(error, "read root directory")));
+  }
+}
+
 export const loadWorkspaceFromCurrentDirectory = createAsyncThunk<void, void>(
   "workspace/loadFromCurrentDirectory",
   async (_unused, { dispatch }) => {
     try {
       const summary = await scanCurrentWorkspace();
-      dispatch(workspaceLoaded(summary));
-      dispatch(userSelectionCleared());
-      dispatch(workspaceErrorSet(null));
-      dispatch(directoryLoadStarted(summary.root));
-      try {
-        const entries = await readWorkspaceDirectory(summary.root);
-        dispatch(directoryLoaded({ path: summary.root, entries }));
-      } catch (error) {
-        dispatch(workspaceErrorSet(formatError(error, "read root directory")));
-      }
+      await loadWorkspaceSummary(summary, dispatch);
     } catch (error) {
       dispatch(workspaceErrorSet(formatError(error, "load workspace")));
     }
+  },
+);
+
+export const hydrateSelectedWorkspace = createAsyncThunk<void, WorkspaceSummary>(
+  "workspace/hydrateSelectedWorkspace",
+  async (summary, { dispatch }) => {
+    await loadWorkspaceSummary(summary, dispatch);
   },
 );
 
@@ -76,14 +97,7 @@ export const switchWorkspaceSelection = createAsyncThunk<void, { path: string }>
     try {
       const summary = await selectWorkspaceRoot(path);
       resetWorkspaceUi(dispatch);
-      dispatch(workspaceLoaded(summary));
-      dispatch(directoryLoadStarted(summary.root));
-      try {
-        const entries = await readWorkspaceDirectory(summary.root);
-        dispatch(directoryLoaded({ path: summary.root, entries }));
-      } catch (error) {
-        dispatch(workspaceErrorSet(formatError(error, "read root directory")));
-      }
+      await loadWorkspaceSummary(summary, dispatch);
     } catch (error) {
       dispatch(workspaceErrorSet(formatError(error, "switch workspace")));
     }
@@ -96,14 +110,7 @@ export const createScaffoldedWorkspaceSelection = createAsyncThunk<void, { path:
     try {
       const summary = await createWorkspaceScaffold(path, true);
       resetWorkspaceUi(dispatch);
-      dispatch(workspaceLoaded(summary));
-      dispatch(directoryLoadStarted(summary.root));
-      try {
-        const entries = await readWorkspaceDirectory(summary.root);
-        dispatch(directoryLoaded({ path: summary.root, entries }));
-      } catch (error) {
-        dispatch(workspaceErrorSet(formatError(error, "read root directory")));
-      }
+      await loadWorkspaceSummary(summary, dispatch);
     } catch (error) {
       dispatch(workspaceErrorSet(formatError(error, "create workspace")));
     }

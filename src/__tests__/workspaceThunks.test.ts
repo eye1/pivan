@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+  hydrateSelectedWorkspace,
   loadWorkspaceFromCurrentDirectory,
   refreshWorkspaceSummary,
 } from "../store/thunks/workspaceThunks";
@@ -95,6 +96,35 @@ describe("workspaceThunks — loadWorkspaceFromCurrentDirectory", () => {
     const state = store.getState() as RootState;
     expect(state.workspace.summary).toEqual(WS);
     expect(state.uiPrefs.workspaceError).toBeTruthy();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// hydrateSelectedWorkspace
+// ---------------------------------------------------------------------------
+
+describe("workspaceThunks — hydrateSelectedWorkspace", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("hydrates the selected workspace summary without falling back to a fresh scan", async () => {
+    const selected = makeWorkspaceSummary({ root: "/selected-workspace" });
+    mockScan.mockResolvedValue(makeWorkspaceSummary({ root: "/fallback-workspace" }));
+    mockReadDir.mockResolvedValue([
+      { name: "AGENTS.md", path: "/selected-workspace/AGENTS.md", isDirectory: false },
+    ]);
+    const store = createTestStore();
+
+    await store.dispatch(hydrateSelectedWorkspace(selected));
+
+    const state = store.getState() as RootState;
+    expect(mockScan).not.toHaveBeenCalled();
+    expect(mockReadDir).toHaveBeenCalledWith("/selected-workspace");
+    expect(state.workspace.summary?.root).toBe("/selected-workspace");
+    expect(state.workspace.directoryEntries["/selected-workspace"]).toHaveLength(1);
+    expect(state.selection.taskPath).toBeNull();
+    expect(state.uiPrefs.workspaceError).toBeNull();
   });
 });
 

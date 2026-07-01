@@ -464,31 +464,35 @@ pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
         }
     }
 
+    // 1. Durably persisted operator selection (survives relaunch on installed
+    // builds). Hydrate the in-memory slot so later calls in this session are
+    // cheap. A stale/moved persisted path is ignored so the setup wizard can
+    // recover gracefully instead of erroring. Once the operator has selected a
+    // valid workspace, that selection must win over environment/default/ancestor
+    // fallback discovery on later launches.
+    if let Some(persisted) = load_persisted_workspace_root() {
+        if is_workspace_root(&persisted) {
+            set_runtime_workspace_root(persisted.clone());
+            return Ok(persisted);
+        }
+    }
+
     // Collect candidate directories to check.
     // RepoHub source may live outside the harness/control repository, so
-    // explicit harness-root configuration must win over source-tree ancestry.
+    // explicit harness-root configuration wins over source-tree ancestry only
+    // when no valid persisted operator selection exists.
     let mut candidates: Vec<PathBuf> = Vec::new();
 
-    // 1. Environment variable override (preferred for split-repo dev/smoke).
-    // If explicitly set, treat it as authoritative: an invalid override should
-    // surface setup guidance instead of silently falling back to an unrelated
+    // 2. Environment variable override (preferred for split-repo dev/smoke when
+    // no workspace has been selected yet). If explicitly set, treat it as
+    // authoritative over weaker discovery: an invalid override should surface
+    // setup guidance instead of silently falling back to an unrelated
     // ancestor/default workspace.
     if let Ok(root) = env::var("KM_REPO_TASKS_ROOT") {
         if !root.trim().is_empty() {
             let configured = PathBuf::from(root);
             return resolve_workspace_root(&configured)
                 .map_err(|err| format!("KM_REPO_TASKS_ROOT is set but invalid: {}", err));
-        }
-    }
-
-    // 2. Durably persisted operator selection (survives relaunch on installed
-    // builds). Hydrate the in-memory slot so later calls in this session are
-    // cheap. A stale/moved persisted path is ignored so the setup wizard can
-    // recover gracefully instead of erroring.
-    if let Some(persisted) = load_persisted_workspace_root() {
-        if is_workspace_root(&persisted) {
-            set_runtime_workspace_root(persisted.clone());
-            return Ok(persisted);
         }
     }
 
@@ -2137,6 +2141,33 @@ mod tests {
         }
 
         assert_eq!(resolved.unwrap(), workspace);
+    }
+
+    #[test]
+    fn test_current_workspace_root_prefers_persisted_selection_over_env_override() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+
+        let previous_env = env::var_os("KM_REPO_TASKS_ROOT");
+        clear_runtime_workspace_root();
+
+        let selected = home.path().join("selected-workspace");
+        let fallback = home.path().join("fallback-workspace");
+        create_current_harness_root(&selected);
+        create_current_harness_root(&fallback);
+        persist_workspace_selection(&selected);
+        env::set_var("KM_REPO_TASKS_ROOT", &fallback);
+
+        let resolved = current_workspace_root();
+
+        clear_runtime_workspace_root();
+        match previous_env {
+            Some(value) => env::set_var("KM_REPO_TASKS_ROOT", value),
+            None => env::remove_var("KM_REPO_TASKS_ROOT"),
+        }
+
+        assert_eq!(resolved.unwrap(), selected);
     }
 
     #[test]

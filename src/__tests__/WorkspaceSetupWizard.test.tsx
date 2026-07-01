@@ -55,6 +55,113 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
   openUrl: (url: string) => mockOpenUrl(url),
 }));
 
+const selectedWorkspaceSummary = { root: "/workspace", epics: [], repos: [] };
+
+const selectedWorkspaceSetupState = {
+  hasWorkspace: true,
+  workspaceRoot: "/workspace",
+  validation: {
+    path: "/workspace",
+    valid: true,
+    markers: [
+      {
+        label: "AGENTS.md",
+        path: "/workspace/AGENTS.md",
+        kind: "file",
+        exists: true,
+      },
+    ],
+    errors: [],
+  },
+  recommendedPath: "/Users/dev/IdeaProjects/km-repo-tasks",
+  cloneRemote: "git@github.com:spletnik/km-repo-tasks.git",
+  cloneCommand: [
+    "git",
+    "clone",
+    "git@github.com:spletnik/km-repo-tasks.git",
+    "/Users/dev/IdeaProjects/km-repo-tasks",
+  ],
+};
+
+const readyPrerequisiteReport = {
+  checks: [
+    {
+      id: "git",
+      title: "Git",
+      severity: "required",
+      status: "passed",
+      explanation: "Git is available.",
+      command: "git --version",
+      outputSummary: "git version 2.0",
+      remediationCommand: null,
+      docsUrl: "https://example.com/docs",
+      retryable: true,
+    },
+    {
+      id: "github-ssh",
+      title: "GitHub SSH",
+      severity: "required",
+      status: "passed",
+      explanation: "GitHub SSH is ready.",
+      command: "ssh -T git@github.com",
+      outputSummary: "authenticated",
+      remediationCommand: null,
+      docsUrl: "https://example.com/ssh",
+      retryable: true,
+    },
+    {
+      id: "gh-auth",
+      title: "GitHub CLI",
+      severity: "required",
+      status: "passed",
+      explanation: "gh is authenticated.",
+      command: "gh auth status",
+      outputSummary: "Logged in",
+      remediationCommand: null,
+      docsUrl: "https://example.com/gh",
+      retryable: true,
+    },
+    {
+      id: "pi-cli",
+      title: "Pi CLI",
+      severity: "required",
+      status: "passed",
+      explanation: "Pi is installed.",
+      command: "pi --version",
+      outputSummary: "pi 1.0.0",
+      remediationCommand: null,
+      docsUrl: "https://example.com/pi",
+      retryable: true,
+    },
+    {
+      id: "harness-validation",
+      title: "Harness validation",
+      severity: "required",
+      status: "passed",
+      explanation: "Harness validation passed.",
+      command: "python3 scripts/agent/rh-validate-harness.py",
+      outputSummary: "valid",
+      remediationCommand: null,
+      docsUrl: "https://example.com/harness",
+      retryable: true,
+    },
+  ],
+  setupLog: [],
+};
+
+const readyPiReport = {
+  status: "ready",
+  summary: "Pi is ready for RepoHub AI sessions.",
+  piPath: "/usr/local/bin/pi",
+  version: "0.78.0",
+  selectedModel: "anthropic/claude-sonnet-4",
+  modelCount: 1,
+  agentDir: "/Users/dev/.pi/agent",
+  smokeCommand: "pi --tools read,grep,find,ls --no-session -p 'Reply with READY.'",
+  checks: [],
+  setupLog: [],
+};
+
 const setupState = {
   hasWorkspace: false,
   workspaceRoot: null,
@@ -115,18 +222,7 @@ describe("WorkspaceSetupWizard", () => {
       ],
       setupLog: ["Git: passed via `git --version`"],
     });
-    mockRunPiReadinessCheck.mockResolvedValue({
-      status: "ready",
-      summary: "Pi is ready for RepoHub AI sessions.",
-      piPath: "/usr/local/bin/pi",
-      version: "0.78.0",
-      selectedModel: "anthropic/claude-sonnet-4",
-      modelCount: 1,
-      agentDir: "/Users/dev/.pi/agent",
-      smokeCommand: "pi --tools read,grep,find,ls --no-session -p 'Reply with READY.'",
-      checks: [],
-      setupLog: [],
-    });
+    mockRunPiReadinessCheck.mockResolvedValue(readyPiReport);
   });
 
   it("validates and connects an existing workspace only after markers pass", async () => {
@@ -144,7 +240,10 @@ describe("WorkspaceSetupWizard", () => {
       ],
       errors: [],
     });
-    mockSelectWorkspaceRoot.mockResolvedValue({ root: "/workspace", epics: [], repos: [] });
+    mockSelectWorkspaceRoot.mockResolvedValue(selectedWorkspaceSummary);
+    mockGetSetupState
+      .mockResolvedValueOnce(setupState)
+      .mockResolvedValueOnce(selectedWorkspaceSetupState);
 
     render(<WorkspaceSetupWizard onWorkspaceReady={onWorkspaceReady} />);
 
@@ -161,7 +260,37 @@ describe("WorkspaceSetupWizard", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Use this workspace" }));
     await waitFor(() => expect(mockSelectWorkspaceRoot).toHaveBeenCalledWith("/workspace"));
-    expect(onWorkspaceReady).toHaveBeenCalledTimes(1);
+    expect(onWorkspaceReady).toHaveBeenCalledWith(selectedWorkspaceSummary);
+  });
+
+  it("refreshes setup state and clears the workspace blocker after connecting a valid selected workspace", async () => {
+    const onWorkspaceReady = vi.fn();
+    const onStartupReady = vi.fn();
+    mockRunPrerequisiteChecks.mockResolvedValue(readyPrerequisiteReport);
+    mockValidateWorkspaceRoot.mockResolvedValue(selectedWorkspaceSetupState.validation);
+    mockSelectWorkspaceRoot.mockResolvedValue(selectedWorkspaceSummary);
+    mockPickWorkspaceRoot.mockResolvedValue("/workspace");
+    mockGetSetupState
+      .mockResolvedValueOnce(setupState)
+      .mockResolvedValueOnce(selectedWorkspaceSetupState);
+
+    render(
+      <WorkspaceSetupWizard onWorkspaceReady={onWorkspaceReady} onStartupReady={onStartupReady} />,
+    );
+
+    expect(await screen.findByLabelText("Startup blockers")).toBeTruthy();
+    expect(screen.getByText(/Startup blocker:/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Choose folder…" }));
+    await screen.findByText("Workspace markers look good. You can connect this folder.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Use this workspace" }));
+
+    await waitFor(() => expect(onWorkspaceReady).toHaveBeenCalledWith(selectedWorkspaceSummary));
+    await waitFor(() => expect(onStartupReady).toHaveBeenCalledTimes(1));
+    expect(mockGetSetupState).toHaveBeenCalledTimes(2);
+    expect(screen.queryByLabelText("Startup blockers")).toBeNull();
+    expect(screen.getByText("All strict startup checks passed.")).toBeTruthy();
   });
 
   it("renders invalid workspace markers and keeps connect disabled", async () => {

@@ -11,7 +11,7 @@ import { Sidebar } from "./surfaces/Sidebar";
 import { EditorArea } from "./surfaces/EditorArea";
 import { PiSessionShellProvider } from "./surfaces/PiSessionPanel";
 import { WorkspaceSetupWizard } from "./components/WorkspaceSetupWizard";
-import { loadWorkspaceFromCurrentDirectory } from "./store/thunks/workspaceThunks";
+import { hydrateSelectedWorkspace } from "./store/thunks/workspaceThunks";
 
 import { useFileSearch } from "./hooks/useFileSearch";
 import { useWorkspaceAutoRefresh } from "./hooks/useWorkspaceAutoRefresh";
@@ -119,8 +119,8 @@ function App() {
         >
           {showStartupReadiness ? (
             <WorkspaceSetupWizard
-              onWorkspaceReady={() => {
-                void dispatch(loadWorkspaceFromCurrentDirectory());
+              onWorkspaceReady={(summary) => {
+                void dispatch(hydrateSelectedWorkspace(summary));
               }}
               onStartupReady={startupGate.markReady}
               onContinueAnyway={startupGate.continueAnyway}

@@ -7,6 +7,7 @@ import type {
   WorkspaceClonePlan,
   WorkspaceScaffoldPlan,
   WorkspaceSetupState,
+  WorkspaceSummary,
   WorkspaceValidationResult,
 } from "../types";
 import {
@@ -32,7 +33,7 @@ const UNIFIED_INSTALLER_DOCS_URL =
   "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks";
 
 type WorkspaceSetupWizardProps = {
-  onWorkspaceReady: () => void;
+  onWorkspaceReady: (summary: WorkspaceSummary) => void;
   onStartupReady?: () => void;
   onContinueAnyway?: () => void;
   continuedAnyway?: boolean;
@@ -313,6 +314,14 @@ export function WorkspaceSetupWizard({
     }
   }, [onStartupReady, setupState?.hasWorkspace, startupReadiness.ready]);
 
+  const refreshConnectedSetupState = async (summary: WorkspaceSummary) => {
+    const refreshed = await getWorkspaceSetupState();
+    setSetupState(refreshed);
+    setSelectedPath(summary.root);
+    setValidation(refreshed.validation);
+    return refreshed;
+  };
+
   const validateSelectedPath = async (path: string) => {
     const result = await validateWorkspaceRoot(path);
     setValidation(result);
@@ -362,8 +371,9 @@ export function WorkspaceSetupWizard({
     setBusy(true);
     setMessage(null);
     try {
-      await selectWorkspaceRoot(selectedPath);
-      onWorkspaceReady();
+      const summary = await selectWorkspaceRoot(selectedPath);
+      await refreshConnectedSetupState(summary);
+      onWorkspaceReady(summary);
     } catch (error) {
       setMessage(formatError(error, "connect workspace"));
     } finally {
@@ -418,8 +428,9 @@ export function WorkspaceSetupWizard({
     setBusy(true);
     setMessage(null);
     try {
-      await cloneWorkspace(clonePlan.targetPath, true, clonePlan.remote);
-      onWorkspaceReady();
+      const summary = await cloneWorkspace(clonePlan.targetPath, true, clonePlan.remote);
+      await refreshConnectedSetupState(summary);
+      onWorkspaceReady(summary);
     } catch (error) {
       setMessage(formatError(error, "clone workspace"));
     } finally {
@@ -474,8 +485,9 @@ export function WorkspaceSetupWizard({
     setBusy(true);
     setMessage(null);
     try {
-      await createWorkspaceScaffold(scaffoldPlan.targetPath, true);
-      onWorkspaceReady();
+      const summary = await createWorkspaceScaffold(scaffoldPlan.targetPath, true);
+      await refreshConnectedSetupState(summary);
+      onWorkspaceReady(summary);
     } catch (error) {
       setMessage(formatError(error, "create workspace scaffold"));
     } finally {
