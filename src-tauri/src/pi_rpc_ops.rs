@@ -5,7 +5,10 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{ChildStdin, Command, Stdio};
-use std::sync::{mpsc, Arc, Mutex};
+use std::sync::{
+    atomic::{AtomicBool, Ordering},
+    mpsc, Arc, Mutex,
+};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter, Runtime};
 
@@ -668,18 +671,41 @@ fn map_compaction_end_event(val: &serde_json::Value) -> PiRpcEvent {
 
 fn map_error_event(val: &serde_json::Value) -> PiRpcEvent {
     let error_value = val.get("error");
-    let message = error_value
-        .and_then(|e| e.get("message"))
-        .and_then(|v| v.as_str())
-        .or_else(|| error_value.and_then(|v| v.as_str()))
-        .unwrap_or("Unknown error")
-        .to_string();
+    let message = error_message_from_value(val);
 
     PiRpcEvent::Error {
         is_context_overflow: text_mentions_context_overflow(&message)
             || error_value.is_some_and(json_mentions_context_overflow),
         message,
     }
+}
+
+fn error_message_from_value(val: &serde_json::Value) -> String {
+    val.get("error")
+        .and_then(|e| {
+            e.get("message")
+                .and_then(|v| v.as_str())
+                .or_else(|| e.as_str())
+        })
+        .or_else(|| val.get("message").and_then(|v| v.as_str()))
+        .or_else(|| val.get("errorMessage").and_then(|v| v.as_str()))
+        .filter(|message| !message.trim().is_empty())
+        .unwrap_or("Unknown error")
+        .to_string()
+}
+
+fn terminal_error_message_from_stderr_line(line: &str) -> Option<String> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    let lower = trimmed.to_ascii_lowercase();
+    (lower.starts_with("error:")
+        || lower.contains("insufficient balance")
+        || lower.contains("insufficient_balance")
+        || lower.contains("402 insufficient")
+        || lower.contains("402: insufficient"))
+    .then(|| trimmed.to_string())
 }
 
 fn is_skipped_event(event: &PiRpcEvent) -> bool {
@@ -1747,7 +1773,11 @@ fn index_session_activity_tool_calls(
 fn parse_session_activity_line(line: std::io::Result<String>) -> Option<JsonValue> {
     let raw = line.ok()?;
     let val: JsonValue = serde_json::from_str(&raw).ok()?;
-    (val.get("type").and_then(|v| v.as_str()) == Some("message")).then_some(val)
+    matches!(
+        val.get("type").and_then(|v| v.as_str()),
+        Some("message" | "error" | "extension_error")
+    )
+    .then_some(val)
 }
 
 fn session_activity_should_stop(val: &JsonValue, stop_message_id: Option<&str>) -> bool {
@@ -1764,6 +1794,14 @@ fn append_session_activity_entries(
 ) {
     let message = val.get("message").unwrap_or(&JsonValue::Null);
     let ts = session_activity_ts(message, line_number);
+    if matches!(
+        val.get("type").and_then(|v| v.as_str()),
+        Some("error" | "extension_error")
+    ) {
+        append_session_error_activity(entries, val, ts);
+        return;
+    }
+
     match message.get("role").and_then(|v| v.as_str()).unwrap_or("") {
         "user" => append_user_activity(entries, message, ts),
         "assistant" => append_assistant_activity(
@@ -1797,6 +1835,18 @@ fn append_user_activity(entries: &mut Vec<JsonValue>, message: &JsonValue, ts: u
             "ts": ts,
         }));
     }
+}
+
+fn append_session_error_activity(entries: &mut Vec<JsonValue>, val: &JsonValue, ts: u64) {
+    let message = error_message_from_value(val);
+    if message.trim().is_empty() {
+        return;
+    }
+    entries.push(serde_json::json!({
+        "type": "status",
+        "status": format!("error: {message}"),
+        "ts": ts,
+    }));
 }
 
 struct SessionActivityLineContext<'a> {
@@ -2161,12 +2211,20 @@ fn run_event_loop<R: Runtime>(
 ) -> Result<(), String> {
     let stdin = child.stdin.take().ok_or("Failed to capture pi stdin")?;
     let stdout = child.stdout.take().ok_or("Failed to capture pi stdout")?;
+    let stderr = child.stderr.take().ok_or("Failed to capture pi stderr")?;
 
     register_session_handle(session_id, &state, stdin)?;
 
     let sid = session_id.to_string();
     let emitter = EventLoopEmitter::new(app_handle, sid.clone(), numeric_id);
     let state_clone = state.clone();
+    let saw_terminal_stderr_error = Arc::new(AtomicBool::new(false));
+    let stderr_emitter = emitter.clone();
+    let stderr_error_flag = saw_terminal_stderr_error.clone();
+
+    std::thread::spawn(move || {
+        run_stderr_event_loop(BufReader::new(stderr), stderr_emitter, stderr_error_flag);
+    });
 
     std::thread::spawn(move || {
         run_stdout_event_loop(
@@ -2175,6 +2233,7 @@ fn run_event_loop<R: Runtime>(
             emitter,
             state_clone,
             pi_hypa_runtime_compression_enabled,
+            saw_terminal_stderr_error,
         );
     });
 
@@ -2192,6 +2251,16 @@ struct EventLoopEmitter<R: Runtime> {
     app: AppHandle<R>,
     sid: String,
     numeric_id: u32,
+}
+
+impl<R: Runtime> Clone for EventLoopEmitter<R> {
+    fn clone(&self) -> Self {
+        Self {
+            app: self.app.clone(),
+            sid: self.sid.clone(),
+            numeric_id: self.numeric_id,
+        }
+    }
 }
 
 impl<R: Runtime> EventLoopEmitter<R> {
@@ -2612,12 +2681,35 @@ fn register_session_handle(
     Ok(())
 }
 
+fn run_stderr_event_loop<R: Runtime>(
+    stderr: impl BufRead,
+    emitter: EventLoopEmitter<R>,
+    saw_terminal_stderr_error: Arc<AtomicBool>,
+) {
+    let mut reader = stderr;
+    let mut line = String::new();
+    loop {
+        line.clear();
+        match reader.read_line(&mut line) {
+            Ok(0) => break,
+            Ok(_) => {
+                if let Some(message) = terminal_error_message_from_stderr_line(&line) {
+                    saw_terminal_stderr_error.store(true, Ordering::SeqCst);
+                    emitter.handle_error(message, false);
+                }
+            }
+            Err(_) => break,
+        }
+    }
+}
+
 fn run_stdout_event_loop<R: Runtime>(
     child: &mut std::process::Child,
     stdout: impl BufRead,
     emitter: EventLoopEmitter<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     pi_hypa_runtime_compression_enabled: bool,
+    saw_terminal_stderr_error: Arc<AtomicBool>,
 ) {
     emitter.emit_status("connecting");
     emitter.emit_status("connected");
@@ -2632,7 +2724,10 @@ fn run_stdout_event_loop<R: Runtime>(
         line.clear();
         match reader.read_line(&mut line) {
             Ok(0) => {
-                if pi_hypa_runtime_compression_enabled && !saw_stdout_event {
+                if pi_hypa_runtime_compression_enabled
+                    && !saw_stdout_event
+                    && !saw_terminal_stderr_error.load(Ordering::SeqCst)
+                {
                     emitter.handle_error(pi_hypa_startup_error_message(), false);
                 }
                 emitter.emit_status("disconnected");
@@ -2971,6 +3066,18 @@ mod tests {
             }
             other => panic!("Expected Error, got {:?}", other),
         }
+    }
+
+    #[test]
+    fn test_terminal_stderr_provider_error_is_classified() {
+        assert_eq!(
+            terminal_error_message_from_stderr_line("Error: 402 Insufficient Balance\n"),
+            Some("Error: 402 Insufficient Balance".to_string())
+        );
+        assert_eq!(
+            terminal_error_message_from_stderr_line("debug: retrying model probe"),
+            None
+        );
     }
 
     #[test]
@@ -3451,6 +3558,36 @@ mod tests {
             .unwrap()
             .contains("This repo is"));
         assert!(entries[7]["delta"].as_str().unwrap().contains("`epics/`"));
+    }
+
+    #[test]
+    fn test_load_session_activity_includes_top_level_provider_error() {
+        let dir = tempdir().unwrap();
+        let session_path = dir.path().join("provider-error.jsonl");
+        let user = serde_json::json!({
+            "type": "message",
+            "id": "user-1",
+            "message": {
+                "role": "user",
+                "timestamp": 1000,
+                "content": [{"type": "text", "text": "continue"}]
+            }
+        });
+        let error = serde_json::json!({
+            "type": "error",
+            "error": {"message": "Error: 402 Insufficient Balance"}
+        });
+        fs::write(&session_path, format!("{}\n{}\n", user, error)).unwrap();
+
+        let loaded = load_session_activity(&session_path, 20, None).unwrap();
+        let entries = loaded["entries"].as_array().unwrap();
+
+        assert_eq!(entries[0]["type"], "user-input");
+        assert_eq!(entries[1]["type"], "status");
+        assert_eq!(
+            entries[1]["status"],
+            "error: Error: 402 Insufficient Balance"
+        );
     }
 
     #[test]
