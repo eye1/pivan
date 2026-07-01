@@ -97,7 +97,7 @@ fn bridge_mode_for_env(
             BridgeMode::Full
         };
     }
-    if is_truthy(smoke_bridge) || is_truthy(dev_bridge) {
+    if is_truthy(smoke_bridge) {
         return BridgeMode::Full;
     }
     if is_falsey(capture_bridge) {
@@ -473,13 +473,29 @@ mod tests {
     }
 
     #[test]
-    fn release_full_bridge_requires_explicit_opt_in() {
+    fn release_ignores_generic_dev_bridge_flag() {
+        assert_eq!(
+            bridge_mode_for_env(false, Some("1"), None, None),
+            BridgeMode::CaptureOnly
+        );
+        assert_eq!(
+            bridge_mode_for_env(false, Some("true"), None, None),
+            BridgeMode::CaptureOnly
+        );
+        assert_eq!(
+            bridge_mode_for_env(false, Some("0"), None, None),
+            BridgeMode::CaptureOnly
+        );
+    }
+
+    #[test]
+    fn release_full_bridge_requires_explicit_smoke_opt_in() {
         assert_eq!(
             bridge_mode_for_env(false, None, Some("1"), None),
             BridgeMode::Full
         );
         assert_eq!(
-            bridge_mode_for_env(false, Some("true"), None, None),
+            bridge_mode_for_env(false, Some("1"), Some("true"), None),
             BridgeMode::Full
         );
     }
@@ -488,6 +504,10 @@ mod tests {
     fn release_capture_bridge_can_be_disabled() {
         assert_eq!(
             bridge_mode_for_env(false, Some("0"), Some("0"), Some("0")),
+            BridgeMode::Disabled
+        );
+        assert_eq!(
+            bridge_mode_for_env(false, Some("1"), None, Some("false")),
             BridgeMode::Disabled
         );
     }

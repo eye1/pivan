@@ -15,7 +15,7 @@ The bridge is local and opt-in:
 - Binds only to `127.0.0.1`.
 - Dev builds enable the full bridge by default; disable with `REPOHUB_DEV_BRIDGE=0`.
 - Production builds expose a narrow capture-only endpoint by default so the stable production app can own macOS Screen Recording for screenshots.
-- Full production UI-driving commands require `REPOHUB_SMOKE_BRIDGE=1` or `REPOHUB_DEV_BRIDGE=1`.
+- Full production UI-driving commands require the explicit smoke/test opt-in `REPOHUB_SMOKE_BRIDGE=1`; production/release builds ignore the generic `REPOHUB_DEV_BRIDGE` flag for full control.
 - Ports come from `REPOHUB_DEV_BRIDGE_PORT`, `REPOHUB_SMOKE_BRIDGE_PORT`, `REPOHUB_CAPTURE_BRIDGE_PORT`, or `REPOHUB_PROD_BRIDGE_PORT`; default is `17654`.
 
 ## Quick path for task smoke
@@ -227,7 +227,7 @@ Prefer semantic bridge commands over moving state into Redux just to make it scr
 ## Caveats
 
 - Capture-only production bridge is for app-owned screenshots, not general production automation.
-- Full production bridge use remains an explicit smoke opt-in.
+- Full production bridge use remains an explicit smoke opt-in through `REPOHUB_SMOKE_BRIDGE=1`; do not use `REPOHUB_DEV_BRIDGE` for production full-control smoke.
 - Pi session tab/list state is local React state in `PiSessionShellProvider`, so not every state transition can be driven through Redux alone.
 - `send-pi-input` can depend on model/API availability unless the input is local, such as `/name`.
 - Screenshots review current live Tauri state; browser/Vite preview screenshots are not equivalent.
