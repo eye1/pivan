@@ -3,7 +3,8 @@
 #
 # The PKG installs an auditable setup helper and runs it from postinstall. The
 # helper detects/installs or defers Git, gh, Node/npm, Python 3, and Pi without
-# writing secrets or auth state.
+# writing secrets or auth state. Pi setup creates a terminal-visible /usr/local/bin/pi
+# wrapper when npm is ready and the command is missing from the user's login shell.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -183,6 +184,7 @@ if [ ! -x "$SETUP_SCRIPT" ]; then
 fi
 "$SETUP_SCRIPT" --install --log "$LOG_PATH"
 echo "RepoHub prerequisite setup log: $LOG_PATH"
+echo "Open a new Terminal and run 'pi' to verify the terminal command before retrying RepoHub readiness checks."
 POSTINSTALL
 chmod 0755 "$POSTINSTALL"
 

@@ -57,6 +57,8 @@ Notes:
   - The PKG postinstall logs prerequisite setup to /var/log/repohub-prerequisites.log.
   - The prerequisite helper never writes SSH keys, GitHub credentials, Pi auth files,
     provider config, API keys, or other secrets.
+  - When Pi is missing after npm is ready, setup installs Pi into a RepoHub-owned
+    prefix and writes /usr/local/bin/pi as a terminal-visible wrapper.
   - Public no-warning distribution still requires Developer ID Application signing,
     Developer ID Installer signing, notarization/stapling, and explicit release approval.
   - This script never creates tags, GitHub releases, uploads, or notarization tickets.
@@ -344,7 +346,7 @@ if [ ! -x "$SETUP_SCRIPT" ]; then
 fi
 "$SETUP_SCRIPT" --install --log "$LOG_PATH"
 echo "RepoHub prerequisite setup log: $LOG_PATH"
-echo "Open RepoHub GUI.app after the installer completes, then retry readiness checks for auth/model configuration."
+echo "Open a new Terminal and run 'pi' to verify the terminal command, then open RepoHub GUI.app and retry readiness checks for auth/model configuration."
 POSTINSTALL
 chmod 0755 "$POSTINSTALL"
 

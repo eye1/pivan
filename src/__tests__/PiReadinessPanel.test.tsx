@@ -87,8 +87,8 @@ describe("PiReadinessPanel", () => {
           title: "Pi CLI",
           status: "failed",
           explanation: "Pi CLI is required.",
-          outputSummary: "pi binary not found in PATH or known locations",
-          remediationCommand: "npm install -g --ignore-scripts @earendil-works/pi-coding-agent",
+          outputSummary: "pi not found on the app PATH or as a normal Terminal command",
+          remediationCommand: "curl -fsSL https://pi.dev/install.sh | sh",
         },
       ],
     });

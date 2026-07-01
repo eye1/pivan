@@ -29,9 +29,11 @@ describe("RepoHub prerequisite packaging scripts", () => {
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("RepoHub prerequisite setup action matrix");
     expect(result.stdout).toContain("Git       detect `git --version`");
+    expect(result.stdout).toContain("console user's normal login shell");
     expect(result.stdout).toContain(
-      "npm install -g --ignore-scripts @earendil-works/pi-coding-agent",
+      "npm install -g --ignore-scripts --prefix /usr/local/share/repohub-gui-prerequisites/pi-cli @earendil-works/pi-coding-agent",
     );
+    expect(result.stdout).toContain("/usr/local/bin/pi");
     expect(result.stdout).toContain("Secrets   never written");
     expect(result.stdout).toContain("Dry run complete; no changes were made.");
   });

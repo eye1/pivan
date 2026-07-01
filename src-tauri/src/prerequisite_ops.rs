@@ -20,13 +20,13 @@ const PI_DOCS_URL: &str = "https://github.com/earendil-works/pi-coding-agent";
 const UNIFIED_INSTALLER_DOCS_URL: &str =
     "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks";
 
-/// Canonical Pi install command (npm is the documented distribution).
-const PI_INSTALL_COMMAND: &str = "npm install -g --ignore-scripts @earendil-works/pi-coding-agent";
+/// Canonical manual Pi install command for Terminal remediation.
+const PI_INSTALL_COMMAND: &str = "curl -fsSL https://pi.dev/install.sh | sh";
 const PI_NOT_FOUND_SUMMARY: &str =
-    "pi not found on the app PATH or in known Homebrew/npm/nvm install locations";
+    "pi not found on the app PATH or as a normal Terminal command for the console user";
 const PI_FOUND_OFF_PATH_EXPLANATION: &str =
-    "Pi CLI is installed and versioned. RepoHub found it outside the app's launch PATH and will use that location.";
-const PI_OFF_PATH_NOTE: &str = "\n(resolved via a known install location; not on the app launch PATH — RepoHub will still use it)";
+    "Pi CLI is installed and versioned. RepoHub found it outside the app's launch PATH and will use that location, but Terminal should also be able to run `pi`.";
+const PI_OFF_PATH_NOTE: &str = "\n(resolved via a known install location; RepoHub will still use it, but verify `pi` in a new Terminal if this was not installed by Install RepoHub.pkg)";
 const GH_NOT_FOUND_SUMMARY: &str =
     "gh not found on the app PATH or in known Homebrew/npm/nvm install locations";
 const GH_FOUND_OFF_PATH_EXPLANATION: &str =
@@ -282,7 +282,7 @@ fn pi_cli_not_found_check() -> PrerequisiteCheckResult {
         "Pi CLI",
         "required",
         "failed",
-        "Pi CLI is required because RepoHub starts AI sessions through `pi --mode rpc`. Run Install RepoHub.pkg to install RepoHub and set up Pi through the documented npm path after Node/npm are available.",
+        "Pi CLI is required because RepoHub starts AI sessions through `pi --mode rpc`. Run Install RepoHub.pkg to install RepoHub and create a terminal-visible `pi` command after Node/npm are available, or run the Pi installer from Terminal.",
         Some("which pi".to_string()),
         Some(PI_NOT_FOUND_SUMMARY.to_string()),
         Some(PI_INSTALL_COMMAND),
@@ -674,7 +674,7 @@ fn check_pi_cli() -> PrerequisiteCheckResult {
             "Pi CLI",
             "required",
             "failed",
-            "Pi CLI is required because RepoHub starts AI sessions through `pi --mode rpc`. Install RepoHub.pkg installs Pi through the documented npm path after Node/npm are available; Pi auth remains interactive.",
+            "Pi CLI is required because RepoHub starts AI sessions through `pi --mode rpc`. Install RepoHub.pkg installs Pi into a RepoHub-owned prefix and creates `/usr/local/bin/pi` for normal Terminal sessions after Node/npm are available; Pi auth remains interactive.",
             Some("which pi".to_string()),
             Some(PI_NOT_FOUND_SUMMARY.to_string()),
             Some(PI_INSTALL_COMMAND),
@@ -774,7 +774,7 @@ fn check_node() -> PrerequisiteCheckResult {
             "Node.js",
             "warning",
             "warning",
-            "Node.js was not available to the app. Install RepoHub.pkg can install Node/npm through an existing Homebrew setup; npm is also required for the documented Pi CLI install path.",
+            "Node.js was not available to the app. Install RepoHub.pkg can install Node/npm through an existing Homebrew setup; npm is also required for the terminal-visible Pi CLI setup path.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("brew install node  # or install Node.js with nvm"),
@@ -792,7 +792,7 @@ fn check_npm() -> PrerequisiteCheckResult {
             "npm",
             "warning",
             "passed",
-            "npm is available for RepoHub GUI development workflows and Pi CLI installation guidance.",
+            "npm is available for RepoHub GUI development workflows and Pi CLI installation/remediation guidance.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             None,
@@ -805,7 +805,7 @@ fn check_npm() -> PrerequisiteCheckResult {
             "npm",
             "warning",
             "warning",
-            "npm was not available to the app. Install RepoHub.pkg can install Node/npm through an existing Homebrew setup before installing Pi with the documented npm command.",
+            "npm was not available to the app. Install RepoHub.pkg can install Node/npm through an existing Homebrew setup before installing Pi with a terminal-visible wrapper.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("brew install node  # npm ships with Node.js"),

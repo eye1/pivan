@@ -10,6 +10,10 @@ MODE="verify"
 LOG_PATH=""
 FAILED_ACTIONS=0
 DEFERRED_ACTIONS=0
+PI_PACKAGE="@earendil-works/pi-coding-agent"
+PI_SYSTEM_PREFIX="/usr/local/share/repohub-gui-prerequisites/pi-cli"
+PI_TERMINAL_WRAPPER="/usr/local/bin/pi"
+REPOHUB_PI_WRAPPER_MARKER="# RepoHub-managed Pi CLI wrapper"
 
 usage() {
   cat <<'USAGE'
@@ -23,8 +27,9 @@ Modes:
 Safety contract:
   - Does not write SSH keys, GitHub credentials, Pi auth files, provider config, or secrets.
   - Uses an existing Homebrew installation when available for gh, Node/npm, and Python 3.
-  - Uses the documented Pi install command after npm is available:
-      npm install -g --ignore-scripts @earendil-works/pi-coding-agent
+  - Installs Pi after npm is available into a RepoHub-owned prefix and writes:
+      /usr/local/bin/pi
+    as a terminal-visible wrapper for normal macOS Terminal sessions.
   - Git / Apple command line tools are launched through xcode-select --install when needed.
   - Auth remains interactive and operator-owned: run gh auth login and Pi /login manually.
 USAGE
@@ -132,6 +137,34 @@ run_as_console_user() {
   /usr/bin/su -l "$user" -c "$command_text"
 }
 
+capture_as_console_user() {
+  local command_text="$1"
+  local user
+  user="$(console_user)"
+  if [ -z "$user" ] || [ "$user" = "root" ] || [ "${EUID:-$(id -u)}" -ne 0 ]; then
+    /bin/bash -lc "$command_text"
+    return $?
+  fi
+  /usr/bin/su -l "$user" -c "$command_text"
+}
+
+terminal_tool_path() {
+  local tool="$1"
+  capture_as_console_user "command -v $(shell_quote "$tool")" 2>/dev/null | head -n 1
+}
+
+terminal_pi_version_summary() {
+  local path output
+  path="$(terminal_tool_path pi)"
+  if [ -z "$path" ]; then
+    log "MISSING: pi in the console user's normal login shell"
+    return 1
+  fi
+  output="$(capture_as_console_user "$(shell_quote "$path") --version" 2>/dev/null | head -n 1 || true)"
+  log "FOUND: pi in the console user's normal login shell at $path (${output:-version unavailable})"
+  return 0
+}
+
 candidate_dirs() {
   local user home
   user="$(console_user)"
@@ -179,7 +212,7 @@ RepoHub prerequisite setup action matrix:
   gh        detect `gh --version`; if missing and Homebrew exists, run `brew install gh`; auth stays manual (`gh auth login`).
   Node/npm  detect `node --version` and `npm --version`; if missing and Homebrew exists, run `brew install node`.
   Python 3  detect `python3 --version`; if missing and Homebrew exists, run `brew install python`; otherwise launch CLT fallback.
-  Pi        detect `pi --version`; if missing after npm is available, run `npm install -g --ignore-scripts @earendil-works/pi-coding-agent`.
+  Pi        detect `pi --version` in the console user's normal login shell; if missing after npm is available, run `npm install -g --ignore-scripts --prefix /usr/local/share/repohub-gui-prerequisites/pi-cli @earendil-works/pi-coding-agent` and write `/usr/local/bin/pi` as a RepoHub-managed wrapper so a new Terminal can run `pi`.
   Secrets   never written; SSH keys, GitHub auth, Pi login/model/provider settings remain operator-owned.
 MATRIX
 }
@@ -287,19 +320,57 @@ ensure_python3() {
   fi
 }
 
+pi_terminal_wrapper_is_available() {
+  if [ -e "$PI_TERMINAL_WRAPPER" ] && ! grep -Fq "$REPOHUB_PI_WRAPPER_MARKER" "$PI_TERMINAL_WRAPPER" 2>/dev/null; then
+    mark_deferred "Pi CLI is not terminal-visible, but $PI_TERMINAL_WRAPPER already exists and is not RepoHub-managed; remove or rename that file, then rerun Install RepoHub.pkg, or install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh."
+    return 1
+  fi
+  return 0
+}
+
+write_pi_terminal_wrapper() {
+  local npm_path="$1"
+  local node_bin_dir wrapper_tmp
+  node_bin_dir="$(dirname "$npm_path")"
+  wrapper_tmp="$PI_TERMINAL_WRAPPER.$$"
+  mkdir -p "$(dirname "$PI_TERMINAL_WRAPPER")"
+  cat >"$wrapper_tmp" <<EOF
+#!/bin/bash
+$REPOHUB_PI_WRAPPER_MARKER
+export PATH="$node_bin_dir:/opt/homebrew/bin:/usr/local/bin:\$HOME/.local/bin:\$PATH"
+exec "$PI_SYSTEM_PREFIX/bin/pi" "\$@"
+EOF
+  chmod 0755 "$wrapper_tmp"
+  mv "$wrapper_tmp" "$PI_TERMINAL_WRAPPER"
+}
+
 ensure_pi() {
   local npm_path
-  if version_summary pi; then
-    log "SKIP: Pi CLI already installed."
+  if terminal_pi_version_summary; then
+    log "SKIP: Pi CLI already works in a normal Terminal login shell."
     return 0
   fi
+  log "INFO: Pi CLI is not available in the console user's normal login shell; installing terminal-visible Pi wrapper."
   npm_path="$(find_tool npm | head -n 1)"
   if [ -z "$npm_path" ]; then
-    mark_deferred "Pi CLI requires npm first; install Node/npm, then run npm install -g --ignore-scripts @earendil-works/pi-coding-agent."
+    mark_deferred "Pi CLI requires npm first; install Node/npm, then rerun Install RepoHub.pkg or install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh."
     return 0
   fi
-  if run_as_console_user "$(shell_quote "$npm_path") install -g --ignore-scripts @earendil-works/pi-coding-agent"; then
-    log "INSTALLED/UPDATED: Pi CLI through documented npm package."
+  if [ "${EUID:-$(id -u)}" -ne 0 ]; then
+    mark_deferred "Creating the terminal-visible Pi wrapper at $PI_TERMINAL_WRAPPER requires installer/root privileges; rerun the PKG installer or install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh."
+    return 0
+  fi
+  if ! pi_terminal_wrapper_is_available; then
+    return 0
+  fi
+  log "RUN: $(shell_quote "$npm_path") install -g --ignore-scripts --prefix $(shell_quote "$PI_SYSTEM_PREFIX") --no-fund --no-audit @earendil-works/pi-coding-agent"
+  if "$npm_path" install -g --ignore-scripts --prefix "$PI_SYSTEM_PREFIX" --no-fund --no-audit "$PI_PACKAGE"; then
+    write_pi_terminal_wrapper "$npm_path"
+    if terminal_pi_version_summary; then
+      log "INSTALLED/UPDATED: Pi CLI in $PI_SYSTEM_PREFIX with terminal wrapper $PI_TERMINAL_WRAPPER."
+    else
+      mark_deferred "Pi CLI was installed in $PI_SYSTEM_PREFIX and $PI_TERMINAL_WRAPPER was written, but the console user's login shell still did not resolve pi; confirm /usr/local/bin is on PATH or run curl -fsSL https://pi.dev/install.sh | sh from Terminal."
+    fi
   else
     mark_failed "Pi CLI npm install failed."
   fi
@@ -312,7 +383,7 @@ verify_all() {
   version_summary node || missing=$((missing + 1))
   version_summary npm || missing=$((missing + 1))
   version_summary python3 || missing=$((missing + 1))
-  version_summary pi || missing=$((missing + 1))
+  terminal_pi_version_summary || missing=$((missing + 1))
   if [ "$missing" -eq 0 ]; then
     log "VERIFY: all prerequisite tools were found."
   else

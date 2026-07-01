@@ -44,6 +44,7 @@ The unified installer:
 
 - installs `RepoHub GUI.app` to `/Applications/RepoHub GUI.app`;
 - installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe;
+- when Pi is missing after npm is ready, installs Pi into a RepoHub-owned prefix and writes `/usr/local/bin/pi` so a normal new Terminal can run `pi`;
 - runs prerequisite setup in the same installer session;
 - logs prerequisite setup to `/var/log/repohub-prerequisites.log`;
 - never writes SSH keys, GitHub credentials, Pi auth files, provider config, API keys, or other secrets.
@@ -103,9 +104,11 @@ sudo tail -n 200 /var/log/repohub-prerequisites.log
 cd ~/IdeaProjects/km-repo-tasks
 scripts/bootstrap/bootstrap-repohub-machine.sh
 
-# Pi direct check from the harness workspace
+# Pi direct check from a new Terminal session in the harness workspace
 pi
 ```
+
+If `pi` is still not found in a new Terminal, inspect `/var/log/repohub-prerequisites.log`. The setup helper defers instead of overwriting an existing non-RepoHub `/usr/local/bin/pi`; resolve that conflict or run Pi's interactive installer from Terminal with `curl -fsSL https://pi.dev/install.sh | sh`, then open a new Terminal and retry `pi`.
 
 If the app opens but does not show tasks, confirm that `KM_REPO_TASKS_ROOT` points to a directory containing `epics/`, `AGENTS.md`, and `README.md`.
 
