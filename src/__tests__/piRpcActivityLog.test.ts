@@ -85,6 +85,34 @@ describe("piRpcActivityLog helpers", () => {
     );
   });
 
+  it("compacts recent full bodies once the live body budget is exceeded", () => {
+    const log: PiRpcActivityEntry[] = Array.from({ length: 5 }, (_, index) => ({
+      type: "tool-result" as const,
+      toolUseId: `large-${index}`,
+      toolName: "bash",
+      content: "x".repeat(600_000),
+      isError: false,
+      ts: index,
+    }));
+
+    const compacted = trimAndCompactActivity(log);
+    const rawResults = compacted.filter((entry) => entry.type === "tool-result");
+    const compactResults = compacted.filter(
+      (entry): entry is Extract<PiRpcActivityEntry, { type: "compact" }> =>
+        entry.type === "compact" && entry.originalType === "tool-result",
+    );
+
+    expect(rawResults).toHaveLength(1);
+    expect(rawResults[0]).toBe(log[4]);
+    expect(compactResults).toHaveLength(4);
+    expect(compactResults[0]).toMatchObject({
+      type: "compact",
+      title: "Result: bash",
+      exactResultBytes: 600_000,
+    });
+    expect(compactResults[0].detail?.length).toBeLessThan(250);
+  });
+
   it("keeps compaction status labels stable", () => {
     expect(compactionStatusLabel("manual")).toBe("Compacting context...");
     expect(compactionStatusLabel("overflow")).toBe("Context overflow detected, Auto-compacting...");

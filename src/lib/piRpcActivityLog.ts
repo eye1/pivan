@@ -7,6 +7,7 @@ import { isReadEquivalentTool } from "./pi";
 
 const FULL_ACTIVITY_WINDOW = 200;
 const DIFF_ACTIVITY_WINDOW = 1000;
+const FULL_ACTIVITY_BODY_CHAR_BUDGET = 1_000_000;
 const COMPACT_DETAIL_CHARS = 180;
 
 function textSummary(text: string, maxChars = COMPACT_DETAIL_CHARS): string {
@@ -21,6 +22,41 @@ function byteLength(value: unknown): number {
     return JSON.stringify(value).length;
   } catch {
     return 0;
+  }
+}
+
+function textChars(value?: string | null): number {
+  return typeof value === "string" ? value.length : 0;
+}
+
+function retainedActivityBodyChars(entry: PiRpcActivityEntry): number {
+  switch (entry.type) {
+    case "text":
+    case "thinking":
+      return entry.delta.length;
+    case "tool-use":
+      return byteLength(entry.input);
+    case "tool-result":
+      return (
+        entry.content.length +
+        textChars(entry.diffPayload?.before) +
+        textChars(entry.diffPayload?.after) +
+        (entry.diffPayload?.hunks ?? []).reduce(
+          (total, hunk) => total + textChars(hunk.oldText) + textChars(hunk.newText),
+          0,
+        )
+      );
+    case "question":
+      return textChars(entry.label) + byteLength(entry.options ?? []);
+    case "user-input":
+    case "initial-prompt":
+      return entry.text.length;
+    case "tool-call-streaming":
+      return entry.partialArgs.length;
+    case "compact":
+      return entry.hydratedEntry ? retainedActivityBodyChars(entry.hydratedEntry) : 0;
+    case "status":
+      return entry.status.length;
   }
 }
 
@@ -282,19 +318,38 @@ function attachHydrateRef(
 }
 
 function compactHistoricalActivity(log: PiRpcActivityEntry[]): PiRpcActivityEntry[] {
-  const fullActivityStart = Math.max(0, log.length - FULL_ACTIVITY_WINDOW);
+  let recentEntriesSeenFromNewest = 0;
   let diffEntriesSeenFromNewest = 0;
+  let retainedFullBodyChars = 0;
   const keepRaw = new Array<boolean>(log.length).fill(false);
+
+  function markRaw(index: number, bodyChars: number): void {
+    if (keepRaw[index]) return;
+    keepRaw[index] = true;
+    retainedFullBodyChars += bodyChars;
+  }
 
   for (let index = log.length - 1; index >= 0; index -= 1) {
     const entry = log[index];
-    if (index >= fullActivityStart) {
-      keepRaw[index] = true;
+    const bodyChars = retainedActivityBodyChars(entry);
+    const isLatestEntry = index === log.length - 1;
+    const withinBodyBudget = retainedFullBodyChars + bodyChars <= FULL_ACTIVITY_BODY_CHAR_BUDGET;
+
+    if (recentEntriesSeenFromNewest < FULL_ACTIVITY_WINDOW) {
+      recentEntriesSeenFromNewest += 1;
+      if (isLatestEntry || bodyChars === 0 || withinBodyBudget) {
+        markRaw(index, bodyChars);
+      }
     }
+
     if (isDiffActivityEntry(entry)) {
       diffEntriesSeenFromNewest += 1;
-      if (diffEntriesSeenFromNewest <= DIFF_ACTIVITY_WINDOW) {
-        keepRaw[index] = true;
+      const hasExternalDiffRecord = entry.type === "tool-result" && Boolean(entry.diffRecordId);
+      if (
+        diffEntriesSeenFromNewest <= DIFF_ACTIVITY_WINDOW &&
+        (hasExternalDiffRecord || isLatestEntry || bodyChars === 0 || withinBodyBudget)
+      ) {
+        markRaw(index, bodyChars);
       }
     }
   }

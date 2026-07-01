@@ -54,6 +54,8 @@ interface ToolUseSnapshot {
   ts: number;
 }
 
+const ROW_DETAIL_PREVIEW_CHARS = 2_000;
+
 function utf8ByteLength(text: string): number {
   return new TextEncoder().encode(text).length;
 }
@@ -143,13 +145,13 @@ function toolInputSummary(name: string, input: unknown): string {
 export function toolInputDetail(name: string, input: unknown): string {
   const raw = input as Record<string, unknown> | undefined;
   const command = raw?.command;
-  if (typeof command === "string" && command) return command;
-  if (name.toLowerCase() === "bash") return toolInputSummary(name, input);
+  if (typeof command === "string" && command) return truncateDetail(command);
+  if (name.toLowerCase() === "bash") return truncateDetail(toolInputSummary(name, input));
   if (input === undefined) return "Input unavailable for this compacted result.";
   try {
-    return JSON.stringify(input ?? {}, null, 2);
+    return truncateDetail(JSON.stringify(input ?? {}, null, 2));
   } catch {
-    return String(input ?? "");
+    return truncateDetail(String(input ?? ""));
   }
 }
 
@@ -165,6 +167,11 @@ function toolCategoryLabel(name: string, input: unknown): string {
 function truncatePreview(text: string, maxChars = 560): string {
   if (text.length <= maxChars) return text;
   return `${text.slice(0, maxChars).trimEnd()}…`;
+}
+
+function truncateDetail(text: string, maxChars = ROW_DETAIL_PREVIEW_CHARS): string {
+  if (text.length <= maxChars) return text;
+  return `${text.slice(0, maxChars).trimEnd()}…\n\n[Detail preview truncated; exact byte totals remain available above.]`;
 }
 
 function compactToolName(entry: Extract<PiRpcActivityEntry, { type: "compact" }>): string {
@@ -203,17 +210,24 @@ function resultDetail(
     | Extract<PiRpcActivityEntry, { type: "compact" }>,
 ): string {
   if (entry.type === "tool-result") {
-    const parts = [entry.resultMeta, entry.content].filter(
-      (part): part is string => typeof part === "string" && part.trim().length > 0,
-    );
-    return parts.length > 0 ? parts.join("\n\n") : entry.isError ? "failed" : "completed";
+    const preview = resultPreview(entry, ROW_DETAIL_PREVIEW_CHARS);
+    const parts = [
+      entry.resultMeta,
+      preview ? `Result preview:\n${preview}` : entry.isError ? "failed" : "completed",
+      entry.content.length > ROW_DETAIL_PREVIEW_CHARS
+        ? "Full result body omitted from the General summary to keep Cockpit memory bounded."
+        : null,
+    ].filter((part): part is string => typeof part === "string" && part.trim().length > 0);
+    return parts.join("\n\n");
   }
   const hydrated = entry.hydratedEntry;
   if (hydrated?.type === "tool-result") return resultDetail(hydrated);
   const parts = [entry.resultMeta, entry.meta, entry.detail].filter(
     (part): part is string => typeof part === "string" && part.trim().length > 0,
   );
-  return parts.length > 0 ? parts.join("\n\n") : "Compacted result; exact content unavailable.";
+  return parts.length > 0
+    ? truncateDetail(parts.join("\n\n"))
+    : "Compacted result; exact content unavailable.";
 }
 
 function isReadToolResult(toolName: string | undefined | null): boolean {

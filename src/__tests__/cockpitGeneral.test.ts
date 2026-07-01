@@ -150,6 +150,33 @@ describe("deriveLargestExactToolResults", () => {
     expect(result.unavailableResultCount).toBe(0);
   });
 
+  it("keeps General largest result details bounded instead of duplicating full bodies", () => {
+    const largeBody = `${"x".repeat(4_000)}UNRETAINED_TAIL`;
+    const largeInput = { payload: "y".repeat(4_000) };
+    const log: PiRpcActivityEntry[] = [
+      { type: "tool-use", id: "large", name: "custom_tool", input: largeInput, ts: 1 },
+      {
+        type: "tool-result",
+        toolUseId: "large",
+        toolName: "custom_tool",
+        content: largeBody,
+        exactResultBytes: largeBody.length,
+        isError: false,
+        ts: 2,
+      },
+    ];
+
+    const result = deriveLargestExactToolResults(log);
+    const row = result.rows[0];
+
+    expect(row.bytes).toBe(largeBody.length);
+    expect(row.preview.length).toBeLessThanOrEqual(181);
+    expect(row.detail.length).toBeLessThan(2_300);
+    expect(row.detail).not.toContain("UNRETAINED_TAIL");
+    expect(row.inputDetail.length).toBeLessThan(2_300);
+    expect(row.inputDetail).toContain("Detail preview truncated");
+  });
+
   it("excludes hypa_read tool results from Largest tool results", () => {
     const log: PiRpcActivityEntry[] = [
       {

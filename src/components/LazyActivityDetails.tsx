@@ -17,8 +17,9 @@ export function LazyActivityDetails({
 }) {
   const [attached, setAttached] = useState(defaultOpen || !lazy);
 
-  function attachIfOpening(event: SyntheticEvent<HTMLDetailsElement>) {
-    if (event.currentTarget.open) setAttached(true);
+  function syncAttachment(event: SyntheticEvent<HTMLDetailsElement>) {
+    if (!lazy) return;
+    setAttached(event.currentTarget.open);
   }
 
   function attachOnDemand() {
@@ -26,11 +27,11 @@ export function LazyActivityDetails({
   }
 
   return (
-    <details className={className} open={defaultOpen ? true : undefined} onToggle={attachIfOpening}>
+    <details className={className} open={defaultOpen ? true : undefined} onToggle={syncAttachment}>
       <summary className={summaryClassName} onClick={attachOnDemand}>
         {summary}
       </summary>
-      {attached ? children : null}
+      {!lazy || attached ? children : null}
     </details>
   );
 }
