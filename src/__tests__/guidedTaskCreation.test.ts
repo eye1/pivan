@@ -10,6 +10,14 @@ import {
 } from "../promptTemplates/guidedCreateTaskPrompt";
 import type { WorkspaceSummary } from "../types";
 
+function expectPostCreationArtifactLinks(prompt: string) {
+  expect(prompt).toContain("clickable Markdown links");
+  expect(prompt).toContain("using actual created paths");
+  expect(prompt).toContain("[checklist.md](<created-task-path>/v1/checklist.md)");
+  expect(prompt).toContain("[plan.md](<created-task-path>/v1/plan.md)");
+  expect(prompt).toContain("[trace.md](<created-task-path>/v1/trace.md)");
+}
+
 const workspace: WorkspaceSummary = {
   root: "/workspace",
   repos: [],
@@ -101,6 +109,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Keep v1/trace.md as the running execution log");
     expect(prompt).toContain("Do not ask for a separate final approval");
     expect(prompt).toContain("After creation, provide a post-creation summary");
+    expectPostCreationArtifactLinks(prompt);
     expect(prompt).toContain("harness/process findings must follow the E0001 proposal guidance");
     expect(prompt).toContain(
       ".agents/skills/rh-task/task-state.md` Step 0 / `What counts as friction`",
@@ -133,6 +142,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Task template: none (general task)");
     expect(prompt).toContain("Existing epic E0007-repohub-gui");
     expect(prompt).toContain("Required prereads before drafting any ticket");
+    expectPostCreationArtifactLinks(prompt);
     expect(prompt).not.toContain("Category-specific analysis");
     expect(prompt).not.toContain("Friction lookback:");
   });
@@ -231,6 +241,7 @@ describe("guided task creation prompt", () => {
       "immediately use the canonical task-creation workflow from .agents/skills/rh-task/task-lifecycle.md",
     );
     expect(prompt).toContain("After creation, provide a post-creation summary");
+    expectPostCreationArtifactLinks(prompt);
     expect(prompt).not.toContain("T221-guided-create-task-ux");
     expect(prompt).not.toContain("unrelated-epic");
     expect(prompt).not.toContain("T999-unrelated-task-noise");
@@ -265,6 +276,7 @@ describe("guided task creation prompt", () => {
         "immediately use the canonical task-creation workflow from .agents/skills/rh-task/task-lifecycle.md",
       );
       expect(prompt).toContain("After creation, provide a post-creation summary");
+      expectPostCreationArtifactLinks(prompt);
       expect(prompt).toContain("duplicate/overlap result");
       expect(prompt).toContain("assumptions/resolutions");
       expect(prompt).toContain("Task artifact ownership — avoid duplicating the task contract");
