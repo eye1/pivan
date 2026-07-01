@@ -26,6 +26,7 @@ import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/session
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
 import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
+import { PI_RPC_IDLE_SETTLE_GRACE_MS } from "../hooks/piRpcEventRouting";
 import { diffPayloadIdentity } from "../lib/diffRecords";
 
 const { handlers, unlisten, mockProcessPiRpcFileEdited, mockFlushPendingGitSync, mockSyncOnStart } =
@@ -284,8 +285,8 @@ describe("usePiRpcEvents", () => {
         message: "m",
       }),
     );
-    expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
+    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
     expect(dispatch).toHaveBeenCalledWith(sessionError({ sessionId: "sid-1", message: "boom" }));
     expect(dispatch).toHaveBeenCalledWith({
       type: "git/flushPendingGitSync",
@@ -298,6 +299,99 @@ describe("usePiRpcEvents", () => {
     expect(setters.setIsCompacting).toHaveBeenCalledWith(false);
     expect(refreshPiRpcStats).toHaveBeenCalled();
     expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+  });
+
+  it("keeps a running turn visually running until the idle grace elapses", async () => {
+    vi.useFakeTimers();
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.text?.({ sessionId: "sid-1", delta: "hello" });
+      handlers.done?.({ sessionId: "sid-1" });
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "hello" }));
+    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
+    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+
+    act(() => {
+      vi.advanceTimersByTime(PI_RPC_IDLE_SETTLE_GRACE_MS - 1);
+    });
+    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
+
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
+  });
+
+  it("cancels a pending idle settle when streaming activity resumes", async () => {
+    vi.useFakeTimers();
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.text?.({ sessionId: "sid-1", delta: "first" });
+      handlers.done?.({ sessionId: "sid-1" });
+      vi.advanceTimersByTime(1_000);
+      handlers.thinking?.({ sessionId: "sid-1", delta: "resumed" });
+      vi.advanceTimersByTime(PI_RPC_IDLE_SETTLE_GRACE_MS);
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "first" }));
+    expect(dispatch).toHaveBeenCalledWith(
+      thinkingReceived({ sessionId: "sid-1", delta: "resumed" }),
+    );
+    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
+    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+  });
+
+  it("applies idle status immediately when no active turn is settling", async () => {
+    vi.useFakeTimers();
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.status?.({ sessionId: "sid-1", status: "idle" });
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+  });
+
+  it("lets disconnect bypass and clear a pending idle settle", async () => {
+    vi.useFakeTimers();
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.text?.({ sessionId: "sid-1", delta: "hello" });
+      handlers.done?.({ sessionId: "sid-1" });
+      handlers.status?.({ sessionId: "sid-1", status: "disconnected" });
+      vi.advanceTimersByTime(PI_RPC_IDLE_SETTLE_GRACE_MS);
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(sessionDisconnected("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(harnessSessionEnded({ sessionId: 3 }));
+    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
+    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
   });
 
   it("suppresses transient context overflow errors while compaction recovers", async () => {

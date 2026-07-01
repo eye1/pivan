@@ -37,7 +37,10 @@ import { flushPendingGitSync, loadAllGitStatus } from "../store/thunks/gitThunks
 import { syncWorkspaceOnPiStart } from "../services/git";
 import { isNativePiGitSyncEnabled } from "../lib/nativeGitSync";
 import { classifyNetworkFailure } from "../lib/networkAvailability";
-import { TURN_DONE_GIT_SYNC_RETRY_DELAY_MS } from "./piRpcEventRouting";
+import {
+  PI_RPC_IDLE_SETTLE_GRACE_MS,
+  TURN_DONE_GIT_SYNC_RETRY_DELAY_MS,
+} from "./piRpcEventRouting";
 import { createPiRpcEventRouter } from "./piRpcEventRouter";
 
 export interface PiRpcEventSetters {
@@ -129,6 +132,7 @@ export function usePiRpcEvents(
     const listeners: UnlistenFn[] = [];
     let cancelled = false;
     let delayedGitSyncRetry: ReturnType<typeof setTimeout> | null = null;
+    let idleSettleTimer: ReturnType<typeof setTimeout> | null = null;
     let compactionActive = false;
     /* Reset turn guard on session switch */
     turnActiveRef.current = false;
@@ -141,6 +145,23 @@ export function usePiRpcEvents(
           message,
         }),
       );
+    };
+
+    const clearPendingIdleSettle = () => {
+      if (idleSettleTimer !== null) {
+        clearTimeout(idleSettleTimer);
+        idleSettleTimer = null;
+      }
+    };
+
+    const scheduleIdleSettle = (settle: () => void) => {
+      clearPendingIdleSettle();
+      idleSettleTimer = setTimeout(() => {
+        idleSettleTimer = null;
+        if (!cancelled) {
+          settle();
+        }
+      }, PI_RPC_IDLE_SETTLE_GRACE_MS);
     };
 
     const runGitSync = (phase: "start" | "turn-done") => {
@@ -204,6 +225,8 @@ export function usePiRpcEvents(
         setCompactionActive: (active) => {
           compactionActive = active;
         },
+        clearPendingIdleSettle,
+        scheduleIdleSettle,
       },
     });
 
@@ -241,6 +264,7 @@ export function usePiRpcEvents(
         clearTimeout(delayedGitSyncRetry);
         delayedGitSyncRetry = null;
       }
+      clearPendingIdleSettle();
       listeners.forEach((u) => u());
     };
   }, [sessionId, cockpitSessionId, pendingPromptPreviewRef, dispatch, setters, workspaceRoot]);

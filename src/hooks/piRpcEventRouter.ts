@@ -64,6 +64,8 @@ interface PiRpcEventRouterState {
   seenFileEditedRecordIds: Set<string>;
   getCompactionActive: () => boolean;
   setCompactionActive: (active: boolean) => void;
+  clearPendingIdleSettle: () => void;
+  scheduleIdleSettle: (settle: () => void) => void;
 }
 
 interface PiRpcEventRouterDeps {
@@ -139,6 +141,7 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
   };
 
   const ensureTurnRunning = () => {
+    state.clearPendingIdleSettle();
     if (state.turnActiveRef.current) return;
     state.turnActiveRef.current = true;
     dispatch(turnRunning(sessionId));
@@ -153,27 +156,48 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
     setters.setCompactionLabel(null);
   };
 
+  const settleIdleNow = (payloadSessionId: string) => {
+    state.turnActiveRef.current = false;
+    dispatch(turnIdle(payloadSessionId));
+    markCockpitIdle();
+    refreshPiRpcSessionSnapshot(payloadSessionId);
+  };
+
+  const settleIdleAfterGrace = (payloadSessionId: string) => {
+    resetCompactionUi();
+    if (!state.turnActiveRef.current) {
+      settleIdleNow(payloadSessionId);
+      return;
+    }
+    state.scheduleIdleSettle(() => {
+      settleIdleNow(payloadSessionId);
+    });
+  };
+
   return {
     handleStatus(payload: PiRpcStatusPayload) {
       if (!shouldHandle(payload.sessionId)) return;
       const { status, message } = payload;
       if (status === "connected") {
+        state.clearPendingIdleSettle();
+        if (state.turnActiveRef.current) {
+          refreshPiRpcSessionSnapshot(payload.sessionId);
+          return;
+        }
         dispatch(sessionConnected(payload.sessionId));
         runGitSync("start");
         refreshPiRpcSessionSnapshot(payload.sessionId);
       } else if (status === "disconnected") {
+        state.clearPendingIdleSettle();
         state.turnActiveRef.current = false;
         resetCompactionUi();
         runGitSync("turn-done");
         dispatch(sessionDisconnected(payload.sessionId));
         clearCockpitSession();
       } else if (status === "idle") {
-        state.turnActiveRef.current = false;
-        resetCompactionUi();
-        dispatch(turnIdle(payload.sessionId));
-        markCockpitIdle();
-        refreshPiRpcSessionSnapshot(payload.sessionId);
+        settleIdleAfterGrace(payload.sessionId);
       } else if (message) {
+        state.clearPendingIdleSettle();
         state.turnActiveRef.current = false;
         runGitSync("turn-done");
         dispatch(sessionError({ sessionId: payload.sessionId, message }));
@@ -232,6 +256,7 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
 
     handleToolResult(payload: PiRpcToolResultPayload) {
       if (!shouldHandle(payload.sessionId)) return;
+      state.clearPendingIdleSettle();
       const toolInfo = takeToolInfo(state.toolInfoMap, payload.toolUseId);
       const resultCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
       const diffRecordId =
@@ -273,6 +298,7 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
 
     handleFileEditing(payload: PiRpcFileEditingPayload) {
       if (!shouldHandle(payload.sessionId)) return;
+      state.clearPendingIdleSettle();
       const targetCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
       if (targetCockpitSessionId === null) return;
       dispatch(fileEditing({ sessionId: targetCockpitSessionId, path: payload.filePath }));
@@ -280,6 +306,7 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
 
     handleFileEdited(payload: PiRpcFileEditedPayload) {
       if (!shouldHandle(payload.sessionId)) return;
+      state.clearPendingIdleSettle();
       const targetCockpitSessionId = resolveCockpitSessionId(payload.cockpitSessionId);
       if (targetCockpitSessionId === null) return;
       const canonicalPath = canonicalizeDiffPath(payload.filePath, workspaceRoot);
@@ -303,6 +330,7 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
 
     handleQuestion(payload: PiRpcQuestionPayload) {
       if (!shouldHandle(payload.sessionId)) return;
+      state.clearPendingIdleSettle();
       dispatch(
         questionReceived({
           sessionId: payload.sessionId,
@@ -317,12 +345,8 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
 
     handleDone(payload: PiRpcDonePayload) {
       if (!shouldHandle(payload.sessionId)) return;
-      state.turnActiveRef.current = false;
-      resetCompactionUi();
-      dispatch(turnIdle(payload.sessionId));
-      markCockpitIdle();
+      settleIdleAfterGrace(payload.sessionId);
       runGitSync("turn-done");
-      refreshPiRpcSessionSnapshot(payload.sessionId);
     },
 
     handleCompactionStart(payload: PiRpcCompactionStartPayload) {
@@ -353,6 +377,7 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
         }),
       );
       if (payload.errorMessage || payload.aborted || !payload.willRetry) {
+        state.clearPendingIdleSettle();
         state.turnActiveRef.current = false;
         markCockpitIdle();
         runGitSync("turn-done");
@@ -377,6 +402,7 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
         }
         return;
       }
+      state.clearPendingIdleSettle();
       state.turnActiveRef.current = false;
       resetCompactionUi();
       runGitSync("turn-done");

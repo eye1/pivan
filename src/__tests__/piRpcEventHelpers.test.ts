@@ -197,6 +197,8 @@ describe("Pi RPC event router", () => {
         setCompactionActive: (active) => {
           compactionActive = active;
         },
+        clearPendingIdleSettle: vi.fn(),
+        scheduleIdleSettle: vi.fn(),
       },
     });
 
