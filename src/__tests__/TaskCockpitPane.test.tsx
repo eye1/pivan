@@ -761,6 +761,100 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-general-quadrant-tools")).toBeTruthy();
   });
 
+  it("preserves the four-quadrant General widget DOM order after the T457 tool-results/skills position swap", () => {
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            activityLog: [
+              {
+                type: "tool-result",
+                toolUseId: "bash-1",
+                toolName: "bash",
+                content: "ok",
+                ts: 1000,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "read-1",
+                toolName: "read",
+                content: "x".repeat(42),
+                filePath: "/ws/repos/repohub-gui/src/App.tsx",
+                ts: 1001,
+              },
+            ],
+          },
+        },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+            aiSessionContext: {
+              failedToolCalls: [
+                {
+                  id: "fail-1",
+                  name: "bash",
+                  summary: "npm test failed",
+                  result: "exit code 1",
+                  filePath: "/ws/tmp/test.sh",
+                  ts: 1002,
+                },
+              ],
+              contextLoads: [
+                {
+                  kind: "skill" as const,
+                  name: "rh-task",
+                  path: "/ws/.agents/skills/rh-task/SKILL.md",
+                  readCount: 2,
+                  size: { bytes: 1234, label: "1.2 KB" },
+                },
+              ],
+              contextLoadTotalSize: { bytes: 1234, label: "1.2 KB" },
+            },
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+
+    const quadrants = document.querySelectorAll(
+      ".task-cockpit-general-grid > .task-cockpit-general-quadrant",
+    );
+    expect(quadrants).toHaveLength(4);
+
+    // T457: DOM order must match the expected visual order after the swap:
+    // 1. Largest files read (markdown, upper-left)
+    // 2. Largest tool results (tools class → context visual area, upper-right)
+    // 3. Failed tool calls (failed, lower-left)
+    // 4. Skills & commands read (context class → tools visual area, lower-right)
+    const quadrantClasses = Array.from(quadrants).map((el) =>
+      el.classList.contains("task-cockpit-general-quadrant-markdown")
+        ? "markdown"
+        : el.classList.contains("task-cockpit-general-quadrant-tools")
+          ? "tools"
+          : el.classList.contains("task-cockpit-general-quadrant-failed")
+            ? "failed"
+            : el.classList.contains("task-cockpit-general-quadrant-context")
+              ? "context"
+              : "unknown",
+    );
+    expect(quadrantClasses).toEqual(["markdown", "tools", "failed", "context"]);
+
+    // Verify the widgets within the correct quadrant positions
+    expect(quadrants[0].classList.contains("task-cockpit-largest-files-widget")).toBe(true);
+    expect(quadrants[1].classList.contains("task-cockpit-largest-results-widget")).toBe(true);
+    expect(quadrants[2].classList.contains("task-cockpit-failed-tools-widget")).toBe(true);
+    expect(quadrants[3].classList.contains("task-cockpit-skills-widget")).toBe(true);
+  });
+
   it("opens Largest files read name/path text through the normal project file tab path", async () => {
     const { store } = renderCockpit({
       workspace: { summary: makeWorkspaceSummary({ root: "/ws" }) },

@@ -151,117 +151,6 @@ export function CockpitGeneralWidgets({
           )}
         </section>
 
-        <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-context task-cockpit-skills-widget">
-          <div className="cockpit-session-widget-header">
-            <div>
-              <h3>Skills & commands read</h3>
-              <p>
-                {contextLoads.length === 0
-                  ? "No skill or command files detected in read activity."
-                  : "Skills and slash-command docs detected from read tool activity."}
-              </p>
-            </div>
-            {contextLoads.length > 0 ? (
-              <div
-                className="cockpit-session-widget-count-group"
-                aria-label="Skills and commands read totals"
-              >
-                <span className="cockpit-session-widget-count">
-                  {contextLoads.length} item{contextLoads.length === 1 ? "" : "s"}
-                </span>
-                <span className="cockpit-session-widget-count">
-                  Total {contextLoadTotalSize.label}
-                </span>
-              </div>
-            ) : null}
-          </div>
-          {contextLoads.length === 0 ? (
-            <div className="cockpit-read-files-empty">No skills or commands read yet.</div>
-          ) : (
-            <div className="task-cockpit-skill-list">
-              {contextLoads.map((load) => (
-                <article
-                  key={`${load.kind}:${load.name}`}
-                  className="task-cockpit-skill-row cockpit-read-file-row"
-                >
-                  <button
-                    type="button"
-                    className="cockpit-read-file-main cockpit-read-file-open-button"
-                    onClick={() => onOpenReadFile(load.path)}
-                    aria-label={`Open ${load.name}`}
-                    title={`Open ${workspaceRelativePath(load.path, workspaceRoot)}`}
-                  >
-                    <span className="cockpit-read-file-name">{load.name}</span>
-                    <span className="cockpit-read-file-path">
-                      {workspaceRelativePath(load.path, workspaceRoot)}
-                    </span>
-                  </button>
-                  <span className="cockpit-read-file-meta">
-                    <span className="cockpit-read-file-meta-part">{load.kind}</span>{" "}
-                    <span className="cockpit-read-file-meta-separator">·</span>{" "}
-                    <span className="cockpit-read-file-meta-part">
-                      {load.readCount} read{load.readCount === 1 ? "" : "s"}
-                    </span>{" "}
-                    <span className="cockpit-read-file-meta-separator">·</span>{" "}
-                    <span className="cockpit-read-file-meta-part">{load.size.label}</span>
-                  </span>
-                </article>
-              ))}
-            </div>
-          )}
-        </section>
-
-        <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-failed task-cockpit-failed-tools-widget">
-          <div className="cockpit-session-widget-header">
-            <div>
-              <h3>Failed tool calls</h3>
-              <p>
-                {failedToolCalls.length === 0
-                  ? "No failed Pi tool calls in this session."
-                  : "Errors that may need operator attention."}
-              </p>
-            </div>
-            {failedToolCalls.length > 0 ? (
-              <span className="cockpit-session-widget-count warning">
-                {failedToolCalls.length} failed
-              </span>
-            ) : null}
-          </div>
-          {failedToolCalls.length === 0 ? (
-            <div className="cockpit-read-files-empty">No failures captured.</div>
-          ) : (
-            <div
-              className="task-cockpit-tool-call-list task-cockpit-failed-tool-list"
-              aria-label="Failed Pi RPC tool calls"
-            >
-              {failedToolCalls.map((call) => (
-                <LazyActivityDetails
-                  key={`${call.id}:${call.ts}`}
-                  className="task-cockpit-tool-call task-cockpit-failed-tool-call"
-                  summaryClassName="task-cockpit-tool-call-summary-row"
-                  summary={
-                    <>
-                      <span className="task-cockpit-tool-call-headline">
-                        <span className="task-cockpit-tool-call-name">{call.name}</span>
-                        <span className="task-cockpit-tool-call-kind">failed</span>
-                      </span>
-                      <span className="task-cockpit-tool-call-summary">
-                        {workspaceRelativePath(call.filePath ?? call.summary, workspaceRoot)}
-                      </span>
-                      <span className="task-cockpit-tool-call-status error">error</span>
-                      <span className="task-cockpit-tool-call-result-preview error">
-                        {call.result}
-                      </span>
-                    </>
-                  }
-                >
-                  <FailedToolCallBody call={call} />
-                </LazyActivityDetails>
-              ))}
-            </div>
-          )}
-        </section>
-
         <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-tools task-cockpit-largest-results-widget">
           <div className="cockpit-session-widget-header">
             <div>
@@ -341,6 +230,117 @@ export function CockpitGeneralWidgets({
                 >
                   <LargestToolResultBody row={row} />
                 </LazyActivityDetails>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-failed task-cockpit-failed-tools-widget">
+          <div className="cockpit-session-widget-header">
+            <div>
+              <h3>Failed tool calls</h3>
+              <p>
+                {failedToolCalls.length === 0
+                  ? "No failed Pi tool calls in this session."
+                  : "Errors that may need operator attention."}
+              </p>
+            </div>
+            {failedToolCalls.length > 0 ? (
+              <span className="cockpit-session-widget-count warning">
+                {failedToolCalls.length} failed
+              </span>
+            ) : null}
+          </div>
+          {failedToolCalls.length === 0 ? (
+            <div className="cockpit-read-files-empty">No failures captured.</div>
+          ) : (
+            <div
+              className="task-cockpit-tool-call-list task-cockpit-failed-tool-list"
+              aria-label="Failed Pi RPC tool calls"
+            >
+              {failedToolCalls.map((call) => (
+                <LazyActivityDetails
+                  key={`${call.id}:${call.ts}`}
+                  className="task-cockpit-tool-call task-cockpit-failed-tool-call"
+                  summaryClassName="task-cockpit-tool-call-summary-row"
+                  summary={
+                    <>
+                      <span className="task-cockpit-tool-call-headline">
+                        <span className="task-cockpit-tool-call-name">{call.name}</span>
+                        <span className="task-cockpit-tool-call-kind">failed</span>
+                      </span>
+                      <span className="task-cockpit-tool-call-summary">
+                        {workspaceRelativePath(call.filePath ?? call.summary, workspaceRoot)}
+                      </span>
+                      <span className="task-cockpit-tool-call-status error">error</span>
+                      <span className="task-cockpit-tool-call-result-preview error">
+                        {call.result}
+                      </span>
+                    </>
+                  }
+                >
+                  <FailedToolCallBody call={call} />
+                </LazyActivityDetails>
+              ))}
+            </div>
+          )}
+        </section>
+
+        <section className="cockpit-session-widget task-cockpit-general-quadrant task-cockpit-general-quadrant-context task-cockpit-skills-widget">
+          <div className="cockpit-session-widget-header">
+            <div>
+              <h3>Skills & commands read</h3>
+              <p>
+                {contextLoads.length === 0
+                  ? "No skill or command files detected in read activity."
+                  : "Skills and slash-command docs detected from read tool activity."}
+              </p>
+            </div>
+            {contextLoads.length > 0 ? (
+              <div
+                className="cockpit-session-widget-count-group"
+                aria-label="Skills and commands read totals"
+              >
+                <span className="cockpit-session-widget-count">
+                  {contextLoads.length} item{contextLoads.length === 1 ? "" : "s"}
+                </span>
+                <span className="cockpit-session-widget-count">
+                  Total {contextLoadTotalSize.label}
+                </span>
+              </div>
+            ) : null}
+          </div>
+          {contextLoads.length === 0 ? (
+            <div className="cockpit-read-files-empty">No skills or commands read yet.</div>
+          ) : (
+            <div className="task-cockpit-skill-list">
+              {contextLoads.map((load) => (
+                <article
+                  key={`${load.kind}:${load.name}`}
+                  className="task-cockpit-skill-row cockpit-read-file-row"
+                >
+                  <button
+                    type="button"
+                    className="cockpit-read-file-main cockpit-read-file-open-button"
+                    onClick={() => onOpenReadFile(load.path)}
+                    aria-label={`Open ${load.name}`}
+                    title={`Open ${workspaceRelativePath(load.path, workspaceRoot)}`}
+                  >
+                    <span className="cockpit-read-file-name">{load.name}</span>
+                    <span className="cockpit-read-file-path">
+                      {workspaceRelativePath(load.path, workspaceRoot)}
+                    </span>
+                  </button>
+                  <span className="cockpit-read-file-meta">
+                    <span className="cockpit-read-file-meta-part">{load.kind}</span>{" "}
+                    <span className="cockpit-read-file-meta-separator">·</span>{" "}
+                    <span className="cockpit-read-file-meta-part">
+                      {load.readCount} read{load.readCount === 1 ? "" : "s"}
+                    </span>{" "}
+                    <span className="cockpit-read-file-meta-separator">·</span>{" "}
+                    <span className="cockpit-read-file-meta-part">{load.size.label}</span>
+                  </span>
+                </article>
               ))}
             </div>
           )}

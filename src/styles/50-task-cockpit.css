@@ -660,7 +660,7 @@
 }
 
 .task-cockpit-general-quadrant-context {
-  grid-area: context;
+  grid-area: tools;
 }
 
 .task-cockpit-general-quadrant-failed {
@@ -668,7 +668,7 @@
 }
 
 .task-cockpit-general-quadrant-tools {
-  grid-area: tools;
+  grid-area: context;
 }
 
 .task-cockpit-ai-message-card {
@@ -1178,9 +1178,9 @@
     grid-template-rows: none;
     grid-template-areas:
       "markdown"
-      "context"
+      "tools"
       "failed"
-      "tools";
+      "context";
     overflow: auto;
   }
 }
