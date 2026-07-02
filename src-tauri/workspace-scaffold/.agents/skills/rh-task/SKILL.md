@@ -148,23 +148,23 @@ python3 scripts/agent/rh-lock.py <path> [--force]
 
 Events:
 
-| Event                                 | Action                                                |
-| ------------------------------------- | ----------------------------------------------------- |
-| Activate task                         | Run `python3 scripts/agent/rh-lock.py <task>/.lock`   |
+| Event | Action |
+|---|---|
+| Activate task | Run `python3 scripts/agent/rh-lock.py <task>/.lock` |
 | Switch away from explicit active task | Run task-state sweep, then delete that task's `.lock` |
-| Task finalized done                   | Finalizer removes `.lock` after successful sync       |
+| Task finalized done | Finalizer removes `.lock` after successful sync |
 
 Same-owner multiple locks can be legitimate parallel/stale signals. Never infer the current session's active task from them alone.
 
 ## Task status values
 
-| Status           | Meaning                                                                                                 |
-| ---------------- | ------------------------------------------------------------------------------------------------------- |
-| `🟡 Not started` | Created but not activated                                                                               |
-| `🟡 In progress` | Actively being executed                                                                                 |
-| `✅ Done`        | Operator-confirmed complete with evidence, or dispatcher-managed close-eligible autoclose with evidence |
-| `🔴 Blocked`     | Cannot proceed because a dependency is unresolved                                                       |
-| `❌ Cancelled`   | Explicitly cancelled; folder preserved                                                                  |
+| Status | Meaning |
+|---|---|
+| `🟡 Not started` | Created but not activated |
+| `🟡 In progress` | Actively being executed |
+| `✅ Done` | Operator-confirmed complete with evidence, or dispatcher-managed close-eligible autoclose with evidence |
+| `🔴 Blocked` | Cannot proceed because a dependency is unresolved |
+| `❌ Cancelled` | Explicitly cancelled; folder preserved |
 
 ## Checklist shape
 
@@ -178,11 +178,11 @@ The verifier checks format/readiness only and never writes.
 
 ## E0001 proposal cost tiers
 
-| Tier | Files                                                                                                                              | Turns | $/token    |
-| ---- | ---------------------------------------------------------------------------------------------------------------------------------- | ----- | ---------- |
-| T1   | `AGENTS.md`                                                                                                                        | 100   | $0.000030  |
-| T2   | session-hot operational skills under `.agents/skills/`, especially `rh-task/SKILL.md`, `rh-task/task-state.md`, `rh-epic/SKILL.md` | ~80   | $0.000024  |
-| T3   | on-demand helper refs under `.agents/skills/`                                                                                      | ~20   | $0.0000060 |
+| Tier | Files | Turns | $/token |
+|---|---|---|---|
+| T1 | `AGENTS.md` | 100 | $0.000030 |
+| T2 | session-hot operational skills under `.agents/skills/`, especially `rh-task/SKILL.md`, `rh-task/task-state.md`, `rh-epic/SKILL.md` | ~80 | $0.000024 |
+| T3 | on-demand helper refs under `.agents/skills/` | ~20 | $0.0000060 |
 
 Use `python3 scripts/agent/rh-calc-proposal-cost.py <input.json>` for deterministic cost. Do not do arithmetic manually when structured inputs exist.
 

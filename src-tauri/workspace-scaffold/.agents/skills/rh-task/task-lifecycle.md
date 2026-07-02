@@ -17,14 +17,14 @@ Operator-driven task creation uses the remote-visible stub helper. E0001 auto-ge
    python3 scripts/agent/rh-create-task-stub.py epics/E000N-<epic-name> <slug> --title "<Task title>" --json
    ```
 
-   The helper fetches/pulls `origin/main`, reserves the ID, writes schema-valid `v1/` stubs, verifies the checklist, syncs generated summaries, commits only the stub/generated summary paths, and pushes to `origin/main`.
+   The helper fetches/pulls `origin/main`, reserves the ID, writes schema-valid `v1/` stubs, records `**Created by:** <git config user.name>` from the workspace Git config (failing instead of guessing when unavailable), verifies the checklist, syncs generated summaries, commits only the stub/generated summary paths, and pushes to `origin/main`.
 3. Expand `v1/plan.md` before checklist expansion or execution. Include the durable task contract: goal/problem, desired outcome, scope/non-goals, acceptance criteria, analyzed context, constraints, risks, assumption resolutions, and high-level implementation strategy. Plan phase names/sequence may align with the checklist, but do not put the granular per-item execution checklist in `plan.md`.
 4. Decide status before rewriting `checklist.md`:
    - `🟡 Not started` — default for ordinary newly-created tasks.
    - `🟡 In progress` — only when the operator explicitly asks to start immediately and all gates pass.
    - `🔵 Proposed` — reserved for E0001 harness-improvement proposal stubs only.
    - E0001 user-initiated harness tasks: when the operator explicitly creates an E0001 task (not an auto friction-scan proposal), require a **Target layer** table and a best-effort preliminary **Cost estimate** in `v1/plan.md`, then finalize as `🟡 Not started`. The complete creation contract is the approval; do not impose a `🔵 Proposed` gate. Auto friction-scan proposals still use `🔵 Proposed` via `e0001-proposals.md`.
-5. Rewrite `v1/checklist.md` with canonical H1/nav/status/progress/goal/phase sections. The checklist owns current execution state and granular actionable checkbox items; it should not duplicate the plan's acceptance criteria, analyzed context, risk narrative, or assumption-resolution narrative. Include `**Task creation state:** finalized` after full expansion.
+5. Rewrite `v1/checklist.md` with canonical H1/nav/status/progress/goal/phase sections. Preserve the stub's `**Created by:**` metadata line in the status metadata block. The checklist owns current execution state and granular actionable checkbox items; it should not duplicate the plan's acceptance criteria, analyzed context, risk narrative, or assumption-resolution narrative. Include `**Task creation state:** finalized` after full expansion.
 6. Run `python3 scripts/agent/rh-checklist.py verify <path>`.
 7. For finalized new tasks, run `python3 scripts/agent/rh-plan-checklist-lint.py <vN-dir>` to catch duplicated checklist-style action steps in `plan.md` while allowing shared phase names/high-level sequencing.
 8. Keep `v1/trace.md` as the standard nav/heading unless there is real trace activity to append.

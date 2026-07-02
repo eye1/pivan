@@ -28,6 +28,24 @@ const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize RepoHub work
 
 include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"));
 
+const TEMPLATE_REQUIRED_ROOT_FILES: &[&str] = &["AGENTS.md", ".gitignore"];
+const TEMPLATE_REQUIRED_PREFIXES: &[&str] = &[
+    ".agents/",
+    ".githooks/",
+    "scripts/agent/",
+    "scripts/bootstrap/",
+    "scripts/ci/",
+    "scripts/hygiene/",
+];
+const TEMPLATE_EXTRA_INFO_PREFIXES: &[&str] = &[
+    ".agents",
+    ".githooks",
+    "scripts/agent",
+    "scripts/bootstrap",
+    "scripts/ci",
+    "scripts/hygiene",
+];
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WorkspaceMarkerStatus {
@@ -88,6 +106,21 @@ pub(crate) struct WorkspaceScaffoldPlan {
     directory_count: usize,
     entries: Vec<WorkspaceScaffoldPreviewEntry>,
     errors: Vec<String>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct WorkspaceTemplateDriftReport {
+    pub(crate) checked_required_file_count: usize,
+    pub(crate) missing_required_files: Vec<String>,
+    pub(crate) changed_required_files: Vec<String>,
+    pub(crate) extra_workspace_file_count: usize,
+    pub(crate) extra_workspace_files_sample: Vec<String>,
+}
+
+impl WorkspaceTemplateDriftReport {
+    pub(crate) fn has_required_drift(&self) -> bool {
+        !self.missing_required_files.is_empty() || !self.changed_required_files.is_empty()
+    }
 }
 
 pub(crate) fn scan_current_workspace() -> Result<WorkspaceSummary, String> {
@@ -1141,6 +1174,111 @@ fn build_scaffold_plan(target: PathBuf) -> WorkspaceScaffoldPlan {
     }
 }
 
+fn is_template_required_file(relative: &str) -> bool {
+    TEMPLATE_REQUIRED_ROOT_FILES.contains(&relative)
+        || TEMPLATE_REQUIRED_PREFIXES
+            .iter()
+            .any(|prefix| relative.starts_with(prefix))
+}
+
+fn normalize_template_file_bytes(bytes: &[u8]) -> &[u8] {
+    let mut end = bytes.len();
+    while end > 1 && bytes[end - 1] == b'\n' && bytes[end - 2] == b'\n' {
+        end -= 1;
+    }
+    &bytes[..end]
+}
+
+fn collect_relative_files(
+    root: &Path,
+    current: &Path,
+    files: &mut Vec<String>,
+) -> Result<(), String> {
+    if !current.exists() {
+        return Ok(());
+    }
+    if current.is_file() {
+        files.push(
+            current
+                .strip_prefix(root)
+                .unwrap_or(current)
+                .to_string_lossy()
+                .replace('\\', "/"),
+        );
+        return Ok(());
+    }
+    let mut entries = fs::read_dir(current)
+        .map_err(|err| format!("Failed to read {}: {}", current.display(), err))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|err| format!("Failed to enumerate {}: {}", current.display(), err))?;
+    entries.sort_by_key(|entry| entry.path());
+    for entry in entries {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_relative_files(root, &path, files)?;
+        } else if path.is_file() {
+            files.push(
+                path.strip_prefix(root)
+                    .unwrap_or(&path)
+                    .to_string_lossy()
+                    .replace('\\', "/"),
+            );
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn check_workspace_template_drift(
+    workspace_root: &Path,
+) -> WorkspaceTemplateDriftReport {
+    let required_template_files = WORKSPACE_SCAFFOLD_FILES
+        .iter()
+        .filter(|(relative, _)| is_template_required_file(relative))
+        .collect::<Vec<_>>();
+    let mut missing_required_files = Vec::new();
+    let mut changed_required_files = Vec::new();
+
+    for (relative, bytes) in &required_template_files {
+        let workspace_file = workspace_root.join(relative);
+        if !workspace_file.is_file() {
+            missing_required_files.push((*relative).to_string());
+            continue;
+        }
+        match fs::read(&workspace_file) {
+            Ok(existing)
+                if normalize_template_file_bytes(&existing)
+                    == normalize_template_file_bytes(bytes) => {}
+            Ok(_) | Err(_) => changed_required_files.push((*relative).to_string()),
+        }
+    }
+
+    let mut template_required_set = required_template_files
+        .iter()
+        .map(|(relative, _)| (*relative).to_string())
+        .collect::<std::collections::HashSet<_>>();
+    let mut extra_workspace_files = Vec::new();
+    for prefix in TEMPLATE_EXTRA_INFO_PREFIXES {
+        let _ = collect_relative_files(
+            workspace_root,
+            &workspace_root.join(prefix),
+            &mut extra_workspace_files,
+        );
+    }
+    extra_workspace_files.retain(|relative| !template_required_set.remove(relative));
+    extra_workspace_files.sort();
+    extra_workspace_files.dedup();
+    let extra_workspace_file_count = extra_workspace_files.len();
+    let extra_workspace_files_sample = extra_workspace_files.into_iter().take(8).collect();
+
+    WorkspaceTemplateDriftReport {
+        checked_required_file_count: required_template_files.len(),
+        missing_required_files,
+        changed_required_files,
+        extra_workspace_file_count,
+        extra_workspace_files_sample,
+    }
+}
+
 fn copy_workspace_scaffold(target: &Path) -> Result<(), String> {
     fs::create_dir_all(target)
         .map_err(|err| format!("Failed to create {}: {}", target.display(), err))?;
@@ -2081,6 +2219,64 @@ mod tests {
             Some(value) => env::set_var("KM_REPO_TASKS_ROOT", value),
             None => env::remove_var("KM_REPO_TASKS_ROOT"),
         }
+    }
+
+    fn write_required_template_files(root: &Path) {
+        for (relative, bytes) in WORKSPACE_SCAFFOLD_FILES {
+            if !is_template_required_file(relative) {
+                continue;
+            }
+            let destination = root.join(relative);
+            if let Some(parent) = destination.parent() {
+                fs::create_dir_all(parent).unwrap();
+            }
+            fs::write(destination, bytes).unwrap();
+        }
+    }
+
+    #[test]
+    fn test_workspace_template_drift_ignores_fixture_variance_and_extras() {
+        let dir = tempfile::tempdir().unwrap();
+        write_required_template_files(dir.path());
+        fs::write(dir.path().join("README.md"), "live workspace index").unwrap();
+        fs::create_dir_all(dir.path().join("epics/E0001-harness-improvements")).unwrap();
+        fs::write(
+            dir.path().join("epics/E0001-harness-improvements/INDEX.md"),
+            "live E0001 index",
+        )
+        .unwrap();
+        fs::write(dir.path().join(".agents/local-extra.md"), "local only").unwrap();
+
+        let report = check_workspace_template_drift(dir.path());
+
+        assert!(!report.has_required_drift());
+        assert!(report.missing_required_files.is_empty());
+        assert!(report.changed_required_files.is_empty());
+        assert_eq!(
+            report.extra_workspace_files_sample,
+            vec![".agents/local-extra.md".to_string()]
+        );
+    }
+
+    #[test]
+    fn test_workspace_template_drift_reports_missing_and_changed_required_files() {
+        let dir = tempfile::tempdir().unwrap();
+        write_required_template_files(dir.path());
+        fs::remove_file(dir.path().join("AGENTS.md")).unwrap();
+        fs::write(
+            dir.path().join(".agents/skills/rh-task/SKILL.md"),
+            "old task skill",
+        )
+        .unwrap();
+
+        let report = check_workspace_template_drift(dir.path());
+
+        assert!(report.has_required_drift());
+        assert_eq!(report.missing_required_files, vec!["AGENTS.md".to_string()]);
+        assert_eq!(
+            report.changed_required_files,
+            vec![".agents/skills/rh-task/SKILL.md".to_string()]
+        );
     }
 
     #[test]

@@ -235,11 +235,20 @@ def escape_md(text: str) -> str:
     return text.replace("|", "\\|").strip()
 
 
-def write_stub_files(epic_dir: Path, reservation: dict[str, str], title: str, slug: str) -> None:
+def creator_name_from_git_config() -> str:
+    result = run(["git", "config", "user.name"], check=False)
+    creator = result.stdout.strip()
+    if result.returncode != 0 or not creator:
+        raise StubError("workspace git identity unavailable: set `git config user.name` before creating a task stub")
+    return creator
+
+
+def write_stub_files(epic_dir: Path, reservation: dict[str, str], title: str, slug: str, creator: str) -> None:
     task_id = reservation["task_id"]
     task_dir = Path(reservation["task_dir"])
     version_dir = Path(reservation["version_dir"])
     safe_title = escape_md(title)
+    safe_creator = escape_md(creator)
     epic_slug = epic_dir.name
 
     plan = f"""← [checklist](checklist.md)
@@ -258,10 +267,11 @@ Expand this stub into the full task plan before any execution starts.
 
 1. Replace this stub notice with the durable task contract: goal/problem, desired outcome, scope/non-goals, acceptance criteria, analyzed context, constraints, risks, assumption resolutions, and high-level implementation strategy.
 2. Update `checklist.md` so `## 👉 What's left` and `## Phases` contain the current granular execution checklist; phase names may align with the plan, but checklist action items should not be repeated as plan steps.
-3. Set `**Task creation state:** finalized` in `checklist.md` only after the full plan/checklist/trace expansion is complete.
-4. Run `python3 scripts/agent/rh-checklist.py verify {rel(version_dir / 'checklist.md')}`.
-5. Run `python3 scripts/agent/rh-plan-checklist-lint.py {rel(version_dir)}`.
-6. Run `python3 scripts/agent/rh-sync-progress.py {epic_slug} {task_id}` after expansion.
+3. Preserve `**Created by:** {safe_creator}` in the checklist metadata block.
+4. Set `**Task creation state:** finalized` in `checklist.md` only after the full plan/checklist/trace expansion is complete.
+5. Run `python3 scripts/agent/rh-checklist.py verify {rel(version_dir / 'checklist.md')}`.
+6. Run `python3 scripts/agent/rh-plan-checklist-lint.py {rel(version_dir)}`.
+7. Run `python3 scripts/agent/rh-sync-progress.py {epic_slug} {task_id}` after expansion.
 
 ## Risk notes
 
@@ -275,6 +285,7 @@ Expand this stub into the full task plan before any execution starts.
 
 ## Status: 🟡 Not started
 **Epic:** {epic_slug}
+**Created by:** {safe_creator}
 **Progress:** ░░░░░░░░░░  0%
 **Task creation state:** creating
 
@@ -301,7 +312,7 @@ Remote-published stub for `{slug}`. Expand this section with the real task goal 
 
 ## Notes
 
-Created by `scripts/agent/rh-create-task-stub.py`; task creation state is `creating` until full ticket expansion sets it to `finalized`.
+Created by `scripts/agent/rh-create-task-stub.py`; `**Created by:**` is canonical task creator metadata from workspace `git config user.name`, and task creation state is `creating` until full ticket expansion sets it to `finalized`.
 """
 
     trace = f"""← [checklist](checklist.md)
@@ -375,14 +386,14 @@ def reset_to_sha(sha: str, epic_dir: Path, reservation: dict[str, str]) -> None:
     reset_to_ref(sha, epic_dir, reservation)
 
 
-def publish_once(epic_dir: Path, slug: str, title: str) -> dict[str, Any]:
+def publish_once(epic_dir: Path, slug: str, title: str, creator: str) -> dict[str, Any]:
     reservation_module = load_reservation_module()
     base_sha = fetch_and_fast_forward_main()
     ensure_worktree_safe_for_stub(epic_dir, slug)
     reservation: dict[str, str] | None = None
     try:
         reservation = reservation_module.reserve(epic_dir, slug)
-        write_stub_files(epic_dir, reservation, title, slug)
+        write_stub_files(epic_dir, reservation, title, slug, creator)
         verify_and_sync(epic_dir, reservation)
         commit_sha = commit_stub(epic_dir, reservation, slug)
         push = run(["git", "push", "origin", "HEAD:main"], check=False)
@@ -412,11 +423,12 @@ class PushFailed(StubError):
 
 def create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int) -> dict[str, Any]:
     ensure_on_main()
+    creator = creator_name_from_git_config()
     attempts: list[dict[str, Any]] = []
 
     for attempt_no in range(1, max_retries + 1):
         try:
-            result = publish_once(epic_dir, slug, title)
+            result = publish_once(epic_dir, slug, title, creator)
             result["attempts"] = attempts + [
                 {
                     "attempt": attempt_no,

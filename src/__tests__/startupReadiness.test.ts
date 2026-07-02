@@ -121,6 +121,33 @@ describe("evaluateStartupReadiness", () => {
     expect(policy.warnings.map((warning) => warning.id)).toEqual(["python3", "node", "npm"]);
   });
 
+  it("keeps workspace template drift warning-only and non-blocking", () => {
+    const policy = evaluateStartupReadiness({
+      setupState,
+      prerequisiteReport: {
+        checks: [
+          ...readyPrerequisites.checks,
+          {
+            ...pass("workspace-template", "Workspace template drift"),
+            severity: "warning" as const,
+            status: "warning" as const,
+            explanation: "AGENTS.md differs from the app scaffold.",
+          },
+        ],
+        setupLog: [],
+      },
+      piReport: readyPi,
+      prerequisiteBusy: false,
+      piBusy: false,
+    });
+
+    expect(policy.ready).toBe(true);
+    expect(policy.blockers).toHaveLength(0);
+    expect(policy.warnings).toContainEqual(
+      expect.objectContaining({ id: "workspace-template", status: "warning" }),
+    );
+  });
+
   it("blocks degraded Pi readiness even when individual checks are not failed", () => {
     const policy = evaluateStartupReadiness({
       setupState,

@@ -559,6 +559,17 @@ export function WorkspaceSetupWizard({
               ))}
             </div>
           ) : null}
+          {startupReadiness.warnings.length ? (
+            <div className="startup-readiness-blockers warnings" aria-label="Startup warnings">
+              {startupReadiness.warnings.map((warning) => (
+                <article key={`warning:${warning.id}`}>
+                  <strong>Startup warning: {warning.title}</strong>
+                  <span>{warning.status}</span>
+                  <p>{warning.explanation}</p>
+                </article>
+              ))}
+            </div>
+          ) : null}
           {continuedAnyway && startupReadiness.blockers.length ? (
             <div className="workspace-setup-message warning">
               Continue-anyway is active for this launch only. Failed checks remain visible and

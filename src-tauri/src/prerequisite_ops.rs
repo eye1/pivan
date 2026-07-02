@@ -1,4 +1,4 @@
-use crate::exec_env::ExecResolution;
+use crate::{exec_env::ExecResolution, workspace_ops};
 use serde::Serialize;
 use serde_json::Value as JsonValue;
 use std::env;
@@ -149,6 +149,7 @@ pub(crate) fn run_prerequisite_checks(workspace_path: Option<String>) -> Prerequ
         check_python3(),
         check_node(),
         check_npm(),
+        check_workspace_template_drift(workspace_path.as_deref()),
         check_harness_validation(workspace_path.as_deref()),
     ];
 
@@ -813,6 +814,101 @@ fn check_npm() -> PrerequisiteCheckResult {
             true,
         )
     }
+}
+
+fn join_bounded_paths(paths: &[String]) -> String {
+    const MAX_PATHS: usize = 8;
+    let mut output = paths
+        .iter()
+        .take(MAX_PATHS)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    if paths.len() > MAX_PATHS {
+        output.push_str(&format!(", … +{} more", paths.len() - MAX_PATHS));
+    }
+    output
+}
+
+fn check_workspace_template_drift(workspace_path: Option<&Path>) -> PrerequisiteCheckResult {
+    let Some(workspace_path) = workspace_path else {
+        return result!(
+            "workspace-template",
+            "Workspace template drift",
+            "warning",
+            "pending",
+            "RepoHub has not selected a workspace yet, so template drift cannot be checked.",
+            None,
+            None,
+            None,
+            Some(INSTALL_DOCS_URL),
+            true,
+        );
+    };
+
+    let report = workspace_ops::check_workspace_template_drift(workspace_path);
+    let extra_summary = if report.extra_workspace_file_count == 0 {
+        "No workspace-side extra files under template-inspected roots.".to_string()
+    } else {
+        format!(
+            "{} workspace-side extra file(s) under template-inspected roots ignored as informational{}.",
+            report.extra_workspace_file_count,
+            if report.extra_workspace_files_sample.is_empty() {
+                "".to_string()
+            } else {
+                format!("; sample: {}", join_bounded_paths(&report.extra_workspace_files_sample))
+            }
+        )
+    };
+
+    if report.has_required_drift() {
+        let mut parts = Vec::new();
+        if !report.missing_required_files.is_empty() {
+            parts.push(format!(
+                "missing: {}",
+                join_bounded_paths(&report.missing_required_files)
+            ));
+        }
+        if !report.changed_required_files.is_empty() {
+            parts.push(format!(
+                "changed: {}",
+                join_bounded_paths(&report.changed_required_files)
+            ));
+        }
+        return result!(
+            "workspace-template",
+            "Workspace template drift",
+            "warning",
+            "warning",
+            "The selected workspace differs from RepoHub's app-maintained scaffold for template-owned harness files. This is a non-blocking warning; review the listed files before relying on old workspace helpers.",
+            None,
+            Some(format!(
+                "checked {} template-owned harness file(s); {}; {}",
+                report.checked_required_file_count,
+                parts.join("; "),
+                extra_summary
+            )),
+            Some("Update the workspace harness files from the current RepoHub scaffold or app release notes if the warning is unexpected"),
+            Some(INSTALL_DOCS_URL),
+            true,
+        );
+    }
+
+    result!(
+        "workspace-template",
+        "Workspace template drift",
+        "warning",
+        "passed",
+        "Template-owned harness files in the selected workspace match RepoHub's app-maintained scaffold baseline. Workspace-side extra files are ignored as informational.",
+        None,
+        Some(format!(
+            "checked {} template-owned harness file(s); {}",
+            report.checked_required_file_count, extra_summary
+        )),
+        None,
+        Some(INSTALL_DOCS_URL),
+        true,
+    )
 }
 
 fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckResult {
