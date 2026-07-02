@@ -250,6 +250,54 @@ describe("KanbanBoardPane", () => {
     );
   });
 
+  it("supports scoped Select all and Select none controls for epics and lanes", async () => {
+    renderBoard();
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+
+    expect(screen.queryByRole("button", { name: "All epics" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "All lanes" })).toBeNull();
+
+    const epicGroup = screen.getByRole("group", { name: "Epics" });
+    const laneGroup = screen.getByRole("group", { name: "Lanes" });
+    expect(within(epicGroup).getByRole("button", { name: "Select all" })).toBeDefined();
+    expect(within(epicGroup).getByRole("button", { name: "Select none" })).toBeDefined();
+    expect(within(laneGroup).getByRole("button", { name: "Select all" })).toBeDefined();
+    expect(within(laneGroup).getByRole("button", { name: "Select none" })).toBeDefined();
+
+    fireEvent.click(within(epicGroup).getByRole("button", { name: "Select none" }));
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "No Kanban cards match the current filters. Clear filters to bring cards back.",
+    );
+    expect(screen.getByLabelText("Epic: E0007 — repohub-gui")).not.toBeChecked();
+    expect(screen.getByLabelText("Epic: E0008 — other-epic")).not.toBeChecked();
+    await waitFor(() => {
+      expect(localStorage.getItem("repohub-gui.kanban-filters")).toContain(
+        '"epicFilterTouched":true',
+      );
+    });
+
+    fireEvent.click(within(epicGroup).getByRole("button", { name: "Select all" }));
+    expect(screen.getByText("projection-board")).toBeDefined();
+    expect(screen.getByText("qa-task")).toBeDefined();
+    expect(screen.queryByRole("status")).toBeNull();
+
+    fireEvent.click(within(laneGroup).getByRole("button", { name: "Select none" }));
+
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "No Kanban cards match the current filters. Clear filters to bring cards back.",
+    );
+    expect(screen.queryByLabelText("Coding lane")).toBeNull();
+    expect(screen.queryByLabelText("QA lane")).toBeNull();
+    expect(screen.getByLabelText("Lane: Coding")).not.toBeChecked();
+    expect(screen.getByLabelText("Lane: QA")).not.toBeChecked();
+
+    fireEvent.click(within(laneGroup).getByRole("button", { name: "Select all" }));
+    expect(screen.getByLabelText("Coding lane")).toBeDefined();
+    expect(screen.getByLabelText("QA lane")).toBeDefined();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
   it("supports persistent elimination filters and hides filtered lanes", () => {
     const { unmount } = renderBoard();
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));

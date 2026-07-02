@@ -317,7 +317,17 @@ export function KanbanBoardPane({
                   setSelectedEpicIds(allEpicIds(workspace));
                 }}
               >
-                All epics
+                Select all
+              </button>
+              <button
+                type="button"
+                className="kanban-filter-button"
+                onClick={() => {
+                  setEpicFilterTouched(true);
+                  setSelectedEpicIds([]);
+                }}
+              >
+                Select none
               </button>
               {contextualEpicId ? (
                 <button
@@ -358,7 +368,14 @@ export function KanbanBoardPane({
                 className="kanban-filter-button"
                 onClick={() => setSelectedLaneIds(ALL_LANE_IDS)}
               >
-                All lanes
+                Select all
+              </button>
+              <button
+                type="button"
+                className="kanban-filter-button"
+                onClick={() => setSelectedLaneIds([])}
+              >
+                Select none
               </button>
               {KANBAN_LANES.map((lane) => (
                 <KanbanFilterToggle
