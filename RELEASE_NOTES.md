@@ -2,7 +2,7 @@
 
 RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
-**Current app version:** 0.1.10
+**Current app version:** 0.1.11
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -20,6 +20,90 @@ Use this section for changes that have already been promoted into the published 
 ### Security
 
 ### Internal
+
+
+## 0.1.11 — 2026-07-02
+
+### Added
+
+- T470 — Added a Kanban Filters `My tasks` toggle that focuses the board on tasks locked by the selected workspace's current `git config user.name`.
+  - Technical: The workspace summary now reports current-user resolution status so the UI can disable the filter instead of silently hiding cards when the git user is unavailable.
+  - Risk/Migration: Existing Epic/Lane filter preferences migrate with `My tasks` defaulting off.
+
+### Changed
+
+- T476 — Cut RepoHub `0.1.11` with synchronized app/package/Tauri/Cargo metadata, promoted release notes, and a streamlined release handoff.
+  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.
+  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body.
+
+
+- T456 — Production builds now ignore the generic `REPOHUB_DEV_BRIDGE` flag for full bridge control while preserving the default capture-only screenshot endpoint and explicit `REPOHUB_SMOKE_BRIDGE=1` smoke path.
+  - Technical: release-mode bridge selection treats `REPOHUB_DEV_BRIDGE` as a debug-build-only control flag.
+  - Risk/Migration: production smoke automation that needs UI-driving commands must use `scripts/launch_prod_smoke_bridge.sh` / `REPOHUB_SMOKE_BRIDGE=1`; screenshot capture-only workflows are unchanged.
+
+### Changed
+
+- T457 — Swapped the Cockpit General tab positions of `Largest tool results` and `Skills & commands read` so the higher-value tool-results widget appears in the upper-right quadrant.
+  - Technical: adjusted CSS grid-area mappings for the context and tools quadrants plus the narrow responsive template order; widget data, row actions, expansion, and empty states are unchanged.
+  - Risk/Migration: none.
+
+- T462 — Guided Create task summaries now ask agents to include clickable Markdown links to the created checklist, plan, and trace artifacts.
+  - Technical: Updates the guided task-creation prompt contract and prompt coverage tests.
+  - Risk/Migration: none.
+
+- T464 — Clarified RepoHub workspace scaffold guidance so durable code/docs/harness changes require a task while short transient operational actions can proceed without creating a new ticket.
+  - Technical: mirrors the ticket-boundary rule in scaffold `AGENTS.md` and `rh-task` skill guidance.
+  - Risk/Migration: none.
+
+- T471 — Added memory-retention diagnostics that separate RepoHub backend, WebContent, WebKit GPU/Networking, direct Pi children, defunct direct Pi children, and overall process-tree RSS.
+  - Technical: Adds a reusable dev-bridge memory retention smoke that records memory buckets plus mounted/hidden DOM surface proxies across Cockpit Session, General, AI Trace, Diff, and editor diff transitions.
+  - Docs: Documents the reusable memory-retention smoke workflow, interpretation guidance, and profiling safety boundaries in `docs/dev-bridge.md`.
+  - Risk/Migration: none.
+
+### Fixed
+
+- T458 — Smoothed Pi session Running/Idle status so brief mid-response hiccups no longer make the Sidebar, Cockpit Pi Harness, or bottom status bar flash Idle before activity resumes.
+  - Technical: Active-turn idle/done events now settle after a 5-second grace window that is cancelled by resumed Pi activity and bypassed by disconnect/error terminal paths.
+  - Risk/Migration: none.
+
+- T459 — Surface terminal Pi/provider errors such as `Error: 402 Insufficient Balance` in Cockpit Session instead of leaving them hidden in Pi logs.
+  - Technical: classifies terminal Pi stderr failures and includes top-level Pi error records in session-history activity while preserving context-overflow auto-compaction recovery.
+  - Risk/Migration: none.
+
+- T460 — Bounded Pi activity and Cockpit result rendering so long sessions no longer retain large hidden tool-result bodies or closed details DOM in memory.
+  - Technical: Adds a live full-body budget for recent Pi activity compaction, keeps Cockpit General largest-result rows summary-first, and unmounts lazy details content when rows close.
+  - Risk/Migration: none.
+
+- T461 — Fixed startup readiness so confirming a valid selected workspace clears the stale Workspace blocker and opens RepoHub using that selected workspace instead of fallback discovery.
+  - Technical: hydrates app workspace state from the selected workspace summary and makes persisted workspace selection win over environment/default/ancestor fallback resolution.
+  - Risk/Migration: none.
+
+- T463 — Fixed the macOS installer Pi setup path so a missing Pi CLI is installed into a RepoHub-owned prefix with a `/usr/local/bin/pi` wrapper for normal new Terminal sessions.
+  - Technical: prerequisite setup now verifies `pi` from the console user's login shell, avoids overwriting non-RepoHub `/usr/local/bin/pi`, and keeps Pi auth/model configuration operator-owned.
+  - Risk/Migration: if `/usr/local/bin/pi` is occupied by another file, setup defers with log guidance instead of replacing it.
+
+- T465 / PR #337 — Fixed Cockpit Diff so Pi-captured edits under `repos/**`, including task worktrees, stay visible even when their paths look like RepoHub harness files.
+  - Technical: root workspace harness/task-state files outside `repos/**` remain filtered from Cockpit Diff.
+  - Risk/Migration: none.
+
+- T466 — Hardened native harness git sync so safe generated-summary rebase conflicts use index-level conflict evidence and refuse to stage regenerated summary files that still contain conflict markers.
+  - Technical: Adds a `git ls-files -u` fallback around generated-summary autoresolution and targeted Rust coverage for marker-free generated index conflicts.
+  - Risk/Migration: none.
+
+- T468 — Reduced Pi RPC streaming churn so typing stays responsive while active sessions are receiving output.
+  - Technical: keeps Pi session status selectors reference-stable when stream activity changes do not change session status, avoiding unnecessary full session-shell rerenders.
+  - Risk/Migration: none.
+
+- T469 — Kanban Resume now only shows the `resume available` badge and Resume action when `kanban.md` records a preserved Pi session path that exists on the current machine.
+  - Technical: board/detail availability and the Resume click path both require the recorded `Pi session path`; the UI no longer scans Pi session history by `Pi session name`.
+  - Risk/Migration: interrupted runs without a recorded `Pi session path`, or with a path from another machine, no longer appear resumable until a local path is recorded.
+
+- T472 — Fixed Pi sessions that could remain Running after the final assistant stream ended, so completed answers settle to Idle and AI Trace switches to completed markdown rendering.
+  - Technical: Uses the `message_end` event as a bounded fallback through the shared Pi RPC idle-settle path when `done`/idle does not arrive.
+  - Risk/Migration: none.
+
+- T474 — Restored Pi session streaming listener ownership so Cockpit draft preservation no longer causes Pi RPC subscription churn during streamed responses.
+  - Technical: Pi Harness runtime state is panel-owned again with stable RPC setters; async completion settling remains covered as protocol-level handling.
 
 
 ## 0.1.10 — 2026-07-01
