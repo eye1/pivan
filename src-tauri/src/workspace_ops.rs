@@ -13,7 +13,7 @@ use crate::{
         read_task_status,
     },
     EpicSummary, FileSearchResult, FileTreeEntry, LockInfo, RepoSummary, TaskSummary,
-    WorkspaceSummary, MAX_FILE_SIZE,
+    WorkspaceCurrentUser, WorkspaceSummary, MAX_FILE_SIZE,
 };
 
 const DEFAULT_WORKSPACE_REMOTE: &str = "git@github.com:spletnik/km-repo-tasks.git";
@@ -567,6 +567,7 @@ fn scan_workspace(root_path: PathBuf) -> Result<WorkspaceSummary, String> {
         ));
     }
 
+    let current_user = read_workspace_current_user(&root_path);
     let epics = scan_epics(&root_path.join("epics"))?;
     let repos = scan_repos(&root_path.join("repos"))?;
 
@@ -574,7 +575,31 @@ fn scan_workspace(root_path: PathBuf) -> Result<WorkspaceSummary, String> {
         root: root_path.display().to_string(),
         epics,
         repos,
+        current_user,
     })
+}
+
+fn read_workspace_current_user(workspace_root: &Path) -> WorkspaceCurrentUser {
+    match run_git_command(workspace_root, &["config", "user.name"]) {
+        Ok(output) => {
+            let name = output.trim().to_string();
+            if name.is_empty() {
+                WorkspaceCurrentUser {
+                    name: None,
+                    error: Some("git config user.name is not set for this workspace".to_string()),
+                }
+            } else {
+                WorkspaceCurrentUser {
+                    name: Some(name),
+                    error: None,
+                }
+            }
+        }
+        Err(error) => WorkspaceCurrentUser {
+            name: None,
+            error: Some(error),
+        },
+    }
 }
 
 pub(crate) fn ensure_workspace_path_allow_missing(
@@ -1865,6 +1890,30 @@ mod tests {
     fn test_scan_workspace_missing_root() {
         let result = scan_workspace(PathBuf::from("/nonexistent/path"));
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn test_read_workspace_current_user_from_git_config() {
+        let dir = tempfile::tempdir().unwrap();
+        run_git_command(dir.path(), &["init"]).unwrap();
+        run_git_command(dir.path(), &["config", "user.name", "Kanban Agent"]).unwrap();
+
+        let current_user = read_workspace_current_user(dir.path());
+
+        assert_eq!(current_user.name.as_deref(), Some("Kanban Agent"));
+        assert!(current_user.error.is_none());
+    }
+
+    #[test]
+    fn test_read_workspace_current_user_reports_unavailable() {
+        let dir = tempfile::tempdir().unwrap();
+        run_git_command(dir.path(), &["init"]).unwrap();
+        run_git_command(dir.path(), &["config", "user.name", ""]).unwrap();
+
+        let current_user = read_workspace_current_user(dir.path());
+
+        assert!(current_user.name.is_none());
+        assert!(current_user.error.is_some());
     }
 
     // -----------------------------------------------------------------------

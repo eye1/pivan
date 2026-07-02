@@ -19,6 +19,7 @@ export interface KanbanFilterPrefs {
   selectedLaneIds: KanbanLaneId[];
   filtersCollapsed: boolean;
   epicFilterTouched: boolean;
+  myTasksOnly: boolean;
 }
 
 export type ApplyTransitionHandler = (

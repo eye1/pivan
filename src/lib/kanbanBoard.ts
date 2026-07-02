@@ -373,6 +373,26 @@ function lowerOverlaySignalParts(metadata: KanbanMetadata | null) {
     .toLowerCase();
 }
 
+function normalizeKanbanUserName(value: string | null | undefined) {
+  const normalized = value?.trim().toLocaleLowerCase() ?? "";
+  return normalized.length > 0 ? normalized : null;
+}
+
+export function isKanbanCardAssociatedWithCurrentUser(
+  card: Pick<KanbanCard, "task">,
+  currentUserName: string | null | undefined,
+) {
+  const normalizedCurrentUser = normalizeKanbanUserName(currentUserName);
+  if (!normalizedCurrentUser) return false;
+
+  const lockedBy = normalizeKanbanUserName(card.task.lock?.owner);
+  if (lockedBy === normalizedCurrentUser) return true;
+
+  // Future canonical creator metadata can be included here once TaskSummary exposes
+  // a typed creator field. Do not infer creators from notes or prose.
+  return false;
+}
+
 function deriveOverlays({
   task,
   metadata,

@@ -82,6 +82,14 @@ struct WorkspaceSummary {
     root: String,
     epics: Vec<EpicSummary>,
     repos: Vec<RepoSummary>,
+    current_user: WorkspaceCurrentUser,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkspaceCurrentUser {
+    name: Option<String>,
+    error: Option<String>,
 }
 
 #[derive(Serialize)]

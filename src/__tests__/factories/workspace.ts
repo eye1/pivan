@@ -5,6 +5,7 @@ export function makeWorkspaceSummary(overrides: Partial<WorkspaceSummary> = {}):
     root: "/ws",
     epics: [],
     repos: [],
+    currentUser: { name: "Test User", error: null },
     ...overrides,
   };
 }

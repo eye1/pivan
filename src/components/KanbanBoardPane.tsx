@@ -3,6 +3,7 @@ import type { CiMonitorRecord, MultiRepoGitStatus, TaskSummary, WorkspaceSummary
 import {
   deriveKanbanCards,
   groupKanbanCardsByLane,
+  isKanbanCardAssociatedWithCurrentUser,
   KANBAN_LANES,
   type KanbanCard,
   type KanbanLaneId,
@@ -74,6 +75,7 @@ export function KanbanBoardPane({
   const [epicFilterTouched, setEpicFilterTouched] = useState(
     () => persistedFilters.epicFilterTouched ?? false,
   );
+  const [myTasksOnly, setMyTasksOnly] = useState(() => persistedFilters.myTasksOnly ?? false);
   const defaultQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
   const defaultReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);
   const [detailTaskPath, setDetailTaskPath] = useState<string | null>(null);
@@ -94,8 +96,9 @@ export function KanbanBoardPane({
       selectedLaneIds,
       filtersCollapsed,
       epicFilterTouched,
+      myTasksOnly,
     });
-  }, [epicFilterTouched, filtersCollapsed, selectedEpicIds, selectedLaneIds]);
+  }, [epicFilterTouched, filtersCollapsed, myTasksOnly, selectedEpicIds, selectedLaneIds]);
 
   useEffect(() => {
     if (!onFilterToolbarStateChange) return;
@@ -119,13 +122,20 @@ export function KanbanBoardPane({
     [epicFilterTouched, selectedEpicIds, workspace],
   );
 
+  const currentUserName = workspace?.currentUser?.name?.trim() || null;
+  const currentUserError = workspace?.currentUser?.error?.trim() || null;
+  const myTasksUnavailable = !currentUserName;
+  const myTasksActive = myTasksOnly && !myTasksUnavailable;
+
   const filteredCards = useMemo(
     () =>
       allCards.filter(
         (card) =>
-          effectiveSelectedEpicIds.includes(card.epicId) && selectedLaneIds.includes(card.laneId),
+          effectiveSelectedEpicIds.includes(card.epicId) &&
+          selectedLaneIds.includes(card.laneId) &&
+          (!myTasksActive || isKanbanCardAssociatedWithCurrentUser(card, currentUserName)),
       ),
-    [allCards, effectiveSelectedEpicIds, selectedLaneIds],
+    [allCards, currentUserName, effectiveSelectedEpicIds, myTasksActive, selectedLaneIds],
   );
   const groupedCards = useMemo(() => groupKanbanCardsByLane(filteredCards), [filteredCards]);
   const visibleLanes = useMemo(
@@ -289,12 +299,31 @@ export function KanbanBoardPane({
               ))}
             </div>
           </fieldset>
+          <fieldset>
+            <legend>Current user</legend>
+            <div className="kanban-filter-row">
+              <KanbanFilterToggle
+                label="My tasks"
+                ariaLabel="My tasks"
+                checked={myTasksOnly && !myTasksUnavailable}
+                disabled={myTasksUnavailable}
+                onChange={() => setMyTasksOnly((value) => !value)}
+              />
+            </div>
+            <p className="kanban-filter-help">
+              {currentUserName
+                ? `Matches tasks locked by ${currentUserName}. Creator matching will appear when canonical creator metadata is available.`
+                : `My tasks is unavailable: ${currentUserError ?? "git config user.name is not set for this workspace"}.`}
+            </p>
+          </fieldset>
         </div>
       ) : null}
 
       {filteredCards.length === 0 ? (
         <p className="kanban-empty-board" role="status">
-          No Kanban cards match the current filters. Clear filters to bring cards back.
+          {myTasksActive
+            ? "No Kanban cards match My tasks and the current Epic/Lane filters."
+            : "No Kanban cards match the current filters. Clear filters to bring cards back."}
         </p>
       ) : null}
 

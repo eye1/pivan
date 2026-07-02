@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { deriveKanbanCards, groupKanbanCardsByLane } from "../lib/kanbanBoard";
+import {
+  deriveKanbanCards,
+  groupKanbanCardsByLane,
+  isKanbanCardAssociatedWithCurrentUser,
+} from "../lib/kanbanBoard";
 import {
   makeEpicSummary,
   makeKanbanGuardrail,
@@ -355,6 +359,27 @@ describe("kanbanBoard derivation", () => {
     expect(card?.summary).toBe("Show the dispatcher prompt on the card.");
     expect(card?.summarySource).toBe("checklist Notes");
     expect(card?.tooltip).toContain("Show the dispatcher prompt on the card.");
+  });
+
+  it("matches My tasks by lock owner and current git user", () => {
+    const [ownedCard, otherCard] = deriveKanbanCards([
+      makeEpicSummary({
+        tasks: [
+          makeTaskSummary({
+            id: "T470",
+            lock: { owner: "Kanban Agent", started: "2026-07-02T10:57:00Z" },
+          }),
+          makeTaskSummary({
+            id: "T471",
+            lock: { owner: "Other Agent", started: "2026-07-02T10:58:00Z" },
+          }),
+        ],
+      }),
+    ]);
+
+    expect(isKanbanCardAssociatedWithCurrentUser(ownedCard!, "kanban agent")).toBe(true);
+    expect(isKanbanCardAssociatedWithCurrentUser(otherCard!, "Kanban Agent")).toBe(false);
+    expect(isKanbanCardAssociatedWithCurrentUser(ownedCard!, null)).toBe(false);
   });
 
   it("groups cards by all lanes with empty lane arrays", () => {

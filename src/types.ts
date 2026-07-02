@@ -1,10 +1,16 @@
 export type SidebarView = "project" | "tasks" | "diff" | "pi-sessions";
 export type MarkdownMode = "source" | "preview";
 
+type WorkspaceCurrentUser = {
+  name: string | null;
+  error: string | null;
+};
+
 export type WorkspaceSummary = {
   root: string;
   epics: EpicSummary[];
   repos: RepoSummary[];
+  currentUser?: WorkspaceCurrentUser | null;
 };
 
 type WorkspaceMarkerStatus = {

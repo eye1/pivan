@@ -1245,6 +1245,92 @@ describe("KanbanBoardPane", () => {
     );
   });
 
+  it("filters visible cards to tasks locked by the current workspace git user", () => {
+    const workspace = makeRepohubWorkspaceWithTasks(
+      [
+        makeTaskSummary({
+          id: "T470",
+          slug: "owned-task",
+          path: "/ws/epics/E0007/T470-owned-task",
+          statusText: "🟡 In progress",
+          progressPercent: 50,
+          lock: { owner: "Kanban Agent", started: "2026-07-02T10:57:00Z" },
+        }),
+        makeTaskSummary({
+          id: "T471",
+          slug: "other-task",
+          path: "/ws/epics/E0007/T471-other-task",
+          statusText: "🟡 In progress",
+          progressPercent: 50,
+          lock: { owner: "Other Agent", started: "2026-07-02T10:58:00Z" },
+        }),
+      ],
+      { workspaceOverrides: { currentUser: { name: "Kanban Agent", error: null } } },
+    );
+
+    renderBoardWithEditorToolbar({
+      workspace,
+      selectedTaskPath: null,
+      onOpenTask,
+      onOpenArtifact,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+
+    expect(screen.getByText("owned-task")).toBeDefined();
+    expect(screen.getByText("other-task")).toBeDefined();
+
+    fireEvent.click(screen.getByLabelText("My tasks"));
+
+    expect(screen.getByText("owned-task")).toBeDefined();
+    expect(screen.queryByText("other-task")).toBeNull();
+    expect(screen.getByText(/Matches tasks locked by Kanban Agent/)).toBeDefined();
+  });
+
+  it("leaves normal filters usable and disables My tasks when current user is unavailable", () => {
+    const workspace = makeRepohubWorkspaceWithTasks(
+      [
+        makeTaskSummary({
+          id: "T470",
+          slug: "owned-task",
+          path: "/ws/epics/E0007/T470-owned-task",
+          statusText: "🟡 In progress",
+          progressPercent: 50,
+          lock: { owner: "Kanban Agent", started: "2026-07-02T10:57:00Z" },
+        }),
+        makeTaskSummary({
+          id: "T471",
+          slug: "other-task",
+          path: "/ws/epics/E0007/T471-other-task",
+          statusText: "🟡 In progress",
+          progressPercent: 50,
+          lock: { owner: "Other Agent", started: "2026-07-02T10:58:00Z" },
+        }),
+      ],
+      {
+        workspaceOverrides: {
+          currentUser: { name: null, error: "git config user.name is not set" },
+        },
+      },
+    );
+
+    renderBoardWithEditorToolbar({
+      workspace,
+      selectedTaskPath: null,
+      onOpenTask,
+      onOpenArtifact,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+
+    const myTasksToggle = screen.getByLabelText("My tasks") as HTMLInputElement;
+    expect(myTasksToggle.disabled).toBe(true);
+    expect(myTasksToggle.checked).toBe(false);
+    expect(
+      screen.getByText(/My tasks is unavailable: git config user.name is not set/),
+    ).toBeDefined();
+    expect(screen.getByText("owned-task")).toBeDefined();
+    expect(screen.getByText("other-task")).toBeDefined();
+  });
+
   it("renders an empty state when workspace is unavailable", () => {
     renderWithProviders(
       <KanbanBoardPane
