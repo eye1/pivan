@@ -59,6 +59,63 @@ describe("getSessionFiles", () => {
     expect(files[1].edits.map((candidate) => candidate.before)).toEqual(["a", "b"]);
   });
 
+  it("keeps repos tree files even when their paths look like harness files", () => {
+    const files = getSessionFiles([
+      makeTurn("turn", {
+        "/ws/epics/E0007-repohub-gui/T465/checklist.md": {
+          path: "/ws/epics/E0007-repohub-gui/T465/checklist.md",
+          firstEditTs: 1000,
+          lastEditTs: 1000,
+          edits: [edit(1000)],
+        },
+        "/ws/repos/km-payment/README.md": {
+          path: "/ws/repos/km-payment/README.md",
+          firstEditTs: 2000,
+          lastEditTs: 2000,
+          edits: [edit(2000, "old readme", "new readme")],
+        },
+        "/ws/repos/_worktrees/repohub-gui/e0007-t465/epics/demo/trace.md": {
+          path: "/ws/repos/_worktrees/repohub-gui/e0007-t465/epics/demo/trace.md",
+          firstEditTs: 3000,
+          lastEditTs: 3000,
+          edits: [edit(3000, "old trace", "new trace")],
+        },
+      }),
+    ]);
+
+    expect(files.map((file) => file.path)).toEqual([
+      "/ws/repos/_worktrees/repohub-gui/e0007-t465/epics/demo/trace.md",
+      "/ws/repos/km-payment/README.md",
+    ]);
+  });
+
+  it("continues filtering root harness review paths outside repos", () => {
+    const files = getSessionFiles([
+      makeTurn("turn", {
+        "/ws/README.md": {
+          path: "/ws/README.md",
+          firstEditTs: 1000,
+          lastEditTs: 1000,
+          edits: [edit(1000)],
+        },
+        "/ws/reports/2026-07-02.md": {
+          path: "/ws/reports/2026-07-02.md",
+          firstEditTs: 1100,
+          lastEditTs: 1100,
+          edits: [edit(1100)],
+        },
+        "/ws/src/App.tsx": {
+          path: "/ws/src/App.tsx",
+          firstEditTs: 1200,
+          lastEditTs: 1200,
+          edits: [edit(1200, "x", "y")],
+        },
+      }),
+    ]);
+
+    expect(files.map((file) => file.path)).toEqual(["/ws/src/App.tsx"]);
+  });
+
   it("keeps write/new/delete/hunk summary flags", () => {
     const files = getSessionFiles([
       makeTurn("turn", {

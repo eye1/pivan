@@ -24,7 +24,15 @@ export function initialWindowStart(editCount: number): number {
 
 // ── cockpitTurnHelpers — harness-path filtering and turn file helpers ──
 
+function isReposTreePath(path: string): boolean {
+  const segments = path.replace(/\\/g, "/").split("/").filter(Boolean);
+  const reposIndex = segments.indexOf("repos");
+  return reposIndex >= 0 && reposIndex < segments.length - 1;
+}
+
 function isHarnessReviewPath(path: string): boolean {
+  if (isReposTreePath(path)) return false;
+
   return (
     /\/epics\//.test(path) ||
     /\/audits\//.test(path) ||
