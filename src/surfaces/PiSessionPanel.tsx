@@ -182,25 +182,25 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   const autoFocusedRegisteredSessionRef = useRef<string | null>(null);
 
   const displayedPiTabs = useMemo<PiTabInfo[]>(() => {
-    const next = [...piTabs];
-    for (const registered of registeredPiTabs) {
-      const existingIndex = next.findIndex((tab) => tab.sessionId === registered.sessionId);
+    const next: PiTabInfo[] = registeredPiTabs.map((registered) => ({
+      sessionId: registered.sessionId,
+      cockpitSessionId: registered.cockpitSessionId,
+      label: labelForRegisteredPiSession(
+        registered.sessionId,
+        registered.cockpitSessionId,
+        registered.label,
+      ),
+    }));
+    for (const localTab of piTabs) {
+      const existingIndex = next.findIndex((tab) => tab.sessionId === localTab.sessionId);
       if (existingIndex >= 0) {
         next[existingIndex] = {
-          ...next[existingIndex],
-          cockpitSessionId: registered.cockpitSessionId,
+          ...localTab,
+          cockpitSessionId: next[existingIndex].cockpitSessionId,
         };
         continue;
       }
-      next.push({
-        sessionId: registered.sessionId,
-        cockpitSessionId: registered.cockpitSessionId,
-        label: labelForRegisteredPiSession(
-          registered.sessionId,
-          registered.cockpitSessionId,
-          registered.label,
-        ),
-      });
+      next.push(localTab);
     }
     return next;
   }, [piTabs, registeredPiTabs]);

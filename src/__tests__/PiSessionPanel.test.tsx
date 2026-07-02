@@ -423,6 +423,44 @@ describe("PiSessionPanel", () => {
     expect(mockPiRpcStartSession).not.toHaveBeenCalled();
   });
 
+  it("appends a newly opened manual Pi session below existing registered task sessions", async () => {
+    mockPiRpcStartSession.mockResolvedValueOnce(13);
+    const { store } = renderPiSessionPanel();
+
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 11,
+        rpcSessionId: "kanban-task-workflow-20260607-120004",
+        label: "T183 kanban-pi-session-tab-task-naming",
+      }),
+    );
+    store.dispatch(
+      harnessSlice.actions.piRpcSessionRegistered({
+        cockpitSessionId: 12,
+        rpcSessionId: "guided-create-task-20260620-224042Z",
+        label: "Create task · sidebar-pi-sessions-open-cockpit-session · E0007",
+      }),
+    );
+    store.dispatch(harnessSlice.actions.liveSessionChanged(11));
+
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(3));
+    await waitFor(() =>
+      expect((store.getState() as any).harness.piRpcSessionIds).toEqual([11, 12, 13]),
+    );
+
+    const tabs = screen.getAllByRole("tab");
+    const titles = tabs.map((tab) => tab.getAttribute("title"));
+    expect(titles.slice(0, 2)).toEqual([
+      "Pi Harness · T183 kanban-pi-session-tab-task-naming",
+      "Pi Harness · Create task · sidebar-pi-sessions-open-cockpit-session · E0007",
+    ]);
+    expect(titles[2]).toMatch(/^Pi Harness · Pi \d+$/);
+    expect(tabs[2].getAttribute("aria-selected")).toBe("true");
+    expect((store.getState() as any).harness.liveCockpitSessionId).toBe(13);
+  });
+
   it("opens Cockpit Session when an existing Sidebar Pi Sessions row is clicked", async () => {
     const { store } = renderPiSessionPanel();
 
