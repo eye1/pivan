@@ -102,6 +102,14 @@ The agent maintains a persistent memory store at `.agents/memory/`. Use it only 
 
 `MEMORY.md` is the index — always loaded into context. Task files (`plan.md`, `trace.md`, `checklist.md`) are scoped to a single task. Memory is workspace-wide across all sessions.
 
+### Ticket boundary: durable work vs transient operations
+
+Create or use an existing task before making durable repo, docs, config, harness, workflow, script, template, protocol, release-artifact, or task-state changes. This includes edits to `AGENTS.md`, `.agents/skills/`, `scripts/`, scaffold templates, slash-command docs, checklists/plans/traces, and persistent research/report artifacts.
+
+No new ticket is required for short transient operations that leave no durable repo/harness/task-state change and do not introduce a new approval or policy decision. Examples: restart a local/dev/prod server, rebuild an app locally, rerun validation or smoke, inspect current state, or do bounded preread/inspection to decide scope. If the inspection produces a durable report, source/docs change, multi-step implementation research trail, or new follow-up work, create/use a task for that durable work.
+
+Release/restart actions can skip a new ticket only when they are mechanical steps already covered by an existing task or runbook and they do not create new version/artifact/tag changes, deploy approvals, guardrail-bypass decisions, or other durable evidence requirements. New release work or failed-guardrail bypasses require an existing/new task with recorded evidence.
+
 ### Harness feedback loop
 
 Friction capture (operator corrections, retries, wrong approaches, scope discoveries) happens through the mandatory task-state retrospective scan — see `.agents/skills/rh-task/task-state.md` Step 0. No inline markers needed. The scan categorizes each finding into task / epic / harness scope and routes accordingly.

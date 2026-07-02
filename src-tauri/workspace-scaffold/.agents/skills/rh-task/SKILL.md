@@ -71,6 +71,14 @@ After completing a named phase, mark all matching phase checklist items `[x]`, t
 
 Run the task-state sweep at natural breakpoints: before switching tasks, before ending a session, after significant plan/scope decisions, and as the first step of task close. Read `task-state.md` when executing the sweep.
 
+## Ticket boundary for operational actions
+
+Use a task for durable work: repo/source/docs/config edits, harness or workflow changes, scripts, templates, protocol files, retained command or skill changes, persistent artifacts, release/version/artifact/tag work, and task-state changes. Durable harness improvements still require an approved task before implementation.
+
+Do not create a new ticket merely for short transient operations that leave no durable repo, harness, or task-state change and have no unresolved approval/policy gate. Examples include restarting local/dev/prod servers, rebuilding locally, rerunning validation or smoke, inspecting current state, and bounded preread/inspection to decide whether a task is needed. If that inspection becomes a durable report, source/docs change, multi-step implementation research effort, or follow-up deliverable, create/use a task.
+
+Release or restart steps can skip a new ticket only when they are mechanical steps already covered by an existing task/runbook and they introduce no new durable version/artifact/tag changes, deploy approvals, guardrail-bypass decisions, or evidence requirements. New release work and failed-guardrail bypasses require an existing/new task.
+
 ## Unified run contract
 
 Execution semantics come from the active run contract plus task/epic/repo policy. A run contract records autonomy level, selected HITL gates, forbidden actions, evidence requirements, and terminalization rules.
@@ -140,23 +148,23 @@ python3 scripts/agent/rh-lock.py <path> [--force]
 
 Events:
 
-| Event | Action |
-|---|---|
-| Activate task | Run `python3 scripts/agent/rh-lock.py <task>/.lock` |
+| Event                                 | Action                                                |
+| ------------------------------------- | ----------------------------------------------------- |
+| Activate task                         | Run `python3 scripts/agent/rh-lock.py <task>/.lock`   |
 | Switch away from explicit active task | Run task-state sweep, then delete that task's `.lock` |
-| Task finalized done | Finalizer removes `.lock` after successful sync |
+| Task finalized done                   | Finalizer removes `.lock` after successful sync       |
 
 Same-owner multiple locks can be legitimate parallel/stale signals. Never infer the current session's active task from them alone.
 
 ## Task status values
 
-| Status | Meaning |
-|---|---|
-| `🟡 Not started` | Created but not activated |
-| `🟡 In progress` | Actively being executed |
-| `✅ Done` | Operator-confirmed complete with evidence, or dispatcher-managed close-eligible autoclose with evidence |
-| `🔴 Blocked` | Cannot proceed because a dependency is unresolved |
-| `❌ Cancelled` | Explicitly cancelled; folder preserved |
+| Status           | Meaning                                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------------------------- |
+| `🟡 Not started` | Created but not activated                                                                               |
+| `🟡 In progress` | Actively being executed                                                                                 |
+| `✅ Done`        | Operator-confirmed complete with evidence, or dispatcher-managed close-eligible autoclose with evidence |
+| `🔴 Blocked`     | Cannot proceed because a dependency is unresolved                                                       |
+| `❌ Cancelled`   | Explicitly cancelled; folder preserved                                                                  |
 
 ## Checklist shape
 
@@ -170,11 +178,11 @@ The verifier checks format/readiness only and never writes.
 
 ## E0001 proposal cost tiers
 
-| Tier | Files | Turns | $/token |
-|---|---|---|---|
-| T1 | `AGENTS.md` | 100 | $0.000030 |
-| T2 | session-hot operational skills under `.agents/skills/`, especially `rh-task/SKILL.md`, `rh-task/task-state.md`, `rh-epic/SKILL.md` | ~80 | $0.000024 |
-| T3 | on-demand helper refs under `.agents/skills/` | ~20 | $0.0000060 |
+| Tier | Files                                                                                                                              | Turns | $/token    |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------- | ----- | ---------- |
+| T1   | `AGENTS.md`                                                                                                                        | 100   | $0.000030  |
+| T2   | session-hot operational skills under `.agents/skills/`, especially `rh-task/SKILL.md`, `rh-task/task-state.md`, `rh-epic/SKILL.md` | ~80   | $0.000024  |
+| T3   | on-demand helper refs under `.agents/skills/`                                                                                      | ~20   | $0.0000060 |
 
 Use `python3 scripts/agent/rh-calc-proposal-cost.py <input.json>` for deterministic cost. Do not do arithmetic manually when structured inputs exist.
 
