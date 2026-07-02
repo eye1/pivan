@@ -194,9 +194,54 @@ REPOHUB_DEV_BRIDGE_PORT=18270 scripts/smoke_first_run_wizard.sh
 
 The helper validates the wizard/prerequisite/Pi-readiness path, invalid-folder handling, and clone-confirmation surface without running `git clone`.
 
-### Production memory smoke
+### Memory-retention diagnostics smoke
 
-For production memory checks, launch the production smoke bridge, run `wait-health`, exercise cockpit/Pi flow, record `get-memory`, and capture the production window through `capture_app_window.sh`.
+Use `scripts/memory_retention_smoke.mjs` when investigating renderer/process memory retention or validating changes near Cockpit Session, General, AI Trace, Diff, editor diff, markdown, or process-tree diagnostics. The helper is reusable task evidence, not a production profiler: it records bridge-accessible memory buckets plus DOM/surface proxies while switching representative surfaces.
+
+What it captures:
+
+- `get-memory` buckets: backend RSS, WebContent, WebKit GPU, WebKit Networking, direct Pi children, defunct direct Pi children, other direct children, badge total, and process-tree total.
+- `get-dom-stats` proxies: total/hidden elements, details/pre/code counts, active Cockpit tab, Session rows, General quadrants, AI Trace rich surfaces, Diff pane state, Pi session panels, markdown previews, editor surfaces, and top tags/classes.
+- Surface transitions: Cockpit open, Session, General, AI Trace, Session return, optional editor diff open/close, and Cockpit Diff.
+
+Run it against an isolated dev app:
+
+```bash
+# From a task worktree.
+scripts/prepare_worktree.sh
+
+REPOHUB_DEV_INSTANCE_ID=t471 REPOHUB_DEV_PORT=15371 REPOHUB_DEV_BRIDGE_PORT=18371 \
+  KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
+
+REPOHUB_DEV_BRIDGE_PORT=18371 scripts/dev_bridge.sh wait-health 60000
+REPOHUB_DEV_BRIDGE_PORT=18371 scripts/dev_bridge.sh get-memory
+
+REPOHUB_DEV_BRIDGE_PORT=18371 npm run memory-retention:smoke -- \
+  --port 18371 \
+  --out tmp/memory-retention-smoke.json \
+  --diff-path src/components/MemoryIndicator.tsx \
+  --settle-ms 750
+```
+
+If `--diff-path` is omitted, the helper still samples Cockpit tab transitions but skips the editor diff open/close leg. Use a small, stable source file for `--diff-path`; the goal is to exercise the diff/editor surface, not to benchmark a huge diff.
+
+The helper prints a compact line per sample and writes the full JSON report to `--out`. Keep full reports under `tmp/` unless the task explicitly needs a durable artifact. For PRs, summarize the before/after lines and attach a screenshot only when the task changed a visual surface. For non-visual diagnostics/docs changes, record `Screenshot: not applicable — memory/DOM JSON and command output are the primary evidence`.
+
+Interpretation guidance:
+
+- A stable WebContent/WebKit plateau is not automatically a product leak. Treat it as a candidate only when repeated samples show unbounded growth, a hidden mounted surface count stays unexpectedly high, or a specific transition creates memory that never plateaus/releases across a controlled repro.
+- `processTreeTotalRssKb` includes helper and child processes; use the individual buckets before attributing memory to WebContent.
+- `directPiChildren` is expected while live Pi sessions or dev helpers are running. `defunctDirectPiChildren > 0` is cleanup/reaping evidence but does not itself explain RSS pressure because zombies have no resident memory.
+- DOM counts are proxies for mounted/hidden policy; they do not expose WebKit layer/IOSurface ownership or allocation stacks.
+- Dev builds include Vite/React/debug overhead and are not a substitute for production profiling.
+
+Safety and profiling boundary:
+
+- Do not relaunch, kill, or instrument a currently open production app without explicit task/operator approval.
+- Do not run root-only `footprint`, MallocStackLogging, Instruments, or production full-control smoke against the live app unless the task explicitly authorizes that profiling path.
+- Use production profiles or approved launch-time profiling for conclusions about the production WebKit graphics/backing-store owner. Use this smoke to make future repros repeatable and to identify which surfaces/process buckets deserve deeper profiling.
+
+For lightweight production memory checks, launch the production smoke bridge, run `wait-health`, exercise cockpit/Pi flow, record `get-memory`, and capture the production window through `capture_app_window.sh`. That path still records process-level evidence only; it is not a replacement for an approved profiler capture.
 
 ## Architecture and source routing
 

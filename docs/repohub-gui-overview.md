@@ -38,7 +38,7 @@ For the public product overview (positioning, the five-step product loop, operat
 | Worktree setup, validation, dev launch, PR, release-note, and smoke evidence flow                | [`agent-task-workflow.md`](agent-task-workflow.md)             |
 | Redux slices, selectors, action naming, A13/A14/A15 state rules, action log, watcher performance | [`state-architecture.md`](state-architecture.md)               |
 | Pi RPC events, file watcher routes, native git sync, removed runtime paths                       | [`integration-event-sources.md`](integration-event-sources.md) |
-| Bridge commands, dev/prod smoke, screenshot capture contract                                     | [`dev-bridge.md`](dev-bridge.md)                               |
+| Bridge commands, dev/prod smoke, memory-retention diagnostics, screenshot capture contract       | [`dev-bridge.md`](dev-bridge.md)                               |
 | Release-note fragment requirements and release-cut runbook                                       | [`release-notes.md`](release-notes.md)                         |
 | Blank window, HMR storms, cursor jumps, stale ports/processes, recurring Pi RPC gotchas          | [`gotchas.md`](gotchas.md)                                     |
 | Current CI source of truth                                                                       | [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml)    |
