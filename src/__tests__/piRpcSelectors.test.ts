@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
-import { sessionConnecting, toolUseEnded } from "../store/slices/piRpcSlice";
-import { selectPiRpcActivityLogForSession } from "../store/selectors/piRpcSelectors";
+import {
+  sessionConnected,
+  sessionConnecting,
+  sessionDisconnected,
+  textReceived,
+  toolUseEnded,
+  turnRunning,
+} from "../store/slices/piRpcSlice";
+import {
+  selectPiRpcActivityLogForSession,
+  selectPiStatuses,
+} from "../store/selectors/piRpcSelectors";
 import { createTestStore } from "./factories/store";
 import type { RootState } from "../store/store";
 
@@ -48,5 +58,38 @@ describe("piRpcSelectors", () => {
         toolName: "edit",
       },
     });
+  });
+
+  it("keeps the status map reference stable during streaming activity updates", () => {
+    const store = createTestStore();
+
+    store.dispatch(sessionConnecting("sid-1"));
+    store.dispatch(sessionConnected("sid-1"));
+    store.dispatch(turnRunning("sid-1"));
+
+    const before = selectPiStatuses(store.getState());
+
+    for (let i = 0; i < 50; i += 1) {
+      store.dispatch(textReceived({ sessionId: "sid-1", delta: `chunk-${i}` }));
+    }
+
+    const after = selectPiStatuses(store.getState());
+
+    expect(after).toBe(before);
+    expect(after).toEqual({ "sid-1": "running" });
+  });
+
+  it("returns a new status map when a session status actually changes", () => {
+    const store = createTestStore();
+
+    store.dispatch(sessionConnecting("sid-1"));
+    store.dispatch(sessionConnected("sid-1"));
+    const before = selectPiStatuses(store.getState());
+
+    store.dispatch(sessionDisconnected("sid-1"));
+    const after = selectPiStatuses(store.getState());
+
+    expect(after).not.toBe(before);
+    expect(after).toEqual({ "sid-1": "disconnected" });
   });
 });

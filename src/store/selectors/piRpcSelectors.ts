@@ -6,6 +6,17 @@ import type { PiRpcActivityEntry } from "../slices/piRpcSlice";
 const selectPiRpcSessions = (s: RootState) => s.piRpc.sessions;
 const EMPTY_ACTIVITY_LOG: PiRpcActivityEntry[] = [];
 
+type PiStatusMap = Record<string, string>;
+
+let lastPiStatuses: PiStatusMap | null = null;
+
+function samePiStatusMap(a: PiStatusMap, b: PiStatusMap): boolean {
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
+  if (aKeys.length !== bKeys.length) return false;
+  return aKeys.every((key) => a[key] === b[key]);
+}
+
 /**
  * Memoized: maps each piRpc session to its status string.
  * Returns the same reference unless session statuses actually change.
@@ -13,10 +24,14 @@ const EMPTY_ACTIVITY_LOG: PiRpcActivityEntry[] = [];
 export const selectPiStatuses = createSelector(
   [selectPiRpcSessions],
   (sessions): Record<string, string> => {
-    const map: Record<string, string> = {};
+    const map: PiStatusMap = {};
     for (const [sid, session] of Object.entries(sessions)) {
       map[sid] = session.status;
     }
+    if (lastPiStatuses && samePiStatusMap(lastPiStatuses, map)) {
+      return lastPiStatuses;
+    }
+    lastPiStatuses = map;
     return map;
   },
 );
