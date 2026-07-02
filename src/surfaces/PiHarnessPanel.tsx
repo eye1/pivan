@@ -3,7 +3,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 
 // ── Types ──
 
-import type { QuestionParams } from "../types/piRpc";
+import type { AvailableModel, QuestionParams, TreeEntry } from "../types/piRpc";
 
 // ── Lib utilities ──
 
@@ -49,10 +49,9 @@ import { SettingsModal } from "../components/PiSettingsModal";
 
 // ── Hooks ──
 
-import { usePiRpcEvents } from "../hooks/usePiRpcEvents";
+import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { usePiAutocomplete } from "../hooks/usePiAutocomplete";
 import { useActivityAutoScroll } from "../hooks/useActivityAutoScroll";
-import { usePiHarnessRuntimeState } from "../hooks/usePiHarnessRuntimeState";
 import { usePiHarnessInputController } from "../hooks/usePiHarnessInputController";
 import { selectPiRpcActivityLogForSession } from "../store/selectors/piRpcSelectors";
 import { ActivityFeed } from "../components/ActivityFeed";
@@ -102,41 +101,42 @@ export function PiHarnessPanel({
   const pendingCockpitPromptRef = useRef<string | null>(null);
   const wasRunningOrCompactingRef = useRef(false);
 
-  const {
-    availableModels,
-    currentModel,
-    contextPct,
-    sessionCost,
-    turnCount,
-    isCompacting,
-    setIsCompacting,
-    compactionLabel,
-    setCompactionLabel,
-    resumeSessions,
-    setResumeSessions,
-    activeSessionPath,
-    setActiveSessionPath,
-    allCommands,
-    settingsData,
-    treeEntries,
-    setTreeEntries,
-    userClosedModelPicker,
-    userClosedResumePicker,
-    userClosedTree,
-    userClosedSettings,
-    setUserClosedModelPicker,
-    setUserClosedResumePicker,
-    setUserClosedTree,
-    setUserClosedSettings,
-    setUserRequestedSettings,
-    showModelPicker,
-    showResumePicker,
-    showTree,
-    showSettings,
-    currentThinkingLevel,
-    rpcSetters,
-  } = usePiHarnessRuntimeState({ setInputText, inputRef });
+  // ── Session-scoped data state (written by Pi RPC events only) ──
+  // Keep this ownership local to the panel so RPC subscriptions do not depend on
+  // extracted runtime hook callbacks or parent draft setter identity.
+  const [availableModels, setAvailableModels] = useState<AvailableModel[]>([]);
+  const [currentModel, setCurrentModel] = useState<string | null>(null);
+  const [contextPct, setContextPct] = useState<number>(0);
+  const [sessionCost, setSessionCost] = useState<number>(0);
+  const [turnCount, setTurnCount] = useState<number>(0);
+  const [isCompacting, setIsCompacting] = useState(false);
+  const [compactionLabel, setCompactionLabel] = useState<string | null>(null);
+  const [resumeSessions, setResumeSessions] = useState<
+    Array<{ id: string; path: string; label: string; timestamp: string }>
+  >([]);
+  const [activeSessionPath, setActiveSessionPath] = useState<string | null>(null);
+  const [allCommands, setAllCommands] = useState<
+    Array<{ name: string; description: string; source: string }>
+  >([]);
+  const [settingsData, setSettingsData] = useState<Record<string, unknown> | null>(null);
+  const [treeEntries, setTreeEntries] = useState<TreeEntry[]>([]);
+
+  // ── Derived modal visibility (A14: data → visibility, user gesture → close) ──
+  const [userClosedModelPicker, setUserClosedModelPicker] = useState(false);
+  const [userClosedResumePicker, setUserClosedResumePicker] = useState(false);
+  const [userClosedTree, setUserClosedTree] = useState(false);
+  const [userClosedSettings, setUserClosedSettings] = useState(false);
+  const [userRequestedSettings, setUserRequestedSettings] = useState(false);
   const [questionDismissed, setQuestionDismissed] = useState(false);
+
+  const showModelPicker = availableModels.length > 0 && !userClosedModelPicker;
+  const showResumePicker = resumeSessions.length > 0 && !userClosedResumePicker;
+  const showTree = treeEntries.length > 0 && !userClosedTree;
+  const showSettings = settingsData !== null && userRequestedSettings && !userClosedSettings;
+  const currentThinkingLevel =
+    typeof settingsData?.thinkingLevel === "string" && settingsData.thinkingLevel.trim()
+      ? settingsData.thinkingLevel.trim()
+      : null;
 
   // ── Autocomplete hook (extracted from inline state) ──
   const ac = usePiAutocomplete(
@@ -282,6 +282,36 @@ export function PiHarnessPanel({
   }, [userClosedModelPicker, userClosedResumePicker, userClosedTree, userClosedSettings]);
 
   // ── Tauri event listeners (hook delegates transport and detailed routing) ──
+  const rpcSetters = useMemo(
+    (): PiRpcEventSetters => ({
+      setCurrentModel,
+      setContextPct,
+      setSessionCost,
+      setTurnCount,
+      setAvailableModels: (models) => {
+        setAvailableModels(models);
+        setUserClosedModelPicker(false);
+      },
+      setAllCommands,
+      setResumeSessions: (sessions) => {
+        setResumeSessions(sessions);
+        setUserClosedResumePicker(false);
+      },
+      setInputText,
+      setSettingsData: (data) => {
+        setSettingsData(data);
+      },
+      setTreeEntries: (entries) => {
+        setTreeEntries(entries);
+        setUserClosedTree(false);
+      },
+      setIsCompacting,
+      setCompactionLabel,
+      inputRef,
+    }),
+    [setInputText],
+  );
+
   usePiRpcEvents(
     sessionId,
     cockpitSessionId ?? null,

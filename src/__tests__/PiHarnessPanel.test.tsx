@@ -406,6 +406,28 @@ describe("PiHarnessPanel — input behavior", () => {
     expect(secondSetters).toBe(firstSetters);
   });
 
+  it("uses the latest parent draft handler without rebuilding Pi RPC setters", () => {
+    const store = createPanelStore();
+    const firstDraftHandler = vi.fn();
+    const secondDraftHandler = vi.fn();
+    const { rerender } = renderWithProviders(
+      <PiHarnessPanel sessionId="s1" draftText="" onDraftTextChange={firstDraftHandler} />,
+      { store },
+    );
+    const firstSetters =
+      mockUsePiRpcEvents.mock.calls[mockUsePiRpcEvents.mock.calls.length - 1]?.[4];
+
+    rerender(<PiHarnessPanel sessionId="s1" draftText="" onDraftTextChange={secondDraftHandler} />);
+    const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;
+    fireEvent.change(textarea, { target: { value: "kept outside listeners" } });
+    const secondSetters =
+      mockUsePiRpcEvents.mock.calls[mockUsePiRpcEvents.mock.calls.length - 1]?.[4];
+
+    expect(secondSetters).toBe(firstSetters);
+    expect(firstDraftHandler).not.toHaveBeenCalled();
+    expect(secondDraftHandler).toHaveBeenCalledWith("kept outside listeners");
+  });
+
   it("recalls the last sent command with ArrowUp when the entry is empty", () => {
     renderPanel();
     const textarea = document.querySelector(".pi-input-textarea") as HTMLTextAreaElement;
