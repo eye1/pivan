@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { getAboutInfo, type AboutInfo } from "../services/about";
 import { openWorkspacePathInDefaultApp } from "../services/workspace";
+import { getLatestStartupDiagnostics } from "../lib/startupDiagnostics";
+import type { StartupReadinessWarning } from "../lib/startupReadiness";
 import { useAppSelector } from "../store/hooks";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 
@@ -25,7 +27,28 @@ function valueOrDash(value: string | null | undefined) {
   return value && value.trim() ? value : "—";
 }
 
-function buildDiagnosticSummary(info: AboutInfo, repoPath: string | null) {
+function warningDetails(warning: StartupReadinessWarning) {
+  return [
+    warning.outputSummary ? `Details: ${warning.outputSummary}` : null,
+    warning.remediationCommand ? `Remediation: ${warning.remediationCommand}` : null,
+    warning.docsUrl ? `Docs: ${warning.docsUrl}` : null,
+    warning.command ? `Command: ${warning.command}` : null,
+  ].filter((detail): detail is string => Boolean(detail));
+}
+
+function buildDiagnosticSummary(
+  info: AboutInfo,
+  repoPath: string | null,
+  startupWarnings: StartupReadinessWarning[],
+) {
+  const startupWarningLines = startupWarnings.length
+    ? startupWarnings.flatMap((warning) => [
+        `Startup warning: ${warning.title} [${warning.status}]`,
+        `  ${warning.explanation}`,
+        ...warningDetails(warning).map((detail) => `  ${detail}`),
+      ])
+    : ["Startup warnings: none captured"];
+
   return [
     `${info.appName} ${info.version}`,
     `Build mode: ${info.buildMode}`,
@@ -36,6 +59,7 @@ function buildDiagnosticSummary(info: AboutInfo, repoPath: string | null) {
     `Dev port: ${valueOrDash(info.devPort)}`,
     `Bridge port: ${valueOrDash(info.devBridgePort)}`,
     `Runtime: ${info.os}/${info.arch} pid ${info.pid}`,
+    ...startupWarningLines,
   ].join("\n");
 }
 
@@ -43,7 +67,8 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   const [aboutInfo, setAboutInfo] = useState<AboutInfo | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "failed">("idle");
-  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false);
+  const startupDiagnostics = getLatestStartupDiagnostics();
+  const startupWarnings = startupDiagnostics.warnings;
   const workspaceSummary = useAppSelector((s) => s.workspace.summary);
   const repoPath =
     workspaceSummary?.repos.find((repo) => repo.name === "repohub-gui")?.path ?? null;
@@ -68,8 +93,8 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
   }, []);
 
   const diagnosticSummary = useMemo(
-    () => (aboutInfo ? buildDiagnosticSummary(aboutInfo, repoPath) : ""),
-    [aboutInfo, repoPath],
+    () => (aboutInfo ? buildDiagnosticSummary(aboutInfo, repoPath, startupWarnings) : ""),
+    [aboutInfo, repoPath, startupWarnings],
   );
 
   async function copyDiagnostics() {
@@ -238,26 +263,47 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
             <h3 id="about-diagnostics-title" className="app-settings-section-title">
               Diagnostics
             </h3>
-            <button
-              className="secondary-button compact-button about-diagnostics-toggle"
-              type="button"
-              aria-expanded={diagnosticsOpen}
-              aria-controls="about-diagnostics-body"
-              onClick={() => setDiagnosticsOpen((isOpen) => !isOpen)}
-            >
-              {diagnosticsOpen ? "Hide diagnostics" : "View diagnostics"}
-            </button>
+            <span className="about-diagnostics-meta">
+              {startupWarnings.length
+                ? `${startupWarnings.length} startup warning${startupWarnings.length === 1 ? "" : "s"}`
+                : "No startup warnings"}
+            </span>
           </div>
-          {diagnosticsOpen ? (
-            <pre id="about-diagnostics-body" className="about-diagnostics">
-              {diagnosticSummary || "Loading diagnostics…"}
-            </pre>
-          ) : (
-            <p id="about-diagnostics-body" className="about-diagnostics-hint">
-              Diagnostics are collapsed by default. Use View diagnostics to inspect them, or copy
-              them from the footer.
-            </p>
-          )}
+          <div id="about-diagnostics-body" className="about-diagnostics-panel">
+            <div
+              className={`about-startup-diagnostics${startupWarnings.length ? "" : " is-clear"}`}
+              aria-label="Startup diagnostics"
+            >
+              <div className="about-startup-diagnostics-summary">
+                <strong>
+                  {startupWarnings.length
+                    ? "Startup warnings captured"
+                    : "No startup warnings captured"}
+                </strong>
+                <span>
+                  Warning-only readiness findings do not block startup, but remain available here
+                  after the setup wizard closes.
+                </span>
+              </div>
+              {startupWarnings.map((warning) => (
+                <article key={`${warning.source}:${warning.id}`} className="about-startup-warning">
+                  <div className="about-startup-warning-heading">
+                    <strong>{warning.title}</strong>
+                    <span>{warning.status}</span>
+                  </div>
+                  <p>{warning.explanation}</p>
+                  {warningDetails(warning).length ? (
+                    <ul>
+                      {warningDetails(warning).map((detail) => (
+                        <li key={detail}>{detail}</li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+            <pre className="about-diagnostics">{diagnosticSummary || "Loading diagnostics…"}</pre>
+          </div>
         </section>
 
         <div className="artifact-actions modal-actions">

@@ -23,6 +23,7 @@ import {
   validateWorkspaceRoot,
 } from "../services/workspace";
 import { formatError } from "../lib/format";
+import { captureStartupDiagnostics } from "../lib/startupDiagnostics";
 import { evaluateStartupReadiness } from "../lib/startupReadiness";
 import { runPiReadinessCheck } from "../services/piReadiness";
 import { PiReadinessPanel } from "./PiReadinessPanel";
@@ -300,13 +301,21 @@ export function WorkspaceSetupWizard({
   }, [clonePlan, setupState]);
 
   const activeWorkspaceForChecks = validation?.valid ? selectedPath : setupState?.workspaceRoot;
-  const startupReadiness = evaluateStartupReadiness({
-    setupState,
-    prerequisiteReport,
-    piReport,
-    prerequisiteBusy: checksBusy,
-    piBusy,
-  });
+  const startupReadiness = useMemo(
+    () =>
+      evaluateStartupReadiness({
+        setupState,
+        prerequisiteReport,
+        piReport,
+        prerequisiteBusy: checksBusy,
+        piBusy,
+      }),
+    [checksBusy, piBusy, piReport, prerequisiteReport, setupState],
+  );
+
+  useEffect(() => {
+    captureStartupDiagnostics(startupReadiness);
+  }, [startupReadiness]);
 
   useEffect(() => {
     if (startupReadiness.ready && setupState?.hasWorkspace) {

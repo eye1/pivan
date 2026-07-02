@@ -13,14 +13,19 @@ type StartupReadinessBlocker = {
   status: string;
 };
 
-type StartupReadinessWarning = {
+export type StartupReadinessWarning = {
   id: string;
   title: string;
   explanation: string;
+  source: "prerequisite";
   status: string;
+  command: string | null;
+  outputSummary: string | null;
+  remediationCommand: string | null;
+  docsUrl: string | null;
 };
 
-type StartupReadinessPolicy = {
+export type StartupReadinessPolicy = {
   ready: boolean;
   checking: boolean;
   blockers: StartupReadinessBlocker[];
@@ -62,7 +67,12 @@ function checkWarning(check: PrerequisiteCheckResult): StartupReadinessWarning |
     id: check.id,
     title: check.title,
     explanation: check.explanation,
+    source: "prerequisite",
     status: check.status,
+    command: check.command,
+    outputSummary: check.outputSummary,
+    remediationCommand: check.remediationCommand,
+    docsUrl: check.docsUrl,
   };
 }
 

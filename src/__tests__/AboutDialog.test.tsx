@@ -5,6 +5,7 @@ import { installClipboardMock, readAppCssWithImports, renderWithProviders } from
 import { createTestStore } from "./factories/store";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import type { AboutInfo } from "../services/about";
+import { captureStartupDiagnostics } from "../lib/startupDiagnostics";
 
 const { mockGetAboutInfo, mockOpenWorkspacePath, mockOpenUrl } = vi.hoisted(() => ({
   mockGetAboutInfo: vi.fn(),
@@ -57,6 +58,7 @@ function renderAboutDialog() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  captureStartupDiagnostics({ ready: true, checking: false, blockers: [], warnings: [] });
   mockGetAboutInfo.mockResolvedValue(ABOUT_INFO);
   installClipboardMock();
 });
@@ -110,32 +112,54 @@ describe("AboutDialog", () => {
     expect(shortcutKeys).toEqual(["⌘1", "⌘2", "⌘3", "⌘4", "⌘5", "⌘6", "⌘E", "⌘⇧T", "⌘⇧N", "⌘⇧D"]);
   });
 
-  it("collapses diagnostics by default and expands them on request", async () => {
+  it("shows compact diagnostics by default without a collapse toggle", async () => {
     renderAboutDialog();
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
-
-    expect(screen.queryByText(/Build mode: development/)).toBeNull();
-    const toggle = screen.getByRole("button", { name: "View diagnostics" });
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-
-    fireEvent.click(toggle);
 
     expect(screen.getByText(/Build mode: development/)).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Hide diagnostics" }).getAttribute("aria-expanded"),
-    ).toBe("true");
+    expect(screen.getByText("No startup warnings captured")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "View diagnostics" })).toBeNull();
+    expect(appCssSource).toMatch(/\.about-startup-diagnostics \{[\s\S]*max-height: 170px;/);
+    expect(appCssSource).toMatch(/\.about-startup-diagnostics \{[\s\S]*overflow: auto;/);
+    expect(appCssSource).toMatch(/\.about-diagnostics \{[\s\S]*max-height: 88px;/);
   });
 
-  it("copies a diagnostic summary while diagnostics are collapsed", async () => {
+  it("shows persisted startup warning details in diagnostics and copied summary", async () => {
+    captureStartupDiagnostics({
+      ready: true,
+      checking: false,
+      blockers: [],
+      warnings: [
+        {
+          id: "workspace-template",
+          title: "Workspace template drift",
+          explanation: "Template-owned harness files differ from the app scaffold.",
+          source: "prerequisite",
+          status: "warning",
+          command: null,
+          outputSummary:
+            "checked 8 template-owned harness file(s); changed: AGENTS.md; 2 workspace-side extra file(s) ignored as informational; sample: local.md",
+          remediationCommand: "Update the workspace harness files from the current scaffold",
+          docsUrl: "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks",
+        },
+      ],
+    });
     renderAboutDialog();
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
+
+    expect(screen.getByText("Startup warnings captured")).toBeTruthy();
+    expect(screen.getByText("Workspace template drift")).toBeTruthy();
+    expect(screen.getByText("warning")).toBeTruthy();
+    expect(screen.getAllByText(/changed: AGENTS\.md/).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText(/ignored as informational/).length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Copy diagnostics" }));
 
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
-    expect(String(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0])).toContain(
-      "RepoHub 0.1.0",
-    );
+    const copied = String(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]);
+    expect(copied).toContain("RepoHub 0.1.0");
+    expect(copied).toContain("Startup warning: Workspace template drift [warning]");
+    expect(copied).toContain("ignored as informational");
     expect(screen.getByText("Copied diagnostics")).toBeTruthy();
   });
 

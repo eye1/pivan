@@ -1442,20 +1442,93 @@
   gap: 6px;
 }
 
-.about-diagnostics-toggle {
+.about-diagnostics-meta {
   flex-shrink: 0;
+  color: var(--text-dim);
+  font-size: 11px;
 }
 
-.about-diagnostics,
-.about-diagnostics-hint {
+.about-diagnostics-panel {
+  display: grid;
+  gap: 6px;
+}
+
+.about-startup-diagnostics,
+.about-diagnostics {
   margin: 0;
   border: 1px solid var(--border-subtle);
   border-radius: 8px;
   background: rgba(15, 23, 42, 0.45);
 }
 
+.about-startup-diagnostics {
+  max-height: 170px;
+  overflow: auto;
+  padding: 7px;
+}
+
+.about-startup-diagnostics.is-clear {
+  max-height: none;
+  overflow: visible;
+}
+
+.about-startup-diagnostics-summary {
+  display: grid;
+  gap: 2px;
+  color: var(--text-dim);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.about-startup-diagnostics-summary strong {
+  color: var(--text-heading);
+  font-size: 12px;
+}
+
+.about-startup-warning {
+  margin-top: 6px;
+  padding: 7px;
+  border: 1px solid rgba(245, 158, 11, 0.36);
+  border-radius: 7px;
+  background: rgba(245, 158, 11, 0.08);
+}
+
+.about-startup-warning-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text-heading);
+  font-size: 12px;
+}
+
+.about-startup-warning-heading span {
+  flex-shrink: 0;
+  color: var(--warning-fg);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.about-startup-warning p {
+  margin: 4px 0 0;
+  color: var(--text-main);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.about-startup-warning ul {
+  margin: 5px 0 0;
+  padding-left: 16px;
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1.35;
+}
+
 .about-diagnostics {
-  max-height: 96px;
+  max-height: 88px;
   overflow: auto;
   padding: 8px;
   color: var(--text-main);
@@ -1463,13 +1536,6 @@
   font-size: 11px;
   line-height: 1.35;
   white-space: pre-wrap;
-}
-
-.about-diagnostics-hint {
-  padding: 7px 9px;
-  color: var(--text-dim);
-  font-size: 11px;
-  line-height: 1.35;
 }
 
 .about-copy-status {

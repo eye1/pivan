@@ -121,7 +121,7 @@ describe("evaluateStartupReadiness", () => {
     expect(policy.warnings.map((warning) => warning.id)).toEqual(["python3", "node", "npm"]);
   });
 
-  it("keeps workspace template drift warning-only and non-blocking", () => {
+  it("keeps workspace template drift warning-only and non-blocking with bounded details", () => {
     const policy = evaluateStartupReadiness({
       setupState,
       prerequisiteReport: {
@@ -132,6 +132,11 @@ describe("evaluateStartupReadiness", () => {
             severity: "warning" as const,
             status: "warning" as const,
             explanation: "AGENTS.md differs from the app scaffold.",
+            outputSummary:
+              "checked 8 template-owned harness file(s); changed: AGENTS.md; 2 workspace-side extra file(s) ignored as informational; sample: local.md",
+            remediationCommand: "Update scaffold-owned files from current RepoHub release notes.",
+            docsUrl:
+              "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks",
           },
         ],
         setupLog: [],
@@ -144,8 +149,39 @@ describe("evaluateStartupReadiness", () => {
     expect(policy.ready).toBe(true);
     expect(policy.blockers).toHaveLength(0);
     expect(policy.warnings).toContainEqual(
-      expect.objectContaining({ id: "workspace-template", status: "warning" }),
+      expect.objectContaining({
+        id: "workspace-template",
+        source: "prerequisite",
+        status: "warning",
+        outputSummary: expect.stringContaining("ignored as informational"),
+        remediationCommand: expect.stringContaining("Update scaffold-owned files"),
+      }),
     );
+  });
+
+  it("does not elevate workspace-side extras when template-owned files pass", () => {
+    const policy = evaluateStartupReadiness({
+      setupState,
+      prerequisiteReport: {
+        checks: [
+          ...readyPrerequisites.checks,
+          {
+            ...pass("workspace-template", "Workspace template drift"),
+            severity: "warning" as const,
+            outputSummary:
+              "checked 8 template-owned harness file(s); 2 workspace-side extra file(s) ignored as informational; sample: local.md",
+          },
+        ],
+        setupLog: [],
+      },
+      piReport: readyPi,
+      prerequisiteBusy: false,
+      piBusy: false,
+    });
+
+    expect(policy.ready).toBe(true);
+    expect(policy.blockers).toHaveLength(0);
+    expect(policy.warnings.map((warning) => warning.id)).not.toContain("workspace-template");
   });
 
   it("blocks degraded Pi readiness even when individual checks are not failed", () => {
