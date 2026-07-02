@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { useState } from "react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
@@ -147,6 +149,30 @@ describe("KanbanBoardPane", () => {
       "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
     );
     localStorage.clear();
+  });
+
+  it("labels the current-user filter group as Assignee and keeps its desktop column narrow", () => {
+    renderBoardWithEditorToolbar({
+      workspace: makeRepohubWorkspaceWithTasks([], {
+        workspaceOverrides: { currentUser: { name: "Kanban Agent", error: null } },
+      }),
+      selectedTaskPath: null,
+      onOpenTask,
+      onOpenArtifact,
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+
+    expect(screen.getByRole("group", { name: "Assignee" })).toBeDefined();
+    expect(screen.queryByText("Current user")).toBeNull();
+    expect(screen.getByLabelText("My tasks")).toBeDefined();
+
+    const css = readFileSync(resolve(__dirname, "../styles/100-kanban.css"), "utf-8");
+    const filterPanelRule = css.match(/\.kanban-filter-panel\s*\{[^}]*\}/)?.[0] ?? "";
+    expect(filterPanelRule).toContain(
+      "grid-template-columns: minmax(320px, 1.15fr) minmax(280px, 1fr) minmax(160px, 220px);",
+    );
+    expect(css).toContain(".kanban-filter-group--assignee");
   });
 
   it("renders the board with all epics and states included by default", () => {

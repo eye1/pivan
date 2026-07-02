@@ -306,7 +306,7 @@ export function KanbanBoardPane({
           id="kanban-filter-panel"
           aria-label="Kanban multi-select filters"
         >
-          <fieldset>
+          <fieldset className="kanban-filter-group kanban-filter-group--epics">
             <legend>Epics</legend>
             <div className="kanban-filter-row">
               <button
@@ -360,7 +360,7 @@ export function KanbanBoardPane({
               ))}
             </div>
           </fieldset>
-          <fieldset>
+          <fieldset className="kanban-filter-group kanban-filter-group--lanes">
             <legend>Lanes</legend>
             <div className="kanban-filter-row">
               <button
@@ -388,8 +388,8 @@ export function KanbanBoardPane({
               ))}
             </div>
           </fieldset>
-          <fieldset>
-            <legend>Current user</legend>
+          <fieldset className="kanban-filter-group kanban-filter-group--assignee">
+            <legend>Assignee</legend>
             <div className="kanban-filter-row">
               <KanbanFilterToggle
                 label="My tasks"

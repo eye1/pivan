@@ -11,8 +11,9 @@
 
 .kanban-filter-panel {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(320px, 1.15fr) minmax(280px, 1fr) minmax(160px, 220px);
   gap: 8px;
+  align-items: start;
 }
 
 .kanban-filter-panel fieldset {
@@ -28,6 +29,10 @@
   padding: 0 4px;
   color: var(--text-soft);
   font-size: 11px;
+}
+
+.kanban-filter-group--assignee {
+  justify-self: stretch;
 }
 
 .kanban-filter-row {
