@@ -1,9 +1,9 @@
 ---
 task: T469
-pr: pending
+pr: 346
 category: Fixed
 release_note_required: true
 ---
-- T469 — Kanban Resume now only shows the `resume available` badge and Resume action when the preserved Pi session file exists on the current machine.
-  - Technical: the Resume click path revalidates the local session file before starting a replacement Pi RPC session.
-  - Risk/Migration: interrupted runs created on another machine no longer appear resumable until their Pi session file is available locally.
+- T469 — Kanban Resume now only shows the `resume available` badge and Resume action when `kanban.md` records a preserved Pi session path that exists on the current machine.
+  - Technical: board/detail availability and the Resume click path both require the recorded `Pi session path`; the UI no longer scans Pi session history by `Pi session name`.
+  - Risk/Migration: interrupted runs without a recorded `Pi session path`, or with a path from another machine, no longer appear resumable until a local path is recorded.

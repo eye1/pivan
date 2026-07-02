@@ -423,7 +423,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       const previousPiSession = scheduler.piSession;
       const sessionName = scheduler.piSessionName ?? kanbanPiSessionName(task, runId);
       const sessionLabel = kanbanPiSessionTabLabel(task);
-      const sessionPath = await piRpcResolveSessionPath(scheduler.piSessionPath, sessionName);
+      const sessionPath = await piRpcResolveSessionPath(scheduler.piSessionPath);
       if (!sessionPath) {
         throw new Error(
           `Could not locate preserved Pi session file for run ${runId} on this machine.`,

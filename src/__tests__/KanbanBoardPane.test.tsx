@@ -937,6 +937,55 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
   });
 
+  it("hides resume action when no preserved session path is recorded", async () => {
+    const interruptedTask = makeTaskSummary({
+      id: "T170",
+      slug: "kanban-pi-session-traceability-resume",
+      path: "/ws/epics/E0007/T170-kanban-pi-session-traceability-resume",
+      statusText: "🟡 In progress",
+      progressPercent: 60,
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        currentLane: "Coding",
+        substate: "Running",
+        scheduler: {
+          runState: "running",
+          runId: "workflow-1",
+          attempt: 1,
+          controller: "gui-kanban-one-click",
+          piSession: "kanban-task-workflow-1 cockpit:7",
+          piSessionName: "T170 workflow-1 kanban-pi-session-traceability-resume",
+          started: "2026-06-05 10:15",
+          deadline: "2026-06-05 10:45",
+          lastHeartbeat: "2026-06-05 10:20",
+          pauseRequested: "no",
+          stopRequested: "no",
+          stopReason: "none",
+          lastOutcome: "Pi RPC session started",
+        },
+      }),
+    });
+    const workspace = makeRepohubWorkspaceWithTasks([interruptedTask]);
+
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onResumeDispatcher={onResumeDispatcher}
+        liveCockpitSessionIds={[]}
+      />,
+    );
+
+    const card = screen.getByText("kanban-pi-session-traceability-resume").closest("article")!;
+    await waitFor(() => expect(piRpcResolveSessionPath).not.toHaveBeenCalled());
+    expect(within(card).queryByText("resume available")).toBeNull();
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(within(detail).queryByRole("button", { name: "Resume task run" })).toBeNull();
+  });
+
   it("hides resume action when the preserved session file is not local", async () => {
     vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
     const interruptedTask = makeTaskSummary({

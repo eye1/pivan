@@ -126,16 +126,13 @@ export function KanbanBoardPane({
         )
         .map((card) => {
           const sessionPath = card.task.kanban?.scheduler?.piSessionPath ?? null;
-          const sessionName = card.task.kanban?.scheduler?.piSessionName ?? null;
           return {
             taskPath: card.task.path,
             sessionPath,
-            sessionName,
-            lookupKey: `${sessionPath ?? ""}
-${sessionName ?? ""}`,
+            lookupKey: sessionPath ?? "",
           };
         })
-        .filter((lookup) => lookup.sessionPath || lookup.sessionName),
+        .filter((lookup) => lookup.sessionPath),
     [allCards, liveCockpitSessionIds],
   );
 
@@ -147,10 +144,7 @@ ${sessionName ?? ""}`,
         : Promise.all(
             resumeSessionLookups.map(async (lookup) => {
               try {
-                const resolvedPath = await piRpcResolveSessionPath(
-                  lookup.sessionPath,
-                  lookup.sessionName,
-                );
+                const resolvedPath = await piRpcResolveSessionPath(lookup.sessionPath);
                 return [
                   lookup.taskPath,
                   { lookupKey: lookup.lookupKey, path: resolvedPath },

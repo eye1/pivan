@@ -461,6 +461,26 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     ).toHaveLength(1);
   });
 
+  it("fails Kanban Resume before starting a new Pi session when no session path is recorded", async () => {
+    vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
+    const store = createTestStore();
+    const noPathScheduler = { ...metadata().scheduler!, piSessionPath: undefined };
+
+    await expect(
+      (store.dispatch as AppDispatch)(
+        resumeKanbanSchedulerDispatcher({
+          task: task({ kanban: metadata({ scheduler: noPathScheduler }) }),
+        }),
+      ).unwrap(),
+    ).rejects.toContain(
+      "Could not locate preserved Pi session file for run workflow-1 on this machine",
+    );
+
+    expect(piRpcResolveSessionPath).toHaveBeenCalledWith(undefined);
+    expect(piRpcStartSession).not.toHaveBeenCalled();
+    expect(piRpcSendRawAndWaitForResponse).not.toHaveBeenCalled();
+  });
+
   it("fails Kanban Resume before starting a new Pi session when the session file is missing", async () => {
     vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
     const store = createTestStore();

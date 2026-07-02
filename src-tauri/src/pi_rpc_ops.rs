@@ -1604,17 +1604,9 @@ fn existing_session_file_path(path: &str) -> Result<Option<String>, String> {
     Ok(Some(candidate.to_string_lossy().to_string()))
 }
 
-pub(crate) fn resolve_session_path(
-    session_path: Option<&str>,
-    session_name: Option<&str>,
-) -> Result<Option<String>, String> {
+pub(crate) fn resolve_session_path(session_path: Option<&str>) -> Result<Option<String>, String> {
     if let Some(path) = session_path {
-        if let Some(existing) = existing_session_file_path(path)? {
-            return Ok(Some(existing));
-        }
-    }
-    if let Some(name) = session_name {
-        return find_session_path_by_name(name);
+        return existing_session_file_path(path);
     }
     Ok(None)
 }
@@ -4194,7 +4186,7 @@ mod tests {
         )
         .unwrap();
 
-        let resolved = resolve_session_path(Some(recorded.to_str().unwrap()), Some("missing"))
+        let resolved = resolve_session_path(Some(recorded.to_str().unwrap()))
             .unwrap()
             .unwrap();
 
@@ -4202,41 +4194,31 @@ mod tests {
     }
 
     #[test]
-    fn test_resolve_session_path_falls_back_to_local_session_name() {
+    fn test_resolve_session_path_does_not_fall_back_to_session_name() {
         let _env_guard = env_guard();
         let dir = tempdir().unwrap();
         let _home = HomeGuard::set(dir.path());
         let sessions_dir = dir.path().join(".pi/agent/sessions/archive");
         fs::create_dir_all(&sessions_dir).unwrap();
-        let local = sessions_dir.join("workflow-1.jsonl");
         fs::write(
-            &local,
+            sessions_dir.join("workflow-1.jsonl"),
             r#"{"type":"message","timestamp":"2026-05-23T06:00:00Z","message":{"role":"user","content":"T469 workflow-1"}}
 "#,
         )
         .unwrap();
 
-        let resolved = resolve_session_path(
-            Some("/other-machine/workflow-1.jsonl"),
-            Some("T469 workflow-1"),
-        )
-        .unwrap()
-        .unwrap();
+        let resolved = resolve_session_path(None).unwrap();
 
-        assert_eq!(resolved, local.to_string_lossy());
+        assert_eq!(resolved, None);
     }
 
     #[test]
-    fn test_resolve_session_path_returns_none_when_no_local_file_exists() {
+    fn test_resolve_session_path_returns_none_when_recorded_file_is_missing() {
         let _env_guard = env_guard();
         let dir = tempdir().unwrap();
         let _home = HomeGuard::set(dir.path());
 
-        let resolved = resolve_session_path(
-            Some("/other-machine/workflow-1.jsonl"),
-            Some("T469 workflow-1"),
-        )
-        .unwrap();
+        let resolved = resolve_session_path(Some("/other-machine/workflow-1.jsonl")).unwrap();
 
         assert_eq!(resolved, None);
     }
