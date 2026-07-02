@@ -14,6 +14,7 @@ import { classifyGitSyncPath } from "../lib/gitSync";
 import { isNativePiGitSyncEnabled } from "../lib/nativeGitSync";
 import { wasRecentlySaved } from "./recentlySaved";
 import { tracePerformance } from "../lib/performanceTrace";
+import { profileUiEventHandler, recordUiProfilerTiming } from "../lib/uiResponsivenessProfiler";
 import {
   HARNESS_CLEANUP_STARTUP_DELAY_MS,
   requestHarnessGitCleanup,
@@ -97,6 +98,12 @@ export async function startFileWatcherListener(
           const startedAt = performance.now();
           fn();
           const durationMs = performance.now() - startedAt;
+          recordUiProfilerTiming({
+            sourceKind: "file-watcher-dispatch",
+            sourceLabel: targetName,
+            durationMs,
+            metadata: { delayMs },
+          });
           tracePerformance("fileWatcherDispatch", {
             targetName,
             durationMs: Math.round(durationMs),
@@ -235,15 +242,21 @@ export async function startFileWatcherListener(
     };
 
     const unlistenFile = await listen<TauriFileWatchEvent>("file-changed", (event) => {
-      handleEvent("file-changed", event.payload);
+      profileUiEventHandler("file-watcher", "file-changed", () =>
+        handleEvent("file-changed", event.payload),
+      );
     });
 
     const unlistenDir = await listen<TauriFileWatchEvent>("directory-changed", (event) => {
-      handleEvent("directory-changed", event.payload);
+      profileUiEventHandler("file-watcher", "directory-changed", () =>
+        handleEvent("directory-changed", event.payload),
+      );
     });
 
     const unlistenGitMetadata = await listen<TauriFileWatchEvent>("git-metadata-changed", (event) =>
-      handleGitMetadataEvent(event.payload),
+      profileUiEventHandler("file-watcher", "git-metadata-changed", () =>
+        handleGitMetadataEvent(event.payload),
+      ),
     );
 
     // Only run the startup harness git cleanup once a workspace is resolved.

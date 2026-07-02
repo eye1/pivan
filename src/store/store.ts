@@ -13,6 +13,7 @@ import { diffRecordsSlice } from "./slices/diffRecordsSlice";
 import { ciMonitorSlice } from "./slices/ciMonitorSlice";
 import { networkAvailabilitySlice } from "./slices/networkAvailabilitySlice";
 import { actionLogMiddleware } from "./middleware/actionLog";
+import { uiProfilerMiddleware } from "./middleware/uiProfiler";
 
 /**
  * Create the Redux store.
@@ -43,6 +44,7 @@ export const store = configureStore({
     const defaultOverride = import.meta.env.VITE_REPOHUB_STATE_LOG_DEFAULT;
     const devDefaultEnabled = import.meta.env.DEV && defaultOverride !== "off";
     // Dev by default unless launch env disables it; release only when explicitly forced on.
+    chain.push(uiProfilerMiddleware);
     if ((devDefaultEnabled && override !== "force-off") || override === "force-on") {
       chain.push(actionLogMiddleware);
     }

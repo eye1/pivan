@@ -39,6 +39,7 @@ import { isNativePiGitSyncEnabled } from "../lib/nativeGitSync";
 import { classifyNetworkFailure } from "../lib/networkAvailability";
 import { TURN_DONE_GIT_SYNC_RETRY_DELAY_MS } from "./piRpcEventRouting";
 import { createPiRpcEventRouter } from "./piRpcEventRouter";
+import { profileUiEventHandler } from "../lib/uiResponsivenessProfiler";
 
 export interface PiRpcEventSetters {
   /** Data-only setters (no UI visibility mutations — A14 compliant) */
@@ -212,23 +213,121 @@ export function usePiRpcEvents(
     });
 
     const setupListeners = async () => {
-      listeners.push(await onPiRpcStatus(router.handleStatus));
-      listeners.push(await onPiRpcText(router.handleText));
-      listeners.push(await onPiRpcThinking(router.handleThinking));
-      listeners.push(await onPiRpcThinkingEnd(router.handleThinkingEnd));
-      listeners.push(await onPiRpcMessageEnd(router.handleMessageEnd));
-      listeners.push(await onPiRpcToolUse(router.handleToolUse));
-      listeners.push(await onPiRpcToolCallUpdate(router.handleToolCallUpdate));
-      listeners.push(await onPiRpcToolResult(router.handleToolResult));
-      listeners.push(await onPiRpcFileEditing(router.handleFileEditing));
-      listeners.push(await onPiRpcFileEdited(router.handleFileEdited));
-      listeners.push(await onPiRpcQuestion(router.handleQuestion));
-      listeners.push(await onPiRpcDone(router.handleDone));
-      listeners.push(await onPiRpcCompactionStart(router.handleCompactionStart));
-      listeners.push(await onPiRpcCompactionEnd(router.handleCompactionEnd));
-      listeners.push(await onPiRpcResponse(router.handleResponse));
-      listeners.push(await onPiRpcError(router.handleError));
-      listeners.push(await onPiRpcWorkspaceCommands(router.handleWorkspaceCommands));
+      listeners.push(
+        await onPiRpcStatus((payload) =>
+          profileUiEventHandler("pi-rpc", "status", () => router.handleStatus(payload)),
+        ),
+      );
+      listeners.push(
+        await onPiRpcText((payload) =>
+          profileUiEventHandler("pi-rpc", "text", () => router.handleText(payload)),
+        ),
+      );
+      listeners.push(
+        await onPiRpcThinking((payload) =>
+          profileUiEventHandler("pi-rpc", "thinking", () => router.handleThinking(payload)),
+        ),
+      );
+      listeners.push(
+        await onPiRpcThinkingEnd((payload) =>
+          profileUiEventHandler("pi-rpc", "thinking-end", () => router.handleThinkingEnd(payload)),
+        ),
+      );
+      listeners.push(
+        await onPiRpcMessageEnd((payload) =>
+          profileUiEventHandler("pi-rpc", "message-end", () => router.handleMessageEnd(payload)),
+        ),
+      );
+      listeners.push(
+        await onPiRpcToolUse((payload) =>
+          profileUiEventHandler("pi-rpc", "tool-use", () => router.handleToolUse(payload), {
+            toolName: payload.name,
+          }),
+        ),
+      );
+      listeners.push(
+        await onPiRpcToolCallUpdate((payload) =>
+          profileUiEventHandler(
+            "pi-rpc",
+            "toolcall-update",
+            () => router.handleToolCallUpdate(payload),
+            { toolName: payload.name },
+          ),
+        ),
+      );
+      listeners.push(
+        await onPiRpcToolResult((payload) =>
+          profileUiEventHandler("pi-rpc", "tool-result", () => router.handleToolResult(payload), {
+            isError: payload.isError,
+          }),
+        ),
+      );
+      listeners.push(
+        await onPiRpcFileEditing((payload) =>
+          profileUiEventHandler("pi-rpc", "file-editing", () => router.handleFileEditing(payload)),
+        ),
+      );
+      listeners.push(
+        await onPiRpcFileEdited((payload) =>
+          profileUiEventHandler("pi-rpc", "file-edited", () => router.handleFileEdited(payload), {
+            hasDiff: Boolean(payload.diffPayload),
+          }),
+        ),
+      );
+      listeners.push(
+        await onPiRpcQuestion((payload) =>
+          profileUiEventHandler("pi-rpc", "question", () => router.handleQuestion(payload)),
+        ),
+      );
+      listeners.push(
+        await onPiRpcDone((payload) =>
+          profileUiEventHandler("pi-rpc", "done", () => router.handleDone(payload)),
+        ),
+      );
+      listeners.push(
+        await onPiRpcCompactionStart((payload) =>
+          profileUiEventHandler(
+            "pi-rpc",
+            "compaction-start",
+            () => router.handleCompactionStart(payload),
+            {
+              reason: payload.reason,
+            },
+          ),
+        ),
+      );
+      listeners.push(
+        await onPiRpcCompactionEnd((payload) =>
+          profileUiEventHandler(
+            "pi-rpc",
+            "compaction-end",
+            () => router.handleCompactionEnd(payload),
+            {
+              reason: payload.reason,
+              aborted: payload.aborted,
+            },
+          ),
+        ),
+      );
+      listeners.push(
+        await onPiRpcResponse((payload) =>
+          profileUiEventHandler("pi-rpc", "response", () => router.handleResponse(payload)),
+        ),
+      );
+      listeners.push(
+        await onPiRpcError((payload) =>
+          profileUiEventHandler("pi-rpc", "error", () => router.handleError(payload), {
+            isContextOverflow: payload.isContextOverflow,
+          }),
+        ),
+      );
+      listeners.push(
+        await onPiRpcWorkspaceCommands((payload) =>
+          profileUiEventHandler("pi-rpc", "workspace-commands", () =>
+            router.handleWorkspaceCommands(payload),
+          ),
+        ),
+      );
 
       if (!cancelled) {
         refreshPiRpcSessionSnapshot(sid);

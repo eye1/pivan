@@ -1,4 +1,5 @@
 import { appendStateLogLine } from "../services/stateLog";
+import { recordUiMainThreadStall, recordUiProfilerTiming } from "./uiResponsivenessProfiler";
 
 const PERF_TRACE_STORAGE_KEY = "repohub-gui.perf-trace";
 const MAIN_THREAD_STALL_INTERVAL_MS = 100;
@@ -27,6 +28,15 @@ function timestamp(): string {
 }
 
 export function tracePerformance(type: string, payload: Record<string, unknown> = {}) {
+  const duration = payload.durationMs ?? payload.reducerDurationMs ?? payload.driftMs;
+  if (typeof duration === "number") {
+    recordUiProfilerTiming({
+      sourceKind: "perf-trace",
+      sourceLabel: type,
+      durationMs: duration,
+      metadata: payload,
+    });
+  }
   if (!workspaceRoot || !isPerformanceTraceEnabled()) return;
   const line = JSON.stringify({
     ts: timestamp(),
@@ -56,8 +66,10 @@ export function startMainThreadStallMonitor(): () => void {
     const now = performance.now();
     const driftMs = now - expected;
     if (driftMs >= MAIN_THREAD_STALL_THRESHOLD_MS) {
+      const roundedDriftMs = Math.round(driftMs);
+      recordUiMainThreadStall(roundedDriftMs, MAIN_THREAD_STALL_INTERVAL_MS);
       tracePerformance("mainThreadStall", {
-        driftMs: Math.round(driftMs),
+        driftMs: roundedDriftMs,
         intervalMs: MAIN_THREAD_STALL_INTERVAL_MS,
         thresholdMs: MAIN_THREAD_STALL_THRESHOLD_MS,
       });

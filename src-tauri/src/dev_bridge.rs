@@ -262,10 +262,10 @@ fn handle_request<R: Runtime>(
     if command_type == "capture-window" {
         return Ok(handle_capture_window_command(&payload, &request_id));
     }
-    if mode == BridgeMode::CaptureOnly {
+    if mode == BridgeMode::CaptureOnly && !is_capture_only_safe_command(&command_type) {
         return Err((
             403,
-            "production capture bridge accepts only capture-window; launch with REPOHUB_SMOKE_BRIDGE=1 for full smoke control commands".to_string(),
+            "production capture bridge accepts only capture-window and ui-profiler-* diagnostics; launch with REPOHUB_SMOKE_BRIDGE=1 for full smoke control commands".to_string(),
         ));
     }
 
@@ -302,10 +302,21 @@ fn bridge_mode_label(mode: BridgeMode) -> &'static str {
     }
 }
 
+fn is_capture_only_safe_command(command_type: &str) -> bool {
+    matches!(
+        command_type,
+        "ui-profiler-enable" | "ui-profiler-disable" | "ui-profiler-reset" | "ui-profiler-summary"
+    )
+}
+
 fn bridge_endpoints(mode: BridgeMode) -> Vec<&'static str> {
     match mode {
         BridgeMode::Disabled => Vec::new(),
-        BridgeMode::CaptureOnly => vec!["GET /health", "POST /command capture-window"],
+        BridgeMode::CaptureOnly => vec![
+            "GET /health",
+            "POST /command capture-window",
+            "POST /command ui-profiler-*",
+        ],
         BridgeMode::Full => vec!["GET /health", "POST /command"],
     }
 }
@@ -446,7 +457,7 @@ fn json_response(status: u16, body: &JsonValue) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{bridge_endpoints, bridge_mode_for_env, BridgeMode};
+    use super::{bridge_endpoints, bridge_mode_for_env, is_capture_only_safe_command, BridgeMode};
 
     #[test]
     fn debug_bridge_defaults_to_full_control() {
@@ -516,7 +527,21 @@ mod tests {
     fn capture_only_endpoint_list_is_narrow() {
         assert_eq!(
             bridge_endpoints(BridgeMode::CaptureOnly),
-            vec!["GET /health", "POST /command capture-window"]
+            vec![
+                "GET /health",
+                "POST /command capture-window",
+                "POST /command ui-profiler-*"
+            ]
         );
+    }
+
+    #[test]
+    fn capture_only_safe_commands_are_diagnostics_only() {
+        assert!(is_capture_only_safe_command("ui-profiler-enable"));
+        assert!(is_capture_only_safe_command("ui-profiler-disable"));
+        assert!(is_capture_only_safe_command("ui-profiler-reset"));
+        assert!(is_capture_only_safe_command("ui-profiler-summary"));
+        assert!(!is_capture_only_safe_command("dispatch"));
+        assert!(!is_capture_only_safe_command("open-cockpit"));
     }
 }

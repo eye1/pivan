@@ -13,6 +13,11 @@ import { selectActiveTabId, selectOpenTabs } from "../store/selectors/tabsSelect
 import { selectSelectedDiffPath } from "../store/selectors/gitSelectors";
 import { gitDiffTabOpened, userTabClosed } from "../store/slices/tabsSlice";
 import { userToggleCockpit } from "../store/thunks/tabsThunks";
+import {
+  getUiResponsivenessProfilerSummary,
+  resetUiResponsivenessProfiler,
+  setUiResponsivenessProfilerEnabled,
+} from "../lib/uiResponsivenessProfiler";
 
 const DEFAULT_WAIT_TIMEOUT_MS = 5_000;
 const WAIT_POLL_MS = 50;
@@ -275,6 +280,17 @@ export function useDevBridge() {
           return { ok: true, memory: await getMemorySnapshot() };
         case "get-dom-stats":
           return { ok: true, dom: getDomStats() };
+        case "ui-profiler-enable":
+          setUiResponsivenessProfilerEnabled(true, { reset: command.reset !== false });
+          return { ok: true, profiler: getUiResponsivenessProfilerSummary(command.limit) };
+        case "ui-profiler-disable":
+          setUiResponsivenessProfilerEnabled(false);
+          return { ok: true, profiler: getUiResponsivenessProfilerSummary(command.limit) };
+        case "ui-profiler-reset":
+          resetUiResponsivenessProfiler();
+          return { ok: true, profiler: getUiResponsivenessProfilerSummary(command.limit) };
+        case "ui-profiler-summary":
+          return { ok: true, profiler: getUiResponsivenessProfilerSummary(command.limit) };
         case "open-git-diff": {
           if (!command.path) {
             return fail("open-git-diff requires path");

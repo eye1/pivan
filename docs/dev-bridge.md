@@ -16,6 +16,7 @@ The bridge is local and opt-in:
 - Dev builds enable the full bridge by default; disable with `REPOHUB_DEV_BRIDGE=0`.
 - Production builds expose a narrow capture-only endpoint by default so the stable production app can own macOS Screen Recording for screenshots.
 - Full production UI-driving commands require the explicit smoke/test opt-in `REPOHUB_SMOKE_BRIDGE=1`; production/release builds ignore the generic `REPOHUB_DEV_BRIDGE` flag for full control.
+- Production capture-only mode also accepts the narrow `ui-profiler-enable`, `ui-profiler-summary`, `ui-profiler-reset`, and `ui-profiler-disable` diagnostics. These commands do not drive UI intent; they only toggle/fetch the bounded in-memory UI-blocking profiler.
 - Ports come from `REPOHUB_DEV_BRIDGE_PORT`, `REPOHUB_SMOKE_BRIDGE_PORT`, `REPOHUB_CAPTURE_BRIDGE_PORT`, or `REPOHUB_PROD_BRIDGE_PORT`; default is `17654`.
 
 ## Quick path for task smoke
@@ -98,7 +99,7 @@ Use `scripts/dev_bridge.sh` instead of hand-written `curl` for routine work. Run
 Core commands by category:
 
 - Health/readiness: `health`, `wait-health` (`wait-health [timeout-ms]` is the standard post-launch gate).
-- State/diagnostics: `get-state`, `get-memory`, `get-dom-stats`.
+- State/diagnostics: `get-state`, `get-memory`, `get-dom-stats`, and `ui-profiler-*` production-safe responsiveness profiler commands.
 - Cockpit/Pi flow: `open-cockpit`, `toggle-cockpit`, `open-pi-session`, `send-pi-input` (`/name` avoids model/API dependency).
 - Diff/tab flow: `open-git-diff`, `close-active-tab`, `close-all-diff-tabs`.
 - DOM assertions: `assert-selector`, `wait-for-selector`, `assert-text`, `wait-for-text` (failures return HTTP `409`).
@@ -193,6 +194,25 @@ REPOHUB_DEV_BRIDGE_PORT=18270 scripts/smoke_first_run_wizard.sh
 ```
 
 The helper validates the wizard/prerequisite/Pi-readiness path, invalid-folder handling, and clone-confirmation surface without running `git clone`.
+
+### UI-blocking profiler smoke
+
+Use the production-safe UI-blocking profiler when typing or multi-session work feels stuttery and you need ranked event/action evidence without browser devtools or a source rebuild.
+
+```bash
+# Start a fresh bounded collection window through the local bridge.
+node scripts/ui-blocking-profiler.mjs enable
+
+# Exercise several Pi sessions and representative typing, then fetch ranked tables.
+node scripts/ui-blocking-profiler.mjs summary --limit=15
+
+# Turn collection off when finished.
+node scripts/ui-blocking-profiler.mjs disable --limit=15
+```
+
+The summary ranks buckets by total blocking time and by frequency across Redux actions, Pi RPC handlers, file-watcher routes/dispatches, existing perf-trace timing points, and main-thread stalls. Main-thread stalls are attributed to recent safe event/action context when available; otherwise they use an explicit `unattributed` bucket. Metadata is bounded and redacts prompt/content/text/body/secret-like fields.
+
+Screenshot: not required for the profiler itself because the durable evidence is the fetched JSON/table output; capture a visual screenshot only when validating a UI surface around the workload.
 
 ### Memory-retention diagnostics smoke
 

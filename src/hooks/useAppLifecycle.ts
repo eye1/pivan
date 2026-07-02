@@ -13,6 +13,7 @@ import {
   setPerformanceTraceWorkspaceRoot,
   startMainThreadStallMonitor,
 } from "../lib/performanceTrace";
+import { profileUiEventHandler } from "../lib/uiResponsivenessProfiler";
 
 const SIDEBAR_TAB_SHORTCUTS: Record<string, SidebarView> = {
   "1": "tasks",
@@ -32,6 +33,28 @@ export function useAppLifecycle() {
   }, [workspaceRoot]);
 
   useEffect(() => startMainThreadStallMonitor(), []);
+
+  useEffect(() => {
+    const handleInputEvent = (event: Event) => {
+      const target = event.target;
+      const tagName = target instanceof HTMLElement ? target.tagName.toLowerCase() : "unknown";
+      const className =
+        target instanceof HTMLElement && typeof target.className === "string"
+          ? target.className.split(/\s+/).filter(Boolean).slice(0, 2).join(".")
+          : "";
+      profileUiEventHandler(
+        "dom-event",
+        `${event.type}:${tagName}${className ? `.${className}` : ""}`,
+        () => undefined,
+      );
+    };
+    window.addEventListener("beforeinput", handleInputEvent, { capture: true });
+    window.addEventListener("input", handleInputEvent, { capture: true });
+    return () => {
+      window.removeEventListener("beforeinput", handleInputEvent, { capture: true });
+      window.removeEventListener("input", handleInputEvent, { capture: true });
+    };
+  }, []);
 
   // T083/T135/T262 — global shortcuts (capture phase so they work with Pi input focused)
   useEffect(() => {
