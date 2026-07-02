@@ -9,7 +9,11 @@ import {
   type KanbanLaneId,
 } from "../lib/kanbanBoard";
 import { EmptyState } from "../sharedComponents";
-import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../lib/kanbanScheduler";
+import {
+  deriveKanbanSessionTraceability,
+  type KanbanStartHitlGates,
+  type KanbanStartSessionOverrides,
+} from "../lib/kanbanScheduler";
 import type { KanbanTransitionRequest } from "../lib/kanbanTransition";
 import { KanbanCardView } from "./kanban/KanbanCardView";
 import { KanbanDetailRail } from "./kanban/KanbanDetailRail";
@@ -17,6 +21,7 @@ import { KanbanFilterToggle } from "./kanban/KanbanFilters";
 import { StartTaskConfirmationDialog } from "./kanban/KanbanStartTaskDialog";
 import { KanbanTransitionModal } from "./kanban/KanbanTransitionModal";
 import { useAppSelector } from "../store/hooks";
+import { piRpcResolveSessionPath } from "../services/piRpc";
 import {
   selectDefaultKanbanQaSmokeGate,
   selectDefaultKanbanReviewPrGate,
@@ -86,6 +91,9 @@ export function KanbanBoardPane({
   const [transitionError, setTransitionError] = useState<string | null>(null);
   const [dispatcherSaving, setDispatcherSaving] = useState(false);
   const [dispatcherError, setDispatcherError] = useState<string | null>(null);
+  const [localResumeSessionPathsByTaskPath, setLocalResumeSessionPathsByTaskPath] = useState<
+    Record<string, { lookupKey: string; path: string | null }>
+  >({});
   const toggleFilters = useCallback(() => {
     setFiltersCollapsed((collapsed) => !collapsed);
   }, []);
@@ -107,6 +115,76 @@ export function KanbanBoardPane({
   }, [filtersCollapsed, onFilterToolbarStateChange, toggleFilters]);
 
   const allCards = useMemo(() => deriveKanbanCards(workspace?.epics ?? []), [workspace]);
+  const resumeSessionLookups = useMemo(
+    () =>
+      allCards
+        .filter(
+          (card) =>
+            deriveKanbanSessionTraceability(card.task, liveCockpitSessionIds, {
+              localSessionPath: "local-session-candidate",
+            }).resumeAvailable,
+        )
+        .map((card) => {
+          const sessionPath = card.task.kanban?.scheduler?.piSessionPath ?? null;
+          const sessionName = card.task.kanban?.scheduler?.piSessionName ?? null;
+          return {
+            taskPath: card.task.path,
+            sessionPath,
+            sessionName,
+            lookupKey: `${sessionPath ?? ""}
+${sessionName ?? ""}`,
+          };
+        })
+        .filter((lookup) => lookup.sessionPath || lookup.sessionName),
+    [allCards, liveCockpitSessionIds],
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const resolution =
+      resumeSessionLookups.length === 0
+        ? Promise.resolve([])
+        : Promise.all(
+            resumeSessionLookups.map(async (lookup) => {
+              try {
+                const resolvedPath = await piRpcResolveSessionPath(
+                  lookup.sessionPath,
+                  lookup.sessionName,
+                );
+                return [
+                  lookup.taskPath,
+                  { lookupKey: lookup.lookupKey, path: resolvedPath },
+                ] as const;
+              } catch {
+                return [lookup.taskPath, { lookupKey: lookup.lookupKey, path: null }] as const;
+              }
+            }),
+          );
+
+    resolution.then((results) => {
+      if (cancelled) return;
+      setLocalResumeSessionPathsByTaskPath(Object.fromEntries(results));
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [resumeSessionLookups]);
+
+  const resumeSessionLookupKeysByTaskPath = useMemo(
+    () =>
+      Object.fromEntries(resumeSessionLookups.map((lookup) => [lookup.taskPath, lookup.lookupKey])),
+    [resumeSessionLookups],
+  );
+
+  const localResumeSessionPathForTask = useCallback(
+    (taskPath: string) => {
+      const record = localResumeSessionPathsByTaskPath[taskPath];
+      if (!record || record.lookupKey !== resumeSessionLookupKeysByTaskPath[taskPath]) return null;
+      return record.path;
+    },
+    [localResumeSessionPathsByTaskPath, resumeSessionLookupKeysByTaskPath],
+  );
 
   const contextualEpicId = useMemo(() => {
     if (!workspace || !selectedTaskPath) return null;
@@ -358,6 +436,7 @@ export function KanbanBoardPane({
                           onStartDispatcher ? (task) => openStartDialog(task) : undefined
                         }
                         liveCockpitSessionIds={liveCockpitSessionIds}
+                        localResumeSessionPath={localResumeSessionPathForTask(card.task.path)}
                         ciMonitorRecord={ciMonitorRecordsByTaskPath[card.task.path]}
                       />
                     ))
@@ -382,6 +461,7 @@ export function KanbanBoardPane({
             dispatcherError={dispatcherError}
             allReposGitStatus={allReposGitStatus}
             liveCockpitSessionIds={liveCockpitSessionIds}
+            localResumeSessionPath={localResumeSessionPathForTask(detailCard.task.path)}
             ciMonitorRecord={ciMonitorRecordsByTaskPath[detailCard.task.path]}
           />
         ) : null}

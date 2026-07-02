@@ -13,13 +13,17 @@ function KanbanBadge({ children, tone = "neutral" }: { children: ReactNode; tone
 export function CardSignalBadges({
   card,
   liveCockpitSessionIds = [],
+  localResumeSessionPath = null,
   ciMonitorRecord,
 }: {
   card: KanbanCard;
   liveCockpitSessionIds?: number[];
+  localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
 }) {
-  const traceability = deriveKanbanSessionTraceability(card.task, liveCockpitSessionIds);
+  const traceability = deriveKanbanSessionTraceability(card.task, liveCockpitSessionIds, {
+    localSessionPath: localResumeSessionPath,
+  });
   return (
     <>
       {card.overlays.blocked ? <KanbanBadge tone="danger">blocked</KanbanBadge> : null}
@@ -46,6 +50,7 @@ export function KanbanCardView({
   onShowDetails,
   onStartDispatcher,
   liveCockpitSessionIds,
+  localResumeSessionPath,
   ciMonitorRecord,
 }: {
   card: KanbanCard;
@@ -53,6 +58,7 @@ export function KanbanCardView({
   onShowDetails: (card: KanbanCard) => void;
   onStartDispatcher?: (task: TaskSummary) => void;
   liveCockpitSessionIds?: number[];
+  localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
 }) {
   const task = card.task;
@@ -109,6 +115,7 @@ export function KanbanCardView({
         <CardSignalBadges
           card={card}
           liveCockpitSessionIds={liveCockpitSessionIds}
+          localResumeSessionPath={localResumeSessionPath}
           ciMonitorRecord={ciMonitorRecord}
         />
       </div>

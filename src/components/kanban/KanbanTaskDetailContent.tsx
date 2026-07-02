@@ -29,6 +29,7 @@ export type KanbanTaskDetailContentProps = {
   dispatcherError?: string | null;
   allReposGitStatus?: MultiRepoGitStatus | null;
   liveCockpitSessionIds?: number[];
+  localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
   mode?: KanbanTaskDetailContentMode;
   className?: string;
@@ -63,6 +64,7 @@ export function KanbanTaskDetailContent({
   dispatcherError = null,
   allReposGitStatus,
   liveCockpitSessionIds,
+  localResumeSessionPath = null,
   ciMonitorRecord,
   mode = "kanban",
   className,
@@ -79,7 +81,9 @@ export function KanbanTaskDetailContent({
   const dispatcherEligibility = deriveSingleCardDispatcherEligibility(task);
   const scheduler = metadata?.scheduler ?? null;
   const schedulerState = formatSchedulerRunState(scheduler?.runState);
-  const traceability = deriveKanbanSessionTraceability(task, liveCockpitSessionIds ?? []);
+  const traceability = deriveKanbanSessionTraceability(task, liveCockpitSessionIds ?? [], {
+    localSessionPath: localResumeSessionPath,
+  });
   const canResumeTask = Boolean(
     onResumeDispatcher && !dispatcherSaving && traceability.resumeAvailable,
   );
@@ -119,6 +123,7 @@ export function KanbanTaskDetailContent({
           <CardSignalBadges
             card={card}
             liveCockpitSessionIds={liveCockpitSessionIds}
+            localResumeSessionPath={localResumeSessionPath}
             ciMonitorRecord={ciMonitorRecord}
           />
         </div>

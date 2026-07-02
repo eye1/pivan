@@ -11,7 +11,11 @@ import {
   makeTaskSummary,
 } from "./factories";
 import type { GitRepoStatus, KanbanMetadata } from "../types";
-import { piRpcGetAvailableModelsSnapshot, piRpcGetSettingsSnapshot } from "../services/piRpc";
+import {
+  piRpcGetAvailableModelsSnapshot,
+  piRpcGetSettingsSnapshot,
+  piRpcResolveSessionPath,
+} from "../services/piRpc";
 
 vi.mock("../services/workspace", () => ({
   readWorkspaceAssetDataUrl: vi.fn(() => Promise.resolve("data:image/png;base64,abc")),
@@ -24,6 +28,7 @@ vi.mock("../services/piRpc", () => ({
   piRpcGetSettingsSnapshot: vi.fn(async () => ({
     settings: { thinkingLevels: ["low", "high"] },
   })),
+  piRpcResolveSessionPath: vi.fn(async () => "/Users/test/.pi/agent/sessions/workflow-1.jsonl"),
 }));
 
 const onOpenTask = vi.fn();
@@ -138,6 +143,9 @@ describe("KanbanBoardPane", () => {
     vi.mocked(piRpcGetSettingsSnapshot).mockResolvedValue({
       settings: { thinkingLevels: ["low", "high"] },
     });
+    vi.mocked(piRpcResolveSessionPath).mockResolvedValue(
+      "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
+    );
     localStorage.clear();
   });
 
@@ -734,6 +742,7 @@ describe("KanbanBoardPane", () => {
           stopRequested: "no",
           stopReason: "none",
           lastOutcome: "Pi RPC session started",
+          piSessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
         },
       }),
     });
@@ -751,8 +760,12 @@ describe("KanbanBoardPane", () => {
     );
 
     const card = screen.getByText("kanban-pi-session-traceability-resume").closest("article")!;
+    await waitFor(() => expect(within(card).getByText("resume available")).toBeDefined());
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
+    await waitFor(() =>
+      expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled(),
+    );
     fireEvent.click(within(detail).getByRole("button", { name: "Resume task run" }));
     expect(delayedResumeDispatcher).toHaveBeenCalledWith(interruptedTask);
 
@@ -805,7 +818,7 @@ describe("KanbanBoardPane", () => {
     });
   });
 
-  it("shows resume action for a recorded running session that is no longer live", () => {
+  it("shows resume action for a recorded running session that is no longer live and local", async () => {
     const interruptedTask = makeTaskSummary({
       id: "T170",
       slug: "kanban-pi-session-traceability-resume",
@@ -829,6 +842,7 @@ describe("KanbanBoardPane", () => {
           stopRequested: "no",
           stopReason: "none",
           lastOutcome: "Pi RPC session started",
+          piSessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
         },
       }),
     });
@@ -847,16 +861,18 @@ describe("KanbanBoardPane", () => {
     );
 
     const card = screen.getByText("kanban-pi-session-traceability-resume").closest("article")!;
-    expect(within(card).getByText("resume available")).toBeDefined();
+    await waitFor(() => expect(within(card).getByText("resume available")).toBeDefined());
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
-    expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
+    await waitFor(() =>
+      expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled(),
+    );
 
     fireEvent.click(within(detail).getByRole("button", { name: "Resume task run" }));
     expect(onResumeDispatcher).toHaveBeenCalledWith(interruptedTask);
   });
 
-  it("shows resume action for a closed Review/PR operator-gate session while preserving PR context", () => {
+  it("shows resume action for a closed Review/PR operator-gate session when the session file is local", async () => {
     const reviewTask = makeTaskSummary({
       id: "T005",
       slug: "ceo-local-memory-session-architecture",
@@ -894,6 +910,7 @@ describe("KanbanBoardPane", () => {
           stopReason: "none",
           lastOutcome:
             "PR #353 head 448f166c; CI passed; terminal verifier RESULT: needs-operator only because PR is open/unmerged.",
+          piSessionPath: "/Users/test/.pi/agent/sessions/workflow-20260624-104134.jsonl",
         },
       }),
     });
@@ -911,13 +928,63 @@ describe("KanbanBoardPane", () => {
     );
 
     const card = screen.getByText("ceo-local-memory-session-architecture").closest("article")!;
-    expect(within(card).getByText("resume available")).toBeDefined();
+    await waitFor(() => expect(within(card).getByText("resume available")).toBeDefined());
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
     expect(within(detail).getByText("Review/PR")).toBeDefined();
     expect(within(detail).getByText(/PR recorded · open · CI green/)).toBeDefined();
     expect(within(detail).getByText(/needs operator review/)).toBeDefined();
     expect(within(detail).getByRole("button", { name: "Resume task run" })).toBeEnabled();
+  });
+
+  it("hides resume action when the preserved session file is not local", async () => {
+    vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
+    const interruptedTask = makeTaskSummary({
+      id: "T170",
+      slug: "kanban-pi-session-traceability-resume",
+      path: "/ws/epics/E0007/T170-kanban-pi-session-traceability-resume",
+      statusText: "🟡 In progress",
+      progressPercent: 60,
+      kanban: kanbanMetadata({
+        modeType: "Dispatcher-managed",
+        currentLane: "Coding",
+        substate: "Running",
+        scheduler: {
+          runState: "running",
+          runId: "workflow-1",
+          attempt: 1,
+          controller: "gui-kanban-one-click",
+          piSession: "kanban-task-workflow-1 cockpit:7",
+          piSessionPath: "/Users/other/.pi/agent/sessions/workflow-1.jsonl",
+          started: "2026-06-05 10:15",
+          deadline: "2026-06-05 10:45",
+          lastHeartbeat: "2026-06-05 10:20",
+          pauseRequested: "no",
+          stopRequested: "no",
+          stopReason: "none",
+          lastOutcome: "Pi RPC session started",
+        },
+      }),
+    });
+    const workspace = makeRepohubWorkspaceWithTasks([interruptedTask]);
+
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+        onResumeDispatcher={onResumeDispatcher}
+        liveCockpitSessionIds={[]}
+      />,
+    );
+
+    const card = screen.getByText("kanban-pi-session-traceability-resume").closest("article")!;
+    await waitFor(() => expect(piRpcResolveSessionPath).toHaveBeenCalled());
+    expect(within(card).queryByText("resume available")).toBeNull();
+    fireEvent.click(within(card).getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    expect(within(detail).queryByRole("button", { name: "Resume task run" })).toBeNull();
   });
 
   it("hides resume action when a recorded Review/PR session is still live", () => {

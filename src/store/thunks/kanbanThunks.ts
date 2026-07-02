@@ -31,6 +31,7 @@ import {
 import {
   piRpcFindSessionPathByName,
   piRpcLoadSessionActivity,
+  piRpcResolveSessionPath,
   piRpcSendInput,
   piRpcSendRaw,
   piRpcSendRawAndWaitForResponse,
@@ -422,10 +423,11 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       const previousPiSession = scheduler.piSession;
       const sessionName = scheduler.piSessionName ?? kanbanPiSessionName(task, runId);
       const sessionLabel = kanbanPiSessionTabLabel(task);
-      const sessionPath =
-        scheduler.piSessionPath ?? (await piRpcFindSessionPathByName(sessionName));
+      const sessionPath = await piRpcResolveSessionPath(scheduler.piSessionPath, sessionName);
       if (!sessionPath) {
-        throw new Error(`Could not locate preserved Pi session file for run ${runId}.`);
+        throw new Error(
+          `Could not locate preserved Pi session file for run ${runId} on this machine.`,
+        );
       }
       const rpcSessionId = `kanban-task-${runId}-resume-${attempt + 1}`;
       const reconciliationRequest = buildMissingSessionReconciliationRequest({ task, timestamp });

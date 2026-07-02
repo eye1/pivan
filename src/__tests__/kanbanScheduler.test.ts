@@ -614,8 +614,12 @@ describe("kanbanScheduler", () => {
     });
 
     expect(deriveKanbanSessionTraceability(runningTask, [7]).resumeAvailable).toBe(false);
-    const missing = deriveKanbanSessionTraceability(runningTask, []);
+    expect(deriveKanbanSessionTraceability(runningTask, []).resumeAvailable).toBe(false);
+    const missing = deriveKanbanSessionTraceability(runningTask, [], {
+      localSessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
+    });
     expect(missing.resumeAvailable).toBe(true);
+    expect(missing.localSessionPath).toBe("/Users/test/.pi/agent/sessions/workflow-1.jsonl");
     expect(missing.reason).toContain("not live");
   });
 
@@ -650,7 +654,10 @@ describe("kanbanScheduler", () => {
       }),
     });
 
-    const closed = deriveKanbanSessionTraceability(reviewTask, []);
+    expect(deriveKanbanSessionTraceability(reviewTask, []).resumeAvailable).toBe(false);
+    const closed = deriveKanbanSessionTraceability(reviewTask, [], {
+      localSessionPath: "/Users/test/.pi/agent/sessions/workflow-20260624-104134.jsonl",
+    });
     expect(closed.activeRecordedRun).toBe(false);
     expect(closed.liveLinkedSession).toBe(false);
     expect(closed.resumeAvailable).toBe(true);

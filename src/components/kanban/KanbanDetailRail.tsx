@@ -14,6 +14,7 @@ export function KanbanDetailRail({
   dispatcherError,
   allReposGitStatus,
   liveCockpitSessionIds,
+  localResumeSessionPath,
   ciMonitorRecord,
 }: {
   card: KanbanCard;
@@ -27,6 +28,7 @@ export function KanbanDetailRail({
   dispatcherError: string | null;
   allReposGitStatus?: MultiRepoGitStatus | null;
   liveCockpitSessionIds?: number[];
+  localResumeSessionPath?: string | null;
   ciMonitorRecord?: CiMonitorRecord;
 }) {
   const task = card.task;
@@ -60,6 +62,7 @@ export function KanbanDetailRail({
         dispatcherError={dispatcherError}
         allReposGitStatus={allReposGitStatus}
         liveCockpitSessionIds={liveCockpitSessionIds}
+        localResumeSessionPath={localResumeSessionPath}
         ciMonitorRecord={ciMonitorRecord}
       />
     </aside>

@@ -1578,6 +1578,47 @@ pub(crate) fn find_session_path_by_name(name: &str) -> Result<Option<String>, St
     Ok(None)
 }
 
+fn existing_session_file_path(path: &str) -> Result<Option<String>, String> {
+    let trimmed = path.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    let candidate = Path::new(trimmed);
+    if !candidate.try_exists().map_err(|e| {
+        format!(
+            "Failed to check Pi session path {}: {e}",
+            candidate.display()
+        )
+    })? {
+        return Ok(None);
+    }
+    let metadata = candidate.metadata().map_err(|e| {
+        format!(
+            "Failed to read Pi session path {}: {e}",
+            candidate.display()
+        )
+    })?;
+    if !metadata.is_file() {
+        return Ok(None);
+    }
+    Ok(Some(candidate.to_string_lossy().to_string()))
+}
+
+pub(crate) fn resolve_session_path(
+    session_path: Option<&str>,
+    session_name: Option<&str>,
+) -> Result<Option<String>, String> {
+    if let Some(path) = session_path {
+        if let Some(existing) = existing_session_file_path(path)? {
+            return Ok(Some(existing));
+        }
+    }
+    if let Some(name) = session_name {
+        return find_session_path_by_name(name);
+    }
+    Ok(None)
+}
+
 fn message_content_text(content: &JsonValue) -> String {
     if let Some(s) = content.as_str() {
         return s.to_string();
@@ -4138,6 +4179,66 @@ mod tests {
         let raw = list_sessions_json().unwrap();
         let json: JsonValue = serde_json::from_str(&raw).unwrap();
         assert_eq!(json["sessions"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn test_resolve_session_path_prefers_existing_recorded_path() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let recorded = dir.path().join("recorded.jsonl");
+        fs::write(
+            &recorded,
+            r#"{"type":"session","timestamp":"2026-05-23T06:00:00Z"}
+"#,
+        )
+        .unwrap();
+
+        let resolved = resolve_session_path(Some(recorded.to_str().unwrap()), Some("missing"))
+            .unwrap()
+            .unwrap();
+
+        assert_eq!(resolved, recorded.to_string_lossy());
+    }
+
+    #[test]
+    fn test_resolve_session_path_falls_back_to_local_session_name() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let sessions_dir = dir.path().join(".pi/agent/sessions/archive");
+        fs::create_dir_all(&sessions_dir).unwrap();
+        let local = sessions_dir.join("workflow-1.jsonl");
+        fs::write(
+            &local,
+            r#"{"type":"message","timestamp":"2026-05-23T06:00:00Z","message":{"role":"user","content":"T469 workflow-1"}}
+"#,
+        )
+        .unwrap();
+
+        let resolved = resolve_session_path(
+            Some("/other-machine/workflow-1.jsonl"),
+            Some("T469 workflow-1"),
+        )
+        .unwrap()
+        .unwrap();
+
+        assert_eq!(resolved, local.to_string_lossy());
+    }
+
+    #[test]
+    fn test_resolve_session_path_returns_none_when_no_local_file_exists() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+
+        let resolved = resolve_session_path(
+            Some("/other-machine/workflow-1.jsonl"),
+            Some("T469 workflow-1"),
+        )
+        .unwrap();
+
+        assert_eq!(resolved, None);
     }
 
     #[test]

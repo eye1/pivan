@@ -705,6 +705,14 @@ fn pi_rpc_find_session_path_by_name(name: String) -> Result<Option<String>, Stri
 }
 
 #[tauri::command]
+fn pi_rpc_resolve_session_path(
+    session_path: Option<String>,
+    session_name: Option<String>,
+) -> Result<Option<String>, String> {
+    pi_rpc_ops::resolve_session_path(session_path.as_deref(), session_name.as_deref())
+}
+
+#[tauri::command]
 fn pi_rpc_send_raw(
     session_id: String,
     json: String,
@@ -843,6 +851,7 @@ pub fn run() {
             pi_rpc_send_answer,
             pi_rpc_send_abort,
             pi_rpc_find_session_path_by_name,
+            pi_rpc_resolve_session_path,
             pi_rpc_send_raw,
             pi_rpc_load_session_activity,
             pi_rpc_hydrate_activity_entry,

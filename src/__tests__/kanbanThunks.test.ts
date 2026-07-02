@@ -12,6 +12,7 @@ import {
   piRpcGetAvailableModelsSnapshot,
   piRpcGetSettingsSnapshot,
   piRpcLoadSessionActivity,
+  piRpcResolveSessionPath,
   piRpcSendInput,
   piRpcSendRaw,
   piRpcSendRawAndWaitForResponse,
@@ -56,6 +57,7 @@ vi.mock("../services/piRpc", () => ({
     settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
   })),
   piRpcFindSessionPathByName: vi.fn(async () => "/Users/test/.pi/agent/sessions/workflow-1.jsonl"),
+  piRpcResolveSessionPath: vi.fn(async () => "/Users/test/.pi/agent/sessions/workflow-1.jsonl"),
   piRpcLoadSessionActivity: vi.fn(async () => ({ sessionPath: "/session.jsonl", entries: [] })),
   piRpcSendAbort: vi.fn(async () => undefined),
 }));
@@ -132,6 +134,9 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
     });
     vi.mocked(piRpcSendRawAndWaitForResponse).mockResolvedValue(undefined);
+    vi.mocked(piRpcResolveSessionPath).mockResolvedValue(
+      "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
+    );
     vi.mocked(piRpcLoadSessionActivity).mockResolvedValue({
       sessionPath: "/session.jsonl",
       entries: [],
@@ -454,6 +459,20 @@ describe("kanbanThunks — scheduler dispatchers", () => {
           entry.type === "user-input" && entry.text === "resume work",
       ),
     ).toHaveLength(1);
+  });
+
+  it("fails Kanban Resume before starting a new Pi session when the session file is missing", async () => {
+    vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
+    const store = createTestStore();
+
+    await expect(
+      (store.dispatch as AppDispatch)(resumeKanbanSchedulerDispatcher({ task: task() })).unwrap(),
+    ).rejects.toContain(
+      "Could not locate preserved Pi session file for run workflow-1 on this machine",
+    );
+
+    expect(piRpcStartSession).not.toHaveBeenCalled();
+    expect(piRpcSendRawAndWaitForResponse).not.toHaveBeenCalled();
   });
 
   it("switches to the preserved session before sending only the minimal resume work input", async () => {

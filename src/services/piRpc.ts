@@ -104,6 +104,16 @@ export function piRpcFindSessionPathByName(name: string): Promise<string | null>
   return invoke<string | null>("pi_rpc_find_session_path_by_name", { name });
 }
 
+export function piRpcResolveSessionPath(
+  sessionPath?: string | null,
+  sessionName?: string | null,
+): Promise<string | null> {
+  return invoke<string | null>("pi_rpc_resolve_session_path", {
+    sessionPath: sessionPath ?? null,
+    sessionName: sessionName ?? null,
+  });
+}
+
 export function piRpcLoadSessionActivity(
   sessionPath: string,
   stopMessageId?: string,

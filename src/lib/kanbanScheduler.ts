@@ -93,10 +93,15 @@ type KanbanPiSessionLink = {
   cockpitSessionId: number | null;
 };
 
+export type KanbanLocalSessionAvailability = {
+  localSessionPath?: string | null;
+};
+
 export type KanbanSessionTraceability = {
   activeRecordedRun: boolean;
   liveLinkedSession: boolean;
   resumeAvailable: boolean;
+  localSessionPath: string | null;
   reason: string | null;
   runId: string | null;
   piSession: string | null;
@@ -120,6 +125,7 @@ function parseKanbanPiSessionLink(value: string | null | undefined): KanbanPiSes
 export function deriveKanbanSessionTraceability(
   task: TaskSummary,
   liveCockpitSessionIds: number[] = [],
+  localAvailability: KanbanLocalSessionAvailability = {},
 ): KanbanSessionTraceability {
   const scheduler = task.kanban?.scheduler ?? null;
   const runState = normalizeSingleLine(scheduler?.runState) as KanbanSchedulerRunState;
@@ -153,12 +159,14 @@ export function deriveKanbanSessionTraceability(
     !nonResumableTerminalRun &&
     (activeRecordedRun || OPERATOR_GATE_STATES.has(runState) || explicitInterrupted),
   );
-  const resumeAvailable = closedRecordedRunCanResume;
+  const localSessionPath = localAvailability.localSessionPath ?? null;
+  const resumeAvailable = closedRecordedRunCanResume && Boolean(localSessionPath);
 
   return {
     activeRecordedRun,
     liveLinkedSession,
     resumeAvailable,
+    localSessionPath,
     reason: resumeAvailable
       ? activeRecordedRun || OPERATOR_GATE_STATES.has(runState)
         ? DEAD_SESSION_SIGNAL
