@@ -5,7 +5,7 @@
  * and basic UI structure.
  */
 import { beforeEach, describe, it, expect, vi } from "vitest";
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { TaskCockpitPane } from "../surfaces/TaskCockpitPane";
 import { renderWithProviders } from "./test-utils";
@@ -17,7 +17,7 @@ import {
   makeWorkspaceSummary,
 } from "./factories";
 import type { KanbanMetadata } from "../types";
-import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import { turnIdle, type PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 
 // ---------------------------------------------------------------------------
 // Mocks — hoist before imports that consume them
@@ -1551,8 +1551,8 @@ describe("TaskCockpitPane — with data", () => {
     ).toBe(true);
   });
 
-  it("renders streaming AI tab content as plain text and completed content as markdown", () => {
-    renderCockpit({
+  it("renders streaming AI tab content as plain text and switches completed content to markdown", async () => {
+    const { store } = renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
         piRpcSessionIdByCockpitId: { 1: "rpc-1" },
@@ -1585,7 +1585,18 @@ describe("TaskCockpitPane — with data", () => {
     expect(document.querySelector(".task-cockpit-ai-message-plain")?.textContent).toContain(
       "Streaming **plain** assistant",
     );
-    expect(screen.queryByTestId("markdown-content")).toBeNull();
+    expect(document.querySelector(".task-cockpit-ai-message-rich")).toBeNull();
+
+    act(() => {
+      store.dispatch(turnIdle("rpc-1"));
+    });
+
+    await waitFor(() => {
+      const richMessage = document.querySelector(".task-cockpit-ai-message-rich");
+      expect(richMessage?.textContent).toContain("Streaming plain assistant");
+      expect(richMessage?.querySelector("strong")?.textContent).toBe("plain");
+    });
+    expect(document.querySelector(".task-cockpit-ai-message-plain")).toBeNull();
   });
 
   it("defaults to assistant-only, then shows Thinking when enabled", () => {

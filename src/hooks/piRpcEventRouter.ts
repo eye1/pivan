@@ -225,6 +225,11 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
     handleMessageEnd(payload: { sessionId: string }) {
       if (!shouldHandle(payload.sessionId)) return;
       refreshPiRpcStats(sessionId);
+      if (!state.turnActiveRef.current || state.getCompactionActive()) return;
+      state.scheduleIdleSettle(() => {
+        settleIdleNow(payload.sessionId);
+        runGitSync("turn-done");
+      });
     },
 
     handleToolUse(payload: PiRpcToolUsePayload) {
