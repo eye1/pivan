@@ -37,10 +37,7 @@ import { flushPendingGitSync, loadAllGitStatus } from "../store/thunks/gitThunks
 import { syncWorkspaceOnPiStart } from "../services/git";
 import { isNativePiGitSyncEnabled } from "../lib/nativeGitSync";
 import { classifyNetworkFailure } from "../lib/networkAvailability";
-import {
-  PI_RPC_IDLE_SETTLE_GRACE_MS,
-  TURN_DONE_GIT_SYNC_RETRY_DELAY_MS,
-} from "./piRpcEventRouting";
+import { TURN_DONE_GIT_SYNC_RETRY_DELAY_MS } from "./piRpcEventRouting";
 import { createPiRpcEventRouter } from "./piRpcEventRouter";
 
 export interface PiRpcEventSetters {
@@ -85,6 +82,8 @@ export function usePiRpcEvents(
 ) {
   /** Guard: only dispatch turnRunning once per turn (not on every streaming token). */
   const turnActiveRef = useRef(false);
+  /** De-dupe idle settlement for the same completed turn. */
+  const turnIdleSettledRef = useRef(false);
   /** Track tool metadata by tool use ID for reliable tool-result annotation. */
   const toolInfoMapRef = useRef<PiRpcToolInfoMap>(new Map());
   /** File-edited is emitted before tool-result for GUI-owned edit/write calls; skip duplicate result ingestion. */
@@ -132,10 +131,10 @@ export function usePiRpcEvents(
     const listeners: UnlistenFn[] = [];
     let cancelled = false;
     let delayedGitSyncRetry: ReturnType<typeof setTimeout> | null = null;
-    let idleSettleTimer: ReturnType<typeof setTimeout> | null = null;
     let compactionActive = false;
-    /* Reset turn guard on session switch */
+    /* Reset turn guards on session switch */
     turnActiveRef.current = false;
+    turnIdleSettledRef.current = false;
 
     const notifyGitSyncIssue = (message: string) => {
       dispatch(
@@ -145,23 +144,6 @@ export function usePiRpcEvents(
           message,
         }),
       );
-    };
-
-    const clearPendingIdleSettle = () => {
-      if (idleSettleTimer !== null) {
-        clearTimeout(idleSettleTimer);
-        idleSettleTimer = null;
-      }
-    };
-
-    const scheduleIdleSettle = (settle: () => void) => {
-      clearPendingIdleSettle();
-      idleSettleTimer = setTimeout(() => {
-        idleSettleTimer = null;
-        if (!cancelled) {
-          settle();
-        }
-      }, PI_RPC_IDLE_SETTLE_GRACE_MS);
     };
 
     const runGitSync = (phase: "start" | "turn-done") => {
@@ -219,14 +201,13 @@ export function usePiRpcEvents(
       setWorkspaceCommands,
       state: {
         turnActiveRef,
+        turnIdleSettledRef,
         toolInfoMap: toolInfoMapRef.current,
         seenFileEditedRecordIds: seenFileEditedRecordIdsRef.current,
         getCompactionActive: () => compactionActive,
         setCompactionActive: (active) => {
           compactionActive = active;
         },
-        clearPendingIdleSettle,
-        scheduleIdleSettle,
       },
     });
 
@@ -264,7 +245,6 @@ export function usePiRpcEvents(
         clearTimeout(delayedGitSyncRetry);
         delayedGitSyncRetry = null;
       }
-      clearPendingIdleSettle();
       listeners.forEach((u) => u());
     };
   }, [sessionId, cockpitSessionId, pendingPromptPreviewRef, dispatch, setters, workspaceRoot]);

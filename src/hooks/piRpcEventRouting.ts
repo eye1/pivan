@@ -1,5 +1,4 @@
 export const TURN_DONE_GIT_SYNC_RETRY_DELAY_MS = 150;
-export const PI_RPC_IDLE_SETTLE_GRACE_MS = 5_000;
 
 export function compactionLabel(reason: string): string {
   if (reason === "manual") return "Compacting context...";

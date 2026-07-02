@@ -26,7 +26,6 @@ import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/session
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
 import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
-import { PI_RPC_IDLE_SETTLE_GRACE_MS } from "../hooks/piRpcEventRouting";
 import { diffPayloadIdentity } from "../lib/diffRecords";
 
 const { handlers, unlisten, mockProcessPiRpcFileEdited, mockFlushPendingGitSync, mockSyncOnStart } =
@@ -285,8 +284,8 @@ describe("usePiRpcEvents", () => {
         message: "m",
       }),
     );
-    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
+    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
     expect(dispatch).toHaveBeenCalledWith(sessionError({ sessionId: "sid-1", message: "boom" }));
     expect(dispatch).toHaveBeenCalledWith({
       type: "git/flushPendingGitSync",
@@ -301,8 +300,7 @@ describe("usePiRpcEvents", () => {
     expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
   });
 
-  it("keeps a running turn visually running until the idle grace elapses", async () => {
-    vi.useFakeTimers();
+  it("settles a completed turn idle promptly on pi-rpc done", async () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
 
@@ -316,24 +314,12 @@ describe("usePiRpcEvents", () => {
 
     expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "hello" }));
-    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
-
-    act(() => {
-      vi.advanceTimersByTime(PI_RPC_IDLE_SETTLE_GRACE_MS - 1);
-    });
-    expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-
-    act(() => {
-      vi.advanceTimersByTime(1);
-    });
-
     expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
     expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
   });
 
-  it("cancels a pending idle settle when streaming activity resumes", async () => {
+  it("does not treat message_end as a terminal turn boundary", async () => {
     vi.useFakeTimers();
     const dispatch = vi.fn();
     const setters = makeSetters();
@@ -342,23 +328,22 @@ describe("usePiRpcEvents", () => {
     await flush();
 
     act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "first" });
-      handlers.done?.({ sessionId: "sid-1" });
-      vi.advanceTimersByTime(1_000);
-      handlers.thinking?.({ sessionId: "sid-1", delta: "resumed" });
-      vi.advanceTimersByTime(PI_RPC_IDLE_SETTLE_GRACE_MS);
+      handlers.text?.({ sessionId: "sid-1", delta: "partial answer" });
+      handlers.messageEnd?.({ sessionId: "sid-1" });
+      vi.advanceTimersByTime(10_000);
     });
 
-    expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "first" }));
+    expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(
-      thinkingReceived({ sessionId: "sid-1", delta: "resumed" }),
+      textReceived({ sessionId: "sid-1", delta: "partial answer" }),
     );
     expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
     expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
+    expect(mockFlushPendingGitSync).not.toHaveBeenCalled();
+    expect(refreshPiRpcStats).toHaveBeenCalledWith("sid-1");
   });
 
-  it("settles a stuck running turn after final message_end when done and idle are missing", async () => {
-    vi.useFakeTimers();
+  it("keeps an active turn running when status idle arrives without done", async () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
 
@@ -366,27 +351,17 @@ describe("usePiRpcEvents", () => {
     await flush();
 
     act(() => {
-      handlers.text?.({ sessionId: "sid-1", delta: "final answer" });
-      handlers.messageEnd?.({ sessionId: "sid-1" });
+      handlers.text?.({ sessionId: "sid-1", delta: "still working" });
+      handlers.status?.({ sessionId: "sid-1", status: "idle" });
     });
 
     expect(dispatch).toHaveBeenCalledWith(turnRunning("sid-1"));
     expect(dispatch).not.toHaveBeenCalledWith(turnIdle("sid-1"));
-
-    act(() => {
-      vi.advanceTimersByTime(PI_RPC_IDLE_SETTLE_GRACE_MS);
-    });
-
-    expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
-    expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
-    expect(dispatch).toHaveBeenCalledWith({
-      type: "git/flushPendingGitSync",
-      payload: { sessionId: "sid-1" },
-    });
+    expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
     expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
   });
 
-  it("cancels the message_end fallback when Pi activity resumes", async () => {
+  it("lets activity resume after a non-terminal message_end without an idle transition", async () => {
     vi.useFakeTimers();
     const dispatch = vi.fn();
     const setters = makeSetters();
@@ -399,7 +374,7 @@ describe("usePiRpcEvents", () => {
       handlers.messageEnd?.({ sessionId: "sid-1" });
       vi.advanceTimersByTime(1_000);
       handlers.thinking?.({ sessionId: "sid-1", delta: "resumed" });
-      vi.advanceTimersByTime(PI_RPC_IDLE_SETTLE_GRACE_MS);
+      vi.advanceTimersByTime(10_000);
     });
 
     expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "first" }));
@@ -410,8 +385,7 @@ describe("usePiRpcEvents", () => {
     expect(dispatch).not.toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
   });
 
-  it("applies idle status immediately when no active turn is settling", async () => {
-    vi.useFakeTimers();
+  it("applies idle status immediately when no active turn is running", async () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
 
@@ -426,8 +400,7 @@ describe("usePiRpcEvents", () => {
     expect(dispatch).toHaveBeenCalledWith(agentIdle({ sessionId: 3, now: expect.any(Number) }));
   });
 
-  it("lets disconnect bypass and clear a pending idle settle", async () => {
-    vi.useFakeTimers();
+  it("deduplicates backend status idle after pi-rpc done", async () => {
     const dispatch = vi.fn();
     const setters = makeSetters();
 
@@ -437,8 +410,29 @@ describe("usePiRpcEvents", () => {
     act(() => {
       handlers.text?.({ sessionId: "sid-1", delta: "hello" });
       handlers.done?.({ sessionId: "sid-1" });
+      handlers.status?.({ sessionId: "sid-1", status: "idle" });
+    });
+
+    expect(
+      dispatch.mock.calls.filter(([action]) => action.type === turnIdle("sid-1").type),
+    ).toHaveLength(1);
+    expect(
+      dispatch.mock.calls.filter(
+        ([action]) => action.type === agentIdle({ sessionId: 3, now: 0 }).type,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("lets disconnect terminate an active turn without routing a normal idle", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.text?.({ sessionId: "sid-1", delta: "hello" });
       handlers.status?.({ sessionId: "sid-1", status: "disconnected" });
-      vi.advanceTimersByTime(PI_RPC_IDLE_SETTLE_GRACE_MS);
     });
 
     expect(dispatch).toHaveBeenCalledWith(sessionDisconnected("sid-1"));

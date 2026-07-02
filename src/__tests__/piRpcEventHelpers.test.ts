@@ -191,14 +191,13 @@ describe("Pi RPC event router", () => {
       setWorkspaceCommands: vi.fn(),
       state: {
         turnActiveRef: { current: false },
+        turnIdleSettledRef: { current: false },
         toolInfoMap: new Map(),
         seenFileEditedRecordIds: new Set(),
         getCompactionActive: () => compactionActive,
         setCompactionActive: (active) => {
           compactionActive = active;
         },
-        clearPendingIdleSettle: vi.fn(),
-        scheduleIdleSettle: vi.fn(),
       },
     });
 
