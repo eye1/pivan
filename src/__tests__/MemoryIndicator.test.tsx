@@ -11,13 +11,26 @@ vi.mock("../services/workspace", () => ({
   getMemorySnapshot: mockGetMemorySnapshot,
 }));
 
+const bucket = (count: number, totalRssKb: number, largestRssKb = totalRssKb) => ({
+  count,
+  totalRssKb,
+  largestRssKb,
+});
+
 const snapshot = (overrides: Partial<MemorySnapshot> = {}): MemorySnapshot => ({
   appPid: 1234,
   appRssKb: 64 * 1024,
   webContentLargestRssKb: 96 * 1024,
   webContentTotalRssKb: 128 * 1024,
   webContentCount: 2,
+  webContent: bucket(2, 128 * 1024, 96 * 1024),
+  webKitGpu: bucket(1, 12 * 1024),
+  webKitNetworking: bucket(1, 4 * 1024),
+  directPiChildren: bucket(1, 80 * 1024),
+  defunctDirectPiChildren: 3,
+  otherDirectChildren: bucket(0, 0),
   totalRssKb: 160 * 1024,
+  processTreeTotalRssKb: 288 * 1024,
   ...overrides,
 });
 
@@ -45,8 +58,13 @@ describe("MemoryIndicator", () => {
       "title",
       [
         "RepoHub backend: 64M RSS (pid 1234)",
-        "Largest WebContent candidate: 96M RSS",
-        "All WebContent candidates: 128M RSS across 2",
+        "WebContent: 128M RSS across 2 processes; largest 96M",
+        "WebKit GPU: 12M RSS across 1 process; largest 12M",
+        "WebKit Networking: 4M RSS across 1 process; largest 4M",
+        "Direct Pi children: 80M RSS across 1 process; largest 80M",
+        "Defunct direct Pi children: 3",
+        "Other direct children: — RSS across 0 processes; largest —",
+        "Process-tree total: 288M RSS",
         "Badge: backend + largest WebContent candidate = 160M RSS",
       ].join("\n"),
     );

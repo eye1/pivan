@@ -67,14 +67,61 @@ function topCounts(values: string[], limit = 12) {
     .map(([name, count]) => ({ name, count }));
 }
 
+function isElementHidden(element: HTMLElement): boolean {
+  if (element.hidden || element.getAttribute("aria-hidden") === "true") return true;
+  const style = window.getComputedStyle(element);
+  return style.display === "none" || style.visibility === "hidden";
+}
+
+function countVisible(selector: string) {
+  const elements = Array.from(document.querySelectorAll<HTMLElement>(selector));
+  const hidden = elements.filter(isElementHidden).length;
+  return { total: elements.length, visible: elements.length - hidden, hidden };
+}
+
+function elementBox(element: HTMLElement) {
+  const rect = element.getBoundingClientRect();
+  return {
+    className: element.className,
+    visible: !isElementHidden(element),
+    scrollTop: element.scrollTop,
+    scrollHeight: element.scrollHeight,
+    clientHeight: element.clientHeight,
+    width: Math.round(rect.width),
+    height: Math.round(rect.height),
+  };
+}
+
 function getDomStats() {
   const allElements = Array.from(document.querySelectorAll<HTMLElement>("*"));
   const classNames = allElements.flatMap((element) => Array.from(element.classList));
+  const details = Array.from(document.querySelectorAll<HTMLDetailsElement>("details"));
   return {
     totalElements: allElements.length,
+    hiddenElements: allElements.filter(isElementHidden).length,
+    details: {
+      total: details.length,
+      open: details.filter((element) => element.open).length,
+      closed: details.filter((element) => !element.open).length,
+    },
+    summaries: document.querySelectorAll("summary").length,
+    preElements: document.querySelectorAll("pre").length,
+    codeElements: document.querySelectorAll("code").length,
     tabPanels: document.querySelectorAll(".tab-panel-inner").length,
     activeTabPanels: document.querySelectorAll(".tab-panel-inner.is-active").length,
     inactiveTabPanels: document.querySelectorAll(".tab-panel-inner.is-inactive").length,
+    cockpit: {
+      visible: Boolean(document.querySelector(".task-cockpit-surface")),
+      activeTab: document.querySelector(".task-cockpit-tab.active")?.textContent?.trim() ?? null,
+      tabPanelClass:
+        document.querySelector<HTMLElement>(".task-cockpit-tab-panel")?.className ?? null,
+      sessionRows: countVisible(".pi-entry, .pi-entry-collapsible, .task-cockpit-turn-card"),
+      generalQuadrants: countVisible(".task-cockpit-general-quadrant"),
+      aiTraceCards: countVisible(".task-cockpit-ai-message-card"),
+      aiTraceRichSurfaces: countVisible(".task-cockpit-ai-message-rich"),
+      diffPane: countVisible(".task-cockpit-diff-pane"),
+    },
+    piSessions: countVisible(".pi-session"),
     readOnlyDiffViewers: document.querySelectorAll("[data-testid$='read-only-diff-viewer']").length,
     gitDiffViewers: document.querySelectorAll("[data-testid='git-read-only-diff-viewer']").length,
     agentDiffViewers: document.querySelectorAll("[data-testid='agent-read-only-diff-viewer']")
@@ -82,12 +129,12 @@ function getDomStats() {
     reactDiffTables: document.querySelectorAll("table").length,
     markdownPreviews: Array.from(
       document.querySelectorAll<HTMLElement>(".markdown-preview, .markdown-preview-wrapper"),
-    ).map((element) => ({
-      className: element.className,
-      scrollTop: element.scrollTop,
-      scrollHeight: element.scrollHeight,
-      clientHeight: element.clientHeight,
-    })),
+    ).map(elementBox),
+    editorSurfaces: Array.from(
+      document.querySelectorAll<HTMLElement>(
+        ".editor-surface, .monaco-editor, .markdown-preview-wrapper, [data-testid$='read-only-diff-viewer']",
+      ),
+    ).map(elementBox),
     styleTags: document.querySelectorAll("style").length,
     emotionStyleTags: document.querySelectorAll("style[data-emotion]").length,
     topTags: topCounts(allElements.map((element) => element.tagName.toLowerCase())),

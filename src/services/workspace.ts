@@ -11,13 +11,26 @@ import type {
   WorkspaceValidationResult,
 } from "../types";
 
+interface MemoryProcessBucket {
+  count: number;
+  totalRssKb: number;
+  largestRssKb: number;
+}
+
 export interface MemorySnapshot {
   appPid: number;
   appRssKb: number;
   webContentCount: number;
   webContentTotalRssKb: number;
   webContentLargestRssKb: number;
+  webContent: MemoryProcessBucket;
+  webKitGpu: MemoryProcessBucket;
+  webKitNetworking: MemoryProcessBucket;
+  directPiChildren: MemoryProcessBucket;
+  defunctDirectPiChildren: number;
+  otherDirectChildren: MemoryProcessBucket;
   totalRssKb: number;
+  processTreeTotalRssKb: number;
 }
 
 export function getMemorySnapshot() {

@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "dev-process:audit": "node scripts/dev_process_audit.mjs",
+    "memory-retention:smoke": "node scripts/memory_retention_smoke.mjs",
     "version:check": "node scripts/check-version-consistency.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",

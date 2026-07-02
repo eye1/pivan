@@ -9,11 +9,20 @@ function formatMb(kb: number): string {
   return mb >= 100 ? `${Math.round(mb)}M` : `${mb.toFixed(0)}M`;
 }
 
+function bucketLine(label: string, bucket: MemorySnapshot["webContent"]): string {
+  return `${label}: ${formatMb(bucket.totalRssKb)} RSS across ${bucket.count} process${bucket.count === 1 ? "" : "es"}; largest ${formatMb(bucket.largestRssKb)}`;
+}
+
 function tooltip(snapshot: MemorySnapshot): string {
   return [
     `RepoHub backend: ${formatMb(snapshot.appRssKb)} RSS (pid ${snapshot.appPid})`,
-    `Largest WebContent candidate: ${formatMb(snapshot.webContentLargestRssKb)} RSS`,
-    `All WebContent candidates: ${formatMb(snapshot.webContentTotalRssKb)} RSS across ${snapshot.webContentCount}`,
+    bucketLine("WebContent", snapshot.webContent),
+    bucketLine("WebKit GPU", snapshot.webKitGpu),
+    bucketLine("WebKit Networking", snapshot.webKitNetworking),
+    bucketLine("Direct Pi children", snapshot.directPiChildren),
+    `Defunct direct Pi children: ${snapshot.defunctDirectPiChildren}`,
+    bucketLine("Other direct children", snapshot.otherDirectChildren),
+    `Process-tree total: ${formatMb(snapshot.processTreeTotalRssKb)} RSS`,
     `Badge: backend + largest WebContent candidate = ${formatMb(snapshot.totalRssKb)} RSS`,
   ].join("\n");
 }
