@@ -750,7 +750,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(screen.getByText("Largest files read")).toBeTruthy();
     const largestFilesWidget = document.querySelector(".task-cockpit-largest-files-widget");
     expect(largestFilesWidget?.textContent).toContain(
-      "Session-wide top 10 successful read-equivalent file reads",
+      "Session-wide top 10 files ranked by aggregate exact bytes",
     );
     expect(largestFilesWidget?.textContent).toContain("App.tsx");
     expect(largestFilesWidget?.textContent).toContain("2.0 KB");
@@ -1317,6 +1317,86 @@ describe("TaskCockpitPane — with data", () => {
       ".task-cockpit-largest-results-widget .task-cockpit-tool-call",
     );
     expect(largestToolRows).toHaveLength(10);
+  });
+
+  it("renders aggregate Largest files read rows without redundant raw read labels", () => {
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIdByCockpitId: { 1: "rpc-1" },
+      },
+      piRpc: {
+        sessions: {
+          "rpc-1": {
+            sessionId: "rpc-1",
+            isConnected: true,
+            isRunning: false,
+            status: "idle",
+            activeQuestion: null,
+            error: null,
+            activityLog: [
+              {
+                type: "tool-result",
+                toolUseId: "app-first",
+                toolName: "read",
+                filePath: "/ws/src/App.tsx",
+                content: "",
+                isError: false,
+                readSize: { lines: 20, chars: 1000, bytes: 1000, label: "20 lines" },
+                ts: 1000,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "other",
+                toolName: "read",
+                filePath: "/ws/src/Other.tsx",
+                content: "",
+                isError: false,
+                readSize: { lines: 5, chars: 1200, bytes: 1200, label: "5 lines" },
+                ts: 1001,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "app-partial",
+                toolName: "read",
+                filePath: "/ws/src/App.tsx",
+                content: "",
+                isError: false,
+                readSize: { lines: 3, chars: 900, bytes: 900, label: "3 lines" },
+                ts: 1002,
+              },
+              {
+                type: "tool-result",
+                toolUseId: "app-hypa",
+                toolName: "hypa_read",
+                filePath: "/ws/src/App.tsx",
+                content: "retained exact payload",
+                exactResultBytes: 300,
+                isError: false,
+                ts: 1003,
+              },
+            ],
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /General/i }));
+
+    const largestFilesTotals = screen.getByLabelText("Largest files read totals").textContent;
+    expect(largestFilesTotals).toContain("2 exact shown");
+    expect(largestFilesTotals).toContain("Total 3.3 KB");
+    const largestFileRows = document.querySelectorAll(
+      ".task-cockpit-largest-files-widget .cockpit-read-file-row",
+    );
+    expect(largestFileRows).toHaveLength(2);
+    expect(largestFileRows[0].textContent).toContain("App.tsx");
+    expect(largestFileRows[0].textContent).toContain("2.1 KB");
+    expect(largestFileRows[0].textContent).toContain("3 reads");
+    expect(within(largestFileRows[0] as HTMLElement).queryByText(/^read$/)).toBeNull();
+    expect(within(largestFileRows[0] as HTMLElement).queryByText(/^hypa_read$/)).toBeNull();
+    expect(largestFileRows[1].textContent).toContain("Other.tsx");
+    expect(largestFileRows[1].textContent).not.toContain("1 read");
   });
 
   it("shows the Largest files read top-10 cap, totals, and unavailable fallback", () => {

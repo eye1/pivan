@@ -357,15 +357,66 @@ describe("deriveLargestExactFileReads", () => {
       "/ws/.agents/skills/rh-task/SKILL.md",
       "/ws/task/plan.md",
     ]);
-    expect(result.rows.map((row) => row.toolName)).toEqual([
-      "read",
-      "hypa_read",
-      "hypa_read",
-      "read",
-    ]);
+    expect(result.rows.map((row) => row.readCount)).toEqual([1, 1, 1, 1]);
   });
 
-  it("caps displayed exact rows at ten while totals include every exact read", () => {
+  it("aggregates repeated file reads by returned exact bytes and ranks by consumed total", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "tool-result",
+        toolUseId: "app-first",
+        toolName: "read",
+        filePath: "/ws/src/App.tsx",
+        content: "",
+        isError: false,
+        readSize: { lines: 20, chars: 1000, bytes: 1000, label: "20 lines · 1000 chars" },
+        ts: 1,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "other",
+        toolName: "read",
+        filePath: "/ws/src/Other.tsx",
+        content: "",
+        isError: false,
+        readSize: { lines: 5, chars: 1200, bytes: 1200, label: "5 lines · 1200 chars" },
+        ts: 2,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "app-partial",
+        toolName: "read",
+        filePath: "/ws/src/App.tsx",
+        content: "",
+        isError: false,
+        readSize: { lines: 3, chars: 900, bytes: 900, label: "3 lines · 900 chars" },
+        ts: 3,
+      },
+      {
+        type: "tool-result",
+        toolUseId: "app-hypa",
+        toolName: "hypa_read",
+        filePath: "/ws/src/App.tsx",
+        content: "retained exact payload",
+        exactResultBytes: 300,
+        isError: false,
+        ts: 4,
+      },
+    ];
+
+    const result = deriveLargestExactFileReads(log);
+
+    expect(result.completedReadCount).toBe(4);
+    expect(result.exactReadCount).toBe(2);
+    expect(result.totalExactBytes).toBe(3400);
+    expect(result.rows.map((row) => [row.filePath, row.bytes, row.readCount])).toEqual([
+      ["/ws/src/App.tsx", 2200, 3],
+      ["/ws/src/Other.tsx", 1200, 1],
+    ]);
+    expect(result.rows[0].sizeLabel).toBe("2.1 KB");
+  });
+
+  it("caps displayed exact aggregate file rows at ten while totals include every exact read", () => {
     const log: PiRpcActivityEntry[] = Array.from({ length: 12 }, (_, index) => ({
       type: "tool-result" as const,
       toolUseId: `read-${index}`,
@@ -510,6 +561,7 @@ describe("deriveLargestExactFileReads", () => {
     expect(result.exactReadCount).toBe(2);
     expect(result.unavailableReadCount).toBe(1);
     expect(result.rows.map((row) => row.fileName)).toEqual(["large.json", "old.md"]);
+    expect(result.rows.map((row) => row.readCount)).toEqual([1, 1]);
     expect(result.totalExactBytes).toBe(12288);
     expect(result.totalExactSizeLabel).toBe("12 KB");
   });

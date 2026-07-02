@@ -93,7 +93,7 @@ export function CockpitGeneralWidgets({
               <p>
                 {largestFileReads.completedReadCount === 0
                   ? "Completed read-equivalent file results appear here once exact sizes are available."
-                  : "Session-wide top 10 successful read-equivalent file reads ranked by exact bytes only."}
+                  : "Session-wide top 10 files ranked by aggregate exact bytes returned from successful read-equivalent results."}
               </p>
             </div>
             {largestFileReads.completedReadCount > 0 ? (
@@ -141,9 +141,14 @@ export function CockpitGeneralWidgets({
                     </span>
                   </button>
                   <span className="cockpit-read-file-meta">
-                    <span className="task-cockpit-result-size-badge">{read.sizeLabel}</span>{" "}
-                    <span className="cockpit-read-file-meta-separator">·</span>{" "}
-                    <span className="cockpit-read-file-meta-part">{read.toolName}</span>
+                    <span className="task-cockpit-result-size-badge">{read.sizeLabel}</span>
+                    {read.readCount > 1 ? (
+                      <>
+                        {" "}
+                        <span className="cockpit-read-file-meta-separator">·</span>{" "}
+                        <span className="cockpit-read-file-meta-part">{read.readCount} reads</span>
+                      </>
+                    ) : null}
                   </span>
                 </article>
               ))}
