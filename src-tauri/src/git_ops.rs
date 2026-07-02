@@ -1514,6 +1514,7 @@ fn resolve_generated_summary_conflict_set(
         .into_iter()
         .filter(|rel| repo_root.join(rel).exists())
         .collect::<Vec<_>>();
+    ensure_generated_summary_paths_marker_free(repo_root, &stage_paths)?;
     git_add_paths(repo_root, &stage_paths)?;
     report
         .commands
@@ -1747,11 +1748,45 @@ fn checkout_ours(repo_root: &Path, paths: &[String]) -> Result<(), String> {
     run_git_command_dynamic(repo_root, &args)
 }
 
+fn ensure_generated_summary_paths_marker_free(
+    repo_root: &Path,
+    paths: &[String],
+) -> Result<(), String> {
+    for rel in paths {
+        if rel != "README.md"
+            && epic_index_conflict_slug(rel).is_none()
+            && epic_status_path_slug(rel).is_none()
+        {
+            continue;
+        }
+        let text = fs::read_to_string(repo_root.join(rel)).map_err(|err| {
+            format!("Failed to inspect regenerated generated-summary path {rel}: {err}")
+        })?;
+        if text.lines().any(|line| {
+            line.starts_with("<<<<<<< ")
+                || line.starts_with("=======")
+                || line.starts_with(">>>>>>> ")
+        }) {
+            return Err(format!(
+                "generated conflict regeneration left conflict markers in {rel}; refusing to stage generated summary path"
+            ));
+        }
+    }
+    Ok(())
+}
+
 fn unmerged_paths(repo_root: &Path) -> Result<Vec<String>, String> {
+    let mut paths = BTreeSet::new();
+    paths.extend(unmerged_paths_from_status(repo_root)?);
+    paths.extend(unmerged_paths_from_index(repo_root)?);
+    Ok(paths.into_iter().collect())
+}
+
+fn unmerged_paths_from_status(repo_root: &Path) -> Result<Vec<String>, String> {
     let output = run_git_output(repo_root, ["status", "--porcelain=v1", "-z"])?;
     if !output.status.success() {
         return Err(format!(
-            "Failed to inspect unmerged paths: {}",
+            "Failed to inspect unmerged paths from status: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
@@ -1777,6 +1812,29 @@ fn unmerged_paths(repo_root: &Path) -> Result<Vec<String>, String> {
         }
     }
     Ok(paths)
+}
+
+fn unmerged_paths_from_index(repo_root: &Path) -> Result<Vec<String>, String> {
+    let output = run_git_output(repo_root, ["ls-files", "-u", "-z"])?;
+    if !output.status.success() {
+        return Err(format!(
+            "Failed to inspect unmerged paths from index: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        ));
+    }
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let mut paths = BTreeSet::new();
+    for record in stdout.split('\0').filter(|record| !record.is_empty()) {
+        let Some((_, path)) = record.split_once('\t') else {
+            continue;
+        };
+        let path = path.trim_end_matches('/').to_string();
+        if !path.is_empty() {
+            paths.insert(path);
+        }
+    }
+    Ok(paths.into_iter().collect())
 }
 
 fn is_rebase_in_progress(repo_root: &Path) -> Result<bool, String> {
@@ -2815,6 +2873,54 @@ mod tests {
     }
 
     #[test]
+    fn test_unmerged_paths_detects_marker_free_generated_index_from_git_index() {
+        let workspace = init_generated_sync_workspace();
+        let remote = attach_bare_origin(workspace.path());
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+
+        fs::write(
+            peer.join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nremote generated row\n",
+        )
+        .unwrap();
+        git_commit_all(&peer, "remote generated index");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        fs::write(
+            workspace.path().join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nlocal generated row\n",
+        )
+        .unwrap();
+        git_commit_all(workspace.path(), "local generated index");
+
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(workspace.path())
+            .args(["pull", "--rebase", "origin", "main"])
+            .output()
+            .unwrap();
+        assert!(!output.status.success(), "rebase should stop on conflict");
+        fs::write(
+            workspace.path().join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nmarker-free regenerated row\n",
+        )
+        .unwrap();
+
+        let paths = unmerged_paths(workspace.path()).unwrap();
+        assert_eq!(paths, vec!["epics/E0001-demo/INDEX.md"]);
+        assert!(run_git(
+            workspace.path(),
+            ["ls-files", "-u", "--", "epics/E0001-demo/INDEX.md"]
+        )
+        .unwrap()
+        .contains("epics/E0001-demo/INDEX.md"));
+
+        git_ok(workspace.path(), &["rebase", "--abort"]);
+    }
+
+    #[test]
     fn test_sync_pull_autoresolves_dirty_generated_summaries() {
         let workspace = init_generated_sync_workspace();
         let remote = attach_bare_origin(workspace.path());
@@ -3155,6 +3261,52 @@ mod tests {
         git_ok(workspace.path(), &["fetch", "origin", "main", "--quiet"]);
         let readme_on_main = run_git(workspace.path(), ["show", "origin/main:README.md"]).unwrap();
         assert!(readme_on_main.contains("synced E0001-demo T001"));
+    }
+
+    #[test]
+    fn test_generated_conflict_autoresolver_refuses_to_stage_regenerated_markers() {
+        let workspace = init_generated_sync_workspace();
+        fs::write(
+            workspace.path().join("scripts/agent/rh-sync-progress.py"),
+            r##"#!/usr/bin/env python3
+import sys
+from pathlib import Path
+root = Path.cwd()
+epic, task = sys.argv[1], sys.argv[2]
+epic_dir = root / "epics" / epic
+(root / "README.md").write_text(f"# Workspace\n\nsynced {epic} {task}\n")
+(epic_dir / "INDEX.md").write_text("# Index\n\n<<<<<<< ours\nstale generated row\n=======\nnew generated row\n>>>>>>> theirs\n")
+(epic_dir / "epic.md").write_text("# Epic\n\n**Status:** 🟡 In progress\n\nBody preserved by fake sync.\n")
+print(f"synced {epic} {task}")
+"##,
+        )
+        .unwrap();
+        let remote = attach_bare_origin(workspace.path());
+        let peer_parent = tempfile::tempdir().unwrap();
+        let peer = peer_parent.path().join("peer");
+        clone_peer(remote.path(), &peer);
+
+        fs::write(
+            peer.join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nremote generated row\n",
+        )
+        .unwrap();
+        git_commit_all(&peer, "remote generated index");
+        git_ok(&peer, &["push", "origin", "main"]);
+
+        fs::write(
+            workspace.path().join("epics/E0001-demo/INDEX.md"),
+            "# Index\n\nlocal generated row\n",
+        )
+        .unwrap();
+        git_commit_all(workspace.path(), "local generated index");
+
+        let err = push_with_rebase_retry(workspace.path()).unwrap_err();
+
+        assert!(err.contains("Generated summary conflict autoresolver stopped"));
+        assert!(err.contains("left conflict markers"));
+        assert!(err.contains("epics/E0001-demo/INDEX.md"));
+        assert!(!is_rebase_in_progress(workspace.path()).unwrap());
     }
 
     #[test]
@@ -3641,6 +3793,7 @@ print(f"synced {epic} {task}")
 
     fn clone_peer(remote_path: &Path, peer_path: &Path) {
         let clone_output = Command::new("git")
+            .current_dir("/")
             .args([
                 "clone",
                 "--branch",
