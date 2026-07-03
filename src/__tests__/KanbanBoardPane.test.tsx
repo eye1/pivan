@@ -151,7 +151,7 @@ describe("KanbanBoardPane", () => {
     localStorage.clear();
   });
 
-  it("labels the current-user filter group as Assignee and keeps its desktop column narrow", () => {
+  it("labels the current-user filter group as Assignee and gives Epics more desktop width than Lanes", () => {
     renderBoardWithEditorToolbar({
       workspace: makeRepohubWorkspaceWithTasks([], {
         workspaceOverrides: { currentUser: { name: "Kanban Agent", error: null } },
@@ -170,8 +170,9 @@ describe("KanbanBoardPane", () => {
     const css = readFileSync(resolve(__dirname, "../styles/100-kanban.css"), "utf-8");
     const filterPanelRule = css.match(/\.kanban-filter-panel\s*\{[^}]*\}/)?.[0] ?? "";
     expect(filterPanelRule).toContain(
-      "grid-template-columns: minmax(320px, 1.15fr) minmax(280px, 1fr) minmax(160px, 220px);",
+      "grid-template-columns: minmax(340px, 1.5fr) minmax(220px, 0.65fr) minmax(150px, 200px);",
     );
+    expect(css).toContain(".kanban-filter-group--lanes,");
     expect(css).toContain(".kanban-filter-group--assignee");
   });
 
@@ -1473,7 +1474,8 @@ describe("KanbanBoardPane", () => {
 
     expect(screen.getByText("owned-task")).toBeDefined();
     expect(screen.queryByText("other-task")).toBeNull();
-    expect(screen.getByText(/Matches tasks locked by Kanban Agent/)).toBeDefined();
+    expect(screen.queryByText(/Matches tasks locked by Kanban Agent/)).toBeNull();
+    expect(screen.queryByText(/Creator matching will appear/)).toBeNull();
   });
 
   it("leaves normal filters usable and disables My tasks when current user is unavailable", () => {

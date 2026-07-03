@@ -399,11 +399,11 @@ export function KanbanBoardPane({
                 onChange={() => setMyTasksOnly((value) => !value)}
               />
             </div>
-            <p className="kanban-filter-help">
-              {currentUserName
-                ? `Matches tasks locked by ${currentUserName}. Creator matching will appear when canonical creator metadata is available.`
-                : `My tasks is unavailable: ${currentUserError ?? "git config user.name is not set for this workspace"}.`}
-            </p>
+            {myTasksUnavailable ? (
+              <p className="kanban-filter-help">
+                {`My tasks is unavailable: ${currentUserError ?? "git config user.name is not set for this workspace"}.`}
+              </p>
+            ) : null}
           </fieldset>
         </div>
       ) : null}
