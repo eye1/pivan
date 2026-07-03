@@ -48,7 +48,9 @@ Rules that apply to any PR opened against an external repo (fleet repos today; a
 
 When merging a PR for work done in a task-scoped source worktree, avoid `gh pr merge --delete-branch` from that worktree. In a multi-worktree checkout, `gh` can merge the PR remotely and then fail local cleanup with errors like `fatal: 'main' is already used by worktree ...` because the target branch is checked out in the primary worktree.
 
-Use repo-qualified remote merge first, then cleanup explicitly:
+Use repo-qualified remote merge first, then cleanup explicitly.
+
+Worktree path rule: when using `git -C <primary-checkout> worktree add/remove`, pass an absolute worktree path under the workspace-level `$KM_REPO_TASKS_ROOT/repos/_worktrees/<repo-name>/<task-or-branch>`. Do **not** pass `repos/_worktrees/...` as a relative destination to `git -C <primary-repo>`; Git resolves it under `<primary-repo>` and creates nested paths like `repos/<repo>/repos/_worktrees/...`. Run cleanup against the source repo that owns the worktree.
 
 ```bash
 # From any directory; --repo avoids relying on the current worktree checkout.
@@ -60,8 +62,9 @@ gh pr view <pr-number> --repo <owner>/<repo> --json state,mergedAt,mergeCommit,u
 # Delete the remote feature branch only after the PR is confirmed merged.
 git -C <source-worktree> push origin --delete <feature-branch>
 
-# Remove the local feature worktree, then delete the now-unchecked-out local branch.
-git worktree remove <source-worktree>
+# Remove the local feature worktree by qualifying the owning repo and using its absolute path,
+# then delete the now-unchecked-out local branch.
+git -C <primary-checkout> worktree remove <absolute-source-worktree>
 git -C <primary-checkout> branch -d <feature-branch>
 
 # If -d refuses after a squash/rebase merge, re-check that the PR is MERGED above,
