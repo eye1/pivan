@@ -1,5 +1,5 @@
-import { act, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 import { HarnessDivergenceIndicator } from "../components/HarnessDivergenceIndicator";
 import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
 import { gitSlice } from "../store/slices/gitSlice";
@@ -30,7 +30,7 @@ describe("HarnessDivergenceIndicator", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
-  it("renders ahead-only divergence with actionable accessible wording", () => {
+  it("renders ahead-only divergence with status wording when no repair handler is supplied", () => {
     const { store } = renderWithProviders(<HarnessDivergenceIndicator />);
 
     act(() => {
@@ -45,6 +45,30 @@ describe("HarnessDivergenceIndicator", () => {
     expect(indicator.textContent).toBe("Git ↑1");
     expect(indicator.getAttribute("title")).toContain("main ↔ origin/main");
     expect(indicator.getAttribute("title")).toContain("inspect local commits");
+  });
+
+  it("renders a clickable repair-session affordance when a repair handler is supplied", () => {
+    const onRequestRepairSession = vi.fn();
+    const { store } = renderWithProviders(
+      <HarnessDivergenceIndicator onRequestRepairSession={onRequestRepairSession} />,
+    );
+
+    act(() => {
+      store.dispatch(
+        gitSlice.actions.allReposGitStatusLoaded([harnessStatus({ aheadBy: 0, behindBy: 2 })]),
+      );
+    });
+
+    const button = screen.getByRole("button", {
+      name: /start guided harness sync repair pi session/i,
+    });
+    expect(button).toHaveTextContent("Git ↓2");
+    expect(button.getAttribute("title")).toContain(
+      "Click to start a guided harness sync repair Pi session",
+    );
+
+    fireEvent.click(button);
+    expect(onRequestRepairSession).toHaveBeenCalledTimes(1);
   });
 
   it("renders behind-only divergence and clears when counts return to zero", () => {

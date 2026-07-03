@@ -9,6 +9,7 @@ import {
 } from "../store/selectors/tabsSelectors";
 import {
   selectAllReposGitStatus,
+  selectHarnessDivergenceIndicator,
   selectSelectedDiffPath,
   selectDiffOriginalContent,
   selectDiffModifiedContent,
@@ -69,6 +70,7 @@ import { onShowAbout } from "../services/about";
 import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
 import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
+import { buildHarnessSyncRepairPrompt } from "../lib/harnessSyncRepair";
 
 import { useEditWindow } from "../hooks/useEditWindow";
 import { useNetworkAvailabilityRecovery } from "../hooks/useNetworkAvailabilityRecovery";
@@ -249,12 +251,14 @@ export function EditorArea() {
   const [showAppSettings, setShowAppSettings] = useState(false);
   const [showGuidedCreateTask, setShowGuidedCreateTask] = useState(false);
   const [showManualPiSession, setShowManualPiSession] = useState(false);
+  const [showHarnessSyncRepairSession, setShowHarnessSyncRepairSession] = useState(false);
   const [kanbanFilterToolbarState, setKanbanFilterToolbarState] =
     useState<KanbanFilterToolbarState | null>(null);
   const { openPiSession, canOpenPiSession } = usePiSessionShell();
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
+  const harnessDivergenceIndicator = useAppSelector(selectHarnessDivergenceIndicator);
   const liveCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
   const ciMonitorRecordsByTaskPath = useAppSelector(selectCiMonitorRecordsByTaskPath);
   const workspaceCiMonitorRecord = useAppSelector(selectWorkspaceCiMonitorRecord);
@@ -347,6 +351,10 @@ export function EditorArea() {
     setShowManualPiSession(true);
   }, []);
 
+  const handleHarnessSyncRepairSession = useCallback(() => {
+    setShowHarnessSyncRepairSession(true);
+  }, []);
+
   const startManualPiSession = useCallback(
     (overrides?: PiSessionOverrides) => {
       setShowManualPiSession(false);
@@ -358,6 +366,37 @@ export function EditorArea() {
       openPiSession({ showCockpit: true, overrides });
     },
     [dispatch, hideKanbanBoard, openPiSession],
+  );
+
+  const startHarnessSyncRepairPiSession = useCallback(
+    (overrides?: PiSessionOverrides) => {
+      const prompt = buildHarnessSyncRepairPrompt({
+        workspaceRoot,
+        statuses: allReposGitStatus,
+        indicator: harnessDivergenceIndicator,
+      });
+      setShowHarnessSyncRepairSession(false);
+      hideKanbanBoard();
+      dispatch(sidebarViewChanged("pi-sessions"));
+      dispatch(cockpitRailPanelSet("session"));
+      dispatch(userCockpitShown());
+      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+      openPiSession({
+        showCockpit: true,
+        overrides,
+        label: "Harness sync repair",
+        sessionName: "Harness sync repair",
+        initialPrompt: prompt,
+      });
+    },
+    [
+      allReposGitStatus,
+      dispatch,
+      harnessDivergenceIndicator,
+      hideKanbanBoard,
+      openPiSession,
+      workspaceRoot,
+    ],
   );
 
   const handleKanbanFilterToolbarStateChange = useCallback(
@@ -678,7 +717,7 @@ export function EditorArea() {
           <span className="editor-toolbar-divider" aria-hidden="true" />
 
           <div className="editor-toolbar-group editor-toolbar-group--status">
-            <HarnessDivergenceIndicator />
+            <HarnessDivergenceIndicator onRequestRepairSession={handleHarnessSyncRepairSession} />
             <NetworkAvailabilityIndicator />
             <WorkspaceCiIndicator record={workspaceCiMonitorRecord} />
             <MemoryIndicator />
@@ -781,6 +820,17 @@ export function EditorArea() {
         <ManualPiSessionDialog
           onCancel={() => setShowManualPiSession(false)}
           onStart={startManualPiSession}
+        />
+      ) : null}
+      {showHarnessSyncRepairSession ? (
+        <ManualPiSessionDialog
+          title="Start harness sync repair Pi session"
+          description="Start a guided Pi session with bounded harness sync diagnostics. Choose optional model and thinking overrides before the repair prompt is sent."
+          overridesHelp="Overrides apply only to this repair session before the predefined diagnostics prompt. App Settings defaults still apply when unset."
+          startLabel="Start repair session"
+          startingLabel="Starting repair…"
+          onCancel={() => setShowHarnessSyncRepairSession(false)}
+          onStart={startHarnessSyncRepairPiSession}
         />
       ) : null}
     </section>

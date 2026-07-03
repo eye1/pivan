@@ -19,14 +19,21 @@ import {
   workspaceErrorSet,
 } from "../store/slices/uiPrefsSlice";
 import { userTabActivated } from "../store/slices/tabsSlice";
-import { piRpcStartSession, piRpcCloseSession, piRpcSendRaw } from "../services/piRpc";
+import {
+  piRpcStartSession,
+  piRpcCloseSession,
+  piRpcSendRaw,
+  piRpcSendInput,
+} from "../services/piRpc";
 import { applyDefaultPiModelPreference } from "../lib/defaultPiModel";
 import { applyDefaultPiThinkingLevelPreference } from "../lib/defaultPiThinking";
 import {
+  initialPromptSent,
   sessionConnecting,
   sessionConnected,
   sessionDisconnected,
   sessionRemoved,
+  turnRunning,
 } from "../store/slices/piRpcSlice";
 import { onDevBridgeCommand, reportDevBridgeResult } from "../services/devBridgeEvents";
 import { routePiCommand } from "../lib/pi";
@@ -299,12 +306,20 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
   );
 
   const openPiSession = useCallback(
-    (options?: { showCockpit?: boolean; overrides?: PiSessionOverrides }) => {
+    (options?: {
+      showCockpit?: boolean;
+      overrides?: PiSessionOverrides;
+      label?: string;
+      sessionName?: string;
+      initialPrompt?: string;
+    }) => {
       if (!workspaceRoot) return null;
       if (options?.showCockpit) showSessionCockpit();
       piTabCounter += 1;
       const sid = `pi-session-${crypto.randomUUID()}`;
-      const label = `Pi ${piTabCounter}`;
+      const label = options?.label?.trim() || `Pi ${piTabCounter}`;
+      const sessionName = options?.sessionName?.trim();
+      const initialPrompt = options?.initialPrompt?.trim();
       const overrides = options?.overrides;
 
       dispatch(sessionConnecting(sid));
@@ -314,6 +329,19 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       void piRpcStartSession(sid, undefined, { piHypaRuntimeCompressionEnabled }).then(
         async (cockpitSessionId) => {
           const overrideWarnings: string[] = [];
+
+          if (sessionName) {
+            try {
+              await piRpcSendRaw(
+                sid,
+                JSON.stringify({ type: "set_session_name", name: sessionName }),
+              );
+            } catch (error) {
+              overrideWarnings.push(
+                `Session name could not be applied (${formatError(error, "set session name")}).`,
+              );
+            }
+          }
 
           // Apply explicit per-session overrides before defaults, matching
           // Kanban Start and guided Create task precedence. When no explicit
@@ -362,6 +390,16 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
             if (defaultThinkingResult.warning) overrideWarnings.push(defaultThinkingResult.warning);
           }
 
+          if (initialPrompt) {
+            dispatch(
+              initialPromptSent({
+                sessionId: sid,
+                text: initialPrompt,
+                source: "manual",
+                cockpitSessionId,
+              }),
+            );
+          }
           dispatch(sessionConnected(sid));
           setPiTabs((prev) =>
             prev.map((t) => (t.sessionId === sid ? { ...t, cockpitSessionId } : t)),
@@ -372,6 +410,10 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
             workspaceErrorSet(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null),
           );
           setPiFocusCounter((c) => c + 1);
+          if (initialPrompt) {
+            dispatch(turnRunning(sid));
+            await piRpcSendInput(sid, initialPrompt);
+          }
         },
       );
       return sid;

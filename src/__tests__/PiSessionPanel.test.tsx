@@ -24,12 +24,14 @@ const {
   mockPiRpcStartSession,
   mockPiRpcCloseSession,
   mockPiRpcSendRaw,
+  mockPiRpcSendInput,
   mockPiRpcGetAvailableModelsSnapshot,
   mockPiRpcGetSettingsSnapshot,
 } = vi.hoisted(() => ({
   mockPiRpcStartSession: vi.fn(() => Promise.resolve(7)),
   mockPiRpcCloseSession: vi.fn(() => Promise.resolve()),
   mockPiRpcSendRaw: vi.fn(() => Promise.resolve()),
+  mockPiRpcSendInput: vi.fn(() => Promise.resolve()),
   mockPiRpcGetAvailableModelsSnapshot: vi.fn(() => Promise.resolve({ models: [] })),
   mockPiRpcGetSettingsSnapshot: vi.fn(() =>
     Promise.resolve({
@@ -45,7 +47,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 vi.mock("../services/piRpc", () => ({
   piRpcStartSession: (...args: unknown[]) => mockPiRpcStartSession(...args),
   piRpcCloseSession: (...args: unknown[]) => mockPiRpcCloseSession(...args),
-  piRpcSendInput: vi.fn(() => Promise.resolve()),
+  piRpcSendInput: (...args: unknown[]) => mockPiRpcSendInput(...args),
   piRpcSendAnswer: vi.fn(() => Promise.resolve()),
   piRpcSendAbort: vi.fn(() => Promise.resolve()),
   piRpcSendRaw: (...args: unknown[]) => mockPiRpcSendRaw(...args),
@@ -160,6 +162,22 @@ function PiSessionPanelHarness() {
         title="New Pi Session with Thinking Override"
       >
         🤖+T
+      </button>
+      <button
+        type="button"
+        onClick={() =>
+          openPiSession({
+            showCockpit: true,
+            label: "Harness sync repair",
+            sessionName: "Harness sync repair",
+            initialPrompt: "Repair harness sync drift",
+            overrides: { model: { provider: "openai", id: "gpt-5" } },
+          })
+        }
+        disabled={!canOpenPiSession}
+        title="New Pi Session with Initial Prompt"
+      >
+        🤖+P
       </button>
       <PiSessionsSidebarPane />
       <PiSessionHarnessDock />
@@ -358,6 +376,45 @@ describe("PiSessionPanel", () => {
       ),
     );
     expect(store.getState().uiPrefs.workspaceError).toBeNull();
+  });
+
+  it("applies overrides and session name before sending a supplied initial prompt", async () => {
+    renderPiSessionPanel();
+
+    fireEvent.click(screen.getByTitle("New Pi Session with Initial Prompt"));
+
+    await waitFor(() =>
+      expect(mockPiRpcSendInput).toHaveBeenCalledWith(
+        expect.stringMatching(/^pi-session-/),
+        "Repair harness sync drift",
+      ),
+    );
+    const sessionId = mockPiRpcSendInput.mock.calls[0][0];
+    expect(mockPiRpcSendRaw).toHaveBeenCalledWith(
+      sessionId,
+      JSON.stringify({ type: "set_session_name", name: "Harness sync repair" }),
+    );
+    expect(mockPiRpcSendRaw).toHaveBeenCalledWith(
+      sessionId,
+      JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+    );
+    const nameCall = mockPiRpcSendRaw.mock.calls.findIndex(
+      ([sid, payload]) =>
+        sid === sessionId &&
+        payload === JSON.stringify({ type: "set_session_name", name: "Harness sync repair" }),
+    );
+    const modelCall = mockPiRpcSendRaw.mock.calls.findIndex(
+      ([sid, payload]) =>
+        sid === sessionId &&
+        payload === JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
+    );
+    expect(mockPiRpcSendRaw.mock.invocationCallOrder[nameCall]).toBeLessThan(
+      mockPiRpcSendInput.mock.invocationCallOrder[0],
+    );
+    expect(mockPiRpcSendRaw.mock.invocationCallOrder[modelCall]).toBeLessThan(
+      mockPiRpcSendInput.mock.invocationCallOrder[0],
+    );
+    expect(screen.getByRole("tab", { name: /Harness sync repair/ })).toBeDefined();
   });
 
   it("applies the saved default thinking level to a new manual Pi session", async () => {

@@ -22,6 +22,9 @@ export interface PiSessionShellContextValue {
   openPiSession: (options?: {
     showCockpit?: boolean;
     overrides?: PiSessionOverrides;
+    label?: string;
+    sessionName?: string;
+    initialPrompt?: string;
   }) => string | null;
   selectPiSession: (sessionId: string) => void;
   renamePiSession: (sessionId: string, newName: string) => void;

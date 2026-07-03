@@ -9,9 +9,19 @@ import {
 export function ManualPiSessionDialog({
   onCancel,
   onStart,
+  title = "New Pi Session",
+  description = "Choose optional model and thinking overrides for this session. Leave either field unset to use your App Settings default or Pi's own default.",
+  overridesHelp = "Overrides apply only to this session before your first prompt. No override is selected by default; App Settings defaults still apply when unset.",
+  startLabel = "Start session",
+  startingLabel = "Starting…",
 }: {
   onCancel: () => void;
   onStart: (overrides?: PiSessionOverrides) => void;
+  title?: string;
+  description?: string;
+  overridesHelp?: string;
+  startLabel?: string;
+  startingLabel?: string;
 }) {
   const [starting, setStarting] = useState(false);
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
@@ -30,13 +40,10 @@ export function ManualPiSessionDialog({
         className="modal-card manual-pi-session-dialog"
         role="dialog"
         aria-modal="true"
-        aria-label="New Pi Session"
+        aria-label={title}
       >
-        <h2>New Pi Session</h2>
-        <p className="modal-help-text">
-          Choose optional model and thinking overrides for this session. Leave either field unset to
-          use your App Settings default or Pi's own default.
-        </p>
+        <h2>{title}</h2>
+        <p className="modal-help-text">{description}</p>
 
         <PiSessionOverridesFieldset
           ref={overridesRef}
@@ -46,10 +53,7 @@ export function ManualPiSessionDialog({
           thinkingPickerTitle="Choose session thinking"
           className="manual-pi-session-overrides"
         />
-        <p className="modal-help-text manual-pi-session-overrides-help">
-          Overrides apply only to this session before your first prompt. No override is selected by
-          default; App Settings defaults still apply when unset.
-        </p>
+        <p className="modal-help-text manual-pi-session-overrides-help">{overridesHelp}</p>
 
         <div className="modal-actions">
           <button type="button" className="secondary-button" onClick={onCancel} disabled={starting}>
@@ -61,7 +65,7 @@ export function ManualPiSessionDialog({
             onClick={handleSubmit}
             disabled={starting}
           >
-            {starting ? "Starting…" : "Start session"}
+            {starting ? startingLabel : startLabel}
           </button>
         </div>
       </div>

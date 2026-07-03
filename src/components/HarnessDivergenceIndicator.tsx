@@ -7,19 +7,45 @@ const DIVERGENCE_STATUS_CLASS = {
   split: "harness-divergence-indicator--split",
 } as const;
 
-export function HarnessDivergenceIndicator() {
+export function HarnessDivergenceIndicator({
+  onRequestRepairSession,
+}: {
+  onRequestRepairSession?: () => void;
+}) {
   const view = useAppSelector(selectHarnessDivergenceIndicator);
   if (!view.visible) return null;
 
-  return (
-    <span
-      className={`harness-divergence-indicator ${DIVERGENCE_STATUS_CLASS[view.status]}`}
-      role="status"
-      title={view.tooltip}
-      aria-label={view.ariaLabel}
-    >
+  const className = `harness-divergence-indicator ${DIVERGENCE_STATUS_CLASS[view.status]}`;
+  const title = onRequestRepairSession
+    ? `${view.tooltip} Click to start a guided harness sync repair Pi session.`
+    : view.tooltip;
+  const ariaLabel = onRequestRepairSession
+    ? `${view.ariaLabel} Start guided harness sync repair Pi session.`
+    : view.ariaLabel;
+  const content = (
+    <>
       <span className="harness-divergence-indicator-dot" aria-hidden="true" />
       <span>{view.label}</span>
+    </>
+  );
+
+  if (onRequestRepairSession) {
+    return (
+      <button
+        type="button"
+        className={className}
+        title={title}
+        aria-label={ariaLabel}
+        onClick={onRequestRepairSession}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <span className={className} role="status" title={title} aria-label={ariaLabel}>
+      {content}
     </span>
   );
 }

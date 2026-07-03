@@ -5,7 +5,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
 import { renderWithProviders } from "./test-utils";
 import { EditorArea } from "../surfaces/EditorArea";
-import type { OpenTab, MarkdownMode } from "../types";
+import type { GitRepoStatus, OpenTab, MarkdownMode } from "../types";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 import { tabsSlice, userTabActivated } from "../store/slices/tabsSlice";
 import { uiPrefsSlice } from "../store/slices/uiPrefsSlice";
@@ -207,6 +207,23 @@ function renderEditorArea(store = createTestStore()) {
       { store },
     ),
     store,
+  };
+}
+
+function harnessGitStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
+  return {
+    repoRoot: "/ws",
+    displayName: "km-repo-tasks",
+    rootKind: "harness-control",
+    rootKindLabel: "Harness control root",
+    repoName: "km-repo-tasks",
+    worktreeName: null,
+    branch: "main",
+    upstream: "origin/main",
+    aheadBy: 0,
+    behindBy: 1,
+    files: [{ path: "/ws/trace.md", repoRelativePath: "trace.md", status: "M" }],
+    ...overrides,
   };
 }
 
@@ -784,6 +801,59 @@ describe("EditorArea component", () => {
     );
     expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
+    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
+  it("opens a harness sync repair confirmation dialog and starts with a bounded initial prompt", async () => {
+    const state = makeTabStoreState([]);
+    state.workspace.summary = { root: "/ws", epics: [], repos: [] };
+    state.git.allReposGitStatus = [harnessGitStatus()];
+    const store = createTestStore(state);
+    renderEditorArea(store);
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /start guided harness sync repair pi session/i,
+      }),
+    );
+
+    const dialog = await screen.findByRole("dialog", {
+      name: "Start harness sync repair Pi session",
+    });
+    expect(dialog).toBeTruthy();
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("Cancel"));
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("dialog", { name: "Start harness sync repair Pi session" }),
+      ).toBeNull(),
+    );
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /start guided harness sync repair pi session/i,
+      }),
+    );
+    fireEvent.click(await screen.findByText("Start repair session"));
+
+    await waitFor(() => expect(mockOpenPiSession).toHaveBeenCalledTimes(1));
+    expect(mockOpenPiSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        showCockpit: true,
+        overrides: undefined,
+        label: "Harness sync repair",
+        sessionName: "Harness sync repair",
+      }),
+    );
+    const options = mockOpenPiSession.mock.calls[0][0];
+    expect(options.initialPrompt).toContain("RepoHub harness-sync repair Pi session");
+    expect(options.initialPrompt).toContain("Workspace root: /ws");
+    expect(options.initialPrompt).toContain("Branch: main");
+    expect(options.initialPrompt).toContain("Behind by: 1");
+    expect(options.initialPrompt).toContain("M trace.md");
+    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 

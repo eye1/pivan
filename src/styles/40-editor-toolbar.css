@@ -49,11 +49,13 @@
   cursor: default;
 }
 
-button.workspace-ci-indicator {
+button.workspace-ci-indicator,
+button.harness-divergence-indicator {
   cursor: pointer;
 }
 
-button.workspace-ci-indicator:hover {
+button.workspace-ci-indicator:hover,
+button.harness-divergence-indicator:hover {
   background: var(--bg-surface);
   color: var(--text-main);
 }
