@@ -152,6 +152,7 @@ interface RenderOptions {
   isRunning?: boolean;
   isConnected?: boolean;
   cockpitSessionId?: number | null;
+  onRename?: (name: string) => void;
 }
 
 function createPanelStore(opts: RenderOptions = {}) {
@@ -175,11 +176,11 @@ function createPanelStore(opts: RenderOptions = {}) {
 }
 
 function renderPanel(opts: RenderOptions = {}) {
-  const { cockpitSessionId = null } = opts;
+  const { cockpitSessionId = null, onRename } = opts;
   const store = createPanelStore(opts);
 
   const result = renderWithProviders(
-    <PiHarnessPanel sessionId="s1" cockpitSessionId={cockpitSessionId} />,
+    <PiHarnessPanel sessionId="s1" cockpitSessionId={cockpitSessionId} onRename={onRename} />,
     { store },
   );
 
@@ -509,9 +510,10 @@ describe("PiHarnessPanel — manual /resume task association", () => {
     ],
   });
 
-  it("associates a recognized resumed session with the cockpit task without sending an auto prompt", async () => {
+  it("associates a recognized resumed session with the cockpit task and tab label without sending an auto prompt", async () => {
+    const onRename = vi.fn();
     mockScanWorkspace.mockResolvedValue(workspace);
-    const { store } = renderPanel({ cockpitSessionId: 7 });
+    const { store } = renderPanel({ cockpitSessionId: 7, onRename });
     store.dispatch(workspaceLoaded(workspace));
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "s1" }));
     store.dispatch(userLiveSessionChanged(7));
@@ -540,6 +542,7 @@ describe("PiHarnessPanel — manual /resume task association", () => {
       JSON.stringify({ type: "resume_session", sessionPath: "/tmp/session.jsonl" }),
     );
     expect(mockSendInput).not.toHaveBeenCalled();
+    expect(onRename).toHaveBeenCalledWith("T356 pi-resume-task-cockpit-selection");
     expect(store.getState().sessions.byId[7]?.taskPath).toBe(task.path);
     expect(store.getState().sessions.byId[7]?.cockpitChecklistPath).toBe(
       `${task.path}/v1/checklist.md`,
@@ -548,9 +551,10 @@ describe("PiHarnessPanel — manual /resume task association", () => {
     expect(store.getState().tabs.activeTabId).not.toBe("task-cockpit:live");
   });
 
-  it("clears stale cockpit task artifacts for unmatched resumed sessions", async () => {
+  it("clears stale cockpit task artifacts without renaming unmatched resumed sessions", async () => {
+    const onRename = vi.fn();
     mockScanWorkspace.mockResolvedValue(workspace);
-    const { store } = renderPanel({ cockpitSessionId: 7 });
+    const { store } = renderPanel({ cockpitSessionId: 7, onRename });
     store.dispatch(workspaceLoaded(workspace));
     store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "s1" }));
     store.dispatch(userLiveSessionChanged(7));
@@ -592,8 +596,66 @@ describe("PiHarnessPanel — manual /resume task association", () => {
       fireEvent.click(screen.getByRole("button", { name: "scratch exploration" }));
     });
 
+    expect(onRename).not.toHaveBeenCalled();
     expect(store.getState().sessions.byId[7]?.taskPath).toBeNull();
     expect(store.getState().sessions.byId[7]?.cockpitChecklistContent).toBe("");
+    expect(mockSendInput).not.toHaveBeenCalled();
+  });
+
+  it("preserves the current tab label for ambiguous resumed task references", async () => {
+    const onRename = vi.fn();
+    const ambiguousWorkspace = makeWorkspaceSummary({
+      root: "/ws",
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [task],
+        },
+        {
+          id: "E0008",
+          slug: "other",
+          path: "/ws/epics/E0008-other",
+          statusText: "🟡 In progress",
+          tasks: [
+            makeTaskSummary({
+              id: "T356",
+              slug: "other-task",
+              path: "/ws/epics/E0008-other/T356-other-task",
+            }),
+          ],
+        },
+      ],
+    });
+    mockScanWorkspace.mockResolvedValue(ambiguousWorkspace);
+    const { store } = renderPanel({ cockpitSessionId: 7, onRename });
+    store.dispatch(workspaceLoaded(ambiguousWorkspace));
+    store.dispatch(piRpcSessionRegistered({ cockpitSessionId: 7, rpcSessionId: "s1" }));
+    store.dispatch(userLiveSessionChanged(7));
+    mockLoadSessionActivity.mockResolvedValue({
+      sessionPath: "/tmp/ambiguous.jsonl",
+      entries: [{ type: "user-input", text: "prior input", ts: 1 }],
+    });
+
+    act(() => {
+      setResumeSessionsFromMock([
+        {
+          id: "ambiguous",
+          path: "/tmp/ambiguous.jsonl",
+          label: "T356 old run",
+          timestamp: "2026-06-22T08:57:00Z",
+        },
+      ]);
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "T356 old run" }));
+    });
+
+    expect(onRename).not.toHaveBeenCalled();
+    expect(store.getState().sessions.byId[7]?.taskPath).toBeNull();
     expect(mockSendInput).not.toHaveBeenCalled();
   });
 });

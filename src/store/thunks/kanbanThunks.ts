@@ -10,6 +10,7 @@ import {
   type KanbanTransitionRequest,
 } from "../../lib/kanbanTransition";
 import { formatError } from "../../lib/format";
+import { formatTaskPiSessionLabel } from "../../lib/piSessionTaskLabel";
 import { applyDefaultPiModelPreference, formatPiModelLabel } from "../../lib/defaultPiModel";
 import { applyDefaultPiThinkingLevelPreference } from "../../lib/defaultPiThinking";
 import {
@@ -75,7 +76,7 @@ function kanbanPiSessionName(task: TaskSummary, runId: string) {
 }
 
 function kanbanPiSessionTabLabel(task: TaskSummary) {
-  return `${task.id} ${task.slug}`;
+  return formatTaskPiSessionLabel(task);
 }
 
 function kanbanPiSessionContext(task: TaskSummary, runId: string) {

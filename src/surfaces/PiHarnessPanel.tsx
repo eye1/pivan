@@ -32,6 +32,7 @@ import {
 import { formatError, formatRelativeTime } from "../lib/format";
 import { deriveResumedCockpitStateFromPiActivity } from "../lib/cockpitResume";
 import { inferTaskForResumedPiSession } from "../lib/piSessionTaskInference";
+import { formatTaskPiSessionLabel } from "../lib/piSessionTaskLabel";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
 import { diffRecordsUpserted } from "../store/slices/diffRecordsSlice";
 import { sessionActivityLoaded } from "../store/slices/harnessSlice";
@@ -599,6 +600,7 @@ export function PiHarnessPanel({
                     entries: history.entries,
                   });
                   if (inferredTask) {
+                    onRename?.(formatTaskPiSessionLabel(inferredTask.task));
                     await dispatch(
                       processTaskActivatedForLivePiRpcSession({
                         sessionId: cockpitSessionId,

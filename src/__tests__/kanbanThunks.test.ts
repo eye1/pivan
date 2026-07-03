@@ -465,6 +465,9 @@ describe("kanbanThunks — scheduler dispatchers", () => {
 
     const state = store.getState();
     expect(state.harness.liveCockpitSessionId).toBe(12);
+    expect(state.harness.piRpcSessionLabelByCockpitId[12]).toBe(
+      "T207 kanban-cockpit-open-resume-fixes",
+    );
     expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
     expect(state.uiPrefs.cockpitVisible).toBe(true);
     expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
