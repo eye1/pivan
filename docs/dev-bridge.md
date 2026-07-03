@@ -141,11 +141,12 @@ The target owner/title is the window to capture (`"RepoHub Dev t123"` for isolat
 `capture_app_window.sh`:
 
 1. verifies the production capture endpoint is healthy;
-2. runs `scripts/window_id.swift` to locate and activate the target Tauri window;
+2. runs `scripts/window_id.swift --json` to locate, activate, and record the target Tauri window ID plus bounds;
 3. asks RepoHub to run `capture-window` from inside the app-owned process tree;
-4. verifies the PNG signature and prints diagnostics.
+4. first attempts macOS window-ID capture and, if that produces no valid PNG, retries with a rectangle capture using the located window bounds;
+5. verifies the PNG signature and prints diagnostics including the capture method.
 
-If capture fails, record the helper output and `scripts/prod_app_identity.sh` diagnostics. Do not fall back to terminal/dev-owned `screencapture` for visual task evidence unless the operator explicitly accepts a blocker/fallback.
+If both window-ID and rectangle capture fail, record the helper output and `scripts/prod_app_identity.sh` diagnostics. Do not fall back to terminal/dev-owned `screencapture` for visual task evidence unless the operator explicitly accepts a blocker/fallback.
 
 ### Smoke evidence contract
 

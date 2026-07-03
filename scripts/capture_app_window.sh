@@ -40,13 +40,30 @@ if [ "$capture_enabled" != "yes" ]; then
   exit 1
 fi
 
-WINDOW_ID=$(swift "$ROOT_DIR/scripts/window_id.swift" "$OWNER")
+WINDOW_INFO=$(swift "$ROOT_DIR/scripts/window_id.swift" --json "$OWNER")
 sleep 0.2
 
 OUT_ABS=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$OUT")
 mkdir -p "$(dirname "$OUT_ABS")"
 
-PAYLOAD=$(python3 -c 'import json,sys; print(json.dumps({"type":"capture-window","windowId":int(sys.argv[1]),"out":sys.argv[2],"responseTimeoutMs":30000}))' "$WINDOW_ID" "$OUT_ABS")
+PAYLOAD=$(python3 -c 'import json,sys
+window=json.loads(sys.argv[1])
+bounds=window.get("bounds") or {}
+payload={
+    "type":"capture-window",
+    "windowId":int(window.get("windowId") or 0),
+    "out":sys.argv[2],
+    "fallbackRect": {
+        "x": int(bounds.get("x") or 0),
+        "y": int(bounds.get("y") or 0),
+        "width": int(bounds.get("width") or 0),
+        "height": int(bounds.get("height") or 0),
+    },
+    "targetWindow": window,
+    "responseTimeoutMs":30000,
+}
+print(json.dumps(payload))
+' "$WINDOW_INFO" "$OUT_ABS")
 RESPONSE=$(curl -sS -X POST "$URL" -H 'Content-Type: application/json' --data-binary "$PAYLOAD")
 
 python3 -c 'import json,sys
@@ -55,9 +72,9 @@ if not payload.get("ok"):
     print(json.dumps(payload, indent=2), file=sys.stderr)
     result = payload.get("result", {}) if isinstance(payload.get("result"), dict) else {}
     error = result.get("error") or payload.get("error") or ""
-    if "could not create image from window" in error:
-        print("capture failed inside RepoHub: macOS screencapture could not read the target window", file=sys.stderr)
-        print("verify the stable RepoHub app has Screen Recording permission and was launched with ./launch-prod.sh, not LaunchServices open", file=sys.stderr)
+    if "window-id" in error:
+        print("capture failed inside RepoHub: macOS screencapture could not read the target window or fallback rectangle", file=sys.stderr)
+        print("verify the stable RepoHub app has Screen Recording permission, was launched with ./launch-prod.sh, and the target window is visible/unobscured", file=sys.stderr)
     raise SystemExit(1)
 result=payload.get("result", {})
 owner=result.get("captureOwnerProcess") or "RepoHub GUI"

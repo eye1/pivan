@@ -334,8 +334,10 @@ fn handle_capture_window_command(payload: &JsonValue, request_id: &str) -> Strin
         .or_else(|| payload.get("output_path"))
         .and_then(|value| value.as_str())
         .unwrap_or("");
+    let fallback_rect = parse_capture_rect(payload);
+    let error_fallback_rect = fallback_rect.clone();
 
-    match crate::screenshot_ops::capture_window(window_id, output_path) {
+    match crate::screenshot_ops::capture_window(window_id, output_path, fallback_rect) {
         Ok(result) => json_response(
             200,
             &serde_json::json!({
@@ -356,12 +358,36 @@ fn handle_capture_window_command(payload: &JsonValue, request_id: &str) -> Strin
                     "error": error,
                     "windowId": window_id,
                     "outputPath": output_path,
+                    "fallbackRect": error_fallback_rect,
                     "captureOwnerPid": std::process::id(),
                     "captureOwnerProcess": "RepoHub GUI",
                 },
             }),
         ),
     }
+}
+
+fn parse_capture_rect(payload: &JsonValue) -> Option<crate::screenshot_ops::CaptureRect> {
+    let rect = payload
+        .get("fallbackRect")
+        .or_else(|| payload.get("fallback_rect"))?;
+    let x = rect
+        .get("x")
+        .and_then(|value| value.as_i64())
+        .and_then(|value| i32::try_from(value).ok())?;
+    let y = rect
+        .get("y")
+        .and_then(|value| value.as_i64())
+        .and_then(|value| i32::try_from(value).ok())?;
+    let width = rect
+        .get("width")
+        .and_then(|value| value.as_u64())
+        .and_then(|value| u32::try_from(value).ok())?;
+    let height = rect
+        .get("height")
+        .and_then(|value| value.as_u64())
+        .and_then(|value| u32::try_from(value).ok())?;
+    crate::screenshot_ops::CaptureRect::new(x, y, width, height)
 }
 
 fn next_request_id() -> String {
