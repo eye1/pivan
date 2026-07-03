@@ -141,14 +141,11 @@ export function CockpitGeneralWidgets({
                     </span>
                   </button>
                   <span className="cockpit-read-file-meta">
+                    <span className="cockpit-read-file-meta-part">
+                      {read.readCount} read{read.readCount === 1 ? "" : "s"}
+                    </span>{" "}
+                    <span className="cockpit-read-file-meta-separator">·</span>{" "}
                     <span className="task-cockpit-result-size-badge">{read.sizeLabel}</span>
-                    {read.readCount > 1 ? (
-                      <>
-                        {" "}
-                        <span className="cockpit-read-file-meta-separator">·</span>{" "}
-                        <span className="cockpit-read-file-meta-part">{read.readCount} reads</span>
-                      </>
-                    ) : null}
                   </span>
                 </article>
               ))}

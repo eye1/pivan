@@ -1319,7 +1319,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(largestToolRows).toHaveLength(10);
   });
 
-  it("renders aggregate Largest files read rows without redundant raw read labels", () => {
+  it("renders aggregate Largest files read rows with read count before size", () => {
     renderCockpit({
       harness: {
         liveCockpitSessionId: 1,
@@ -1393,10 +1393,20 @@ describe("TaskCockpitPane — with data", () => {
     expect(largestFileRows[0].textContent).toContain("App.tsx");
     expect(largestFileRows[0].textContent).toContain("2.1 KB");
     expect(largestFileRows[0].textContent).toContain("3 reads");
+    expect(
+      largestFileRows[0]
+        .querySelector(".cockpit-read-file-meta")
+        ?.textContent?.replace(/\s+/g, " "),
+    ).toBe("3 reads · 2.1 KB");
     expect(within(largestFileRows[0] as HTMLElement).queryByText(/^read$/)).toBeNull();
     expect(within(largestFileRows[0] as HTMLElement).queryByText(/^hypa_read$/)).toBeNull();
     expect(largestFileRows[1].textContent).toContain("Other.tsx");
-    expect(largestFileRows[1].textContent).not.toContain("1 read");
+    expect(largestFileRows[1].textContent).toContain("1 read");
+    expect(
+      largestFileRows[1]
+        .querySelector(".cockpit-read-file-meta")
+        ?.textContent?.replace(/\s+/g, " "),
+    ).toBe("1 read · 1.2 KB");
   });
 
   it("shows the Largest files read top-10 cap, totals, and unavailable fallback", () => {
