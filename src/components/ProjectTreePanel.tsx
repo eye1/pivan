@@ -6,12 +6,11 @@ import {
   type MouseEvent as ReactMouseEvent,
   type RefObject,
 } from "react";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { Tree, type NodeApi, type TreeApi } from "react-arborist";
 import type { ProjectTreeNode } from "../types";
 import { dirnamePath } from "../parsers";
-import { workspaceRelativePath } from "../utils";
-import { useResolveGitHubUrl } from "../hooks/useResolveGitHubUrl";
+import { useFileContextMenu } from "../hooks/useFileContextMenu";
+import { FileContextMenu } from "./FileContextMenu";
 
 type ProjectTreePanelProps = {
   treeRef: RefObject<TreeApi<ProjectTreeNode> | null>;
@@ -129,17 +128,7 @@ export function ProjectTreePanel({
 }: ProjectTreePanelProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 280, height: 320 });
-  const [contextMenu, setContextMenu] = useState<{
-    x: number;
-    y: number;
-    createParentPath: string;
-    deleteParentPath: string;
-    targetPath: string;
-    targetKind: "file" | "directory";
-    githubUrl: string | null;
-    isResolvingGitHubUrl: boolean;
-  } | null>(null);
-  const { resolve: resolveGitHubUrlForPath } = useResolveGitHubUrl();
+  const { contextMenu, openFileContextMenu, closeFileContextMenu } = useFileContextMenu();
 
   function openContextMenu(menu: {
     x: number;
@@ -148,16 +137,9 @@ export function ProjectTreePanel({
     deleteParentPath: string;
     targetPath: string;
     targetKind: "file" | "directory";
+    canDelete?: boolean;
   }) {
-    setContextMenu({ ...menu, githubUrl: null, isResolvingGitHubUrl: true });
-    void resolveGitHubUrlForPath(menu.targetPath).then((githubUrl) => {
-      setContextMenu((current) => {
-        if (!current || current.targetPath !== menu.targetPath) {
-          return current;
-        }
-        return { ...current, githubUrl: githubUrl ?? null, isResolvingGitHubUrl: false };
-      });
-    });
+    openFileContextMenu(menu);
   }
 
   useEffect(() => {
@@ -217,29 +199,6 @@ export function ProjectTreePanel({
     }
   }, [expandedPaths, projectSelectedPath, treeRef]);
 
-  useEffect(() => {
-    if (!contextMenu) {
-      return;
-    }
-
-    const close = () => setContextMenu(null);
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        close();
-      }
-    };
-
-    window.addEventListener("click", close);
-    window.addEventListener("contextmenu", close);
-    window.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      window.removeEventListener("click", close);
-      window.removeEventListener("contextmenu", close);
-      window.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [contextMenu]);
-
   return (
     <div
       ref={containerRef}
@@ -253,6 +212,7 @@ export function ProjectTreePanel({
           deleteParentPath: rootPath,
           targetPath: rootPath,
           targetKind: "directory",
+          canDelete: false,
         });
       }}
     >
@@ -291,102 +251,18 @@ export function ProjectTreePanel({
         )}
       </Tree>
       {contextMenu ? (
-        <div
-          className="project-context-menu"
-          style={{ left: contextMenu.x, top: contextMenu.y }}
-          onClick={(event) => event.stopPropagation()}
-        >
-          <button
-            className="project-context-menu-item"
-            onClick={() => {
-              onCreateDirectory(contextMenu.createParentPath);
-              setContextMenu(null);
-            }}
-          >
-            New folder
-          </button>
-          <button
-            className="project-context-menu-item"
-            onClick={() => {
-              onCreateMarkdownFile(contextMenu.createParentPath);
-              setContextMenu(null);
-            }}
-          >
-            New .md file
-          </button>
-          <button
-            className="project-context-menu-item"
-            onClick={() => {
-              onCreateTextFile(contextMenu.createParentPath);
-              setContextMenu(null);
-            }}
-          >
-            New .txt file
-          </button>
-          <button
-            className="project-context-menu-item"
-            onClick={() => {
-              void navigator.clipboard.writeText(
-                workspaceRelativePath(contextMenu.targetPath, rootPath),
-              );
-              setContextMenu(null);
-            }}
-          >
-            Copy file path
-          </button>
-          {contextMenu.targetKind === "file" ? (
-            <button
-              className="project-context-menu-item"
-              onClick={() => {
-                void onOpenWithSystemApp(contextMenu.targetPath);
-                setContextMenu(null);
-              }}
-            >
-              Open with System App
-            </button>
-          ) : null}
-          <button
-            className="project-context-menu-item"
-            disabled={contextMenu.isResolvingGitHubUrl || !contextMenu.githubUrl}
-            onClick={() => {
-              if (!contextMenu.githubUrl) {
-                return;
-              }
-              void navigator.clipboard.writeText(contextMenu.githubUrl);
-              setContextMenu(null);
-            }}
-          >
-            {contextMenu.isResolvingGitHubUrl ? "Resolving GitHub link…" : "Copy GitHub link"}
-          </button>
-          <button
-            className="project-context-menu-item"
-            disabled={contextMenu.isResolvingGitHubUrl || !contextMenu.githubUrl}
-            onClick={() => {
-              if (!contextMenu.githubUrl) {
-                return;
-              }
-              void openUrl(contextMenu.githubUrl);
-              setContextMenu(null);
-            }}
-          >
-            Open GitHub link
-          </button>
-          {contextMenu.targetPath !== rootPath ? (
-            <button
-              className="project-context-menu-item danger-menu-item"
-              onClick={() => {
-                onDeleteEntry(
-                  contextMenu.deleteParentPath,
-                  contextMenu.targetPath,
-                  contextMenu.targetKind,
-                );
-                setContextMenu(null);
-              }}
-            >
-              {contextMenu.targetKind === "directory" ? "Delete folder" : "Delete file"}
-            </button>
-          ) : null}
-        </div>
+        <FileContextMenu
+          menu={contextMenu}
+          handlers={{
+            rootPath,
+            onOpenWithSystemApp,
+            onCreateDirectory,
+            onCreateMarkdownFile,
+            onCreateTextFile,
+            onDeleteEntry,
+          }}
+          onClose={closeFileContextMenu}
+        />
       ) : null}
     </div>
   );

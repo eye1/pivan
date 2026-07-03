@@ -167,6 +167,23 @@ export function Sidebar({
     navigator.clipboard.writeText(command).catch(() => {});
   }
 
+  const fileContextMenuHandlers = workspaceRoot
+    ? {
+        rootPath: workspaceRoot,
+        onOpenWithSystemApp: async (path: string) => {
+          await dispatch(openFileWithSystemApp({ path }));
+        },
+        onCreateDirectory: (parentPath: string) =>
+          dispatch(createEntryRequestSet({ parentPath, kind: "directory", value: "" })),
+        onCreateMarkdownFile: (parentPath: string) =>
+          dispatch(createEntryRequestSet({ parentPath, kind: "md", value: "" })),
+        onCreateTextFile: (parentPath: string) =>
+          dispatch(createEntryRequestSet({ parentPath, kind: "txt", value: "" })),
+        onDeleteEntry: (parentPath: string, targetPath: string, kind: "file" | "directory") =>
+          dispatch(deleteEntryRequestSet({ parentPath, targetPath, kind })),
+      }
+    : null;
+
   return (
     <aside className="left-sidebar panel">
       <div className="panel-header">
@@ -354,6 +371,7 @@ export function Sidebar({
                     results={fileSearchResults}
                     isSearching={isSearchingFiles}
                     onOpenFile={(path) => void dispatch(openFile({ path, source: "project" }))}
+                    fileContextMenuHandlers={fileContextMenuHandlers!}
                   />
                 ) : (
                   <ProjectTreePanel
@@ -651,6 +669,7 @@ export function Sidebar({
                           }),
                         ).unwrap()
                       }
+                      fileContextMenuHandlers={fileContextMenuHandlers ?? undefined}
                     />
                   ))}
                 </div>

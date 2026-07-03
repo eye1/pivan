@@ -1,9 +1,11 @@
-import { useMemo, useState } from "react";
-import { isNewGitStatus } from "../parsers";
+import { useMemo, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { dirnamePath, isNewGitStatus } from "../parsers";
 import type { GitChangedFile, GitRepoStatus } from "../types";
 import { formatError } from "../lib/format";
 import { useCommitAndPushAction } from "../hooks/useCommitAndPushAction";
+import { useFileContextMenu } from "../hooks/useFileContextMenu";
 import { DiffFileListItem } from "./DiffFileListItem";
+import { FileContextMenu, type FileContextMenuHandlers } from "./FileContextMenu";
 
 const DEFAULT_SELECTED_COMMIT_MESSAGE = "wip: commit selected harness files";
 
@@ -15,14 +17,22 @@ function formatTrackingSummary(repoStatus: GitRepoStatus): string | null {
   return parts.length > 0 ? parts.join(" ") : null;
 }
 
+function normalizedGitStatus(file: GitChangedFile): string {
+  return file.status.trim();
+}
+
 function statusLabel(file: GitChangedFile): string {
-  const status = file.status.trim();
+  const status = normalizedGitStatus(file);
   if (status === "??") return "new";
   if (status === "A") return "added";
   if (status === "D") return "deleted";
   if (status === "M") return "modified";
   if (status === "R") return "renamed";
   return status || "changed";
+}
+
+function canDeleteDiffFile(file: GitChangedFile): boolean {
+  return normalizedGitStatus(file) !== "D";
 }
 
 export function DiffRepoGroup({
@@ -36,6 +46,7 @@ export function DiffRepoGroup({
   onRevealFile,
   onCommitAndPush,
   onCommitSelected,
+  fileContextMenuHandlers,
 }: {
   label: string;
   repoStatus: GitRepoStatus;
@@ -47,6 +58,7 @@ export function DiffRepoGroup({
   onRevealFile?: (file: GitChangedFile) => void;
   onCommitAndPush: () => Promise<string>;
   onCommitSelected?: (paths: string[], message: string) => Promise<string>;
+  fileContextMenuHandlers?: FileContextMenuHandlers;
 }) {
   const groupedFiles = useMemo(
     () => ({
@@ -66,6 +78,7 @@ export function DiffRepoGroup({
   const [selectedCommitError, setSelectedCommitError] = useState<string | null>(null);
   const [selectedCommitNotice, setSelectedCommitNotice] = useState<string | null>(null);
   const [isCommittingSelected, setIsCommittingSelected] = useState(false);
+  const { contextMenu, openFileContextMenu, closeFileContextMenu } = useFileContextMenu();
   const trackingSummary = formatTrackingSummary(repoStatus);
   const activeNotice = selectedCommitNotice
     ? { tone: "success" as const, message: selectedCommitNotice }
@@ -93,6 +106,24 @@ export function DiffRepoGroup({
         next.add(path);
       }
       return next;
+    });
+  };
+
+  const openDiffFileContextMenu = (
+    file: GitChangedFile,
+    event: ReactMouseEvent<HTMLButtonElement>,
+  ) => {
+    if (!fileContextMenuHandlers) {
+      return;
+    }
+    openFileContextMenu({
+      x: event.clientX,
+      y: event.clientY,
+      createParentPath: dirnamePath(file.path),
+      deleteParentPath: dirnamePath(file.path),
+      targetPath: file.path,
+      targetKind: "file",
+      canDelete: canDeleteDiffFile(file),
     });
   };
 
@@ -228,6 +259,9 @@ export function DiffRepoGroup({
                       selectedDiffPath={selectedDiffPath}
                       onOpenDiff={onOpenDiff}
                       onRevealFile={onRevealFile}
+                      onOpenContextMenu={
+                        fileContextMenuHandlers ? openDiffFileContextMenu : undefined
+                      }
                     />
                   ))}
                 </ul>
@@ -246,6 +280,9 @@ export function DiffRepoGroup({
                       selectedDiffPath={selectedDiffPath}
                       onOpenDiff={onOpenDiff}
                       onRevealFile={onRevealFile}
+                      onOpenContextMenu={
+                        fileContextMenuHandlers ? openDiffFileContextMenu : undefined
+                      }
                     />
                   ))}
                 </ul>
@@ -253,6 +290,13 @@ export function DiffRepoGroup({
             </section>
           </div>
         </div>
+      ) : null}
+      {contextMenu && fileContextMenuHandlers ? (
+        <FileContextMenu
+          menu={contextMenu}
+          handlers={fileContextMenuHandlers}
+          onClose={closeFileContextMenu}
+        />
       ) : null}
       {selectedModalOpen ? (
         <div className="modal-backdrop" role="presentation">

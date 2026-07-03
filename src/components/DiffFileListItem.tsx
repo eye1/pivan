@@ -1,3 +1,4 @@
+import type { MouseEvent as ReactMouseEvent } from "react";
 import type { GitChangedFile } from "../types";
 import { splitFilePath } from "../parsers/path-helpers";
 
@@ -10,11 +11,13 @@ export function DiffFileListItem({
   selectedDiffPath,
   onOpenDiff,
   onRevealFile,
+  onOpenContextMenu,
 }: {
   file: GitChangedFile;
   selectedDiffPath: string | null;
   onOpenDiff: (file: GitChangedFile) => void;
   onRevealFile?: (file: GitChangedFile) => void;
+  onOpenContextMenu?: (file: GitChangedFile, event: ReactMouseEvent<HTMLButtonElement>) => void;
 }) {
   const { dir, filename } = splitFilePath(file.repoRelativePath);
 
@@ -28,6 +31,14 @@ export function DiffFileListItem({
             : "tree-button task-button diff-file-row"
         }
         onClick={() => onOpenDiff(file)}
+        onContextMenu={(event) => {
+          if (!onOpenContextMenu) {
+            return;
+          }
+          event.preventDefault();
+          event.stopPropagation();
+          onOpenContextMenu(file, event);
+        }}
       >
         <span className="task-button-main">
           <span className="tree-node-label diff-file-label">

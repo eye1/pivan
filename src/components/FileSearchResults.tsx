@@ -1,17 +1,23 @@
 import type { FileSearchResult } from "../types";
+import { dirnamePath } from "../parsers";
 import { EmptyState } from "../sharedComponents";
+import { useFileContextMenu } from "../hooks/useFileContextMenu";
+import { FileContextMenu, type FileContextMenuHandlers } from "./FileContextMenu";
 
 export function FileSearchResults({
   query,
   results,
   isSearching,
   onOpenFile,
+  fileContextMenuHandlers,
 }: {
   query: string;
   results: FileSearchResult[];
   isSearching: boolean;
   onOpenFile: (path: string) => void;
+  fileContextMenuHandlers?: FileContextMenuHandlers;
 }) {
+  const { contextMenu, openFileContextMenu, closeFileContextMenu } = useFileContextMenu();
   if (isSearching) {
     return <EmptyState title="Searching files" body={`Looking for "${query.trim()}"...`} />;
   }
@@ -31,6 +37,21 @@ export function FileSearchResults({
             <button
               className="tree-button file-search-result"
               onClick={() => onOpenFile(result.path)}
+              onContextMenu={(event) => {
+                if (!fileContextMenuHandlers) {
+                  return;
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                openFileContextMenu({
+                  x: event.clientX,
+                  y: event.clientY,
+                  createParentPath: dirnamePath(result.path),
+                  deleteParentPath: dirnamePath(result.path),
+                  targetPath: result.path,
+                  targetKind: "file",
+                });
+              }}
             >
               <span className="tree-node-label">
                 <span className="tree-node-icon file-node-icon">📄</span>
@@ -41,6 +62,13 @@ export function FileSearchResults({
           </li>
         ))}
       </ul>
+      {contextMenu && fileContextMenuHandlers ? (
+        <FileContextMenu
+          menu={contextMenu}
+          handlers={fileContextMenuHandlers}
+          onClose={closeFileContextMenu}
+        />
+      ) : null}
     </div>
   );
 }

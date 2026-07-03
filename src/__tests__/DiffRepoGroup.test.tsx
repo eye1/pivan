@@ -1,7 +1,12 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { installClipboardMock } from "./test-utils";
 import { DiffRepoGroup } from "../components/DiffRepoGroup";
 import type { GitRepoStatus } from "../types";
+
+const { mockResolveGitHubUrl } = vi.hoisted(() => ({
+  mockResolveGitHubUrl: vi.fn(),
+}));
 
 vi.mock("../hooks/useCommitAndPushAction", () => ({
   useCommitAndPushAction: (onCommitAndPush: () => Promise<string>) => ({
@@ -9,6 +14,14 @@ vi.mock("../hooks/useCommitAndPushAction", () => ({
     commitNotice: null,
     handleCommitAndPushAll: onCommitAndPush,
   }),
+}));
+
+vi.mock("../hooks/useResolveGitHubUrl", () => ({
+  useResolveGitHubUrl: () => ({ resolve: mockResolveGitHubUrl }),
+}));
+
+vi.mock("@tauri-apps/plugin-opener", () => ({
+  openUrl: vi.fn(),
 }));
 
 const repoStatus: GitRepoStatus = {
@@ -37,6 +50,11 @@ const repoStatus: GitRepoStatus = {
 };
 
 describe("DiffRepoGroup", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    installClipboardMock();
+    mockResolveGitHubUrl.mockResolvedValue("https://github.test/repo/blob/main/README.md");
+  });
   it("renders collapsed when controlled as collapsed and notifies on toggle click", () => {
     const onToggleExpanded = vi.fn();
     render(
@@ -200,5 +218,83 @@ describe("DiffRepoGroup", () => {
       ["/ws/repos/ai-mvps/README.md"],
       "wip: selected files",
     );
+  });
+
+  it("opens file context actions from a diff row right-click without changing primary click behavior", () => {
+    const onOpenDiff = vi.fn();
+    const onDeleteEntry = vi.fn();
+    render(
+      <DiffRepoGroup
+        label="ai-mvps"
+        repoStatus={repoStatus}
+        selectedDiffPath={null}
+        isExpanded={true}
+        showCommitAction={false}
+        onToggleExpanded={vi.fn()}
+        onOpenDiff={onOpenDiff}
+        onCommitAndPush={vi.fn().mockResolvedValue("ok")}
+        fileContextMenuHandlers={{
+          rootPath: "/ws",
+          onOpenWithSystemApp: vi.fn(async () => undefined),
+          onCreateDirectory: vi.fn(),
+          onCreateMarkdownFile: vi.fn(),
+          onCreateTextFile: vi.fn(),
+          onDeleteEntry,
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("README.md"));
+    expect(onOpenDiff).toHaveBeenCalledWith(repoStatus.files[0]);
+
+    fireEvent.contextMenu(screen.getByText("README.md"), { clientX: 30, clientY: 42 });
+
+    expect(mockResolveGitHubUrl).toHaveBeenCalledWith("/ws/repos/ai-mvps/README.md");
+    expect(screen.getByText("Open with System App")).toBeDefined();
+    expect(screen.getByText("Delete file")).toBeDefined();
+
+    fireEvent.click(screen.getByText("Delete file"));
+    expect(onDeleteEntry).toHaveBeenCalledWith(
+      "/ws/repos/ai-mvps",
+      "/ws/repos/ai-mvps/README.md",
+      "file",
+    );
+  });
+
+  it("hides Delete for deleted diff entries", () => {
+    render(
+      <DiffRepoGroup
+        label="ai-mvps"
+        repoStatus={{
+          ...repoStatus,
+          files: [
+            {
+              path: "/ws/repos/ai-mvps/removed.md",
+              repoRelativePath: "ai-mvps/removed.md",
+              status: "D",
+            },
+          ],
+        }}
+        selectedDiffPath={null}
+        isExpanded={true}
+        showCommitAction={false}
+        onToggleExpanded={vi.fn()}
+        onOpenDiff={vi.fn()}
+        onCommitAndPush={vi.fn().mockResolvedValue("ok")}
+        fileContextMenuHandlers={{
+          rootPath: "/ws",
+          onOpenWithSystemApp: vi.fn(async () => undefined),
+          onCreateDirectory: vi.fn(),
+          onCreateMarkdownFile: vi.fn(),
+          onCreateTextFile: vi.fn(),
+          onDeleteEntry: vi.fn(),
+        }}
+      />,
+    );
+
+    fireEvent.contextMenu(screen.getByText("removed.md"), { clientX: 30, clientY: 42 });
+
+    expect(screen.getByText("Open with System App")).toBeDefined();
+    expect(screen.queryByText("Delete file")).toBeNull();
   });
 });
