@@ -1496,24 +1496,35 @@ describe("KanbanBoardPane", () => {
     );
   });
 
-  it("filters visible cards to tasks locked by the current workspace git user", () => {
+  it("filters visible cards to tasks locked by or created by the current workspace git user", () => {
     const workspace = makeRepohubWorkspaceWithTasks(
       [
         makeTaskSummary({
           id: "T470",
-          slug: "owned-task",
-          path: "/ws/epics/E0007/T470-owned-task",
+          slug: "locked-task",
+          path: "/ws/epics/E0007/T470-locked-task",
           statusText: "🟡 In progress",
           progressPercent: 50,
           lock: { owner: "Kanban Agent", started: "2026-07-02T10:57:00Z" },
+          createdBy: "Other Agent",
         }),
         makeTaskSummary({
           id: "T471",
+          slug: "created-task",
+          path: "/ws/epics/E0007/T471-created-task",
+          statusText: "🟡 In progress",
+          progressPercent: 50,
+          lock: null,
+          createdBy: "kanban agent",
+        }),
+        makeTaskSummary({
+          id: "T472",
           slug: "other-task",
-          path: "/ws/epics/E0007/T471-other-task",
+          path: "/ws/epics/E0007/T472-other-task",
           statusText: "🟡 In progress",
           progressPercent: 50,
           lock: { owner: "Other Agent", started: "2026-07-02T10:58:00Z" },
+          createdBy: "Another Agent",
         }),
       ],
       { workspaceOverrides: { currentUser: { name: "Kanban Agent", error: null } } },
@@ -1527,12 +1538,14 @@ describe("KanbanBoardPane", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Filters" }));
 
-    expect(screen.getByText("owned-task")).toBeDefined();
+    expect(screen.getByText("locked-task")).toBeDefined();
+    expect(screen.getByText("created-task")).toBeDefined();
     expect(screen.getByText("other-task")).toBeDefined();
 
     fireEvent.click(screen.getByLabelText("My tasks"));
 
-    expect(screen.getByText("owned-task")).toBeDefined();
+    expect(screen.getByText("locked-task")).toBeDefined();
+    expect(screen.getByText("created-task")).toBeDefined();
     expect(screen.queryByText("other-task")).toBeNull();
     expect(screen.queryByText(/Matches tasks locked by Kanban Agent/)).toBeNull();
     expect(screen.queryByText(/Creator matching will appear/)).toBeNull();

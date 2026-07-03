@@ -292,6 +292,22 @@ pub(crate) fn read_task_creation_state(checklist_path: &Path, plan_path: Option<
     }
 }
 
+pub(crate) fn read_task_created_by(checklist_path: &Path) -> Option<String> {
+    let content = fs::read_to_string(checklist_path).ok()?;
+    parse_task_created_by(&content)
+}
+
+fn parse_task_created_by(content: &str) -> Option<String> {
+    content.lines().find_map(|line| {
+        let (label, value) = parse_field_line(line.trim())?;
+        if label == "created by" && !value.is_empty() {
+            Some(value)
+        } else {
+            None
+        }
+    })
+}
+
 fn parse_task_creation_state_marker(content: &str) -> Option<String> {
     content.lines().find_map(|line| {
         let (label, value) = parse_field_line(line.trim())?;
@@ -1070,6 +1086,41 @@ mod tests {
         assert!(status.is_none());
         assert!(progress_text.is_none());
         assert!(progress_percent.is_none());
+    }
+
+    #[test]
+    fn test_read_task_created_by_reads_canonical_metadata() {
+        let dir = tempfile::tempdir().unwrap();
+        let checklist = dir.path().join("checklist.md");
+        fs::write(
+            &checklist,
+            "## Status: 🟡 Not started\n**Created by:** Kanban Agent\n**Task creation state:** finalized\n",
+        )
+        .unwrap();
+
+        assert_eq!(
+            read_task_created_by(&checklist).as_deref(),
+            Some("Kanban Agent")
+        );
+    }
+
+    #[test]
+    fn test_read_task_created_by_absent_or_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let checklist = dir.path().join("checklist.md");
+        fs::write(
+            &checklist,
+            "## Status: 🟡 Not started\n**Created by:**    \n",
+        )
+        .unwrap();
+        assert!(read_task_created_by(&checklist).is_none());
+
+        fs::write(
+            &checklist,
+            "## Status: 🟡 Not started\nCreated by: prose only\n",
+        )
+        .unwrap();
+        assert!(read_task_created_by(&checklist).is_none());
     }
 
     #[test]

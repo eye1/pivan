@@ -388,9 +388,8 @@ export function isKanbanCardAssociatedWithCurrentUser(
   const lockedBy = normalizeKanbanUserName(card.task.lock?.owner);
   if (lockedBy === normalizedCurrentUser) return true;
 
-  // Future canonical creator metadata can be included here once TaskSummary exposes
-  // a typed creator field. Do not infer creators from notes or prose.
-  return false;
+  const createdBy = normalizeKanbanUserName(card.task.createdBy);
+  return createdBy === normalizedCurrentUser;
 }
 
 function deriveOverlays({

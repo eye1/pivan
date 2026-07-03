@@ -254,6 +254,7 @@ export type TaskSummary = {
   progressText: string | null;
   progressPercent: number | null;
   taskCreationState?: TaskCreationState | null;
+  createdBy?: string | null;
   goalText?: string | null;
   whatsLeftText?: string | null;
   notesText?: string | null;

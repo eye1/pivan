@@ -361,25 +361,33 @@ describe("kanbanBoard derivation", () => {
     expect(card?.tooltip).toContain("Show the dispatcher prompt on the card.");
   });
 
-  it("matches My tasks by lock owner and current git user", () => {
-    const [ownedCard, otherCard] = deriveKanbanCards([
+  it("matches My tasks by lock owner or creator and current git user", () => {
+    const [lockedCard, createdCard, otherCard] = deriveKanbanCards([
       makeEpicSummary({
         tasks: [
           makeTaskSummary({
             id: "T470",
             lock: { owner: "Kanban Agent", started: "2026-07-02T10:57:00Z" },
+            createdBy: "Other Agent",
           }),
           makeTaskSummary({
             id: "T471",
+            lock: null,
+            createdBy: "  kanban agent  ",
+          }),
+          makeTaskSummary({
+            id: "T472",
             lock: { owner: "Other Agent", started: "2026-07-02T10:58:00Z" },
+            createdBy: "Another Agent",
           }),
         ],
       }),
     ]);
 
-    expect(isKanbanCardAssociatedWithCurrentUser(ownedCard!, "kanban agent")).toBe(true);
+    expect(isKanbanCardAssociatedWithCurrentUser(lockedCard!, "kanban agent")).toBe(true);
+    expect(isKanbanCardAssociatedWithCurrentUser(createdCard!, "Kanban Agent")).toBe(true);
     expect(isKanbanCardAssociatedWithCurrentUser(otherCard!, "Kanban Agent")).toBe(false);
-    expect(isKanbanCardAssociatedWithCurrentUser(ownedCard!, null)).toBe(false);
+    expect(isKanbanCardAssociatedWithCurrentUser(createdCard!, null)).toBe(false);
   });
 
   it("groups cards by all lanes with empty lane arrays", () => {
