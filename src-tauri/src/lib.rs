@@ -193,6 +193,14 @@ fn get_memory_snapshot() -> Result<memory_ops::MemorySnapshot, String> {
 }
 
 #[tauri::command]
+fn write_self_screenshot(
+    output_path: String,
+    png_data_url: String,
+) -> Result<screenshot_ops::ScreenshotCaptureResult, String> {
+    screenshot_ops::write_self_screenshot(&output_path, &png_data_url)
+}
+
+#[tauri::command]
 fn get_about_info() -> AboutInfo {
     let workspace_root = current_workspace_root()
         .ok()
@@ -808,6 +816,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             complete_dev_bridge_command,
             get_memory_snapshot,
+            write_self_screenshot,
             get_about_info,
             scan_current_workspace,
             get_workspace_setup_state,

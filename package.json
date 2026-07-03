@@ -30,6 +30,7 @@
     "@tauri-apps/plugin-fs": "^2.5.0",
     "@tauri-apps/plugin-opener": "^2",
     "diff": "^9.0.0",
+    "html2canvas": "^1.4.1",
     "mark.js": "^8.11.1",
     "react": "^19.1.0",
     "react-arborist": "^3.5.0",

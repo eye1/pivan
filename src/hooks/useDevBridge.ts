@@ -1,5 +1,7 @@
 import { useEffect } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import type { UnknownAction } from "@reduxjs/toolkit";
+import html2canvas from "html2canvas";
 import {
   onDevBridgeCommand,
   reportDevBridgeResult,
@@ -49,6 +51,22 @@ function setInputValue(target: HTMLElement, value: string): boolean {
   target.dispatchEvent(new Event("input", { bubbles: true }));
   target.dispatchEvent(new Event("change", { bubbles: true }));
   return true;
+}
+
+async function captureSelfScreenshot(outputPath: string, selector?: string) {
+  const target = selector ? document.querySelector<HTMLElement>(selector) : document.body;
+  if (!target) {
+    throw new Error(`capture-self target not found: ${selector}`);
+  }
+  const canvas = await html2canvas(target, {
+    backgroundColor: window.getComputedStyle(document.body).backgroundColor || "#ffffff",
+    logging: false,
+    useCORS: true,
+    windowWidth: window.innerWidth,
+    windowHeight: window.innerHeight,
+  });
+  const pngDataUrl = canvas.toDataURL("image/png");
+  return invoke<Record<string, unknown>>("write_self_screenshot", { outputPath, pngDataUrl });
 }
 
 async function waitUntil(
@@ -280,6 +298,14 @@ export function useDevBridge() {
           return { ok: true, memory: await getMemorySnapshot() };
         case "get-dom-stats":
           return { ok: true, dom: getDomStats() };
+        case "capture-self": {
+          const outputPath = command.out ?? command.outputPath;
+          if (!outputPath) {
+            return fail("capture-self requires out/outputPath");
+          }
+          const result = await captureSelfScreenshot(outputPath, command.selector);
+          return { ok: true, ...result };
+        }
         case "ui-profiler-enable":
           setUiResponsivenessProfilerEnabled(true, { reset: command.reset !== false });
           return { ok: true, profiler: getUiResponsivenessProfilerSummary(command.limit) };

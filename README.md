@@ -119,7 +119,7 @@ node scripts/dev_process_audit.mjs cleanup --execute # explicit TERM of stale gr
 
 ## Local production install and screenshots
 
-For reliable screenshot smoke tests, install production builds to a stable app path and grant macOS Screen Recording to that installed app once. When an agent is asked to “rebuild and restart production,” it should use the Quick start rebuild/restart block above, not `./build-prod.sh` plus `open` against the target bundle. `launch-prod.sh` starts the binary inside the stable `.app` directly so environment and app-owned screenshot capture work in normal task flow. If the app is already allowed and diagnostics still show the same stable path, bundle identifier, and TeamIdentifier, do **not** repeatedly ask the operator to re-add the app unless an actual screenshot attempt fails.
+For reliable screenshot smoke tests, install production builds to a stable app path and launch them with the repo helper. When an agent is asked to “rebuild and restart production,” it should use the Quick start rebuild/restart block above, not `./build-prod.sh` plus `open` against the target bundle. `launch-prod.sh` starts the binary inside the stable `.app` directly so bridge environment is inherited in normal task flow.
 
 Install/sign manually if needed:
 
@@ -128,7 +128,7 @@ Install/sign manually if needed:
 security find-identity -v -p codesigning
 REPOHUB_CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" ./install-prod.sh
 
-# Or install without signing (works, but Screen Recording permission may be less durable)
+# Or install without signing for local-only smoke
 ./install-prod.sh --no-sign
 
 ./launch-prod.sh
@@ -138,23 +138,14 @@ If `security find-identity -v -p codesigning` shows no identities, create one th
 
 Default install path: `~/Applications/RepoHub GUI.app`. Override with `REPOHUB_PROD_APP_PATH` or `--app-path`.
 
-Inspect the TCC-relevant production identity before escalating permission prompts:
-
-```bash
-scripts/prod_app_identity.sh
-```
-
-Why: RepoHub production owns smoke screenshots through its native bridge command. A stable installed/signed `.app` gives macOS TCC a durable identity for Screen Recording across frequent rebuilds. Dev builds are screenshot targets only; do not grant Screen Recording to each generated dev identity.
-
-For task smoke screenshots, use the single production-app-owned helper. It can target a dev build window or the production window itself, but the stable signed production app owns Screen Recording/capture. Current production builds expose a local capture-only endpoint by default, so normal production can own screenshots without launching a second smoke-bridge instance:
+For task smoke screenshots, use the self-snapshot helper. It renders RepoHub's own DOM to PNG through the bridge and does not use macOS `screencapture`, Screen Recording permission, window IDs, or desktop visibility:
 
 ```bash
 REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
-  "tmp/screenshots/T123-native-window-$(date +%Y%m%d-%H%M%S).png" \
-  "RepoHub Dev t123"
+  "tmp/screenshots/T123-app-self-$(date +%Y%m%d-%H%M%S).png"
 ```
 
-The full production smoke bridge (`scripts/launch_prod_smoke_bridge.sh`) is still available for UI-driving commands, but screenshots should not depend on starting a second production instance.
+The full production smoke bridge (`scripts/launch_prod_smoke_bridge.sh`) is still available for UI-driving commands, but screenshots do not require a second production instance.
 
 ## Installer and release packaging
 

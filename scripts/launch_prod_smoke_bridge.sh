@@ -47,13 +47,13 @@ else
   echo "Checked:" >&2
   echo "  $INSTALLED_APP/Contents/MacOS/repohub-gui" >&2
   echo "  $TARGET_APP/Contents/MacOS/repohub-gui" >&2
-  echo "Run ./install-prod.sh for stable Screen Recording permissions, or ./build-prod.sh for target fallback." >&2
+  echo "Run ./install-prod.sh for the stable production bridge path, or ./build-prod.sh for target fallback." >&2
   exit 1
 fi
 
 if [ "$APP_LABEL" != "installed stable path" ]; then
   echo "⚠️  Stable installed app not found: $INSTALLED_APP" >&2
-  echo "   Production bridge smoke will use target fallback; Screen Recording/TCC identity may be less durable." >&2
+  echo "   Production bridge smoke will use target fallback; prefer ./install-prod.sh for the stable app path." >&2
   echo "   Preferred setup: ./install-prod.sh" >&2
 fi
 

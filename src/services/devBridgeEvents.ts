@@ -32,6 +32,7 @@ export type DevBridgeCommand = RequestFields &
     | { type: "get-state" }
     | { type: "get-memory" }
     | { type: "get-dom-stats" }
+    | { type: "capture-self"; out?: string; outputPath?: string; selector?: string }
     | { type: "ui-profiler-enable"; reset?: boolean; limit?: number }
     | { type: "ui-profiler-disable"; limit?: number }
     | { type: "ui-profiler-reset"; limit?: number }

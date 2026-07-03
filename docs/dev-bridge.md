@@ -14,9 +14,9 @@ The bridge is local and opt-in:
 
 - Binds only to `127.0.0.1`.
 - Dev builds enable the full bridge by default; disable with `REPOHUB_DEV_BRIDGE=0`.
-- Production builds expose a narrow capture-only endpoint by default so the stable production app can own macOS Screen Recording for screenshots.
+- Production builds expose a narrow capture-only endpoint by default so the app can write in-app self-snapshot screenshots without macOS Screen Recording.
 - Full production UI-driving commands require the explicit smoke/test opt-in `REPOHUB_SMOKE_BRIDGE=1`; production/release builds ignore the generic `REPOHUB_DEV_BRIDGE` flag for full control.
-- Production capture-only mode also accepts the narrow `ui-profiler-enable`, `ui-profiler-summary`, `ui-profiler-reset`, and `ui-profiler-disable` diagnostics. These commands do not drive UI intent; they only toggle/fetch the bounded in-memory UI-blocking profiler.
+- Production capture-only mode accepts `capture-self` plus the narrow `ui-profiler-enable`, `ui-profiler-summary`, `ui-profiler-reset`, and `ui-profiler-disable` diagnostics. These commands do not drive UI intent; screenshots render current DOM state and profiler commands only toggle/fetch the bounded in-memory UI-blocking profiler.
 - Ports come from `REPOHUB_DEV_BRIDGE_PORT`, `REPOHUB_SMOKE_BRIDGE_PORT`, `REPOHUB_CAPTURE_BRIDGE_PORT`, or `REPOHUB_PROD_BRIDGE_PORT`; default is `17654`.
 
 ## Quick path for task smoke
@@ -41,7 +41,7 @@ The bridge is local and opt-in:
    REPOHUB_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
    ```
 5. **Capture evidence**:
-   - Visual change: save a targeted app-window screenshot under `tmp/screenshots/` using production-owned capture.
+   - Visual change: save an app self-snapshot PNG under `tmp/screenshots/` using bridge capture.
    - Docs-only/non-visual change: record `Screenshot: not applicable — <reason>` plus alternate evidence such as link checks, grep output, rendered-doc inspection, bridge assertions, DOM snapshots, or command logs.
 
 Do not launch `src-tauri/target/debug/repohub-gui` directly for dev smoke; Vite will not be running and the webview can be blank.
@@ -62,7 +62,7 @@ Use `wait-health` immediately after launch. It waits for `/health` and for the f
 
 ### Production build
 
-Normal production exposes capture-only screenshot support by default. For rebuild/restart tasks, install to the stable app path and launch the installed binary directly so the app keeps a durable Screen Recording/TCC identity:
+Normal production exposes capture-only screenshot support by default. For rebuild/restart tasks, install to the stable app path and launch the installed binary directly so bridge environment is inherited:
 
 ```bash
 IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')
@@ -74,14 +74,6 @@ fi
 pkill -f "RepoHub GUI.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
 KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-prod.sh
 ```
-
-Before asking the operator to re-add Screen Recording, inspect the current app identity:
-
-```bash
-scripts/prod_app_identity.sh
-```
-
-Do not re-prompt merely because the app was rebuilt if diagnostics still show the stable installed path, `bundle_identifier=com.repohub.gui`, and the same `TeamIdentifier`. Re-escalate only when screenshot capture actually fails, the app path/signature/team changed, the app is missing from System Settings, or launch fell back to the target bundle/raw binary.
 
 For full UI-driving production smoke, use the helper that launches the installed app binary with bridge env inherited:
 
@@ -105,10 +97,10 @@ Core commands by category:
 - DOM assertions: `assert-selector`, `wait-for-selector`, `assert-text`, `wait-for-text` (failures return HTTP `409`).
 - DOM interactions: `click-selector`, `contextmenu-selector`, `set-input-value`, `scroll-selector`.
 - State setup/debug: `dispatch`; prefer semantic commands for happy-path smoke.
-- Screenshot internals: `capture-window` (normally called by `capture_app_window.sh`).
+- Screenshot internals: `capture-self` (called by `capture_app_window.sh`).
 - Raw/debug: `raw`.
 
-Examples: `scripts/dev_bridge.sh get-state`, `scripts/dev_bridge.sh wait-for-text 'SmokeBridge' 5000`, `scripts/dev_bridge.sh open-git-diff "$PWD/src/App.tsx"`, `scripts/dev_bridge.sh raw '{"type":"open-cockpit"}'`.
+Examples: `scripts/dev_bridge.sh get-state`, `scripts/dev_bridge.sh capture-self tmp/screenshots/self.png`, `scripts/dev_bridge.sh wait-for-text 'SmokeBridge' 5000`, `scripts/dev_bridge.sh open-git-diff "$PWD/src/App.tsx"`, `scripts/dev_bridge.sh raw '{"type":"open-cockpit"}'`.
 
 ### Command result semantics
 
@@ -123,30 +115,28 @@ Bridge commands are sent as JSON to `POST /command`. Full bridge mode emits the 
 }
 ```
 
-If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrapper exits non-zero. If no frontend result arrives before `responseTimeoutMs`/`timeoutMs`, it returns HTTP `504`. `capture-window` is handled in the backend and is available even in production capture-only mode.
+If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrapper exits non-zero. If no frontend result arrives before `responseTimeoutMs`/`timeoutMs`, it returns HTTP `504`. `capture-self` is available in production capture-only mode and writes an in-app DOM-rendered PNG without macOS Screen Recording.
 
 ## Screenshot capture
 
-Use targeted app-window screenshots rather than full desktop screenshots. Normal task screenshots should go through the stable production RepoHub app's capture endpoint, even when the screenshot target is a dev build. That keeps Screen Recording permission attached to the stable production app instead of every generated dev identity.
+Use RepoHub's in-app self-snapshot bridge for normal task screenshots. It renders the app DOM to a PNG from inside the frontend and asks the Rust backend to write the file, avoiding macOS Screen Recording/TCC, window IDs, and desktop visibility issues.
 
 ```bash
 SCREENSHOT="tmp/screenshots/T123-window-smoke-$(date +%Y%m%d-%H%M%S).png"
-REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
-  "$SCREENSHOT" \
-  "RepoHub Dev t123"
+REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh "$SCREENSHOT"
 ```
 
-The target owner/title is the window to capture (`"RepoHub Dev t123"` for isolated dev windows, `"RepoHub"` for production). The bridge port is the stable production app that owns capture permission.
+The helper captures the RepoHub app instance that owns the selected bridge port. The optional second argument is retained only for backwards compatibility and is ignored; pass a CSS selector as the third argument to capture a specific DOM subtree.
 
 `capture_app_window.sh`:
 
-1. verifies the production capture endpoint is healthy;
-2. runs `scripts/window_id.swift --json` to locate, activate, and record the target Tauri window ID plus bounds;
-3. asks RepoHub to run `capture-window` from inside the app-owned process tree;
-4. first attempts macOS window-ID capture and, if that produces no valid PNG, retries with a rectangle capture using the located window bounds;
-5. verifies the PNG signature and prints diagnostics including the capture method.
+1. verifies the bridge is healthy and advertises `capture-self`;
+2. sends a `capture-self` command to the app frontend;
+3. renders the current app DOM to a PNG data URL without `screencapture`;
+4. asks the Rust backend to write the PNG and verify its signature;
+5. prints the output path and capture metadata.
 
-If both window-ID and rectangle capture fail, record the helper output and `scripts/prod_app_identity.sh` diagnostics. Do not fall back to terminal/dev-owned `screencapture` for visual task evidence unless the operator explicitly accepts a blocker/fallback.
+If `capture-self` fails, record the helper output. Screen Recording/TCC settings are not relevant to this path.
 
 ### Smoke evidence contract
 
@@ -161,7 +151,7 @@ Every E0007 task needs a final smoke phase before close.
 
 ### Minimal Pi bridge smoke
 
-`smoke_pi_bridge.sh` drives the bridge selected by `scripts/dev_bridge.sh`, then captures via the production-owned capture endpoint. It waits for health, opens the cockpit, opens a Pi session, sends a prompt, and captures the target window.
+`smoke_pi_bridge.sh` drives the bridge selected by `scripts/dev_bridge.sh`, then captures via the selected app's self-snapshot endpoint. It waits for health, opens the cockpit, opens a Pi session, sends a prompt, and captures the app DOM.
 
 ```bash
 SCREENSHOT="tmp/screenshots/T123-pi-bridge-smoke-$(date +%Y%m%d-%H%M%S).png"
@@ -262,14 +252,14 @@ Safety and profiling boundary:
 - Do not run root-only `footprint`, MallocStackLogging, Instruments, or production full-control smoke against the live app unless the task explicitly authorizes that profiling path.
 - Use production profiles or approved launch-time profiling for conclusions about the production WebKit graphics/backing-store owner. Use this smoke to make future repros repeatable and to identify which surfaces/process buckets deserve deeper profiling.
 
-For lightweight production memory checks, launch the production smoke bridge, run `wait-health`, exercise cockpit/Pi flow, record `get-memory`, and capture the production window through `capture_app_window.sh`. That path still records process-level evidence only; it is not a replacement for an approved profiler capture.
+For lightweight production memory checks, launch the production smoke bridge, run `wait-health`, exercise cockpit/Pi flow, record `get-memory`, and capture the app DOM through `capture_app_window.sh`. That path still records process-level evidence only; it is not a replacement for an approved profiler capture.
 
 ## Architecture and source routing
 
 Backend:
 
-- `src-tauri/src/dev_bridge.rs` — local HTTP server, bridge modes, command envelope, frontend-result wait, backend `capture-window` command.
-- `src-tauri/src/screenshot_ops.rs` — app-owned native screenshot implementation.
+- `src-tauri/src/dev_bridge.rs` — local HTTP server, bridge modes, command envelope, and frontend-result wait.
+- `src-tauri/src/screenshot_ops.rs` — validates and writes frontend-rendered self-snapshot PNGs.
 - Started from `src-tauri/src/lib.rs` during Tauri setup.
 
 Frontend:
@@ -283,7 +273,6 @@ Scripts:
 
 - `scripts/dev_bridge.sh`
 - `scripts/capture_app_window.sh`
-- `scripts/window_id.swift`
 - `scripts/smoke_pi_bridge.sh`
 - `scripts/launch_prod_smoke_bridge.sh`
 - `scripts/smoke_first_run_wizard.sh`
@@ -292,7 +281,7 @@ Prefer semantic bridge commands over moving state into Redux just to make it scr
 
 ## Caveats
 
-- Capture-only production bridge is for app-owned screenshots, not general production automation.
+- Capture-only production bridge is for self-snapshot screenshots, not general production automation.
 - Full production bridge use remains an explicit smoke opt-in through `REPOHUB_SMOKE_BRIDGE=1`; do not use `REPOHUB_DEV_BRIDGE` for production full-control smoke.
 - Pi session tab/list state is local React state in `PiSessionShellProvider`, so not every state transition can be driven through Redux alone.
 - `send-pi-input` can depend on model/API availability unless the input is local, such as `/name`.
