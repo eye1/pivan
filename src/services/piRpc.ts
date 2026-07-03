@@ -10,13 +10,22 @@ import type { AvailableModel, PiRpcResponsePayload } from "../types/piRpc";
 export function piRpcStartSession(
   sessionId: string,
   sessionPrompt?: string,
-  options?: { piHypaRuntimeCompressionEnabled?: boolean },
+  options?: { piHypaRuntimeCompressionEnabled?: boolean; sessionPath?: string | null },
 ): Promise<number> {
   return invoke<number>("pi_rpc_start_session", {
     sessionId,
     sessionPrompt: sessionPrompt ?? null,
     piHypaRuntimeCompressionEnabled: options?.piHypaRuntimeCompressionEnabled ?? false,
+    sessionPath: options?.sessionPath ?? null,
   });
+}
+
+export function piRpcBuildKanbanSessionPath(
+  taskPath: string,
+  runId: string,
+  attempt: number,
+): Promise<string> {
+  return invoke<string>("pi_rpc_build_kanban_session_path", { taskPath, runId, attempt });
 }
 
 export function piRpcGetAvailableModelsSnapshot(): Promise<{ models: AvailableModel[] }> {
@@ -109,10 +118,6 @@ export async function piRpcSendRawAndWaitForResponse(
   timeoutMs = 10_000,
 ): Promise<void> {
   await piRpcSendRawAndWaitForResponsePayload(sessionId, json, expectedCommands, timeoutMs);
-}
-
-export function piRpcFindSessionPathByName(name: string): Promise<string | null> {
-  return invoke<string | null>("pi_rpc_find_session_path_by_name", { name });
 }
 
 export function piRpcResolveSessionPath(sessionPath?: string | null): Promise<string | null> {

@@ -29,7 +29,7 @@ import {
   deriveSingleCardDispatcherEligibility,
 } from "../../lib/kanbanScheduler";
 import {
-  piRpcFindSessionPathByName,
+  piRpcBuildKanbanSessionPath,
   piRpcLoadSessionActivity,
   piRpcResolveSessionPath,
   piRpcSendInput,
@@ -300,11 +300,13 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         deadline,
         hitlGates: selectedHitlGates,
       });
+      const deterministicSessionPath = await piRpcBuildKanbanSessionPath(task.path, runId, attempt);
 
       dispatch(sessionConnecting(rpcSessionId));
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
         piHypaRuntimeCompressionEnabled: (getState() as RootState).uiPrefs
           .piHypaRuntimeCompressionEnabled,
+        sessionPath: deterministicSessionPath,
       });
       await piRpcSendRaw(
         rpcSessionId,
@@ -397,7 +399,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
       dispatch(turnRunning(rpcSessionId));
       await piRpcSendInput(rpcSessionId, prompt);
 
-      const persistedSessionPath = await piRpcFindSessionPathByName(sessionName);
+      const persistedSessionPath = deterministicSessionPath;
       const latestKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
       const latestTraceContent = await readWorkspaceFile(tracePath);
       const running = buildKanbanSchedulerFiles({

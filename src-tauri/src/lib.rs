@@ -541,6 +541,7 @@ fn pi_rpc_start_session_inner<R: Runtime>(
     session_id: String,
     session_prompt: Option<String>,
     pi_hypa_runtime_compression_enabled: bool,
+    session_path: Option<String>,
     app: AppHandle<R>,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
@@ -552,6 +553,7 @@ fn pi_rpc_start_session_inner<R: Runtime>(
         &session_id,
         session_prompt.as_deref(),
         pi_hypa_runtime_compression_enabled,
+        session_path.as_deref(),
         app,
         state.0.clone(),
         numeric_id,
@@ -564,6 +566,7 @@ fn pi_rpc_start_session(
     session_id: String,
     session_prompt: Option<String>,
     pi_hypa_runtime_compression_enabled: Option<bool>,
+    session_path: Option<String>,
     app: AppHandle,
     state: State<RpcGlobalState>,
 ) -> Result<u32, String> {
@@ -571,9 +574,19 @@ fn pi_rpc_start_session(
         session_id,
         session_prompt,
         pi_hypa_runtime_compression_enabled.unwrap_or(false),
+        session_path,
         app,
         state,
     )
+}
+
+#[tauri::command]
+fn pi_rpc_build_kanban_session_path(
+    task_path: String,
+    run_id: String,
+    attempt: u32,
+) -> Result<String, String> {
+    pi_rpc_ops::build_kanban_session_path(&task_path, &run_id, attempt)
 }
 
 #[tauri::command]
@@ -851,6 +864,7 @@ pub fn run() {
             start_ci_monitor_scheduler,
             stop_ci_monitor_scheduler,
             pi_rpc_start_session,
+            pi_rpc_build_kanban_session_path,
             pi_rpc_get_available_models_snapshot,
             pi_rpc_get_settings_snapshot,
             pi_rpc_send_input,
@@ -1357,6 +1371,7 @@ mod tests {
             "s-start".to_string(),
             Some("hello from start".to_string()),
             false,
+            None,
             app.handle().clone(),
             app.state::<RpcGlobalState>(),
         )

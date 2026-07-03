@@ -36,6 +36,7 @@ import { startDictation, stopDictation } from "../services/dictation";
 import { runPiReadinessCheck } from "../services/piReadiness";
 import {
   piRpcStartSession,
+  piRpcBuildKanbanSessionPath,
   piRpcGetAvailableModelsSnapshot,
   piRpcGetSettingsSnapshot,
   piRpcSendInput,
@@ -291,6 +292,7 @@ describe("service invoke wrappers", () => {
 
   it("calls pi-rpc commands with the expected payloads", async () => {
     mockInvoke.mockResolvedValueOnce(3);
+    mockInvoke.mockResolvedValueOnce("/sessions/kanban.jsonl");
     mockInvoke.mockResolvedValueOnce({ models: [{ provider: "openai", id: "gpt-5" }] });
     mockInvoke.mockResolvedValueOnce({ settings: { thinkingLevels: ["low", "high"] } });
     mockInvoke.mockResolvedValueOnce(undefined);
@@ -300,6 +302,9 @@ describe("service invoke wrappers", () => {
     mockInvoke.mockResolvedValueOnce(undefined);
 
     await expect(piRpcStartSession("sid-1", "hello")).resolves.toBe(3);
+    await expect(
+      piRpcBuildKanbanSessionPath("/ws/epics/E0007-demo/T001-demo", "workflow-1", 2),
+    ).resolves.toBe("/sessions/kanban.jsonl");
     await expect(piRpcGetAvailableModelsSnapshot()).resolves.toEqual({
       models: [{ provider: "openai", id: "gpt-5" }],
     });
@@ -316,24 +321,30 @@ describe("service invoke wrappers", () => {
       sessionId: "sid-1",
       sessionPrompt: "hello",
       piHypaRuntimeCompressionEnabled: false,
+      sessionPath: null,
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(2, "pi_rpc_get_available_models_snapshot");
-    expect(mockInvoke).toHaveBeenNthCalledWith(3, "pi_rpc_get_settings_snapshot");
-    expect(mockInvoke).toHaveBeenNthCalledWith(4, "pi_rpc_send_input", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(2, "pi_rpc_build_kanban_session_path", {
+      taskPath: "/ws/epics/E0007-demo/T001-demo",
+      runId: "workflow-1",
+      attempt: 2,
+    });
+    expect(mockInvoke).toHaveBeenNthCalledWith(3, "pi_rpc_get_available_models_snapshot");
+    expect(mockInvoke).toHaveBeenNthCalledWith(4, "pi_rpc_get_settings_snapshot");
+    expect(mockInvoke).toHaveBeenNthCalledWith(5, "pi_rpc_send_input", {
       sessionId: "sid-1",
       message: "message",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(5, "pi_rpc_send_answer", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(6, "pi_rpc_send_answer", {
       sessionId: "sid-1",
       questionId: "q-1",
       value: "yes",
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(6, "pi_rpc_send_abort", { sessionId: "sid-1" });
-    expect(mockInvoke).toHaveBeenNthCalledWith(7, "pi_rpc_send_raw", {
+    expect(mockInvoke).toHaveBeenNthCalledWith(7, "pi_rpc_send_abort", { sessionId: "sid-1" });
+    expect(mockInvoke).toHaveBeenNthCalledWith(8, "pi_rpc_send_raw", {
       sessionId: "sid-1",
       json: '{"type":"get_state"}',
     });
-    expect(mockInvoke).toHaveBeenNthCalledWith(8, "pi_rpc_close_session", { sessionId: "sid-1" });
+    expect(mockInvoke).toHaveBeenNthCalledWith(9, "pi_rpc_close_session", { sessionId: "sid-1" });
   });
 
   it("normalizes missing pi-rpc session prompt to null", async () => {
@@ -345,6 +356,7 @@ describe("service invoke wrappers", () => {
       sessionId: "sid-2",
       sessionPrompt: null,
       piHypaRuntimeCompressionEnabled: false,
+      sessionPath: null,
     });
   });
 
@@ -359,6 +371,7 @@ describe("service invoke wrappers", () => {
       sessionId: "sid-3",
       sessionPrompt: null,
       piHypaRuntimeCompressionEnabled: true,
+      sessionPath: null,
     });
   });
 });

@@ -9,6 +9,7 @@ import {
 } from "../store/thunks/kanbanThunks";
 import { createWorkspaceFile } from "../services/workspace";
 import {
+  piRpcBuildKanbanSessionPath,
   piRpcGetAvailableModelsSnapshot,
   piRpcGetSettingsSnapshot,
   piRpcLoadSessionActivity,
@@ -50,6 +51,9 @@ const { mockProcessTaskActivatedForLivePiRpcSession } = vi.hoisted(() => ({
 
 vi.mock("../services/piRpc", () => ({
   piRpcStartSession: vi.fn(async () => 12),
+  piRpcBuildKanbanSessionPath: vi.fn(
+    async () => "/Users/test/.pi/agent/sessions/kanban-workflow-1-epic.md.jsonl",
+  ),
   piRpcSendRaw: vi.fn(async () => undefined),
   piRpcSendRawAndWaitForResponse: vi.fn(async () => undefined),
   piRpcSendRawAndWaitForResponsePayload: vi.fn(async () => ({
@@ -62,7 +66,6 @@ vi.mock("../services/piRpc", () => ({
   piRpcGetSettingsSnapshot: vi.fn(async () => ({
     settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
   })),
-  piRpcFindSessionPathByName: vi.fn(async () => "/Users/test/.pi/agent/sessions/workflow-1.jsonl"),
   piRpcResolveSessionPath: vi.fn(async () => "/Users/test/.pi/agent/sessions/workflow-1.jsonl"),
   piRpcLoadSessionActivity: vi.fn(async () => ({ sessionPath: "/session.jsonl", entries: [] })),
   piRpcSendAbort: vi.fn(async () => undefined),
@@ -146,6 +149,9 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
     });
     vi.mocked(piRpcSendRawAndWaitForResponse).mockResolvedValue(undefined);
+    vi.mocked(piRpcBuildKanbanSessionPath).mockResolvedValue(
+      "/Users/test/.pi/agent/sessions/kanban-workflow-1-epic.md.jsonl",
+    );
     vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockResolvedValue({
       sessionId: "kanban-task-workflow-1",
       command: "get_state",
@@ -180,10 +186,18 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(latestKanbanWrite?.[2]).toContain("**QA manual smoke:** selected");
     expect(latestKanbanWrite?.[2]).toContain("**Review/PR approval:** selected");
 
+    expect(piRpcBuildKanbanSessionPath).toHaveBeenCalledWith(
+      "/ws/epics/E0007-repohub-gui/T207-kanban-cockpit-open-resume-fixes",
+      expect.stringMatching(/^workflow-/),
+      1,
+    );
     expect(piRpcStartSession).toHaveBeenCalledWith(
       expect.stringMatching(/^kanban-task-workflow-/),
       undefined,
-      { piHypaRuntimeCompressionEnabled: false },
+      {
+        piHypaRuntimeCompressionEnabled: false,
+        sessionPath: "/Users/test/.pi/agent/sessions/kanban-workflow-1-epic.md.jsonl",
+      },
     );
     const [, prompt] = vi.mocked(piRpcSendInput).mock.calls[0];
     expect(prompt).toContain("Selected HITL gates for this run");

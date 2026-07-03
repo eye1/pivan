@@ -16,7 +16,6 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 import {
   piRpcSendRawAndWaitForResponse,
-  piRpcFindSessionPathByName,
   piRpcLoadSessionActivity,
   piRpcHydrateActivityEntry,
   piRpcCloseSession,
@@ -41,23 +40,7 @@ describe("piRpc service wrappers", () => {
     vi.useRealTimers();
   });
 
-  describe("piRpcFindSessionPathByName / piRpcLoadSessionActivity / piRpcHydrateActivityEntry / piRpcCloseSession", () => {
-    it("invokes pi_rpc_find_session_path_by_name with the session name", async () => {
-      mockInvoke.mockResolvedValueOnce("/sessions/abc.jsonl");
-
-      await expect(piRpcFindSessionPathByName("my-session")).resolves.toBe("/sessions/abc.jsonl");
-
-      expect(mockInvoke).toHaveBeenCalledWith("pi_rpc_find_session_path_by_name", {
-        name: "my-session",
-      });
-    });
-
-    it("returns null when the backend reports no matching session path", async () => {
-      mockInvoke.mockResolvedValueOnce(null);
-
-      await expect(piRpcFindSessionPathByName("missing")).resolves.toBeNull();
-    });
-
+  describe("piRpcLoadSessionActivity / piRpcHydrateActivityEntry / piRpcCloseSession", () => {
     it("loads session activity with an explicit stop message id", async () => {
       const entries = [{ type: "text", messageId: "m1" }];
       mockInvoke.mockResolvedValueOnce({ sessionPath: "/s.jsonl", entries });

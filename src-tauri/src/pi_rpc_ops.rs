@@ -1186,6 +1186,7 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     session_id: &str,
     session_prompt: Option<&str>,
     pi_hypa_runtime_compression_enabled: bool,
+    session_file_path: Option<&str>,
     app_handle: AppHandle<R>,
     state: Arc<Mutex<HashMap<String, PiRpcSessionHandle>>>,
     numeric_id: u32,
@@ -1195,9 +1196,20 @@ pub(crate) fn spawn_rpc_session<R: Runtime>(
     // Resolve pi binary: try PATH first, then known nvm location
     let pi_bin = which_pi()?;
 
+    let mut command_args: Vec<String> = Vec::new();
+    if let Some(path) = session_file_path.filter(|path| !path.trim().is_empty()) {
+        command_args.push("--session".to_string());
+        command_args.push(path.to_string());
+    }
+    command_args.extend(
+        pi_rpc_command_args(pi_hypa_runtime_compression_enabled)
+            .into_iter()
+            .map(str::to_string),
+    );
+
     let mut command = Command::new(&pi_bin);
     command
-        .args(pi_rpc_command_args(pi_hypa_runtime_compression_enabled))
+        .args(&command_args)
         .env(
             "PATH",
             pi_rpc_child_path(pi_hypa_runtime_compression_enabled),
@@ -1324,6 +1336,102 @@ fn format_pi_spawn_error(
 fn pi_agent_dir() -> Result<std::path::PathBuf, String> {
     let home = std::env::var("HOME").unwrap_or_default();
     Ok(Path::new(&home).join(".pi/agent"))
+}
+
+fn default_session_dir_for_cwd(cwd: &Path) -> Result<PathBuf, String> {
+    let resolved_cwd = cwd.canonicalize().unwrap_or_else(|_| cwd.to_path_buf());
+    let cwd_string = resolved_cwd.to_string_lossy();
+    let trimmed = cwd_string
+        .trim_start_matches(std::path::MAIN_SEPARATOR)
+        .replace(['/', '\\', ':'], "-");
+    Ok(pi_agent_dir()?
+        .join("sessions")
+        .join(format!("--{}--", trimmed)))
+}
+
+fn sanitize_session_file_segment(value: &str) -> String {
+    let mut sanitized = String::new();
+    let mut previous_dash = false;
+    for ch in value.chars() {
+        let mapped = if ch.is_ascii_alphanumeric() || matches!(ch, '.' | '_' | '-') {
+            ch
+        } else {
+            '-'
+        };
+        if mapped == '-' {
+            if previous_dash {
+                continue;
+            }
+            previous_dash = true;
+        } else {
+            previous_dash = false;
+        }
+        sanitized.push(mapped);
+    }
+    let trimmed = sanitized.trim_matches(['.', '_', '-']).to_string();
+    if trimmed.is_empty() {
+        "session".to_string()
+    } else {
+        trimmed.chars().take(180).collect()
+    }
+}
+
+pub(crate) fn build_kanban_session_path(
+    task_path: &str,
+    run_id: &str,
+    attempt: u32,
+) -> Result<String, String> {
+    let workspace_root = current_workspace_root()?;
+    let task_path = Path::new(task_path);
+    let absolute_task_path = if task_path.is_absolute() {
+        task_path.to_path_buf()
+    } else {
+        workspace_root.join(task_path)
+    };
+    let relative_task_path = absolute_task_path
+        .strip_prefix(&workspace_root)
+        .map_err(|_| {
+            format!(
+                "Kanban task path {} is outside workspace root {}",
+                absolute_task_path.display(),
+                workspace_root.display()
+            )
+        })?;
+    let parts: Vec<String> = relative_task_path
+        .components()
+        .filter_map(|component| component.as_os_str().to_str().map(str::to_string))
+        .collect();
+    let epic_index = parts
+        .iter()
+        .position(|part| part == "epics")
+        .ok_or_else(|| {
+            format!(
+                "Kanban task path {} has no epics/ segment",
+                task_path.display()
+            )
+        })?;
+    let epic_slug = parts.get(epic_index + 1).ok_or_else(|| {
+        format!(
+            "Kanban task path {} has no epic segment",
+            task_path.display()
+        )
+    })?;
+    let task_slug = parts.get(epic_index + 2).ok_or_else(|| {
+        format!(
+            "Kanban task path {} has no task segment",
+            task_path.display()
+        )
+    })?;
+
+    // Include `epic.md` in the deterministic filename anchor so task-card
+    // dispatcher sessions are tied to the same epic identity agents read on
+    // resume, while still storing real Pi JSONL under Pi's session directory.
+    let stem = sanitize_session_file_segment(&format!(
+        "kanban__{}__attempt-{}__{}__epic.md__{}",
+        run_id, attempt, epic_slug, task_slug
+    ));
+    let session_path = default_session_dir_for_cwd(&workspace_root)?.join(format!("{stem}.jsonl"));
+    Ok(session_path.to_string_lossy().to_string())
 }
 
 pub(crate) fn read_settings_json() -> Result<String, String> {
@@ -4073,6 +4181,59 @@ mod tests {
         let parsed = parse_settings_response("not json");
         assert_eq!(parsed["settings"]["thinkingLevel"], "medium");
         assert_eq!(parsed["settings"]["retryEnabled"], true);
+    }
+
+    #[test]
+    fn test_build_kanban_session_path_anchors_to_epic_md_filename() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let _home = HomeGuard::set(dir.path());
+        let workspace = dir.path().join("workspace");
+        fs::create_dir_all(
+            workspace.join("epics/E0007-repohub-gui/T496-kanban-resume-deterministic-session-file"),
+        )
+        .unwrap();
+        fs::create_dir_all(workspace.join("scripts/agent")).unwrap();
+        fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
+        fs::write(workspace.join("README.md"), "# test\n").unwrap();
+        let _root = EnvVarGuard::set("KM_REPO_TASKS_ROOT", &workspace);
+
+        let path = build_kanban_session_path(
+            workspace
+                .join("epics/E0007-repohub-gui/T496-kanban-resume-deterministic-session-file")
+                .to_str()
+                .unwrap(),
+            "workflow-20260703-133800",
+            2,
+        )
+        .unwrap();
+
+        assert!(path.contains(".pi/agent/sessions/--"));
+        assert!(path.ends_with(".jsonl"));
+        assert!(path.contains("workflow-20260703-133800"));
+        assert!(path.contains("attempt-2"));
+        assert!(path.contains("E0007-repohub-gui"));
+        assert!(path.contains("epic.md"));
+        assert!(path.contains("T496-kanban-resume-deterministic-session-file"));
+    }
+
+    #[test]
+    fn test_build_kanban_session_path_rejects_non_task_paths() {
+        let _env_guard = env_guard();
+        let dir = tempdir().unwrap();
+        let workspace = dir.path().join("workspace");
+        fs::create_dir_all(workspace.join("scripts/agent")).unwrap();
+        fs::create_dir_all(workspace.join("epics")).unwrap();
+        fs::write(workspace.join("AGENTS.md"), "# test\n").unwrap();
+        fs::write(workspace.join("README.md"), "# test\n").unwrap();
+        let _root = EnvVarGuard::set("KM_REPO_TASKS_ROOT", &workspace);
+
+        let err = build_kanban_session_path("notes/not-a-task", "workflow-1", 1).unwrap_err();
+
+        assert!(
+            err.contains("has no epics/ segment") || err.contains("outside workspace root"),
+            "unexpected error: {err}"
+        );
     }
 
     #[test]
