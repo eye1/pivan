@@ -183,6 +183,9 @@ export function KanbanTaskDetailContent({
         <p className="kanban-next-action-callout">{nextActionText}</p>
         <dl className="kanban-detail-grid kanban-detail-metadata-grid">
           <DetailField label="Run state">{schedulerState}</DetailField>
+          <DetailField label="Execution model" className="kanban-detail-field-wide">
+            {metadataText(scheduler?.executionModel)}
+          </DetailField>
           <DetailField label="Last outcome" className="kanban-detail-field-wide">
             {metadataText(scheduler?.lastOutcome)}
           </DetailField>

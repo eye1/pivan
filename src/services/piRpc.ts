@@ -47,16 +47,16 @@ export function piRpcSendRaw(sessionId: string, json: string): Promise<void> {
   return invoke<void>("pi_rpc_send_raw", { sessionId, json });
 }
 
-export async function piRpcSendRawAndWaitForResponse(
+export async function piRpcSendRawAndWaitForResponsePayload(
   sessionId: string,
   json: string,
   expectedCommands: string[],
   timeoutMs = 10_000,
-): Promise<void> {
+): Promise<PiRpcResponsePayload> {
   const expected = new Set(expectedCommands);
   let unlisten: UnlistenFn | null = null;
 
-  return new Promise<void>((resolve, reject) => {
+  return new Promise<PiRpcResponsePayload>((resolve, reject) => {
     let settled = false;
     let timeout: ReturnType<typeof globalThis.setTimeout> | null = null;
     const cleanup = () => {
@@ -65,17 +65,19 @@ export async function piRpcSendRawAndWaitForResponse(
         unlisten = null;
       }
     };
-    const finish = (error?: unknown) => {
+    const finish = (payload?: PiRpcResponsePayload, error?: unknown) => {
       if (settled) return;
       settled = true;
       if (timeout) globalThis.clearTimeout(timeout);
       cleanup();
       if (error) reject(error);
-      else resolve();
+      else if (payload) resolve(payload);
+      else reject(new Error("Pi RPC response listener completed without a payload."));
     };
 
     timeout = globalThis.setTimeout(() => {
       finish(
+        undefined,
         new Error(
           `Timed out waiting for Pi RPC response ${expectedCommands.join("/")} in session ${sessionId}`,
         ),
@@ -85,7 +87,7 @@ export async function piRpcSendRawAndWaitForResponse(
     listen<PiRpcResponsePayload>("pi-rpc:response", (event) => {
       const payload = event.payload;
       if (payload.sessionId === sessionId && expected.has(payload.command)) {
-        finish();
+        finish(payload);
       }
     })
       .then((removeListener) => {
@@ -96,8 +98,17 @@ export async function piRpcSendRawAndWaitForResponse(
         unlisten = removeListener;
         return piRpcSendRaw(sessionId, json);
       })
-      .catch((error: unknown) => finish(error));
+      .catch((error: unknown) => finish(undefined, error));
   });
+}
+
+export async function piRpcSendRawAndWaitForResponse(
+  sessionId: string,
+  json: string,
+  expectedCommands: string[],
+  timeoutMs = 10_000,
+): Promise<void> {
+  await piRpcSendRawAndWaitForResponsePayload(sessionId, json, expectedCommands, timeoutMs);
 }
 
 export function piRpcFindSessionPathByName(name: string): Promise<string | null> {

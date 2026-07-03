@@ -41,8 +41,8 @@ export async function applyDefaultPiModelPreference({
   defaultModel: DefaultPiModel | null | undefined;
   getAvailableModels?: typeof piRpcGetAvailableModelsSnapshot;
   sendRaw?: typeof piRpcSendRaw;
-}): Promise<{ applied: boolean; warning: string | null }> {
-  if (!defaultModel) return { applied: false, warning: null };
+}): Promise<{ applied: boolean; modelLabel: string | null; warning: string | null }> {
+  if (!defaultModel) return { applied: false, modelLabel: null, warning: null };
 
   const label = formatPiModelLabel(defaultModel);
   let models: AvailableModel[];
@@ -52,6 +52,7 @@ export async function applyDefaultPiModelPreference({
   } catch (error) {
     return {
       applied: false,
+      modelLabel: null,
       warning: `Default Pi model ${label} could not be verified; using Pi default. (${formatErrorMessage(error)})`,
     };
   }
@@ -60,6 +61,7 @@ export async function applyDefaultPiModelPreference({
   if (!available) {
     return {
       applied: false,
+      modelLabel: null,
       warning: `Default Pi model ${label} is unavailable; using Pi default.`,
     };
   }
@@ -69,10 +71,11 @@ export async function applyDefaultPiModelPreference({
       sessionId,
       JSON.stringify({ type: "set_model", provider: available.provider, modelId: available.id }),
     );
-    return { applied: true, warning: null };
+    return { applied: true, modelLabel: label, warning: null };
   } catch (error) {
     return {
       applied: false,
+      modelLabel: null,
       warning: `Default Pi model ${label} could not be applied; using Pi default. (${formatErrorMessage(error)})`,
     };
   }

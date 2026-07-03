@@ -325,6 +325,7 @@ describe("kanbanScheduler", () => {
         attempt: 1,
         controller: "gui-kanban-dispatcher",
         piSession: "rpc-1 cockpit:7",
+        executionModel: "openai/gpt-5 (explicit Start override)",
         deadline: "2026-06-05 10:45",
         lastOutcome: "Pi RPC session started",
         nextAction: "Observe run.",
@@ -341,6 +342,9 @@ describe("kanbanScheduler", () => {
     expect(built.kanbanContent).toContain("**Run ID:** workflow-20260605-101500");
     expect(built.kanbanContent).toContain("**Controller:** gui-kanban-dispatcher");
     expect(built.kanbanContent).toContain("**Pi session:** rpc-1 cockpit:7");
+    expect(built.kanbanContent).toContain(
+      "**Execution model:** openai/gpt-5 (explicit Start override)",
+    );
     expect(built.kanbanContent).toContain("## Repo/branch/PR");
     expect(built.kanbanContent).toContain("**PR URL:** pending");
     expect(built.kanbanContent).toContain("**PR task link:** pending");
@@ -351,7 +355,9 @@ describe("kanbanScheduler", () => {
     expect(built.kanbanContent).toContain("**Substate:** Running");
     expect(built.kanbanContent).toContain("**Next action:** Observe run.");
     expect(built.traceContent).toContain("### 2026-06-05 10:15 — Kanban dispatcher workflow");
-    expect(built.traceContent).toContain("Dispatcher started.");
+    expect(built.traceContent).toContain(
+      "Dispatcher started. Execution model: openai/gpt-5 (explicit Start override).",
+    );
   });
 
   it("writes structured pushback for needs-operator outcomes", () => {
@@ -574,6 +580,7 @@ describe("kanbanScheduler", () => {
         piSession: "kanban-task-workflow-20260605-120000-r2 cockpit:9",
         piSessionPath: "/Users/test/.pi/agent/sessions/ws/run.jsonl",
         continuationOf: "kanban-task-workflow-20260605-120000 cockpit:7",
+        executionModel: "anthropic/claude-sonnet (Pi current model)",
         nextAction: "Continue resumed session.",
         resumePrompt: "Resume preserved session.",
         evidence: "resumed cockpit 9",
@@ -590,6 +597,9 @@ describe("kanbanScheduler", () => {
     );
     expect(built.kanbanContent).toContain(
       "**Continuation of:** kanban-task-workflow-20260605-120000 cockpit:7",
+    );
+    expect(built.kanbanContent).toContain(
+      "**Execution model:** anthropic/claude-sonnet (Pi current model)",
     );
   });
 

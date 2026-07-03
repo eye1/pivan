@@ -398,6 +398,21 @@ describe("KanbanBoardPane", () => {
           timeBudget: "45 min / $2",
           stopConditions: ["Guardrail fails"],
           lanePersona: "Integrator",
+          scheduler: {
+            runState: "running",
+            runId: "workflow-1",
+            attempt: 1,
+            controller: "gui-kanban-one-click",
+            piSession: "kanban-task-workflow-1 cockpit:7",
+            executionModel: "openai/gpt-5 (explicit Start override)",
+            started: "2026-06-03 19:50",
+            deadline: "2026-06-03 20:20",
+            lastHeartbeat: "2026-06-03 19:50",
+            pauseRequested: null,
+            stopRequested: null,
+            stopReason: null,
+            lastOutcome: "Pi RPC session started",
+          },
         }),
       }),
     ]);
@@ -446,6 +461,8 @@ describe("KanbanBoardPane", () => {
     expect(
       prStateLabel.closest(".kanban-detail-field")?.classList.contains("kanban-detail-field-wide"),
     ).toBe(true);
+    expect(within(detail).getByText("Execution model")).toBeDefined();
+    expect(within(detail).getByText("openai/gpt-5 (explicit Start override)")).toBeDefined();
     expect(within(detail).queryByText("Substate")).toBeNull();
     expect(within(detail).queryByText("Guardrails and blockers")).toBeNull();
     expect(within(detail).getByText("Review and branch context")).toBeDefined();
@@ -477,6 +494,49 @@ describe("KanbanBoardPane", () => {
     expect(
       within(detail).getByText("2026-06-03 — QA → Review/PR — Ready for review."),
     ).toBeDefined();
+  });
+
+  it("renders a placeholder execution model for legacy scheduler metadata", () => {
+    const workspace = makeRepohubWorkspaceWithTasks([
+      makeTaskSummary({
+        id: "T142",
+        slug: "legacy-model-metadata",
+        path: "/ws/epics/E0007/T142-legacy-model-metadata",
+        statusText: "🟡 In progress",
+        kanban: kanbanMetadata({
+          scheduler: {
+            runState: "running",
+            runId: "workflow-legacy",
+            attempt: 1,
+            controller: "gui-kanban-one-click",
+            piSession: "kanban-task-workflow-legacy cockpit:7",
+            started: "2026-06-03 19:50",
+            deadline: "2026-06-03 20:20",
+            lastHeartbeat: "2026-06-03 19:50",
+            pauseRequested: null,
+            stopRequested: null,
+            stopReason: null,
+            lastOutcome: "Pi RPC session started",
+          },
+        }),
+      }),
+    ]);
+
+    renderWithProviders(
+      <KanbanBoardPane
+        workspace={workspace}
+        selectedTaskPath={null}
+        onOpenTask={onOpenTask}
+        onOpenArtifact={onOpenArtifact}
+      />,
+    );
+
+    fireEvent.click(screen.getByText("Details"));
+    const detail = screen.getByLabelText("Kanban task detail");
+    const executionModelField = within(detail)
+      .getByText("Execution model")
+      .closest(".kanban-detail-field") as HTMLElement;
+    expect(within(executionModelField).getByText("—")).toBeDefined();
   });
 
   it("starts one task session for an existing eligible card", () => {

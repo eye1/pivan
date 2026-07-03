@@ -152,6 +152,7 @@ type KanbanSchedulerMetadata = {
   piSessionName?: string | null;
   piSessionPath?: string | null;
   continuationOf?: string | null;
+  executionModel?: string | null;
   started: string | null;
   deadline: string | null;
   lastHeartbeat: string | null;

@@ -235,6 +235,13 @@ function appendTraceCheckpoint(existingTraceContent: string, timestamp: string, 
   return `${trimmed}\n\n${checkpoint}`;
 }
 
+function traceSummaryWithExecutionModel(request: EffectiveSchedulerRequest) {
+  const summary = normalizeSingleLine(request.traceSummary);
+  const executionModel = normalizeSingleLine(request.executionModel);
+  if (!executionModel || /execution model:/i.test(summary)) return summary;
+  return `${summary} Execution model: ${executionModel}.`;
+}
+
 function setHitlGateFields(
   lines: string[],
   gates: Partial<KanbanStartHitlGates> | null | undefined,
@@ -310,6 +317,7 @@ export function buildKanbanSchedulerFiles({
   if (effectiveRequest.continuationOf) {
     setSectionField(lines, "Scheduler", "Continuation of", effectiveRequest.continuationOf);
   }
+  setOptionalSectionField(lines, "Scheduler", "Execution model", effectiveRequest.executionModel);
   setSectionField(lines, "Scheduler", "Started", timestamp);
   setSectionField(lines, "Scheduler", "Deadline", effectiveRequest.deadline ?? "none");
   setSectionField(
@@ -375,7 +383,7 @@ export function buildKanbanSchedulerFiles({
     traceContent: appendTraceCheckpoint(
       existingTraceContent,
       timestamp,
-      effectiveRequest.traceSummary,
+      traceSummaryWithExecutionModel(effectiveRequest),
     ),
   };
 }

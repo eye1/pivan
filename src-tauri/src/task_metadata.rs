@@ -66,6 +66,7 @@ pub(crate) struct KanbanScheduler {
     pi_session_name: Option<String>,
     pi_session_path: Option<String>,
     continuation_of: Option<String>,
+    execution_model: Option<String>,
     started: Option<String>,
     deadline: Option<String>,
     last_heartbeat: Option<String>,
@@ -88,6 +89,7 @@ impl KanbanScheduler {
             pi_session_name: None,
             pi_session_path: None,
             continuation_of: None,
+            execution_model: None,
             started: None,
             deadline: None,
             last_heartbeat: None,
@@ -109,6 +111,7 @@ impl KanbanScheduler {
             || self.pi_session_name.is_some()
             || self.pi_session_path.is_some()
             || self.continuation_of.is_some()
+            || self.execution_model.is_some()
             || self.started.is_some()
             || self.deadline.is_some()
             || self.last_heartbeat.is_some()
@@ -523,6 +526,9 @@ fn assign_kanban_metadata_field(
         ("scheduler", "pi session name") => scheduler_mut(metadata).pi_session_name = Some(value),
         ("scheduler", "pi session path") => scheduler_mut(metadata).pi_session_path = Some(value),
         ("scheduler", "continuation of") => scheduler_mut(metadata).continuation_of = Some(value),
+        ("scheduler", "execution model") | ("scheduler", "pi model") => {
+            scheduler_mut(metadata).execution_model = Some(value)
+        }
         ("scheduler", "started") => scheduler_mut(metadata).started = Some(value),
         ("scheduler", "deadline") => scheduler_mut(metadata).deadline = Some(value),
         ("scheduler", "last heartbeat") => scheduler_mut(metadata).last_heartbeat = Some(value),
@@ -796,6 +802,7 @@ mod tests {
 **Pi session name:** T001 sched-20260605-101500
 **Pi session path:** /Users/test/.pi/agent/sessions/ws/pi-session-123.jsonl
 **Continuation of:** old-pi-session cockpit:5
+**Execution model:** openai/gpt-5 (explicit Start override)
 **Started:** 2026-06-05 10:15
 **Deadline:** 2026-06-05 10:45
 **Last heartbeat:** 2026-06-05 10:20
@@ -897,6 +904,10 @@ mod tests {
         assert_eq!(
             scheduler.continuation_of.as_deref(),
             Some("old-pi-session cockpit:5")
+        );
+        assert_eq!(
+            scheduler.execution_model.as_deref(),
+            Some("openai/gpt-5 (explicit Start override)")
         );
         assert_eq!(scheduler.started.as_deref(), Some("2026-06-05 10:15"));
         assert_eq!(scheduler.deadline.as_deref(), Some("2026-06-05 10:45"));

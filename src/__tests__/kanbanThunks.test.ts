@@ -16,6 +16,7 @@ import {
   piRpcSendInput,
   piRpcSendRaw,
   piRpcSendRawAndWaitForResponse,
+  piRpcSendRawAndWaitForResponsePayload,
   piRpcStartSession,
 } from "../services/piRpc";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../store/slices/harnessSlice";
@@ -51,6 +52,11 @@ vi.mock("../services/piRpc", () => ({
   piRpcStartSession: vi.fn(async () => 12),
   piRpcSendRaw: vi.fn(async () => undefined),
   piRpcSendRawAndWaitForResponse: vi.fn(async () => undefined),
+  piRpcSendRawAndWaitForResponsePayload: vi.fn(async () => ({
+    sessionId: "kanban-task-workflow-1",
+    command: "get_state",
+    data: {},
+  })),
   piRpcSendInput: vi.fn(async () => undefined),
   piRpcGetAvailableModelsSnapshot: vi.fn(async () => ({ models: [] })),
   piRpcGetSettingsSnapshot: vi.fn(async () => ({
@@ -104,6 +110,7 @@ function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
       started: "2026-06-08 19:52",
       deadline: "2026-06-08 20:22",
       lastHeartbeat: "2026-06-08 19:52",
+      executionModel: "openai/gpt-5 (App Settings default)",
       pauseRequested: "no",
       stopRequested: "no",
       stopReason: "none",
@@ -126,6 +133,11 @@ function task(overrides: Partial<TaskSummary> = {}) {
   });
 }
 
+function latestKanbanCreateContent() {
+  const calls = vi.mocked(createWorkspaceFile).mock.calls;
+  return calls[calls.length - 1]?.[2] ?? "";
+}
+
 describe("kanbanThunks — scheduler dispatchers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -134,6 +146,11 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
     });
     vi.mocked(piRpcSendRawAndWaitForResponse).mockResolvedValue(undefined);
+    vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockResolvedValue({
+      sessionId: "kanban-task-workflow-1",
+      command: "get_state",
+      data: {},
+    });
     vi.mocked(piRpcResolveSessionPath).mockResolvedValue(
       "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
     );
@@ -215,6 +232,32 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     const rawPayloads = vi.mocked(piRpcSendRaw).mock.calls.map(([, payload]) => payload);
     expect(rawPayloads.some((payload) => payload.includes("set_model"))).toBe(false);
     expect(rawPayloads.some((payload) => payload.includes("set_thinking_level"))).toBe(false);
+    expect(piRpcSendRawAndWaitForResponsePayload).toHaveBeenCalledWith(
+      expect.stringMatching(/^kanban-task-workflow-/),
+      JSON.stringify({ type: "get_state" }),
+      ["get_state"],
+      3000,
+    );
+  });
+
+  it("records the current Pi model from get_state when no override or saved default is applied", async () => {
+    vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockResolvedValueOnce({
+      sessionId: "kanban-task-workflow-1",
+      command: "get_state",
+      data: { model: { provider: "anthropic", id: "claude-sonnet" } },
+    });
+    const store = createTestStore();
+
+    await (store.dispatch as AppDispatch)(
+      startKanbanSchedulerDispatcher({
+        task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
+      }),
+    ).unwrap();
+
+    const latestKanbanWrite = latestKanbanCreateContent();
+    expect(latestKanbanWrite).toContain(
+      "**Execution model:** anthropic/claude-sonnet (Pi current model)",
+    );
   });
 
   it("applies the saved default model before the initial Kanban prompt when no explicit override is selected", async () => {
@@ -241,6 +284,8 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(vi.mocked(piRpcSendRaw).mock.invocationCallOrder[modelCallOrder]).toBeLessThan(
       vi.mocked(piRpcSendInput).mock.invocationCallOrder[0],
     );
+    const latestKanbanWrite = latestKanbanCreateContent();
+    expect(latestKanbanWrite).toContain("**Execution model:** openai/gpt-5 (App Settings default)");
   });
 
   it("falls back to Pi default and records a warning when the saved default model is missing", async () => {
@@ -257,6 +302,10 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(rawPayloads.some((payload) => payload.includes("set_model"))).toBe(false);
     expect(store.getState().uiPrefs.workspaceError).toContain(
       "Default Pi model openai/missing is unavailable; using Pi default.",
+    );
+    const latestKanbanWrite = latestKanbanCreateContent();
+    expect(latestKanbanWrite).toContain(
+      "**Execution model:** Pi default/configured model — unresolved (Default Pi model openai/missing is unavailable; using Pi default.; get_state returned no model)",
     );
   });
 
@@ -361,6 +410,10 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     const rawOrder = vi.mocked(piRpcSendRaw).mock.invocationCallOrder;
     const inputOrder = vi.mocked(piRpcSendInput).mock.invocationCallOrder;
     expect(Math.max(...rawOrder)).toBeLessThan(inputOrder[0]);
+    const latestKanbanWrite = latestKanbanCreateContent();
+    expect(latestKanbanWrite).toContain(
+      "**Execution model:** openai/gpt-5 (explicit Start override)",
+    );
   });
 
   it("continues with Pi defaults and records a warning when override application fails", async () => {
@@ -380,6 +433,10 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(piRpcSendInput).toHaveBeenCalledTimes(1);
     const uiPrefs = store.getState().uiPrefs;
     expect(uiPrefs.workspaceError).toContain("Model override could not be applied");
+    const latestKanbanWrite = latestKanbanCreateContent();
+    expect(latestKanbanWrite).toContain(
+      "**Execution model:** Pi default/configured model — unresolved (Model override could not be applied for openai/gpt-5",
+    );
   });
 
   it("lands explicit Kanban Resume in Sidebar Pi Sessions and Cockpit Session over an existing tab", async () => {

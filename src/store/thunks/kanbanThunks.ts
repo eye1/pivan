@@ -10,7 +10,7 @@ import {
   type KanbanTransitionRequest,
 } from "../../lib/kanbanTransition";
 import { formatError } from "../../lib/format";
-import { applyDefaultPiModelPreference } from "../../lib/defaultPiModel";
+import { applyDefaultPiModelPreference, formatPiModelLabel } from "../../lib/defaultPiModel";
 import { applyDefaultPiThinkingLevelPreference } from "../../lib/defaultPiThinking";
 import {
   buildKanbanCleanSessionResumePrompt,
@@ -35,6 +35,7 @@ import {
   piRpcSendInput,
   piRpcSendRaw,
   piRpcSendRawAndWaitForResponse,
+  piRpcSendRawAndWaitForResponsePayload,
   piRpcStartSession,
 } from "../../services/piRpc";
 import { piRpcSessionRegistered, userLiveSessionChanged } from "../slices/harnessSlice";
@@ -101,6 +102,36 @@ async function readOptionalWorkspaceFile(path: string) {
     return await readWorkspaceFile(path);
   } catch {
     return null;
+  }
+}
+
+function formatPiRpcStateModelLabel(
+  model: { provider?: string; id?: string; modelId?: string } | null | undefined,
+) {
+  if (!model?.provider) return null;
+  const modelId = model.id ?? model.modelId;
+  return modelId ? `${model.provider}/${modelId}` : null;
+}
+
+async function resolveCurrentPiExecutionModel(sessionId: string, fallbackReason: string) {
+  try {
+    const response = await piRpcSendRawAndWaitForResponsePayload(
+      sessionId,
+      JSON.stringify({ type: "get_state" }),
+      ["get_state"],
+      3_000,
+    );
+    const data = response.data as {
+      model?: { provider?: string; id?: string; modelId?: string } | null;
+    };
+    const modelLabel = formatPiRpcStateModelLabel(data?.model);
+    if (modelLabel) return `${modelLabel} (Pi current model)`;
+    return `Pi default/configured model — unresolved (${fallbackReason}; get_state returned no model)`;
+  } catch (error) {
+    return `Pi default/configured model — unresolved (${fallbackReason}; ${formatError(
+      error,
+      "read current Pi model",
+    )})`;
   }
 }
 
@@ -245,6 +276,8 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
           resumePrompt: buildKanbanPreflightResumePrompt({ taskId: task.id, runId }),
           evidence: `One-click task run preflight passed for ${task.id}.`,
           traceSummary: `One-click Kanban task run ${runId} passed preflight and is starting a Pi RPC session.`,
+          executionModel:
+            "Pending Pi session start; execution model will be resolved before the initial prompt.",
           hitlGates: selectedHitlGates,
         },
       });
@@ -278,7 +311,9 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         JSON.stringify({ type: "set_session_name", name: sessionName }),
       );
       const overrideWarnings: string[] = [];
+      let executionModel: string;
       if (sessionOverrides?.model) {
+        const overrideLabel = formatPiModelLabel(sessionOverrides.model);
         try {
           await piRpcSendRaw(
             rpcSessionId,
@@ -288,17 +323,33 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
               modelId: sessionOverrides.model.id,
             }),
           );
+          executionModel = `${overrideLabel} (explicit Start override)`;
         } catch (error) {
-          overrideWarnings.push(
-            `Model override could not be applied (${formatError(error, "apply model override")}).`,
+          const warning = `Model override could not be applied for ${overrideLabel} (${formatError(
+            error,
+            "apply model override",
+          )}).`;
+          overrideWarnings.push(warning);
+          executionModel = await resolveCurrentPiExecutionModel(
+            rpcSessionId,
+            `${warning} using Pi default`,
           );
         }
       } else {
+        const defaultModel = (getState() as RootState).uiPrefs.defaultPiModel;
         const defaultModelResult = await applyDefaultPiModelPreference({
           sessionId: rpcSessionId,
-          defaultModel: (getState() as RootState).uiPrefs.defaultPiModel,
+          defaultModel,
         });
         if (defaultModelResult.warning) overrideWarnings.push(defaultModelResult.warning);
+        if (defaultModelResult.applied && defaultModelResult.modelLabel) {
+          executionModel = `${defaultModelResult.modelLabel} (App Settings default)`;
+        } else {
+          const fallbackReason = defaultModelResult.warning
+            ? defaultModelResult.warning
+            : "no explicit or App Settings default model was applied";
+          executionModel = await resolveCurrentPiExecutionModel(rpcSessionId, fallbackReason);
+        }
       }
       if (sessionOverrides?.thinkingLevel) {
         try {
@@ -365,6 +416,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
           piSessionName: sessionName,
           piSessionPath: persistedSessionPath,
           deadline,
+          executionModel,
           lastOutcome:
             overrideWarnings.length > 0
               ? `Pi RPC session started; override warning: ${overrideWarnings.join(" ")}`
@@ -487,6 +539,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
           piSessionName: sessionName,
           piSessionPath: sessionPath,
           continuationOf: previousPiSession,
+          executionModel: scheduler.executionModel,
           deadline,
           stopReason: reconciliationRequest?.lastOutcome ?? scheduler.stopReason,
           lastOutcome: autoPromptDecision.shouldSend

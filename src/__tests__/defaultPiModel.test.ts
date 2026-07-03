@@ -21,7 +21,7 @@ describe("defaultPiModel helpers", () => {
       sendRaw,
     });
 
-    expect(result).toEqual({ applied: true, warning: null });
+    expect(result).toEqual({ applied: true, modelLabel: "openai/gpt-5", warning: null });
     expect(sendRaw).toHaveBeenCalledWith(
       "sid-1",
       JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
