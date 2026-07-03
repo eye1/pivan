@@ -389,10 +389,10 @@ fn pi_models_check(model_count: usize) -> PrerequisiteCheckResult {
             "Models/auth",
             "required",
             "failed",
-            "Pi RPC started, but no available models were returned. Set up `/login` or API-key/provider config before starting RepoHub AI work.",
+            "Pi RPC started, but no available models were returned. In Terminal run `pi`, then use Pi's `/login` flow or configure API-key/provider settings before starting RepoHub AI work.",
             Some("get_available_models".to_string()),
-            Some("0 available models".to_string()),
-            Some("Open `pi`, run `/login`, or configure API-key env vars / ~/.pi/agent/models.json"),
+            Some("0 available models; manual alternatives: configure API-key env vars or ~/.pi/agent/models.json".to_string()),
+            Some("pi"),
             Some(PI_DOCS_URL),
             true,
         )
@@ -1327,10 +1327,10 @@ fn default_model_check_status(
             "Default model",
             "warning",
             "warning",
-            "A default provider/model is configured, but it was not returned by Pi's available model check.",
+            "A default provider/model is configured, but it was not returned by Pi's available model check. In Terminal run `pi`, then use Pi's `/model` picker to select a model that appears in the list.",
             None,
             Some(model.clone()),
-            Some("Open `pi`, run `/model`, and select a model that appears in the list"),
+            Some("pi"),
             Some(PI_DOCS_URL),
             true,
         ),
@@ -1339,10 +1339,10 @@ fn default_model_check_status(
             "Default model",
             "warning",
             "pending",
-            "No explicit default provider/model was found in global Pi settings. Pi can still use CLI defaults or prompt for model selection.",
+            "No explicit default provider/model was found in global Pi settings. Pi can still use CLI defaults or prompt for model selection; to configure one, run `pi` in Terminal and use Pi's `/model` picker.",
             None,
-            Some("missing ~/.pi/agent/settings.json defaultProvider/defaultModel".to_string()),
-            Some("Open `pi`, run `/model`, or set defaultProvider/defaultModel in ~/.pi/agent/settings.json"),
+            Some("missing ~/.pi/agent/settings.json defaultProvider/defaultModel; manual alternative: edit ~/.pi/agent/settings.json with defaultProvider/defaultModel".to_string()),
+            Some("pi"),
             Some(PI_DOCS_URL),
             true,
         ),
@@ -1627,6 +1627,41 @@ mod tests {
             read_selected_model(&settings_path),
             Some("anthropic/claude-sonnet-4".to_string())
         );
+    }
+
+    #[test]
+    fn test_pi_model_remediations_copy_terminal_safe_commands() {
+        let missing_models = pi_models_check(0);
+        assert_eq!(missing_models.remediation_command.as_deref(), Some("pi"));
+        assert!(missing_models
+            .explanation
+            .contains("use Pi's `/login` flow"));
+        assert!(missing_models
+            .output_summary
+            .as_deref()
+            .unwrap_or_default()
+            .contains("manual alternative"));
+
+        let missing_default = default_model_check_status(&None, false);
+        assert_eq!(missing_default.remediation_command.as_deref(), Some("pi"));
+        assert!(missing_default
+            .explanation
+            .contains("use Pi's `/model` picker"));
+        assert!(missing_default
+            .output_summary
+            .as_deref()
+            .unwrap_or_default()
+            .contains("manual alternative"));
+
+        let mismatched_default =
+            default_model_check_status(&Some("openai/missing".to_string()), false);
+        assert_eq!(
+            mismatched_default.remediation_command.as_deref(),
+            Some("pi")
+        );
+        assert!(mismatched_default
+            .explanation
+            .contains("use Pi's `/model` picker"));
     }
 
     #[test]

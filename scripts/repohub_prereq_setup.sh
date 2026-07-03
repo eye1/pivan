@@ -11,8 +11,8 @@ LOG_PATH=""
 FAILED_ACTIONS=0
 DEFERRED_ACTIONS=0
 PI_PACKAGE="@earendil-works/pi-coding-agent"
-PI_SYSTEM_PREFIX="/usr/local/share/repohub-gui-prerequisites/pi-cli"
-PI_TERMINAL_WRAPPER="/usr/local/bin/pi"
+PI_SYSTEM_PREFIX="${REPOHUB_PI_SYSTEM_PREFIX:-/usr/local/share/repohub-gui-prerequisites/pi-cli}"
+PI_TERMINAL_WRAPPER="${REPOHUB_PI_TERMINAL_WRAPPER:-/usr/local/bin/pi}"
 REPOHUB_PI_WRAPPER_MARKER="# RepoHub-managed Pi CLI wrapper"
 
 usage() {
@@ -155,6 +155,10 @@ terminal_tool_path() {
 
 terminal_pi_version_summary() {
   local path output
+  if [ "${REPOHUB_PREREQ_FORCE_PI_MISSING:-0}" = "1" ]; then
+    log "MISSING: pi in the console user's normal login shell (forced by test environment)"
+    return 1
+  fi
   path="$(terminal_tool_path pi)"
   if [ -z "$path" ]; then
     log "MISSING: pi in the console user's normal login shell"
@@ -344,6 +348,45 @@ EOF
   mv "$wrapper_tmp" "$PI_TERMINAL_WRAPPER"
 }
 
+log_bounded_file() {
+  local label="$1"
+  local path="$2"
+  local max_lines="${3:-80}"
+  local line line_count
+  if [ ! -s "$path" ]; then
+    log "$label: <empty>"
+    return 0
+  fi
+  line_count="$(wc -l <"$path" | tr -d ' ')"
+  if [ -n "$line_count" ] && [ "$line_count" -gt "$max_lines" ]; then
+    log "$label: showing last $max_lines of $line_count line(s)"
+  fi
+  tail -n "$max_lines" "$path" | while IFS= read -r line; do
+    log "$label: $line"
+  done
+}
+
+run_pi_npm_install() {
+  local npm_path="$1"
+  local node_bin_dir stdout_path stderr_path status node_summary npm_summary
+  node_bin_dir="$(dirname "$npm_path")"
+  stdout_path="${TMPDIR:-/tmp}/repohub-pi-npm-stdout.$$"
+  stderr_path="${TMPDIR:-/tmp}/repohub-pi-npm-stderr.$$"
+  node_summary="$(PATH="$node_bin_dir:$PATH" node --version 2>/dev/null | head -n 1 || echo unavailable)"
+  npm_summary="$(PATH="$node_bin_dir:$PATH" "$npm_path" --version 2>/dev/null | head -n 1 || echo unavailable)"
+  log "INFO: Pi npm bootstrap will run with PATH preferring $node_bin_dir (node=${node_summary:-unavailable}, npm=${npm_summary:-unavailable})."
+  log "RUN: PATH=$(shell_quote "$node_bin_dir:$PATH") $(shell_quote "$npm_path") install -g --ignore-scripts --prefix $(shell_quote "$PI_SYSTEM_PREFIX") --no-fund --no-audit $PI_PACKAGE"
+  set +e
+  PATH="$node_bin_dir:$PATH" "$npm_path" install -g --ignore-scripts --prefix "$PI_SYSTEM_PREFIX" --no-fund --no-audit "$PI_PACKAGE" >"$stdout_path" 2>"$stderr_path"
+  status=$?
+  set -e
+  log "EXIT: Pi CLI npm install status=$status"
+  log_bounded_file "npm stdout" "$stdout_path" 80
+  log_bounded_file "npm stderr" "$stderr_path" 80
+  rm -f "$stdout_path" "$stderr_path"
+  return "$status"
+}
+
 ensure_pi() {
   local npm_path
   if terminal_pi_version_summary; then
@@ -356,15 +399,14 @@ ensure_pi() {
     mark_deferred "Pi CLI requires npm first; install Node/npm, then rerun Install RepoHub.pkg or install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh."
     return 0
   fi
-  if [ "${EUID:-$(id -u)}" -ne 0 ]; then
+  if [ "${EUID:-$(id -u)}" -ne 0 ] && [ "${REPOHUB_PREREQ_ALLOW_USER_PI_INSTALL_FOR_TESTS:-0}" != "1" ]; then
     mark_deferred "Creating the terminal-visible Pi wrapper at $PI_TERMINAL_WRAPPER requires installer/root privileges; rerun the PKG installer or install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh."
     return 0
   fi
   if ! pi_terminal_wrapper_is_available; then
     return 0
   fi
-  log "RUN: $(shell_quote "$npm_path") install -g --ignore-scripts --prefix $(shell_quote "$PI_SYSTEM_PREFIX") --no-fund --no-audit @earendil-works/pi-coding-agent"
-  if "$npm_path" install -g --ignore-scripts --prefix "$PI_SYSTEM_PREFIX" --no-fund --no-audit "$PI_PACKAGE"; then
+  if run_pi_npm_install "$npm_path"; then
     write_pi_terminal_wrapper "$npm_path"
     if terminal_pi_version_summary; then
       log "INSTALLED/UPDATED: Pi CLI in $PI_SYSTEM_PREFIX with terminal wrapper $PI_TERMINAL_WRAPPER."
@@ -372,7 +414,7 @@ ensure_pi() {
       mark_deferred "Pi CLI was installed in $PI_SYSTEM_PREFIX and $PI_TERMINAL_WRAPPER was written, but the console user's login shell still did not resolve pi; confirm /usr/local/bin is on PATH or run curl -fsSL https://pi.dev/install.sh | sh from Terminal."
     fi
   else
-    mark_failed "Pi CLI npm install failed."
+    mark_deferred "Pi CLI npm install failed; package installation will continue. Review the npm stdout/stderr above, then install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh or rerun Install RepoHub.pkg after fixing Node/npm."
   fi
 }
 

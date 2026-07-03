@@ -143,8 +143,9 @@ describe("PiReadinessPanel", () => {
           id: "pi-models",
           title: "Models/auth",
           status: "failed",
-          explanation: "Set up /login or API key config.",
-          remediationCommand: "Open pi and run /login",
+          explanation: "Run pi, then use /login or API key config.",
+          outputSummary: "manual alternative: configure API-key env vars",
+          remediationCommand: "pi",
         },
       ],
     });
@@ -154,6 +155,6 @@ describe("PiReadinessPanel", () => {
     expect(await screen.findByText("Model setup needed")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Copy smoke" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Copy next action" }));
-    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("Open pi and run /login");
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("pi");
   });
 });
