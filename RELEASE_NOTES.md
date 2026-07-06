@@ -2,7 +2,7 @@
 
 RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
-**Current app version:** 0.1.13
+**Current app version:** 0.1.14
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -20,6 +20,35 @@ Use this section for changes that have already been promoted into the published 
 ### Security
 
 ### Internal
+
+
+## 0.1.14 — 2026-07-06
+
+### Changed
+
+- T506 — Cut RepoHub `0.1.14` with synchronized app/package/Tauri/Cargo metadata, promoted release notes, and a streamlined release handoff.
+  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.
+  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body.
+
+
+- T501 — Editor toolbar Create task and New Pi Session buttons now show visible shortcut badges (⌘⇧T and ⌘⇧N), matching the Cockpit/Kanban shortcut badge pattern.
+  - Technical: added `.editor-action-btn--icon-shortcut` CSS modifier and `.editor-action-shortcut` spans to the two toolbar buttons with no behavior or layout changes.
+  - Risk/Migration: none.
+
+- T502 — The editor toolbar workspace health indicator now reports local RepoHub harness checks instead of GitHub Actions harness/control runs, with GitHub PR CI monitoring preserved separately.
+  - Technical: local checks run harness validation plus script tests from the selected workspace with coalesced file-change triggers, no overlapping runs, and a minimum one-minute scheduler backoff.
+  - Risk/Migration: workspace harness-state health is now local-first; the km-repo-tasks GitHub workflow is reduced to script-test coverage for script/workflow changes.
+
+- T503 — Renamed the Sidebar task tab to Epics and simplified it into an epics-only browser with epic-level links, leaving detailed task rows and task operations to Kanban.
+  - Risk/Migration: Operators should use Kanban for task-level browsing and task artifact shortcuts that no longer appear in the Sidebar Epics view.
+
+- T504 — Made Cockpit Details metadata cards more compact so scheduler, CI/session, and branch review facts scan with less wasted space.
+  - Technical: keeps shared Kanban detail rendering while using Cockpit-scoped responsive sizing for medium-length metadata fields.
+  - Risk/Migration: none.
+
+- T505 — Startup/setup readiness now accepts either GitHub SSH or HTTPS/GitHub CLI-backed Git access, while keeping SSH as the default clone path and offering HTTPS as a visible clone alternative.
+  - Technical: Adds a combined GitHub access prerequisite, preserves transport-specific diagnostics, and wires clone protocol selection through command preview and confirmed clone execution.
+  - Risk/Migration: RepoHub still stores no GitHub credentials; operators must configure SSH, Git credential helpers, or `gh auth login` outside the app.
 
 
 ## 0.1.13 — 2026-07-06
