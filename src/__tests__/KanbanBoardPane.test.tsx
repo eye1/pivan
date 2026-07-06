@@ -461,7 +461,11 @@ describe("KanbanBoardPane", () => {
     expect(
       prStateLabel.closest(".kanban-detail-field")?.classList.contains("kanban-detail-field-wide"),
     ).toBe(true);
-    expect(within(detail).getByText("Execution model")).toBeDefined();
+    const executionModelField = within(detail)
+      .getByText("Execution model")
+      .closest(".kanban-detail-field") as HTMLElement;
+    expect(executionModelField.classList.contains("kanban-detail-field-medium")).toBe(true);
+    expect(executionModelField.classList.contains("kanban-detail-field-wide")).toBe(false);
     expect(within(detail).getByText("openai/gpt-5 (explicit Start override)")).toBeDefined();
     expect(within(detail).queryByText("Substate")).toBeNull();
     expect(within(detail).queryByText("Guardrails and blockers")).toBeNull();

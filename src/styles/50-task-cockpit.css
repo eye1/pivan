@@ -595,6 +595,18 @@
   padding-top: 0;
 }
 
+.task-cockpit-details-scroll .kanban-detail-metadata-grid {
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+
+.task-cockpit-details-scroll .kanban-detail-branch-grid {
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+}
+
+.task-cockpit-details-scroll .kanban-detail-field-medium {
+  grid-column: span 2;
+}
+
 .task-cockpit-general-stack {
   flex: 1;
   min-height: 0;
@@ -1160,5 +1172,9 @@
       "failed"
       "context";
     overflow: auto;
+  }
+
+  .task-cockpit-details-scroll .kanban-detail-field-medium {
+    grid-column: 1 / -1;
   }
 }

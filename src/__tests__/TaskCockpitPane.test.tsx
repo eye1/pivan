@@ -380,7 +380,25 @@ describe("TaskCockpitPane — with data", () => {
       progressPercent: 10,
       goalText: "Reuse Kanban detail rendering inside Cockpit.",
       whatsLeftText: "Phase 3 — Implement Cockpit Details tab.",
-      kanban: kanbanMetadata(),
+      kanban: kanbanMetadata({
+        scheduler: {
+          runState: "needs-operator",
+          runId: "workflow-20260620-0900",
+          attempt: 1,
+          controller: "gui-kanban-one-click",
+          taskPath: "/ws/epics/E0007/T347-cockpit-details-tab-kanban-reuse",
+          version: "v1",
+          piSession: "kanban-task-workflow-20260620-0900 cockpit:9",
+          executionModel: "openai/gpt-5.5 (App Settings default)",
+          started: "2026-06-20 09:00",
+          deadline: "2026-06-20 09:30",
+          lastHeartbeat: "2026-06-20 09:10",
+          pauseRequested: null,
+          stopRequested: null,
+          stopReason: null,
+          lastOutcome: "Waiting for operator review after successful validation.",
+        },
+      }),
     });
 
     renderCockpit({
@@ -403,12 +421,44 @@ describe("TaskCockpitPane — with data", () => {
           },
         },
       },
+      ciMonitor: {
+        recordsByTaskPath: {
+          [task.path]: {
+            taskPath: task.path,
+            prRef: "#347",
+            prUrl: "https://github.com/spletnik/repohub-gui/pull/347",
+            prNumber: 347,
+            headRefName: "e0007-t347-cockpit-details-tab-kanban-reuse",
+            state: "passed",
+            summary: "11 checks passed",
+            checkedAt: "2026-06-20T09:11:00Z",
+            failingChecks: [],
+            pendingChecks: [],
+            error: null,
+          },
+        },
+      },
     });
 
     fireEvent.click(screen.getByRole("button", { name: /Details/i }));
     const detail = screen.getByLabelText("Cockpit task detail");
     const detailContent = within(detail).getByLabelText("Cockpit task detail content");
     expect(detailContent.classList.contains("kanban-detail-content-cockpit")).toBe(true);
+    const executionModelField = within(detail)
+      .getByText("Execution model")
+      .closest(".kanban-detail-field") as HTMLElement;
+    const ciMonitorField = within(detail)
+      .getByText("CI monitor")
+      .closest(".kanban-detail-field") as HTMLElement;
+    const piSessionField = within(detail)
+      .getByText("Pi session")
+      .closest(".kanban-detail-field") as HTMLElement;
+    expect(executionModelField.classList.contains("kanban-detail-field-medium")).toBe(true);
+    expect(executionModelField.classList.contains("kanban-detail-field-wide")).toBe(false);
+    expect(ciMonitorField.classList.contains("kanban-detail-field-medium")).toBe(true);
+    expect(ciMonitorField.classList.contains("kanban-detail-field-wide")).toBe(false);
+    expect(piSessionField.classList.contains("kanban-detail-field-medium")).toBe(true);
+    expect(piSessionField.classList.contains("kanban-detail-field-wide")).toBe(false);
     expect(detail.textContent).toContain("Task brief");
     expect(detail.textContent).toContain("Reuse Kanban detail rendering inside Cockpit.");
     expect(detail.textContent).not.toContain("What's left:");
@@ -430,8 +480,16 @@ describe("TaskCockpitPane — with data", () => {
     expect(detail.textContent).toContain("Review and branch context");
     expect(detail.textContent).toContain("Repo");
     expect(detail.textContent).toContain("Base branch");
+    const featureBranchLabel = within(detail).getByText("Feature branch");
+    const taskBacklinkLabel = within(detail).getByText("Task backlink in PR");
     expect(detail.textContent).toContain("Feature branch");
     expect(detail.textContent).toContain("Task backlink in PR");
+    expect(
+      Boolean(
+        taskBacklinkLabel.compareDocumentPosition(featureBranchLabel) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
     expect(detail.textContent).not.toContain("Dirty state");
     expect(detail.textContent).toContain("e0007-t347-cockpit-details-tab-kanban-reuse");
     expect(

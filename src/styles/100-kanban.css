@@ -290,6 +290,11 @@
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
 }
 
+.kanban-detail-metadata-grid,
+.kanban-detail-branch-grid {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+}
+
 .kanban-detail-field {
   min-width: 0;
   display: flex;
@@ -303,6 +308,14 @@
 }
 
 .kanban-detail-field-wide {
+  grid-column: 1 / -1;
+}
+
+.kanban-detail-field-medium {
+  grid-column: span 2;
+}
+
+.kanban-detail-content-kanban .kanban-detail-field-medium {
   grid-column: 1 / -1;
 }
 
@@ -773,5 +786,11 @@
 
   .kanban-detail-scroll {
     max-height: 240px;
+  }
+}
+
+@media (max-width: 760px) {
+  .kanban-detail-field-medium {
+    grid-column: 1 / -1;
   }
 }

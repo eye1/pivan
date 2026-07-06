@@ -183,7 +183,7 @@ export function KanbanTaskDetailContent({
         <p className="kanban-next-action-callout">{nextActionText}</p>
         <dl className="kanban-detail-grid kanban-detail-metadata-grid">
           <DetailField label="Run state">{schedulerState}</DetailField>
-          <DetailField label="Execution model" className="kanban-detail-field-wide">
+          <DetailField label="Execution model" className="kanban-detail-field-medium">
             {metadataText(scheduler?.executionModel)}
           </DetailField>
           <DetailField label="Last outcome" className="kanban-detail-field-wide">
@@ -214,7 +214,7 @@ export function KanbanTaskDetailContent({
               </span>
             </span>
           </DetailField>
-          <DetailField label="CI monitor" className="kanban-detail-field-wide">
+          <DetailField label="CI monitor" className="kanban-detail-field-medium">
             {ciMonitorRecord ? (
               <span
                 className={ciMonitorRecord.state === "failed" ? "kanban-error-text" : undefined}
@@ -226,7 +226,7 @@ export function KanbanTaskDetailContent({
               "No monitor result yet"
             )}
           </DetailField>
-          <DetailField label="Pi session" className="kanban-detail-field-wide">
+          <DetailField label="Pi session" className="kanban-detail-field-medium">
             {metadataText(scheduler?.piSession ?? traceability.reason)}
           </DetailField>
           <DetailField
@@ -302,13 +302,13 @@ export function KanbanTaskDetailContent({
         <dl className="kanban-detail-grid kanban-detail-branch-grid">
           <DetailField label="Repo">{branchPr.repoLabel}</DetailField>
           <DetailField label="Base branch">{branchPr.baseBranch}</DetailField>
+          <DetailField label="Task backlink in PR">{branchPr.prTaskLinkLabel}</DetailField>
           <DetailField
             label="Feature branch"
             className="kanban-detail-field-wide kanban-detail-field-noisy"
           >
             {branchPr.featureBranch}
           </DetailField>
-          <DetailField label="Task backlink in PR">{branchPr.prTaskLinkLabel}</DetailField>
         </dl>
       </section>
 
