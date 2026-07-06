@@ -192,6 +192,7 @@ describe("Pi RPC event router", () => {
       state: {
         turnActiveRef: { current: false },
         turnIdleSettledRef: { current: false },
+        pendingKanbanCostRefreshRef: { current: false },
         toolInfoMap: new Map(),
         seenFileEditedRecordIds: new Set(),
         getCompactionActive: () => compactionActive,

@@ -7,7 +7,9 @@ import {
   buildSingleCardDispatcherPrompt,
   deriveKanbanSessionTraceability,
   deriveSingleCardDispatcherEligibility,
+  formatSchedulerSessionCost,
 } from "../lib/kanbanScheduler";
+import { updateKanbanSchedulerSessionCostContent } from "../lib/kanbanMetadataWriter";
 import { renderSingleCardDispatcherPrompt } from "../promptTemplates/kanbanDispatcherPrompt";
 import { buildKanbanRunningResumePrompt } from "../promptTemplates/kanbanHandoffPrompts";
 import { makeTaskSummary } from "./factories";
@@ -58,6 +60,53 @@ function task(overrides: Partial<TaskSummary> = {}) {
 describe("kanbanScheduler", () => {
   it("allows one explicit Dispatcher-managed A1/A2 non-operator lane card", () => {
     expect(deriveSingleCardDispatcherEligibility(task())).toEqual({ eligible: true, reasons: [] });
+  });
+
+  it("formats dispatcher session cost for shared Details", () => {
+    expect(formatSchedulerSessionCost(null)).toBe("not recorded");
+    expect(formatSchedulerSessionCost(0)).toBe("$0.00");
+    expect(formatSchedulerSessionCost(0.004321)).toBe("$0.004321");
+    expect(formatSchedulerSessionCost(2.5)).toBe("$2.50");
+  });
+
+  it("updates dispatcher scheduler cost in kanban.md without changing trace content", () => {
+    const existing = `# Kanban Metadata — T148 pi-rpc-scheduler-poc
+
+## Scheduler
+
+**Run state:** running
+**Run ID:** workflow-1
+**Controller:** gui-kanban-one-click
+**Pi session:** kanban-task-workflow-1 cockpit:7
+**Execution model:** openai/gpt-5 (App Settings default)
+**Last outcome:** Pi RPC session started
+`;
+
+    const updated = updateKanbanSchedulerSessionCostContent({
+      existingKanbanContent: existing,
+      cost: 0.0123,
+      runId: "workflow-1",
+      rpcSessionId: "kanban-task-workflow-1",
+    });
+
+    expect(updated).toContain("**Session cost (USD):** 0.0123");
+    expect(updated).not.toContain("Kanban dispatcher workflow");
+    expect(
+      updateKanbanSchedulerSessionCostContent({
+        existingKanbanContent: updated,
+        cost: 0.0123,
+        runId: "workflow-1",
+        rpcSessionId: "kanban-task-workflow-1",
+      }),
+    ).toBe(updated);
+    expect(
+      updateKanbanSchedulerSessionCostContent({
+        existingKanbanContent: existing,
+        cost: 0.5,
+        runId: "workflow-other",
+        rpcSessionId: "kanban-task-workflow-1",
+      }),
+    ).toBe(existing);
   });
 
   it("blocks unfinalized task-creation stubs from dispatcher Start", () => {

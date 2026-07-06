@@ -67,6 +67,7 @@ pub(crate) struct KanbanScheduler {
     pi_session_path: Option<String>,
     continuation_of: Option<String>,
     execution_model: Option<String>,
+    session_cost_usd: Option<f64>,
     started: Option<String>,
     deadline: Option<String>,
     last_heartbeat: Option<String>,
@@ -90,6 +91,7 @@ impl KanbanScheduler {
             pi_session_path: None,
             continuation_of: None,
             execution_model: None,
+            session_cost_usd: None,
             started: None,
             deadline: None,
             last_heartbeat: None,
@@ -112,6 +114,7 @@ impl KanbanScheduler {
             || self.pi_session_path.is_some()
             || self.continuation_of.is_some()
             || self.execution_model.is_some()
+            || self.session_cost_usd.is_some()
             || self.started.is_some()
             || self.deadline.is_some()
             || self.last_heartbeat.is_some()
@@ -545,6 +548,9 @@ fn assign_kanban_metadata_field(
         ("scheduler", "execution model") | ("scheduler", "pi model") => {
             scheduler_mut(metadata).execution_model = Some(value)
         }
+        ("scheduler", "session cost (usd)") | ("scheduler", "session cost") => {
+            scheduler_mut(metadata).session_cost_usd = parse_scheduler_cost_usd(&value)
+        }
         ("scheduler", "started") => scheduler_mut(metadata).started = Some(value),
         ("scheduler", "deadline") => scheduler_mut(metadata).deadline = Some(value),
         ("scheduler", "last heartbeat") => scheduler_mut(metadata).last_heartbeat = Some(value),
@@ -601,6 +607,22 @@ fn parse_selected_bool(value: &str) -> bool {
         normalize_label(value).as_str(),
         "selected" | "true" | "yes" | "on" | "required" | "enabled"
     )
+}
+
+fn parse_scheduler_cost_usd(value: &str) -> Option<f64> {
+    let normalized = value
+        .trim()
+        .replace(['$', ','], "")
+        .replace("USD", "")
+        .replace("usd", "")
+        .trim()
+        .to_string();
+    let cost = normalized.parse::<f64>().ok()?;
+    if cost.is_finite() && cost >= 0.0 {
+        Some(cost)
+    } else {
+        None
+    }
 }
 
 fn pushback_mut(metadata: &mut KanbanMetadata) -> &mut KanbanPushback {
@@ -819,6 +841,7 @@ mod tests {
 **Pi session path:** /Users/test/.pi/agent/sessions/ws/pi-session-123.jsonl
 **Continuation of:** old-pi-session cockpit:5
 **Execution model:** openai/gpt-5 (explicit Start override)
+**Session cost (USD):** $0.0123
 **Started:** 2026-06-05 10:15
 **Deadline:** 2026-06-05 10:45
 **Last heartbeat:** 2026-06-05 10:20
@@ -925,6 +948,7 @@ mod tests {
             scheduler.execution_model.as_deref(),
             Some("openai/gpt-5 (explicit Start override)")
         );
+        assert_eq!(scheduler.session_cost_usd, Some(0.0123));
         assert_eq!(scheduler.started.as_deref(), Some("2026-06-05 10:15"));
         assert_eq!(scheduler.deadline.as_deref(), Some("2026-06-05 10:45"));
         assert_eq!(

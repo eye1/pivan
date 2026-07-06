@@ -50,6 +50,7 @@ import {
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
+import { persistKanbanSchedulerSessionCost } from "../store/thunks/kanbanThunks";
 import type { PiRpcEventSetters } from "./usePiRpcEvents";
 import {
   compactionLabel,
@@ -63,6 +64,7 @@ interface PiRpcEventRouterState {
   turnIdleSettledRef: MutableRefObject<boolean>;
   toolInfoMap: PiRpcToolInfoMap;
   seenFileEditedRecordIds: Set<string>;
+  pendingKanbanCostRefreshRef: MutableRefObject<boolean>;
   getCompactionActive: () => boolean;
   setCompactionActive: (active: boolean) => void;
 }
@@ -339,7 +341,9 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
 
     handleDone(payload: PiRpcDonePayload) {
       if (!shouldHandle(payload.sessionId)) return;
+      state.pendingKanbanCostRefreshRef.current = true;
       settleTurnDone(payload.sessionId);
+      refreshPiRpcStats(payload.sessionId);
       runGitSync("turn-done");
     },
 
@@ -381,6 +385,19 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
     handleResponse(payload: PiRpcResponsePayload) {
       if (!shouldHandle(payload.sessionId)) return;
       handlePiRpcResponse({ payload, sessionId, dispatch, setters, setRpcCommands });
+      if (payload.command !== "get_session_stats" || !state.pendingKanbanCostRefreshRef.current) {
+        return;
+      }
+      state.pendingKanbanCostRefreshRef.current = false;
+      const stats = payload.data as { cost?: number } | null;
+      if (cockpitSessionId === null || typeof stats?.cost !== "number") return;
+      void dispatch(
+        persistKanbanSchedulerSessionCost({
+          cockpitSessionId,
+          rpcSessionId: payload.sessionId,
+          cost: stats.cost,
+        }),
+      );
     },
 
     handleError(payload: PiRpcErrorPayload) {

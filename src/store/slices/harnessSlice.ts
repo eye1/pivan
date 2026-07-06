@@ -15,6 +15,7 @@ interface PiRpcSessionContext {
   taskId: string;
   taskSlug: string;
   taskPath: string;
+  version?: string | null;
 }
 
 type PiRpcSessionContextInput = Omit<PiRpcSessionContext, "cockpitSessionId" | "rpcSessionId">;
@@ -157,6 +158,7 @@ export const harnessSlice = createSlice({
             rpcSessionId: action.payload.rpcSessionId,
             runId: context.runId ?? null,
             epicId: context.epicId ?? null,
+            ...(context.version ? { version: context.version } : {}),
           };
         }
       }

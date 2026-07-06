@@ -9,6 +9,7 @@ import {
   buildKanbanTransitionFiles,
   type KanbanTransitionRequest,
 } from "../../lib/kanbanTransition";
+import { updateKanbanSchedulerSessionCostContent } from "../../lib/kanbanMetadataWriter";
 import { formatError } from "../../lib/format";
 import { formatTaskPiSessionLabel } from "../../lib/piSessionTaskLabel";
 import { applyDefaultPiModelPreference, formatPiModelLabel } from "../../lib/defaultPiModel";
@@ -88,6 +89,7 @@ function kanbanPiSessionContext(task: TaskSummary, runId: string) {
     taskId: task.id,
     taskSlug: task.slug,
     taskPath: task.path,
+    version: task.latestVersion,
   };
 }
 
@@ -454,6 +456,35 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
       dispatch(workspaceErrorSet(message));
       return rejectWithValue(message);
     }
+  },
+);
+
+export const persistKanbanSchedulerSessionCost = createAsyncThunk<
+  void,
+  { cockpitSessionId: number; rpcSessionId: string; cost: number }
+>(
+  "kanban/persistSchedulerSessionCost",
+  async ({ cockpitSessionId, rpcSessionId, cost }, { dispatch, getState }) => {
+    const state = getState() as RootState;
+    const context = state.harness.piRpcSessionContextByCockpitId?.[cockpitSessionId];
+    if (!context?.taskPath || !context.runId || !context.version) return;
+    if (context.rpcSessionId !== rpcSessionId) return;
+
+    const kanbanPath = `${context.taskPath}/${context.version}/kanban.md`;
+    const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
+    if (existingKanbanContent === null) return;
+
+    const nextKanbanContent = updateKanbanSchedulerSessionCostContent({
+      existingKanbanContent,
+      cost,
+      runId: context.runId,
+      rpcSessionId,
+    });
+    if (nextKanbanContent === existingKanbanContent) return;
+
+    await writeWorkspaceFile(kanbanPath, nextKanbanContent);
+    await dispatch(refreshWorkspaceSummary()).unwrap();
+    dispatch(workspaceErrorSet(null));
   },
 );
 

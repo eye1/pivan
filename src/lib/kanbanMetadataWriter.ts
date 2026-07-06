@@ -130,6 +130,36 @@ function getSectionField(content: string, sectionTitle: string, label: string): 
   return line ? normalizeSingleLine(line.slice(targetPrefix.length)) : null;
 }
 
+function formatSchedulerCostFieldValue(cost: number): string | null {
+  if (!Number.isFinite(cost) || cost < 0) return null;
+  if (cost === 0) return "0";
+  return cost.toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
+}
+
+export function updateKanbanSchedulerSessionCostContent({
+  existingKanbanContent,
+  cost,
+  runId,
+  rpcSessionId,
+}: {
+  existingKanbanContent: string;
+  cost: number;
+  runId: string;
+  rpcSessionId: string;
+}): string {
+  const costValue = formatSchedulerCostFieldValue(cost);
+  if (costValue === null) return existingKanbanContent;
+  if (getSectionField(existingKanbanContent, "Scheduler", "Run ID") !== runId) {
+    return existingKanbanContent;
+  }
+  const piSession = getSectionField(existingKanbanContent, "Scheduler", "Pi session") ?? "";
+  if (!piSession.split(/\s+/).includes(rpcSessionId)) return existingKanbanContent;
+
+  const lines = existingKanbanContent.trimEnd().split("\n");
+  setSectionField(lines, "Scheduler", "Session cost (USD)", costValue);
+  return lines.join("\n").trimEnd() + "\n";
+}
+
 function succeededTerminalHandoffSignal(request: EffectiveSchedulerRequest) {
   return [
     request.evidence,

@@ -85,6 +85,8 @@ export function usePiRpcEvents(
   const turnActiveRef = useRef(false);
   /** De-dupe idle settlement for the same completed turn. */
   const turnIdleSettledRef = useRef(false);
+  /** Persist Kanban dispatcher session cost only for the stats response requested at turn completion. */
+  const pendingKanbanCostRefreshRef = useRef(false);
   /** Track tool metadata by tool use ID for reliable tool-result annotation. */
   const toolInfoMapRef = useRef<PiRpcToolInfoMap>(new Map());
   /** File-edited is emitted before tool-result for GUI-owned edit/write calls; skip duplicate result ingestion. */
@@ -136,6 +138,7 @@ export function usePiRpcEvents(
     /* Reset turn guards on session switch */
     turnActiveRef.current = false;
     turnIdleSettledRef.current = false;
+    pendingKanbanCostRefreshRef.current = false;
 
     const notifyGitSyncIssue = (message: string) => {
       dispatch(
@@ -203,6 +206,7 @@ export function usePiRpcEvents(
       state: {
         turnActiveRef,
         turnIdleSettledRef,
+        pendingKanbanCostRefreshRef,
         toolInfoMap: toolInfoMapRef.current,
         seenFileEditedRecordIds: seenFileEditedRecordIdsRef.current,
         getCompactionActive: () => compactionActive,

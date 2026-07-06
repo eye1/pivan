@@ -390,6 +390,7 @@ describe("TaskCockpitPane — with data", () => {
           version: "v1",
           piSession: "kanban-task-workflow-20260620-0900 cockpit:9",
           executionModel: "openai/gpt-5.5 (App Settings default)",
+          sessionCostUsd: 0.004321,
           started: "2026-06-20 09:00",
           deadline: "2026-06-20 09:30",
           lastHeartbeat: "2026-06-20 09:10",
@@ -447,6 +448,9 @@ describe("TaskCockpitPane — with data", () => {
     const executionModelField = within(detail)
       .getByText("Execution model")
       .closest(".kanban-detail-field") as HTMLElement;
+    const costField = within(detail)
+      .getByText("Session cost")
+      .closest(".kanban-detail-field") as HTMLElement;
     const ciMonitorField = within(detail)
       .getByText("CI monitor")
       .closest(".kanban-detail-field") as HTMLElement;
@@ -455,6 +459,8 @@ describe("TaskCockpitPane — with data", () => {
       .closest(".kanban-detail-field") as HTMLElement;
     expect(executionModelField.classList.contains("kanban-detail-field-medium")).toBe(true);
     expect(executionModelField.classList.contains("kanban-detail-field-wide")).toBe(false);
+    expect(costField.classList.contains("kanban-detail-field-medium")).toBe(true);
+    expect(costField.textContent).toContain("$0.004321");
     expect(ciMonitorField.classList.contains("kanban-detail-field-medium")).toBe(true);
     expect(ciMonitorField.classList.contains("kanban-detail-field-wide")).toBe(false);
     expect(piSessionField.classList.contains("kanban-detail-field-medium")).toBe(true);

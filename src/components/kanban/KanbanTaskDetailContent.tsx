@@ -7,6 +7,7 @@ import {
   deriveKanbanSessionTraceability,
   deriveSingleCardDispatcherEligibility,
   formatSchedulerRunState,
+  formatSchedulerSessionCost,
 } from "../../lib/kanbanScheduler";
 import { deriveStartWorkflowEligibility } from "../../lib/kanbanWorkflow";
 import { CardSignalBadges } from "./KanbanCardView";
@@ -185,6 +186,9 @@ export function KanbanTaskDetailContent({
           <DetailField label="Run state">{schedulerState}</DetailField>
           <DetailField label="Execution model" className="kanban-detail-field-medium">
             {metadataText(scheduler?.executionModel)}
+          </DetailField>
+          <DetailField label="Session cost" className="kanban-detail-field-medium">
+            {formatSchedulerSessionCost(scheduler?.sessionCostUsd)}
           </DetailField>
           <DetailField label="Last outcome" className="kanban-detail-field-wide">
             {metadataText(scheduler?.lastOutcome)}

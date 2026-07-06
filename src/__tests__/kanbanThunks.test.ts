@@ -4,10 +4,11 @@ import type { AppDispatch } from "../store/store";
 import { createTestStore } from "./factories/store";
 import { makeTaskSummary } from "./factories";
 import {
+  persistKanbanSchedulerSessionCost,
   resumeKanbanSchedulerDispatcher,
   startKanbanSchedulerDispatcher,
 } from "../store/thunks/kanbanThunks";
-import { createWorkspaceFile } from "../services/workspace";
+import { createWorkspaceFile, readWorkspaceFile, writeWorkspaceFile } from "../services/workspace";
 import {
   piRpcBuildKanbanSessionPath,
   piRpcGetAvailableModelsSnapshot,
@@ -144,6 +145,12 @@ function latestKanbanCreateContent() {
 describe("kanbanThunks — scheduler dispatchers", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(readWorkspaceFile).mockImplementation(async (path: string) => {
+      if (path.endsWith("trace.md")) return "# Trace\n";
+      throw new Error(`missing ${path}`);
+    });
+    vi.mocked(writeWorkspaceFile).mockResolvedValue(undefined);
+    vi.mocked(createWorkspaceFile).mockResolvedValue("/ws/kanban.md");
     vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValue({ models: [] });
     vi.mocked(piRpcGetSettingsSnapshot).mockResolvedValue({
       settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
@@ -165,6 +172,77 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       entries: [],
     });
     mockProcessTaskActivatedForLivePiRpcSession.mockClear();
+  });
+
+  it("persists dispatcher session cost to kanban.md without appending trace.md", async () => {
+    const kanban = `# Kanban Metadata — T207 kanban-cockpit-open-resume-fixes
+
+## Scheduler
+
+**Run state:** running
+**Run ID:** workflow-1
+**Controller:** gui-kanban-one-click
+**Pi session:** kanban-task-workflow-1 cockpit:7
+**Execution model:** openai/gpt-5 (App Settings default)
+**Last outcome:** Pi RPC session started
+`;
+    vi.mocked(readWorkspaceFile).mockImplementation(async (path: string) => {
+      if (path.endsWith("kanban.md")) return kanban;
+      if (path.endsWith("trace.md")) return "# Trace\n";
+      throw new Error(`missing ${path}`);
+    });
+    const store = createTestStore({
+      harness: {
+        sessionStatuses: {},
+        sessionActivity: {},
+        liveCockpitSessionId: 7,
+        piRpcSessionIds: [7],
+        piRpcSessionIdByCockpitId: { 7: "kanban-task-workflow-1" },
+        piRpcSessionLabelByCockpitId: {},
+        piRpcSessionContextByCockpitId: {
+          7: {
+            cockpitSessionId: 7,
+            rpcSessionId: "kanban-task-workflow-1",
+            runId: "workflow-1",
+            epicId: "E0007",
+            taskId: "T207",
+            taskSlug: "kanban-cockpit-open-resume-fixes",
+            taskPath: "/ws/epics/E0007-repohub-gui/T207-kanban-cockpit-open-resume-fixes",
+            version: "v1",
+          },
+        },
+      },
+    });
+
+    await store.dispatch(
+      persistKanbanSchedulerSessionCost({
+        cockpitSessionId: 7,
+        rpcSessionId: "kanban-task-workflow-1",
+        cost: 0.0456,
+      }),
+    );
+
+    expect(writeWorkspaceFile).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(writeWorkspaceFile).mock.calls[0][0]).toContain("/v1/kanban.md");
+    expect(vi.mocked(writeWorkspaceFile).mock.calls[0][1]).toContain(
+      "**Session cost (USD):** 0.0456",
+    );
+    expect(vi.mocked(writeWorkspaceFile).mock.calls[0][0]).not.toContain("trace.md");
+  });
+
+  it("does not persist cost for a manual/non-dispatcher Pi RPC session", async () => {
+    vi.mocked(readWorkspaceFile).mockResolvedValue("# Kanban\n");
+    const store = createTestStore();
+
+    await store.dispatch(
+      persistKanbanSchedulerSessionCost({
+        cockpitSessionId: 9,
+        rpcSessionId: "manual-session",
+        cost: 1.23,
+      }),
+    );
+
+    expect(writeWorkspaceFile).not.toHaveBeenCalled();
   });
 
   it("writes selected Start task HITL gates to kanban.md and the initial prompt", async () => {

@@ -224,6 +224,19 @@ export function formatSchedulerRunState(value: string | null | undefined) {
   return normalized ? normalized : "idle";
 }
 
+export function formatSchedulerSessionCost(value: number | null | undefined) {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < 0) {
+    return "not recorded";
+  }
+  const smallNonZeroCost = value > 0 && value < 0.01;
+  return new Intl.NumberFormat("en-US", {
+    style: "currency",
+    currency: "USD",
+    minimumFractionDigits: smallNonZeroCost ? 4 : 2,
+    maximumFractionDigits: smallNonZeroCost ? 6 : 2,
+  }).format(value);
+}
+
 export function createSchedulerRunId(date = new Date()) {
   const pad = (value: number) => String(value).padStart(2, "0");
   return `workflow-${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}-${pad(
