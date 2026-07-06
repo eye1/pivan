@@ -563,7 +563,7 @@ export function EditorArea() {
           <div className="editor-toolbar-group">
             {/* Guided task creation */}
             <button
-              className={`editor-action-btn${showGuidedCreateTask ? " active" : ""}`}
+              className={`editor-action-btn editor-action-btn--icon-shortcut${showGuidedCreateTask ? " active" : ""}`}
               onClick={openGuidedCreateTask}
               title="Create task (⌘⇧T)"
               aria-label="Create task"
@@ -583,16 +583,22 @@ export function EditorArea() {
                 <rect x="2.75" y="2.75" width="10.5" height="10.5" rx="2" />
                 <path d="M8 5.25v5.5M5.25 8h5.5" />
               </svg>
+              <span className="editor-action-shortcut" aria-hidden="true">
+                ⌘⇧T
+              </span>
             </button>
 
             <button
-              className="editor-action-btn"
+              className="editor-action-btn editor-action-btn--icon-shortcut"
               onClick={handleNewPiSession}
               disabled={!canOpenPiSession}
               title="New Pi Session (⌘⇧N)"
               aria-label="New Pi Session"
             >
               🤖
+              <span className="editor-action-shortcut" aria-hidden="true">
+                ⌘⇧N
+              </span>
             </button>
 
             {showKanbanBoard ? (
