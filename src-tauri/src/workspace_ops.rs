@@ -2261,6 +2261,7 @@ mod tests {
 
         assert_eq!(summary.root, target.display().to_string());
         assert!(target.join("AGENTS.md").is_file());
+        assert!(target.join(".agents/skills/bash-cli/SKILL.md").is_file());
         assert!(target.join(".agents/skills/rh-task/SKILL.md").is_file());
         assert!(target
             .join("epics/E0001-harness-improvements/INDEX.md")
@@ -2323,6 +2324,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         write_required_template_files(dir.path());
         fs::remove_file(dir.path().join("AGENTS.md")).unwrap();
+        fs::remove_file(dir.path().join(".agents/skills/bash-cli/SKILL.md")).unwrap();
         fs::write(
             dir.path().join(".agents/skills/rh-task/SKILL.md"),
             "old task skill",
@@ -2332,7 +2334,12 @@ mod tests {
         let report = check_workspace_template_drift(dir.path());
 
         assert!(report.has_required_drift());
-        assert_eq!(report.missing_required_files, vec!["AGENTS.md".to_string()]);
+        assert!(report
+            .missing_required_files
+            .contains(&"AGENTS.md".to_string()));
+        assert!(report
+            .missing_required_files
+            .contains(&".agents/skills/bash-cli/SKILL.md".to_string()));
         assert_eq!(
             report.changed_required_files,
             vec![".agents/skills/rh-task/SKILL.md".to_string()]

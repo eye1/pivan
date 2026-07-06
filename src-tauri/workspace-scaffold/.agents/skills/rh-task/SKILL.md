@@ -53,6 +53,8 @@ After any meaningful change or discovery, update task state before the next majo
 
 **Output budget:** before broad reads/searches or validation/CI commands, prefer scoped paths, counts/file lists, `read` offsets/limits, and compact grep/log excerpts. If full raw output is needed for evidence or debugging, redirect it to `tmp/` or an artifact file and summarize only the actionable slice in chat/task state. Do not suppress full output when it is genuinely needed; make the large result intentional and bounded.
 
+**Bash/CLI construction:** quote paths/arguments and avoid raw markdown/backticks in shell strings; use `read`, a single-quoted here-doc, or a temp script when command bodies contain docs text, quotes, braces, or backticks. Load `bash-cli` for non-trivial shell pipelines, inline scripts, generated commands, or command-composition retries.
+
 - code/docs/files changed
 - validation passed/failed or repo/PR/branch state changed
 - plan or scope changed

@@ -142,7 +142,7 @@ if [ ! -d "$ROOT_DIR/epics" ] || [ ! -f "$ROOT_DIR/AGENTS.md" ] || [ ! -f "$ROOT
 fi
 
 info "Checking operator prerequisites"
-need_command git "install Git and configure GitHub SSH or HTTPS/GitHub CLI access"
+need_command git "install Git and configure GitHub SSH access"
 need_command pi "install Pi CLI; if using npm, install Node 22 then: npm install -g @earendil-works/pi-coding-agent"
 optional_command gh "install GitHub CLI for PR/CI workflow: https://cli.github.com/"
 

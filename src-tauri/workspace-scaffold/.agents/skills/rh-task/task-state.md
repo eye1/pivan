@@ -16,12 +16,12 @@ Capture a finding when any category applies:
 
 - **Operator-visible disruption:** operator correction/redirect, repeated clarification, wrong task or Kanban state, blocked task creation/close, or manual cleanup the operator had to notice.
 - **Workflow/tooling breakdown:** denied/failed helper path, retried command because the prescribed path was wrong, stale/contradictory guidance, missing helper behavior, or harness rules forcing non-obvious manual work.
-- **Hidden avoidable overhead:** long-running or excessive tool-call sequences, broad rediscovery scans, avoidable waits/polls, repeated large/context-polluting tool-result dumps, or repeated mechanical setup that a better rule/helper/template could predictably shorten.
+- **Hidden avoidable overhead:** long-running or excessive tool-call sequences, broad rediscovery scans, avoidable waits/polls, repeated large/context-polluting tool-result dumps, repeated bash command-composition retries from raw markdown/backticks, unquoted paths, or malformed inline scripts, or repeated mechanical setup that a better rule/helper/template could predictably shorten.
 - **Duplicated work / repeated rediscovery:** the agent redoes prior analysis, re-finds routing facts, or repeats context gathering because durable state, indexes, or hot-path guidance are missing or unclear.
 - **Stale-info wrong assumptions:** out-of-date task, repo, branch, PR, command, or summary information leads the agent to a wrong assumption or unsafe next step.
 - **Learning worth codifying:** the task exposes a reusable process/harness improvement opportunity even if execution ultimately succeeds.
 
-Hidden friction does not require an operator-visible correction. If a better harness rule/helper would predictably prevent the drag across future sessions, record and route it. For repeated large tool results, include the source pattern (for example broad read/search, validation log, CI log flood), why a bounded excerpt/artifact would have sufficed, and route to an existing output-budget task when one covers it.
+Hidden friction does not require an operator-visible correction. If a better harness rule/helper would predictably prevent the drag across future sessions, record and route it. For repeated command-composition retries, note the unsafe construction pattern and the avoided safer form (often covered by `bash-cli`); for repeated large tool results, include the source pattern (for example broad read/search, validation log, CI log flood), why a bounded excerpt/artifact would have sufficed, and route to an existing output-budget task when one covers it.
 
 When findings exist, append them to task-local `vN/friction.md` instead of `trace.md`. If there are no findings, do not create or update `friction.md`; an existing file remains unchanged.
 
