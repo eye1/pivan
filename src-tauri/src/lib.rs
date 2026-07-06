@@ -511,24 +511,65 @@ fn start_ci_monitor_scheduler(
     state: State<CiMonitorSchedulerState>,
     request: ci_monitor_ops::CiMonitorStartRequest,
 ) -> Result<(), String> {
-    let (stop_tx, stop_rx) = ci_monitor_ops::scheduler_channel();
+    let (command_tx, command_rx) = ci_monitor_ops::scheduler_channel();
     let interval = ci_monitor_ops::scheduler_interval(&request);
     {
         let mut scheduler = state
             .lock()
             .map_err(|err| format!("Failed to lock CI monitor scheduler: {err}"))?;
-        scheduler.replace(stop_tx);
+        scheduler.replace(command_tx);
     }
 
-    tauri::async_runtime::spawn_blocking(move || loop {
-        let snapshot = ci_monitor_ops::query_ci_monitor_snapshot(request.clone());
-        let _ = app.emit("ci-monitor:snapshot", snapshot);
-        match stop_rx.recv_timeout(interval) {
-            Ok(_) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut last_started: Option<std::time::Instant> = None;
+        loop {
+            if let Some(last) = last_started {
+                let elapsed = last.elapsed();
+                if elapsed < interval {
+                    match command_rx.recv_timeout(interval - elapsed) {
+                        Ok(ci_monitor_ops::CiMonitorSchedulerCommand::Stop)
+                        | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                        Ok(ci_monitor_ops::CiMonitorSchedulerCommand::RunRequested)
+                        | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                    }
+                }
+            }
+            let mut stop_requested = false;
+            loop {
+                match command_rx.try_recv() {
+                    Ok(ci_monitor_ops::CiMonitorSchedulerCommand::RunRequested) => continue,
+                    Ok(ci_monitor_ops::CiMonitorSchedulerCommand::Stop) => {
+                        stop_requested = true;
+                        break;
+                    }
+                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
+                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                        stop_requested = true;
+                        break;
+                    }
+                }
+            }
+            if stop_requested {
+                break;
+            }
+            last_started = Some(std::time::Instant::now());
+            let snapshot = ci_monitor_ops::query_ci_monitor_snapshot(request.clone());
+            let _ = app.emit("ci-monitor:snapshot", snapshot);
+
+            match command_rx.recv_timeout(interval) {
+                Ok(ci_monitor_ops::CiMonitorSchedulerCommand::Stop)
+                | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+                Ok(ci_monitor_ops::CiMonitorSchedulerCommand::RunRequested)
+                | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            }
         }
     });
     Ok(())
+}
+
+#[tauri::command]
+fn request_ci_monitor_run(state: State<CiMonitorSchedulerState>) -> Result<(), String> {
+    ci_monitor_ops::request_scheduler_run(&state)
 }
 
 #[tauri::command]
@@ -863,6 +904,7 @@ pub fn run() {
             query_pr_ci_status,
             query_ci_monitor_snapshot,
             start_ci_monitor_scheduler,
+            request_ci_monitor_run,
             stop_ci_monitor_scheduler,
             pi_rpc_start_session,
             pi_rpc_build_kanban_session_path,

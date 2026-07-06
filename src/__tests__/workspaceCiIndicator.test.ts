@@ -4,16 +4,16 @@ import type { WorkspaceCiMonitorRecord } from "../types";
 
 function record(overrides: Partial<WorkspaceCiMonitorRecord> = {}): WorkspaceCiMonitorRecord {
   return {
-    source: "harness-control",
-    repository: "spletnik/km-repo-tasks",
-    branch: "main",
+    source: "local-harness",
+    repository: null,
+    branch: "selected workspace",
     state: "passed",
-    summary: "Harness/control CI passed",
+    summary: "Local harness checks passed: harness validation and script tests",
     checkedAt: "2026-06-19T00:01:00Z",
-    runId: 42,
-    runName: "Harness Guardrails",
-    runUrl: "https://github.com/spletnik/km-repo-tasks/actions/runs/42",
-    headSha: "abc123",
+    runId: null,
+    runName: "Local harness checks",
+    runUrl: null,
+    headSha: null,
     failingChecks: [],
     pendingChecks: [],
     error: null,
@@ -22,104 +22,100 @@ function record(overrides: Partial<WorkspaceCiMonitorRecord> = {}): WorkspaceCiM
 }
 
 describe("describeWorkspaceCiIndicator", () => {
-  it("renders pending workspace CI with current-run navigation", () => {
-    const view = describeWorkspaceCiIndicator(record({ state: "pending" }));
+  it("renders local harness check success without GitHub navigation", () => {
+    const view = describeWorkspaceCiIndicator(record());
 
-    expect(view.label).toBe("CI …");
+    expect(view.label).toBe("Check ✓");
+    expect(view.tone).toBe("muted");
+    expect(view.clickable).toBe(false);
+    expect(view.navigationTarget).toBeNull();
+    expect(view.tooltip).toContain("Local harness check: Local harness checks passed");
+    expect(view.tooltip).toContain("Workspace: selected workspace");
+    expect(view.tooltip).toContain("Navigation: No navigation target available");
+  });
+
+  it("renders pending local harness checks as an inert pending indicator", () => {
+    const view = describeWorkspaceCiIndicator(
+      record({
+        state: "pending",
+        summary: "Local harness checks running",
+        pendingChecks: [
+          { name: "Harness validation", status: "in_progress", conclusion: null, detailsUrl: null },
+        ],
+      }),
+    );
+
+    expect(view.label).toBe("Check …");
     expect(view.tone).toBe("pending");
-    expect(view.clickable).toBe(true);
+    expect(view.clickable).toBe(false);
+    expect(view.navigationTarget).toBeNull();
+    expect(view.tooltip).toContain("Checks: Harness validation");
+  });
+
+  it("renders failing local harness checks with bounded command detail", () => {
+    const view = describeWorkspaceCiIndicator(
+      record({
+        state: "failed",
+        summary: "Local harness checks failed: Script tests",
+        failingChecks: [
+          { name: "Script tests", status: "completed", conclusion: "failure", detailsUrl: null },
+        ],
+        error: "Script tests exited with 1: pytest failed",
+      }),
+    );
+
+    expect(view.label).toBe("Check !");
+    expect(view.tone).toBe("danger");
+    expect(view.ariaLabel).toContain("Local harness check failed");
+    expect(view.tooltip).toContain("Checks: Script tests");
+    expect(view.tooltip).toContain("Error: Script tests exited with 1: pytest failed");
+  });
+
+  it("renders unavailable local harness diagnostics without repository Actions fallback", () => {
+    const view = describeWorkspaceCiIndicator(
+      record({
+        state: "unavailable",
+        summary: "Local harness checks unavailable",
+        error: "Required local check script is missing: scripts/ci/run-script-tests.sh",
+      }),
+    );
+
+    expect(view.label).toBe("Check —");
+    expect(view.tone).toBe("warning");
+    expect(view.clickable).toBe(false);
+    expect(view.navigationTarget).toBeNull();
+    expect(view.tooltip).toContain("Required local check script is missing");
+  });
+
+  it("keeps legacy GitHub-backed harness CI navigation for non-local records", () => {
+    const view = describeWorkspaceCiIndicator(
+      record({
+        source: "harness-control",
+        repository: "spletnik/km-repo-tasks",
+        branch: "main",
+        state: "pending",
+        summary: "Harness/control CI running",
+        runId: 42,
+        runName: "Harness Guardrails",
+        runUrl: "https://github.com/spletnik/km-repo-tasks/actions/runs/42",
+      }),
+    );
+
     expect(view.navigationTarget).toEqual({
       kind: "current-run",
       label: "Open current run",
       url: "https://github.com/spletnik/km-repo-tasks/actions/runs/42",
     });
-    expect(view.tooltip).toContain("Repository/branch: spletnik/km-repo-tasks@main");
-    expect(view.tooltip).toContain("Run/check: Harness Guardrails #42 · —");
-    expect(view.tooltip).toContain(
-      "Navigation: Open current run: https://github.com/spletnik/km-repo-tasks/actions/runs/42",
-    );
+    expect(view.tooltip).toContain("Harness/control CI: Harness/control CI running");
   });
 
-  it("renders completed workspace CI with repository Actions navigation", () => {
-    const view = describeWorkspaceCiIndicator(record());
+  it("keeps missing local status inert", () => {
+    const view = describeWorkspaceCiIndicator(null);
 
-    expect(view.label).toBe("CI ✓");
-    expect(view.tone).toBe("muted");
-    expect(view.clickable).toBe(true);
-    expect(view.navigationTarget).toEqual({
-      kind: "repository-actions",
-      label: "Open repository Actions",
-      url: "https://github.com/spletnik/km-repo-tasks/actions",
-    });
-    expect(view.tooltip).toContain(
-      "Navigation: Open repository Actions: https://github.com/spletnik/km-repo-tasks/actions",
-    );
-  });
-
-  it("renders failing workspace CI as a prominent indicator with check and error detail", () => {
-    const view = describeWorkspaceCiIndicator(
-      record({
-        state: "failed",
-        summary: "Harness/control CI failed: Harness Guardrails",
-        failingChecks: [
-          {
-            name: "Harness Guardrails",
-            status: "completed",
-            conclusion: "failure",
-            detailsUrl: null,
-          },
-        ],
-        error: "guardrail failed",
-      }),
-    );
-
-    expect(view.label).toBe("CI !");
-    expect(view.tone).toBe("danger");
-    expect(view.ariaLabel).toContain("Harness/control CI failed");
-    expect(view.tooltip).toContain("Run/check: Harness Guardrails #42 · Harness Guardrails");
-    expect(view.tooltip).toContain("Error: guardrail failed");
-    expect(view.navigationTarget?.url).toBe("https://github.com/spletnik/km-repo-tasks/actions");
-  });
-
-  it("renders unavailable workspace CI diagnostics with repository Actions navigation when the repo is known", () => {
-    const view = describeWorkspaceCiIndicator(
-      record({
-        state: "unavailable",
-        summary: "Harness/control CI monitor unavailable",
-        runUrl: null,
-        error:
-          "GitHub CLI (`gh`) is not installed. Install and authenticate it: `brew install gh && gh auth login`.",
-      }),
-    );
-
-    expect(view.label).toBe("CI —");
-    expect(view.tone).toBe("warning");
-    expect(view.clickable).toBe(true);
-    expect(view.navigationTarget?.label).toBe("Open repository Actions");
-    expect(view.tooltip).toContain("brew install gh && gh auth login");
-  });
-
-  it("keeps pending workspace CI inert when no active run URL exists", () => {
-    const view = describeWorkspaceCiIndicator(record({ state: "pending", runUrl: null }));
-
+    expect(view.label).toBe("Check ?");
+    expect(view.tone).toBe("unknown");
     expect(view.clickable).toBe(false);
     expect(view.navigationTarget).toBeNull();
-    expect(view.tooltip).toContain("Navigation: No navigation target available");
-  });
-
-  it("keeps missing or malformed repositories inert when no navigation target can be derived", () => {
-    const missing = describeWorkspaceCiIndicator(null);
-    const malformed = describeWorkspaceCiIndicator(
-      record({ repository: "not a slug", runUrl: null }),
-    );
-
-    expect(missing.label).toBe("CI ?");
-    expect(missing.tone).toBe("unknown");
-    expect(missing.clickable).toBe(false);
-    expect(missing.navigationTarget).toBeNull();
-    expect(missing.tooltip).toContain("Checked: not checked yet");
-    expect(missing.tooltip).toContain("Navigation: No navigation target available");
-    expect(malformed.clickable).toBe(false);
-    expect(malformed.navigationTarget).toBeNull();
+    expect(view.tooltip).toContain("Checked: not checked yet");
   });
 });

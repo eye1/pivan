@@ -13,6 +13,10 @@ export function startCiMonitorScheduler(request: StartCiMonitorSchedulerRequest)
   return invoke<void>("start_ci_monitor_scheduler", { request });
 }
 
+export function requestCiMonitorRun() {
+  return invoke<void>("request_ci_monitor_run");
+}
+
 export function stopCiMonitorScheduler() {
   return invoke<void>("stop_ci_monitor_scheduler");
 }

@@ -14,6 +14,7 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import {
+  requestCiMonitorRun,
   startCiMonitorScheduler,
   stopCiMonitorScheduler,
   onCiMonitorSnapshot,
@@ -62,6 +63,14 @@ describe("ciMonitor service wrappers", () => {
     expect(mockInvoke).toHaveBeenCalledWith("start_ci_monitor_scheduler", {
       request: { workspaceRoot: "/ws", trackedPrTasks: [], intervalMs: undefined },
     });
+  });
+
+  it("requestCiMonitorRun invokes request_ci_monitor_run with no payload", async () => {
+    mockInvoke.mockResolvedValueOnce(undefined);
+
+    await requestCiMonitorRun();
+
+    expect(mockInvoke).toHaveBeenCalledWith("request_ci_monitor_run");
   });
 
   it("stopCiMonitorScheduler invokes stop_ci_monitor_scheduler with no payload", async () => {

@@ -87,6 +87,7 @@ function noop() {
     refreshGitData: false,
     refreshDiffPath: null,
     reloadDirectory: null,
+    requestLocalHarnessCheck: false,
   };
 }
 
@@ -175,6 +176,35 @@ describe("computeFileWatchRoutes", () => {
       ).toBe(true);
     });
 
+    it("requests a local harness check for harness-state and script/workflow files", () => {
+      expect(
+        computeFileWatchRoutes(fileEvent(`${ROOT}/README.md`), state()).requestLocalHarnessCheck,
+      ).toBe(true);
+      expect(
+        computeFileWatchRoutes(fileEvent(`${ROOT}/epics/E0001/T001/v1/checklist.md`), state())
+          .requestLocalHarnessCheck,
+      ).toBe(true);
+      expect(
+        computeFileWatchRoutes(fileEvent(`${ROOT}/scripts/ci/run-script-tests.sh`), state())
+          .requestLocalHarnessCheck,
+      ).toBe(true);
+      expect(
+        computeFileWatchRoutes(fileEvent(`${ROOT}/.github/workflows/harness.yaml`), state())
+          .requestLocalHarnessCheck,
+      ).toBe(true);
+    });
+
+    it("does not request local harness checks for repo clone or tmp churn", () => {
+      expect(
+        computeFileWatchRoutes(fileEvent(`${ROOT}/repos/repohub-gui/src/App.tsx`), state())
+          .requestLocalHarnessCheck,
+      ).toBe(false);
+      expect(
+        computeFileWatchRoutes(fileEvent(`${ROOT}/tmp/scratch.txt`), state())
+          .requestLocalHarnessCheck,
+      ).toBe(false);
+    });
+
     it("does NOT set refreshWorkspaceSummary for non-epic files", () => {
       expect(
         computeFileWatchRoutes(fileEvent(`${ROOT}/README.md`), state()).refreshWorkspaceSummary,
@@ -254,6 +284,7 @@ describe("computeFileWatchRoutes", () => {
       expect(computeFileWatchRoutes(dirEvent(`${ROOT}/epics`), s)).toEqual({
         ...noop(),
         refreshWorkspaceSummary: true,
+        requestLocalHarnessCheck: true,
         reloadDirectory: `${ROOT}/epics`,
       });
     });

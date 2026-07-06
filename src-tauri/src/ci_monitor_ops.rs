@@ -2,7 +2,7 @@ use crate::exec_env::ExecResolution;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::sync::mpsc::{channel, Sender};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -86,9 +86,15 @@ pub(crate) struct CiMonitorSnapshot {
     workspace_health: HarnessCiStatus,
 }
 
+#[derive(Debug)]
+pub(crate) enum CiMonitorSchedulerCommand {
+    RunRequested,
+    Stop,
+}
+
 #[derive(Default)]
 pub(crate) struct CiMonitorScheduler {
-    stop_tx: Option<Sender<()>>,
+    command_tx: Option<Sender<CiMonitorSchedulerCommand>>,
 }
 
 pub(crate) type CiMonitorSchedulerState = Mutex<CiMonitorScheduler>;
@@ -98,14 +104,23 @@ const GH_AUTH_COMMAND: &str = "gh auth login";
 
 impl CiMonitorScheduler {
     pub(crate) fn stop(&mut self) {
-        if let Some(stop_tx) = self.stop_tx.take() {
-            let _ = stop_tx.send(());
+        if let Some(command_tx) = self.command_tx.take() {
+            let _ = command_tx.send(CiMonitorSchedulerCommand::Stop);
         }
     }
 
-    pub(crate) fn replace(&mut self, stop_tx: Sender<()>) {
+    pub(crate) fn replace(&mut self, command_tx: Sender<CiMonitorSchedulerCommand>) {
         self.stop();
-        self.stop_tx = Some(stop_tx);
+        self.command_tx = Some(command_tx);
+    }
+
+    pub(crate) fn request_run(&self) -> Result<(), String> {
+        let Some(command_tx) = &self.command_tx else {
+            return Err("CI monitor scheduler is not running".to_string());
+        };
+        command_tx
+            .send(CiMonitorSchedulerCommand::RunRequested)
+            .map_err(|err| format!("Failed to request local harness check: {err}"))
     }
 }
 
@@ -388,257 +403,165 @@ fn query_pr_ci_record(candidate: &CiMonitorTaskCandidate) -> CiMonitorPrRecord {
     }
 }
 
-fn run_git(workspace_root: &Path, args: &[&str]) -> Option<String> {
-    let output = Command::new("git")
-        .args(args)
-        .current_dir(workspace_root)
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
+const LOCAL_CHECK_SOURCE: &str = "local-harness";
+const LOCAL_CHECK_BRANCH: &str = "selected workspace";
+const MIN_LOCAL_CHECK_INTERVAL_MS: u64 = 60_000;
+const MAX_LOCAL_CHECK_OUTPUT_CHARS: usize = 4_000;
+
+fn bounded_command_output(output: &Output) -> String {
     let stdout = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if stdout.is_empty() {
-        None
-    } else {
-        Some(stdout)
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    let combined = match (stdout.is_empty(), stderr.is_empty()) {
+        (true, true) => "<no output>".to_string(),
+        (false, true) => stdout,
+        (true, false) => stderr,
+        (false, false) => format!("stdout:\n{stdout}\nstderr:\n{stderr}"),
+    };
+    if combined.chars().count() <= MAX_LOCAL_CHECK_OUTPUT_CHARS {
+        return combined;
+    }
+    let tail = combined
+        .chars()
+        .rev()
+        .take(MAX_LOCAL_CHECK_OUTPUT_CHARS)
+        .collect::<String>()
+        .chars()
+        .rev()
+        .collect::<String>();
+    format!("… output truncated to last {MAX_LOCAL_CHECK_OUTPUT_CHARS} characters …\n{tail}")
+}
+
+fn local_check_status(name: &str, success: bool) -> CiCheckStatus {
+    CiCheckStatus {
+        name: name.to_string(),
+        status: Some("completed".to_string()),
+        conclusion: Some(if success { "success" } else { "failure" }.to_string()),
+        details_url: None,
     }
 }
 
-fn github_repo_from_remote(remote: &str) -> Option<String> {
-    let trimmed = remote.trim().trim_end_matches(".git");
-    if trimmed.is_empty() {
-        return None;
-    }
-    if let Some(rest) = trimmed.strip_prefix("git@github.com:") {
-        return Some(rest.to_string());
-    }
-    for prefix in [
-        "https://github.com/",
-        "http://github.com/",
-        "ssh://git@github.com/",
-    ] {
-        if let Some(rest) = trimmed.strip_prefix(prefix) {
-            return Some(rest.to_string());
-        }
-    }
-    None
-}
-
-fn harness_repo_slug(workspace_root: &Path) -> Option<String> {
-    run_git(workspace_root, &["remote", "get-url", "origin"]).and_then(|remote| {
-        github_repo_from_remote(&remote)
-            .filter(|repo| repo.split('/').count() >= 2)
-            .map(|repo| repo.trim_matches('/').to_string())
-    })
-}
-
-fn harness_default_branch(workspace_root: &Path) -> String {
-    run_git(
-        workspace_root,
-        &["symbolic-ref", "--short", "refs/remotes/origin/HEAD"],
-    )
-    .and_then(|branch| branch.strip_prefix("origin/").map(ToString::to_string))
-    .unwrap_or_else(|| "main".to_string())
-}
-
-fn parse_harness_ci_status(
-    stdout: &str,
+fn unavailable_local_harness_status(
     checked_at: String,
-    repository: Option<String>,
-    branch: String,
-) -> Result<HarnessCiStatus, String> {
-    let value: serde_json::Value = serde_json::from_str(stdout)
-        .map_err(|err| format!("Failed to parse gh run list JSON: {err}"))?;
-    let Some(run) = value.as_array().and_then(|runs| runs.first()) else {
-        return Ok(HarnessCiStatus {
-            source: "harness-control".to_string(),
-            repository,
-            branch,
-            state: "unknown".to_string(),
-            summary: "No harness/control workflow runs reported".to_string(),
-            checked_at,
-            run_id: None,
-            run_name: None,
-            run_url: None,
-            head_sha: None,
-            failing_checks: vec![],
-            pending_checks: vec![],
-            error: None,
-        });
-    };
-
-    let check = normalize_check(run);
-    let failing_checks = if is_failure(&check) {
-        vec![check.clone()]
-    } else {
-        vec![]
-    };
-    let pending_checks = if is_pending(&check) {
-        vec![check.clone()]
-    } else {
-        vec![]
-    };
-    let state = if !failing_checks.is_empty() {
-        "failed"
-    } else if !pending_checks.is_empty() {
-        "pending"
-    } else if matches!(
-        check
-            .conclusion
-            .as_deref()
-            .unwrap_or("")
-            .to_ascii_uppercase()
-            .as_str(),
-        "SUCCESS" | "SKIPPED" | "NEUTRAL"
-    ) {
-        "passed"
-    } else {
-        "unknown"
-    }
-    .to_string();
-    let run_name = as_string(run, "workflowName").or_else(|| as_string(run, "name"));
-    let summary = match state.as_str() {
-        "failed" => format!(
-            "Harness/control CI failed{}",
-            run_name
-                .as_ref()
-                .map(|name| format!(": {name}"))
-                .unwrap_or_default()
-        ),
-        "pending" => format!(
-            "Harness/control CI running{}",
-            run_name
-                .as_ref()
-                .map(|name| format!(": {name}"))
-                .unwrap_or_default()
-        ),
-        "passed" => format!(
-            "Harness/control CI passed{}",
-            run_name
-                .as_ref()
-                .map(|name| format!(": {name}"))
-                .unwrap_or_default()
-        ),
-        _ => "Harness/control CI status unknown".to_string(),
-    };
-
-    Ok(HarnessCiStatus {
-        source: "harness-control".to_string(),
-        repository,
-        branch,
-        state,
-        summary,
+    summary: &str,
+    error: String,
+) -> HarnessCiStatus {
+    HarnessCiStatus {
+        source: LOCAL_CHECK_SOURCE.to_string(),
+        repository: None,
+        branch: LOCAL_CHECK_BRANCH.to_string(),
+        state: "unavailable".to_string(),
+        summary: summary.to_string(),
         checked_at,
-        run_id: run
-            .get("databaseId")
-            .and_then(|item| item.as_u64())
-            .or_else(|| run.get("id").and_then(|item| item.as_u64())),
-        run_name,
-        run_url: as_string(run, "url"),
-        head_sha: as_string(run, "headSha"),
-        failing_checks,
-        pending_checks,
-        error: None,
-    })
+        run_id: None,
+        run_name: None,
+        run_url: None,
+        head_sha: None,
+        failing_checks: vec![],
+        pending_checks: vec![],
+        error: Some(error),
+    }
+}
+
+fn run_local_check_command(workspace_path: &Path, name: &str, script: &str) -> Result<(), String> {
+    let script_path = workspace_path.join(script);
+    if !script_path.is_file() {
+        return Err(format!("Required local check script is missing: {script}"));
+    }
+    let output = Command::new("bash")
+        .arg(script)
+        .current_dir(workspace_path)
+        .env("GIT_TERMINAL_PROMPT", "0")
+        .env("GCM_INTERACTIVE", "never")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .output()
+        .map_err(|error| format!("Failed to start {name}: {error}"))?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        let code = output
+            .status
+            .code()
+            .map(|code| code.to_string())
+            .unwrap_or_else(|| "signal".to_string());
+        Err(format!(
+            "{name} exited with {code}: {}",
+            bounded_command_output(&output)
+        ))
+    }
 }
 
 pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus {
     let checked_at = now_iso_string();
     let workspace_path = PathBuf::from(workspace_root.trim());
-    let repository = harness_repo_slug(&workspace_path);
-    let branch = harness_default_branch(&workspace_path);
-    let Some(repo) = repository.clone() else {
-        return HarnessCiStatus {
-            source: "harness-control".to_string(),
-            repository: None,
-            branch,
-            state: "unavailable".to_string(),
-            summary: "Harness/control CI monitor unavailable".to_string(),
+    if !workspace_path.is_dir() {
+        return unavailable_local_harness_status(
             checked_at,
-            run_id: None,
-            run_name: None,
-            run_url: None,
-            head_sha: None,
-            failing_checks: vec![],
-            pending_checks: vec![],
-            error: Some(
-                "Could not infer GitHub repository from workspace origin remote".to_string(),
+            "Local harness checks unavailable",
+            format!(
+                "Workspace root does not exist or is not a directory: {}",
+                workspace_path.display()
             ),
-        };
-    };
+        );
+    }
 
-    let output = run_gh_command(
-        "gh run list",
-        &[
-            "run",
-            "list",
-            "--repo",
-            &repo,
-            "--branch",
-            &branch,
-            "--limit",
-            "1",
-            "--json",
-            "databaseId,workflowName,name,status,conclusion,event,headSha,url,createdAt,updatedAt",
-        ],
-        Some(&workspace_path),
-    );
-    match output {
-        Ok(output) if output.status.success() => parse_harness_ci_status(
-            &String::from_utf8_lossy(&output.stdout),
-            checked_at,
-            repository.clone(),
-            branch.clone(),
-        )
-        .unwrap_or_else(|error| HarnessCiStatus {
-            source: "harness-control".to_string(),
-            repository,
-            branch,
-            state: "unavailable".to_string(),
-            summary: "Harness/control CI monitor unavailable".to_string(),
-            checked_at: now_iso_string(),
-            run_id: None,
-            run_name: None,
-            run_url: None,
-            head_sha: None,
-            failing_checks: vec![],
-            pending_checks: vec![],
-            error: Some(error),
-        }),
-        Ok(output) => {
-            let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-            HarnessCiStatus {
-                source: "harness-control".to_string(),
-                repository,
-                branch,
-                state: "unavailable".to_string(),
-                summary: "Harness/control CI monitor unavailable".to_string(),
-                checked_at,
-                run_id: None,
-                run_name: None,
-                run_url: None,
-                head_sha: None,
-                failing_checks: vec![],
-                pending_checks: vec![],
-                error: Some(gh_command_failure_message("gh run list", &stderr)),
+    let checks = [
+        ("Harness validation", "scripts/ci/validate-harness.sh"),
+        ("Script tests", "scripts/ci/run-script-tests.sh"),
+    ];
+    let mut passed_checks = Vec::new();
+    let mut failing_checks = Vec::new();
+    let mut errors = Vec::new();
+    for (name, script) in checks {
+        match run_local_check_command(&workspace_path, name, script) {
+            Ok(()) => passed_checks.push(local_check_status(name, true)),
+            Err(error) => {
+                failing_checks.push(local_check_status(name, false));
+                errors.push(error);
             }
         }
-        Err(error) => HarnessCiStatus {
-            source: "harness-control".to_string(),
-            repository,
-            branch,
-            state: "unavailable".to_string(),
-            summary: "Harness/control CI monitor unavailable".to_string(),
+    }
+
+    if !errors.is_empty() {
+        return HarnessCiStatus {
+            source: LOCAL_CHECK_SOURCE.to_string(),
+            repository: None,
+            branch: LOCAL_CHECK_BRANCH.to_string(),
+            state: "failed".to_string(),
+            summary: format!(
+                "Local harness checks failed: {}",
+                failing_checks
+                    .iter()
+                    .map(|check| check.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
             checked_at,
             run_id: None,
-            run_name: None,
+            run_name: Some("Local harness checks".to_string()),
             run_url: None,
             head_sha: None,
-            failing_checks: vec![],
+            failing_checks,
             pending_checks: vec![],
-            error: Some(error),
-        },
+            error: Some(errors.join("\n")),
+        };
+    }
+
+    HarnessCiStatus {
+        source: LOCAL_CHECK_SOURCE.to_string(),
+        repository: None,
+        branch: LOCAL_CHECK_BRANCH.to_string(),
+        state: "passed".to_string(),
+        summary: "Local harness checks passed: harness validation and script tests".to_string(),
+        checked_at,
+        run_id: None,
+        run_name: Some("Local harness checks".to_string()),
+        run_url: None,
+        head_sha: None,
+        failing_checks: vec![],
+        pending_checks: vec![],
+        error: None,
     }
 }
 
@@ -657,7 +580,12 @@ pub(crate) fn query_ci_monitor_snapshot(request: CiMonitorStartRequest) -> CiMon
 }
 
 pub(crate) fn scheduler_interval(request: &CiMonitorStartRequest) -> Duration {
-    Duration::from_millis(request.interval_ms.unwrap_or(5 * 60 * 1000).max(1_000))
+    Duration::from_millis(
+        request
+            .interval_ms
+            .unwrap_or(MIN_LOCAL_CHECK_INTERVAL_MS)
+            .max(MIN_LOCAL_CHECK_INTERVAL_MS),
+    )
 }
 
 pub(crate) fn stop_scheduler(state: &CiMonitorSchedulerState) -> Result<(), String> {
@@ -668,7 +596,17 @@ pub(crate) fn stop_scheduler(state: &CiMonitorSchedulerState) -> Result<(), Stri
     Ok(())
 }
 
-pub(crate) fn scheduler_channel() -> (Sender<()>, std::sync::mpsc::Receiver<()>) {
+pub(crate) fn request_scheduler_run(state: &CiMonitorSchedulerState) -> Result<(), String> {
+    let scheduler = state
+        .lock()
+        .map_err(|err| format!("Failed to lock CI monitor scheduler: {err}"))?;
+    scheduler.request_run()
+}
+
+pub(crate) fn scheduler_channel() -> (
+    Sender<CiMonitorSchedulerCommand>,
+    Receiver<CiMonitorSchedulerCommand>,
+) {
     channel()
 }
 
@@ -739,44 +677,59 @@ mod tests {
         assert_eq!(passed.state, "passed");
     }
 
+    fn write_local_check_scripts(root: &Path, validate_body: &str, tests_body: &str) {
+        fs::create_dir_all(root.join("scripts/ci")).unwrap();
+        fs::write(root.join("scripts/ci/validate-harness.sh"), validate_body).unwrap();
+        fs::write(root.join("scripts/ci/run-script-tests.sh"), tests_body).unwrap();
+    }
+
     #[test]
-    fn parses_harness_control_failure_run() {
-        let status = parse_harness_ci_status(
-            r#"[{"databaseId":42,"workflowName":"Harness Guardrails","name":"Harness Guardrails","status":"completed","conclusion":"failure","headSha":"abc123","url":"https://github.com/acme/km-repo-tasks/actions/runs/42"}]"#,
-            "2026-06-19T00:00:00Z".to_string(),
-            Some("acme/km-repo-tasks".to_string()),
-            "main".to_string(),
-        )
-        .unwrap();
-        assert_eq!(status.source, "harness-control");
+    fn query_harness_ci_status_runs_local_harness_and_script_checks() {
+        let workspace = tempfile::tempdir().unwrap();
+        write_local_check_scripts(
+            workspace.path(),
+            "#!/usr/bin/env bash\nexit 0\n",
+            "#!/usr/bin/env bash\nexit 0\n",
+        );
+
+        let status = query_harness_ci_status(workspace.path().display().to_string());
+
+        assert_eq!(status.source, "local-harness");
+        assert_eq!(status.state, "passed");
+        assert_eq!(status.run_url, None);
+        assert_eq!(
+            status.summary,
+            "Local harness checks passed: harness validation and script tests"
+        );
+    }
+
+    #[test]
+    fn query_harness_ci_status_reports_bounded_local_failure_details() {
+        let workspace = tempfile::tempdir().unwrap();
+        write_local_check_scripts(
+            workspace.path(),
+            "#!/usr/bin/env bash\nprintf 'ok\\n'\nexit 0\n",
+            "#!/usr/bin/env bash\nprintf 'script-test-failure\\n' >&2\nexit 9\n",
+        );
+
+        let status = query_harness_ci_status(workspace.path().display().to_string());
+
+        assert_eq!(status.source, "local-harness");
         assert_eq!(status.state, "failed");
-        assert_eq!(status.run_id, Some(42));
-        assert_eq!(status.failing_checks[0].name, "Harness Guardrails");
+        assert_eq!(status.failing_checks.len(), 1);
+        assert_eq!(status.failing_checks[0].name, "Script tests");
+        assert!(status.error.unwrap().contains("script-test-failure"));
     }
 
     #[test]
-    fn parses_harness_control_running_as_pending_independent_of_prs() {
-        let status = parse_harness_ci_status(
-            r#"[{"databaseId":43,"workflowName":"Harness Guardrails","status":"in_progress","conclusion":null,"url":"https://github.com/acme/km-repo-tasks/actions/runs/43"}]"#,
-            "2026-06-19T00:00:00Z".to_string(),
-            Some("acme/km-repo-tasks".to_string()),
-            "main".to_string(),
-        )
-        .unwrap();
-        assert_eq!(status.state, "pending");
-        assert_eq!(status.pending_checks.len(), 1);
-    }
+    fn scheduler_interval_enforces_one_minute_minimum() {
+        let request = CiMonitorStartRequest {
+            workspace_root: "/tmp/ws".to_string(),
+            tracked_pr_tasks: vec![],
+            interval_ms: Some(1_000),
+        };
 
-    #[test]
-    fn infers_github_repo_from_common_remote_formats() {
-        assert_eq!(
-            github_repo_from_remote("git@github.com:spletnik/km-repo-tasks.git").as_deref(),
-            Some("spletnik/km-repo-tasks")
-        );
-        assert_eq!(
-            github_repo_from_remote("https://github.com/spletnik/km-repo-tasks.git").as_deref(),
-            Some("spletnik/km-repo-tasks")
-        );
+        assert_eq!(scheduler_interval(&request), Duration::from_millis(60_000));
     }
 
     #[test]

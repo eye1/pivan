@@ -17,11 +17,11 @@ export type WorkspaceCiIndicatorView = {
 };
 
 const EMPTY_RECORD: WorkspaceCiMonitorRecord = {
-  source: "harness-control",
+  source: "local-harness",
   repository: null,
-  branch: "main",
+  branch: "selected workspace",
   state: "unknown",
-  summary: "Harness/control CI status unknown",
+  summary: "Local harness check status unknown",
   checkedAt: "",
   runId: null,
   runName: null,
@@ -55,6 +55,8 @@ function repositoryActionsUrl(repository: string | null): string | null {
 function navigationTarget(
   record: WorkspaceCiMonitorRecord,
 ): WorkspaceCiIndicatorNavigationTarget | null {
+  if (record.source === "local-harness") return null;
+
   if (record.state === "pending" && record.runUrl) {
     return { kind: "current-run", url: record.runUrl, label: "Open current run" };
   }
@@ -73,12 +75,13 @@ export function describeWorkspaceCiIndicator(
   record: WorkspaceCiMonitorRecord | null,
 ): WorkspaceCiIndicatorView {
   const source = record ?? EMPTY_RECORD;
+  const labelPrefix = source.source === "local-harness" ? "Check" : "CI";
   const labelByState: Record<WorkspaceCiMonitorRecord["state"], string> = {
-    passed: "CI ✓",
-    pending: "CI …",
-    failed: "CI !",
-    unavailable: "CI —",
-    unknown: "CI ?",
+    passed: `${labelPrefix} ✓`,
+    pending: `${labelPrefix} …`,
+    failed: `${labelPrefix} !`,
+    unavailable: `${labelPrefix} —`,
+    unknown: `${labelPrefix} ?`,
   };
   const toneByState: Record<WorkspaceCiMonitorRecord["state"], WorkspaceCiIndicatorView["tone"]> = {
     passed: "muted",
@@ -88,18 +91,30 @@ export function describeWorkspaceCiIndicator(
     unknown: "unknown",
   };
 
-  const repoBranch = [source.repository ?? "repository unknown", source.branch || "branch unknown"]
-    .filter(Boolean)
-    .join("@");
+  const sourceLabel =
+    source.source === "local-harness" ? "Local harness check" : "Harness/control CI";
+  const locationLine =
+    source.source === "local-harness"
+      ? `Workspace: ${source.branch || "selected workspace"}`
+      : `Repository/branch: ${[
+          source.repository ?? "repository unknown",
+          source.branch || "branch unknown",
+        ]
+          .filter(Boolean)
+          .join("@")}`;
+  const detailsLine =
+    source.source === "local-harness"
+      ? `Checks: ${checkNames(source)}`
+      : `Run/check: ${runName(source)} · ${checkNames(source)}`;
   const target = navigationTarget(source);
   const navigationLine = target
     ? `Navigation: ${target.label}: ${target.url}`
     : "Navigation: No navigation target available";
   const tooltip = [
-    `Harness/control CI: ${source.summary}`,
-    `Repository/branch: ${repoBranch}`,
+    `${sourceLabel}: ${source.summary}`,
+    locationLine,
     `Checked: ${source.checkedAt || "not checked yet"}`,
-    `Run/check: ${runName(source)} · ${checkNames(source)}`,
+    detailsLine,
     source.error ? `Error: ${source.error}` : null,
     navigationLine,
   ]
@@ -110,7 +125,7 @@ export function describeWorkspaceCiIndicator(
     state: source.state,
     label: labelByState[source.state],
     tone: toneByState[source.state],
-    ariaLabel: `Harness/control CI ${source.state}: ${source.summary}`,
+    ariaLabel: `${sourceLabel} ${source.state}: ${source.summary}`,
     tooltip,
     clickable: Boolean(target),
     navigationTarget: target,

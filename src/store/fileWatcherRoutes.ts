@@ -15,6 +15,7 @@ export interface FileWatchRoutes {
   refreshGitData: boolean;
   refreshDiffPath: string | null;
   reloadDirectory: string | null;
+  requestLocalHarnessCheck: boolean;
 }
 
 export interface FileWatchRouterState {
@@ -26,6 +27,30 @@ export interface FileWatchRouterState {
   uiPrefs?: {
     sidebarView?: string;
   };
+}
+
+function normalizePath(path: string): string {
+  return path.replace(/\\/g, "/");
+}
+
+function isLocalHarnessCheckPath(path: string, root: string | null | undefined): boolean {
+  if (!root) return false;
+  const normalizedRoot = normalizePath(root).replace(/\/$/, "");
+  const normalizedPath = normalizePath(path);
+  if (!normalizedPath.startsWith(`${normalizedRoot}/`)) return false;
+  const relative = normalizedPath.slice(normalizedRoot.length + 1);
+  if (!relative || relative.startsWith("repos/") || relative.startsWith("tmp/")) return false;
+  if (["AGENTS.md", "CLAUDE.md", "README.md", "SETUP.md"].includes(relative)) return true;
+  return (
+    relative.startsWith(".agents/") ||
+    relative.startsWith(".github/workflows/") ||
+    relative.startsWith("epics/") ||
+    relative.startsWith("scripts/agent/") ||
+    relative.startsWith("scripts/bootstrap/") ||
+    relative.startsWith("scripts/ci/") ||
+    relative.startsWith("scripts/hygiene/") ||
+    relative.startsWith("scripts/tests/")
+  );
 }
 
 function hasOpenGitDiffTab(state: FileWatchRouterState): boolean {
@@ -48,6 +73,7 @@ export function computeFileWatchRoutes(
     refreshGitData: false,
     refreshDiffPath: null,
     reloadDirectory: null,
+    requestLocalHarnessCheck: false,
   };
 
   const { path, kind } = event;
@@ -98,6 +124,8 @@ export function computeFileWatchRoutes(
     if (parent && state.workspace.expandedPaths.includes(parent)) {
       routes.reloadDirectory = parent;
     }
+
+    routes.requestLocalHarnessCheck = isLocalHarnessCheckPath(path, state.workspace.summary?.root);
   }
 
   if (kind === "directory-changed") {
@@ -113,6 +141,7 @@ export function computeFileWatchRoutes(
     const epicsDir = root ? `${root}/epics` : null;
     if (epicsDir && path.startsWith(epicsDir)) {
       routes.refreshWorkspaceSummary = true;
+      routes.requestLocalHarnessCheck = true;
     }
   }
 

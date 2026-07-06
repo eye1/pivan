@@ -194,7 +194,7 @@ export type CiMonitorRecord = {
 };
 
 export type WorkspaceCiMonitorRecord = {
-  source: "harness-control";
+  source: "harness-control" | "local-harness";
   repository: string | null;
   branch: string;
   state: CiMonitorState;

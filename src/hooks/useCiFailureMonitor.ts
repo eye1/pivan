@@ -18,7 +18,7 @@ import {
   networkUnavailableDetected,
 } from "../store/slices/networkAvailabilitySlice";
 
-const CI_MONITOR_INTERVAL_MS = 5 * 60 * 1000;
+const CI_MONITOR_INTERVAL_MS = 60 * 1000;
 
 export function useCiFailureMonitor() {
   const dispatch = useAppDispatch();
@@ -35,7 +35,9 @@ export function useCiFailureMonitor() {
     onCiMonitorSnapshot((snapshot) => {
       dispatch(ciMonitorSnapshotReceived(snapshot));
       const networkError = [
-        snapshot.workspaceHealth.error,
+        ...(snapshot.workspaceHealth.source === "harness-control"
+          ? [snapshot.workspaceHealth.error]
+          : []),
         ...snapshot.prRecords.map((record) => record.error),
       ]
         .filter((error): error is string => Boolean(error))

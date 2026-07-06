@@ -12,6 +12,7 @@ const {
   mockProcessTaskActivated,
   mockStartScheduledHarnessGitRefresh,
   mockStopScheduledHarnessGitRefresh,
+  mockRequestCiMonitorRun,
 } = vi.hoisted(() => ({
   handlers: {} as Record<
     string,
@@ -34,6 +35,7 @@ const {
   })),
   mockStartScheduledHarnessGitRefresh: vi.fn(),
   mockStopScheduledHarnessGitRefresh: vi.fn(),
+  mockRequestCiMonitorRun: vi.fn(() => Promise.resolve()),
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
@@ -47,6 +49,10 @@ vi.mock("@tauri-apps/api/event", () => ({
 
 vi.mock("../store/recentlySaved", () => ({
   wasRecentlySaved: () => false,
+}));
+
+vi.mock("../services/ciMonitor", () => ({
+  requestCiMonitorRun: () => mockRequestCiMonitorRun(),
 }));
 
 vi.mock("../store/thunks/gitThunks", () => ({
@@ -103,6 +109,23 @@ describe("fileWatcherListener pending git sync tracking", () => {
     expect(
       dispatch.mock.calls.filter(([action]) => action.type === gitSyncPathMarked.type),
     ).toHaveLength(1);
+    stop();
+  });
+
+  it("coalesces local harness check requests for relevant workspace files", async () => {
+    const dispatch = vi.fn();
+    const stop = await startFileWatcherListener(dispatch as never, state);
+
+    handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
+    handlers["file-changed"]?.({
+      payload: { path: "/ws/scripts/ci/run-script-tests.sh", kind: "modified" },
+    });
+    handlers["file-changed"]?.({
+      payload: { path: "/ws/repos/repohub-gui/src/App.tsx", kind: "modified" },
+    });
+    await vi.advanceTimersByTimeAsync(60);
+
+    expect(mockRequestCiMonitorRun).toHaveBeenCalledTimes(1);
     stop();
   });
 

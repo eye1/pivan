@@ -13,6 +13,7 @@ import {
 import { classifyGitSyncPath } from "../lib/gitSync";
 import { isNativePiGitSyncEnabled } from "../lib/nativeGitSync";
 import { wasRecentlySaved } from "./recentlySaved";
+import { requestCiMonitorRun } from "../services/ciMonitor";
 import { tracePerformance } from "../lib/performanceTrace";
 import { profileUiEventHandler, recordUiProfilerTiming } from "../lib/uiResponsivenessProfiler";
 import {
@@ -181,6 +182,7 @@ export async function startFileWatcherListener(
         refreshGitData: routes.refreshGitData,
         refreshDiffPath: routes.refreshDiffPath,
         reloadDirectory: routes.reloadDirectory,
+        requestLocalHarnessCheck: routes.requestLocalHarnessCheck,
       });
 
       if (eventKind === "file-changed") {
@@ -237,6 +239,15 @@ export async function startFileWatcherListener(
               silent: true,
             }),
           );
+        });
+      }
+      if (routes.requestLocalHarnessCheck) {
+        coalescedDispatch("requestLocalHarnessCheck", () => {
+          void requestCiMonitorRun().catch((error) => {
+            tracePerformance("localHarnessCheckRequestFailed", {
+              error: error instanceof Error ? error.message : String(error),
+            });
+          });
         });
       }
     };
