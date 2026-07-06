@@ -57,6 +57,21 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 
 const selectedWorkspaceSummary = { root: "/workspace", epics: [], repos: [] };
 
+const cloneRemoteOptions = [
+  {
+    id: "ssh",
+    label: "SSH (default)",
+    remote: "git@github.com:spletnik/km-repo-tasks.git",
+    isDefault: true,
+  },
+  {
+    id: "https",
+    label: "HTTPS",
+    remote: "https://github.com/spletnik/km-repo-tasks.git",
+    isDefault: false,
+  },
+];
+
 const selectedWorkspaceSetupState = {
   hasWorkspace: true,
   workspaceRoot: "/workspace",
@@ -81,6 +96,7 @@ const selectedWorkspaceSetupState = {
     "git@github.com:spletnik/km-repo-tasks.git",
     "/Users/dev/IdeaProjects/km-repo-tasks",
   ],
+  cloneRemoteOptions,
 };
 
 const readyPrerequisiteReport = {
@@ -98,9 +114,21 @@ const readyPrerequisiteReport = {
       retryable: true,
     },
     {
+      id: "github-access",
+      title: "GitHub access",
+      severity: "required",
+      status: "passed",
+      explanation: "SSH and HTTPS/GitHub CLI are ready.",
+      command: "ssh -T git@github.com or gh auth status --hostname github.com",
+      outputSummary: "GitHub SSH: passed; GitHub CLI HTTPS auth: passed",
+      remediationCommand: null,
+      docsUrl: "https://example.com/setup",
+      retryable: true,
+    },
+    {
       id: "github-ssh",
       title: "GitHub SSH",
-      severity: "required",
+      severity: "warning",
       status: "passed",
       explanation: "GitHub SSH is ready.",
       command: "ssh -T git@github.com",
@@ -112,7 +140,7 @@ const readyPrerequisiteReport = {
     {
       id: "gh-auth",
       title: "GitHub CLI",
-      severity: "required",
+      severity: "warning",
       status: "passed",
       explanation: "gh is authenticated.",
       command: "gh auth status",
@@ -174,6 +202,7 @@ const setupState = {
     "git@github.com:spletnik/km-repo-tasks.git",
     "/Users/dev/IdeaProjects/km-repo-tasks",
   ],
+  cloneRemoteOptions,
 };
 
 describe("WorkspaceSetupWizard", () => {
@@ -332,9 +361,21 @@ describe("WorkspaceSetupWizard", () => {
     mockRunPrerequisiteChecks.mockResolvedValue({
       checks: [
         {
+          id: "github-access",
+          title: "GitHub access",
+          severity: "required",
+          status: "failed",
+          explanation: "SSH or HTTPS/GitHub CLI auth is required.",
+          command: "ssh -T git@github.com or gh auth status --hostname github.com",
+          outputSummary: "GitHub SSH: failed; GitHub CLI HTTPS auth: warning",
+          remediationCommand: "gh auth login",
+          docsUrl: "https://example.com/setup",
+          retryable: true,
+        },
+        {
           id: "github-ssh",
           title: "GitHub SSH",
-          severity: "required",
+          severity: "warning",
           status: "failed",
           explanation: "GitHub SSH is not ready.",
           command: "ssh -T git@github.com",
@@ -379,7 +420,7 @@ describe("WorkspaceSetupWizard", () => {
         {
           id: "github-ssh",
           title: "GitHub SSH",
-          severity: "required",
+          severity: "warning",
           status: "failed",
           explanation:
             'GitHub answered, but your SSH key is not authorized for GitHub yet ("Permission denied (publickey)").',
@@ -411,7 +452,9 @@ describe("WorkspaceSetupWizard", () => {
     render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
 
     // Friendly explanation leads on the card.
-    expect(await screen.findByText(/your SSH key is not authorized for GitHub yet/)).toBeTruthy();
+    expect(
+      await screen.findAllByText(/your SSH key is not authorized for GitHub yet/),
+    ).toHaveLength(2);
     // Raw command output stays behind a collapsed disclosure (not open by default).
     const sshOutput = screen.getByText("git@github.com: Permission denied (publickey).");
     const details = sshOutput.closest("details");
@@ -492,6 +535,53 @@ describe("WorkspaceSetupWizard", () => {
         setupState.recommendedPath,
         true,
         setupState.cloneRemote,
+      ),
+    );
+    expect(onWorkspaceReady).toHaveBeenCalledTimes(1);
+  });
+
+  it("switches the clone command and confirmed clone remote to HTTPS", async () => {
+    const onWorkspaceReady = vi.fn();
+    mockPrepareWorkspaceClone.mockImplementation((targetPath: string, remote: string) =>
+      Promise.resolve({
+        remote,
+        targetPath,
+        parentPath: "/Users/dev/IdeaProjects",
+        command: ["git", "clone", remote, targetPath],
+        canClone: true,
+        targetExists: false,
+        errors: [],
+      }),
+    );
+    mockCloneWorkspace.mockResolvedValue({
+      root: setupState.recommendedPath,
+      epics: [],
+      repos: [],
+    });
+
+    render(<WorkspaceSetupWizard onWorkspaceReady={onWorkspaceReady} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Clone workspace" }));
+    expect(screen.getByRole("radio", { name: /SSH \(default\)/ })).toBeChecked();
+
+    fireEvent.click(screen.getByRole("radio", { name: /HTTPS/ }));
+
+    await waitFor(() =>
+      expect(mockPrepareWorkspaceClone).toHaveBeenCalledWith(
+        setupState.recommendedPath,
+        "https://github.com/spletnik/km-repo-tasks.git",
+      ),
+    );
+    expect(screen.getByLabelText("Clone command preview")).toHaveTextContent(
+      "git clone https://github.com/spletnik/km-repo-tasks.git /Users/dev/IdeaProjects/km-repo-tasks",
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm and run git clone" }));
+    await waitFor(() =>
+      expect(mockCloneWorkspace).toHaveBeenCalledWith(
+        setupState.recommendedPath,
+        true,
+        "https://github.com/spletnik/km-repo-tasks.git",
       ),
     );
     expect(onWorkspaceReady).toHaveBeenCalledTimes(1);

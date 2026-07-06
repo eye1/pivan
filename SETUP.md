@@ -53,13 +53,23 @@ If the release notes say the build is not notarized, macOS may require an explic
 
 ### 3. Clone the harness/control workspace
 
-RepoHub reads tasks from a separate `km-repo-tasks` checkout:
+RepoHub reads tasks from a separate `km-repo-tasks` checkout. SSH remains the default clone path:
 
 ```bash
 mkdir -p ~/IdeaProjects
 git clone git@github.com:spletnik/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks
 cd ~/IdeaProjects/km-repo-tasks
 ```
+
+If your machine uses HTTPS credentials or GitHub CLI-backed Git auth instead of SSH, clone with HTTPS:
+
+```bash
+mkdir -p ~/IdeaProjects
+git clone https://github.com/spletnik/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks
+cd ~/IdeaProjects/km-repo-tasks
+```
+
+RepoHub does not create, read, or store GitHub credentials. Use normal operator-owned setup such as adding an SSH key to GitHub, configuring a Git credential helper, or running `gh auth login` before retrying readiness checks.
 
 Keep the primary checkout on `main`. Reviewed source changes should use task-scoped worktrees; operational task-state sync happens separately.
 
@@ -80,8 +90,8 @@ KM_REPO_TASKS_ROOT=~/IdeaProjects/km-repo-tasks open -n /Applications/RepoHub\ G
 
 Then use RepoHub startup readiness and App Settings to recheck:
 
-- Git and GitHub SSH access;
-- GitHub CLI availability and `gh auth login` status;
+- Git and GitHub access through either SSH or HTTPS/GitHub CLI-backed Git auth;
+- SSH diagnostics for the default clone path and GitHub CLI availability/`gh auth login` status for the HTTPS path;
 - Pi CLI/RPC availability, `/login`, and provider/model setup;
 - selected `km-repo-tasks` workspace;
 - toolchains for the actual app repos you work on.

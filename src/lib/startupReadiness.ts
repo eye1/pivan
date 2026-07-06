@@ -40,15 +40,16 @@ type StartupReadinessInput = {
   piBusy: boolean;
 };
 
-const STRICT_PREREQUISITE_IDS = new Set([
-  "git",
+const STRICT_PREREQUISITE_IDS = new Set(["git", "github-access", "pi-cli", "harness-validation"]);
+
+const WARNING_ONLY_IDS = new Set([
+  "python3",
+  "node",
+  "npm",
+  "github-keychain",
   "github-ssh",
   "gh-auth",
-  "pi-cli",
-  "harness-validation",
 ]);
-
-const WARNING_ONLY_IDS = new Set(["python3", "node", "npm", "github-keychain"]);
 
 function checkIsPassing(check: PrerequisiteCheckResult) {
   return check.status === "passed";

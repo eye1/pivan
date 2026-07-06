@@ -40,8 +40,9 @@ const readyPi: PiReadinessReport = {
 const readyPrerequisites: PrerequisiteCheckReport = {
   checks: [
     pass("git", "Git"),
-    pass("github-ssh", "GitHub SSH"),
-    pass("gh-auth", "GitHub CLI"),
+    pass("github-access", "GitHub access"),
+    { ...pass("github-ssh", "GitHub SSH"), severity: "warning" },
+    { ...pass("gh-auth", "GitHub CLI"), severity: "warning" },
     pass("pi-cli", "Pi CLI"),
     pass("harness-validation", "Harness validation"),
     { ...pass("python3", "Python 3"), severity: "warning" },
@@ -65,7 +66,7 @@ describe("evaluateStartupReadiness", () => {
     expect(policy.blockers).toHaveLength(0);
   });
 
-  it("blocks on GitHub CLI auth warnings under strict startup policy", () => {
+  it("allows startup when SSH is ready and GitHub CLI auth is only a warning", () => {
     const policy = evaluateStartupReadiness({
       setupState,
       prerequisiteReport: {
@@ -82,8 +83,38 @@ describe("evaluateStartupReadiness", () => {
       piBusy: false,
     });
 
+    expect(policy.ready).toBe(true);
+    expect(policy.blockers).toHaveLength(0);
+    expect(policy.warnings.map((warning) => warning.id)).toEqual(["gh-auth"]);
+  });
+
+  it("blocks startup when neither SSH nor HTTPS/GitHub CLI access is ready", () => {
+    const policy = evaluateStartupReadiness({
+      setupState,
+      prerequisiteReport: {
+        checks: readyPrerequisites.checks.map((check) => {
+          if (check.id === "github-access") {
+            return {
+              ...check,
+              status: "failed" as const,
+              explanation: "No GitHub transport ready",
+            };
+          }
+          if (["github-ssh", "gh-auth"].includes(check.id)) {
+            return { ...check, status: "failed" as const, explanation: `${check.title} missing` };
+          }
+          return check;
+        }),
+        setupLog: [],
+      },
+      piReport: readyPi,
+      prerequisiteBusy: false,
+      piBusy: false,
+    });
+
     expect(policy.ready).toBe(false);
-    expect(policy.blockers.map((blocker) => blocker.id)).toEqual(["gh-auth"]);
+    expect(policy.blockers.map((blocker) => blocker.id)).toEqual(["github-access"]);
+    expect(policy.warnings.map((warning) => warning.id)).toEqual(["github-ssh", "gh-auth"]);
   });
 
   it("allows startup without an App identity prerequisite when other strict checks pass", () => {

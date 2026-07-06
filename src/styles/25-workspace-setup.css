@@ -378,6 +378,51 @@
   border-color: var(--accent);
 }
 
+.workspace-setup-protocol {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: var(--bg-panel-strong);
+}
+
+.workspace-setup-protocol legend {
+  padding: 0 4px;
+  color: var(--text-muted);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.workspace-setup-protocol p {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.workspace-setup-protocol label {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.workspace-setup-protocol input[type="radio"] {
+  width: auto;
+  padding: 0;
+}
+
+.workspace-setup-protocol code {
+  min-width: 0;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
 .workspace-setup-actions,
 .workspace-check-actions {
   display: flex;

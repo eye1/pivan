@@ -17,6 +17,7 @@ use crate::{
 };
 
 const DEFAULT_WORKSPACE_REMOTE: &str = "git@github.com:spletnik/km-repo-tasks.git";
+const HTTPS_WORKSPACE_REMOTE: &str = "https://github.com/spletnik/km-repo-tasks.git";
 const DEFAULT_WORKSPACE_RELATIVE_PATH: &str = "IdeaProjects/km-repo-tasks";
 
 // Durable persistence for the operator-selected workspace root. Stored under the
@@ -66,6 +67,15 @@ pub(crate) struct WorkspaceValidationResult {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
+pub(crate) struct WorkspaceCloneRemoteOption {
+    id: String,
+    label: String,
+    remote: String,
+    is_default: bool,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub(crate) struct WorkspaceSetupState {
     has_workspace: bool,
     workspace_root: Option<String>,
@@ -73,6 +83,7 @@ pub(crate) struct WorkspaceSetupState {
     recommended_path: String,
     clone_remote: String,
     clone_command: Vec<String>,
+    clone_remote_options: Vec<WorkspaceCloneRemoteOption>,
 }
 
 #[derive(Clone, Serialize)]
@@ -143,6 +154,7 @@ pub(crate) fn get_workspace_setup_state() -> WorkspaceSetupState {
         clone_command: clone_command(DEFAULT_WORKSPACE_REMOTE, &recommended_path),
         recommended_path: recommended_path.display().to_string(),
         clone_remote: DEFAULT_WORKSPACE_REMOTE.to_string(),
+        clone_remote_options: default_clone_remote_options(),
     }
 }
 
@@ -1041,6 +1053,23 @@ fn validate_workspace_candidate(path: &Path) -> WorkspaceValidationResult {
         markers,
         errors,
     }
+}
+
+fn default_clone_remote_options() -> Vec<WorkspaceCloneRemoteOption> {
+    vec![
+        WorkspaceCloneRemoteOption {
+            id: "ssh".to_string(),
+            label: "SSH (default)".to_string(),
+            remote: DEFAULT_WORKSPACE_REMOTE.to_string(),
+            is_default: true,
+        },
+        WorkspaceCloneRemoteOption {
+            id: "https".to_string(),
+            label: "HTTPS".to_string(),
+            remote: HTTPS_WORKSPACE_REMOTE.to_string(),
+            is_default: false,
+        },
+    ]
 }
 
 fn clone_command(remote: &str, target: &Path) -> Vec<String> {
@@ -2308,6 +2337,19 @@ mod tests {
             report.changed_required_files,
             vec![".agents/skills/rh-task/SKILL.md".to_string()]
         );
+    }
+
+    #[test]
+    fn test_default_clone_remote_options_keep_ssh_default_and_offer_https() {
+        let options = default_clone_remote_options();
+
+        assert_eq!(options.len(), 2);
+        assert_eq!(options[0].id, "ssh");
+        assert_eq!(options[0].remote, DEFAULT_WORKSPACE_REMOTE);
+        assert!(options[0].is_default);
+        assert_eq!(options[1].id, "https");
+        assert_eq!(options[1].remote, HTTPS_WORKSPACE_REMOTE);
+        assert!(!options[1].is_default);
     }
 
     #[test]

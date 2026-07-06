@@ -140,11 +140,16 @@ pub(crate) fn run_prerequisite_checks(workspace_path: Option<String>) -> Prerequ
         .filter(|path| !path.trim().is_empty())
         .map(|path| expand_home_path(&path));
 
+    let github_ssh = check_github_ssh();
+    let gh_auth = check_gh_auth();
+    let github_access = check_github_access(&github_ssh, &gh_auth);
+
     let checks = vec![
         check_git(),
-        check_github_ssh(),
+        github_access,
+        github_ssh,
         check_github_keychain(),
-        check_gh_auth(),
+        gh_auth,
         check_pi_cli(),
         check_python3(),
         check_node(),
@@ -478,9 +483,9 @@ fn check_github_ssh() -> PrerequisiteCheckResult {
         GithubSshState::Authenticated => result!(
             "github-ssh",
             "GitHub SSH",
-            "required",
+            "warning",
             "passed",
-            "GitHub SSH authentication is ready for git clone/push operations.",
+            "GitHub SSH authentication is ready for SSH git clone/push operations. SSH remains RepoHub's default clone transport.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             None,
@@ -490,9 +495,9 @@ fn check_github_ssh() -> PrerequisiteCheckResult {
         GithubSshState::NotAuthorized => result!(
             "github-ssh",
             "GitHub SSH",
-            "required",
+            "warning",
             "failed",
-            "GitHub answered, but your SSH key is not authorized for GitHub yet (\"Permission denied (publickey)\"). Add your SSH public key to GitHub, then retry. RepoHub never changes your SSH keys for you.",
+            "GitHub answered over SSH, but your SSH key is not authorized yet (\"Permission denied (publickey)\"). Add your SSH public key to use the default SSH clone path, or use the HTTPS/GitHub CLI path if it is ready. RepoHub never changes your SSH keys for you.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("pbcopy < ~/.ssh/id_ed25519.pub  # then add it at https://github.com/settings/ssh/new"),
@@ -502,9 +507,9 @@ fn check_github_ssh() -> PrerequisiteCheckResult {
         GithubSshState::NetworkOrTimeout => result!(
             "github-ssh",
             "GitHub SSH",
-            "required",
+            "warning",
             "failed",
-            "Couldn't reach github.com over SSH (timed out or network error). This is usually a network, VPN, or firewall issue rather than your SSH key. Check your connection, then retry. The check is non-interactive and never prompts.",
+            "Couldn't reach github.com over SSH (timed out or network error). SSH clone/push may not work until the network allows port 22, but HTTPS/GitHub CLI access can still satisfy RepoHub startup readiness when available. The check is non-interactive and never prompts.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("ssh -T git@github.com"),
@@ -514,9 +519,9 @@ fn check_github_ssh() -> PrerequisiteCheckResult {
         GithubSshState::Unknown => result!(
             "github-ssh",
             "GitHub SSH",
-            "required",
+            "warning",
             "failed",
-            "GitHub SSH access is required for cloning km-repo-tasks and pushing task work, but the SSH check could not be completed. The check is non-interactive and fails instead of prompting. Review the command output, then retry.",
+            "GitHub SSH access could not be verified. SSH remains the default clone path, but HTTPS/GitHub CLI access can also satisfy RepoHub startup readiness when available. The check is non-interactive and fails instead of prompting. Review the command output, then retry.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("ssh -T git@github.com"),
@@ -664,6 +669,52 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
             true,
         )
     }
+}
+
+fn check_github_access(
+    github_ssh: &PrerequisiteCheckResult,
+    gh_auth: &PrerequisiteCheckResult,
+) -> PrerequisiteCheckResult {
+    let ssh_ready = github_ssh.status == "passed";
+    let https_ready = gh_auth.status == "passed";
+    let output_summary = format!(
+        "GitHub SSH: {}; GitHub CLI HTTPS auth: {}",
+        github_ssh.status, gh_auth.status
+    );
+
+    if ssh_ready || https_ready {
+        let transport = match (ssh_ready, https_ready) {
+            (true, true) => "SSH and HTTPS/GitHub CLI are ready.",
+            (true, false) => "SSH is ready; HTTPS/GitHub CLI auth is optional for startup.",
+            (false, true) => "HTTPS/GitHub CLI auth is ready; SSH diagnostics remain visible for the default clone path.",
+            (false, false) => unreachable!("handled by outer readiness branch"),
+        };
+        return result!(
+            "github-access",
+            "GitHub access",
+            "required",
+            "passed",
+            transport,
+            Some("ssh -T git@github.com or gh auth status --hostname github.com".to_string()),
+            Some(output_summary),
+            None,
+            Some(UNIFIED_INSTALLER_DOCS_URL),
+            true,
+        );
+    }
+
+    result!(
+        "github-access",
+        "GitHub access",
+        "required",
+        "failed",
+        "RepoHub needs at least one GitHub transport before startup: SSH authorization for the default clone path, or GitHub CLI authentication for HTTPS-backed Git operations. RepoHub never stores GitHub credentials.",
+        Some("ssh -T git@github.com or gh auth status --hostname github.com".to_string()),
+        Some(output_summary),
+        Some("gh auth login"),
+        Some(UNIFIED_INSTALLER_DOCS_URL),
+        true,
+    )
 }
 
 fn check_pi_cli() -> PrerequisiteCheckResult {
@@ -1560,6 +1611,54 @@ mod tests {
             summarize_credential_helper("osxkeychain\n"),
             "credential.helper: osxkeychain"
         );
+    }
+
+    fn prerequisite_for_transport(id: &str, title: &str, status: &str) -> PrerequisiteCheckResult {
+        result!(
+            id,
+            title,
+            "warning",
+            status,
+            "transport fixture",
+            None,
+            None,
+            None,
+            None,
+            true,
+        )
+    }
+
+    #[test]
+    fn test_check_github_access_accepts_either_transport() {
+        let ssh_ready = prerequisite_for_transport("github-ssh", "GitHub SSH", "passed");
+        let ssh_failed = prerequisite_for_transport("github-ssh", "GitHub SSH", "failed");
+        let gh_ready = prerequisite_for_transport("gh-auth", "GitHub CLI", "passed");
+        let gh_failed = prerequisite_for_transport("gh-auth", "GitHub CLI", "warning");
+
+        let ssh_only = check_github_access(&ssh_ready, &gh_failed);
+        assert_eq!(ssh_only.status, "passed");
+        assert!(ssh_only
+            .explanation
+            .contains("SSH is ready; HTTPS/GitHub CLI auth is optional"));
+
+        let https_only = check_github_access(&ssh_failed, &gh_ready);
+        assert_eq!(https_only.status, "passed");
+        assert!(https_only
+            .explanation
+            .contains("HTTPS/GitHub CLI auth is ready"));
+    }
+
+    #[test]
+    fn test_check_github_access_fails_when_no_transport_is_ready() {
+        let ssh_failed = prerequisite_for_transport("github-ssh", "GitHub SSH", "failed");
+        let gh_failed = prerequisite_for_transport("gh-auth", "GitHub CLI", "warning");
+
+        let access = check_github_access(&ssh_failed, &gh_failed);
+
+        assert_eq!(access.id, "github-access");
+        assert_eq!(access.severity, "required");
+        assert_eq!(access.status, "failed");
+        assert!(access.explanation.contains("at least one GitHub transport"));
     }
 
     #[test]

@@ -5,6 +5,7 @@ import type {
   PrerequisiteCheckReport,
   PrerequisiteCheckResult,
   WorkspaceClonePlan,
+  WorkspaceCloneRemoteOption,
   WorkspaceScaffoldPlan,
   WorkspaceSetupState,
   WorkspaceSummary,
@@ -29,6 +30,22 @@ import { runPiReadinessCheck } from "../services/piReadiness";
 import { PiReadinessPanel } from "./PiReadinessPanel";
 
 type SetupStep = "select" | "clone" | "create";
+type CloneProtocol = "ssh" | "https" | string;
+
+const FALLBACK_CLONE_REMOTE_OPTIONS: WorkspaceCloneRemoteOption[] = [
+  {
+    id: "ssh",
+    label: "SSH (default)",
+    remote: "git@github.com:spletnik/km-repo-tasks.git",
+    isDefault: true,
+  },
+  {
+    id: "https",
+    label: "HTTPS",
+    remote: "https://github.com/spletnik/km-repo-tasks.git",
+    isDefault: false,
+  },
+];
 
 const UNIFIED_INSTALLER_DOCS_URL =
   "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks";
@@ -225,6 +242,7 @@ export function WorkspaceSetupWizard({
   const [step, setStep] = useState<SetupStep>("select");
   const [selectedPath, setSelectedPath] = useState("");
   const [cloneTarget, setCloneTarget] = useState("");
+  const [cloneProtocol, setCloneProtocol] = useState<CloneProtocol>("ssh");
   const [createTarget, setCreateTarget] = useState("");
   const [validation, setValidation] = useState<WorkspaceValidationResult | null>(null);
   const [clonePlan, setClonePlan] = useState<WorkspaceClonePlan | null>(null);
@@ -238,6 +256,15 @@ export function WorkspaceSetupWizard({
   const [busy, setBusy] = useState(false);
   const [checksBusy, setChecksBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+
+  const cloneRemoteOptions = setupState?.cloneRemoteOptions?.length
+    ? setupState.cloneRemoteOptions
+    : FALLBACK_CLONE_REMOTE_OPTIONS;
+  const selectedCloneRemote =
+    cloneRemoteOptions.find((option) => option.id === cloneProtocol)?.remote ??
+    cloneRemoteOptions.find((option) => option.isDefault)?.remote ??
+    setupState?.cloneRemote ??
+    FALLBACK_CLONE_REMOTE_OPTIONS[0].remote;
 
   const refreshPrerequisites = async (workspacePath?: string | null) => {
     setChecksBusy(true);
@@ -271,6 +298,7 @@ export function WorkspaceSetupWizard({
         setSetupState(state);
         setCloneTarget(state.recommendedPath);
         setCreateTarget(state.recommendedPath);
+        setCloneProtocol(state.cloneRemoteOptions?.find((option) => option.isDefault)?.id ?? "ssh");
         setClonePlan({
           remote: state.cloneRemote,
           targetPath: state.recommendedPath,
@@ -390,8 +418,8 @@ export function WorkspaceSetupWizard({
     }
   };
 
-  const prepareCloneTarget = async (targetPath: string) => {
-    const plan = await prepareWorkspaceClone(targetPath, setupState?.cloneRemote);
+  const prepareCloneTarget = async (targetPath: string, remote = selectedCloneRemote) => {
+    const plan = await prepareWorkspaceClone(targetPath, remote);
     setClonePlan(plan);
     setMessage(
       plan.canClone
@@ -412,7 +440,7 @@ export function WorkspaceSetupWizard({
       const targetPath = joinPath(parentPath, lastPathSegment(setupState?.recommendedPath));
       setCloneTarget(targetPath);
       setClonePlan(null);
-      await prepareCloneTarget(targetPath);
+      await prepareCloneTarget(targetPath, selectedCloneRemote);
     } catch (error) {
       setMessage(formatError(error, "choose clone destination"));
     } finally {
@@ -424,7 +452,24 @@ export function WorkspaceSetupWizard({
     setBusy(true);
     setMessage(null);
     try {
-      await prepareCloneTarget(cloneTarget);
+      await prepareCloneTarget(cloneTarget, selectedCloneRemote);
+    } catch (error) {
+      setMessage(formatError(error, "prepare clone"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCloneProtocolChange = async (protocol: CloneProtocol) => {
+    const remote =
+      cloneRemoteOptions.find((option) => option.id === protocol)?.remote ?? selectedCloneRemote;
+    setCloneProtocol(protocol);
+    setClonePlan(null);
+    if (!cloneTarget.trim()) return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      await prepareCloneTarget(cloneTarget, remote);
     } catch (error) {
       setMessage(formatError(error, "prepare clone"));
     } finally {
@@ -698,6 +743,26 @@ export function WorkspaceSetupWizard({
                     <span>Clone target folder</span>
                     <code>{cloneTarget || "No destination selected yet"}</code>
                   </div>
+                  <fieldset className="workspace-setup-protocol" aria-label="Clone protocol">
+                    <legend>Clone protocol</legend>
+                    <p>
+                      SSH stays the default. Use HTTPS when your GitHub CLI or Git credential helper
+                      already owns GitHub authentication.
+                    </p>
+                    {cloneRemoteOptions.map((option) => (
+                      <label key={option.id}>
+                        <input
+                          type="radio"
+                          name="workspace-clone-protocol"
+                          checked={cloneProtocol === option.id}
+                          onChange={() => void handleCloneProtocolChange(option.id)}
+                          disabled={busy}
+                        />
+                        <span>{option.label}</span>
+                        <code>{option.remote}</code>
+                      </label>
+                    ))}
+                  </fieldset>
                   <div className="workspace-setup-command" aria-label="Clone command preview">
                     <span>Command preview</span>
                     <code>{displayedCommand}</code>

@@ -27,6 +27,13 @@ export type WorkspaceValidationResult = {
   errors: string[];
 };
 
+export type WorkspaceCloneRemoteOption = {
+  id: string;
+  label: string;
+  remote: string;
+  isDefault: boolean;
+};
+
 export type WorkspaceSetupState = {
   hasWorkspace: boolean;
   workspaceRoot: string | null;
@@ -34,6 +41,7 @@ export type WorkspaceSetupState = {
   recommendedPath: string;
   cloneRemote: string;
   cloneCommand: string[];
+  cloneRemoteOptions?: WorkspaceCloneRemoteOption[];
 };
 
 export type WorkspaceClonePlan = {
