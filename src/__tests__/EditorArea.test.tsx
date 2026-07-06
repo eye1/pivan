@@ -602,6 +602,13 @@ describe("EditorArea component", () => {
     expect(createTaskButton).toHaveAttribute("aria-label", "Create task");
     expect(createTaskButton).not.toHaveTextContent("+T");
     expect(createTaskButton.querySelector(".editor-create-task-icon")).toBeTruthy();
+    expect(createTaskButton.querySelector(".editor-action-shortcut")?.textContent?.trim()).toBe(
+      "⌘⇧T",
+    );
+
+    const newPiButton = screen.getByTitle("New Pi Session (⌘⇧N)");
+    expect(newPiButton).toHaveAttribute("aria-label", "New Pi Session");
+    expect(newPiButton.querySelector(".editor-action-shortcut")?.textContent?.trim()).toBe("⌘⇧N");
 
     const cockpitButton = screen.getByTitle("Open live cockpit (⌘5)");
     const kanbanButton = screen.getByTitle("Open Kanban board (⌘6)");

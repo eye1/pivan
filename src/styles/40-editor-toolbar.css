@@ -182,6 +182,22 @@ button.harness-divergence-indicator:hover {
   border-color: var(--accent-color, #3b82f6);
 }
 
+.editor-action-btn.editor-action-btn--icon-shortcut {
+  width: auto;
+  min-width: 52px;
+  gap: 3px;
+  padding: 0 5px;
+}
+
+.editor-action-btn--icon-shortcut .editor-action-shortcut {
+  margin-left: auto;
+}
+
+.editor-action-btn--icon-shortcut.active .editor-action-shortcut {
+  background: rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.86);
+}
+
 .editor-create-task-icon {
   display: block;
   pointer-events: none;
