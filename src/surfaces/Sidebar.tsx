@@ -4,10 +4,7 @@ import { type FileSearchResult, type GitChangedFile, type ProjectTreeNode } from
 import { shallowEqual } from "react-redux";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import type { RootState } from "../store/store";
-import {
-  selectSelectedEpicId,
-  selectHighlightedTaskPath,
-} from "../store/selectors/selectionSelectors";
+import { selectSelectedEpicId } from "../store/selectors/selectionSelectors";
 import {
   selectAllReposGitStatus,
   selectIsLoadingAllReposGitStatus,
@@ -18,14 +15,9 @@ import { sidebarViewChanged, hideDoneToggled } from "../store/slices/uiPrefsSlic
 import { epicSelected } from "../store/slices/selectionSlice";
 import { gitDiffPathSelected } from "../store/slices/gitSlice";
 import { gitDiffTabOpened } from "../store/slices/tabsSlice";
-import {
-  openFile,
-  openFileWithSystemApp,
-  openTaskArtifactForTask,
-} from "../store/thunks/tabsThunks";
+import { openFile, openFileWithSystemApp } from "../store/thunks/tabsThunks";
 import {
   revealFileInProjectBrowser,
-  revealTaskPathInProjectBrowser,
   refreshWorkspaceSummary,
   refreshProjectTree,
   syncDirectoryOpenState,
@@ -36,7 +28,6 @@ import {
   loadAllGitStatus,
 } from "../store/thunks/gitThunks";
 import { requestHarnessGitCleanup } from "../store/harnessGitCleanupScheduler";
-import { openTaskByPath } from "../store/thunks/selectionThunks";
 import { buildProjectTree } from "../parsers";
 import { groupSidebarEpics } from "../lib/sidebarTaskGroups";
 import { EmptyState } from "../sharedComponents";
@@ -78,7 +69,6 @@ export function Sidebar({
   const workspaceRoot = useAppSelector((s: RootState) => s.workspace.summary?.root ?? null);
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
   const selectedEpicId = useAppSelector(selectSelectedEpicId);
-  const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
   const hideDone = useAppSelector((s: RootState) => s.uiPrefs.hideDone);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
   const reposWithChanges = useAppSelector(selectReposWithChanges, shallowEqual);
@@ -163,10 +153,6 @@ export function Sidebar({
     return repoStatus.displayName || repoStatus.repoRoot.split("/").pop() || repoStatus.repoRoot;
   }
 
-  function handleCopyTaskCommand(command: string) {
-    navigator.clipboard.writeText(command).catch(() => {});
-  }
-
   const fileContextMenuHandlers = workspaceRoot
     ? {
         rootPath: workspaceRoot,
@@ -193,8 +179,8 @@ export function Sidebar({
               sidebarView === "tasks" ? "tab sidebar-tab-button active" : "tab sidebar-tab-button"
             }
             onClick={() => dispatch(sidebarViewChanged("tasks"))}
-            title="Tasks (⌘1)"
-            aria-label="Tasks (⌘1)"
+            title="Epics (⌘1)"
+            aria-label="Epics (⌘1)"
           >
             <span className="tab-icon" aria-hidden="true">
               <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6">
@@ -414,13 +400,13 @@ export function Sidebar({
           ) : sidebarView === "tasks" && hasWorkspace ? (
             <section className="task-surface">
               <div className="section-title-row">
-                <div className="section-title no-margin">Tasks</div>
+                <div className="section-title no-margin">Epics</div>
                 <div className="task-filter-row">
                   <button
                     className="secondary-button compact-button icon-button"
                     onClick={() => dispatch(refreshWorkspaceSummary())}
-                    title="Refresh tasks"
-                    aria-label="Refresh tasks"
+                    title="Refresh epics"
+                    aria-label="Refresh epics"
                   >
                     <svg viewBox="0 0 16 16" aria-hidden="true">
                       <path
@@ -448,8 +434,8 @@ export function Sidebar({
                         : "secondary-button compact-button icon-button"
                     }
                     onClick={() => dispatch(hideDoneToggled())}
-                    title={hideDone ? "Show done" : "Hide done"}
-                    aria-label={hideDone ? "Show done" : "Hide done"}
+                    title={hideDone ? "Show completed epics" : "Hide completed epics"}
+                    aria-label={hideDone ? "Show completed epics" : "Hide completed epics"}
                   >
                     <svg viewBox="0 0 16 16" aria-hidden="true">
                       <path
@@ -475,61 +461,37 @@ export function Sidebar({
                 title="Ongoing"
                 epics={groupedEpics.ongoing}
                 selectedEpicId={selectedEpicId}
-                selectedTaskPath={highlightedTaskPath}
-                hideCompletedTasks={hideDone}
                 onToggleEpic={(epicId) => dispatch(epicSelected(epicId))}
-                onOpenTask={(task) => dispatch(openTaskByPath({ taskPath: task.path }))}
-                onOpenTaskArtifact={(task, fileName) =>
-                  dispatch(openTaskArtifactForTask({ task, fileName }))
-                }
-                onRevealTask={(taskPath) => dispatch(revealTaskPathInProjectBrowser({ taskPath }))}
                 onRevealEpic={(epicPath) =>
                   dispatch(revealFileInProjectBrowser({ filePath: epicPath }))
                 }
                 onOpenFile={async (path, source) => {
                   await dispatch(openFile({ path, source }));
                 }}
-                onCopyTaskCommand={handleCopyTaskCommand}
               />
               <EpicTaskGroup
                 title="Initiatives"
                 epics={groupedEpics.activeInitiatives}
                 selectedEpicId={selectedEpicId}
-                selectedTaskPath={highlightedTaskPath}
-                hideCompletedTasks={hideDone}
                 onToggleEpic={(epicId) => dispatch(epicSelected(epicId))}
-                onOpenTask={(task) => dispatch(openTaskByPath({ taskPath: task.path }))}
-                onOpenTaskArtifact={(task, fileName) =>
-                  dispatch(openTaskArtifactForTask({ task, fileName }))
-                }
-                onRevealTask={(taskPath) => dispatch(revealTaskPathInProjectBrowser({ taskPath }))}
                 onRevealEpic={(epicPath) =>
                   dispatch(revealFileInProjectBrowser({ filePath: epicPath }))
                 }
                 onOpenFile={async (path, source) => {
                   await dispatch(openFile({ path, source }));
                 }}
-                onCopyTaskCommand={handleCopyTaskCommand}
               />
               <EpicTaskGroup
                 title="Completed initiatives"
                 epics={groupedEpics.completedInitiatives}
                 selectedEpicId={selectedEpicId}
-                selectedTaskPath={highlightedTaskPath}
-                hideCompletedTasks={hideDone}
                 onToggleEpic={(epicId) => dispatch(epicSelected(epicId))}
-                onOpenTask={(task) => dispatch(openTaskByPath({ taskPath: task.path }))}
-                onOpenTaskArtifact={(task, fileName) =>
-                  dispatch(openTaskArtifactForTask({ task, fileName }))
-                }
-                onRevealTask={(taskPath) => dispatch(revealTaskPathInProjectBrowser({ taskPath }))}
                 onRevealEpic={(epicPath) =>
                   dispatch(revealFileInProjectBrowser({ filePath: epicPath }))
                 }
                 onOpenFile={async (path, source) => {
                   await dispatch(openFile({ path, source }));
                 }}
-                onCopyTaskCommand={handleCopyTaskCommand}
               />
             </section>
           ) : sidebarView === "diff" ? (
@@ -679,8 +641,8 @@ export function Sidebar({
             <PiSessionsSidebarPane />
           ) : (
             <EmptyState
-              title="Task explorer unavailable"
-              body="The app needs to be running from inside the km-repo-tasks checkout so it can resolve the workspace root and discover epics/tasks automatically."
+              title="Epics browser unavailable"
+              body="The app needs to be running from inside the km-repo-tasks checkout so it can resolve the workspace root and discover epics automatically."
             />
           )}
         </div>

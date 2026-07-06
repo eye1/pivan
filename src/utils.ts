@@ -11,19 +11,3 @@ export function workspaceRelativePath(path: string, root: string | null): string
   if (root && path.startsWith(root + "/")) return path.slice(root.length + 1);
   return path;
 }
-
-export function formatRhTaskCommand(epicId: string, taskId: string): string {
-  const epicNumber = Number(epicId.replace(/^E0*/, ""));
-  const taskNumber = Number(taskId.replace(/^T0*/, ""));
-
-  if (
-    Number.isFinite(epicNumber) &&
-    epicNumber > 0 &&
-    Number.isFinite(taskNumber) &&
-    taskNumber > 0
-  ) {
-    return `/rh-task ${taskNumber} in epic ${epicNumber}`;
-  }
-
-  return `/rh-task ${epicId}/${taskId}`;
-}

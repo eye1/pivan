@@ -6,8 +6,6 @@ import {
   statusToneClass,
   isOngoingEpic,
   isCompletedEpic,
-  filterVisibleTasks,
-  groupTasksByStatus,
   computeEpicProgressPercent,
 } from "../parsers/status-helpers";
 import { makeTaskSummary } from "./factories";
@@ -54,40 +52,6 @@ describe("isActiveTask", () => {
 
   it("'blocked' → active", () => {
     expect(isActiveTask(makeTaskSummary({ statusText: "🔴 Blocked" }))).toBe(true);
-  });
-});
-
-// ═══════════════════════════════════════════════════════════════════
-// groupTasksByStatus — exercises isTodoTask internally
-// ═══════════════════════════════════════════════════════════════════
-
-describe("groupTasksByStatus", () => {
-  it("groups tasks into todo/active/done buckets", () => {
-    const tasks: TaskSummary[] = [
-      makeTaskSummary({ statusText: "🟡 In progress" }),
-      makeTaskSummary({ statusText: "✅ Done" }),
-      makeTaskSummary({ statusText: null }),
-    ];
-    const result = groupTasksByStatus(tasks);
-    expect(result.done).toHaveLength(1);
-    expect(result.active).toHaveLength(1);
-    expect(result.todo).toHaveLength(1);
-  });
-
-  it("unclassified tasks go to todo", () => {
-    const tasks: TaskSummary[] = [
-      makeTaskSummary({ statusText: null }),
-      makeTaskSummary({ statusText: "🔵 Proposed" }),
-    ];
-    const result = groupTasksByStatus(tasks);
-    expect(result.todo).toHaveLength(2);
-    expect(result.active).toHaveLength(0);
-  });
-
-  it("cancelled tasks go to done", () => {
-    const tasks: TaskSummary[] = [makeTaskSummary({ statusText: "❌ Cancelled" })];
-    const result = groupTasksByStatus(tasks);
-    expect(result.done).toHaveLength(1);
   });
 });
 
@@ -175,31 +139,6 @@ describe("statusToneClass", () => {
 
   it("returns todo tone for blocked tasks", () => {
     expect(statusToneClass("🔴 Blocked")).toBe("todo");
-  });
-});
-
-// ═══════════════════════════════════════════════════════════════════
-// filterVisibleTasks — exercises all status classifiers
-// ═══════════════════════════════════════════════════════════════════
-
-describe("filterVisibleTasks", () => {
-  it("filters out done and cancelled tasks when hideCompleted is true", () => {
-    const tasks: TaskSummary[] = [
-      makeTaskSummary({ id: "T001", statusText: "✅ Done" }),
-      makeTaskSummary({ id: "T002", statusText: "❌ Cancelled" }),
-      makeTaskSummary({ id: "T003", statusText: "🟡 In progress" }),
-    ];
-    const result = filterVisibleTasks(tasks, true);
-    expect(result).toHaveLength(1);
-    expect(result[0]!.id).toBe("T003");
-  });
-
-  it("keeps all tasks when hideCompleted is false", () => {
-    const tasks: TaskSummary[] = [
-      makeTaskSummary({ id: "T001", statusText: "✅ Done" }),
-      makeTaskSummary({ id: "T002", statusText: "🟡 In progress" }),
-    ];
-    expect(filterVisibleTasks(tasks, false)).toHaveLength(2);
   });
 });
 

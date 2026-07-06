@@ -1,17 +1,12 @@
 import type { EpicSummary, TaskSummary } from "../types";
 import {
   computeEpicProgressPercent,
-  filterVisibleTasks,
-  groupTasksByStatus,
   isActiveTask,
   isDoneTask,
   isOngoingEpic,
   joinPath,
 } from "../parsers";
 import { TaskProgressBar } from "../sharedComponents";
-import { TaskBucket } from "./TaskBucket";
-
-// Helpers
 
 function formatOngoingEpicCounts(tasks: TaskSummary[]) {
   let done = 0;
@@ -41,36 +36,24 @@ function formatOngoingEpicCounts(tasks: TaskSummary[]) {
   return parts.join(" · ");
 }
 
-// EpicTaskGroup — renders an epic group heading + nested TaskBucket lists
+// EpicTaskGroup — renders epic rows with epic-level links only.
 
 export function EpicTaskGroup({
   title,
   epics,
   selectedEpicId,
-  selectedTaskPath,
-  hideCompletedTasks,
   headerActions,
   onToggleEpic,
-  onOpenTask,
-  onOpenTaskArtifact,
-  onRevealTask,
   onRevealEpic,
   onOpenFile,
-  onCopyTaskCommand,
 }: {
   title: string;
   epics: EpicSummary[];
   selectedEpicId: string | null;
-  selectedTaskPath: string | null;
-  hideCompletedTasks: boolean;
   headerActions?: React.ReactNode;
   onToggleEpic: (epicId: string) => void;
-  onOpenTask: (task: TaskSummary) => void;
-  onOpenTaskArtifact: (task: TaskSummary, fileName: string) => void;
-  onRevealTask: (taskPath: string) => void;
   onRevealEpic: (epicPath: string) => void;
   onOpenFile: (path: string, source: "project" | "task-artifact" | "task-cockpit") => Promise<void>;
-  onCopyTaskCommand: (command: string) => void;
 }) {
   if (epics.length === 0) {
     return null;
@@ -84,8 +67,6 @@ export function EpicTaskGroup({
       </div>
       <ul className="tree-list">
         {epics.map((epic) => {
-          const visibleTasks = filterVisibleTasks(epic.tasks, hideCompletedTasks);
-          const groupedTasks = groupTasksByStatus(visibleTasks);
           const epicProgressPercent = computeEpicProgressPercent(epic.tasks);
           const ongoingEpic = isOngoingEpic(epic);
           const ongoingCountsLabel = formatOngoingEpicCounts(epic.tasks);
@@ -108,7 +89,7 @@ export function EpicTaskGroup({
                   <span className="tree-meta epic-slug">{epic.slug}</span>
                 </span>
                 <span className="task-button-meta epic-button-meta">
-                  <span className="tree-meta">{visibleTasks.length} tasks</span>
+                  <span className="tree-meta">{epic.tasks.length} tasks</span>
                   {ongoingEpic ? (
                     <span className="tree-meta epic-count-summary">{ongoingCountsLabel}</span>
                   ) : (
@@ -152,38 +133,6 @@ export function EpicTaskGroup({
                       </span>
                     </div>
                   </li>
-                  <TaskBucket
-                    title="Active"
-                    tasks={groupedTasks.active}
-                    epicId={epic.id}
-                    selectedTaskPath={selectedTaskPath}
-                    onOpenTask={onOpenTask}
-                    onOpenTaskArtifact={onOpenTaskArtifact}
-                    onRevealTask={onRevealTask}
-                    onCopyTaskCommand={onCopyTaskCommand}
-                  />
-                  <TaskBucket
-                    title="Todo"
-                    tasks={groupedTasks.todo}
-                    epicId={epic.id}
-                    selectedTaskPath={selectedTaskPath}
-                    onOpenTask={onOpenTask}
-                    onOpenTaskArtifact={onOpenTaskArtifact}
-                    onRevealTask={onRevealTask}
-                    onCopyTaskCommand={onCopyTaskCommand}
-                  />
-                  {!hideCompletedTasks ? (
-                    <TaskBucket
-                      title="Done"
-                      tasks={groupedTasks.done}
-                      epicId={epic.id}
-                      selectedTaskPath={selectedTaskPath}
-                      onOpenTask={onOpenTask}
-                      onOpenTaskArtifact={onOpenTaskArtifact}
-                      onRevealTask={onRevealTask}
-                      onCopyTaskCommand={onCopyTaskCommand}
-                    />
-                  ) : null}
                 </ul>
               ) : null}
             </li>

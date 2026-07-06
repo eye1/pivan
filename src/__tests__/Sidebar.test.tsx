@@ -57,7 +57,6 @@ vi.mock("../sharedComponents", () => ({
 
 vi.mock("../parsers", () => ({
   computeEpicProgressPercent: vi.fn(() => 0),
-  filterVisibleTasks: vi.fn(() => 1),
   isCompletedEpic: vi.fn(() => false),
   isNewGitStatus: vi.fn(() => false),
   isOngoingEpic: vi.fn((e: any) => !e.initiative),
@@ -132,17 +131,17 @@ describe("Sidebar", () => {
 
   it("renders iconized tab buttons with shortcut hints and accessible names", () => {
     renderSidebar();
-    const tasksTab = screen.getByRole("button", { name: "Tasks (⌘1)" });
+    const tasksTab = screen.getByRole("button", { name: "Epics (⌘1)" });
     const filesTab = screen.getByRole("button", { name: "Files (⌘2)" });
     const diffTab = screen.getByRole("button", { name: "Diff (⌘3)" });
 
-    expect(tasksTab.getAttribute("title")).toBe("Tasks (⌘1)");
+    expect(tasksTab.getAttribute("title")).toBe("Epics (⌘1)");
     expect(filesTab.getAttribute("title")).toBe("Files (⌘2)");
     expect(diffTab.getAttribute("title")).toBe("Diff (⌘3)");
     expect(tasksTab.textContent).toContain("⌘1");
     expect(filesTab.textContent).toContain("⌘2");
     expect(diffTab.textContent).toContain("⌘3");
-    expect(tasksTab.textContent).not.toContain("Tasks");
+    expect(tasksTab.textContent).not.toContain("Epics");
     expect(filesTab.textContent).not.toContain("Files");
     expect(diffTab.textContent).not.toContain("Diff");
     expect(tasksTab.querySelector(".tab-icon svg")).toBeTruthy();
@@ -189,7 +188,7 @@ describe("Sidebar", () => {
     expect(state.tabs.activeTabId).toBeNull();
   });
 
-  it("renders task surface when sidebarView is tasks and workspace is available", () => {
+  it("renders epics surface when sidebarView is tasks and workspace is available", () => {
     const store = createStore();
     store.dispatch(
       workspaceSlice.actions.workspaceLoaded({
@@ -201,7 +200,7 @@ describe("Sidebar", () => {
 
     renderSidebar(store);
 
-    expect(screen.getByText("Tasks")).toBeDefined();
+    expect(screen.getByText("Epics")).toBeDefined();
   });
 
   it("renders the project surface and routes search UI through stable props", () => {
@@ -258,7 +257,7 @@ describe("Sidebar", () => {
     expect(setFileSearchQuery).toHaveBeenCalledWith("");
   });
 
-  it("toggles the task hide-done filter through Redux user intent", () => {
+  it("toggles the completed-epic filter through Redux user intent", () => {
     const store = createStore();
     store.dispatch(
       workspaceSlice.actions.workspaceLoaded({
@@ -270,9 +269,9 @@ describe("Sidebar", () => {
 
     renderSidebar(store);
 
-    fireEvent.click(screen.getByRole("button", { name: "Hide done" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide completed epics" }));
     expect(store.getState().uiPrefs.hideDone).toBe(true);
-    expect(screen.getByRole("button", { name: "Show done" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Show completed epics" })).toBeDefined();
   });
 
   it("renders the generic unavailable fallback for an unknown sidebar view", () => {
@@ -281,7 +280,7 @@ describe("Sidebar", () => {
 
     renderSidebar(store);
 
-    expect(screen.getByText("Task explorer unavailable")).toBeDefined();
+    expect(screen.getByText("Epics browser unavailable")).toBeDefined();
   });
 
   it("requests guarded harness cleanup immediately when the diff sidebar tab is clicked", () => {

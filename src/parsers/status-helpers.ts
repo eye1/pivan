@@ -17,18 +17,6 @@ export function isCompletedEpic(epic: EpicSummary) {
   );
 }
 
-export function filterVisibleTasks(tasks: TaskSummary[], hideDone: boolean) {
-  return hideDone ? tasks.filter((task) => !isDoneTask(task)) : tasks;
-}
-
-export function groupTasksByStatus(tasks: TaskSummary[]) {
-  return {
-    todo: tasks.filter(isTodoTask),
-    active: tasks.filter(isActiveTask),
-    done: tasks.filter(isDoneTask),
-  };
-}
-
 export function computeEpicProgressPercent(tasks: TaskSummary[]) {
   const active = tasks.filter((t) => !isCancelledTask(t));
   if (active.length === 0) return 0;
@@ -41,18 +29,6 @@ function normalizeTaskProgressPercent(task: TaskSummary) {
   if (isDoneTask(task)) return 100;
   if (isActiveTask(task)) return 50;
   return 0;
-}
-
-function isTodoTask(task: TaskSummary) {
-  const status = task.statusText?.toLowerCase() ?? "";
-  return (
-    !status ||
-    status.startsWith("🔴") ||
-    status.startsWith("🔵") ||
-    status.includes("not started") ||
-    status.includes("todo") ||
-    status.includes("proposed")
-  );
 }
 
 export function isActiveTask(task: TaskSummary) {

@@ -50,4 +50,30 @@ describe("sidebar task groups", () => {
     expect(groups.activeInitiatives.map((item) => item.id)).toEqual(["E0004", "E0005"]);
     expect(groups.completedInitiatives.map((item) => item.id)).toEqual(["E0006", "E0007"]);
   });
+
+  it("hides completed initiatives at epic level without filtering active epics by task status", () => {
+    const groups = groupSidebarEpics(
+      [
+        epic({
+          id: "E0002",
+          slug: "active-with-done-tasks",
+          statusText: "🟡 In progress",
+          path: "/ws/active-with-done-tasks",
+          tasks: [task({ id: "T001", statusText: "✅ Done" })],
+        }),
+        epic({
+          id: "E0003",
+          slug: "completed",
+          statusText: "✅ Done",
+          path: "/ws/completed",
+          tasks: [task({ id: "T002", statusText: "✅ Done" })],
+        }),
+      ],
+      true,
+    );
+
+    expect(groups.activeInitiatives.map((item) => item.id)).toEqual(["E0002"]);
+    expect(groups.activeInitiatives[0].tasks).toHaveLength(1);
+    expect(groups.completedInitiatives).toEqual([]);
+  });
 });

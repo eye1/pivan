@@ -34,13 +34,6 @@
   gap: 8px;
 }
 
-.task-inline-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
 .epic-inline-actions {
   display: flex;
   justify-content: flex-end;
@@ -60,12 +53,6 @@
 .task-inline-link:hover {
   color: var(--text-main);
   text-decoration: underline;
-}
-
-.task-title-row {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
 }
 
 .task-lock-indicator {
@@ -110,8 +97,7 @@
   font-weight: 600;
 }
 
-.epic-progress-label,
-.task-progress-label {
+.epic-progress-label {
   min-width: 34px;
   text-align: right;
   color: var(--text-soft);
@@ -129,14 +115,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--text-heading);
-}
-
-.task-bucket-label {
-  color: var(--text-soft);
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  margin: 4px 0 2px 4px;
 }
 
 .tree-button {
