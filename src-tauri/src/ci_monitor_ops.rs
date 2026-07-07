@@ -462,13 +462,19 @@ fn unavailable_local_harness_status(
     }
 }
 
-fn run_local_check_command(workspace_path: &Path, name: &str, script: &str) -> Result<(), String> {
+fn run_local_check_command(
+    workspace_path: &Path,
+    name: &str,
+    script: &str,
+    args: &[&str],
+) -> Result<(), String> {
     let script_path = workspace_path.join(script);
     if !script_path.is_file() {
         return Err(format!("Required local check script is missing: {script}"));
     }
     let output = Command::new("bash")
         .arg(script)
+        .args(args)
         .current_dir(workspace_path)
         .env("GIT_TERMINAL_PROMPT", "0")
         .env("GCM_INTERACTIVE", "never")
@@ -506,15 +512,19 @@ pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus
         );
     }
 
-    let checks = [
-        ("Harness validation", "scripts/ci/validate-harness.sh"),
-        ("Script tests", "scripts/ci/run-script-tests.sh"),
+    let checks: [(&str, &str, &[&str]); 2] = [
+        (
+            "Harness validation",
+            "scripts/ci/validate-harness.sh",
+            &["--repair-generated-progress"],
+        ),
+        ("Script tests", "scripts/ci/run-script-tests.sh", &[]),
     ];
     let mut passed_checks = Vec::new();
     let mut failing_checks = Vec::new();
     let mut errors = Vec::new();
-    for (name, script) in checks {
-        match run_local_check_command(&workspace_path, name, script) {
+    for (name, script, args) in checks {
+        match run_local_check_command(&workspace_path, name, script, args) {
             Ok(()) => passed_checks.push(local_check_status(name, true)),
             Err(error) => {
                 failing_checks.push(local_check_status(name, false));
@@ -701,6 +711,72 @@ mod tests {
             status.summary,
             "Local harness checks passed: harness validation and script tests"
         );
+    }
+
+    #[test]
+    fn query_harness_ci_status_repairs_generated_progress_before_failed_state() {
+        let workspace = tempfile::tempdir().unwrap();
+        let index_path = workspace.path().join("epics/E0007-repohub-gui/INDEX.md");
+        fs::create_dir_all(index_path.parent().unwrap()).unwrap();
+        fs::write(&index_path, "stale-version-link\n").unwrap();
+        write_local_check_scripts(
+            workspace.path(),
+            r#"#!/usr/bin/env bash
+set -euo pipefail
+if [ "${1:-}" != "--repair-generated-progress" ]; then
+  echo "missing generated-progress repair flag" >&2
+  exit 7
+fi
+if grep -q "stale-version-link" "epics/E0007-repohub-gui/INDEX.md"; then
+  echo "Repairing generated progress summaries before strict harness validation..."
+  printf 'fixed-version-link\n' > "epics/E0007-repohub-gui/INDEX.md"
+fi
+grep -q "fixed-version-link" "epics/E0007-repohub-gui/INDEX.md"
+"#,
+            r#"#!/usr/bin/env bash
+set -euo pipefail
+grep -q "fixed-version-link" "epics/E0007-repohub-gui/INDEX.md"
+"#,
+        );
+
+        let status = query_harness_ci_status(workspace.path().display().to_string());
+
+        assert_eq!(status.source, "local-harness");
+        assert_eq!(status.state, "passed");
+        assert_eq!(status.failing_checks.len(), 0);
+        assert_eq!(
+            fs::read_to_string(index_path).unwrap(),
+            "fixed-version-link\n"
+        );
+    }
+
+    #[test]
+    fn query_harness_ci_status_preserves_non_trivial_repair_failures() {
+        let workspace = tempfile::tempdir().unwrap();
+        write_local_check_scripts(
+            workspace.path(),
+            r#"#!/usr/bin/env bash
+set -euo pipefail
+if [ "${1:-}" != "--repair-generated-progress" ]; then
+  echo "missing generated-progress repair flag" >&2
+  exit 7
+fi
+echo "non-trivial harness failure remains after generated repair" >&2
+exit 3
+"#,
+            "#!/usr/bin/env bash\nprintf 'script tests still runnable\\n'\nexit 0\n",
+        );
+
+        let status = query_harness_ci_status(workspace.path().display().to_string());
+
+        assert_eq!(status.source, "local-harness");
+        assert_eq!(status.state, "failed");
+        assert_eq!(status.failing_checks.len(), 1);
+        assert_eq!(status.failing_checks[0].name, "Harness validation");
+        assert!(status
+            .error
+            .unwrap()
+            .contains("non-trivial harness failure remains after generated repair"));
     }
 
     #[test]
