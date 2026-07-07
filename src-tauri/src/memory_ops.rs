@@ -155,16 +155,16 @@ fn parse_ps_memory_snapshot(raw: &str, app_pid: u32) -> MemorySnapshot {
         if row.ppid == app_pid {
             let command_lc = row.command.to_lowercase();
             let looks_defunct = row.stat.contains('Z') || command_lc.contains("defunct");
+            if looks_defunct {
+                defunct_direct_pi_children += 1;
+                continue;
+            }
             let looks_like_pi = command_lc.contains(" pi")
                 || command_lc.ends_with("/pi")
                 || command_lc.contains("/pi ")
                 || command_lc.contains("pi --mode rpc")
                 || command_lc.contains("(pi)")
                 || command_lc.contains("[pi]");
-            if looks_defunct && looks_like_pi {
-                defunct_direct_pi_children += 1;
-                continue;
-            }
             if looks_like_pi {
                 direct_pi_children.add(row.rss_kb);
             } else {
@@ -243,5 +243,15 @@ mod tests {
         assert_eq!(snapshot.direct_pi_children.total_rss_kb, 700);
         assert_eq!(snapshot.defunct_direct_pi_children, 1);
         assert_eq!(snapshot.process_tree_total_rss_kb, 4100);
+    }
+
+    #[test]
+    fn test_parse_ps_memory_snapshot_counts_plain_defunct_direct_children() {
+        let raw = "  10  1  1000  01:00 S target/debug/repohub-gui\n  41  10  0  00:10 Z <defunct>\n  42  10  0  00:08 Zs <defunct>\n";
+        let snapshot = parse_ps_memory_snapshot(raw, 10);
+
+        assert_eq!(snapshot.defunct_direct_pi_children, 2);
+        assert_eq!(snapshot.other_direct_children.count, 0);
+        assert_eq!(snapshot.process_tree_total_rss_kb, 1000);
     }
 }
