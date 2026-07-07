@@ -864,6 +864,74 @@ describe("EditorArea component", () => {
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
   });
 
+  it("opens a local harness Check repair dialog and starts with a bounded initial prompt", async () => {
+    const state = makeTabStoreState([]);
+    state.workspace.summary = { root: "/ws", epics: [], repos: [] };
+    state.ciMonitor = {
+      recordsByTaskPath: {},
+      workspaceHealth: {
+        source: "local-harness",
+        repository: null,
+        branch: "selected workspace",
+        state: "failed",
+        summary: "Local harness checks failed: Harness validation",
+        checkedAt: "2026-07-07T10:16:00Z",
+        runId: null,
+        runName: "Local harness checks",
+        runUrl: null,
+        headSha: null,
+        failingChecks: [
+          {
+            name: "Harness validation",
+            status: "completed",
+            conclusion: "failure",
+            detailsUrl: null,
+          },
+        ],
+        pendingChecks: [],
+        error: "INDEX audit failed",
+      },
+      inFlight: true,
+      lastSweepAt: "2026-07-07T10:15:00Z",
+      lastError: null,
+    };
+    const store = createTestStore(state);
+    renderEditorArea(store);
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /start local harness check repair session/i,
+      }),
+    );
+
+    expect(
+      await screen.findByRole("dialog", { name: "Start local harness Check repair Pi session" }),
+    ).toBeTruthy();
+    expect(mockCiIndicatorOpenUrl).not.toHaveBeenCalled();
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByText("Start repair session"));
+
+    await waitFor(() => expect(mockOpenPiSession).toHaveBeenCalledTimes(1));
+    expect(mockOpenPiSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        showCockpit: true,
+        overrides: undefined,
+        label: "Local Check repair",
+        sessionName: "Local Check repair",
+      }),
+    );
+    const options = mockOpenPiSession.mock.calls[0][0];
+    expect(options.initialPrompt).toContain("RepoHub local harness Check repair Pi session");
+    expect(options.initialPrompt).toContain("Workspace root: /ws");
+    expect(options.initialPrompt).toContain("State: failed");
+    expect(options.initialPrompt).toContain("Harness validation — completed/failure");
+    expect(options.initialPrompt).toContain("INDEX audit failed");
+    expect(options.initialPrompt).toContain("Local check sweep in flight: yes");
+    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
+    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
   it("shows the Kanban Filters action only on the Kanban board surface", async () => {
     const fileTab = makeProjectFileTab({ id: "project:/ws/notes.md", name: "notes.md" });
     const store = createTestStore(makeTabStoreState([fileTab], fileTab.id));

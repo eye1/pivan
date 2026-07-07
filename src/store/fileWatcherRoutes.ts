@@ -125,7 +125,8 @@ export function computeFileWatchRoutes(
       routes.reloadDirectory = parent;
     }
 
-    routes.requestLocalHarnessCheck = isLocalHarnessCheckPath(path, state.workspace.summary?.root);
+    routes.requestLocalHarnessCheck =
+      event.subKind !== "deleted" && isLocalHarnessCheckPath(path, state.workspace.summary?.root);
   }
 
   if (kind === "directory-changed") {

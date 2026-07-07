@@ -6,6 +6,11 @@ type WorkspaceCiIndicatorNavigationTarget = {
   label: "Open current run" | "Open repository Actions";
 };
 
+type WorkspaceCiIndicatorRepairTarget = {
+  kind: "local-harness-repair";
+  label: "Start local harness Check repair session";
+};
+
 export type WorkspaceCiIndicatorView = {
   state: WorkspaceCiMonitorRecord["state"];
   label: string;
@@ -14,6 +19,7 @@ export type WorkspaceCiIndicatorView = {
   tooltip: string;
   clickable: boolean;
   navigationTarget: WorkspaceCiIndicatorNavigationTarget | null;
+  repairTarget: WorkspaceCiIndicatorRepairTarget | null;
 };
 
 const EMPTY_RECORD: WorkspaceCiMonitorRecord = {
@@ -71,6 +77,12 @@ function navigationTarget(
   return null;
 }
 
+function repairTarget(record: WorkspaceCiMonitorRecord): WorkspaceCiIndicatorRepairTarget | null {
+  if (record.source !== "local-harness") return null;
+  if (record.state !== "failed" && record.state !== "unavailable") return null;
+  return { kind: "local-harness-repair", label: "Start local harness Check repair session" };
+}
+
 export function describeWorkspaceCiIndicator(
   record: WorkspaceCiMonitorRecord | null,
 ): WorkspaceCiIndicatorView {
@@ -107,9 +119,11 @@ export function describeWorkspaceCiIndicator(
       ? `Checks: ${checkNames(source)}`
       : `Run/check: ${runName(source)} · ${checkNames(source)}`;
   const target = navigationTarget(source);
+  const repair = repairTarget(source);
   const navigationLine = target
     ? `Navigation: ${target.label}: ${target.url}`
     : "Navigation: No navigation target available";
+  const repairLine = repair ? `Repair: ${repair.label}` : null;
   const tooltip = [
     `${sourceLabel}: ${source.summary}`,
     locationLine,
@@ -117,6 +131,7 @@ export function describeWorkspaceCiIndicator(
     detailsLine,
     source.error ? `Error: ${source.error}` : null,
     navigationLine,
+    repairLine,
   ]
     .filter((line): line is string => Boolean(line))
     .join("\n");
@@ -127,7 +142,8 @@ export function describeWorkspaceCiIndicator(
     tone: toneByState[source.state],
     ariaLabel: `${sourceLabel} ${source.state}: ${source.summary}`,
     tooltip,
-    clickable: Boolean(target),
+    clickable: Boolean(target || repair),
     navigationTarget: target,
+    repairTarget: repair,
   };
 }

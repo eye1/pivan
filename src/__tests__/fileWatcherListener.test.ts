@@ -123,8 +123,10 @@ describe("fileWatcherListener pending git sync tracking", () => {
     handlers["file-changed"]?.({
       payload: { path: "/ws/repos/repohub-gui/src/App.tsx", kind: "modified" },
     });
-    await vi.advanceTimersByTimeAsync(60);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(mockRequestCiMonitorRun).not.toHaveBeenCalled();
 
+    await vi.advanceTimersByTimeAsync(600);
     expect(mockRequestCiMonitorRun).toHaveBeenCalledTimes(1);
     stop();
   });

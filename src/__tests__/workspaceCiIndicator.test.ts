@@ -67,8 +67,14 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.label).toBe("Check !");
     expect(view.tone).toBe("danger");
     expect(view.ariaLabel).toContain("Local harness check failed");
+    expect(view.clickable).toBe(true);
+    expect(view.repairTarget).toEqual({
+      kind: "local-harness-repair",
+      label: "Start local harness Check repair session",
+    });
     expect(view.tooltip).toContain("Checks: Script tests");
     expect(view.tooltip).toContain("Error: Script tests exited with 1: pytest failed");
+    expect(view.tooltip).toContain("Repair: Start local harness Check repair session");
   });
 
   it("renders unavailable local harness diagnostics without repository Actions fallback", () => {
@@ -82,8 +88,9 @@ describe("describeWorkspaceCiIndicator", () => {
 
     expect(view.label).toBe("Check —");
     expect(view.tone).toBe("warning");
-    expect(view.clickable).toBe(false);
+    expect(view.clickable).toBe(true);
     expect(view.navigationTarget).toBeNull();
+    expect(view.repairTarget?.kind).toBe("local-harness-repair");
     expect(view.tooltip).toContain("Required local check script is missing");
   });
 

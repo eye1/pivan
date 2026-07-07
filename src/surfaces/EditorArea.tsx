@@ -71,6 +71,7 @@ import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreation
 import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 import { buildHarnessSyncRepairPrompt } from "../lib/harnessSyncRepair";
+import { buildLocalHarnessCheckRepairPrompt } from "../lib/localHarnessCheckRepair";
 
 import { useEditWindow } from "../hooks/useEditWindow";
 import { useNetworkAvailabilityRecovery } from "../hooks/useNetworkAvailabilityRecovery";
@@ -252,6 +253,8 @@ export function EditorArea() {
   const [showGuidedCreateTask, setShowGuidedCreateTask] = useState(false);
   const [showManualPiSession, setShowManualPiSession] = useState(false);
   const [showHarnessSyncRepairSession, setShowHarnessSyncRepairSession] = useState(false);
+  const [showLocalHarnessCheckRepairSession, setShowLocalHarnessCheckRepairSession] =
+    useState(false);
   const [kanbanFilterToolbarState, setKanbanFilterToolbarState] =
     useState<KanbanFilterToolbarState | null>(null);
   const { openPiSession, canOpenPiSession } = usePiSessionShell();
@@ -262,6 +265,9 @@ export function EditorArea() {
   const liveCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
   const ciMonitorRecordsByTaskPath = useAppSelector(selectCiMonitorRecordsByTaskPath);
   const workspaceCiMonitorRecord = useAppSelector(selectWorkspaceCiMonitorRecord);
+  const ciMonitorInFlight = useAppSelector((s: RootState) => s.ciMonitor.inFlight);
+  const ciMonitorLastSweepAt = useAppSelector((s: RootState) => s.ciMonitor.lastSweepAt);
+  const ciMonitorLastError = useAppSelector((s: RootState) => s.ciMonitor.lastError);
 
   // Tabs — from Redux
   const openTabs = useAppSelector(selectOpenTabs);
@@ -355,6 +361,10 @@ export function EditorArea() {
     setShowHarnessSyncRepairSession(true);
   }, []);
 
+  const handleLocalHarnessCheckRepairSession = useCallback(() => {
+    setShowLocalHarnessCheckRepairSession(true);
+  }, []);
+
   const startManualPiSession = useCallback(
     (overrides?: PiSessionOverrides) => {
       setShowManualPiSession(false);
@@ -395,6 +405,41 @@ export function EditorArea() {
       harnessDivergenceIndicator,
       hideKanbanBoard,
       openPiSession,
+      workspaceRoot,
+    ],
+  );
+
+  const startLocalHarnessCheckRepairPiSession = useCallback(
+    (overrides?: PiSessionOverrides) => {
+      const prompt = buildLocalHarnessCheckRepairPrompt({
+        workspaceRoot,
+        record: workspaceCiMonitorRecord,
+        sweepInFlight: ciMonitorInFlight,
+        lastSweepAt: ciMonitorLastSweepAt,
+        lastError: ciMonitorLastError,
+      });
+      setShowLocalHarnessCheckRepairSession(false);
+      hideKanbanBoard();
+      dispatch(sidebarViewChanged("pi-sessions"));
+      dispatch(cockpitRailPanelSet("session"));
+      dispatch(userCockpitShown());
+      dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+      openPiSession({
+        showCockpit: true,
+        overrides,
+        label: "Local Check repair",
+        sessionName: "Local Check repair",
+        initialPrompt: prompt,
+      });
+    },
+    [
+      ciMonitorInFlight,
+      ciMonitorLastError,
+      ciMonitorLastSweepAt,
+      dispatch,
+      hideKanbanBoard,
+      openPiSession,
+      workspaceCiMonitorRecord,
       workspaceRoot,
     ],
   );
@@ -725,7 +770,10 @@ export function EditorArea() {
           <div className="editor-toolbar-group editor-toolbar-group--status">
             <HarnessDivergenceIndicator onRequestRepairSession={handleHarnessSyncRepairSession} />
             <NetworkAvailabilityIndicator />
-            <WorkspaceCiIndicator record={workspaceCiMonitorRecord} />
+            <WorkspaceCiIndicator
+              record={workspaceCiMonitorRecord}
+              onRequestRepairSession={handleLocalHarnessCheckRepairSession}
+            />
             <MemoryIndicator />
           </div>
         </div>
@@ -837,6 +885,17 @@ export function EditorArea() {
           startingLabel="Starting repair…"
           onCancel={() => setShowHarnessSyncRepairSession(false)}
           onStart={startHarnessSyncRepairPiSession}
+        />
+      ) : null}
+      {showLocalHarnessCheckRepairSession ? (
+        <ManualPiSessionDialog
+          title="Start local harness Check repair Pi session"
+          description="Start a guided Pi session with the current local harness Check snapshot. Choose optional model and thinking overrides before the repair prompt is sent."
+          overridesHelp="Overrides apply only to this repair session before the predefined local Check diagnostics prompt. App Settings defaults still apply when unset."
+          startLabel="Start repair session"
+          startingLabel="Starting repair…"
+          onCancel={() => setShowLocalHarnessCheckRepairSession(false)}
+          onStart={startLocalHarnessCheckRepairPiSession}
         />
       ) : null}
     </section>

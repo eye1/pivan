@@ -10,9 +10,30 @@ const TONE_CLASS = {
   unknown: "workspace-ci-indicator--unknown",
 } as const;
 
-export function WorkspaceCiIndicator({ record }: { record: WorkspaceCiMonitorRecord | null }) {
+export function WorkspaceCiIndicator({
+  record,
+  onRequestRepairSession,
+}: {
+  record: WorkspaceCiMonitorRecord | null;
+  onRequestRepairSession?: () => void;
+}) {
   const view = describeWorkspaceCiIndicator(record);
   const className = `workspace-ci-indicator ${TONE_CLASS[view.tone]}`;
+
+  if (view.repairTarget && onRequestRepairSession) {
+    return (
+      <button
+        type="button"
+        className={className}
+        title={view.tooltip}
+        aria-label={`${view.ariaLabel}. ${view.repairTarget.label}`}
+        onClick={onRequestRepairSession}
+      >
+        <span className="workspace-ci-indicator-dot" aria-hidden="true" />
+        <span>{view.label}</span>
+      </button>
+    );
+  }
 
   if (view.navigationTarget) {
     return (
@@ -34,7 +55,7 @@ export function WorkspaceCiIndicator({ record }: { record: WorkspaceCiMonitorRec
       className={className}
       title={view.tooltip}
       role="status"
-      aria-label={`${view.ariaLabel}. No navigation target available`}
+      aria-label={`${view.ariaLabel}. ${view.repairTarget ? view.repairTarget.label : "No navigation target available"}`}
     >
       <span className="workspace-ci-indicator-dot" aria-hidden="true" />
       <span>{view.label}</span>

@@ -71,6 +71,8 @@ function isLiveCockpitArtifactPath(path: string, state: RootState): boolean {
 const GIT_DEBOUNCE_MS = 200;
 /** Debounce git metadata bursts from commits/rebases/checkouts across root + repos/*. */
 const GIT_METADATA_DEBOUNCE_MS = 1000;
+/** Quiet window for non-atomic agent task-file writes before asking the backend scheduler to check. */
+const LOCAL_HARNESS_CHECK_DEBOUNCE_MS = 1500;
 
 export async function startFileWatcherListener(
   dispatch: AppDispatch,
@@ -242,13 +244,17 @@ export async function startFileWatcherListener(
         });
       }
       if (routes.requestLocalHarnessCheck) {
-        coalescedDispatch("requestLocalHarnessCheck", () => {
-          void requestCiMonitorRun().catch((error) => {
-            tracePerformance("localHarnessCheckRequestFailed", {
-              error: error instanceof Error ? error.message : String(error),
+        coalescedDispatch(
+          "requestLocalHarnessCheck",
+          () => {
+            void requestCiMonitorRun().catch((error) => {
+              tracePerformance("localHarnessCheckRequestFailed", {
+                error: error instanceof Error ? error.message : String(error),
+              });
             });
-          });
-        });
+          },
+          LOCAL_HARNESS_CHECK_DEBOUNCE_MS,
+        );
       }
     };
 

@@ -194,6 +194,15 @@ describe("computeFileWatchRoutes", () => {
       ).toBe(true);
     });
 
+    it("does not request local harness checks for deleted files during non-atomic edits", () => {
+      expect(
+        computeFileWatchRoutes(
+          fileEvent(`${ROOT}/epics/E0001/T001/v1/checklist.md`, "deleted"),
+          state(),
+        ).requestLocalHarnessCheck,
+      ).toBe(false);
+    });
+
     it("does not request local harness checks for repo clone or tmp churn", () => {
       expect(
         computeFileWatchRoutes(fileEvent(`${ROOT}/repos/repohub-gui/src/App.tsx`), state())
