@@ -39,7 +39,15 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
     expect(prompt).toContain("Local check sweep in flight: yes");
     expect(prompt).toContain("Harness validation — completed/failure");
     expect(prompt).toContain("INDEX audit failed");
-    expect(prompt).toContain("Stop for missing task context, foreign locks, conflicts");
+    expect(prompt).toContain(
+      "authorized to perform bounded operational harness/control repairs without creating a separate task",
+    );
+    expect(prompt).toContain(
+      "Do not create a new task for routine generated summary, progress, checklist, kanban, or INDEX repair",
+    );
+    expect(prompt).toContain("Create or switch tasks only when the repair expands beyond");
+    expect(prompt).toContain("Stop for foreign locks, conflicts, unsafe branch/worktree state");
+    expect(prompt).toContain("validation-semantics changes");
     expect(prompt).toContain("Do not weaken shared harness validation semantics");
   });
 
