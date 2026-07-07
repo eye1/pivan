@@ -16,7 +16,9 @@ const GITHUB_SSH_DOCS_URL: &str =
 const GITHUB_KEYCHAIN_DOCS_URL: &str =
     "https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git";
 const GH_DOCS_URL: &str = "https://cli.github.com/manual/gh_auth_login";
-const PI_DOCS_URL: &str = "https://pi.dev/docs/latest";
+const PI_CLI_DOCS_URL: &str = "https://pi.dev/docs/latest#quick-start";
+const PI_PROVIDERS_DOCS_URL: &str = "https://pi.dev/docs/latest/providers";
+const PI_SETTINGS_DOCS_URL: &str = "https://pi.dev/docs/latest/settings";
 const UNIFIED_INSTALLER_DOCS_URL: &str =
     "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks";
 
@@ -325,7 +327,7 @@ fn pi_cli_version_check(
                 }
             )),
             None,
-            Some(PI_DOCS_URL),
+            Some(PI_CLI_DOCS_URL),
             true,
         )
     } else {
@@ -338,7 +340,7 @@ fn pi_cli_version_check(
             Some(version_run.command.clone()),
             Some(summarize_run(version_run)),
             Some(PI_INSTALL_COMMAND),
-            Some(PI_DOCS_URL),
+            Some(PI_CLI_DOCS_URL),
             true,
         )
     }
@@ -355,7 +357,7 @@ fn pi_rpc_check(rpc: &RpcModelsRun) -> PrerequisiteCheckResult {
             Some(rpc.command.clone()),
             Some(rpc.output_summary.clone()),
             None,
-            Some(PI_DOCS_URL),
+            Some(PI_CLI_DOCS_URL),
             true,
         )
     } else {
@@ -368,7 +370,7 @@ fn pi_rpc_check(rpc: &RpcModelsRun) -> PrerequisiteCheckResult {
             Some(rpc.command.clone()),
             Some(rpc.output_summary.clone()),
             Some("pi --mode rpc"),
-            Some(PI_DOCS_URL),
+            Some(PI_CLI_DOCS_URL),
             true,
         )
     }
@@ -385,7 +387,7 @@ fn pi_models_check(model_count: usize) -> PrerequisiteCheckResult {
             Some("get_available_models".to_string()),
             Some(format!("{} available model(s)", model_count)),
             None,
-            Some(PI_DOCS_URL),
+            Some(PI_PROVIDERS_DOCS_URL),
             true,
         )
     } else {
@@ -398,7 +400,7 @@ fn pi_models_check(model_count: usize) -> PrerequisiteCheckResult {
             Some("get_available_models".to_string()),
             Some("0 available models; manual alternatives: configure API-key env vars or ~/.pi/agent/models.json".to_string()),
             Some("pi"),
-            Some(PI_DOCS_URL),
+            Some(PI_PROVIDERS_DOCS_URL),
             true,
         )
     }
@@ -755,7 +757,7 @@ fn check_pi_cli() -> PrerequisiteCheckResult {
                 PI_OFF_PATH_NOTE,
             )),
             None,
-            Some(PI_DOCS_URL),
+            Some(PI_CLI_DOCS_URL),
             true,
         )
     } else {
@@ -768,7 +770,7 @@ fn check_pi_cli() -> PrerequisiteCheckResult {
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some(PI_INSTALL_COMMAND),
-            Some(PI_DOCS_URL),
+            Some(PI_CLI_DOCS_URL),
             true,
         )
     }
@@ -1370,7 +1372,7 @@ fn default_model_check_status(
             None,
             Some(model.clone()),
             None,
-            Some(PI_DOCS_URL),
+            Some(PI_SETTINGS_DOCS_URL),
             true,
         ),
         Some(model) => result!(
@@ -1382,7 +1384,7 @@ fn default_model_check_status(
             None,
             Some(model.clone()),
             Some("pi"),
-            Some(PI_DOCS_URL),
+            Some(PI_SETTINGS_DOCS_URL),
             true,
         ),
         None => result!(
@@ -1394,7 +1396,7 @@ fn default_model_check_status(
             None,
             Some("missing ~/.pi/agent/settings.json defaultProvider/defaultModel; manual alternative: edit ~/.pi/agent/settings.json with defaultProvider/defaultModel".to_string()),
             Some("pi"),
-            Some(PI_DOCS_URL),
+            Some(PI_SETTINGS_DOCS_URL),
             true,
         ),
     }
