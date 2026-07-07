@@ -16,7 +16,7 @@ const GITHUB_SSH_DOCS_URL: &str =
 const GITHUB_KEYCHAIN_DOCS_URL: &str =
     "https://docs.github.com/en/get-started/git-basics/caching-your-github-credentials-in-git";
 const GH_DOCS_URL: &str = "https://cli.github.com/manual/gh_auth_login";
-const PI_DOCS_URL: &str = "https://github.com/earendil-works/pi-coding-agent";
+const PI_DOCS_URL: &str = "https://pi.dev/docs/latest";
 const UNIFIED_INSTALLER_DOCS_URL: &str =
     "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks";
 
