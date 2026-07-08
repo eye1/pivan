@@ -50,7 +50,7 @@ export const networkAvailabilitySlice = createSlice({
         lastFailureSummary: action.payload.classification.summary,
         lastFailedAt: failedAt,
         recoveryHint:
-          "RepoHub will retry covered Git/GitHub checks and clear this indicator after connectivity returns.",
+          "Pivan will retry covered Git/GitHub checks and clear this indicator after connectivity returns.",
       };
       state.recovery.lastError = null;
     },

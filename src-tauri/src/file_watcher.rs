@@ -12,7 +12,7 @@ const IGNORE_PATTERNS: &[&str] = &[
     "node_modules/",
     "dist/",
     "coverage/",
-    ".repohub-gui-state-log/",
+    ".pivan-state-log/",
     "target/",
     "__pycache__/",
     ".pytest_cache/",
@@ -217,7 +217,7 @@ mod tests {
     #[test]
     fn ignore_state_log_dir() {
         assert!(is_ignored(Path::new(
-            "/ws/.repohub-gui-state-log/2026-05-10.jsonl"
+            "/ws/.pivan-state-log/2026-05-10.jsonl"
         )));
     }
 

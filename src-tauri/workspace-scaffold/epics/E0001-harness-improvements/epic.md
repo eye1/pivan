@@ -6,7 +6,7 @@
 
 ## Goal
 
-Track reusable improvements to the RepoHub workspace harness, skills, task lifecycle, validation, and operating rules.
+Track reusable improvements to the Pivan workspace harness, skills, task lifecycle, validation, and operating rules.
 
 ## Scope
 

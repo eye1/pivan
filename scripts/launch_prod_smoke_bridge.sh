@@ -3,12 +3,12 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-APP_NAME="RepoHub GUI.app"
-INSTALLED_APP="${REPOHUB_PROD_APP_PATH:-$HOME/Applications/$APP_NAME}"
+APP_NAME="Pivan.app"
+INSTALLED_APP="${PIVAN_PROD_APP_PATH:-$HOME/Applications/$APP_NAME}"
 TARGET_APP="src-tauri/target/release/bundle/macos/$APP_NAME"
-PORT="${REPOHUB_SMOKE_BRIDGE_PORT:-17654}"
-LOG="${REPOHUB_PROD_SMOKE_LOG:-/tmp/repohub-gui-prod-smoke.log}"
-DRY_RUN="${REPOHUB_DRY_RUN:-0}"
+PORT="${PIVAN_SMOKE_BRIDGE_PORT:-17654}"
+LOG="${PIVAN_PROD_SMOKE_LOG:-/tmp/repohub-gui-prod-smoke.log}"
+DRY_RUN="${PIVAN_DRY_RUN:-0}"
 
 find_harness_root() {
   current="$1"
@@ -62,24 +62,24 @@ if [ -x "scripts/prod_app_identity.sh" ]; then
 fi
 
 if [ "$DRY_RUN" = "1" ]; then
-  echo "Dry run: RepoHub production smoke bridge"
+  echo "Dry run: Pivan production smoke bridge"
   echo "port=$PORT"
   echo "log=$LOG"
   echo "app=$APP_BIN"
   echo "app_bundle=$APP_PATH"
   echo "mode=$APP_LABEL"
   echo "harness_root=$KM_REPO_TASKS_ROOT"
-  echo "command=KM_REPO_TASKS_ROOT=$KM_REPO_TASKS_ROOT REPOHUB_SMOKE_BRIDGE=1 REPOHUB_SMOKE_BRIDGE_PORT=$PORT nohup $APP_BIN > $LOG 2>&1 &"
+  echo "command=KM_REPO_TASKS_ROOT=$KM_REPO_TASKS_ROOT PIVAN_SMOKE_BRIDGE=1 PIVAN_SMOKE_BRIDGE_PORT=$PORT nohup $APP_BIN > $LOG 2>&1 &"
   echo "health=http://127.0.0.1:$PORT/health"
   exit 0
 fi
 
 # Launch the app binary directly so the smoke-bridge environment is inherited.
 # LaunchServices `open` is not reliable for bridge/capture environment or screenshot smoke.
-KM_REPO_TASKS_ROOT="$KM_REPO_TASKS_ROOT" REPOHUB_SMOKE_BRIDGE=1 REPOHUB_SMOKE_BRIDGE_PORT="$PORT" nohup "$APP_BIN" > "$LOG" 2>&1 &
+KM_REPO_TASKS_ROOT="$KM_REPO_TASKS_ROOT" PIVAN_SMOKE_BRIDGE=1 PIVAN_SMOKE_BRIDGE_PORT="$PORT" nohup "$APP_BIN" > "$LOG" 2>&1 &
 PID=$!
 
-echo "Started RepoHub production smoke bridge"
+echo "Started Pivan production smoke bridge"
 echo "pid=$PID"
 echo "port=$PORT"
 echo "log=$LOG"

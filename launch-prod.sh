@@ -1,13 +1,13 @@
 #!/bin/bash
-# Launch RepoHub production build from a stable macOS app bundle path.
+# Launch Pivan production build from a stable macOS app bundle path.
 cd "$(dirname "$0")"
 
-APP_NAME="RepoHub GUI.app"
-INSTALLED_APP="${REPOHUB_PROD_APP_PATH:-$HOME/Applications/$APP_NAME}"
+APP_NAME="Pivan.app"
+INSTALLED_APP="${PIVAN_PROD_APP_PATH:-$HOME/Applications/$APP_NAME}"
 TARGET_APP="$(pwd)/src-tauri/target/release/bundle/macos/$APP_NAME"
 BINARY="$(pwd)/src-tauri/target/release/repohub-gui"
-DRY_RUN="${REPOHUB_DRY_RUN:-0}"
-LOG_FILE="${REPOHUB_PROD_LOG:-/tmp/repohub-gui-prod.log}"
+DRY_RUN="${PIVAN_DRY_RUN:-0}"
+LOG_FILE="${PIVAN_PROD_LOG:-/tmp/repohub-gui-prod.log}"
 
 find_harness_root() {
   current="$1"
@@ -46,7 +46,7 @@ launch_app() {
   app_path="$1"
   label="$2"
   app_binary=$(app_binary_for "$app_path")
-  echo "🚀 Launching RepoHub GUI.app (production, $label)..."
+  echo "🚀 Launching Pivan.app (production, $label)..."
   if [ -x "scripts/prod_app_identity.sh" ]; then
     scripts/prod_app_identity.sh --app "$app_path" --no-processes || true
   fi
@@ -69,7 +69,7 @@ launch_app() {
   echo "🧩 PID: $pid"
   echo "📁 Harness root: $KM_REPO_TASKS_ROOT"
   echo "📖 Logs: tail -f $LOG_FILE"
-  echo '⚠️  To stop: pkill -f "RepoHub GUI.app/Contents/MacOS/repohub-gui"'
+  echo '⚠️  To stop: pkill -f "Pivan.app/Contents/MacOS/repohub-gui"'
 }
 
 if [ -d "$INSTALLED_APP" ]; then

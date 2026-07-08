@@ -9,7 +9,7 @@ import {
   makeEpicSummary,
   makeKanbanGuardrail,
   makeKanbanMetadata,
-  makeRepohubWorkspaceWithTasks,
+  makePivanWorkspaceWithTasks,
   makeTaskSummary,
 } from "./factories";
 import type { GitRepoStatus, KanbanMetadata } from "../types";
@@ -88,7 +88,7 @@ function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata
 }
 
 function renderBoard(selectedTaskPath = "/ws/epics/E0007/T140-projection-board") {
-  const workspace = makeRepohubWorkspaceWithTasks(
+  const workspace = makePivanWorkspaceWithTasks(
     [
       makeTaskSummary({
         id: "T140",
@@ -153,7 +153,7 @@ describe("KanbanBoardPane", () => {
 
   it("labels the current-user filter group as Assignee and gives Epics more desktop width than Lanes", () => {
     renderBoardWithEditorToolbar({
-      workspace: makeRepohubWorkspaceWithTasks([], {
+      workspace: makePivanWorkspaceWithTasks([], {
         workspaceOverrides: { currentUser: { name: "Kanban Agent", error: null } },
       }),
       selectedTaskPath: null,
@@ -224,7 +224,7 @@ describe("KanbanBoardPane", () => {
       progressText: "50%",
     });
     renderBoardWithEditorToolbar({
-      workspace: makeRepohubWorkspaceWithTasks([task]),
+      workspace: makePivanWorkspaceWithTasks([task]),
       selectedTaskPath: null,
       onOpenTask,
       onOpenArtifact,
@@ -361,7 +361,7 @@ describe("KanbanBoardPane", () => {
         epicFilterTouched: false,
       }),
     );
-    const workspace = makeRepohubWorkspaceWithTasks([
+    const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({ id: "T001", slug: "closed-task", statusText: "✅ Done" }),
       makeTaskSummary({ id: "T002", slug: "active-task", statusText: "🟡 In progress" }),
     ]);
@@ -383,7 +383,7 @@ describe("KanbanBoardPane", () => {
   });
 
   it("renders explicit kanban metadata and detail rail sections", () => {
-    const workspace = makeRepohubWorkspaceWithTasks([
+    const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
         id: "T141",
         slug: "metadata-parser",
@@ -501,7 +501,7 @@ describe("KanbanBoardPane", () => {
   });
 
   it("renders a placeholder execution model for legacy scheduler metadata", () => {
-    const workspace = makeRepohubWorkspaceWithTasks([
+    const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
         id: "T142",
         slug: "legacy-model-metadata",
@@ -552,7 +552,7 @@ describe("KanbanBoardPane", () => {
       progressPercent: 0,
       latestVersion: "v1",
     });
-    const workspace = makeRepohubWorkspaceWithTasks([workflowTask]);
+    const workspace = makePivanWorkspaceWithTasks([workflowTask]);
 
     renderWithProviders(
       <KanbanBoardPane
@@ -595,7 +595,7 @@ describe("KanbanBoardPane", () => {
         substate: "Ready",
       }),
     });
-    const workspace = makeRepohubWorkspaceWithTasks([dispatchableTask]);
+    const workspace = makePivanWorkspaceWithTasks([dispatchableTask]);
 
     renderWithProviders(
       <KanbanBoardPane
@@ -647,7 +647,7 @@ describe("KanbanBoardPane", () => {
         substate: "Ready",
       }),
     });
-    const workspace = makeRepohubWorkspaceWithTasks([dispatchableTask]);
+    const workspace = makePivanWorkspaceWithTasks([dispatchableTask]);
 
     renderWithProviders(
       <KanbanBoardPane
@@ -722,7 +722,7 @@ describe("KanbanBoardPane", () => {
         guardrails: [],
       }),
     });
-    const workspace = makeRepohubWorkspaceWithTasks([initializedTask]);
+    const workspace = makePivanWorkspaceWithTasks([initializedTask]);
 
     renderWithProviders(
       <KanbanBoardPane
@@ -767,7 +767,7 @@ describe("KanbanBoardPane", () => {
         substate: "Ready",
       }),
     });
-    const workspace = makeRepohubWorkspaceWithTasks([dispatchableTask]);
+    const workspace = makePivanWorkspaceWithTasks([dispatchableTask]);
 
     renderWithProviders(
       <KanbanBoardPane
@@ -817,7 +817,7 @@ describe("KanbanBoardPane", () => {
         substate: "Ready",
       }),
     });
-    const workspace = makeRepohubWorkspaceWithTasks([openDetailTask, dispatchableTask]);
+    const workspace = makePivanWorkspaceWithTasks([openDetailTask, dispatchableTask]);
 
     renderWithProviders(
       <KanbanBoardPane
@@ -885,7 +885,7 @@ describe("KanbanBoardPane", () => {
         },
       }),
     });
-    const workspace = makeRepohubWorkspaceWithTasks([interruptedTask]);
+    const workspace = makePivanWorkspaceWithTasks([interruptedTask]);
 
     renderWithProviders(
       <KanbanBoardPane
@@ -928,7 +928,7 @@ describe("KanbanBoardPane", () => {
         substate: "Ready",
       }),
     });
-    const workspace = makeRepohubWorkspaceWithTasks([dispatchableTask]);
+    const workspace = makePivanWorkspaceWithTasks([dispatchableTask]);
 
     renderWithProviders(
       <KanbanBoardPane
@@ -985,7 +985,7 @@ describe("KanbanBoardPane", () => {
         },
       }),
     });
-    const workspace = makeRepohubWorkspaceWithTasks([interruptedTask]);
+    const workspace = makePivanWorkspaceWithTasks([interruptedTask]);
 
     renderWithProviders(
       <KanbanBoardPane
@@ -1025,11 +1025,11 @@ describe("KanbanBoardPane", () => {
         repos: ["staffera-v2"],
         baseBranch: "main",
         featureBranch: "feature/T005-ceo-local-memory-session-architecture",
-        pr: "https://github.com/spletnik/staffera-v2/pull/353",
+        pr: "https://github.com/OWNER/staffera-v2/pull/353",
         prNumber: "353",
         prState: "open",
         prCi: "green",
-        prTaskLink: "PR body links RepoHub T005",
+        prTaskLink: "PR body links Pivan T005",
         handoffNextAction: "PR #353 is green and open; wait for operator review/merge decision.",
         handoffResumePrompt:
           "Resume T005 by opening cockpit session 13 / Pi RPC session kanban-task-workflow-20260624-104134.",
@@ -1053,7 +1053,7 @@ describe("KanbanBoardPane", () => {
         },
       }),
     });
-    const workspace = makeRepohubWorkspaceWithTasks([reviewTask]);
+    const workspace = makePivanWorkspaceWithTasks([reviewTask]);
 
     renderWithProviders(
       <KanbanBoardPane
@@ -1104,7 +1104,7 @@ describe("KanbanBoardPane", () => {
         },
       }),
     });
-    const workspace = makeRepohubWorkspaceWithTasks([interruptedTask]);
+    const workspace = makePivanWorkspaceWithTasks([interruptedTask]);
 
     renderWithProviders(
       <KanbanBoardPane
@@ -1154,7 +1154,7 @@ describe("KanbanBoardPane", () => {
         },
       }),
     });
-    const workspace = makeRepohubWorkspaceWithTasks([interruptedTask]);
+    const workspace = makePivanWorkspaceWithTasks([interruptedTask]);
 
     renderWithProviders(
       <KanbanBoardPane
@@ -1202,7 +1202,7 @@ describe("KanbanBoardPane", () => {
         },
       }),
     });
-    const workspace = makeRepohubWorkspaceWithTasks([reviewTask]);
+    const workspace = makePivanWorkspaceWithTasks([reviewTask]);
 
     renderWithProviders(
       <KanbanBoardPane
@@ -1249,7 +1249,7 @@ describe("KanbanBoardPane", () => {
         },
       }),
     });
-    const workspace = makeRepohubWorkspaceWithTasks([dispatchableTask]);
+    const workspace = makePivanWorkspaceWithTasks([dispatchableTask]);
     renderWithProviders(
       <KanbanBoardPane
         workspace={workspace}
@@ -1271,7 +1271,7 @@ describe("KanbanBoardPane", () => {
   });
 
   it("renders read-only branch and PR status from git root metadata", () => {
-    const workspace = makeRepohubWorkspaceWithTasks([
+    const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
         id: "T145",
         slug: "branch-pr",
@@ -1280,7 +1280,7 @@ describe("KanbanBoardPane", () => {
         progressPercent: 85,
         kanban: kanbanMetadata({
           featureBranch: "e0007-t145",
-          pr: "https://github.com/spletnik/repohub-gui/pull/5",
+          pr: "https://github.com/OWNER/repohub-gui/pull/5",
           prNumber: "5",
           prState: "clean",
           prCi: "green",
@@ -1318,9 +1318,9 @@ describe("KanbanBoardPane", () => {
     fireEvent.click(within(card).getByText("Details"));
     const detail = screen.getByLabelText("Kanban task detail");
     const prLink = within(detail).getByRole("link", {
-      name: "https://github.com/spletnik/repohub-gui/pull/5",
+      name: "https://github.com/OWNER/repohub-gui/pull/5",
     });
-    expect(prLink.getAttribute("href")).toBe("https://github.com/spletnik/repohub-gui/pull/5");
+    expect(prLink.getAttribute("href")).toBe("https://github.com/OWNER/repohub-gui/pull/5");
     expect(prLink.getAttribute("target")).toBe("_blank");
     expect(prLink.getAttribute("rel")).toBe("noopener noreferrer");
     expect(prLink.className).toContain("kanban-pr-link");
@@ -1345,7 +1345,7 @@ describe("KanbanBoardPane", () => {
   });
 
   it("hides guardrail entry UI while preserving card guardrail overlays", () => {
-    const workspace = makeRepohubWorkspaceWithTasks([
+    const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
         id: "T144",
         slug: "guardrails",
@@ -1393,7 +1393,7 @@ describe("KanbanBoardPane", () => {
 
   it("opens simplified transition modal and submits only transition choices", async () => {
     const onApplyTransition = vi.fn().mockResolvedValue(undefined);
-    const workspace = makeRepohubWorkspaceWithTasks([
+    const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
         id: "T141",
         slug: "metadata-parser",
@@ -1445,7 +1445,7 @@ describe("KanbanBoardPane", () => {
   });
 
   it("requires structured pushback fields for return transitions", () => {
-    const workspace = makeRepohubWorkspaceWithTasks([
+    const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
         id: "T141",
         slug: "metadata-parser",
@@ -1501,7 +1501,7 @@ describe("KanbanBoardPane", () => {
   });
 
   it("filters visible cards to tasks locked by or created by the current workspace git user", () => {
-    const workspace = makeRepohubWorkspaceWithTasks(
+    const workspace = makePivanWorkspaceWithTasks(
       [
         makeTaskSummary({
           id: "T470",
@@ -1556,7 +1556,7 @@ describe("KanbanBoardPane", () => {
   });
 
   it("leaves normal filters usable and disables My tasks when current user is unavailable", () => {
-    const workspace = makeRepohubWorkspaceWithTasks(
+    const workspace = makePivanWorkspaceWithTasks(
       [
         makeTaskSummary({
           id: "T470",

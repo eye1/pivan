@@ -570,7 +570,7 @@ describe("EditorArea component", () => {
       "Open Kanban board (⌘6)",
       "Start dictation (F5)",
       "App Settings",
-      "About RepoHub",
+      "About Pivan",
       "workspace-ci-indicator",
       "memory-indicator",
     ]);
@@ -586,7 +586,7 @@ describe("EditorArea component", () => {
       ["Refresh content"],
       ["Create task (⌘⇧T)", "New Pi Session (⌘⇧N)", "Filters"],
       ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)"],
-      ["Start dictation (F5)", "App Settings", "About RepoHub"],
+      ["Start dictation (F5)", "App Settings", "About Pivan"],
       [],
     ]);
     expect(toolbar?.querySelectorAll(".editor-toolbar-divider")).toHaveLength(4);
@@ -619,7 +619,7 @@ describe("EditorArea component", () => {
     expect(kanbanButton.querySelector(".editor-action-shortcut")?.textContent?.trim()).toBe("⌘6");
     expect(kanbanButton).toHaveAttribute("aria-label", "Open Kanban board");
 
-    const aboutButton = screen.getByTitle("About RepoHub");
+    const aboutButton = screen.getByTitle("About Pivan");
     const statusGroup = aboutButton.parentElement?.nextElementSibling?.nextElementSibling;
     const workspaceCiIndicator = container.querySelector(".workspace-ci-indicator");
     const memoryIndicator = container.querySelector(".memory-indicator");
@@ -640,14 +640,14 @@ describe("EditorArea component", () => {
       recordsByTaskPath: {},
       workspaceHealth: {
         source: "harness-control",
-        repository: "spletnik/km-repo-tasks",
+        repository: "OWNER/km-repo-tasks",
         branch: "main",
         state: "pending",
         summary: "Harness/control CI running: Harness Guardrails",
         checkedAt: "2026-06-19T00:01:00Z",
         runId: 42,
         runName: "Harness Guardrails",
-        runUrl: "https://github.com/spletnik/km-repo-tasks/actions/runs/42",
+        runUrl: "https://github.com/OWNER/km-repo-tasks/actions/runs/42",
         headSha: "abc123",
         failingChecks: [],
         pendingChecks: [
@@ -671,19 +671,17 @@ describe("EditorArea component", () => {
     });
     expect(ciButton).toHaveTextContent("CI …");
     expect(ciButton).toHaveClass("workspace-ci-indicator--pending");
-    expect(ciButton.getAttribute("title")).toContain(
-      "Repository/branch: spletnik/km-repo-tasks@main",
-    );
+    expect(ciButton.getAttribute("title")).toContain("Repository/branch: OWNER/km-repo-tasks@main");
     expect(ciButton.getAttribute("title")).toContain(
       "Run/check: Harness Guardrails #42 · Harness Guardrails",
     );
     expect(ciButton.getAttribute("title")).toContain(
-      "Navigation: Open current run: https://github.com/spletnik/km-repo-tasks/actions/runs/42",
+      "Navigation: Open current run: https://github.com/OWNER/km-repo-tasks/actions/runs/42",
     );
 
     fireEvent.click(ciButton);
     expect(mockCiIndicatorOpenUrl).toHaveBeenCalledWith(
-      "https://github.com/spletnik/km-repo-tasks/actions/runs/42",
+      "https://github.com/OWNER/km-repo-tasks/actions/runs/42",
     );
   });
 
@@ -694,14 +692,14 @@ describe("EditorArea component", () => {
       recordsByTaskPath: {},
       workspaceHealth: {
         source: "harness-control",
-        repository: "spletnik/km-repo-tasks",
+        repository: "OWNER/km-repo-tasks",
         branch: "main",
         state: "failed",
         summary: "Harness/control CI failed: Harness Guardrails",
         checkedAt: "2026-06-19T00:01:00Z",
         runId: 42,
         runName: "Harness Guardrails",
-        runUrl: "https://github.com/spletnik/km-repo-tasks/actions/runs/42",
+        runUrl: "https://github.com/OWNER/km-repo-tasks/actions/runs/42",
         headSha: "abc123",
         failingChecks: [
           {
@@ -726,12 +724,12 @@ describe("EditorArea component", () => {
     expect(ciButton).toHaveTextContent("CI !");
     expect(ciButton).toHaveClass("workspace-ci-indicator--danger");
     expect(ciButton.getAttribute("title")).toContain(
-      "Navigation: Open repository Actions: https://github.com/spletnik/km-repo-tasks/actions",
+      "Navigation: Open repository Actions: https://github.com/OWNER/km-repo-tasks/actions",
     );
 
     fireEvent.click(ciButton);
     expect(mockCiIndicatorOpenUrl).toHaveBeenCalledWith(
-      "https://github.com/spletnik/km-repo-tasks/actions",
+      "https://github.com/OWNER/km-repo-tasks/actions",
     );
   });
 
@@ -855,7 +853,7 @@ describe("EditorArea component", () => {
       }),
     );
     const options = mockOpenPiSession.mock.calls[0][0];
-    expect(options.initialPrompt).toContain("RepoHub harness-sync repair Pi session");
+    expect(options.initialPrompt).toContain("Pivan harness-sync repair Pi session");
     expect(options.initialPrompt).toContain("Workspace root: /ws");
     expect(options.initialPrompt).toContain("Branch: main");
     expect(options.initialPrompt).toContain("Behind by: 1");
@@ -922,7 +920,7 @@ describe("EditorArea component", () => {
       }),
     );
     const options = mockOpenPiSession.mock.calls[0][0];
-    expect(options.initialPrompt).toContain("RepoHub local harness Check repair Pi session");
+    expect(options.initialPrompt).toContain("Pivan local harness Check repair Pi session");
     expect(options.initialPrompt).toContain("Workspace root: /ws");
     expect(options.initialPrompt).toContain("State: failed");
     expect(options.initialPrompt).toContain("Harness validation — completed/failure");

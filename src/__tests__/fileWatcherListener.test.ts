@@ -86,7 +86,7 @@ function state(overrides: Record<string, unknown> = {}) {
 
 describe("fileWatcherListener pending git sync tracking", () => {
   beforeEach(() => {
-    vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "1");
+    vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     vi.useFakeTimers();
     vi.clearAllMocks();
     Object.keys(handlers).forEach((key) => delete handlers[key]);
@@ -132,7 +132,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
   });
 
   it("does not mark pending native git sync paths by default in dev builds", async () => {
-    vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "");
+    vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
     const dispatch = vi.fn();
     const stop = await startFileWatcherListener(dispatch as never, state);
 

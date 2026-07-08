@@ -1040,14 +1040,14 @@ mod tests {
         .unwrap();
         fs::write(
             dir.path().join("v1").join("checklist.md"),
-            "## Status: 🟡 In progress\n\nPR: https://github.com/spletnik/repohub-gui/pull/55\n",
+            "## Status: 🟡 In progress\n\nPR: https://github.com/OWNER/repohub-gui/pull/55\n",
         )
         .unwrap();
 
         let metadata = read_task_kanban_metadata(dir.path(), Some("v1")).unwrap();
         assert_eq!(
             metadata.pr_url.as_deref(),
-            Some("https://github.com/spletnik/repohub-gui/pull/55")
+            Some("https://github.com/OWNER/repohub-gui/pull/55")
         );
         assert_eq!(metadata.pr_number.as_deref(), Some("#55"));
         assert!(metadata
@@ -1193,7 +1193,7 @@ mod tests {
         .unwrap();
         fs::write(
             &plan,
-            "## Stub notice\n\nThis is a remote-published RepoHub task stub.\n",
+            "## Stub notice\n\nThis is a remote-published Pivan task stub.\n",
         )
         .unwrap();
 

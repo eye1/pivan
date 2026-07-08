@@ -9,7 +9,7 @@
 
 ## 👉 What's left
 
-- [x] Seed a completed example task so new workspaces demonstrate the RepoHub task shape.
+- [x] Seed a completed example task so new workspaces demonstrate the Pivan task shape.
 
 ## Goal
 

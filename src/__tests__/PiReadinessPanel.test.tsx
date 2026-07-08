@@ -18,7 +18,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 
 const readyReport = {
   status: "ready",
-  summary: "Pi is ready for RepoHub AI sessions.",
+  summary: "Pi is ready for Pivan AI sessions.",
   piPath: "/usr/local/bin/pi",
   version: "0.78.0",
   selectedModel: "anthropic/claude-sonnet-4",
@@ -75,7 +75,7 @@ describe("PiReadinessPanel", () => {
     mockRunPiReadinessCheck.mockResolvedValueOnce({
       ...readyReport,
       status: "missing",
-      summary: "Install Pi before starting a RepoHub AI session.",
+      summary: "Install Pi before starting a Pivan AI session.",
       piPath: null,
       version: null,
       modelCount: 0,

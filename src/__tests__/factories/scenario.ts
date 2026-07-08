@@ -12,8 +12,8 @@ import { makeTaskSummary } from "./task";
 import { makeWorkspaceSummary } from "./workspace";
 
 const DEFAULT_WORKSPACE_ROOT = "/ws";
-const DEFAULT_REPOHUB_EPIC_ID = "E0007";
-const DEFAULT_REPOHUB_EPIC_SLUG = "repohub-gui";
+const DEFAULT_PIVAN_EPIC_ID = "E0007";
+const DEFAULT_PIVAN_EPIC_SLUG = "repohub-gui";
 
 export type TaskInEpicOptions = {
   epicId?: string;
@@ -37,8 +37,8 @@ export type PrTrackedKanbanTaskScenarioInput = KanbanTaskScenarioInput & {
 };
 
 function epicPathFromOptions(options: TaskInEpicOptions = {}): string {
-  const epicId = options.epicId ?? DEFAULT_REPOHUB_EPIC_ID;
-  const epicSlug = options.epicSlug ?? DEFAULT_REPOHUB_EPIC_SLUG;
+  const epicId = options.epicId ?? DEFAULT_PIVAN_EPIC_ID;
+  const epicSlug = options.epicSlug ?? DEFAULT_PIVAN_EPIC_SLUG;
   return options.epicPath ?? `${DEFAULT_WORKSPACE_ROOT}/epics/${epicId}-${epicSlug}`;
 }
 
@@ -60,15 +60,15 @@ export function makeTaskInEpic(
   });
 }
 
-export function makeRepohubTask(overrides: Partial<TaskSummary> = {}): TaskSummary {
+export function makePivanTask(overrides: Partial<TaskSummary> = {}): TaskSummary {
   return makeTaskInEpic(overrides, {
-    epicId: DEFAULT_REPOHUB_EPIC_ID,
-    epicSlug: DEFAULT_REPOHUB_EPIC_SLUG,
+    epicId: DEFAULT_PIVAN_EPIC_ID,
+    epicSlug: DEFAULT_PIVAN_EPIC_SLUG,
   });
 }
 
 export function makeNotStartedTask(overrides: Partial<TaskSummary> = {}): TaskSummary {
-  return makeRepohubTask({
+  return makePivanTask({
     statusText: "🟡 Not started",
     progressPercent: 0,
     progressText: "0%",
@@ -77,7 +77,7 @@ export function makeNotStartedTask(overrides: Partial<TaskSummary> = {}): TaskSu
 }
 
 export function makeActiveTask(overrides: Partial<TaskSummary> = {}): TaskSummary {
-  return makeRepohubTask({
+  return makePivanTask({
     statusText: "🟡 In progress",
     progressPercent: 50,
     progressText: "50%",
@@ -86,7 +86,7 @@ export function makeActiveTask(overrides: Partial<TaskSummary> = {}): TaskSummar
 }
 
 export function makeDoneTask(overrides: Partial<TaskSummary> = {}): TaskSummary {
-  return makeRepohubTask({
+  return makePivanTask({
     statusText: "✅ Done",
     progressPercent: 100,
     progressText: "100%",
@@ -95,7 +95,7 @@ export function makeDoneTask(overrides: Partial<TaskSummary> = {}): TaskSummary 
 }
 
 export function makeBlockedTask(overrides: Partial<TaskSummary> = {}): TaskSummary {
-  return makeRepohubTask({
+  return makePivanTask({
     statusText: "🟡 In progress — blocked by test",
     progressPercent: 70,
     progressText: "70%",
@@ -103,21 +103,21 @@ export function makeBlockedTask(overrides: Partial<TaskSummary> = {}): TaskSumma
   });
 }
 
-export function makeRepohubEpicWithTasks(
+export function makePivanEpicWithTasks(
   tasks: TaskSummary[],
   overrides: Partial<EpicSummary> = {},
 ): EpicSummary {
   return makeEpicSummary({
-    id: DEFAULT_REPOHUB_EPIC_ID,
-    slug: DEFAULT_REPOHUB_EPIC_SLUG,
-    path: `${DEFAULT_WORKSPACE_ROOT}/epics/${DEFAULT_REPOHUB_EPIC_ID}-${DEFAULT_REPOHUB_EPIC_SLUG}`,
+    id: DEFAULT_PIVAN_EPIC_ID,
+    slug: DEFAULT_PIVAN_EPIC_SLUG,
+    path: `${DEFAULT_WORKSPACE_ROOT}/epics/${DEFAULT_PIVAN_EPIC_ID}-${DEFAULT_PIVAN_EPIC_SLUG}`,
     statusText: "🟡 In progress",
     tasks,
     ...overrides,
   });
 }
 
-export function makeRepohubWorkspaceWithTasks(
+export function makePivanWorkspaceWithTasks(
   tasks: TaskSummary[],
   options: WorkspaceWithTasksOptions = {},
 ): WorkspaceSummary {
@@ -125,12 +125,12 @@ export function makeRepohubWorkspaceWithTasks(
   const epicPath =
     options.epicOverrides?.path ??
     options.epicPath ??
-    `${root}/epics/${options.epicId ?? DEFAULT_REPOHUB_EPIC_ID}-${
-      options.epicSlug ?? DEFAULT_REPOHUB_EPIC_SLUG
+    `${root}/epics/${options.epicId ?? DEFAULT_PIVAN_EPIC_ID}-${
+      options.epicSlug ?? DEFAULT_PIVAN_EPIC_SLUG
     }`;
-  const epic = makeRepohubEpicWithTasks(tasks, {
-    id: options.epicId ?? DEFAULT_REPOHUB_EPIC_ID,
-    slug: options.epicSlug ?? DEFAULT_REPOHUB_EPIC_SLUG,
+  const epic = makePivanEpicWithTasks(tasks, {
+    id: options.epicId ?? DEFAULT_PIVAN_EPIC_ID,
+    slug: options.epicSlug ?? DEFAULT_PIVAN_EPIC_SLUG,
     path: epicPath,
     ...options.epicOverrides,
   });
@@ -143,7 +143,7 @@ export function makeRepohubWorkspaceWithTasks(
 
 export function makeKanbanTaskScenario(input: KanbanTaskScenarioInput = {}): TaskSummary {
   const { kanban, ...taskOverrides } = input;
-  return makeRepohubTask({
+  return makePivanTask({
     statusText: "🟡 In progress",
     progressPercent: 70,
     progressText: "70%",
@@ -205,5 +205,5 @@ export function makeTaskCockpitWorkspaceScenario(
   tasks: TaskSummary[],
   options: WorkspaceWithTasksOptions = {},
 ): { summary: WorkspaceSummary } {
-  return { summary: makeRepohubWorkspaceWithTasks(tasks, options) };
+  return { summary: makePivanWorkspaceWithTasks(tasks, options) };
 }

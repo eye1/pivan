@@ -1,6 +1,6 @@
-# RepoHub — Agent Quickstart
+# Pivan — Agent Quickstart
 
-This is the required E0007 pre-read for RepoHub tasks. It is intentionally short: read it first, then follow only the deeper links that match the files or workflow you are about to touch.
+This is the required E0007 pre-read for Pivan tasks. It is intentionally short: read it first, then follow only the deeper links that match the files or workflow you are about to touch.
 
 ## Five-minute task path
 
@@ -18,7 +18,7 @@ This is the required E0007 pre-read for RepoHub tasks. It is intentionally short
 
 ## What the app is
 
-RepoHub is a macOS desktop app built with Tauri 2, React 19, TypeScript, Vite, and Rust. It gives the operator one window for:
+Pivan is a macOS desktop app built with Tauri 2, React 19, TypeScript, Vite, and Rust. It gives the operator one window for:
 
 - browsing/editing workspace files;
 - viewing active task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`);

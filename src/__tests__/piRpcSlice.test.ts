@@ -710,7 +710,7 @@ describe("piRpcSlice — user input and activity clear", () => {
 
   it("initialPromptSent captures the exact Kanban dispatcher prompt in activity", () => {
     let state = withSession({ s1: emptySession() });
-    const text = "You are the single RepoHub Kanban task-run session.\n\nTask: T175";
+    const text = "You are the single Pivan Kanban task-run session.\n\nTask: T175";
     state = reduce(
       state,
       initialPromptSent({

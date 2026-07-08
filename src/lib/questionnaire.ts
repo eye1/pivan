@@ -34,7 +34,7 @@ export type QuestionnairePayload = {
 
 const DEFAULT_CONFIRMATION_MESSAGE = "Confirmation: create the task ticket as drafted.";
 
-const REPOHUB_QUESTIONNAIRE_TYPE = "repohub-questionnaire";
+const PIVAN_QUESTIONNAIRE_TYPE = "repohub-questionnaire";
 const CONFIRMATION_STYLE_VALUES = new Set(["confirmation", "confirm", "final-confirmation"]);
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -138,9 +138,9 @@ export function parseQuestionnairePayload(input: unknown): QuestionnairePayload 
   return { ...(title ? { title } : {}), questions, ...(confirmation ? { confirmation } : {}) };
 }
 
-function parseRepoHubQuestionnaireObject(value: unknown): QuestionnairePayload | null {
+function parsePivanQuestionnaireObject(value: unknown): QuestionnairePayload | null {
   const raw = asRecord(value);
-  if (!raw || raw.type !== REPOHUB_QUESTIONNAIRE_TYPE) return null;
+  if (!raw || raw.type !== PIVAN_QUESTIONNAIRE_TYPE) return null;
   return parseQuestionnairePayload(raw);
 }
 
@@ -150,7 +150,7 @@ type JsonCandidate = {
   end: number;
 };
 
-export type RepoHubQuestionnaireMessagePart =
+export type PivanQuestionnaireMessagePart =
   | { type: "text"; text: string }
   | { type: "questionnaire"; payload: QuestionnairePayload };
 
@@ -177,11 +177,11 @@ function jsonCandidatesFromText(text: string): JsonCandidate[] {
   return candidates;
 }
 
-function parseRepoHubQuestionnaireBlocks(text: string) {
+function parsePivanQuestionnaireBlocks(text: string) {
   return jsonCandidatesFromText(text).flatMap((candidate) => {
     try {
       const parsed = JSON.parse(candidate.jsonText) as unknown;
-      const payload = parseRepoHubQuestionnaireObject(parsed);
+      const payload = parsePivanQuestionnaireObject(parsed);
       return payload ? [{ ...candidate, payload }] : [];
     } catch {
       // Ignore non-JSON fenced blocks and keep scanning.
@@ -190,13 +190,13 @@ function parseRepoHubQuestionnaireBlocks(text: string) {
   });
 }
 
-export function parseRepoHubQuestionnaireMessageParts(
+export function parsePivanQuestionnaireMessageParts(
   text: string,
-): RepoHubQuestionnaireMessagePart[] | null {
-  const blocks = parseRepoHubQuestionnaireBlocks(text).sort((a, b) => a.start - b.start);
+): PivanQuestionnaireMessagePart[] | null {
+  const blocks = parsePivanQuestionnaireBlocks(text).sort((a, b) => a.start - b.start);
   if (blocks.length === 0) return null;
 
-  const parts: RepoHubQuestionnaireMessagePart[] = [];
+  const parts: PivanQuestionnaireMessagePart[] = [];
   let cursor = 0;
   for (const block of blocks) {
     if (block.start < cursor) continue;

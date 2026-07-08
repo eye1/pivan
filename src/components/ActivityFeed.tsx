@@ -15,7 +15,7 @@ import { QuestionnaireToolWidget } from "./QuestionnaireToolWidget";
 import {
   isConfirmationQuestionnaire,
   parseQuestionnairePayload,
-  parseRepoHubQuestionnaireMessageParts,
+  parsePivanQuestionnaireMessageParts,
   type QuestionnairePayload,
 } from "../lib/questionnaire";
 import {
@@ -269,7 +269,7 @@ export function ActivityFeed({
     }
 
     if (entry.type === "text") {
-      const protocolParts = parseRepoHubQuestionnaireMessageParts(entry.delta);
+      const protocolParts = parsePivanQuestionnaireMessageParts(entry.delta);
       if (protocolParts) {
         const hasNonProtocolText = protocolParts.some(
           (part) => part.type === "text" && part.text.trim().length > 0,

@@ -1,6 +1,6 @@
-# RepoHub Workspace
+# Pivan Workspace
 
-This workspace was scaffolded by RepoHub GUI. It contains the minimal operational RepoHub harness, a seeded harness-improvements epic, and local-only git state.
+This workspace was scaffolded by Pivan. It contains the minimal operational Pivan harness, a seeded harness-improvements epic, and local-only git state.
 
 ## Start here
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeRepohubTask, makeRepohubWorkspaceWithTasks, makeWorkspaceSummary } from "./factories";
+import { makePivanTask, makePivanWorkspaceWithTasks, makeWorkspaceSummary } from "./factories";
 import { buildAncestorPaths, buildProjectTree, findTaskForPath } from "../parsers/project-tree";
 
 describe("buildProjectTree", () => {
@@ -88,9 +88,9 @@ describe("buildAncestorPaths", () => {
 
 describe("findTaskForPath", () => {
   it("returns the matching epic and task when present", () => {
-    const summary = makeRepohubWorkspaceWithTasks(
+    const summary = makePivanWorkspaceWithTasks(
       [
-        makeRepohubTask({
+        makePivanTask({
           id: "T112",
           slug: "coverage-expansion-tests",
           statusText: "In progress",

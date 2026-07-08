@@ -26,7 +26,7 @@ pub(crate) fn init_state_log(workspace_root: &str) -> Result<(), String> {
 ///
 /// In release builds this is normally a silent no-op, but the frontend may pass
 /// `force: true` for explicit operator-enabled diagnostics. In dev builds it
-/// writes to `<workspace_root>/.repohub-gui-state-log/<YYYY-MM-DD>.jsonl`.
+/// writes to `<workspace_root>/.pivan-state-log/<YYYY-MM-DD>.jsonl`.
 /// Rotates the file when it exceeds 10 MB.
 ///
 /// Writes are serialised via `WRITE_LOCK` — concurrent dispatches never interleave
@@ -76,9 +76,9 @@ pub(crate) async fn append_state_log_line(
 /// Rotate the current log file: rename `<date>.jsonl` to `<date>.<N>.jsonl`
 /// where N is the next available number.
 fn state_log_dir(workspace_root: &str) -> PathBuf {
-    std::env::var_os("REPOHUB_STATE_LOG_DIR")
+    std::env::var_os("PIVAN_STATE_LOG_DIR")
         .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(workspace_root).join(".repohub-gui-state-log"))
+        .unwrap_or_else(|| PathBuf::from(workspace_root).join(".pivan-state-log"))
 }
 
 fn rotate_log_file(log_dir: &Path, today: &str) -> Result<(), String> {
@@ -149,7 +149,7 @@ mod tests {
 
         let log_path = dir
             .path()
-            .join(".repohub-gui-state-log")
+            .join(".pivan-state-log")
             .join(format!("{}.jsonl", today()));
         let content = fs::read_to_string(log_path).unwrap();
         assert_eq!(content, "{\"kind\":\"test\"}\n");
@@ -160,17 +160,17 @@ mod tests {
         let _env = crate::test_support::env_guard();
         let dir = tempdir().unwrap();
         let override_dir = dir.path().join("custom-state-log");
-        std::env::set_var("REPOHUB_STATE_LOG_DIR", &override_dir);
+        std::env::set_var("PIVAN_STATE_LOG_DIR", &override_dir);
 
         assert_eq!(state_log_dir("/workspace"), override_dir);
 
-        std::env::remove_var("REPOHUB_STATE_LOG_DIR");
+        std::env::remove_var("PIVAN_STATE_LOG_DIR");
     }
 
     #[test]
     fn append_state_log_line_rotates_when_current_file_is_oversized() {
         let dir = tempdir().unwrap();
-        let log_dir = dir.path().join(".repohub-gui-state-log");
+        let log_dir = dir.path().join(".pivan-state-log");
         fs::create_dir_all(&log_dir).unwrap();
         let date = today();
         let current = log_dir.join(format!("{}.jsonl", date));
@@ -249,7 +249,7 @@ mod tests {
     #[test]
     fn init_state_log_prunes_existing_log_directory() {
         let dir = tempdir().unwrap();
-        let log_dir = dir.path().join(".repohub-gui-state-log");
+        let log_dir = dir.path().join(".pivan-state-log");
         fs::create_dir_all(&log_dir).unwrap();
         for index in 0..(MAX_LOG_FILES + 1) {
             fs::write(

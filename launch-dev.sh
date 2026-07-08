@@ -30,58 +30,58 @@ fi
 
 PRIMARY_REPO="$KM_REPO_TASKS_ROOT/repos/repohub-gui"
 
-if [ -z "${REPOHUB_DEV_INSTANCE_ID:-}" ]; then
+if [ -z "${PIVAN_DEV_INSTANCE_ID:-}" ]; then
   HASH=$(printf "%s" "$REPO_ROOT" | cksum | awk '{print $1}')
-  REPOHUB_DEV_INSTANCE_ID="wt${HASH}"
+  PIVAN_DEV_INSTANCE_ID="wt${HASH}"
 else
-  REPOHUB_DEV_INSTANCE_ID=$(printf "%s" "$REPOHUB_DEV_INSTANCE_ID" | tr -cd '[:alnum:]')
-  if [ -z "$REPOHUB_DEV_INSTANCE_ID" ]; then
-    REPOHUB_DEV_INSTANCE_ID="custom"
+  PIVAN_DEV_INSTANCE_ID=$(printf "%s" "$PIVAN_DEV_INSTANCE_ID" | tr -cd '[:alnum:]')
+  if [ -z "$PIVAN_DEV_INSTANCE_ID" ]; then
+    PIVAN_DEV_INSTANCE_ID="custom"
   fi
-  HASH=$(printf "%s" "$REPOHUB_DEV_INSTANCE_ID" | cksum | awk '{print $1}')
+  HASH=$(printf "%s" "$PIVAN_DEV_INSTANCE_ID" | cksum | awk '{print $1}')
 fi
-export REPOHUB_DEV_INSTANCE_ID
+export PIVAN_DEV_INSTANCE_ID
 
-if [ -z "${REPOHUB_DEV_PORT:-}" ]; then
+if [ -z "${PIVAN_DEV_PORT:-}" ]; then
   if [ "$REPO_ROOT" = "$PRIMARY_REPO" ]; then
-    REPOHUB_DEV_PORT=1420
+    PIVAN_DEV_PORT=1420
   else
-    REPOHUB_DEV_PORT=$((15000 + (HASH % 1000)))
+    PIVAN_DEV_PORT=$((15000 + (HASH % 1000)))
   fi
-  export REPOHUB_DEV_PORT
+  export PIVAN_DEV_PORT
 fi
 
-if [ -z "${REPOHUB_DEV_HMR_PORT:-}" ]; then
-  REPOHUB_DEV_HMR_PORT=$((REPOHUB_DEV_PORT + 1))
-  export REPOHUB_DEV_HMR_PORT
+if [ -z "${PIVAN_DEV_HMR_PORT:-}" ]; then
+  PIVAN_DEV_HMR_PORT=$((PIVAN_DEV_PORT + 1))
+  export PIVAN_DEV_HMR_PORT
 fi
 
-if [ -z "${REPOHUB_DEV_BRIDGE_PORT:-}" ]; then
+if [ -z "${PIVAN_DEV_BRIDGE_PORT:-}" ]; then
   if [ "$REPO_ROOT" = "$PRIMARY_REPO" ]; then
-    REPOHUB_DEV_BRIDGE_PORT=17654
+    PIVAN_DEV_BRIDGE_PORT=17654
   else
-    REPOHUB_DEV_BRIDGE_PORT=$((18000 + (HASH % 1000)))
+    PIVAN_DEV_BRIDGE_PORT=$((18000 + (HASH % 1000)))
   fi
-  export REPOHUB_DEV_BRIDGE_PORT
+  export PIVAN_DEV_BRIDGE_PORT
 fi
 
-if [ -z "${REPOHUB_STATE_LOG_DIR:-}" ]; then
-  REPOHUB_STATE_LOG_DIR="$REPO_ROOT/.repohub-gui-state-log/$REPOHUB_DEV_INSTANCE_ID"
-  export REPOHUB_STATE_LOG_DIR
+if [ -z "${PIVAN_STATE_LOG_DIR:-}" ]; then
+  PIVAN_STATE_LOG_DIR="$REPO_ROOT/.pivan-state-log/$PIVAN_DEV_INSTANCE_ID"
+  export PIVAN_STATE_LOG_DIR
 fi
 
-CONFIG_FILE="${TMPDIR:-/tmp}/repohub-gui-tauri-dev-${REPOHUB_DEV_INSTANCE_ID}.json"
-LOG_FILE="${TMPDIR:-/tmp}/repohub-gui-dev-${REPOHUB_DEV_INSTANCE_ID}.log"
-APP_LABEL="RepoHub Dev ${REPOHUB_DEV_INSTANCE_ID}"
-APP_ID="com.repohub.gui.dev.${REPOHUB_DEV_INSTANCE_ID}"
+CONFIG_FILE="${TMPDIR:-/tmp}/repohub-gui-tauri-dev-${PIVAN_DEV_INSTANCE_ID}.json"
+LOG_FILE="${TMPDIR:-/tmp}/repohub-gui-dev-${PIVAN_DEV_INSTANCE_ID}.log"
+APP_LABEL="Pivan Dev ${PIVAN_DEV_INSTANCE_ID}"
+APP_ID="com.pivan.app.dev.${PIVAN_DEV_INSTANCE_ID}"
 
 cat > "$CONFIG_FILE" <<EOF
 {
   "productName": "$APP_LABEL",
   "identifier": "$APP_ID",
   "build": {
-    "beforeDevCommand": "REPOHUB_DEV_PORT=$REPOHUB_DEV_PORT REPOHUB_DEV_HMR_PORT=$REPOHUB_DEV_HMR_PORT npm run dev",
-    "devUrl": "http://localhost:$REPOHUB_DEV_PORT"
+    "beforeDevCommand": "PIVAN_DEV_PORT=$PIVAN_DEV_PORT PIVAN_DEV_HMR_PORT=$PIVAN_DEV_HMR_PORT npm run dev",
+    "devUrl": "http://localhost:$PIVAN_DEV_PORT"
   },
   "app": {
     "windows": [
@@ -100,17 +100,17 @@ cat > "$CONFIG_FILE" <<EOF
 EOF
 
 KM_REPO_TASKS_ROOT="$KM_REPO_TASKS_ROOT" \
-REPOHUB_DEV_BRIDGE_PORT="$REPOHUB_DEV_BRIDGE_PORT" \
-REPOHUB_STATE_LOG_DIR="$REPOHUB_STATE_LOG_DIR" \
+PIVAN_DEV_BRIDGE_PORT="$PIVAN_DEV_BRIDGE_PORT" \
+PIVAN_STATE_LOG_DIR="$PIVAN_STATE_LOG_DIR" \
 nohup npx tauri dev --config "$CONFIG_FILE" > "$LOG_FILE" 2>&1 &
 
 cat <<EOF
-🚀 RepoHub launching...
+🚀 Pivan launching...
 📁 Harness root: $KM_REPO_TASKS_ROOT
-🧩 Instance: $REPOHUB_DEV_INSTANCE_ID
-🌐 Vite: http://localhost:$REPOHUB_DEV_PORT
-🌉 Bridge: http://127.0.0.1:$REPOHUB_DEV_BRIDGE_PORT
-🪵 State log dir: $REPOHUB_STATE_LOG_DIR
+🧩 Instance: $PIVAN_DEV_INSTANCE_ID
+🌐 Vite: http://localhost:$PIVAN_DEV_PORT
+🌉 Bridge: http://127.0.0.1:$PIVAN_DEV_BRIDGE_PORT
+🪵 State log dir: $PIVAN_STATE_LOG_DIR
 ⚙️  Tauri config override: $CONFIG_FILE
 📖 Logs: tail -f $LOG_FILE
 ⚠️  To stop this dev instance: pkill -f "$CONFIG_FILE"

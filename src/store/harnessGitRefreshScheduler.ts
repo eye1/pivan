@@ -9,7 +9,7 @@ import { tracePerformance } from "../lib/performanceTrace";
  * The existing native git sync lane is primarily event-driven (Pi lifecycle
  * flushes, file-watcher pending paths, startup cleanup, opportunistic cleanup).
  * This scheduler adds a minimum scheduled opportunity to run that same safe
- * sync behavior about once per minute while RepoHub is open and a workspace is
+ * sync behavior about once per minute while Pivan is open and a workspace is
  * loaded, so local harness/control state stays fresh without requiring a new
  * file edit trigger.
  *

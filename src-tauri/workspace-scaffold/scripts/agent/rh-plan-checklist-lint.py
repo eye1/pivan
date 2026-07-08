@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Lint one RepoHub task version for plan/checklist action-step duplication.
+"""Lint one Pivan task version for plan/checklist action-step duplication.
 
 This check is intentionally single-task scoped. It is for new or explicitly
 reviewed task artifacts, not a historical repository-wide guardrail.
@@ -105,7 +105,7 @@ def lint(plan: Path, checklist: Path) -> list[str]:
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Lint one RepoHub task version for duplicated plan/checklist action steps"
+        description="Lint one Pivan task version for duplicated plan/checklist action steps"
     )
     parser.add_argument("target", help="Path to vN directory, plan.md, or checklist.md")
     return parser.parse_args(argv)

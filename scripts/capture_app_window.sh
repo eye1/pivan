@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Capture RepoHub's own app content through the local bridge without macOS
+# Capture Pivan's own app content through the local bridge without macOS
 # Screen Recording / screencapture. The optional second argument is retained for
 # backwards compatibility and ignored; pass a CSS selector as the third argument
 # to capture a specific DOM subtree.
@@ -7,9 +7,9 @@ set -eu
 
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:-/tmp/repohub-gui-window.png}
-_SELECTOR_COMPAT=${2:-RepoHub GUI}
+_SELECTOR_COMPAT=${2:-Pivan}
 SELECTOR=${3:-}
-PORT=${REPOHUB_CAPTURE_BRIDGE_PORT:-${REPOHUB_PROD_BRIDGE_PORT:-${REPOHUB_SMOKE_BRIDGE_PORT:-17654}}}
+PORT=${PIVAN_CAPTURE_BRIDGE_PORT:-${PIVAN_PROD_BRIDGE_PORT:-${PIVAN_SMOKE_BRIDGE_PORT:-17654}}}
 URL="http://127.0.0.1:${PORT}/command"
 HEALTH_URL="http://127.0.0.1:${PORT}/health"
 
@@ -17,7 +17,7 @@ cd "$ROOT_DIR"
 
 health_payload=$(curl -fsS "$HEALTH_URL" 2>/dev/null || true)
 if [ -z "$health_payload" ]; then
-  echo "RepoHub capture endpoint is not healthy on port $PORT." >&2
+  echo "Pivan capture endpoint is not healthy on port $PORT." >&2
   echo "Launch the stable app with ./launch-prod.sh, then retry." >&2
   scripts/prod_app_identity.sh --no-guidance >&2 || true
   exit 1
@@ -25,9 +25,9 @@ fi
 
 capture_self_enabled=$(printf '%s' "$health_payload" | python3 -c 'import json,sys; print("yes" if json.load(sys.stdin).get("captureSelf") else "no")' 2>/dev/null || echo no)
 if [ "$capture_self_enabled" != "yes" ]; then
-  echo "RepoHub bridge on port $PORT is healthy but does not advertise capture-self support." >&2
+  echo "Pivan bridge on port $PORT is healthy but does not advertise capture-self support." >&2
   echo "health=$health_payload" >&2
-  echo "Rebuild/restart RepoHub from a version that includes self-snapshot capture." >&2
+  echo "Rebuild/restart Pivan from a version that includes self-snapshot capture." >&2
   exit 1
 fi
 
@@ -47,7 +47,7 @@ if not payload.get("ok"):
     print(json.dumps(payload, indent=2), file=sys.stderr)
     raise SystemExit(1)
 result=payload.get("result", {})
-if result.get("captureOwnerProcess") != "RepoHub GUI":
+if result.get("captureOwnerProcess") != "Pivan":
     print(json.dumps(result, indent=2), file=sys.stderr)
     print("unexpected capture owner", file=sys.stderr)
     raise SystemExit(1)

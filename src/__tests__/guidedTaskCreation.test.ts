@@ -98,7 +98,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).not.toContain("Operator confirmation to create the final ticket");
     expect(prompt).toContain("Task template: friction scan");
     expect(prompt).toContain("Operator's rough idea:\nFind recent process friction.");
-    expect(prompt).toContain("RepoHub questionnaire protocol block");
+    expect(prompt).toContain("Pivan questionnaire protocol block");
     expect(prompt).not.toContain('"style":"confirmation"');
     expect(prompt).not.toContain("final_confirmation");
     expect(prompt).toContain("No unresolved material ambiguity");
@@ -167,7 +167,7 @@ describe("guided task creation prompt", () => {
       workspace,
       now: new Date("2026-06-15T12:20:00.000Z"),
       intake: {
-        idea: "Add an easier way to create RepoHub tasks from rough ideas.",
+        idea: "Add an easier way to create Pivan tasks from rough ideas.",
         category: "friction-scan",
         frictionLookbackSessions: 10,
         target: { mode: "existing", epicId: "E0007" },
@@ -196,7 +196,7 @@ describe("guided task creation prompt", () => {
       "Check the selected epic's current tasks for duplicate or overlapping work",
     );
     expect(prompt).toContain("Do not call the native pi.dev questionnaire tool");
-    expect(prompt).toContain("RepoHub questionnaire protocol block");
+    expect(prompt).toContain("Pivan questionnaire protocol block");
     expect(prompt).toContain("brief requirement-summary title");
     expect(prompt).toContain('"type":"repohub-questionnaire"');
     expect(prompt).toContain('"title":"Clarify task scope for <brief user requirement>"');
@@ -349,7 +349,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain(
       "recent code, product, or workflow changes in the selected repo context are reflected accurately",
     );
-    expect(prompt).not.toContain("RepoHub GUI repo docs");
+    expect(prompt).not.toContain("Pivan repo docs");
     expect(prompt).not.toContain("recent GUI/workflow changes");
     expect(prompt).toContain("compact agent-facing documentation");
     expect(prompt).toContain(

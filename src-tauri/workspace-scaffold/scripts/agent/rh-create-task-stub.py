@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create, commit, and publish a minimal RepoHub task stub to origin/main.
+"""Create, commit, and publish a minimal Pivan task stub to origin/main.
 
 Usage:
     python3 scripts/agent/rh-create-task-stub.py epics/E0007-repohub-gui my-task-slug --title "My task" --json
@@ -257,7 +257,7 @@ def write_stub_files(epic_dir: Path, reservation: dict[str, str], title: str, sl
 
 ## Stub notice
 
-This is a remote-published RepoHub task stub. It exists to reserve `{task_id}` and make the ID visible on `origin/main` before the LLM expands the task details.
+This is a remote-published Pivan task stub. It exists to reserve `{task_id}` and make the ID visible on `origin/main` before the LLM expands the task details.
 
 ## Goal
 
@@ -466,7 +466,7 @@ def create_and_publish(epic_dir: Path, slug: str, title: str, max_retries: int) 
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Create and publish a minimal RepoHub task stub to origin/main")
+    parser = argparse.ArgumentParser(description="Create and publish a minimal Pivan task stub to origin/main")
     parser.add_argument("epic_path", help="Path to an E000N-* epic directory under epics/")
     parser.add_argument("slug", help="Task slug to append after the reserved TNNN")
     parser.add_argument("--title", required=True, help="Human-readable task title")

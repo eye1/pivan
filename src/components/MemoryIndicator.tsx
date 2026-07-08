@@ -15,7 +15,7 @@ function bucketLine(label: string, bucket: MemorySnapshot["webContent"]): string
 
 function tooltip(snapshot: MemorySnapshot): string {
   return [
-    `RepoHub backend: ${formatMb(snapshot.appRssKb)} RSS (pid ${snapshot.appPid})`,
+    `Pivan backend: ${formatMb(snapshot.appRssKb)} RSS (pid ${snapshot.appPid})`,
     bucketLine("WebContent", snapshot.webContent),
     bucketLine("WebKit GPU", snapshot.webKitGpu),
     bucketLine("WebKit Networking", snapshot.webKitNetworking),

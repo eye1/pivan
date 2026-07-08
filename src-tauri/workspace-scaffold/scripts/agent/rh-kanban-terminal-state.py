@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify Kanban terminal-state consistency for RepoHub task runs.
+"""Verify Kanban terminal-state consistency for Pivan task runs.
 
 Read-only verifier. It inspects a task version's kanban.md/checklist.md and,
 optionally, PR metadata exported from GitHub (for example `gh pr view --json ...`).
@@ -534,7 +534,7 @@ def scan_open_tasks(root: Path, scope_values: list[str] | None = None) -> Result
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Verify RepoHub Kanban terminal-state consistency (read-only).")
+    parser = argparse.ArgumentParser(description="Verify Pivan Kanban terminal-state consistency (read-only).")
     parser.add_argument("path", nargs="?", default=".", help="task directory, vN directory, kanban.md, checklist.md, or repo root with --scan-open")
     parser.add_argument("--pr-json", type=Path, help="optional PR metadata JSON from gh pr view/list")
     parser.add_argument("--scan-open", action="store_true", help="scan latest versions of open tasks with kanban.md; pass unless a failed verifier finding is found")

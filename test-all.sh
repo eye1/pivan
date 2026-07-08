@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run all RepoHub local test suites.
+# Run all Pivan local test suites.
 set -e
 cd "$(dirname "$0")"
 
@@ -33,4 +33,4 @@ echo "━━━ Backend (Rust) ━━━"
 cargo test --manifest-path src-tauri/Cargo.toml
 
 echo ""
-echo "✅ RepoHub test suites passed"
+echo "✅ Pivan test suites passed"

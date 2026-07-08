@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Prepare or preflight a RepoHub task-scoped worktree for validation/smoke.
+# Prepare or preflight a Pivan task-scoped worktree for validation/smoke.
 set -eu
 
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd -P)
@@ -12,7 +12,7 @@ usage() {
 Usage:
   scripts/prepare_worktree.sh [--check]
 
-Prepare the current RepoHub checkout/worktree for local validation and dev-app smoke.
+Prepare the current Pivan checkout/worktree for local validation and dev-app smoke.
 
 Default behavior:
   - verifies Node/npm and Rust tooling
@@ -57,7 +57,7 @@ need_command() {
 }
 
 info "Repo root: $ROOT_DIR"
-PRIMARY_REPO=${REPOHUB_PRIMARY_REPO_PATH:-}
+PRIMARY_REPO=${PIVAN_PRIMARY_REPO_PATH:-}
 if [ -z "$PRIMARY_REPO" ] && [ -n "${KM_REPO_TASKS_ROOT:-}" ]; then
   PRIMARY_REPO="$KM_REPO_TASKS_ROOT/repos/repohub-gui"
 fi
@@ -71,7 +71,7 @@ else
   warn "KM_REPO_TASKS_ROOT is not set; primary checkout path cannot be inferred"
 fi
 
-[ -f package.json ] || fail "package.json not found; run from the RepoHub repo root"
+[ -f package.json ] || fail "package.json not found; run from the Pivan repo root"
 [ -f package-lock.json ] || fail "package-lock.json not found; npm ci cannot be validated"
 [ -f src-tauri/Cargo.toml ] || fail "src-tauri/Cargo.toml not found; Rust backend cannot be validated"
 
@@ -150,11 +150,11 @@ Ready for validation. Common commands:
   cargo test --manifest-path src-tauri/Cargo.toml
 
 Dev-app smoke pattern for isolated task worktrees:
-  REPOHUB_DEV_INSTANCE_ID=t199 REPOHUB_DEV_PORT=15299 REPOHUB_DEV_BRIDGE_PORT=18299 \
+  PIVAN_DEV_INSTANCE_ID=t199 PIVAN_DEV_PORT=15299 PIVAN_DEV_BRIDGE_PORT=18299 \
     KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
-  REPOHUB_DEV_BRIDGE_PORT=18299 scripts/dev_bridge.sh wait-health 60000
-  REPOHUB_DEV_BRIDGE_PORT=18299 scripts/dev_bridge.sh open-cockpit
-  REPOHUB_DEV_BRIDGE_PORT=18299 scripts/dev_bridge.sh open-pi-session
+  PIVAN_DEV_BRIDGE_PORT=18299 scripts/dev_bridge.sh wait-health 60000
+  PIVAN_DEV_BRIDGE_PORT=18299 scripts/dev_bridge.sh open-cockpit
+  PIVAN_DEV_BRIDGE_PORT=18299 scripts/dev_bridge.sh open-pi-session
 
 Use the actual bridge port printed by launch-dev.sh if you do not set one explicitly.
 READY

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const root = process.argv[2] ?? process.cwd();
-const logDir = path.join(root, ".repohub-gui-state-log");
+const logDir = path.join(root, ".pivan-state-log");
 const maxGapMs = Number(process.argv[3] ?? 2000);
 
 function latestLogFile() {

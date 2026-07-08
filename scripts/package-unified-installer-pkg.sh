@@ -1,22 +1,22 @@
 #!/bin/bash
-# Build the one-step RepoHub macOS installer PKG.
+# Build the one-step Pivan macOS installer PKG.
 #
-# The unified installer installs RepoHub GUI.app and then runs the same audited
+# The unified installer installs Pivan.app and then runs the same audited
 # prerequisite setup helper used by the lower-level prerequisite support PKG.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-APP_NAME="RepoHub GUI.app"
+APP_NAME="Pivan.app"
 DEFAULT_OUTPUT_DIR="src-tauri/target/release/bundle/pkg"
 OUTPUT_DIR="$DEFAULT_OUTPUT_DIR"
 VERSION_OVERRIDE=""
 PERSIST_VERSION=0
-IDENTIFIER="com.spletnik.repohub-gui.installer"
+IDENTIFIER="com.pivan.repohub-gui.installer"
 PKG_PATH=""
 APP_INSTALL_DIR="/Applications"
-APP_SIGN_IDENTITY="${REPOHUB_CODESIGN_IDENTITY:-}"
-INSTALLER_SIGN_IDENTITY="${REPOHUB_INSTALLER_SIGN_IDENTITY:-}"
+APP_SIGN_IDENTITY="${PIVAN_CODESIGN_IDENTITY:-}"
+INSTALLER_SIGN_IDENTITY="${PIVAN_INSTALLER_SIGN_IDENTITY:-}"
 NO_SIGN=0
 SKIP_BUILD=0
 DRY_RUN=0
@@ -28,8 +28,8 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/package-unified-installer-pkg.sh [options]
 
-Build one operator-facing macOS installer PKG that installs RepoHub GUI.app and
-runs the safe RepoHub prerequisite setup helper in the same installer session.
+Build one operator-facing macOS installer PKG that installs Pivan.app and
+runs the safe Pivan prerequisite setup helper in the same installer session.
 
 Options:
   --version VERSION          Temporarily build/package this app version
@@ -49,15 +49,15 @@ Options:
 Examples:
   scripts/package-unified-installer-pkg.sh --dry-run --no-sign
   scripts/package-unified-installer-pkg.sh --no-sign
-  REPOHUB_CODESIGN_IDENTITY="Apple Development: Example (TEAMID)" \
-  REPOHUB_INSTALLER_SIGN_IDENTITY="Developer ID Installer: Example (TEAMID)" \
+  PIVAN_CODESIGN_IDENTITY="Apple Development: Example (TEAMID)" \
+  PIVAN_INSTALLER_SIGN_IDENTITY="Developer ID Installer: Example (TEAMID)" \
     scripts/package-unified-installer-pkg.sh
 
 Notes:
-  - The PKG postinstall logs prerequisite setup to /var/log/repohub-prerequisites.log.
+  - The PKG postinstall logs prerequisite setup to /var/log/pivan-prerequisites.log.
   - The prerequisite helper never writes SSH keys, GitHub credentials, Pi auth files,
     provider config, API keys, or other secrets.
-  - When Pi is missing after npm is ready, setup installs Pi into a RepoHub-owned
+  - When Pi is missing after npm is ready, setup installs Pi into a Pivan-owned
     prefix and writes /usr/local/bin/pi as a terminal-visible wrapper.
   - Public no-warning distribution still requires Developer ID Application signing,
     Developer ID Installer signing, notarization/stapling, and explicit release approval.
@@ -158,7 +158,7 @@ fi
 SOURCE_VERSION="$(current_version)"
 EFFECTIVE_VERSION="${VERSION_OVERRIDE:-$SOURCE_VERSION}"
 if [ -z "$PKG_PATH" ]; then
-  PKG_PATH="$OUTPUT_DIR/Install.RepoHub_${EFFECTIVE_VERSION}_${ARCH_LABEL}.pkg"
+  PKG_PATH="$OUTPUT_DIR/Install.Pivan_${EFFECTIVE_VERSION}_${ARCH_LABEL}.pkg"
 fi
 PAYLOAD_APP_PATH="$APP_INSTALL_DIR/$APP_NAME"
 STAGED_APP="$TMP_ROOT/staged/$APP_NAME"
@@ -211,7 +211,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
   scripts/repohub_prereq_setup.sh --dry-run
   echo ""
   echo "✅ dry-run checks passed; would create: $PKG_PATH"
-  echo "Operator-facing artifact: Install RepoHub.pkg"
+  echo "Operator-facing artifact: Install Pivan.pkg"
   exit 0
 fi
 
@@ -321,7 +321,7 @@ if [ ! -d "$STAGED_APP" ]; then
 fi
 
 PAYLOAD_ROOT="$TMP_ROOT/payload"
-INSTALL_DIR="$PAYLOAD_ROOT/usr/local/share/repohub-gui-prerequisites"
+INSTALL_DIR="$PAYLOAD_ROOT/usr/local/share/pivan-prerequisites"
 APP_PAYLOAD_DIR="$PAYLOAD_ROOT${APP_INSTALL_DIR%/}"
 SCRIPTS_DIR="$TMP_ROOT/scripts"
 POSTINSTALL="$SCRIPTS_DIR/postinstall"
@@ -338,15 +338,15 @@ chmod 0755 "$INSTALL_DIR/repohub_prereq_setup.sh"
 cat >"$POSTINSTALL" <<'POSTINSTALL'
 #!/bin/bash
 set -e
-LOG_PATH="/var/log/repohub-prerequisites.log"
-SETUP_SCRIPT="/usr/local/share/repohub-gui-prerequisites/repohub_prereq_setup.sh"
+LOG_PATH="/var/log/pivan-prerequisites.log"
+SETUP_SCRIPT="/usr/local/share/pivan-prerequisites/repohub_prereq_setup.sh"
 if [ ! -x "$SETUP_SCRIPT" ]; then
-  echo "RepoHub prerequisite setup script missing: $SETUP_SCRIPT" >&2
+  echo "Pivan prerequisite setup script missing: $SETUP_SCRIPT" >&2
   exit 1
 fi
 "$SETUP_SCRIPT" --install --log "$LOG_PATH"
-echo "RepoHub prerequisite setup log: $LOG_PATH"
-echo "Open a new Terminal and run 'pi' to verify the terminal command, then open RepoHub GUI.app and retry readiness checks for auth/model configuration."
+echo "Pivan prerequisite setup log: $LOG_PATH"
+echo "Open a new Terminal and run 'pi' to verify the terminal command, then open Pivan.app and retry readiness checks for auth/model configuration."
 POSTINSTALL
 chmod 0755 "$POSTINSTALL"
 
@@ -358,10 +358,10 @@ PKGBUILD_ARGS=(
   --install-location "/"
 )
 if [ "$NO_SIGN" -eq 1 ] || [ -z "$INSTALLER_SIGN_IDENTITY" ]; then
-  echo "📦 Building unsigned unified RepoHub installer PKG..."
+  echo "📦 Building unsigned unified Pivan installer PKG..."
   pkgbuild "${PKGBUILD_ARGS[@]}" "$PKG_PATH"
 else
-  echo "📦 Building signed unified RepoHub installer PKG with: $INSTALLER_SIGN_IDENTITY"
+  echo "📦 Building signed unified Pivan installer PKG with: $INSTALLER_SIGN_IDENTITY"
   pkgbuild "${PKGBUILD_ARGS[@]}" --sign "$INSTALLER_SIGN_IDENTITY" "$PKG_PATH"
 fi
 
@@ -378,14 +378,14 @@ PKG_SIGNATURE_SUMMARY="$(pkgutil --check-signature "$PKG_PATH" 2>&1 || true)"
 SHA256="$(shasum -a 256 "$PKG_PATH" | awk '{print $1}')"
 
 cat <<EOF
-✅ RepoHub unified installer PKG packaged
+✅ Pivan unified installer PKG packaged
 artifact: $PKG_PATH
-operator_name: Install RepoHub.pkg
+operator_name: Install Pivan.pkg
 version:  $EFFECTIVE_VERSION
 sha256:   $SHA256
 app:      $PAYLOAD_APP_PATH
-setup_helper: /usr/local/share/repohub-gui-prerequisites/repohub_prereq_setup.sh
-setup_log: /var/log/repohub-prerequisites.log
+setup_helper: /usr/local/share/pivan-prerequisites/repohub_prereq_setup.sh
+setup_log: /var/log/pivan-prerequisites.log
 
 App signing summary:
 $APP_SIGNATURE_SUMMARY

@@ -159,7 +159,7 @@ export function PiReadinessPanel({
           <h3>AI session readiness</h3>
           <p>
             Read-only checks verify Pi CLI, RPC startup, available model/auth state, and beginner
-            next actions before you start a RepoHub AI session.
+            next actions before you start a Pivan AI session.
           </p>
         </div>
         <button type="button" className="secondary-button" onClick={refresh} disabled={busy}>

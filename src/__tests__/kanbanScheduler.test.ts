@@ -203,11 +203,11 @@ describe("kanbanScheduler", () => {
       deadline: "2026-06-05 10:30",
     });
 
-    expect(prompt).toContain("single RepoHub Kanban task-run session");
+    expect(prompt).toContain("single Pivan Kanban task-run session");
     expect(prompt).toContain("Run contract:");
     expect(prompt).toContain("HITL gate selection:");
     expect(prompt).toContain("scripts/task_pr.sh --title");
-    expect(prompt).toContain("## RepoHub task\n\n- Task: T148 — pi-rpc-scheduler-poc");
+    expect(prompt).toContain("## Pivan task\n\n- Task: T148 — pi-rpc-scheduler-poc");
     expect(
       buildKanbanRunningResumePrompt({
         taskId: "T148",
@@ -242,8 +242,8 @@ describe("kanbanScheduler", () => {
       deadline: "2026-06-05 10:45",
     });
 
-    expect(prompt).toContain("single RepoHub Kanban task-run session");
-    expect(prompt).toContain("Follow AGENTS.md and the canonical RepoHub task workflow");
+    expect(prompt).toContain("single Pivan Kanban task-run session");
+    expect(prompt).toContain("Follow AGENTS.md and the canonical Pivan task workflow");
     expect(prompt).toContain("Do not invent a separate Kanban workflow");
     expect(prompt).toContain("execute the existing checklist/plan end-to-end");
     expect(prompt).toContain("Session model: one Pi RPC session for this task");
@@ -311,7 +311,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("do not leave an open PR in Coding except transiently");
     expect(prompt).toContain("Use QA when validation/smoke is the durable current state");
     expect(prompt).toContain("Do not add artificial QA churn for instantaneous local validation");
-    expect(prompt).toContain("## RepoHub task");
+    expect(prompt).toContain("## Pivan task");
     expect(prompt).toContain("- Task: T148 — pi-rpc-scheduler-poc");
     expect(prompt).toContain("Final operator-facing response:");
     expect(prompt).toContain("End the session with a `Terminal handoff` section");
@@ -480,7 +480,7 @@ describe("kanbanScheduler", () => {
         nextAction: "All lifecycle requirements complete; await operator close confirmation.",
         resumePrompt: "Review recorded validation and smoke evidence.",
         evidence:
-          "Terminal handoff: PR: https://github.com/spletnik/repohub-gui/pull/20; PR #20 merged; CI green; validation and dev-app smoke passed.",
+          "Terminal handoff: PR: https://github.com/OWNER/repohub-gui/pull/20; PR #20 merged; CI green; validation and dev-app smoke passed.",
         traceSummary: "Worker safely merged PR #20 and recorded post-merge smoke.",
       },
     });
@@ -690,7 +690,7 @@ describe("kanbanScheduler", () => {
       kanban: metadata({
         currentLane: "Review/PR",
         substate: "PR open",
-        pr: "https://github.com/spletnik/staffera-v2/pull/353",
+        pr: "https://github.com/OWNER/staffera-v2/pull/353",
         prNumber: "353",
         prState: "open",
         prCi: "green",

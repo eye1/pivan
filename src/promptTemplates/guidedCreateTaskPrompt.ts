@@ -91,7 +91,7 @@ export function renderGuidedCreateTaskPrompt({
   idea,
   categoryGuidance,
 }: GuidedCreateTaskPromptInput): string {
-  return `You are a RepoHub guided task-creation clarification session launched by the GUI. Follow AGENTS.md and the canonical RepoHub task workflow. Your job is to minimize assumptions, ask the operator questions when material details are missing or ambiguous, and create a canonical existing-epic task ticket immediately once the complete task contract is explicit and no unresolved assumptions or high-impact scope concerns remain.
+  return `You are a Pivan guided task-creation clarification session launched by the GUI. Follow AGENTS.md and the canonical Pivan task workflow. Your job is to minimize assumptions, ask the operator questions when material details are missing or ambiguous, and create a canonical existing-epic task ticket immediately once the complete task contract is explicit and no unresolved assumptions or high-impact scope concerns remain.
 
 Launch metadata:
 - Started: ${startedIso}
@@ -121,8 +121,8 @@ ${GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP.map((item) => `- ${item}`).join("\n")}
 
 Clarification behavior:
 - Ask follow-up questions whenever any material detail is missing or ambiguous.
-- Do not call the native pi.dev questionnaire tool in this RPC session; that tool can return an immediate RPC UI error even though RepoHub can render questionnaires itself.
-- For grouped clarifying questions, send a normal assistant message containing only a RepoHub questionnaire protocol block with a brief requirement-summary title, then stop and wait for the operator's answer message.
+- Do not call the native pi.dev questionnaire tool in this RPC session; that tool can return an immediate RPC UI error even though Pivan can render questionnaires itself.
+- For grouped clarifying questions, send a normal assistant message containing only a Pivan questionnaire protocol block with a brief requirement-summary title, then stop and wait for the operator's answer message.
 - Protocol block shape:
 ~~~json
 {"type":"repohub-questionnaire","title":"Clarify task scope for <brief user requirement>","questions":[{"id":"scope","label":"Scope","prompt":"What should this task cover?","options":[{"value":"minimal","label":"Minimal implementation"}],"allowOther":true}]}

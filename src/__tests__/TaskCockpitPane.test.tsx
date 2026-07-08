@@ -12,7 +12,7 @@ import { renderWithProviders } from "./test-utils";
 import {
   createTestStore,
   makeKanbanMetadata,
-  makeRepohubWorkspaceWithTasks,
+  makePivanWorkspaceWithTasks,
   makeTaskSummary,
   makeWorkspaceSummary,
 } from "./factories";
@@ -293,7 +293,7 @@ describe("TaskCockpitPane — with data", () => {
 
     renderCockpit({
       workspace: {
-        summary: makeRepohubWorkspaceWithTasks([task]),
+        summary: makePivanWorkspaceWithTasks([task]),
       },
       harness: {
         liveCockpitSessionId: 1,
@@ -334,7 +334,7 @@ describe("TaskCockpitPane — with data", () => {
 
     renderCockpit({
       workspace: {
-        summary: makeRepohubWorkspaceWithTasks([kanbanTask, wrongTask]),
+        summary: makePivanWorkspaceWithTasks([kanbanTask, wrongTask]),
       },
       harness: {
         liveCockpitSessionId: 7,
@@ -404,7 +404,7 @@ describe("TaskCockpitPane — with data", () => {
 
     renderCockpit({
       workspace: {
-        summary: makeRepohubWorkspaceWithTasks([task]),
+        summary: makePivanWorkspaceWithTasks([task]),
       },
       harness: { liveCockpitSessionId: 1, piRpcSessionIds: [1] },
       sessions: {
@@ -427,7 +427,7 @@ describe("TaskCockpitPane — with data", () => {
           [task.path]: {
             taskPath: task.path,
             prRef: "#347",
-            prUrl: "https://github.com/spletnik/repohub-gui/pull/347",
+            prUrl: "https://github.com/OWNER/repohub-gui/pull/347",
             prNumber: 347,
             headRefName: "e0007-t347-cockpit-details-tab-kanban-reuse",
             state: "passed",
@@ -526,7 +526,7 @@ describe("TaskCockpitPane — with data", () => {
 
     renderCockpit({
       workspace: {
-        summary: makeRepohubWorkspaceWithTasks([liveTask, sidebarTask]),
+        summary: makePivanWorkspaceWithTasks([liveTask, sidebarTask]),
       },
       selection: { epicId: "E0007", taskPath: sidebarTask.path, browsedPath: sidebarTask.path },
       harness: { liveCockpitSessionId: 1 },
@@ -565,7 +565,7 @@ describe("TaskCockpitPane — with data", () => {
 
     renderCockpit({
       workspace: {
-        summary: makeRepohubWorkspaceWithTasks([task]),
+        summary: makePivanWorkspaceWithTasks([task]),
       },
       harness: { liveCockpitSessionId: 1 },
       sessions: {
@@ -599,7 +599,7 @@ describe("TaskCockpitPane — with data", () => {
 
     const { store } = renderCockpit({
       workspace: {
-        summary: makeRepohubWorkspaceWithTasks([task]),
+        summary: makePivanWorkspaceWithTasks([task]),
       },
       harness: { liveCockpitSessionId: 1 },
       sessions: {
@@ -651,7 +651,7 @@ describe("TaskCockpitPane — with data", () => {
 
     renderCockpit({
       workspace: {
-        summary: makeRepohubWorkspaceWithTasks([task]),
+        summary: makePivanWorkspaceWithTasks([task]),
       },
       harness: { liveCockpitSessionId: 1 },
       sessions: {
@@ -1877,14 +1877,14 @@ describe("TaskCockpitPane — with data", () => {
     renderCockpitWithAiActivity([
       {
         type: "text",
-        delta: "PR merged: https://github.com/spletnik/repohub-gui/pull/64.",
+        delta: "PR merged: https://github.com/OWNER/repohub-gui/pull/64.",
         ts: 1000,
       },
     ]);
 
     fireEvent.click(screen.getByRole("button", { name: /AI Trace/i }));
     const rawUrl = screen.getByRole("button", {
-      name: "https://github.com/spletnik/repohub-gui/pull/64",
+      name: "https://github.com/OWNER/repohub-gui/pull/64",
     });
     expect(rawUrl.classList.contains("pi-markdown-link-button")).toBe(true);
     expect(document.querySelector(".task-cockpit-ai-message-rich")?.textContent).toContain(
@@ -1894,7 +1894,7 @@ describe("TaskCockpitPane — with data", () => {
     fireEvent.click(rawUrl);
 
     await waitFor(() =>
-      expect(openUrl).toHaveBeenCalledWith("https://github.com/spletnik/repohub-gui/pull/64"),
+      expect(openUrl).toHaveBeenCalledWith("https://github.com/OWNER/repohub-gui/pull/64"),
     );
   });
 

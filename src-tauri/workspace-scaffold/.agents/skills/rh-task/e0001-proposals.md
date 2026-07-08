@@ -84,4 +84,4 @@ For new E0001 proposal cost, do not do arithmetic manually. Create a small JSON 
 
 ## Stub creation
 
-`scripts/agent/rh-pi-session-friction-scan.py` is scan/report only and must not create proposal stubs, reserve task IDs, compute proposal costs, or mutate task state. When a scan surfaces a harness-scope finding, create the E0001 proposal through the normal RepoHub task workflow and this helper's stub shape/cost-script rules; the operator still reviews layer + cost before implementation.
+`scripts/agent/rh-pi-session-friction-scan.py` is scan/report only and must not create proposal stubs, reserve task IDs, compute proposal costs, or mutate task state. When a scan surfaces a harness-scope finding, create the E0001 proposal through the normal Pivan task workflow and this helper's stub shape/cost-script rules; the operator still reviews layer + cost before implementation.

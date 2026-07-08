@@ -45,7 +45,7 @@ beforeEach(() => {
 
 describe("ActivityFeed", () => {
   it("renders the session initial prompt as a collapsed activity entry", () => {
-    const prompt = "You are the single RepoHub Kanban task-run session.\n\nTask: T175";
+    const prompt = "You are the single Pivan Kanban task-run session.\n\nTask: T175";
     const log: PiRpcActivityEntry[] = [
       {
         type: "initial-prompt",
@@ -169,7 +169,7 @@ describe("ActivityFeed", () => {
     expect(container.querySelector("summary")?.textContent).toContain("Questionnaire");
     expect(container.querySelector("summary")?.textContent).toContain("1 question");
     expect(container.textContent).not.toContain("needs answers");
-    expect(container.textContent).not.toContain("RepoHub fallback UI is active");
+    expect(container.textContent).not.toContain("Pivan fallback UI is active");
     expect(container.textContent).not.toContain("Native tool error");
     expect(container.textContent).not.toContain("Cannot read properties of undefined");
     expect(container.textContent).toContain("What should be included?");
@@ -178,7 +178,7 @@ describe("ActivityFeed", () => {
     expect(container.querySelectorAll(".pi-questionnaire-header")).toHaveLength(0);
   });
 
-  it("renders RepoHub questionnaire protocol messages as an answer widget", () => {
+  it("renders Pivan questionnaire protocol messages as an answer widget", () => {
     const onSubmitAnswers = vi.fn();
     const log: PiRpcActivityEntry[] = [
       {
@@ -778,12 +778,12 @@ describe("ActivityFeed", () => {
       {
         type: "text",
         ts: 1,
-        delta: "PR merged: https://github.com/spletnik/repohub-gui/pull/64.",
+        delta: "PR merged: https://github.com/OWNER/repohub-gui/pull/64.",
       },
     ];
 
     const { container, getByText } = renderFeed(log, false, onOpenMarkdownLink);
-    const rawUrl = getByText("https://github.com/spletnik/repohub-gui/pull/64");
+    const rawUrl = getByText("https://github.com/OWNER/repohub-gui/pull/64");
 
     expect(rawUrl.tagName).toBe("BUTTON");
     expect(rawUrl.classList.contains("pi-markdown-link-button")).toBe(true);
@@ -792,9 +792,7 @@ describe("ActivityFeed", () => {
     fireEvent.click(rawUrl);
 
     expect(onOpenMarkdownLink).toHaveBeenCalledOnce();
-    expect(onOpenMarkdownLink).toHaveBeenCalledWith(
-      "https://github.com/spletnik/repohub-gui/pull/64",
-    );
+    expect(onOpenMarkdownLink).toHaveBeenCalledWith("https://github.com/OWNER/repohub-gui/pull/64");
   });
 
   it("renders compact hydration affordance and hydrated inline content", () => {

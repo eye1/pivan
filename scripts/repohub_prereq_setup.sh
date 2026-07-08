@@ -1,5 +1,5 @@
 #!/bin/bash
-# RepoHub prerequisite setup helper.
+# Pivan prerequisite setup helper.
 #
 # This script is intentionally explicit and auditable. It is installed into the
 # prerequisite PKG payload and run by the PKG postinstall step, but it can also
@@ -11,9 +11,9 @@ LOG_PATH=""
 FAILED_ACTIONS=0
 DEFERRED_ACTIONS=0
 PI_PACKAGE="@earendil-works/pi-coding-agent"
-PI_SYSTEM_PREFIX="${REPOHUB_PI_SYSTEM_PREFIX:-/usr/local/share/repohub-gui-prerequisites/pi-cli}"
-PI_TERMINAL_WRAPPER="${REPOHUB_PI_TERMINAL_WRAPPER:-/usr/local/bin/pi}"
-REPOHUB_PI_WRAPPER_MARKER="# RepoHub-managed Pi CLI wrapper"
+PI_SYSTEM_PREFIX="${PIVAN_PI_SYSTEM_PREFIX:-/usr/local/share/pivan-prerequisites/pi-cli}"
+PI_TERMINAL_WRAPPER="${PIVAN_PI_TERMINAL_WRAPPER:-/usr/local/bin/pi}"
+PIVAN_PI_WRAPPER_MARKER="# Pivan-managed Pi CLI wrapper"
 
 usage() {
   cat <<'USAGE'
@@ -27,7 +27,7 @@ Modes:
 Safety contract:
   - Does not write SSH keys, GitHub credentials, Pi auth files, provider config, or secrets.
   - Uses an existing Homebrew installation when available for gh, Node/npm, and Python 3.
-  - Installs Pi after npm is available into a RepoHub-owned prefix and writes:
+  - Installs Pi after npm is available into a Pivan-owned prefix and writes:
       /usr/local/bin/pi
     as a terminal-visible wrapper for normal macOS Terminal sessions.
   - Git / Apple command line tools are launched through xcode-select --install when needed.
@@ -68,9 +68,9 @@ done
 
 if [ -z "$LOG_PATH" ]; then
   if [ "${EUID:-$(id -u)}" -eq 0 ]; then
-    LOG_PATH="/var/log/repohub-prerequisites.log"
+    LOG_PATH="/var/log/pivan-prerequisites.log"
   else
-    LOG_PATH="$HOME/Library/Logs/RepoHub/prerequisites.log"
+    LOG_PATH="$HOME/Library/Logs/Pivan/prerequisites.log"
   fi
 fi
 
@@ -155,7 +155,7 @@ terminal_tool_path() {
 
 terminal_pi_version_summary() {
   local path output
-  if [ "${REPOHUB_PREREQ_FORCE_PI_MISSING:-0}" = "1" ]; then
+  if [ "${PIVAN_PREREQ_FORCE_PI_MISSING:-0}" = "1" ]; then
     log "MISSING: pi in the console user's normal login shell (forced by test environment)"
     return 1
   fi
@@ -211,12 +211,12 @@ brew_bin() {
 
 print_action_matrix() {
   cat <<'MATRIX'
-RepoHub prerequisite setup action matrix:
+Pivan prerequisite setup action matrix:
   Git       detect `git --version`; if missing, launch Apple Command Line Tools via `xcode-select --install`.
   gh        detect `gh --version`; if missing and Homebrew exists, run `brew install gh`; auth stays manual (`gh auth login`).
   Node/npm  detect `node --version` and `npm --version`; if missing and Homebrew exists, run `brew install node`.
   Python 3  detect `python3 --version`; if missing and Homebrew exists, run `brew install python`; otherwise launch CLT fallback.
-  Pi        detect `pi --version` in the console user's normal login shell; if missing after npm is available, run `npm install -g --ignore-scripts --prefix /usr/local/share/repohub-gui-prerequisites/pi-cli @earendil-works/pi-coding-agent` and write `/usr/local/bin/pi` as a RepoHub-managed wrapper so a new Terminal can run `pi`.
+  Pi        detect `pi --version` in the console user's normal login shell; if missing after npm is available, run `npm install -g --ignore-scripts --prefix /usr/local/share/pivan-prerequisites/pi-cli @earendil-works/pi-coding-agent` and write `/usr/local/bin/pi` as a Pivan-managed wrapper so a new Terminal can run `pi`.
   Secrets   never written; SSH keys, GitHub auth, Pi login/model/provider settings remain operator-owned.
 MATRIX
 }
@@ -263,7 +263,7 @@ trigger_clt_install() {
   fi
   log "Launching Apple Command Line Tools installer prompt for $reason..."
   if /usr/bin/xcode-select --install >/tmp/repohub-xcode-select.log 2>&1; then
-    log "Launched Apple Command Line Tools installer prompt. Complete it, then rerun RepoHub checks."
+    log "Launched Apple Command Line Tools installer prompt. Complete it, then rerun Pivan checks."
   else
     log "Apple Command Line Tools prompt was not launched or is already pending; output: $(cat /tmp/repohub-xcode-select.log 2>/dev/null || true)"
   fi
@@ -325,8 +325,8 @@ ensure_python3() {
 }
 
 pi_terminal_wrapper_is_available() {
-  if [ -e "$PI_TERMINAL_WRAPPER" ] && ! grep -Fq "$REPOHUB_PI_WRAPPER_MARKER" "$PI_TERMINAL_WRAPPER" 2>/dev/null; then
-    mark_deferred "Pi CLI is not terminal-visible, but $PI_TERMINAL_WRAPPER already exists and is not RepoHub-managed; remove or rename that file, then rerun Install RepoHub.pkg, or install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh."
+  if [ -e "$PI_TERMINAL_WRAPPER" ] && ! grep -Fq "$PIVAN_PI_WRAPPER_MARKER" "$PI_TERMINAL_WRAPPER" 2>/dev/null; then
+    mark_deferred "Pi CLI is not terminal-visible, but $PI_TERMINAL_WRAPPER already exists and is not Pivan-managed; remove or rename that file, then rerun Install Pivan.pkg, or install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh."
     return 1
   fi
   return 0
@@ -340,7 +340,7 @@ write_pi_terminal_wrapper() {
   mkdir -p "$(dirname "$PI_TERMINAL_WRAPPER")"
   cat >"$wrapper_tmp" <<EOF
 #!/bin/bash
-$REPOHUB_PI_WRAPPER_MARKER
+$PIVAN_PI_WRAPPER_MARKER
 export PATH="$node_bin_dir:/opt/homebrew/bin:/usr/local/bin:\$HOME/.local/bin:\$PATH"
 exec "$PI_SYSTEM_PREFIX/bin/pi" "\$@"
 EOF
@@ -396,10 +396,10 @@ ensure_pi() {
   log "INFO: Pi CLI is not available in the console user's normal login shell; installing terminal-visible Pi wrapper."
   npm_path="$(find_tool npm | head -n 1)"
   if [ -z "$npm_path" ]; then
-    mark_deferred "Pi CLI requires npm first; install Node/npm, then rerun Install RepoHub.pkg or install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh."
+    mark_deferred "Pi CLI requires npm first; install Node/npm, then rerun Install Pivan.pkg or install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh."
     return 0
   fi
-  if [ "${EUID:-$(id -u)}" -ne 0 ] && [ "${REPOHUB_PREREQ_ALLOW_USER_PI_INSTALL_FOR_TESTS:-0}" != "1" ]; then
+  if [ "${EUID:-$(id -u)}" -ne 0 ] && [ "${PIVAN_PREREQ_ALLOW_USER_PI_INSTALL_FOR_TESTS:-0}" != "1" ]; then
     mark_deferred "Creating the terminal-visible Pi wrapper at $PI_TERMINAL_WRAPPER requires installer/root privileges; rerun the PKG installer or install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh."
     return 0
   fi
@@ -414,7 +414,7 @@ ensure_pi() {
       mark_deferred "Pi CLI was installed in $PI_SYSTEM_PREFIX and $PI_TERMINAL_WRAPPER was written, but the console user's login shell still did not resolve pi; confirm /usr/local/bin is on PATH or run curl -fsSL https://pi.dev/install.sh | sh from Terminal."
     fi
   else
-    mark_deferred "Pi CLI npm install failed; package installation will continue. Review the npm stdout/stderr above, then install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh or rerun Install RepoHub.pkg after fixing Node/npm."
+    mark_deferred "Pi CLI npm install failed; package installation will continue. Review the npm stdout/stderr above, then install Pi manually from Terminal with curl -fsSL https://pi.dev/install.sh | sh or rerun Install Pivan.pkg after fixing Node/npm."
   fi
 }
 
@@ -429,12 +429,12 @@ verify_all() {
   if [ "$missing" -eq 0 ]; then
     log "VERIFY: all prerequisite tools were found."
   else
-    log "VERIFY: $missing prerequisite tool(s) still missing. Run Install RepoHub.pkg (or the support prerequisite setup PKG) or follow the deferred actions above."
+    log "VERIFY: $missing prerequisite tool(s) still missing. Run Install Pivan.pkg (or the support prerequisite setup PKG) or follow the deferred actions above."
   fi
   return "$missing"
 }
 
-log "RepoHub prerequisite setup starting (mode=$MODE, log=$LOG_PATH)"
+log "Pivan prerequisite setup starting (mode=$MODE, log=$LOG_PATH)"
 print_action_matrix
 
 case "$MODE" in
@@ -451,7 +451,7 @@ case "$MODE" in
     ensure_node_npm
     ensure_python3
     ensure_pi
-    log "AUTH: RepoHub did not run authentication. After installation, run 'gh auth login' and open Pi for /login or model setup if readiness checks request it."
+    log "AUTH: Pivan did not run authentication. After installation, run 'gh auth login' and open Pi for /login or model setup if readiness checks request it."
     log "SUMMARY: failed_actions=$FAILED_ACTIONS deferred_actions=$DEFERRED_ACTIONS"
     if [ "$FAILED_ACTIONS" -ne 0 ]; then
       exit 1

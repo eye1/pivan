@@ -93,7 +93,7 @@ function piBlockers(report: PiReadinessReport | null): StartupReadinessBlocker[]
       {
         id: "pi-readiness-pending",
         title: "Pi readiness",
-        explanation: "RepoHub is still checking Pi CLI, RPC, model, and auth readiness.",
+        explanation: "Pivan is still checking Pi CLI, RPC, model, and auth readiness.",
         source: "pi",
         status: "pending",
       },
@@ -137,7 +137,7 @@ export function evaluateStartupReadiness({
     blockers.push({
       id: "workspace-pending",
       title: "Workspace",
-      explanation: "RepoHub is still resolving the selected km-repo-tasks workspace.",
+      explanation: "Pivan is still resolving the selected km-repo-tasks workspace.",
       source: "workspace",
       status: "pending",
     });
@@ -159,7 +159,7 @@ export function evaluateStartupReadiness({
     blockers.push({
       id: "prerequisites-pending",
       title: "Prerequisite checks",
-      explanation: "RepoHub is still checking Git, GitHub, and harness readiness.",
+      explanation: "Pivan is still checking Git, GitHub, and harness readiness.",
       source: "prerequisite",
       status: "pending",
     });

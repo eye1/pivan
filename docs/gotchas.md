@@ -1,4 +1,4 @@
-# RepoHub — Gotchas & Emergency Fixes
+# Pivan — Gotchas & Emergency Fixes
 
 Quick-reference for diagnosing common GUI issues. Read this when the app breaks silently (blank window, blinking UI, unexplained restarts) and the dev log shows no errors.
 
@@ -33,7 +33,7 @@ Then kill + restart `npx tauri dev`.
 ```bash
 python3 - <<'PY'
 import collections, json, pathlib
-files = sorted(pathlib.Path('.repohub-gui-state-log').glob('*.jsonl'), key=lambda p: p.stat().st_mtime)
+files = sorted(pathlib.Path('.pivan-state-log').glob('*.jsonl'), key=lambda p: p.stat().st_mtime)
 path = files[-1]
 counts = collections.Counter()
 for line in path.open():
@@ -52,7 +52,7 @@ PY
 **Dev memory profiling:** dev builds include React/Vite dev overhead and the Redux action log by default. For memory profiling that should approximate production more closely, launch dev with action logging disabled at store creation:
 
 ```bash
-VITE_REPOHUB_STATE_LOG_DEFAULT=off KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
+VITE_PIVAN_STATE_LOG_DEFAULT=off KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
 ```
 
 Runtime overrides still work after restart: `localStorage.setItem("repohub-gui.state-log", "force-on")` or `"force-off"`.
@@ -105,7 +105,7 @@ lsof -ti:<vite-port> | xargs kill -9
 KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
 ```
 
-**Accumulated stale smoke/dev servers:** Review the process audit before cleanup. The helper groups RepoHub npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, current-task/locked/non-closed task groups, and refuses ambiguous groups. Cleanup requires an explicit execute flag and never uses broad `pkill -f repohub-gui` patterns.
+**Accumulated stale smoke/dev servers:** Review the process audit before cleanup. The helper groups Pivan npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, current-task/locked/non-closed task groups, and refuses ambiguous groups. Cleanup requires an explicit execute flag and never uses broad `pkill -f repohub-gui` patterns.
 
 ```bash
 node scripts/dev_process_audit.mjs inventory
@@ -122,7 +122,7 @@ After process cleanup, use `repos/repohub-gui/scripts/task_worktree.sh --list-le
 ```bash
 IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')
 if [ -n "$IDENTITY" ]; then
-  REPOHUB_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
+  PIVAN_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
 else
   ./install-prod.sh --no-sign
 fi

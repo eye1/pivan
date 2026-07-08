@@ -1,16 +1,16 @@
 ---
 name: rh-task
 description: >
-  RepoHub task lifecycle and task-state operating guide. TRIGGER when: the user
+  Pivan task lifecycle and task-state operating guide. TRIGGER when: the user
   asks to list, activate, create, iterate, release, persist, verify, close, or
-  switch RepoHub tasks; a dispatcher/Kanban prompt provides a task path; a
+  switch Pivan tasks; a dispatcher/Kanban prompt provides a task path; a
   task-state sweep is required; checklist/trace/plan files need updating;
   repo-changing task execution needs branch/worktree/PR policy; or an E0001
   harness-improvement proposal gate is encountered. Keep this skill hot for the
   core task workflow and read helper refs only for the subflow in scope.
 ---
 
-# rh-task — RepoHub task workflow
+# rh-task — Pivan task workflow
 
 Canonical task state lives in `plan.md`, `trace.md`, `checklist.md`, and task-local `friction.md` when retrospective findings exist. Read to resume; write to persist. This skill replaces the former operational task command docs.
 

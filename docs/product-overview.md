@@ -1,12 +1,12 @@
-# RepoHub — Product Overview
+# Pivan — Product Overview
 
-RepoHub is **Kanban + Cockpit for Agentic Coding** — a local-first macOS app that turns AI coding work into an observable, governable loop. This doc is the public/operator-facing product overview. For the agent quickstart and implementation map, see [`repohub-gui-overview.md`](repohub-gui-overview.md).
+Pivan is **Kanban + Cockpit for Agentic Coding** — a local-first macOS app that turns AI coding work into an observable, governable loop. This doc is the public/operator-facing product overview. For the agent quickstart and implementation map, see [`repohub-gui-overview.md`](repohub-gui-overview.md).
 
-## What RepoHub is
+## What Pivan is
 
-RepoHub is the **operator layer** for agentic coding. Agents operate in the code; the operator works above them — creating tasks, setting gates, steering execution, and approving outcomes — in one local-first window instead of stitching together terminals, tickets, diffs, and chat logs.
+Pivan is the **operator layer** for agentic coding. Agents operate in the code; the operator works above them — creating tasks, setting gates, steering execution, and approving outcomes — in one local-first window instead of stitching together terminals, tickets, diffs, and chat logs.
 
-RepoHub is not an IDE (it does not help humans type code faster), not a terminal wrapper (it replaces terminal-watching with a structured cockpit), and not a generic Kanban board (cards know about live sessions, gates, handoffs, checks, traces, and code movement). It is the layer between tickets and code: where AI coding work is created, governed, parallelized, observed, reviewed, and synced.
+Pivan is not an IDE (it does not help humans type code faster), not a terminal wrapper (it replaces terminal-watching with a structured cockpit), and not a generic Kanban board (cards know about live sessions, gates, handoffs, checks, traces, and code movement). It is the layer between tickets and code: where AI coding work is created, governed, parallelized, observed, reviewed, and synced.
 
 Built with Tauri 2 + React 19 + Rust. The supported agent runtime is `pi --mode rpc` over JSONL; there is no embedded terminal GUI/backend.
 
@@ -43,11 +43,11 @@ Built with Tauri 2 + React 19 + Rust. The supported agent runtime is `pi --mode 
 
 ## Data-trust boundary
 
-RepoHub is local-first:
+Pivan is local-first:
 
 - **No database** — task state lives in human-readable, versioned files under your workspace, not a black-box database.
 - **Local-first** — agent logs, workspace context, and repo state stay on the operator's machine.
-- **No cloud, no telemetry** — RepoHub does not phone home. State syncs only through git when the team chooses to push.
+- **No cloud, no telemetry** — Pivan does not phone home. State syncs only through git when the team chooses to push.
 - **Inspectable by default** — if the app is closed, the work remains readable in plain files. Operators can inspect, diff, repair, and audit state directly.
 
 ## Where to go next

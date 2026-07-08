@@ -74,7 +74,7 @@ fn generate_workspace_scaffold_manifest() -> Result<(), Box<dyn std::error::Erro
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("cargo:rerun-if-changed=../package.json");
     if let Some(version) = package_json_version() {
-        println!("cargo:rustc-env=REPOHUB_APP_VERSION={version}");
+        println!("cargo:rustc-env=PIVAN_APP_VERSION={version}");
     }
     generate_workspace_scaffold_manifest()?;
 

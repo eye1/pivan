@@ -8,7 +8,7 @@ import type { RootState } from "../store";
 // Builds a JSONL entry per dispatched action:
 //   { ts, appSessionId, type, payload, digest, duration_ms_since_prev }
 //
-// Writes to `<workspace>/.repohub-gui-state-log/<date>.jsonl` via the Rust
+// Writes to `<workspace>/.pivan-state-log/<date>.jsonl` via the Rust
 // `append_state_log_line` Tauri command.
 //
 // Registered only when `import.meta.env.DEV === true`. In production builds

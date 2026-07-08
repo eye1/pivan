@@ -1,4 +1,4 @@
-# RepoHub Event Performance Audit
+# Pivan Event Performance Audit
 
 **Date:** 2026-06-01  
 **Task:** E0007 T126 — GUI freeze RCA and git status backend job
@@ -16,7 +16,7 @@ external Pi CLI / workspace write / git metadata
   → Tauri command / Redux update / render
 ```
 
-New permanent-but-opt-in diagnostics write `perf/*` lines to `.repohub-gui-state-log`:
+New permanent-but-opt-in diagnostics write `perf/*` lines to `.pivan-state-log`:
 
 ```js
 localStorage.setItem("repohub-gui.perf-trace", "on");

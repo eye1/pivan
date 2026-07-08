@@ -113,7 +113,7 @@ describe("dev process audit helper", () => {
         proc({
           pid: 501,
           pgid: 500,
-          command: "/Users/me/Applications/RepoHub GUI.app/Contents/MacOS/repohub-gui",
+          command: "/Users/me/Applications/Pivan.app/Contents/MacOS/repohub-gui",
           cwd: "/repo/repos/repohub-gui",
         }),
         proc({
@@ -130,7 +130,7 @@ describe("dev process audit helper", () => {
     expect(classified.map((group) => group.classification)).toEqual(["preserve", "preserve"]);
   });
 
-  it("refuses ambiguous RepoHub dev processes without an orphan or tauri-config stale signal", () => {
+  it("refuses ambiguous Pivan dev processes without an orphan or tauri-config stale signal", () => {
     const groups = groupProcesses(
       [
         proc({

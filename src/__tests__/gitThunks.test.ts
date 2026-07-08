@@ -64,7 +64,7 @@ const DIRTY_REBASE_ERROR =
 
 describe("gitThunks", () => {
   beforeEach(() => {
-    vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "1");
+    vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     vi.clearAllMocks();
     mockListAllGitChanges.mockReset();
     mockReadGitHeadFile.mockReset();
@@ -169,7 +169,7 @@ describe("gitThunks", () => {
   });
 
   it("flushPendingGitSync is disabled by default in dev builds", async () => {
-    vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "");
+    vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
     const store = createStore();
     store.dispatch(gitSyncPathMarked("/ws/README.md"));
 
@@ -242,7 +242,7 @@ describe("gitThunks", () => {
       autoDismissMs: 8000,
     });
     expect(notifications[0]?.message).toContain("temporarily busy with local changes");
-    expect(notifications[0]?.message).toContain("RepoHub will retry automatically");
+    expect(notifications[0]?.message).toContain("Pivan will retry automatically");
     expect(notifications[0]?.message.toLowerCase()).not.toContain("stash");
     expect(notifications[0]?.message.toLowerCase()).not.toContain("discard");
     expect(notifications[0]?.message.toLowerCase()).not.toContain("force");
@@ -344,7 +344,7 @@ describe("gitThunks", () => {
   });
 
   it("runHarnessGitCleanup is disabled by default in dev builds", async () => {
-    vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "");
+    vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
     const store = createStore();
 
     await store.dispatch(runHarnessGitCleanup({ reasonPath: "/ws/README.md" }));
@@ -383,7 +383,7 @@ describe("gitThunks", () => {
       autoDismissMs: 8000,
     });
     expect(notifications[0]?.message).toContain("Another Git process");
-    expect(notifications[0]?.message).toContain("RepoHub will retry automatically");
+    expect(notifications[0]?.message).toContain("Pivan will retry automatically");
     expect(notifications[0]?.message.toLowerCase()).not.toContain("remove");
   });
 
@@ -431,7 +431,7 @@ describe("gitThunks", () => {
       autoDismissMs: 8000,
     });
     expect(notifications[0]?.message).toContain("unpushed local commit");
-    expect(notifications[0]?.message).toContain("RepoHub will retry automatically");
+    expect(notifications[0]?.message).toContain("Pivan will retry automatically");
     expect(notifications[0]?.message.toLowerCase()).not.toContain("force-push");
     expect(notifications[0]?.message.toLowerCase()).not.toContain("rebase");
     expect(notifications[0]?.message.toLowerCase()).not.toContain("discard");
@@ -482,7 +482,7 @@ describe("gitThunks", () => {
       type: "error",
     });
     expect(notifications[0]).not.toHaveProperty("autoDismissMs");
-    expect(notifications[0]?.message).toContain("primary RepoHub checkout has local changes");
+    expect(notifications[0]?.message).toContain("primary Pivan checkout has local changes");
     expect(notifications[0]?.message).toContain("retried the cleanup several times");
     expect(notifications[0]?.message).toContain("commit or move the local changes");
     expect(notifications[0]?.message.toLowerCase()).not.toContain("discard");

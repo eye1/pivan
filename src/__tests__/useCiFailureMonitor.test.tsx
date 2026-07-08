@@ -4,7 +4,7 @@ import {
   createTestStore,
   makeCiMonitorSnapshot,
   makeKanbanTaskScenario,
-  makeRepohubWorkspaceWithTasks,
+  makePivanWorkspaceWithTasks,
 } from "./factories";
 import { renderHookWithProviders } from "./test-utils";
 import { useCiFailureMonitor } from "../hooks/useCiFailureMonitor";
@@ -27,7 +27,7 @@ vi.mock("../services/ciMonitor", () => ({
 const CI_MONITOR_INTERVAL_MS = 60 * 1000;
 
 function workspaceWithTrackedPr(): WorkspaceSummary {
-  return makeRepohubWorkspaceWithTasks(
+  return makePivanWorkspaceWithTasks(
     [
       makeKanbanTaskScenario({
         id: "T312",

@@ -33,7 +33,7 @@ describe("buildLocalHarnessCheckRepairPrompt", () => {
       lastError: null,
     });
 
-    expect(prompt).toContain("RepoHub local harness Check repair Pi session");
+    expect(prompt).toContain("Pivan local harness Check repair Pi session");
     expect(prompt).toContain("Workspace root: /ws");
     expect(prompt).toContain("State: failed");
     expect(prompt).toContain("Local check sweep in flight: yes");

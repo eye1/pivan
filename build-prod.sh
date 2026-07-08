@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build RepoHub for production
+# Build Pivan for production
 # Output: src-tauri/target/release/repohub-gui (binary)
 #         src-tauri/target/release/bundle/ (raw Tauri bundles)
 #
@@ -7,7 +7,7 @@
 # path so the artifact is rebuilt from the installed/signed app and verified.
 cd "$(dirname "$0")"
 npm run -s version:check
-echo "🔨 Building RepoHub (release)..."
+echo "🔨 Building Pivan (release)..."
 PATH="$PATH:/Users/eyeone/.cargo/bin" npx tauri build
 echo "✅ Build complete"
 echo "📦 Binary: $(pwd)/src-tauri/target/release/repohub-gui"

@@ -1,16 +1,16 @@
-# RepoHub setup
+# Pivan setup
 
 ← [README](README.md)
 
-This is the canonical setup guide for RepoHub, the macOS desktop app. The harness/control workspace (`km-repo-tasks`) owns task state and operational docs; this repo owns product install, contributor setup, packaging, and release handoff guidance.
+This is the canonical setup guide for Pivan, the macOS desktop app. The harness/control workspace (`km-repo-tasks`) owns task state and operational docs; this repo owns product install, contributor setup, packaging, and release handoff guidance.
 
 ## Choose your path
 
-| Profile            | Use when                                                                    | Required RepoHub artifact                                                             |
+| Profile            | Use when                                                                    | Required Pivan artifact                                                             |
 | ------------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Normal operator    | You use RepoHub to run agentic tasks in `km-repo-tasks` or other app repos. | Unified installer PKG: `Install.RepoHub_<version>_<arch>.pkg` / `Install RepoHub.pkg` |
-| GUI contributor    | You edit, test, build, or release RepoHub itself.                           | Source checkout under `km-repo-tasks/repos/repohub-gui/`                              |
-| Release maintainer | You cut or publish RepoHub releases.                                        | Task worktree plus the unified installer packaging helper                             |
+| Normal operator    | You use Pivan to run agentic tasks in `km-repo-tasks` or other app repos. | Unified installer PKG: `Install.Pivan_<version>_<arch>.pkg` / `Install Pivan.pkg` |
+| GUI contributor    | You edit, test, build, or release Pivan itself.                           | Source checkout under `km-repo-tasks/repos/repohub-gui/`                              |
+| Release maintainer | You cut or publish Pivan releases.                                        | Task worktree plus the unified installer packaging helper                             |
 
 Most operators should follow **Normal operator setup** and should not clone this source repo.
 
@@ -18,46 +18,46 @@ Most operators should follow **Normal operator setup** and should not clone this
 
 ### 1. Download and verify the unified installer
 
-Open the latest RepoHub release:
+Open the latest Pivan release:
 
 ```text
-https://github.com/spletnik/repohub-gui/releases/latest
+https://github.com/OWNER/repohub-gui/releases/latest
 ```
 
 Download the unified installer asset for your architecture. Current Apple Silicon releases use:
 
 ```text
-Install.RepoHub_<version>_aarch64.pkg
+Install.Pivan_<version>_aarch64.pkg
 ```
 
 Verify the downloaded file against the `sha256` value published in the release body before opening it:
 
 ```bash
-shasum -a 256 ~/Downloads/Install.RepoHub_<version>_aarch64.pkg
+shasum -a 256 ~/Downloads/Install.Pivan_<version>_aarch64.pkg
 ```
 
-### 2. Run `Install RepoHub.pkg`
+### 2. Run `Install Pivan.pkg`
 
-Open the verified PKG and run the installer titled `Install RepoHub.pkg`.
+Open the verified PKG and run the installer titled `Install Pivan.pkg`.
 
 The unified installer:
 
-- installs `RepoHub GUI.app` to `/Applications/RepoHub GUI.app`;
+- installs `Pivan.app` to `/Applications/Pivan.app`;
 - installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe;
-- when Pi is missing after npm is ready, installs Pi into a RepoHub-owned prefix and writes `/usr/local/bin/pi` so a normal new Terminal can run `pi`;
+- when Pi is missing after npm is ready, installs Pi into a Pivan-owned prefix and writes `/usr/local/bin/pi` so a normal new Terminal can run `pi`;
 - runs prerequisite setup in the same installer session;
-- logs prerequisite setup to `/var/log/repohub-prerequisites.log`;
+- logs prerequisite setup to `/var/log/pivan-prerequisites.log`;
 - never writes SSH keys, GitHub credentials, Pi auth files, provider config, API keys, or other secrets.
 
 If the release notes say the build is not notarized, macOS may require an explicit trust decision before first launch. Broad no-warning distribution requires Developer ID Application signing, Developer ID Installer signing, and Apple notarization/stapling.
 
 ### 3. Clone the harness/control workspace
 
-RepoHub reads tasks from a separate `km-repo-tasks` checkout. SSH remains the default clone path:
+Pivan reads tasks from a separate `km-repo-tasks` checkout. SSH remains the default clone path:
 
 ```bash
 mkdir -p ~/IdeaProjects
-git clone git@github.com:spletnik/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks
+git clone git@github.com:OWNER/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks
 cd ~/IdeaProjects/km-repo-tasks
 ```
 
@@ -65,11 +65,11 @@ If your machine uses HTTPS credentials or GitHub CLI-backed Git auth instead of 
 
 ```bash
 mkdir -p ~/IdeaProjects
-git clone https://github.com/spletnik/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks
+git clone https://github.com/OWNER/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks
 cd ~/IdeaProjects/km-repo-tasks
 ```
 
-RepoHub does not create, read, or store GitHub credentials. Use normal operator-owned setup such as adding an SSH key to GitHub, configuring a Git credential helper, or running `gh auth login` before retrying readiness checks.
+Pivan does not create, read, or store GitHub credentials. Use normal operator-owned setup such as adding an SSH key to GitHub, configuring a Git credential helper, or running `gh auth login` before retrying readiness checks.
 
 Keep the primary checkout on `main`. Reviewed source changes should use task-scoped worktrees; operational task-state sync happens separately.
 
@@ -82,13 +82,13 @@ cd ~/IdeaProjects/km-repo-tasks
 scripts/bootstrap/bootstrap-repohub-machine.sh
 ```
 
-Launch RepoHub:
+Launch Pivan:
 
 ```bash
-KM_REPO_TASKS_ROOT=~/IdeaProjects/km-repo-tasks open -n /Applications/RepoHub\ GUI.app
+KM_REPO_TASKS_ROOT=~/IdeaProjects/km-repo-tasks open -n /Applications/Pivan\ GUI.app
 ```
 
-Then use RepoHub startup readiness and App Settings to recheck:
+Then use Pivan startup readiness and App Settings to recheck:
 
 - Git and GitHub access through either SSH or HTTPS/GitHub CLI-backed Git auth;
 - SSH diagnostics for the default clone path and GitHub CLI availability/`gh auth login` status for the HTTPS path;
@@ -100,15 +100,15 @@ Auth, model selection, SSH keys, provider config, API keys, and per-repo develop
 
 ## Support artifacts and troubleshooting
 
-DMG artifacts such as `RepoHub.GUI_<version>_<arch>.dmg` remain maintainer/support artifacts for inspecting or handing off the app bundle directly. Normal operators should use the unified installer first.
+DMG artifacts such as `Pivan_<version>_<arch>.dmg` remain maintainer/support artifacts for inspecting or handing off the app bundle directly. Normal operators should use the unified installer first.
 
-The lower-level `RepoHub Prerequisites.pkg` support artifact may still be built for maintainer diagnostics, but it is no longer the normal operator install path.
+The lower-level `Pivan Prerequisites.pkg` support artifact may still be built for maintainer diagnostics, but it is no longer the normal operator install path.
 
 Useful checks:
 
 ```bash
 # Installer prerequisite log
-sudo tail -n 200 /var/log/repohub-prerequisites.log
+sudo tail -n 200 /var/log/pivan-prerequisites.log
 
 # Harness readiness check
 cd ~/IdeaProjects/km-repo-tasks
@@ -118,13 +118,13 @@ scripts/bootstrap/bootstrap-repohub-machine.sh
 pi
 ```
 
-If `pi` is still not found in a new Terminal, inspect `/var/log/repohub-prerequisites.log`. The setup helper defers instead of overwriting an existing non-RepoHub `/usr/local/bin/pi`; resolve that conflict or run Pi's interactive installer from Terminal with `curl -fsSL https://pi.dev/install.sh | sh`, then open a new Terminal and retry `pi`.
+If `pi` is still not found in a new Terminal, inspect `/var/log/pivan-prerequisites.log`. The setup helper defers instead of overwriting an existing non-Pivan `/usr/local/bin/pi`; resolve that conflict or run Pi's interactive installer from Terminal with `curl -fsSL https://pi.dev/install.sh | sh`, then open a new Terminal and retry `pi`.
 
 If the app opens but does not show tasks, confirm that `KM_REPO_TASKS_ROOT` points to a directory containing `epics/`, `AGENTS.md`, and `README.md`.
 
 ## GUI contributor setup
 
-Only follow this path if you will modify, test, rebuild, or release RepoHub itself.
+Only follow this path if you will modify, test, rebuild, or release Pivan itself.
 
 Typical source layout:
 
@@ -153,7 +153,7 @@ Manual equivalent:
 ```bash
 cd ~/IdeaProjects/km-repo-tasks
 mkdir -p repos
-git clone git@github.com:spletnik/repohub-gui.git repos/repohub-gui
+git clone git@github.com:OWNER/repohub-gui.git repos/repohub-gui
 cd repos/repohub-gui
 npm ci
 ```
@@ -167,9 +167,9 @@ KM_REPO_TASKS_ROOT=~/IdeaProjects/km-repo-tasks ./launch-dev.sh
 Run an isolated task-worktree dev instance:
 
 ```bash
-REPOHUB_DEV_INSTANCE_ID=t123 \
-REPOHUB_DEV_PORT=15123 \
-REPOHUB_DEV_BRIDGE_PORT=18123 \
+PIVAN_DEV_INSTANCE_ID=t123 \
+PIVAN_DEV_PORT=15123 \
+PIVAN_DEV_BRIDGE_PORT=18123 \
 KM_REPO_TASKS_ROOT=~/IdeaProjects/km-repo-tasks \
 ./launch-dev.sh
 ```
@@ -179,7 +179,7 @@ Build/install production from source to the stable app path:
 ```bash
 IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')
 if [ -n "$IDENTITY" ]; then
-  REPOHUB_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
+  PIVAN_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
 else
   ./install-prod.sh --no-sign
 fi
@@ -202,12 +202,12 @@ scripts/package-unified-installer-pkg.sh --no-sign
 With signing identities:
 
 ```bash
-REPOHUB_CODESIGN_IDENTITY="Developer ID Application: Example (TEAMID)" \
-REPOHUB_INSTALLER_SIGN_IDENTITY="Developer ID Installer: Example (TEAMID)" \
+PIVAN_CODESIGN_IDENTITY="Developer ID Application: Example (TEAMID)" \
+PIVAN_INSTALLER_SIGN_IDENTITY="Developer ID Installer: Example (TEAMID)" \
   scripts/package-unified-installer-pkg.sh
 ```
 
-The helper prints the canonical uploaded asset name `Install.RepoHub_<version>_<arch>.pkg`, the operator-facing installer title `Install RepoHub.pkg`, SHA-256 checksum, app signature summary, installer signature summary, and caveats. It does not notarize or publish.
+The helper prints the canonical uploaded asset name `Install.Pivan_<version>_<arch>.pkg`, the operator-facing installer title `Install Pivan.pkg`, SHA-256 checksum, app signature summary, installer signature summary, and caveats. It does not notarize or publish.
 
 Use `package-release-dmg.sh` only for local beta/release-candidate DMG support artifacts. Use `scripts/package-prerequisite-pkg.sh` only for lower-level prerequisite support diagnostics.
 

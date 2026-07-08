@@ -1,6 +1,6 @@
 type NativeGitSyncEnv = {
   DEV?: boolean;
-  VITE_REPOHUB_DEV_NATIVE_GIT_SYNC?: string;
+  VITE_PIVAN_DEV_NATIVE_GIT_SYNC?: string;
 };
 
 const TRUTHY_OPT_IN_VALUES = new Set(["1", "true", "yes", "on"]);
@@ -15,7 +15,7 @@ function isDevNativeGitSyncOptInEnabled(value: string | undefined): boolean {
 
 function isNativePiGitSyncEnabledForEnv(env: NativeGitSyncEnv): boolean {
   if (!env.DEV) return true;
-  return isDevNativeGitSyncOptInEnabled(env.VITE_REPOHUB_DEV_NATIVE_GIT_SYNC);
+  return isDevNativeGitSyncOptInEnabled(env.VITE_PIVAN_DEV_NATIVE_GIT_SYNC);
 }
 
 export function isNativePiGitSyncEnabled(): boolean {

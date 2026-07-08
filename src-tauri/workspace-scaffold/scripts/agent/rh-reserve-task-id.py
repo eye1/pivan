@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Atomically reserve the next RepoHub task ID for one epic.
+"""Atomically reserve the next Pivan task ID for one epic.
 
 Usage:
     python3 scripts/agent/rh-reserve-task-id.py <epic-path> <slug> [--json]
@@ -166,7 +166,7 @@ def reserve(epic_path: Path, slug: str) -> dict[str, str]:
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Atomically reserve the next RepoHub task ID")
+    parser = argparse.ArgumentParser(description="Atomically reserve the next Pivan task ID")
     parser.add_argument("epic_path", help="Path to an E000N-* epic directory")
     parser.add_argument("slug", help="Task slug to append after the reserved TNNN")
     parser.add_argument("--json", action="store_true", help="Print machine-readable JSON")

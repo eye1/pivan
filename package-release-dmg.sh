@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build a verified RepoHub DMG from the installed/signed .app bundle.
+# Build a verified Pivan DMG from the installed/signed .app bundle.
 #
 # This intentionally does not create tags, GitHub releases, notarization tickets,
 # or uploads. It is for local beta artifacts and operator-approved release
@@ -8,7 +8,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
-APP_NAME="RepoHub GUI.app"
+APP_NAME="Pivan.app"
 DEFAULT_OUTPUT_DIR="src-tauri/target/release/bundle/dmg"
 OUTPUT_DIR="$DEFAULT_OUTPUT_DIR"
 VERSION_OVERRIDE=""
@@ -16,7 +16,7 @@ PERSIST_VERSION=0
 SKIP_BUILD=0
 DRY_RUN=0
 PRINT_CONFIG=0
-SIGN_IDENTITY="${REPOHUB_CODESIGN_IDENTITY:-}"
+SIGN_IDENTITY="${PIVAN_CODESIGN_IDENTITY:-}"
 NO_SIGN=0
 INCLUDE_PREREQ_PKG=0
 PREREQ_PKG_PATH=""
@@ -28,7 +28,7 @@ usage() {
   cat <<'USAGE'
 Usage: ./package-release-dmg.sh [options]
 
-Build/install RepoHub, repackage the installed signed app into the canonical DMG,
+Build/install Pivan, repackage the installed signed app into the canonical DMG,
 mount the DMG, verify the mounted app signature/version, and print SHA-256.
 
 Options:
@@ -40,7 +40,7 @@ Options:
   --sign IDENTITY        Codesign installed app with this identity
   --no-sign              Do not pass a signing identity to install-prod.sh
   --include-prerequisite-pkg
-                          Build/copy RepoHub Prerequisites.pkg into the DMG root
+                          Build/copy Pivan Prerequisites.pkg into the DMG root
   --prerequisite-pkg PATH
                           Copy an existing prerequisite PKG into the DMG root
   --dry-run              Print resolved config and check required local tools only
@@ -48,7 +48,7 @@ Options:
   -h, --help             Show this help
 
 Examples:
-  REPOHUB_CODESIGN_IDENTITY="Apple Development: Jane Doe (TEAMID)" \
+  PIVAN_CODESIGN_IDENTITY="Apple Development: Jane Doe (TEAMID)" \
     ./package-release-dmg.sh --version 0.1.5-b01
 
   ./package-release-dmg.sh --version 0.1.5 --persist-version --sign "Developer ID Application: Example (TEAMID)"
@@ -140,7 +140,7 @@ fi
 
 SOURCE_VERSION="$(current_version)"
 EFFECTIVE_VERSION="${VERSION_OVERRIDE:-$SOURCE_VERSION}"
-ARTIFACT_NAME="RepoHub.GUI_${EFFECTIVE_VERSION}_${ARCH_LABEL}.dmg"
+ARTIFACT_NAME="Pivan_${EFFECTIVE_VERSION}_${ARCH_LABEL}.dmg"
 OUTPUT_PATH="$OUTPUT_DIR/$ARTIFACT_NAME"
 if [ -z "$STAGED_APP" ]; then
   STAGED_APP="$TMP_ROOT/staged/$APP_NAME"
@@ -339,20 +339,20 @@ if [ "$INCLUDE_PREREQ_PKG" -eq 1 ]; then
   if [ -z "$PREREQ_PKG_PATH" ]; then
     PREREQ_OUTPUT_DIR="$TMP_ROOT/prerequisite-pkg"
     scripts/package-prerequisite-pkg.sh --output-dir "$PREREQ_OUTPUT_DIR"
-    PREREQ_PKG_PATH="$(find "$PREREQ_OUTPUT_DIR" -name 'RepoHub.Prerequisites_*.pkg' -type f | sort | tail -n 1)"
+    PREREQ_PKG_PATH="$(find "$PREREQ_OUTPUT_DIR" -name 'Pivan.Prerequisites_*.pkg' -type f | sort | tail -n 1)"
   fi
   if [ -z "$PREREQ_PKG_PATH" ] || [ ! -f "$PREREQ_PKG_PATH" ]; then
     echo "❌ prerequisite PKG missing: ${PREREQ_PKG_PATH:-<none>}" >&2
     exit 1
   fi
-  cp "$PREREQ_PKG_PATH" "$DMG_SRC/RepoHub Prerequisites.pkg"
-  INCLUDED_PREREQ_SUMMARY="$PREREQ_PKG_PATH -> RepoHub Prerequisites.pkg"
+  cp "$PREREQ_PKG_PATH" "$DMG_SRC/Pivan Prerequisites.pkg"
+  INCLUDED_PREREQ_SUMMARY="$PREREQ_PKG_PATH -> Pivan Prerequisites.pkg"
 fi
 
 echo "💿 Creating DMG from signed installed app..."
 echo "   Source app: $STAGED_APP"
 echo "   Output:     $OUTPUT_PATH"
-hdiutil create -volname "RepoHub GUI $EFFECTIVE_VERSION" -srcfolder "$DMG_SRC" -fs HFS+ -format UDZO -ov "$TMP_DMG"
+hdiutil create -volname "Pivan $EFFECTIVE_VERSION" -srcfolder "$DMG_SRC" -fs HFS+ -format UDZO -ov "$TMP_DMG"
 mv "$TMP_DMG" "$OUTPUT_PATH"
 
 echo "🔎 Verifying mounted DMG app..."
@@ -375,7 +375,7 @@ detach_dmg
 SHA256="$(shasum -a 256 "$OUTPUT_PATH" | awk '{print $1}')"
 
 cat <<EOF
-✅ RepoHub DMG packaged and verified
+✅ Pivan DMG packaged and verified
 artifact: $OUTPUT_PATH
 version:  $EFFECTIVE_VERSION
 sha256:   $SHA256

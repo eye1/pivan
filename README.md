@@ -1,12 +1,12 @@
-# RepoHub
+# Pivan
 
 **Kanban + Cockpit for Agentic Coding** — a local-first macOS app that turns AI coding work into an observable, governable loop. Create tasks through guided intake, choose autonomy or human-in-the-loop gates, watch execution live in the cockpit, and review code movement before closing the loop. Built with Tauri 2 + React 19 + Rust.
 
-> Not an IDE, not a terminal, not Jira. RepoHub is the **operator layer** for agentic coding — where work is created, governed, parallelized, observed, reviewed, and synced.
+> Not an IDE, not a terminal, not Jira. Pivan is the **operator layer** for agentic coding — where work is created, governed, parallelized, observed, reviewed, and synced.
 
-## What RepoHub is
+## What Pivan is
 
-RepoHub is the product/operator layer for agentic coding. Agents operate in the code; the operator works above them — creating tasks, setting gates, steering execution, and approving outcomes — in one local-first window instead of stitching together terminals, tickets, diffs, and chat logs.
+Pivan is the product/operator layer for agentic coding. Agents operate in the code; the operator works above them — creating tasks, setting gates, steering execution, and approving outcomes — in one local-first window instead of stitching together terminals, tickets, diffs, and chat logs.
 
 **The product loop:** Create Task → Set Gates → Agent Session → Cockpit → Review/Done.
 
@@ -21,7 +21,7 @@ For the operator UI flow (select a task on the board and choose autonomy/HITL), 
 
 ## Topology
 
-RepoHub source lives in this dedicated repo. The harness/control workspace is a separate checkout that owns `epics/`, task state, slash commands, and operational auto-sync.
+Pivan source lives in this dedicated repo. The harness/control workspace is a separate checkout that owns `epics/`, task state, slash commands, and operational auto-sync.
 
 Typical local layout after choosing a workspace root:
 
@@ -42,27 +42,27 @@ The app resolves the harness workspace through `KM_REPO_TASKS_ROOT` first, then 
 
 See the canonical setup guide in [`SETUP.md`](SETUP.md) for the full normal-operator, contributor, and release-maintainer paths.
 
-Most operators do **not** need this source repo. If you use RepoHub to work on other applications, download the latest `Install.RepoHub_<version>_<arch>.pkg` installer from [GitHub Releases](https://github.com/spletnik/repohub-gui/releases/latest), verify its published `sha256`, then run the one-step `Install RepoHub.pkg` flow. The unified installer installs `RepoHub GUI.app` to `/Applications/RepoHub GUI.app` and installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe; when Pi is missing after npm is ready, it installs Pi into a RepoHub-owned prefix and writes `/usr/local/bin/pi` so a normal new Terminal can run `pi`. It never writes SSH keys, GitHub credentials, Pi auth files, provider config, or secrets. After it finishes, clone `km-repo-tasks` with the default SSH remote (or the HTTPS remote shown in `SETUP.md` when your GitHub auth is HTTPS/GitHub CLI-backed) and run the lightweight harness check:
+Most operators do **not** need this source repo. If you use Pivan to work on other applications, download the latest `Install.Pivan_<version>_<arch>.pkg` installer from [GitHub Releases](https://github.com/OWNER/repohub-gui/releases/latest), verify its published `sha256`, then run the one-step `Install Pivan.pkg` flow. The unified installer installs `Pivan.app` to `/Applications/Pivan.app` and installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe; when Pi is missing after npm is ready, it installs Pi into a Pivan-owned prefix and writes `/usr/local/bin/pi` so a normal new Terminal can run `pi`. It never writes SSH keys, GitHub credentials, Pi auth files, provider config, or secrets. After it finishes, clone `km-repo-tasks` with the default SSH remote (or the HTTPS remote shown in `SETUP.md` when your GitHub auth is HTTPS/GitHub CLI-backed) and run the lightweight harness check:
 
 ```bash
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
-git clone git@github.com:spletnik/km-repo-tasks.git "$KM_REPO_TASKS_ROOT"
+git clone git@github.com:OWNER/km-repo-tasks.git "$KM_REPO_TASKS_ROOT"
 cd "$KM_REPO_TASKS_ROOT"
 scripts/bootstrap-repohub-machine.sh
-nohup ~/Applications/RepoHub\ GUI.app/Contents/MacOS/repohub-gui >/tmp/repohub-gui-prod.log 2>&1 &
+nohup ~/Applications/Pivan\ GUI.app/Contents/MacOS/repohub-gui >/tmp/repohub-gui-prod.log 2>&1 &
 ```
 
-Unified installer assets use the canonical uploaded name `Install.RepoHub_<version>_aarch64.pkg` for current Apple Silicon builds. Verify the downloaded file against the `sha256` value published in the release body before opening it:
+Unified installer assets use the canonical uploaded name `Install.Pivan_<version>_aarch64.pkg` for current Apple Silicon builds. Verify the downloaded file against the `sha256` value published in the release body before opening it:
 
 ```bash
-shasum -a 256 ~/Downloads/Install.RepoHub_<version>_aarch64.pkg
+shasum -a 256 ~/Downloads/Install.Pivan_<version>_aarch64.pkg
 ```
 
 DMG artifacts remain available for maintainer/support flows that need to inspect or hand off the app bundle directly, but normal operators should run the unified installer first and use startup readiness only to recheck software, auth, model, and workspace configuration. If the release notes say the build is not notarized, macOS may require an explicit operator trust decision on first open. Broad distribution, notarization, tags, and GitHub release publication remain maintainer/operator-gated.
 
 The full operator-facing guide lives in `km-repo-tasks/docs/install-new-machine.md`.
 
-Clone/build this repo only when contributing to RepoHub itself:
+Clone/build this repo only when contributing to Pivan itself:
 
 ```bash
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
@@ -77,7 +77,7 @@ Manual source-clone equivalent:
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
 cd "$KM_REPO_TASKS_ROOT"
 mkdir -p repos
-git clone git@github.com:spletnik/repohub-gui.git repos/repohub-gui
+git clone git@github.com:OWNER/repohub-gui.git repos/repohub-gui
 cd repos/repohub-gui
 npm ci
 ```
@@ -93,25 +93,25 @@ Do not use a submodule for `repos/repohub-gui`; it is a normal independent neste
 ./launch-dev.sh
 
 # Optional explicit isolation when two launches need fixed addresses:
-REPOHUB_DEV_INSTANCE_ID=t173 REPOHUB_DEV_PORT=15173 REPOHUB_DEV_BRIDGE_PORT=18173 ./launch-dev.sh
+PIVAN_DEV_INSTANCE_ID=t173 PIVAN_DEV_PORT=15173 PIVAN_DEV_BRIDGE_PORT=18173 ./launch-dev.sh
 
 # Opt in only when testing native Pi lifecycle git sync from a dev build:
-VITE_REPOHUB_DEV_NATIVE_GIT_SYNC=1 ./launch-dev.sh
+VITE_PIVAN_DEV_NATIVE_GIT_SYNC=1 ./launch-dev.sh
 
 # Production rebuild + restart (preferred local prod flow)
 IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')
 if [ -n "$IDENTITY" ]; then
-  REPOHUB_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
+  PIVAN_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
 else
   ./install-prod.sh --no-sign
 fi
-pkill -f "RepoHub GUI.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
+pkill -f "Pivan.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
 ./launch-prod.sh
 
 # Stop one isolated dev instance using the config path printed by launch-dev.sh:
 pkill -f "/tmp/repohub-gui-tauri-dev-<instance>.json"
 
-# Audit stale RepoHub smoke/dev process groups before cleanup:
+# Audit stale Pivan smoke/dev process groups before cleanup:
 node scripts/dev_process_audit.mjs inventory
 node scripts/dev_process_audit.mjs cleanup          # dry-run kill plan
 node scripts/dev_process_audit.mjs cleanup --execute # explicit TERM of stale groups only
@@ -126,7 +126,7 @@ Install/sign manually if needed:
 ```bash
 # Optional but recommended: use a stable local Apple Development codesign identity
 security find-identity -v -p codesigning
-REPOHUB_CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" ./install-prod.sh
+PIVAN_CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" ./install-prod.sh
 
 # Or install without signing for local-only smoke
 ./install-prod.sh --no-sign
@@ -136,12 +136,12 @@ REPOHUB_CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" ./install-prod
 
 If `security find-identity -v -p codesigning` shows no identities, create one through Xcode → Settings → Accounts → Manage Certificates → `+` → Apple Development, then rerun `./install-prod.sh --sign "<identity name>"`.
 
-Default install path: `~/Applications/RepoHub GUI.app`. Override with `REPOHUB_PROD_APP_PATH` or `--app-path`.
+Default install path: `~/Applications/Pivan.app`. Override with `PIVAN_PROD_APP_PATH` or `--app-path`.
 
-For task smoke screenshots, use the self-snapshot helper. It renders RepoHub's own DOM to PNG through the bridge and does not use macOS `screencapture`, Screen Recording permission, window IDs, or desktop visibility:
+For task smoke screenshots, use the self-snapshot helper. It renders Pivan's own DOM to PNG through the bridge and does not use macOS `screencapture`, Screen Recording permission, window IDs, or desktop visibility:
 
 ```bash
-REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
+PIVAN_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh \
   "tmp/screenshots/T123-app-self-$(date +%Y%m%d-%H%M%S).png"
 ```
 
@@ -156,12 +156,12 @@ scripts/package-unified-installer-pkg.sh --dry-run --no-sign
 scripts/package-unified-installer-pkg.sh --no-sign
 ```
 
-Use [`package-release-dmg.sh`](package-release-dmg.sh) for local beta and release-candidate DMG support artifacts. The helper builds through the production path, installs/signs the app with [`install-prod.sh`](install-prod.sh), creates the canonical `RepoHub.GUI_<version>_<arch>.dmg` from that installed app, mounts the DMG, verifies the mounted app signature/version, and prints a SHA-256 checksum.
+Use [`package-release-dmg.sh`](package-release-dmg.sh) for local beta and release-candidate DMG support artifacts. The helper builds through the production path, installs/signs the app with [`install-prod.sh`](install-prod.sh), creates the canonical `Pivan_<version>_<arch>.dmg` from that installed app, mounts the DMG, verifies the mounted app signature/version, and prints a SHA-256 checksum.
 
 Local beta versions should use prerelease names such as `0.1.5-b01` and must not be published as GitHub releases without explicit operator approval:
 
 ```bash
-REPOHUB_CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" \
+PIVAN_CODESIGN_IDENTITY="Apple Development: Your Name (TEAMID)" \
   ./package-release-dmg.sh --version 0.1.5-b01
 ```
 
@@ -178,9 +178,9 @@ scripts/package-prerequisite-pkg.sh --dry-run
 scripts/package-prerequisite-pkg.sh --no-sign
 ```
 
-The support DMG helper can still copy that artifact as `RepoHub Prerequisites.pkg` with `./package-release-dmg.sh --include-prerequisite-pkg --no-sign`, but this is no longer the normal operator-facing install path.
+The support DMG helper can still copy that artifact as `Pivan Prerequisites.pkg` with `./package-release-dmg.sh --include-prerequisite-pkg --no-sign`, but this is no longer the normal operator-facing install path.
 
-Both PKG flows log prerequisite setup to `/var/log/repohub-prerequisites.log`, use an existing Homebrew installation for `gh`, Node/npm, and Python 3 when available, launch Apple Command Line Tools setup for Git/Python fallback, and ensure Pi is usable from a normal new Terminal. When `pi` is missing from the console user's login shell after npm is ready, setup installs Pi with `npm install -g --ignore-scripts --prefix /usr/local/share/repohub-gui-prerequisites/pi-cli @earendil-works/pi-coding-agent` and writes a RepoHub-managed `/usr/local/bin/pi` wrapper. If `/usr/local/bin/pi` is occupied by a non-RepoHub file, setup defers with log guidance to resolve that conflict or run `curl -fsSL https://pi.dev/install.sh | sh` manually from Terminal. `gh auth login` plus Pi `/login` or model setup remain explicit interactive next steps.
+Both PKG flows log prerequisite setup to `/var/log/pivan-prerequisites.log`, use an existing Homebrew installation for `gh`, Node/npm, and Python 3 when available, launch Apple Command Line Tools setup for Git/Python fallback, and ensure Pi is usable from a normal new Terminal. When `pi` is missing from the console user's login shell after npm is ready, setup installs Pi with `npm install -g --ignore-scripts --prefix /usr/local/share/pivan-prerequisites/pi-cli @earendil-works/pi-coding-agent` and writes a Pivan-managed `/usr/local/bin/pi` wrapper. If `/usr/local/bin/pi` is occupied by a non-Pivan file, setup defers with log guidance to resolve that conflict or run `curl -fsSL https://pi.dev/install.sh | sh` manually from Terminal. `gh auth login` plus Pi `/login` or model setup remain explicit interactive next steps.
 
 The helpers do not notarize, create tags, create GitHub releases, upload assets, or publish installer artifacts. Public no-warning distribution still requires Developer ID Application signing for the app, Developer ID Installer signing for the PKG, and Apple notarization/stapling.
 
@@ -190,7 +190,7 @@ Repo-changing tasks should add one task-prefixed fragment under [`release-notes/
 
 ## Task source worktrees and PRs
 
-RepoHub task work should use the canonical helper from the harness root so relative `git -C` paths cannot create nested worktrees under the source clone:
+Pivan task work should use the canonical helper from the harness root so relative `git -C` paths cannot create nested worktrees under the source clone:
 
 ```bash
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
@@ -211,7 +211,7 @@ node scripts/dev_process_audit.mjs cleanup          # dry run; review stale grou
 node scripts/dev_process_audit.mjs cleanup --execute # explicit TERM for classified stale PIDs only
 ```
 
-The process helper groups RepoHub npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, the current task, locked tasks, and non-closed task worktrees, and refuses ambiguous dev groups. It never uses broad `pkill -f repohub-gui` patterns.
+The process helper groups Pivan npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, the current task, locked tasks, and non-closed task worktrees, and refuses ambiguous dev groups. It never uses broad `pkill -f repohub-gui` patterns.
 
 After process cleanup, list any stale no-`.git` direct-child worktree leftovers before deleting them explicitly:
 
@@ -225,7 +225,7 @@ Leftover cleanup preserves registered worktrees and any child containing `.git`;
 After committing reviewed source/docs/script deliverables on the feature branch, open/query PRs with the local `gh`-compatible helper:
 
 ```bash
-scripts/task_pr.sh --title "T228 — RepoHub worktree and PR helpers" --body-file /tmp/pr-body.md
+scripts/task_pr.sh --title "T228 — Pivan worktree and PR helpers" --body-file /tmp/pr-body.md
 ```
 
 It intentionally creates PRs without `gh pr create --json`, then queries metadata with `gh pr view --json`. Use `scripts/task_pr.sh --view-only` to inspect an existing branch PR.
@@ -255,7 +255,7 @@ cargo test --manifest-path src-tauri/Cargo.toml
 
 ### Vitest command quick reference
 
-RepoHub uses Vitest, not Jest. Do not add Jest-only flags such as `--runInBand`, `--watchAll`, `--detectOpenHandles`, `--forceExit`, or `--testPathPattern` to docs, scripts, or task prompts.
+Pivan uses Vitest, not Jest. Do not add Jest-only flags such as `--runInBand`, `--watchAll`, `--detectOpenHandles`, `--forceExit`, or `--testPathPattern` to docs, scripts, or task prompts.
 
 | Use case                                | Command                                                                                  |
 | --------------------------------------- | ---------------------------------------------------------------------------------------- |

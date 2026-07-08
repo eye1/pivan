@@ -295,7 +295,7 @@ describe("uiPrefsSlice — notifications", () => {
       actions.notificationPush({
         id: "n1",
         type: "info",
-        message: "RepoHub will retry automatically.",
+        message: "Pivan will retry automatically.",
         autoDismissMs: 8000,
       }),
     );
@@ -304,7 +304,7 @@ describe("uiPrefsSlice — notifications", () => {
       {
         id: "n1",
         type: "info",
-        message: "RepoHub will retry automatically.",
+        message: "Pivan will retry automatically.",
         autoDismissMs: 8000,
       },
     ]);

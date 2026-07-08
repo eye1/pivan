@@ -16,12 +16,12 @@ Shared render, store, Tauri mock, and DOM setup helpers live in `src/__tests__/t
 
 ### Primitive builders vs named scenarios
 
-Use primitive builders (`makeTaskSummary`, `makeEpicSummary`, `makeWorkspaceSummary`, `makeKanbanMetadata`) when the exact object shape is the behavior under test or when a malformed/partial fixture is intentional. Use named scenario helpers when a test needs ordinary RepoHub harness state and only a few assertion-specific fields differ.
+Use primitive builders (`makeTaskSummary`, `makeEpicSummary`, `makeWorkspaceSummary`, `makeKanbanMetadata`) when the exact object shape is the behavior under test or when a malformed/partial fixture is intentional. Use named scenario helpers when a test needs ordinary Pivan harness state and only a few assertion-specific fields differ.
 
 ```ts
-import { makeRepohubWorkspaceWithTasks, makeKanbanTaskScenario } from "./factories";
+import { makePivanWorkspaceWithTasks, makeKanbanTaskScenario } from "./factories";
 
-const workspace = makeRepohubWorkspaceWithTasks([
+const workspace = makePivanWorkspaceWithTasks([
   makeKanbanTaskScenario({
     id: "T373",
     slug: "fixture-refactor",
@@ -81,27 +81,27 @@ const turnWithFiles = makeTurnWithFiles(["/a.ts", "/b.ts"]);
 
 ### Workspace/task/Kanban metadata
 
-| Function                                 | Returns                         | Purpose                                                   |
-| ---------------------------------------- | ------------------------------- | --------------------------------------------------------- |
-| `makeWorkspaceSummary(overrides?)`       | `WorkspaceSummary`              | Primitive workspace metadata with explicit epics          |
-| `makeEpicSummary(overrides?)`            | `EpicSummary`                   | Primitive epic metadata with explicit tasks               |
-| `makeTaskSummary(overrides?)`            | `TaskSummary`                   | Primitive task summary with neutral defaults              |
-| `makeTaskInEpic(overrides?, options?)`   | `TaskSummary`                   | Generic task with path derived from an epic id/slug/path  |
-| `makeRepohubTask(overrides?)`            | `TaskSummary`                   | E0007 RepoHub task with derived canonical path defaults   |
-| `makeNotStartedTask(overrides?)`         | `TaskSummary`                   | E0007 not-started task scenario                           |
-| `makeActiveTask(overrides?)`             | `TaskSummary`                   | E0007 active task scenario                                |
-| `makeDoneTask(overrides?)`               | `TaskSummary`                   | E0007 done task scenario                                  |
-| `makeBlockedTask(overrides?)`            | `TaskSummary`                   | E0007 blocked/running task scenario                       |
-| `makeRepohubEpicWithTasks(tasks, opts?)` | `EpicSummary`                   | E0007 epic containing the supplied tasks                  |
-| `makeRepohubWorkspaceWithTasks(...)`     | `WorkspaceSummary`              | E0007 workspace containing supplied tasks and extra epics |
-| `makeKanbanMetadata(overrides?)`         | `KanbanMetadata`                | Primitive Dispatcher/Kanban metadata defaults             |
-| `makeKanbanTaskScenario(input?)`         | `TaskSummary`                   | E0007 task with composed Kanban metadata                  |
-| `makeDispatcherKanbanTask(input?)`       | `TaskSummary`                   | Dispatcher-managed Kanban task ready for a run            |
-| `makePrTrackedKanbanTaskScenario(...)`   | `{ task, ciMonitorRecord }`     | PR-tracked Kanban task plus matching CI monitor record    |
-| `makeTaskCockpitWorkspaceScenario(...)`  | `{ summary: WorkspaceSummary }` | Cockpit preloaded workspace summary wrapper               |
-| `makeKanbanGuardrail(overrides?)`        | `KanbanGuardrail`               | Guardrail row defaults                                    |
-| `makeCiMonitorRecord(overrides?)`        | `CiMonitorRecord`               | Task PR CI monitor state                                  |
-| `makeCiMonitorSnapshot(overrides?)`      | `CiMonitorSnapshot`             | Full CI monitor event payload                             |
+| Function                                | Returns                         | Purpose                                                   |
+| --------------------------------------- | ------------------------------- | --------------------------------------------------------- |
+| `makeWorkspaceSummary(overrides?)`      | `WorkspaceSummary`              | Primitive workspace metadata with explicit epics          |
+| `makeEpicSummary(overrides?)`           | `EpicSummary`                   | Primitive epic metadata with explicit tasks               |
+| `makeTaskSummary(overrides?)`           | `TaskSummary`                   | Primitive task summary with neutral defaults              |
+| `makeTaskInEpic(overrides?, options?)`  | `TaskSummary`                   | Generic task with path derived from an epic id/slug/path  |
+| `makePivanTask(overrides?)`             | `TaskSummary`                   | E0007 Pivan task with derived canonical path defaults     |
+| `makeNotStartedTask(overrides?)`        | `TaskSummary`                   | E0007 not-started task scenario                           |
+| `makeActiveTask(overrides?)`            | `TaskSummary`                   | E0007 active task scenario                                |
+| `makeDoneTask(overrides?)`              | `TaskSummary`                   | E0007 done task scenario                                  |
+| `makeBlockedTask(overrides?)`           | `TaskSummary`                   | E0007 blocked/running task scenario                       |
+| `makePivanEpicWithTasks(tasks, opts?)`  | `EpicSummary`                   | E0007 epic containing the supplied tasks                  |
+| `makePivanWorkspaceWithTasks(...)`      | `WorkspaceSummary`              | E0007 workspace containing supplied tasks and extra epics |
+| `makeKanbanMetadata(overrides?)`        | `KanbanMetadata`                | Primitive Dispatcher/Kanban metadata defaults             |
+| `makeKanbanTaskScenario(input?)`        | `TaskSummary`                   | E0007 task with composed Kanban metadata                  |
+| `makeDispatcherKanbanTask(input?)`      | `TaskSummary`                   | Dispatcher-managed Kanban task ready for a run            |
+| `makePrTrackedKanbanTaskScenario(...)`  | `{ task, ciMonitorRecord }`     | PR-tracked Kanban task plus matching CI monitor record    |
+| `makeTaskCockpitWorkspaceScenario(...)` | `{ summary: WorkspaceSummary }` | Cockpit preloaded workspace summary wrapper               |
+| `makeKanbanGuardrail(overrides?)`       | `KanbanGuardrail`               | Guardrail row defaults                                    |
+| `makeCiMonitorRecord(overrides?)`       | `CiMonitorRecord`               | Task PR CI monitor state                                  |
+| `makeCiMonitorSnapshot(overrides?)`     | `CiMonitorSnapshot`             | Full CI monitor event payload                             |
 
 Use scenario helpers for high-volume workspace/task/Kanban setup. Override only the fields the assertion cares about; keep one-off local literals only when unusual malformed, partial, or exact input is the behavior under test.
 

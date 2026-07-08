@@ -14,13 +14,13 @@ export { makeKanbanMetadata, makeKanbanGuardrail } from "./kanban";
 export { makeCiMonitorRecord, makeCiMonitorSnapshot, makeWorkspaceCiMonitorRecord } from "./ci";
 export {
   makeTaskInEpic,
-  makeRepohubTask,
+  makePivanTask,
   makeNotStartedTask,
   makeActiveTask,
   makeDoneTask,
   makeBlockedTask,
-  makeRepohubEpicWithTasks,
-  makeRepohubWorkspaceWithTasks,
+  makePivanEpicWithTasks,
+  makePivanWorkspaceWithTasks,
   makeKanbanTaskScenario,
   makeDispatcherKanbanTask,
   makePrTrackedKanbanTaskScenario,

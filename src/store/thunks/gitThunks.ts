@@ -40,14 +40,14 @@ const GIT_STATUS_THROTTLE_MS = 10_000;
 const HARNESS_CLEANUP_TRANSIENT_INFO_AUTO_DISMISS_MS = 8_000;
 const PI_TURN_DONE_GIT_SYNC_TRANSIENT_INFO_AUTO_DISMISS_MS = 8_000;
 const HARNESS_CLEANUP_INDEX_LOCK_INFO_MESSAGE =
-  "Another Git process is holding .git/index.lock during harness cleanup. RepoHub will retry automatically; no action is needed unless this keeps happening.";
+  "Another Git process is holding .git/index.lock during harness cleanup. Pivan will retry automatically; no action is needed unless this keeps happening.";
 const HARNESS_CLEANUP_UNPUSHED_COMMITS_INFO_MESSAGE =
-  "The primary RepoHub checkout has an unpushed local commit, so harness cleanup paused before moving main. RepoHub will retry automatically; no action is needed unless this keeps happening.";
+  "The primary Pivan checkout has an unpushed local commit, so harness cleanup paused before moving main. Pivan will retry automatically; no action is needed unless this keeps happening.";
 const HARNESS_CLEANUP_DIRTY_REBASE_EXHAUSTED_FAILURES = 3;
 const HARNESS_CLEANUP_DIRTY_REBASE_EXHAUSTED_MESSAGE =
-  "Scheduled harness cleanup is still blocked because the primary RepoHub checkout has local changes and Git refused to rebase. RepoHub retried the cleanup several times and will keep retrying; commit or move the local changes, or wait for the condition to clear, then retry sync.";
+  "Scheduled harness cleanup is still blocked because the primary Pivan checkout has local changes and Git refused to rebase. Pivan retried the cleanup several times and will keep retrying; commit or move the local changes, or wait for the condition to clear, then retry sync.";
 const PI_TURN_DONE_DIRTY_REBASE_INFO_MESSAGE =
-  "The primary RepoHub checkout is temporarily busy with local changes, so Pi git sync paused. RepoHub will retry automatically; no action is needed unless this keeps happening.";
+  "The primary Pivan checkout is temporarily busy with local changes, so Pi git sync paused. Pivan will retry automatically; no action is needed unless this keeps happening.";
 let gitStatusScanInFlight = false;
 let gitStatusScanRerunRequested = false;
 let lastGitStatusScanStartedAt = Number.NEGATIVE_INFINITY;

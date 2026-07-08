@@ -342,7 +342,7 @@ fn sync_pull_rebase(workspace_root: &Path) -> Result<String, String> {
                 ),
                 &state,
                 &dirty_status,
-                "Inspect, push, or move the local commit(s), then retry sync; RepoHub only auto-rebases operational harness state commits.",
+                "Inspect, push, or move the local commit(s), then retry sync; Pivan only auto-rebases operational harness state commits.",
                 None,
             ));
         }
@@ -918,7 +918,7 @@ fn align_primary_main_to_origin_preserving_worktree(
     if local_ahead.count > 0 {
         if !local_ahead.unsafe_paths.is_empty() {
             return Err(format!(
-                "Primary checkout has {} unpushed commit(s) touching non-operational or ambiguous path(s): {}; harness sync skipped. Inspect or push the local commit(s) manually. RepoHub only auto-rebases operational harness state commits.",
+                "Primary checkout has {} unpushed commit(s) touching non-operational or ambiguous path(s): {}; harness sync skipped. Inspect or push the local commit(s) manually. Pivan only auto-rebases operational harness state commits.",
                 local_ahead.count,
                 local_ahead.unsafe_paths.join(", ")
             ));
@@ -3809,13 +3809,13 @@ print(f"synced {epic} {task}")
             String::from_utf8_lossy(&clone_output.stderr)
         );
         git_ok(peer_path, &["config", "user.email", "test@example.com"]);
-        git_ok(peer_path, &["config", "user.name", "RepoHub Tests"]);
+        git_ok(peer_path, &["config", "user.name", "Pivan Tests"]);
     }
 
     fn init_git_repo(path: &Path) {
         git_ok(path, &["init", "--initial-branch", "main"]);
         git_ok(path, &["config", "user.email", "test@example.com"]);
-        git_ok(path, &["config", "user.name", "RepoHub Tests"]);
+        git_ok(path, &["config", "user.name", "Pivan Tests"]);
     }
 
     fn git_commit_all(path: &Path, message: &str) {

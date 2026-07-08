@@ -16,16 +16,16 @@ use crate::{
     WorkspaceCurrentUser, WorkspaceSummary, MAX_FILE_SIZE,
 };
 
-const DEFAULT_WORKSPACE_REMOTE: &str = "git@github.com:spletnik/km-repo-tasks.git";
-const HTTPS_WORKSPACE_REMOTE: &str = "https://github.com/spletnik/km-repo-tasks.git";
+const DEFAULT_WORKSPACE_REMOTE: &str = "git@github.com:OWNER/km-repo-tasks.git";
+const HTTPS_WORKSPACE_REMOTE: &str = "https://github.com/OWNER/km-repo-tasks.git";
 const DEFAULT_WORKSPACE_RELATIVE_PATH: &str = "IdeaProjects/km-repo-tasks";
 
 // Durable persistence for the operator-selected workspace root. Stored under the
 // macOS app-support directory so a Finder/Spotlight launch (no env var, no
 // nested cwd) still remembers the workspace across relaunches.
-const WORKSPACE_STATE_RELATIVE_DIR: &str = "Library/Application Support/com.repohub.gui";
+const WORKSPACE_STATE_RELATIVE_DIR: &str = "Library/Application Support/com.pivan.app";
 const WORKSPACE_STATE_FILE_NAME: &str = "workspace.json";
-const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize RepoHub workspace scaffold";
+const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize Pivan workspace scaffold";
 
 include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"));
 
@@ -219,7 +219,7 @@ pub(crate) fn create_workspace_scaffold(
     let validation = validate_workspace_candidate(&target);
     if !validation.valid {
         return Err(format!(
-            "Created scaffold did not validate as a RepoHub workspace: {}",
+            "Created scaffold did not validate as a Pivan workspace: {}",
             validation.errors.join("; ")
         ));
     }
@@ -523,7 +523,7 @@ pub(crate) fn current_workspace_root() -> Result<PathBuf, String> {
     }
 
     // Collect candidate directories to check.
-    // RepoHub source may live outside the harness/control repository, so
+    // Pivan source may live outside the harness/control repository, so
     // explicit harness-root configuration wins over source-tree ancestry only
     // when no valid persisted operator selection exists.
     let mut candidates: Vec<PathBuf> = Vec::new();
@@ -1349,7 +1349,7 @@ fn initialize_local_git(target: &Path) -> Result<(), String> {
         target,
         &[
             "-c",
-            "user.name=RepoHub Scaffold",
+            "user.name=Pivan Scaffold",
             "-c",
             "user.email=repohub-scaffold@example.invalid",
             "commit",

@@ -10,7 +10,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const INSTALL_DOCS_URL: &str =
-    "https://github.com/spletnik/km-repo-tasks/blob/main/docs/install-new-machine.md";
+    "https://github.com/OWNER/km-repo-tasks/blob/main/docs/install-new-machine.md";
 const GITHUB_SSH_DOCS_URL: &str =
     "https://docs.github.com/en/authentication/connecting-to-github-with-ssh";
 const GITHUB_KEYCHAIN_DOCS_URL: &str =
@@ -20,20 +20,20 @@ const PI_CLI_DOCS_URL: &str = "https://pi.dev/docs/latest#quick-start";
 const PI_PROVIDERS_DOCS_URL: &str = "https://pi.dev/docs/latest/providers";
 const PI_SETTINGS_DOCS_URL: &str = "https://pi.dev/docs/latest/settings";
 const UNIFIED_INSTALLER_DOCS_URL: &str =
-    "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks";
+    "https://github.com/OWNER/repohub-gui#new-machine-install-with-km-repo-tasks";
 
 /// Canonical manual Pi install command for Terminal remediation.
 const PI_INSTALL_COMMAND: &str = "curl -fsSL https://pi.dev/install.sh | sh";
 const PI_NOT_FOUND_SUMMARY: &str =
     "pi not found on the app PATH or as a normal Terminal command for the console user";
 const PI_FOUND_OFF_PATH_EXPLANATION: &str =
-    "Pi CLI is installed and versioned. RepoHub found it outside the app's launch PATH and will use that location, but Terminal should also be able to run `pi`.";
-const PI_OFF_PATH_NOTE: &str = "\n(resolved via a known install location; RepoHub will still use it, but verify `pi` in a new Terminal if this was not installed by Install RepoHub.pkg)";
+    "Pi CLI is installed and versioned. Pivan found it outside the app's launch PATH and will use that location, but Terminal should also be able to run `pi`.";
+const PI_OFF_PATH_NOTE: &str = "\n(resolved via a known install location; Pivan will still use it, but verify `pi` in a new Terminal if this was not installed by Install Pivan.pkg)";
 const GH_NOT_FOUND_SUMMARY: &str =
     "gh not found on the app PATH or in known Homebrew/npm/nvm install locations";
 const GH_FOUND_OFF_PATH_EXPLANATION: &str =
-    "GitHub CLI is installed. RepoHub found it outside the app's launch PATH and will use that location for PR/CI monitoring.";
-const GH_OFF_PATH_NOTE: &str = "\n(resolved via a known install location; not on the app launch PATH — RepoHub will still use it for PR/CI monitoring)";
+    "GitHub CLI is installed. Pivan found it outside the app's launch PATH and will use that location for PR/CI monitoring.";
+const GH_OFF_PATH_NOTE: &str = "\n(resolved via a known install location; not on the app launch PATH — Pivan will still use it for PR/CI monitoring)";
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -179,7 +179,7 @@ pub(crate) fn run_pi_readiness_check() -> PiReadinessReport {
         return build_pi_readiness_report(
             (
                 "missing".to_string(),
-                "Install Pi before starting a RepoHub AI session.".to_string(),
+                "Install Pi before starting a Pivan AI session.".to_string(),
                 None,
             ),
             None,
@@ -290,7 +290,7 @@ fn pi_cli_not_found_check() -> PrerequisiteCheckResult {
         "Pi CLI",
         "required",
         "failed",
-        "Pi CLI is required because RepoHub starts AI sessions through `pi --mode rpc`. Run Install RepoHub.pkg to install RepoHub and create a terminal-visible `pi` command after Node/npm are available, or run the Pi installer from Terminal.",
+        "Pi CLI is required because Pivan starts AI sessions through `pi --mode rpc`. Run Install Pivan.pkg to install Pivan and create a terminal-visible `pi` command after Node/npm are available, or run the Pi installer from Terminal.",
         Some("which pi".to_string()),
         Some(PI_NOT_FOUND_SUMMARY.to_string()),
         Some(PI_INSTALL_COMMAND),
@@ -396,7 +396,7 @@ fn pi_models_check(model_count: usize) -> PrerequisiteCheckResult {
             "Models/auth",
             "required",
             "failed",
-            "Pi RPC started, but no available models were returned. In Terminal run `pi`, then use Pi's `/login` flow or configure API-key/provider settings before starting RepoHub AI work.",
+            "Pi RPC started, but no available models were returned. In Terminal run `pi`, then use Pi's `/login` flow or configure API-key/provider settings before starting Pivan AI work.",
             Some("get_available_models".to_string()),
             Some("0 available models; manual alternatives: configure API-key env vars or ~/.pi/agent/models.json".to_string()),
             Some("pi"),
@@ -429,7 +429,7 @@ fn pi_readiness_outcome(
     } else {
         (
             "ready".to_string(),
-            "Pi is ready for RepoHub AI sessions.".to_string(),
+            "Pi is ready for Pivan AI sessions.".to_string(),
             Some(non_mutating_smoke_command()),
         )
     }
@@ -443,7 +443,7 @@ fn check_git() -> PrerequisiteCheckResult {
             "Git",
             "required",
             "passed",
-            "Git is available for cloning and syncing the RepoHub workspace.",
+            "Git is available for cloning and syncing the Pivan workspace.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             None,
@@ -456,7 +456,7 @@ fn check_git() -> PrerequisiteCheckResult {
             "Git",
             "required",
             "failed",
-            "Git is required to clone km-repo-tasks and keep task state synced. Install RepoHub.pkg can launch the Apple Command Line Tools installer prompt for Git, then you can retry checks.",
+            "Git is required to clone km-repo-tasks and keep task state synced. Install Pivan.pkg can launch the Apple Command Line Tools installer prompt for Git, then you can retry checks.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("xcode-select --install"),
@@ -487,7 +487,7 @@ fn check_github_ssh() -> PrerequisiteCheckResult {
             "GitHub SSH",
             "warning",
             "passed",
-            "GitHub SSH authentication is ready for SSH git clone/push operations. SSH remains RepoHub's default clone transport.",
+            "GitHub SSH authentication is ready for SSH git clone/push operations. SSH remains Pivan's default clone transport.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             None,
@@ -499,7 +499,7 @@ fn check_github_ssh() -> PrerequisiteCheckResult {
             "GitHub SSH",
             "warning",
             "failed",
-            "GitHub answered over SSH, but your SSH key is not authorized yet (\"Permission denied (publickey)\"). Add your SSH public key to use the default SSH clone path, or use the HTTPS/GitHub CLI path if it is ready. RepoHub never changes your SSH keys for you.",
+            "GitHub answered over SSH, but your SSH key is not authorized yet (\"Permission denied (publickey)\"). Add your SSH public key to use the default SSH clone path, or use the HTTPS/GitHub CLI path if it is ready. Pivan never changes your SSH keys for you.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("pbcopy < ~/.ssh/id_ed25519.pub  # then add it at https://github.com/settings/ssh/new"),
@@ -511,7 +511,7 @@ fn check_github_ssh() -> PrerequisiteCheckResult {
             "GitHub SSH",
             "warning",
             "failed",
-            "Couldn't reach github.com over SSH (timed out or network error). SSH clone/push may not work until the network allows port 22, but HTTPS/GitHub CLI access can still satisfy RepoHub startup readiness when available. The check is non-interactive and never prompts.",
+            "Couldn't reach github.com over SSH (timed out or network error). SSH clone/push may not work until the network allows port 22, but HTTPS/GitHub CLI access can still satisfy Pivan startup readiness when available. The check is non-interactive and never prompts.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("ssh -T git@github.com"),
@@ -523,7 +523,7 @@ fn check_github_ssh() -> PrerequisiteCheckResult {
             "GitHub SSH",
             "warning",
             "failed",
-            "GitHub SSH access could not be verified. SSH remains the default clone path, but HTTPS/GitHub CLI access can also satisfy RepoHub startup readiness when available. The check is non-interactive and fails instead of prompting. Review the command output, then retry.",
+            "GitHub SSH access could not be verified. SSH remains the default clone path, but HTTPS/GitHub CLI access can also satisfy Pivan startup readiness when available. The check is non-interactive and fails instead of prompting. Review the command output, then retry.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("ssh -T git@github.com"),
@@ -558,7 +558,7 @@ fn check_github_keychain() -> PrerequisiteCheckResult {
             "GitHub keychain access",
             "warning",
             "passed",
-            "Your Git stores github.com credentials in the macOS keychain. The first time Git accesses github.com over HTTPS, macOS may ask: \"git-credential-osxkeychain wants to use your confidential information stored in github.com\". This is expected and safe — choose \"Always Allow\" to stop repeated prompts. RepoHub never reads or stores your password.",
+            "Your Git stores github.com credentials in the macOS keychain. The first time Git accesses github.com over HTTPS, macOS may ask: \"git-credential-osxkeychain wants to use your confidential information stored in github.com\". This is expected and safe — choose \"Always Allow\" to stop repeated prompts. Pivan never reads or stores your password.",
             Some("git config --get credential.helper".to_string()),
             Some(summarize_credential_helper(&helper_text)),
             None,
@@ -571,7 +571,7 @@ fn check_github_keychain() -> PrerequisiteCheckResult {
             "GitHub keychain access",
             "warning",
             "passed",
-            "No macOS keychain credential helper is configured for Git, so RepoHub setup won't trigger github.com keychain prompts. If you later see a keychain prompt, choosing \"Always Allow\" is safe.",
+            "No macOS keychain credential helper is configured for Git, so Pivan setup won't trigger github.com keychain prompts. If you later see a keychain prompt, choosing \"Always Allow\" is safe.",
             Some("git config --get credential.helper".to_string()),
             Some(summarize_credential_helper(&helper_text)),
             None,
@@ -590,7 +590,7 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
             "GitHub CLI",
             "warning",
             "warning",
-            "GitHub CLI is used for PR and CI workflows. Install RepoHub.pkg can install `gh` through an existing Homebrew setup, but `gh auth login` remains an interactive operator-owned step.",
+            "GitHub CLI is used for PR and CI workflows. Install Pivan.pkg can install `gh` through an existing Homebrew setup, but `gh auth login` remains an interactive operator-owned step.",
             Some("which gh".to_string()),
             Some(GH_NOT_FOUND_SUMMARY.to_string()),
             Some("brew install gh && gh auth login"),
@@ -606,7 +606,7 @@ fn check_gh_auth() -> PrerequisiteCheckResult {
             "GitHub CLI",
             "warning",
             "warning",
-            "GitHub CLI was found, but the bounded version check failed. It is recommended for PR and CI workflows, but not required for the first useful RepoHub session.",
+            "GitHub CLI was found, but the bounded version check failed. It is recommended for PR and CI workflows, but not required for the first useful Pivan session.",
             Some(version.command.clone()),
             Some(summarize_found_command(
                 &version,
@@ -710,7 +710,7 @@ fn check_github_access(
         "GitHub access",
         "required",
         "failed",
-        "RepoHub needs at least one GitHub transport before startup: SSH authorization for the default clone path, or GitHub CLI authentication for HTTPS-backed Git operations. RepoHub never stores GitHub credentials.",
+        "Pivan needs at least one GitHub transport before startup: SSH authorization for the default clone path, or GitHub CLI authentication for HTTPS-backed Git operations. Pivan never stores GitHub credentials.",
         Some("ssh -T git@github.com or gh auth status --hostname github.com".to_string()),
         Some(output_summary),
         Some("gh auth login"),
@@ -728,7 +728,7 @@ fn check_pi_cli() -> PrerequisiteCheckResult {
             "Pi CLI",
             "required",
             "failed",
-            "Pi CLI is required because RepoHub starts AI sessions through `pi --mode rpc`. Install RepoHub.pkg installs Pi into a RepoHub-owned prefix and creates `/usr/local/bin/pi` for normal Terminal sessions after Node/npm are available; Pi auth remains interactive.",
+            "Pi CLI is required because Pivan starts AI sessions through `pi --mode rpc`. Install Pivan.pkg installs Pi into a Pivan-owned prefix and creates `/usr/local/bin/pi` for normal Terminal sessions after Node/npm are available; Pi auth remains interactive.",
             Some("which pi".to_string()),
             Some(PI_NOT_FOUND_SUMMARY.to_string()),
             Some(PI_INSTALL_COMMAND),
@@ -747,7 +747,7 @@ fn check_pi_cli() -> PrerequisiteCheckResult {
             if path_only_known {
                 PI_FOUND_OFF_PATH_EXPLANATION
             } else {
-                "Pi CLI is available for RepoHub Pi RPC sessions."
+                "Pi CLI is available for Pivan Pi RPC sessions."
             },
             Some(run.command.clone()),
             Some(summarize_found_command(
@@ -797,7 +797,7 @@ fn check_python3() -> PrerequisiteCheckResult {
             "Python 3",
             "warning",
             "warning",
-            "Python 3 was not available to the app. This does not block startup, but workspace helper scripts and validations may fail until Python is installed or available on PATH. Install RepoHub.pkg can install Python 3 through Homebrew when available or launch the Apple tools fallback.",
+            "Python 3 was not available to the app. This does not block startup, but workspace helper scripts and validations may fail until Python is installed or available on PATH. Install Pivan.pkg can install Python 3 through Homebrew when available or launch the Apple tools fallback.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("xcode-select --install  # or install Python 3 with Homebrew/pyenv"),
@@ -815,7 +815,7 @@ fn check_node() -> PrerequisiteCheckResult {
             "Node.js",
             "warning",
             "passed",
-            "Node.js is available for RepoHub GUI development workflows.",
+            "Node.js is available for Pivan development workflows.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             None,
@@ -828,7 +828,7 @@ fn check_node() -> PrerequisiteCheckResult {
             "Node.js",
             "warning",
             "warning",
-            "Node.js was not available to the app. Install RepoHub.pkg can install Node/npm through an existing Homebrew setup; npm is also required for the terminal-visible Pi CLI setup path.",
+            "Node.js was not available to the app. Install Pivan.pkg can install Node/npm through an existing Homebrew setup; npm is also required for the terminal-visible Pi CLI setup path.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("brew install node  # or install Node.js with nvm"),
@@ -846,7 +846,7 @@ fn check_npm() -> PrerequisiteCheckResult {
             "npm",
             "warning",
             "passed",
-            "npm is available for RepoHub GUI development workflows and Pi CLI installation/remediation guidance.",
+            "npm is available for Pivan development workflows and Pi CLI installation/remediation guidance.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             None,
@@ -859,7 +859,7 @@ fn check_npm() -> PrerequisiteCheckResult {
             "npm",
             "warning",
             "warning",
-            "npm was not available to the app. Install RepoHub.pkg can install Node/npm through an existing Homebrew setup before installing Pi with a terminal-visible wrapper.",
+            "npm was not available to the app. Install Pivan.pkg can install Node/npm through an existing Homebrew setup before installing Pi with a terminal-visible wrapper.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("brew install node  # npm ships with Node.js"),
@@ -890,7 +890,7 @@ fn check_workspace_template_drift(workspace_path: Option<&Path>) -> Prerequisite
             "Workspace template drift",
             "warning",
             "pending",
-            "RepoHub has not selected a workspace yet, so template drift cannot be checked.",
+            "Pivan has not selected a workspace yet, so template drift cannot be checked.",
             None,
             None,
             None,
@@ -933,7 +933,7 @@ fn check_workspace_template_drift(workspace_path: Option<&Path>) -> Prerequisite
             "Workspace template drift",
             "warning",
             "warning",
-            "The selected workspace differs from RepoHub's app-maintained scaffold for template-owned harness files. This is a non-blocking warning; review the listed files before relying on old workspace helpers.",
+            "The selected workspace differs from Pivan's app-maintained scaffold for template-owned harness files. This is a non-blocking warning; review the listed files before relying on old workspace helpers.",
             None,
             Some(format!(
                 "checked {} template-owned harness file(s); {}; {}",
@@ -941,7 +941,7 @@ fn check_workspace_template_drift(workspace_path: Option<&Path>) -> Prerequisite
                 parts.join("; "),
                 extra_summary
             )),
-            Some("Update the workspace harness files from the current RepoHub scaffold or app release notes if the warning is unexpected"),
+            Some("Update the workspace harness files from the current Pivan scaffold or app release notes if the warning is unexpected"),
             Some(INSTALL_DOCS_URL),
             true,
         );
@@ -952,7 +952,7 @@ fn check_workspace_template_drift(workspace_path: Option<&Path>) -> Prerequisite
         "Workspace template drift",
         "warning",
         "passed",
-        "Template-owned harness files in the selected workspace match RepoHub's app-maintained scaffold baseline. Workspace-side extra files are ignored as informational.",
+        "Template-owned harness files in the selected workspace match Pivan's app-maintained scaffold baseline. Workspace-side extra files are ignored as informational.",
         None,
         Some(format!(
             "checked {} template-owned harness file(s); {}",
@@ -987,7 +987,7 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
             "Harness validation",
             "required",
             "failed",
-            "The selected workspace is missing scripts/agent/rh-validate-harness.py, so RepoHub harness validation cannot run.",
+            "The selected workspace is missing scripts/agent/rh-validate-harness.py, so Pivan harness validation cannot run.",
             None,
             Some(format!("missing {}", script.display())),
             Some("Select the km-repo-tasks checkout root, not a nested folder"),
@@ -1008,7 +1008,7 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
             "Harness validation",
             "required",
             "passed",
-            "The selected km-repo-tasks workspace passed the RepoHub harness validation script.",
+            "The selected km-repo-tasks workspace passed the Pivan harness validation script.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             None,
@@ -1021,7 +1021,7 @@ fn check_harness_validation(workspace_path: Option<&Path>) -> PrerequisiteCheckR
             "Harness validation",
             "required",
             "failed",
-            "RepoHub harness validation failed. Fix the reported workspace issue, then retry.",
+            "Pivan harness validation failed. Fix the reported workspace issue, then retry.",
             Some(run.command.clone()),
             Some(summarize_run(&run)),
             Some("python3 scripts/agent/rh-validate-harness.py"),
@@ -1683,7 +1683,7 @@ mod tests {
     #[test]
     fn test_shell_quote_preserves_simple_commands_and_quotes_spaces() {
         assert_eq!(shell_quote("git"), "git");
-        assert_eq!(shell_quote("RepoHub GUI.app"), "'RepoHub GUI.app'");
+        assert_eq!(shell_quote("Pivan App.app"), "'Pivan App.app'");
     }
 
     #[test]

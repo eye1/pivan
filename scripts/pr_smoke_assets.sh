@@ -28,7 +28,7 @@ link is printed separately for pre-merge review convenience; raw.githubuserconte
 links are intentionally not emitted for private-repo evidence.
 
 Options:
-  --task <TNNN>         RepoHub task ID used as the asset folder (required)
+  --task <TNNN>         Pivan task ID used as the asset folder (required)
   --screenshot <path>   Screenshot file to copy; repeat for multiple images
   --label <text>        Label for the next --screenshot (optional; repeat before each image)
   --head <branch-or-sha> Source-branch file-link ref (default: current git branch)
@@ -37,7 +37,7 @@ Options:
   --dry-run             Print planned copies/Markdown without writing files
   -h, --help
 
-Run this from the RepoHub task worktree before opening/updating the PR. Commit the
+Run this from the Pivan task worktree before opening/updating the PR. Commit the
 created .github/pr-assets/<task-id>/ files with reviewed source changes when they are
 intended PR evidence. If this helper cannot run, record its exact error and artifact paths
 as the screenshot fallback reason; do not use generic "local-only/no upload target" text.

@@ -4,7 +4,7 @@
 //! `PATH` (roughly `/usr/bin:/bin:/usr/sbin:/sbin`). That PATH does not include
 //! Homebrew (`/opt/homebrew/bin`, `/usr/local/bin`), npm global bins, or nvm
 //! node version bins — so tools the operator installed in a terminal (`pi`,
-//! `gh`, …) appear "missing" to RepoHub even though `which pi` works in a
+//! `gh`, …) appear "missing" to Pivan even though `which pi` works in a
 //! normal shell.
 //!
 //! This module centralizes the logic so first-run setup checks and the runtime
@@ -20,7 +20,7 @@ use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
 /// Where an executable was found, and whether the app's inherited PATH could
-/// see it. `KnownLocation` means RepoHub had to look beyond the limited launch
+/// see it. `KnownLocation` means Pivan had to look beyond the limited launch
 /// PATH (Homebrew/npm/nvm/login-shell) to find it — i.e. it is installed but
 /// not visible to the app environment.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,7 +29,7 @@ pub(crate) enum ExecResolution {
     InPath(String),
     /// Only resolvable via augmented known install locations.
     KnownLocation(String),
-    /// Not found anywhere RepoHub knows to look.
+    /// Not found anywhere Pivan knows to look.
     NotFound,
 }
 
@@ -137,7 +137,7 @@ fn nvm_bin_dirs(home: &Path) -> Vec<PathBuf> {
         .filter(|path| path.is_dir())
         .collect();
     // Lexical sort then reverse approximates newest-first for vN.N.N dirs and
-    // matches the prior resolver ordering used by RepoHub.
+    // matches the prior resolver ordering used by Pivan.
     versions.sort();
     versions.reverse();
     versions.into_iter().map(|path| path.join("bin")).collect()
@@ -332,7 +332,7 @@ mod tests {
         let _path = PathGuard::set("/usr/bin:/bin");
 
         assert_eq!(
-            resolve_executable("repohub-nonexistent-binary-xyz"),
+            resolve_executable("pivan-nonexistent-binary-xyz"),
             ExecResolution::NotFound
         );
     }

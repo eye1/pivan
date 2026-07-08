@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check app workspace scaffold files against a canonical km-repo-tasks checkout.
 
-The check is intentionally scoped to reusable harness files that a fresh RepoHub
+The check is intentionally scoped to reusable harness files that a fresh Pivan
 workspace should inherit. Live workspace indexes, seeded E0001 fixtures, and
 workspace-side extra files are reported as informational detail instead of
 failures.

@@ -1,8 +1,8 @@
 # Pi RPC, File Watcher, and Native Git Event Sources
 
-**Purpose:** canonical event-source reference for RepoHub after T111 removed embedded terminals, HTTP event ingestion, hook-driven GUI lifecycle, and Pi CLI/non-RPC GUI support.
+**Purpose:** canonical event-source reference for Pivan after T111 removed embedded terminals, HTTP event ingestion, hook-driven GUI lifecycle, and Pi CLI/non-RPC GUI support.
 
-RepoHub has three native, supported runtime data sources:
+Pivan has three native, supported runtime data sources:
 
 | Source                | Transport                                                                                                       | Purpose                                                                                                                                                                                 |
 | --------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -81,13 +81,13 @@ Git commits, checkouts, resets, rebases, and branch changes may only touch `.git
 
 Git behavior needed by the GUI is native and watcher-gated:
 
-- Production builds enable native Pi lifecycle git sync by default. Dev builds disable it by default so a local dev app does not consume the same harness/control sync path as the production app; launch dev with `VITE_REPOHUB_DEV_NATIVE_GIT_SYNC=1` to opt in for testing this path.
+- Production builds enable native Pi lifecycle git sync by default. Dev builds disable it by default so a local dev app does not consume the same harness/control sync path as the production app; launch dev with `VITE_PIVAN_DEV_NATIVE_GIT_SYNC=1` to opt in for testing this path.
 - Pi RPC connect calls `sync_workspace_on_pi_start` to fetch/pull-rebase when safe, but only when native Pi git sync is enabled for the build/launch.
 - File-watcher `file-changed` events classify changed paths as harness/control eligible, full-workspace eligible, or ignored when native Pi git sync is enabled. `repos/`, build outputs, git internals, and other noisy/generated paths are excluded from workspace-level native sync.
 - Pi RPC turn completion, error, or disconnect dispatches `flushPendingGitSync`; it calls `sync_workspace_on_pi_turn_done` only when native Pi git sync is enabled and file-watcher-observed pending paths are eligible for native harness/control sync.
-- While the GUI is open and a workspace root is loaded, a scheduled refresh interval gives the same safe native harness/control sync behavior a minimum opportunity to run about once per minute. A scheduled tick is skipped when native Pi git sync is disabled, no workspace root is loaded, a sync is already in flight, or any relevant native sync attempt (cleanup or Pi turn-done flush) already ran within the last ~60 seconds. The scheduled path reuses the existing native harness cleanup and never broadens the `repos/**`/reviewed-deliverable exclusions. Behind `origin/main` states fast-forward automatically when Git can preserve local dirty files; generated-summary dirt in `README.md` / `epics/*/INDEX.md` can be regenerated after fast-forward. RepoHub only warns when local commits, non-`main` state, untracked-overwrite risk, or true content conflicts require operator action.
+- While the GUI is open and a workspace root is loaded, a scheduled refresh interval gives the same safe native harness/control sync behavior a minimum opportunity to run about once per minute. A scheduled tick is skipped when native Pi git sync is disabled, no workspace root is loaded, a sync is already in flight, or any relevant native sync attempt (cleanup or Pi turn-done flush) already ran within the last ~60 seconds. The scheduled path reuses the existing native harness cleanup and never broadens the `repos/**`/reviewed-deliverable exclusions. Behind `origin/main` states fast-forward automatically when Git can preserve local dirty files; generated-summary dirt in `README.md` / `epics/*/INDEX.md` can be regenerated after fast-forward. Pivan only warns when local commits, non-`main` state, untracked-overwrite risk, or true content conflicts require operator action.
 - Native GUI git sync passes only pending harness/control paths. Deleted/missing paths remain valid pending paths so tracked removals can be staged.
-- RepoHub no longer exposes or persists an auto-commit option. Broader worktree/source auto-commit is outside GUI ownership and can remain controlled by external hook/config mechanisms where configured; RepoHub does not read or mutate those hooks.
+- Pivan no longer exposes or persists an auto-commit option. Broader worktree/source auto-commit is outside GUI ownership and can remain controlled by external hook/config mechanisms where configured; Pivan does not read or mutate those hooks.
 - Successful sync clears flushed pending paths and refreshes git status. Failed sync keeps paths pending for retry and surfaces a persistent GUI notification (`notificationPush`). Skipped no-op syncs are quiet.
 
 ---
@@ -110,7 +110,7 @@ These legacy names are retained here only as migration references; no supported 
 
 ## Dev bridge smoke control
 
-For manual/agent-driven smoke tests, RepoHub exposes a local HTTP bridge that emits Tauri events into the live app. Dev builds enable the full bridge by default. Production builds expose a narrow capture-only endpoint by default for app-owned screenshots; full production UI-driving commands still require explicit opt-in with `REPOHUB_SMOKE_BRIDGE=1`. Use the bridge to open cockpit, create Pi sessions, send Pi input, dispatch Redux setup actions, and capture targeted Tauri window screenshots. See [dev-bridge.md](dev-bridge.md).
+For manual/agent-driven smoke tests, Pivan exposes a local HTTP bridge that emits Tauri events into the live app. Dev builds enable the full bridge by default. Production builds expose a narrow capture-only endpoint by default for app-owned screenshots; full production UI-driving commands still require explicit opt-in with `PIVAN_SMOKE_BRIDGE=1`. Use the bridge to open cockpit, create Pi sessions, send Pi input, dispatch Redux setup actions, and capture targeted Tauri window screenshots. See [dev-bridge.md](dev-bridge.md).
 
 ---
 

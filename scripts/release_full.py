@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""RepoHub full-release helper.
+"""Pivan full-release helper.
 
 Automates the repetitive parts of the documented release flow while keeping
 publication actions behind an explicit --execute flag.
@@ -21,7 +21,7 @@ from datetime import date
 from typing import Iterable
 
 CATEGORIES = ["Added", "Changed", "Fixed", "Removed", "Security", "Internal"]
-APP_NAME = "RepoHub GUI.app"
+APP_NAME = "Pivan.app"
 
 
 @dataclass(frozen=True)
@@ -167,7 +167,7 @@ def empty_unreleased() -> str:
 
 def release_cut_entry(task: str, version: str) -> str:
     return (
-        f"- {task} — Cut RepoHub `{version}` with synchronized app/package/Tauri/Cargo metadata, "
+        f"- {task} — Cut Pivan `{version}` with synchronized app/package/Tauri/Cargo metadata, "
         "promoted release notes, and a streamlined release handoff.\n"
         "  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.\n"
         "  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body."
@@ -213,13 +213,13 @@ def release_section(root: pathlib.Path, version: str) -> str:
 
 
 def release_body(root: pathlib.Path, version: str, asset: str, sha256: str, signing_status: str) -> str:
-    return f"""# RepoHub {version}
+    return f"""# Pivan {version}
 
 ## Install / download
 
 - Download: `{asset}`
-- Normal operator path: verify the checksum, then run `Install RepoHub.pkg`.
-- The unified installer installs `RepoHub GUI.app` to `/Applications/RepoHub GUI.app` and runs safe prerequisite setup in the same installer session.
+- Normal operator path: verify the checksum, then run `Install Pivan.pkg`.
+- The unified installer installs `Pivan.app` to `/Applications/Pivan.app` and runs safe prerequisite setup in the same installer session.
 - Verify checksum after download:
 
 ```bash
@@ -228,7 +228,7 @@ shasum -a 256 ~/Downloads/{asset}
 
 `sha256: {sha256}`
 
-Prerequisite setup logs to `/var/log/repohub-prerequisites.log`. GitHub auth, SSH keys, Pi auth/model setup, provider config, API keys, and workspace selection remain operator-owned post-install readiness steps.
+Prerequisite setup logs to `/var/log/pivan-prerequisites.log`. GitHub auth, SSH keys, Pi auth/model setup, provider config, API keys, and workspace selection remain operator-owned post-install readiness steps.
 
 ## Signing / notarization status
 
@@ -279,7 +279,7 @@ def package_release(root: pathlib.Path, args: argparse.Namespace) -> pathlib.Pat
         command.append("--no-sign")
     run(command, cwd=root)
     arch = "aarch64" if os.uname().machine == "arm64" else os.uname().machine
-    return root / "src-tauri/target/release/bundle/pkg" / f"Install.RepoHub_{args.version}_{arch}.pkg"
+    return root / "src-tauri/target/release/bundle/pkg" / f"Install.Pivan_{args.version}_{arch}.pkg"
 
 
 def command_publish(args: argparse.Namespace) -> int:
@@ -289,7 +289,7 @@ def command_publish(args: argparse.Namespace) -> int:
         raise ReleaseError(f"package.json version is {current_version(root)}, expected {args.version}")
 
     arch = "aarch64" if os.uname().machine == "arm64" else os.uname().machine
-    asset_name = f"Install.RepoHub_{args.version}_{arch}.pkg"
+    asset_name = f"Install.Pivan_{args.version}_{arch}.pkg"
     signing_status = args.signing_status or (
         "- App signed with the configured application signing identity when provided.\n"
         "- Installer signed with the configured installer signing identity when provided.\n"
@@ -318,7 +318,7 @@ def command_publish(args: argparse.Namespace) -> int:
     body_path.write_text(release_body(root, args.version, asset_name, sha256, signing_status))
 
     head = run(["git", "rev-parse", "HEAD"], cwd=root, capture=True).strip()
-    run(["git", "tag", "-a", tag, "-m", f"RepoHub {args.version}", head], cwd=root)
+    run(["git", "tag", "-a", tag, "-m", f"Pivan {args.version}", head], cwd=root)
     run(["git", "push", "origin", tag], cwd=root)
     run(
         [
@@ -330,7 +330,7 @@ def command_publish(args: argparse.Namespace) -> int:
             "--repo",
             args.repo,
             "--title",
-            f"RepoHub {args.version}",
+            f"Pivan {args.version}",
             "--notes-file",
             str(body_path),
         ],
@@ -362,18 +362,18 @@ def command_self_test(_: argparse.Namespace) -> int:
         assert "**Current app version:** 0.1.1" in text
         assert "## 0.1.1 — 2026-01-02" in text
         assert "T999 — Fixed an example" in text
-        assert "T998 — Cut RepoHub `0.1.1`" in text
+        assert "T998 — Cut Pivan `0.1.1`" in text
         assert not list(frag_dir.glob("*.md"))
-        body = release_body(root, "0.1.1", "Install.RepoHub_0.1.1_aarch64.pkg", "abc123", "- App signed.\n- Installer signed.\n- Not notarized.")
+        body = release_body(root, "0.1.1", "Install.Pivan_0.1.1_aarch64.pkg", "abc123", "- App signed.\n- Installer signed.\n- Not notarized.")
         assert "sha256: abc123" in body
-        assert "Install.RepoHub_0.1.1_aarch64.pkg" in body
-        assert "Install RepoHub.pkg" in body
+        assert "Install.Pivan_0.1.1_aarch64.pkg" in body
+        assert "Install Pivan.pkg" in body
     print("✅ release_full.py self-test passed")
     return 0
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Automate RepoHub full-release mechanics")
+    parser = argparse.ArgumentParser(description="Automate Pivan full-release mechanics")
     sub = parser.add_subparsers(dest="command", required=True)
 
     cut = sub.add_parser("cut", help="Apply version metadata and release-note promotion")
@@ -393,7 +393,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     publish = sub.add_parser("publish", help="Package unified installer PKG, tag, and create GitHub release")
     publish.add_argument("--version", required=True)
-    publish.add_argument("--repo", default="spletnik/repohub-gui")
+    publish.add_argument("--repo", default="OWNER/repohub-gui")
     publish.add_argument("--base", default="main")
     publish.add_argument("--tag")
     sign_group = publish.add_mutually_exclusive_group()

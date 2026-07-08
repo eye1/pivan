@@ -57,7 +57,7 @@ describe("MemoryIndicator", () => {
     expect(screen.getByText("Mem 160M")).toHaveAttribute(
       "title",
       [
-        "RepoHub backend: 64M RSS (pid 1234)",
+        "Pivan backend: 64M RSS (pid 1234)",
         "WebContent: 128M RSS across 2 processes; largest 96M",
         "WebKit GPU: 12M RSS across 1 process; largest 12M",
         "WebKit Networking: 4M RSS across 1 process; largest 4M",

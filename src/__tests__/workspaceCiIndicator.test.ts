@@ -103,20 +103,20 @@ describe("describeWorkspaceCiIndicator", () => {
     const view = describeWorkspaceCiIndicator(
       record({
         source: "harness-control",
-        repository: "spletnik/km-repo-tasks",
+        repository: "OWNER/km-repo-tasks",
         branch: "main",
         state: "pending",
         summary: "Harness/control CI running",
         runId: 42,
         runName: "Harness Guardrails",
-        runUrl: "https://github.com/spletnik/km-repo-tasks/actions/runs/42",
+        runUrl: "https://github.com/OWNER/km-repo-tasks/actions/runs/42",
       }),
     );
 
     expect(view.navigationTarget).toEqual({
       kind: "current-run",
       label: "Open current run",
-      url: "https://github.com/spletnik/km-repo-tasks/actions/runs/42",
+      url: "https://github.com/OWNER/km-repo-tasks/actions/runs/42",
     });
     expect(view.tooltip).toContain("Harness/control CI: Harness/control CI running");
   });

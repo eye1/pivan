@@ -1,4 +1,4 @@
-# CI — RepoHub
+# CI — Pivan
 # Triggered on push (any branch) only.
 
 name: CI

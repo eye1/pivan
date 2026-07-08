@@ -286,7 +286,7 @@ describe("App", () => {
       {
         id: "n1",
         type: "info",
-        message: "RepoHub will retry automatically.",
+        message: "Pivan will retry automatically.",
         autoDismissMs: 5000,
       },
     ];
@@ -296,7 +296,7 @@ describe("App", () => {
     const { container } = render(<App />);
 
     expect(container.querySelector(".notification-banner.info")?.textContent).toContain(
-      "RepoHub will retry automatically.",
+      "Pivan will retry automatically.",
     );
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5000);

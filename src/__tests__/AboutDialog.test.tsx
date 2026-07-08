@@ -28,7 +28,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 const appCssSource = readAppCssWithImports();
 
 const ABOUT_INFO: AboutInfo = {
-  appName: "RepoHub",
+  appName: "Pivan",
   packageName: "repohub-gui",
   version: "0.1.0",
   buildMode: "development",
@@ -67,7 +67,7 @@ describe("AboutDialog", () => {
   it("renders useful app, build, workspace, and runtime details with fallbacks", async () => {
     renderAboutDialog();
 
-    expect(screen.getByRole("dialog", { name: "RepoHub" })).toBeTruthy();
+    expect(screen.getByRole("dialog", { name: "Pivan" })).toBeTruthy();
     await waitFor(() => expect(screen.getByText("0.1.0")).toBeTruthy());
 
     expect(screen.getByText("development")).toBeTruthy();
@@ -140,7 +140,7 @@ describe("AboutDialog", () => {
           outputSummary:
             "checked 8 template-owned harness file(s); changed: AGENTS.md; 2 workspace-side extra file(s) ignored as informational; sample: local.md",
           remediationCommand: "Update the workspace harness files from the current scaffold",
-          docsUrl: "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks",
+          docsUrl: "https://github.com/OWNER/repohub-gui#new-machine-install-with-km-repo-tasks",
         },
       ],
     });
@@ -157,7 +157,7 @@ describe("AboutDialog", () => {
 
     await waitFor(() => expect(navigator.clipboard.writeText).toHaveBeenCalled());
     const copied = String(vi.mocked(navigator.clipboard.writeText).mock.calls[0][0]);
-    expect(copied).toContain("RepoHub 0.1.0");
+    expect(copied).toContain("Pivan 0.1.0");
     expect(copied).toContain("Startup warning: Workspace template drift [warning]");
     expect(copied).toContain("ignored as informational");
     expect(screen.getByText("Copied diagnostics")).toBeTruthy();
@@ -173,9 +173,9 @@ describe("AboutDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Release notes" }));
     fireEvent.click(screen.getByRole("button", { name: "Workspace folder" }));
 
-    expect(mockOpenUrl).toHaveBeenCalledWith("https://github.com/spletnik/repohub-gui");
+    expect(mockOpenUrl).toHaveBeenCalledWith("https://github.com/OWNER/repohub-gui");
     expect(mockOpenUrl).toHaveBeenCalledWith(
-      "https://github.com/spletnik/repohub-gui/releases/latest",
+      "https://github.com/OWNER/repohub-gui/releases/latest",
     );
     expect(mockOpenWorkspacePath).toHaveBeenCalledWith(
       "/ws/repos/repohub-gui/docs/repohub-gui-overview.md",

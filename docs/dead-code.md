@@ -60,7 +60,7 @@ If you can't test the private function through the public API, that's a sign the
 Check if any production file (excluding `__tests__/`) imports the export:
 
 ```bash
-# From the RepoHub repo root
+# From the Pivan repo root
 npx knip --production --trace-export <name>
 ```
 

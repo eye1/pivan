@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -eu
 
-PORT=${REPOHUB_DEV_BRIDGE_PORT:-${REPOHUB_SMOKE_BRIDGE_PORT:-17654}}
+PORT=${PIVAN_DEV_BRIDGE_PORT:-${PIVAN_SMOKE_BRIDGE_PORT:-17654}}
 URL="http://127.0.0.1:${PORT}"
 
 usage() {
@@ -52,7 +52,7 @@ USAGE
 }
 
 post_json() {
-  tmp_body=$(mktemp "${TMPDIR:-/tmp}/repohub-bridge.XXXXXX")
+  tmp_body=$(mktemp "${TMPDIR:-/tmp}/pivan-bridge.XXXXXX")
   status=$(curl -sS -o "$tmp_body" -w '%{http_code}' -X POST "$URL/command" \
     -H 'Content-Type: application/json' \
     --data-binary "$1") || {
@@ -75,7 +75,7 @@ wait_health() {
   if [ -n "${1:-}" ]; then
     timeout_ms=$1
   else
-    timeout_ms=${REPOHUB_DEV_BRIDGE_WAIT_TIMEOUT_MS:-60000}
+    timeout_ms=${PIVAN_DEV_BRIDGE_WAIT_TIMEOUT_MS:-60000}
   fi
 
   case "$timeout_ms" in
@@ -86,8 +86,8 @@ wait_health() {
   echo "Waiting for dev bridge health at $URL/health (timeout ${timeout_ms}ms)..." >&2
 
   while :; do
-    tmp_body=$(mktemp "${TMPDIR:-/tmp}/repohub-bridge-health.XXXXXX")
-    ready_body=$(mktemp "${TMPDIR:-/tmp}/repohub-bridge-ready.XXXXXX")
+    tmp_body=$(mktemp "${TMPDIR:-/tmp}/pivan-bridge-health.XXXXXX")
+    ready_body=$(mktemp "${TMPDIR:-/tmp}/pivan-bridge-ready.XXXXXX")
     if curl -fsS --max-time 2 -o "$tmp_body" "$URL/health" >/dev/null 2>&1; then
       ready_status=$(curl -sS --max-time 3 -o "$ready_body" -w '%{http_code}' -X POST "$URL/command" \
         -H 'Content-Type: application/json' \
@@ -105,7 +105,7 @@ wait_health() {
 
     if [ "$(date +%s)" -ge "$deadline" ]; then
       echo "Dev bridge did not become healthy within ${timeout_ms}ms: $URL/health" >&2
-      echo "Set REPOHUB_DEV_BRIDGE_PORT to the bridge port printed by launch-dev.sh for isolated worktrees." >&2
+      echo "Set PIVAN_DEV_BRIDGE_PORT to the bridge port printed by launch-dev.sh for isolated worktrees." >&2
       echo "The bridge must answer /health and complete a get-state command before wait-health succeeds." >&2
       exit 1
     fi

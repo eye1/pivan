@@ -46,16 +46,16 @@ exit 42
   return dir;
 }
 
-describe("RepoHub prerequisite packaging scripts", () => {
+describe("Pivan prerequisite packaging scripts", () => {
   it("prints the safe setup action matrix in dry-run mode without mutating", () => {
     const result = spawnSync("bash", [setupScript, "--dry-run"], { encoding: "utf8" });
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("RepoHub prerequisite setup action matrix");
+    expect(result.stdout).toContain("Pivan prerequisite setup action matrix");
     expect(result.stdout).toContain("Git       detect `git --version`");
     expect(result.stdout).toContain("console user's normal login shell");
     expect(result.stdout).toContain(
-      "npm install -g --ignore-scripts --prefix /usr/local/share/repohub-gui-prerequisites/pi-cli @earendil-works/pi-coding-agent",
+      "npm install -g --ignore-scripts --prefix /usr/local/share/pivan-prerequisites/pi-cli @earendil-works/pi-coding-agent",
     );
     expect(result.stdout).toContain("/usr/local/bin/pi");
     expect(result.stdout).toContain("Secrets   never written");
@@ -71,10 +71,10 @@ describe("RepoHub prerequisite packaging scripts", () => {
       env: {
         ...process.env,
         PATH: `${tools}:${process.env.PATH ?? ""}`,
-        REPOHUB_PREREQ_FORCE_PI_MISSING: "1",
-        REPOHUB_PREREQ_ALLOW_USER_PI_INSTALL_FOR_TESTS: "1",
-        REPOHUB_PI_SYSTEM_PREFIX: resolve(tempRoot, "pi-cli"),
-        REPOHUB_PI_TERMINAL_WRAPPER: resolve(tempRoot, "bin", "pi"),
+        PIVAN_PREREQ_FORCE_PI_MISSING: "1",
+        PIVAN_PREREQ_ALLOW_USER_PI_INSTALL_FOR_TESTS: "1",
+        PIVAN_PI_SYSTEM_PREFIX: resolve(tempRoot, "pi-cli"),
+        PIVAN_PI_TERMINAL_WRAPPER: resolve(tempRoot, "bin", "pi"),
       },
     });
 
@@ -99,9 +99,9 @@ describe("RepoHub prerequisite packaging scripts", () => {
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("setup_script=scripts/repohub_prereq_setup.sh");
-    expect(result.stdout).toContain("RepoHub prerequisite setup action matrix");
+    expect(result.stdout).toContain("Pivan prerequisite setup action matrix");
     expect(result.stdout).toContain("would create:");
-    expect(result.stdout).toContain("RepoHub.Prerequisites_");
+    expect(result.stdout).toContain("Pivan.Prerequisites_");
   });
 
   it("dry-runs the unified one-step installer builder and reuses the setup helper", () => {
@@ -117,12 +117,12 @@ describe("RepoHub prerequisite packaging scripts", () => {
     );
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("payload_app_path=/Applications/RepoHub GUI.app");
+    expect(result.stdout).toContain("payload_app_path=/Applications/Pivan.app");
     expect(result.stdout).toContain("setup_script=scripts/repohub_prereq_setup.sh");
-    expect(result.stdout).toContain("RepoHub prerequisite setup action matrix");
+    expect(result.stdout).toContain("Pivan prerequisite setup action matrix");
     expect(result.stdout).toContain("would create:");
-    expect(result.stdout).toContain("Install.RepoHub_");
-    expect(result.stdout).toContain("Operator-facing artifact: Install RepoHub.pkg");
+    expect(result.stdout).toContain("Install.Pivan_");
+    expect(result.stdout).toContain("Operator-facing artifact: Install Pivan.pkg");
   });
 
   it("documents both support and unified installer packaging helpers", () => {
@@ -134,7 +134,7 @@ describe("RepoHub prerequisite packaging scripts", () => {
 
     expect(dmgResult.status).toBe(0);
     expect(dmgResult.stdout).toContain("--include-prerequisite-pkg");
-    expect(dmgResult.stdout).toContain("RepoHub Prerequisites.pkg");
+    expect(dmgResult.stdout).toContain("Pivan Prerequisites.pkg");
     expect(dmgResult.stdout).toContain("--prerequisite-pkg PATH");
     expect(unifiedResult.status).toBe(0);
     expect(unifiedResult.stdout).toContain("one operator-facing macOS installer PKG");

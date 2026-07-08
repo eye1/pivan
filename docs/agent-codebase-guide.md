@@ -1,4 +1,4 @@
-# RepoHub — Agent Codebase Guide
+# Pivan — Agent Codebase Guide
 
 Use this after the compact [`repohub-gui-overview.md`](repohub-gui-overview.md) when a task needs codebase orientation, ownership boundaries, app-surface structure, or runtime architecture context. Prefer durable directories and owner docs over exhaustive per-file inventories; inspect current source for exact filenames before editing.
 

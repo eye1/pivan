@@ -2,28 +2,28 @@ import { describe, expect, it } from "vitest";
 import { inferTaskForResumedPiSession } from "../lib/piSessionTaskInference";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import {
-  makeRepohubEpicWithTasks,
-  makeRepohubTask,
-  makeRepohubWorkspaceWithTasks,
+  makePivanEpicWithTasks,
+  makePivanTask,
+  makePivanWorkspaceWithTasks,
   makeTaskSummary,
   makeWorkspaceSummary,
 } from "./factories";
 
-const task356 = makeRepohubTask({
+const task356 = makePivanTask({
   id: "T356",
   slug: "pi-resume-task-cockpit-selection",
 });
-const task170 = makeRepohubTask({
+const task170 = makePivanTask({
   id: "T170",
   slug: "kanban-pi-session-traceability-resume",
 });
-const task375 = makeRepohubTask({
+const task375 = makePivanTask({
   id: "T375",
   slug: "reduce-guided-task-plan-checklist-duplication",
 });
 
 function workspace(tasks = [task356, task170]) {
-  return makeRepohubWorkspaceWithTasks(tasks);
+  return makePivanWorkspaceWithTasks(tasks);
 }
 
 describe("inferTaskForResumedPiSession", () => {
@@ -85,7 +85,7 @@ describe("inferTaskForResumedPiSession", () => {
     const summary = makeWorkspaceSummary({
       root: "/ws",
       epics: [
-        makeRepohubEpicWithTasks([task356], { statusText: null }),
+        makePivanEpicWithTasks([task356], { statusText: null }),
         {
           id: "E0008",
           slug: "other",

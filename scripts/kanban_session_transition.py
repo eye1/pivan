@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Format-preserving Kanban state transition helper for one-session RepoHub runs.
+"""Format-preserving Kanban state transition helper for one-session Pivan runs.
 
 This helper intentionally edits only canonical `kanban.md` metadata fields and appends
 one transition-history bullet. It does not decide whether a task may close; the
@@ -130,7 +130,7 @@ def find_harness_workspace(path: Path) -> Path:
     for candidate in [current, *current.parents]:
         if (candidate / "epics").is_dir() and (candidate / "scripts" / "agent" / "rh-sync-progress.py").is_file():
             return candidate
-    raise SystemExit(f"could not find RepoHub harness workspace for {path}")
+    raise SystemExit(f"could not find Pivan harness workspace for {path}")
 
 
 def task_identity_from_kanban(kanban_path: Path) -> tuple[Path, str, str]:
@@ -174,7 +174,7 @@ def parse_transition(args: argparse.Namespace) -> Transition:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Update RepoHub kanban.md lane/scheduler state safely.")
+    parser = argparse.ArgumentParser(description="Update Pivan kanban.md lane/scheduler state safely.")
     parser.add_argument("path", type=Path, help="task directory, vN directory, or kanban.md")
     parser.add_argument(
         "--phase",

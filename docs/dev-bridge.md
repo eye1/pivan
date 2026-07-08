@@ -1,6 +1,6 @@
-# RepoHub — Bridge and Screenshot Smoke Tests
+# Pivan — Bridge and Screenshot Smoke Tests
 
-The bridge is RepoHub's local HTTP control surface for task smoke tests. It lets scripts drive a live Tauri app, inspect state/DOM, set up UI state, and request app-owned screenshots without manual clicking.
+The bridge is Pivan's local HTTP control surface for task smoke tests. It lets scripts drive a live Tauri app, inspect state/DOM, set up UI state, and request app-owned screenshots without manual clicking.
 
 Use this file as the bridge/smoke quick reference. Use the source scripts for exact, high-churn syntax:
 
@@ -13,11 +13,11 @@ Use this file as the bridge/smoke quick reference. Use the source scripts for ex
 The bridge is local and opt-in:
 
 - Binds only to `127.0.0.1`.
-- Dev builds enable the full bridge by default; disable with `REPOHUB_DEV_BRIDGE=0`.
+- Dev builds enable the full bridge by default; disable with `PIVAN_DEV_BRIDGE=0`.
 - Production builds expose a narrow capture-only endpoint by default so the app can write in-app self-snapshot screenshots without macOS Screen Recording.
-- Full production UI-driving commands require the explicit smoke/test opt-in `REPOHUB_SMOKE_BRIDGE=1`; production/release builds ignore the generic `REPOHUB_DEV_BRIDGE` flag for full control.
+- Full production UI-driving commands require the explicit smoke/test opt-in `PIVAN_SMOKE_BRIDGE=1`; production/release builds ignore the generic `PIVAN_DEV_BRIDGE` flag for full control.
 - Production capture-only mode accepts `capture-self` plus the narrow `ui-profiler-enable`, `ui-profiler-summary`, `ui-profiler-reset`, and `ui-profiler-disable` diagnostics. These commands do not drive UI intent; screenshots render current DOM state and profiler commands only toggle/fetch the bounded in-memory UI-blocking profiler.
-- Ports come from `REPOHUB_DEV_BRIDGE_PORT`, `REPOHUB_SMOKE_BRIDGE_PORT`, `REPOHUB_CAPTURE_BRIDGE_PORT`, or `REPOHUB_PROD_BRIDGE_PORT`; default is `17654`.
+- Ports come from `PIVAN_DEV_BRIDGE_PORT`, `PIVAN_SMOKE_BRIDGE_PORT`, `PIVAN_CAPTURE_BRIDGE_PORT`, or `PIVAN_PROD_BRIDGE_PORT`; default is `17654`.
 
 ## Quick path for task smoke
 
@@ -27,18 +27,18 @@ The bridge is local and opt-in:
    ```
 2. **Launch the app** with an explicit task instance when repeatability matters:
    ```bash
-   REPOHUB_DEV_INSTANCE_ID=t123 REPOHUB_DEV_PORT=15123 REPOHUB_DEV_BRIDGE_PORT=18123 \
+   PIVAN_DEV_INSTANCE_ID=t123 PIVAN_DEV_PORT=15123 PIVAN_DEV_BRIDGE_PORT=18123 \
      KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
    ```
 3. **Wait for both bridge layers** before driving the app:
    ```bash
-   REPOHUB_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh wait-health 60000
+   PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh wait-health 60000
    ```
 4. **Drive or assert the behavior** using semantic commands first:
    ```bash
-   REPOHUB_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh open-cockpit
-   REPOHUB_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh open-pi-session
-   REPOHUB_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
+   PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh open-cockpit
+   PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh open-pi-session
+   PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh send-pi-input '/name SmokeBridge'
    ```
 5. **Capture evidence**:
    - Visual change: save an app self-snapshot PNG under `tmp/screenshots/` using bridge capture.
@@ -67,11 +67,11 @@ Normal production exposes capture-only screenshot support by default. For rebuil
 ```bash
 IDENTITY=$(security find-identity -v -p codesigning | awk -F '"' '/Apple Development/ {print $2; exit}')
 if [ -n "$IDENTITY" ]; then
-  REPOHUB_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
+  PIVAN_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh
 else
   ./install-prod.sh --no-sign
 fi
-pkill -f "RepoHub GUI.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
+pkill -f "Pivan.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
 KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-prod.sh
 ```
 
@@ -79,10 +79,10 @@ For full UI-driving production smoke, use the helper that launches the installed
 
 ```bash
 KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks scripts/launch_prod_smoke_bridge.sh
-KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks REPOHUB_DRY_RUN=1 scripts/launch_prod_smoke_bridge.sh
+KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks PIVAN_DRY_RUN=1 scripts/launch_prod_smoke_bridge.sh
 ```
 
-Do not rely on `REPOHUB_SMOKE_BRIDGE=1 open "RepoHub GUI.app"`; LaunchServices is not reliable for passing shell env vars into the app.
+Do not rely on `PIVAN_SMOKE_BRIDGE=1 open "Pivan.app"`; LaunchServices is not reliable for passing shell env vars into the app.
 
 ## Command wrapper
 
@@ -119,14 +119,14 @@ If a smoke assertion fails, the bridge returns HTTP `409` and `curl -f`/the wrap
 
 ## Screenshot capture
 
-Use RepoHub's in-app self-snapshot bridge for normal task screenshots. It renders the app DOM to a PNG from inside the frontend and asks the Rust backend to write the file, avoiding macOS Screen Recording/TCC, window IDs, and desktop visibility issues.
+Use Pivan's in-app self-snapshot bridge for normal task screenshots. It renders the app DOM to a PNG from inside the frontend and asks the Rust backend to write the file, avoiding macOS Screen Recording/TCC, window IDs, and desktop visibility issues.
 
 ```bash
 SCREENSHOT="tmp/screenshots/T123-window-smoke-$(date +%Y%m%d-%H%M%S).png"
-REPOHUB_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh "$SCREENSHOT"
+PIVAN_CAPTURE_BRIDGE_PORT=17654 scripts/capture_app_window.sh "$SCREENSHOT"
 ```
 
-The helper captures the RepoHub app instance that owns the selected bridge port. The optional second argument is retained only for backwards compatibility and is ignored; pass a CSS selector as the third argument to capture a specific DOM subtree.
+The helper captures the Pivan app instance that owns the selected bridge port. The optional second argument is retained only for backwards compatibility and is ignored; pass a CSS selector as the third argument to capture a specific DOM subtree.
 
 `capture_app_window.sh`:
 
@@ -155,9 +155,9 @@ Every E0007 task needs a final smoke phase before close.
 
 ```bash
 SCREENSHOT="tmp/screenshots/T123-pi-bridge-smoke-$(date +%Y%m%d-%H%M%S).png"
-REPOHUB_DEV_BRIDGE_PORT=18123 \
-REPOHUB_CAPTURE_BRIDGE_PORT=17654 \
-REPOHUB_SMOKE_WINDOW_OWNER="RepoHub Dev t123" \
+PIVAN_DEV_BRIDGE_PORT=18123 \
+PIVAN_CAPTURE_BRIDGE_PORT=17654 \
+PIVAN_SMOKE_WINDOW_OWNER="Pivan Dev t123" \
   scripts/smoke_pi_bridge.sh "$SCREENSHOT" \
   "Smoke test: reply with exactly 'repohub gui smoke ok' and do not edit files."
 ```
@@ -179,9 +179,9 @@ Expected state: cockpit is open, a Pi tab exists, and the active tab label is `S
 To smoke first-run setup without mutating a real workspace or Pi global config, launch an isolated dev app with a missing workspace root and run:
 
 ```bash
-REPOHUB_DEV_INSTANCE_ID=t270 REPOHUB_DEV_PORT=15270 REPOHUB_DEV_BRIDGE_PORT=18270 \
+PIVAN_DEV_INSTANCE_ID=t270 PIVAN_DEV_PORT=15270 PIVAN_DEV_BRIDGE_PORT=18270 \
   KM_REPO_TASKS_ROOT=/tmp/repohub-missing-t270 ./launch-dev.sh
-REPOHUB_DEV_BRIDGE_PORT=18270 scripts/smoke_first_run_wizard.sh
+PIVAN_DEV_BRIDGE_PORT=18270 scripts/smoke_first_run_wizard.sh
 ```
 
 The helper validates the wizard/prerequisite/Pi-readiness path, invalid-folder handling, and clone-confirmation surface without running `git clone`.
@@ -221,13 +221,13 @@ Run it against an isolated dev app:
 # From a task worktree.
 scripts/prepare_worktree.sh
 
-REPOHUB_DEV_INSTANCE_ID=t471 REPOHUB_DEV_PORT=15371 REPOHUB_DEV_BRIDGE_PORT=18371 \
+PIVAN_DEV_INSTANCE_ID=t471 PIVAN_DEV_PORT=15371 PIVAN_DEV_BRIDGE_PORT=18371 \
   KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
 
-REPOHUB_DEV_BRIDGE_PORT=18371 scripts/dev_bridge.sh wait-health 60000
-REPOHUB_DEV_BRIDGE_PORT=18371 scripts/dev_bridge.sh get-memory
+PIVAN_DEV_BRIDGE_PORT=18371 scripts/dev_bridge.sh wait-health 60000
+PIVAN_DEV_BRIDGE_PORT=18371 scripts/dev_bridge.sh get-memory
 
-REPOHUB_DEV_BRIDGE_PORT=18371 npm run memory-retention:smoke -- \
+PIVAN_DEV_BRIDGE_PORT=18371 npm run memory-retention:smoke -- \
   --port 18371 \
   --out tmp/memory-retention-smoke.json \
   --diff-path src/components/MemoryIndicator.tsx \
@@ -282,7 +282,7 @@ Prefer semantic bridge commands over moving state into Redux just to make it scr
 ## Caveats
 
 - Capture-only production bridge is for self-snapshot screenshots, not general production automation.
-- Full production bridge use remains an explicit smoke opt-in through `REPOHUB_SMOKE_BRIDGE=1`; do not use `REPOHUB_DEV_BRIDGE` for production full-control smoke.
+- Full production bridge use remains an explicit smoke opt-in through `PIVAN_SMOKE_BRIDGE=1`; do not use `PIVAN_DEV_BRIDGE` for production full-control smoke.
 - Pi session tab/list state is local React state in `PiSessionShellProvider`, so not every state transition can be driven through Redux alone.
 - `send-pi-input` can depend on model/API availability unless the input is local, such as `/name`.
 - Screenshots review current live Tauri state; browser/Vite preview screenshots are not equivalent.

@@ -152,7 +152,7 @@ export function computeFileWatchRoutes(
       "/target/",
       "/dist/",
       "/coverage/",
-      "/.repohub-gui-state-log/",
+      "/.pivan-state-log/",
       "/.pi/",
     ];
     const isNoisyPath = NOISY_SEGMENTS.some((seg) => path.includes(seg));

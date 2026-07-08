@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Report the macOS identity that matters for RepoHub production screenshots.
+# Report the macOS identity that matters for Pivan production screenshots.
 #
 # This intentionally does not try to read the macOS TCC database: recent macOS
 # versions usually deny direct reads. Instead it prints the stable app path,
@@ -8,9 +8,9 @@
 set -u
 
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
-APP_NAME="RepoHub GUI.app"
+APP_NAME="Pivan.app"
 DEFAULT_APP="$HOME/Applications/$APP_NAME"
-APP_PATH="${REPOHUB_PROD_APP_PATH:-$DEFAULT_APP}"
+APP_PATH="${PIVAN_PROD_APP_PATH:-$DEFAULT_APP}"
 SHOW_PROCESSES=1
 SHOW_GUIDANCE=1
 
@@ -22,8 +22,8 @@ Print production app path/signature/process diagnostics relevant to macOS
 Screen Recording/TCC prompts.
 
 Options:
-  --app PATH           Inspect this .app path instead of ~/Applications/RepoHub GUI.app
-  --no-processes       Do not print running RepoHub processes
+  --app PATH           Inspect this .app path instead of ~/Applications/Pivan.app
+  --no-processes       Do not print running Pivan processes
   --no-guidance        Do not print Screen Recording guidance
   -h, --help           Show this help
 USAGE
@@ -64,7 +64,7 @@ if [ "$APP_PATH" = "$DEFAULT_APP" ]; then
   is_default_path=yes
 fi
 
-printf '%s\n' "RepoHub production identity diagnostics"
+printf '%s\n' "Pivan production identity diagnostics"
 printf '%s\n' "app_path=$APP_PATH"
 printf '%s\n' "default_stable_path=$DEFAULT_APP"
 printf '%s\n' "uses_default_stable_path=$is_default_path"
@@ -104,9 +104,9 @@ if [ "$SHOW_PROCESSES" -eq 1 ]; then
   CHILD_PIDS=$(mktemp "${TMPDIR:-/tmp}/repohub-prod-children.XXXXXX")
   trap 'rm -f "$PROCESS_SNAPSHOT" "$CHILD_PIDS"' EXIT
   ps -axo pid=,ppid=,command= > "$PROCESS_SNAPSHOT"
-  grep -E 'RepoHub GUI\.app/Contents/MacOS/repohub-gui|target/.*/repohub-gui|target/debug/repohub-gui|target/release/repohub-gui|[ /]pi( |$)|screencapture' "$PROCESS_SNAPSHOT" | grep -v grep || true
+  grep -E 'Pivan\.app/Contents/MacOS/repohub-gui|target/.*/repohub-gui|target/debug/repohub-gui|target/release/repohub-gui|[ /]pi( |$)|screencapture' "$PROCESS_SNAPSHOT" | grep -v grep || true
 
-  APP_PIDS=$(awk '/RepoHub GUI\.app\/Contents\/MacOS\/repohub-gui|target\/.*\/repohub-gui|target\/debug\/repohub-gui|target\/release\/repohub-gui/ { print $1 }' "$PROCESS_SNAPSHOT")
+  APP_PIDS=$(awk '/Pivan\.app\/Contents\/MacOS\/repohub-gui|target\/.*\/repohub-gui|target\/debug\/repohub-gui|target\/release\/repohub-gui/ { print $1 }' "$PROCESS_SNAPSHOT")
   if [ -n "$APP_PIDS" ]; then
     printf '%s\n' "running_process_trees_start"
     for app_pid in $APP_PIDS; do
@@ -137,12 +137,12 @@ fi
 if [ "$SHOW_GUIDANCE" -eq 1 ]; then
   cat <<'GUIDANCE'
 Screen Recording guidance:
-- If app_path is the default stable path, bundle_identifier is com.repohub.gui,
-  and TeamIdentifier is stable, do not ask the operator to re-add RepoHub
+- If app_path is the default stable path, bundle_identifier is com.pivan.app,
+  and TeamIdentifier is stable, do not ask the operator to re-add Pivan
   just because the script was rebuilt. Re-ask only after an actual screenshot
   denial/failure or a changed app path/signing identity.
 - Task smoke screenshots should use scripts/capture_app_window.sh so the stable
-  production RepoHub app owns capture; dev builds are targets only.
+  production Pivan app owns capture; dev builds are targets only.
 - Target-bundle/raw-binary fallback launches have less durable TCC identity; use
   ./install-prod.sh and ./launch-prod.sh for production screenshot smoke.
 GUIDANCE

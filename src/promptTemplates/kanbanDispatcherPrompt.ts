@@ -6,9 +6,9 @@ import {
   normalizeKanbanStartHitlGates,
 } from "../lib/kanbanSchedulerPolicy";
 
-function buildRepoHubTaskBacklinkBlock(task: TaskSummary) {
+function buildPivanTaskBacklinkBlock(task: TaskSummary) {
   const checklistPath = `${task.path}/${task.latestVersion ?? "v1"}/checklist.md`;
-  return `## RepoHub task\n\n- Task: ${task.id} — ${task.slug}\n- Checklist: ${checklistPath}\n- Task folder: ${task.path}`;
+  return `## Pivan task\n\n- Task: ${task.id} — ${task.slug}\n- Checklist: ${checklistPath}\n- Task folder: ${task.path}`;
 }
 
 export function renderSingleCardDispatcherPrompt({
@@ -40,7 +40,7 @@ export function renderSingleCardDispatcherPrompt({
   const terminalVerifierCommand =
     "python3 scripts/agent/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path> [--pr-json <file>]";
 
-  return `You are the single RepoHub Kanban task-run session for ${task.id} ${task.slug}. Follow AGENTS.md and the canonical RepoHub task workflow. Do not invent a separate Kanban workflow, phase plan, or handoff theater; execute the existing checklist/plan end-to-end in this one visible Pi RPC session when policy allows, and stop only for real blockers/gates.
+  return `You are the single Pivan Kanban task-run session for ${task.id} ${task.slug}. Follow AGENTS.md and the canonical Pivan task workflow. Do not invent a separate Kanban workflow, phase plan, or handoff theater; execute the existing checklist/plan end-to-end in this one visible Pi RPC session when policy allows, and stop only for real blockers/gates.
 
 Task: ${task.id} ${task.slug}
 Task path: ${task.path}
@@ -76,7 +76,7 @@ Run-contract execution notes:
 - Preserve hard task/epic policy gates even when this run contract allows end-to-end execution; for example, E0006 proposed/unapproved harness-improvement tasks cannot execute until approved.
 - For source changes, follow the active task/epic branch, PR, validation, smoke, and release-note policy. For E0007 GUI source changes, prefer the canonical worktree helper before source edits: ${worktreeCommand}. It resolves absolute paths under repos/_worktrees/repohub-gui/, prints branch/base/worktree facts to record in task state, and keeps the primary checkout on main.
 - For workspace-repo (\`km-repo-tasks\`) source changes, create/use a task-scoped worktree under \`repos/_worktrees/km-repo-tasks/<branch>/\` before source edits; keep the primary workspace checkout on \`main\`; do not run \`git checkout -b\` or \`git switch -c\` in the primary workspace checkout; stop if the primary workspace checkout is already off \`main\`.
-- For RepoHub PR creation, prefer the local helper from the task worktree after committing reviewed source changes: ${prHelperCommand}. It must create/update without gh pr create --json, then query metadata with gh pr view --json.
+- For Pivan PR creation, prefer the local helper from the task worktree after committing reviewed source changes: ${prHelperCommand}. It must create/update without gh pr create --json, then query metadata with gh pr view --json.
 - For E0007 GUI source changes, include the required dev-app smoke. When the changed behavior has a visual surface, record a valid screenshot path; repeated screenshot failures are not completion evidence unless there is an explicit operator-approved blocker/fallback with helper diagnostics.
 - When automatic visual smoke captured screenshots, run the PR asset helper from the source worktree before terminalization: ${smokeAssetHelperCommand}. Commit the generated .github/pr-assets/<task-id>/ files and include the printed durable GitHub file-link Markdown in the PR body/comment. The primary screenshot evidence contract is an authenticated github.com/.../blob/main/.github/pr-assets/... link that survives feature-branch cleanup in this private repo; public/raw inline image rendering is not required. Do not use generic local-only/no-upload-target fallback text when a source branch exists and the helper can run; fallback requires helper diagnostics, unavailable PR/source-branch context, no captured screenshot, non-visual scope, explicit operator-approved fallback, or a verified technical limitation plus artifact paths.
 - After each meaningful change or discovery, update trace.md/checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled.
@@ -86,7 +86,7 @@ ${transitionCommand}
 - Use QA when validation/smoke is the durable current state, a selected QA/manual-smoke gate exists, or validation/smoke fails and needs visible routing. Do not add artificial QA churn for instantaneous local validation with no durable wait, gate, or failure.
 - When opening or updating the task PR, include this backlink section so GitHub → task navigation is reliable:
 
-${buildRepoHubTaskBacklinkBlock(task)}
+${buildPivanTaskBacklinkBlock(task)}
 
 Final operator-facing response:
 - End the session with a \`Terminal handoff\` section; this is the operator's fast task-close summary, not a replacement for canonical task-state updates.

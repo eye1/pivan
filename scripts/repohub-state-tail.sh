@@ -1,5 +1,5 @@
 #!/bin/bash
-# Tail the latest RepoHub state log file.
+# Tail the latest Pivan state log file.
 # Usage: ./scripts/repohub-state-tail.sh [N]   (default: last 200 lines)
 #
 # The log only exists in dev builds — empty or missing in production.
@@ -15,7 +15,7 @@ while [ "$WS_ROOT" != "/" ]; do
   WS_ROOT="$(dirname "$WS_ROOT")"
 done
 
-LOG_DIR="$WS_ROOT/.repohub-gui-state-log"
+LOG_DIR="$WS_ROOT/.pivan-state-log"
 LINES="${1:-200}"
 
 if [ ! -d "$LOG_DIR" ]; then

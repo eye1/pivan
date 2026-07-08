@@ -211,21 +211,21 @@ fn get_about_info() -> AboutInfo {
     } else {
         "production"
     };
-    let dev_instance_id = std::env::var("REPOHUB_DEV_INSTANCE_ID").ok().or_else(|| {
+    let dev_instance_id = std::env::var("PIVAN_DEV_INSTANCE_ID").ok().or_else(|| {
         if cfg!(debug_assertions) {
             Some("primary".to_string())
         } else {
             None
         }
     });
-    let dev_port = std::env::var("REPOHUB_DEV_PORT").ok().or_else(|| {
+    let dev_port = std::env::var("PIVAN_DEV_PORT").ok().or_else(|| {
         if cfg!(debug_assertions) {
             Some("1420".to_string())
         } else {
             None
         }
     });
-    let dev_bridge_port = std::env::var("REPOHUB_DEV_BRIDGE_PORT").ok().or_else(|| {
+    let dev_bridge_port = std::env::var("PIVAN_DEV_BRIDGE_PORT").ok().or_else(|| {
         if cfg!(debug_assertions) {
             Some("17654".to_string())
         } else {
@@ -234,13 +234,13 @@ fn get_about_info() -> AboutInfo {
     });
 
     AboutInfo {
-        app_name: "RepoHub".to_string(),
+        app_name: "Pivan".to_string(),
         package_name: env!("CARGO_PKG_NAME").to_string(),
-        version: option_env!("REPOHUB_APP_VERSION")
+        version: option_env!("PIVAN_APP_VERSION")
             .unwrap_or(env!("CARGO_PKG_VERSION"))
             .to_string(),
         build_mode: build_mode.to_string(),
-        commit_sha: option_env!("REPOHUB_GIT_SHA")
+        commit_sha: option_env!("PIVAN_GIT_SHA")
             .or(option_env!("GIT_COMMIT_SHA"))
             .or(option_env!("VERGEN_GIT_SHA"))
             .map(str::to_string),
@@ -698,7 +698,7 @@ fn pi_rpc_send_raw_inner<R: Runtime>(
                 return Ok(());
             }
             "get_commands" => {
-                // Emit RepoHub command docs from .agents/commands/ before forwarding to pi.
+                // Emit Pivan command docs from .agents/commands/ before forwarding to pi.
                 // Pi's response (extensions) arrives separately via the event loop.
                 if let Ok(ws_root) = crate::workspace_ops::current_workspace_root() {
                     let ws_path = std::path::Path::new(&ws_root);
@@ -901,7 +901,7 @@ fn build_app_menu<R: Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<tauri:
     #[cfg(target_os = "macos")]
     {
         let about_item =
-            tauri::menu::MenuItemBuilder::with_id("show-about", "About RepoHub").build(app)?;
+            tauri::menu::MenuItemBuilder::with_id("show-about", "About Pivan").build(app)?;
         let app_submenu = tauri::menu::SubmenuBuilder::new(app, &app.package_info().name)
             .item(&about_item)
             .separator()
@@ -952,12 +952,12 @@ fn setup_app_runtime(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Err
         start_workspace_runtime(&app.handle().clone(), &workspace_root)?;
     } else {
         eprintln!(
-            "RepoHub starting without a resolved km-repo-tasks workspace; setup wizard will guide connection."
+            "Pivan starting without a resolved km-repo-tasks workspace; setup wizard will guide connection."
         );
     }
 
     // Whisper is loaded lazily on first dictation start and unloaded on
-    // stop. Preloading added ~500 MB to every RepoHub session even when
+    // stop. Preloading added ~500 MB to every Pivan session even when
     // the microphone was never used.
     dev_bridge::start(app.handle().clone());
     Ok(())

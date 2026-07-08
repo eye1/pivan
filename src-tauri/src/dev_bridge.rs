@@ -36,10 +36,10 @@ pub(crate) fn start<R: Runtime>(app: AppHandle<R>) {
     if mode == BridgeMode::Disabled {
         return;
     }
-    let port = std::env::var("REPOHUB_DEV_BRIDGE_PORT")
-        .or_else(|_| std::env::var("REPOHUB_SMOKE_BRIDGE_PORT"))
-        .or_else(|_| std::env::var("REPOHUB_CAPTURE_BRIDGE_PORT"))
-        .or_else(|_| std::env::var("REPOHUB_PROD_BRIDGE_PORT"))
+    let port = std::env::var("PIVAN_DEV_BRIDGE_PORT")
+        .or_else(|_| std::env::var("PIVAN_SMOKE_BRIDGE_PORT"))
+        .or_else(|_| std::env::var("PIVAN_CAPTURE_BRIDGE_PORT"))
+        .or_else(|_| std::env::var("PIVAN_PROD_BRIDGE_PORT"))
         .ok()
         .and_then(|raw| raw.parse::<u16>().ok())
         .unwrap_or(DEFAULT_PORT);
@@ -73,9 +73,9 @@ enum BridgeMode {
 }
 
 fn bridge_mode_for_current_env() -> BridgeMode {
-    let dev_bridge = std::env::var("REPOHUB_DEV_BRIDGE").ok();
-    let smoke_bridge = std::env::var("REPOHUB_SMOKE_BRIDGE").ok();
-    let capture_bridge = std::env::var("REPOHUB_CAPTURE_BRIDGE").ok();
+    let dev_bridge = std::env::var("PIVAN_DEV_BRIDGE").ok();
+    let smoke_bridge = std::env::var("PIVAN_SMOKE_BRIDGE").ok();
+    let capture_bridge = std::env::var("PIVAN_CAPTURE_BRIDGE").ok();
     bridge_mode_for_env(
         cfg!(debug_assertions),
         dev_bridge.as_deref(),
@@ -262,7 +262,7 @@ fn handle_request<R: Runtime>(
     if mode == BridgeMode::CaptureOnly && !is_capture_only_safe_command(&command_type) {
         return Err((
             403,
-            "production capture bridge accepts only capture-self and ui-profiler-* diagnostics; launch with REPOHUB_SMOKE_BRIDGE=1 for full smoke control commands".to_string(),
+            "production capture bridge accepts only capture-self and ui-profiler-* diagnostics; launch with PIVAN_SMOKE_BRIDGE=1 for full smoke control commands".to_string(),
         ));
     }
 

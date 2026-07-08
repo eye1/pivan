@@ -18,7 +18,7 @@ function initGitRepo(repoPath: string) {
   mkdirSync(repoPath, { recursive: true });
   execFileSync("git", ["init", "-b", "main"], { cwd: repoPath });
   execFileSync("git", ["config", "user.email", "test@example.invalid"], { cwd: repoPath });
-  execFileSync("git", ["config", "user.name", "RepoHub Test"], { cwd: repoPath });
+  execFileSync("git", ["config", "user.name", "Pivan Test"], { cwd: repoPath });
   writeFileSync(resolve(repoPath, "README.md"), "# fixture\n");
   execFileSync("git", ["add", "README.md"], { cwd: repoPath });
   execFileSync("git", ["commit", "-m", "fixture"], { cwd: repoPath });
@@ -42,7 +42,7 @@ function worktreeCleanupFixture(prefix: string) {
   return { harnessRoot, primaryRepo, worktreeRoot, registered, stale, preservedGit };
 }
 
-describe("RepoHub task helper scripts", () => {
+describe("Pivan task helper scripts", () => {
   it("dry-runs an absolute canonical worktree outside the primary source repo", () => {
     const harnessRoot = tempHarness("repohub-task-worktree-");
     const result = spawnSync(
@@ -74,7 +74,7 @@ describe("RepoHub task helper scripts", () => {
     mkdirSync(primaryRepo, { recursive: true });
     execFileSync("git", ["init", "-b", "main"], { cwd: primaryRepo });
     execFileSync("git", ["config", "user.email", "test@example.invalid"], { cwd: primaryRepo });
-    execFileSync("git", ["config", "user.name", "RepoHub Test"], { cwd: primaryRepo });
+    execFileSync("git", ["config", "user.name", "Pivan Test"], { cwd: primaryRepo });
     writeFileSync(resolve(primaryRepo, "README.md"), "# fixture\n");
     execFileSync("git", ["add", "README.md"], { cwd: primaryRepo });
     execFileSync("git", ["commit", "-m", "fixture"], { cwd: primaryRepo });
@@ -191,7 +191,7 @@ describe("RepoHub task helper scripts", () => {
         "--task",
         "T256",
         "--repo",
-        "spletnik/repohub-gui",
+        "OWNER/repohub-gui",
         "--head",
         "e0007-t256-cockpit-general-tab-icon-polish",
         "--label",
@@ -207,10 +207,10 @@ describe("RepoHub task helper scripts", () => {
     expect(existsSync(assetPath)).toBe(true);
     expect(result.stdout).toContain(".github/pr-assets/T256/01-general-icon-smoke.png");
     expect(result.stdout).toContain(
-      "Durable Markdown: [General icon smoke](https://github.com/spletnik/repohub-gui/blob/main/.github/pr-assets/T256/01-general-icon-smoke.png)",
+      "Durable Markdown: [General icon smoke](https://github.com/OWNER/repohub-gui/blob/main/.github/pr-assets/T256/01-general-icon-smoke.png)",
     );
     expect(result.stdout).toContain(
-      "Source-branch preview: [General icon smoke preview](https://github.com/spletnik/repohub-gui/blob/e0007-t256-cockpit-general-tab-icon-polish/.github/pr-assets/T256/01-general-icon-smoke.png)",
+      "Source-branch preview: [General icon smoke preview](https://github.com/OWNER/repohub-gui/blob/e0007-t256-cockpit-general-tab-icon-polish/.github/pr-assets/T256/01-general-icon-smoke.png)",
     );
     expect(result.stdout).not.toContain("raw.githubusercontent.com");
   });
@@ -235,9 +235,9 @@ describe("RepoHub task helper scripts", () => {
         "--head",
         "e0007-t228-repohub-gui-worktree-pr-helpers",
         "--title",
-        "T228 — RepoHub worktree and PR helpers",
+        "T228 — Pivan worktree and PR helpers",
         "--body",
-        "RepoHub task PR",
+        "Pivan task PR",
       ],
       { encoding: "utf8" },
     );

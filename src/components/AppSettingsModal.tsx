@@ -74,7 +74,7 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
     try {
       const path = await pickWorkspaceRoot();
       if (!path) {
-        setWorkspaceActionMessage("Choose a workspace folder to switch RepoHub.");
+        setWorkspaceActionMessage("Choose a workspace folder to switch Pivan.");
         return;
       }
       await dispatch(switchWorkspaceSelection({ path })).unwrap();
@@ -92,9 +92,9 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
     setWorkspaceActionBusy(true);
     setWorkspaceActionMessage(null);
     try {
-      const parentPath = await pickDirectory("Choose destination folder for new RepoHub workspace");
+      const parentPath = await pickDirectory("Choose destination folder for new Pivan workspace");
       if (!parentPath) {
-        setWorkspaceActionMessage("Choose a destination folder for the new RepoHub workspace.");
+        setWorkspaceActionMessage("Choose a destination folder for the new Pivan workspace.");
         return;
       }
       const targetPath = joinPath(parentPath, lastPathSegment(workspaceRoot));
@@ -158,12 +158,12 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
       >
         <div className="app-settings-scroll-body">
           <div className="dialog-hero app-settings-hero">
-            <span className="dialog-eyebrow">RepoHub GUI</span>
+            <span className="dialog-eyebrow">Pivan</span>
             <h2 id="app-settings-title" className="hero-title modal-title">
               App Settings
             </h2>
             <p className="app-settings-intro">
-              Restart-persistent RepoHub preferences and AI session readiness. Changes apply
+              Restart-persistent Pivan preferences and AI session readiness. Changes apply
               immediately.
             </p>
           </div>
@@ -243,7 +243,7 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
                   {workspaceActionsBlocked
                     ? `Workspace switching and creation are blocked while ${activePiSessionCount} GUI Pi session${activePiSessionCount === 1 ? "" : "s"} are registered. Close Pi session tabs first.`
                     : workspaceRoot
-                      ? `RepoHub remembers ${workspaceRoot} across restarts. Switch to another workspace or create a fresh local workspace.`
+                      ? `Pivan remembers ${workspaceRoot} across restarts. Switch to another workspace or create a fresh local workspace.`
                       : "No workspace selected yet. Choose an existing workspace or create a fresh local workspace."}
                 </span>
               </span>

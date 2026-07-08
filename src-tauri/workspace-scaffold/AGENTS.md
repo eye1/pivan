@@ -6,7 +6,7 @@
 
 ## Operational skills and retained commands — USE THESE
 
-Core RepoHub task/epic/state/conflict guidance lives in `.agents/skills/` as the canonical Agent Skills layout. Retained operator-facing command docs live in `.agents/commands/` only for `rh-hygiene` and `rh-research`.
+Core Pivan task/epic/state/conflict guidance lives in `.agents/skills/` as the canonical Agent Skills layout. Retained operator-facing command docs live in `.agents/commands/` only for `rh-hygiene` and `rh-research`.
 
 ### Baseline skill reads for traceability
 
@@ -36,7 +36,7 @@ The task-state sweep is not optional at natural breakpoints — it is **mandator
 | `tmp/`          | One-shot temp scripts, downloads, WIP — NOT committed as permanent tooling                                                                                 |
 | `audits/`       | Dated audit artifacts (e.g. `2026-04-07-001.md`)                                                                                                          |
 | `reports/`      | Dated report artifacts (e.g. `2026-04-09-001.md`)                                                                                                         |
-| `repohub-gui/` | Pointer to the dedicated RepoHub GUI source repo. Local source clone convention: `repos/repohub-gui`                                                        |
+| `repohub-gui/` | Pointer to the dedicated Pivan source repo. Local source clone convention: `repos/repohub-gui`                                                        |
 
 ### Task folder structure
 

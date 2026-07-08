@@ -16,7 +16,7 @@ const COCKPIT_TAB_INDEX = {
 
 function parseArgs(argv) {
   const options = {
-    port: Number(process.env.REPOHUB_DEV_BRIDGE_PORT || process.env.REPOHUB_SMOKE_BRIDGE_PORT || 17654),
+    port: Number(process.env.PIVAN_DEV_BRIDGE_PORT || process.env.PIVAN_SMOKE_BRIDGE_PORT || 17654),
     out: "tmp/memory-retention-smoke.json",
     settleMs: 750,
     diffPath: "",
@@ -29,7 +29,7 @@ function parseArgs(argv) {
     else if (arg === "--settle-ms") options.settleMs = Number(args.shift());
     else if (arg === "--diff-path") options.diffPath = args.shift() || "";
     else if (arg === "--help" || arg === "-h") {
-      console.log(`Usage: node scripts/memory_retention_smoke.mjs [--port <port>] [--out <path>] [--diff-path <path>] [--settle-ms <ms>]\n\nRecords memory + DOM/surface proxies via the RepoHub dev bridge while switching\nCockpit Session/General/AI Trace/Diff and optional editor diff surfaces.`);
+      console.log(`Usage: node scripts/memory_retention_smoke.mjs [--port <port>] [--out <path>] [--diff-path <path>] [--settle-ms <ms>]\n\nRecords memory + DOM/surface proxies via the Pivan dev bridge while switching\nCockpit Session/General/AI Trace/Diff and optional editor diff surfaces.`);
       process.exit(0);
     } else throw new Error(`unknown argument: ${arg}`);
   }

@@ -36,19 +36,19 @@ const FALLBACK_CLONE_REMOTE_OPTIONS: WorkspaceCloneRemoteOption[] = [
   {
     id: "ssh",
     label: "SSH (default)",
-    remote: "git@github.com:spletnik/km-repo-tasks.git",
+    remote: "git@github.com:OWNER/km-repo-tasks.git",
     isDefault: true,
   },
   {
     id: "https",
     label: "HTTPS",
-    remote: "https://github.com/spletnik/km-repo-tasks.git",
+    remote: "https://github.com/OWNER/km-repo-tasks.git",
     isDefault: false,
   },
 ];
 
 const UNIFIED_INSTALLER_DOCS_URL =
-  "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks";
+  "https://github.com/OWNER/repohub-gui#new-machine-install-with-km-repo-tasks";
 
 type WorkspaceSetupWizardProps = {
   onWorkspaceReady: (summary: WorkspaceSummary) => void;
@@ -175,7 +175,7 @@ function PrerequisitePanel({
           <h2>Make setup failures actionable</h2>
           <p>
             Checks are read-only, bounded, and retryable. Missing software should be handled by the
-            one-step Install RepoHub.pkg path first, then rechecked here.
+            one-step Install Pivan.pkg path first, then rechecked here.
           </p>
         </div>
         <button type="button" className="secondary-button" onClick={onRetry} disabled={busy}>
@@ -185,13 +185,13 @@ function PrerequisitePanel({
       {requiredFailures > 0 ? (
         <div className="workspace-setup-message warning">
           {requiredFailures} required check{requiredFailures === 1 ? "" : "s"} need action before
-          RepoHub can run reliably.
+          Pivan can run reliably.
         </div>
       ) : null}
       <div className="workspace-setup-message">
-        Run the one-step <strong>Install RepoHub.pkg</strong> installer to install RepoHub GUI and
-        set up Git, GitHub CLI, Node/npm, Python 3, and Pi in one flow. Authentication remains
-        interactive and operator-owned; retry these checks after the installer finishes.
+        Run the one-step <strong>Install Pivan.pkg</strong> installer to install Pivan and set up
+        Git, GitHub CLI, Node/npm, Python 3, and Pi in one flow. Authentication remains interactive
+        and operator-owned; retry these checks after the installer finishes.
         <button
           type="button"
           className="secondary-button inline-action"
@@ -325,7 +325,7 @@ export function WorkspaceSetupWizard({
   const displayedCommand = useMemo(() => {
     if (clonePlan) return formatCommand(clonePlan.command);
     if (setupState) return formatCommand(setupState.cloneCommand);
-    return "git clone git@github.com:spletnik/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks";
+    return "git clone git@github.com:OWNER/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks";
   }, [clonePlan, setupState]);
 
   const activeWorkspaceForChecks = validation?.valid ? selectedPath : setupState?.workspaceRoot;
@@ -378,7 +378,7 @@ export function WorkspaceSetupWizard({
     try {
       const path = await pickWorkspaceRoot();
       if (!path) {
-        setMessage("Choose a folder to validate an existing RepoHub workspace.");
+        setMessage("Choose a folder to validate an existing Pivan workspace.");
         return;
       }
       setSelectedPath(path);
@@ -498,7 +498,7 @@ export function WorkspaceSetupWizard({
     setMessage(
       plan.canCreate
         ? "Review the scaffold summary, then confirm only if this empty destination is correct."
-        : "Scaffold destination needs attention before RepoHub can create files.",
+        : "Scaffold destination needs attention before Pivan can create files.",
     );
   };
 
@@ -506,7 +506,7 @@ export function WorkspaceSetupWizard({
     setBusy(true);
     setMessage(null);
     try {
-      const parentPath = await pickDirectory("Choose destination folder for new RepoHub workspace");
+      const parentPath = await pickDirectory("Choose destination folder for new Pivan workspace");
       if (!parentPath) {
         setMessage("Choose a destination folder before reviewing the workspace scaffold.");
         return;
@@ -558,10 +558,10 @@ export function WorkspaceSetupWizard({
         <header className="workspace-setup-hero">
           <div>
             <div className="workspace-setup-eyebrow">First-run setup</div>
-            <h1>Set up RepoHub in a few safe steps</h1>
+            <h1>Set up Pivan in a few safe steps</h1>
             <p>
               Connect the <code>km-repo-tasks</code> workspace, review local prerequisites, and
-              confirm Pi is ready before starting an AI-backed RepoHub session.
+              confirm Pi is ready before starting an AI-backed Pivan session.
             </p>
           </div>
           <ol className="workspace-setup-steps" aria-label="Setup steps">
@@ -576,12 +576,12 @@ export function WorkspaceSetupWizard({
             <div className="workspace-setup-eyebrow">Startup readiness gate</div>
             <h2>
               {startupReadiness.ready
-                ? "Ready to open RepoHub"
+                ? "Ready to open Pivan"
                 : "Readiness checks must pass before startup"}
             </h2>
             <p>
-              RepoHub checks workspace, Git/GitHub, Pi RPC/model readiness, and harness validation
-              on every launch. Missing software routes to the one-step Install RepoHub.pkg path;
+              Pivan checks workspace, Git/GitHub, Pi RPC/model readiness, and harness validation on
+              every launch. Missing software routes to the one-step Install Pivan.pkg path;
               auth/model setup stays interactive. Warning-only Python, Node.js, and npm checks stay
               visible but do not block startup.
             </p>
@@ -639,9 +639,9 @@ export function WorkspaceSetupWizard({
                 <div className="workspace-setup-step-badge">1</div>
                 <div>
                   <div className="workspace-setup-eyebrow">Workspace</div>
-                  <h2>Connect your RepoHub workspace</h2>
+                  <h2>Connect your Pivan workspace</h2>
                   <p>
-                    RepoHub stores task state, commands, scripts, and harness rules in the versioned{" "}
+                    Pivan stores task state, commands, scripts, and harness rules in the versioned{" "}
                     <code>km-repo-tasks</code> checkout.
                   </p>
                 </div>
@@ -681,7 +681,7 @@ export function WorkspaceSetupWizard({
                       <h3>Pick the existing workspace folder</h3>
                       <p>
                         Use the native folder picker and select the <code>km-repo-tasks</code>
-                        checkout. RepoHub validates the folder markers before enabling connect.
+                        checkout. Pivan validates the folder markers before enabling connect.
                       </p>
                     </div>
                     <button
@@ -723,9 +723,9 @@ export function WorkspaceSetupWizard({
                 <div className="workspace-setup-panel">
                   <div className="workspace-picker-card">
                     <div>
-                      <h3>Pick where RepoHub should clone</h3>
+                      <h3>Pick where Pivan should clone</h3>
                       <p>
-                        Choose the destination parent folder. RepoHub will create the{" "}
+                        Choose the destination parent folder. Pivan will create the{" "}
                         <code>km-repo-tasks</code> folder there and show the exact git command
                         before cloning.
                       </p>
@@ -803,11 +803,10 @@ export function WorkspaceSetupWizard({
                 <div className="workspace-setup-panel">
                   <div className="workspace-picker-card">
                     <div>
-                      <h3>Create a fresh local RepoHub workspace</h3>
+                      <h3>Create a fresh local Pivan workspace</h3>
                       <p>
-                        Choose an empty or nonexistent destination. RepoHub copies the
-                        app-maintained scaffold, initializes local git, and does not configure a
-                        remote.
+                        Choose an empty or nonexistent destination. Pivan copies the app-maintained
+                        scaffold, initializes local git, and does not configure a remote.
                       </p>
                     </div>
                     <button

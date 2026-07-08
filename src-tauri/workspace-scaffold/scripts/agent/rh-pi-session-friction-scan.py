@@ -85,7 +85,7 @@ CORRECTION_RE = re.compile(
 # User messages that are boilerplate task briefs / templates, not operator
 # interjections. Used to suppress false-positive correction matches.
 BOILERPLATE_RE = re.compile(
-    r"^(You are (a|the) RepoHub|Questionnaire answers|You are the single RepoHub)",
+    r"^(You are (a|the) Pivan|Questionnaire answers|You are the single Pivan)",
     re.IGNORECASE,
 )
 # Real operator corrections are short directives, not long prompts.

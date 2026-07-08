@@ -1,14 +1,14 @@
 #!/bin/bash
-# Bootstrap/check a RepoHub workstation.
-# Default profile is for normal operators who use an installed RepoHub GUI app
-# while developing other repos. RepoHub GUI source/build checks are opt-in.
+# Bootstrap/check a Pivan workstation.
+# Default profile is for normal operators who use an installed Pivan app
+# while developing other repos. Pivan source/build checks are opt-in.
 # Bash 3.2 compatible.
 set -u
 
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd -P)
-GUI_REMOTE="${REPOHUB_GUI_REMOTE:-git@github.com:spletnik/repohub-gui.git}"
-GUI_PATH="${REPOHUB_GUI_PATH:-$ROOT_DIR/repos/repohub-gui}"
-APP_PATH="${REPOHUB_PROD_APP_PATH:-$HOME/Applications/RepoHub GUI.app}"
+GUI_REMOTE="${PIVAN_GUI_REMOTE:-git@github.com:OWNER/repohub-gui.git}"
+GUI_PATH="${PIVAN_GUI_PATH:-$ROOT_DIR/repos/repohub-gui}"
+APP_PATH="${PIVAN_PROD_APP_PATH:-$HOME/Applications/Pivan.app}"
 GUI_DEV=0
 DO_CLONE=0
 DO_NPM_CI=0
@@ -22,28 +22,28 @@ Usage: scripts/bootstrap/bootstrap-repohub-machine.sh [options]
 
 Default: operator profile (lightweight)
   - checks the km-repo-tasks harness workspace
-  - checks Git, pi, optional gh, and the installed RepoHub GUI.app path
+  - checks Git, pi, optional gh, and the installed Pivan.app path
   - does NOT require the repohub-gui source repo, Node/npm, Rust/Cargo, Tauri,
     or Xcode build tooling
 
 GUI contributor/source-build profile is opt-in.
 
 Options:
-  --gui-dev             Also check RepoHub GUI source/build prerequisites
+  --gui-dev             Also check Pivan source/build prerequisites
   --clone-gui           Clone repohub-gui into repos/repohub-gui if missing (implies --gui-dev)
   --install-gui-deps    Run npm ci in the GUI repo (implies --gui-dev)
   --install-prod        Build/install production app from GUI source (implies --gui-dev)
   --no-sign             With --install-prod, skip codesigning
-  --app-path PATH       Installed RepoHub GUI.app path (default: ~/Applications/RepoHub GUI.app)
+  --app-path PATH       Installed Pivan.app path (default: ~/Applications/Pivan.app)
   --gui-path PATH       Override GUI source clone path
   --gui-remote URL      Override GUI remote URL
   -h, --help            Show this help
 
 Environment:
-  REPOHUB_PROD_APP_PATH         Same as --app-path
-  REPOHUB_GUI_PATH              Same as --gui-path
-  REPOHUB_GUI_REMOTE            Same as --gui-remote
-  REPOHUB_CODESIGN_IDENTITY     Passed through to repohub-gui/install-prod.sh
+  PIVAN_PROD_APP_PATH         Same as --app-path
+  PIVAN_GUI_PATH              Same as --gui-path
+  PIVAN_GUI_REMOTE            Same as --gui-remote
+  PIVAN_CODESIGN_IDENTITY     Passed through to repohub-gui/install-prod.sh
 USAGE
 }
 
@@ -130,7 +130,7 @@ optional_command() {
   fi
 }
 
-info "RepoHub bootstrap"
+info "Pivan bootstrap"
 echo "Harness root:       $ROOT_DIR"
 echo "Installed GUI app:  $APP_PATH"
 echo "GUI source path:    $GUI_PATH"
@@ -155,10 +155,10 @@ if command -v gh >/dev/null 2>&1; then
 fi
 
 if [ -d "$APP_PATH" ]; then
-  ok "Installed RepoHub GUI app found"
+  ok "Installed Pivan app found"
 else
-  warn "Installed RepoHub GUI app not found at $APP_PATH"
-  warn "Normal operators can install a prebuilt RepoHub GUI.app/DMG; source build is only needed with --gui-dev/--install-prod"
+  warn "Installed Pivan app not found at $APP_PATH"
+  warn "Normal operators can install a prebuilt Pivan.app/DMG; source build is only needed with --gui-dev/--install-prod"
 fi
 
 if [ "$GUI_DEV" -eq 1 ]; then
@@ -173,7 +173,7 @@ if [ "$GUI_DEV" -eq 1 ]; then
     if [ "$NODE_MAJOR" = "22" ]; then
       ok "Node major version is 22"
     else
-      warn "Node major version is $NODE_MAJOR; RepoHub GUI CI uses Node 22"
+      warn "Node major version is $NODE_MAJOR; Pivan CI uses Node 22"
     fi
   fi
 
@@ -228,13 +228,13 @@ if [ "$GUI_DEV" -eq 1 ]; then
     fi
 
     if [ "$DO_INSTALL_PROD" -eq 1 ]; then
-      info "Installing RepoHub GUI production app from source"
+      info "Installing Pivan production app from source"
       if [ "$NO_SIGN" -eq 1 ]; then
         (cd "$GUI_PATH" && ./install-prod.sh --no-sign) || exit 1
-      elif [ -n "${REPOHUB_CODESIGN_IDENTITY:-}" ]; then
-        (cd "$GUI_PATH" && REPOHUB_CODESIGN_IDENTITY="$REPOHUB_CODESIGN_IDENTITY" ./install-prod.sh) || exit 1
+      elif [ -n "${PIVAN_CODESIGN_IDENTITY:-}" ]; then
+        (cd "$GUI_PATH" && PIVAN_CODESIGN_IDENTITY="$PIVAN_CODESIGN_IDENTITY" ./install-prod.sh) || exit 1
       elif [ -n "${IDENTITY:-}" ]; then
-        (cd "$GUI_PATH" && REPOHUB_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh) || exit 1
+        (cd "$GUI_PATH" && PIVAN_CODESIGN_IDENTITY="$IDENTITY" ./install-prod.sh) || exit 1
       else
         (cd "$GUI_PATH" && ./install-prod.sh --no-sign) || exit 1
       fi
@@ -250,7 +250,7 @@ cat <<EOF
 cd "$ROOT_DIR"
 pi
 
-# Launch installed RepoHub GUI app (operator profile)
+# Launch installed Pivan app (operator profile)
 KM_REPO_TASKS_ROOT="$ROOT_DIR" open -n "$APP_PATH"
 EOF
 
@@ -265,7 +265,7 @@ KM_REPO_TASKS_ROOT="$ROOT_DIR" ./launch-dev.sh
 cd "$GUI_PATH"
 IDENTITY=\$(security find-identity -v -p codesigning | awk -F '\"' '/Apple Development/ {print \$2; exit}')
 if [ -n "\$IDENTITY" ]; then
-  REPOHUB_CODESIGN_IDENTITY="\$IDENTITY" ./install-prod.sh
+  PIVAN_CODESIGN_IDENTITY="\$IDENTITY" ./install-prod.sh
 else
   ./install-prod.sh --no-sign
 fi

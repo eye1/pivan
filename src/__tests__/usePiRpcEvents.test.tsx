@@ -126,7 +126,7 @@ const pendingPromptRef = { current: null as string | null };
 
 describe("usePiRpcEvents", () => {
   beforeEach(() => {
-    vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "1");
+    vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "1");
     pendingPromptRef.current = null;
     vi.clearAllMocks();
     Object.keys(handlers).forEach((key) => delete handlers[key]);
@@ -540,7 +540,7 @@ describe("usePiRpcEvents", () => {
   });
 
   it("does not run native Pi git sync by default in dev builds", async () => {
-    vi.stubEnv("VITE_REPOHUB_DEV_NATIVE_GIT_SYNC", "");
+    vi.stubEnv("VITE_PIVAN_DEV_NATIVE_GIT_SYNC", "");
     vi.useFakeTimers();
     const dispatch = vi.fn();
     const setters = makeSetters();

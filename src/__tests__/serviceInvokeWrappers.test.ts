@@ -115,9 +115,9 @@ describe("service invoke wrappers", () => {
     mockDialogOpen.mockResolvedValueOnce("/picked-parent");
     mockInvoke.mockResolvedValueOnce({ root: "/ws", epics: [], repos: [] });
     mockInvoke.mockResolvedValueOnce({
-      remote: "git@github.com:spletnik/km-repo-tasks.git",
+      remote: "git@github.com:OWNER/km-repo-tasks.git",
       targetPath: "/ws",
-      command: ["git", "clone", "git@github.com:spletnik/km-repo-tasks.git", "/ws"],
+      command: ["git", "clone", "git@github.com:OWNER/km-repo-tasks.git", "/ws"],
       canClone: true,
       errors: [],
     });
@@ -165,16 +165,16 @@ describe("service invoke wrappers", () => {
       repos: [],
     });
     await expect(
-      prepareWorkspaceClone("/ws", "git@github.com:spletnik/km-repo-tasks.git"),
+      prepareWorkspaceClone("/ws", "git@github.com:OWNER/km-repo-tasks.git"),
     ).resolves.toEqual({
-      remote: "git@github.com:spletnik/km-repo-tasks.git",
+      remote: "git@github.com:OWNER/km-repo-tasks.git",
       targetPath: "/ws",
-      command: ["git", "clone", "git@github.com:spletnik/km-repo-tasks.git", "/ws"],
+      command: ["git", "clone", "git@github.com:OWNER/km-repo-tasks.git", "/ws"],
       canClone: true,
       errors: [],
     });
     await expect(
-      cloneWorkspace("/ws", true, "git@github.com:spletnik/km-repo-tasks.git"),
+      cloneWorkspace("/ws", true, "git@github.com:OWNER/km-repo-tasks.git"),
     ).resolves.toEqual({ root: "/ws", epics: [], repos: [] });
     await expect(prepareWorkspaceScaffold("/new-ws")).resolves.toEqual({
       targetPath: "/new-ws",
@@ -222,11 +222,11 @@ describe("service invoke wrappers", () => {
     expect(mockInvoke).toHaveBeenNthCalledWith(5, "select_workspace_root", { path: "/ws" });
     expect(mockInvoke).toHaveBeenNthCalledWith(6, "prepare_workspace_clone", {
       targetPath: "/ws",
-      remote: "git@github.com:spletnik/km-repo-tasks.git",
+      remote: "git@github.com:OWNER/km-repo-tasks.git",
     });
     expect(mockInvoke).toHaveBeenNthCalledWith(7, "clone_workspace", {
       targetPath: "/ws",
-      remote: "git@github.com:spletnik/km-repo-tasks.git",
+      remote: "git@github.com:OWNER/km-repo-tasks.git",
       confirmed: true,
     });
     expect(mockInvoke).toHaveBeenNthCalledWith(8, "prepare_workspace_scaffold", {

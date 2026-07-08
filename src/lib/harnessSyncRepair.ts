@@ -63,9 +63,9 @@ export function buildHarnessSyncRepairPrompt({
   ];
 
   return [
-    "You are a RepoHub harness-sync repair Pi session launched from the RepoHub GUI toolbar indicator.",
+    "You are a Pivan harness-sync repair Pi session launched from the Pivan toolbar indicator.",
     "",
-    "Goal: diagnose and resolve the harness/control checkout sync drift on a best-effort basis while following AGENTS.md and the canonical RepoHub task workflow.",
+    "Goal: diagnose and resolve the harness/control checkout sync drift on a best-effort basis while following AGENTS.md and the canonical Pivan task workflow.",
     "",
     ...diagnostics,
     "",
@@ -78,6 +78,6 @@ export function buildHarnessSyncRepairPrompt({
     "5. If you find conflicts, unsafe branch state, missing credentials/network, failed guardrails needing judgment, or any protected-branch/deploy/bypass gate, stop and report the blocker instead of forcing a repair.",
     "6. Keep diagnostics bounded: summarize status, changed paths/counts, commands, and outcomes; do not paste file contents, diffs, secrets, or unbounded logs into the conversation.",
     "",
-    "Begin by confirming the active workspace root, branch/upstream/ahead/behind counts, dirty files, and whether RepoHub native sync is still pending. Then repair what is safe and record the exact outcome and next gate.",
+    "Begin by confirming the active workspace root, branch/upstream/ahead/behind counts, dirty files, and whether Pivan native sync is still pending. Then repair what is safe and record the exact outcome and next gate.",
   ].join("\n");
 }

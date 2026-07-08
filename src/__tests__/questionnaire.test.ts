@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatQuestionnaireAnswers,
   parseQuestionnairePayload,
-  parseRepoHubQuestionnaireMessageParts,
+  parsePivanQuestionnaireMessageParts,
 } from "../lib/questionnaire";
 
 const tracePayload = {
@@ -21,9 +21,8 @@ const tracePayload = {
 };
 
 function firstProtocolPayload(message: string) {
-  return parseRepoHubQuestionnaireMessageParts(message)?.find(
-    (part) => part.type === "questionnaire",
-  )?.payload;
+  return parsePivanQuestionnaireMessageParts(message)?.find((part) => part.type === "questionnaire")
+    ?.payload;
 }
 
 describe("questionnaire helpers", () => {
@@ -44,7 +43,7 @@ describe("questionnaire helpers", () => {
     });
   });
 
-  it("parses RepoHub questionnaire protocol blocks from assistant messages", () => {
+  it("parses Pivan questionnaire protocol blocks from assistant messages", () => {
     expect(
       firstProtocolPayload(
         `Please answer:\n\n~~~json\n${JSON.stringify({
@@ -74,7 +73,7 @@ describe("questionnaire helpers", () => {
     );
   });
 
-  it("parses a confirmation-style RepoHub questionnaire convention", () => {
+  it("parses a confirmation-style Pivan questionnaire convention", () => {
     expect(
       firstProtocolPayload(
         `~~~json\n${JSON.stringify({

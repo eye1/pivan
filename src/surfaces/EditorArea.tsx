@@ -758,8 +758,8 @@ export function EditorArea() {
             <button
               className={`editor-action-btn${showAbout ? " active" : ""}`}
               onClick={() => setShowAbout(true)}
-              title="About RepoHub"
-              aria-label="About RepoHub"
+              title="About Pivan"
+              aria-label="About Pivan"
             >
               ⓘ
             </button>

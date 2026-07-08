@@ -14,7 +14,7 @@ Recognize task-local `vN/friction.md` as harness/task-state for the auto-commit 
 - Format, lint, clippy all clean
 - No visual surface change — no dev-app screenshot required
 
-## RepoHub task
+## Pivan task
 
 - Task: T388 — friction-md-harness-autocommit
 - Checklist: /Users/eyeone/IdeaProjects/km-repo-tasks/epics/E0007-repohub-gui/T388-friction-md-harness-autocommit/v1/checklist.md

@@ -142,7 +142,7 @@ fn now_iso_string() -> String {
 
 fn gh_not_found_message(action: &str) -> String {
     format!(
-        "GitHub CLI (`gh`) is not installed or could not be found by RepoHub while trying to run {action}. Install and authenticate GitHub CLI for PR/CI monitoring: `{GH_INSTALL_AUTH_COMMAND}`."
+        "GitHub CLI (`gh`) is not installed or could not be found by Pivan while trying to run {action}. Install and authenticate GitHub CLI for PR/CI monitoring: `{GH_INSTALL_AUTH_COMMAND}`."
     )
 }
 
@@ -157,7 +157,7 @@ fn gh_spawn_error_message(
             "Failed to run {action}: {error}. GitHub CLI was resolved at `{path}` from the app PATH. Run `{GH_AUTH_COMMAND}` and check network/Git availability if the problem persists."
         ),
         ExecResolution::KnownLocation(path) => format!(
-            "Failed to run {action}: {error}. GitHub CLI was found at `{path}` outside the app launch PATH and RepoHub injected its augmented PATH for the child process. Run `{GH_AUTH_COMMAND}` and check network/Git availability if the problem persists."
+            "Failed to run {action}: {error}. GitHub CLI was found at `{path}` outside the app launch PATH and Pivan injected its augmented PATH for the child process. Run `{GH_AUTH_COMMAND}` and check network/Git availability if the problem persists."
         ),
     }
 }

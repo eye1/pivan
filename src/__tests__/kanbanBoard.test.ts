@@ -8,7 +8,7 @@ import {
   makeEpicSummary,
   makeKanbanGuardrail,
   makeKanbanMetadata,
-  makeRepohubWorkspaceWithTasks,
+  makePivanWorkspaceWithTasks,
   makeTaskSummary,
 } from "./factories";
 import type { KanbanMetadata } from "../types";
@@ -211,7 +211,7 @@ describe("kanbanBoard derivation", () => {
   });
 
   it("derives cards with epic context and overlays", () => {
-    const workspace = makeRepohubWorkspaceWithTasks([
+    const workspace = makePivanWorkspaceWithTasks([
       makeTaskSummary({
         id: "T140",
         slug: "projection-board",

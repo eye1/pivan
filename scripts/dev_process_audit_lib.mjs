@@ -43,7 +43,7 @@ export function processKind(process) {
   if (text.includes("tailwindcss-language-server") || text.includes("intellij")) {
     return "preserve-tailwind-language-server";
   }
-  if (text.includes("repoHub gui.app/contents/macos/repohub-gui".toLowerCase())) {
+  if (text.includes("pivan gui.app/contents/macos/repohub-gui".toLowerCase())) {
     return "production-repohub-gui";
   }
   if (text.includes("tauri dev") || text.includes("npm exec tauri")) return "tauri-dev-launcher";
@@ -77,7 +77,7 @@ export function extractTaskId(slug) {
   return match ? `T${match[1]}` : "";
 }
 
-export function isRepoHubGuiRelated(process, options = {}) {
+export function isPivanGuiRelated(process, options = {}) {
   const text = `${process.cwd || ""} ${process.command || ""}`;
   const repoRoot = options.repoRoot || "repos/repohub-gui";
   const worktreeRoot = options.worktreeRoot || "repos/_worktrees/repohub-gui";
@@ -129,7 +129,7 @@ export function buildTaskStateMap(processes, options = {}) {
 
 export function groupProcesses(processes, options = {}) {
   const related = processes
-    .filter((process) => isRepoHubGuiRelated(process, options) || processKind(process).startsWith("preserve-"))
+    .filter((process) => isPivanGuiRelated(process, options) || processKind(process).startsWith("preserve-"))
     .map((process) => ({
       ...process,
       kind: process.kind || processKind(process),
@@ -164,9 +164,9 @@ export function classifyGroup(group, options = {}) {
   const taskStates = options.taskStates || new Map();
   const kinds = new Set(group.processes.map((process) => process.kind || processKind(process)));
   const commands = group.processes.map((process) => process.command || "");
-  const hasProduction = kinds.has("production-repohub-gui") || commands.some((cmd) => cmd.includes("RepoHub GUI.app"));
+  const hasProduction = kinds.has("production-repohub-gui") || commands.some((cmd) => cmd.includes("Pivan.app"));
   const hasLanguageServer = kinds.has("preserve-tailwind-language-server");
-  const hasRepoRelated = group.processes.some((process) => isRepoHubGuiRelated(process, options));
+  const hasRepoRelated = group.processes.some((process) => isPivanGuiRelated(process, options));
   const hasCurrentTask = group.taskIds.includes(currentTaskId) || group.worktrees.some((slug) => slug.includes(currentTaskId.toLowerCase()));
   const hasDevKind = [...kinds].some((kind) => ["tauri-dev-launcher", "vite-dev", "esbuild-service", "debug-repohub-gui"].includes(kind));
   const hasOrphanDevWrapper = group.processes.some((process) => {
@@ -176,9 +176,9 @@ export function classifyGroup(group, options = {}) {
   const hasTauriConfig = commands.some((cmd) => /repohub-gui-tauri-dev-[^\s/]+\.json/.test(cmd));
 
   const reasons = [];
-  if (hasProduction) return { classification: "preserve", reasons: ["production RepoHub app process"] };
+  if (hasProduction) return { classification: "preserve", reasons: ["production Pivan app process"] };
   if (hasLanguageServer) return { classification: "preserve", reasons: ["IDE/Tailwind language server"] };
-  if (!hasRepoRelated) return { classification: "preserve", reasons: ["not RepoHub related"] };
+  if (!hasRepoRelated) return { classification: "preserve", reasons: ["not Pivan related"] };
   if (hasCurrentTask) return { classification: "preserve", reasons: ["current task worktree"] };
 
   for (const taskId of group.taskIds) {
@@ -198,8 +198,8 @@ export function classifyGroup(group, options = {}) {
     return { classification: "stale", reasons };
   }
 
-  if (hasDevKind) return { classification: "ambiguous", reasons: ["RepoHub dev process without a safe stale signal"] };
-  return { classification: "preserve", reasons: ["RepoHub related but not a dev-server cleanup target"] };
+  if (hasDevKind) return { classification: "ambiguous", reasons: ["Pivan dev process without a safe stale signal"] };
+  return { classification: "preserve", reasons: ["Pivan related but not a dev-server cleanup target"] };
 }
 
 export function summarizeGroups(groups, classifiedGroups) {
@@ -226,7 +226,7 @@ export function summarizeGroups(groups, classifiedGroups) {
 
 export function formatInventory(classifiedGroups, summary) {
   const lines = [
-    "RepoHub dev process audit",
+    "Pivan dev process audit",
     `SUMMARY groups=${summary.groups} processes=${summary.processes} rss_mib=${(summary.rssKb / 1024).toFixed(1)} stale_groups=${summary.staleGroups} stale_processes=${summary.staleProcesses} stale_rss_mib=${(summary.staleRssKb / 1024).toFixed(1)} preserve_groups=${summary.preserveGroups} ambiguous_groups=${summary.ambiguousGroups}`,
   ];
   for (const group of classifiedGroups.sort((a, b) => a.pgid - b.pgid)) {

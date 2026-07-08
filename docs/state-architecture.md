@@ -1,9 +1,9 @@
-# RepoHub — State Architecture
+# Pivan — State Architecture
 
 **Date:** 2026-06-22
 **Task:** T370 — compact state architecture guide
 
-This is the canonical agent-facing guide for RepoHub GUI Redux/state work. Read the quick rules first, then open the source files named in the routing tables for field-level truth. Do not use this document as a per-field inventory; update it when ownership, boundaries, or rules change.
+This is the canonical agent-facing guide for Pivan Redux/state work. Read the quick rules first, then open the source files named in the routing tables for field-level truth. Do not use this document as a per-field inventory; update it when ownership, boundaries, or rules change.
 
 ---
 
@@ -237,7 +237,7 @@ The action log is a debug aid, not a runtime requirement.
 
 - `actionLogMiddleware` registers only when dev/default settings or explicit localStorage override enable it.
 - Backend log append is debug-build gated.
-- Logs write JSONL under `<workspace_root>/.repohub-gui-state-log/` and rotate around 10 MB.
+- Logs write JSONL under `<workspace_root>/.pivan-state-log/` and rotate around 10 MB.
 - High-frequency Pi RPC stream actions are coalesced before writing.
 - Each slice may register a lightweight `logDigest` when useful.
 

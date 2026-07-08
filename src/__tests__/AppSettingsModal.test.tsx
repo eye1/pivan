@@ -85,7 +85,7 @@ beforeEach(() => {
   mockReadWorkspaceDirectory.mockResolvedValue([]);
   mockRunPiReadinessCheck.mockResolvedValue({
     status: "ready",
-    summary: "Pi is ready for RepoHub AI sessions.",
+    summary: "Pi is ready for Pivan AI sessions.",
     piPath: "/usr/local/bin/pi",
     version: "0.78.0",
     selectedModel: null,
@@ -102,8 +102,8 @@ describe("AppSettingsModal", () => {
     renderModal();
 
     expect(screen.getByRole("dialog", { name: "App Settings" })).toBeTruthy();
-    expect(screen.getByText("RepoHub GUI")).toBeTruthy();
-    expect(screen.getByText(/RepoHub preferences and AI session readiness/)).toBeTruthy();
+    expect(screen.getByText("Pivan")).toBeTruthy();
+    expect(screen.getByText(/Pivan preferences and AI session readiness/)).toBeTruthy();
     expect(screen.queryByRole("checkbox", { name: /Auto-commit/i })).toBeNull();
     expect(screen.getByRole("checkbox", { name: /Hide completed tasks/i })).toBeTruthy();
     expect(screen.getByText("Default Pi model")).toBeTruthy();

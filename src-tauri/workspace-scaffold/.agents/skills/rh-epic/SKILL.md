@@ -1,7 +1,7 @@
 ---
 name: rh-epic
 description: >
-  RepoHub epic and cross-epic status operating guide. TRIGGER when: the user
+  Pivan epic and cross-epic status operating guide. TRIGGER when: the user
   asks to list/switch/create epics, resolve an epic selector, show cross-epic
   in-flight status, inspect locks across tasks, or use task-selection shorthand
   that names an epic. Replaces the former operational epic/status command docs.

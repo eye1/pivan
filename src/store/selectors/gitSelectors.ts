@@ -46,7 +46,7 @@ export const selectHarnessDivergenceIndicator = createSelector(
 
     if (ahead > 0 && behind > 0) {
       const action =
-        "RepoHub is auto-resolving operational harness sync when safe; inspect Git if this persists.";
+        "Pivan is auto-resolving operational harness sync when safe; inspect Git if this persists.";
       return {
         visible: true,
         status: "split",
@@ -69,7 +69,7 @@ export const selectHarnessDivergenceIndicator = createSelector(
     }
 
     const action =
-      "RepoHub should fast-forward when the checkout is safe; inspect sync if this persists.";
+      "Pivan should fast-forward when the checkout is safe; inspect sync if this persists.";
     return {
       visible: true,
       status: "behind",

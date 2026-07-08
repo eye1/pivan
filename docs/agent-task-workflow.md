@@ -1,6 +1,6 @@
-# RepoHub — Agent Task Workflow
+# Pivan — Agent Task Workflow
 
-Use this after the compact [`repohub-gui-overview.md`](repohub-gui-overview.md) when a task changes RepoHub source, docs, scripts, workflow config, or release artifacts. It is the repo-local checklist for safe worktree → validation → smoke → PR delivery; high-churn command details live in the linked scripts and CI workflow.
+Use this after the compact [`repohub-gui-overview.md`](repohub-gui-overview.md) when a task changes Pivan source, docs, scripts, workflow config, or release artifacts. It is the repo-local checklist for safe worktree → validation → smoke → PR delivery; high-churn command details live in the linked scripts and CI workflow.
 
 ## Mandatory task path
 
@@ -21,7 +21,7 @@ Use this after the compact [`repohub-gui-overview.md`](repohub-gui-overview.md) 
 
 `task_worktree.sh` creates or verifies `repos/_worktrees/repohub-gui/<branch>` from `origin/main`, refuses unsafe primary-checkout state, and prints branch/base/worktree facts for task state. `prepare_worktree.sh` installs worktree-local ignored dependencies when needed, checks Node/npm/Rust and smoke helpers, and prints isolated dev-smoke commands; `--check` is a non-mutating preflight.
 
-Commit only source/docs/script deliverables from the task branch. Do not manually commit RepoHub task-state files from the harness repo into a feature PR.
+Commit only source/docs/script deliverables from the task branch. Do not manually commit Pivan task-state files from the harness repo into a feature PR.
 
 ## Validation
 
@@ -49,9 +49,9 @@ For docs-only changes, a normal local set is formatting or targeted Prettier, `g
 For repeatable dev smoke, launch an isolated instance from the task worktree and wait for bridge health:
 
 ```bash
-REPOHUB_DEV_INSTANCE_ID=t123 REPOHUB_DEV_PORT=15123 REPOHUB_DEV_BRIDGE_PORT=18123 \
+PIVAN_DEV_INSTANCE_ID=t123 PIVAN_DEV_PORT=15123 PIVAN_DEV_BRIDGE_PORT=18123 \
   KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
-REPOHUB_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh wait-health 60000
+PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh wait-health 60000
 ```
 
 Do not launch `src-tauri/target/debug/repohub-gui` directly; without Vite the webview can be blank. Use [`dev-bridge.md`](dev-bridge.md) and the scripts for exact current bridge/screenshot syntax.
@@ -108,7 +108,7 @@ scripts/task_pr.sh --title "T123 — Short task title" --body-file /tmp/pr-body.
 
 The PR body should include:
 
-- RepoHub task backlink section;
+- Pivan task backlink section;
 - changed-file summary and intent;
 - validation commands/results;
 - smoke evidence and screenshot/asset links or not-applicable rationale;

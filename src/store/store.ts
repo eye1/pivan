@@ -41,7 +41,7 @@ export const store = configureStore({
   middleware: (getDefaultMiddleware) => {
     const chain = getDefaultMiddleware();
     const override = globalThis.localStorage?.getItem("repohub-gui.state-log");
-    const defaultOverride = import.meta.env.VITE_REPOHUB_STATE_LOG_DEFAULT;
+    const defaultOverride = import.meta.env.VITE_PIVAN_STATE_LOG_DEFAULT;
     const devDefaultEnabled = import.meta.env.DEV && defaultOverride !== "off";
     // Dev by default unless launch env disables it; release only when explicitly forced on.
     chain.push(uiProfilerMiddleware);

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build the RepoHub prerequisite setup PKG.
+# Build the Pivan prerequisite setup PKG.
 #
 # The PKG installs an auditable setup helper and runs it from postinstall. The
 # helper detects/installs or defers Git, gh, Node/npm, Python 3, and Pi without
@@ -11,9 +11,9 @@ cd "$(dirname "$0")/.."
 
 OUTPUT_DIR="src-tauri/target/release/bundle/pkg"
 VERSION_OVERRIDE=""
-IDENTIFIER="com.spletnik.repohub-gui.prerequisites"
+IDENTIFIER="com.pivan.repohub-gui.prerequisites"
 PKG_PATH=""
-SIGN_IDENTITY="${REPOHUB_INSTALLER_SIGN_IDENTITY:-}"
+SIGN_IDENTITY="${PIVAN_INSTALLER_SIGN_IDENTITY:-}"
 NO_SIGN=0
 DRY_RUN=0
 PRINT_CONFIG=0
@@ -24,7 +24,7 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/package-prerequisite-pkg.sh [options]
 
-Build a macOS installer PKG that runs RepoHub's explicit prerequisite setup
+Build a macOS installer PKG that runs Pivan's explicit prerequisite setup
 helper for Git, gh, Node/npm, Python 3, and Pi.
 
 Options:
@@ -41,7 +41,7 @@ Options:
 Examples:
   scripts/package-prerequisite-pkg.sh --dry-run
   scripts/package-prerequisite-pkg.sh --no-sign
-  REPOHUB_INSTALLER_SIGN_IDENTITY="Developer ID Installer: Example (TEAMID)" \
+  PIVAN_INSTALLER_SIGN_IDENTITY="Developer ID Installer: Example (TEAMID)" \
     scripts/package-prerequisite-pkg.sh
 
 Notes:
@@ -119,7 +119,7 @@ fi
 SOURCE_VERSION="$(current_version)"
 EFFECTIVE_VERSION="${VERSION_OVERRIDE:-$SOURCE_VERSION}"
 if [ -z "$PKG_PATH" ]; then
-  PKG_PATH="$OUTPUT_DIR/RepoHub.Prerequisites_${EFFECTIVE_VERSION}_${ARCH_LABEL}.pkg"
+  PKG_PATH="$OUTPUT_DIR/Pivan.Prerequisites_${EFFECTIVE_VERSION}_${ARCH_LABEL}.pkg"
 fi
 
 print_config() {
@@ -164,7 +164,7 @@ if [ "$DRY_RUN" -eq 1 ]; then
 fi
 
 PAYLOAD_ROOT="$TMP_ROOT/payload"
-INSTALL_DIR="$PAYLOAD_ROOT/usr/local/share/repohub-gui-prerequisites"
+INSTALL_DIR="$PAYLOAD_ROOT/usr/local/share/pivan-prerequisites"
 SCRIPTS_DIR="$TMP_ROOT/scripts"
 POSTINSTALL="$SCRIPTS_DIR/postinstall"
 
@@ -176,15 +176,15 @@ chmod 0755 "$INSTALL_DIR/repohub_prereq_setup.sh"
 cat >"$POSTINSTALL" <<'POSTINSTALL'
 #!/bin/bash
 set -e
-LOG_PATH="/var/log/repohub-prerequisites.log"
-SETUP_SCRIPT="/usr/local/share/repohub-gui-prerequisites/repohub_prereq_setup.sh"
+LOG_PATH="/var/log/pivan-prerequisites.log"
+SETUP_SCRIPT="/usr/local/share/pivan-prerequisites/repohub_prereq_setup.sh"
 if [ ! -x "$SETUP_SCRIPT" ]; then
-  echo "RepoHub prerequisite setup script missing: $SETUP_SCRIPT" >&2
+  echo "Pivan prerequisite setup script missing: $SETUP_SCRIPT" >&2
   exit 1
 fi
 "$SETUP_SCRIPT" --install --log "$LOG_PATH"
-echo "RepoHub prerequisite setup log: $LOG_PATH"
-echo "Open a new Terminal and run 'pi' to verify the terminal command before retrying RepoHub readiness checks."
+echo "Pivan prerequisite setup log: $LOG_PATH"
+echo "Open a new Terminal and run 'pi' to verify the terminal command before retrying Pivan readiness checks."
 POSTINSTALL
 chmod 0755 "$POSTINSTALL"
 
@@ -195,10 +195,10 @@ PKGBUILD_ARGS=(
   --version "$EFFECTIVE_VERSION"
 )
 if [ "$NO_SIGN" -eq 1 ] || [ -z "$SIGN_IDENTITY" ]; then
-  echo "📦 Building unsigned RepoHub prerequisite PKG..."
+  echo "📦 Building unsigned Pivan prerequisite PKG..."
   pkgbuild "${PKGBUILD_ARGS[@]}" "$PKG_PATH"
 else
-  echo "📦 Building signed RepoHub prerequisite PKG with: $SIGN_IDENTITY"
+  echo "📦 Building signed Pivan prerequisite PKG with: $SIGN_IDENTITY"
   pkgbuild "${PKGBUILD_ARGS[@]}" --sign "$SIGN_IDENTITY" "$PKG_PATH"
 fi
 
@@ -211,7 +211,7 @@ SIGNATURE_SUMMARY="$(pkgutil --check-signature "$PKG_PATH" 2>&1 || true)"
 SHA256="$(shasum -a 256 "$PKG_PATH" | awk '{print $1}')"
 
 cat <<EOF
-✅ RepoHub prerequisite PKG packaged
+✅ Pivan prerequisite PKG packaged
 artifact: $PKG_PATH
 version:  $EFFECTIVE_VERSION
 sha256:   $SHA256
@@ -220,8 +220,8 @@ Signature summary:
 $SIGNATURE_SUMMARY
 
 Setup helper:
-  /usr/local/share/repohub-gui-prerequisites/repohub_prereq_setup.sh
-  postinstall log: /var/log/repohub-prerequisites.log
+  /usr/local/share/pivan-prerequisites/repohub_prereq_setup.sh
+  postinstall log: /var/log/pivan-prerequisites.log
 
 Caveat: this helper builds a local installer artifact only. It does not notarize,
 publish, upload, create tags, or make a public distribution decision.

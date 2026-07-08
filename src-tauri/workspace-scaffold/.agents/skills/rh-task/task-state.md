@@ -10,7 +10,7 @@ Scan the conversation since the last `### YYYY-MM-DD HH:MM` entry in `trace.md`.
 
 ### What counts as friction
 
-Friction is avoidable drag caused by RepoHub harness/process gaps, stale guidance, or missing helper behavior. It is not ordinary implementation uncertainty by itself. Classify both visible and hidden friction before routing.
+Friction is avoidable drag caused by Pivan harness/process gaps, stale guidance, or missing helper behavior. It is not ordinary implementation uncertainty by itself. Classify both visible and hidden friction before routing.
 
 Capture a finding when any category applies:
 
@@ -47,7 +47,7 @@ Do not promote these unless they reveal a reusable T1/T2 harness defect:
 
 - Normal code/test/format failures while changing product or harness source.
 - Expected exploratory reads in unfamiliar code, bounded validation runs, or one-off command typos corrected immediately.
-- Transient external/network/CI/package-registry failures with no RepoHub fix.
+- Transient external/network/CI/package-registry failures with no Pivan fix.
 - Task-local scope gaps that can be fixed in the current plan/checklist/trace.
 - Epic-local process gaps that belong in the current epic rather than shared harness guidance.
 - Downstream implementation bugs in a target repo.
@@ -57,7 +57,7 @@ Do not promote these unless they reveal a reusable T1/T2 harness defect:
 For each finding:
 
 1. **Filter noise:** if it matches a non-example and exposes no reusable harness/process defect, route `none` or fix task state inline.
-2. **Choose scope:** task-scope fixes go inline; epic-scope gaps create/update a normal task in the current epic (`🟡 Not started`) or update `epic.md` if no task is warranted; harness-scope gaps affect shared RepoHub rules, skills, commands, scripts, task-state, or Kanban protocol.
+2. **Choose scope:** task-scope fixes go inline; epic-scope gaps create/update a normal task in the current epic (`🟡 Not started`) or update `epic.md` if no task is warranted; harness-scope gaps affect shared Pivan rules, skills, commands, scripts, task-state, or Kanban protocol.
 3. **Check severity:** one high-severity event can qualify for an E0001 proposal. High severity includes operator-visible disruption, wrong/unsafe state, blocked lifecycle, failed prescribed helper path, avoidable long/excessive tool-call path, duplicated work across sessions/tasks, or stale info causing a wrong assumption. Medium recurring friction can qualify when the same pattern repeats in the session or recent friction/scanner evidence. Low one-off inconvenience usually records only task/epic learning.
 4. **Check proposal eligibility:** promote only when the likely fix is reusable, targets a T1/T2 harness layer, is not already covered by an existing task/proposal, and is not merely transient, task-local, or downstream implementation noise.
 5. **Route:** task scope → inline; epic scope → epic task/update; eligible harness scope → E0001 `🔵 Proposed` stub; ineligible harness observation → record with `Routed to: none` or the existing task reference.

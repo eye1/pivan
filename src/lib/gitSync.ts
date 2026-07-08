@@ -12,7 +12,7 @@ const NOISY_SEGMENTS = [
   "/target/",
   "/dist/",
   "/coverage/",
-  "/.repohub-gui-state-log/",
+  "/.pivan-state-log/",
   "/__pycache__/",
   "/.pytest_cache/",
   "/.idea/",

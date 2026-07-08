@@ -46,7 +46,7 @@ pub(crate) fn write_self_screenshot(
         output_path: path.to_string_lossy().to_string(),
         capture_method: "self-dom".to_string(),
         capture_owner_pid: std::process::id(),
-        capture_owner_process: "RepoHub GUI".to_string(),
+        capture_owner_process: "Pivan".to_string(),
         file_size: bytes.len() as u64,
         png_signature_ok: true,
     })

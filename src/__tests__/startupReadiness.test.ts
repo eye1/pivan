@@ -20,7 +20,7 @@ const setupState = {
   workspaceRoot: "/workspace",
   validation: { path: "/workspace", valid: true, markers: [], errors: [] },
   recommendedPath: "/workspace",
-  cloneRemote: "git@github.com:spletnik/km-repo-tasks.git",
+  cloneRemote: "git@github.com:OWNER/km-repo-tasks.git",
   cloneCommand: ["git", "clone"],
 };
 
@@ -165,9 +165,8 @@ describe("evaluateStartupReadiness", () => {
             explanation: "AGENTS.md differs from the app scaffold.",
             outputSummary:
               "checked 8 template-owned harness file(s); changed: AGENTS.md; 2 workspace-side extra file(s) ignored as informational; sample: local.md",
-            remediationCommand: "Update scaffold-owned files from current RepoHub release notes.",
-            docsUrl:
-              "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks",
+            remediationCommand: "Update scaffold-owned files from current Pivan release notes.",
+            docsUrl: "https://github.com/OWNER/repohub-gui#new-machine-install-with-km-repo-tasks",
           },
         ],
         setupLog: [],

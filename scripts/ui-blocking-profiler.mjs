@@ -3,9 +3,9 @@ import http from "node:http";
 
 const command = process.argv[2] ?? "summary";
 const port = Number(
-  process.env.REPOHUB_CAPTURE_BRIDGE_PORT ??
-    process.env.REPOHUB_PROD_BRIDGE_PORT ??
-    process.env.REPOHUB_DEV_BRIDGE_PORT ??
+  process.env.PIVAN_CAPTURE_BRIDGE_PORT ??
+    process.env.PIVAN_PROD_BRIDGE_PORT ??
+    process.env.PIVAN_DEV_BRIDGE_PORT ??
     17654,
 );
 const limitArg = process.argv.find((arg) => arg.startsWith("--limit="));
@@ -22,7 +22,7 @@ const commandMap = new Map([
 
 function usage() {
   console.error(
-    `Usage: node scripts/ui-blocking-profiler.mjs <enable|summary|disable|reset> [--limit=N] [--no-reset]\n\nUses the local RepoHub bridge on 127.0.0.1:${port}. Production capture-only bridge accepts these ui-profiler-* diagnostics without enabling full smoke control.`,
+    `Usage: node scripts/ui-blocking-profiler.mjs <enable|summary|disable|reset> [--limit=N] [--no-reset]\n\nUses the local Pivan bridge on 127.0.0.1:${port}. Production capture-only bridge accepts these ui-profiler-* diagnostics without enabling full smoke control.`,
   );
 }
 

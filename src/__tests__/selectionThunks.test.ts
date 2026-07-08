@@ -3,8 +3,8 @@ import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import { openTaskByPath } from "../store/thunks/selectionThunks";
 import {
   createTestStore,
-  makeRepohubTask,
-  makeRepohubWorkspaceWithTasks,
+  makePivanTask,
+  makePivanWorkspaceWithTasks,
   makeWorkspaceSummary,
 } from "./factories";
 import type { RootState } from "../store/store";
@@ -31,9 +31,9 @@ describe("selectionThunks — openTaskByPath", () => {
     const store = createStore();
     store.dispatch(
       workspaceLoaded(
-        makeRepohubWorkspaceWithTasks(
+        makePivanWorkspaceWithTasks(
           [
-            makeRepohubTask({
+            makePivanTask({
               id: "T112",
               slug: "coverage-expansion-tests",
               statusText: "In progress",

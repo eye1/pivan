@@ -61,13 +61,13 @@ const cloneRemoteOptions = [
   {
     id: "ssh",
     label: "SSH (default)",
-    remote: "git@github.com:spletnik/km-repo-tasks.git",
+    remote: "git@github.com:OWNER/km-repo-tasks.git",
     isDefault: true,
   },
   {
     id: "https",
     label: "HTTPS",
-    remote: "https://github.com/spletnik/km-repo-tasks.git",
+    remote: "https://github.com/OWNER/km-repo-tasks.git",
     isDefault: false,
   },
 ];
@@ -89,11 +89,11 @@ const selectedWorkspaceSetupState = {
     errors: [],
   },
   recommendedPath: "/Users/dev/IdeaProjects/km-repo-tasks",
-  cloneRemote: "git@github.com:spletnik/km-repo-tasks.git",
+  cloneRemote: "git@github.com:OWNER/km-repo-tasks.git",
   cloneCommand: [
     "git",
     "clone",
-    "git@github.com:spletnik/km-repo-tasks.git",
+    "git@github.com:OWNER/km-repo-tasks.git",
     "/Users/dev/IdeaProjects/km-repo-tasks",
   ],
   cloneRemoteOptions,
@@ -179,7 +179,7 @@ const readyPrerequisiteReport = {
 
 const readyPiReport = {
   status: "ready",
-  summary: "Pi is ready for RepoHub AI sessions.",
+  summary: "Pi is ready for Pivan AI sessions.",
   piPath: "/usr/local/bin/pi",
   version: "0.78.0",
   selectedModel: "anthropic/claude-sonnet-4",
@@ -195,11 +195,11 @@ const setupState = {
   workspaceRoot: null,
   validation: null,
   recommendedPath: "/Users/dev/IdeaProjects/km-repo-tasks",
-  cloneRemote: "git@github.com:spletnik/km-repo-tasks.git",
+  cloneRemote: "git@github.com:OWNER/km-repo-tasks.git",
   cloneCommand: [
     "git",
     "clone",
-    "git@github.com:spletnik/km-repo-tasks.git",
+    "git@github.com:OWNER/km-repo-tasks.git",
     "/Users/dev/IdeaProjects/km-repo-tasks",
   ],
   cloneRemoteOptions,
@@ -403,7 +403,7 @@ describe("WorkspaceSetupWizard", () => {
     render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
 
     expect(
-      await screen.findByText("1 required check need action before RepoHub can run reliably."),
+      await screen.findByText("1 required check need action before Pivan can run reliably."),
     ).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Required" })).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Warnings" })).toBeTruthy();
@@ -469,10 +469,10 @@ describe("WorkspaceSetupWizard", () => {
   it("routes missing software to the unified installer docs", async () => {
     render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
 
-    expect(await screen.findByText("Install RepoHub.pkg")).toBeTruthy();
+    expect(await screen.findByText("Install Pivan.pkg")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Open installer docs" }));
     expect(mockOpenUrl).toHaveBeenCalledWith(
-      "https://github.com/spletnik/repohub-gui#new-machine-install-with-km-repo-tasks",
+      "https://github.com/OWNER/repohub-gui#new-machine-install-with-km-repo-tasks",
     );
   });
 
@@ -513,7 +513,7 @@ describe("WorkspaceSetupWizard", () => {
     expect(cloneButton).toBeDisabled();
     expect(screen.queryByLabelText("Clone target path")).toBeNull();
     expect(screen.getByLabelText("Clone command preview")).toHaveTextContent(
-      "git clone git@github.com:spletnik/km-repo-tasks.git /Users/dev/IdeaProjects/km-repo-tasks",
+      "git clone git@github.com:OWNER/km-repo-tasks.git /Users/dev/IdeaProjects/km-repo-tasks",
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Choose destination…" }));
@@ -569,11 +569,11 @@ describe("WorkspaceSetupWizard", () => {
     await waitFor(() =>
       expect(mockPrepareWorkspaceClone).toHaveBeenCalledWith(
         setupState.recommendedPath,
-        "https://github.com/spletnik/km-repo-tasks.git",
+        "https://github.com/OWNER/km-repo-tasks.git",
       ),
     );
     expect(screen.getByLabelText("Clone command preview")).toHaveTextContent(
-      "git clone https://github.com/spletnik/km-repo-tasks.git /Users/dev/IdeaProjects/km-repo-tasks",
+      "git clone https://github.com/OWNER/km-repo-tasks.git /Users/dev/IdeaProjects/km-repo-tasks",
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Confirm and run git clone" }));
@@ -581,7 +581,7 @@ describe("WorkspaceSetupWizard", () => {
       expect(mockCloneWorkspace).toHaveBeenCalledWith(
         setupState.recommendedPath,
         true,
-        "https://github.com/spletnik/km-repo-tasks.git",
+        "https://github.com/OWNER/km-repo-tasks.git",
       ),
     );
     expect(onWorkspaceReady).toHaveBeenCalledTimes(1);
@@ -616,7 +616,7 @@ describe("WorkspaceSetupWizard", () => {
       "Review the scaffold summary, then confirm only if this empty destination is correct.",
     );
     expect(mockPickDirectory).toHaveBeenCalledWith(
-      "Choose destination folder for new RepoHub workspace",
+      "Choose destination folder for new Pivan workspace",
     );
     expect(screen.getByLabelText("Scaffold summary")).toHaveTextContent("52 files and 20 folders");
 

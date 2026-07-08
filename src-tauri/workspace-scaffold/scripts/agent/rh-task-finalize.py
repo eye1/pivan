@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Finalize the deterministic tail of a RepoHub task close.
+"""Finalize the deterministic tail of a Pivan task close.
 
 This helper intentionally starts after the judgment-heavy close gates have been
 handled by the normal task workflow: final task-state/friction scan, completion
@@ -433,7 +433,7 @@ def exit_code(outcome: str) -> int:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Finalize the deterministic tail of a RepoHub task close.")
+    parser = argparse.ArgumentParser(description="Finalize the deterministic tail of a Pivan task close.")
     parser.add_argument("path", type=Path, help="task directory, vN directory, checklist.md, or kanban.md")
     parser.add_argument("--pr-json", type=Path, help="optional PR metadata JSON to pass to the Kanban terminal verifier")
     parser.add_argument(

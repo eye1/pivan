@@ -1,17 +1,17 @@
 ---
 name: rh-resolve-conflicts
 description: >
-  Safe RepoHub generated-summary conflict resolution guide. TRIGGER when: the
+  Safe Pivan generated-summary conflict resolution guide. TRIGGER when: the
   workspace checkout is in a git merge/rebase conflict state, generated summary
   files (`README.md`, `epics/*/INDEX.md`, or generated status fields in
   `epics/*/epic.md`) have conflict markers, or the operator asks to resolve
-  RepoHub summary conflicts. Stop for source-of-truth, command/skill/protocol,
+  Pivan summary conflicts. Stop for source-of-truth, command/skill/protocol,
   code, docs, binary, or ambiguous conflicts.
 ---
 
 # rh-resolve-conflicts — generated summary conflict resolver
 
-Resolve merge/rebase conflicts that are limited to RepoHub-generated summary files. Prefer deterministic regeneration from task checklists over hand-merging generated Markdown.
+Resolve merge/rebase conflicts that are limited to Pivan-generated summary files. Prefer deterministic regeneration from task checklists over hand-merging generated Markdown.
 
 ## Non-negotiable boundaries
 
@@ -168,7 +168,7 @@ Always report:
 ## Background delegate prompt template
 
 ```text
-You are a RepoHub generated-summary conflict-resolution delegate for <task-id/task-slug>.
+You are a Pivan generated-summary conflict-resolution delegate for <task-id/task-slug>.
 
 Read first:
 1. AGENTS.md
@@ -178,7 +178,7 @@ Read first:
 5. <active task>/vN/trace.md
 6. <active task>/vN/kanban.md, if present
 
-Goal: inspect the current git conflict state and resolve only conflicts that .agents/skills/rh-resolve-conflicts/SKILL.md classifies as safe/generated RepoHub summary files. Regenerate summaries from checklist source-of-truth with scripts/agent/rh-sync-progress.py rather than hand-merging generated Markdown.
+Goal: inspect the current git conflict state and resolve only conflicts that .agents/skills/rh-resolve-conflicts/SKILL.md classifies as safe/generated Pivan summary files. Regenerate summaries from checklist source-of-truth with scripts/agent/rh-sync-progress.py rather than hand-merging generated Markdown.
 
 Hard stops:
 - Stop for checklist.md, trace.md, plan.md, content/, source-code, scripts, docs, command/skill/protocol, binary, or ambiguous conflicts.

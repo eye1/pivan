@@ -1,13 +1,13 @@
 # Release-note workflow
 
-RepoHub uses [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) as the repo-local published release-note artifact. Feature branches capture task-time entries as separate fragments under [`../release-notes/unreleased/`](../release-notes/unreleased/) so parallel work does not conflict in the shared published changelog.
+Pivan uses [`../RELEASE_NOTES.md`](../RELEASE_NOTES.md) as the repo-local published release-note artifact. Feature branches capture task-time entries as separate fragments under [`../release-notes/unreleased/`](../release-notes/unreleased/) so parallel work does not conflict in the shared published changelog.
 
 ## App version source of truth
 
 - `package.json` `version` is the canonical app version.
 - `src-tauri/tauri.conf.json` `version` mirrors it for Tauri bundle metadata.
 - `src-tauri/Cargo.toml` `[package].version` mirrors it for Rust metadata and the About dialog fallback.
-- `src-tauri/build.rs` injects `REPOHUB_APP_VERSION` from `package.json` so the app-visible About version follows the canonical package version.
+- `src-tauri/build.rs` injects `PIVAN_APP_VERSION` from `package.json` so the app-visible About version follows the canonical package version.
 - Run `npm run version:check` after any version edit. CI and `build-prod.sh` run the same check to prevent drift.
 
 ## Close-time checklist for agents
@@ -32,7 +32,7 @@ Before closing a repo-changing task:
 
 ## Release/version cut runbook
 
-Use this runbook when the operator asks to cut a RepoHub release. Release cuts remain PR-gated; git tags, GitHub releases, notarization/distribution, and announcement are explicit operator approval gates unless the task plan delegates them.
+Use this runbook when the operator asks to cut a Pivan release. Release cuts remain PR-gated; git tags, GitHub releases, notarization/distribution, and announcement are explicit operator approval gates unless the task plan delegates them.
 
 ### Fast helper path
 
@@ -46,7 +46,7 @@ python3 scripts/release_full.py cut --version 0.1.7 --task T123 --execute
 python3 scripts/release_full.py cut --version 0.1.7 --task T123
 python3 scripts/release_full.py release-body \
   --version 0.1.7 \
-  --asset Install.RepoHub_0.1.7_aarch64.pkg \
+  --asset Install.Pivan_0.1.7_aarch64.pkg \
   --sha256 <digest> \
   --signing-status "- App signed with ...\n- Installer signed with ...\n- Not notarized ..."
 
@@ -149,22 +149,22 @@ Do not perform these actions without explicit operator approval:
 
 When the operator approves GitHub release publication, standardize the public unified-installer handoff before uploading:
 
-1. Build the verified PKG from canonical `main` with `scripts/package-unified-installer-pkg.sh`. The helper builds through the production path, installs/signs the app into the package payload, runs the audited prerequisite helper from the installer postinstall, and prints the canonical `Install.RepoHub_<version>_<arch>.pkg` path plus SHA-256 checksum:
+1. Build the verified PKG from canonical `main` with `scripts/package-unified-installer-pkg.sh`. The helper builds through the production path, installs/signs the app into the package payload, runs the audited prerequisite helper from the installer postinstall, and prints the canonical `Install.Pivan_<version>_<arch>.pkg` path plus SHA-256 checksum:
    ```bash
-   REPOHUB_CODESIGN_IDENTITY="Developer ID Application: Example (TEAMID)" \
-   REPOHUB_INSTALLER_SIGN_IDENTITY="Developer ID Installer: Example (TEAMID)" \
+   PIVAN_CODESIGN_IDENTITY="Developer ID Application: Example (TEAMID)" \
+   PIVAN_INSTALLER_SIGN_IDENTITY="Developer ID Installer: Example (TEAMID)" \
      scripts/package-unified-installer-pkg.sh --version <version> --persist-version
    ```
    For local unsigned proof only, use `scripts/package-unified-installer-pkg.sh --dry-run --no-sign` or `--no-sign`; do not publish unsigned public artifacts unless the task/operator explicitly accepts that release caveat.
 2. Use `package-release-dmg.sh` only for local beta/release-candidate support artifacts that need the app bundle directly. DMGs are not the normal operator-facing install path.
 3. In the GitHub release body, add a short install/download block that includes:
-   - latest/install guidance telling normal operators to run `Install RepoHub.pkg`,
-   - the exact `Install.RepoHub_<version>_<arch>.pkg` asset filename,
+   - latest/install guidance telling normal operators to run `Install Pivan.pkg`,
+   - the exact `Install.Pivan_<version>_<arch>.pkg` asset filename,
    - `sha256: <digest>` printed by `scripts/package-unified-installer-pkg.sh`,
    - app signing, installer signing, and notarization status, or an explicit trust exception if notarization was not performed,
-   - prerequisite log path `/var/log/repohub-prerequisites.log` and the post-install readiness/auth/model/workspace recheck boundary.
+   - prerequisite log path `/var/log/pivan-prerequisites.log` and the post-install readiness/auth/model/workspace recheck boundary.
 4. Public no-warning distribution requires Developer ID Application signing, Developer ID Installer signing, and Apple notarization/stapling. Do not imply Apple Development/local signatures are sufficient for broad distribution.
-5. After publishing, verify `https://github.com/spletnik/repohub-gui/releases/latest` resolves to the new release and that the release asset metadata digest matches the recorded checksum when GitHub exposes it.
+5. After publishing, verify `https://github.com/OWNER/repohub-gui/releases/latest` resolves to the new release and that the release asset metadata digest matches the recorded checksum when GitHub exposes it.
 
 If any gate is not performed, leave the exact handoff state in the task checklist/trace (merged PR, version, commit SHA, validation, smoke evidence, PKG path/checksum if built, signing/notarization status, and the next operator action).
 

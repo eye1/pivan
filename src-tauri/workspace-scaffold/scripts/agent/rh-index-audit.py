@@ -428,7 +428,7 @@ def repair(root: Path, selector: str | None = None, scope: list[str] | None = No
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Audit or repair RepoHub epic INDEX.md task rows.")
+    parser = argparse.ArgumentParser(description="Audit or repair Pivan epic INDEX.md task rows.")
     parser.add_argument("--epic", help="Scope to one epic slug or unique E000N prefix.")
     parser.add_argument(
         "--scope",

@@ -61,7 +61,7 @@ describe("QuestionnaireToolWidget", () => {
     );
 
     expect(screen.getByText("Questionnaire")).toBeInTheDocument();
-    expect(screen.queryByText(/RepoHub fallback UI is active/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pivan fallback UI is active/)).not.toBeInTheDocument();
     expect(screen.queryByText(/Native tool error:/)).not.toBeInTheDocument();
     expect(screen.getByText("Which shortcuts should the ticket require?")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Open in dialog" })).not.toBeInTheDocument();

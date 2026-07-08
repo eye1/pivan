@@ -7,8 +7,8 @@ import type { StartupReadinessWarning } from "../lib/startupReadiness";
 import { useAppSelector } from "../store/hooks";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 
-const REPO_URL = "https://github.com/spletnik/repohub-gui";
-const LATEST_RELEASE_URL = "https://github.com/spletnik/repohub-gui/releases/latest";
+const REPO_URL = "https://github.com/OWNER/repohub-gui";
+const LATEST_RELEASE_URL = "https://github.com/OWNER/repohub-gui/releases/latest";
 
 const APP_SHORTCUTS = [
   { keys: "⌘1", action: "Toggle Sidebar Tasks" },
@@ -135,7 +135,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
           </div>
           <div>
             <div id="about-dialog-title" className="hero-title modal-title">
-              RepoHub
+              Pivan
             </div>
             <p className="about-tagline">
               Desktop cockpit for markdown task state, Pi RPC sessions, git diffs, and Kanban runs.
@@ -186,7 +186,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
                 <dd>{aboutInfo ? valueOrDash(aboutInfo.workspaceRoot) : "Loading…"}</dd>
               </div>
               <div>
-                <dt>RepoHub repo</dt>
+                <dt>Pivan repo</dt>
                 <dd>{valueOrDash(repoPath)}</dd>
               </div>
               <div className="about-grid-span">
