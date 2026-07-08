@@ -1,5 +1,5 @@
 import { act } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
 import { createTestStore } from "./factories";
 import { installResizeObserverMock, renderWithProviders } from "./test-utils";
@@ -107,7 +107,12 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
     Object.keys(handlers).forEach((key) => delete handlers[key]);
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("keeps listeners subscribed and preserves exact streamed chunks across parent rerenders", async () => {
+    vi.useFakeTimers();
     const store = createStreamingStore();
     const { rerender } = renderWithProviders(
       <PiHarnessPanel sessionId="s1" draftText="" onDraftTextChange={() => undefined} />,
@@ -145,6 +150,7 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
     act(() => {
       handlers.text?.({ sessionId: "s1", delta: "repo " });
       handlers.text?.({ sessionId: "s1", delta: "is stable." });
+      vi.advanceTimersByTime(20);
     });
 
     const activityLog = store.getState().piRpc.sessions.s1.activityLog;

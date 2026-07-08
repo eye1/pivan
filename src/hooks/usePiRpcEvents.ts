@@ -216,120 +216,289 @@ export function usePiRpcEvents(
       },
     });
 
+    let bufferedTextDelta = "";
+    let bufferedThinkingDelta = "";
+    const bufferedToolCallUpdates = new Map<
+      string,
+      { sessionId: string; id: string; name: string; input: string }
+    >();
+    let streamFrame: number | null = null;
+    let streamTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const clearScheduledStreamFlush = () => {
+      if (streamFrame !== null) {
+        window.cancelAnimationFrame(streamFrame);
+        streamFrame = null;
+      }
+      if (streamTimer !== null) {
+        clearTimeout(streamTimer);
+        streamTimer = null;
+      }
+    };
+
+    const flushBufferedStreams = () => {
+      clearScheduledStreamFlush();
+      if (bufferedTextDelta) {
+        const delta = bufferedTextDelta;
+        bufferedTextDelta = "";
+        router.handleText({ sessionId: sid, delta });
+      }
+      if (bufferedThinkingDelta) {
+        const delta = bufferedThinkingDelta;
+        bufferedThinkingDelta = "";
+        router.handleThinking({ sessionId: sid, delta });
+      }
+      const toolUpdates = Array.from(bufferedToolCallUpdates.values());
+      bufferedToolCallUpdates.clear();
+      for (const update of toolUpdates) {
+        router.handleToolCallUpdate(update);
+      }
+    };
+
+    const scheduleBufferedStreamFlush = () => {
+      if (streamFrame !== null || streamTimer !== null) return;
+      if (typeof window.requestAnimationFrame === "function") {
+        streamFrame = window.requestAnimationFrame(() => {
+          streamFrame = null;
+          flushBufferedStreams();
+        });
+        return;
+      }
+      streamTimer = setTimeout(() => {
+        streamTimer = null;
+        flushBufferedStreams();
+      }, 16);
+    };
+
+    const enqueueText = (payload: { sessionId: string; delta: string }) => {
+      if (cancelled || payload.sessionId !== sid) return;
+      bufferedTextDelta += payload.delta;
+      scheduleBufferedStreamFlush();
+    };
+
+    const enqueueThinking = (payload: { sessionId: string; delta: string }) => {
+      if (cancelled || payload.sessionId !== sid) return;
+      bufferedThinkingDelta += payload.delta;
+      scheduleBufferedStreamFlush();
+    };
+
+    const enqueueToolCallUpdate = (payload: {
+      sessionId: string;
+      id: string;
+      name: string;
+      input: string;
+    }) => {
+      if (cancelled || payload.sessionId !== sid) return;
+      bufferedToolCallUpdates.set(payload.id, payload);
+      scheduleBufferedStreamFlush();
+    };
+
     const setupListeners = async () => {
       listeners.push(
-        await onPiRpcStatus((payload) =>
-          profileUiEventHandler("pi-rpc", "status", () => router.handleStatus(payload)),
+        await onPiRpcStatus(
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "status", () => {
+              flushBufferedStreams();
+              router.handleStatus(payload);
+            }),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcText((payload) =>
-          profileUiEventHandler("pi-rpc", "text", () => router.handleText(payload)),
+        await onPiRpcText(
+          (payload) => profileUiEventHandler("pi-rpc", "text", () => enqueueText(payload)),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcThinking((payload) =>
-          profileUiEventHandler("pi-rpc", "thinking", () => router.handleThinking(payload)),
+        await onPiRpcThinking(
+          (payload) => profileUiEventHandler("pi-rpc", "thinking", () => enqueueThinking(payload)),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcThinkingEnd((payload) =>
-          profileUiEventHandler("pi-rpc", "thinking-end", () => router.handleThinkingEnd(payload)),
+        await onPiRpcThinkingEnd(
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "thinking-end", () => {
+              flushBufferedStreams();
+              router.handleThinkingEnd(payload);
+            }),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcMessageEnd((payload) =>
-          profileUiEventHandler("pi-rpc", "message-end", () => router.handleMessageEnd(payload)),
+        await onPiRpcMessageEnd(
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "message-end", () => {
+              flushBufferedStreams();
+              router.handleMessageEnd(payload);
+            }),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcToolUse((payload) =>
-          profileUiEventHandler("pi-rpc", "tool-use", () => router.handleToolUse(payload), {
-            toolName: payload.name,
-          }),
+        await onPiRpcToolUse(
+          (payload) =>
+            profileUiEventHandler(
+              "pi-rpc",
+              "tool-use",
+              () => {
+                flushBufferedStreams();
+                router.handleToolUse(payload);
+              },
+              {
+                toolName: payload.name,
+              },
+            ),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcToolCallUpdate((payload) =>
-          profileUiEventHandler(
-            "pi-rpc",
-            "toolcall-update",
-            () => router.handleToolCallUpdate(payload),
-            { toolName: payload.name },
-          ),
+        await onPiRpcToolCallUpdate(
+          (payload) =>
+            profileUiEventHandler(
+              "pi-rpc",
+              "toolcall-update",
+              () => enqueueToolCallUpdate(payload),
+              { toolName: payload.name },
+            ),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcToolResult((payload) =>
-          profileUiEventHandler("pi-rpc", "tool-result", () => router.handleToolResult(payload), {
-            isError: payload.isError,
-          }),
+        await onPiRpcToolResult(
+          (payload) =>
+            profileUiEventHandler(
+              "pi-rpc",
+              "tool-result",
+              () => {
+                flushBufferedStreams();
+                router.handleToolResult(payload);
+              },
+              {
+                isError: payload.isError,
+              },
+            ),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcFileEditing((payload) =>
-          profileUiEventHandler("pi-rpc", "file-editing", () => router.handleFileEditing(payload)),
+        await onPiRpcFileEditing(
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "file-editing", () => {
+              flushBufferedStreams();
+              router.handleFileEditing(payload);
+            }),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcFileEdited((payload) =>
-          profileUiEventHandler("pi-rpc", "file-edited", () => router.handleFileEdited(payload), {
-            hasDiff: Boolean(payload.diffPayload),
-          }),
+        await onPiRpcFileEdited(
+          (payload) =>
+            profileUiEventHandler(
+              "pi-rpc",
+              "file-edited",
+              () => {
+                flushBufferedStreams();
+                router.handleFileEdited(payload);
+              },
+              {
+                hasDiff: Boolean(payload.diffPayload),
+              },
+            ),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcQuestion((payload) =>
-          profileUiEventHandler("pi-rpc", "question", () => router.handleQuestion(payload)),
+        await onPiRpcQuestion(
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "question", () => {
+              flushBufferedStreams();
+              router.handleQuestion(payload);
+            }),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcDone((payload) =>
-          profileUiEventHandler("pi-rpc", "done", () => router.handleDone(payload)),
+        await onPiRpcDone(
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "done", () => {
+              flushBufferedStreams();
+              router.handleDone(payload);
+            }),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcCompactionStart((payload) =>
-          profileUiEventHandler(
-            "pi-rpc",
-            "compaction-start",
-            () => router.handleCompactionStart(payload),
-            {
-              reason: payload.reason,
-            },
-          ),
+        await onPiRpcCompactionStart(
+          (payload) =>
+            profileUiEventHandler(
+              "pi-rpc",
+              "compaction-start",
+              () => {
+                flushBufferedStreams();
+                router.handleCompactionStart(payload);
+              },
+              {
+                reason: payload.reason,
+              },
+            ),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcCompactionEnd((payload) =>
-          profileUiEventHandler(
-            "pi-rpc",
-            "compaction-end",
-            () => router.handleCompactionEnd(payload),
-            {
-              reason: payload.reason,
-              aborted: payload.aborted,
-            },
-          ),
+        await onPiRpcCompactionEnd(
+          (payload) =>
+            profileUiEventHandler(
+              "pi-rpc",
+              "compaction-end",
+              () => {
+                flushBufferedStreams();
+                router.handleCompactionEnd(payload);
+              },
+              {
+                reason: payload.reason,
+                aborted: payload.aborted,
+              },
+            ),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcResponse((payload) =>
-          profileUiEventHandler("pi-rpc", "response", () => router.handleResponse(payload)),
+        await onPiRpcResponse(
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "response", () => {
+              flushBufferedStreams();
+              router.handleResponse(payload);
+            }),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcError((payload) =>
-          profileUiEventHandler("pi-rpc", "error", () => router.handleError(payload), {
-            isContextOverflow: payload.isContextOverflow,
-          }),
+        await onPiRpcError(
+          (payload) =>
+            profileUiEventHandler(
+              "pi-rpc",
+              "error",
+              () => {
+                flushBufferedStreams();
+                router.handleError(payload);
+              },
+              {
+                isContextOverflow: payload.isContextOverflow,
+              },
+            ),
+          sid,
         ),
       );
       listeners.push(
-        await onPiRpcWorkspaceCommands((payload) =>
-          profileUiEventHandler("pi-rpc", "workspace-commands", () =>
-            router.handleWorkspaceCommands(payload),
-          ),
+        await onPiRpcWorkspaceCommands(
+          (payload) =>
+            profileUiEventHandler("pi-rpc", "workspace-commands", () => {
+              flushBufferedStreams();
+              router.handleWorkspaceCommands(payload);
+            }),
+          sid,
         ),
       );
 
@@ -343,11 +512,13 @@ export function usePiRpcEvents(
     void setupListeners();
 
     return () => {
+      flushBufferedStreams();
       cancelled = true;
       if (delayedGitSyncRetry !== null) {
         clearTimeout(delayedGitSyncRetry);
         delayedGitSyncRetry = null;
       }
+      clearScheduledStreamFlush();
       listeners.forEach((u) => u());
     };
   }, [sessionId, cockpitSessionId, pendingPromptPreviewRef, dispatch, setters, workspaceRoot]);

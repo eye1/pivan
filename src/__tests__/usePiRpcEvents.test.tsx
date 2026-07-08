@@ -300,6 +300,61 @@ describe("usePiRpcEvents", () => {
     expect(refreshPiRpcSessionSnapshot).toHaveBeenCalledWith("sid-1");
   });
 
+  it("coalesces high-frequency text, thinking, and tool-call update bursts per frame", async () => {
+    vi.useFakeTimers();
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+
+    renderHook(() => usePiRpcEvents("sid-1", 3, pendingPromptRef, dispatch as never, setters));
+    await flush();
+
+    act(() => {
+      handlers.text?.({ sessionId: "sid-1", delta: "a" });
+      handlers.text?.({ sessionId: "sid-1", delta: "b" });
+      handlers.text?.({ sessionId: "sid-1", delta: "c" });
+      handlers.thinking?.({ sessionId: "sid-1", delta: "x" });
+      handlers.thinking?.({ sessionId: "sid-1", delta: "y" });
+      handlers.toolCallUpdate?.({
+        sessionId: "sid-1",
+        id: "tool-1",
+        name: "bash",
+        input: '{"command"',
+      });
+      handlers.toolCallUpdate?.({
+        sessionId: "sid-1",
+        id: "tool-1",
+        name: "bash",
+        input: '{"command":"npm test"}',
+      });
+    });
+
+    expect(dispatch).not.toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "abc" }));
+
+    act(() => {
+      vi.advanceTimersByTime(20);
+    });
+
+    expect(dispatch).toHaveBeenCalledWith(textReceived({ sessionId: "sid-1", delta: "abc" }));
+    expect(dispatch).toHaveBeenCalledWith(thinkingReceived({ sessionId: "sid-1", delta: "xy" }));
+    expect(dispatch).toHaveBeenCalledWith(
+      toolCallUpdate({
+        sessionId: "sid-1",
+        id: "tool-1",
+        name: "bash",
+        input: '{"command":"npm test"}',
+      }),
+    );
+    expect(
+      dispatch.mock.calls.filter(([action]) => action.type === textReceived.type),
+    ).toHaveLength(1);
+    expect(
+      dispatch.mock.calls.filter(([action]) => action.type === thinkingReceived.type),
+    ).toHaveLength(1);
+    expect(
+      dispatch.mock.calls.filter(([action]) => action.type === toolCallUpdate.type),
+    ).toHaveLength(1);
+  });
+
   it("settles a completed turn idle promptly on pi-rpc done", async () => {
     const dispatch = vi.fn();
     const setters = makeSetters();

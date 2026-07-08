@@ -2,6 +2,7 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 import { act, fireEvent } from "@testing-library/react";
 import { createTestStore } from "./factories";
 import { ActivityFeed } from "../components/ActivityFeed";
+import { buildActivityFeedRenderPlan } from "../lib/piRpcActivityFeedPlan";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import {
   flushAnimationFrames,
@@ -44,6 +45,37 @@ beforeEach(() => {
 });
 
 describe("ActivityFeed", () => {
+  it("precomputes large-log tool pairing and streaming suppression in one render plan", () => {
+    const log: PiRpcActivityEntry[] = [
+      { type: "tool-call-streaming", id: "tool-1", name: "bash", partialArgs: "{", ts: 0 },
+    ];
+    for (let i = 1; i <= 1_000; i += 1) {
+      log.push({
+        type: "tool-use",
+        id: `tool-${i}`,
+        name: "bash",
+        input: { command: `echo ${i}` },
+        ts: i * 2,
+      });
+      log.push({
+        type: "tool-result",
+        toolUseId: `tool-${i}`,
+        toolName: "bash",
+        content: "ok",
+        isError: false,
+        ts: i * 2 + 1,
+      });
+    }
+
+    const plan = buildActivityFeedRenderPlan(log);
+
+    expect(plan.pairedResultIndexByToolUseIndex.size).toBe(1_000);
+    expect(plan.pairedResultIndexes.size).toBe(1_000);
+    expect(plan.pairedResultIndexByToolUseIndex.get(1)).toBe(2);
+    expect(plan.pairedResultIndexByToolUseIndex.get(1_999)).toBe(2_000);
+    expect(plan.hiddenStreamingToolIndexes.has(0)).toBe(true);
+  });
+
   it("renders the session initial prompt as a collapsed activity entry", () => {
     const prompt = "You are the single Pivan Kanban task-run session.\n\nTask: T175";
     const log: PiRpcActivityEntry[] = [

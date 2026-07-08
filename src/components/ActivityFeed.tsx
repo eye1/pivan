@@ -25,6 +25,7 @@ import {
   isReadEquivalentTool,
   truncateJson,
 } from "../lib/pi";
+import { buildActivityFeedRenderPlan } from "../lib/piRpcActivityFeedPlan";
 
 interface ActivityFeedProps {
   activityLog: PiRpcActivityEntry[];
@@ -91,31 +92,15 @@ export function ActivityFeed({
 
   const rendered: React.ReactNode[] = [];
   const skip = new Set<number>();
-
-  let latestUserInputIdx = -1;
-  for (let i = activityLog.length - 1; i >= 0; i--) {
-    if (activityLog[i].type === "user-input") {
-      latestUserInputIdx = i;
-      break;
-    }
-  }
-  const currentTurnStartIdx = latestUserInputIdx === -1 ? 0 : latestUserInputIdx;
+  const renderPlan = buildActivityFeedRenderPlan(activityLog);
+  const currentTurnStartIdx =
+    renderPlan.latestUserInputIdx === -1 ? 0 : renderPlan.latestUserInputIdx;
 
   const visibleNonUserIndexes: number[] = [];
-  const preScanSkip = new Set<number>();
   for (let i = 0; i < activityLog.length; i++) {
-    if (preScanSkip.has(i)) continue;
+    if (renderPlan.pairedResultIndexes.has(i)) continue;
     const entry = activityLog[i];
     if (entry.type === "thinking" && hideThinking) continue;
-    if (entry.type === "tool-use" && "id" in entry) {
-      const resultIdx = activityLog.findIndex(
-        (e, j) =>
-          j > i && e.type === "tool-result" && e.toolUseId === entry.id && !preScanSkip.has(j),
-      );
-      if (resultIdx !== -1) {
-        preScanSkip.add(resultIdx);
-      }
-    }
     if (entry.type !== "user-input") {
       visibleNonUserIndexes.push(i);
     }
@@ -143,15 +128,7 @@ export function ActivityFeed({
     if (skip.has(i)) continue;
     const entry = activityLog[i];
 
-    if (
-      entry.type === "tool-call-streaming" &&
-      activityLog.some(
-        (candidate, candidateIndex) =>
-          candidateIndex > i &&
-          ((candidate.type === "tool-use" && candidate.id === entry.id) ||
-            (candidate.type === "tool-result" && candidate.toolUseId === entry.id)),
-      )
-    ) {
+    if (entry.type === "tool-call-streaming" && renderPlan.hiddenStreamingToolIndexes.has(i)) {
       continue;
     }
 
@@ -162,10 +139,8 @@ export function ActivityFeed({
         name: string;
         input: unknown;
       };
-      const resultIdx = activityLog.findIndex(
-        (e, j) => j > i && e.type === "tool-result" && e.toolUseId === tu.id && !skip.has(j),
-      );
-      if (resultIdx !== -1) {
+      const resultIdx = renderPlan.pairedResultIndexByToolUseIndex.get(i);
+      if (resultIdx !== undefined && !skip.has(resultIdx)) {
         skip.add(resultIdx);
         const tr = activityLog[resultIdx] as Extract<PiRpcActivityEntry, { type: "tool-result" }>;
         const isEditTool = tu.name === "edit";
@@ -344,7 +319,7 @@ export function ActivityFeed({
       isRunning &&
       entry.type === "tool-use" &&
       "id" in entry &&
-      !activityLog.some((e, j) => j > i && e.type === "tool-result" && e.toolUseId === entry.id);
+      !renderPlan.pairedResultIndexByToolUseIndex.has(i);
 
     rendered.push(
       <ActivityEntry
