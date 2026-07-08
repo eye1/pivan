@@ -115,7 +115,7 @@ describe("ActivityFeed", () => {
     expect(entries[1].hasAttribute("open")).toBe(true);
   });
 
-  it("collapses backlog beyond the recent 60 visible non-user entries", () => {
+  it("collapses backlog beyond the recent 40 visible non-user entries", () => {
     const log: PiRpcActivityEntry[] = [{ type: "user-input", text: "first", ts: 0 }];
     for (let i = 1; i <= 65; i++) {
       log.push({
@@ -134,13 +134,13 @@ describe("ActivityFeed", () => {
 
     expect(entries).toHaveLength(66);
     expect(entries[0].hasAttribute("open")).toBe(false);
-    expect(entries[5].hasAttribute("open")).toBe(false);
-    expect(entries[6].hasAttribute("open")).toBe(true);
+    expect(entries[25].hasAttribute("open")).toBe(false);
+    expect(entries[26].hasAttribute("open")).toBe(true);
     expect(entries[64].hasAttribute("open")).toBe(true);
     expect(entries[65].hasAttribute("open")).toBe(true);
   });
 
-  it("renders the latest 20 completed assistant messages as markdown", () => {
+  it("renders the latest 12 completed assistant messages as markdown", () => {
     const log: PiRpcActivityEntry[] = Array.from({ length: 25 }, (_, i) => ({
       type: "text" as const,
       delta: `reply ${i + 1}`,
@@ -149,7 +149,7 @@ describe("ActivityFeed", () => {
 
     const { container } = renderFeed(log, false);
 
-    expect(container.querySelectorAll(".pi-entry-markdown")).toHaveLength(20);
+    expect(container.querySelectorAll(".pi-entry-markdown")).toHaveLength(12);
   });
 
   it("keeps current-turn text/thinking in pre mode while a turn is running", () => {
@@ -759,7 +759,7 @@ describe("ActivityFeed", () => {
     );
   });
 
-  it("renders markdown only for the latest twenty completed assistant/thinking messages", () => {
+  it("renders markdown only for the latest twelve completed assistant/thinking messages", () => {
     const log: PiRpcActivityEntry[] = Array.from({ length: 22 }, (_, i) => ({
       type: "text" as const,
       ts: i + 1,
@@ -769,10 +769,10 @@ describe("ActivityFeed", () => {
     const { container } = renderFeed(log, false);
     const markdownBodies = Array.from(container.querySelectorAll(".pi-entry-markdown"));
 
-    expect(markdownBodies).toHaveLength(20);
+    expect(markdownBodies).toHaveLength(12);
     expect(container.querySelectorAll(".pi-entry-pre")).toHaveLength(0);
-    expect(markdownBodies[0].textContent).toBe("message 3 bold link");
-    expect(markdownBodies[19].textContent).toBe("message 22 bold link");
+    expect(markdownBodies[0].textContent).toBe("message 11 bold link");
+    expect(markdownBodies[11].textContent).toBe("message 22 bold link");
 
     fireEvent.click(container.querySelector("summary.pi-entry-summary")!);
     expect(container.querySelector(".pi-entry-pre")?.textContent).toContain("message 1 **bold**");

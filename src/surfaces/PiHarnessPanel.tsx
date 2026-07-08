@@ -346,7 +346,7 @@ export function PiHarnessPanel({
     handleActivityTouchStart,
     handleActivityTouchEnd,
     handleActivityKeyDown,
-  } = useActivityAutoScroll({ activityVersion: activityLog, isRunning });
+  } = useActivityAutoScroll({ activityVersion: activityLog, isRunning, enabled: isActive });
 
   useEffect(() => {
     const textarea = inputRef.current;

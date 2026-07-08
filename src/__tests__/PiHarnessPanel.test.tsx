@@ -20,6 +20,25 @@ function setFeedMetrics(feed: HTMLDivElement, scrollHeight: number, clientHeight
   Object.defineProperty(feed, "clientHeight", { value: clientHeight, configurable: true });
 }
 
+function trackFeedScrollTop(feed: HTMLDivElement, initialValue: number) {
+  let value = initialValue;
+  const setter = vi.fn((nextValue: number) => {
+    value = nextValue;
+  });
+  Object.defineProperty(feed, "scrollTop", {
+    configurable: true,
+    get: () => value,
+    set: setter,
+  });
+  return {
+    setter,
+    setValue: (nextValue: number) => {
+      value = nextValue;
+    },
+    getValue: () => value,
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Mocks — hoist before imports that consume them
 // ---------------------------------------------------------------------------
@@ -153,6 +172,7 @@ interface RenderOptions {
   isConnected?: boolean;
   cockpitSessionId?: number | null;
   onRename?: (name: string) => void;
+  isActive?: boolean;
 }
 
 function createPanelStore(opts: RenderOptions = {}) {
@@ -176,11 +196,16 @@ function createPanelStore(opts: RenderOptions = {}) {
 }
 
 function renderPanel(opts: RenderOptions = {}) {
-  const { cockpitSessionId = null, onRename } = opts;
+  const { cockpitSessionId = null, onRename, isActive = true } = opts;
   const store = createPanelStore(opts);
 
   const result = renderWithProviders(
-    <PiHarnessPanel sessionId="s1" cockpitSessionId={cockpitSessionId} onRename={onRename} />,
+    <PiHarnessPanel
+      sessionId="s1"
+      cockpitSessionId={cockpitSessionId}
+      onRename={onRename}
+      isActive={isActive}
+    />,
     { store },
   );
 
@@ -234,6 +259,79 @@ describe("PiHarnessPanel — smoke", () => {
 // ---------------------------------------------------------------------------
 
 describe("PiHarnessPanel — scroll policy", () => {
+  it("skips no-op auto-follow writes when the feed is already at the bottom", async () => {
+    renderPanel({ sessionStatus: "running", isRunning: true });
+    const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+
+    setFeedMetrics(feed, 1000, 500);
+    const scrollTop = trackFeedScrollTop(feed, 500);
+
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+
+    expect(scrollTop.setter).not.toHaveBeenCalled();
+    expect(scrollTop.getValue()).toBe(500);
+  });
+
+  it("coalesces bursty stream updates into one visible scroll write", async () => {
+    const { store } = renderPanel({ sessionStatus: "running", isRunning: true });
+    const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+
+    setFeedMetrics(feed, 1000, 500);
+    const scrollTop = trackFeedScrollTop(feed, 500);
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+    scrollTop.setter.mockClear();
+
+    setFeedMetrics(feed, 1600, 500);
+    act(() => {
+      for (let i = 0; i < 8; i += 1) {
+        store.dispatch(textReceived({ sessionId: "s1", delta: `streamed output ${i}` }));
+      }
+    });
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+
+    expect(scrollTop.setter).toHaveBeenCalledTimes(1);
+    expect(scrollTop.getValue()).toBe(1100);
+  });
+
+  it("does not schedule auto-follow writes while the document is hidden", async () => {
+    const originalVisibility = document.visibilityState;
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    try {
+      const { store } = renderPanel({ sessionStatus: "running", isRunning: true });
+      const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+
+      setFeedMetrics(feed, 1600, 500);
+      const scrollTop = trackFeedScrollTop(feed, 500);
+      act(() => {
+        store.dispatch(textReceived({ sessionId: "s1", delta: "streamed output" }));
+      });
+      await act(async () => {
+        await flushAnimationFrames();
+      });
+
+      expect(scrollTop.setter).not.toHaveBeenCalled();
+      expect(scrollTop.getValue()).toBe(500);
+    } finally {
+      Object.defineProperty(document, "visibilityState", {
+        value: originalVisibility,
+        configurable: true,
+      });
+    }
+  });
+
+  it("does not render an activity feed for inactive hidden sessions", () => {
+    renderPanel({ sessionStatus: "running", isRunning: true, isActive: false });
+
+    expect(document.querySelector(".pi-activity-feed")).toBeNull();
+    expect(screen.getByText("Inactive Pi session paused")).toBeDefined();
+  });
+
   it("does not snap back to bottom after the user scrolls upward near the bottom", async () => {
     const { store } = renderPanel();
     const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;

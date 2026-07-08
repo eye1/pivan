@@ -36,8 +36,8 @@ interface ActivityFeedProps {
   onHydrateCompactEntry?: (compactId: string) => void;
 }
 
-const COMPLETED_MARKDOWN_RENDER_WINDOW = 20;
-const RECENT_VISIBLE_NON_USER_WINDOW = 60;
+const COMPLETED_MARKDOWN_RENDER_WINDOW = 12;
+const RECENT_VISIBLE_NON_USER_WINDOW = 40;
 
 function questionnaireProtocolSummary(payload: QuestionnairePayload) {
   const isConfirmation = isConfirmationQuestionnaire(payload);
