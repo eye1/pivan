@@ -81,6 +81,40 @@ describe("useCiFailureMonitor", () => {
     expect(store.getState().ciMonitor.inFlight).toBe(false);
   });
 
+  it("waits for the snapshot listener before starting the scheduler", async () => {
+    const store = createTestStore();
+    store.dispatch(workspaceLoaded(workspaceWithTrackedPr()));
+    const unlisten = vi.fn();
+    let resolveListen!: () => void;
+    mockOnCiMonitorSnapshot.mockImplementationOnce(
+      () =>
+        new Promise<() => void>((resolve) => {
+          resolveListen = () => resolve(unlisten);
+        }),
+    );
+
+    renderHookWithProviders(() => useCiFailureMonitor(), { store });
+    await flush();
+
+    expect(mockOnCiMonitorSnapshot).toHaveBeenCalledTimes(1);
+    expect(mockStartCiMonitorScheduler).not.toHaveBeenCalled();
+
+    resolveListen();
+    await flush();
+
+    expect(mockStartCiMonitorScheduler).toHaveBeenCalledWith({
+      workspaceRoot: "/ws",
+      trackedPrTasks: [
+        {
+          taskPath: "/ws/epics/E0007-repohub-gui/T312-ci",
+          prRef: "https://github.com/acme/repo/pull/7",
+          repoPath: "/ws/repos/repohub-gui",
+        },
+      ],
+      intervalMs: CI_MONITOR_INTERVAL_MS,
+    });
+  });
+
   it("starts the sweep, subscribes to snapshots, and requests the scheduler with tracked PR tasks", async () => {
     const store = createTestStore();
     store.dispatch(workspaceLoaded(workspaceWithTrackedPr()));
@@ -133,6 +167,7 @@ describe("useCiFailureMonitor", () => {
     expect(ci.inFlight).toBe(false);
     expect(ci.lastError).toBe("listen boom");
     expect(ci.lastSweepAt).not.toBeNull();
+    expect(mockStartCiMonitorScheduler).not.toHaveBeenCalled();
   });
 
   it("records a scheduler start failure as a sweep error", async () => {
@@ -186,8 +221,8 @@ describe("useCiFailureMonitor", () => {
     await flush();
 
     expect(lateUnlisten).toHaveBeenCalledTimes(1);
+    expect(mockStartCiMonitorScheduler).not.toHaveBeenCalled();
     expect(mockStopCiMonitorScheduler).toHaveBeenCalledTimes(1);
-    // A later scheduler rejection must be suppressed because cancelled is true.
     expect(store.getState().ciMonitor.lastError).toBeNull();
   });
 });

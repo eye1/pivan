@@ -158,4 +158,137 @@ describe("ciMonitorSlice sweep/snapshot state transitions", () => {
     expect(state.workspaceHealth?.state).toBe("failed");
     expect(state.workspaceHealth?.summary).toBe("harness failed");
   });
+
+  it("sweepFinished without a fresh snapshot marks stale failed local harness status unknown", () => {
+    const previous = ciMonitorSlice.reducer(
+      undefined,
+      ciMonitorSnapshotReceived(
+        snapshot({
+          checkedAt: "2026-06-19T00:01:00Z",
+          workspaceHealth: workspaceHealth({
+            source: "local-harness",
+            repository: null,
+            state: "failed",
+            summary: "Local harness checks failed: old invalid task state",
+            checkedAt: "2026-06-19T00:01:00Z",
+            runId: null,
+            runName: "Local harness checks",
+            runUrl: null,
+            failingChecks: [
+              {
+                name: "Harness validation",
+                status: "completed",
+                conclusion: "failure",
+                detailsUrl: null,
+              },
+            ],
+            error: "missing vN/checklist.md",
+          }),
+        }),
+      ),
+    );
+
+    const state = ciMonitorSlice.reducer(
+      previous,
+      ciMonitorSweepFinished({ checkedAt: "2026-06-19T00:05:00Z" }),
+    );
+
+    expect(state.workspaceHealth).toMatchObject({
+      source: "local-harness",
+      state: "unknown",
+      checkedAt: "2026-06-19T00:05:00Z",
+      error: null,
+      failingChecks: [],
+    });
+    expect(state.workspaceHealth?.summary).toContain("without a fresh snapshot");
+  });
+
+  it("sweepFinished error marks stale local harness status unavailable with a fresh timestamp", () => {
+    const previous = ciMonitorSlice.reducer(
+      undefined,
+      ciMonitorSnapshotReceived(
+        snapshot({
+          checkedAt: "2026-06-19T00:01:00Z",
+          workspaceHealth: workspaceHealth({
+            source: "local-harness",
+            repository: null,
+            state: "failed",
+            checkedAt: "2026-06-19T00:01:00Z",
+            runId: null,
+            runName: "Local harness checks",
+            runUrl: null,
+            error: "old failure",
+          }),
+        }),
+      ),
+    );
+
+    const state = ciMonitorSlice.reducer(
+      previous,
+      ciMonitorSweepFinished({ checkedAt: "2026-06-19T00:06:00Z", error: "listen boom" }),
+    );
+
+    expect(state.workspaceHealth).toMatchObject({
+      source: "local-harness",
+      state: "unavailable",
+      checkedAt: "2026-06-19T00:06:00Z",
+      error: "listen boom",
+      failingChecks: [],
+      pendingChecks: [],
+    });
+  });
+
+  it("snapshotReceived replaces a previous unavailable local harness state with a passing snapshot", () => {
+    const failed = ciMonitorSlice.reducer(
+      undefined,
+      ciMonitorSnapshotReceived(
+        snapshot({
+          checkedAt: "2026-06-19T00:01:00Z",
+          workspaceHealth: workspaceHealth({
+            source: "local-harness",
+            repository: null,
+            state: "failed",
+            checkedAt: "2026-06-19T00:01:00Z",
+            runId: null,
+            runName: "Local harness checks",
+            runUrl: null,
+            error: "old failure",
+          }),
+        }),
+      ),
+    );
+    const unavailable = ciMonitorSlice.reducer(
+      failed,
+      ciMonitorSweepFinished({ checkedAt: "2026-06-19T00:06:00Z", error: "listen boom" }),
+    );
+    expect(unavailable.workspaceHealth?.state).toBe("unavailable");
+
+    const state = ciMonitorSlice.reducer(
+      unavailable,
+      ciMonitorSnapshotReceived(
+        snapshot({
+          checkedAt: "2026-06-19T00:07:00Z",
+          workspaceHealth: workspaceHealth({
+            source: "local-harness",
+            repository: null,
+            state: "passed",
+            summary: "Local harness checks passed: harness validation and script tests",
+            checkedAt: "2026-06-19T00:07:00Z",
+            runId: null,
+            runName: "Local harness checks",
+            runUrl: null,
+            error: null,
+          }),
+        }),
+      ),
+    );
+
+    expect(state.workspaceHealth).toMatchObject({
+      source: "local-harness",
+      state: "passed",
+      checkedAt: "2026-06-19T00:07:00Z",
+      error: null,
+    });
+    expect(state.workspaceHealth?.summary).toContain("passed");
+  });
 });

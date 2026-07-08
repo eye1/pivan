@@ -17,6 +17,31 @@ const initialState: CiMonitorSliceState = {
   lastError: null,
 };
 
+function localHarnessSnapshotUnavailable(
+  previous: WorkspaceCiMonitorRecord,
+  checkedAt: string,
+  error: string | null,
+): WorkspaceCiMonitorRecord {
+  const isError = Boolean(error);
+  return {
+    source: "local-harness",
+    repository: previous.repository,
+    branch: previous.branch || "selected workspace",
+    state: isError ? "unavailable" : "unknown",
+    summary: isError
+      ? "Local harness check status unavailable after monitor sweep failed before a fresh snapshot"
+      : "Local harness check status unknown after monitor sweep completed without a fresh snapshot",
+    checkedAt,
+    runId: null,
+    runName: previous.runName ?? "Local harness checks",
+    runUrl: null,
+    headSha: null,
+    failingChecks: [],
+    pendingChecks: [],
+    error,
+  };
+}
+
 export const ciMonitorSlice = createSlice({
   name: "ciMonitor",
   initialState,
@@ -32,6 +57,13 @@ export const ciMonitorSlice = createSlice({
       state.inFlight = false;
       state.lastSweepAt = action.payload.checkedAt;
       state.lastError = action.payload.error ?? null;
+      if (state.workspaceHealth?.source === "local-harness") {
+        state.workspaceHealth = localHarnessSnapshotUnavailable(
+          state.workspaceHealth,
+          action.payload.checkedAt,
+          state.lastError,
+        );
+      }
     },
     ciMonitorSnapshotReceived(state, action: PayloadAction<CiMonitorSnapshot>) {
       state.inFlight = false;

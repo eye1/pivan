@@ -31,6 +31,26 @@ export function useCiFailureMonitor() {
     let unlisten: (() => void) | null = null;
     const trackedPrTasks = collectTrackedPrTasks(workspace);
 
+    const handleSchedulerStartError = (error: unknown) => {
+      if (cancelled) return;
+      const message = error instanceof Error ? error.message : String(error);
+      const networkError = classifyNetworkFailure(error);
+      if (networkError) {
+        dispatch(
+          networkUnavailableDetected({
+            classification: networkError,
+            sourceAction: "CI monitor scheduler",
+          }),
+        );
+      }
+      dispatch(
+        ciMonitorSweepFinished({
+          checkedAt: new Date().toISOString(),
+          error: message,
+        }),
+      );
+    };
+
     dispatch(ciMonitorSweepStarted());
     onCiMonitorSnapshot((snapshot) => {
       dispatch(ciMonitorSnapshotReceived(snapshot));
@@ -60,6 +80,11 @@ export function useCiFailureMonitor() {
           return;
         }
         unlisten = fn;
+        return startCiMonitorScheduler({
+          workspaceRoot: workspace.root,
+          trackedPrTasks,
+          intervalMs: CI_MONITOR_INTERVAL_MS,
+        }).catch(handleSchedulerStartError);
       })
       .catch((error) => {
         if (!cancelled) {
@@ -71,31 +96,6 @@ export function useCiFailureMonitor() {
           );
         }
       });
-
-    startCiMonitorScheduler({
-      workspaceRoot: workspace.root,
-      trackedPrTasks,
-      intervalMs: CI_MONITOR_INTERVAL_MS,
-    }).catch((error) => {
-      if (!cancelled) {
-        const message = error instanceof Error ? error.message : String(error);
-        const networkError = classifyNetworkFailure(error);
-        if (networkError) {
-          dispatch(
-            networkUnavailableDetected({
-              classification: networkError,
-              sourceAction: "CI monitor scheduler",
-            }),
-          );
-        }
-        dispatch(
-          ciMonitorSweepFinished({
-            checkedAt: new Date().toISOString(),
-            error: message,
-          }),
-        );
-      }
-    });
 
     return () => {
       cancelled = true;
