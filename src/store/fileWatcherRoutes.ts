@@ -33,18 +33,63 @@ function normalizePath(path: string): string {
   return path.replace(/\\/g, "/");
 }
 
-function isLocalHarnessCheckPath(path: string, root: string | null | undefined): boolean {
-  if (!root) return false;
+function relativeWorkspacePath(path: string, root: string | null | undefined): string | null {
+  if (!root) return null;
   const normalizedRoot = normalizePath(root).replace(/\/$/, "");
   const normalizedPath = normalizePath(path);
-  if (!normalizedPath.startsWith(`${normalizedRoot}/`)) return false;
-  const relative = normalizedPath.slice(normalizedRoot.length + 1);
+  if (!normalizedPath.startsWith(`${normalizedRoot}/`)) return null;
+  return normalizedPath.slice(normalizedRoot.length + 1);
+}
+
+function isTaskVersionArtifact(relative: string, filenames: Set<string>): boolean {
+  const parts = relative.split("/");
+  return (
+    parts.length === 5 &&
+    parts[0] === "epics" &&
+    /^E\d{4}-/.test(parts[1]) &&
+    /^T\d{3}-/.test(parts[2]) &&
+    /^v\d+$/.test(parts[3]) &&
+    filenames.has(parts[4])
+  );
+}
+
+const SUMMARY_RELEVANT_TASK_FILES = new Set(["checklist.md", "kanban.md"]);
+const LOCAL_HARNESS_CHECK_TASK_FILES = new Set(["checklist.md"]);
+
+function isWorkspaceSummaryPath(path: string, root: string | null | undefined): boolean {
+  const relative = relativeWorkspacePath(path, root);
+  if (!relative) return false;
+  if (relative === "README.md") return true;
+  if (/^epics\/E\d{4}-[^/]+\/(INDEX\.md|epic\.md)$/.test(relative)) return true;
+  return isTaskVersionArtifact(relative, SUMMARY_RELEVANT_TASK_FILES);
+}
+
+function isSummaryRelevantEpicDirectory(path: string, root: string | null | undefined): boolean {
+  const relative = relativeWorkspacePath(path, root);
+  if (!relative) return false;
+  if (relative === "epics") return true;
+  const parts = relative.split("/");
+  if (parts.length === 2 && parts[0] === "epics" && /^E\d{4}-/.test(parts[1])) return true;
+  if (
+    parts.length === 3 &&
+    parts[0] === "epics" &&
+    /^E\d{4}-/.test(parts[1]) &&
+    /^T\d{3}-/.test(parts[2])
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isLocalHarnessCheckPath(path: string, root: string | null | undefined): boolean {
+  const relative = relativeWorkspacePath(path, root);
   if (!relative || relative.startsWith("repos/") || relative.startsWith("tmp/")) return false;
   if (["AGENTS.md", "CLAUDE.md", "README.md", "SETUP.md"].includes(relative)) return true;
+  if (/^epics\/E\d{4}-[^/]+\/(INDEX\.md|epic\.md)$/.test(relative)) return true;
+  if (isTaskVersionArtifact(relative, LOCAL_HARNESS_CHECK_TASK_FILES)) return true;
   return (
     relative.startsWith(".agents/") ||
     relative.startsWith(".github/workflows/") ||
-    relative.startsWith("epics/") ||
     relative.startsWith("scripts/agent/") ||
     relative.startsWith("scripts/bootstrap/") ||
     relative.startsWith("scripts/ci/") ||
@@ -94,14 +139,7 @@ export function computeFileWatchRoutes(
       routes.refreshDiffPath = gitDiffPath;
     }
 
-    const isEpicArtifact =
-      path.includes("/epics/") &&
-      (path.endsWith("/checklist.md") ||
-        path.endsWith("/trace.md") ||
-        path.endsWith("/friction.md") ||
-        path.endsWith("/plan.md") ||
-        path.endsWith("/kanban.md"));
-    if (isEpicArtifact) {
+    if (isWorkspaceSummaryPath(path, state.workspace.summary?.root)) {
       routes.refreshWorkspaceSummary = true;
     }
 
@@ -138,9 +176,7 @@ export function computeFileWatchRoutes(
       routes.reloadDirectory = parent;
     }
 
-    const root = state.workspace.summary?.root;
-    const epicsDir = root ? `${root}/epics` : null;
-    if (epicsDir && path.startsWith(epicsDir)) {
+    if (isSummaryRelevantEpicDirectory(path, state.workspace.summary?.root)) {
       routes.refreshWorkspaceSummary = true;
       routes.requestLocalHarnessCheck = true;
     }

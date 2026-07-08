@@ -27,6 +27,7 @@ import {
   compactHydrationFailed,
   compactHydrationStarted,
   compactHydrationSucceeded,
+  type PiRpcActivityEntry,
 } from "../store/slices/piRpcSlice";
 
 import { formatError, formatRelativeTime } from "../lib/format";
@@ -61,6 +62,8 @@ import { PiHarnessStatusBar } from "../components/PiHarnessStatusBar";
 
 // ── Main component ──
 
+const EMPTY_ACTIVITY_LOG: PiRpcActivityEntry[] = [];
+
 interface PiHarnessPanelProps {
   sessionId: string;
   cockpitSessionId?: number | null;
@@ -68,6 +71,7 @@ interface PiHarnessPanelProps {
   onRename?: (name: string) => void;
   draftText?: string;
   onDraftTextChange?: (value: string) => void;
+  isActive?: boolean;
 }
 
 /**
@@ -84,6 +88,7 @@ export function PiHarnessPanel({
   onRename,
   draftText,
   onDraftTextChange,
+  isActive = true,
 }: PiHarnessPanelProps) {
   const dispatch = useAppDispatch();
   const [localInputText, setLocalInputText] = useState("");
@@ -149,7 +154,7 @@ export function PiHarnessPanel({
 
   // ── Question select: derive picker from Redux (no bridging useEffect) ──
   const activeQuestion = useAppSelector((s: RootState) =>
-    sessionId ? (s.piRpc.sessions[sessionId]?.activeQuestion ?? null) : null,
+    sessionId && isActive ? (s.piRpc.sessions[sessionId]?.activeQuestion ?? null) : null,
   );
 
   // Reset question dismissed flag when a new question arrives — intentional effect
@@ -171,14 +176,14 @@ export function PiHarnessPanel({
 
   // ── Redux-derived session state ──
   const sessionState = useAppSelector((s: RootState) =>
-    sessionId ? s.piRpc.sessions[sessionId] : null,
+    sessionId && isActive ? s.piRpc.sessions[sessionId] : null,
   );
   const isRunning = sessionState?.isRunning ?? false;
   const isConnected = sessionState?.isConnected ?? false;
   const status = sessionState?.status ?? "disconnected";
   const durableSessionPath = sessionState?.activeSessionPath ?? activeSessionPath;
   const activityLog = useAppSelector((s: RootState) =>
-    selectPiRpcActivityLogForSession(s, sessionId),
+    isActive ? selectPiRpcActivityLogForSession(s, sessionId) : EMPTY_ACTIVITY_LOG,
   );
   const error = sessionState?.error ?? null;
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
@@ -221,7 +226,8 @@ export function PiHarnessPanel({
     const wasRunningOrCompacting = wasRunningOrCompactingRef.current;
     const isNowRunningOrCompacting = isRunning || isCompacting;
     wasRunningOrCompactingRef.current = isNowRunningOrCompacting;
-    if (!durableSessionPath || isNowRunningOrCompacting || !wasRunningOrCompacting) return;
+    if (!isActive || !durableSessionPath || isNowRunningOrCompacting || !wasRunningOrCompacting)
+      return;
 
     let cancelled = false;
     void piRpcLoadSessionActivity(durableSessionPath)
@@ -242,7 +248,7 @@ export function PiHarnessPanel({
     return () => {
       cancelled = true;
     };
-  }, [dispatch, durableSessionPath, isCompacting, isRunning, sessionId]);
+  }, [dispatch, durableSessionPath, isActive, isCompacting, isRunning, sessionId]);
 
   const handleHydrateCompactEntry = useCallback(
     (compactId: string) => {
@@ -324,9 +330,9 @@ export function PiHarnessPanel({
 
   // Keep status-bar settings indicators fresh without opening the settings modal.
   useEffect(() => {
-    if (!isConnected || settingsData !== null) return;
+    if (!isActive || !isConnected || settingsData !== null) return;
     void piRpcSendRaw(sessionId, JSON.stringify({ type: "get_settings" }));
-  }, [isConnected, sessionId, settingsData]);
+  }, [isActive, isConnected, sessionId, settingsData]);
 
   const {
     activityFeedRef,
@@ -393,6 +399,14 @@ export function PiHarnessPanel({
     },
     [dispatch, activeQuestion, sessionId],
   );
+
+  if (!isActive) {
+    return (
+      <div className="pi-panel pi-panel-inactive" ref={panelRef} aria-hidden="true">
+        <div className="pi-session-inactive-placeholder">Inactive Pi session paused</div>
+      </div>
+    );
+  }
 
   return (
     <div className="pi-panel" ref={panelRef}>

@@ -313,6 +313,26 @@ describe("PiSessionPanel", () => {
     );
   });
 
+  it("unmounts inactive session feed DOM while keeping session tabs mounted", async () => {
+    mockPiRpcStartSession.mockResolvedValueOnce(7).mockResolvedValueOnce(8);
+    renderPiSessionPanelWithDockToggle();
+
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(1));
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+    await waitFor(() => expect(screen.getAllByRole("tab")).toHaveLength(2));
+
+    expect(document.querySelectorAll(".pi-activity-feed")).toHaveLength(1);
+    expect(document.querySelectorAll(".pi-panel-inactive")).toHaveLength(1);
+
+    fireEvent.click(screen.getAllByRole("tab")[0]);
+    await waitFor(() =>
+      expect(screen.getAllByRole("tab")[0].getAttribute("aria-selected")).toBe("true"),
+    );
+    expect(document.querySelectorAll(".pi-activity-feed")).toHaveLength(1);
+    expect(document.querySelectorAll(".pi-panel-inactive")).toHaveLength(1);
+  });
+
   it("keeps drafts isolated by Pi session and clears them on send and close", async () => {
     mockPiRpcStartSession
       .mockResolvedValueOnce(7)

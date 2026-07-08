@@ -105,23 +105,22 @@ function PiSessionHarnessStack({
 
   return (
     <div className="pi-session-stack pi-session-stack--cockpit">
-      {tabs.map((tab) => (
-        <div
-          key={tab.sessionId}
-          className={
-            effectiveActivePiSessionId === tab.sessionId ? "pi-session active" : "pi-session hidden"
-          }
-        >
-          <PiHarnessPanel
-            sessionId={tab.sessionId}
-            cockpitSessionId={tab.cockpitSessionId}
-            focusCounter={effectiveActivePiSessionId === tab.sessionId ? focusCounter : undefined}
-            onRename={(name) => renamePiSession(tab.sessionId, name)}
-            draftText={inputDraftsBySessionId[tab.sessionId] ?? ""}
-            onDraftTextChange={(value) => setInputDraftForSession(tab.sessionId, value)}
-          />
-        </div>
-      ))}
+      {tabs.map((tab) => {
+        const isActive = effectiveActivePiSessionId === tab.sessionId;
+        return (
+          <div key={tab.sessionId} className={isActive ? "pi-session active" : "pi-session hidden"}>
+            <PiHarnessPanel
+              sessionId={tab.sessionId}
+              cockpitSessionId={tab.cockpitSessionId}
+              focusCounter={isActive ? focusCounter : undefined}
+              onRename={(name) => renamePiSession(tab.sessionId, name)}
+              draftText={inputDraftsBySessionId[tab.sessionId] ?? ""}
+              onDraftTextChange={(value) => setInputDraftForSession(tab.sessionId, value)}
+              isActive={isActive}
+            />
+          </div>
+        );
+      })}
       {showPlaceholder ? (
         <div className="pi-session-placeholder pi-session-placeholder--cockpit">
           <div className="pi-session-line prompt">No Pi session open</div>
