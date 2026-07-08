@@ -521,48 +521,10 @@ fn start_ci_monitor_scheduler(
     }
 
     tauri::async_runtime::spawn_blocking(move || {
-        let mut last_started: Option<std::time::Instant> = None;
-        loop {
-            if let Some(last) = last_started {
-                let elapsed = last.elapsed();
-                if elapsed < interval {
-                    match command_rx.recv_timeout(interval - elapsed) {
-                        Ok(ci_monitor_ops::CiMonitorSchedulerCommand::Stop)
-                        | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-                        Ok(ci_monitor_ops::CiMonitorSchedulerCommand::RunRequested)
-                        | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
-                    }
-                }
-            }
-            let mut stop_requested = false;
-            loop {
-                match command_rx.try_recv() {
-                    Ok(ci_monitor_ops::CiMonitorSchedulerCommand::RunRequested) => continue,
-                    Ok(ci_monitor_ops::CiMonitorSchedulerCommand::Stop) => {
-                        stop_requested = true;
-                        break;
-                    }
-                    Err(std::sync::mpsc::TryRecvError::Empty) => break,
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                        stop_requested = true;
-                        break;
-                    }
-                }
-            }
-            if stop_requested {
-                break;
-            }
-            last_started = Some(std::time::Instant::now());
+        ci_monitor_ops::run_ci_monitor_scheduler(command_rx, interval, || {
             let snapshot = ci_monitor_ops::query_ci_monitor_snapshot(request.clone());
             let _ = app.emit("ci-monitor:snapshot", snapshot);
-
-            match command_rx.recv_timeout(interval) {
-                Ok(ci_monitor_ops::CiMonitorSchedulerCommand::Stop)
-                | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-                Ok(ci_monitor_ops::CiMonitorSchedulerCommand::RunRequested)
-                | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
-            }
-        }
+        });
     });
     Ok(())
 }

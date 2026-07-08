@@ -272,7 +272,7 @@ describe("ciMonitorSlice sweep/snapshot state transitions", () => {
             source: "local-harness",
             repository: null,
             state: "passed",
-            summary: "Local harness checks passed: harness validation and script tests",
+            summary: "Local harness check passed: harness validation",
             checkedAt: "2026-06-19T00:07:00Z",
             runId: null,
             runName: "Local harness checks",

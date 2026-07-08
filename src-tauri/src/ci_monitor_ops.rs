@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -512,14 +512,11 @@ pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus
         );
     }
 
-    let checks: [(&str, &str, &[&str]); 2] = [
-        (
-            "Harness validation",
-            "scripts/ci/validate-harness.sh",
-            &["--repair-generated-progress"],
-        ),
-        ("Script tests", "scripts/ci/run-script-tests.sh", &[]),
-    ];
+    let checks: [(&str, &str, &[&str]); 1] = [(
+        "Harness validation",
+        "scripts/ci/validate-harness.sh",
+        &["--repair-generated-progress"],
+    )];
     let mut passed_checks = Vec::new();
     let mut failing_checks = Vec::new();
     let mut errors = Vec::new();
@@ -563,7 +560,7 @@ pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus
         repository: None,
         branch: LOCAL_CHECK_BRANCH.to_string(),
         state: "passed".to_string(),
-        summary: "Local harness checks passed: harness validation and script tests".to_string(),
+        summary: "Local harness check passed: harness validation".to_string(),
         checked_at,
         run_id: None,
         run_name: Some("Local harness checks".to_string()),
@@ -598,6 +595,70 @@ pub(crate) fn scheduler_interval(request: &CiMonitorStartRequest) -> Duration {
     )
 }
 
+fn wait_for_scheduler_cooldown(
+    command_rx: &Receiver<CiMonitorSchedulerCommand>,
+    last_started: Option<Instant>,
+    interval: Duration,
+) -> bool {
+    let Some(last_started) = last_started else {
+        return true;
+    };
+    loop {
+        let elapsed = last_started.elapsed();
+        if elapsed >= interval {
+            return true;
+        }
+        match command_rx.recv_timeout(interval - elapsed) {
+            Ok(CiMonitorSchedulerCommand::Stop)
+            | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                return false;
+            }
+            Ok(CiMonitorSchedulerCommand::RunRequested)
+            | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+        }
+    }
+}
+
+fn drain_scheduler_commands(command_rx: &Receiver<CiMonitorSchedulerCommand>) -> bool {
+    loop {
+        match command_rx.try_recv() {
+            Ok(CiMonitorSchedulerCommand::RunRequested) => continue,
+            Ok(CiMonitorSchedulerCommand::Stop)
+            | Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                return false;
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => return true,
+        }
+    }
+}
+
+pub(crate) fn run_ci_monitor_scheduler<F>(
+    command_rx: Receiver<CiMonitorSchedulerCommand>,
+    interval: Duration,
+    mut run_once: F,
+) where
+    F: FnMut(),
+{
+    let mut last_started: Option<Instant> = None;
+    loop {
+        if !wait_for_scheduler_cooldown(&command_rx, last_started, interval) {
+            break;
+        }
+        if !drain_scheduler_commands(&command_rx) {
+            break;
+        }
+        last_started = Some(Instant::now());
+        run_once();
+
+        match command_rx.recv_timeout(interval) {
+            Ok(CiMonitorSchedulerCommand::Stop)
+            | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            Ok(CiMonitorSchedulerCommand::RunRequested)
+            | Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+        }
+    }
+}
+
 pub(crate) fn stop_scheduler(state: &CiMonitorSchedulerState) -> Result<(), String> {
     let mut scheduler = state
         .lock()
@@ -626,6 +687,7 @@ mod tests {
     use crate::test_support::{env_guard, HomeGuard};
     use std::ffi::OsString;
     use std::fs;
+    use std::thread;
 
     struct PathGuard(Option<OsString>);
     impl PathGuard {
@@ -694,13 +756,14 @@ mod tests {
     }
 
     #[test]
-    fn query_harness_ci_status_runs_local_harness_and_script_checks() {
+    fn query_harness_ci_status_runs_local_harness_validation_only() {
         let workspace = tempfile::tempdir().unwrap();
-        write_local_check_scripts(
-            workspace.path(),
+        fs::create_dir_all(workspace.path().join("scripts/ci")).unwrap();
+        fs::write(
+            workspace.path().join("scripts/ci/validate-harness.sh"),
             "#!/usr/bin/env bash\nexit 0\n",
-            "#!/usr/bin/env bash\nexit 0\n",
-        );
+        )
+        .unwrap();
 
         let status = query_harness_ci_status(workspace.path().display().to_string());
 
@@ -709,7 +772,7 @@ mod tests {
         assert_eq!(status.run_url, None);
         assert_eq!(
             status.summary,
-            "Local harness checks passed: harness validation and script tests"
+            "Local harness check passed: harness validation"
         );
     }
 
@@ -784,8 +847,8 @@ exit 3
         let workspace = tempfile::tempdir().unwrap();
         write_local_check_scripts(
             workspace.path(),
-            "#!/usr/bin/env bash\nprintf 'ok\\n'\nexit 0\n",
-            "#!/usr/bin/env bash\nprintf 'script-test-failure\\n' >&2\nexit 9\n",
+            "#!/usr/bin/env bash\nprintf 'harness-validation-failure\\n' >&2\nexit 9\n",
+            "#!/usr/bin/env bash\nprintf 'script tests must not run\\n' >&2\nexit 99\n",
         );
 
         let status = query_harness_ci_status(workspace.path().display().to_string());
@@ -793,8 +856,8 @@ exit 3
         assert_eq!(status.source, "local-harness");
         assert_eq!(status.state, "failed");
         assert_eq!(status.failing_checks.len(), 1);
-        assert_eq!(status.failing_checks[0].name, "Script tests");
-        assert!(status.error.unwrap().contains("script-test-failure"));
+        assert_eq!(status.failing_checks[0].name, "Harness validation");
+        assert!(status.error.unwrap().contains("harness-validation-failure"));
     }
 
     #[test]
@@ -806,6 +869,54 @@ exit 3
         };
 
         assert_eq!(scheduler_interval(&request), Duration::from_millis(60_000));
+    }
+
+    #[test]
+    fn scheduler_run_requests_during_cooldown_wait_for_interval() {
+        let (command_tx, command_rx) = scheduler_channel();
+        let (started_tx, started_rx) = channel();
+        let interval = Duration::from_millis(80);
+        let handle = thread::spawn(move || {
+            run_ci_monitor_scheduler(command_rx, interval, || {
+                started_tx.send(Instant::now()).unwrap();
+            });
+        });
+
+        let first_started = started_rx.recv_timeout(Duration::from_millis(250)).unwrap();
+        thread::sleep(Duration::from_millis(10));
+        command_tx
+            .send(CiMonitorSchedulerCommand::RunRequested)
+            .unwrap();
+        let second_started = started_rx.recv_timeout(Duration::from_millis(500)).unwrap();
+
+        assert!(second_started.duration_since(first_started) >= Duration::from_millis(60));
+        command_tx.send(CiMonitorSchedulerCommand::Stop).unwrap();
+        handle.join().unwrap();
+    }
+
+    #[test]
+    fn scheduler_burst_requests_coalesce_into_one_deferred_run() {
+        let (command_tx, command_rx) = scheduler_channel();
+        let (started_tx, started_rx) = channel();
+        let interval = Duration::from_millis(80);
+        let handle = thread::spawn(move || {
+            run_ci_monitor_scheduler(command_rx, interval, || {
+                started_tx.send(Instant::now()).unwrap();
+            });
+        });
+
+        started_rx.recv_timeout(Duration::from_millis(250)).unwrap();
+        for _ in 0..5 {
+            command_tx
+                .send(CiMonitorSchedulerCommand::RunRequested)
+                .unwrap();
+        }
+        started_rx.recv_timeout(Duration::from_millis(500)).unwrap();
+        thread::sleep(Duration::from_millis(20));
+
+        assert!(started_rx.try_recv().is_err());
+        command_tx.send(CiMonitorSchedulerCommand::Stop).unwrap();
+        handle.join().unwrap();
     }
 
     #[test]

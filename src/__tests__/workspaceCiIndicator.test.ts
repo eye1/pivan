@@ -8,7 +8,7 @@ function record(overrides: Partial<WorkspaceCiMonitorRecord> = {}): WorkspaceCiM
     repository: null,
     branch: "selected workspace",
     state: "passed",
-    summary: "Local harness checks passed: harness validation and script tests",
+    summary: "Local harness check passed: harness validation",
     checkedAt: "2026-06-19T00:01:00Z",
     runId: null,
     runName: "Local harness checks",
@@ -29,7 +29,7 @@ describe("describeWorkspaceCiIndicator", () => {
     expect(view.tone).toBe("muted");
     expect(view.clickable).toBe(false);
     expect(view.navigationTarget).toBeNull();
-    expect(view.tooltip).toContain("Local harness check: Local harness checks passed");
+    expect(view.tooltip).toContain("Local harness check: Local harness check passed");
     expect(view.tooltip).toContain("Workspace: selected workspace");
     expect(view.tooltip).toContain("Navigation: No navigation target available");
   });
@@ -56,11 +56,16 @@ describe("describeWorkspaceCiIndicator", () => {
     const view = describeWorkspaceCiIndicator(
       record({
         state: "failed",
-        summary: "Local harness checks failed: Script tests",
+        summary: "Local harness checks failed: Harness validation",
         failingChecks: [
-          { name: "Script tests", status: "completed", conclusion: "failure", detailsUrl: null },
+          {
+            name: "Harness validation",
+            status: "completed",
+            conclusion: "failure",
+            detailsUrl: null,
+          },
         ],
-        error: "Script tests exited with 1: pytest failed",
+        error: "Harness validation exited with 1: validation failed",
       }),
     );
 
@@ -72,8 +77,8 @@ describe("describeWorkspaceCiIndicator", () => {
       kind: "local-harness-repair",
       label: "Start local harness Check repair session",
     });
-    expect(view.tooltip).toContain("Checks: Script tests");
-    expect(view.tooltip).toContain("Error: Script tests exited with 1: pytest failed");
+    expect(view.tooltip).toContain("Checks: Harness validation");
+    expect(view.tooltip).toContain("Error: Harness validation exited with 1: validation failed");
     expect(view.tooltip).toContain("Repair: Start local harness Check repair session");
   });
 
@@ -82,7 +87,7 @@ describe("describeWorkspaceCiIndicator", () => {
       record({
         state: "unavailable",
         summary: "Local harness checks unavailable",
-        error: "Required local check script is missing: scripts/ci/run-script-tests.sh",
+        error: "Required local check script is missing: scripts/ci/validate-harness.sh",
       }),
     );
 
