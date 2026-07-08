@@ -9,10 +9,7 @@ export type PiCommandAction =
   | { type: "send-prompt" }
   | { type: "ignore" };
 
-export function routePiCommand(
-  text: string,
-  onRename?: (name: string) => void,
-): PiCommandAction | null {
+export function routePiCommand(text: string): PiCommandAction | null {
   if (!text.startsWith("/")) return null;
   const parts = text.slice(1).split(/\s+/);
   const cmd = parts[0].toLowerCase();
@@ -52,10 +49,10 @@ export function routePiCommand(
       };
     case "name": {
       const newName = text.slice(5).trim();
-      if (newName && onRename) return { type: "rename", name: newName };
+      if (newName) return { type: "rename", name: newName };
       return {
         type: "error",
-        message: "Usage: /name <new-tab-name> — renames this tab.",
+        message: "Usage: /name <session-name> — renames this Pi session.",
       };
     }
     case "session":

@@ -69,6 +69,7 @@ interface PiHarnessPanelProps {
   cockpitSessionId?: number | null;
   focusCounter?: number;
   onRename?: (name: string) => void;
+  onCommandRename?: (name: string) => Promise<void>;
   draftText?: string;
   onDraftTextChange?: (value: string) => void;
   isActive?: boolean;
@@ -86,6 +87,7 @@ export function PiHarnessPanel({
   cockpitSessionId,
   focusCounter,
   onRename,
+  onCommandRename,
   draftText,
   onDraftTextChange,
   isActive = true,
@@ -374,7 +376,7 @@ export function PiHarnessPanel({
     setCompactionLabel,
     dispatch,
     autocomplete: ac,
-    onRename,
+    onRename: onCommandRename ?? onRename,
     onRequestSettings: openSettings,
   });
 

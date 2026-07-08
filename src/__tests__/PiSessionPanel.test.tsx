@@ -24,6 +24,7 @@ const {
   mockPiRpcStartSession,
   mockPiRpcCloseSession,
   mockPiRpcSendRaw,
+  mockPiRpcSendRawAndWaitForResponsePayload,
   mockPiRpcSendInput,
   mockPiRpcGetAvailableModelsSnapshot,
   mockPiRpcGetSettingsSnapshot,
@@ -31,6 +32,9 @@ const {
   mockPiRpcStartSession: vi.fn(() => Promise.resolve(7)),
   mockPiRpcCloseSession: vi.fn(() => Promise.resolve()),
   mockPiRpcSendRaw: vi.fn(() => Promise.resolve()),
+  mockPiRpcSendRawAndWaitForResponsePayload: vi.fn(() =>
+    Promise.resolve({ sessionId: "s1", command: "set_session_name", data: {}, success: true }),
+  ),
   mockPiRpcSendInput: vi.fn(() => Promise.resolve()),
   mockPiRpcGetAvailableModelsSnapshot: vi.fn(() => Promise.resolve({ models: [] })),
   mockPiRpcGetSettingsSnapshot: vi.fn(() =>
@@ -51,6 +55,8 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendAnswer: vi.fn(() => Promise.resolve()),
   piRpcSendAbort: vi.fn(() => Promise.resolve()),
   piRpcSendRaw: (...args: unknown[]) => mockPiRpcSendRaw(...args),
+  piRpcSendRawAndWaitForResponsePayload: (...args: unknown[]) =>
+    mockPiRpcSendRawAndWaitForResponsePayload(...args),
   piRpcGetAvailableModelsSnapshot: (...args: unknown[]) =>
     mockPiRpcGetAvailableModelsSnapshot(...args),
   piRpcGetSettingsSnapshot: (...args: unknown[]) => mockPiRpcGetSettingsSnapshot(...args),
@@ -258,6 +264,12 @@ describe("PiSessionPanel", () => {
     vi.clearAllMocks();
     mockPiRpcStartSession.mockResolvedValue(7);
     mockPiRpcSendRaw.mockResolvedValue(undefined);
+    mockPiRpcSendRawAndWaitForResponsePayload.mockResolvedValue({
+      sessionId: "s1",
+      command: "set_session_name",
+      data: {},
+      success: true,
+    });
     mockPiRpcGetAvailableModelsSnapshot.mockResolvedValue({ models: [] });
     mockPiRpcGetSettingsSnapshot.mockResolvedValue({
       settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
@@ -790,9 +802,64 @@ describe("PiSessionPanel", () => {
 
     expect(previousLabel).toContain("connected");
     expect(promptSpy).toHaveBeenCalledWith("Rename Pi tab", expect.stringMatching(/^Pi \d+$/));
-    expect(screen.getByText("Renamed Pi")).toBeDefined();
+    await waitFor(() => expect(screen.getByText("Renamed Pi")).toBeDefined());
+    expect(mockPiRpcSendRawAndWaitForResponsePayload).toHaveBeenCalledWith(
+      expect.any(String),
+      JSON.stringify({ type: "set_session_name", name: "Renamed Pi" }),
+      ["set_session_name"],
+    );
     expect((store.getState() as any).harness.piRpcSessionLabelByCockpitId[7]).toBe("Renamed Pi");
     promptSpy.mockRestore();
+  });
+
+  it("persists typed /name commands before syncing the visible Pi label", async () => {
+    const { store } = renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+
+    const textarea = await waitForActivePiTextarea();
+    fireEvent.change(textarea, { target: { value: "/name SmokeBridge" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    await waitFor(() => expect(screen.getByText("SmokeBridge")).toBeDefined());
+    expect(mockPiRpcSendRawAndWaitForResponsePayload).toHaveBeenCalledWith(
+      expect.any(String),
+      JSON.stringify({ type: "set_session_name", name: "SmokeBridge" }),
+      ["set_session_name"],
+    );
+    expect((store.getState() as any).harness.piRpcSessionLabelByCockpitId[7]).toBe("SmokeBridge");
+  });
+
+  it("keeps the local Pi label unchanged when a /name RPC response fails", async () => {
+    mockPiRpcSendRawAndWaitForResponsePayload.mockResolvedValueOnce({
+      sessionId: "s1",
+      command: "set_session_name",
+      data: { error: "rename denied" },
+      success: false,
+    });
+    const { store } = renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+
+    const textarea = await waitForActivePiTextarea();
+    const originalLabel = screen
+      .getByRole("tab")
+      .querySelector(".pi-session-tab-label span:last-child")?.textContent;
+    fireEvent.change(textarea, { target: { value: "/name RejectedName" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
+
+    await waitFor(() => {
+      const state = store.getState() as any;
+      const session = Object.values(state.piRpc.sessions).find((entry: any) =>
+        String(entry.error ?? "").includes("rename denied"),
+      ) as any;
+      expect(session?.status).toBe("error");
+    });
+    expect(screen.queryByText("RejectedName")).toBeNull();
+    expect(
+      screen.getByRole("tab").querySelector(".pi-session-tab-label span:last-child")?.textContent,
+    ).toBe(originalLabel);
+    expect((store.getState() as any).harness.piRpcSessionLabelByCockpitId[7]).not.toBe(
+      "RejectedName",
+    );
   });
 
   it("renames a Pi tab from F2 on the tab button", async () => {
@@ -803,7 +870,7 @@ describe("PiSessionPanel", () => {
     await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
     fireEvent.keyDown(screen.getByRole("tab"), { key: "F2" });
 
-    expect(screen.getByText("Keyboard Pi")).toBeDefined();
+    await waitFor(() => expect(screen.getByText("Keyboard Pi")).toBeDefined());
     promptSpy.mockRestore();
   });
 
@@ -826,7 +893,7 @@ describe("PiSessionPanel", () => {
     );
     fireEvent.doubleClick(screen.getByTitle("Double-click or press F2 to rename this Pi session"));
 
-    expect(screen.getByText("Operator label")).toBeDefined();
+    await waitFor(() => expect(screen.getByText("Operator label")).toBeDefined());
     expect((store.getState() as any).harness.piRpcSessionLabelByCockpitId[11]).toBe(
       "Operator label",
     );

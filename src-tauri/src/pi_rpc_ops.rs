@@ -71,6 +71,8 @@ pub(crate) struct PiRpcEventPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) data: Option<serde_json::Value>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) success: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) file_path: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) diff_payload: Option<PiRpcDiffPayload>,
@@ -343,7 +345,6 @@ pub(crate) enum PiRpcEvent {
     Response {
         command: String,
         data: serde_json::Value,
-        #[allow(dead_code)]
         success: bool,
     },
     CompactionStart {
@@ -2458,7 +2459,11 @@ impl<R: Runtime> EventLoopEmitter<R> {
                 message,
             } => self.emit_question(id, method, title, options, message),
             PiRpcEvent::Done => self.handle_done(),
-            PiRpcEvent::Response { command, data, .. } => self.emit_response(command, data),
+            PiRpcEvent::Response {
+                command,
+                data,
+                success,
+            } => self.emit_response(command, data, success),
             PiRpcEvent::CompactionStart { reason } => self.handle_compaction_start(reason),
             PiRpcEvent::CompactionEnd {
                 reason,
@@ -2629,7 +2634,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
         self.emit_status("idle");
     }
 
-    fn emit_response(&self, command: String, data: serde_json::Value) {
+    fn emit_response(&self, command: String, data: serde_json::Value, success: bool) {
         match command.as_str() {
             "get_fork_messages" => self.emit_session_tree_response(data),
             "get_session_stats" => self.emit_session_stats_response(data),
@@ -2639,6 +2644,7 @@ impl<R: Runtime> EventLoopEmitter<R> {
                     session_id: self.sid.clone(),
                     command: Some(command),
                     data: Some(data),
+                    success: Some(success),
                     ..Default::default()
                 },
             ),

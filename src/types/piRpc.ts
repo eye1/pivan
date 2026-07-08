@@ -94,6 +94,7 @@ export interface PiRpcResponsePayload {
   sessionId: string;
   command: string;
   data: unknown;
+  success?: boolean;
 }
 
 export interface PiRpcWorkspaceCommandsPayload {

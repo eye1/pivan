@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, type KeyboardEvent, type MutableRefObject } from "react";
 import { routePiCommand, type PiCommandAction } from "../lib/pi";
 import { piRpcSendAbort, piRpcSendInput, piRpcSendRaw } from "../services/piRpc";
+import { formatError } from "../lib/format";
 import type { AppDispatch } from "../store/store";
 import { sessionError, turnAborted, turnRunning, userInputSent } from "../store/slices/piRpcSlice";
 
@@ -24,7 +25,7 @@ interface UsePiHarnessInputControllerArgs {
   setCompactionLabel: (label: string | null) => void;
   dispatch: AppDispatch;
   autocomplete: AutocompleteController;
-  onRename?: (name: string) => void;
+  onRename?: (name: string) => void | Promise<void>;
   onRequestSettings: () => void;
 }
 
@@ -65,7 +66,25 @@ export function usePiHarnessInputController({
           dispatch(sessionError({ sessionId, message: action.message, quiet: true }));
           break;
         case "rename":
-          if (onRename) onRename(action.name);
+          if (!onRename) {
+            dispatch(
+              sessionError({
+                sessionId,
+                message: "Rename is not available for this Pi session.",
+                quiet: true,
+              }),
+            );
+            break;
+          }
+          void Promise.resolve(onRename(action.name)).catch((error: unknown) => {
+            dispatch(
+              sessionError({
+                sessionId,
+                message: formatError(error, "rename Pi session"),
+                quiet: false,
+              }),
+            );
+          });
           break;
         case "show-settings":
           onRequestSettings();
@@ -89,7 +108,7 @@ export function usePiHarnessInputController({
       setInputText("");
       lastSentInputRef.current = text;
 
-      const action = routePiCommand(text, onRename);
+      const action = routePiCommand(text);
       if (action && action.type !== "send-prompt") {
         executeAction(action);
         return;
@@ -106,7 +125,6 @@ export function usePiHarnessInputController({
       inputText,
       isCompacting,
       isRunning,
-      onRename,
       pendingCockpitPromptRef,
       sessionId,
       setInputText,

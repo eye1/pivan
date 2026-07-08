@@ -4,7 +4,7 @@
  * Covers: routePiCommand, buildEditDiffModels, mergeCommands
  * (Pi RPC-native cockpit activation is covered in harnessThunks.test.ts)
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import {
   routePiCommand,
   buildEditDiffModels,
@@ -120,11 +120,9 @@ describe("routePiCommand", () => {
 
   describe("/name", () => {
     it("returns rename action with name", () => {
-      const onRename = vi.fn();
-      const result = routePiCommand("/name my session", onRename);
+      const result = routePiCommand("/name my session");
       expect(result?.type).toBe("rename");
       expect((result as { name: string }).name).toBe("my session");
-      expect(onRename).not.toHaveBeenCalled(); // Only returns action, doesn't call
     });
 
     it("returns error when no name provided", () => {

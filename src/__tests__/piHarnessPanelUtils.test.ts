@@ -188,14 +188,16 @@ describe("routePiCommand", () => {
       expect(action?.type).toBe("error");
     });
 
-    it("returns error when no onRename callback", () => {
+    it("routes to rename without requiring a local tab callback", () => {
       const action = routePiCommand("/name mysession");
-      expect(action?.type).toBe("error");
+      expect(action?.type).toBe("rename");
+      if (action?.type === "rename") {
+        expect(action.name).toBe("mysession");
+      }
     });
 
     it("routes to rename with the new name", () => {
-      const onRename = () => {};
-      const action = routePiCommand("/name my-session", onRename);
+      const action = routePiCommand("/name my-session");
       expect(action?.type).toBe("rename");
       if (action?.type === "rename") {
         expect(action.name).toBe("my-session");
@@ -203,8 +205,7 @@ describe("routePiCommand", () => {
     });
 
     it("handles multi-word session names", () => {
-      const onRename = () => {};
-      const action = routePiCommand("/name My Cool Session", onRename);
+      const action = routePiCommand("/name My Cool Session");
       expect(action?.type).toBe("rename");
       if (action?.type === "rename") {
         expect(action.name).toBe("My Cool Session");
