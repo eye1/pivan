@@ -2,6 +2,7 @@ import type { AppDispatch, RootState } from "./store";
 import type { runHarnessGitCleanup } from "./thunks/gitThunks";
 import { isNativePiGitSyncEnabled } from "../lib/nativeGitSync";
 import { tracePerformance } from "../lib/performanceTrace";
+import { requestStaleDevProcessCleanup } from "./staleDevProcessCleanupScheduler";
 
 /**
  * Scheduled native harness/control git refresh.
@@ -71,6 +72,9 @@ export function startScheduledHarnessGitRefresh(
     }
 
     tracePerformance("harnessGitRefreshTick", { reasonPath: SCHEDULED_REFRESH_REASON });
+    void requestStaleDevProcessCleanup(dispatch, workspaceRoot, {
+      reason: SCHEDULED_REFRESH_REASON,
+    });
     dispatch(runHarnessGitCleanup({ reasonPath: SCHEDULED_REFRESH_REASON }));
   }, HARNESS_REFRESH_INTERVAL_MS);
 }

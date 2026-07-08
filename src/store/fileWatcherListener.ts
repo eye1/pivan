@@ -26,6 +26,10 @@ import {
   startScheduledHarnessGitRefresh,
   stopScheduledHarnessGitRefresh,
 } from "./harnessGitRefreshScheduler";
+import {
+  requestStaleDevProcessCleanup,
+  resetStaleDevProcessCleanupScheduler,
+} from "./staleDevProcessCleanupScheduler";
 
 interface TauriFileWatchEvent {
   path: string;
@@ -281,6 +285,12 @@ export async function startFileWatcherListener(
     // machine) makes the backend fail to resolve the workspace root and surfaces
     // a scary "Could not resolve km-repo-tasks workspace root" error banner.
     const startupWorkspaceRoot = getState().workspace.summary?.root ?? null;
+    if (startupWorkspaceRoot) {
+      void requestStaleDevProcessCleanup(dispatch, startupWorkspaceRoot, {
+        bypassCooldown: true,
+        reason: "startup",
+      });
+    }
     if (isNativePiGitSyncEnabled() && startupWorkspaceRoot) {
       scheduleHarnessGitCleanup(dispatch, startupWorkspaceRoot, HARNESS_CLEANUP_STARTUP_DELAY_MS);
       startScheduledHarnessGitRefresh(dispatch, getState, runHarnessGitCleanup);
@@ -298,6 +308,7 @@ export async function startFileWatcherListener(
 function stopFileWatcherListener(): void {
   stopScheduledHarnessGitRefresh();
   resetHarnessGitCleanupScheduler();
+  resetStaleDevProcessCleanupScheduler();
   if (unlistenFileFn) {
     unlistenFileFn();
     unlistenFileFn = null;

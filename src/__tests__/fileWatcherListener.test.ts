@@ -12,6 +12,8 @@ const {
   mockProcessTaskActivated,
   mockStartScheduledHarnessGitRefresh,
   mockStopScheduledHarnessGitRefresh,
+  mockRequestStaleDevProcessCleanup,
+  mockResetStaleDevProcessCleanupScheduler,
   mockRequestCiMonitorRun,
 } = vi.hoisted(() => ({
   handlers: {} as Record<
@@ -35,6 +37,8 @@ const {
   })),
   mockStartScheduledHarnessGitRefresh: vi.fn(),
   mockStopScheduledHarnessGitRefresh: vi.fn(),
+  mockRequestStaleDevProcessCleanup: vi.fn(() => Promise.resolve()),
+  mockResetStaleDevProcessCleanupScheduler: vi.fn(),
   mockRequestCiMonitorRun: vi.fn(() => Promise.resolve()),
 }));
 
@@ -65,6 +69,12 @@ vi.mock("../store/harnessGitRefreshScheduler", () => ({
   startScheduledHarnessGitRefresh: (...args: unknown[]) =>
     mockStartScheduledHarnessGitRefresh(...args),
   stopScheduledHarnessGitRefresh: () => mockStopScheduledHarnessGitRefresh(),
+}));
+
+vi.mock("../store/staleDevProcessCleanupScheduler", () => ({
+  requestStaleDevProcessCleanup: (...args: unknown[]) =>
+    (mockRequestStaleDevProcessCleanup as (...values: unknown[]) => unknown)(...args),
+  resetStaleDevProcessCleanupScheduler: () => mockResetStaleDevProcessCleanupScheduler(),
 }));
 
 vi.mock("../store/thunks/harnessThunks", () => ({
@@ -153,6 +163,10 @@ describe("fileWatcherListener pending git sync tracking", () => {
     const stop = await startFileWatcherListener(dispatch as never, state);
 
     expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
+    expect(mockRequestStaleDevProcessCleanup).toHaveBeenCalledWith(dispatch, "/ws", {
+      bypassCooldown: true,
+      reason: "startup",
+    });
 
     await vi.advanceTimersByTimeAsync(1000);
 
@@ -173,6 +187,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
     expect(mockRunHarnessGitCleanup).not.toHaveBeenCalled();
     expect(mockStartScheduledHarnessGitRefresh).not.toHaveBeenCalled();
+    expect(mockRequestStaleDevProcessCleanup).not.toHaveBeenCalled();
     stop();
   });
 
@@ -372,6 +387,7 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
     stop();
     expect(mockStopScheduledHarnessGitRefresh).toHaveBeenCalledTimes(2);
+    expect(mockResetStaleDevProcessCleanupScheduler).toHaveBeenCalledTimes(2);
   });
 
   it("does not mark repos paths as pending native git sync paths", async () => {

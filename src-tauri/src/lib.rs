@@ -1,5 +1,6 @@
 mod ci_monitor_ops;
 mod dev_bridge;
+mod dev_process_ops;
 mod dictation;
 mod exec_env;
 mod file_watcher;
@@ -485,6 +486,17 @@ async fn sync_workspace_harness_changes() -> Result<String, String> {
 }
 
 #[tauri::command]
+async fn cleanup_stale_dev_processes(
+    workspace_root: String,
+) -> Result<dev_process_ops::DevProcessCleanupResult, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        dev_process_ops::cleanup_stale_dev_processes(workspace_root)
+    })
+    .await
+    .map_err(|err| format!("Dev-process cleanup job failed to join: {err}"))?
+}
+
+#[tauri::command]
 async fn query_pr_ci_status(
     pr_ref: String,
     repo_path: Option<String>,
@@ -863,6 +875,7 @@ pub fn run() {
             sync_workspace_on_pi_start,
             sync_workspace_on_pi_turn_done,
             sync_workspace_harness_changes,
+            cleanup_stale_dev_processes,
             query_pr_ci_status,
             query_ci_monitor_snapshot,
             start_ci_monitor_scheduler,

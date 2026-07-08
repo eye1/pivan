@@ -9,13 +9,15 @@ const HARNESS_REFRESH_INTERVAL_MS = 60_000;
 const HARNESS_REFRESH_SKIP_WINDOW_MS = 60_000;
 const SCHEDULED_REFRESH_REASON = "scheduled-refresh";
 
-const { mockIsNativePiGitSyncEnabled, mockRunHarnessGitCleanup } = vi.hoisted(() => ({
-  mockIsNativePiGitSyncEnabled: vi.fn(() => true),
-  mockRunHarnessGitCleanup: vi.fn((payload: { reasonPath: string }) => ({
-    type: "git/runHarnessCleanup",
-    payload,
-  })),
-}));
+const { mockIsNativePiGitSyncEnabled, mockRunHarnessGitCleanup, mockRequestStaleCleanup } =
+  vi.hoisted(() => ({
+    mockIsNativePiGitSyncEnabled: vi.fn(() => true),
+    mockRunHarnessGitCleanup: vi.fn((payload: { reasonPath: string }) => ({
+      type: "git/runHarnessCleanup",
+      payload,
+    })),
+    mockRequestStaleCleanup: vi.fn(() => Promise.resolve()),
+  }));
 
 vi.mock("../lib/nativeGitSync", () => ({
   isNativePiGitSyncEnabled: () => mockIsNativePiGitSyncEnabled(),
@@ -23,6 +25,11 @@ vi.mock("../lib/nativeGitSync", () => ({
 
 vi.mock("../lib/performanceTrace", () => ({
   tracePerformance: vi.fn(),
+}));
+
+vi.mock("../store/staleDevProcessCleanupScheduler", () => ({
+  requestStaleDevProcessCleanup: (...args: unknown[]) =>
+    (mockRequestStaleCleanup as (...values: unknown[]) => unknown)(...args),
 }));
 
 type State = {
@@ -85,6 +92,9 @@ describe("harnessGitRefreshScheduler", () => {
     expect(dispatch).toHaveBeenCalledWith({
       type: "git/runHarnessCleanup",
       payload: { reasonPath: SCHEDULED_REFRESH_REASON },
+    });
+    expect(mockRequestStaleCleanup).toHaveBeenCalledWith(dispatch, "/ws", {
+      reason: SCHEDULED_REFRESH_REASON,
     });
 
     vi.advanceTimersByTime(HARNESS_REFRESH_INTERVAL_MS);
