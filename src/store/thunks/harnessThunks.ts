@@ -50,6 +50,28 @@ export const processPiRpcFileEdited = createAsyncThunk<
   },
 );
 
+function resolveTaskActivationTargetSessionId(
+  state: RootState,
+  sessionId: number | undefined,
+): number | null {
+  if (sessionId !== undefined) return sessionId;
+
+  const liveSessionId = state.harness.liveCockpitSessionId;
+  if (liveSessionId === null || liveSessionId === undefined) return null;
+
+  const registeredSessionIds = state.harness.piRpcSessionIds;
+  if (!registeredSessionIds.includes(liveSessionId)) return null;
+
+  // A watcher-only .lock event has no originating Pi RPC session. In a
+  // multi-session cockpit, falling back to whichever session is currently
+  // selected can show another worker's task. Keep single-session compatibility,
+  // but require explicit session provenance once more than one Pi RPC session is
+  // registered.
+  if (registeredSessionIds.length > 1) return null;
+
+  return liveSessionId;
+}
+
 export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
   void,
   { taskPath: string; filePaths?: string[]; sessionId?: number }
@@ -57,8 +79,8 @@ export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
   "harness/processTaskActivatedForLivePiRpcSession",
   async ({ taskPath, filePaths = [], sessionId }, { dispatch, getState }) => {
     const state = getState() as RootState;
-    const targetSessionId = sessionId ?? state.harness.liveCockpitSessionId;
-    if (targetSessionId === null || targetSessionId === undefined) return;
+    const targetSessionId = resolveTaskActivationTargetSessionId(state, sessionId);
+    if (targetSessionId === null) return;
     if (!state.harness.piRpcSessionIds.includes(targetSessionId)) return;
 
     const explicitContext = state.harness.piRpcSessionContextByCockpitId?.[targetSessionId] ?? null;

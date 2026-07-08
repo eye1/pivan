@@ -388,7 +388,12 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
       dispatch(cockpitRailPanelSet("session"));
       dispatch(userCockpitShown());
       dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-      await dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: task.path })).unwrap();
+      await dispatch(
+        processTaskActivatedForLivePiRpcSession({
+          sessionId: cockpitSessionId,
+          taskPath: task.path,
+        }),
+      ).unwrap();
       dispatch(
         initialPromptSent({
           sessionId: rpcSessionId,
@@ -550,7 +555,12 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       dispatch(cockpitRailPanelSet("session"));
       dispatch(userCockpitShown());
       dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
-      await dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: task.path })).unwrap();
+      await dispatch(
+        processTaskActivatedForLivePiRpcSession({
+          sessionId: cockpitSessionId,
+          taskPath: task.path,
+        }),
+      ).unwrap();
       if (autoPromptDecision.shouldSend) {
         dispatch(userInputSent({ sessionId: rpcSessionId, text: resumeInput }));
         dispatch(turnRunning(rpcSessionId));

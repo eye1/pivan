@@ -569,6 +569,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       taskPath: resumedTask.path,
     });
     expect(mockProcessTaskActivatedForLivePiRpcSession).toHaveBeenCalledWith({
+      sessionId: 12,
       taskPath: resumedTask.path,
     });
   });

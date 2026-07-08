@@ -96,6 +96,30 @@ describe("selectCockpitTaskPath", () => {
       "/ws/epics/E0007-repohub-gui/T001-manual",
     );
   });
+
+  it("uses the selected live session's own task when multiple sessions are registered", () => {
+    const store = createTestStore();
+    store.dispatch(piRpcSessionRegistered(1));
+    store.dispatch(piRpcSessionRegistered(2));
+    store.dispatch({
+      type: "sessions/taskRemembered",
+      payload: { sessionId: 1, taskPath: "/ws/epics/E0007-repohub-gui/T001-first" },
+    });
+    store.dispatch({
+      type: "sessions/taskRemembered",
+      payload: { sessionId: 2, taskPath: "/ws/epics/E0007-repohub-gui/T002-second" },
+    });
+
+    store.dispatch(userLiveSessionChanged(1));
+    expect(selectCockpitTaskPath(store.getState() as RootState)).toBe(
+      "/ws/epics/E0007-repohub-gui/T001-first",
+    );
+
+    store.dispatch(userLiveSessionChanged(2));
+    expect(selectCockpitTaskPath(store.getState() as RootState)).toBe(
+      "/ws/epics/E0007-repohub-gui/T002-second",
+    );
+  });
 });
 
 // ---------------------------------------------------------------------------

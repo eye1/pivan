@@ -338,6 +338,26 @@ describe("fileWatcherListener pending git sync tracking", () => {
     stop();
   });
 
+  it("routes .lock watcher activation without session provenance for the thunk guard", async () => {
+    const dispatch = vi.fn();
+    const lockPath = "/ws/epics/E0007-demo/T001-demo/.lock";
+    const getState = () =>
+      state({
+        harness: { liveCockpitSessionId: 7, piRpcSessionIds: [7, 8] },
+      });
+    const stop = await startFileWatcherListener(dispatch as never, getState);
+
+    handlers["file-changed"]?.({ payload: { path: lockPath, kind: "modified" } });
+    await vi.advanceTimersByTimeAsync(60);
+
+    expect(mockProcessTaskActivated).toHaveBeenCalledWith({
+      taskPath: "/ws/epics/E0007-demo/T001-demo",
+      filePaths: [lockPath],
+    });
+    expect(mockProcessTaskActivated.mock.calls[0]?.[0]).not.toHaveProperty("sessionId");
+    stop();
+  });
+
   it("starts the scheduled harness git refresh on native-sync-enabled startup and stops it on teardown", async () => {
     const dispatch = vi.fn();
     const stop = await startFileWatcherListener(dispatch as never, state);

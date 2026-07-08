@@ -224,6 +224,41 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.uiPrefs.cockpitVisible).toBe(false);
   });
 
+  it("does not guess the selected session for ambiguous .lock activation when multiple Pi RPC sessions exist", async () => {
+    const store = createHarnessStore();
+    setupLivePiRpcSession(store, 1);
+    store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
+    store.dispatch({ type: "harness/piRpcSessionRegistered", payload: 2 });
+    store.dispatch({
+      type: "sessions/taskRemembered",
+      payload: { sessionId: 1, taskPath: TASK_PATH },
+    });
+    store.dispatch({
+      type: "sessions/cockpitContentLoaded",
+      payload: {
+        sessionId: 1,
+        checklistPath: `${TASK_PATH}/v1/checklist.md`,
+        checklistContent: "# task one checklist",
+        tracePath: `${TASK_PATH}/v1/trace.md`,
+        traceContent: "# task one trace",
+        frictionPath: `${TASK_PATH}/v1/friction.md`,
+        frictionContent: null,
+        planPath: `${TASK_PATH}/v1/plan.md`,
+        planContent: "# task one plan",
+      },
+    });
+
+    await store.dispatch(processTaskActivatedForLivePiRpcSession({ taskPath: OTHER_TASK_PATH }));
+
+    const state = store.getState() as RootState;
+    expect(state.harness.liveCockpitSessionId).toBe(1);
+    expect(state.sessions.byId[1]?.taskPath).toBe(TASK_PATH);
+    expect(state.sessions.byId[1]?.cockpitChecklistPath).toBe(`${TASK_PATH}/v1/checklist.md`);
+    expect(state.sessions.byId[1]?.cockpitChecklistContent).toBe("# task one checklist");
+    expect(state.sessions.byId[2]?.taskPath).toBeNull();
+    expect(selectCockpitTaskPath(state)).toBe(TASK_PATH);
+  });
+
   it("refreshes live cockpit content when watched cockpit files change", async () => {
     const store = createHarnessStore();
     setupLiveSession(store, 1);
