@@ -2,7 +2,7 @@
 
 RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
-**Current app version:** 0.1.14
+**Current app version:** 0.1.15
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -20,6 +20,47 @@ Use this section for changes that have already been promoted into the published 
 ### Security
 
 ### Internal
+
+
+## 0.1.15 — 2026-07-08
+
+### Added
+
+- T508 — Kanban dispatcher-managed Pi sessions now persist the latest cumulative session cost in `kanban.md` and show it in shared Kanban/Cockpit Details.
+  - Technical: Cost refresh uses Pi RPC `get_session_stats.cost` after turn completion and is gated to dispatcher session context.
+  - Risk/Migration: Existing tasks without recorded cost continue to show the no-cost fallback until a future dispatcher run writes cost.
+
+- T510 — Added a toolbar repair flow for failed or unavailable local harness Check states so operators can start a guided Pi repair session with bounded diagnostics from the Check indicator.
+  - Technical: the repair prompt includes local Check state, failing/pending checks, bounded error output, scheduler context, and RepoHub safety gates; it authorizes bounded operational generated-state repair without creating a separate task while preserving task requirements for source/config/policy changes. File-watcher local-check requests now wait for a short quiet window and ignore deleted-file events to reduce non-atomic edit churn.
+  - Risk/Migration: none.
+
+### Changed
+
+- T515 — Cut RepoHub `0.1.15` with synchronized app/package/Tauri/Cargo metadata, promoted release notes, and a streamlined release handoff.
+  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.
+  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body.
+
+
+- T509 — Pi readiness "Open docs" buttons now link to targeted pi.dev docs sections instead of the raw GitHub repo README.
+  - Pi CLI and RPC checks open the Quick Start guide.
+  - Models/auth checks open the Providers documentation.
+  - Default model checks open the Settings documentation.
+  - Technical: replaced the single shared `PI_DOCS_URL` constant with per-check constants (`PI_CLI_DOCS_URL`, `PI_PROVIDERS_DOCS_URL`, `PI_SETTINGS_DOCS_URL`) in `prerequisite_ops.rs`.
+  - Risk/Migration: none.
+
+### Fixed
+
+- T507 — Synced the app-maintained workspace scaffold with the current RepoHub harness so About/startup readiness no longer warns about template drift for the canonical workspace, including the new `bash-cli` skill guidance.
+  - Technical: Refreshes the scaffold-owned `rh-task`, task-state, bootstrap, and `bash-cli` files and keeps drift guardrails/tests aligned.
+  - Risk/Migration: none.
+
+- T511 — Local Harness Check now runs generated summary auto-repair before reporting generated-state drift as failed, while preserving the repair-session path for non-trivial failures.
+  - Technical: uses the existing `validate-harness.sh --repair-generated-progress` mode before the script-test check.
+  - Risk/Migration: local checks may update generated summary files in the selected workspace; non-generated failures still surface as failed Check diagnostics.
+
+- T514 — Fixed memory diagnostics so direct defunct child processes are counted even when macOS reports them only as `<defunct>`.
+  - Technical: the process-tree parser now classifies direct zombie children before live Pi-child command matching.
+  - Risk/Migration: none.
 
 
 ## 0.1.14 — 2026-07-06
