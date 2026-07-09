@@ -79,6 +79,23 @@ describe("dev process audit helper", () => {
     expect(cleanupPlan(classified).map((item) => item.pid)).toEqual([203, 202, 201]);
   });
 
+  it("recognizes app support worktree roots with spaces", () => {
+    const appRoot = "/Users/dev/Library/Application Support/com.pivan.app/worktrees/repohub-gui";
+    const groups = groupProcesses(
+      [
+        proc({
+          cwd: `${appRoot}/e0007-t531-spotlight-safe-app-support-worktrees`,
+          command: `node ${appRoot}/e0007-t531-spotlight-safe-app-support-worktrees/node_modules/.bin/vite`,
+        }),
+      ],
+      { ...options, worktreeRoot: appRoot },
+    );
+
+    expect(groups).toHaveLength(1);
+    expect(groups[0].worktrees).toEqual(["e0007-t531-spotlight-safe-app-support-worktrees"]);
+    expect(groups[0].taskIds).toEqual(["T531"]);
+  });
+
   it("preserves the current task and locked task worktrees", () => {
     const groups = groupProcesses(
       [

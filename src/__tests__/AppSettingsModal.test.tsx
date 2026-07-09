@@ -15,6 +15,7 @@ const {
   mockCreateWorkspaceScaffold,
   mockClearWorkspaceSelection,
   mockReadWorkspaceDirectory,
+  mockGetPivanWorktreeRootInfo,
 } = vi.hoisted(() => ({
   mockRunPiReadinessCheck: vi.fn(),
   mockGetAvailableModels: vi.fn(),
@@ -26,6 +27,7 @@ const {
   mockCreateWorkspaceScaffold: vi.fn(),
   mockClearWorkspaceSelection: vi.fn(),
   mockReadWorkspaceDirectory: vi.fn(),
+  mockGetPivanWorktreeRootInfo: vi.fn(),
 }));
 
 vi.mock("../services/piReadiness", () => ({
@@ -47,6 +49,7 @@ vi.mock("../services/workspace", () => ({
     mockCreateWorkspaceScaffold(path, confirmed),
   clearWorkspaceSelection: () => mockClearWorkspaceSelection(),
   readWorkspaceDirectory: (path: string) => mockReadWorkspaceDirectory(path),
+  getPivanWorktreeRootInfo: () => mockGetPivanWorktreeRootInfo(),
   scanCurrentWorkspace: vi.fn(),
 }));
 
@@ -83,6 +86,14 @@ beforeEach(() => {
   mockCreateWorkspaceScaffold.mockResolvedValue({ root: "/new-ws", epics: [], repos: [] });
   mockClearWorkspaceSelection.mockResolvedValue(undefined);
   mockReadWorkspaceDirectory.mockResolvedValue([]);
+  mockGetPivanWorktreeRootInfo.mockResolvedValue({
+    root: "/Users/dev/Library/Application Support/com.pivan.app/worktrees",
+    markerPath:
+      "/Users/dev/Library/Application Support/com.pivan.app/worktrees/.metadata_never_index",
+    legacyRoot: "/ws/repos/_worktrees",
+    spotlightPrivacyGuidance:
+      "For stronger macOS protection, add the worktree root to System Settings → Siri & Spotlight → Spotlight Privacy. Pivan does not silently change Spotlight Privacy or run privileged indexing commands.",
+  });
   mockRunPiReadinessCheck.mockResolvedValue({
     status: "ready",
     summary: "Pi is ready for Pivan AI sessions.",
@@ -109,10 +120,22 @@ describe("AppSettingsModal", () => {
     expect(screen.getByText("Default Pi model")).toBeTruthy();
     expect(screen.getByText("Default Pi thinking level")).toBeTruthy();
     expect(screen.getByText("Experimental Pi Hypa safe tools mode")).toBeTruthy();
+    expect(screen.getByText("Task worktree root")).toBeTruthy();
     expect(screen.getByText(/safe replace mode/i)).toBeTruthy();
     // Two rows render a "Use Pi default" clear button (model + thinking).
     expect(screen.getAllByRole("button", { name: "Use Pi default" }).length).toBe(2);
     expect(screen.getByLabelText("Pi readiness status")).toBeTruthy();
+  });
+
+  it("shows app support worktree root and non-blocking Spotlight guidance", async () => {
+    renderModal();
+
+    expect(
+      await screen.findByText("/Users/dev/Library/Application Support/com.pivan.app/worktrees"),
+    ).toBeTruthy();
+    expect(screen.getByText(/Pivan does not silently change Spotlight Privacy/)).toBeTruthy();
+    expect(screen.getByText(/Marker path:/)).toBeTruthy();
+    expect(screen.getByText(/Legacy root still scanned:/)).toBeTruthy();
   });
 
   it("blocks workspace switch and create controls while Pi sessions are registered", () => {

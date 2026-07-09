@@ -271,6 +271,11 @@ fn get_workspace_setup_state() -> workspace_ops::WorkspaceSetupState {
 }
 
 #[tauri::command]
+fn get_pivan_worktree_root_info() -> workspace_ops::PivanWorktreeRootInfo {
+    workspace_ops::pivan_worktree_root_info()
+}
+
+#[tauri::command]
 fn validate_workspace_root(path: String) -> workspace_ops::WorkspaceValidationResult {
     workspace_ops::validate_workspace_root(path)
 }
@@ -858,6 +863,7 @@ pub fn run() {
             get_about_info,
             scan_current_workspace,
             get_workspace_setup_state,
+            get_pivan_worktree_root_info,
             validate_workspace_root,
             select_workspace_root,
             clear_workspace_selection,

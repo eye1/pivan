@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
   defaultKanbanQaSmokeGateSet,
@@ -25,13 +25,19 @@ import {
   createScaffoldedWorkspaceSelection,
   switchWorkspaceSelection,
 } from "../store/thunks/workspaceThunks";
-import { pickDirectory, pickWorkspaceRoot, prepareWorkspaceScaffold } from "../services/workspace";
+import {
+  getPivanWorktreeRootInfo,
+  pickDirectory,
+  pickWorkspaceRoot,
+  prepareWorkspaceScaffold,
+} from "../services/workspace";
 import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 import { PiReadinessPanel } from "./PiReadinessPanel";
 import { ModelPickerModal } from "./PiModelPickerModal";
 import { ThinkingLevelPickerModal } from "./ThinkingLevelPickerModal";
 import { piRpcGetAvailableModelsSnapshot, piRpcGetSettingsSnapshot } from "../services/piRpc";
 import { uniqueThinkingLevels } from "../lib/defaultPiThinking";
+import type { PivanWorktreeRootInfo } from "../types";
 import type { AvailableModel } from "../types/piRpc";
 
 function lastPathSegment(path: string | null | undefined) {
@@ -64,8 +70,23 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const [thinkingLevels, setThinkingLevels] = useState<readonly string[]>([]);
   const [thinkingPickerOpen, setThinkingPickerOpen] = useState(false);
   const [thinkingPickerLoading, setThinkingPickerLoading] = useState(false);
+  const [worktreeRootInfo, setWorktreeRootInfo] = useState<PivanWorktreeRootInfo | null>(null);
 
   useModalEscapeClose(onClose);
+
+  useEffect(() => {
+    let cancelled = false;
+    getPivanWorktreeRootInfo()
+      .then((info) => {
+        if (!cancelled) setWorktreeRootInfo(info);
+      })
+      .catch(() => {
+        if (!cancelled) setWorktreeRootInfo(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   async function handleSwitchWorkspace() {
     if (workspaceActionsBlocked) return;
@@ -276,6 +297,32 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
                   Clear selection
                 </button>
               </span>
+            </div>
+            <div className="app-setting-row app-setting-action-row">
+              <span className="app-setting-copy">
+                <span className="app-setting-label">Task worktree root</span>
+                <span className="app-setting-description">
+                  New Pivan-managed task worktrees default to the app-owned Application Support
+                  root. Pivan creates a {" .metadata_never_index"} marker there when the helper
+                  allocates worktrees; existing legacy workspace worktrees remain discoverable.
+                </span>
+              </span>
+              <span className="app-setting-actions app-setting-actions--stacked">
+                <span className="app-setting-value app-setting-value--path">
+                  {worktreeRootInfo?.root ?? "Loading worktree root…"}
+                </span>
+              </span>
+            </div>
+            <div className="workspace-setup-message workspace-setup-message--info">
+              <strong>Spotlight privacy:</strong>{" "}
+              {worktreeRootInfo?.spotlightPrivacyGuidance ??
+                "Pivan shows guidance only and does not silently change Spotlight Privacy."}
+              {worktreeRootInfo?.markerPath ? (
+                <span> Marker path: {worktreeRootInfo.markerPath}.</span>
+              ) : null}
+              {worktreeRootInfo?.legacyRoot ? (
+                <span> Legacy root still scanned: {worktreeRootInfo.legacyRoot}.</span>
+              ) : null}
             </div>
             {workspaceActionMessage ? (
               <div className="workspace-setup-message">{workspaceActionMessage}</div>

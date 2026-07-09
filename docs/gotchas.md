@@ -113,7 +113,7 @@ node scripts/dev_process_audit.mjs cleanup          # dry-run kill plan
 node scripts/dev_process_audit.mjs cleanup --execute # TERM classified stale PIDs only
 ```
 
-After process cleanup, use `repos/repohub-gui/scripts/task_worktree.sh --list-leftovers` from the harness root to inspect stale no-`.git` worktree directories before any `--delete-leftovers` run.
+After process cleanup, use `repos/repohub-gui/scripts/task_worktree.sh --list-leftovers` from the harness root to inspect stale no-`.git` worktree directories under the default app-owned Application Support root before any `--delete-leftovers` run; pass `--worktree-root "$KM_REPO_TASKS_ROOT/repos/_worktrees/repohub-gui"` only when auditing legacy roots.
 
 ## Production app launch
 

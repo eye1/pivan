@@ -278,7 +278,10 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain(
       "repos/repohub-gui/scripts/task_worktree.sh --task T148-pi-rpc-scheduler-poc",
     );
-    expect(prompt).toContain("absolute paths under repos/_worktrees/repohub-gui/");
+    expect(prompt).toContain(
+      "absolute paths under the app-owned Application Support worktree root",
+    );
+    expect(prompt).toContain("legacy repos/_worktrees roots remain discoverable");
     expect(prompt).toContain("scripts/task_pr.sh --title");
     expect(prompt).toContain("without gh pr create --json");
     expect(prompt).toContain("gh pr view --json");

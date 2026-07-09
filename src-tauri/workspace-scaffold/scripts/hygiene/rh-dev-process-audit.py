@@ -23,6 +23,13 @@ from typing import Any
 
 SCRIPT_WORKSPACE = Path(__file__).resolve().parents[2]
 WORKSPACE = Path(os.environ.get("KM_REPO_TASKS_ROOT", str(SCRIPT_WORKSPACE))).resolve()
+APP_WORKTREES_ROOT = Path(
+    os.environ.get(
+        "PIVAN_WORKTREE_ROOT",
+        str(Path.home() / "Library/Application Support/com.pivan.app/worktrees"),
+    )
+).expanduser()
+LEGACY_WORKTREES_ROOT = WORKSPACE / "repos" / "_worktrees"
 TASK_ID_RE = re.compile(r"\bT\d{3}\b", re.IGNORECASE)
 ACTIVE_STATUSES = ("🟡 In progress", "🟡 Not started", "🔵 Proposed", "🔴 Blocked")
 TERMINAL_STATUSES = ("✅ Done", "❌ Cancelled")
@@ -350,8 +357,12 @@ def classify_group(pgid: int, procs: list[ProcessInfo], scan_errors: list[str] |
     dirty_roots = sorted(rel(root) for root in git_roots if git_dirty(root))
     active_refs = [ref for ref in refs if ref.status.startswith(ACTIVE_STATUSES) or (ref.locked and not ref.status.startswith(TERMINAL_STATUSES))]
     terminal_refs = [ref for ref in refs if ref.status.startswith(TERMINAL_STATUSES) and not ref.locked]
-    under_worktree = all(is_under(cwd, WORKSPACE / "repos" / "_worktrees") for cwd in cwd_roots) if cwd_roots else False
-    outside_workspace = any(proc.cwd and not is_under(proc.cwd, WORKSPACE) for proc in procs)
+    worktree_roots = (APP_WORKTREES_ROOT, LEGACY_WORKTREES_ROOT)
+    under_worktree = all(any(is_under(cwd, root) for root in worktree_roots) for cwd in cwd_roots) if cwd_roots else False
+    outside_workspace = any(
+        proc.cwd and not is_under(proc.cwd, WORKSPACE) and not any(is_under(proc.cwd, root) for root in worktree_roots)
+        for proc in procs
+    )
     has_ppid_one = any(proc.ppid == 1 for proc in procs)
     reasons: list[str] = []
     commands: list[str] = []

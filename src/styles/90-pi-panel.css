@@ -1645,6 +1645,15 @@
   white-space: nowrap;
 }
 
+.app-setting-actions--stacked {
+  min-width: min(360px, 100%);
+}
+
+.app-setting-value--path {
+  max-width: min(420px, 100%);
+  text-align: right;
+}
+
 .pi-settings-modal {
   width: min(520px, calc(100vw - 32px));
   max-height: min(640px, calc(100vh - 40px));

@@ -6,7 +6,9 @@ use std::sync::{Mutex, OnceLock};
 
 use rayon::prelude::*;
 
-use crate::workspace_ops::{current_workspace_root, ensure_workspace_path_allow_missing};
+use crate::workspace_ops::{
+    current_workspace_root, ensure_workspace_path_allow_missing, pivan_worktrees_root,
+};
 use crate::{GitChangedFile, GitRepoStatus};
 
 static GIT_SYNC_LOCK: Mutex<()> = Mutex::new(());
@@ -1944,6 +1946,10 @@ fn discover_git_repo_candidates(workspace_root: &Path) -> Result<Vec<GitRepoCand
         )?;
     }
 
+    if let Some(app_worktrees_root) = pivan_worktrees_root() {
+        discover_worktree_candidates(&app_worktrees_root, &mut candidates, &mut seen_roots)?;
+    }
+
     Ok(candidates)
 }
 
@@ -3546,6 +3552,37 @@ print(f"synced {epic} {task}")
         assert_eq!(
             statuses[0].files[0].repo_relative_path,
             "repohub-gui/t152/src/App.tsx"
+        );
+    }
+
+    #[test]
+    fn test_list_all_git_changes_from_root_includes_app_support_worktree_roots() {
+        let _env_guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+        let workspace = init_workspace(true);
+        let worktree_path = init_repo_with_src(
+            &home
+                .path()
+                .join("Library/Application Support/com.pivan.app/worktrees/repohub-gui/t531"),
+            "src/App.tsx",
+            "export const clean = true;\n",
+        );
+        fs::write(
+            worktree_path.join("src/App.tsx"),
+            "export const dirty = true;\n",
+        )
+        .unwrap();
+
+        let statuses = list_all_git_changes_from_root(workspace.path()).unwrap();
+
+        assert_eq!(statuses.len(), 1);
+        assert_eq!(statuses[0].repo_root, canonical_display(&worktree_path));
+        assert_eq!(statuses[0].display_name, "repohub-gui / t531");
+        assert_eq!(statuses[0].root_kind, "feature-worktree");
+        assert_eq!(
+            statuses[0].files[0].repo_relative_path,
+            "repohub-gui/t531/src/App.tsx"
         );
     }
 

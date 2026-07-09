@@ -23,8 +23,10 @@ const DEFAULT_WORKSPACE_RELATIVE_PATH: &str = "IdeaProjects/km-repo-tasks";
 // Durable persistence for the operator-selected workspace root. Stored under the
 // macOS app-support directory so a Finder/Spotlight launch (no env var, no
 // nested cwd) still remembers the workspace across relaunches.
-const WORKSPACE_STATE_RELATIVE_DIR: &str = "Library/Application Support/com.pivan.app";
+const PIVAN_APP_SUPPORT_RELATIVE_DIR: &str = "Library/Application Support/com.pivan.app";
 const WORKSPACE_STATE_FILE_NAME: &str = "workspace.json";
+const PIVAN_WORKTREES_DIR_NAME: &str = "worktrees";
+const PIVAN_WORKTREE_MARKER_FILE_NAME: &str = ".metadata_never_index";
 const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize Pivan workspace scaffold";
 
 include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"));
@@ -84,6 +86,15 @@ pub(crate) struct WorkspaceSetupState {
     clone_remote: String,
     clone_command: Vec<String>,
     clone_remote_options: Vec<WorkspaceCloneRemoteOption>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PivanWorktreeRootInfo {
+    root: String,
+    marker_path: String,
+    legacy_root: Option<String>,
+    spotlight_privacy_guidance: String,
 }
 
 #[derive(Clone, Serialize)]
@@ -871,12 +882,32 @@ fn clear_runtime_workspace_root() {
 
 /// Absolute path of the durable workspace-selection state file, or `None` when
 /// `HOME` is not set (e.g. a stripped environment).
+fn pivan_app_support_dir() -> Option<PathBuf> {
+    env::var_os("HOME").map(|home| PathBuf::from(home).join(PIVAN_APP_SUPPORT_RELATIVE_DIR))
+}
+
+pub(crate) fn pivan_worktrees_root() -> Option<PathBuf> {
+    pivan_app_support_dir().map(|dir| dir.join(PIVAN_WORKTREES_DIR_NAME))
+}
+
+pub(crate) fn pivan_worktree_root_info() -> PivanWorktreeRootInfo {
+    let root = pivan_worktrees_root().unwrap_or_else(|| {
+        PathBuf::from(PIVAN_APP_SUPPORT_RELATIVE_DIR).join(PIVAN_WORKTREES_DIR_NAME)
+    });
+    let marker_path = root.join(PIVAN_WORKTREE_MARKER_FILE_NAME);
+    let legacy_root = current_workspace_root()
+        .ok()
+        .map(|workspace| workspace.join("repos/_worktrees").display().to_string());
+    PivanWorktreeRootInfo {
+        root: root.display().to_string(),
+        marker_path: marker_path.display().to_string(),
+        legacy_root,
+        spotlight_privacy_guidance: "For stronger macOS protection, add the worktree root to System Settings → Siri & Spotlight → Spotlight Privacy. Pivan does not silently change Spotlight Privacy or run privileged indexing commands.".to_string(),
+    }
+}
+
 fn persisted_workspace_state_path() -> Option<PathBuf> {
-    env::var_os("HOME").map(|home| {
-        PathBuf::from(home)
-            .join(WORKSPACE_STATE_RELATIVE_DIR)
-            .join(WORKSPACE_STATE_FILE_NAME)
-    })
+    pivan_app_support_dir().map(|dir| dir.join(WORKSPACE_STATE_FILE_NAME))
 }
 
 /// Persist a validated workspace root so it survives app relaunch. Best-effort:
@@ -2382,6 +2413,30 @@ mod tests {
     // -----------------------------------------------------------------------
 
     #[test]
+    fn test_pivan_worktree_root_info_uses_app_support_root() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+        clear_runtime_workspace_root();
+
+        let info = pivan_worktree_root_info();
+
+        assert_eq!(
+            info.root,
+            home.path()
+                .join("Library/Application Support/com.pivan.app/worktrees")
+                .display()
+                .to_string()
+        );
+        assert!(info
+            .marker_path
+            .ends_with("worktrees/.metadata_never_index"));
+        assert!(info
+            .spotlight_privacy_guidance
+            .contains("Pivan does not silently change Spotlight Privacy"));
+    }
+
+    #[test]
     fn test_persist_and_load_workspace_selection_roundtrip() {
         let _guard = crate::test_support::env_guard();
         let home = tempfile::tempdir().unwrap();
@@ -2392,7 +2447,7 @@ mod tests {
 
         let state_file = home
             .path()
-            .join(WORKSPACE_STATE_RELATIVE_DIR)
+            .join(PIVAN_APP_SUPPORT_RELATIVE_DIR)
             .join(WORKSPACE_STATE_FILE_NAME);
         assert!(state_file.is_file(), "state file should be written");
 
@@ -2415,7 +2470,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let _home = crate::test_support::HomeGuard::set(home.path());
 
-        let dir = home.path().join(WORKSPACE_STATE_RELATIVE_DIR);
+        let dir = home.path().join(PIVAN_APP_SUPPORT_RELATIVE_DIR);
         fs::create_dir_all(&dir).unwrap();
         fs::write(dir.join(WORKSPACE_STATE_FILE_NAME), "not json {{{").unwrap();
 
@@ -2431,7 +2486,7 @@ mod tests {
         persist_workspace_selection(&home.path().join("ws"));
         let state_file = home
             .path()
-            .join(WORKSPACE_STATE_RELATIVE_DIR)
+            .join(PIVAN_APP_SUPPORT_RELATIVE_DIR)
             .join(WORKSPACE_STATE_FILE_NAME);
         assert!(state_file.is_file());
 

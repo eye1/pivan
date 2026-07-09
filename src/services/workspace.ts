@@ -4,6 +4,7 @@ import type {
   FileSearchResult,
   FileTreeEntry,
   PrerequisiteCheckReport,
+  PivanWorktreeRootInfo,
   WorkspaceClonePlan,
   WorkspaceScaffoldPlan,
   WorkspaceSetupState,
@@ -43,6 +44,10 @@ export function scanCurrentWorkspace() {
 
 export function getWorkspaceSetupState() {
   return invoke<WorkspaceSetupState>("get_workspace_setup_state");
+}
+
+export function getPivanWorktreeRootInfo() {
+  return invoke<PivanWorktreeRootInfo>("get_pivan_worktree_root_info");
 }
 
 export async function pickDirectory(title: string) {

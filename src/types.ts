@@ -44,6 +44,13 @@ export type WorkspaceSetupState = {
   cloneRemoteOptions?: WorkspaceCloneRemoteOption[];
 };
 
+export type PivanWorktreeRootInfo = {
+  root: string;
+  markerPath: string;
+  legacyRoot: string | null;
+  spotlightPrivacyGuidance: string;
+};
+
 export type WorkspaceClonePlan = {
   remote: string;
   targetPath: string;

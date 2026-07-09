@@ -1,4 +1,5 @@
 import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { homedir } from "node:os";
 import { basename, resolve } from "node:path";
 
 export function parsePsOutput(stdout) {
@@ -56,14 +57,27 @@ export function processKind(process) {
   return "other";
 }
 
+export function defaultWorktreeRoot() {
+  return resolve(homedir(), "Library/Application Support/com.pivan.app/worktrees/repohub-gui");
+}
+
+function worktreeRoots(options = {}) {
+  return [
+    options.worktreeRoot,
+    defaultWorktreeRoot(),
+    "repos/_worktrees/repohub-gui",
+  ].filter((value, index, values) => value && values.indexOf(value) === index);
+}
+
 export function extractWorktreeSlug(process, options = {}) {
   const text = `${process.cwd || ""} ${process.command || ""}`;
-  const worktreeRoot = options.worktreeRoot || "repos/_worktrees/repohub-gui";
-  const idx = text.indexOf(`${worktreeRoot}/`);
-  if (idx >= 0) {
-    const rest = text.slice(idx + worktreeRoot.length + 1);
-    const slug = rest.split(/[\s/]/)[0];
-    if (slug) return slug;
+  for (const worktreeRoot of worktreeRoots(options)) {
+    const idx = text.indexOf(`${worktreeRoot}/`);
+    if (idx >= 0) {
+      const rest = text.slice(idx + worktreeRoot.length + 1);
+      const slug = rest.split(/[\s/]/)[0];
+      if (slug) return slug;
+    }
   }
   const eMatch = text.match(/\b(e0007-t\d{3}[^\s/]*)/i);
   if (eMatch) return eMatch[1];
@@ -80,8 +94,11 @@ export function extractTaskId(slug) {
 export function isPivanGuiRelated(process, options = {}) {
   const text = `${process.cwd || ""} ${process.command || ""}`;
   const repoRoot = options.repoRoot || "repos/repohub-gui";
-  const worktreeRoot = options.worktreeRoot || "repos/_worktrees/repohub-gui";
-  return text.includes(repoRoot) || text.includes(worktreeRoot) || /repohub-gui-tauri-dev-[^\s/]+\.json/.test(text);
+  return (
+    text.includes(repoRoot) ||
+    worktreeRoots(options).some((worktreeRoot) => text.includes(worktreeRoot)) ||
+    /repohub-gui-tauri-dev-[^\s/]+\.json/.test(text)
+  );
 }
 
 function readChecklistStatus(checklistPath) {

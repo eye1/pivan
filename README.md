@@ -196,11 +196,11 @@ Pivan task work should use the canonical helper from the harness root so relativ
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
 cd "$KM_REPO_TASKS_ROOT"
 repos/repohub-gui/scripts/task_worktree.sh --task T228-repohub-gui-worktree-pr-helpers
-cd repos/_worktrees/repohub-gui/e0007-t228-repohub-gui-worktree-pr-helpers
+cd "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t228-repohub-gui-worktree-pr-helpers"
 scripts/prepare_worktree.sh
 ```
 
-The helper creates or verifies `repos/_worktrees/repohub-gui/<branch>` from `origin/main`, refuses dirty/non-main primary-checkout state, and prints the branch/base/worktree facts to copy into task state.
+The helper creates or verifies `$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/<branch>` from `origin/main`, refuses dirty/non-main primary-checkout state, creates `.metadata_never_index` markers at the app-owned `worktrees` root and repo worktree parent, and prints the branch/base/worktree facts to copy into task state. Existing legacy `repos/_worktrees/repohub-gui/<branch>` worktrees remain discoverable and can still be passed with `--worktree-root` for compatibility.
 
 Before deleting stale worktree directories, clean up stale dev process groups first so running processes do not keep old task worktrees alive:
 
@@ -220,7 +220,7 @@ repos/repohub-gui/scripts/task_worktree.sh --list-leftovers
 repos/repohub-gui/scripts/task_worktree.sh --delete-leftovers
 ```
 
-Leftover cleanup preserves registered worktrees and any child containing `.git`; deletion is limited to direct children under `repos/_worktrees/repohub-gui/` that are not in `git worktree list`.
+Leftover cleanup preserves registered worktrees and any child containing `.git`; deletion is limited to direct children under the selected worktree root (the app-owned Application Support root by default, or a legacy `--worktree-root` override) that are not in `git worktree list`.
 
 After committing reviewed source/docs/script deliverables on the feature branch, open/query PRs with the local `gh`-compatible helper:
 

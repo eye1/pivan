@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Audit task-scoped source worktrees under repos/_worktrees.
+"""Audit task-scoped source worktrees under app-owned and legacy roots.
 
 Default mode is read-only. Use --commands to print cleanup commands for worktrees
 classified as safe. Use --apply --safe-only to execute only those safe commands.
@@ -21,7 +21,13 @@ from typing import Any
 
 SCRIPT_WORKSPACE = Path(__file__).resolve().parents[2]
 WORKSPACE = Path(os.environ.get("KM_REPO_TASKS_ROOT", str(SCRIPT_WORKSPACE))).resolve()
-WORKTREES_ROOT = WORKSPACE / "repos" / "_worktrees"
+APP_WORKTREES_ROOT = Path(
+    os.environ.get(
+        "PIVAN_WORKTREE_ROOT",
+        str(Path.home() / "Library/Application Support/com.pivan.app/worktrees"),
+    )
+).expanduser()
+LEGACY_WORKTREES_ROOT = WORKSPACE / "repos" / "_worktrees"
 TASK_ID_RE = re.compile(r"\bT\d{3}\b")
 ACTIVE_STATUSES = ("🟡 In progress", "🟡 Not started", "🔵 Proposed", "🔴 Blocked")
 TERMINAL_STATUSES = ("✅ Done", "❌ Cancelled")
@@ -83,6 +89,15 @@ def rel(path: Path) -> str:
         return str(path.relative_to(WORKSPACE))
     except ValueError:
         return str(path)
+
+
+def worktree_roots() -> list[Path]:
+    roots: list[Path] = []
+    for root in (APP_WORKTREES_ROOT, LEGACY_WORKTREES_ROOT):
+        resolved = root.resolve() if root.exists() else root
+        if not any((candidate.resolve() if candidate.exists() else candidate) == resolved for candidate in roots):
+            roots.append(root)
+    return roots
 
 
 def discover_worktrees(root: Path) -> list[tuple[str, Path]]:
@@ -429,7 +444,7 @@ def apply_safe(items: list[WorktreeAudit]) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Audit task-scoped worktrees under repos/_worktrees")
+    parser = argparse.ArgumentParser(description="Audit task-scoped worktrees under the app-owned root and legacy repos/_worktrees")
     parser.add_argument("--commands", action="store_true", help="print cleanup commands for safe-to-remove worktrees")
     parser.add_argument("--apply", action="store_true", help="execute cleanup commands; requires --safe-only")
     parser.add_argument("--safe-only", action="store_true", help="with --apply, only safe-to-remove worktrees are touched")
@@ -441,16 +456,18 @@ def main() -> int:
         return 2
 
     cwd_map, process_scan_error = process_cwds()
+    roots = worktree_roots()
     items = [
         audit_worktree(repo_name, path, cwd_map, process_scan_error)
-        for repo_name, path in discover_worktrees(WORKTREES_ROOT)
+        for root in roots
+        for repo_name, path in discover_worktrees(root)
     ]
 
     if args.json:
         print(json.dumps([asdict(item) for item in items], indent=2))
     else:
         if not items:
-            print(f"No worktrees found under {rel(WORKTREES_ROOT)}")
+            print("No worktrees found under " + ", ".join(rel(root) for root in roots))
         else:
             print_report(items, args.commands)
             safe_count = sum(1 for item in items if item.bucket == "safe-to-remove")

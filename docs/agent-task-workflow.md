@@ -8,7 +8,7 @@ Use this after the compact [`repohub-gui-overview.md`](repohub-gui-overview.md) 
    ```bash
    cd /path/to/km-repo-tasks
    repos/repohub-gui/scripts/task_worktree.sh --task T123-task-slug
-   cd repos/_worktrees/repohub-gui/e0007-t123-task-slug
+   cd "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t123-task-slug"
    scripts/prepare_worktree.sh
    ```
 2. **Confirm CI scope** from [`.github/workflows/ci.yaml`](../.github/workflows/ci.yaml). Mirror relevant jobs locally where practical; do not claim full CI parity unless you ran equivalent checks.
@@ -19,7 +19,7 @@ Use this after the compact [`repohub-gui-overview.md`](repohub-gui-overview.md) 
 
 ## Worktree guardrails
 
-`task_worktree.sh` creates or verifies `repos/_worktrees/repohub-gui/<branch>` from `origin/main`, refuses unsafe primary-checkout state, and prints branch/base/worktree facts for task state. `prepare_worktree.sh` installs worktree-local ignored dependencies when needed, checks Node/npm/Rust and smoke helpers, and prints isolated dev-smoke commands; `--check` is a non-mutating preflight.
+`task_worktree.sh` creates or verifies `$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/<branch>` from `origin/main`, refuses unsafe primary-checkout state, creates `.metadata_never_index` markers at the app-owned `worktrees` root and repo worktree parent, and prints branch/base/worktree facts for task state. Explicit `--worktree-root` overrides remain supported for compatibility, and existing legacy `repos/_worktrees/repohub-gui/<branch>` worktrees remain discoverable. `prepare_worktree.sh` installs worktree-local ignored dependencies when needed, checks Node/npm/Rust and smoke helpers, and prints isolated dev-smoke commands; `--check` is a non-mutating preflight.
 
 Commit only source/docs/script deliverables from the task branch. Do not manually commit Pivan task-state files from the harness repo into a feature PR.
 
@@ -126,9 +126,12 @@ node scripts/dev_process_audit.mjs inventory
 node scripts/dev_process_audit.mjs cleanup          # dry-run
 node scripts/dev_process_audit.mjs cleanup --execute # explicit TERM only
 
-# From the harness root:
+# From the harness root; defaults to the app-owned Application Support worktree root:
 repos/repohub-gui/scripts/task_worktree.sh --list-leftovers
 repos/repohub-gui/scripts/task_worktree.sh --delete-leftovers
+
+# Legacy roots can still be audited/cleaned explicitly when needed:
+repos/repohub-gui/scripts/task_worktree.sh --list-leftovers --worktree-root "$KM_REPO_TASKS_ROOT/repos/_worktrees/repohub-gui"
 ```
 
 Cleanup preserves registered git worktrees and any child containing `.git`.

@@ -43,8 +43,13 @@ function worktreeCleanupFixture(prefix: string) {
 }
 
 describe("Pivan task helper scripts", () => {
-  it("dry-runs an absolute canonical worktree outside the primary source repo", () => {
+  it("dry-runs an absolute app-support worktree outside the primary source repo", () => {
     const harnessRoot = tempHarness("repohub-task-worktree-");
+    const homeRoot = tempHarness("repohub-task-home With Spaces-");
+    const appWorktreeRoot = resolve(
+      homeRoot,
+      "Library/Application Support/com.pivan.app/worktrees/repohub-gui",
+    );
     const result = spawnSync(
       "bash",
       [
@@ -55,17 +60,50 @@ describe("Pivan task helper scripts", () => {
         "--harness-root",
         harnessRoot,
       ],
-      { encoding: "utf8" },
+      { encoding: "utf8", env: { ...process.env, HOME: homeRoot } },
     );
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("Feature branch: e0007-t228-repohub-gui-worktree-pr-helpers");
     expect(result.stdout).toContain(
-      `${harnessRoot}/repos/_worktrees/repohub-gui/e0007-t228-repohub-gui-worktree-pr-helpers`,
+      `${appWorktreeRoot}/e0007-t228-repohub-gui-worktree-pr-helpers`,
     );
+    expect(result.stdout).toContain("Would ensure Spotlight marker:");
+    expect(result.stdout).toContain(".metadata_never_index");
     expect(result.stdout).toContain("git -C");
     expect(result.stdout).toContain("worktree add -b e0007-t228-repohub-gui-worktree-pr-helpers");
     expect(result.stdout).not.toContain("repos/repohub-gui/repos/_worktrees");
+  });
+
+  it("creates metadata_never_index markers when allocating a default app-support worktree", () => {
+    const harnessRoot = tempHarness("repohub-task-marker-harness-");
+    const homeRoot = tempHarness("repohub-task-marker-home With Spaces-");
+    const primaryRepo = resolve(harnessRoot, "repos/repohub-gui");
+    initGitRepo(primaryRepo);
+
+    const result = spawnSync(
+      "bash",
+      [
+        worktreeScript,
+        "--task",
+        "T531-spotlight-safe-app-support-worktrees",
+        "--harness-root",
+        harnessRoot,
+        "--repo-path",
+        primaryRepo,
+        "--base",
+        "main",
+        "--no-fetch",
+      ],
+      { encoding: "utf8", env: { ...process.env, HOME: homeRoot } },
+    );
+
+    const appRoot = resolve(homeRoot, "Library/Application Support/com.pivan.app/worktrees");
+    const repoRoot = resolve(appRoot, "repohub-gui");
+    expect(result.status).toBe(0);
+    expect(existsSync(resolve(appRoot, ".metadata_never_index"))).toBe(true);
+    expect(existsSync(resolve(repoRoot, ".metadata_never_index"))).toBe(true);
+    expect(result.stdout).toContain(`${repoRoot}/e0007-t531-spotlight-safe-app-support-worktrees`);
   });
 
   it("fails fast when the primary checkout is dirty", () => {

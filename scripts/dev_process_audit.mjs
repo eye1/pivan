@@ -7,6 +7,7 @@ import {
   buildTaskStateMap,
   classifyGroups,
   cleanupPlan,
+  defaultWorktreeRoot,
   formatInventory,
   groupProcesses,
   parseLsofCwd,
@@ -28,7 +29,7 @@ and only targets processes classified as stale Pivan dev groups.
 Options:
   --harness-root <path>   Harness/control workspace root (default: inferred)
   --repo-root <path>      Primary Pivan source clone
-  --worktree-root <path>  Pivan task worktree root
+  --worktree-root <path>  Pivan task worktree root (default: app-owned Application Support root; legacy roots are still recognized)
   --current-task <TNNN>   Current task to preserve (default: T276)
   --json                 Print JSON inventory
   --execute              In cleanup mode, send TERM to classified stale PIDs
@@ -128,7 +129,7 @@ function main() {
     ...options,
     harnessRoot,
     repoRoot: resolve(options.repoRoot || resolve(harnessRoot, "repos/repohub-gui")),
-    worktreeRoot: resolve(options.worktreeRoot || resolve(harnessRoot, "repos/_worktrees/repohub-gui")),
+    worktreeRoot: resolve(options.worktreeRoot || defaultWorktreeRoot()),
   };
 
   const processes = collectProcesses();

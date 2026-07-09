@@ -8,6 +8,8 @@ BASE_REF="origin/main"
 HARNESS_ROOT=""
 PRIMARY_REPO=""
 WORKTREE_ROOT=""
+WORKTREE_ROOT_EXPLICIT=0
+APP_WORKTREES_ROOT=""
 DRY_RUN=0
 CHECK_ONLY=0
 NO_FETCH=0
@@ -22,7 +24,12 @@ Usage:
   repos/repohub-gui/scripts/task_worktree.sh --delete-leftovers [options]
 
 Creates or verifies the canonical Pivan feature worktree:
-  <harness-root>/repos/_worktrees/repohub-gui/<branch>
+  ~/Library/Application Support/com.pivan.app/worktrees/repohub-gui/<branch>
+
+The helper creates .metadata_never_index at the app-owned worktrees root and
+repo worktree parent before allocating a default worktree. Existing legacy
+<harness-root>/repos/_worktrees/repohub-gui worktrees remain supported for
+explicit --worktree-root and cleanup compatibility.
 
 Lists or explicitly removes stale leftover directories under the worktree root:
   direct-child directories that are not registered git worktrees and have no .git
@@ -38,7 +45,7 @@ Options:
   --base <ref>                 Base ref to create a new branch from (default: origin/main)
   --harness-root <path>        Harness/control workspace root
   --repo-path <path>           Canonical Pivan source clone (default: <root>/repos/repohub-gui)
-  --worktree-root <path>       Worktree parent (default: <root>/repos/_worktrees/repohub-gui)
+  --worktree-root <path>       Worktree parent override (default: ~/Library/Application Support/com.pivan.app/worktrees/repohub-gui)
   --check                      Verify only; do not fetch or create a worktree
   --list-leftovers             List stale no-.git direct-child leftovers; do not delete
   --delete-leftovers           Explicitly delete eligible stale no-.git direct-child leftovers
@@ -99,6 +106,21 @@ derive_branch() {
 
 resolve_existing_dir() {
   (cd "$1" && pwd -P)
+}
+
+app_worktrees_root() {
+  if [ -n "${PIVAN_WORKTREE_ROOT:-}" ]; then
+    abspath "$PIVAN_WORKTREE_ROOT"
+    return 0
+  fi
+  [ -n "${HOME:-}" ] || fail "HOME is required to resolve the default Application Support worktree root; pass --worktree-root to override"
+  printf '%s\n' "$HOME/Library/Application Support/com.pivan.app/worktrees"
+}
+
+ensure_spotlight_marker() {
+  marker_root="$1"
+  mkdir -p "$marker_root"
+  : > "$marker_root/.metadata_never_index"
 }
 
 run_leftover_cleanup() {
@@ -235,6 +257,7 @@ while [ $# -gt 0 ]; do
     --worktree-root)
       [ $# -ge 2 ] || fail "--worktree-root requires a value"
       WORKTREE_ROOT=$(abspath "$2")
+      WORKTREE_ROOT_EXPLICIT=1
       shift
       ;;
     --check)
@@ -284,7 +307,10 @@ if [ -z "$HARNESS_ROOT" ]; then
   fi
 fi
 [ -n "$PRIMARY_REPO" ] || PRIMARY_REPO="$HARNESS_ROOT/repos/repohub-gui"
-[ -n "$WORKTREE_ROOT" ] || WORKTREE_ROOT="$HARNESS_ROOT/repos/_worktrees/repohub-gui"
+if [ -z "$WORKTREE_ROOT" ]; then
+  APP_WORKTREES_ROOT=$(app_worktrees_root)
+  WORKTREE_ROOT="$APP_WORKTREES_ROOT/repohub-gui"
+fi
 PRIMARY_REPO=$(abspath "$PRIMARY_REPO")
 WORKTREE_ROOT=$(abspath "$WORKTREE_ROOT")
 
@@ -321,6 +347,10 @@ if [ "$DRY_RUN" -eq 1 ]; then
   if [ "$CHECK_ONLY" -eq 1 ]; then
     printf 'Would verify existing worktree: %s\n' "$WORKTREE_PATH"
   else
+    if [ "$WORKTREE_ROOT_EXPLICIT" -eq 0 ]; then
+      printf 'Would ensure Spotlight marker: %s\n' "$APP_WORKTREES_ROOT/.metadata_never_index"
+      printf 'Would ensure Spotlight marker: %s\n' "$WORKTREE_ROOT/.metadata_never_index"
+    fi
     printf 'Would run: mkdir -p %s\n' "$WORKTREE_ROOT"
     printf 'Would run: git -C %s worktree add -b %s %s %s\n' "$PRIMARY_REPO" "$BRANCH" "$WORKTREE_PATH" "$BASE_REF"
   fi
@@ -362,6 +392,11 @@ if [ -n "$existing_branch_path" ]; then
   if [ "$existing_branch_path" != "$WORKTREE_PATH" ]; then
     fail "branch $BRANCH is already checked out at $existing_branch_path; reuse it or choose a different branch"
   fi
+fi
+
+if [ "$CHECK_ONLY" -eq 0 ] && [ "$WORKTREE_ROOT_EXPLICIT" -eq 0 ]; then
+  ensure_spotlight_marker "$APP_WORKTREES_ROOT"
+  ensure_spotlight_marker "$WORKTREE_ROOT"
 fi
 
 if [ -e "$WORKTREE_PATH" ]; then
