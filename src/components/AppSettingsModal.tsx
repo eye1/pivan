@@ -303,8 +303,7 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
                 <span className="app-setting-label">Task worktree root</span>
                 <span className="app-setting-description">
                   New Pivan-managed task worktrees default to the app-owned Application Support
-                  root. Pivan creates a {" .metadata_never_index"} marker there when the helper
-                  allocates worktrees; existing legacy workspace worktrees remain discoverable.
+                  root.
                 </span>
               </span>
               <span className="app-setting-actions app-setting-actions--stacked">
@@ -312,17 +311,6 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
                   {worktreeRootInfo?.root ?? "Loading worktree root…"}
                 </span>
               </span>
-            </div>
-            <div className="workspace-setup-message workspace-setup-message--info">
-              <strong>Spotlight privacy:</strong>{" "}
-              {worktreeRootInfo?.spotlightPrivacyGuidance ??
-                "Pivan shows guidance only and does not silently change Spotlight Privacy."}
-              {worktreeRootInfo?.markerPath ? (
-                <span> Marker path: {worktreeRootInfo.markerPath}.</span>
-              ) : null}
-              {worktreeRootInfo?.legacyRoot ? (
-                <span> Legacy root still scanned: {worktreeRootInfo.legacyRoot}.</span>
-              ) : null}
             </div>
             {workspaceActionMessage ? (
               <div className="workspace-setup-message">{workspaceActionMessage}</div>

@@ -26,7 +26,6 @@ const DEFAULT_WORKSPACE_RELATIVE_PATH: &str = "IdeaProjects/km-repo-tasks";
 const PIVAN_APP_SUPPORT_RELATIVE_DIR: &str = "Library/Application Support/com.pivan.app";
 const WORKSPACE_STATE_FILE_NAME: &str = "workspace.json";
 const PIVAN_WORKTREES_DIR_NAME: &str = "worktrees";
-const PIVAN_WORKTREE_MARKER_FILE_NAME: &str = ".metadata_never_index";
 const WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE: &str = "Initialize Pivan workspace scaffold";
 
 include!(concat!(env!("OUT_DIR"), "/workspace_scaffold_manifest.rs"));
@@ -92,9 +91,6 @@ pub(crate) struct WorkspaceSetupState {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct PivanWorktreeRootInfo {
     root: String,
-    marker_path: String,
-    legacy_root: Option<String>,
-    spotlight_privacy_guidance: String,
 }
 
 #[derive(Clone, Serialize)]
@@ -894,15 +890,8 @@ pub(crate) fn pivan_worktree_root_info() -> PivanWorktreeRootInfo {
     let root = pivan_worktrees_root().unwrap_or_else(|| {
         PathBuf::from(PIVAN_APP_SUPPORT_RELATIVE_DIR).join(PIVAN_WORKTREES_DIR_NAME)
     });
-    let marker_path = root.join(PIVAN_WORKTREE_MARKER_FILE_NAME);
-    let legacy_root = current_workspace_root()
-        .ok()
-        .map(|workspace| workspace.join("repos/_worktrees").display().to_string());
     PivanWorktreeRootInfo {
         root: root.display().to_string(),
-        marker_path: marker_path.display().to_string(),
-        legacy_root,
-        spotlight_privacy_guidance: "For stronger macOS protection, add the worktree root to System Settings → Siri & Spotlight → Spotlight Privacy. Pivan does not silently change Spotlight Privacy or run privileged indexing commands.".to_string(),
     }
 }
 
@@ -2428,12 +2417,6 @@ mod tests {
                 .display()
                 .to_string()
         );
-        assert!(info
-            .marker_path
-            .ends_with("worktrees/.metadata_never_index"));
-        assert!(info
-            .spotlight_privacy_guidance
-            .contains("Pivan does not silently change Spotlight Privacy"));
     }
 
     #[test]

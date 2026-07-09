@@ -46,9 +46,6 @@ export type WorkspaceSetupState = {
 
 export type PivanWorktreeRootInfo = {
   root: string;
-  markerPath: string;
-  legacyRoot: string | null;
-  spotlightPrivacyGuidance: string;
 };
 
 export type WorkspaceClonePlan = {

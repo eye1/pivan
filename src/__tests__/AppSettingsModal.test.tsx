@@ -88,11 +88,6 @@ beforeEach(() => {
   mockReadWorkspaceDirectory.mockResolvedValue([]);
   mockGetPivanWorktreeRootInfo.mockResolvedValue({
     root: "/Users/dev/Library/Application Support/com.pivan.app/worktrees",
-    markerPath:
-      "/Users/dev/Library/Application Support/com.pivan.app/worktrees/.metadata_never_index",
-    legacyRoot: "/ws/repos/_worktrees",
-    spotlightPrivacyGuidance:
-      "For stronger macOS protection, add the worktree root to System Settings → Siri & Spotlight → Spotlight Privacy. Pivan does not silently change Spotlight Privacy or run privileged indexing commands.",
   });
   mockRunPiReadinessCheck.mockResolvedValue({
     status: "ready",
@@ -127,15 +122,18 @@ describe("AppSettingsModal", () => {
     expect(screen.getByLabelText("Pi readiness status")).toBeTruthy();
   });
 
-  it("shows app support worktree root and non-blocking Spotlight guidance", async () => {
+  it("shows the app support worktree root without Spotlight privacy guidance", async () => {
     renderModal();
 
     expect(
       await screen.findByText("/Users/dev/Library/Application Support/com.pivan.app/worktrees"),
     ).toBeTruthy();
-    expect(screen.getByText(/Pivan does not silently change Spotlight Privacy/)).toBeTruthy();
-    expect(screen.getByText(/Marker path:/)).toBeTruthy();
-    expect(screen.getByText(/Legacy root still scanned:/)).toBeTruthy();
+    expect(screen.getByText(/default to the app-owned Application Support root/)).toBeTruthy();
+    expect(screen.queryByText(/Spotlight privacy:/)).toBeNull();
+    expect(screen.queryByText(/Pivan does not silently change Spotlight Privacy/)).toBeNull();
+    expect(screen.queryByText(/System Settings → Siri & Spotlight → Spotlight Privacy/)).toBeNull();
+    expect(screen.queryByText(/Marker path:/)).toBeNull();
+    expect(screen.queryByText(/Legacy root still scanned:/)).toBeNull();
   });
 
   it("blocks workspace switch and create controls while Pi sessions are registered", () => {
