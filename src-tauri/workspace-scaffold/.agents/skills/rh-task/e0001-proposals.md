@@ -16,7 +16,7 @@ Before writing files, reserve the ID atomically:
 python3 scripts/agent/rh-reserve-task-id.py epics/E0001-harness-improvements <slug> --json
 ```
 
-Use the returned `task_id`, `task_dir`, and `version_dir`; do not scan/increment task IDs manually. Stop on allocator errors, including duplicate IDs or invalid slugs.
+Use the returned `task_id`, `task_dir`, and `version_dir`; do not scan/increment task IDs manually. Stop on allocator errors, including duplicate IDs or invalid slugs. Resolve the creator with workspace `git config user.name` and stop if it is unavailable; proposal checklists in `creating` state must include non-empty `**Created by:**` before verification.
 
 ## Stub layout
 
@@ -40,7 +40,9 @@ Required shape:
 - H1-first checklist nav: `# Task TNNN — <title>`, then `← [E000N-<epic>](../../INDEX.md)` and `→ [v1 plan](plan.md) · [v1 trace](trace.md)`
 - `## Status: 🔵 Proposed`
 - `**Epic:** harness-improvements`
+- `**Created by:** <git config user.name>`
 - `**Progress:** □□□□□□□□□□   0%`
+- `**Task creation state:** creating`
 - `## 👉 What's left` → `Awaiting operator approval (layer + cost) — see [plan](v1/plan.md)`
 - `## Goal` → 1–3 line summary
 - No `## Phases` yet; add phases only when execution starts

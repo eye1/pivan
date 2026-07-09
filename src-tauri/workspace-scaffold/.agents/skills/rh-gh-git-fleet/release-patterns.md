@@ -14,12 +14,12 @@ Without `--target`, GitHub tags the default branch HEAD at creation time — wro
 
 ```bash
 # default_branch == prod branch → use branch name
-gh release create vX.Y.Z --repo spletnik/$repo --target "$prod_branch" \
+gh release create vX.Y.Z --repo OWNER/$repo --target "$prod_branch" \
   --title "..." --notes "..."
 
 # default_branch != prod branch → use SHA
-PROD_SHA=$(gh api repos/spletnik/$repo/git/ref/heads/$prod_branch --jq '.object.sha')
-gh release create vX.Y.Z --repo spletnik/$repo --target "$PROD_SHA" \
+PROD_SHA=$(gh api repos/OWNER/$repo/git/ref/heads/$prod_branch --jq '.object.sha')
+gh release create vX.Y.Z --repo OWNER/$repo --target "$PROD_SHA" \
   --title "..." --notes "..."
 ```
 
@@ -30,11 +30,11 @@ gh release create vX.Y.Z --repo spletnik/$repo --target "$PROD_SHA" \
 ```bash
 for entry in "km-exchange:production" "km-gamification:production"; do
   repo="${entry%%:*}"; expected="${entry##*:}"
-  actual=$(gh api repos/spletnik/$repo --jq '.default_branch')
+  actual=$(gh api repos/OWNER/$repo --jq '.default_branch')
   [[ "$actual" != "$expected" ]] && echo "MISMATCH $repo: default=$actual prod=$expected"
 done
 # Fix mismatch:
-gh api --method PATCH repos/spletnik/$repo --field default_branch=<prod>
+gh api --method PATCH repos/OWNER/$repo --field default_branch=<prod>
 ```
 
 ## Pattern 3 — `release: [published]` is a paired change
@@ -67,7 +67,7 @@ On macOS, do not use bash + sed + base64 + `gh api --field` for multi-line YAML 
 import subprocess, json, base64
 
 r = subprocess.run(
-    ["gh", "api", f"repos/spletnik/{repo}/contents/{path}?ref={branch}"],
+    ["gh", "api", f"repos/OWNER/{repo}/contents/{path}?ref={branch}"],
     capture_output=True, text=True)
 data = json.loads(r.stdout)
 content = base64.b64decode(data["content"]).decode("utf-8")
@@ -78,7 +78,7 @@ payload = json.dumps({
     "sha": data["sha"], "branch": branch
 })
 subprocess.run(
-    ["gh", "api", "--method", "PUT", f"repos/spletnik/{repo}/contents/{path}", "--input", "-"],
+    ["gh", "api", "--method", "PUT", f"repos/OWNER/{repo}/contents/{path}", "--input", "-"],
     input=payload, capture_output=True, text=True)
 ```
 
@@ -87,22 +87,22 @@ subprocess.run(
 Trigger when the prod-branch build completes with `success`. Fire immediately — do not wait for staging/dev cascade.
 
 ```bash
-until gh run list --repo spletnik/$repo --branch "$prod_branch" --workflow build.yaml \
+until gh run list --repo OWNER/$repo --branch "$prod_branch" --workflow build.yaml \
     --limit 1 --json status --jq '.[0].status' | grep -q "completed"; do
   sleep 30
 done
-gh release create "v$VERSION" --repo spletnik/$repo --target "$prod_branch" \
+gh release create "v$VERSION" --repo OWNER/$repo --target "$prod_branch" \
   --title "v$VERSION" --notes ""
 ```
 
 After firing the release, confirm the prod deploy succeeded:
 
 ```bash
-until gh run list -R spletnik/$repo --limit 1 --json status \
+until gh run list -R OWNER/$repo --limit 1 --json status \
     --jq '.[0].status' | grep -q "completed"; do
   sleep 30
 done
-gh run list -R spletnik/$repo --limit 1 --json name,conclusion \
+gh run list -R OWNER/$repo --limit 1 --json name,conclusion \
   | jq -r '.[0] | "\(.name) → \(.conclusion)"'
 ```
 
@@ -110,15 +110,15 @@ Then run the cascade health check before marking `✅ Done`:
 
 ```bash
 # 1. No open backsync PRs
-gh pr list -R spletnik/$repo --state open --json headRefName \
+gh pr list -R OWNER/$repo --state open --json headRefName \
   | jq -r '.[].headRefName' | grep "^backsync/"
 
 # 2. Staging build healthy
-gh run list -R spletnik/$repo --branch staging --workflow build.yaml \
+gh run list -R OWNER/$repo --branch staging --workflow build.yaml \
   --limit 1 --json conclusion --jq '.[0].conclusion'
 
 # 3. Dev build healthy
-gh run list -R spletnik/$repo --branch dev --workflow build.yaml \
+gh run list -R OWNER/$repo --branch dev --workflow build.yaml \
   --limit 1 --json conclusion --jq '.[0].conclusion'
 ```
 
@@ -127,7 +127,7 @@ gh run list -R spletnik/$repo --branch dev --workflow build.yaml \
 Before merging any promotion PR, run:
 
 ```bash
-gh pr diff <PR_NUMBER> -R spletnik/<repo> --name-only
+gh pr diff <PR_NUMBER> -R OWNER/<repo> --name-only
 ```
 
 Decision rule:

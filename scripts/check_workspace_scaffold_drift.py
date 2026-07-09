@@ -37,16 +37,28 @@ INTENTIONAL_TEMPLATE_VARIANCE = (
 )
 
 
-def rel_files(root: Path) -> set[str]:
+def rel_files(root: Path, paths: tuple[str, ...] | None = None) -> set[str]:
     if not root.exists():
         return set()
     if root.is_file():
         return {root.name}
-    return {
-        path.relative_to(root).as_posix()
-        for path in root.rglob("*")
-        if path.is_file()
-    }
+    if paths is None:
+        candidates = [root]
+    else:
+        candidates = [root / path for path in paths]
+    files: set[str] = set()
+    for candidate in candidates:
+        if not candidate.exists():
+            continue
+        if candidate.is_file():
+            files.add(candidate.relative_to(root).as_posix())
+            continue
+        files.update(
+            path.relative_to(root).as_posix()
+            for path in candidate.rglob("*")
+            if path.is_file()
+        )
+    return files
 
 
 def is_required(path: str) -> bool:
@@ -77,8 +89,9 @@ def main() -> int:
 
     scaffold = args.scaffold_root.resolve()
     workspace = args.workspace_root.resolve()
-    scaffold_files = rel_files(scaffold)
-    workspace_files = rel_files(workspace)
+    inspected_paths = tuple(sorted(REQUIRED_ROOT_FILES)) + INSPECTED_EXTRA_PREFIXES
+    scaffold_files = rel_files(scaffold, inspected_paths)
+    workspace_files = rel_files(workspace, inspected_paths)
     required_scaffold = sorted(path for path in scaffold_files if is_required(path))
 
     missing_in_workspace: list[str] = []

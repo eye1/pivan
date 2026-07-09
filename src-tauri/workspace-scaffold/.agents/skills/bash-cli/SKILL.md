@@ -20,6 +20,28 @@ Use Bash/CLI freely for git, validation, searches, and one-off scripts, but make
 - Put `--` before user-supplied patterns or path-like values when the CLI supports it.
 - Keep broad output bounded: scoped paths, `rg -n`, `find ... -maxdepth`, `head`/`tail`, or redirect full logs to `tmp/` and summarize.
 
+## Large-output hotpaths
+
+Search in stages: start with file/count views (`rg -l`, `rg -c`, narrow globs), then request content only for the few relevant files. When content is needed, cap rows and line width; `head` alone is not enough for long lines:
+
+```bash
+rg -n --max-count 20 --max-columns 220 -- '<pattern>' '<path>' | head -n 80
+```
+
+If a tool lacks width limits, truncate per line before returning output, while saving full evidence to a task artifact when needed:
+
+```bash
+some_validation_command > '<task>/tmp/validation.log' 2>&1
+python3 - '<task>/tmp/validation.log' <<'PY'
+from pathlib import Path
+import sys
+for line in Path(sys.argv[1]).read_text(errors='replace').splitlines()[-80:]:
+    print(line[:220])
+PY
+```
+
+For validation/CI/log diagnosis, keep the complete raw log in `tmp/` or another artifact path, then surface only the failing command, short error excerpt, and artifact path in chat/task state.
+
 ## Raw text, markdown, and backticks
 
 - Do not paste raw markdown, docs, or user text containing backticks, `$()`, leading dashes, pipes, or quotes directly into a shell command.

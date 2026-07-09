@@ -17,7 +17,7 @@ Canonical sequence:
 Never assume these identifiers are the same:
 - task label / spreadsheet label
 - local clone directory under `repos/`
-- GitHub repo name under `spletnik/<repo>`
+- GitHub repo name under `OWNER/<repo>`
 
 ```bash
 cat > /tmp/repo-map.tsv <<'EOF'
@@ -27,7 +27,7 @@ payments	repos/km-payment	km-payment
 EOF
 
 tail -n +2 /tmp/repo-map.tsv | while IFS=$'\t' read -r label local_dir github_repo; do
-  echo "$label -> $local_dir -> spletnik/$github_repo"
+  echo "$label -> $local_dir -> OWNER/$github_repo"
 done
 ```
 
@@ -39,7 +39,7 @@ If labels, local paths, and GitHub names diverge, keep the mapping artifact visi
 mkdir -p tmp/before-protection tmp/after-protection
 
 for repo in km-payment km-wallets; do
-  gh api repos/spletnik/$repo/branches/production/protection \
+  gh api repos/OWNER/$repo/branches/production/protection \
     > tmp/before-protection/$repo.json
 done
 ```
@@ -52,7 +52,7 @@ Prefer one scripted verification pass across every target repo over many one-off
 
 ```bash
 tail -n +2 /tmp/repo-map.tsv | while IFS=$'\t' read -r label local_dir github_repo; do
-  actual=$(gh api repos/spletnik/$github_repo --jq '.default_branch')
+  actual=$(gh api repos/OWNER/$github_repo --jq '.default_branch')
   [[ "$actual" != "production" ]] && echo "$github_repo: default_branch=$actual"
 done
 ```
@@ -61,7 +61,7 @@ Or for branch-protection checks:
 
 ```bash
 tail -n +2 /tmp/repo-map.tsv | while IFS=$'\t' read -r label local_dir github_repo; do
-  gh api repos/spletnik/$github_repo/branches/production/protection \
+  gh api repos/OWNER/$github_repo/branches/production/protection \
     | jq -c --arg repo "$github_repo" '{repo:$repo, admin_enforced:.enforce_admins.enabled, force_push:.allow_force_pushes.enabled}'
 done
 ```

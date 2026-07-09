@@ -2,7 +2,7 @@
 name: rh-gh-git
 description: >
   Reference guide for common gh CLI and git terminal patterns used in the
-  km-repohub workspace. TRIGGER when: any task involves repo-changing code or
+  Pivan workspace. TRIGGER when: any task involves repo-changing code or
   config work, gh CLI commands, git operations, feature branches, PR opening
   or updating, target-branch selection, polling CI runs, gh api calls,
   checking PR status, branch queries, merging PRs, gh run list, waiting for
@@ -41,6 +41,13 @@ Rules that apply to any PR opened against an external repo (fleet repos today; a
   gh pr edit <number> --title "..." --body "..."
   ```
 - A PR-gated phase is *in progress* while the PR is open; *complete* only when the PR is merged and the downstream deploy (if any) is confirmed. Progress weights are canonical in `.agents/skills/rh-task/task-state.md` step 4 — do not restate them elsewhere.
+
+**PR metadata capture:** raw `gh` JSON for terminal verifier/finalizer input is scratch, not durable task evidence. Prefer:
+```bash
+mkdir -p <task>/tmp
+gh pr view <number> --repo <owner>/<repo> --json number,url,state,headRefName,baseRefName,mergeCommit,statusCheckRollup > <task>/tmp/pr-<number>.json
+```
+Keep summaries/links in checklist, trace, kanban, or the PR body; do not save `pr-*.json` directly in a `vN/` root.
 
 ---
 

@@ -90,6 +90,17 @@ def verify(path: Path) -> list[str]:
     if "**Progress:**" not in meta_text:
         violations.append("R4: Missing '**Progress:**' metadata line")
 
+    # R14: New task stubs in creation mode must name their creator. Historical
+    # finalized checklists without creator metadata remain valid to avoid a
+    # broad backfill. If the field is present, it must not be blank.
+    created_by_match = re.search(r'^\*\*Created by:\*\*[ \t]*(.*)$', meta_text, re.MULTILINE)
+    task_creation_match = re.search(r'^\*\*Task creation state:\*\*[ \t]*(\S.*)?$', meta_text, re.MULTILINE)
+    task_creation_state = task_creation_match.group(1).strip() if task_creation_match and task_creation_match.group(1) else ""
+    if created_by_match and not created_by_match.group(1).strip():
+        violations.append("R14: '**Created by:**' metadata line must not be blank")
+    if task_creation_state == "creating" and not created_by_match:
+        violations.append("R14: Missing '**Created by:**' metadata line for checklist in task creation state 'creating'")
+
     # R5: Progress bar format — must be 10 blocks + " NNN%"
     pm = re.search(r'\*\*Progress:\*\*\s+(.+)$', meta_text, re.MULTILINE)
     if pm:

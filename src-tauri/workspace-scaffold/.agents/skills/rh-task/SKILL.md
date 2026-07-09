@@ -51,7 +51,7 @@ Task-state upkeep is part of execution, not end-of-session cleanup.
 
 After any meaningful change or discovery, update task state before the next major tool batch. Meaningful means durable state a later session needs:
 
-**Output budget:** before broad reads/searches or validation/CI commands, prefer scoped paths, counts/file lists, `read` offsets/limits, and compact grep/log excerpts. If full raw output is needed for evidence or debugging, redirect it to `tmp/` or an artifact file and summarize only the actionable slice in chat/task state. Do not suppress full output when it is genuinely needed; make the large result intentional and bounded.
+**Output budget:** before broad reads/searches or validation/CI commands, prefer scoped paths, counts/file lists, `read` offsets/limits, and compact grep/log excerpts. For likely-large source/docs, locate the section/symbol first, then `read` only the needed `offset`/`limit`; for broad search output, load `bash-cli` and cap both rows and line width because `head` alone still permits near-limit long-line dumps. If full raw output is needed for evidence or debugging, redirect it to `tmp/` or an artifact file and summarize only the actionable slice in chat/task state. Do not suppress full output when it is genuinely needed; make the large result intentional and bounded.
 
 **Bash/CLI construction:** quote paths/arguments and avoid raw markdown/backticks in shell strings; use `read`, a single-quoted here-doc, or a temp script when command bodies contain docs text, quotes, braces, or backticks. Load `bash-cli` for non-trivial shell pipelines, inline scripts, generated commands, or command-composition retries.
 
@@ -102,6 +102,7 @@ Execution defaults:
 - State target/base branch before the first repo edit when branch selection is material.
 - In dispatcher-managed Kanban runs, after creating or reusing the source worktree, update the active task's `kanban.md` `## Repo/branch/PR` fields for `Repo(s)`, `Base branch`, and `Feature branch` before the first source edit.
 - In dispatcher-managed Kanban runs, after opening or updating a task PR, promptly transition Kanban to Review/PR with PR metadata recorded; do not leave an open PR in Coding except transiently within the same tool batch.
+- PR metadata JSON used for `--pr-json` or intermediate `gh` evidence is scratch: write it under task-local `tmp/` (preferred) or workspace `tmp/`, never directly in a `vN/` root next to task-state files. Summarize durable PR facts in checklist/trace/kanban instead.
 - Use QA when validation/smoke is the durable current state, a selected QA/manual-smoke gate exists, or validation/smoke fails and needs visible routing. Avoid artificial QA churn for instantaneous local validation with no durable wait, gate, or failure.
 - After implementation, report repos changed, branches, targets, PRs, and validation. In dispatcher-managed Kanban runs, after merge, update `PR state` to merged and `PR CI` to the final check summary.
 - For harness/control repo or protocol-file changes, completion evidence must include relevant harness CI/guardrails green on the PR head or merged commit unless an explicit operator-approved bypass is recorded.

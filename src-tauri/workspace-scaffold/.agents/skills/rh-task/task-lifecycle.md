@@ -25,7 +25,7 @@ Operator-driven task creation uses the remote-visible stub helper. E0001 auto-ge
    - `🔵 Proposed` — reserved for E0001 harness-improvement proposal stubs only.
    - E0001 user-initiated harness tasks: when the operator explicitly creates an E0001 task (not an auto friction-scan proposal), require a **Target layer** table and a best-effort preliminary **Cost estimate** in `v1/plan.md`, then finalize as `🟡 Not started`. The complete creation contract is the approval; do not impose a `🔵 Proposed` gate. Auto friction-scan proposals still use `🔵 Proposed` via `e0001-proposals.md`.
 5. Rewrite `v1/checklist.md` with canonical H1/nav/status/progress/goal/phase sections. Preserve the stub's `**Created by:**` metadata line in the status metadata block. The checklist owns current execution state and granular actionable checkbox items; it should not duplicate the plan's acceptance criteria, analyzed context, risk narrative, or assumption-resolution narrative. Include `**Task creation state:** finalized` after full expansion.
-6. Run `python3 scripts/agent/rh-checklist.py verify <path>`.
+6. Run `python3 scripts/agent/rh-checklist.py verify <path>`. The verifier rejects `creating` task checklists without non-empty `**Created by:**`; do not remove the helper-written creator metadata before verification.
 7. For finalized new tasks, run `python3 scripts/agent/rh-plan-checklist-lint.py <vN-dir>` to catch duplicated checklist-style action steps in `plan.md` while allowing shared phase names/high-level sequencing.
 8. Keep `v1/trace.md` as the standard nav/heading unless there is real trace activity to append.
 9. Verify all three files have nav links.
@@ -89,8 +89,10 @@ For contracted Kanban autoclose, any failed precondition is not a close. Set `ka
 3. Run:
 
    ```bash
-   python3 scripts/agent/rh-task-finalize.py <task-or-vN-path> --close-authorized [--pr-json <file>]
+   python3 scripts/agent/rh-task-finalize.py <task-or-vN-path> --close-authorized [--pr-json <task>/tmp/pr-<number>.json]
    ```
+
+   Keep PR metadata JSON under task-local `tmp/` (or workspace `tmp/`) because it is scratch input for finalization, not durable `vN/` task state.
 
    The helper verifies the checklist, runs terminal verifier when applicable, marks final Done/Kanban state only on an authorized close-eligible path, syncs generated progress, and removes `.lock` only after successful sync.
 4. Route helper results:

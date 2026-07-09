@@ -1,7 +1,7 @@
 ---
 name: rh-gh-git-fleet
 description: >
-  Fleet-ops supplement for GitHub and git terminal work in km-repohub.
+  Fleet-ops supplement for GitHub and git terminal work in Pivan.
   TRIGGER when: the active epic declares `Scope-tag: fleet-ops` and the task
   involves repo-changing implementation across fleet repos, branch targeting,
   promotion PRs, release waves, back-sync, branch protection,

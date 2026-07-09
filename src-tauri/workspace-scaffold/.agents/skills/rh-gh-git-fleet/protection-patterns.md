@@ -8,12 +8,12 @@ Use this only when an approved fleet task explicitly requires protected-branch b
 
 ```bash
 # Disable enforce_admins
-gh api -X DELETE repos/spletnik/{repo}/branches/{branch}/protection/enforce_admins
+gh api -X DELETE repos/OWNER/{repo}/branches/{branch}/protection/enforce_admins
 
 # ... push / merge ...
 
 # Re-enable immediately
-gh api -X POST repos/spletnik/{repo}/branches/{branch}/protection/enforce_admins
+gh api -X POST repos/OWNER/{repo}/branches/{branch}/protection/enforce_admins
 ```
 
 Rule: re-enable immediately after each push. Never leave `enforce_admins` disabled between steps.
@@ -30,7 +30,7 @@ Decision rule:
 BRANCH=production
 REPO=km-payment
 
-gh api repos/spletnik/$REPO/branches/$BRANCH/protection > /tmp/$REPO-$BRANCH-protection.json
+gh api repos/OWNER/$REPO/branches/$BRANCH/protection > /tmp/$REPO-$BRANCH-protection.json
 ```
 
 ### Safe PUT pattern — rebuild the full body defensively
@@ -73,7 +73,7 @@ jq '{
 }' /tmp/$REPO-$BRANCH-protection.json > /tmp/$REPO-$BRANCH-put-body.json
 
 gh api --method PUT \
-  repos/spletnik/$REPO/branches/$BRANCH/protection \
+  repos/OWNER/$REPO/branches/$BRANCH/protection \
   --input /tmp/$REPO-$BRANCH-put-body.json
 ```
 
@@ -82,7 +82,7 @@ Rule: never handcraft a minimal body from memory when existing protections matte
 ### Required-check verification — pin `context` and `app_id`
 
 ```bash
-gh api repos/spletnik/$REPO/branches/$BRANCH/protection \
+gh api repos/OWNER/$REPO/branches/$BRANCH/protection \
   | jq '.required_status_checks.checks'
 ```
 
@@ -124,6 +124,6 @@ If REST and GraphQL disagree after mutation, prefer GraphQL for final rule-state
 Use null-safe jq access for optional blocks:
 
 ```bash
-gh api repos/spletnik/$REPO/branches/$BRANCH/protection \
+gh api repos/OWNER/$REPO/branches/$BRANCH/protection \
   | jq '.required_pull_request_reviews?.required_approving_review_count // 0'
 ```

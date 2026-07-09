@@ -3,8 +3,9 @@
 
 Default mode is read-only. The audit groups localhost dev-server wrappers and
 children, classifies ownership conservatively, and prints review/cleanup
-suggestions. It never kills processes. Use --commands to print TERM/KILL process
--group commands only for groups classified as safe stale task processes.
+suggestions. Use --commands to print TERM/KILL process-group commands only
+for groups classified as safe stale task processes. Use --apply --safe-only to
+terminate only those groups after the same conservative classification.
 """
 
 from __future__ import annotations
@@ -15,8 +16,10 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
+import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -91,6 +94,34 @@ class ProcessGroupAudit:
     has_ppid_one: bool
     dirty_roots: list[str]
     processes: list[ProcessInfo]
+
+
+@dataclass
+class ApplyStoppedGroup:
+    pgid: int
+    pids: list[int]
+    bucket: str
+    total_rss_kb: int
+    signals_sent: list[str]
+    remaining_pids: list[int]
+
+
+@dataclass
+class ApplySkippedGroup:
+    pgid: int
+    pids: list[int]
+    bucket: str
+    reasons: list[str]
+    total_rss_kb: int
+
+
+@dataclass
+class ApplyResult:
+    mode: str
+    stopped_groups: list[ApplyStoppedGroup]
+    skipped_groups: list[ApplySkippedGroup]
+    errors: list[str]
+    reclaimed_rss_kb: int
 
 
 def run(cmd: list[str], cwd: Path | None = None, timeout: int = 10) -> CommandResult:
@@ -425,6 +456,120 @@ def kill_commands(pgid: int) -> list[str]:
     ]
 
 
+def process_alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def wait_for_exit(pids: list[int], timeout: float, sleep_fn: Any = time.sleep, alive_fn: Any = process_alive) -> list[int]:
+    deadline = time.monotonic() + max(timeout, 0)
+    remaining = [pid for pid in pids if alive_fn(pid)]
+    while remaining and time.monotonic() < deadline:
+        sleep_fn(min(0.1, max(deadline - time.monotonic(), 0)))
+        remaining = [pid for pid in pids if alive_fn(pid)]
+    return remaining
+
+
+def apply_safe_only(
+    groups: list[ProcessGroupAudit],
+    *,
+    term_timeout: float = 2.0,
+    kill_fn: Any = os.kill,
+    sleep_fn: Any = time.sleep,
+    alive_fn: Any = process_alive,
+) -> ApplyResult:
+    stopped: list[ApplyStoppedGroup] = []
+    skipped: list[ApplySkippedGroup] = []
+    errors: list[str] = []
+    current_pgid = os.getpgrp()
+
+    for group in groups:
+        if group.bucket != "safe-stale-task-process":
+            skipped.append(
+                ApplySkippedGroup(
+                    pgid=group.pgid,
+                    pids=group.pids,
+                    bucket=group.bucket,
+                    reasons=list(group.reasons),
+                    total_rss_kb=group.total_rss_kb,
+                )
+            )
+            continue
+        if group.pgid == current_pgid:
+            errors.append(f"PGID {group.pgid}: refused to signal current process group")
+            skipped.append(
+                ApplySkippedGroup(
+                    pgid=group.pgid,
+                    pids=group.pids,
+                    bucket=group.bucket,
+                    reasons=["refused to signal current process group"],
+                    total_rss_kb=group.total_rss_kb,
+                )
+            )
+            continue
+
+        signals_sent: list[str] = []
+        remaining = list(group.pids)
+        try:
+            kill_fn(-group.pgid, signal.SIGTERM)
+            signals_sent.append("TERM")
+            remaining = wait_for_exit(group.pids, term_timeout, sleep_fn=sleep_fn, alive_fn=alive_fn)
+            if remaining:
+                kill_fn(-group.pgid, signal.SIGKILL)
+                signals_sent.append("KILL")
+                remaining = wait_for_exit(group.pids, 0, sleep_fn=sleep_fn, alive_fn=alive_fn)
+        except ProcessLookupError:
+            remaining = []
+        except PermissionError as exc:
+            errors.append(f"PGID {group.pgid}: permission denied while signaling process group: {exc}")
+        except OSError as exc:
+            errors.append(f"PGID {group.pgid}: failed to signal process group: {exc}")
+        stopped.append(
+            ApplyStoppedGroup(
+                pgid=group.pgid,
+                pids=group.pids,
+                bucket=group.bucket,
+                total_rss_kb=group.total_rss_kb,
+                signals_sent=signals_sent,
+                remaining_pids=remaining,
+            )
+        )
+
+    reclaimed = sum(group.total_rss_kb for group in stopped if not group.remaining_pids and group.signals_sent)
+    return ApplyResult(
+        mode="safe-only",
+        stopped_groups=stopped,
+        skipped_groups=skipped,
+        errors=errors,
+        reclaimed_rss_kb=reclaimed,
+    )
+
+
+def print_apply_summary(result: ApplyResult) -> None:
+    print("Apply summary:")
+    if result.stopped_groups:
+        for group in result.stopped_groups:
+            rss_mb = group.total_rss_kb / 1024
+            signals = ", ".join(group.signals_sent) if group.signals_sent else "none"
+            remaining = f"; remaining PIDs: {', '.join(str(pid) for pid in group.remaining_pids)}" if group.remaining_pids else ""
+            print(f"  stopped PGID {group.pgid} · RSS {rss_mb:.1f} MB · signals: {signals}{remaining}")
+    else:
+        print("  stopped: none")
+    if result.skipped_groups:
+        counts: dict[str, int] = {}
+        for group in result.skipped_groups:
+            counts[group.bucket] = counts.get(group.bucket, 0) + 1
+        print("  skipped: " + " · ".join(f"{count} {bucket}" for bucket, count in sorted(counts.items())))
+    if result.errors:
+        print("  errors: " + "; ".join(result.errors))
+    print(f"  reclaimed RSS estimate: {result.reclaimed_rss_kb / 1024:.1f} MB")
+
+
 def attach_process_metadata(processes: list[ProcessInfo], cwd_by_pid: dict[int, str], listeners_by_pid: dict[int, list[str]]) -> list[ProcessInfo]:
     for proc in processes:
         proc.cwd = cwd_by_pid.get(proc.pid)
@@ -501,14 +646,28 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Audit task-scoped localhost dev-server process trees")
     parser.add_argument("--commands", action="store_true", help="print kill commands only for safe stale task process groups")
     parser.add_argument("--json", action="store_true", help="emit JSON instead of a human-readable report")
+    parser.add_argument("--apply", action="store_true", help="terminate process groups that pass the selected safety mode")
+    parser.add_argument("--safe-only", action="store_true", help="with --apply, terminate only safe-stale-task-process groups")
+    parser.add_argument("--term-timeout", type=float, default=2.0, help="seconds to wait after TERM before KILL fallback")
     args = parser.parse_args()
 
+    if args.safe_only and not args.apply:
+        parser.error("--safe-only requires --apply")
+    if args.apply and not args.safe_only:
+        parser.error("--apply currently requires --safe-only")
+
     groups, errors = build_audit()
+    apply_result = apply_safe_only(groups, term_timeout=args.term_timeout) if args.apply else None
     if args.json:
-        print(json.dumps({"errors": errors, "groups": [asdict(group) for group in groups]}, indent=2))
+        payload: dict[str, Any] = {"errors": errors, "groups": [asdict(group) for group in groups]}
+        if apply_result:
+            payload["apply"] = asdict(apply_result)
+        print(json.dumps(payload, indent=2))
     else:
         print_report(groups, args.commands, errors)
-    return 0
+        if apply_result:
+            print_apply_summary(apply_result)
+    return 1 if apply_result and apply_result.errors else 0
 
 
 if __name__ == "__main__":

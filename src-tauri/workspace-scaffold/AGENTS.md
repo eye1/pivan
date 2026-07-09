@@ -1,6 +1,6 @@
 # AGENTS.md
 
-**km-repohub** — an AI-operated engineering workspace: markdown + operational skills + retained slash commands + git. The operator sets direction, the harness holds state, the model executes. Domain-agnostic by design.
+**Pivan** — an AI-operated engineering workspace: markdown + operational skills + retained slash commands + git. The operator sets direction, the harness holds state, the model executes. Domain-agnostic by design.
 
 `plan.md` / `trace.md` / `checklist.md` are state — read to resume, write to persist.
 

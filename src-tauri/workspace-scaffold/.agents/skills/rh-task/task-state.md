@@ -101,8 +101,10 @@ The verifier is schema/readiness only and never writes. It rejects active/open c
 For dispatcher-managed Kanban runs whose `kanban.md` is or will become `succeeded`, `needs-operator`, `failed`, `blocked`, `Done evidence pending`, `PR open`, `CI failed`, `Validation failed`, or `close-eligible`, run and route by:
 
 ```bash
-python3 scripts/agent/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path> [--pr-json <file>]
+python3 scripts/agent/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path> [--pr-json <task>/tmp/pr-<number>.json]
 ```
+
+PR metadata JSON is scratch; do not place it next to `plan.md`, `checklist.md`, or `trace.md` in the `vN/` root.
 
 - `RESULT: close-eligible` permits the close ceremony only when no task/epic/deploy/protected-branch/failed-guardrail/scope-change/human gate remains.
 - `RESULT: needs-operator`, `failed`, or `blocked` must be reflected in `kanban.md` with the exact gate/evidence.
