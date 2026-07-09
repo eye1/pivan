@@ -531,6 +531,26 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
         void reportDevBridgeResult(command.requestId, { ok: true, sessionId });
         return;
       }
+      if (command.type === "close-pi-session") {
+        const targetSessionId = command.sessionId ?? effectiveActivePiSessionId;
+        if (!targetSessionId) {
+          const error = "close-pi-session requires an active Pi session or sessionId";
+          console.warn(`[dev-bridge] ${error}`);
+          void reportDevBridgeResult(command.requestId, { ok: false, error });
+          return;
+        }
+        void closePiSession(targetSessionId)
+          .then(() => {
+            void reportDevBridgeResult(command.requestId, { ok: true, sessionId: targetSessionId });
+          })
+          .catch((error: unknown) => {
+            void reportDevBridgeResult(command.requestId, {
+              ok: false,
+              error: formatError(error, "close Pi session"),
+            });
+          });
+        return;
+      }
       if (command.type === "send-pi-input") {
         const targetSessionId = command.sessionId ?? effectiveActivePiSessionId;
         if (!targetSessionId || !command.text?.trim()) {
@@ -559,7 +579,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       unlisten?.();
     };
-  }, [effectiveActivePiSessionId, openPiSession]);
+  }, [closePiSession, effectiveActivePiSessionId, openPiSession]);
 
   const registerHarnessHost = useCallback((node: HTMLDivElement | null) => {
     setHarnessHost(node);

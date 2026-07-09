@@ -11,6 +11,7 @@
     "dev-process:audit": "node scripts/dev_process_audit.mjs",
     "ui-blocking-profiler": "node scripts/ui-blocking-profiler.mjs",
     "memory-retention:smoke": "node scripts/memory_retention_smoke.mjs",
+    "session-lifecycle:profile": "node scripts/session_lifecycle_memory_profile.mjs",
     "version:check": "node scripts/check-version-consistency.mjs",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",

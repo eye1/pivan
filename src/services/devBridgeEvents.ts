@@ -18,6 +18,7 @@ export type DevBridgeCommand = RequestFields &
     | { type: "open-cockpit" }
     | { type: "toggle-cockpit" }
     | { type: "open-pi-session" }
+    | { type: "close-pi-session"; sessionId?: string }
     | { type: "send-pi-input"; text?: string; sessionId?: string }
     | { type: "click-selector"; selector?: string; index?: number }
     | { type: "contextmenu-selector"; selector?: string; index?: number }
@@ -41,6 +42,7 @@ export type DevBridgeCommand = RequestFields &
     | { type: "close-window" }
     | { type: "get-memory" }
     | { type: "get-dom-stats" }
+    | { type: "get-about-info" }
     | { type: "capture-self"; out?: string; outputPath?: string; selector?: string }
     | { type: "ui-profiler-enable"; reset?: boolean; limit?: number }
     | { type: "ui-profiler-disable"; limit?: number }

@@ -254,6 +254,47 @@ Safety and profiling boundary:
 
 For lightweight production memory checks, launch the production smoke bridge, run `wait-health`, exercise cockpit/Pi flow, record `get-memory`, and capture the app DOM through `capture_app_window.sh`. That path still records process-level evidence only; it is not a replacement for an approved profiler capture.
 
+### Session lifecycle memory leak profile
+
+Use `scripts/session_lifecycle_memory_profile.mjs` when the question is whether repeated Pi session open → local prompt → close → settle cycles retain memory over time. This profiler complements `memory_retention_smoke.mjs`: instead of switching representative surfaces once, it repeats the session lifecycle and compares post-close settled samples across cycles.
+
+Run it against an isolated dev app and keep the JSON under `tmp/` unless a task explicitly asks for a durable artifact:
+
+```bash
+PIVAN_DEV_INSTANCE_ID=t535 PIVAN_DEV_PORT=15535 PIVAN_DEV_BRIDGE_PORT=18535 \
+  VITE_PIVAN_STATE_LOG_DEFAULT=off KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
+PIVAN_DEV_BRIDGE_PORT=18535 scripts/dev_bridge.sh wait-health 60000
+PIVAN_DEV_BRIDGE_PORT=18535 npm run session-lifecycle:profile -- \
+  --port 18535 \
+  --cycles 3 \
+  --post-close-ms 30000,120000 \
+  --out tmp/session-lifecycle-memory-profile.json
+```
+
+For quick smoke of the profiler mechanics, use a shorter settle list such as `--cycles 1 --post-close-ms 1000`. Do not treat a short smoke as leak evidence; it only proves the bridge lifecycle and report writer work.
+
+What it captures per sample:
+
+- build/version identity from `get-about-info` (version, build mode, commit, dev instance, ports, pid);
+- `get-memory` process buckets (backend/app RSS, WebContent, GPU, Networking, direct Pi children, defunct direct Pi children, other direct children, process-tree total);
+- `get-dom-stats` surface proxies (element/hidden counts, cockpit tab, Pi session surfaces, editor/diff surface counts);
+- lifecycle counters (Pi RPC session count, connected/running counts, registered cockpit session count, active questions, sessions with errors, activity-log entry count, estimated activity-log character size, status/type counts).
+
+Safety and redaction:
+
+- The default prompt is a local `/name` command; no external model/API-heavy prompt is required.
+- The JSON records prompt lengths and local slash-command status only. It does not write raw prompts, transcript text, tool-result content, or session IDs.
+- The profiler uses bridge-visible process/DOM/session diagnostics only. It does not run root `footprint`, Instruments, MallocStackLogging, or relaunch/kill production apps.
+
+Interpretation:
+
+- `released` means the final settled sample returned within the conservative baseline window.
+- `plateau` means settled samples stayed inside the documented threshold; a stable WebKit/WebContent plateau is not a leak by itself.
+- `monotonic-growth` means every settled cycle grew beyond the per-cycle threshold and net growth exceeded the total threshold. File a follow-up leak-fix task with the JSON/table evidence, build identity, settle windows, and the dominant bucket (WebContent, GPU, app RSS, Pi child, or DOM/activity counts).
+- `inconclusive` means the run needs longer settle windows, more cycles, production-smoke confirmation, or deeper profiling before claiming a retained-memory leak.
+
+For conclusions about production WebKit graphics/backing-store ownership, use this profiler to make the repro repeatable, then request/record an approved production profiling task if root-only or Instruments evidence is needed.
+
 ## Architecture and source routing
 
 Backend:

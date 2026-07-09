@@ -12,9 +12,11 @@ Usage:
   scripts/dev_bridge.sh get-state
   scripts/dev_bridge.sh get-memory
   scripts/dev_bridge.sh get-dom-stats
+  scripts/dev_bridge.sh get-about-info
   scripts/dev_bridge.sh open-cockpit
   scripts/dev_bridge.sh toggle-cockpit
   scripts/dev_bridge.sh open-pi-session
+  scripts/dev_bridge.sh close-pi-session [session-id]
   scripts/dev_bridge.sh send-pi-input <text>
   scripts/dev_bridge.sh capture-self <out> [css-selector]
   scripts/dev_bridge.sh open-git-diff <path>
@@ -36,8 +38,10 @@ Examples:
   scripts/dev_bridge.sh get-state
   scripts/dev_bridge.sh get-memory
   scripts/dev_bridge.sh get-dom-stats
+  scripts/dev_bridge.sh get-about-info
   scripts/dev_bridge.sh open-cockpit
   scripts/dev_bridge.sh open-pi-session
+  scripts/dev_bridge.sh close-pi-session
   scripts/dev_bridge.sh send-pi-input 'Say smoke ok and stop.'
   scripts/dev_bridge.sh capture-self tmp/screenshots/self.png
   scripts/dev_bridge.sh open-git-diff '/abs/path/to/file.ts'
@@ -166,8 +170,16 @@ case "${1:-}" in
     if [ $# -gt 2 ]; then usage >&2; exit 2; fi
     wait_health "${2:-}"
     ;;
-  get-state|get-memory|get-dom-stats|open-cockpit|toggle-cockpit|open-pi-session|close-active-tab|close-all-diff-tabs)
+  get-state|get-memory|get-dom-stats|get-about-info|open-cockpit|toggle-cockpit|open-pi-session|close-active-tab|close-all-diff-tabs)
     json_type "$1" | while IFS= read -r json; do post_json "$json"; done
+    ;;
+  close-pi-session)
+    if [ $# -gt 2 ]; then usage >&2; exit 2; fi
+    if [ $# -eq 2 ]; then
+      python3 -c 'import json,sys; print(json.dumps({"type":"close-pi-session","sessionId":sys.argv[1]}))' "$2" | while IFS= read -r json; do post_json "$json"; done
+    else
+      json_type "$1" | while IFS= read -r json; do post_json "$json"; done
+    fi
     ;;
   capture-self)
     if [ $# -lt 2 ] || [ $# -gt 3 ]; then usage >&2; exit 2; fi

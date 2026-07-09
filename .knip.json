@@ -8,10 +8,9 @@
     "scripts/dev_process_audit.mjs",
     "scripts/dev_process_audit_lib.mjs",
     "scripts/memory_retention_smoke.mjs",
+    "scripts/session_lifecycle_memory_profile.mjs",
     "scripts/perf-trace-graph.mjs",
     "scripts/ui-blocking-profiler.mjs"
   ],
-  "ignoreDependencies": [
-    "@tauri-apps/plugin-fs"
-  ]
+  "ignoreDependencies": ["@tauri-apps/plugin-fs"]
 }

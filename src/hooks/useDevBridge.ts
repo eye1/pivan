@@ -9,8 +9,10 @@ import {
   type DevBridgeCommand,
   type DevBridgeResult,
 } from "../services/devBridgeEvents";
+import { getAboutInfo } from "../services/about";
 import { getMemorySnapshot } from "../services/workspace";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
+import type { PiRpcActivityEntry, PiRpcSessionState } from "../store/slices/piRpcSlice";
 import { selectCockpitVisible } from "../store/selectors/uiPrefsSelectors";
 import { selectActiveTabId, selectOpenTabs } from "../store/selectors/tabsSelectors";
 import { selectSelectedDiffPath } from "../store/selectors/gitSelectors";
@@ -139,7 +141,42 @@ async function setWindowBounds(command: Extract<DevBridgeCommand, { type: "set-w
   return getWindowBounds();
 }
 
-function getDomStats() {
+function countNamed(values: string[], limit = 12) {
+  return topCounts(values, limit).map(({ name, count }) => ({ value: name, count }));
+}
+
+function estimatedActivityChars(entry: PiRpcActivityEntry): number {
+  try {
+    return JSON.stringify(entry).length;
+  } catch {
+    return 0;
+  }
+}
+
+function getLifecycleStats(
+  piRpcSessions: Record<string, PiRpcSessionState>,
+  registeredCockpitSessionIds: number[],
+) {
+  const sessions = Object.values(piRpcSessions);
+  const activityEntries = sessions.flatMap((session) => session.activityLog);
+  return {
+    piRpcSessionCount: sessions.length,
+    connectedPiRpcSessions: sessions.filter((session) => session.isConnected).length,
+    runningPiRpcSessions: sessions.filter((session) => session.isRunning).length,
+    activeQuestionCount: sessions.filter((session) => session.activeQuestion).length,
+    sessionsWithErrors: sessions.filter((session) => session.error).length,
+    registeredCockpitSessionCount: registeredCockpitSessionIds.length,
+    activityLogEntryCount: activityEntries.length,
+    activityLogEstimatedChars: activityEntries.reduce(
+      (total, entry) => total + estimatedActivityChars(entry),
+      0,
+    ),
+    activityLogTypeCounts: countNamed(activityEntries.map((entry) => entry.type)),
+    statusCounts: countNamed(sessions.map((session) => session.status)),
+  };
+}
+
+function getDomStats(lifecycle: ReturnType<typeof getLifecycleStats>) {
   const allElements = Array.from(document.querySelectorAll<HTMLElement>("*"));
   const classNames = allElements.flatMap((element) => Array.from(element.classList));
   const details = Array.from(document.querySelectorAll<HTMLDetailsElement>("details"));
@@ -182,6 +219,7 @@ function getDomStats() {
         ".editor-surface, .monaco-editor, .markdown-preview-wrapper, [data-testid$='read-only-diff-viewer']",
       ),
     ).map(elementBox),
+    lifecycle,
     styleTags: document.querySelectorAll("style").length,
     emotionStyleTags: document.querySelectorAll("style[data-emotion]").length,
     topTags: topCounts(allElements.map((element) => element.tagName.toLowerCase())),
@@ -210,6 +248,8 @@ export function useDevBridge() {
   const activeTabId = useAppSelector(selectActiveTabId);
   const openTabs = useAppSelector(selectOpenTabs);
   const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
+  const piRpcSessions = useAppSelector((state) => state.piRpc.sessions);
+  const registeredCockpitSessionIds = useAppSelector((state) => state.harness.piRpcSessionIds);
 
   useEffect(() => {
     let cancelled = false;
@@ -231,6 +271,7 @@ export function useDevBridge() {
           void dispatch(userToggleCockpit());
           return { ok: true, toggled: "cockpit" };
         case "open-pi-session":
+        case "close-pi-session":
         case "send-pi-input":
           // PiSessionShellProvider owns Pi session shell state, so these commands report there.
           return null;
@@ -330,7 +371,12 @@ export function useDevBridge() {
         case "get-memory":
           return { ok: true, memory: await getMemorySnapshot() };
         case "get-dom-stats":
-          return { ok: true, dom: getDomStats() };
+          return {
+            ok: true,
+            dom: getDomStats(getLifecycleStats(piRpcSessions, registeredCockpitSessionIds)),
+          };
+        case "get-about-info":
+          return { ok: true, about: await getAboutInfo() };
         case "capture-self": {
           const outputPath = command.out ?? command.outputPath;
           if (!outputPath) {
@@ -445,5 +491,13 @@ export function useDevBridge() {
       cancelled = true;
       unlisten?.();
     };
-  }, [activeTabId, cockpitVisible, dispatch, openTabs, selectedDiffPath]);
+  }, [
+    activeTabId,
+    cockpitVisible,
+    dispatch,
+    openTabs,
+    piRpcSessions,
+    registeredCockpitSessionIds,
+    selectedDiffPath,
+  ]);
 }
