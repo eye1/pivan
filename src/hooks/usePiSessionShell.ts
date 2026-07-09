@@ -29,7 +29,6 @@ export interface PiSessionShellContextValue {
   }) => string | null;
   selectPiSession: (sessionId: string) => void;
   renamePiSession: (sessionId: string, newName: string) => void;
-  promptRenamePiSession: (sessionId: string, currentName: string) => void;
   closePiSession: (sessionId: string) => Promise<void>;
   registerHarnessHost: (node: HTMLDivElement | null) => void;
 }

@@ -38,7 +38,6 @@ import {
   sessionError,
 } from "../store/slices/piRpcSlice";
 import { onDevBridgeCommand, reportDevBridgeResult } from "../services/devBridgeEvents";
-import { routePiCommand } from "../lib/pi";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 import { formatError } from "../lib/format";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
@@ -323,25 +322,6 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     [renamePiSession],
   );
 
-  const promptRenamePiSession = useCallback(
-    (sessionId: string, currentName: string) => {
-      const requestedName = window.prompt("Rename Pi tab", currentName)?.trim();
-      if (!requestedName) return;
-      const action = routePiCommand(`/name ${requestedName}`);
-      if (action?.type !== "rename") return;
-      void commandRenamePiSession(sessionId, action.name).catch((error: unknown) => {
-        dispatch(
-          sessionError({
-            sessionId,
-            message: formatError(error, "rename Pi session"),
-            quiet: false,
-          }),
-        );
-      });
-    },
-    [commandRenamePiSession, dispatch],
-  );
-
   const openPiSession = useCallback(
     (options?: {
       showCockpit?: boolean;
@@ -596,7 +576,6 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       openPiSession,
       selectPiSession,
       renamePiSession,
-      promptRenamePiSession,
       closePiSession,
       registerHarnessHost,
     }),
@@ -610,7 +589,6 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       openPiSession,
       selectPiSession,
       renamePiSession,
-      promptRenamePiSession,
       closePiSession,
       registerHarnessHost,
     ],
@@ -645,8 +623,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
 }
 
 export function PiSessionsSidebarPane() {
-  const { tabs, canOpenPiSession, selectPiSession, promptRenamePiSession, closePiSession } =
-    usePiSessionShell();
+  const { tabs, canOpenPiSession, selectPiSession, closePiSession } = usePiSessionShell();
 
   return (
     <section className="task-surface pi-sessions-sidebar-surface" aria-label="Pi Sessions">
@@ -677,26 +654,12 @@ export function PiSessionsSidebarPane() {
               type="button"
               className={`tree-button pi-session-tab-button ${statusClass(tab.status)}${tab.isActive ? " active" : ""}`}
               onClick={() => selectPiSession(tab.sessionId)}
-              onKeyDown={(event) => {
-                if (event.key !== "F2") return;
-                event.preventDefault();
-                event.stopPropagation();
-                promptRenamePiSession(tab.sessionId, tab.label);
-              }}
               role="tab"
               aria-selected={tab.isActive}
               title={`Pi Harness · ${tab.label}`}
             >
               <span className="pi-session-tab-main">
-                <span
-                  className="pi-session-tab-label"
-                  title="Double-click or press F2 to rename this Pi session"
-                  onDoubleClick={(event) => {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    promptRenamePiSession(tab.sessionId, tab.label);
-                  }}
-                >
+                <span className="pi-session-tab-label">
                   <span className="pi-session-tab-status-dot" aria-hidden="true" />
                   <span>{tab.label}</span>
                 </span>

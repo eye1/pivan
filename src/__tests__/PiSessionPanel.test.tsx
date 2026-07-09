@@ -833,24 +833,26 @@ describe("PiSessionPanel", () => {
     ).toBe("false");
   });
 
-  it("renames a Pi tab from the tab label affordance using the /name route", async () => {
+  it("does not rename a Pi tab from tab label double-click or F2", async () => {
     const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("Renamed Pi");
     const { store } = renderPiSessionPanel();
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
 
     await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
-    const previousLabel = screen.getByRole("tab").textContent?.replace("×", "");
-    fireEvent.doubleClick(screen.getByTitle("Double-click or press F2 to rename this Pi session"));
+    const tab = screen.getByRole("tab");
+    const label = tab.querySelector(".pi-session-tab-label");
+    expect(label).toBeTruthy();
+    expect(screen.queryByTitle("Double-click or press F2 to rename this Pi session")).toBeNull();
 
-    expect(previousLabel).toContain("connected");
-    expect(promptSpy).toHaveBeenCalledWith("Rename Pi tab", expect.stringMatching(/^Pi \d+$/));
-    await waitFor(() => expect(screen.getByText("Renamed Pi")).toBeDefined());
-    expect(mockPiRpcSendRawAndWaitForResponsePayload).toHaveBeenCalledWith(
-      expect.any(String),
-      JSON.stringify({ type: "set_session_name", name: "Renamed Pi" }),
-      ["set_session_name"],
+    fireEvent.doubleClick(label as Element);
+    fireEvent.keyDown(tab, { key: "F2" });
+
+    expect(promptSpy).not.toHaveBeenCalled();
+    expect(mockPiRpcSendRawAndWaitForResponsePayload).not.toHaveBeenCalled();
+    expect(screen.queryByText("Renamed Pi")).toBeNull();
+    expect((store.getState() as any).harness.piRpcSessionLabelByCockpitId[7]).not.toBe(
+      "Renamed Pi",
     );
-    expect((store.getState() as any).harness.piRpcSessionLabelByCockpitId[7]).toBe("Renamed Pi");
     promptSpy.mockRestore();
   });
 
@@ -904,7 +906,7 @@ describe("PiSessionPanel", () => {
     );
   });
 
-  it("renames a Pi tab from F2 on the tab button", async () => {
+  it("leaves F2 as an inert Pi tab key for rename behavior", async () => {
     const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("Keyboard Pi");
     renderPiSessionPanel();
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
@@ -912,11 +914,13 @@ describe("PiSessionPanel", () => {
     await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
     fireEvent.keyDown(screen.getByRole("tab"), { key: "F2" });
 
-    await waitFor(() => expect(screen.getByText("Keyboard Pi")).toBeDefined());
+    expect(promptSpy).not.toHaveBeenCalled();
+    expect(mockPiRpcSendRawAndWaitForResponsePayload).not.toHaveBeenCalled();
+    expect(screen.queryByText("Keyboard Pi")).toBeNull();
     promptSpy.mockRestore();
   });
 
-  it("preserves operator renames for externally registered Kanban Pi tabs", async () => {
+  it("preserves command-driven renames for externally registered Kanban Pi tabs", async () => {
     const promptSpy = vi.spyOn(window, "prompt").mockReturnValue("Operator label");
     const { store } = renderPiSessionPanel();
 
@@ -927,15 +931,25 @@ describe("PiSessionPanel", () => {
         label: "T183 kanban-pi-session-tab-task-naming",
       }),
     );
+    store.dispatch(harnessSlice.actions.liveSessionChanged(11));
 
     await waitFor(() =>
       expect(
         screen.getByRole("tab", { name: /T183 kanban-pi-session-tab-task-naming/ }),
       ).toBeDefined(),
     );
-    fireEvent.doubleClick(screen.getByTitle("Double-click or press F2 to rename this Pi session"));
+
+    const textarea = await waitForActivePiTextarea();
+    fireEvent.change(textarea, { target: { value: "/name Operator label" } });
+    fireEvent.keyDown(textarea, { key: "Enter" });
 
     await waitFor(() => expect(screen.getByText("Operator label")).toBeDefined());
+    expect(promptSpy).not.toHaveBeenCalled();
+    expect(mockPiRpcSendRawAndWaitForResponsePayload).toHaveBeenCalledWith(
+      "kanban-task-workflow-20260607-120004",
+      JSON.stringify({ type: "set_session_name", name: "Operator label" }),
+      ["set_session_name"],
+    );
     expect((store.getState() as any).harness.piRpcSessionLabelByCockpitId[11]).toBe(
       "Operator label",
     );
