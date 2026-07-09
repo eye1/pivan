@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildHarnessSyncRepairPrompt } from "../lib/harnessSyncRepair";
+import { buildHarnessSyncRepairPrompt } from "../promptTemplates/harnessSyncRepairPrompt";
 import type { GitRepoStatus } from "../types";
 
 function harnessStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {

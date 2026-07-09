@@ -872,8 +872,11 @@ describe("EditorArea component", () => {
     const prompt = mockOpenPiSession.mock.calls[0][0].initialPrompt;
     expect(prompt).toContain("E0007 — repohub-gui");
     expect(prompt).toContain("/ws/epics/E0007-repohub-gui/epic.md");
-    expect(prompt).toContain("normal Pivan gates");
-    expect(prompt).toContain("Do not bypass task creation");
+    expect(prompt).toContain("advisory and operational companion");
+    expect(prompt).toContain(
+      "Not every analysis, opinion, status check, or short transient operation needs task artifacts",
+    );
+    expect(prompt).toContain("Do not bypass ticket boundaries");
   });
 
   it("opens a harness sync repair confirmation dialog and starts with a bounded initial prompt", async () => {

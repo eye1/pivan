@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  buildGuidedCreateTaskPrompt,
   validateGuidedCreateTaskIntake,
   type GuidedCreateTaskIntake,
 } from "../lib/guidedTaskCreation";
@@ -8,6 +7,7 @@ import {
   guidedCreateTaskCategoryGuidance,
   renderGuidedCreateTaskPrompt,
 } from "../promptTemplates/guidedCreateTaskPrompt";
+import { buildGuidedCreateTaskPrompt } from "../promptTemplates/guidedCreateTaskPromptBuilder";
 import type { WorkspaceSummary } from "../types";
 
 function expectPostCreationArtifactLinks(prompt: string) {

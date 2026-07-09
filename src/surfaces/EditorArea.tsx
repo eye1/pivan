@@ -74,13 +74,13 @@ import { onShowAbout } from "../services/about";
 import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
 import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
-import { buildHarnessSyncRepairPrompt } from "../lib/harnessSyncRepair";
-import { buildLocalHarnessCheckRepairPrompt } from "../lib/localHarnessCheckRepair";
 import {
   buildEpicAssistantPiSessionLabel,
   buildEpicAssistantPiSessionName,
-  buildEpicAssistantPrompt,
 } from "../lib/newPiSessionModes";
+import { buildEpicAssistantPrompt } from "../promptTemplates/epicAssistantPrompt";
+import { buildHarnessSyncRepairPrompt } from "../promptTemplates/harnessSyncRepairPrompt";
+import { buildLocalHarnessCheckRepairPrompt } from "../promptTemplates/localHarnessCheckRepairPrompt";
 
 import { useEditWindow } from "../hooks/useEditWindow";
 import { useNetworkAvailabilityRecovery } from "../hooks/useNetworkAvailabilityRecovery";

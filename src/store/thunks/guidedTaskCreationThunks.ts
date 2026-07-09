@@ -1,10 +1,10 @@
 import { createAsyncThunk } from "@reduxjs/toolkit";
 import {
-  buildGuidedCreateTaskPrompt,
   createGuidedTaskSessionId,
   guidedCreateTaskCategoryLabel,
   type GuidedCreateTaskIntake,
 } from "../../lib/guidedTaskCreation";
+import { buildGuidedCreateTaskPrompt } from "../../promptTemplates/guidedCreateTaskPromptBuilder";
 import { formatError } from "../../lib/format";
 import { piRpcSendInput, piRpcSendRaw, piRpcStartSession } from "../../services/piRpc";
 import { applyDefaultPiModelPreference } from "../../lib/defaultPiModel";
