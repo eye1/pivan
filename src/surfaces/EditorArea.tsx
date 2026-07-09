@@ -49,6 +49,10 @@ import { AppSettingsModal } from "../components/AppSettingsModal";
 import { GuidedCreateTaskModal } from "../components/GuidedCreateTaskModal";
 import { HarnessDivergenceIndicator } from "../components/HarnessDivergenceIndicator";
 import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
+import {
+  NewPiSessionModeDialog,
+  type NewPiSessionModeDialogStart,
+} from "../components/NewPiSessionModeDialog";
 import { MemoryIndicator } from "../components/MemoryIndicator";
 import { NetworkAvailabilityIndicator } from "../components/NetworkAvailabilityIndicator";
 import { ReadOnlyDiffViewer } from "../components/ReadOnlyDiffViewer";
@@ -72,6 +76,11 @@ import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 import { buildHarnessSyncRepairPrompt } from "../lib/harnessSyncRepair";
 import { buildLocalHarnessCheckRepairPrompt } from "../lib/localHarnessCheckRepair";
+import {
+  buildEpicAssistantPiSessionLabel,
+  buildEpicAssistantPiSessionName,
+  buildEpicAssistantPrompt,
+} from "../lib/newPiSessionModes";
 
 import { useEditWindow } from "../hooks/useEditWindow";
 import { useNetworkAvailabilityRecovery } from "../hooks/useNetworkAvailabilityRecovery";
@@ -259,6 +268,7 @@ export function EditorArea() {
     useState<KanbanFilterToolbarState | null>(null);
   const { openPiSession, canOpenPiSession } = usePiSessionShell();
   const workspaceSummary = useAppSelector((s: RootState) => s.workspace.summary);
+  const selectedEpicId = useAppSelector((s: RootState) => s.selection.epicId);
   const highlightedTaskPath = useAppSelector(selectHighlightedTaskPath);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
   const harnessDivergenceIndicator = useAppSelector(selectHarnessDivergenceIndicator);
@@ -366,16 +376,30 @@ export function EditorArea() {
   }, []);
 
   const startManualPiSession = useCallback(
-    (overrides?: PiSessionOverrides) => {
+    ({ mode, overrides, epic }: NewPiSessionModeDialogStart) => {
       setShowManualPiSession(false);
       hideKanbanBoard();
       dispatch(sidebarViewChanged("pi-sessions"));
       dispatch(cockpitRailPanelSet("session"));
       dispatch(userCockpitShown());
       dispatch(userTabActivated(LIVE_COCKPIT_TAB_ID));
+      if (mode === "resume") {
+        openPiSession({ showCockpit: true, overrides, openResumePicker: true });
+        return;
+      }
+      if (mode === "epic-assistant" && epic) {
+        openPiSession({
+          showCockpit: true,
+          overrides,
+          label: buildEpicAssistantPiSessionLabel(epic),
+          sessionName: buildEpicAssistantPiSessionName(epic),
+          initialPrompt: buildEpicAssistantPrompt({ epic, workspaceRoot }),
+        });
+        return;
+      }
       openPiSession({ showCockpit: true, overrides });
     },
-    [dispatch, hideKanbanBoard, openPiSession],
+    [dispatch, hideKanbanBoard, openPiSession, workspaceRoot],
   );
 
   const startHarnessSyncRepairPiSession = useCallback(
@@ -871,7 +895,9 @@ export function EditorArea() {
         />
       ) : null}
       {showManualPiSession ? (
-        <ManualPiSessionDialog
+        <NewPiSessionModeDialog
+          workspace={workspaceSummary}
+          selectedEpicId={selectedEpicId}
           onCancel={() => setShowManualPiSession(false)}
           onStart={startManualPiSession}
         />

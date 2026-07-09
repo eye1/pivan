@@ -25,6 +25,7 @@ export interface PiSessionShellContextValue {
     label?: string;
     sessionName?: string;
     initialPrompt?: string;
+    openResumePicker?: boolean;
   }) => string | null;
   selectPiSession: (sessionId: string) => void;
   renamePiSession: (sessionId: string, newName: string) => void;

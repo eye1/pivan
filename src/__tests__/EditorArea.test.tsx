@@ -776,7 +776,7 @@ describe("EditorArea component", () => {
     expect(await screen.findByRole("dialog", { name: "Create task" })).toBeTruthy();
   });
 
-  it("opens the Manual Pi Session dialog with the toolbar button and ⌘⇧N shortcut", async () => {
+  it("opens the New Pi Session mode dialog with the toolbar button and ⌘⇧N shortcut", async () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
 
@@ -785,6 +785,9 @@ describe("EditorArea component", () => {
     await waitFor(() =>
       expect(screen.getByRole("dialog", { name: "New Pi Session" })).toBeTruthy(),
     );
+    expect(screen.getByLabelText(/Plain session/)).toBeChecked();
+    expect(screen.getByLabelText(/Resume existing session/)).toBeTruthy();
+    expect(screen.getByLabelText(/Epic assistant/)).toBeTruthy();
     expect(mockOpenPiSession).not.toHaveBeenCalled();
 
     // Cancel the dialog
@@ -799,14 +802,78 @@ describe("EditorArea component", () => {
       expect(screen.getByRole("dialog", { name: "New Pi Session" })).toBeTruthy(),
     );
 
-    // Start session from the dialog triggers openPiSession with no overrides
-    fireEvent.click(screen.getByText("Start session"));
+    // Plain mode triggers the existing manual open contract: no name, label, prompt, or resume picker.
+    fireEvent.click(screen.getByText("Start plain session"));
     await waitFor(() =>
       expect(mockOpenPiSession).toHaveBeenCalledWith({ showCockpit: true, overrides: undefined }),
     );
     expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
+  it("starts Resume mode as a clean Pi session that opens the existing resume picker", async () => {
+    const store = createTestStore(makeTabStoreState([]));
+    renderEditorArea(store);
+
+    fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
+    await screen.findByRole("dialog", { name: "New Pi Session" });
+    fireEvent.click(screen.getByLabelText(/Resume existing session/));
+    fireEvent.click(screen.getByText("Start resume existing session"));
+
+    await waitFor(() =>
+      expect(mockOpenPiSession).toHaveBeenCalledWith({
+        showCockpit: true,
+        overrides: undefined,
+        openResumePicker: true,
+      }),
+    );
+    expect(mockOpenPiSession.mock.calls[0][0]).not.toHaveProperty("label");
+    expect(mockOpenPiSession.mock.calls[0][0]).not.toHaveProperty("sessionName");
+    expect(mockOpenPiSession.mock.calls[0][0]).not.toHaveProperty("initialPrompt");
+  });
+
+  it("validates and starts Epic assistant mode with an epic label, session name, and prompt", async () => {
+    const state = makeTabStoreState([]);
+    state.workspace.summary = {
+      root: "/ws",
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [],
+        },
+      ],
+      repos: [],
+    };
+    state.selection.epicId = "E0007";
+    const store = createTestStore(state);
+    renderEditorArea(store);
+
+    fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
+    await screen.findByRole("dialog", { name: "New Pi Session" });
+    fireEvent.click(screen.getByLabelText(/Epic assistant/));
+
+    const startButton = screen.getByText("Start epic assistant");
+    expect(startButton).not.toBeDisabled();
+    fireEvent.click(startButton);
+
+    await waitFor(() => expect(mockOpenPiSession).toHaveBeenCalledTimes(1));
+    expect(mockOpenPiSession).toHaveBeenCalledWith(
+      expect.objectContaining({
+        showCockpit: true,
+        overrides: undefined,
+        label: "Epic assistant · E0007 · repohub-gui",
+        sessionName: "Epic assistant E0007 repohub-gui",
+      }),
+    );
+    const prompt = mockOpenPiSession.mock.calls[0][0].initialPrompt;
+    expect(prompt).toContain("E0007 — repohub-gui");
+    expect(prompt).toContain("/ws/epics/E0007-repohub-gui/epic.md");
+    expect(prompt).toContain("normal Pivan gates");
+    expect(prompt).toContain("Do not bypass task creation");
   });
 
   it("opens a harness sync repair confirmation dialog and starts with a bounded initial prompt", async () => {

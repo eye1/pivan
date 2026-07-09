@@ -185,6 +185,20 @@ function PiSessionPanelHarness() {
       >
         🤖+P
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          openPiSession({
+            showCockpit: true,
+            openResumePicker: true,
+            overrides: { thinkingLevel: "high" },
+          })
+        }
+        disabled={!canOpenPiSession}
+        title="New Pi Session with Resume Picker"
+      >
+        🤖+R
+      </button>
       <PiSessionsSidebarPane />
       <PiSessionHarnessDock />
     </>
@@ -447,6 +461,34 @@ describe("PiSessionPanel", () => {
       mockPiRpcSendInput.mock.invocationCallOrder[0],
     );
     expect(screen.getByRole("tab", { name: /Harness sync repair/ })).toBeDefined();
+  });
+
+  it("applies overrides before opening the existing resume picker for a new manual Pi session", async () => {
+    renderPiSessionPanel();
+
+    fireEvent.click(screen.getByTitle("New Pi Session with Resume Picker"));
+
+    await waitFor(() =>
+      expect(mockPiRpcSendRaw).toHaveBeenCalledWith(
+        expect.stringMatching(/^pi-session-/),
+        JSON.stringify({ type: "list_sessions" }),
+      ),
+    );
+    const resumeCall = mockPiRpcSendRaw.mock.calls.findIndex(
+      ([, payload]) => payload === JSON.stringify({ type: "list_sessions" }),
+    );
+    const sessionId = mockPiRpcSendRaw.mock.calls[resumeCall][0];
+    const thinkingCall = mockPiRpcSendRaw.mock.calls.findIndex(
+      ([sid, payload]) =>
+        sid === sessionId &&
+        payload === JSON.stringify({ type: "set_thinking_level", level: "high" }),
+    );
+    expect(thinkingCall).toBeGreaterThanOrEqual(0);
+    expect(mockPiRpcSendRaw.mock.invocationCallOrder[thinkingCall]).toBeLessThan(
+      mockPiRpcSendRaw.mock.invocationCallOrder[resumeCall],
+    );
+    expect(mockPiRpcSendInput).not.toHaveBeenCalled();
+    expect(screen.getByTitle(/^Pi Harness · Pi \d+$/)).toBeDefined();
   });
 
   it("applies the saved default thinking level to a new manual Pi session", async () => {

@@ -80,13 +80,15 @@
   color: #fecaca;
 }
 
-.guided-create-task-modal {
+.guided-create-task-modal,
+.new-pi-session-mode-dialog {
   width: min(720px, calc(100vw - 32px));
   max-height: calc(100vh - 48px);
   overflow: auto;
 }
 
-.guided-create-task-modal h2 {
+.guided-create-task-modal h2,
+.new-pi-session-mode-dialog h2 {
   margin: 0;
   font-size: 16px;
 }
@@ -106,12 +108,35 @@
   gap: 14px;
 }
 
-.guided-create-task-radio {
+.new-pi-session-mode-fieldset {
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  padding: 10px;
+}
+
+.guided-create-task-radio,
+.new-pi-session-mode-option {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   color: var(--text-main);
   font-size: 12px;
+}
+
+.new-pi-session-mode-option {
+  align-items: flex-start;
+}
+
+.new-pi-session-mode-option span {
+  display: grid;
+  gap: 3px;
+}
+
+.new-pi-session-mode-option small {
+  color: var(--text-muted);
+  line-height: 1.35;
 }
 
 .modal-error-list {

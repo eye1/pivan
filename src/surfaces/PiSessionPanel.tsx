@@ -349,6 +349,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       label?: string;
       sessionName?: string;
       initialPrompt?: string;
+      openResumePicker?: boolean;
     }) => {
       if (!workspaceRoot) return null;
       if (options?.showCockpit) showSessionCockpit();
@@ -357,6 +358,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       const label = options?.label?.trim() || `Pi ${piTabCounter}`;
       const sessionName = options?.sessionName?.trim();
       const initialPrompt = options?.initialPrompt?.trim();
+      const openResumePicker = Boolean(options?.openResumePicker);
       const overrides = options?.overrides;
 
       dispatch(sessionConnecting(sid));
@@ -447,6 +449,19 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
             workspaceErrorSet(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null),
           );
           setPiFocusCounter((c) => c + 1);
+          if (openResumePicker) {
+            try {
+              await piRpcSendRaw(sid, JSON.stringify({ type: "list_sessions" }));
+            } catch (error) {
+              dispatch(
+                sessionError({
+                  sessionId: sid,
+                  message: formatError(error, "open resume picker"),
+                  quiet: false,
+                }),
+              );
+            }
+          }
           if (initialPrompt) {
             dispatch(turnRunning(sid));
             await piRpcSendInput(sid, initialPrompt);
