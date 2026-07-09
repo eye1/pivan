@@ -18,6 +18,12 @@ interface MemoryProcessBucket {
   largestRssKb: number;
 }
 
+interface MemoryFootprintBucket {
+  count: number;
+  totalKb: number;
+  largestKb: number;
+}
+
 export interface MemorySnapshot {
   appPid: number;
   appRssKb: number;
@@ -32,6 +38,15 @@ export interface MemorySnapshot {
   otherDirectChildren: MemoryProcessBucket;
   totalRssKb: number;
   processTreeTotalRssKb: number;
+  footprintStatus: string;
+  footprintError: string | null;
+  footprintTotalKb: number | null;
+  appFootprintKb: number | null;
+  webContentFootprint: MemoryFootprintBucket;
+  webKitGpuFootprint: MemoryFootprintBucket;
+  webKitNetworkingFootprint: MemoryFootprintBucket;
+  footprintAgeMs: number | null;
+  footprintDurationMs: number | null;
 }
 
 export function getMemorySnapshot() {

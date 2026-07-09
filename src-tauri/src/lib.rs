@@ -195,8 +195,10 @@ fn complete_dev_bridge_command(
 }
 
 #[tauri::command]
-fn get_memory_snapshot() -> Result<memory_ops::MemorySnapshot, String> {
-    memory_ops::get_memory_snapshot()
+async fn get_memory_snapshot() -> Result<memory_ops::MemorySnapshot, String> {
+    tauri::async_runtime::spawn_blocking(memory_ops::get_memory_snapshot)
+        .await
+        .map_err(|err| format!("memory snapshot task failed: {err}"))?
 }
 
 #[tauri::command]
