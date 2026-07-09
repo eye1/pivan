@@ -38,6 +38,7 @@ interface ActivityFeedProps {
 
 const COMPLETED_MARKDOWN_RENDER_WINDOW = 12;
 const RECENT_VISIBLE_NON_USER_WINDOW = 40;
+const EXPANDED_THINKING_ENTRY_WINDOW = 3;
 
 function questionnaireProtocolSummary(payload: QuestionnairePayload) {
   const isConfirmation = isConfirmationQuestionnaire(payload);
@@ -123,6 +124,14 @@ export function ActivityFeed({
     if (markdownIndexes.length >= COMPLETED_MARKDOWN_RENDER_WINDOW) break;
   }
   const recentMarkdownIndexes = new Set(markdownIndexes);
+  const visibleThinkingIndexes: number[] = [];
+  for (let i = 0; i < activityLog.length; i++) {
+    const entry = activityLog[i];
+    if (entry.type === "thinking" && !hideThinking) visibleThinkingIndexes.push(i);
+  }
+  const expandedThinkingIndexes = new Set(
+    visibleThinkingIndexes.slice(-EXPANDED_THINKING_ENTRY_WINDOW),
+  );
 
   for (let i = 0; i < activityLog.length; i++) {
     if (skip.has(i)) continue;
@@ -311,7 +320,9 @@ export function ActivityFeed({
     const isCompletedTextOrThinking =
       (entry.type === "text" || entry.type === "thinking") && !isStreaming;
     const collapse = isCompletedTextOrThinking
-      ? !recentMarkdownIndexes.has(i)
+      ? entry.type === "thinking"
+        ? !expandedThinkingIndexes.has(i)
+        : !recentMarkdownIndexes.has(i)
       : !isUser && !isInLatestTurn && !recentVisibleNonUserIndexes.has(i) && !isStreaming;
 
     // ── Pending tool detection (only when session is running) ──

@@ -732,7 +732,7 @@ describe("ActivityFeed", () => {
     expect(container.querySelectorAll(".pi-entry-pre")).toHaveLength(1);
   });
 
-  it("hides redaction-looking HTML comment artifacts in thinking output", () => {
+  it("renders HTML-comment-looking thinking artifacts literally", () => {
     const log: PiRpcActivityEntry[] = [
       {
         type: "thinking",
@@ -745,8 +745,34 @@ describe("ActivityFeed", () => {
     const { container, getByText } = renderFeed(log, false);
 
     expect(getByText("Confirming auto-commit for state changes")).toBeTruthy();
-    expect(container.textContent).not.toContain("<!--");
-    expect(container.textContent).not.toContain("—>");
+    expect(container.textContent).toContain("<!-- —>");
+  });
+
+  it("collapses thinking entries older than the latest three", () => {
+    const log: PiRpcActivityEntry[] = Array.from({ length: 5 }, (_, i) => ({
+      type: "thinking" as const,
+      delta: `thinking ${i + 1}`,
+      ts: i + 1,
+      complete: true,
+    }));
+
+    const { container } = renderFeed(log, false);
+    const thinkingEntries = Array.from(
+      container.querySelectorAll<HTMLDetailsElement>("details.pi-entry-thinking"),
+    );
+
+    expect(thinkingEntries).toHaveLength(5);
+    expect(thinkingEntries.map((entry) => entry.hasAttribute("open"))).toEqual([
+      false,
+      false,
+      true,
+      true,
+      true,
+    ]);
+    expect(container.textContent).not.toContain("thinking 1");
+    fireEvent.click(thinkingEntries[0].querySelector("summary")!);
+    expect(container.textContent).toContain("thinking 1");
+    expect(container.textContent).toContain("thinking 5");
   });
 
   it("keeps loose markdown lists compact in completed assistant output", () => {
