@@ -265,8 +265,16 @@ describe("kanbanScheduler", () => {
     expect(prompt).not.toContain("Task-specific stop conditions: guardrail fails.");
     expect(prompt).not.toContain("Allowed actions: read task artifacts, update task handoff");
     expect(prompt).not.toContain("Forbidden actions: merge, deploy");
-    expect(prompt).toContain("Read first:");
+    expect(prompt).toContain("Read first — prompt-specific task-execution prereads:");
+    expect(prompt).toContain("1. AGENTS.md");
     expect(prompt).toContain("/ws/epics/E0001-test/T001-test/v1/checklist.md");
+    expect(prompt).toContain(".agents/skills/rh-task/SKILL.md");
+    expect(prompt).toContain(".agents/skills/rh-task/task-state.md");
+    expect(prompt).toContain("Read helper refs such as .agents/skills/rh-task/task-lifecycle.md");
+    expect(prompt).toContain(".agents/skills/rh-gh-git/SKILL.md");
+    expect(prompt).toContain(
+      "only when that lifecycle, git/PR, close, or specialized subflow is invoked",
+    );
     expect(prompt).toContain("Run-contract execution notes");
     expect(prompt).toContain("do not ask the operator unless a real blocker/gate occurs");
     expect(prompt).toContain(

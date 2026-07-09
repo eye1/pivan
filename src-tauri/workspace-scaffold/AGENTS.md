@@ -8,9 +8,9 @@
 
 Core Pivan task/epic/state/conflict guidance lives in `.agents/skills/` as the canonical Agent Skills layout. Retained operator-facing command docs live in `.agents/commands/` only for `rh-hygiene` and `rh-research`.
 
-### Baseline skill reads for traceability
+### Workflow-specific skill reads
 
-At session start or resume in this workspace, explicitly read these skill docs with the read tool so GUI Skills & Commands read tracking has real read activity: `.agents/skills/rh-task/SKILL.md` and `.agents/skills/rh-task/task-state.md`. Do not read every skill at startup; read helper refs only when their workflow is invoked (for example task creation/close, epic selection, conflict resolution, or E0001 proposal helpers).
+Do not read every skill at generic startup. Prompt-specific workflows and invoked subflows own the mandatory prereads for their work (for example task creation, task execution, task close, epic selection, conflict resolution, or E0001 proposal helpers). When a workflow names required skill/helper files, read them explicitly with the read tool so GUI Skills & Commands tracking has real read activity.
 
 ## Task-state sweep — when to run (non-negotiable)
 

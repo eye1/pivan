@@ -111,7 +111,7 @@ ${workspaceContext}
 Operator's rough idea:
 ${idea.trim()}
 
-${categoryGuidance ? `${categoryGuidance}\n\n` : ""}Required prereads before drafting any ticket:
+${categoryGuidance ? `${categoryGuidance}\n\n` : ""}Prompt-specific task-creation prereads before drafting any ticket:
 1. Read AGENTS.md.
 2. Read .agents/skills/rh-task/SKILL.md and .agents/skills/rh-task/task-state.md.
 3. Read .agents/skills/rh-task/task-lifecycle.md for task creation workflow details before creating task files.

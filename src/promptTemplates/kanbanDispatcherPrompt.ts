@@ -62,13 +62,16 @@ Run contract:
 HITL gate selection:
 ${hitlGateSummary}
 
-Read first:
-1. ${taskVersionPath}/checklist.md
-2. ${taskVersionPath}/plan.md
-3. ${taskVersionPath}/trace.md
-4. ${taskVersionPath}/kanban.md
+Read first — prompt-specific task-execution prereads:
+1. AGENTS.md
+2. ${taskVersionPath}/checklist.md
+3. ${taskVersionPath}/plan.md
+4. ${taskVersionPath}/trace.md
+5. ${taskVersionPath}/kanban.md
+6. .agents/skills/rh-task/SKILL.md
+7. .agents/skills/rh-task/task-state.md
 
-These canonical task files are the task truth. Kanban is only operational state and must stay aligned with reality.
+These canonical task files are the task truth. Kanban is only operational state and must stay aligned with reality. Read helper refs such as .agents/skills/rh-task/task-lifecycle.md, .agents/skills/rh-gh-git/SKILL.md, or other skills only when that lifecycle, git/PR, close, or specialized subflow is invoked.
 
 Run-contract execution notes:
 - Execute the next unfinished checklist/plan work directly; do not ask the operator unless a real blocker/gate occurs.

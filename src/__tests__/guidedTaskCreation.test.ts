@@ -164,7 +164,7 @@ describe("guided task creation prompt", () => {
 
     expect(prompt).toContain("Task template: none (general task)");
     expect(prompt).toContain("Existing epic E0007-repohub-gui");
-    expect(prompt).toContain("Required prereads before drafting any ticket");
+    expect(prompt).toContain("Prompt-specific task-creation prereads before drafting any ticket");
     expectExecutionFirstAnalysisGuidance(prompt);
     expectPostCreationArtifactLinks(prompt);
     expect(prompt).not.toContain("Category-specific analysis");
@@ -211,6 +211,7 @@ describe("guided task creation prompt", () => {
     );
     expect(prompt).toContain("do not read the full index into context");
     expect(prompt).not.toContain("Read for task lookup");
+    expect(prompt).toContain("Prompt-specific task-creation prereads before drafting any ticket");
     expect(prompt).toContain("Read .agents/skills/rh-task/SKILL.md");
     expect(prompt).toContain(".agents/skills/rh-task/task-state.md");
     expect(prompt).toContain("Read .agents/skills/rh-task/task-lifecycle.md");
