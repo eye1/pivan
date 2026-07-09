@@ -30,6 +30,15 @@ export type DevBridgeCommand = RequestFields &
         scrollLeft?: number;
       }
     | { type: "get-state" }
+    | { type: "get-window-bounds" }
+    | {
+        type: "set-window-bounds";
+        x?: number;
+        y?: number;
+        width?: number;
+        height?: number;
+      }
+    | { type: "close-window" }
     | { type: "get-memory" }
     | { type: "get-dom-stats" }
     | { type: "capture-self"; out?: string; outputPath?: string; selector?: string }

@@ -86,6 +86,7 @@ cat > "$CONFIG_FILE" <<EOF
   "app": {
     "windows": [
       {
+        "label": "main",
         "title": "$APP_LABEL",
         "width": 1440,
         "height": 920,

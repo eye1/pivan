@@ -20,10 +20,15 @@ use serde::{Deserialize, Serialize};
 use session_id_ops::SessionIdState;
 use state_log::{append_state_log_line, init_state_log};
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
+use tauri_plugin_window_state::{Builder as WindowStateBuilder, StateFlags};
 use workspace_ops::current_workspace_root;
 
 pub(crate) type DictationState = std::sync::Mutex<dictation::DictationManager>;
 pub(crate) type CiMonitorSchedulerState = ci_monitor_ops::CiMonitorSchedulerState;
+
+fn main_window_state_flags() -> StateFlags {
+    StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED
+}
 
 #[cfg(test)]
 pub(crate) mod test_support {
@@ -841,7 +846,11 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(
+            WindowStateBuilder::default()
+                .with_state_flags(main_window_state_flags())
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![
             complete_dev_bridge_command,
             get_memory_snapshot,
@@ -1070,6 +1079,17 @@ mod tests {
             .manage(RpcGlobalState::new())
             .build(mock_context(noop_assets()))
             .unwrap()
+    }
+
+    #[test]
+    fn main_window_state_flags_track_native_placement_only() {
+        let flags = main_window_state_flags();
+        assert!(flags.contains(StateFlags::SIZE));
+        assert!(flags.contains(StateFlags::POSITION));
+        assert!(flags.contains(StateFlags::MAXIMIZED));
+        assert!(!flags.contains(StateFlags::VISIBLE));
+        assert!(!flags.contains(StateFlags::FULLSCREEN));
+        assert!(!flags.contains(StateFlags::DECORATIONS));
     }
 
     fn insert_capture_session(app: &tauri::App<MockRuntime>, session_id: &str) -> CaptureSession {

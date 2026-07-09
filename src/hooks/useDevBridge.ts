@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow, PhysicalPosition, PhysicalSize } from "@tauri-apps/api/window";
 import type { UnknownAction } from "@reduxjs/toolkit";
 import html2canvas from "html2canvas";
 import {
@@ -113,6 +114,29 @@ function elementBox(element: HTMLElement) {
     width: Math.round(rect.width),
     height: Math.round(rect.height),
   };
+}
+
+async function getWindowBounds() {
+  const appWindow = getCurrentWindow();
+  const [position, size] = await Promise.all([appWindow.outerPosition(), appWindow.outerSize()]);
+  return {
+    x: position.x,
+    y: position.y,
+    width: size.width,
+    height: size.height,
+  };
+}
+
+async function setWindowBounds(command: Extract<DevBridgeCommand, { type: "set-window-bounds" }>) {
+  const appWindow = getCurrentWindow();
+  if (typeof command.width === "number" && typeof command.height === "number") {
+    await appWindow.setSize(new PhysicalSize(command.width, command.height));
+  }
+  if (typeof command.x === "number" && typeof command.y === "number") {
+    await appWindow.setPosition(new PhysicalPosition(command.x, command.y));
+  }
+  await sleep(250);
+  return getWindowBounds();
 }
 
 function getDomStats() {
@@ -294,6 +318,15 @@ export function useDevBridge() {
             tabCount: openTabs.length,
             tabs: serializeTabs(openTabs),
           };
+        case "get-window-bounds":
+          return { ok: true, bounds: await getWindowBounds() };
+        case "set-window-bounds":
+          return { ok: true, bounds: await setWindowBounds(command) };
+        case "close-window":
+          window.setTimeout(() => {
+            void getCurrentWindow().close();
+          }, 50);
+          return { ok: true };
         case "get-memory":
           return { ok: true, memory: await getMemorySnapshot() };
         case "get-dom-stats":
