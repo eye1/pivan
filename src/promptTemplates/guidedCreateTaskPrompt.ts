@@ -25,6 +25,13 @@ const GUIDED_CREATE_TASK_ARTIFACT_OWNERSHIP = [
   "Keep v1/trace.md as the running execution log for deltas and evidence, not a copied planning narrative.",
 ] as const;
 
+const GUIDED_CREATE_TASK_EXECUTION_FIRST_ANALYSIS = [
+  "Treat audit, analyse/analyze, research, review, investigate, and look-into wording as task-creation analysis by default, not as the created task's deliverable.",
+  "Perform the bounded prereads, duplicate/overlap lookup, and relevant repo/docs/code analysis during this guided creation session, then create the concrete executable/actionable follow-up task that the analysis identifies.",
+  "Do not create an audit/analyse/research-only task merely because the rough idea used those words; choose the implementation, docs, test, refactor, repair, follow-up, or policy-routing task that should be executed next.",
+  "Narrow exceptions: an audit/report/research artifact is explicitly requested as the durable deliverable; no safe actionable execution scope remains after clarification and bounded analysis; or a policy/routing gate requires a proposal, blocked handoff, or other non-execution task shape.",
+] as const;
+
 export function guidedCreateTaskCategoryGuidance({
   category,
   frictionLookbackSessions,
@@ -112,6 +119,9 @@ ${categoryGuidance ? `${categoryGuidance}\n\n` : ""}Required prereads before dra
 5. Search/read relevant repo docs/code/task artifacts implied by the idea before proposing scope.
 6. Check the selected epic's current tasks for duplicate or overlapping work using a bounded lookup: grep/scan the epic INDEX.md for task id/slug/title matches against the candidate (e.g. grep -nEi 'TNNN|<slug-fragment>|<title-keyword>' <epic-path>/INDEX.md) and read only the few candidate matching checklists, not the whole catalog.
 7. If a new epic is requested, inspect README.md and run bounded grep/scans of existing epic INDEX.md files only as needed for overlap; avoid dumping all current tasks into the conversation.
+
+Execution-first task formation — analysis happens before the ticket unless an exception applies:
+${GUIDED_CREATE_TASK_EXECUTION_FIRST_ANALYSIS.map((item) => `- ${item}`).join("\n")}
 
 Ready-to-create contract — for an existing target epic, do not create the task until every item is gathered, resolved, or explicitly marked unavailable with no material assumption being encoded:
 ${GUIDED_CREATE_TASK_REQUIRED_CONTRACT.map((item) => `- ${item}`).join("\n")}

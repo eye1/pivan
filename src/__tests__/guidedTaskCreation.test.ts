@@ -18,6 +18,28 @@ function expectPostCreationArtifactLinks(prompt: string) {
   expect(prompt).toContain("[trace.md](<created-task-path>/v1/trace.md)");
 }
 
+function expectExecutionFirstAnalysisGuidance(prompt: string) {
+  expect(prompt).toContain(
+    "Execution-first task formation — analysis happens before the ticket unless an exception applies",
+  );
+  expect(prompt).toContain(
+    "Treat audit, analyse/analyze, research, review, investigate, and look-into wording as task-creation analysis by default",
+  );
+  expect(prompt).toContain("not as the created task's deliverable");
+  expect(prompt).toContain(
+    "Perform the bounded prereads, duplicate/overlap lookup, and relevant repo/docs/code analysis during this guided creation session",
+  );
+  expect(prompt).toContain("create the concrete executable/actionable follow-up task");
+  expect(prompt).toContain(
+    "Do not create an audit/analyse/research-only task merely because the rough idea used those words",
+  );
+  expect(prompt).toContain(
+    "Narrow exceptions: an audit/report/research artifact is explicitly requested",
+  );
+  expect(prompt).toContain("no safe actionable execution scope remains after clarification");
+  expect(prompt).toContain("a policy/routing gate requires a proposal, blocked handoff");
+}
+
 const workspace: WorkspaceSummary = {
   root: "/workspace",
   repos: [],
@@ -102,6 +124,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).not.toContain('"style":"confirmation"');
     expect(prompt).not.toContain("final_confirmation");
     expect(prompt).toContain("No unresolved material ambiguity");
+    expectExecutionFirstAnalysisGuidance(prompt);
     expect(prompt).toContain("Task artifact ownership — avoid duplicating the task contract");
     expect(prompt).toContain("detailed durable contract once in v1/plan.md");
     expect(prompt).toContain("Keep v1/checklist.md concise and current-state oriented");
@@ -142,6 +165,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Task template: none (general task)");
     expect(prompt).toContain("Existing epic E0007-repohub-gui");
     expect(prompt).toContain("Required prereads before drafting any ticket");
+    expectExecutionFirstAnalysisGuidance(prompt);
     expectPostCreationArtifactLinks(prompt);
     expect(prompt).not.toContain("Category-specific analysis");
     expect(prompt).not.toContain("Friction lookback:");
@@ -276,6 +300,7 @@ describe("guided task creation prompt", () => {
         "immediately use the canonical task-creation workflow from .agents/skills/rh-task/task-lifecycle.md",
       );
       expect(prompt).toContain("After creation, provide a post-creation summary");
+      expectExecutionFirstAnalysisGuidance(prompt);
       expectPostCreationArtifactLinks(prompt);
       expect(prompt).toContain("duplicate/overlap result");
       expect(prompt).toContain("assumptions/resolutions");
@@ -295,6 +320,24 @@ describe("guided task creation prompt", () => {
       expect(prompt).not.toContain("final_confirmation");
       expect(prompt).not.toContain("Confirmation: create the task ticket as drafted.");
     }
+  });
+
+  it("treats audit and analysis wording as creation-time scoping for existing-epic tasks", () => {
+    const prompt = buildGuidedCreateTaskPrompt({
+      workspace,
+      now: new Date("2026-06-15T12:20:00.000Z"),
+      intake: {
+        idea: "Audit the guided Create task flow and analyse what should be fixed next.",
+        category: "general",
+        target: { mode: "existing", epicId: "E0007" },
+      },
+    });
+
+    expect(prompt).toContain("Operator's rough idea:\nAudit the guided Create task flow");
+    expectExecutionFirstAnalysisGuidance(prompt);
+    expect(prompt).not.toContain("create an audit task by default");
+    expect(prompt).not.toContain("create an analysis task by default");
+    expect(prompt).not.toContain("default to an audit/report ticket");
   });
 
   it("builds coverage prompt guidance without friction lookback noise", () => {
