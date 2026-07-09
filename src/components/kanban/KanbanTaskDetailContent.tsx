@@ -168,14 +168,14 @@ export function KanbanTaskDetailContent({
             <button
               type="button"
               className="secondary-button compact-button"
-              onClick={() => onOpenArtifact(task, "kanban.md")}
+              onClick={() => onOpenArtifact(task, "kanban.json")}
             >
-              kanban.md
+              kanban.json
             </button>
           ) : null}
         </div>
         <p className="kanban-branch-muted">
-          Checklist remains the lifecycle source of truth; kanban.md is operational run state.
+          Checklist remains the lifecycle source of truth; kanban.json is operational run state.
         </p>
       </section>
 

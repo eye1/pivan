@@ -150,7 +150,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       throw new Error(`missing ${path}`);
     });
     vi.mocked(writeWorkspaceFile).mockResolvedValue(undefined);
-    vi.mocked(createWorkspaceFile).mockResolvedValue("/ws/kanban.md");
+    vi.mocked(createWorkspaceFile).mockResolvedValue("/ws/kanban.json");
     vi.mocked(piRpcGetAvailableModelsSnapshot).mockResolvedValue({ models: [] });
     vi.mocked(piRpcGetSettingsSnapshot).mockResolvedValue({
       settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
@@ -174,7 +174,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     mockProcessTaskActivatedForLivePiRpcSession.mockClear();
   });
 
-  it("persists dispatcher session cost to kanban.md without appending trace.md", async () => {
+  it("persists dispatcher session cost to kanban.json without appending trace.md", async () => {
     const kanban = `# Kanban Metadata — T207 kanban-cockpit-open-resume-fixes
 
 ## Scheduler
@@ -187,7 +187,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
 **Last outcome:** Pi RPC session started
 `;
     vi.mocked(readWorkspaceFile).mockImplementation(async (path: string) => {
-      if (path.endsWith("kanban.md")) return kanban;
+      if (path.endsWith("kanban.json")) return kanban;
       if (path.endsWith("trace.md")) return "# Trace\n";
       throw new Error(`missing ${path}`);
     });
@@ -223,7 +223,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     );
 
     expect(writeWorkspaceFile).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(writeWorkspaceFile).mock.calls[0][0]).toContain("/v1/kanban.md");
+    expect(vi.mocked(writeWorkspaceFile).mock.calls[0][0]).toContain("/v1/kanban.json");
     expect(vi.mocked(writeWorkspaceFile).mock.calls[0][1]).toContain(
       "**Session cost (USD):** 0.0456",
     );
@@ -245,7 +245,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(writeWorkspaceFile).not.toHaveBeenCalled();
   });
 
-  it("writes selected Start task HITL gates to kanban.md and the initial prompt", async () => {
+  it("writes selected Start task HITL gates to kanban.json and the initial prompt", async () => {
     const store = createTestStore();
 
     await (store.dispatch as AppDispatch)(
@@ -257,7 +257,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
 
     const kanbanWrites = vi
       .mocked(createWorkspaceFile)
-      .mock.calls.filter(([, fileName]) => fileName === "kanban.md");
+      .mock.calls.filter(([, fileName]) => fileName === "kanban.json");
     expect(kanbanWrites.length).toBeGreaterThan(0);
     const latestKanbanWrite = kanbanWrites[kanbanWrites.length - 1];
     expect(latestKanbanWrite?.[2]).toContain("## HITL Gates");

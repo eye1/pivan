@@ -155,7 +155,7 @@ function confidenceLabel(metadata: KanbanMetadata | null, status: GitRepoStatus 
   if (feature) {
     return `Matched repo ${status.displayName}, but current branch differs from recorded feature branch ${feature}.`;
   }
-  return `Matched repo ${status.displayName}; no feature branch recorded in kanban.md.`;
+  return `Matched repo ${status.displayName}; no feature branch recorded in kanban.json.`;
 }
 
 export function buildKanbanBranchPrSnapshot(

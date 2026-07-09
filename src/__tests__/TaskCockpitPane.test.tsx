@@ -474,7 +474,7 @@ describe("TaskCockpitPane — with data", () => {
     expect(within(detail).getByRole("button", { name: "Checklist" })).toBeTruthy();
     expect(within(detail).getByRole("button", { name: "Plan" })).toBeTruthy();
     expect(within(detail).getByRole("button", { name: "Trace" })).toBeTruthy();
-    expect(within(detail).getByRole("button", { name: "kanban.md" })).toBeTruthy();
+    expect(within(detail).getByRole("button", { name: "kanban.json" })).toBeTruthy();
     expect(detail.textContent).toContain("Operator next step");
     expect(detail.textContent).toContain("Keep implementing the Cockpit Details tab.");
     expect(

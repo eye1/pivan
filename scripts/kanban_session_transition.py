@@ -1,20 +1,22 @@
 #!/usr/bin/env python3
-"""Format-preserving Kanban state transition helper for one-session Pivan runs.
+"""JSON Kanban state transition helper for one-session Pivan runs.
 
-This helper intentionally edits only canonical `kanban.md` metadata fields and appends
-one transition-history bullet. It does not decide whether a task may close; the
+This helper edits canonical `kanban.json` metadata fields and appends one
+transition-history object. It does not decide whether a task may close; the
 read-only terminal verifier remains the lifecycle gate.
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 PHASE_DEFAULTS = {
     "coding": ("Coding", "Running", "running"),
@@ -43,84 +45,83 @@ def timestamp() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M")
 
 
-def section_heading(line: str) -> str | None:
-    stripped = line.strip()
-    if not stripped.startswith("## "):
-        return None
-    return stripped[3:].strip().lower()
+def empty_metadata() -> dict[str, Any]:
+    return {
+        "modeType": None,
+        "autonomyLevel": None,
+        "ownerSession": None,
+        "lastUpdated": None,
+        "allowedActions": [],
+        "forbiddenActions": [],
+        "timeBudget": None,
+        "stopConditions": [],
+        "lanePersona": None,
+        "hitlGates": None,
+        "currentLane": None,
+        "substate": None,
+        "returnCount": None,
+        "targetReturnLane": None,
+        "repos": [],
+        "baseBranch": None,
+        "featureBranch": None,
+        "pr": None,
+        "prNumber": None,
+        "prUrl": None,
+        "prState": None,
+        "prCi": None,
+        "prTaskLink": None,
+        "deployTarget": None,
+        "guardrails": [],
+        "handoffNextAction": None,
+        "handoffResumePrompt": None,
+        "handoffEvidence": None,
+        "transitions": [],
+        "pushback": None,
+        "scheduler": None,
+        "warnings": [],
+    }
 
 
-def find_section(lines: list[str], section: str) -> tuple[int, int] | None:
-    target = section.lower()
-    start = next((index for index, line in enumerate(lines) if section_heading(line) == target), -1)
-    if start < 0:
-        return None
-    end = len(lines)
-    for index in range(start + 1, len(lines)):
-        if section_heading(lines[index]) is not None:
-            end = index
-            break
-    return start, end
-
-
-def ensure_section(lines: list[str], section: str) -> tuple[int, int]:
-    existing = find_section(lines, section)
-    if existing is not None:
-        return existing
-    if lines and lines[-1].strip():
-        lines.append("")
-    lines.extend([f"## {section}", ""])
-    return len(lines) - 2, len(lines)
-
-
-def set_field(lines: list[str], section: str, label: str, value: str) -> None:
-    start, end = ensure_section(lines, section)
-    prefix = f"**{label}:**"
-    next_line = f"{prefix} {normalize_single_line(value)}"
-    for index in range(start + 1, end):
-        if lines[index].startswith(prefix):
-            lines[index] = next_line
-            return
-    insert_at = end
-    while insert_at > start + 1 and lines[insert_at - 1].strip() == "":
-        insert_at -= 1
-    lines.insert(insert_at, next_line)
-
-
-def get_field(lines: list[str], section: str, label: str) -> str | None:
-    found = find_section(lines, section)
-    if found is None:
-        return None
-    start, end = found
-    prefix = f"**{label}:**"
-    for line in lines[start + 1 : end]:
-        if line.startswith(prefix):
-            return normalize_single_line(line[len(prefix) :])
-    return None
-
-
-def append_transition(lines: list[str], value: str) -> None:
-    start, end = ensure_section(lines, "Transitions")
-    insert_at = end
-    while insert_at > start + 1 and lines[insert_at - 1].strip() == "":
-        insert_at -= 1
-    lines.insert(insert_at, f"- {normalize_single_line(value)}")
+def normalize_metadata(raw: Any) -> dict[str, Any]:
+    metadata = empty_metadata()
+    if isinstance(raw, dict):
+        metadata.update(raw)
+    metadata["repos"] = [str(value) for value in metadata.get("repos") or [] if str(value).strip()]
+    metadata["guardrails"] = list(metadata.get("guardrails") or [])
+    metadata["transitions"] = list(metadata.get("transitions") or [])
+    metadata["warnings"] = list(metadata.get("warnings") or [])
+    if not isinstance(metadata.get("scheduler"), dict):
+        metadata["scheduler"] = {}
+    return metadata
 
 
 def resolve_kanban_path(path: Path) -> Path:
     if path.is_file():
-        if path.name != "kanban.md":
-            raise SystemExit(f"expected kanban.md or task/vN directory, got {path}")
+        if path.name != "kanban.json":
+            raise SystemExit(f"expected kanban.json or task/vN directory, got {path}")
         return path
-    if (path / "kanban.md").is_file():
-        return path / "kanban.md"
+    if (path / "kanban.json").is_file():
+        return path / "kanban.json"
     versions = sorted(
         (candidate for candidate in path.glob("v*") if candidate.is_dir()),
         key=lambda p: int(p.name[1:]) if p.name[1:].isdigit() else -1,
     )
     if not versions:
-        raise SystemExit(f"could not find kanban.md or vN directory under {path}")
-    return versions[-1] / "kanban.md"
+        raise SystemExit(f"could not find kanban.json or vN directory under {path}")
+    return versions[-1] / "kanban.json"
+
+
+def read_metadata(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return normalize_metadata({})
+    try:
+        return normalize_metadata(json.loads(path.read_text()))
+    except json.JSONDecodeError as error:
+        raise SystemExit(f"could not parse {path}: {error}") from error
+
+
+def write_metadata(path: Path, metadata: dict[str, Any]) -> None:
+    path.write_text(json.dumps(normalize_metadata(metadata), indent=2, ensure_ascii=False) + "\n")
 
 
 def find_harness_workspace(path: Path) -> Path:
@@ -174,13 +175,9 @@ def parse_transition(args: argparse.Namespace) -> Transition:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Update Pivan kanban.md lane/scheduler state safely.")
-    parser.add_argument("path", type=Path, help="task directory, vN directory, or kanban.md")
-    parser.add_argument(
-        "--phase",
-        choices=sorted(PHASE_DEFAULTS),
-        help="common one-session phase preset",
-    )
+    parser = argparse.ArgumentParser(description="Update Pivan kanban.json lane/scheduler state safely.")
+    parser.add_argument("path", type=Path, help="task directory, vN directory, or kanban.json")
+    parser.add_argument("--phase", choices=sorted(PHASE_DEFAULTS), help="common one-session phase preset")
     parser.add_argument("--lane", help="explicit Current lane override")
     parser.add_argument("--substate", help="explicit Lane Substate override")
     parser.add_argument("--run-state", help="explicit Scheduler Run state override")
@@ -206,43 +203,46 @@ def main() -> int:
     args = build_parser().parse_args()
     transition = parse_transition(args)
     kanban_path = resolve_kanban_path(args.path)
-    lines = kanban_path.read_text().splitlines()
-    previous_lane = get_field(lines, "Lane", "Current lane") or "unknown"
+    metadata = read_metadata(kanban_path)
+    previous_lane = metadata.get("currentLane") or "unknown"
     outcome = normalize_single_line(args.last_outcome or args.evidence)
 
-    set_field(lines, "Mode", "Last updated", args.timestamp)
-    set_field(lines, "Lane", "Current lane", transition.lane)
-    set_field(lines, "Lane", "Substate", transition.substate)
-    set_field(lines, "Scheduler", "Run state", transition.run_state)
-    set_field(lines, "Scheduler", "Last heartbeat", args.timestamp)
-    set_field(lines, "Scheduler", "Last outcome", outcome)
-    set_field(lines, "Handoff", "Next action", args.next_action)
-    set_field(lines, "Handoff", "Evidence", args.evidence)
+    metadata["lastUpdated"] = args.timestamp
+    metadata["currentLane"] = transition.lane
+    metadata["substate"] = transition.substate
+    scheduler = metadata.setdefault("scheduler", {})
+    scheduler["runState"] = transition.run_state
+    scheduler["lastHeartbeat"] = args.timestamp
+    scheduler["lastOutcome"] = outcome
+    metadata["handoffNextAction"] = args.next_action
+    metadata["handoffEvidence"] = args.evidence
     if args.resume_prompt:
-        set_field(lines, "Handoff", "Resume prompt", args.resume_prompt)
+        metadata["handoffResumePrompt"] = args.resume_prompt
 
-    repo_values = []
+    repo_values: list[str] = []
     for value in args.repos or []:
         repo_values.extend(part.strip() for part in value.split(",") if part.strip())
     if repo_values:
-        set_field(lines, "Repo/branch/PR", "Repo(s)", ", ".join(repo_values))
-    for attr, label in [
-        ("base_branch", "Base branch"),
-        ("feature_branch", "Feature branch"),
-        ("pr", "PR"),
-        ("pr_number", "PR number"),
-        ("pr_url", "PR URL"),
-        ("pr_state", "PR state"),
-        ("pr_ci", "PR CI"),
-        ("pr_task_link", "PR task link"),
+        metadata["repos"] = repo_values
+    for attr, key in [
+        ("base_branch", "baseBranch"),
+        ("feature_branch", "featureBranch"),
+        ("pr", "pr"),
+        ("pr_number", "prNumber"),
+        ("pr_url", "prUrl"),
+        ("pr_state", "prState"),
+        ("pr_ci", "prCi"),
+        ("pr_task_link", "prTaskLink"),
     ]:
         value = getattr(args, attr)
         if value:
-            set_field(lines, "Repo/branch/PR", label, value)
+            metadata[key] = value
 
     note = normalize_single_line(args.transition_note or outcome)
-    append_transition(lines, f"{args.timestamp} — {previous_lane} → {transition.lane} — {note}")
-    kanban_path.write_text("\n".join(lines).rstrip() + "\n")
+    metadata.setdefault("transitions", []).append(
+        {"raw": f"{args.timestamp} — {previous_lane} → {transition.lane} — {note}"}
+    )
+    write_metadata(kanban_path, metadata)
     if transition.lane == "Done":
         sync_index_row_on_done(kanban_path)
     print(f"updated {kanban_path}: {previous_lane} -> {transition.lane} / {transition.substate} ({transition.run_state})")

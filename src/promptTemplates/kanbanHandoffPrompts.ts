@@ -1,7 +1,7 @@
 export const DEFAULT_KANBAN_START_NEXT_ACTION =
   "Start one Pi session to complete the task from canonical task files.";
 export const DEFAULT_KANBAN_START_RESUME_PROMPT =
-  "Read checklist.md, plan.md, trace.md, and kanban.md, then complete the task end-to-end.";
+  "Read checklist.md, plan.md, trace.md, and kanban.json, then complete the task end-to-end.";
 export const DEFAULT_KANBAN_START_EVIDENCE = "Created by one-click Kanban task start.";
 export const DEFAULT_KANBAN_TRANSITION_RESUME_PROMPT =
   "Open the task cockpit and read the latest trace checkpoint.";
@@ -54,9 +54,9 @@ export function buildKanbanInterruptedResumePrompt({
   taskId: string;
   runId: string;
 }) {
-  return `Resume ${taskId} run ${runId} by opening a clean Pi session, issuing /resume for the preserved Pi session file, then reading checklist.md, plan.md, trace.md, and kanban.md.`;
+  return `Resume ${taskId} run ${runId} by opening a clean Pi session, issuing /resume for the preserved Pi session file, then reading checklist.md, plan.md, trace.md, and kanban.json.`;
 }
 
 export function buildKanbanTransitionResumePrompt(targetLane: string) {
-  return `Open checklist.md, trace.md, and kanban.md, then continue from ${targetLane}.`;
+  return `Open checklist.md, trace.md, and kanban.json, then continue from ${targetLane}.`;
 }

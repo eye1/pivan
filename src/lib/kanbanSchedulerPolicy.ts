@@ -69,7 +69,7 @@ export function formatPolicyExceptions(metadata: KanbanMetadata | null | undefin
     exceptions.forbiddenActions.length === 0 &&
     exceptions.stopConditions.length === 0
   ) {
-    lines.push("No task-specific policy exceptions are recorded in kanban.md.");
+    lines.push("No task-specific policy exceptions are recorded in kanban.json.");
   }
   return lines.join("\n");
 }

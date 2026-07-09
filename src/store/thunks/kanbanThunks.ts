@@ -189,10 +189,10 @@ async function writeKanbanAndTrace({
   existingKanbanContent: string | null;
   verifyFinalization?: boolean;
 }) {
-  const kanbanPath = versionFilePath(task, "kanban.md");
+  const kanbanPath = versionFilePath(task, "kanban.json");
   const tracePath = versionFilePath(task, "trace.md");
   if (existingKanbanContent === null) {
-    await createWorkspaceFile(`${task.path}/${task.latestVersion}`, "kanban.md", kanbanContent);
+    await createWorkspaceFile(`${task.path}/${task.latestVersion}`, "kanban.json", kanbanContent);
   } else {
     await writeWorkspaceFile(kanbanPath, kanbanContent);
   }
@@ -207,7 +207,7 @@ export const applyKanbanTransition = createAsyncThunk<
   { task: TaskSummary; request: KanbanTransitionRequest }
 >("kanban/applyTransition", async ({ task, request }, { dispatch, rejectWithValue }) => {
   try {
-    const kanbanPath = versionFilePath(task, "kanban.md");
+    const kanbanPath = versionFilePath(task, "kanban.json");
     const tracePath = versionFilePath(task, "trace.md");
     const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
     const existingTraceContent = await readWorkspaceFile(tracePath);
@@ -251,7 +251,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
         throw new Error(eligibility.reasons.join(" "));
       }
 
-      const kanbanPath = versionFilePath(task, "kanban.md");
+      const kanbanPath = versionFilePath(task, "kanban.json");
       const tracePath = versionFilePath(task, "trace.md");
       const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
       const existingTraceContent = await readWorkspaceFile(tracePath);
@@ -475,7 +475,7 @@ export const persistKanbanSchedulerSessionCost = createAsyncThunk<
     if (!context?.taskPath || !context.runId || !context.version) return;
     if (context.rpcSessionId !== rpcSessionId) return;
 
-    const kanbanPath = `${context.taskPath}/${context.version}/kanban.md`;
+    const kanbanPath = `${context.taskPath}/${context.version}/kanban.json`;
     const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
     if (existingKanbanContent === null) return;
 
@@ -502,7 +502,7 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
         throw new Error("Task has no recorded Kanban scheduler session to resume.");
       }
 
-      const kanbanPath = versionFilePath(task, "kanban.md");
+      const kanbanPath = versionFilePath(task, "kanban.json");
       const tracePath = versionFilePath(task, "trace.md");
       const existingKanbanContent = await readOptionalWorkspaceFile(kanbanPath);
       const existingTraceContent = await readWorkspaceFile(tracePath);

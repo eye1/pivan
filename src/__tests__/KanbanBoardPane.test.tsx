@@ -430,7 +430,7 @@ describe("KanbanBoardPane", () => {
     const card = screen.getByText("metadata-parser").closest("article")!;
     expect(within(card).getByText("E0007")).toBeDefined();
     expect(within(card).queryByText("PR ready")).toBeNull();
-    expect(within(card).queryByText("kanban.md")).toBeNull();
+    expect(within(card).queryByText("kanban.json")).toBeNull();
     expect(within(card).queryByText("Guardrails 1/2")).toBeNull();
     expect(within(card).getByText(/Review explicit metadata\./)).toBeDefined();
 
@@ -482,7 +482,7 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByRole("button", { name: "Checklist" })).toBeDefined();
     expect(within(detail).getByRole("button", { name: "Plan" })).toBeDefined();
     expect(within(detail).getByRole("button", { name: "Trace" })).toBeDefined();
-    expect(within(detail).getByRole("button", { name: "kanban.md" })).toBeDefined();
+    expect(within(detail).getByRole("button", { name: "kanban.json" })).toBeDefined();
     expect(within(detail).queryByRole("button", { name: "Open cockpit" })).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Start workflow" })).toBeNull();
     expect(within(detail).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
@@ -696,7 +696,8 @@ describe("KanbanBoardPane", () => {
         currentLane: "Plan",
         substate: "Ready",
         pr: null,
-        handoffNextAction: "Start T161 by reading checklist.md, plan.md, trace.md, and kanban.md.",
+        handoffNextAction:
+          "Start T161 by reading checklist.md, plan.md, trace.md, and kanban.json.",
         forbiddenActions:
           "create new task records; hidden board state; merge; deploy; protected branch changes; bypass failed guardrails".split(
             "; ",
@@ -737,7 +738,7 @@ describe("KanbanBoardPane", () => {
     const card = screen.getByText("ci-cargo-udeps-stabilization").closest("article")!;
     expect(within(card).queryByText("QA failed")).toBeNull();
     expect(
-      within(card).getByTitle(/legacy kanban\.md current lane: Plan mapped to Intake/),
+      within(card).getByTitle(/legacy kanban\.json current lane: Plan mapped to Intake/),
     ).toBeDefined();
     expect(within(card).queryByRole("button", { name: "Start workflow" })).toBeNull();
     expect(within(card).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();

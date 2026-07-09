@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify Kanban terminal-state consistency for Pivan task runs.
 
-Read-only verifier. It inspects a task version's kanban.md/checklist.md and,
+Read-only verifier. It inspects a task version's kanban.json/checklist.md and,
 optionally, PR metadata exported from GitHub (for example `gh pr view --json ...`).
 By default, the CLI exits nonzero for gated/failed outcomes so CI and enforcement
 callers can fail fast. Use `--soft-exit`/`--report-only` for interactive
@@ -80,15 +80,28 @@ class ScanScope:
     task_ids: frozenset[str] | None
 
 
-def parse_markdown_fields(path: Path) -> dict[str, str]:
+def parse_kanban_fields(path: Path) -> tuple[dict[str, str], str]:
     fields: dict[str, str] = {}
     if not path.is_file():
-        return fields
-    for line in path.read_text().splitlines():
-        match = re.match(r"^\*\*([^*]+):\*\*\s*(.*)$", line)
-        if match:
-            fields[match.group(1).strip().lower()] = match.group(2).strip()
-    return fields
+        return fields, ""
+    text = path.read_text()
+    raw = json.loads(text)
+    if not isinstance(raw, dict):
+        return fields, text
+
+    scheduler = raw.get("scheduler") if isinstance(raw.get("scheduler"), dict) else {}
+    mapping = {
+        "current lane": raw.get("currentLane"),
+        "substate": raw.get("substate"),
+        "evidence": raw.get("handoffEvidence"),
+        "run state": scheduler.get("runState"),
+        "last outcome": scheduler.get("lastOutcome"),
+        "stop reason": scheduler.get("stopReason"),
+    }
+    for key, value in mapping.items():
+        if value is not None:
+            fields[key] = str(value)
+    return fields, text
 
 
 def parse_checklist_status(path: Path) -> str | None:
@@ -132,19 +145,19 @@ def latest_version_dir(task_dir: Path) -> Path | None:
 def resolve_paths(path: Path) -> tuple[Path, Path]:
     path = path.resolve()
     if path.is_file():
-        if path.name == "kanban.md":
+        if path.name == "kanban.json":
             return path, path.with_name("checklist.md")
         if path.name == "checklist.md":
-            return path.with_name("kanban.md"), path
-        raise ValueError(f"expected kanban.md, checklist.md, or a task/version directory: {path}")
+            return path.with_name("kanban.json"), path
+        raise ValueError(f"expected kanban.json, checklist.md, or a task/version directory: {path}")
 
-    if (path / "kanban.md").is_file() or (path / "checklist.md").is_file():
-        return path / "kanban.md", path / "checklist.md"
+    if (path / "kanban.json").is_file() or (path / "checklist.md").is_file():
+        return path / "kanban.json", path / "checklist.md"
 
     latest = latest_version_dir(path)
     if latest is None:
         raise ValueError(f"could not find vN directory under {path}")
-    return latest / "kanban.md", latest / "checklist.md"
+    return latest / "kanban.json", latest / "checklist.md"
 
 
 def text_has(pattern: str, text: str) -> bool:
@@ -259,16 +272,15 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     findings: list[Finding] = []
 
     if not kanban_path.is_file():
-        findings.append(Finding("failed", f"missing kanban.md at {kanban_path}"))
+        findings.append(Finding("failed", f"missing kanban.json at {kanban_path}"))
         return Result("failed", findings)
     if not checklist_path.is_file():
         findings.append(Finding("failed", f"missing checklist.md at {checklist_path}"))
         return Result("failed", findings)
 
-    kanban_text = kanban_path.read_text()
+    fields, kanban_text = parse_kanban_fields(kanban_path)
     checklist_text = checklist_path.read_text()
     all_text = f"{kanban_text}\n{checklist_text}"
-    fields = parse_markdown_fields(kanban_path)
     checklist_status = parse_checklist_status(checklist_path) or ""
 
     lane = fields.get("current lane", "")
@@ -505,7 +517,7 @@ def iter_open_kanban_tasks(root: Path, scope_values: list[str] | None = None) ->
         if latest is None:
             continue
         checklist_path = latest / "checklist.md"
-        kanban_path = latest / "kanban.md"
+        kanban_path = latest / "kanban.json"
         status = parse_checklist_status(checklist_path) or ""
         if status in OPEN_TASK_STATUSES and kanban_path.is_file():
             tasks.append((kanban_path, checklist_path, status))
@@ -535,9 +547,9 @@ def scan_open_tasks(root: Path, scope_values: list[str] | None = None) -> Result
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Verify Pivan Kanban terminal-state consistency (read-only).")
-    parser.add_argument("path", nargs="?", default=".", help="task directory, vN directory, kanban.md, checklist.md, or repo root with --scan-open")
+    parser.add_argument("path", nargs="?", default=".", help="task directory, vN directory, kanban.json, checklist.md, or repo root with --scan-open")
     parser.add_argument("--pr-json", type=Path, help="optional PR metadata JSON from gh pr view/list")
-    parser.add_argument("--scan-open", action="store_true", help="scan latest versions of open tasks with kanban.md; pass unless a failed verifier finding is found")
+    parser.add_argument("--scan-open", action="store_true", help="scan latest versions of open tasks with kanban.json; pass unless a failed verifier finding is found")
     parser.add_argument("--scope", nargs="*", help="with --scan-open, limit scan to named epic/task directories; no values means scan nothing")
     parser.add_argument(
         "--soft-exit",

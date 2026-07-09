@@ -3,6 +3,12 @@ import {
   DEFAULT_KANBAN_TRANSITION_RESUME_PROMPT,
   buildKanbanTransitionResumePrompt,
 } from "../promptTemplates/kanbanHandoffPrompts";
+import {
+  emptyKanbanMetadata,
+  firstNonEmpty,
+  kanbanMetadataFromTask,
+  stringifyKanbanMetadata,
+} from "./kanbanJson";
 
 export const KANBAN_TRANSITION_LANES = [
   "Intake",
@@ -56,119 +62,6 @@ function normalizeLane(value: string | null | undefined): string {
 
 function normalizeSingleLine(value: string | null | undefined): string {
   return (value ?? "").replace(/\s+/g, " ").trim();
-}
-
-function firstNonEmpty(...values: Array<string | null | undefined>) {
-  return values.map((value) => normalizeSingleLine(value)).find(Boolean) ?? "";
-}
-
-function normalizeSection(value: string): string {
-  return value.trim().toLowerCase();
-}
-
-function sectionHeadingPattern(line: string): string | null {
-  const match = /^##\s+(.+?)\s*$/.exec(line);
-  return match ? normalizeSection(match[1]) : null;
-}
-
-function findSectionRange(lines: string[], sectionTitle: string) {
-  const target = normalizeSection(sectionTitle);
-  const start = lines.findIndex((line) => sectionHeadingPattern(line) === target);
-  if (start < 0) return null;
-  const nextRelative = lines
-    .slice(start + 1)
-    .findIndex((line) => sectionHeadingPattern(line) !== null);
-  const end = nextRelative < 0 ? lines.length : start + 1 + nextRelative;
-  return { start, end };
-}
-
-function ensureSection(lines: string[], sectionTitle: string) {
-  const existing = findSectionRange(lines, sectionTitle);
-  if (existing) return existing;
-  if (lines.length > 0 && lines[lines.length - 1].trim() !== "") {
-    lines.push("");
-  }
-  lines.push(`## ${sectionTitle}`, "");
-  return { start: lines.length - 2, end: lines.length };
-}
-
-function setSectionField(lines: string[], sectionTitle: string, label: string, value: string) {
-  const normalizedValue = normalizeSingleLine(value);
-  const range = ensureSection(lines, sectionTitle);
-  const targetPrefix = `**${label}:**`;
-  const nextLine = `${targetPrefix} ${normalizedValue}`;
-  for (let index = range.start + 1; index < range.end; index += 1) {
-    if (lines[index].startsWith(targetPrefix)) {
-      lines[index] = nextLine;
-      return;
-    }
-  }
-
-  let insertAt = range.end;
-  while (insertAt > range.start + 1 && lines[insertAt - 1].trim() === "") {
-    insertAt -= 1;
-  }
-  lines.splice(insertAt, 0, nextLine);
-}
-
-function appendSectionBullet(lines: string[], sectionTitle: string, value: string) {
-  const range = ensureSection(lines, sectionTitle);
-  let insertAt = range.end;
-  while (insertAt > range.start + 1 && lines[insertAt - 1].trim() === "") {
-    insertAt -= 1;
-  }
-  lines.splice(insertAt, 0, `- ${normalizeSingleLine(value)}`);
-}
-
-function sectionHasBody(lines: string[], sectionTitle: string) {
-  const range = findSectionRange(lines, sectionTitle);
-  if (!range) return false;
-  return lines.slice(range.start + 1, range.end).some((line) => line.trim().length > 0);
-}
-
-function baseKanbanTemplate(task: TaskSummary, timestamp: string) {
-  return `# Kanban Metadata — ${task.id} ${task.slug}
-
-## Mode
-
-**Type:** CLI operator guided
-**Autonomy level:** A0
-**Owner/session:** GUI transition
-**Last updated:** ${timestamp}
-
-## Lane
-
-**Current lane:** ${normalizeLane(task.kanban?.currentLane)}
-**Substate:** Ready
-**Return count:** ${task.kanban?.returnCount ?? 0}
-**Target return lane:** none
-
-## Repo/branch/PR
-
-**Repo(s):** repohub-gui
-**Base branch:** origin/main
-**Feature branch:** none
-**PR:** none
-**Deploy target:** none
-
-## Guardrails
-
-- [ ] Transition evidence reviewed
-
-## Handoff
-
-**Next action:** Continue from the recorded Kanban transition.
-**Resume prompt:** ${DEFAULT_KANBAN_TRANSITION_RESUME_PROMPT}
-**Evidence:** Created from the Kanban board transition workflow.
-
-## Transitions
-`;
-}
-
-function ensureKanbanContent(task: TaskSummary, existingContent: string | null, timestamp: string) {
-  const trimmed = existingContent?.trimEnd();
-  if (trimmed) return trimmed;
-  return baseKanbanTemplate(task, timestamp).trimEnd();
 }
 
 function transitionKey(previousLane: string, targetLane: string) {
@@ -238,6 +131,39 @@ export function validateKanbanTransitionRequest(
   return errors;
 }
 
+function baseTransitionMetadata(task: TaskSummary, timestamp: string): KanbanMetadata {
+  return {
+    ...emptyKanbanMetadata(),
+    modeType: "CLI operator guided",
+    autonomyLevel: "A0",
+    ownerSession: "GUI transition",
+    lastUpdated: timestamp,
+    currentLane: normalizeLane(task.kanban?.currentLane),
+    substate: "Ready",
+    returnCount: task.kanban?.returnCount ?? 0,
+    targetReturnLane: "none",
+    repos: ["repohub-gui"],
+    baseBranch: "origin/main",
+    featureBranch: "none",
+    pr: "none",
+    deployTarget: "none",
+    guardrails: [
+      {
+        label: "Transition evidence reviewed",
+        checked: false,
+        status: null,
+        group: null,
+        evidence: null,
+        reason: null,
+        command: null,
+      },
+    ],
+    handoffNextAction: "Continue from the recorded Kanban transition.",
+    handoffResumePrompt: DEFAULT_KANBAN_TRANSITION_RESUME_PROMPT,
+    handoffEvidence: "Created from the Kanban board transition workflow.",
+  };
+}
+
 export function buildKanbanTransitionFiles({
   task,
   metadata,
@@ -246,45 +172,45 @@ export function buildKanbanTransitionFiles({
   request,
   timestamp,
 }: BuildKanbanTransitionFilesInput): BuiltKanbanTransitionFiles {
-  const previousLane = normalizeLane(metadata?.currentLane);
+  const existingMetadata = existingKanbanContent
+    ? kanbanMetadataFromTask(task, existingKanbanContent)
+    : (metadata ?? baseTransitionMetadata(task, timestamp));
+  const previousLane = normalizeLane(existingMetadata.currentLane ?? metadata?.currentLane);
   const isReturnTransition = isReturnKanbanTransition(previousLane, request.targetLane);
   const validationErrors = validateKanbanTransitionRequest(previousLane, request);
   if (validationErrors.length > 0) {
     throw new Error(validationErrors.join(" "));
   }
 
-  const returnCount = (metadata?.returnCount ?? 0) + (isReturnTransition ? 1 : 0);
+  const returnCount =
+    (existingMetadata.returnCount ?? metadata?.returnCount ?? 0) + (isReturnTransition ? 1 : 0);
   const transitionReason = normalizeSingleLine(request.reason);
   const transitionLine = `${timestamp} — ${previousLane} → ${request.targetLane} — ${transitionReason}`;
   const targetReturnLane = isReturnTransition ? request.targetLane : "none";
   const derivedSubstate = deriveTransitionSubstate(request.targetLane, isReturnTransition);
   const handoff = deriveHandoffFields({
-    metadata,
+    metadata: existingMetadata,
     targetLane: request.targetLane,
     transitionReason,
     timestamp,
   });
-  const lines = ensureKanbanContent(task, existingKanbanContent, timestamp).split("\n");
 
-  setSectionField(lines, "Mode", "Last updated", timestamp);
-  setSectionField(lines, "Lane", "Current lane", request.targetLane);
-  setSectionField(lines, "Lane", "Substate", derivedSubstate);
-  setSectionField(lines, "Lane", "Return count", String(returnCount));
-  setSectionField(lines, "Lane", "Target return lane", targetReturnLane);
-  setSectionField(lines, "Handoff", "Next action", handoff.nextAction);
-  setSectionField(lines, "Handoff", "Resume prompt", handoff.resumePrompt);
-  setSectionField(lines, "Handoff", "Evidence", handoff.evidence);
+  const nextMetadata: KanbanMetadata = {
+    ...existingMetadata,
+    lastUpdated: timestamp,
+    currentLane: request.targetLane,
+    substate: derivedSubstate,
+    returnCount,
+    targetReturnLane,
+    handoffNextAction: handoff.nextAction,
+    handoffResumePrompt: handoff.resumePrompt,
+    handoffEvidence: handoff.evidence,
+    transitions: [...(existingMetadata.transitions ?? []), { raw: transitionLine }],
+  };
 
   if (isReturnTransition && request.pushback) {
-    setSectionField(lines, "Pushback", "Failed check", request.pushback.failedCheck);
-    setSectionField(lines, "Pushback", "Observed", request.pushback.observed);
-    setSectionField(lines, "Pushback", "Expected", request.pushback.expected);
-    setSectionField(lines, "Pushback", "Repro", request.pushback.repro);
-    setSectionField(lines, "Pushback", "Evidence", request.pushback.evidence);
-    setSectionField(lines, "Pushback", "Return criteria", request.pushback.returnCriteria);
+    nextMetadata.pushback = { ...request.pushback };
   }
-
-  appendSectionBullet(lines, "Transitions", transitionLine);
 
   const pushbackTrace =
     isReturnTransition && request.pushback
@@ -300,18 +226,14 @@ export function buildKanbanTransitionFiles({
     "",
     `- Transition reason: ${transitionReason}`,
     `- Derived substate: ${derivedSubstate}`,
-    `- Handoff fields: preserved existing values when present; wrote parser-compatible defaults for missing fields.`,
+    `- Handoff fields: preserved existing values when present; wrote JSON defaults for missing fields.`,
     ...pushbackTrace,
   ].join("\n");
 
   const traceContent = `${existingTraceContent.trimEnd()}\n\n${traceEntry}\n`;
 
-  if (!sectionHasBody(lines, "Transitions")) {
-    appendSectionBullet(lines, "Transitions", transitionLine);
-  }
-
   return {
-    kanbanContent: `${lines.join("\n").trimEnd()}\n`,
+    kanbanContent: stringifyKanbanMetadata(nextMetadata),
     traceContent,
     transitionLine,
     isReturnTransition,

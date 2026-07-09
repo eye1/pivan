@@ -89,7 +89,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
             "## Status: ✅ Done\n"
             "**Progress:** ██████████ 100%\n"
         )
-        (v1 / "kanban.md").write_text(KANBAN)
+        (v1 / "kanban.json").write_text(KANBAN)
         return v1
 
     def run_phase_transition(self, v1: Path, phase: str) -> subprocess.CompletedProcess[str]:
@@ -141,7 +141,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
             result = self.run_phase_transition(v1, "review-pr")
 
             self.assertEqual(result.returncode, 0, result.stderr)
-            kanban = (v1 / "kanban.md").read_text()
+            kanban = (v1 / "kanban.json").read_text()
             self.assertIn("**Current lane:** Review/PR", kanban)
             self.assertIn("**Substate:** PR open", kanban)
             self.assertIn("**Run state:** running", kanban)
@@ -153,7 +153,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
             result = self.run_phase_transition(v1, "needs-operator")
 
             self.assertEqual(result.returncode, 0, result.stderr)
-            kanban = (v1 / "kanban.md").read_text()
+            kanban = (v1 / "kanban.json").read_text()
             self.assertIn("**Current lane:** Review/PR", kanban)
             self.assertIn("**Substate:** Needs operator", kanban)
             self.assertIn("**Run state:** needs-operator", kanban)

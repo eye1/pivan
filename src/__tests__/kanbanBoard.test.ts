@@ -145,7 +145,7 @@ describe("kanbanBoard derivation", () => {
     expect(activeAnalysis?.laneId).toBe("coding");
     expect(todoPlan?.laneId).toBe("intake");
     expect(activePlan?.laneReason).toContain(
-      "legacy kanban.md current lane: Plan mapped to Coding",
+      "legacy kanban.json current lane: Plan mapped to Coding",
     );
     expect(activeAnalysis?.laneReason).toContain("plan/analysis are implicit");
   });
@@ -186,7 +186,7 @@ describe("kanbanBoard derivation", () => {
 
     expect(card?.laneId).toBe("done");
     expect(card?.laneSource).toBe("derived");
-    expect(card?.laneReason).toContain("overrides stale kanban.md current lane: Review/PR");
+    expect(card?.laneReason).toContain("overrides stale kanban.json current lane: Review/PR");
   });
 
   it("falls back to derived lane when kanban metadata has an unrecognized lane", () => {
@@ -207,7 +207,7 @@ describe("kanbanBoard derivation", () => {
 
     expect(card?.laneId).toBe("qa");
     expect(card?.laneSource).toBe("derived");
-    expect(card?.laneReason).toContain("unrecognized kanban.md lane");
+    expect(card?.laneReason).toContain("unrecognized kanban.json lane");
   });
 
   it("derives cards with epic context and overlays", () => {

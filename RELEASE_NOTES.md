@@ -26,7 +26,7 @@ Use this section for changes that have already been promoted into the published 
 
 ### Added
 
-- T508 — Kanban dispatcher-managed Pi sessions now persist the latest cumulative session cost in `kanban.md` and show it in shared Kanban/Cockpit Details.
+- T508 — Kanban dispatcher-managed Pi sessions now persist the latest cumulative session cost in `kanban.json` and show it in shared Kanban/Cockpit Details.
   - Technical: Cost refresh uses Pi RPC `get_session_stats.cost` after turn completion and is gated to dispatcher session context.
   - Risk/Migration: Existing tasks without recorded cost continue to show the no-cost fallback until a future dispatcher run writes cost.
 
@@ -98,7 +98,7 @@ Use this section for changes that have already been promoted into the published 
 
 - T490 — Added durable Kanban dispatcher execution-model traceability so task runs record and display the Pi model used, or a clear unresolved/default fallback when the exact model is unavailable.
   - Technical: Extends scheduler metadata parsing/writing and task detail rendering for the new execution-model field.
-  - Risk/Migration: Existing `kanban.md` files without execution-model metadata continue to parse and display a placeholder.
+  - Risk/Migration: Existing `kanban.json` files without execution-model metadata continue to parse and display a placeholder.
 
 - T491 / PR #361 — Added a clickable harness out-of-sync toolbar indicator that opens the standard Pi session model/thinking dialog and launches a guided repair session with bounded sync diagnostics.
   - Technical: the repair prompt includes the harness root, branch/upstream, ahead/behind counts, and capped changed-file status from the current GUI git snapshot before asking Pi to re-check live state.
@@ -127,7 +127,7 @@ Use this section for changes that have already been promoted into the published 
   - Risk/Migration: screenshots capture the app content area rather than native macOS window chrome.
 
 - T496 — Kanban task-card Start now preallocates a deterministic Pi session file path anchored to the task epic before launching Pi, so Resume can rely on the recorded `Pi session path` instead of a best-effort session-name lookup.
-  - Technical: Dispatcher-managed task sessions launch Pi with `--session <path>` and record that exact JSONL path in `kanban.md`.
+  - Technical: Dispatcher-managed task sessions launch Pi with `--session <path>` and record that exact JSONL path in `kanban.json`.
   - Risk/Migration: Existing runs without a recorded `Pi session path` remain non-resumable until restarted or repaired.
 
 - T498 — Fixed the Kanban `My tasks` filter so it includes tasks created by the current workspace git user as well as tasks locked by that user.
@@ -265,7 +265,7 @@ Use this section for changes that have already been promoted into the published 
   - Technical: keeps Pi session status selectors reference-stable when stream activity changes do not change session status, avoiding unnecessary full session-shell rerenders.
   - Risk/Migration: none.
 
-- T469 — Kanban Resume now only shows the `resume available` badge and Resume action when `kanban.md` records a preserved Pi session path that exists on the current machine.
+- T469 — Kanban Resume now only shows the `resume available` badge and Resume action when `kanban.json` records a preserved Pi session path that exists on the current machine.
   - Technical: board/detail availability and the Resume click path both require the recorded `Pi session path`; the UI no longer scans Pi session history by `Pi session name`.
   - Risk/Migration: interrupted runs without a recorded `Pi session path`, or with a path from another machine, no longer appear resumable until a local path is recorded.
 
@@ -848,7 +848,7 @@ Use this section for changes that have already been promoted into the published 
   - Technical: the Resume thunk now waits for the Pi RPC `resume_session`/`switch_session` response before dispatching prompt input.
   - Risk/Migration: none.
 
-- T307 — Scheduled/startup harness git refresh now also pulls origin/main and refreshes the workspace summary, so Kanban cards reflect remote `kanban.md`/checklist updates in clean fresh-install workspaces without waiting for a Pi session.
+- T307 — Scheduled/startup harness git refresh now also pulls origin/main and refreshes the workspace summary, so Kanban cards reflect remote `kanban.json`/checklist updates in clean fresh-install workspaces without waiting for a Pi session.
 
 - T309 — Fixed native harness sync so a primary checkout fast-forward materializes files added upstream instead of showing phantom local deletes.
   - Technical: replaced mixed-reset alignment with safe fast-forward alignment that refuses unsafe local overlaps with an actionable warning.
@@ -1066,7 +1066,7 @@ Use this section for changes that have already been promoted into the published 
   - Risk/Migration: none.
 
 - T242 — Added a Start task confirmation dialog for Kanban runs so operators can optionally require QA manual smoke or Review/PR human approval gates while leaving autonomous end-to-end execution as the default.
-  - Technical: Selected gates are written to `kanban.md` and injected into the initial Pi prompt so dispatcher runs stop truthfully at requested HITL gates.
+  - Technical: Selected gates are written to `kanban.json` and injected into the initial Pi prompt so dispatcher runs stop truthfully at requested HITL gates.
   - Risk/Migration: none.
 
 - T251 — Added safe RepoHub GUI worktree leftover cleanup commands so agents can list and explicitly remove stale no-`.git` directories under `repos/_worktrees/repohub-gui/` without touching active worktrees.
@@ -1089,15 +1089,15 @@ Use this section for changes that have already been promoted into the published 
 
 - T234 — Simplified Kanban task details by removing the low-signal advanced policy/debug metadata section while keeping Start task, Resume task run, and terminalization signals visible.
   - Technical: scheduler writeback now omits generic one-click policy boilerplate unless task-specific exceptions exist, preserves historical parser compatibility, and relies on the Pi session plus terminal verifier instead of hidden manual outcome controls.
-  - Risk/Migration: existing `kanban.md` policy fields continue to parse; new scheduler writes are less noisy.
+  - Risk/Migration: existing `kanban.json` policy fields continue to parse; new scheduler writes are less noisy.
 
 - T235 — Simplified the Kanban editor title bar so the board presents as `Kanban board` without the stale `projection-only` suffix.
-  - Technical: also changes the no-`kanban.md` policy fallback label to `No kanban.md mode recorded` so debug details no longer imply the board is read-only.
+  - Technical: also changes the no-`kanban.json` policy fallback label to `No kanban.json mode recorded` so debug details no longer imply the board is read-only.
   - Risk/Migration: none.
 
 - T238 — Simplified the Kanban transition dialog by removing the Substate, Next action, Resume prompt, and Evidence inputs, leaving target lane, transition reason, and required return-pushback fields.
   - Technical: transition writeback now derives parser-compatible Substate values internally and preserves existing Handoff metadata, falling back to safe defaults only when older metadata is missing.
-  - Risk/Migration: historical `kanban.md` Substate and Handoff fields remain parser-compatible; no migration required.
+  - Risk/Migration: historical `kanban.json` Substate and Handoff fields remain parser-compatible; no migration required.
 
 - T245 — Added a `⌘⇧T` Create task shortcut and moved the Kanban Filters toggle into the Editor toolbar so the Kanban board controls live with the rest of the surface actions.
   - Technical: keeps existing Kanban filter persistence and panel behavior while removing the old board-internal Filters toolbar row.
@@ -1152,7 +1152,7 @@ Use this section for changes that have already been promoted into the published 
 
 ### Added
 
-- T204 — Added a format-preserving Kanban one-session transition helper and prompt phase ladder so autonomous task runs can move cards through Coding, QA, Review/PR, and terminal gate substates without ad-hoc `kanban.md` edits.
+- T204 — Added a format-preserving Kanban one-session transition helper and prompt phase ladder so autonomous task runs can move cards through Coding, QA, Review/PR, and terminal gate substates without ad-hoc `kanban.json` edits.
   - Technical: adds `scripts/kanban_session_transition.py` phase presets plus scheduler prompt guidance; terminal-state verification remains read-only.
   - Risk/Migration: none.
 - T201 — Added explicit RepoHub GUI versioning guardrails and release-note release-cut guidance so app/package/Tauri/Cargo versions stay aligned with versioned release notes.
@@ -1185,7 +1185,7 @@ Use this section for changes that have already been promoted into the published 
   - Technical: adds a docs guard test that allows explicit warnings but fails runnable docs/scripts if unsupported Jest flags are reintroduced.
   - Risk/Migration: none.
 - T197 — Added structured task ↔ PR linkage for Kanban runs so task details expose PR URL/number/state/CI/task backlink and one-session PR prompts include a RepoHub task backlink section.
-  - Technical: `kanban.md` now supports `PR number`, `PR URL`, `PR state`, `PR CI`, and `PR task link` fields with checklist PR fallback parsing for older tasks.
+  - Technical: `kanban.json` now supports `PR number`, `PR URL`, `PR state`, `PR CI`, and `PR task link` fields with checklist PR fallback parsing for older tasks.
   - Risk/Migration: existing free-form `PR` metadata remains supported.
 - T186 — Added production app identity diagnostics and narrowed Screen Recording guidance so agents verify stable path/signature/fallback state before asking operators to re-enable an already-allowed RepoHub GUI app.
   - Technical: `scripts/prod_app_identity.sh` reports bundle id, TeamIdentifier, signing summary, and running process paths; install/launch/smoke helpers now print diagnostics and distinguish terminal-owned screenshot failures from production Pi RPC screenshot failures.
@@ -1224,7 +1224,7 @@ Use this section for changes that have already been promoted into the published 
 - T224 — Added an About dialog Shortcuts section for app-level shortcuts and removed the redundant Recent files / Recent AI messages shortcut-only toolbar buttons while keeping the keyboard shortcuts available.
   - Risk/Migration: none.
 - T225 — Removed the Plan and Analysis columns from the Kanban board so created tickets enter Intake until activated, then move directly into Coding or later delivery lanes.
-  - Technical: maps legacy `kanban.md` Plan/Analysis lane metadata into supported lanes and updates transition/scheduler/autonomy copy and tests.
+  - Technical: maps legacy `kanban.json` Plan/Analysis lane metadata into supported lanes and updates transition/scheduler/autonomy copy and tests.
   - Risk/Migration: existing task metadata is preserved; legacy Plan/Analysis cards are shown in Intake for not-started tasks or Coding for active tasks.
 
 ### Fixed

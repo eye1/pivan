@@ -11,6 +11,7 @@ sync helper, then removes the task lock only after a successful authorized close
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -81,10 +82,10 @@ def resolve_context(input_path: Path) -> FinalizeContext:
     workspace = find_workspace(path)
 
     if path.is_file():
-        if path.name not in {"checklist.md", "kanban.md"}:
-            raise FinalizeError(f"expected task directory, vN directory, checklist.md, or kanban.md: {path}")
+        if path.name not in {"checklist.md", "kanban.json"}:
+            raise FinalizeError(f"expected task directory, vN directory, checklist.md, or kanban.json: {path}")
         version_dir = path.parent
-    elif (path / "checklist.md").is_file() or (path / "kanban.md").is_file():
+    elif (path / "checklist.md").is_file() or (path / "kanban.json").is_file():
         version_dir = path
     else:
         latest = latest_version_dir(path)
@@ -100,7 +101,7 @@ def resolve_context(input_path: Path) -> FinalizeContext:
         raise FinalizeError(f"could not derive epic directory from {task_dir}")
 
     checklist_path = version_dir / "checklist.md"
-    kanban_path = version_dir / "kanban.md"
+    kanban_path = version_dir / "kanban.json"
     return FinalizeContext(
         workspace=workspace,
         task_dir=task_dir,
@@ -263,19 +264,25 @@ def append_evidence_note(existing: str | None, note: str) -> str:
 
 def set_kanban_done(path: Path) -> bool:
     text = path.read_text()
-    lines = text.splitlines()
+    metadata = json.loads(text) if text.strip() else {}
+    if not isinstance(metadata, dict):
+        raise FinalizeError(f"invalid kanban.json object at {path}")
+    scheduler = metadata.setdefault("scheduler", {})
+    if not isinstance(scheduler, dict):
+        scheduler = {}
+        metadata["scheduler"] = scheduler
     note = "deterministic finalization tail completed by scripts/agent/rh-task-finalize.py"
-    existing_evidence = get_markdown_field(lines, "Handoff", "Evidence")
-    existing_outcome = get_markdown_field(lines, "Scheduler", "Last outcome")
-    set_markdown_field(lines, "Mode", "Last updated", datetime.now().strftime("%Y-%m-%d %H:%M"))
-    set_markdown_field(lines, "Lane", "Current lane", "Done")
-    set_markdown_field(lines, "Lane", "Substate", "Complete")
-    set_markdown_field(lines, "Handoff", "Next action", "Task closed; no further action.")
-    set_markdown_field(lines, "Handoff", "Evidence", append_evidence_note(existing_evidence, note))
-    set_markdown_field(lines, "Scheduler", "Run state", "succeeded")
-    set_markdown_field(lines, "Scheduler", "Last outcome", append_evidence_note(existing_outcome, "task finalized and closed by scripts/agent/rh-task-finalize.py"))
-    append_transition(lines, "finalize helper — task closed")
-    new_text = "\n".join(lines).rstrip() + "\n"
+    metadata["lastUpdated"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+    metadata["currentLane"] = "Done"
+    metadata["substate"] = "Complete"
+    metadata["handoffNextAction"] = "Task closed; no further action."
+    metadata["handoffEvidence"] = append_evidence_note(metadata.get("handoffEvidence"), note)
+    scheduler["runState"] = "succeeded"
+    scheduler["lastOutcome"] = append_evidence_note(scheduler.get("lastOutcome"), "task finalized and closed by scripts/agent/rh-task-finalize.py")
+    transitions = metadata.setdefault("transitions", [])
+    if isinstance(transitions, list):
+        transitions.append({"raw": "finalize helper — task closed"})
+    new_text = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
     if new_text != text:
         path.write_text(new_text)
         return True
@@ -434,7 +441,7 @@ def exit_code(outcome: str) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Finalize the deterministic tail of a Pivan task close.")
-    parser.add_argument("path", type=Path, help="task directory, vN directory, checklist.md, or kanban.md")
+    parser.add_argument("path", type=Path, help="task directory, vN directory, checklist.md, or kanban.json")
     parser.add_argument("--pr-json", type=Path, help="optional PR metadata JSON to pass to the Kanban terminal verifier")
     parser.add_argument(
         "--close-authorized",

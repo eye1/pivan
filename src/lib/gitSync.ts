@@ -48,7 +48,8 @@ function isOperationalStateSyncPath(relativePath: string): boolean {
     /^epics\/E[^/]+\/INDEX\.md$/.test(relativePath) ||
     /^epics\/E[^/]+\/epic\.md$/.test(relativePath) ||
     /^epics\/E[^/]+\/T[^/]+\/\.lock$/.test(relativePath) ||
-    /^epics\/E[^/]+\/T[^/]+\/v\d+\/(checklist|trace|kanban)\.md$/.test(relativePath)
+    /^epics\/E[^/]+\/T[^/]+\/v\d+\/(checklist|trace)\.md$/.test(relativePath) ||
+    /^epics\/E[^/]+\/T[^/]+\/v\d+\/kanban\.json$/.test(relativePath)
   );
 }
 

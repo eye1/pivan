@@ -466,13 +466,13 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
       const laneId = staleTerminalLane ? "done" : (explicitLane?.laneId ?? derived.laneId);
       const laneSource = explicitLane && !staleTerminalLane ? "explicit" : "derived";
       const laneReason = staleTerminalLane
-        ? `terminal task status overrides stale kanban.md current lane: ${metadata?.currentLane}`
+        ? `terminal task status overrides stale kanban.json current lane: ${metadata?.currentLane}`
         : explicitLane?.legacyLane
-          ? `legacy kanban.md current lane: ${explicitLane.legacyLane} mapped to ${getKanbanLaneTitle(explicitLane.laneId)}; plan/analysis are implicit at ticket creation`
+          ? `legacy kanban.json current lane: ${explicitLane.legacyLane} mapped to ${getKanbanLaneTitle(explicitLane.laneId)}; plan/analysis are implicit at ticket creation`
           : explicitLane
-            ? `kanban.md current lane: ${metadata?.currentLane}`
+            ? `kanban.json current lane: ${metadata?.currentLane}`
             : metadata?.currentLane
-              ? `unrecognized kanban.md lane: ${metadata.currentLane}; fallback ${derived.reason}`
+              ? `unrecognized kanban.json lane: ${metadata.currentLane}; fallback ${derived.reason}`
               : derived.reason;
       const nextAction = metadata?.handoffNextAction ?? nextActionForLane(laneId);
       const epicTag = epic.id;

@@ -67,7 +67,7 @@ Read first — prompt-specific task-execution prereads:
 2. ${taskVersionPath}/checklist.md
 3. ${taskVersionPath}/plan.md
 4. ${taskVersionPath}/trace.md
-5. ${taskVersionPath}/kanban.md
+5. ${taskVersionPath}/kanban.json
 6. .agents/skills/rh-task/SKILL.md
 7. .agents/skills/rh-task/task-state.md
 
@@ -83,7 +83,7 @@ Run-contract execution notes:
 - For E0007 GUI source changes, include the required dev-app smoke. When the changed behavior has a visual surface, record a valid screenshot path; repeated screenshot failures are not completion evidence unless there is an explicit operator-approved blocker/fallback with helper diagnostics.
 - When automatic visual smoke captured screenshots, run the PR asset helper from the source worktree before terminalization: ${smokeAssetHelperCommand}. Commit the generated .github/pr-assets/<task-id>/ files and include the printed durable GitHub file-link Markdown in the PR body/comment. The primary screenshot evidence contract is an authenticated github.com/.../blob/main/.github/pr-assets/... link that survives feature-branch cleanup in this private repo; public/raw inline image rendering is not required. Do not use generic local-only/no-upload-target fallback text when a source branch exists and the helper can run; fallback requires helper diagnostics, unavailable PR/source-branch context, no captured screenshot, non-visual scope, explicit operator-approved fallback, or a verified technical limitation plus artifact paths.
 - After each meaningful change or discovery, update trace.md/checklist.md using only canonical checklist statuses: 🟡 Not started, 🟡 In progress, ✅ Done, 🔴 Blocked, ❌ Cancelled.
-- Keep kanban.md current with run state, lane/substate, linked session, next action, evidence, PR metadata, and blockers. For phase/lane moves, prefer:
+- Keep kanban.json current with run state, lane/substate, linked session, next action, evidence, PR metadata, and blockers. For phase/lane moves, prefer:
 ${transitionCommand}
 - After opening/updating a task PR, promptly transition to Review/PR and populate PR metadata; Review/PR lane movement is not itself a human gate. Use \`needs-operator\` only when a selected HITL gate, terminal verifier result, failure, or policy block requires operator intervention; do not leave an open PR in Coding except transiently within the same tool batch.
 - Use QA when validation/smoke is the durable current state, a selected QA/manual-smoke gate exists, or validation/smoke fails and needs visible routing. Do not add artificial QA churn for instantaneous local validation with no durable wait, gate, or failure.
@@ -104,7 +104,7 @@ Terminalization:
 - Before any terminal Kanban state (Done, Done evidence pending, needs-operator, failed, or blocked), run the workspace terminal verifier and route by its printed RESULT:
 ${terminalVerifierCommand}
 - RESULT close-eligible: run the normal close ceremony when no explicit human gate remains; if a human gate remains, set needs-operator with the exact gate.
-- RESULT needs-operator, failed, or blocked: set kanban.md to the exact gate with evidence and next action.
+- RESULT needs-operator, failed, or blocked: set kanban.json to the exact gate with evidence and next action.
 - RESULT safe-to-continue: continue the unfinished task work.
 - Never deploy, push directly to protected branches, bypass branch protection, or bypass failed checks/guardrails unless explicitly approved.`;
 }

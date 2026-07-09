@@ -212,7 +212,7 @@ Current frontend routes include:
 | Workspace file change eligible for native Pi git sync                                      | mark pending git sync path and schedule harness cleanup                                   |
 | `.git` metadata while diff surface is live                                                 | debounced `loadAllGitStatus({ background: true })` and selected diff reload               |
 | Open clean tab's file changed                                                              | refresh tab content from disk                                                             |
-| Task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`, `kanban.md`) changed | refresh workspace summary / live cockpit artifact content when loaded                     |
+| Task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`, `kanban.json`) changed | refresh workspace summary / live cockpit artifact content when loaded                     |
 | File changed while diff surface is live                                                    | debounced git status and selected diff reload                                             |
 | Directory changed under expanded project tree                                              | reload the affected directory                                                             |
 | `.lock` changed for live registered Pi RPC session                                         | remember/activate the task for that live session unless explicit Kanban context conflicts |

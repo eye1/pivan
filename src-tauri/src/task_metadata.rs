@@ -1,9 +1,9 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::Path;
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
 pub(crate) struct KanbanGuardrail {
     label: String,
     checked: bool,
@@ -14,14 +14,14 @@ pub(crate) struct KanbanGuardrail {
     command: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
 pub(crate) struct KanbanTransition {
     raw: String,
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
 pub(crate) struct KanbanPushback {
     failed_check: Option<String>,
     observed: Option<String>,
@@ -53,8 +53,8 @@ impl KanbanPushback {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
 pub(crate) struct KanbanScheduler {
     run_state: Option<String>,
     run_id: Option<String>,
@@ -125,8 +125,8 @@ impl KanbanScheduler {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
 pub(crate) struct KanbanHitlGates {
     qa_manual_smoke: bool,
     review_pr: bool,
@@ -145,8 +145,8 @@ impl KanbanHitlGates {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(default, rename_all = "camelCase")]
 pub(crate) struct KanbanMetadata {
     mode_type: Option<String>,
     autonomy_level: Option<String>,
@@ -341,9 +341,18 @@ pub(crate) fn read_task_kanban_metadata(
     latest_version: Option<&str>,
 ) -> Option<KanbanMetadata> {
     let version = latest_version?;
-    let kanban_path = task_path.join(version).join("kanban.md");
+    let kanban_path = task_path.join(version).join("kanban.json");
     let content = fs::read_to_string(kanban_path).ok()?;
-    let mut metadata = parse_kanban_metadata(&content);
+    let mut metadata: KanbanMetadata = match serde_json::from_str(&content) {
+        Ok(metadata) => metadata,
+        Err(error) => {
+            let mut metadata = KanbanMetadata::empty();
+            metadata
+                .warnings
+                .push(format!("Could not parse kanban.json: {error}"));
+            metadata
+        }
+    };
     apply_checklist_pr_fallback(task_path, version, &mut metadata);
     Some(metadata)
 }
@@ -405,6 +414,7 @@ fn extract_pr_number(value: &str) -> Option<String> {
     None
 }
 
+#[allow(dead_code)]
 fn parse_kanban_metadata(content: &str) -> KanbanMetadata {
     let mut metadata = KanbanMetadata::empty();
     let mut section = String::new();
@@ -1020,8 +1030,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("v1")).unwrap();
         fs::write(
-            dir.path().join("v1").join("kanban.md"),
-            "## Lane\n\n**Current lane:** Coding\n",
+            dir.path().join("v1").join("kanban.json"),
+            r#"{"currentLane":"Coding"}"#,
         )
         .unwrap();
 
@@ -1034,8 +1044,8 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::create_dir(dir.path().join("v1")).unwrap();
         fs::write(
-            dir.path().join("v1").join("kanban.md"),
-            "## Lane\n\n**Current lane:** Review/PR\n",
+            dir.path().join("v1").join("kanban.json"),
+            r#"{"currentLane":"Review/PR"}"#,
         )
         .unwrap();
         fs::write(

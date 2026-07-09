@@ -172,7 +172,7 @@ export function buildKanbanAutonomyPolicy({
   const taskSpecificPolicy = buildTaskSpecificKanbanPolicy(metadata);
   const guardrails = metadata?.guardrails ?? [];
   const gates = [
-    !metadata ? "No kanban.md autonomy policy recorded." : null,
+    !metadata ? "No kanban.json autonomy policy recorded." : null,
     level === "A0" ? "A0/manual tasks cannot be dispatched autonomously." : null,
     hasGuardrailStatus(guardrails, ["failed"])
       ? "Failed guardrail blocks autonomous dispatch."

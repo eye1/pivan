@@ -69,7 +69,7 @@ describe("kanbanScheduler", () => {
     expect(formatSchedulerSessionCost(2.5)).toBe("$2.50");
   });
 
-  it("updates dispatcher scheduler cost in kanban.md without changing trace content", () => {
+  it("updates dispatcher scheduler cost in kanban.json without changing trace content", () => {
     const existing = `# Kanban Metadata — T148 pi-rpc-scheduler-poc
 
 ## Scheduler
@@ -812,6 +812,6 @@ describe("kanbanScheduler", () => {
     });
     expect(request?.runState).toBe("needs-operator");
     expect(request?.lastOutcome).toContain("is not live");
-    expect(request?.resumePrompt).toContain("checklist.md, plan.md, trace.md, and kanban.md");
+    expect(request?.resumePrompt).toContain("checklist.md, plan.md, trace.md, and kanban.json");
   });
 });

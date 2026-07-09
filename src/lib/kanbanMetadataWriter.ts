@@ -1,4 +1,4 @@
-import type { TaskSummary } from "../types";
+import type { KanbanMetadata, TaskSummary } from "../types";
 import {
   DEFAULT_KANBAN_START_EVIDENCE,
   DEFAULT_KANBAN_START_NEXT_ACTION,
@@ -18,122 +18,17 @@ import {
   normalizeLabel,
   normalizeSingleLine,
 } from "./kanbanSchedulerPolicy";
+import {
+  emptyKanbanMetadata,
+  firstNonEmpty,
+  kanbanMetadataFromTask,
+  parseKanbanJsonContent,
+  stringifyKanbanMetadata,
+} from "./kanbanJson";
 
-function sectionHeadingPattern(line: string): string | null {
-  const match = /^##\s+(.+?)\s*$/.exec(line);
-  return match ? normalizeLabel(match[1]) : null;
-}
-
-function findSectionRange(lines: string[], sectionTitle: string) {
-  const target = normalizeLabel(sectionTitle);
-  const start = lines.findIndex((line) => sectionHeadingPattern(line) === target);
-  if (start < 0) return null;
-  const nextRelative = lines
-    .slice(start + 1)
-    .findIndex((line) => sectionHeadingPattern(line) !== null);
-  const end = nextRelative < 0 ? lines.length : start + 1 + nextRelative;
-  return { start, end };
-}
-
-function ensureSection(lines: string[], sectionTitle: string) {
-  const existing = findSectionRange(lines, sectionTitle);
-  if (existing) return existing;
-  if (lines.length > 0 && lines[lines.length - 1].trim() !== "") lines.push("");
-  lines.push(`## ${sectionTitle}`, "");
-  return { start: lines.length - 2, end: lines.length };
-}
-
-function insertSectionField(lines: string[], range: { start: number; end: number }, line: string) {
-  let insertAt = range.end;
-  while (insertAt > range.start + 1 && lines[insertAt - 1].trim() === "") insertAt -= 1;
-  lines.splice(insertAt, 0, line);
-}
-
-function setSectionField(lines: string[], sectionTitle: string, label: string, value: string) {
-  const range = ensureSection(lines, sectionTitle);
-  const targetPrefix = `**${label}:**`;
-  const nextLine = `${targetPrefix} ${normalizeSingleLine(value)}`;
-  for (let index = range.start + 1; index < range.end; index += 1) {
-    if (lines[index].startsWith(targetPrefix)) {
-      lines[index] = nextLine;
-      return;
-    }
-  }
-
-  insertSectionField(lines, range, nextLine);
-}
-
-function removeSectionField(lines: string[], sectionTitle: string, label: string) {
-  const range = findSectionRange(lines, sectionTitle);
-  if (!range) return;
-  const targetPrefix = `**${label}:**`;
-  for (let index = range.end - 1; index > range.start; index -= 1) {
-    if (lines[index].startsWith(targetPrefix)) {
-      lines.splice(index, 1);
-    }
-  }
-}
-
-function setOptionalSectionField(
-  lines: string[],
-  sectionTitle: string,
-  label: string,
-  value: string | null | undefined,
-) {
-  const normalized = normalizeSingleLine(value);
-  if (!normalized || normalized === "none") {
-    removeSectionField(lines, sectionTitle, label);
-    return;
-  }
-  setSectionField(lines, sectionTitle, label, normalized);
-}
-
-function setPolicyExceptionFields(lines: string[], task: TaskSummary) {
-  const exceptions = buildTaskSpecificKanbanPolicy(task.kanban ?? null);
-  const policyFields = [
-    ["Allowed actions", exceptions.allowedActions.join("; ")],
-    ["Forbidden actions", exceptions.forbiddenActions.join("; ")],
-    ["Stop conditions", exceptions.stopConditions.join("; ")],
-  ] as const;
-  for (const [label, value] of policyFields) {
-    if (value) setSectionField(lines, "Mode", label, value);
-    else removeSectionField(lines, "Mode", label);
-  }
-  removeSectionField(lines, "Mode", "Persona");
-  removeSectionField(lines, "Mode", "Lane persona");
-  removeSectionField(lines, "Mode", "Time/budget");
-  removeSectionField(lines, "Mode", "Time budget");
-}
-
-function ensureSectionFieldDefault(
-  lines: string[],
-  sectionTitle: string,
-  label: string,
-  value: string,
-) {
-  const range = ensureSection(lines, sectionTitle);
-  const targetPrefix = `**${label}:**`;
-  const exists = lines
-    .slice(range.start + 1, range.end)
-    .some((candidate) => candidate.startsWith(targetPrefix));
-  if (!exists) insertSectionField(lines, range, `${targetPrefix} ${normalizeSingleLine(value)}`);
-}
-
-function getSectionField(content: string, sectionTitle: string, label: string): string | null {
-  const lines = content.split("\n");
-  const range = findSectionRange(lines, sectionTitle);
-  if (!range) return null;
-  const targetPrefix = `**${label}:**`;
-  const line = lines
-    .slice(range.start + 1, range.end)
-    .find((candidate) => candidate.startsWith(targetPrefix));
-  return line ? normalizeSingleLine(line.slice(targetPrefix.length)) : null;
-}
-
-function formatSchedulerCostFieldValue(cost: number): string | null {
+function formatSchedulerCostFieldValue(cost: number): number | null {
   if (!Number.isFinite(cost) || cost < 0) return null;
-  if (cost === 0) return "0";
-  return cost.toFixed(6).replace(/0+$/, "").replace(/\.$/, "");
+  return Number(cost.toFixed(6));
 }
 
 export function updateKanbanSchedulerSessionCostContent({
@@ -149,15 +44,13 @@ export function updateKanbanSchedulerSessionCostContent({
 }): string {
   const costValue = formatSchedulerCostFieldValue(cost);
   if (costValue === null) return existingKanbanContent;
-  if (getSectionField(existingKanbanContent, "Scheduler", "Run ID") !== runId) {
+  const metadata = parseKanbanJsonContent(existingKanbanContent);
+  if (!metadata?.scheduler || metadata.scheduler.runId !== runId) return existingKanbanContent;
+  if (!normalizeSingleLine(metadata.scheduler.piSession).split(/\s+/).includes(rpcSessionId)) {
     return existingKanbanContent;
   }
-  const piSession = getSectionField(existingKanbanContent, "Scheduler", "Pi session") ?? "";
-  if (!piSession.split(/\s+/).includes(rpcSessionId)) return existingKanbanContent;
-
-  const lines = existingKanbanContent.trimEnd().split("\n");
-  setSectionField(lines, "Scheduler", "Session cost (USD)", costValue);
-  return lines.join("\n").trimEnd() + "\n";
+  metadata.scheduler.sessionCostUsd = costValue;
+  return stringifyKanbanMetadata(metadata);
 }
 
 function succeededTerminalHandoffSignal(request: EffectiveSchedulerRequest) {
@@ -190,11 +83,11 @@ function assertSucceededTerminalHandoffPrEvidence(request: EffectiveSchedulerReq
 }
 
 export function assertKanbanFinalizationState(kanbanContent: string) {
-  const runState = getSectionField(kanbanContent, "Scheduler", "Run state");
-  if (runState !== "succeeded") return;
+  const metadata = parseKanbanJsonContent(kanbanContent);
+  if (metadata?.scheduler?.runState !== "succeeded") return;
 
-  const lane = getSectionField(kanbanContent, "Lane", "Current lane");
-  const substate = getSectionField(kanbanContent, "Lane", "Substate");
+  const lane = metadata.currentLane;
+  const substate = metadata.substate;
   const normalizedSubstate = normalizeLabel(substate ?? "");
   if (lane !== "Done" || !["complete", "done"].includes(normalizedSubstate)) {
     throw new Error(
@@ -203,60 +96,61 @@ export function assertKanbanFinalizationState(kanbanContent: string) {
   }
 }
 
-function baseKanbanTemplate(task: TaskSummary, timestamp: string) {
-  return `# Kanban Metadata — ${task.id} ${task.slug}
-
-## Mode
-
-**Type:** Dispatcher-managed
-**Autonomy level:** A3
-**Last updated:** ${timestamp}
-
-## Lane
-
-**Current lane:** Coding
-**Substate:** Ready
-**Return count:** 0
-**Target return lane:** none
-
-## Repo/branch/PR
-
-**Repo(s):** pending
-**Base branch:** pending
-**Feature branch:** pending
-**PR:** pending
-**PR number:** pending
-**PR URL:** pending
-**PR state:** pending
-**PR CI:** pending
-**PR task link:** pending
-**Deploy target:** none
-
-## Handoff
-
-**Next action:** ${DEFAULT_KANBAN_START_NEXT_ACTION}
-**Resume prompt:** ${DEFAULT_KANBAN_START_RESUME_PROMPT}
-**Evidence:** ${DEFAULT_KANBAN_START_EVIDENCE}
-
-## Scheduler
-
-**Run state:** idle
-**Run ID:** none
-**Attempt:** 0
-**Controller:** none
-**Pi session:** none
-**Started:** none
-**Deadline:** none
-**Last heartbeat:** none
-**Last outcome:** none
-
-## Transitions
-`;
+function baseKanbanMetadata(task: TaskSummary, timestamp: string): KanbanMetadata {
+  return {
+    ...emptyKanbanMetadata(),
+    modeType: "Dispatcher-managed",
+    autonomyLevel: "A3",
+    lastUpdated: timestamp,
+    currentLane: "Coding",
+    substate: "Ready",
+    returnCount: 0,
+    targetReturnLane: "none",
+    repos: ["pending"],
+    baseBranch: "pending",
+    featureBranch: "pending",
+    pr: "pending",
+    prNumber: "pending",
+    prUrl: "pending",
+    prState: "pending",
+    prCi: "pending",
+    prTaskLink: "pending",
+    deployTarget: "none",
+    handoffNextAction: DEFAULT_KANBAN_START_NEXT_ACTION,
+    handoffResumePrompt: DEFAULT_KANBAN_START_RESUME_PROMPT,
+    handoffEvidence: DEFAULT_KANBAN_START_EVIDENCE,
+    scheduler: {
+      runState: "idle",
+      runId: "none",
+      attempt: 0,
+      controller: "none",
+      taskPath: task.path,
+      version: task.latestVersion,
+      piSession: "none",
+      piSessionName: null,
+      piSessionPath: null,
+      continuationOf: null,
+      executionModel: null,
+      sessionCostUsd: null,
+      started: "none",
+      deadline: "none",
+      lastHeartbeat: "none",
+      pauseRequested: null,
+      stopRequested: null,
+      stopReason: null,
+      lastOutcome: "none",
+    },
+  };
 }
 
-function ensureKanbanContent(task: TaskSummary, existingContent: string | null, timestamp: string) {
-  const trimmed = existingContent?.trimEnd();
-  return trimmed ? trimmed : baseKanbanTemplate(task, timestamp).trimEnd();
+function ensureKanbanMetadata(
+  task: TaskSummary,
+  existingContent: string | null,
+  timestamp: string,
+): KanbanMetadata {
+  const existing = kanbanMetadataFromTask(task, existingContent);
+  if (existingContent || task.kanban) return existing;
+  return baseKanbanMetadata(task, timestamp);
 }
 
 function appendTraceCheckpoint(existingTraceContent: string, timestamp: string, summary: string) {
@@ -272,150 +166,17 @@ function traceSummaryWithExecutionModel(request: EffectiveSchedulerRequest) {
   return `${summary} Execution model: ${executionModel}.`;
 }
 
-function setHitlGateFields(
-  lines: string[],
-  gates: Partial<KanbanStartHitlGates> | null | undefined,
-) {
-  const normalized = normalizeKanbanStartHitlGates(gates);
-  setSectionField(
-    lines,
-    "HITL Gates",
-    "QA manual smoke",
-    normalized.qaManualSmoke ? "selected" : "not selected",
-  );
-  setSectionField(
-    lines,
-    "HITL Gates",
-    "Review/PR approval",
-    normalized.reviewPr ? "selected" : "not selected",
-  );
+function normalizedHitlGates(gates: Partial<KanbanStartHitlGates> | null | undefined) {
+  return normalizeKanbanStartHitlGates(gates);
 }
 
-export function buildKanbanSchedulerFiles({
-  task,
-  existingKanbanContent,
-  existingTraceContent,
-  request,
-  timestamp,
-}: BuildKanbanSchedulerFilesInput): BuiltKanbanSchedulerFiles {
-  if (!KANBAN_SCHEDULER_RUN_STATES.includes(request.runState)) {
-    throw new Error("Choose a valid scheduler run state.");
-  }
-  if (!normalizeSingleLine(request.runId)) throw new Error("Run ID is required.");
-  if (!normalizeSingleLine(request.controller)) throw new Error("Controller is required.");
-  if (!normalizeSingleLine(request.nextAction)) throw new Error("Next action is required.");
-  if (!normalizeSingleLine(request.resumePrompt)) throw new Error("Resume prompt is required.");
-  if (!normalizeSingleLine(request.traceSummary)) throw new Error("Trace summary is required.");
-
-  const effectiveRequest = effectiveSchedulerRequest(request);
-  assertSucceededTerminalHandoffPrEvidence(effectiveRequest);
-  const lines = ensureKanbanContent(task, existingKanbanContent, timestamp).split("\n");
-  setSectionField(lines, "Mode", "Type", "Dispatcher-managed");
-  setSectionField(lines, "Mode", "Autonomy level", "A3");
-  removeSectionField(lines, "Mode", "Owner/session");
-  setPolicyExceptionFields(lines, task);
-  setSectionField(lines, "Mode", "Last updated", timestamp);
-  setHitlGateFields(lines, effectiveRequest.hitlGates);
-  ensureSectionFieldDefault(lines, "Repo/branch/PR", "Repo(s)", "pending");
-  ensureSectionFieldDefault(lines, "Repo/branch/PR", "Base branch", "pending");
-  ensureSectionFieldDefault(lines, "Repo/branch/PR", "Feature branch", "pending");
-  ensureSectionFieldDefault(lines, "Repo/branch/PR", "PR", "pending");
-  ensureSectionFieldDefault(lines, "Repo/branch/PR", "PR number", "pending");
-  ensureSectionFieldDefault(lines, "Repo/branch/PR", "PR URL", "pending");
-  ensureSectionFieldDefault(lines, "Repo/branch/PR", "PR state", "pending");
-  ensureSectionFieldDefault(lines, "Repo/branch/PR", "PR CI", "pending");
-  ensureSectionFieldDefault(lines, "Repo/branch/PR", "PR task link", "pending");
-  ensureSectionFieldDefault(lines, "Repo/branch/PR", "Deploy target", "none");
-  setSectionField(lines, "Scheduler", "Run state", effectiveRequest.runState);
-  setSectionField(lines, "Scheduler", "Run ID", effectiveRequest.runId);
-  setSectionField(lines, "Scheduler", "Attempt", String(effectiveRequest.attempt));
-  setSectionField(lines, "Scheduler", "Controller", effectiveRequest.controller);
-  setSectionField(lines, "Scheduler", "Task path", effectiveRequest.taskPath ?? task.path);
-  setSectionField(
-    lines,
-    "Scheduler",
-    "Version",
-    effectiveRequest.version ?? task.latestVersion ?? "none",
-  );
-  setSectionField(lines, "Scheduler", "Pi session", effectiveRequest.piSession ?? "none");
-  if (effectiveRequest.piSessionName) {
-    setSectionField(lines, "Scheduler", "Pi session name", effectiveRequest.piSessionName);
-  }
-  if (effectiveRequest.piSessionPath) {
-    setSectionField(lines, "Scheduler", "Pi session path", effectiveRequest.piSessionPath);
-  }
-  if (effectiveRequest.continuationOf) {
-    setSectionField(lines, "Scheduler", "Continuation of", effectiveRequest.continuationOf);
-  }
-  setOptionalSectionField(lines, "Scheduler", "Execution model", effectiveRequest.executionModel);
-  setSectionField(lines, "Scheduler", "Started", timestamp);
-  setSectionField(lines, "Scheduler", "Deadline", effectiveRequest.deadline ?? "none");
-  setSectionField(
-    lines,
-    "Scheduler",
-    "Last heartbeat",
-    effectiveRequest.lastHeartbeat ?? timestamp,
-  );
-  if (effectiveRequest.pauseRequested) {
-    setSectionField(lines, "Scheduler", "Pause requested", "yes");
-  } else {
-    removeSectionField(lines, "Scheduler", "Pause requested");
-  }
-  if (effectiveRequest.stopRequested) {
-    setSectionField(lines, "Scheduler", "Stop requested", "yes");
-  } else {
-    removeSectionField(lines, "Scheduler", "Stop requested");
-  }
-  setOptionalSectionField(lines, "Scheduler", "Stop reason", effectiveRequest.stopReason);
-  setSectionField(lines, "Scheduler", "Last outcome", effectiveRequest.lastOutcome ?? "none");
-  setSectionField(lines, "Lane", "Current lane", laneForRunState(effectiveRequest.runState));
-  setSectionField(lines, "Lane", "Substate", substateForRunState(effectiveRequest));
-  setSectionField(lines, "Handoff", "Next action", effectiveRequest.nextAction);
-  setSectionField(lines, "Handoff", "Resume prompt", effectiveRequest.resumePrompt);
-  setSectionField(
-    lines,
-    "Handoff",
-    "Evidence",
-    effectiveRequest.evidence || `Scheduler run ${effectiveRequest.runId}`,
-  );
-
-  if (["needs-operator", "failed", "timeout", "blocked"].includes(effectiveRequest.runState)) {
-    const evidence = effectiveRequest.evidence || `Scheduler run ${effectiveRequest.runId}`;
-    const outcome = effectiveRequest.lastOutcome ?? effectiveRequest.runState;
-    setSectionField(lines, "Pushback", "Failed check", "Dispatcher workflow outcome");
-    setSectionField(lines, "Pushback", "Observed", outcome);
-    setSectionField(
-      lines,
-      "Pushback",
-      "Expected",
-      "Dispatcher completes within allowed actions or stops at an operator gate.",
-    );
-    setSectionField(
-      lines,
-      "Pushback",
-      "Repro",
-      "Review the linked Pi RPC session and trace checkpoint.",
-    );
-    setSectionField(lines, "Pushback", "Evidence", evidence);
-    setSectionField(
-      lines,
-      "Pushback",
-      "Return criteria",
-      "Operator resolves the blocker and explicitly starts another dispatcher run or transitions the card.",
-    );
-  }
-
-  const kanbanContent = lines.join("\n").trimEnd() + "\n";
-  assertKanbanFinalizationState(kanbanContent);
-
-  return {
-    kanbanContent,
-    traceContent: appendTraceCheckpoint(
-      existingTraceContent,
-      timestamp,
-      traceSummaryWithExecutionModel(effectiveRequest),
-    ),
-  };
+function applyPolicyExceptionFields(metadata: KanbanMetadata, task: TaskSummary) {
+  const exceptions = buildTaskSpecificKanbanPolicy(task.kanban ?? null);
+  metadata.allowedActions = exceptions.allowedActions;
+  metadata.forbiddenActions = exceptions.forbiddenActions;
+  metadata.stopConditions = exceptions.stopConditions;
+  metadata.lanePersona = null;
+  metadata.timeBudget = null;
 }
 
 function laneForRunState(runState: string) {
@@ -443,4 +204,93 @@ function substateForRunState(request: EffectiveSchedulerRequest) {
   }
   if (request.runState === "succeeded") return "Complete";
   return "Ready";
+}
+
+export function buildKanbanSchedulerFiles({
+  task,
+  existingKanbanContent,
+  existingTraceContent,
+  request,
+  timestamp,
+}: BuildKanbanSchedulerFilesInput): BuiltKanbanSchedulerFiles {
+  if (!KANBAN_SCHEDULER_RUN_STATES.includes(request.runState)) {
+    throw new Error("Choose a valid scheduler run state.");
+  }
+  if (!normalizeSingleLine(request.runId)) throw new Error("Run ID is required.");
+  if (!normalizeSingleLine(request.controller)) throw new Error("Controller is required.");
+  if (!normalizeSingleLine(request.nextAction)) throw new Error("Next action is required.");
+  if (!normalizeSingleLine(request.resumePrompt)) throw new Error("Resume prompt is required.");
+  if (!normalizeSingleLine(request.traceSummary)) throw new Error("Trace summary is required.");
+
+  const effectiveRequest = effectiveSchedulerRequest(request);
+  assertSucceededTerminalHandoffPrEvidence(effectiveRequest);
+  const metadata = ensureKanbanMetadata(task, existingKanbanContent, timestamp);
+  metadata.modeType = "Dispatcher-managed";
+  metadata.autonomyLevel = "A3";
+  metadata.ownerSession = null;
+  metadata.lastUpdated = timestamp;
+  metadata.hitlGates = normalizedHitlGates(effectiveRequest.hitlGates);
+  applyPolicyExceptionFields(metadata, task);
+  if (metadata.repos.length === 0) metadata.repos = ["pending"];
+  metadata.baseBranch = firstNonEmpty(metadata.baseBranch, "pending");
+  metadata.featureBranch = firstNonEmpty(metadata.featureBranch, "pending");
+  metadata.pr = firstNonEmpty(metadata.pr, "pending");
+  metadata.prNumber = firstNonEmpty(metadata.prNumber, "pending");
+  metadata.prUrl = firstNonEmpty(metadata.prUrl, "pending");
+  metadata.prState = firstNonEmpty(metadata.prState, "pending");
+  metadata.prCi = firstNonEmpty(metadata.prCi, "pending");
+  metadata.prTaskLink = firstNonEmpty(metadata.prTaskLink, "pending");
+  metadata.deployTarget = firstNonEmpty(metadata.deployTarget, "none");
+  metadata.scheduler = {
+    ...(metadata.scheduler ?? baseKanbanMetadata(task, timestamp).scheduler!),
+    runState: effectiveRequest.runState,
+    runId: effectiveRequest.runId,
+    attempt: effectiveRequest.attempt,
+    controller: effectiveRequest.controller,
+    taskPath: effectiveRequest.taskPath ?? task.path,
+    version: effectiveRequest.version ?? task.latestVersion ?? "none",
+    piSession: effectiveRequest.piSession ?? "none",
+    piSessionName: effectiveRequest.piSessionName ?? metadata.scheduler?.piSessionName ?? null,
+    piSessionPath: effectiveRequest.piSessionPath ?? metadata.scheduler?.piSessionPath ?? null,
+    continuationOf: effectiveRequest.continuationOf ?? metadata.scheduler?.continuationOf ?? null,
+    executionModel: normalizeSingleLine(effectiveRequest.executionModel) || null,
+    started: timestamp,
+    deadline: effectiveRequest.deadline ?? "none",
+    lastHeartbeat: effectiveRequest.lastHeartbeat ?? timestamp,
+    pauseRequested: effectiveRequest.pauseRequested ? "yes" : null,
+    stopRequested: effectiveRequest.stopRequested ? "yes" : null,
+    stopReason: normalizeSingleLine(effectiveRequest.stopReason) || null,
+    lastOutcome: effectiveRequest.lastOutcome ?? "none",
+  };
+  metadata.currentLane = laneForRunState(effectiveRequest.runState);
+  metadata.substate = substateForRunState(effectiveRequest);
+  metadata.handoffNextAction = effectiveRequest.nextAction;
+  metadata.handoffResumePrompt = effectiveRequest.resumePrompt;
+  metadata.handoffEvidence = effectiveRequest.evidence || `Scheduler run ${effectiveRequest.runId}`;
+
+  if (["needs-operator", "failed", "timeout", "blocked"].includes(effectiveRequest.runState)) {
+    const evidence = effectiveRequest.evidence || `Scheduler run ${effectiveRequest.runId}`;
+    const outcome = effectiveRequest.lastOutcome ?? effectiveRequest.runState;
+    metadata.pushback = {
+      failedCheck: "Dispatcher workflow outcome",
+      observed: outcome,
+      expected: "Dispatcher completes within allowed actions or stops at an operator gate.",
+      repro: "Review the linked Pi RPC session and trace checkpoint.",
+      evidence,
+      returnCriteria:
+        "Operator resolves the blocker and explicitly starts another dispatcher run or transitions the card.",
+    };
+  }
+
+  const kanbanContent = stringifyKanbanMetadata(metadata);
+  assertKanbanFinalizationState(kanbanContent);
+
+  return {
+    kanbanContent,
+    traceContent: appendTraceCheckpoint(
+      existingTraceContent,
+      timestamp,
+      traceSummaryWithExecutionModel(effectiveRequest),
+    ),
+  };
 }

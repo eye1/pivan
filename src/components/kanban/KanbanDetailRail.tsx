@@ -40,7 +40,9 @@ export function KanbanDetailRail({
           <div className="section-title no-margin">
             {task.id} — {task.slug}
           </div>
-          <p>Task-first details from checklist, kanban.md, branch state, and live session data.</p>
+          <p>
+            Task-first details from checklist, kanban.json, branch state, and live session data.
+          </p>
         </div>
         <button
           type="button"

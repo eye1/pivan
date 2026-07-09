@@ -4,7 +4,7 @@ Recognize task-local `vN/friction.md` as harness/task-state for the auto-commit 
 
 ## Changes
 
-- **`src-tauri/src/git_ops.rs`**: Added `"friction.md"` to the `is_versioned_task_state_path()` allowlist alongside `checklist.md`, `plan.md`, `trace.md`, `kanban.md`.
+- **`src-tauri/src/git_ops.rs`**: Added `"friction.md"` to the `is_versioned_task_state_path()` allowlist alongside `checklist.md`, `plan.md`, `trace.md`, `kanban.json`.
 - Added positive test case for `v3/friction.md` in `test_is_harness_path_classification()`.
 
 ## Validation

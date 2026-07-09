@@ -186,7 +186,7 @@ describe("kanbanTransition", () => {
       "**Next action:** Continue QA after transition: Implementation ready for guardrails.",
     );
     expect(result.kanbanContent).toContain(
-      "**Resume prompt:** Open checklist.md, trace.md, and kanban.md, then continue from QA.",
+      "**Resume prompt:** Open checklist.md, trace.md, and kanban.json, then continue from QA.",
     );
     expect(result.kanbanContent).toContain(
       "**Evidence:** Kanban transition recorded at 2026-06-04 12:20: Implementation ready for guardrails.",

@@ -174,7 +174,7 @@ Release note required:
 
 ```markdown
 - T200 / PR #52 — Added a Kanban review lane indicator so operators can see why an autonomous run stopped.
-  - Technical: derives the indicator from `kanban.md` scheduler state.
+  - Technical: derives the indicator from `kanban.json` scheduler state.
   - Risk/Migration: none.
 ```
 

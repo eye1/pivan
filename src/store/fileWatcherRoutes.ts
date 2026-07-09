@@ -53,7 +53,7 @@ function isTaskVersionArtifact(relative: string, filenames: Set<string>): boolea
   );
 }
 
-const SUMMARY_RELEVANT_TASK_FILES = new Set(["checklist.md", "kanban.md"]);
+const SUMMARY_RELEVANT_TASK_FILES = new Set(["checklist.md", "kanban.json"]);
 const LOCAL_HARNESS_CHECK_TASK_FILES = new Set(["checklist.md"]);
 
 function isWorkspaceSummaryPath(path: string, root: string | null | undefined): boolean {

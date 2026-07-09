@@ -11,39 +11,30 @@ const scriptPath = resolve(
 );
 
 function writeFixtureKanban(dir: string) {
-  const kanbanPath = join(dir, "kanban.md");
+  const kanbanPath = join(dir, "kanban.json");
   writeFileSync(
     kanbanPath,
-    `# Kanban Metadata — T204 demo
-
-## Mode
-
-**Type:** Dispatcher-managed
-**Last updated:** 2026-06-08 19:00
-
-## Lane
-
-**Current lane:** Coding
-**Substate:** Running
-
-## Repo/branch/PR
-
-**Repo(s):** pending
-
-## Handoff
-
-**Next action:** Implement.
-**Evidence:** started
-
-## Scheduler
-
-**Run state:** running
-**Run ID:** workflow-1
-**Last heartbeat:** 2026-06-08 19:00
-**Last outcome:** started
-
-## Transitions
-`,
+    `${JSON.stringify(
+      {
+        modeType: "Dispatcher-managed",
+        lastUpdated: "2026-06-08 19:00",
+        currentLane: "Coding",
+        substate: "Running",
+        repos: ["pending"],
+        handoffNextAction: "Implement.",
+        handoffEvidence: "started",
+        scheduler: {
+          runState: "running",
+          runId: "workflow-1",
+          lastHeartbeat: "2026-06-08 19:00",
+          lastOutcome: "started",
+        },
+        transitions: [],
+        warnings: [],
+      },
+      null,
+      2,
+    )}\n`,
   );
   return kanbanPath;
 }
@@ -72,16 +63,16 @@ describe("kanban_session_transition.py", () => {
       "2026-06-08 19:12",
     ]);
 
-    const content = readFileSync(kanbanPath, "utf8");
-    expect(content).toContain("**Current lane:** QA");
-    expect(content).toContain("**Substate:** Running");
-    expect(content).toContain("**Run state:** running");
-    expect(content).toContain("**Last heartbeat:** 2026-06-08 19:12");
-    expect(content).toContain("**Repo(s):** repos/repohub-gui");
-    expect(content).toContain("**Feature branch:** t204-kanban-session-flow-transitions");
-    expect(content).toContain(
-      "- 2026-06-08 19:12 — Coding → QA — Implementation complete; validation started.",
-    );
+    const content = JSON.parse(readFileSync(kanbanPath, "utf8"));
+    expect(content.currentLane).toBe("QA");
+    expect(content.substate).toBe("Running");
+    expect(content.scheduler.runState).toBe("running");
+    expect(content.scheduler.lastHeartbeat).toBe("2026-06-08 19:12");
+    expect(content.repos).toEqual(["repos/repohub-gui"]);
+    expect(content.featureBranch).toBe("t204-kanban-session-flow-transitions");
+    expect(content.transitions).toContainEqual({
+      raw: "2026-06-08 19:12 — Coding → QA — Implementation complete; validation started.",
+    });
   });
 
   it("rejects explicit transitions with missing lane/substate/run-state fields", () => {

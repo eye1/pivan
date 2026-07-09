@@ -162,7 +162,7 @@ describe("computeFileWatchRoutes", () => {
       ).toBe(true);
       expect(
         computeFileWatchRoutes(
-          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/v1/kanban.md`),
+          fileEvent(`${ROOT}/epics/E0001-sample/T001-task/v1/kanban.json`),
           state(),
         ).refreshWorkspaceSummary,
       ).toBe(true);
