@@ -1965,6 +1965,66 @@ describe("TaskCockpitPane — with data", () => {
     expect(readWorkspaceFileMock).not.toHaveBeenCalled();
   });
 
+  it("counts visible edits in the Diff badge and lets operators include harness edits", () => {
+    const turn = {
+      turnId: "turn-1",
+      cockpitSessionId: 1,
+      startedTs: 1000,
+      endedTs: 1001,
+      status: "complete" as const,
+      promptPreview: null,
+      files: {
+        "/ws/epics/E0007/T536/v1/trace.md": {
+          path: "/ws/epics/E0007/T536/v1/trace.md",
+          firstEditTs: 1000,
+          lastEditTs: 1001,
+          edits: [{ ts: 1001, before: "old", after: "new" }],
+        },
+        "/ws/repos/repohub-gui/src/App.tsx": {
+          path: "/ws/repos/repohub-gui/src/App.tsx",
+          firstEditTs: 1000,
+          lastEditTs: 1003,
+          edits: [
+            { ts: 1002, before: "old", after: "new" },
+            { ts: 1003, before: "new", after: "newer" },
+          ],
+        },
+        "/ws/repos/repohub-gui/src/utils.ts": {
+          path: "/ws/repos/repohub-gui/src/utils.ts",
+          firstEditTs: 1000,
+          lastEditTs: 1004,
+          edits: [{ ts: 1004, before: "old", after: "new" }],
+        },
+      },
+    };
+
+    renderCockpit({
+      harness: {
+        liveCockpitSessionId: 1,
+        sessionActivity: { 1: { editingNowPath: null, currentTurnId: null, turns: [turn] } },
+      },
+      sessions: {
+        byId: {
+          "1": {
+            taskPath: null,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+    });
+
+    const diffTab = screen.getByRole("button", { name: /Diff/i });
+    expect(diffTab.querySelector(".task-cockpit-tab-badge")?.textContent).toBe("3");
+
+    fireEvent.click(diffTab);
+    expect(screen.getByText(/Showing 3 edits across 2 files/)).toBeTruthy();
+
+    fireEvent.click(screen.getByLabelText(/Include harness\/task-state edits/));
+    expect(diffTab.querySelector(".task-cockpit-tab-badge")?.textContent).toBe("4");
+    expect(screen.getByText(/Showing 4 edits across 3 files/)).toBeTruthy();
+  });
+
   it("removes General file lists while Diff remains source-file filtered", () => {
     const turn = {
       turnId: "turn-1",

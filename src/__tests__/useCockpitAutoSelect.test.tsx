@@ -8,6 +8,7 @@ import {
   userLiveSessionChanged,
 } from "../store/slices/harnessSlice";
 import { sessionsSlice } from "../store/slices/sessionsSlice";
+import { selectCockpitSessionFiles } from "../store/selectors/cockpitSelectors";
 import { useCockpitAutoSelect } from "../hooks/useCockpitAutoSelect";
 
 // ---------------------------------------------------------------------------
@@ -36,6 +37,10 @@ function seedTurn(store: AppStore) {
   store.dispatch(agentIdle({ sessionId: 1, now: 2000 }));
 }
 
+function visibleFiles(store: AppStore) {
+  return selectCockpitSessionFiles(store.getState());
+}
+
 // ---------------------------------------------------------------------------
 // useCockpitAutoSelect
 // ---------------------------------------------------------------------------
@@ -45,7 +50,7 @@ describe("useCockpitAutoSelect", () => {
     const store = createStore();
     seedTurn(store);
 
-    renderHookWithProviders(() => useCockpitAutoSelect(null), { store });
+    renderHookWithProviders(() => useCockpitAutoSelect(null, visibleFiles(store)), { store });
 
     // State should be unchanged (no cockpitDiffSelected dispatch)
     const state = store.getState();
@@ -55,7 +60,7 @@ describe("useCockpitAutoSelect", () => {
   it("auto-selects newest edited file when no current selection exists", () => {
     const store = createStore();
     seedTurn(store);
-    renderHookWithProviders(() => useCockpitAutoSelect(1), { store });
+    renderHookWithProviders(() => useCockpitAutoSelect(1, visibleFiles(store)), { store });
 
     const state = store.getState();
     const selection = state.sessions.byId[1]?.cockpitDiffSelection;
@@ -72,7 +77,7 @@ describe("useCockpitAutoSelect", () => {
       payload: { sessionId: 1, selection: { path: "/a.ts" } },
     });
 
-    renderHookWithProviders(() => useCockpitAutoSelect(1), { store });
+    renderHookWithProviders(() => useCockpitAutoSelect(1, visibleFiles(store)), { store });
 
     // Selection should still be the same (no re-dispatch)
     const after = store.getState();

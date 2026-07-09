@@ -2,7 +2,6 @@ import { createSelector } from "@reduxjs/toolkit";
 import type { RootState } from "../store";
 import type { CockpitDiffSelection } from "../../types";
 import { selectTurns } from "./harnessSelectors";
-import { selectCockpitDiffSelection, selectCockpitFollowLatest } from "./sessionsSelectors";
 import { getSessionFiles } from "../../lib/cockpit";
 
 const EMPTY_EXPLICIT_SESSION_CONTEXT_BY_ID = {};
@@ -76,6 +75,28 @@ export const selectCockpitSessionFiles = createSelector([selectTurns], (turns) =
   getSessionFiles(turns),
 );
 
+export const selectCockpitSessionFilesIncludingHarness = createSelector([selectTurns], (turns) =>
+  getSessionFiles(turns, { includeHarnessReviewPaths: true }),
+);
+
+export function deriveDesiredCockpitDiff(
+  files: ReturnType<typeof getSessionFiles>,
+  currentSelection: CockpitDiffSelection | null,
+  followLatest: boolean,
+): CockpitDiffSelection | null {
+  if (files.length === 0) return null;
+
+  const newestSelection = { path: files[0].path };
+  if (!currentSelection) return newestSelection;
+
+  const currentStillValid = files.some((file) => file.path === currentSelection.path);
+  if (!currentStillValid) return newestSelection;
+
+  if (followLatest) return newestSelection;
+
+  return currentSelection;
+}
+
 /**
  * Pure derivation of the desired cockpit diff selection given current state:
  * - No session files → null
@@ -83,19 +104,3 @@ export const selectCockpitSessionFiles = createSelector([selectTurns], (turns) =
  * - Follow-latest enabled → newest edited file
  * - Manual pinned selection → keep the selected session file
  */
-export const selectDesiredCockpitDiff = createSelector(
-  [selectCockpitSessionFiles, selectCockpitDiffSelection, selectCockpitFollowLatest],
-  (files, currentSelection, followLatest): CockpitDiffSelection | null => {
-    if (files.length === 0) return null;
-
-    const newestSelection = { path: files[0].path };
-    if (!currentSelection) return newestSelection;
-
-    const currentStillValid = files.some((file) => file.path === currentSelection.path);
-    if (!currentStillValid) return newestSelection;
-
-    if (followLatest) return newestSelection;
-
-    return currentSelection;
-  },
-);

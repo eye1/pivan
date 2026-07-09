@@ -1014,6 +1014,39 @@
   padding-right: 0;
 }
 
+.task-cockpit-diff-toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 1px solid #393b40;
+  border-radius: 10px;
+  background: #26282c;
+  padding: 10px;
+}
+
+.task-cockpit-diff-toolbar-summary {
+  color: var(--text-soft);
+  font-size: 11px;
+}
+
+.task-cockpit-diff-harness-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  color: var(--text-main);
+  font-size: 12px;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.task-cockpit-diff-harness-toggle input {
+  margin-top: 1px;
+}
+
+.task-cockpit-diff-harness-toggle.active {
+  color: var(--accent-strong);
+}
+
 .task-cockpit-timeline-list,
 .task-cockpit-diff-pane {
   min-height: 0;

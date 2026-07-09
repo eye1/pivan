@@ -46,8 +46,13 @@ function getAllTurnFiles(turn: CockpitTurn): CockpitTurnFile[] {
   return Object.values(turn.files).sort((left, right) => right.lastEditTs - left.lastEditTs);
 }
 
-function getTurnFiles(turn: CockpitTurn): CockpitTurnFile[] {
-  return getAllTurnFiles(turn).filter((file) => !isHarnessReviewPath(file.path));
+function getTurnFiles(
+  turn: CockpitTurn,
+  options: { includeHarnessReviewPaths?: boolean } = {},
+): CockpitTurnFile[] {
+  const files = getAllTurnFiles(turn);
+  if (options.includeHarnessReviewPaths) return files;
+  return files.filter((file) => !isHarnessReviewPath(file.path));
 }
 
 function isNewFileEdit(edit: EditRecord): boolean {
@@ -78,11 +83,14 @@ function summarizeSessionFile(path: string, edits: EditRecord[]): CockpitSession
   };
 }
 
-export function getSessionFiles(turns: CockpitTurn[]): CockpitSessionFile[] {
+export function getSessionFiles(
+  turns: CockpitTurn[],
+  options: { includeHarnessReviewPaths?: boolean } = {},
+): CockpitSessionFile[] {
   const editsByPath = new Map<string, EditRecord[]>();
 
   for (const turn of [...turns].reverse()) {
-    for (const file of getTurnFiles(turn)) {
+    for (const file of getTurnFiles(turn, options)) {
       const existing = editsByPath.get(file.path) ?? [];
       editsByPath.set(file.path, [...existing, ...file.edits]);
     }
@@ -94,6 +102,10 @@ export function getSessionFiles(turns: CockpitTurn[]): CockpitSessionFile[] {
     .sort(
       (left, right) => right.lastEditTs - left.lastEditTs || left.path.localeCompare(right.path),
     );
+}
+
+export function countSessionFileEdits(files: CockpitSessionFile[]): number {
+  return files.reduce((total, file) => total + file.editCount, 0);
 }
 
 export function canShowAllEdits(edits: EditRecord[]): boolean {

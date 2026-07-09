@@ -11,6 +11,7 @@ import {
   selectCockpitFriction,
   selectCockpitPlan,
   selectCockpitSessionFiles,
+  selectCockpitSessionFilesIncludingHarness,
 } from "../store/selectors/cockpitSelectors";
 import { selectPiRpcActivityLogForSession } from "../store/selectors/piRpcSelectors";
 import {
@@ -42,6 +43,7 @@ import { agentDiffTabOpened } from "../store/slices/tabsSlice";
 import type { OpenTab, TaskSummary } from "../types";
 import { findTaskForPath, parseChecklistDocument, parseTraceDocument } from "../parsers";
 import { joinPath } from "../parsers";
+import { countSessionFileEdits } from "../lib/cockpit";
 import { formatError } from "../lib/format";
 import { deriveKanbanCards, type KanbanCard } from "../lib/kanbanBoard";
 import type { KanbanStartHitlGates, KanbanStartSessionOverrides } from "../lib/kanbanScheduler";
@@ -169,7 +171,10 @@ export function TaskCockpitPane() {
   const liveCockpitSessionId = useAppSelector(selectLiveCockpitSessionId);
   const livePiRpcSessionId = useAppSelector(selectLivePiRpcSessionId);
   const editingNowPath = useAppSelector(selectEditingNowPath);
-  const cockpitSessionFiles = useAppSelector(selectCockpitSessionFiles);
+  const defaultCockpitSessionFiles = useAppSelector(selectCockpitSessionFiles);
+  const cockpitSessionFilesIncludingHarness = useAppSelector(
+    selectCockpitSessionFilesIncludingHarness,
+  );
   const piRpcActivityLog = useAppSelector((s: RootState) =>
     selectPiRpcActivityLogForSession(s, livePiRpcSessionId),
   );
@@ -181,6 +186,7 @@ export function TaskCockpitPane() {
   const cockpitFollowLatest = useAppSelector(selectCockpitFollowLatest);
 
   const [isWhatsLeftExpanded, setIsWhatsLeftExpanded] = useState(false);
+  const [includeHarnessDiffFiles, setIncludeHarnessDiffFiles] = useState(false);
   const [startDialogTaskPath, setStartDialogTaskPath] = useState<string | null>(null);
   const [transitionTaskPath, setTransitionTaskPath] = useState<string | null>(null);
   const [transitionSaving, setTransitionSaving] = useState(false);
@@ -213,6 +219,17 @@ export function TaskCockpitPane() {
   const planTab = makeArtifactTab("task-cockpit-plan", planPath, planContent, "plan.md");
   const structuredChecklist = checklistTab ? parseChecklistDocument(checklistContent) : null;
   const structuredTrace = traceContent ? parseTraceDocument(traceContent) : null;
+  const cockpitSessionFiles = includeHarnessDiffFiles
+    ? cockpitSessionFilesIncludingHarness
+    : defaultCockpitSessionFiles;
+  const diffEditCount = countSessionFileEdits(cockpitSessionFiles);
+  const defaultDiffEditCount = countSessionFileEdits(defaultCockpitSessionFiles);
+  const allDiffEditCount = countSessionFileEdits(cockpitSessionFilesIncludingHarness);
+  const hiddenHarnessEditCount = Math.max(0, allDiffEditCount - defaultDiffEditCount);
+  const hiddenHarnessFileCount = Math.max(
+    0,
+    cockpitSessionFilesIncludingHarness.length - defaultCockpitSessionFiles.length,
+  );
   const aiSessionContext = useMemo(
     () => deriveAiSessionContext(piRpcActivityLog),
     [piRpcActivityLog],
@@ -248,7 +265,7 @@ export function TaskCockpitPane() {
     onEnabledCategoryChange: handleAiActivityCategoryEnabledChange,
   });
 
-  useCockpitAutoSelect(liveCockpitSessionId);
+  useCockpitAutoSelect(liveCockpitSessionId, cockpitSessionFiles);
 
   const handleReadFileOpen = useCallback(
     (path: string) => {
@@ -620,6 +637,27 @@ export function TaskCockpitPane() {
     return (
       <div className="task-cockpit-split-tab task-cockpit-diff-tab">
         <section className="task-cockpit-column task-cockpit-timeline-column">
+          <div className="task-cockpit-diff-toolbar">
+            <div className="task-cockpit-diff-toolbar-summary">
+              Showing {diffEditCount} edit{diffEditCount === 1 ? "" : "s"} across{" "}
+              {cockpitSessionFiles.length} file{cockpitSessionFiles.length === 1 ? "" : "s"}
+            </div>
+            <label
+              className={`task-cockpit-diff-harness-toggle${includeHarnessDiffFiles ? " active" : ""}`}
+            >
+              <input
+                type="checkbox"
+                checked={includeHarnessDiffFiles}
+                onChange={(event) => setIncludeHarnessDiffFiles(event.currentTarget.checked)}
+              />
+              <span>
+                Include harness/task-state edits
+                {hiddenHarnessEditCount > 0
+                  ? ` (+${hiddenHarnessEditCount} edit${hiddenHarnessEditCount === 1 ? "" : "s"}, ${hiddenHarnessFileCount} file${hiddenHarnessFileCount === 1 ? "" : "s"})`
+                  : ""}
+              </span>
+            </label>
+          </div>
           {renderTimeline()}
         </section>
         <section className="task-cockpit-column task-cockpit-diff-column">
@@ -653,7 +691,7 @@ export function TaskCockpitPane() {
     }
   }
 
-  const diffFileCount = cockpitSessionFiles.length;
+  const diffFileCount = diffEditCount;
   const activeArtifact =
     activeCockpitTab === "checklist"
       ? { task, fileName: "checklist.md", enabled: Boolean(task) }

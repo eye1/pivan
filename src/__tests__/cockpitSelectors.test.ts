@@ -8,9 +8,10 @@ import {
 } from "../store/slices/harnessSlice";
 import { cockpitDiffSelected, cockpitFollowLatestSet } from "../store/slices/sessionsSlice";
 import {
+  deriveDesiredCockpitDiff,
   selectCockpitTaskPath,
   selectCockpitSessionFiles,
-  selectDesiredCockpitDiff,
+  selectCockpitSessionFilesIncludingHarness,
 } from "../store/selectors/cockpitSelectors";
 import { createTestStore } from "./factories/store";
 import type { RootState } from "../store/store";
@@ -123,7 +124,7 @@ describe("selectCockpitTaskPath", () => {
 });
 
 // ---------------------------------------------------------------------------
-// selectCockpitSessionFiles / selectDesiredCockpitDiff
+// selectCockpitSessionFiles / deriveDesiredCockpitDiff
 // ---------------------------------------------------------------------------
 
 describe("selectCockpitSessionFiles", () => {
@@ -162,18 +163,57 @@ describe("selectCockpitSessionFiles", () => {
     expect(files[0].editCount).toBe(2);
     expect(files[0].edits.map((edit) => edit.before)).toEqual(["a", "b"]);
   });
+
+  it("filters root harness/task-state edits by default while retaining repos/** paths", () => {
+    const store = seedTurns(createStore(), [
+      { path: "/ws/epics/E0007/T001-test/v1/checklist.md", editCount: 2 },
+      { path: "/ws/repos/km-repo-tasks/epics/E0007/T001-test/v1/checklist.md", editCount: 3 },
+      { path: "/ws/repos/repohub-gui/src/App.tsx", editCount: 1 },
+    ]);
+
+    const files = selectCockpitSessionFiles(store.getState() as RootState);
+    expect(files.map((file) => file.path)).toEqual([
+      "/ws/repos/km-repo-tasks/epics/E0007/T001-test/v1/checklist.md",
+      "/ws/repos/repohub-gui/src/App.tsx",
+    ]);
+    expect(files.reduce((total, file) => total + file.editCount, 0)).toBe(4);
+  });
+
+  it("can opt in to root harness/task-state edits for Cockpit Diff", () => {
+    const store = seedTurns(createStore(), [
+      { path: "/ws/epics/E0007/T001-test/v1/checklist.md", editCount: 2 },
+      { path: "/ws/repos/km-repo-tasks/epics/E0007/T001-test/v1/checklist.md", editCount: 3 },
+      { path: "/ws/repos/repohub-gui/src/App.tsx", editCount: 1 },
+    ]);
+
+    const files = selectCockpitSessionFilesIncludingHarness(store.getState() as RootState);
+    expect(files.map((file) => file.path)).toEqual([
+      "/ws/repos/km-repo-tasks/epics/E0007/T001-test/v1/checklist.md",
+      "/ws/epics/E0007/T001-test/v1/checklist.md",
+      "/ws/repos/repohub-gui/src/App.tsx",
+    ]);
+    expect(files.reduce((total, file) => total + file.editCount, 0)).toBe(6);
+  });
 });
 
-describe("selectDesiredCockpitDiff", () => {
+function desiredCockpitDiff(store: EnhancedStore) {
+  const state = store.getState() as RootState;
+  return deriveDesiredCockpitDiff(
+    selectCockpitSessionFiles(state),
+    state.sessions.byId[1]?.cockpitDiffSelection ?? null,
+    state.sessions.byId[1]?.cockpitFollowLatest ?? true,
+  );
+}
+
+describe("deriveDesiredCockpitDiff", () => {
   it("returns null when no turns", () => {
     const store = createStore();
-    expect(selectDesiredCockpitDiff(store.getState() as RootState)).toBeNull();
+    expect(desiredCockpitDiff(store)).toBeNull();
   });
 
   it("auto-selects newest edited file when no current selection exists", () => {
     const store = seedTurns(createStore());
-    const state = store.getState() as RootState;
-    const result = selectDesiredCockpitDiff(state);
+    const result = desiredCockpitDiff(store);
     expect(result).toEqual({ path: "/a.ts" });
   });
 
@@ -184,8 +224,8 @@ describe("selectDesiredCockpitDiff", () => {
     const validSelection = { path: "/a.ts" };
     store.dispatch(cockpitDiffSelected({ sessionId: 1, selection: validSelection }));
 
-    // The selector should return the current selection (it's still valid)
-    const result = selectDesiredCockpitDiff(store.getState() as RootState);
+    // The selector helper should return the current selection (it's still valid)
+    const result = desiredCockpitDiff(store);
     expect(result).toEqual(validSelection);
   });
 
@@ -193,7 +233,7 @@ describe("selectDesiredCockpitDiff", () => {
     const store = seedTurns(createStore());
     store.dispatch(cockpitDiffSelected({ sessionId: 1, selection: { path: "x" } }));
 
-    const result = selectDesiredCockpitDiff(store.getState() as RootState);
+    const result = desiredCockpitDiff(store);
     expect(result).toEqual({ path: "/a.ts" });
   });
 
@@ -206,7 +246,7 @@ describe("selectDesiredCockpitDiff", () => {
       }),
     );
 
-    const result = selectDesiredCockpitDiff(store.getState() as RootState);
+    const result = desiredCockpitDiff(store);
     expect(result).toEqual({ path: "/a.ts" });
   });
 
@@ -239,7 +279,7 @@ describe("selectDesiredCockpitDiff", () => {
       }),
     );
 
-    expect(selectDesiredCockpitDiff(store.getState() as RootState)).toEqual({ path: "/new.ts" });
+    expect(desiredCockpitDiff(store)).toEqual({ path: "/new.ts" });
   });
 
   it("keeps a manually pinned different file when follow-latest is disabled", () => {
@@ -268,7 +308,7 @@ describe("selectDesiredCockpitDiff", () => {
       }),
     );
 
-    expect(selectDesiredCockpitDiff(store.getState() as RootState)).toEqual(oldSelection);
+    expect(desiredCockpitDiff(store)).toEqual(oldSelection);
   });
 
   it("follows a manually pinned file when a newer diff for the same path arrives", () => {
@@ -301,6 +341,6 @@ describe("selectDesiredCockpitDiff", () => {
       }),
     );
 
-    expect(selectDesiredCockpitDiff(store.getState() as RootState)).toEqual({ path: "/same.ts" });
+    expect(desiredCockpitDiff(store)).toEqual({ path: "/same.ts" });
   });
 });
