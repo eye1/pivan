@@ -47,6 +47,7 @@ export function useActivityAutoScroll({
   const enabledRef = useRef(enabled);
   const isRunningRef = useRef(isRunning);
   const pendingAutoScrollFrameRef = useRef<number | null>(null);
+  const pendingAutoScrollSettleFrameRef = useRef<number | null>(null);
   const clearProgrammaticScrollFrameRef = useRef<number | null>(null);
   const lastObservedScrollHeightRef = useRef(0);
   const lastObservedClientHeightRef = useRef(0);
@@ -67,6 +68,10 @@ export function useActivityAutoScroll({
     if (pendingAutoScrollFrameRef.current !== null) {
       window.cancelAnimationFrame(pendingAutoScrollFrameRef.current);
       pendingAutoScrollFrameRef.current = null;
+    }
+    if (pendingAutoScrollSettleFrameRef.current !== null) {
+      window.cancelAnimationFrame(pendingAutoScrollSettleFrameRef.current);
+      pendingAutoScrollSettleFrameRef.current = null;
     }
   }, []);
 
@@ -112,6 +117,11 @@ export function useActivityAutoScroll({
     pendingAutoScrollFrameRef.current = window.requestAnimationFrame(() => {
       pendingAutoScrollFrameRef.current = null;
       scrollActivityFeedToBottom();
+      if (!enabledRef.current || !autoScrollRef.current || !documentAllowsAutoFollow()) return;
+      pendingAutoScrollSettleFrameRef.current = window.requestAnimationFrame(() => {
+        pendingAutoScrollSettleFrameRef.current = null;
+        scrollActivityFeedToBottom();
+      });
     });
   }, [scrollActivityFeedToBottom]);
 

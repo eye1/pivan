@@ -299,6 +299,34 @@ describe("PiHarnessPanel — scroll policy", () => {
     expect(scrollTop.getValue()).toBe(1100);
   });
 
+  it("rechecks one frame later for late WebKit layout growth while pinned", async () => {
+    const { store } = renderPanel({ sessionStatus: "running", isRunning: true });
+    const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+
+    setFeedMetrics(feed, 1000, 500);
+    const scrollTop = trackFeedScrollTop(feed, 500);
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+    scrollTop.setter.mockClear();
+
+    act(() => {
+      store.dispatch(textReceived({ sessionId: "s1", delta: "streamed output" }));
+    });
+    await act(async () => {
+      await flushAnimationFrames(1);
+    });
+    expect(scrollTop.setter).not.toHaveBeenCalled();
+
+    setFeedMetrics(feed, 1600, 500);
+    await act(async () => {
+      await flushAnimationFrames(1);
+    });
+
+    expect(scrollTop.setter).toHaveBeenCalledTimes(1);
+    expect(scrollTop.getValue()).toBe(1100);
+  });
+
   it("does not schedule auto-follow writes while the document is hidden", async () => {
     const originalVisibility = document.visibilityState;
     Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });

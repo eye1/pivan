@@ -20,6 +20,15 @@ function truncatePromptPreview(text: string, maxChars = 180): string {
   return `${normalized.slice(0, maxChars).trimEnd()}…`;
 }
 
+const THINKING_REDACTION_COMMENT_PATTERN = /<!--\s*(?:[—–-]+\s*)?-*>/g;
+
+function cleanThinkingText(text: string): string {
+  return text
+    .replace(THINKING_REDACTION_COMMENT_PATTERN, "")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
 // ── Entry props ──
 
 export interface EntryProps {
@@ -85,13 +94,14 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         </details>
       );
 
-    case "thinking":
+    case "thinking": {
+      const thinkingText = cleanThinkingText(entry.delta);
       if (isStreaming) {
         return (
           <details open={!collapsed} className="pi-entry-collapsible pi-entry-thinking">
             <summary className="pi-entry-summary">💭 Thinking</summary>
             <div className="pi-entry-body">
-              <pre className="pi-entry-pre">{entry.delta}</pre>
+              <pre className="pi-entry-pre">{thinkingText}</pre>
             </div>
           </details>
         );
@@ -104,7 +114,7 @@ export const ActivityEntry = React.memo(function ActivityEntry({
             summary="💭 Thinking"
           >
             <PiTextBody
-              text={entry.delta}
+              text={thinkingText}
               renderMarkdown={renderMarkdown}
               onOpenMarkdownLink={onOpenMarkdownLink}
             />
@@ -115,12 +125,13 @@ export const ActivityEntry = React.memo(function ActivityEntry({
         <details open className="pi-entry-collapsible pi-entry-thinking">
           <summary className="pi-entry-summary">💭 Thinking</summary>
           <PiTextBody
-            text={entry.delta}
+            text={thinkingText}
             renderMarkdown={renderMarkdown}
             onOpenMarkdownLink={onOpenMarkdownLink}
           />
         </details>
       );
+    }
 
     case "tool-use": {
       // Latest AI can force tool details open while the session feed keeps older tools lazy/collapsed.

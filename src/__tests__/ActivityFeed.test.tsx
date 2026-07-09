@@ -732,6 +732,23 @@ describe("ActivityFeed", () => {
     expect(container.querySelectorAll(".pi-entry-pre")).toHaveLength(1);
   });
 
+  it("hides redaction-looking HTML comment artifacts in thinking output", () => {
+    const log: PiRpcActivityEntry[] = [
+      {
+        type: "thinking",
+        delta: "<!-- —>\nConfirming auto-commit for state changes",
+        ts: 5,
+        complete: true,
+      },
+    ];
+
+    const { container, getByText } = renderFeed(log, false);
+
+    expect(getByText("Confirming auto-commit for state changes")).toBeTruthy();
+    expect(container.textContent).not.toContain("<!--");
+    expect(container.textContent).not.toContain("—>");
+  });
+
   it("keeps loose markdown lists compact in completed assistant output", () => {
     const log: PiRpcActivityEntry[] = [
       {
