@@ -46,7 +46,6 @@ import { TabEditorPane } from "./TabEditorPane";
 import { KanbanBoardPane, type KanbanFilterToolbarState } from "../components/KanbanBoardPane";
 import { AboutDialog } from "../components/AboutDialog";
 import { AppSettingsModal } from "../components/AppSettingsModal";
-import { GuidedCreateTaskModal } from "../components/GuidedCreateTaskModal";
 import { HarnessDivergenceIndicator } from "../components/HarnessDivergenceIndicator";
 import { ManualPiSessionDialog } from "../components/ManualPiSessionDialog";
 import {
@@ -72,7 +71,6 @@ import {
 } from "../store/selectors/ciMonitorSelectors";
 import { onShowAbout } from "../services/about";
 import { startGuidedCreateTaskSession } from "../store/thunks/guidedTaskCreationThunks";
-import type { GuidedCreateTaskIntake } from "../lib/guidedTaskCreation";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 import {
   buildEpicAssistantPiSessionLabel,
@@ -259,7 +257,6 @@ export function EditorArea() {
   });
   const [showAbout, setShowAbout] = useState(false);
   const [showAppSettings, setShowAppSettings] = useState(false);
-  const [showGuidedCreateTask, setShowGuidedCreateTask] = useState(false);
   const [showManualPiSession, setShowManualPiSession] = useState(false);
   const [showHarnessSyncRepairSession, setShowHarnessSyncRepairSession] = useState(false);
   const [showLocalHarnessCheckRepairSession, setShowLocalHarnessCheckRepairSession] =
@@ -359,10 +356,6 @@ export function EditorArea() {
     setKanbanAnchor(null);
   }, []);
 
-  const openGuidedCreateTask = useCallback(() => {
-    setShowGuidedCreateTask(true);
-  }, []);
-
   const handleNewPiSession = useCallback(() => {
     setShowManualPiSession(true);
   }, []);
@@ -376,7 +369,20 @@ export function EditorArea() {
   }, []);
 
   const startManualPiSession = useCallback(
-    ({ mode, overrides, epic }: NewPiSessionModeDialogStart) => {
+    async ({ mode, overrides, epic, guidedCreateTaskIntake }: NewPiSessionModeDialogStart) => {
+      if (mode === "create-task") {
+        if (!guidedCreateTaskIntake) throw new Error("Create task intake is missing.");
+        await dispatch(
+          startGuidedCreateTaskSession({
+            intake: guidedCreateTaskIntake,
+            sessionOverrides: overrides,
+          }),
+        ).unwrap();
+        setShowManualPiSession(false);
+        hideKanbanBoard();
+        return;
+      }
+
       setShowManualPiSession(false);
       hideKanbanBoard();
       dispatch(sidebarViewChanged("pi-sessions"));
@@ -512,15 +518,10 @@ export function EditorArea() {
         handleNewPiSession();
         return;
       }
-      if ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key.toLowerCase() === "t") {
-        event.preventDefault();
-        event.stopPropagation();
-        openGuidedCreateTask();
-      }
     };
     window.addEventListener("keydown", handleKeyDown, { capture: true });
     return () => window.removeEventListener("keydown", handleKeyDown, { capture: true });
-  }, [handleCockpitOpen, handleNewPiSession, openGuidedCreateTask, openKanbanBoard]);
+  }, [handleCockpitOpen, handleNewPiSession, openKanbanBoard]);
 
   function openKanbanTask(task: TaskSummary) {
     void dispatch(openTaskByPath({ taskPath: task.path }));
@@ -539,13 +540,6 @@ export function EditorArea() {
     sessionOverrides?: KanbanStartSessionOverrides,
   ) {
     await dispatch(startKanbanSchedulerDispatcher({ task, hitlGates, sessionOverrides })).unwrap();
-  }
-
-  async function startGuidedTaskSession(
-    intake: GuidedCreateTaskIntake,
-    sessionOverrides?: PiSessionOverrides,
-  ) {
-    await dispatch(startGuidedCreateTaskSession({ intake, sessionOverrides })).unwrap();
   }
 
   async function resumeKanbanDispatcherForTask(task: TaskSummary) {
@@ -630,33 +624,6 @@ export function EditorArea() {
           ) : null}
 
           <div className="editor-toolbar-group">
-            {/* Guided task creation */}
-            <button
-              className={`editor-action-btn editor-action-btn--icon-shortcut${showGuidedCreateTask ? " active" : ""}`}
-              onClick={openGuidedCreateTask}
-              title="Create task (⌘⇧T)"
-              aria-label="Create task"
-            >
-              <svg
-                className="editor-create-task-icon"
-                viewBox="0 0 16 16"
-                width="14"
-                height="14"
-                aria-hidden="true"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.6"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <rect x="2.75" y="2.75" width="10.5" height="10.5" rx="2" />
-                <path d="M8 5.25v5.5M5.25 8h5.5" />
-              </svg>
-              <span className="editor-action-shortcut" aria-hidden="true">
-                ⌘⇧T
-              </span>
-            </button>
-
             <button
               className="editor-action-btn editor-action-btn--icon-shortcut"
               onClick={handleNewPiSession}
@@ -887,13 +854,6 @@ export function EditorArea() {
 
       {showAbout ? <AboutDialog onClose={() => setShowAbout(false)} /> : null}
       {showAppSettings ? <AppSettingsModal onClose={() => setShowAppSettings(false)} /> : null}
-      {showGuidedCreateTask ? (
-        <GuidedCreateTaskModal
-          workspace={workspaceSummary}
-          onCancel={() => setShowGuidedCreateTask(false)}
-          onStart={startGuidedTaskSession}
-        />
-      ) : null}
       {showManualPiSession ? (
         <NewPiSessionModeDialog
           workspace={workspaceSummary}

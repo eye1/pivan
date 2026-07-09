@@ -1,7 +1,13 @@
 import { useMemo, useRef, useState } from "react";
-import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
+import type { GuidedCreateTaskIntake, GuidedCreateTaskTemplateId } from "../lib/guidedTaskCreation";
+import {
+  GUIDED_CREATE_TASK_CATEGORIES,
+  GUIDED_CREATE_TASK_FRICTION_LOOKBACKS,
+  validateGuidedCreateTaskIntake,
+} from "../lib/guidedTaskCreation";
 import type { NewPiSessionMode } from "../lib/newPiSessionModes";
 import type { EpicSummary, WorkspaceSummary } from "../types";
+import { useModalEscapeClose } from "../hooks/useModalEscapeClose";
 import {
   PiSessionOverridesFieldset,
   type PiSessionOverrides,
@@ -12,12 +18,14 @@ export type NewPiSessionModeDialogStart = {
   mode: NewPiSessionMode;
   overrides?: PiSessionOverrides;
   epic?: EpicSummary;
+  guidedCreateTaskIntake?: GuidedCreateTaskIntake;
 };
 
 const MODE_LABELS: Record<NewPiSessionMode, string> = {
   plain: "Plain session",
   resume: "Resume existing session",
   "epic-assistant": "Epic assistant",
+  "create-task": "Create task",
 };
 
 export function NewPiSessionModeDialog({
@@ -29,7 +37,7 @@ export function NewPiSessionModeDialog({
   workspace: WorkspaceSummary | null;
   selectedEpicId?: string | null;
   onCancel: () => void;
-  onStart: (request: NewPiSessionModeDialogStart) => void;
+  onStart: (request: NewPiSessionModeDialogStart) => void | Promise<void>;
 }) {
   const epics = useMemo(() => workspace?.epics ?? [], [workspace?.epics]);
   const initialEpicId = useMemo(
@@ -38,31 +46,70 @@ export function NewPiSessionModeDialog({
     [epics, selectedEpicId],
   );
   const [mode, setMode] = useState<NewPiSessionMode>("plain");
-  const [epicId, setEpicId] = useState(initialEpicId);
+  const [assistantEpicId, setAssistantEpicId] = useState(initialEpicId);
+  const [createTaskIdea, setCreateTaskIdea] = useState("");
+  const [createTaskCategory, setCreateTaskCategory] =
+    useState<GuidedCreateTaskTemplateId>("general");
+  const [frictionLookbackSessions, setFrictionLookbackSessions] = useState<number>(10);
+  const [targetMode, setTargetMode] = useState<"existing" | "new">("existing");
+  const [createTaskEpicId, setCreateTaskEpicId] = useState("");
+  const [proposedEpicName, setProposedEpicName] = useState("");
   const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
 
   useModalEscapeClose(onCancel);
 
-  const selectedEpic = epics.find((epic) => epic.id === epicId) ?? null;
+  const selectedEpic = epics.find((epic) => epic.id === assistantEpicId) ?? null;
   const epicRequiredError =
     mode === "epic-assistant" && !selectedEpic
       ? "Choose an existing epic to start an epic assistant."
       : null;
-  const canStart = !starting && !epicRequiredError;
+  const createTaskIntake: GuidedCreateTaskIntake = useMemo(
+    () => ({
+      idea: createTaskIdea,
+      category: createTaskCategory,
+      frictionLookbackSessions:
+        createTaskCategory === "friction-scan" ? frictionLookbackSessions : undefined,
+      target:
+        targetMode === "existing"
+          ? { mode: "existing", epicId: createTaskEpicId }
+          : { mode: "new", proposedEpicName },
+    }),
+    [
+      createTaskCategory,
+      createTaskEpicId,
+      createTaskIdea,
+      frictionLookbackSessions,
+      proposedEpicName,
+      targetMode,
+    ],
+  );
+  const createTaskValidation = validateGuidedCreateTaskIntake(createTaskIntake, workspace);
+  const modeValidationErrors =
+    mode === "create-task" && !createTaskValidation.valid ? createTaskValidation.errors : [];
+  const canStart = !starting && !epicRequiredError && modeValidationErrors.length === 0;
 
   function chooseMode(nextMode: NewPiSessionMode) {
     setMode(nextMode);
+    setStartError(null);
   }
 
-  function handleSubmit() {
+  async function handleSubmit() {
     if (!canStart) return;
     setStarting(true);
-    onStart({
-      mode,
-      overrides: overridesRef.current?.buildOverrides(),
-      epic: mode === "epic-assistant" ? (selectedEpic ?? undefined) : undefined,
-    });
+    setStartError(null);
+    try {
+      await onStart({
+        mode,
+        overrides: overridesRef.current?.buildOverrides(),
+        epic: mode === "epic-assistant" ? (selectedEpic ?? undefined) : undefined,
+        guidedCreateTaskIntake: mode === "create-task" ? createTaskIntake : undefined,
+      });
+    } catch (error) {
+      setStartError(error instanceof Error ? error.message : String(error));
+      setStarting(false);
+    }
   }
 
   return (
@@ -125,6 +172,23 @@ export function NewPiSessionModeDialog({
               <small>Start a named long-lived assistant focused on one existing epic.</small>
             </span>
           </label>
+          <label className="new-pi-session-mode-option">
+            <input
+              type="radio"
+              name="new-pi-session-mode"
+              value="create-task"
+              checked={mode === "create-task"}
+              onChange={() => chooseMode("create-task")}
+              disabled={starting}
+            />
+            <span>
+              <strong>{MODE_LABELS["create-task"]}</strong>
+              <small>
+                Capture the current guided task intake, then start Pi clarification in the same
+                Create task session path.
+              </small>
+            </span>
+          </label>
         </fieldset>
 
         {mode === "epic-assistant" ? (
@@ -132,8 +196,8 @@ export function NewPiSessionModeDialog({
             Epic
             <select
               className="modal-input"
-              value={epicId}
-              onChange={(event) => setEpicId(event.target.value)}
+              value={assistantEpicId}
+              onChange={(event) => setAssistantEpicId(event.target.value)}
               disabled={starting || epics.length === 0}
             >
               <option value="">Choose an epic…</option>
@@ -146,22 +210,169 @@ export function NewPiSessionModeDialog({
           </label>
         ) : null}
 
+        {mode === "create-task" ? (
+          <div className="guided-create-task-inline-fields">
+            <p className="modal-help-text">
+              Capture the rough idea and choose where it belongs. Pi will clarify the details before
+              creating any task ticket.
+            </p>
+
+            <label className="modal-label" htmlFor="guided-task-category">
+              Task type
+              <select
+                id="guided-task-category"
+                className="modal-input"
+                value={createTaskCategory}
+                onChange={(event) =>
+                  setCreateTaskCategory(event.target.value as GuidedCreateTaskTemplateId)
+                }
+                disabled={starting}
+              >
+                <option value="general">General task (no template)</option>
+                {GUIDED_CREATE_TASK_CATEGORIES.map((quickCategory) => (
+                  <option key={quickCategory.id} value={quickCategory.id}>
+                    {quickCategory.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="modal-help-text guided-create-task-category-help">
+              {createTaskCategory === "general"
+                ? "Use the standard guided task flow for any ticket that does not fit a quick template."
+                : (GUIDED_CREATE_TASK_CATEGORIES.find(
+                    (quickCategory) => quickCategory.id === createTaskCategory,
+                  )?.description ?? "")}
+            </p>
+
+            {createTaskCategory === "friction-scan" ? (
+              <label className="modal-label" htmlFor="guided-task-friction-lookback">
+                Recent Pi session lookback
+                <select
+                  id="guided-task-friction-lookback"
+                  className="modal-input"
+                  value={frictionLookbackSessions}
+                  onChange={(event) => setFrictionLookbackSessions(Number(event.target.value))}
+                  disabled={starting}
+                >
+                  {GUIDED_CREATE_TASK_FRICTION_LOOKBACKS.map((lookback) => (
+                    <option key={lookback} value={lookback}>
+                      Last {lookback} sessions
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+
+            <label className="modal-label" htmlFor="guided-task-idea">
+              Rough idea
+            </label>
+            <textarea
+              id="guided-task-idea"
+              className="modal-textarea guided-create-task-idea"
+              value={createTaskIdea}
+              onChange={(event) => setCreateTaskIdea(event.target.value)}
+              placeholder="Describe the task in your own words…"
+              rows={6}
+              disabled={starting}
+            />
+
+            <fieldset className="guided-create-task-fieldset">
+              <legend>Target</legend>
+              <label className="guided-create-task-radio">
+                <input
+                  type="radio"
+                  name="guided-task-target"
+                  checked={targetMode === "existing"}
+                  onChange={() => setTargetMode("existing")}
+                  disabled={starting}
+                />
+                Existing epic
+              </label>
+              <label className="guided-create-task-radio">
+                <input
+                  type="radio"
+                  name="guided-task-target"
+                  checked={targetMode === "new"}
+                  onChange={() => setTargetMode("new")}
+                  disabled={starting}
+                />
+                New epic
+              </label>
+            </fieldset>
+
+            {targetMode === "existing" ? (
+              <label className="modal-label">
+                Epic
+                <select
+                  className="modal-input"
+                  value={createTaskEpicId}
+                  onChange={(event) => setCreateTaskEpicId(event.target.value)}
+                  disabled={!workspace || starting}
+                >
+                  <option value="">Choose an epic…</option>
+                  {workspace?.epics.map((epic) => (
+                    <option key={epic.path} value={epic.id}>
+                      {epic.id} — {epic.slug}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : (
+              <label className="modal-label">
+                Proposed new epic name
+                <input
+                  className="modal-input"
+                  value={proposedEpicName}
+                  onChange={(event) => setProposedEpicName(event.target.value)}
+                  placeholder="Short name or goal for the new epic"
+                  disabled={starting}
+                />
+              </label>
+            )}
+
+            {targetMode === "new" ? (
+              <p className="guided-create-task-warning">
+                New epic requests start as clarification and may stop for a canonical epic-creation
+                handoff.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+
         <PiSessionOverridesFieldset
           ref={overridesRef}
           disabled={starting}
           legend="Optional Pi session overrides"
-          modelPickerTitle="Choose session model"
-          thinkingPickerTitle="Choose session thinking"
+          modelPickerTitle={
+            mode === "create-task" ? "Choose Create task model" : "Choose session model"
+          }
+          thinkingPickerTitle={
+            mode === "create-task" ? "Choose Create task thinking" : "Choose session thinking"
+          }
           className="manual-pi-session-overrides"
         />
         <p className="modal-help-text manual-pi-session-overrides-help">
-          No override is selected by default; App Settings defaults still apply when unset.
+          {mode === "create-task"
+            ? "Overrides apply only to this clarification session, not the eventual task ticket."
+            : "No override is selected by default; App Settings defaults still apply when unset."}
         </p>
 
         {epicRequiredError ? (
           <p className="modal-error" role="alert">
             {epicRequiredError}
           </p>
+        ) : null}
+        {modeValidationErrors.length > 0 ? (
+          <ul className="modal-error-list" role="alert">
+            {modeValidationErrors.map((validationError) => (
+              <li key={validationError}>{validationError}</li>
+            ))}
+          </ul>
+        ) : null}
+        {startError ? (
+          <div className="modal-error" role="alert">
+            {startError}
+          </div>
         ) : null}
 
         <div className="modal-actions">
@@ -171,10 +382,14 @@ export function NewPiSessionModeDialog({
           <button
             type="button"
             className="primary-button"
-            onClick={handleSubmit}
+            onClick={() => void handleSubmit()}
             disabled={!canStart}
           >
-            {starting ? "Starting…" : `Start ${MODE_LABELS[mode].toLowerCase()}`}
+            {starting
+              ? "Starting…"
+              : mode === "create-task"
+                ? "Proceed"
+                : `Start ${MODE_LABELS[mode].toLowerCase()}`}
           </button>
         </div>
       </div>

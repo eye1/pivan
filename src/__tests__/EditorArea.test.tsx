@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { configureStore } from "@reduxjs/toolkit";
 import React from "react";
 import { renderWithProviders } from "./test-utils";
@@ -23,11 +23,13 @@ const {
   mockKanbanFilterToggle,
   mockCiIndicatorOpenUrl,
   mockOpenPiSession,
+  mockTauriInvoke,
 } = vi.hoisted(() => ({
   mockRequestHarnessGitCleanup: vi.fn(),
   mockKanbanFilterToggle: vi.fn(),
   mockCiIndicatorOpenUrl: vi.fn(() => Promise.resolve()),
   mockOpenPiSession: vi.fn(() => "pi-session-test"),
+  mockTauriInvoke: vi.fn(),
 }));
 
 // ---------------------------------------------------------------------------
@@ -56,7 +58,7 @@ function createTestStore(initialState: Record<string, unknown> = {}) {
 // ---------------------------------------------------------------------------
 
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: vi.fn(() => Promise.resolve()),
+  invoke: mockTauriInvoke,
 }));
 
 vi.mock("@tauri-apps/plugin-opener", () => ({
@@ -291,6 +293,17 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
 describe("EditorArea component", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockTauriInvoke.mockImplementation((command: string) => {
+      if (command === "pi_rpc_start_session") return Promise.resolve(42);
+      if (command === "pi_rpc_get_available_models_snapshot")
+        return Promise.resolve({ models: [] });
+      if (command === "pi_rpc_get_settings_snapshot") {
+        return Promise.resolve({
+          settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
+        });
+      }
+      return Promise.resolve();
+    });
   });
 
   it("renders Kanban board as the default surface when no tabs are open", () => {
@@ -563,7 +576,6 @@ describe("EditorArea component", () => {
 
     expect(actionTitles).toEqual([
       "Refresh content",
-      "Create task (⌘⇧T)",
       "New Pi Session (⌘⇧N)",
       "Filters",
       "Open live cockpit (⌘5)",
@@ -584,7 +596,7 @@ describe("EditorArea component", () => {
 
     expect(groupTitles).toEqual([
       ["Refresh content"],
-      ["Create task (⌘⇧T)", "New Pi Session (⌘⇧N)", "Filters"],
+      ["New Pi Session (⌘⇧N)", "Filters"],
       ["Open live cockpit (⌘5)", "Open Kanban board (⌘6)"],
       ["Start dictation (F5)", "App Settings", "About Pivan"],
       [],
@@ -598,13 +610,7 @@ describe("EditorArea component", () => {
       "Open live cockpit (⌘5)",
       "Open Kanban board (⌘6)",
     ]);
-    const createTaskButton = screen.getByTitle("Create task (⌘⇧T)");
-    expect(createTaskButton).toHaveAttribute("aria-label", "Create task");
-    expect(createTaskButton).not.toHaveTextContent("+T");
-    expect(createTaskButton.querySelector(".editor-create-task-icon")).toBeTruthy();
-    expect(createTaskButton.querySelector(".editor-action-shortcut")?.textContent?.trim()).toBe(
-      "⌘⇧T",
-    );
+    expect(screen.queryByTitle("Create task (⌘⇧T)")).toBeNull();
 
     const newPiButton = screen.getByTitle("New Pi Session (⌘⇧N)");
     expect(newPiButton).toHaveAttribute("aria-label", "New Pi Session");
@@ -767,13 +773,14 @@ describe("EditorArea component", () => {
     expect(container.querySelector("button.workspace-ci-indicator")).toBeNull();
   });
 
-  it("opens the Create task modal with the ⌘⇧T shortcut", async () => {
+  it("does not open Create task directly with the deprecated ⌘⇧T shortcut", async () => {
     const store = createTestStore(makeTabStoreState([]));
     renderEditorArea(store);
 
     fireEvent.keyDown(window, { key: "t", metaKey: true, shiftKey: true });
 
-    expect(await screen.findByRole("dialog", { name: "Create task" })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
   });
 
   it("opens the New Pi Session mode dialog with the toolbar button and ⌘⇧N shortcut", async () => {
@@ -788,6 +795,7 @@ describe("EditorArea component", () => {
     expect(screen.getByLabelText(/Plain session/)).toBeChecked();
     expect(screen.getByLabelText(/Resume existing session/)).toBeTruthy();
     expect(screen.getByLabelText(/Epic assistant/)).toBeTruthy();
+    expect(screen.getByLabelText(/Create task/)).toBeTruthy();
     expect(mockOpenPiSession).not.toHaveBeenCalled();
 
     // Cancel the dialog
@@ -807,6 +815,61 @@ describe("EditorArea component", () => {
     await waitFor(() =>
       expect(mockOpenPiSession).toHaveBeenCalledWith({ showCockpit: true, overrides: undefined }),
     );
+    expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
+    expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
+    expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
+  it("starts Create task mode from the unified dialog with inline intake", async () => {
+    const state = makeTabStoreState([]);
+    state.workspace.summary = {
+      root: "/ws",
+      epics: [
+        {
+          id: "E0007",
+          slug: "repohub-gui",
+          path: "/ws/epics/E0007-repohub-gui",
+          statusText: "🟡 In progress",
+          tasks: [],
+        },
+      ],
+      repos: [],
+    };
+    const store = createTestStore(state);
+    renderEditorArea(store);
+
+    fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
+    const dialog = await screen.findByRole("dialog", { name: "New Pi Session" });
+    fireEvent.click(within(dialog).getByLabelText(/Create task/));
+
+    expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
+    expect(screen.getByText(/standard guided task flow/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Task type")).toBeInTheDocument();
+    expect(screen.getByLabelText("Rough idea")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: "Optional Pi session overrides" })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Task type"), {
+      target: { value: "improve-documentation" },
+    });
+    fireEvent.change(screen.getByLabelText("Epic"), { target: { value: "E0007" } });
+    fireEvent.change(screen.getByLabelText("Rough idea"), {
+      target: { value: "Clarify unified Create task intake." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Proceed" }));
+
+    await waitFor(() =>
+      expect(mockTauriInvoke).toHaveBeenCalledWith(
+        "pi_rpc_start_session",
+        expect.objectContaining({ sessionId: expect.stringMatching(/^guided-create-task-/) }),
+      ),
+    );
+    expect(mockTauriInvoke).toHaveBeenCalledWith(
+      "pi_rpc_send_input",
+      expect.objectContaining({
+        message: expect.stringContaining("Clarify unified Create task intake."),
+      }),
+    );
+    expect(mockOpenPiSession).not.toHaveBeenCalled();
     expect(store.getState().uiPrefs.sidebarView).toBe("pi-sessions");
     expect(store.getState().uiPrefs.activeCockpitRailPanel).toBe("session");
     expect(store.getState().tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
