@@ -3471,6 +3471,9 @@ print(f"synced {epic} {task}")
 
     #[test]
     fn test_list_all_git_changes_from_root_all_clean() {
+        let _env_guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
         let workspace = init_workspace(true);
 
         let statuses = list_all_git_changes_from_root(workspace.path()).unwrap();
@@ -3480,6 +3483,9 @@ print(f"synced {epic} {task}")
 
     #[test]
     fn test_list_all_git_changes_from_root_one_dirty_nested_repo() {
+        let _env_guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
         let workspace = init_workspace(true);
         let repo_path = init_nested_repo(workspace.path(), "km-payment");
         fs::write(repo_path.join("src/main.ts"), "console.log('dirty');\n").unwrap();
@@ -3505,6 +3511,9 @@ print(f"synced {epic} {task}")
 
     #[test]
     fn test_list_all_git_changes_from_root_multiple_dirty_repos_sorted() {
+        let _env_guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
         let workspace = init_workspace(true);
         let km_zeta = init_nested_repo(workspace.path(), "km-zeta");
         let km_alpha = init_nested_repo(workspace.path(), "km-alpha");
@@ -3532,6 +3541,9 @@ print(f"synced {epic} {task}")
 
     #[test]
     fn test_list_all_git_changes_from_root_includes_feature_worktree_roots() {
+        let _env_guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
         let workspace = init_workspace(true);
         let worktree_path = init_feature_worktree_repo(workspace.path(), "repohub-gui", "t152");
         fs::write(
@@ -3588,6 +3600,9 @@ print(f"synced {epic} {task}")
 
     #[test]
     fn test_list_all_git_changes_from_root_ignores_non_git_repos_dirs() {
+        let _env_guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
         let workspace = init_workspace(true);
         fs::create_dir_all(workspace.path().join("repos/not-a-repo/src")).unwrap();
         fs::write(
