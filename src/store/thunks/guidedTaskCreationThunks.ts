@@ -6,7 +6,12 @@ import {
 } from "../../lib/guidedTaskCreation";
 import { buildGuidedCreateTaskPrompt } from "../../promptTemplates/guidedCreateTaskPromptBuilder";
 import { formatError } from "../../lib/format";
-import { piRpcSendInput, piRpcSendRaw, piRpcStartSession } from "../../services/piRpc";
+import {
+  piRpcSendInput,
+  piRpcSendRaw,
+  piRpcSendRawAndWaitForResponse,
+  piRpcStartSession,
+} from "../../services/piRpc";
 import { applyDefaultPiModelPreference } from "../../lib/defaultPiModel";
 import { applyDefaultPiThinkingLevelPreference } from "../../lib/defaultPiThinking";
 import type { PiSessionOverrides } from "../../lib/piSessionOverrides";
@@ -27,16 +32,12 @@ import {
 } from "../slices/uiPrefsSlice";
 import type { RootState } from "../store";
 
-function sessionNameFor(intake: GuidedCreateTaskIntake, sessionId: string) {
+function sessionNameFor(intake: GuidedCreateTaskIntake) {
   const target =
     intake.target.mode === "existing"
       ? intake.target.epicId
-      : `new-epic-${intake.target.proposedEpicName
-          .replace(/[^a-z0-9]+/gi, "-")
-          .replace(/^-|-$/g, "")
-          .toLowerCase()}`;
-  const category = guidedCreateTaskCategoryLabel(intake).replace(/[^a-z0-9]+/gi, "-");
-  return `Create task ${category} ${target} ${sessionId}`.slice(0, 120);
+      : `new epic: ${intake.target.proposedEpicName}`;
+  return `Create task · ${guidedCreateTaskCategoryLabel(intake)} · ${target}`.slice(0, 120);
 }
 
 export const startGuidedCreateTaskSession = createAsyncThunk<
@@ -51,20 +52,17 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
 
       const rpcSessionId = createGuidedTaskSessionId();
       const prompt = buildGuidedCreateTaskPrompt({ intake, workspace });
-      const sessionName = sessionNameFor(intake, rpcSessionId);
-      const targetLabel =
-        intake.target.mode === "existing"
-          ? intake.target.epicId
-          : `new epic: ${intake.target.proposedEpicName}`;
+      const sessionName = sessionNameFor(intake);
 
       dispatch(sessionConnecting(rpcSessionId));
       const cockpitSessionId = await piRpcStartSession(rpcSessionId, undefined, {
         piHypaRuntimeCompressionEnabled: (getState() as RootState).uiPrefs
           .piHypaRuntimeCompressionEnabled,
       });
-      await piRpcSendRaw(
+      await piRpcSendRawAndWaitForResponse(
         rpcSessionId,
         JSON.stringify({ type: "set_session_name", name: sessionName }),
+        ["set_session_name"],
       );
 
       // Apply explicit per-session overrides before the initial prompt. When no
@@ -127,7 +125,7 @@ export const startGuidedCreateTaskSession = createAsyncThunk<
         piRpcSessionRegistered({
           cockpitSessionId,
           rpcSessionId,
-          label: `Create task · ${guidedCreateTaskCategoryLabel(intake)} · ${targetLabel}`,
+          label: sessionName,
         }),
       );
       dispatch(userLiveSessionChanged(cockpitSessionId));

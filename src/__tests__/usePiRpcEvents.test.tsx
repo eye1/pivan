@@ -113,6 +113,8 @@ function makeSetters(): PiRpcEventSetters {
     setTreeEntries: vi.fn(),
     setIsCompacting: vi.fn(),
     setCompactionLabel: vi.fn(),
+    setConfirmedSessionName: vi.fn(),
+    prepareSessionNameChange: vi.fn(),
     inputRef: { current: { focus: vi.fn() } as unknown as HTMLTextAreaElement },
   };
 }

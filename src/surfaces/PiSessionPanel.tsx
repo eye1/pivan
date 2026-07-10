@@ -24,6 +24,7 @@ import {
   piRpcCloseSession,
   piRpcSendRaw,
   piRpcSendInput,
+  piRpcSendRawAndWaitForResponse,
   piRpcSendRawAndWaitForResponsePayload,
 } from "../services/piRpc";
 import { applyDefaultPiModelPreference } from "../lib/defaultPiModel";
@@ -40,6 +41,7 @@ import {
 import { onDevBridgeCommand, reportDevBridgeResult } from "../services/devBridgeEvents";
 import type { PiSessionOverrides } from "../lib/piSessionOverrides";
 import { formatError } from "../lib/format";
+import { assertSuccessfulPiNameResponse } from "../lib/piSessionName";
 import { LIVE_COCKPIT_TAB_ID } from "../types";
 import { EmptyState } from "../sharedComponents";
 import {
@@ -87,19 +89,13 @@ function statusClass(status: string) {
   return "pi-session-tab-status-unknown";
 }
 
-function piRpcResponseErrorMessage(data: unknown): string | null {
-  if (!data || typeof data !== "object") return null;
-  const record = data as Record<string, unknown>;
-  const candidate = record.error ?? record.errorMessage ?? record.message;
-  return typeof candidate === "string" && candidate.trim() ? candidate.trim() : null;
-}
-
 function PiSessionHarnessStack({
   tabs,
   effectiveActivePiSessionId,
   focusCounter,
   renamePiSession,
   commandRenamePiSession,
+  generateDefaultSessionName,
   inputDraftsBySessionId,
   setInputDraftForSession,
 }: {
@@ -108,6 +104,7 @@ function PiSessionHarnessStack({
   focusCounter: number;
   renamePiSession: (sessionId: string, name: string) => void;
   commandRenamePiSession: (sessionId: string, name: string) => Promise<void>;
+  generateDefaultSessionName: () => string;
   inputDraftsBySessionId: Record<string, string>;
   setInputDraftForSession: (sessionId: string, value: string) => void;
 }) {
@@ -125,6 +122,8 @@ function PiSessionHarnessStack({
               focusCounter={isActive ? focusCounter : undefined}
               onRename={(name) => renamePiSession(tab.sessionId, name)}
               onCommandRename={(name) => commandRenamePiSession(tab.sessionId, name)}
+              defaultSessionName={tab.label}
+              generateDefaultSessionName={generateDefaultSessionName}
               draftText={inputDraftsBySessionId[tab.sessionId] ?? ""}
               onDraftTextChange={(value) => setInputDraftForSession(tab.sessionId, value)}
               isActive={isActive}
@@ -312,15 +311,16 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
         JSON.stringify({ type: "set_session_name", name: trimmedName }),
         ["set_session_name"],
       );
-      if (response.success === false) {
-        throw new Error(
-          piRpcResponseErrorMessage(response.data) ?? "Pi RPC rejected set_session_name",
-        );
-      }
+      assertSuccessfulPiNameResponse(response, "set_session_name");
       renamePiSession(sessionId, trimmedName);
     },
     [renamePiSession],
   );
+
+  const generateDefaultSessionName = useCallback(() => {
+    piTabCounter += 1;
+    return `Pi ${piTabCounter}`;
+  }, []);
 
   const openPiSession = useCallback(
     (options?: {
@@ -333,10 +333,10 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
     }) => {
       if (!workspaceRoot) return null;
       if (options?.showCockpit) showSessionCockpit();
-      piTabCounter += 1;
+      const generatedLabel = generateDefaultSessionName();
       const sid = `pi-session-${crypto.randomUUID()}`;
-      const label = options?.label?.trim() || `Pi ${piTabCounter}`;
-      const sessionName = options?.sessionName?.trim();
+      const label = options?.label?.trim() || options?.sessionName?.trim() || generatedLabel;
+      const sessionName = label;
       const initialPrompt = options?.initialPrompt?.trim();
       const openResumePicker = Boolean(options?.openResumePicker);
       const overrides = options?.overrides;
@@ -349,17 +349,21 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
         async (cockpitSessionId) => {
           const overrideWarnings: string[] = [];
 
-          if (sessionName) {
-            try {
-              await piRpcSendRaw(
-                sid,
-                JSON.stringify({ type: "set_session_name", name: sessionName }),
-              );
-            } catch (error) {
-              overrideWarnings.push(
-                `Session name could not be applied (${formatError(error, "set session name")}).`,
-              );
-            }
+          try {
+            await piRpcSendRawAndWaitForResponse(
+              sid,
+              JSON.stringify({ type: "set_session_name", name: sessionName }),
+              ["set_session_name"],
+            );
+          } catch (error) {
+            dispatch(
+              sessionError({
+                sessionId: sid,
+                message: formatError(error, "initialize Pi session name"),
+                quiet: false,
+              }),
+            );
+            return;
           }
 
           // Apply explicit per-session overrides before defaults, matching
@@ -423,7 +427,9 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
           setPiTabs((prev) =>
             prev.map((t) => (t.sessionId === sid ? { ...t, cockpitSessionId } : t)),
           );
-          dispatch(piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sid, label }));
+          dispatch(
+            piRpcSessionRegistered({ cockpitSessionId, rpcSessionId: sid, label: sessionName }),
+          );
           dispatch(userLiveSessionChanged(cockpitSessionId));
           dispatch(
             workspaceErrorSet(overrideWarnings.length > 0 ? overrideWarnings.join(" ") : null),
@@ -454,6 +460,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
       defaultPiModel,
       defaultPiThinkingLevel,
       dispatch,
+      generateDefaultSessionName,
       piHypaRuntimeCompressionEnabled,
       showSessionCockpit,
       workspaceRoot,
@@ -632,6 +639,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
               focusCounter={piFocusCounter}
               renamePiSession={renamePiSession}
               commandRenamePiSession={commandRenamePiSession}
+              generateDefaultSessionName={generateDefaultSessionName}
               inputDraftsBySessionId={inputDraftsBySessionId}
               setInputDraftForSession={setInputDraftForSession}
             />,

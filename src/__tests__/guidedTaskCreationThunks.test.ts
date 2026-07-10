@@ -18,6 +18,7 @@ import { LIVE_COCKPIT_TAB_ID } from "../types";
 
 const piRpcStartSessionMock = vi.hoisted(() => vi.fn());
 const piRpcSendRawMock = vi.hoisted(() => vi.fn());
+const piRpcSendRawAndWaitForResponseMock = vi.hoisted(() => vi.fn());
 const piRpcSendInputMock = vi.hoisted(() => vi.fn());
 const piRpcGetAvailableModelsSnapshotMock = vi.hoisted(() => vi.fn());
 const piRpcGetSettingsSnapshotMock = vi.hoisted(() => vi.fn());
@@ -25,6 +26,7 @@ const piRpcGetSettingsSnapshotMock = vi.hoisted(() => vi.fn());
 vi.mock("../services/piRpc", () => ({
   piRpcStartSession: piRpcStartSessionMock,
   piRpcSendRaw: piRpcSendRawMock,
+  piRpcSendRawAndWaitForResponse: piRpcSendRawAndWaitForResponseMock,
   piRpcSendInput: piRpcSendInputMock,
   piRpcGetAvailableModelsSnapshot: piRpcGetAvailableModelsSnapshotMock,
   piRpcGetSettingsSnapshot: piRpcGetSettingsSnapshotMock,
@@ -56,6 +58,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   piRpcStartSessionMock.mockResolvedValue(42);
   piRpcSendRawMock.mockResolvedValue(undefined);
+  piRpcSendRawAndWaitForResponseMock.mockResolvedValue(undefined);
   piRpcSendInputMock.mockResolvedValue(undefined);
   piRpcGetAvailableModelsSnapshotMock.mockResolvedValue({ models: [] });
   piRpcGetSettingsSnapshotMock.mockResolvedValue({
@@ -88,12 +91,13 @@ describe("startGuidedCreateTaskSession", () => {
       undefined,
       { piHypaRuntimeCompressionEnabled: false },
     );
-    expect(piRpcSendRawMock).toHaveBeenCalledWith(
+    expect(piRpcSendRawAndWaitForResponseMock).toHaveBeenCalledWith(
       "guided-create-task-20260615-230000Z",
       JSON.stringify({
         type: "set_session_name",
-        name: "Create task increase-test-coverage E0007 guided-create-task-20260615-230000Z",
+        name: "Create task · increase test coverage · E0007",
       }),
+      ["set_session_name"],
     );
     expect(piRpcSendInputMock).toHaveBeenCalledWith(
       "guided-create-task-20260615-230000Z",

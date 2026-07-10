@@ -693,7 +693,7 @@ describe("PiHarnessPanel — manual /resume task association", () => {
     ],
   });
 
-  it("associates a recognized resumed session with the cockpit task and tab label without sending an auto prompt", async () => {
+  it("associates a recognized resumed session with cockpit task context without overriding its Pi name", async () => {
     const onRename = vi.fn();
     mockScanWorkspace.mockResolvedValue(workspace);
     const { store } = renderPanel({ cockpitSessionId: 7, onRename });
@@ -725,7 +725,7 @@ describe("PiHarnessPanel — manual /resume task association", () => {
       JSON.stringify({ type: "resume_session", sessionPath: "/tmp/session.jsonl" }),
     );
     expect(mockSendInput).not.toHaveBeenCalled();
-    expect(onRename).toHaveBeenCalledWith("T356 pi-resume-task-cockpit-selection");
+    expect(onRename).not.toHaveBeenCalled();
     expect(store.getState().sessions.byId[7]?.taskPath).toBe(task.path);
     expect(store.getState().sessions.byId[7]?.cockpitChecklistPath).toBe(
       `${task.path}/v1/checklist.md`,

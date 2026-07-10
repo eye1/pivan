@@ -117,7 +117,21 @@ export async function piRpcSendRawAndWaitForResponse(
   expectedCommands: string[],
   timeoutMs = 10_000,
 ): Promise<void> {
-  await piRpcSendRawAndWaitForResponsePayload(sessionId, json, expectedCommands, timeoutMs);
+  const response = await piRpcSendRawAndWaitForResponsePayload(
+    sessionId,
+    json,
+    expectedCommands,
+    timeoutMs,
+  );
+  if (response.success === false) {
+    const record =
+      response.data && typeof response.data === "object"
+        ? (response.data as Record<string, unknown>)
+        : null;
+    const candidate = record?.error ?? record?.errorMessage ?? record?.message;
+    const detail = typeof candidate === "string" && candidate.trim() ? `: ${candidate.trim()}` : "";
+    throw new Error(`Pi RPC rejected ${response.command}${detail}`);
+  }
 }
 
 export function piRpcResolveSessionPath(sessionPath?: string | null): Promise<string | null> {

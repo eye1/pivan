@@ -61,6 +61,8 @@ export interface PiRpcEventSetters {
   setTreeEntries: (entries: TreeEntry[]) => void;
   setIsCompacting: (compacting: boolean) => void;
   setCompactionLabel: (label: string | null) => void;
+  setConfirmedSessionName: (name: string | null) => void;
+  prepareSessionNameChange: () => void;
   inputRef: MutableRefObject<HTMLTextAreaElement | null>;
 }
 

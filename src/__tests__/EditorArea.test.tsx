@@ -24,12 +24,14 @@ const {
   mockCiIndicatorOpenUrl,
   mockOpenPiSession,
   mockTauriInvoke,
+  mockTauriEventHandlers,
 } = vi.hoisted(() => ({
   mockRequestHarnessGitCleanup: vi.fn(),
   mockKanbanFilterToggle: vi.fn(),
   mockCiIndicatorOpenUrl: vi.fn(() => Promise.resolve()),
   mockOpenPiSession: vi.fn(() => "pi-session-test"),
   mockTauriInvoke: vi.fn(),
+  mockTauriEventHandlers: {} as Record<string, (event: { payload: unknown }) => void>,
 }));
 
 // ---------------------------------------------------------------------------
@@ -66,7 +68,12 @@ vi.mock("@tauri-apps/plugin-opener", () => ({
 }));
 
 vi.mock("@tauri-apps/api/event", () => ({
-  listen: vi.fn(() => Promise.resolve(() => {})),
+  listen: vi.fn((eventName: string, handler: (event: { payload: unknown }) => void) => {
+    mockTauriEventHandlers[eventName] = handler;
+    return Promise.resolve(() => {
+      delete mockTauriEventHandlers[eventName];
+    });
+  }),
 }));
 
 vi.mock("../hooks/useDictation", () => ({
@@ -293,13 +300,27 @@ function makeTabStoreState(tabs: OpenTab[], activeTabId: string | null = null) {
 describe("EditorArea component", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockTauriInvoke.mockImplementation((command: string) => {
+    Object.keys(mockTauriEventHandlers).forEach((key) => delete mockTauriEventHandlers[key]);
+    mockTauriInvoke.mockImplementation((command: string, args?: Record<string, unknown>) => {
       if (command === "pi_rpc_start_session") return Promise.resolve(42);
       if (command === "pi_rpc_get_available_models_snapshot")
         return Promise.resolve({ models: [] });
       if (command === "pi_rpc_get_settings_snapshot") {
         return Promise.resolve({
           settings: { thinkingLevels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
+        });
+      }
+      if (command === "pi_rpc_send_raw" && typeof args?.json === "string") {
+        const request = JSON.parse(args.json) as { type: string };
+        queueMicrotask(() => {
+          mockTauriEventHandlers["pi-rpc:response"]?.({
+            payload: {
+              sessionId: args.sessionId,
+              command: request.type,
+              success: true,
+              data: {},
+            },
+          });
         });
       }
       return Promise.resolve();

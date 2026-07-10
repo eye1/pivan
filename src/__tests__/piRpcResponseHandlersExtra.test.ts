@@ -23,6 +23,8 @@ function makeSetters(): PiRpcEventSetters {
     setTreeEntries: vi.fn(),
     setIsCompacting: vi.fn(),
     setCompactionLabel: vi.fn(),
+    setConfirmedSessionName: vi.fn(),
+    prepareSessionNameChange: vi.fn(),
     inputRef: { current: { focus: vi.fn() } as unknown as HTMLTextAreaElement },
   };
 }
@@ -44,6 +46,7 @@ describe("handlePiRpcResponse extra branches", () => {
           contextWindow: 200,
           cost: 1.25,
           messageCount: 7,
+          sessionName: "  Operator-owned name  ",
         },
       },
       sessionId: "sid-1",
@@ -56,6 +59,7 @@ describe("handlePiRpcResponse extra branches", () => {
     expect(setters.setSessionCost).toHaveBeenCalledWith(1.25);
     expect(setters.setTurnCount).toHaveBeenCalledWith(7);
     expect(setters.setContextPct).toHaveBeenCalledWith(25);
+    expect(setters.setConfirmedSessionName).toHaveBeenCalledWith("Operator-owned name");
 
     handlePiRpcResponse({
       payload: {
@@ -156,6 +160,7 @@ describe("handlePiRpcResponse extra branches", () => {
     expect(dispatch).toHaveBeenCalledWith(clearActivity("sid-1"));
     expect(dispatch).toHaveBeenCalledWith(turnIdle("sid-1"));
     expect(setters.setInputText).toHaveBeenCalledWith("");
+    expect(setters.prepareSessionNameChange).toHaveBeenCalledTimes(3);
     expect(setters.inputRef.current?.focus).toHaveBeenCalled();
 
     handlePiRpcResponse({

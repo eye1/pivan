@@ -60,7 +60,7 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendRawAndWaitForResponsePayload: vi.fn(async () => ({
     sessionId: "kanban-task-workflow-1",
     command: "get_state",
-    data: {},
+    data: { sessionName: "T207 preserved operator name" },
   })),
   piRpcSendInput: vi.fn(async () => undefined),
   piRpcGetAvailableModelsSnapshot: vi.fn(async () => ({ models: [] })),
@@ -151,7 +151,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockResolvedValue({
       sessionId: "kanban-task-workflow-1",
       command: "get_state",
-      data: {},
+      data: { sessionName: "T207 preserved operator name" },
     });
     vi.mocked(piRpcResolveSessionPath).mockResolvedValue(
       "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
@@ -521,13 +521,32 @@ describe("kanbanThunks — scheduler dispatchers", () => {
 
     const state = store.getState();
     expect(state.harness.liveCockpitSessionId).toBe(12);
-    expect(state.harness.piRpcSessionLabelByCockpitId[12]).toBe(
-      "T207 kanban-cockpit-open-resume-fixes",
-    );
+    expect(state.harness.piRpcSessionLabelByCockpitId[12]).toBe("T207 preserved operator name");
     expect(state.uiPrefs.sidebarView).toBe("pi-sessions");
     expect(state.uiPrefs.cockpitVisible).toBe(true);
     expect(state.uiPrefs.activeCockpitRailPanel).toBe("session");
     expect(state.tabs.activeTabId).toBe(LIVE_COCKPIT_TAB_ID);
+  });
+
+  it("persists a generated Pi N name when a resumed legacy session is unnamed", async () => {
+    vi.mocked(piRpcSendRawAndWaitForResponsePayload).mockResolvedValueOnce({
+      sessionId: "kanban-task-workflow-1-resume-2",
+      command: "get_state",
+      data: {},
+      success: true,
+    });
+    const store = createTestStore();
+
+    await (store.dispatch as AppDispatch)(
+      resumeKanbanSchedulerDispatcher({ task: task() }),
+    ).unwrap();
+
+    expect(piRpcSendRawAndWaitForResponse).toHaveBeenCalledWith(
+      "kanban-task-workflow-1-resume-2",
+      JSON.stringify({ type: "set_session_name", name: "Pi 12" }),
+      ["set_session_name"],
+    );
+    expect(store.getState().harness.piRpcSessionLabelByCockpitId[12]).toBe("Pi 12");
   });
 
   it("preserves explicit Kanban task context and loads cockpit task artifacts on Resume", async () => {

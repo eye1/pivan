@@ -207,21 +207,23 @@ Rust emits `file-changed`, `directory-changed`, and `git-metadata-changed` event
 
 Current frontend routes include:
 
-| Event/match                                                                                | Data action                                                                               |
-| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
-| Workspace file change eligible for native Pi git sync                                      | mark pending git sync path and schedule harness cleanup                                   |
-| `.git` metadata while diff surface is live                                                 | debounced `loadAllGitStatus({ background: true })` and selected diff reload               |
-| Open clean tab's file changed                                                              | refresh tab content from disk                                                             |
+| Event/match                                                                                  | Data action                                                                               |
+| -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| Workspace file change eligible for native Pi git sync                                        | mark pending git sync path and schedule harness cleanup                                   |
+| `.git` metadata while diff surface is live                                                   | debounced `loadAllGitStatus({ background: true })` and selected diff reload               |
+| Open clean tab's file changed                                                                | refresh tab content from disk                                                             |
 | Task artifacts (`checklist.md`, `trace.md`, `friction.md`, `plan.md`, `kanban.json`) changed | refresh workspace summary / live cockpit artifact content when loaded                     |
-| File changed while diff surface is live                                                    | debounced git status and selected diff reload                                             |
-| Directory changed under expanded project tree                                              | reload the affected directory                                                             |
-| `.lock` changed for live registered Pi RPC session                                         | remember/activate the task for that live session unless explicit Kanban context conflicts |
+| File changed while diff surface is live                                                      | debounced git status and selected diff reload                                             |
+| Directory changed under expanded project tree                                                | reload the affected directory                                                             |
+| `.lock` changed for live registered Pi RPC session                                           | remember/activate the task for that live session unless explicit Kanban context conflicts |
 
 A14 applies: watcher routes update workspace/tabs/git/session facts, not UI intent.
 
 ## Pi RPC event facts
 
 `usePiRpcEvents.ts` subscribes to typed Pi RPC events through service wrappers. It writes Pi runtime facts, harness session activity, diff records, cockpit content, and git-sync outcomes. It may notify users about git-sync issues. It must not open/close/activate tabs or cockpit; Pi session row clicks and cockpit controls are user gestures.
+
+Pi's persisted display name (`get_state.sessionName`) is the naming source of truth for a connected Pi session. The local Pi-tab label and `harness.piRpcSessionLabelByCockpitId` are projections updated through the confirmed-name callback: new sessions persist their human-friendly initial label first, successful app-owned renames refresh Pi state, and session-changing commands refresh state before an existing name is displayed. Task association and Kanban scheduler metadata may propose a brand-new session's initial name but must not rename resumed sessions. A legacy unnamed session receives a persisted generated `Pi N` name.
 
 ## localStorage persistence
 

@@ -27,13 +27,13 @@ import {
   compactHydrationFailed,
   compactHydrationStarted,
   compactHydrationSucceeded,
+  sessionError,
   type PiRpcActivityEntry,
 } from "../store/slices/piRpcSlice";
 
 import { formatError, formatRelativeTime } from "../lib/format";
 import { deriveResumedCockpitStateFromPiActivity } from "../lib/cockpitResume";
 import { inferTaskForResumedPiSession } from "../lib/piSessionTaskInference";
-import { formatTaskPiSessionLabel } from "../lib/piSessionTaskLabel";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
 import { diffRecordsUpserted } from "../store/slices/diffRecordsSlice";
 import { sessionActivityLoaded } from "../store/slices/harnessSlice";
@@ -70,6 +70,8 @@ interface PiHarnessPanelProps {
   focusCounter?: number;
   onRename?: (name: string) => void;
   onCommandRename?: (name: string) => Promise<void>;
+  defaultSessionName?: string;
+  generateDefaultSessionName?: () => string;
   draftText?: string;
   onDraftTextChange?: (value: string) => void;
   isActive?: boolean;
@@ -88,6 +90,8 @@ export function PiHarnessPanel({
   focusCounter,
   onRename,
   onCommandRename,
+  defaultSessionName,
+  generateDefaultSessionName,
   draftText,
   onDraftTextChange,
   isActive = true,
@@ -108,6 +112,8 @@ export function PiHarnessPanel({
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const pendingCockpitPromptRef = useRef<string | null>(null);
   const wasRunningOrCompactingRef = useRef(false);
+  const nameInitializationInFlightRef = useRef(false);
+  const sessionNameFallbackRef = useRef(defaultSessionName?.trim() ?? "");
 
   // ── Session-scoped data state (written by Pi RPC events only) ──
   // Keep this ownership local to the panel so RPC subscriptions do not depend on
@@ -290,6 +296,43 @@ export function PiHarnessPanel({
     inputRef.current?.focus();
   }, [userClosedModelPicker, userClosedResumePicker, userClosedTree, userClosedSettings]);
 
+  useEffect(() => {
+    const nextDefault = defaultSessionName?.trim();
+    if (nextDefault && !nameInitializationInFlightRef.current) {
+      sessionNameFallbackRef.current = nextDefault;
+    }
+  }, [defaultSessionName]);
+
+  const prepareSessionNameChange = useCallback(() => {
+    nameInitializationInFlightRef.current = false;
+    sessionNameFallbackRef.current =
+      generateDefaultSessionName?.().trim() || sessionNameFallbackRef.current;
+  }, [generateDefaultSessionName]);
+
+  const setConfirmedSessionName = useCallback(
+    (name: string | null) => {
+      if (name) {
+        nameInitializationInFlightRef.current = false;
+        onRename?.(name);
+        return;
+      }
+      const fallback = sessionNameFallbackRef.current;
+      if (!fallback || !onCommandRename || nameInitializationInFlightRef.current) return;
+      nameInitializationInFlightRef.current = true;
+      void onCommandRename(fallback).catch((error: unknown) => {
+        nameInitializationInFlightRef.current = false;
+        dispatch(
+          sessionError({
+            sessionId,
+            message: formatError(error, "initialize Pi session name"),
+            quiet: false,
+          }),
+        );
+      });
+    },
+    [dispatch, onCommandRename, onRename, sessionId],
+  );
+
   // ── Tauri event listeners (hook delegates transport and detailed routing) ──
   const rpcSetters = useMemo(
     (): PiRpcEventSetters => ({
@@ -316,9 +359,11 @@ export function PiHarnessPanel({
       },
       setIsCompacting,
       setCompactionLabel,
+      setConfirmedSessionName,
+      prepareSessionNameChange,
       inputRef,
     }),
-    [setInputText],
+    [prepareSessionNameChange, setConfirmedSessionName, setInputText],
   );
 
   usePiRpcEvents(
@@ -616,7 +661,6 @@ export function PiHarnessPanel({
                     entries: history.entries,
                   });
                   if (inferredTask) {
-                    onRename?.(formatTaskPiSessionLabel(inferredTask.task));
                     await dispatch(
                       processTaskActivatedForLivePiRpcSession({
                         sessionId: cockpitSessionId,

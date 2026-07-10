@@ -55,6 +55,8 @@ vi.mock("../services/piRpc", () => ({
   piRpcSendAnswer: vi.fn(() => Promise.resolve()),
   piRpcSendAbort: vi.fn(() => Promise.resolve()),
   piRpcSendRaw: (...args: unknown[]) => mockPiRpcSendRaw(...args),
+  piRpcSendRawAndWaitForResponse: (...args: unknown[]) =>
+    mockPiRpcSendRawAndWaitForResponsePayload(...args),
   piRpcSendRawAndWaitForResponsePayload: (...args: unknown[]) =>
     mockPiRpcSendRawAndWaitForResponsePayload(...args),
   piRpcGetAvailableModelsSnapshot: (...args: unknown[]) =>
@@ -436,25 +438,21 @@ describe("PiSessionPanel", () => {
       ),
     );
     const sessionId = mockPiRpcSendInput.mock.calls[0][0];
-    expect(mockPiRpcSendRaw).toHaveBeenCalledWith(
+    expect(mockPiRpcSendRawAndWaitForResponsePayload).toHaveBeenCalledWith(
       sessionId,
       JSON.stringify({ type: "set_session_name", name: "Harness sync repair" }),
+      ["set_session_name"],
     );
     expect(mockPiRpcSendRaw).toHaveBeenCalledWith(
       sessionId,
       JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
-    );
-    const nameCall = mockPiRpcSendRaw.mock.calls.findIndex(
-      ([sid, payload]) =>
-        sid === sessionId &&
-        payload === JSON.stringify({ type: "set_session_name", name: "Harness sync repair" }),
     );
     const modelCall = mockPiRpcSendRaw.mock.calls.findIndex(
       ([sid, payload]) =>
         sid === sessionId &&
         payload === JSON.stringify({ type: "set_model", provider: "openai", modelId: "gpt-5" }),
     );
-    expect(mockPiRpcSendRaw.mock.invocationCallOrder[nameCall]).toBeLessThan(
+    expect(mockPiRpcSendRawAndWaitForResponsePayload.mock.invocationCallOrder[0]).toBeLessThan(
       mockPiRpcSendInput.mock.invocationCallOrder[0],
     );
     expect(mockPiRpcSendRaw.mock.invocationCallOrder[modelCall]).toBeLessThan(
@@ -839,6 +837,7 @@ describe("PiSessionPanel", () => {
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
 
     await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
+    mockPiRpcSendRawAndWaitForResponsePayload.mockClear();
     const tab = screen.getByRole("tab");
     const label = tab.querySelector(".pi-session-tab-label");
     expect(label).toBeTruthy();
@@ -874,16 +873,16 @@ describe("PiSessionPanel", () => {
   });
 
   it("keeps the local Pi label unchanged when a /name RPC response fails", async () => {
+    const { store } = renderPiSessionPanel();
+    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
+
+    const textarea = await waitForActivePiTextarea();
     mockPiRpcSendRawAndWaitForResponsePayload.mockResolvedValueOnce({
       sessionId: "s1",
       command: "set_session_name",
       data: { error: "rename denied" },
       success: false,
     });
-    const { store } = renderPiSessionPanel();
-    fireEvent.click(screen.getByTitle("New Pi Harness Session"));
-
-    const textarea = await waitForActivePiTextarea();
     const originalLabel = screen
       .getByRole("tab")
       .querySelector(".pi-session-tab-label span:last-child")?.textContent;
@@ -912,6 +911,7 @@ describe("PiSessionPanel", () => {
     fireEvent.click(screen.getByTitle("New Pi Harness Session"));
 
     await waitFor(() => expect(screen.getByRole("tab")).toBeDefined());
+    mockPiRpcSendRawAndWaitForResponsePayload.mockClear();
     fireEvent.keyDown(screen.getByRole("tab"), { key: "F2" });
 
     expect(promptSpy).not.toHaveBeenCalled();

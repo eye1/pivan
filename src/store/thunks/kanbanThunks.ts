@@ -12,6 +12,7 @@ import {
 import { updateKanbanSchedulerSessionCostContent } from "../../lib/kanbanMetadataWriter";
 import { formatError } from "../../lib/format";
 import { formatTaskPiSessionLabel } from "../../lib/piSessionTaskLabel";
+import { assertSuccessfulPiNameResponse, confirmedPiSessionName } from "../../lib/piSessionName";
 import { applyDefaultPiModelPreference, formatPiModelLabel } from "../../lib/defaultPiModel";
 import { applyDefaultPiThinkingLevelPreference } from "../../lib/defaultPiThinking";
 import {
@@ -72,11 +73,7 @@ function formatDeadline(date = new Date()) {
   return formatTimestamp(new Date(date.getTime() + 30 * 60 * 1000));
 }
 
-function kanbanPiSessionName(task: TaskSummary, runId: string) {
-  return `${task.id} ${runId} ${task.slug}`;
-}
-
-function kanbanPiSessionTabLabel(task: TaskSummary) {
+function kanbanPiSessionName(task: TaskSummary, _runId: string) {
   return formatTaskPiSessionLabel(task);
 }
 
@@ -295,7 +292,7 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
 
       const rpcSessionId = `kanban-task-${runId}`;
       const sessionName = kanbanPiSessionName(task, runId);
-      const sessionLabel = kanbanPiSessionTabLabel(task);
+      const sessionLabel = sessionName;
       const prompt = buildSingleCardDispatcherPrompt({
         task,
         metadata: task.kanban ?? null,
@@ -311,9 +308,10 @@ export const startKanbanSchedulerDispatcher = createAsyncThunk<
           .piHypaRuntimeCompressionEnabled,
         sessionPath: deterministicSessionPath,
       });
-      await piRpcSendRaw(
+      await piRpcSendRawAndWaitForResponse(
         rpcSessionId,
         JSON.stringify({ type: "set_session_name", name: sessionName }),
+        ["set_session_name"],
       );
       const overrideWarnings: string[] = [];
       let executionModel: string;
@@ -512,8 +510,6 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
       const attempt = scheduler.attempt ?? 1;
       const controller = scheduler.controller ?? "gui-kanban-one-click";
       const previousPiSession = scheduler.piSession;
-      const sessionName = scheduler.piSessionName ?? kanbanPiSessionName(task, runId);
-      const sessionLabel = kanbanPiSessionTabLabel(task);
       const sessionPath = await piRpcResolveSessionPath(scheduler.piSessionPath);
       if (!sessionPath) {
         throw new Error(
@@ -529,10 +525,6 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
         piHypaRuntimeCompressionEnabled: (getState() as RootState).uiPrefs
           .piHypaRuntimeCompressionEnabled,
       });
-      await piRpcSendRaw(
-        rpcSessionId,
-        JSON.stringify({ type: "set_session_name", name: sessionName }),
-      );
       const history = await piRpcLoadSessionActivity(sessionPath);
       const autoPromptDecision = deriveKanbanResumeAutoPromptDecision(history.entries);
       dispatch(activityLoaded({ sessionId: rpcSessionId, entries: history.entries }));
@@ -541,6 +533,22 @@ export const resumeKanbanSchedulerDispatcher = createAsyncThunk<void, { task: Ta
         JSON.stringify({ type: "resume_session", sessionPath }),
         ["resume_session", "switch_session"],
       );
+      const stateResponse = await piRpcSendRawAndWaitForResponsePayload(
+        rpcSessionId,
+        JSON.stringify({ type: "get_state" }),
+        ["get_state"],
+      );
+      assertSuccessfulPiNameResponse(stateResponse, "get_state");
+      let sessionName = confirmedPiSessionName(stateResponse.data);
+      if (!sessionName) {
+        sessionName = `Pi ${cockpitSessionId}`;
+        await piRpcSendRawAndWaitForResponse(
+          rpcSessionId,
+          JSON.stringify({ type: "set_session_name", name: sessionName }),
+          ["set_session_name"],
+        );
+      }
+      const sessionLabel = sessionName;
       dispatch(sessionConnected(rpcSessionId));
       dispatch(
         piRpcSessionRegistered({

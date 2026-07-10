@@ -3,6 +3,7 @@ import { clearActivity, turnIdle } from "../store/slices/piRpcSlice";
 import type { AvailableModel, PiRpcResponsePayload, TreeEntry } from "../types/piRpc";
 import type { PiRpcEventSetters } from "./usePiRpcEvents";
 import { refreshPiRpcCommands, refreshPiRpcSessionSnapshot } from "../services/piRpcRefresh";
+import { confirmedPiSessionName } from "../lib/piSessionName";
 
 interface CommandEntry {
   name: string;
@@ -52,6 +53,7 @@ export function handlePiRpcResponse({
       contextWindow?: number;
       cost?: number;
       messageCount?: number;
+      sessionName?: string;
     };
     const modelLabel = formatModelLabel(state?.model);
     if (modelLabel) setters.setCurrentModel(modelLabel);
@@ -60,6 +62,7 @@ export function handlePiRpcResponse({
     const used = state?.tokensUsed ?? 0;
     const ctx = state?.contextWindow ?? 0;
     setters.setContextPct(ctx > 0 ? Math.round((used / ctx) * 100) : 0);
+    setters.setConfirmedSessionName(confirmedPiSessionName(state));
     return;
   }
 
@@ -91,13 +94,26 @@ export function handlePiRpcResponse({
     return;
   }
 
-  if (command === "resume_session" || command === "switch_session" || command === "new_session") {
-    if (command === "new_session") {
+  if (command === "set_session_name") {
+    refreshPiRpcSessionSnapshot(sessionId);
+    return;
+  }
+
+  if (
+    command === "resume_session" ||
+    command === "switch_session" ||
+    command === "new_session" ||
+    command === "clone" ||
+    command === "fork"
+  ) {
+    if (command === "new_session" || command === "clone" || command === "fork") {
       dispatch(clearActivity(sessionId));
     }
+    setters.prepareSessionNameChange();
     dispatch(turnIdle(sessionId));
     setters.setInputText("");
     setters.inputRef.current?.focus();
+    refreshPiRpcSessionSnapshot(sessionId);
     return;
   }
 
@@ -134,11 +150,6 @@ export function handlePiRpcResponse({
   if (command === "get_session_tree") {
     const tree = data as { entries?: TreeEntry[] };
     if (tree?.entries) setters.setTreeEntries(tree.entries);
-    return;
-  }
-
-  if (command === "clone") {
-    dispatch(clearActivity(sessionId));
     return;
   }
 

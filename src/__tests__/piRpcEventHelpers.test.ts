@@ -32,6 +32,8 @@ function makeSetters(): PiRpcEventSetters {
     setTreeEntries: vi.fn(),
     setIsCompacting: vi.fn(),
     setCompactionLabel: vi.fn(),
+    setConfirmedSessionName: vi.fn(),
+    prepareSessionNameChange: vi.fn(),
     inputRef: { current: null },
   };
 }
