@@ -118,6 +118,14 @@ function bucketSummary(bucket) {
   };
 }
 
+function footprintBucketSummary(bucket) {
+  return {
+    count: bucket?.count ?? 0,
+    totalKb: bucket?.totalKb ?? 0,
+    largestKb: bucket?.largestKb ?? 0,
+  };
+}
+
 export function summarizeSample(raw) {
   const memory = raw.memory ?? {};
   const dom = raw.dom ?? {};
@@ -127,6 +135,7 @@ export function summarizeSample(raw) {
     label: raw.label,
     cycle: raw.cycle ?? null,
     phase: raw.phase,
+    settleMs: raw.settleMs ?? null,
     capturedAt: raw.capturedAt,
     build: {
       version: about.version ?? null,
@@ -153,6 +162,16 @@ export function summarizeSample(raw) {
       directPiChildren: bucketSummary(memory.directPiChildren),
       defunctDirectPiChildren: memory.defunctDirectPiChildren ?? 0,
       otherDirectChildren: bucketSummary(memory.otherDirectChildren),
+      footprint: {
+        status: memory.footprintStatus ?? "not_collected",
+        totalKb: memory.footprintTotalKb ?? 0,
+        appKb: memory.appFootprintKb ?? 0,
+        ageMs: memory.footprintAgeMs ?? null,
+        durationMs: memory.footprintDurationMs ?? null,
+        webContent: footprintBucketSummary(memory.webContentFootprint),
+        webKitGpu: footprintBucketSummary(memory.webKitGpuFootprint),
+        webKitNetworking: footprintBucketSummary(memory.webKitNetworkingFootprint),
+      },
     },
     dom: {
       totalElements: dom.totalElements ?? 0,
@@ -170,6 +189,10 @@ export function summarizeSample(raw) {
       sessionsWithErrors: lifecycle.sessionsWithErrors ?? 0,
       registeredCockpitSessionCount: lifecycle.registeredCockpitSessionCount ?? 0,
       displayedPiTabCount: lifecycle.displayedPiTabCount ?? 0,
+      harnessSessionActivityCount: lifecycle.harnessSessionActivityCount ?? 0,
+      cockpitSessionRecordCount: lifecycle.cockpitSessionRecordCount ?? 0,
+      diffRecordCount: lifecycle.diffRecordCount ?? 0,
+      diffSessionIndexCount: lifecycle.diffSessionIndexCount ?? 0,
       activityLogEntryCount: lifecycle.activityLogEntryCount ?? 0,
       activityLogEstimatedChars: lifecycle.activityLogEstimatedChars ?? 0,
       activityLogTypeCounts: lifecycle.activityLogTypeCounts ?? [],
@@ -196,15 +219,56 @@ async function sample(baseUrl, label, extra = {}) {
   });
 }
 
+function longestCycleSamples(samples, phase) {
+  const byCycle = new Map();
+  for (const sample of samples.filter((candidate) => candidate.phase === phase)) {
+    if (sample.cycle === null || sample.cycle === undefined) continue;
+    const current = byCycle.get(sample.cycle);
+    if (!current || (sample.settleMs ?? -1) >= (current.settleMs ?? -1)) {
+      byCycle.set(sample.cycle, sample);
+    }
+  }
+  return [...byCycle.values()].sort((left, right) => left.cycle - right.cycle);
+}
+
 function stableSamples(samples) {
-  const settled = samples.filter((sample) => sample.phase === "settled");
-  return settled.length ? settled : samples.filter((sample) => sample.phase === "closed");
+  const settled = longestCycleSamples(samples, "settled");
+  return settled.length ? settled : longestCycleSamples(samples, "closed");
 }
 
 function metricValue(sample, metric) {
   if (metric === "webContentTotalRssKb") return sample.memory.webContent.totalRssKb;
   if (metric === "appRssKb") return sample.memory.appRssKb;
   return sample.memory.processTreeTotalRssKb;
+}
+
+function helperCountSignature(sample, metric) {
+  if (metric === "appRssKb") return null;
+  if (metric === "webContentTotalRssKb") return `${sample.memory.webContent.count}`;
+  return [
+    sample.memory.webContent.count,
+    sample.memory.webKitGpu.count,
+    sample.memory.webKitNetworking.count,
+  ].join("/");
+}
+
+function closedLifecycleReleased(sample) {
+  const lifecycle = sample.lifecycle ?? {};
+  const piSessions = sample.dom?.piSessions ?? {};
+  return [
+    lifecycle.piRpcSessionCount,
+    lifecycle.connectedPiRpcSessions,
+    lifecycle.runningPiRpcSessions,
+    lifecycle.activeQuestionCount,
+    lifecycle.registeredCockpitSessionCount,
+    lifecycle.displayedPiTabCount,
+    lifecycle.harnessSessionActivityCount,
+    lifecycle.cockpitSessionRecordCount,
+    lifecycle.diffRecordCount,
+    lifecycle.diffSessionIndexCount,
+    lifecycle.activityLogEntryCount,
+    piSessions.total,
+  ].every((value) => (value ?? 0) === 0);
 }
 
 export function classifyMemoryTrend(samples, options = {}) {
@@ -220,6 +284,22 @@ export function classifyMemoryTrend(samples, options = {}) {
       reason: "Need a baseline and at least two post-close settled samples.",
       points: points.length,
     };
+  }
+  if (options.requireStableHelperCounts) {
+    const signatures = [baseline, ...points]
+      .map((sample) => helperCountSignature(sample, metric))
+      .filter((value) => value !== null);
+    if (new Set(signatures).size > 1) {
+      return {
+        classification: "contaminated-helper-set",
+        metric,
+        reason: `WebKit helper counts changed during the run (${[...new Set(signatures)].join(
+          " → ",
+        )}); RSS totals cannot be attributed to one app instance.`,
+        points: points.length,
+        helperCountSignatures: signatures,
+      };
+    }
   }
   const values = points.map((sample) => metricValue(sample, metric));
   const deltas = values.slice(1).map((value, index) => value - values[index]);
@@ -253,11 +333,23 @@ export function classifyMemoryTrend(samples, options = {}) {
       deltas,
     };
   }
-  if (maxDeltaWindowKb <= growthThresholdKb || Math.abs(netDeltaKb) <= growthThresholdKb) {
+  if (maxDeltaWindowKb <= growthThresholdKb) {
     return {
       classification: "plateau",
       metric,
       reason: `Settled samples stayed within the ${growthThresholdKb}KB conservative plateau window.`,
+      points: points.length,
+      netDeltaKb,
+      baselineDeltaKb,
+      maxDeltaWindowKb,
+      deltas,
+    };
+  }
+  if (baselineDeltaKb > growthThresholdKb && points.every(closedLifecycleReleased)) {
+    return {
+      classification: "leak-candidate",
+      metric,
+      reason: `Final longest-settled growth was ${baselineDeltaKb}KB above baseline after session, activity, DOM, and record counters returned to zero.`,
       points: points.length,
       netDeltaKb,
       baselineDeltaKb,
@@ -284,13 +376,35 @@ function fmtMb(kb) {
 }
 
 export function formatSampleTable(samples) {
-  const headers = ["cycle", "phase", "tree", "web", "gpu", "pi", "defunct", "dom", "activity"];
+  const headers = [
+    "cycle",
+    "phase",
+    "tree",
+    "web",
+    "web#",
+    "foot",
+    "webfp",
+    "gpu",
+    "gpu#",
+    "pi",
+    "defunct",
+    "dom",
+    "activity",
+  ];
   const rows = samples.map((sample) => [
     sample.cycle ?? "-",
     sample.phase,
     fmtMb(sample.memory.processTreeTotalRssKb),
     fmtMb(sample.memory.webContent.totalRssKb),
+    String(sample.memory.webContent.count),
+    sample.memory.footprint?.status === "available"
+      ? fmtMb(sample.memory.footprint.totalKb)
+      : "n/a",
+    sample.memory.footprint?.status === "available"
+      ? fmtMb(sample.memory.footprint.webContent.totalKb)
+      : "n/a",
     fmtMb(sample.memory.webKitGpu.totalRssKb),
+    String(sample.memory.webKitGpu.count),
     `${sample.memory.directPiChildren.count}/${fmtMb(sample.memory.directPiChildren.totalRssKb)}`,
     String(sample.memory.defunctDirectPiChildren),
     `${sample.dom.totalElements}/${sample.dom.hiddenElements}`,
@@ -364,8 +478,12 @@ async function main() {
   }
 
   const classification = {
-    processTree: classifyMemoryTrend(samples, options),
-    webContent: classifyMemoryTrend(samples, { ...options, metric: "webContentTotalRssKb" }),
+    processTree: classifyMemoryTrend(samples, { ...options, requireStableHelperCounts: true }),
+    webContent: classifyMemoryTrend(samples, {
+      ...options,
+      metric: "webContentTotalRssKb",
+      requireStableHelperCounts: true,
+    }),
     app: classifyMemoryTrend(samples, { ...options, metric: "appRssKb" }),
   };
   const report = {

@@ -156,6 +156,10 @@ function estimatedActivityChars(entry: PiRpcActivityEntry): number {
 function getLifecycleStats(
   piRpcSessions: Record<string, PiRpcSessionState>,
   registeredCockpitSessionIds: number[],
+  harnessSessionActivity: Record<number, unknown>,
+  cockpitSessionRecords: Record<number, unknown>,
+  diffRecordIds: string[],
+  diffSessionIndex: Record<number, string[]>,
 ) {
   const sessions = Object.values(piRpcSessions);
   const activityEntries = sessions.flatMap((session) => session.activityLog);
@@ -166,6 +170,11 @@ function getLifecycleStats(
     activeQuestionCount: sessions.filter((session) => session.activeQuestion).length,
     sessionsWithErrors: sessions.filter((session) => session.error).length,
     registeredCockpitSessionCount: registeredCockpitSessionIds.length,
+    displayedPiTabCount: registeredCockpitSessionIds.length,
+    harnessSessionActivityCount: Object.keys(harnessSessionActivity).length,
+    cockpitSessionRecordCount: Object.keys(cockpitSessionRecords).length,
+    diffRecordCount: diffRecordIds.length,
+    diffSessionIndexCount: Object.keys(diffSessionIndex).length,
     activityLogEntryCount: activityEntries.length,
     activityLogEstimatedChars: activityEntries.reduce(
       (total, entry) => total + estimatedActivityChars(entry),
@@ -250,6 +259,10 @@ export function useDevBridge() {
   const selectedDiffPath = useAppSelector(selectSelectedDiffPath);
   const piRpcSessions = useAppSelector((state) => state.piRpc.sessions);
   const registeredCockpitSessionIds = useAppSelector((state) => state.harness.piRpcSessionIds);
+  const harnessSessionActivity = useAppSelector((state) => state.harness.sessionActivity);
+  const cockpitSessionRecords = useAppSelector((state) => state.sessions.byId);
+  const diffRecordIds = useAppSelector((state) => state.diffRecords.order);
+  const diffSessionIndex = useAppSelector((state) => state.diffRecords.bySessionId);
 
   useEffect(() => {
     let cancelled = false;
@@ -373,7 +386,16 @@ export function useDevBridge() {
         case "get-dom-stats":
           return {
             ok: true,
-            dom: getDomStats(getLifecycleStats(piRpcSessions, registeredCockpitSessionIds)),
+            dom: getDomStats(
+              getLifecycleStats(
+                piRpcSessions,
+                registeredCockpitSessionIds,
+                harnessSessionActivity,
+                cockpitSessionRecords,
+                diffRecordIds,
+                diffSessionIndex,
+              ),
+            ),
           };
         case "get-about-info":
           return { ok: true, about: await getAboutInfo() };
@@ -493,8 +515,12 @@ export function useDevBridge() {
     };
   }, [
     activeTabId,
+    cockpitSessionRecords,
     cockpitVisible,
+    diffRecordIds,
+    diffSessionIndex,
     dispatch,
+    harnessSessionActivity,
     openTabs,
     piRpcSessions,
     registeredCockpitSessionIds,

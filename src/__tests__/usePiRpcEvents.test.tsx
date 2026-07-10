@@ -97,6 +97,7 @@ import {
   refreshPiRpcSettings,
   refreshPiRpcStats,
 } from "../services/piRpcRefresh";
+import { onPiRpcStatus } from "../services/piRpcEvents";
 
 function makeSetters(): PiRpcEventSetters {
   return {
@@ -766,6 +767,26 @@ describe("usePiRpcEvents", () => {
         message: "Pi git sync failed: fetch failed",
       }),
     );
+  });
+
+  it("cleans up a listener registration that resolves after unmount", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+    const lateUnlisten = vi.fn();
+    let resolveStatus!: (unlisten: () => void) => void;
+    const pendingStatus = new Promise<() => void>((resolve) => {
+      resolveStatus = resolve;
+    });
+    vi.mocked(onPiRpcStatus).mockReturnValueOnce(pendingStatus);
+
+    const { unmount } = renderHook(() =>
+      usePiRpcEvents("sid-1", null, pendingPromptRef, dispatch as never, setters),
+    );
+    unmount();
+    resolveStatus(lateUnlisten);
+    await flush();
+
+    expect(lateUnlisten).toHaveBeenCalledOnce();
   });
 
   it("cleans up registered listeners on unmount", async () => {

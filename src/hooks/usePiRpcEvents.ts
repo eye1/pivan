@@ -134,6 +134,9 @@ export function usePiRpcEvents(
     const listeners: UnlistenFn[] = [];
     let cancelled = false;
     let delayedGitSyncRetry: ReturnType<typeof setTimeout> | null = null;
+    const cleanupListeners = () => {
+      listeners.splice(0).forEach((unlisten) => unlisten());
+    };
     let compactionActive = false;
     /* Reset turn guards on session switch */
     turnActiveRef.current = false;
@@ -502,14 +505,21 @@ export function usePiRpcEvents(
         ),
       );
 
-      if (!cancelled) {
-        refreshPiRpcSessionSnapshot(sid);
-        refreshPiRpcCommands(sid);
-        refreshPiRpcSettings(sid);
+      if (cancelled) {
+        cleanupListeners();
+        return;
       }
+      refreshPiRpcSessionSnapshot(sid);
+      refreshPiRpcCommands(sid);
+      refreshPiRpcSettings(sid);
     };
 
-    void setupListeners();
+    void setupListeners().catch((error: unknown) => {
+      cleanupListeners();
+      if (!cancelled) {
+        console.warn("Failed to register Pi RPC listeners", error);
+      }
+    });
 
     return () => {
       flushBufferedStreams();
@@ -519,7 +529,7 @@ export function usePiRpcEvents(
         delayedGitSyncRetry = null;
       }
       clearScheduledStreamFlush();
-      listeners.forEach((u) => u());
+      cleanupListeners();
     };
   }, [sessionId, cockpitSessionId, pendingPromptPreviewRef, dispatch, setters, workspaceRoot]);
 }
