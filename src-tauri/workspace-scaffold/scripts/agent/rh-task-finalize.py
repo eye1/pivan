@@ -16,7 +16,7 @@ import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 DONE_STATUS = "✅ Done"
@@ -267,21 +267,47 @@ def set_kanban_done(path: Path) -> bool:
     metadata = json.loads(text) if text.strip() else {}
     if not isinstance(metadata, dict):
         raise FinalizeError(f"invalid kanban.json object at {path}")
-    scheduler = metadata.setdefault("scheduler", {})
+    if metadata.get("schemaVersion") != 1:
+        raise FinalizeError(f"kanban.json must use schemaVersion 1 before finalization: {path}")
+    scheduler = metadata.get("scheduler")
     if not isinstance(scheduler, dict):
-        scheduler = {}
-        metadata["scheduler"] = scheduler
+        raise FinalizeError(f"kanban.json scheduler must be an object before finalization: {path}")
+    transitions = metadata.get("transitions")
+    if not isinstance(transitions, list):
+        raise FinalizeError(f"kanban.json transitions must be an array before finalization: {path}")
+
     note = "deterministic finalization tail completed by scripts/agent/rh-task-finalize.py"
-    metadata["lastUpdated"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+    transition_reason = "finalize helper — task closed"
+    already_recorded = any(
+        isinstance(item, dict)
+        and item.get("reason") == transition_reason
+        and item.get("toLane") == "Done"
+        for item in transitions
+    )
+    if not already_recorded:
+        now = (
+            datetime.now(timezone.utc)
+            .replace(microsecond=0)
+            .isoformat()
+            .replace("+00:00", "Z")
+        )
+        from_lane = metadata.get("currentLane")
+        transitions.append(
+            {
+                "at": now,
+                "fromLane": from_lane if isinstance(from_lane, str) else None,
+                "toLane": "Done",
+                "reason": transition_reason,
+            }
+        )
+        metadata["lastUpdated"] = now
+        scheduler["lastHeartbeat"] = now
     metadata["currentLane"] = "Done"
     metadata["substate"] = "Complete"
     metadata["handoffNextAction"] = "Task closed; no further action."
     metadata["handoffEvidence"] = append_evidence_note(metadata.get("handoffEvidence"), note)
     scheduler["runState"] = "succeeded"
     scheduler["lastOutcome"] = append_evidence_note(scheduler.get("lastOutcome"), "task finalized and closed by scripts/agent/rh-task-finalize.py")
-    transitions = metadata.setdefault("transitions", [])
-    if isinstance(transitions, list):
-        transitions.append({"raw": "finalize helper — task closed"})
     new_text = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
     if new_text != text:
         path.write_text(new_text)
