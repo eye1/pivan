@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { CiMonitorRecord, MultiRepoGitStatus, TaskSummary } from "../../types";
 import type { KanbanCard } from "../../lib/kanbanBoard";
 import { buildKanbanAutonomyPolicy } from "../../lib/kanbanAutonomy";
-import { buildKanbanBranchPrSnapshot } from "../../lib/kanbanBranchPr";
+import { buildKanbanBranchPrSnapshot, type KanbanBranchPrSnapshot } from "../../lib/kanbanBranchPr";
 import {
   deriveKanbanSessionTraceability,
   deriveSingleCardDispatcherEligibility,
@@ -40,18 +40,46 @@ function DetailField({
   label,
   children,
   className,
-  valueClassName,
 }: {
   label: string;
   children: ReactNode;
   className?: string;
-  valueClassName?: string;
 }) {
   return (
     <div className={["kanban-detail-field", className].filter(Boolean).join(" ")}>
       <dt>{label}</dt>
-      <dd className={valueClassName}>{children}</dd>
+      <dd>{children}</dd>
     </div>
+  );
+}
+
+type PullRequestPresentation =
+  KanbanBranchPrSnapshot["repositoryRecords"][number]["pullRequests"][number];
+
+function PullRequestValueList({
+  repositoryRecords,
+  ariaLabel,
+  getValue,
+}: {
+  repositoryRecords: KanbanBranchPrSnapshot["repositoryRecords"];
+  ariaLabel: string;
+  getValue: (pullRequest: PullRequestPresentation) => ReactNode;
+}) {
+  return (
+    <ul className="kanban-detail-list compact" aria-label={ariaLabel}>
+      {repositoryRecords.flatMap((repo) =>
+        repo.pullRequests.map((pullRequest, index) => (
+          <li
+            key={`${repo.repoLabel}:${pullRequest.href ?? pullRequest.correlationLabel}:${index}`}
+          >
+            <strong>
+              {repo.repoLabel} · {pullRequest.correlationLabel}
+            </strong>
+            : {getValue(pullRequest)}
+          </li>
+        )),
+      )}
+    </ul>
   );
 }
 
@@ -193,16 +221,15 @@ export function KanbanTaskDetailContent({
           <DetailField label="Last outcome" className="kanban-detail-field-wide">
             {metadataText(scheduler?.lastOutcome)}
           </DetailField>
-          <DetailField
-            label="PR / CI / review state"
-            className="kanban-detail-field-wide"
-            valueClassName="kanban-pr-state-row"
-          >
+          <DetailField label="PR" className="kanban-detail-field-wide">
             {branchPr.repositoryRecords.some((repo) => repo.pullRequests.length > 0) ? (
-              <ul className="kanban-detail-list compact" aria-label="Repository pull requests">
+              <ul
+                className="kanban-detail-list compact"
+                aria-label="Repository pull request identities"
+              >
                 {branchPr.repositoryRecords.flatMap((repo) =>
                   repo.pullRequests.map((pr, index) => (
-                    <li key={`${repo.repoLabel}:${pr.href ?? pr.numberLabel}:${index}`}>
+                    <li key={`${repo.repoLabel}:${pr.href ?? pr.correlationLabel}:${index}`}>
                       <strong>{repo.repoLabel}</strong>:{" "}
                       {pr.href ? (
                         <a
@@ -220,7 +247,6 @@ export function KanbanTaskDetailContent({
                         {pr.numberLabel !== "—" && pr.label !== pr.numberLabel
                           ? ` · ${pr.numberLabel}`
                           : ""}
-                        {` · ${pr.stateLabel}`}
                         {pr.taskLinkLabel !== "—" ? ` · task link ${pr.taskLinkLabel}` : ""}
                       </span>
                     </li>
@@ -229,6 +255,28 @@ export function KanbanTaskDetailContent({
               </ul>
             ) : (
               "No PR recorded"
+            )}
+          </DetailField>
+          <DetailField label="CI" className="kanban-detail-field-medium">
+            {branchPr.repositoryRecords.some((repo) => repo.pullRequests.length > 0) ? (
+              <PullRequestValueList
+                repositoryRecords={branchPr.repositoryRecords}
+                ariaLabel="Pull request CI states"
+                getValue={(pr) => pr.ciLabel}
+              />
+            ) : (
+              "No PR CI recorded"
+            )}
+          </DetailField>
+          <DetailField label="Review state" className="kanban-detail-field-medium">
+            {branchPr.repositoryRecords.some((repo) => repo.pullRequests.length > 0) ? (
+              <PullRequestValueList
+                repositoryRecords={branchPr.repositoryRecords}
+                ariaLabel="Pull request review states"
+                getValue={(pr) => pr.stateLabel}
+              />
+            ) : (
+              "No PR review state recorded"
             )}
           </DetailField>
           <DetailField label="CI monitor" className="kanban-detail-field-medium">

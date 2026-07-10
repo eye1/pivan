@@ -14,6 +14,7 @@ type KanbanBranchPrRecord = {
     label: string;
     href: string | null;
     numberLabel: string;
+    correlationLabel: string;
     stateLabel: string;
     ciLabel: string;
     taskLinkLabel: string;
@@ -55,24 +56,18 @@ function pullRequestLabel(pr: KanbanPullRequest) {
   return pr.url ?? (pr.number ? `#${pr.number}` : "PR recorded");
 }
 
-function pullRequestState(pr: KanbanPullRequest) {
-  const parts = [pr.state, pr.ci ? `CI ${pr.ci}` : null].filter((part): part is string =>
-    Boolean(part),
-  );
-  return parts.length ? `PR recorded · ${parts.join(" · ")}` : "PR recorded";
-}
-
 function repositoryRecord(repo: KanbanRepository): KanbanBranchPrRecord {
   return {
     repoLabel: repo.name,
     baseBranch: repo.baseBranch ?? "—",
     featureBranch: repo.featureBranch ?? "—",
-    pullRequests: repo.pullRequests.map((pr) => ({
+    pullRequests: repo.pullRequests.map((pr, index) => ({
       label: pullRequestLabel(pr),
       href: pr.url,
       numberLabel: pr.number ? `#${pr.number}` : "—",
-      stateLabel: pullRequestState(pr),
-      ciLabel: pr.ci ?? "—",
+      correlationLabel: pr.number ? `#${pr.number}` : `PR ${index + 1}`,
+      stateLabel: pr.state ?? "Not recorded",
+      ciLabel: pr.ci ?? "Not recorded",
       taskLinkLabel: pr.taskLink ?? "—",
     })),
   };
@@ -189,7 +184,7 @@ export function buildKanbanBranchPrSnapshot(
         return values.join(", ") || null;
       }) || "—",
     prStateLabel: singlePr
-      ? pullRequestState(singlePr)
+      ? (singlePr.state ?? "—")
       : pullRequests.length
         ? `${pullRequests.length} PRs recorded`
         : "No PR recorded",

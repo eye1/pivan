@@ -396,6 +396,23 @@ describe("TaskCockpitPane — with data", () => {
       goalText: "Reuse Kanban detail rendering inside Cockpit.",
       whatsLeftText: "Phase 3 — Implement Cockpit Details tab.",
       kanban: kanbanMetadata({
+        repositories: [
+          {
+            name: "repohub-gui",
+            baseBranch: "main",
+            featureBranch: "e0007-t347-cockpit-details-tab-kanban-reuse",
+            deployTarget: null,
+            pullRequests: [
+              {
+                number: 347,
+                url: "https://github.com/OWNER/repohub-gui/pull/347",
+                state: "open",
+                ci: "passed",
+                taskLink: "epics/E0007/T347-cockpit-details-tab-kanban-reuse/v1/checklist.md",
+              },
+            ],
+          },
+        ],
         scheduler: {
           runState: "needs-operator",
           runId: "workflow-20260620-0900",
@@ -478,6 +495,21 @@ describe("TaskCockpitPane — with data", () => {
     expect(costField.textContent).toContain("$0.004321");
     expect(ciMonitorField.classList.contains("kanban-detail-field-medium")).toBe(true);
     expect(ciMonitorField.classList.contains("kanban-detail-field-wide")).toBe(false);
+    expect(within(detail).queryByText(/PR \/ CI \/ review state/)).toBeNull();
+    expect(
+      within(detail).getByText("PR", { selector: "dt" }).closest(".kanban-detail-field"),
+    ).toBeTruthy();
+    expect(
+      within(detail).getByLabelText("Repository pull request identities").textContent,
+    ).toContain(
+      "repohub-gui: https://github.com/OWNER/repohub-gui/pull/347 · #347 · task link epics/E0007/T347-cockpit-details-tab-kanban-reuse/v1/checklist.md",
+    );
+    expect(within(detail).getByLabelText("Pull request CI states").textContent).toContain(
+      "repohub-gui · #347: passed",
+    );
+    expect(within(detail).getByLabelText("Pull request review states").textContent).toContain(
+      "repohub-gui · #347: open",
+    );
     expect(piSessionField.classList.contains("kanban-detail-field-medium")).toBe(true);
     expect(piSessionField.classList.contains("kanban-detail-field-wide")).toBe(false);
     expect(detail.textContent).toContain("Task brief");

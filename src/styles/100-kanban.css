@@ -366,13 +366,6 @@
   color: var(--text-soft);
 }
 
-.kanban-pr-state-row {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0 4px;
-}
-
 .kanban-pr-link {
   color: #8ab4ff;
   font-weight: 650;

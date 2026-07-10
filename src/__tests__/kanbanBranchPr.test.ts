@@ -76,8 +76,13 @@ describe("kanban branch/PR snapshots", () => {
     expect(snapshot.repoLabel).toBe("repohub-gui");
     expect(snapshot.prHref).toBe("https://github.com/spletnik/repohub-gui/pull/5");
     expect(snapshot.prNumberLabel).toBe("#5");
-    expect(snapshot.prStateLabel).toBe("PR recorded · clean · CI green");
+    expect(snapshot.prStateLabel).toBe("clean");
     expect(snapshot.prCiLabel).toBe("green");
+    expect(snapshot.repositoryRecords[0].pullRequests[0]).toMatchObject({
+      correlationLabel: "#5",
+      stateLabel: "clean",
+      ciLabel: "green",
+    });
     expect(snapshot.prTaskLinkLabel).toBe("epics/E0007/T145-branch-pr/v1/checklist.md");
     expect(snapshot.dirtyStateLabel).toBe("2 dirty files");
     expect(snapshot.targetConfidenceLabel).toContain("Matched recorded feature branch");
@@ -123,6 +128,43 @@ describe("kanban branch/PR snapshots", () => {
     ]);
     expect(snapshot.prLabel).toBe("3 PRs across 2 repos");
     expect(snapshot.prHref).toBeNull();
+    expect(
+      snapshot.repositoryRecords.flatMap((repo) =>
+        repo.pullRequests.map((pr) => `${repo.repoLabel}:${pr.correlationLabel}`),
+      ),
+    ).toEqual(["repohub-gui:#5", "km-repo-tasks:#120", "km-repo-tasks:#121"]);
+    expect(snapshot.repositoryRecords[1].pullRequests.map((pr) => pr.ciLabel)).toEqual([
+      "pending",
+      "passed",
+    ]);
+    expect(snapshot.repositoryRecords[1].pullRequests.map((pr) => pr.stateLabel)).toEqual([
+      "open",
+      "merged",
+    ]);
+  });
+
+  it("keeps partial PR metadata separated with truthful placeholders", () => {
+    const snapshot = buildKanbanBranchPrSnapshot(
+      makeKanbanMetadata({
+        repositories: [
+          {
+            ...repository,
+            pullRequests: [{ number: null, url: null, state: null, ci: null, taskLink: null }],
+          },
+        ],
+      }),
+      [],
+    );
+
+    expect(snapshot.repositoryRecords[0].pullRequests[0]).toMatchObject({
+      label: "PR recorded",
+      correlationLabel: "PR 1",
+      stateLabel: "Not recorded",
+      ciLabel: "Not recorded",
+      taskLinkLabel: "—",
+    });
+    expect(snapshot.prStateLabel).toBe("—");
+    expect(snapshot.prCiLabel).toBe("—");
   });
 
   it("degrades to manual metadata when no git root or PR matches", () => {
