@@ -64,53 +64,18 @@ const LANE_BY_ID = Object.fromEntries(KANBAN_LANES.map((lane) => [lane.id, lane]
   KanbanLane
 >;
 
-type LaneAliasTarget = KanbanLaneId | "legacy-plan" | "legacy-analysis";
+const KANBAN_LANE_BY_CANONICAL_VALUE: Partial<Record<KanbanMetadata["currentLane"], KanbanLaneId>> =
+  {
+    Intake: "intake",
+    Coding: "coding",
+    QA: "qa",
+    "Review/PR": "review-pr",
+    Integrate: "integrate",
+    Done: "done",
+  };
 
-type MetadataLaneResolution = {
-  laneId: KanbanLaneId;
-  legacyLane: string | null;
-};
-
-const LANE_ALIASES: Record<string, LaneAliasTarget> = {
-  intake: "intake",
-  plan: "legacy-plan",
-  planning: "legacy-plan",
-  analysis: "legacy-analysis",
-  analyze: "legacy-analysis",
-  coding: "coding",
-  code: "coding",
-  implementation: "coding",
-  qa: "qa",
-  validation: "qa",
-  review: "review-pr",
-  "review/pr": "review-pr",
-  "review pr": "review-pr",
-  "review-pr": "review-pr",
-  pr: "review-pr",
-  integrate: "integrate",
-  integration: "integrate",
-  done: "done",
-};
-
-function normalizeLaneLabel(value: string) {
-  return value.trim().toLowerCase().replace(/\s+/g, " ");
-}
-
-function laneFromMetadata(
-  metadata: KanbanMetadata | null,
-  task: TaskSummary,
-): MetadataLaneResolution | null {
-  const lane = metadata?.currentLane;
-  if (!lane) return null;
-  const alias = LANE_ALIASES[normalizeLaneLabel(lane)];
-  if (!alias) return null;
-  if (alias === "legacy-plan" || alias === "legacy-analysis") {
-    return {
-      laneId: isTodoLikeTask(task) ? "intake" : "coding",
-      legacyLane: lane,
-    };
-  }
-  return { laneId: alias, legacyLane: null };
+function laneFromMetadata(metadata: KanbanMetadata | null): KanbanLaneId | null {
+  return metadata ? (KANBAN_LANE_BY_CANONICAL_VALUE[metadata.currentLane] ?? null) : null;
 }
 
 export function getKanbanGuardrailStatus(guardrail: KanbanGuardrail): KanbanGuardrailStatus {
@@ -404,7 +369,9 @@ function deriveOverlays({
   const metadataText = lowerOverlaySignalParts(metadata);
   const substate = metadata?.substate?.toLowerCase() ?? "";
   const schedulerState = metadata?.scheduler?.runState?.toLowerCase() ?? "";
-  const deployTarget = metadata?.deployTarget?.toLowerCase() ?? "";
+  const deployTargets = (metadata?.repositories ?? [])
+    .map((repo) => repo.deployTarget?.toLowerCase() ?? "")
+    .filter(Boolean);
   const blocked =
     isBlockedTask(task) || substate.includes("blocked") || schedulerState === "blocked";
   const running =
@@ -431,15 +398,15 @@ function deriveOverlays({
   const smokeRequired = needsSmoke(metadata);
   const skippedGuardrail = hasGuardrailStatus(metadata, ["skipped"]);
   const highRisk =
-    deployTarget === "prod" ||
-    deployTarget === "production" ||
-    deployTarget === "staging" ||
-    (metadata?.repos.length ?? 0) > 1 ||
+    deployTargets.some((target) => ["prod", "production", "staging"].includes(target)) ||
+    (metadata?.repositories.length ?? 0) > 1 ||
     metadataText.includes("protected") ||
     metadataText.includes("deploy") ||
     metadataText.includes("security") ||
     metadataText.includes("migration");
-  const prReady = laneId === "review-pr" || Boolean(metadata?.pr);
+  const prReady =
+    laneId === "review-pr" ||
+    Boolean(metadata?.repositories.some((repo) => repo.pullRequests.length > 0));
 
   return {
     locked: Boolean(task.lock),
@@ -460,20 +427,16 @@ export function deriveKanbanCards(epics: EpicSummary[]): KanbanCard[] {
     epic.tasks.filter(isTaskCreationFinalized).map((task) => {
       const metadata = task.kanban ?? null;
       const derived = deriveKanbanLane(task);
-      const explicitLane = laneFromMetadata(metadata, task);
+      const explicitLane = laneFromMetadata(metadata);
       const staleTerminalLane =
-        isDoneTask(task) && explicitLane !== null && explicitLane.laneId !== "done";
-      const laneId = staleTerminalLane ? "done" : (explicitLane?.laneId ?? derived.laneId);
+        isDoneTask(task) && explicitLane !== null && explicitLane !== "done";
+      const laneId = staleTerminalLane ? "done" : (explicitLane ?? derived.laneId);
       const laneSource = explicitLane && !staleTerminalLane ? "explicit" : "derived";
       const laneReason = staleTerminalLane
         ? `terminal task status overrides stale kanban.json current lane: ${metadata?.currentLane}`
-        : explicitLane?.legacyLane
-          ? `legacy kanban.json current lane: ${explicitLane.legacyLane} mapped to ${getKanbanLaneTitle(explicitLane.laneId)}; plan/analysis are implicit at ticket creation`
-          : explicitLane
-            ? `kanban.json current lane: ${metadata?.currentLane}`
-            : metadata?.currentLane
-              ? `unrecognized kanban.json lane: ${metadata.currentLane}; fallback ${derived.reason}`
-              : derived.reason;
+        : explicitLane
+          ? `kanban.json current lane: ${metadata?.currentLane}`
+          : derived.reason;
       const nextAction = metadata?.handoffNextAction ?? nextActionForLane(laneId);
       const epicTag = epic.id;
       const summary = deriveCardSummary(task, metadata);

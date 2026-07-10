@@ -198,25 +198,38 @@ export function KanbanTaskDetailContent({
             className="kanban-detail-field-wide"
             valueClassName="kanban-pr-state-row"
           >
-            <span>
-              {branchPr.prHref ? (
-                <a
-                  className="kanban-pr-link"
-                  href={branchPr.prHref}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {branchPr.prLabel}
-                </a>
-              ) : (
-                branchPr.prLabel
-              )}
-              <span className="kanban-branch-muted">
-                {branchPr.prNumberLabel !== "—" ? ` · ${branchPr.prNumberLabel}` : ""} ·{" "}
-                {branchPr.prStateLabel}
-                {branchPr.prCiLabel !== "—" ? ` · CI ${branchPr.prCiLabel}` : ""}
-              </span>
-            </span>
+            {branchPr.repositoryRecords.some((repo) => repo.pullRequests.length > 0) ? (
+              <ul className="kanban-detail-list compact" aria-label="Repository pull requests">
+                {branchPr.repositoryRecords.flatMap((repo) =>
+                  repo.pullRequests.map((pr, index) => (
+                    <li key={`${repo.repoLabel}:${pr.href ?? pr.numberLabel}:${index}`}>
+                      <strong>{repo.repoLabel}</strong>:{" "}
+                      {pr.href ? (
+                        <a
+                          className="kanban-pr-link"
+                          href={pr.href}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {pr.label}
+                        </a>
+                      ) : (
+                        pr.label
+                      )}
+                      <span className="kanban-branch-muted">
+                        {pr.numberLabel !== "—" && pr.label !== pr.numberLabel
+                          ? ` · ${pr.numberLabel}`
+                          : ""}
+                        {` · ${pr.stateLabel}`}
+                        {pr.taskLinkLabel !== "—" ? ` · task link ${pr.taskLinkLabel}` : ""}
+                      </span>
+                    </li>
+                  )),
+                )}
+              </ul>
+            ) : (
+              "No PR recorded"
+            )}
           </DetailField>
           <DetailField label="CI monitor" className="kanban-detail-field-medium">
             {ciMonitorRecord ? (
@@ -303,25 +316,41 @@ export function KanbanTaskDetailContent({
 
       <section className="kanban-detail-section">
         <h3>Review and branch context</h3>
-        <dl className="kanban-detail-grid kanban-detail-branch-grid">
-          <DetailField label="Repo">{branchPr.repoLabel}</DetailField>
-          <DetailField label="Base branch">{branchPr.baseBranch}</DetailField>
-          <DetailField label="Task backlink in PR">{branchPr.prTaskLinkLabel}</DetailField>
-          <DetailField
-            label="Feature branch"
-            className="kanban-detail-field-wide kanban-detail-field-noisy"
-          >
-            {branchPr.featureBranch}
-          </DetailField>
-        </dl>
+        {branchPr.repositoryRecords.length > 0 ? (
+          <ul className="kanban-detail-list" aria-label="Repository branch context">
+            {branchPr.repositoryRecords.map((repo) => (
+              <li key={repo.repoLabel}>
+                <strong>{repo.repoLabel}</strong>
+                <span className="kanban-branch-muted">
+                  {` · base ${repo.baseBranch} · feature ${repo.featureBranch}`}
+                  {repo.pullRequests.length > 0
+                    ? ` · ${repo.pullRequests.length} PR${repo.pullRequests.length === 1 ? "" : "s"}`
+                    : " · no PR"}
+                </span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="kanban-branch-muted">No repository execution records yet.</p>
+        )}
       </section>
 
       <details className="kanban-detail-section kanban-advanced-controls">
         <summary>Raw transitions and warnings</summary>
         {metadata?.transitions.length ? (
           <ul className="kanban-detail-list">
-            {metadata.transitions.map((transition) => (
-              <li key={transition.raw}>{transition.raw}</li>
+            {metadata.transitions.map((transition, index) => (
+              <li key={`${transition.at ?? "historical"}:${index}`}>
+                {[
+                  transition.at,
+                  transition.fromLane && transition.toLane
+                    ? `${transition.fromLane} → ${transition.toLane}`
+                    : null,
+                  transition.reason,
+                ]
+                  .filter(Boolean)
+                  .join(" — ")}
+              </li>
             ))}
           </ul>
         ) : (

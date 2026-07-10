@@ -260,6 +260,8 @@ if [ "$audit_status" -ne 0 ]; then
   run_index_audit
 fi
 
+python3 scripts/agent/rh-kanban-json-migrate.py . --check
+
 if [ ${#VALIDATE_ARGS[@]} -gt 0 ]; then
   python3 scripts/agent/rh-validate-harness.py "${VALIDATE_ARGS[@]}"
 else

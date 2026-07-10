@@ -12,36 +12,48 @@ import {
 import { updateKanbanSchedulerSessionCostContent } from "../lib/kanbanMetadataWriter";
 import { renderSingleCardDispatcherPrompt } from "../promptTemplates/kanbanDispatcherPrompt";
 import { buildKanbanRunningResumePrompt } from "../promptTemplates/kanbanHandoffPrompts";
-import { makeTaskSummary } from "./factories";
+import { makeKanbanMetadata, makeTaskSummary } from "./factories";
 
 function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
-  return {
-    modeType: "Dispatcher-managed",
+  return makeKanbanMetadata({
     autonomyLevel: "A2",
     ownerSession: "agent",
-    lastUpdated: "2026-06-05 10:00",
+    lastUpdated: "2026-06-05T10:00:00Z",
     allowedActions: ["read task artifacts", "update task handoff"],
     forbiddenActions: ["merge", "deploy"],
     timeBudget: "30 min",
     stopConditions: ["guardrail fails"],
     lanePersona: "dispatcher implementer",
-    currentLane: "Coding",
-    substate: "Ready",
-    returnCount: 0,
-    targetReturnLane: null,
-    repos: ["repohub-gui"],
-    baseBranch: "origin/main",
-    featureBranch: "e0007-t148",
-    pr: null,
-    deployTarget: "none",
-    guardrails: [],
     handoffNextAction: "Start dispatcher.",
     handoffResumePrompt: "Resume dispatcher.",
     handoffEvidence: "trace.md",
-    transitions: [],
-    pushback: null,
-    scheduler: null,
-    warnings: [],
+    ...overrides,
+  });
+}
+
+function scheduler(
+  overrides: Partial<NonNullable<KanbanMetadata["scheduler"]>> = {},
+): NonNullable<KanbanMetadata["scheduler"]> {
+  return {
+    runState: "running",
+    runId: "workflow-1",
+    attempt: 1,
+    controller: "gui-kanban-dispatcher",
+    taskPath: "/ws/epics/E0007/T148",
+    version: "v1",
+    piSession: "rpc-1",
+    piSessionName: null,
+    piSessionPath: null,
+    continuationOf: null,
+    executionModel: null,
+    sessionCostUsd: null,
+    started: null,
+    deadline: null,
+    lastHeartbeat: null,
+    pauseRequested: null,
+    stopRequested: null,
+    stopReason: null,
+    lastOutcome: null,
     ...overrides,
   };
 }
@@ -69,18 +81,18 @@ describe("kanbanScheduler", () => {
     expect(formatSchedulerSessionCost(2.5)).toBe("$2.50");
   });
 
-  it("updates dispatcher scheduler cost in kanban.json without changing trace content", () => {
-    const existing = `# Kanban Metadata — T148 pi-rpc-scheduler-poc
-
-## Scheduler
-
-**Run state:** running
-**Run ID:** workflow-1
-**Controller:** gui-kanban-one-click
-**Pi session:** kanban-task-workflow-1 cockpit:7
-**Execution model:** openai/gpt-5 (App Settings default)
-**Last outcome:** Pi RPC session started
-`;
+  it("updates dispatcher scheduler cost in canonical kanban.json", () => {
+    const existing = JSON.stringify(
+      metadata({
+        scheduler: scheduler({
+          runId: "workflow-1",
+          controller: "gui-kanban-one-click",
+          piSession: "kanban-task-workflow-1 cockpit:7",
+          executionModel: "openai/gpt-5 (App Settings default)",
+          lastOutcome: "Pi RPC session started",
+        }),
+      }),
+    );
 
     const updated = updateKanbanSchedulerSessionCostContent({
       existingKanbanContent: existing,
@@ -89,7 +101,7 @@ describe("kanbanScheduler", () => {
       rpcSessionId: "kanban-task-workflow-1",
     });
 
-    expect(updated).toContain("**Session cost (USD):** 0.0123");
+    expect((JSON.parse(updated) as KanbanMetadata).scheduler?.sessionCostUsd).toBe(0.0123);
     expect(updated).not.toContain("Kanban dispatcher workflow");
     expect(
       updateKanbanSchedulerSessionCostContent({
@@ -134,20 +146,7 @@ describe("kanbanScheduler", () => {
               command: null,
             },
           ],
-          scheduler: {
-            runState: "running",
-            runId: "workflow-1",
-            attempt: 1,
-            controller: "gui-kanban-dispatcher",
-            piSession: "rpc-1",
-            started: null,
-            deadline: null,
-            lastHeartbeat: null,
-            pauseRequested: null,
-            stopRequested: null,
-            stopReason: null,
-            lastOutcome: null,
-          },
+          scheduler: scheduler(),
         }),
       }),
     );
@@ -173,20 +172,12 @@ describe("kanbanScheduler", () => {
     const blocked = deriveSingleCardDispatcherEligibility(
       task({
         kanban: metadata({
-          scheduler: {
+          scheduler: scheduler({
             runState: "failed",
-            runId: "workflow-1",
             attempt: 3,
-            controller: "gui-kanban-dispatcher",
-            piSession: "rpc-1",
-            started: null,
-            deadline: null,
-            lastHeartbeat: null,
-            pauseRequested: null,
-            stopRequested: null,
             stopReason: "no progress",
             lastOutcome: "no progress",
-          },
+          }),
         }),
       }),
     );
@@ -376,7 +367,7 @@ describe("kanbanScheduler", () => {
   it("writes parser-compatible Scheduler, Handoff, HITL Gates, and trace checkpoints", () => {
     const built = buildKanbanSchedulerFiles({
       task: task(),
-      existingKanbanContent: "# Kanban\n\n## Handoff\n\n**Next action:** Old\n",
+      existingKanbanContent: JSON.stringify(metadata({ handoffNextAction: "Old" })),
       existingTraceContent: "# Trace\n",
       timestamp: "2026-06-05 10:15",
       request: {
@@ -396,24 +387,21 @@ describe("kanbanScheduler", () => {
       },
     });
 
-    expect(built.kanbanContent).toContain("## Scheduler");
-    expect(built.kanbanContent).toContain("**Type:** Dispatcher-managed");
-    expect(built.kanbanContent).toContain("**Run state:** running");
-    expect(built.kanbanContent).toContain("**Run ID:** workflow-20260605-101500");
-    expect(built.kanbanContent).toContain("**Controller:** gui-kanban-dispatcher");
-    expect(built.kanbanContent).toContain("**Pi session:** rpc-1 cockpit:7");
-    expect(built.kanbanContent).toContain(
-      "**Execution model:** openai/gpt-5 (explicit Start override)",
-    );
-    expect(built.kanbanContent).toContain("## Repo/branch/PR");
-    expect(built.kanbanContent).toContain("**PR URL:** pending");
-    expect(built.kanbanContent).toContain("**PR task link:** pending");
-    expect(built.kanbanContent).toContain("## HITL Gates");
-    expect(built.kanbanContent).toContain("**QA manual smoke:** selected");
-    expect(built.kanbanContent).toContain("**Review/PR approval:** not selected");
-    expect(built.kanbanContent).toContain("**Current lane:** Coding");
-    expect(built.kanbanContent).toContain("**Substate:** Running");
-    expect(built.kanbanContent).toContain("**Next action:** Observe run.");
+    const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
+    expect(kanban.schemaVersion).toBe(1);
+    expect(kanban.modeType).toBe("Dispatcher-managed");
+    expect(kanban.scheduler).toMatchObject({
+      runState: "running",
+      runId: "workflow-20260605-101500",
+      controller: "gui-kanban-dispatcher",
+      piSession: "rpc-1 cockpit:7",
+      executionModel: "openai/gpt-5 (explicit Start override)",
+    });
+    expect(kanban.repositories).toEqual(metadata().repositories);
+    expect(kanban.hitlGates).toEqual({ qaManualSmoke: true, reviewPr: false });
+    expect(kanban.currentLane).toBe("Coding");
+    expect(kanban.substate).toBe("Running");
+    expect(kanban.handoffNextAction).toBe("Observe run.");
     expect(built.traceContent).toContain("### 2026-06-05 10:15 — Kanban dispatcher workflow");
     expect(built.traceContent).toContain(
       "Dispatcher started. Execution model: openai/gpt-5 (explicit Start override).",
@@ -423,7 +411,7 @@ describe("kanbanScheduler", () => {
   it("writes structured pushback for needs-operator outcomes", () => {
     const built = buildKanbanSchedulerFiles({
       task: task(),
-      existingKanbanContent: "# Kanban\n",
+      existingKanbanContent: JSON.stringify(metadata()),
       existingTraceContent: "# Trace\n",
       timestamp: "2026-06-05 10:30",
       request: {
@@ -439,18 +427,18 @@ describe("kanbanScheduler", () => {
       },
     });
 
-    expect(built.kanbanContent).toContain("## Pushback");
-    expect(built.kanbanContent).toContain("**Failed check:** Dispatcher workflow outcome");
-    expect(built.kanbanContent).toContain("**Observed:** Worker requested merge approval.");
-    expect(built.kanbanContent).toContain("**Current lane:** Review/PR");
-    expect(built.kanbanContent).toContain("**Substate:** Merge approval required");
-    expect(built.kanbanContent).toContain("**Return criteria:** Operator resolves the blocker");
+    const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
+    expect(kanban.pushback?.failedCheck).toBe("Dispatcher workflow outcome");
+    expect(kanban.pushback?.observed).toBe("Worker requested merge approval.");
+    expect(kanban.currentLane).toBe("Review/PR");
+    expect(kanban.substate).toBe("Merge approval required");
+    expect(kanban.pushback?.returnCriteria).toContain("Operator resolves the blocker");
   });
 
   it("prevents false Done terminalization while a PR is open or unmerged", () => {
     const built = buildKanbanSchedulerFiles({
       task: task(),
-      existingKanbanContent: "# Kanban\n",
+      existingKanbanContent: JSON.stringify(metadata()),
       existingTraceContent: "# Trace\n",
       timestamp: "2026-06-05 11:00",
       request: {
@@ -466,19 +454,19 @@ describe("kanbanScheduler", () => {
       },
     });
 
-    expect(built.kanbanContent).toContain("**Run state:** needs-operator");
-    expect(built.kanbanContent).toContain("**Current lane:** Review/PR");
-    expect(built.kanbanContent).toContain("**Substate:** PR open");
-    expect(built.kanbanContent).toContain(
-      "**Last outcome:** Open/unmerged PR prevents Done: Implementation validated, but PR #20 remains open and unmerged.",
+    const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
+    expect(kanban.scheduler?.runState).toBe("needs-operator");
+    expect(kanban.currentLane).toBe("Review/PR");
+    expect(kanban.substate).toBe("PR open");
+    expect(kanban.scheduler?.lastOutcome).toBe(
+      "Open/unmerged PR prevents Done: Implementation validated, but PR #20 remains open and unmerged.",
     );
-    expect(built.kanbanContent).not.toContain("**Substate:** Done evidence pending");
   });
 
   it("allows succeeded terminalization after safe auto-merge and post-merge evidence", () => {
     const built = buildKanbanSchedulerFiles({
       task: task(),
-      existingKanbanContent: "# Kanban\n",
+      existingKanbanContent: JSON.stringify(metadata()),
       existingTraceContent: "# Trace\n",
       timestamp: "2026-06-05 11:05",
       request: {
@@ -496,18 +484,17 @@ describe("kanbanScheduler", () => {
       },
     });
 
-    expect(built.kanbanContent).toContain("**Run state:** succeeded");
-    expect(built.kanbanContent).toContain("**Current lane:** Done");
-    expect(built.kanbanContent).toContain("**Substate:** Complete");
-    expect(built.kanbanContent).not.toContain("**Current lane:** Review/PR");
-    expect(built.kanbanContent).not.toContain("**Substate:** PR open");
+    const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
+    expect(kanban.scheduler?.runState).toBe("succeeded");
+    expect(kanban.currentLane).toBe("Done");
+    expect(kanban.substate).toBe("Complete");
   });
 
   it("requires succeeded terminal handoff evidence to include a PR URL or explicit no-PR rationale", () => {
     expect(() =>
       buildKanbanSchedulerFiles({
         task: task(),
-        existingKanbanContent: "# Kanban\n",
+        existingKanbanContent: JSON.stringify(metadata()),
         existingTraceContent: "# Trace\n",
         timestamp: "2026-06-05 11:07",
         request: {
@@ -526,7 +513,7 @@ describe("kanbanScheduler", () => {
 
     const noPr = buildKanbanSchedulerFiles({
       task: task(),
-      existingKanbanContent: "# Kanban\n",
+      existingKanbanContent: JSON.stringify(metadata()),
       existingTraceContent: "# Trace\n",
       timestamp: "2026-06-05 11:08",
       request: {
@@ -543,15 +530,21 @@ describe("kanbanScheduler", () => {
       },
     });
 
-    expect(noPr.kanbanContent).toContain(
-      "**Evidence:** Terminal handoff: PR: N/A — docs/audit-only task with no source branch. Validation passed.",
+    expect((JSON.parse(noPr.kanbanContent) as KanbanMetadata).handoffEvidence).toContain(
+      "PR: N/A — docs/audit-only task",
     );
   });
 
   it("rejects stale card-facing state for succeeded finalization", () => {
     expect(() =>
       assertKanbanFinalizationState(
-        `## Lane\n\n**Current lane:** Review/PR\n**Substate:** Done evidence pending\n\n## Scheduler\n\n**Run state:** succeeded\n`,
+        JSON.stringify(
+          metadata({
+            currentLane: "Review/PR",
+            substate: "Done evidence pending",
+            scheduler: scheduler({ runState: "succeeded" }),
+          }),
+        ),
       ),
     ).toThrow(/Current lane: Done/);
   });
@@ -559,7 +552,7 @@ describe("kanbanScheduler", () => {
   it("keeps explicit human merge approval as an operator gate", () => {
     const built = buildKanbanSchedulerFiles({
       task: task(),
-      existingKanbanContent: "# Kanban\n",
+      existingKanbanContent: JSON.stringify(metadata()),
       existingTraceContent: "# Trace\n",
       timestamp: "2026-06-05 11:10",
       request: {
@@ -576,17 +569,18 @@ describe("kanbanScheduler", () => {
       },
     });
 
-    expect(built.kanbanContent).toContain("**Run state:** needs-operator");
-    expect(built.kanbanContent).toContain("**Substate:** Merge approval required");
-    expect(built.kanbanContent).toContain(
-      "**Last outcome:** Merge approval required before Done: Validation passed, but explicit approval required before merge by task files.",
+    const kanban = JSON.parse(built.kanbanContent) as KanbanMetadata;
+    expect(kanban.scheduler?.runState).toBe("needs-operator");
+    expect(kanban.substate).toBe("Merge approval required");
+    expect(kanban.scheduler?.lastOutcome).toBe(
+      "Merge approval required before Done: Validation passed, but explicit approval required before merge by task files.",
     );
   });
 
   it("keeps CI and validation failures out of Coding with specific terminal substates", () => {
     const ciFailed = buildKanbanSchedulerFiles({
       task: task(),
-      existingKanbanContent: "# Kanban\n",
+      existingKanbanContent: JSON.stringify(metadata()),
       existingTraceContent: "# Trace\n",
       timestamp: "2026-06-05 11:15",
       request: {
@@ -604,7 +598,7 @@ describe("kanbanScheduler", () => {
 
     const validationFailed = buildKanbanSchedulerFiles({
       task: task(),
-      existingKanbanContent: "# Kanban\n",
+      existingKanbanContent: JSON.stringify(metadata()),
       existingTraceContent: "# Trace\n",
       timestamp: "2026-06-05 11:20",
       request: {
@@ -620,16 +614,20 @@ describe("kanbanScheduler", () => {
       },
     });
 
-    expect(ciFailed.kanbanContent).toContain("**Current lane:** Review/PR");
-    expect(ciFailed.kanbanContent).toContain("**Substate:** CI failed");
-    expect(validationFailed.kanbanContent).toContain("**Current lane:** Review/PR");
-    expect(validationFailed.kanbanContent).toContain("**Substate:** Validation failed");
+    expect(JSON.parse(ciFailed.kanbanContent)).toMatchObject({
+      currentLane: "Review/PR",
+      substate: "CI failed",
+    });
+    expect(JSON.parse(validationFailed.kanbanContent)).toMatchObject({
+      currentLane: "Review/PR",
+      substate: "Validation failed",
+    });
   });
 
   it("persists task path, version, and continuation fields for resumed runs", () => {
     const built = buildKanbanSchedulerFiles({
       task: task({ path: "/ws/epics/E0007/T148-pi-rpc-scheduler-poc", latestVersion: "v2" }),
-      existingKanbanContent: "# Kanban\n",
+      existingKanbanContent: JSON.stringify(metadata()),
       existingTraceContent: "# Trace\n",
       timestamp: "2026-06-05 12:00",
       request: {
@@ -648,38 +646,23 @@ describe("kanbanScheduler", () => {
       },
     });
 
-    expect(built.kanbanContent).toContain(
-      "**Task path:** /ws/epics/E0007/T148-pi-rpc-scheduler-poc",
-    );
-    expect(built.kanbanContent).toContain("**Version:** v2");
-    expect(built.kanbanContent).toContain(
-      "**Pi session path:** /Users/test/.pi/agent/sessions/ws/run.jsonl",
-    );
-    expect(built.kanbanContent).toContain(
-      "**Continuation of:** kanban-task-workflow-20260605-120000 cockpit:7",
-    );
-    expect(built.kanbanContent).toContain(
-      "**Execution model:** anthropic/claude-sonnet (Pi current model)",
-    );
+    expect((JSON.parse(built.kanbanContent) as KanbanMetadata).scheduler).toMatchObject({
+      taskPath: "/ws/epics/E0007/T148-pi-rpc-scheduler-poc",
+      version: "v2",
+      piSessionPath: "/Users/test/.pi/agent/sessions/ws/run.jsonl",
+      continuationOf: "kanban-task-workflow-20260605-120000 cockpit:7",
+      executionModel: "anthropic/claude-sonnet (Pi current model)",
+    });
   });
 
   it("derives resume availability from recorded Pi/cockpit session links", () => {
     const runningTask = task({
       kanban: metadata({
-        scheduler: {
-          runState: "running",
-          runId: "workflow-1",
-          attempt: 1,
-          controller: "gui-kanban-one-click",
+        scheduler: scheduler({
           piSession: "kanban-task-workflow-1 cockpit:7",
-          started: null,
-          deadline: null,
-          lastHeartbeat: "2026-06-05 10:20",
-          pauseRequested: null,
-          stopRequested: null,
-          stopReason: null,
+          lastHeartbeat: "2026-06-05T10:20:00Z",
           lastOutcome: "Pi RPC session started",
-        },
+        }),
       }),
     });
 
@@ -701,26 +684,34 @@ describe("kanbanScheduler", () => {
       kanban: metadata({
         currentLane: "Review/PR",
         substate: "PR open",
-        pr: "https://github.com/OWNER/staffera-v2/pull/353",
-        prNumber: "353",
-        prState: "open",
-        prCi: "green",
+        repositories: [
+          {
+            name: "staffera-v2",
+            baseBranch: "main",
+            featureBranch: "feature/t005",
+            deployTarget: null,
+            pullRequests: [
+              {
+                number: 353,
+                url: "https://github.com/OWNER/staffera-v2/pull/353",
+                state: "open",
+                ci: "green",
+                taskLink: null,
+              },
+            ],
+          },
+        ],
         handoffNextAction: "PR #353 is green and open; wait for operator review/merge decision.",
-        scheduler: {
+        scheduler: scheduler({
           runState: "needs-operator",
           runId: "workflow-20260624-104134",
-          attempt: 1,
-          controller: "gui-kanban-one-click",
           piSession: "kanban-task-workflow-20260624-104134 cockpit:13",
-          started: "2026-06-24 10:41",
-          deadline: "2026-06-24 11:11",
-          lastHeartbeat: "2026-06-24 13:05",
-          pauseRequested: null,
-          stopRequested: null,
-          stopReason: null,
+          started: "2026-06-24T10:41:00Z",
+          deadline: "2026-06-24T11:11:00Z",
+          lastHeartbeat: "2026-06-24T13:05:00Z",
           lastOutcome:
             "PR #353 green; terminal verifier RESULT: needs-operator because PR is open.",
-        },
+        }),
       }),
     });
 
@@ -733,27 +724,18 @@ describe("kanbanScheduler", () => {
     expect(closed.resumeAvailable).toBe(true);
     expect(closed.reason).toContain("not live");
     expect(reviewTask.kanban?.currentLane).toBe("Review/PR");
-    expect(reviewTask.kanban?.prState).toBe("open");
+    expect(reviewTask.kanban?.repositories[0].pullRequests[0].state).toBe("open");
     expect(deriveKanbanSessionTraceability(reviewTask, [13]).resumeAvailable).toBe(false);
   });
 
   it("does not expose resume for terminal lifecycle tasks or missing scheduler sessions", () => {
     const recorded = metadata({
       substate: "resume available",
-      scheduler: {
+      scheduler: scheduler({
         runState: "needs-operator",
-        runId: "workflow-1",
-        attempt: 1,
-        controller: "gui-kanban-one-click",
         piSession: "kanban-task-workflow-1 cockpit:7",
-        started: null,
-        deadline: null,
-        lastHeartbeat: null,
-        pauseRequested: null,
-        stopRequested: null,
-        stopReason: null,
         lastOutcome: "Recorded Pi RPC session is not live.",
-      },
+      }),
     });
 
     expect(
@@ -789,20 +771,16 @@ describe("kanbanScheduler", () => {
   it("builds missing-session reconciliation and preserved-session resume prompts", () => {
     const interruptedTask = task({
       kanban: metadata({
-        scheduler: {
-          runState: "running",
-          runId: "workflow-1",
-          attempt: 1,
-          controller: "gui-kanban-one-click",
+        scheduler: scheduler({
           piSession: "kanban-task-workflow-1 cockpit:7",
-          started: "2026-06-05 10:15",
-          deadline: "2026-06-05 10:45",
-          lastHeartbeat: "2026-06-05 10:20",
-          pauseRequested: "no",
-          stopRequested: "no",
-          stopReason: "none",
+          started: "2026-06-05T10:15:00Z",
+          deadline: "2026-06-05T10:45:00Z",
+          lastHeartbeat: "2026-06-05T10:20:00Z",
+          pauseRequested: false,
+          stopRequested: false,
+          stopReason: null,
           lastOutcome: "Pi RPC session started",
-        },
+        }),
       }),
     });
 

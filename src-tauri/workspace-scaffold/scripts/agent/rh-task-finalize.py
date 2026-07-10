@@ -305,7 +305,10 @@ def verify_checklist(ctx: FinalizeContext, result: FinalizeResult) -> bool:
 
 
 def run_terminal_verifier(ctx: FinalizeContext, pr_json: Path | None, result: FinalizeResult) -> str | None:
-    if ctx.kanban_path is None and pr_json is None:
+    # The terminal verifier is a Kanban-state consistency check. Non-Kanban
+    # finalization must not invoke it merely because optional PR metadata was
+    # supplied: there is no kanban.json to reconcile in that path.
+    if ctx.kanban_path is None:
         return None
     args = ["python3", "scripts/agent/rh-kanban-terminal-state.py", "--soft-exit", str(ctx.version_dir)]
     if pr_json is not None:

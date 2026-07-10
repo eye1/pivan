@@ -361,7 +361,12 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     pr_open_unmerged = any(pr.open_unmerged for pr in pr_states)
     pr_pending = any(pr.checks_pending for pr in pr_states) or contains_ci_pending(scheduler_text)
     pr_failed = any(pr.checks_failed for pr in pr_states) or contains_ci_failure(scheduler_text)
-    approval_required = any(pr.approval_required for pr in pr_states) or contains_operator_gate(scheduler_text)
+    # Supplied PR metadata is authoritative for the live PR state. Scheduler
+    # evidence may still mention a now-merged PR as previously open; do not
+    # preserve that stale wording as a human gate after metadata proves merge.
+    approval_required = any(pr.approval_required for pr in pr_states) or (
+        not pr_states and contains_operator_gate(scheduler_text)
+    )
 
     is_done = checklist_status.startswith("✅ Done")
     done_evidence_pending = "done evidence pending" in substate_norm

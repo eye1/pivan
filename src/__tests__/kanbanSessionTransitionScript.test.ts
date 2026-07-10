@@ -16,21 +16,51 @@ function writeFixtureKanban(dir: string) {
     kanbanPath,
     `${JSON.stringify(
       {
+        schemaVersion: 1,
         modeType: "Dispatcher-managed",
-        lastUpdated: "2026-06-08 19:00",
+        autonomyLevel: "A3",
+        ownerSession: null,
+        lastUpdated: "2026-06-08T19:00:00Z",
+        allowedActions: [],
+        forbiddenActions: [],
+        timeBudget: null,
+        stopConditions: [],
+        lanePersona: null,
+        hitlGates: { qaManualSmoke: false, reviewPr: false },
         currentLane: "Coding",
         substate: "Running",
-        repos: ["pending"],
+        returnCount: 0,
+        targetReturnLane: null,
+        repositories: [],
+        guardrails: [],
         handoffNextAction: "Implement.",
+        handoffResumePrompt: null,
         handoffEvidence: "started",
+        transitions: [],
+        pushback: null,
         scheduler: {
           runState: "running",
           runId: "workflow-1",
-          lastHeartbeat: "2026-06-08 19:00",
+          attempt: 1,
+          controller: "test",
+          taskPath: "/ws/task",
+          version: "v1",
+          piSession: null,
+          piSessionName: null,
+          piSessionPath: null,
+          continuationOf: null,
+          executionModel: null,
+          sessionCostUsd: null,
+          started: "2026-06-08T19:00:00Z",
+          deadline: null,
+          lastHeartbeat: "2026-06-08T19:00:00Z",
+          pauseRequested: null,
+          stopRequested: null,
+          stopReason: null,
           lastOutcome: "started",
         },
-        transitions: [],
         warnings: [],
+        historicalExecutionEvidence: [],
       },
       null,
       2,
@@ -54,7 +84,7 @@ describe("kanban_session_transition.py", () => {
       "--evidence",
       "Implementation complete; validation started.",
       "--repo",
-      "repos/repohub-gui",
+      "repohub-gui",
       "--base-branch",
       "origin/main",
       "--feature-branch",
@@ -67,11 +97,21 @@ describe("kanban_session_transition.py", () => {
     expect(content.currentLane).toBe("QA");
     expect(content.substate).toBe("Running");
     expect(content.scheduler.runState).toBe("running");
-    expect(content.scheduler.lastHeartbeat).toBe("2026-06-08 19:12");
-    expect(content.repos).toEqual(["repos/repohub-gui"]);
-    expect(content.featureBranch).toBe("t204-kanban-session-flow-transitions");
+    expect(content.scheduler.lastHeartbeat).toBe("2026-06-08T19:12:00Z");
+    expect(content.repositories).toEqual([
+      {
+        name: "repohub-gui",
+        baseBranch: "origin/main",
+        featureBranch: "t204-kanban-session-flow-transitions",
+        deployTarget: null,
+        pullRequests: [],
+      },
+    ]);
     expect(content.transitions).toContainEqual({
-      raw: "2026-06-08 19:12 — Coding → QA — Implementation complete; validation started.",
+      at: "2026-06-08T19:12:00Z",
+      fromLane: "Coding",
+      toLane: "QA",
+      reason: "Implementation complete; validation started.",
     });
   });
 

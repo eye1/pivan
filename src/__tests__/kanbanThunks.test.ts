@@ -2,7 +2,7 @@ import { describe, expect, it, beforeEach, vi } from "vitest";
 import { LIVE_COCKPIT_TAB_ID, type KanbanMetadata, type TaskSummary } from "../types";
 import type { AppDispatch } from "../store/store";
 import { createTestStore } from "./factories/store";
-import { makeTaskSummary } from "./factories";
+import { makeKanbanMetadata, makeTaskSummary } from "./factories";
 import {
   persistKanbanSchedulerSessionCost,
   resumeKanbanSchedulerDispatcher,
@@ -78,51 +78,36 @@ vi.mock("../store/thunks/harnessThunks", () => ({
 }));
 
 function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
-  return {
-    modeType: "Dispatcher-managed",
-    autonomyLevel: "A3",
+  return makeKanbanMetadata({
     ownerSession: "gui-kanban-one-click",
-    lastUpdated: "2026-06-08 19:52",
-    allowedActions: [],
-    forbiddenActions: [],
-    timeBudget: null,
-    stopConditions: [],
+    lastUpdated: "2026-06-08T19:52:00Z",
     lanePersona: "Implementer",
-    currentLane: "Coding",
-    substate: "Running",
-    returnCount: 0,
-    targetReturnLane: null,
-    repos: [],
-    baseBranch: null,
-    featureBranch: null,
-    pr: null,
-    deployTarget: "none",
-    guardrails: [],
     handoffNextAction: "Resume task.",
     handoffResumePrompt: "Resume task.",
     handoffEvidence: "session started",
-    transitions: [],
-    pushback: null,
     scheduler: {
       runState: "running",
       runId: "workflow-1",
       attempt: 1,
       controller: "gui-kanban-one-click",
+      taskPath: "/ws/epics/E0007/T207",
+      version: "v1",
       piSession: "kanban-task-workflow-1 cockpit:7",
       piSessionName: "T207 workflow-1 kanban-cockpit-open-resume-fixes",
       piSessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
-      started: "2026-06-08 19:52",
-      deadline: "2026-06-08 20:22",
-      lastHeartbeat: "2026-06-08 19:52",
+      continuationOf: null,
       executionModel: "openai/gpt-5 (App Settings default)",
-      pauseRequested: "no",
-      stopRequested: "no",
-      stopReason: "none",
+      sessionCostUsd: null,
+      started: "2026-06-08T19:52:00Z",
+      deadline: "2026-06-08T20:22:00Z",
+      lastHeartbeat: "2026-06-08T19:52:00Z",
+      pauseRequested: false,
+      stopRequested: false,
+      stopReason: null,
       lastOutcome: "Pi RPC session started",
     },
-    warnings: [],
     ...overrides,
-  };
+  });
 }
 
 function task(overrides: Partial<TaskSummary> = {}) {
@@ -140,6 +125,10 @@ function task(overrides: Partial<TaskSummary> = {}) {
 function latestKanbanCreateContent() {
   const calls = vi.mocked(createWorkspaceFile).mock.calls;
   return calls[calls.length - 1]?.[2] ?? "";
+}
+
+function latestKanbanMetadata() {
+  return JSON.parse(latestKanbanCreateContent()) as KanbanMetadata;
 }
 
 describe("kanbanThunks — scheduler dispatchers", () => {
@@ -175,17 +164,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
   });
 
   it("persists dispatcher session cost to kanban.json without appending trace.md", async () => {
-    const kanban = `# Kanban Metadata — T207 kanban-cockpit-open-resume-fixes
-
-## Scheduler
-
-**Run state:** running
-**Run ID:** workflow-1
-**Controller:** gui-kanban-one-click
-**Pi session:** kanban-task-workflow-1 cockpit:7
-**Execution model:** openai/gpt-5 (App Settings default)
-**Last outcome:** Pi RPC session started
-`;
+    const kanban = JSON.stringify(metadata());
     vi.mocked(readWorkspaceFile).mockImplementation(async (path: string) => {
       if (path.endsWith("kanban.json")) return kanban;
       if (path.endsWith("trace.md")) return "# Trace\n";
@@ -224,9 +203,10 @@ describe("kanbanThunks — scheduler dispatchers", () => {
 
     expect(writeWorkspaceFile).toHaveBeenCalledTimes(1);
     expect(vi.mocked(writeWorkspaceFile).mock.calls[0][0]).toContain("/v1/kanban.json");
-    expect(vi.mocked(writeWorkspaceFile).mock.calls[0][1]).toContain(
-      "**Session cost (USD):** 0.0456",
-    );
+    expect(
+      (JSON.parse(vi.mocked(writeWorkspaceFile).mock.calls[0][1]) as KanbanMetadata).scheduler
+        ?.sessionCostUsd,
+    ).toBe(0.0456);
     expect(vi.mocked(writeWorkspaceFile).mock.calls[0][0]).not.toContain("trace.md");
   });
 
@@ -260,9 +240,10 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       .mock.calls.filter(([, fileName]) => fileName === "kanban.json");
     expect(kanbanWrites.length).toBeGreaterThan(0);
     const latestKanbanWrite = kanbanWrites[kanbanWrites.length - 1];
-    expect(latestKanbanWrite?.[2]).toContain("## HITL Gates");
-    expect(latestKanbanWrite?.[2]).toContain("**QA manual smoke:** selected");
-    expect(latestKanbanWrite?.[2]).toContain("**Review/PR approval:** selected");
+    expect(JSON.parse(latestKanbanWrite?.[2] ?? "{}").hitlGates).toEqual({
+      qaManualSmoke: true,
+      reviewPr: true,
+    });
 
     expect(piRpcBuildKanbanSessionPath).toHaveBeenCalledWith(
       "/ws/epics/E0007-repohub-gui/T207-kanban-cockpit-open-resume-fixes",
@@ -346,9 +327,8 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       }),
     ).unwrap();
 
-    const latestKanbanWrite = latestKanbanCreateContent();
-    expect(latestKanbanWrite).toContain(
-      "**Execution model:** anthropic/claude-sonnet (Pi current model)",
+    expect(latestKanbanMetadata().scheduler?.executionModel).toBe(
+      "anthropic/claude-sonnet (Pi current model)",
     );
   });
 
@@ -376,8 +356,9 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(vi.mocked(piRpcSendRaw).mock.invocationCallOrder[modelCallOrder]).toBeLessThan(
       vi.mocked(piRpcSendInput).mock.invocationCallOrder[0],
     );
-    const latestKanbanWrite = latestKanbanCreateContent();
-    expect(latestKanbanWrite).toContain("**Execution model:** openai/gpt-5 (App Settings default)");
+    expect(latestKanbanMetadata().scheduler?.executionModel).toBe(
+      "openai/gpt-5 (App Settings default)",
+    );
   });
 
   it("falls back to Pi default and records a warning when the saved default model is missing", async () => {
@@ -395,9 +376,8 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(store.getState().uiPrefs.workspaceError).toContain(
       "Default Pi model openai/missing is unavailable; using Pi default.",
     );
-    const latestKanbanWrite = latestKanbanCreateContent();
-    expect(latestKanbanWrite).toContain(
-      "**Execution model:** Pi default/configured model — unresolved (Default Pi model openai/missing is unavailable; using Pi default.; get_state returned no model)",
+    expect(latestKanbanMetadata().scheduler?.executionModel).toBe(
+      "Pi default/configured model — unresolved (Default Pi model openai/missing is unavailable; using Pi default.; get_state returned no model)",
     );
   });
 
@@ -502,9 +482,8 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     const rawOrder = vi.mocked(piRpcSendRaw).mock.invocationCallOrder;
     const inputOrder = vi.mocked(piRpcSendInput).mock.invocationCallOrder;
     expect(Math.max(...rawOrder)).toBeLessThan(inputOrder[0]);
-    const latestKanbanWrite = latestKanbanCreateContent();
-    expect(latestKanbanWrite).toContain(
-      "**Execution model:** openai/gpt-5 (explicit Start override)",
+    expect(latestKanbanMetadata().scheduler?.executionModel).toBe(
+      "openai/gpt-5 (explicit Start override)",
     );
   });
 
@@ -525,9 +504,8 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(piRpcSendInput).toHaveBeenCalledTimes(1);
     const uiPrefs = store.getState().uiPrefs;
     expect(uiPrefs.workspaceError).toContain("Model override could not be applied");
-    const latestKanbanWrite = latestKanbanCreateContent();
-    expect(latestKanbanWrite).toContain(
-      "**Execution model:** Pi default/configured model — unresolved (Model override could not be applied for openai/gpt-5",
+    expect(latestKanbanMetadata().scheduler?.executionModel).toContain(
+      "Pi default/configured model — unresolved (Model override could not be applied for openai/gpt-5",
     );
   });
 
@@ -617,7 +595,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
   it("fails Kanban Resume before starting a new Pi session when no session path is recorded", async () => {
     vi.mocked(piRpcResolveSessionPath).mockResolvedValueOnce(null);
     const store = createTestStore();
-    const noPathScheduler = { ...metadata().scheduler!, piSessionPath: undefined };
+    const noPathScheduler = { ...metadata().scheduler!, piSessionPath: null };
 
     await expect(
       (store.dispatch as AppDispatch)(
@@ -629,7 +607,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
       "Could not locate preserved Pi session file for run workflow-1 on this machine",
     );
 
-    expect(piRpcResolveSessionPath).toHaveBeenCalledWith(undefined);
+    expect(piRpcResolveSessionPath).toHaveBeenCalledWith(null);
     expect(piRpcStartSession).not.toHaveBeenCalled();
     expect(piRpcSendRawAndWaitForResponse).not.toHaveBeenCalled();
   });

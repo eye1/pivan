@@ -176,7 +176,7 @@ Read first:
 3. <active task>/vN/checklist.md
 4. <active task>/vN/plan.md
 5. <active task>/vN/trace.md
-6. <active task>/vN/kanban.md, if present
+6. <active task>/vN/kanban.json, if present
 
 Goal: inspect the current git conflict state and resolve only conflicts that .agents/skills/rh-resolve-conflicts/SKILL.md classifies as safe/generated Pivan summary files. Regenerate summaries from checklist source-of-truth with scripts/agent/rh-sync-progress.py rather than hand-merging generated Markdown.
 

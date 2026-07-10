@@ -1,4 +1,4 @@
-import type { KanbanMetadata, TaskSummary } from "../types";
+import type { KanbanLane, KanbanMetadata, TaskSummary } from "../types";
 import {
   DEFAULT_KANBAN_TRANSITION_RESUME_PROMPT,
   buildKanbanTransitionResumePrompt,
@@ -8,6 +8,7 @@ import {
   firstNonEmpty,
   kanbanMetadataFromTask,
   stringifyKanbanMetadata,
+  toKanbanTimestamp,
 } from "./kanbanJson";
 
 export const KANBAN_TRANSITION_LANES = [
@@ -55,9 +56,8 @@ export type BuiltKanbanTransitionFiles = {
 
 const RETURN_TRANSITIONS = new Set(["QA→Coding", "Review/PR→Coding", "Integrate→Review/PR"]);
 
-function normalizeLane(value: string | null | undefined): string {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed : "unknown";
+function normalizeLane(value: KanbanLane | null | undefined): KanbanLane {
+  return value ?? "Coding";
 }
 
 function normalizeSingleLine(value: string | null | undefined): string {
@@ -137,16 +137,12 @@ function baseTransitionMetadata(task: TaskSummary, timestamp: string): KanbanMet
     modeType: "CLI operator guided",
     autonomyLevel: "A0",
     ownerSession: "GUI transition",
-    lastUpdated: timestamp,
+    lastUpdated: toKanbanTimestamp(timestamp),
     currentLane: normalizeLane(task.kanban?.currentLane),
     substate: "Ready",
     returnCount: task.kanban?.returnCount ?? 0,
-    targetReturnLane: "none",
-    repos: ["repohub-gui"],
-    baseBranch: "origin/main",
-    featureBranch: "none",
-    pr: "none",
-    deployTarget: "none",
+    targetReturnLane: null,
+    repositories: task.kanban?.repositories ?? [],
     guardrails: [
       {
         label: "Transition evidence reviewed",
@@ -186,7 +182,7 @@ export function buildKanbanTransitionFiles({
     (existingMetadata.returnCount ?? metadata?.returnCount ?? 0) + (isReturnTransition ? 1 : 0);
   const transitionReason = normalizeSingleLine(request.reason);
   const transitionLine = `${timestamp} — ${previousLane} → ${request.targetLane} — ${transitionReason}`;
-  const targetReturnLane = isReturnTransition ? request.targetLane : "none";
+  const targetReturnLane = isReturnTransition ? request.targetLane : null;
   const derivedSubstate = deriveTransitionSubstate(request.targetLane, isReturnTransition);
   const handoff = deriveHandoffFields({
     metadata: existingMetadata,
@@ -197,7 +193,7 @@ export function buildKanbanTransitionFiles({
 
   const nextMetadata: KanbanMetadata = {
     ...existingMetadata,
-    lastUpdated: timestamp,
+    lastUpdated: toKanbanTimestamp(timestamp),
     currentLane: request.targetLane,
     substate: derivedSubstate,
     returnCount,
@@ -205,7 +201,15 @@ export function buildKanbanTransitionFiles({
     handoffNextAction: handoff.nextAction,
     handoffResumePrompt: handoff.resumePrompt,
     handoffEvidence: handoff.evidence,
-    transitions: [...(existingMetadata.transitions ?? []), { raw: transitionLine }],
+    transitions: [
+      ...(existingMetadata.transitions ?? []),
+      {
+        at: toKanbanTimestamp(timestamp),
+        fromLane: previousLane,
+        toLane: request.targetLane,
+        reason: transitionReason,
+      },
+    ],
   };
 
   if (isReturnTransition && request.pushback) {

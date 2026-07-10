@@ -180,22 +180,36 @@ export function makePrTrackedKanbanTaskScenario(input: PrTrackedKanbanTaskScenar
     kanban: {
       currentLane: "Review/PR",
       substate: "PR open",
-      pr: "#10",
-      prNumber: "10",
-      prUrl: "https://github.com/acme/repohub-gui/pull/10",
-      prState: "open",
-      prCi: "pending",
+      repositories: [
+        {
+          name: "repohub-gui",
+          baseBranch: "main",
+          featureBranch: "e0007-test",
+          deployTarget: null,
+          pullRequests: [
+            {
+              number: 10,
+              url: "https://github.com/acme/repohub-gui/pull/10",
+              state: "open",
+              ci: "pending",
+              taskLink: null,
+            },
+          ],
+        },
+      ],
       ...kanban,
     },
   });
+  const repository = task.kanban?.repositories[0];
+  const pullRequest = repository?.pullRequests[0];
   return {
     task,
     ciMonitorRecord: makeCiMonitorRecord({
       taskPath: task.path,
-      prRef: task.kanban?.pr ?? "#10",
-      prUrl: task.kanban?.prUrl ?? "https://github.com/acme/repohub-gui/pull/10",
-      prNumber: Number(task.kanban?.prNumber ?? 10),
-      headRefName: task.kanban?.featureBranch ?? "e0007-test",
+      prRef: pullRequest?.url ?? (pullRequest?.number ? `#${pullRequest.number}` : "#10"),
+      prUrl: pullRequest?.url ?? "https://github.com/acme/repohub-gui/pull/10",
+      prNumber: pullRequest?.number ?? 10,
+      headRefName: repository?.featureBranch ?? "e0007-test",
       ...ci,
     }),
   };

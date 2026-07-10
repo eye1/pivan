@@ -98,16 +98,16 @@ The verifier is schema/readiness only and never writes. It rejects active/open c
 
 ## 3. Terminal Kanban verifier when entering a gated/terminal state
 
-For dispatcher-managed Kanban runs whose `kanban.md` is or will become `succeeded`, `needs-operator`, `failed`, `blocked`, `Done evidence pending`, `PR open`, `CI failed`, `Validation failed`, or `close-eligible`, run and route by:
+For dispatcher-managed Kanban runs whose `kanban.json` is or will become `succeeded`, `needs-operator`, `failed`, `blocked`, `Done evidence pending`, `PR open`, `CI failed`, `Validation failed`, or `close-eligible`, run and route by:
 
 ```bash
 python3 scripts/agent/rh-kanban-terminal-state.py --soft-exit <task-or-vN-path> [--pr-json <task>/tmp/pr-<number>.json]
 ```
 
-PR metadata JSON is scratch; do not place it next to `plan.md`, `checklist.md`, or `trace.md` in the `vN/` root.
+PR metadata JSON is scratch; do not place it next to `plan.md`, `checklist.md`, or `trace.md` in the `vN/` root. For a Kanban task, pass current PR JSON whenever available: merged metadata is authoritative over stale scheduler text such as `PR open`, so rerun the verifier rather than manually repairing that stale wording. The `done` transition records `Done evidence pending`; finalization normalizes it to `Complete`.
 
 - `RESULT: close-eligible` permits the close ceremony only when no task/epic/deploy/protected-branch/failed-guardrail/scope-change/human gate remains.
-- `RESULT: needs-operator`, `failed`, or `blocked` must be reflected in `kanban.md` with the exact gate/evidence.
+- `RESULT: needs-operator`, `failed`, or `blocked` must be reflected in `kanban.json` with the exact gate/evidence.
 - `RESULT: safe-to-continue` means continue the unfinished task work.
 
 ## 4. Sync generated progress
@@ -137,4 +137,4 @@ Skip if `checklist.md` has no PR references or the last `## YYYY-MM-DD HH:MM —
 - Keep trace/checklist concise and truthful.
 - Do not run `git add`, `git commit`, or `git push` from this sweep.
 - Operational task-state persistence is separate from feature-branch source commits.
-- Do not manually commit operational task files (`trace.md`, `checklist.md`, `.lock`, `kanban.md`, generated progress files) into feature PRs.
+- Do not manually commit operational task files (`trace.md`, `checklist.md`, `.lock`, `kanban.json`, generated progress files) into feature PRs.

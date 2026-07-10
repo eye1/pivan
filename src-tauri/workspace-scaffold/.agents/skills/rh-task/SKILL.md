@@ -100,11 +100,11 @@ Execution defaults:
 - Dirty working state or unexplained local branch drift is a stop-and-resolve condition before implementation begins.
 - Open/update PRs by default; local-only prep must be explicit.
 - State target/base branch before the first repo edit when branch selection is material.
-- In dispatcher-managed Kanban runs, after creating or reusing the source worktree, update the active task's `kanban.md` `## Repo/branch/PR` fields for `Repo(s)`, `Base branch`, and `Feature branch` before the first source edit.
+- In dispatcher-managed Kanban runs, after creating or reusing a source worktree, upsert its schema-v1 `repositories[]` record with repository name, base branch, feature branch, and deploy target before the first source edit. Keep every PR under that repository's `pullRequests[]`; never delimiter-pack multiple repos, branches, or PRs into one value.
 - In dispatcher-managed Kanban runs, after opening or updating a task PR, promptly transition Kanban to Review/PR with PR metadata recorded; do not leave an open PR in Coding except transiently within the same tool batch.
 - PR metadata JSON used for `--pr-json` or intermediate `gh` evidence is scratch: write it under task-local `tmp/` (preferred) or workspace `tmp/`, never directly in a `vN/` root next to task-state files. Summarize durable PR facts in checklist/trace/kanban instead.
 - Use QA when validation/smoke is the durable current state, a selected QA/manual-smoke gate exists, or validation/smoke fails and needs visible routing. Avoid artificial QA churn for instantaneous local validation with no durable wait, gate, or failure.
-- After implementation, report repos changed, branches, targets, PRs, and validation. In dispatcher-managed Kanban runs, after merge, update `PR state` to merged and `PR CI` to the final check summary.
+- After implementation, report repos changed, branches, targets, PRs, and validation. In dispatcher-managed Kanban runs, after merge, update each affected `repositories[].pullRequests[]` record with its merged state and final CI/check summary.
 - For harness/control repo or protocol-file changes, completion evidence must include relevant harness CI/guardrails green on the PR head or merged commit unless an explicit operator-approved bypass is recorded.
 
 ### Worktree topology
@@ -128,7 +128,7 @@ For this workspace repo's harness-infra PRs, use `origin/main`; task-state files
 
 ### Manual commit boundary
 
-Stage only reviewed deliverables for the feature branch/PR. Do not manually commit operational task-state files (`trace.md`, `checklist.md`, `.lock`, generated `INDEX.md`/`README.md`/`epic.md` progress updates, or `kanban.md`); those belong to the operational sync/direct-main lane.
+Stage only reviewed deliverables for the feature branch/PR. Do not manually commit operational task-state files (`trace.md`, `checklist.md`, `.lock`, generated `INDEX.md`/`README.md`/`epic.md` progress updates, or `kanban.json`); those belong to the operational sync/direct-main lane.
 
 ## Lock management
 

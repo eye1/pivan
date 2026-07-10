@@ -1,385 +1,507 @@
 #!/usr/bin/env python3
-"""Convert Pivan task-version kanban.md files to kanban.json.
+"""Validate or migrate Pivan kanban.json files to schemaVersion 1.
 
-The converter emits the camelCase KanbanMetadata JSON shape used by RepoHub GUI.
-It reports parse warnings instead of silently dropping recognized-looking data and
-can delete markdown files after successful conversion.
+The migration is deterministic and idempotent. Legacy repository/branch/PR
+values that cannot be associated without guessing are retained verbatim in
+historicalExecutionEvidence rather than silently discarded.
 """
-
 from __future__ import annotations
 
 import argparse
 import json
 import re
-from dataclasses import dataclass, field
+from copy import deepcopy
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-
-def norm(value: str) -> str:
-    return re.sub(r"\s+", " ", value.strip())
-
-
-def normalize_label(value: str) -> str:
-    return norm(value).lower()
-
-
-def empty_metadata() -> dict[str, Any]:
-    return {
-        "modeType": None,
-        "autonomyLevel": None,
-        "ownerSession": None,
-        "lastUpdated": None,
-        "allowedActions": [],
-        "forbiddenActions": [],
-        "timeBudget": None,
-        "stopConditions": [],
-        "lanePersona": None,
-        "hitlGates": None,
-        "currentLane": None,
-        "substate": None,
-        "returnCount": None,
-        "targetReturnLane": None,
-        "repos": [],
-        "baseBranch": None,
-        "featureBranch": None,
-        "pr": None,
-        "prNumber": None,
-        "prUrl": None,
-        "prState": None,
-        "prCi": None,
-        "prTaskLink": None,
-        "deployTarget": None,
-        "guardrails": [],
-        "handoffNextAction": None,
-        "handoffResumePrompt": None,
-        "handoffEvidence": None,
-        "transitions": [],
-        "pushback": None,
-        "scheduler": None,
-        "warnings": [],
-    }
+SCHEMA_VERSION = 1
+LEGACY_EXECUTION_FIELDS = (
+    "repos", "baseBranch", "featureBranch", "pr", "prNumber", "prUrl",
+    "prState", "prCi", "prTaskLink", "deployTarget",
+)
+TOP_LEVEL_FIELDS = {
+    "schemaVersion", "modeType", "autonomyLevel", "ownerSession", "lastUpdated",
+    "allowedActions", "forbiddenActions", "timeBudget", "stopConditions",
+    "lanePersona", "hitlGates", "currentLane", "substate", "returnCount",
+    "targetReturnLane", "repositories", "guardrails", "handoffNextAction",
+    "handoffResumePrompt", "handoffEvidence", "transitions", "pushback",
+    "scheduler", "warnings", "historicalExecutionEvidence",
+}
+SENTINELS = {"", "none", "n/a", "na", "pending", "not applicable", "unknown"}
+PR_URL_RE = re.compile(r"https://github\.com/([^/\s;,]+)/([^/\s;,]+)/pull/(\d+)", re.I)
+TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$")
 
 
-def parse_list(value: str) -> list[str]:
-    if normalize_label(value) in {"none", "n/a", "na", "pending"}:
-        return []
-    parts = re.split(r"[,;]", value)
-    return [norm(part) for part in parts if norm(part)]
+class MigrationError(ValueError):
+    pass
 
 
-def parse_bool_selected(value: str) -> bool:
-    return normalize_label(value) in {"selected", "true", "yes", "on", "required", "enabled"}
-
-
-def parse_number(value: str) -> int | None:
-    try:
-        return int(value)
-    except ValueError:
+def nullable(value: Any) -> Any:
+    if value is None:
         return None
-
-
-def parse_float(value: str) -> float | None:
-    cleaned = value.replace("$", "").replace(",", "").replace("USD", "").replace("usd", "").strip()
-    try:
-        parsed = float(cleaned)
-    except ValueError:
+    if isinstance(value, str) and value.strip().lower() in SENTINELS:
         return None
-    return parsed if parsed >= 0 else None
+    return value.strip() if isinstance(value, str) else value
 
 
-def parse_field(line: str) -> tuple[str, str] | None:
-    match = re.match(r"^\*\*([^*]+):\*\*\s*(.*)$", line)
-    if not match:
+def timestamp(value: Any) -> str | None:
+    value = nullable(value)
+    if value is None:
         return None
-    return normalize_label(match.group(1)), norm(match.group(2))
+    text = str(value).strip()
+    if TIMESTAMP_RE.fullmatch(text):
+        return text
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", text):
+        return text.replace(" ", "T") + ":00Z"
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        return text + "T00:00:00Z"
+    raise MigrationError(f"timestamp is not machine-safe or migratable: {value!r}")
 
 
-def parse_bullet(line: str) -> str | None:
-    match = re.match(r"^-\s+(.*)$", line.strip())
-    return norm(match.group(1)) if match else None
-
-
-def parse_guardrail(line: str) -> dict[str, Any] | None:
-    match = re.match(r"^- \[([ xX])\]\s*(.*)$", line.strip())
-    if not match:
+def boolean(value: Any) -> bool | None:
+    value = nullable(value)
+    if value is None:
         return None
-    label = norm(match.group(2))
-    status = group = evidence = reason = command = None
-    # Optional annotations: status=passed; group=ci; evidence=...
-    if " — " in label:
-        label, annotations = label.split(" — ", 1)
-        for part in annotations.split(";"):
-            if "=" not in part:
-                continue
-            key, value = [norm(piece) for piece in part.split("=", 1)]
-            key = normalize_label(key)
-            if key == "status":
-                status = value
-            elif key == "group":
-                group = value
-            elif key == "evidence":
-                evidence = value
-            elif key == "reason":
-                reason = value
-            elif key == "command":
-                command = value
-    return {
-        "label": label,
-        "checked": match.group(1).lower() == "x",
-        "status": status,
-        "group": group,
-        "evidence": evidence,
-        "reason": reason,
-        "command": command,
-    }
-
-
-def hitl(metadata: dict[str, Any]) -> dict[str, bool]:
-    if not isinstance(metadata.get("hitlGates"), dict):
-        metadata["hitlGates"] = {"qaManualSmoke": False, "reviewPr": False}
-    return metadata["hitlGates"]
-
-
-def pushback(metadata: dict[str, Any]) -> dict[str, Any]:
-    if not isinstance(metadata.get("pushback"), dict):
-        metadata["pushback"] = {
-            "failedCheck": None,
-            "observed": None,
-            "expected": None,
-            "repro": None,
-            "evidence": None,
-            "returnCriteria": None,
-        }
-    return metadata["pushback"]
-
-
-def scheduler(metadata: dict[str, Any]) -> dict[str, Any]:
-    if not isinstance(metadata.get("scheduler"), dict):
-        metadata["scheduler"] = {
-            "runState": None,
-            "runId": None,
-            "attempt": None,
-            "controller": None,
-            "taskPath": None,
-            "version": None,
-            "piSession": None,
-            "piSessionName": None,
-            "piSessionPath": None,
-            "continuationOf": None,
-            "executionModel": None,
-            "sessionCostUsd": None,
-            "started": None,
-            "deadline": None,
-            "lastHeartbeat": None,
-            "pauseRequested": None,
-            "stopRequested": None,
-            "stopReason": None,
-            "lastOutcome": None,
-        }
-    return metadata["scheduler"]
-
-
-def assign(metadata: dict[str, Any], section: str, label: str, value: str) -> bool:
-    key = (section, label)
-    if key == ("mode", "type"):
-        metadata["modeType"] = value
-    elif key == ("mode", "autonomy level"):
-        metadata["autonomyLevel"] = value
-    elif key == ("mode", "owner/session"):
-        metadata["ownerSession"] = value
-    elif key == ("mode", "last updated"):
-        metadata["lastUpdated"] = value
-    elif key in {("mode", "allowed actions"), ("autonomy", "allowed actions")}:
-        metadata["allowedActions"] = parse_list(value)
-    elif key in {("mode", "forbidden actions"), ("autonomy", "forbidden actions")}:
-        metadata["forbiddenActions"] = parse_list(value)
-    elif key in {("mode", "time/budget"), ("mode", "time budget"), ("autonomy", "time/budget"), ("autonomy", "time budget")}:
-        metadata["timeBudget"] = value
-    elif key in {("mode", "stop conditions"), ("autonomy", "stop conditions")}:
-        metadata["stopConditions"] = parse_list(value)
-    elif key == ("mode", "mode"):
-        metadata["modeType"] = value
-    elif key == ("mode", "autonomy"):
-        metadata["autonomyLevel"] = value
-    elif key == ("lane", "last updated"):
-        metadata["lastUpdated"] = value
-    elif key in {("mode", "lane persona"), ("mode", "persona"), ("autonomy", "lane persona"), ("autonomy", "persona")}:
-        metadata["lanePersona"] = value
-    elif key in {("hitl gates", "qa manual smoke"), ("mode", "qa manual smoke")}:
-        hitl(metadata)["qaManualSmoke"] = parse_bool_selected(value)
-    elif key in {("hitl gates", "review/pr approval"), ("hitl gates", "review/pr"), ("mode", "review/pr approval")}:
-        hitl(metadata)["reviewPr"] = parse_bool_selected(value)
-    elif key == ("lane", "current lane"):
-        metadata["currentLane"] = value
-    elif key == ("lane", "substate"):
-        metadata["substate"] = value
-    elif key == ("lane", "return count"):
-        metadata["returnCount"] = parse_number(value)
-    elif key == ("lane", "target return lane"):
-        metadata["targetReturnLane"] = value
-    elif key in {("repo/branch/pr", "repo(s)"), ("repo/branch/pr", "repo")}:
-        metadata["repos"] = parse_list(value)
-    elif key == ("repo/branch/pr", "base branch"):
-        metadata["baseBranch"] = value
-    elif key == ("repo/branch/pr", "feature branch"):
-        metadata["featureBranch"] = value
-    elif key == ("repo/branch/pr", "pr"):
-        metadata["pr"] = value
-    elif key in {("repo/branch/pr", "pr number"), ("repo/branch/pr", "pr #")}:
-        metadata["prNumber"] = value
-    elif key in {("repo/branch/pr", "pr url"), ("repo/branch/pr", "pr link")}:
-        metadata["prUrl"] = value
-    elif key in {("repo/branch/pr", "pr state"), ("repo/branch/pr", "merge state")}:
-        metadata["prState"] = value
-    elif key in {("repo/branch/pr", "pr ci"), ("repo/branch/pr", "ci state")}:
-        metadata["prCi"] = value
-    elif key in {("repo/branch/pr", "pr task link"), ("repo/branch/pr", "task link")}:
-        metadata["prTaskLink"] = value
-    elif key == ("repo/branch/pr", "deploy target"):
-        metadata["deployTarget"] = value
-    elif key == ("handoff", "next action"):
-        metadata["handoffNextAction"] = value
-    elif key == ("handoff", "resume prompt"):
-        metadata["handoffResumePrompt"] = value
-    elif key == ("handoff", "evidence"):
-        metadata["handoffEvidence"] = value
-    elif section == "pushback" and label in {"failed check", "observed", "expected", "repro", "evidence", "return criteria"}:
-        pushback(metadata)[{"failed check": "failedCheck", "return criteria": "returnCriteria"}.get(label, label)] = value
-    elif section == "scheduler":
-        field_map = {
-            "run state": "runState",
-            "run id": "runId",
-            "attempt": "attempt",
-            "controller": "controller",
-            "task path": "taskPath",
-            "version": "version",
-            "pi session": "piSession",
-            "pi session name": "piSessionName",
-            "pi session path": "piSessionPath",
-            "continuation of": "continuationOf",
-            "execution model": "executionModel",
-            "pi model": "executionModel",
-            "session cost (usd)": "sessionCostUsd",
-            "session cost": "sessionCostUsd",
-            "started": "started",
-            "deadline": "deadline",
-            "last heartbeat": "lastHeartbeat",
-            "pause requested": "pauseRequested",
-            "stop requested": "stopRequested",
-            "stop reason": "stopReason",
-            "last outcome": "lastOutcome",
-        }
-        target = field_map.get(label)
-        if not target:
-            return False
-        scheduler(metadata)[target] = parse_number(value) if target == "attempt" else parse_float(value) if target == "sessionCostUsd" else value
-    else:
+    if isinstance(value, bool):
+        return value
+    normalized = str(value).strip().lower()
+    if normalized in {"yes", "true", "selected", "requested", "1"}:
+        return True
+    if normalized in {"no", "false", "not selected", "0"}:
         return False
-    return True
+    raise MigrationError(f"boolean field has unsupported value: {value!r}")
 
 
-def finalize(metadata: dict[str, Any]) -> None:
-    if isinstance(metadata.get("hitlGates"), dict) and not any(metadata["hitlGates"].values()):
-        metadata["hitlGates"] = None
-    if isinstance(metadata.get("pushback"), dict) and not any(metadata["pushback"].values()):
-        metadata["pushback"] = None
-    if isinstance(metadata.get("scheduler"), dict) and not any(value is not None for value in metadata["scheduler"].values()):
-        metadata["scheduler"] = None
+def repo_name(value: str) -> str | None:
+    text = value.replace("`", "").strip()
+    lowered = text.lower()
+    if lowered.startswith(("n/a", "none", "pending", "no source", "no product")):
+        return None
+    match = PR_URL_RE.search(text)
+    if match:
+        return match.group(2)
+    match = re.search(r"(?:^|[\s/(])(?:repos/)?_worktrees/([A-Za-z0-9_.-]+)(?:/|$)", text)
+    if match:
+        return match.group(1)
+    match = re.search(r"(?:^|[\s/(])repos/([A-Za-z0-9_.-]+)(?=$|[\s)`:,/@])", text)
+    if match:
+        return match.group(1)
+    match = re.search(r"(?:^|[\s(`])([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)(?=$|[\s)`:,/@])", text)
+    if match and match.group(1).lower() not in {"tmp", "v1", "v2"}:
+        return match.group(2)
+    match = re.match(r"([A-Za-z0-9_.-]+)(?=$|[\s(`:,])", text)
+    if not match:
+        return None
+    candidate = match.group(1)
+    if candidate.isdigit() or candidate.lower() in {
+        "task", "worktree", "primary", "canonical", "none", "pending",
+        "no", "merged", "all", "cloned", "read-only", "audit-only",
+    }:
+        return None
+    return candidate
 
 
-def convert_content(content: str, source: Path | None = None) -> dict[str, Any]:
-    metadata = empty_metadata()
-    section = ""
-    for raw_line in content.replace("\r\n", "\n").splitlines():
-        line = raw_line.strip()
-        if not line:
+def split_parts(value: Any) -> list[str]:
+    value = nullable(value)
+    if not isinstance(value, str):
+        return []
+    return [part.strip() for part in re.split(r"\s*;\s*", value) if part.strip()]
+
+
+def evidence(entries: list[dict[str, Any]], field: str, value: Any, reason: str) -> None:
+    if nullable(value) is not None:
+        entries.append({"field": field, "value": deepcopy(value), "reason": reason})
+
+
+def normalize_transition(raw: Any) -> dict[str, Any]:
+    if isinstance(raw, dict) and set(raw) == {"at", "fromLane", "toLane", "reason"}:
+        return {**raw, "at": timestamp(raw.get("at"))}
+    text = str(raw.get("raw") if isinstance(raw, dict) else raw).strip()
+    match = re.match(r"^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}) — (.*?) → (.*?) — (.*)$", text)
+    if match:
+        return {"at": timestamp(match.group(1)), "fromLane": nullable(match.group(2)), "toLane": nullable(match.group(3)), "reason": match.group(4).strip()}
+    return {"at": None, "fromLane": None, "toLane": None, "reason": text}
+
+
+def new_pr(number: int | None = None, url: str | None = None) -> dict[str, Any]:
+    return {"number": number, "url": url, "state": None, "ci": None, "taskLink": None}
+
+
+def migrate_repositories(raw: dict[str, Any], historical: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    repositories: list[dict[str, Any]] = []
+    by_name: dict[str, dict[str, Any]] = {}
+
+    def ensure(name: str) -> dict[str, Any]:
+        key = name.lower()
+        if key not in by_name:
+            record = {"name": name, "baseBranch": None, "featureBranch": None, "deployTarget": None, "pullRequests": []}
+            repositories.append(record)
+            by_name[key] = record
+        return by_name[key]
+
+    for item in raw.get("repos") or []:
+        if not isinstance(item, str):
+            evidence(historical, "repos", item, "non-string legacy repository entry retained verbatim")
             continue
-        if line.startswith("# Kanban") or line.startswith("← [checklist](checklist.md)"):
-            continue
-        if line.startswith("## "):
-            section = normalize_label(line[3:])
-            continue
-        if section == "guardrails":
-            guardrail = parse_guardrail(line)
-            if guardrail:
-                metadata["guardrails"].append(guardrail)
-            elif line:
-                metadata["warnings"].append(f"Unrecognized guardrail line: {line}")
-            continue
-        if section == "transitions":
-            bullet = parse_bullet(line)
-            if bullet:
-                metadata["transitions"].append({"raw": bullet})
-            elif line:
-                metadata["warnings"].append(f"Unrecognized transition line: {line}")
-            continue
-        field = parse_field(line)
-        if field:
-            if not assign(metadata, section, field[0], field[1]):
-                metadata["warnings"].append(
-                    f"Unrecognized field in section {section or '<none>'}: {field[0]} = {field[1]}"
-                )
+        name = repo_name(item)
+        if name:
+            ensure(name)
+            normalized_item = item.strip().replace("`", "")
+            if normalized_item not in {name, f"repos/{name}"} and not re.fullmatch(rf"[^/\s]+/{re.escape(name)}", normalized_item):
+                evidence(historical, "repos", item, f"repository name normalized to {name}")
         else:
-            metadata["warnings"].append(f"Unrecognized content line: {line}")
-    finalize(metadata)
-    if not any(v for k, v in metadata.items() if k != "warnings"):
-        metadata["warnings"].append("No recognized Kanban metadata fields found.")
-    if source and metadata["warnings"]:
-        metadata["warnings"] = [f"{source}: {warning}" for warning in metadata["warnings"]]
-    return metadata
+            evidence(historical, "repos", item, "legacy prose was not a repository identity")
+
+    urls: list[tuple[str, str, int]] = []
+    for field in ("prUrl", "pr"):
+        value = raw.get(field)
+        if isinstance(value, str):
+            for match in PR_URL_RE.finditer(value):
+                url = match.group(0)
+                if all(existing[0] != url for existing in urls):
+                    urls.append((url, match.group(2), int(match.group(3))))
+    for url, name, number in urls:
+        record = ensure(name)
+        if not any(pr["url"] == url for pr in record["pullRequests"]):
+            record["pullRequests"].append(new_pr(number, url))
+
+    def assign_repo_field(field: str) -> None:
+        value = nullable(raw.get(field))
+        if value is None:
+            return
+        parts = split_parts(value)
+        assigned = 0
+        if len(repositories) == 1:
+            repositories[0][field] = str(value)
+            return
+        if len(repositories) > 1 and str(value).strip().lower() in {"main", "origin/main", "main (both)", "origin/main (both)"}:
+            normalized = str(value).split()[0]
+            for repo in repositories:
+                repo[field] = normalized
+            return
+        for part in parts:
+            matches = [repo for repo in repositories if repo["name"].lower() in part.lower()]
+            if len(matches) == 1:
+                candidate = re.sub(rf"^.*?{re.escape(matches[0]['name'])}\s*[:/]\s*", "", part, flags=re.I).strip()
+                matches[0][field] = candidate or part
+                assigned += 1
+        if assigned != len(parts):
+            evidence(historical, field, value, "repository association was not uniquely derivable")
+
+    assign_repo_field("baseBranch")
+    assign_repo_field("featureBranch")
+    assign_repo_field("deployTarget")
+
+    if not urls:
+        numbers = [int(number) for number in re.findall(r"(?<![A-Za-z0-9])#?(\d+)(?![A-Za-z0-9])", str(nullable(raw.get("prNumber")) or ""))]
+        if len(repositories) == 1 and numbers:
+            repositories[0]["pullRequests"] = [new_pr(number) for number in numbers]
+        elif numbers:
+            evidence(historical, "prNumber", raw.get("prNumber"), "PR numbers lacked a unique repository association")
+
+    prs = [pr for repo in repositories for pr in repo["pullRequests"]]
+    for field, target in (("prState", "state"), ("prCi", "ci"), ("prTaskLink", "taskLink")):
+        value = nullable(raw.get(field))
+        if value is None or not prs:
+            if value is not None:
+                evidence(historical, field, raw.get(field), "no pull request identity was available")
+            continue
+        parts = split_parts(value)
+        if len(prs) == 1:
+            prs[0][target] = str(value)
+        elif len(parts) == len(prs):
+            for pr, part in zip(prs, parts):
+                pr[target] = part
+        elif len(parts) == 1 and re.search(r"\b(all|both|merged|green|passed|open)\b", parts[0], re.I):
+            for pr in prs:
+                pr[target] = parts[0]
+        else:
+            evidence(historical, field, raw.get(field), "per-PR association was not uniquely derivable")
+
+    pr_text = nullable(raw.get("pr"))
+    if pr_text is not None and not PR_URL_RE.search(str(pr_text)):
+        evidence(historical, "pr", raw.get("pr"), "redundant freeform PR summary retained as historical evidence")
+    return repositories
+
+
+def migrate(raw: dict[str, Any]) -> dict[str, Any]:
+    if raw.get("schemaVersion") == SCHEMA_VERSION:
+        validate(raw)
+        return deepcopy(raw)
+    unknown = set(raw) - (TOP_LEVEL_FIELDS - {"schemaVersion", "repositories", "historicalExecutionEvidence"}) - set(LEGACY_EXECUTION_FIELDS)
+    if unknown:
+        raise MigrationError(f"unknown legacy top-level fields: {sorted(unknown)}")
+    historical: list[dict[str, Any]] = []
+    scheduler = deepcopy(raw.get("scheduler")) if isinstance(raw.get("scheduler"), dict) else None
+    if scheduler is not None:
+        scheduler_keys = ["runState", "runId", "attempt", "controller", "taskPath", "version", "piSession", "piSessionName", "piSessionPath", "continuationOf", "executionModel", "sessionCostUsd", "started", "deadline", "lastHeartbeat", "pauseRequested", "stopRequested", "stopReason", "lastOutcome"]
+        scheduler = {key: scheduler.get(key) for key in scheduler_keys}
+        for key in ("started", "deadline", "lastHeartbeat"):
+            scheduler[key] = timestamp(scheduler.get(key))
+        for key in ("pauseRequested", "stopRequested"):
+            scheduler[key] = boolean(scheduler.get(key))
+        for key in ("runId", "controller", "taskPath", "version", "piSession", "piSessionName", "piSessionPath", "continuationOf", "executionModel", "stopReason", "lastOutcome"):
+            scheduler[key] = nullable(scheduler.get(key))
+        scheduler["runState"] = nullable(scheduler.get("runState"))
+    lane = raw.get("currentLane")
+    lane = "Done" if str(lane).lower() == "done" else lane
+    for warning in raw.get("warnings") or []:
+        evidence(
+            historical,
+            "warnings",
+            warning,
+            "legacy conversion diagnostic retained as historical evidence",
+        )
+    result = {
+        "schemaVersion": SCHEMA_VERSION,
+        "modeType": nullable(raw.get("modeType")),
+        "autonomyLevel": nullable(raw.get("autonomyLevel")),
+        "ownerSession": nullable(raw.get("ownerSession")),
+        "lastUpdated": timestamp(raw.get("lastUpdated")),
+        "allowedActions": list(raw.get("allowedActions") or []),
+        "forbiddenActions": list(raw.get("forbiddenActions") or []),
+        "timeBudget": nullable(raw.get("timeBudget")),
+        "stopConditions": list(raw.get("stopConditions") or []),
+        "lanePersona": nullable(raw.get("lanePersona")),
+        "hitlGates": deepcopy(raw.get("hitlGates")) if isinstance(raw.get("hitlGates"), dict) else None,
+        "currentLane": lane,
+        "substate": str(raw.get("substate") or "Ready"),
+        "returnCount": raw.get("returnCount") if isinstance(raw.get("returnCount"), int) else None,
+        "targetReturnLane": nullable(raw.get("targetReturnLane")),
+        "repositories": migrate_repositories(raw, historical),
+        "guardrails": deepcopy(raw.get("guardrails") or []),
+        "handoffNextAction": nullable(raw.get("handoffNextAction")),
+        "handoffResumePrompt": nullable(raw.get("handoffResumePrompt")),
+        "handoffEvidence": nullable(raw.get("handoffEvidence")),
+        "transitions": [normalize_transition(item) for item in raw.get("transitions") or []],
+        "pushback": deepcopy(raw.get("pushback")) if isinstance(raw.get("pushback"), dict) else None,
+        "scheduler": scheduler,
+        "warnings": [],
+        "historicalExecutionEvidence": historical,
+    }
+    validate(result)
+    return result
+
+
+def validate(data: Any) -> None:
+    def exact_object(value: Any, keys: set[str], path: str) -> dict[str, Any]:
+        if not isinstance(value, dict) or set(value) != keys:
+            actual = set(value) if isinstance(value, dict) else set()
+            raise MigrationError(
+                f"{path} schema drift: missing={sorted(keys-actual)}, extra={sorted(actual-keys)}"
+            )
+        return value
+
+    def nullable_string(value: Any, path: str) -> None:
+        if value is not None and not isinstance(value, str):
+            raise MigrationError(f"{path} must be a string or null")
+
+    def string_array(value: Any, path: str) -> list[str]:
+        if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
+            raise MigrationError(f"{path} must be an array of strings")
+        return value
+
+    def nullable_timestamp(value: Any, path: str) -> None:
+        if value is not None and (
+            not isinstance(value, str) or not TIMESTAMP_RE.fullmatch(value)
+        ):
+            raise MigrationError(f"{path} must be an ISO-8601 timestamp with timezone or null")
+
+    data = exact_object(data, TOP_LEVEL_FIELDS, "top-level")
+    if data["schemaVersion"] != SCHEMA_VERSION:
+        raise MigrationError("schemaVersion must be 1")
+    for key in (
+        "modeType", "autonomyLevel", "ownerSession", "timeBudget", "lanePersona",
+        "targetReturnLane", "handoffNextAction", "handoffResumePrompt", "handoffEvidence",
+    ):
+        nullable_string(data[key], key)
+    nullable_timestamp(data["lastUpdated"], "lastUpdated")
+    for key in ("allowedActions", "forbiddenActions", "stopConditions", "warnings"):
+        string_array(data[key], key)
+    if data["currentLane"] not in {
+        "Intake", "Coding", "QA", "Review/PR", "Integrate", "Done", "Cancelled",
+    }:
+        raise MigrationError(f"unsupported currentLane: {data['currentLane']!r}")
+    if not isinstance(data["substate"], str) or not data["substate"]:
+        raise MigrationError("substate must be a non-empty string")
+    if data["returnCount"] is not None and (
+        isinstance(data["returnCount"], bool)
+        or not isinstance(data["returnCount"], int)
+        or data["returnCount"] < 0
+    ):
+        raise MigrationError("returnCount must be a non-negative integer or null")
+
+    hitl = data["hitlGates"]
+    if hitl is not None:
+        hitl = exact_object(hitl, {"qaManualSmoke", "reviewPr"}, "hitlGates")
+        if any(not isinstance(hitl[key], bool) for key in hitl):
+            raise MigrationError("hitlGates values must be booleans")
+
+    if not isinstance(data["repositories"], list):
+        raise MigrationError("repositories must be an array")
+    for index, repo in enumerate(data["repositories"]):
+        path = f"repositories[{index}]"
+        repo = exact_object(
+            repo, {"name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"}, path
+        )
+        if not isinstance(repo["name"], str) or not repo["name"].strip():
+            raise MigrationError(f"{path}.name must be a non-empty string")
+        for key in ("baseBranch", "featureBranch", "deployTarget"):
+            nullable_string(repo[key], f"{path}.{key}")
+        if not isinstance(repo["pullRequests"], list):
+            raise MigrationError(f"{path}.pullRequests must be an array")
+        for pr_index, pr in enumerate(repo["pullRequests"]):
+            pr_path = f"{path}.pullRequests[{pr_index}]"
+            pr = exact_object(pr, {"number", "url", "state", "ci", "taskLink"}, pr_path)
+            if pr["number"] is not None and (
+                isinstance(pr["number"], bool)
+                or not isinstance(pr["number"], int)
+                or pr["number"] < 1
+            ):
+                raise MigrationError(f"{pr_path}.number must be a positive integer or null")
+            for key in ("url", "state", "ci", "taskLink"):
+                nullable_string(pr[key], f"{pr_path}.{key}")
+            if pr["url"] is not None and not PR_URL_RE.fullmatch(pr["url"]):
+                raise MigrationError(f"invalid pull-request URL: {pr['url']!r}")
+
+    if not isinstance(data["guardrails"], list):
+        raise MigrationError("guardrails must be an array")
+    guardrail_keys = {"label", "checked", "status", "group", "evidence", "reason", "command"}
+    guardrail_statuses = {
+        None, "not-required", "not-started", "running", "passed", "failed", "skipped",
+        "needs-operator",
+    }
+    for index, guardrail in enumerate(data["guardrails"]):
+        path = f"guardrails[{index}]"
+        guardrail = exact_object(guardrail, guardrail_keys, path)
+        if not isinstance(guardrail["label"], str) or not guardrail["label"]:
+            raise MigrationError(f"{path}.label must be a non-empty string")
+        if not isinstance(guardrail["checked"], bool):
+            raise MigrationError(f"{path}.checked must be boolean")
+        if guardrail["status"] not in guardrail_statuses:
+            raise MigrationError(f"{path}.status is invalid")
+        for key in ("group", "evidence", "reason", "command"):
+            nullable_string(guardrail[key], f"{path}.{key}")
+
+    if not isinstance(data["transitions"], list):
+        raise MigrationError("transitions must be an array")
+    for index, transition in enumerate(data["transitions"]):
+        path = f"transitions[{index}]"
+        transition = exact_object(transition, {"at", "fromLane", "toLane", "reason"}, path)
+        nullable_timestamp(transition["at"], f"{path}.at")
+        nullable_string(transition["fromLane"], f"{path}.fromLane")
+        nullable_string(transition["toLane"], f"{path}.toLane")
+        if not isinstance(transition["reason"], str):
+            raise MigrationError(f"{path}.reason must be a string")
+
+    pushback = data["pushback"]
+    pushback_keys = {"failedCheck", "observed", "expected", "repro", "evidence", "returnCriteria"}
+    if pushback is not None:
+        pushback = exact_object(pushback, pushback_keys, "pushback")
+        for key in pushback_keys:
+            nullable_string(pushback[key], f"pushback.{key}")
+
+    scheduler = data["scheduler"]
+    scheduler_keys = {
+        "runState", "runId", "attempt", "controller", "taskPath", "version", "piSession",
+        "piSessionName", "piSessionPath", "continuationOf", "executionModel", "sessionCostUsd",
+        "started", "deadline", "lastHeartbeat", "pauseRequested", "stopRequested", "stopReason",
+        "lastOutcome",
+    }
+    scheduler_states = {
+        None, "idle", "queued", "preflight", "starting", "running", "pausing", "stopping",
+        "handoff-writing", "succeeded", "needs-operator", "failed", "blocked", "timeout",
+        "cancelled",
+    }
+    if scheduler is not None:
+        scheduler = exact_object(scheduler, scheduler_keys, "scheduler")
+        if scheduler["runState"] not in scheduler_states:
+            raise MigrationError("scheduler.runState is invalid")
+        for key in (
+            "runId", "controller", "taskPath", "version", "piSession", "piSessionName",
+            "piSessionPath", "continuationOf", "executionModel", "stopReason", "lastOutcome",
+        ):
+            nullable_string(scheduler[key], f"scheduler.{key}")
+        if scheduler["attempt"] is not None and (
+            isinstance(scheduler["attempt"], bool)
+            or not isinstance(scheduler["attempt"], int)
+            or scheduler["attempt"] < 0
+        ):
+            raise MigrationError("scheduler.attempt must be a non-negative integer or null")
+        if scheduler["sessionCostUsd"] is not None and (
+            isinstance(scheduler["sessionCostUsd"], bool)
+            or not isinstance(scheduler["sessionCostUsd"], (int, float))
+            or scheduler["sessionCostUsd"] < 0
+        ):
+            raise MigrationError("scheduler.sessionCostUsd must be a non-negative number or null")
+        for key in ("started", "deadline", "lastHeartbeat"):
+            nullable_timestamp(scheduler[key], f"scheduler.{key}")
+        for key in ("pauseRequested", "stopRequested"):
+            if scheduler[key] is not None and not isinstance(scheduler[key], bool):
+                raise MigrationError(f"scheduler.{key} must be boolean or null")
+
+    if not isinstance(data["historicalExecutionEvidence"], list):
+        raise MigrationError("historicalExecutionEvidence must be an array")
+    for index, item in enumerate(data["historicalExecutionEvidence"]):
+        path = f"historicalExecutionEvidence[{index}]"
+        item = exact_object(item, {"field", "value", "reason"}, path)
+        if not isinstance(item["field"], str) or not isinstance(item["reason"], str):
+            raise MigrationError(f"{path}.field and reason must be strings")
 
 
 @dataclass
-class MigrationResult:
-    source: Path
-    target: Path
-    warnings: list[str] = field(default_factory=list)
+class Result:
+    path: Path
+    changed: bool
+    evidence: int
 
 
-def migrate_file(path: Path, *, write: bool, delete_markdown: bool) -> MigrationResult:
-    target = path.with_name("kanban.json")
-    metadata = convert_content(path.read_text(), source=path)
-    rendered = json.dumps(metadata, indent=2, ensure_ascii=False) + "\n"
-    if write:
-        target.write_text(rendered)
-        reread = json.loads(target.read_text())
-        if reread != metadata:
-            raise RuntimeError(f"round-trip mismatch after writing {target}")
-        if delete_markdown:
-            path.unlink()
-    return MigrationResult(path, target, list(metadata.get("warnings") or []))
-
-
-def find_sources(root: Path) -> list[Path]:
+def paths_for(root: Path) -> list[Path]:
     if root.is_file():
         return [root]
-    return sorted(root.glob("epics/**/v*/kanban.md")) if (root / "epics").is_dir() else sorted(root.glob("**/kanban.md"))
+    if root.name == "kanban.json":
+        return [root]
+    pattern = "epics/**/v*/kanban.json" if (root / "epics").is_dir() else "**/kanban.json"
+    return sorted(root.glob(pattern))
 
 
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Convert task-version kanban.md files to kanban.json")
-    parser.add_argument("root", type=Path, help="workspace root, epics root, task/version directory, or kanban.md")
-    parser.add_argument("--write", action="store_true", help="write kanban.json files")
-    parser.add_argument("--delete-markdown", action="store_true", help="delete kanban.md after successful write")
-    parser.add_argument("--fail-on-warning", action="store_true", help="exit nonzero if parse warnings are found")
-    return parser
+def run(path: Path, write: bool) -> Result:
+    raw = json.loads(path.read_text())
+    migrated = migrate(raw)
+    rendered = json.dumps(migrated, indent=2, ensure_ascii=False) + "\n"
+    changed = rendered != path.read_text()
+    if write and changed:
+        path.write_text(rendered)
+        validate(json.loads(path.read_text()))
+    return Result(path, changed, len(migrated["historicalExecutionEvidence"]))
 
 
 def main() -> int:
-    args = build_parser().parse_args()
-    sources = find_sources(args.root.resolve())
-    results = [migrate_file(path, write=args.write, delete_markdown=args.delete_markdown) for path in sources]
-    warnings = [warning for result in results for warning in result.warnings]
-    print(f"sources: {len(sources)}")
-    print(f"json written: {len(results) if args.write else 0}")
-    print(f"markdown deleted: {len(results) if args.write and args.delete_markdown else 0}")
-    print(f"warnings: {len(warnings)}")
-    for warning in warnings[:200]:
-        print(f"WARNING: {warning}")
-    if len(warnings) > 200:
-        print(f"WARNING: ... {len(warnings) - 200} more")
-    return 1 if warnings and args.fail_on_warning else 0
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("root", type=Path)
+    parser.add_argument("--write", action="store_true")
+    parser.add_argument("--check", action="store_true", help="fail when files need migration")
+    args = parser.parse_args()
+    paths = paths_for(args.root.resolve())
+    failures: list[str] = []
+    results: list[Result] = []
+    for path in paths:
+        try:
+            results.append(run(path, args.write))
+        except (OSError, json.JSONDecodeError, MigrationError, TypeError) as exc:
+            failures.append(f"{path}: {exc}")
+    changed = sum(result.changed for result in results)
+    retained = sum(result.evidence for result in results)
+    print(f"files: {len(paths)}")
+    print(f"valid: {len(results)}")
+    print(f"would change: {changed}")
+    print(f"written: {changed if args.write else 0}")
+    print(f"retained historical execution evidence: {retained}")
+    print(f"failures: {len(failures)}")
+    for failure in failures[:100]:
+        print(f"ERROR: {failure}")
+    return 1 if failures or (args.check and changed and not args.write) else 0
 
 
 if __name__ == "__main__":

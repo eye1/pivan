@@ -1,4 +1,4 @@
-import type { KanbanMetadata, TaskSummary } from "../types";
+import type { KanbanLane, KanbanMetadata, TaskSummary } from "../types";
 import {
   DEFAULT_KANBAN_START_EVIDENCE,
   DEFAULT_KANBAN_START_NEXT_ACTION,
@@ -20,10 +20,10 @@ import {
 } from "./kanbanSchedulerPolicy";
 import {
   emptyKanbanMetadata,
-  firstNonEmpty,
   kanbanMetadataFromTask,
   parseKanbanJsonContent,
   stringifyKanbanMetadata,
+  toKanbanTimestamp,
 } from "./kanbanJson";
 
 function formatSchedulerCostFieldValue(cost: number): number | null {
@@ -45,7 +45,8 @@ export function updateKanbanSchedulerSessionCostContent({
   const costValue = formatSchedulerCostFieldValue(cost);
   if (costValue === null) return existingKanbanContent;
   const metadata = parseKanbanJsonContent(existingKanbanContent);
-  if (!metadata?.scheduler || metadata.scheduler.runId !== runId) return existingKanbanContent;
+  if (!metadata) throw new Error("Cannot update cost: kanban.json is not schemaVersion 1.");
+  if (!metadata.scheduler || metadata.scheduler.runId !== runId) return existingKanbanContent;
   if (!normalizeSingleLine(metadata.scheduler.piSession).split(/\s+/).includes(rpcSessionId)) {
     return existingKanbanContent;
   }
@@ -84,7 +85,8 @@ function assertSucceededTerminalHandoffPrEvidence(request: EffectiveSchedulerReq
 
 export function assertKanbanFinalizationState(kanbanContent: string) {
   const metadata = parseKanbanJsonContent(kanbanContent);
-  if (metadata?.scheduler?.runState !== "succeeded") return;
+  if (!metadata) throw new Error("Finalized Kanban content must match schemaVersion 1.");
+  if (metadata.scheduler?.runState !== "succeeded") return;
 
   const lane = metadata.currentLane;
   const substate = metadata.substate;
@@ -101,44 +103,35 @@ function baseKanbanMetadata(task: TaskSummary, timestamp: string): KanbanMetadat
     ...emptyKanbanMetadata(),
     modeType: "Dispatcher-managed",
     autonomyLevel: "A3",
-    lastUpdated: timestamp,
+    lastUpdated: toKanbanTimestamp(timestamp),
     currentLane: "Coding",
     substate: "Ready",
     returnCount: 0,
-    targetReturnLane: "none",
-    repos: ["pending"],
-    baseBranch: "pending",
-    featureBranch: "pending",
-    pr: "pending",
-    prNumber: "pending",
-    prUrl: "pending",
-    prState: "pending",
-    prCi: "pending",
-    prTaskLink: "pending",
-    deployTarget: "none",
+    targetReturnLane: null,
+    repositories: [],
     handoffNextAction: DEFAULT_KANBAN_START_NEXT_ACTION,
     handoffResumePrompt: DEFAULT_KANBAN_START_RESUME_PROMPT,
     handoffEvidence: DEFAULT_KANBAN_START_EVIDENCE,
     scheduler: {
       runState: "idle",
-      runId: "none",
+      runId: null,
       attempt: 0,
-      controller: "none",
+      controller: null,
       taskPath: task.path,
       version: task.latestVersion,
-      piSession: "none",
+      piSession: null,
       piSessionName: null,
       piSessionPath: null,
       continuationOf: null,
       executionModel: null,
       sessionCostUsd: null,
-      started: "none",
-      deadline: "none",
-      lastHeartbeat: "none",
+      started: null,
+      deadline: null,
+      lastHeartbeat: null,
       pauseRequested: null,
       stopRequested: null,
       stopReason: null,
-      lastOutcome: "none",
+      lastOutcome: null,
     },
   };
 }
@@ -179,7 +172,7 @@ function applyPolicyExceptionFields(metadata: KanbanMetadata, task: TaskSummary)
   metadata.timeBudget = null;
 }
 
-function laneForRunState(runState: string) {
+function laneForRunState(runState: string): KanbanLane {
   if (["queued", "preflight", "starting", "running", "handoff-writing"].includes(runState)) {
     return "Coding";
   }
@@ -228,19 +221,9 @@ export function buildKanbanSchedulerFiles({
   metadata.modeType = "Dispatcher-managed";
   metadata.autonomyLevel = "A3";
   metadata.ownerSession = null;
-  metadata.lastUpdated = timestamp;
+  metadata.lastUpdated = toKanbanTimestamp(timestamp);
   metadata.hitlGates = normalizedHitlGates(effectiveRequest.hitlGates);
   applyPolicyExceptionFields(metadata, task);
-  if (metadata.repos.length === 0) metadata.repos = ["pending"];
-  metadata.baseBranch = firstNonEmpty(metadata.baseBranch, "pending");
-  metadata.featureBranch = firstNonEmpty(metadata.featureBranch, "pending");
-  metadata.pr = firstNonEmpty(metadata.pr, "pending");
-  metadata.prNumber = firstNonEmpty(metadata.prNumber, "pending");
-  metadata.prUrl = firstNonEmpty(metadata.prUrl, "pending");
-  metadata.prState = firstNonEmpty(metadata.prState, "pending");
-  metadata.prCi = firstNonEmpty(metadata.prCi, "pending");
-  metadata.prTaskLink = firstNonEmpty(metadata.prTaskLink, "pending");
-  metadata.deployTarget = firstNonEmpty(metadata.deployTarget, "none");
   metadata.scheduler = {
     ...(metadata.scheduler ?? baseKanbanMetadata(task, timestamp).scheduler!),
     runState: effectiveRequest.runState,
@@ -248,19 +231,19 @@ export function buildKanbanSchedulerFiles({
     attempt: effectiveRequest.attempt,
     controller: effectiveRequest.controller,
     taskPath: effectiveRequest.taskPath ?? task.path,
-    version: effectiveRequest.version ?? task.latestVersion ?? "none",
-    piSession: effectiveRequest.piSession ?? "none",
+    version: effectiveRequest.version ?? task.latestVersion ?? null,
+    piSession: effectiveRequest.piSession ?? null,
     piSessionName: effectiveRequest.piSessionName ?? metadata.scheduler?.piSessionName ?? null,
     piSessionPath: effectiveRequest.piSessionPath ?? metadata.scheduler?.piSessionPath ?? null,
     continuationOf: effectiveRequest.continuationOf ?? metadata.scheduler?.continuationOf ?? null,
     executionModel: normalizeSingleLine(effectiveRequest.executionModel) || null,
-    started: timestamp,
-    deadline: effectiveRequest.deadline ?? "none",
-    lastHeartbeat: effectiveRequest.lastHeartbeat ?? timestamp,
-    pauseRequested: effectiveRequest.pauseRequested ? "yes" : null,
-    stopRequested: effectiveRequest.stopRequested ? "yes" : null,
+    started: toKanbanTimestamp(timestamp),
+    deadline: toKanbanTimestamp(effectiveRequest.deadline),
+    lastHeartbeat: toKanbanTimestamp(effectiveRequest.lastHeartbeat ?? timestamp),
+    pauseRequested: effectiveRequest.pauseRequested || null,
+    stopRequested: effectiveRequest.stopRequested || null,
     stopReason: normalizeSingleLine(effectiveRequest.stopReason) || null,
-    lastOutcome: effectiveRequest.lastOutcome ?? "none",
+    lastOutcome: effectiveRequest.lastOutcome ?? null,
   };
   metadata.currentLane = laneForRunState(effectiveRequest.runState);
   metadata.substate = substateForRunState(effectiveRequest);
