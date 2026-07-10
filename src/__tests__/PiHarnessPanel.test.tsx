@@ -360,6 +360,76 @@ describe("PiHarnessPanel — scroll policy", () => {
     expect(screen.getByText("Inactive Pi session paused")).toBeDefined();
   });
 
+  it("follows stable idle content immediately when an inactive session becomes active", async () => {
+    const store = createPanelStore({ sessionStatus: "idle", isRunning: false });
+    const { rerender } = renderWithProviders(<PiHarnessPanel sessionId="s1" isActive={false} />, {
+      store,
+    });
+
+    rerender(<PiHarnessPanel sessionId="s1" isActive />);
+    const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+    setFeedMetrics(feed, 1600, 500);
+    const scrollTop = trackFeedScrollTop(feed, 300);
+
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+
+    expect(scrollTop.setter).toHaveBeenCalledTimes(1);
+    expect(scrollTop.getValue()).toBe(1100);
+  });
+
+  it("follows existing streaming content immediately when an inactive session becomes active", async () => {
+    const store = createPanelStore({ sessionStatus: "running", isRunning: true });
+    const { rerender } = renderWithProviders(<PiHarnessPanel sessionId="s1" isActive={false} />, {
+      store,
+    });
+    act(() => {
+      store.dispatch(textReceived({ sessionId: "s1", delta: "already streaming" }));
+    });
+
+    rerender(<PiHarnessPanel sessionId="s1" isActive />);
+    const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+    setFeedMetrics(feed, 1800, 500);
+    const scrollTop = trackFeedScrollTop(feed, 400);
+
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+
+    expect(scrollTop.setter).toHaveBeenCalledTimes(1);
+    expect(scrollTop.getValue()).toBe(1300);
+  });
+
+  it("preserves manual scrollback when an inactive session becomes active again", async () => {
+    const store = createPanelStore({ sessionStatus: "running", isRunning: true });
+    const { rerender } = renderWithProviders(<PiHarnessPanel sessionId="s1" isActive />, { store });
+    const initialFeed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+    setFeedMetrics(initialFeed, 1000, 500);
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+
+    initialFeed.scrollTop = 500;
+    fireEvent.scroll(initialFeed);
+    fireEvent.wheel(initialFeed, { deltaY: -20 });
+    initialFeed.scrollTop = 300;
+    fireEvent.scroll(initialFeed);
+
+    rerender(<PiHarnessPanel sessionId="s1" isActive={false} />);
+    rerender(<PiHarnessPanel sessionId="s1" isActive />);
+    const reactivatedFeed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+    setFeedMetrics(reactivatedFeed, 1600, 500);
+    const scrollTop = trackFeedScrollTop(reactivatedFeed, 300);
+
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+
+    expect(scrollTop.setter).not.toHaveBeenCalled();
+    expect(scrollTop.getValue()).toBe(300);
+  });
+
   it("does not snap back to bottom after the user scrolls upward near the bottom", async () => {
     const { store } = renderPanel();
     const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;

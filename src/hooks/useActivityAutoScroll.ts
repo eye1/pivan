@@ -53,7 +53,7 @@ export function useActivityAutoScroll({
     autoScrollRef.current = autoScroll;
   }, [autoScroll]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     enabledRef.current = enabled;
   }, [enabled]);
 
