@@ -27,6 +27,7 @@ import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
 import { notificationPush } from "../store/slices/uiPrefsSlice";
 import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents";
 import { diffPayloadIdentity } from "../lib/diffRecords";
+import type { PiRpcDiffPayload } from "../types";
 
 const { handlers, unlisten, mockProcessPiRpcFileEdited, mockFlushPendingGitSync, mockSyncOnStart } =
   vi.hoisted(() => ({
@@ -688,6 +689,73 @@ describe("usePiRpcEvents", () => {
     await flush();
 
     expect(mockProcessPiRpcFileEdited).not.toHaveBeenCalled();
+  });
+
+  it("retains one canonical live diff for a write-created file", async () => {
+    const dispatch = vi.fn();
+    const setters = makeSetters();
+    const diffPayload: PiRpcDiffPayload = {
+      before: "",
+      after: "export const created = true;\n",
+      source: "pi-rpc",
+      toolCallId: "write-1",
+      toolName: "write",
+      hunks: [
+        {
+          toolCallId: "write-1",
+          toolName: "write",
+          path: "/ws/src/new.ts",
+          beforeStartLine: null,
+          beforeEndLine: null,
+          afterStartLine: 1,
+          afterEndLine: 2,
+          oldText: "",
+          newText: "export const created = true;\n",
+          matchStatus: "write",
+        },
+      ],
+    };
+
+    renderHook(() =>
+      usePiRpcEvents("sid-1", 7, pendingPromptRef, dispatch as never, setters, "/ws"),
+    );
+    await flush();
+
+    act(() => {
+      handlers.toolCallUpdate?.({
+        sessionId: "sid-1",
+        id: "write-1",
+        name: "write",
+        input: JSON.stringify({ path: "src/new.ts", content: diffPayload.after }),
+      });
+      handlers.fileEdited?.({
+        sessionId: "sid-1",
+        cockpitSessionId: 7,
+        toolUseId: "write-1",
+        name: "write",
+        filePath: "/ws/src/new.ts",
+        diffPayload,
+      });
+      handlers.toolResult?.({
+        sessionId: "sid-1",
+        cockpitSessionId: 7,
+        toolUseId: "write-1",
+        content: "ok",
+        isError: false,
+        diffPayload,
+      });
+    });
+    await flush();
+
+    expect(mockProcessPiRpcFileEdited).toHaveBeenCalledTimes(1);
+    expect(mockProcessPiRpcFileEdited).toHaveBeenCalledWith({
+      sessionId: 7,
+      filePath: "/ws/src/new.ts",
+      diffPayload,
+      rpcSessionId: "sid-1",
+      toolCallId: "write-1",
+      toolName: "write",
+    });
   });
 
   it("deduplicates file-edited and tool-result diffs for the same canonical path", async () => {

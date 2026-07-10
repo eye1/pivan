@@ -8,8 +8,21 @@ export interface PiRpcToolInfo {
 export type PiRpcToolInfoMap = Map<string, PiRpcToolInfo>;
 
 function getToolFilePath(input: unknown): string | undefined {
-  const args = input as Record<string, unknown> | undefined;
-  return (args?.file_path as string | undefined) ?? (args?.path as string | undefined);
+  let args: Record<string, unknown> | undefined;
+  if (typeof input === "string") {
+    try {
+      const parsed = JSON.parse(input) as unknown;
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        args = parsed as Record<string, unknown>;
+      }
+    } catch {
+      return undefined;
+    }
+  } else if (input && typeof input === "object" && !Array.isArray(input)) {
+    args = input as Record<string, unknown>;
+  }
+  const path = args?.file_path ?? args?.path;
+  return typeof path === "string" && path.trim() ? path : undefined;
 }
 
 export function rememberToolInfo(
@@ -17,7 +30,12 @@ export function rememberToolInfo(
   payload: Pick<PiRpcToolUsePayload, "id" | "name" | "input">,
 ): void {
   const filePath = getToolFilePath(payload.input);
-  toolInfoById.set(payload.id, { name: payload.name, ...(filePath ? { filePath } : {}) });
+  const existing = toolInfoById.get(payload.id);
+  const resolvedFilePath = filePath ?? existing?.filePath;
+  toolInfoById.set(payload.id, {
+    name: payload.name || existing?.name || "tool",
+    ...(resolvedFilePath ? { filePath: resolvedFilePath } : {}),
+  });
 }
 
 export function takeToolInfo(

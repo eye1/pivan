@@ -244,6 +244,7 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
     handleToolCallUpdate(payload: PiRpcToolCallUpdatePayload) {
       if (!shouldHandle(payload.sessionId)) return;
       ensureTurnRunning();
+      rememberToolInfo(state.toolInfoMap, payload);
       dispatch(
         toolCallUpdate({
           sessionId: payload.sessionId,

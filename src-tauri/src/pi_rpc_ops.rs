@@ -3517,6 +3517,38 @@ mod tests {
     }
 
     #[test]
+    fn test_finalize_pending_write_preserves_new_file_and_existing_file_preimages() {
+        let new_file = finalize_pending_file_edit(PendingFileEdit {
+            tool_call_id: "write-new".to_string(),
+            tool_name: "write".to_string(),
+            path: PathBuf::from("/tmp/new.txt"),
+            before: None,
+            input: serde_json::json!({"path":"/tmp/new.txt","content":"first\nsecond\n"}),
+        })
+        .unwrap();
+        assert_eq!(new_file.before, "");
+        assert_eq!(new_file.after, "first\nsecond\n");
+        assert_eq!(new_file.source, "pi-rpc");
+        assert_eq!(new_file.hunks[0].before_start_line, None);
+        assert_eq!(new_file.hunks[0].after_start_line, Some(1));
+        assert_eq!(new_file.hunks[0].after_end_line, Some(3));
+        assert_eq!(new_file.hunks[0].match_status, "write");
+
+        let existing_file = finalize_pending_file_edit(PendingFileEdit {
+            tool_call_id: "write-existing".to_string(),
+            tool_name: "write".to_string(),
+            path: PathBuf::from("/tmp/existing.txt"),
+            before: Some("old\n".to_string()),
+            input: serde_json::json!({"path":"/tmp/existing.txt","content":"replacement\n"}),
+        })
+        .unwrap();
+        assert_eq!(existing_file.before, "old\n");
+        assert_eq!(existing_file.after, "replacement\n");
+        assert_eq!(existing_file.hunks[0].before_start_line, Some(1));
+        assert_eq!(existing_file.hunks[0].before_end_line, Some(2));
+    }
+
+    #[test]
     fn test_diff_payload_from_pi_tool_diff_builds_static_hunk_models() {
         let pending = PendingFileEdit {
             tool_call_id: "call_1".to_string(),

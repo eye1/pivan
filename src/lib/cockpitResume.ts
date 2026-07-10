@@ -184,6 +184,7 @@ function makeDiffRecord({
   ts,
   toolUse,
   diffPayload,
+  fromResult,
 }: {
   sessionId: number;
   rpcSessionId?: string;
@@ -192,7 +193,15 @@ function makeDiffRecord({
   ts: number;
   toolUse: ToolUseSnapshot;
   diffPayload: PiRpcDiffPayload;
+  fromResult: boolean;
 }): DiffRecord {
+  const source = fromResult
+    ? diffPayload.source === "pi-rpc-tool-result-diff"
+      ? "pi-rpc-tool-result-diff"
+      : toolUse.name.toLowerCase() === "write"
+        ? "pi-rpc-write-finalizer"
+        : "pi-rpc-tool-result-diff"
+    : "pi-rpc-input-preview";
   return {
     id: buildPiRpcDiffRecordId({
       sessionId,
@@ -200,10 +209,7 @@ function makeDiffRecord({
       path,
       payloadIdentity: diffPayloadIdentity(diffPayload),
     }),
-    source:
-      diffPayload.source === "pi-rpc-tool-result-diff"
-        ? "pi-rpc-tool-result-diff"
-        : "pi-rpc-input-preview",
+    source,
     path,
     createdTs: ts,
     before: diffPayload.before,
@@ -217,10 +223,9 @@ function makeDiffRecord({
     meta: {
       isNewFile: diffPayload.before.length === 0 && diffPayload.after.length > 0,
       isDeleted: diffPayload.before.length > 0 && diffPayload.after.length === 0,
-      notice:
-        diffPayload.source === "pi-rpc-tool-result-diff"
-          ? null
-          : "Loaded from resumed session tool input; exact result diff was not available.",
+      notice: fromResult
+        ? null
+        : "Loaded from resumed session tool input; exact result diff was not available.",
     },
   };
 }
@@ -275,6 +280,7 @@ export function deriveResumedCockpitStateFromPiActivity({
     if (!rawPath || !toolUse) continue;
     const canonicalPath = canonicalizeDiffPath(rawPath, workspaceRoot);
     const turn = ensureTurn(entry.ts);
+    const fromResult = Boolean(entry.diffPayload);
     const diffPayload = entry.diffPayload ?? inputPreviewDiffPayload(toolUse, canonicalPath);
 
     if (!diffPayload) {
@@ -290,6 +296,7 @@ export function deriveResumedCockpitStateFromPiActivity({
       ts: entry.ts,
       toolUse,
       diffPayload,
+      fromResult,
     });
     diffRecords.push(record);
     addTouchedFile(turn, canonicalPath, entry.ts, {

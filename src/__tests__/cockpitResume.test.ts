@@ -133,6 +133,64 @@ describe("deriveResumedCockpitStateFromPiActivity", () => {
     });
   });
 
+  it("preserves durable write-created-file payloads without fallback provenance", () => {
+    const result = deriveResumedCockpitStateFromPiActivity({
+      entries: [
+        { type: "user-input", text: "write", ts: 1000 },
+        {
+          type: "tool-use",
+          id: "write-1",
+          name: "write",
+          input: { path: "src/new.ts", content: "export const created = true;\n" },
+          ts: 1001,
+        },
+        {
+          type: "tool-result",
+          toolUseId: "write-1",
+          toolName: "write",
+          filePath: "/workspace/src/new.ts",
+          content: "ok",
+          isError: false,
+          ts: 1002,
+          diffPayload: {
+            before: "",
+            after: "export const created = true;\n",
+            source: "pi-rpc",
+            toolCallId: "write-1",
+            toolName: "write",
+            hunks: [
+              {
+                toolCallId: "write-1",
+                toolName: "write",
+                path: "/workspace/src/new.ts",
+                beforeStartLine: null,
+                beforeEndLine: null,
+                afterStartLine: 1,
+                afterEndLine: 2,
+                oldText: "",
+                newText: "export const created = true;\n",
+                matchStatus: "write",
+              },
+            ],
+          },
+        },
+      ],
+      sessionId: 77,
+      workspaceRoot: "/workspace",
+    });
+
+    expect(result.diffRecords).toHaveLength(1);
+    expect(result.diffRecords[0]).toMatchObject({
+      source: "pi-rpc-write-finalizer",
+      path: "/workspace/src/new.ts",
+      before: "",
+      after: "export const created = true;\n",
+      toolName: "write",
+      meta: { isNewFile: true, notice: null },
+      hunks: [expect.objectContaining({ matchStatus: "write", beforeStartLine: null })],
+    });
+  });
+
   it("keeps touched-file placeholders when exact diff input is unavailable", () => {
     const result = deriveResumedCockpitStateFromPiActivity({
       entries: [
