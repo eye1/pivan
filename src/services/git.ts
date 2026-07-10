@@ -9,6 +9,10 @@ export function readGitHeadFile(path: string) {
   return invoke<string | null>("read_git_head_file", { path });
 }
 
+export function readGitWorkingTreeFile(path: string) {
+  return invoke<string>("read_git_working_tree_file", { path });
+}
+
 export function resolveGitHubUrl(path: string) {
   return invoke<string | null>("resolve_git_hub_url", { path });
 }

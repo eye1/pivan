@@ -4,6 +4,7 @@ import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import { createTestStore } from "./factories";
 import {
   loadAllGitStatus,
+  loadDiff,
   commitAndPushRepo,
   commitAndPushSelectedRepo,
   flushPendingGitSync,
@@ -13,28 +14,29 @@ import {
 const {
   mockListAllGitChanges,
   mockReadGitHeadFile,
+  mockReadGitWorkingTreeFile,
   mockCommitAndPushAll,
   mockCommitAndPushSelected,
   mockSyncWorkspaceOnPiStart,
   mockSyncWorkspaceOnPiTurnDone,
   mockSyncWorkspaceHarnessChanges,
-  mockReadWorkspaceFile,
   mockScanCurrentWorkspace,
 } = vi.hoisted(() => ({
   mockListAllGitChanges: vi.fn(),
   mockReadGitHeadFile: vi.fn(),
+  mockReadGitWorkingTreeFile: vi.fn(),
   mockCommitAndPushAll: vi.fn(),
   mockCommitAndPushSelected: vi.fn(),
   mockSyncWorkspaceOnPiStart: vi.fn(),
   mockSyncWorkspaceOnPiTurnDone: vi.fn(),
   mockSyncWorkspaceHarnessChanges: vi.fn(),
-  mockReadWorkspaceFile: vi.fn(),
   mockScanCurrentWorkspace: vi.fn(),
 }));
 
 vi.mock("../services/git", () => ({
   listAllGitChanges: () => mockListAllGitChanges(),
   readGitHeadFile: (path: string) => mockReadGitHeadFile(path),
+  readGitWorkingTreeFile: (path: string) => mockReadGitWorkingTreeFile(path),
   commitAndPushAll: (path: string, message?: string) => mockCommitAndPushAll(path, message),
   commitAndPushSelected: (path: string, selectedPaths: string[], message: string) =>
     mockCommitAndPushSelected(path, selectedPaths, message),
@@ -45,7 +47,6 @@ vi.mock("../services/git", () => ({
 }));
 
 vi.mock("../services/workspace", () => ({
-  readWorkspaceFile: (path: string) => mockReadWorkspaceFile(path),
   scanCurrentWorkspace: () => mockScanCurrentWorkspace(),
 }));
 
@@ -68,12 +69,12 @@ describe("gitThunks", () => {
     vi.clearAllMocks();
     mockListAllGitChanges.mockReset();
     mockReadGitHeadFile.mockReset();
+    mockReadGitWorkingTreeFile.mockReset();
     mockCommitAndPushAll.mockReset();
     mockCommitAndPushSelected.mockReset();
     mockSyncWorkspaceOnPiStart.mockReset();
     mockSyncWorkspaceOnPiTurnDone.mockReset();
     mockSyncWorkspaceHarnessChanges.mockReset();
-    mockReadWorkspaceFile.mockReset();
     mockScanCurrentWorkspace.mockReset();
     mockScanCurrentWorkspace.mockResolvedValue({ root: "/ws", epics: [], repos: [] });
     mockSyncWorkspaceOnPiStart.mockResolvedValue("Workspace already up to date.");
@@ -113,6 +114,48 @@ describe("gitThunks", () => {
     expect(state.git.selectedDiffPath).toBe("/ws/README.md");
     expect(state.git.isLoadingAllReposGitStatus).toBe(false);
     expect(state.uiPrefs.workspaceError).toBeNull();
+  });
+
+  it("loadDiff renders modified Application Support worktree content without a deletion notice", async () => {
+    const path =
+      "/Users/test/Library/Application Support/com.pivan.app/worktrees/repo/task/src/App.tsx";
+    mockReadGitHeadFile.mockResolvedValue("before\n");
+    mockReadGitWorkingTreeFile.mockResolvedValue("after\n");
+    const store = createStore();
+
+    await store.dispatch(loadDiff({ path }));
+
+    expect(mockReadGitHeadFile).toHaveBeenCalledWith(path);
+    expect(mockReadGitWorkingTreeFile).toHaveBeenCalledWith(path);
+    expect(store.getState().git.diffOriginalContent).toBe("before\n");
+    expect(store.getState().git.diffModifiedContent).toBe("after\n");
+    expect(store.getState().git.diffNotice).toBeNull();
+  });
+
+  it("loadDiff preserves new-file content and notice", async () => {
+    mockReadGitHeadFile.mockResolvedValue(null);
+    mockReadGitWorkingTreeFile.mockResolvedValue("new\n");
+    const store = createStore();
+
+    await store.dispatch(loadDiff({ path: "/app-worktree/new.txt" }));
+
+    expect(store.getState().git.diffOriginalContent).toBe("");
+    expect(store.getState().git.diffModifiedContent).toBe("new\n");
+    expect(store.getState().git.diffNotice).toBe("New file — no HEAD version yet.");
+  });
+
+  it("loadDiff preserves deleted-file content and notice", async () => {
+    mockReadGitHeadFile.mockResolvedValue("deleted\n");
+    mockReadGitWorkingTreeFile.mockRejectedValue(new Error("Not a file"));
+    const store = createStore();
+
+    await store.dispatch(loadDiff({ path: "/app-worktree/deleted.txt" }));
+
+    expect(store.getState().git.diffOriginalContent).toBe("deleted\n");
+    expect(store.getState().git.diffModifiedContent).toBe("");
+    expect(store.getState().git.diffNotice).toBe(
+      "File missing in working tree — showing deletion against HEAD.",
+    );
   });
 
   it("background loadAllGitStatus does not set isLoadingAllReposGitStatus", async () => {
@@ -611,7 +654,7 @@ describe("gitThunks", () => {
         },
       ]);
     mockReadGitHeadFile.mockResolvedValue("old content");
-    mockReadWorkspaceFile.mockResolvedValue("new content");
+    mockReadGitWorkingTreeFile.mockResolvedValue("new content");
 
     const store = createStore();
     await store.dispatch(loadAllGitStatus());
@@ -621,7 +664,7 @@ describe("gitThunks", () => {
     expect(mockCommitAndPushAll).toHaveBeenCalledWith("/ws", "wip: commit all uncommitted files");
     expect(mockListAllGitChanges).toHaveBeenCalledTimes(2);
     expect(mockReadGitHeadFile).toHaveBeenCalledWith("/ws/repos/km-payment/src/main.ts");
-    expect(mockReadWorkspaceFile).toHaveBeenCalledWith("/ws/repos/km-payment/src/main.ts");
+    expect(mockReadGitWorkingTreeFile).toHaveBeenCalledWith("/ws/repos/km-payment/src/main.ts");
 
     const state = store.getState();
     expect(state.git.selectedDiffPath).toBe("/ws/repos/km-payment/src/main.ts");
@@ -647,7 +690,7 @@ describe("gitThunks", () => {
         },
       ]);
     mockReadGitHeadFile.mockResolvedValue("old trace");
-    mockReadWorkspaceFile.mockResolvedValue("new trace");
+    mockReadGitWorkingTreeFile.mockResolvedValue("new trace");
 
     const store = createStore();
     await store.dispatch(loadAllGitStatus());
@@ -667,6 +710,6 @@ describe("gitThunks", () => {
     );
     expect(mockListAllGitChanges).toHaveBeenCalledTimes(2);
     expect(mockReadGitHeadFile).toHaveBeenCalledWith("/ws/trace.md");
-    expect(mockReadWorkspaceFile).toHaveBeenCalledWith("/ws/trace.md");
+    expect(mockReadGitWorkingTreeFile).toHaveBeenCalledWith("/ws/trace.md");
   });
 });

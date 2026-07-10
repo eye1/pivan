@@ -444,6 +444,14 @@ async fn read_git_head_file(path: String) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
+async fn read_git_working_tree_file(path: String) -> Result<String, String> {
+    run_git_job("read_git_working_tree_file", move || {
+        git_ops::read_git_working_tree_file(path)
+    })
+    .await
+}
+
+#[tauri::command]
 async fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
     run_git_job("resolve_git_hub_url", move || {
         git_ops::resolve_git_hub_url(path)
@@ -886,6 +894,7 @@ pub fn run() {
             delete_workspace_entry,
             list_all_git_changes,
             read_git_head_file,
+            read_git_working_tree_file,
             resolve_git_hub_url,
             commit_and_push_all,
             commit_and_push_selected,

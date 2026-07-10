@@ -2,13 +2,13 @@ import { createAsyncThunk } from "@reduxjs/toolkit";
 import {
   listAllGitChanges,
   readGitHeadFile,
+  readGitWorkingTreeFile,
   commitAndPushAll,
   commitAndPushSelected,
   syncWorkspaceOnPiStart,
   syncWorkspaceOnPiTurnDone,
   syncWorkspaceHarnessChanges,
 } from "../../services/git";
-import { readWorkspaceFile } from "../../services/workspace";
 import type { OpenTab } from "../../types";
 import type { AppDispatch, RootState } from "../store";
 import {
@@ -217,7 +217,7 @@ export const loadDiff = createAsyncThunk<void, { path: string; openTabs?: OpenTa
 
       const [headResult, workingResult] = await Promise.allSettled([
         readGitHeadFile(path),
-        readWorkspaceFile(path),
+        readGitWorkingTreeFile(path),
       ]);
 
       const original = headResult.status === "fulfilled" ? (headResult.value ?? "") : "";

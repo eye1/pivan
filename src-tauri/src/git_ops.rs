@@ -1,6 +1,6 @@
 use std::collections::{BTreeSet, HashSet};
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output};
 use std::sync::{Mutex, OnceLock};
 
@@ -9,7 +9,7 @@ use rayon::prelude::*;
 use crate::workspace_ops::{
     current_workspace_root, ensure_workspace_path_allow_missing, pivan_worktrees_root,
 };
-use crate::{GitChangedFile, GitRepoStatus};
+use crate::{GitChangedFile, GitRepoStatus, MAX_FILE_SIZE};
 
 static GIT_SYNC_LOCK: Mutex<()> = Mutex::new(());
 
@@ -102,9 +102,26 @@ pub(crate) fn list_all_git_changes() -> Result<Vec<GitRepoStatus>, String> {
 
 pub(crate) fn read_git_head_file(path: String) -> Result<Option<String>, String> {
     let workspace_root = current_workspace_root()?;
-    let file_path = ensure_workspace_path_allow_missing(&workspace_root, &path)?;
+    read_git_head_file_from_root(&workspace_root, &path)
+}
+
+fn read_git_head_file_from_root(
+    workspace_root: &Path,
+    path: &str,
+) -> Result<Option<String>, String> {
+    let worktrees_root = pivan_worktrees_root();
+    read_git_head_file_from_roots(workspace_root, worktrees_root.as_deref(), path)
+}
+
+fn read_git_head_file_from_roots(
+    workspace_root: &Path,
+    worktrees_root: Option<&Path>,
+    path: &str,
+) -> Result<Option<String>, String> {
+    let file_path =
+        ensure_git_diff_path_allow_missing_from_roots(workspace_root, worktrees_root, path)?;
     let repo_root = match resolve_git_root(&file_path)? {
-        Some(repo_root) => repo_root,
+        Some(repo_root) => repo_root.canonicalize().unwrap_or(repo_root),
         None => return Ok(None),
     };
 
@@ -138,6 +155,128 @@ pub(crate) fn read_git_head_file(path: String) -> Result<Option<String>, String>
             err
         )),
     }
+}
+
+pub(crate) fn read_git_working_tree_file(path: String) -> Result<String, String> {
+    let workspace_root = current_workspace_root()?;
+    read_git_working_tree_file_from_root(&workspace_root, &path)
+}
+
+fn read_git_working_tree_file_from_root(
+    workspace_root: &Path,
+    path: &str,
+) -> Result<String, String> {
+    let worktrees_root = pivan_worktrees_root();
+    read_git_working_tree_file_from_roots(workspace_root, worktrees_root.as_deref(), path)
+}
+
+fn read_git_working_tree_file_from_roots(
+    workspace_root: &Path,
+    worktrees_root: Option<&Path>,
+    path: &str,
+) -> Result<String, String> {
+    let file_path =
+        ensure_git_diff_path_allow_missing_from_roots(workspace_root, worktrees_root, path)?;
+    if resolve_git_root(&file_path)?.is_none() {
+        return Err(format!(
+            "No git repository found for diff path: {}",
+            file_path.display()
+        ));
+    }
+    if !file_path.is_file() {
+        return Err(format!("Not a file: {}", file_path.display()));
+    }
+
+    let size = file_path
+        .metadata()
+        .map(|metadata| metadata.len())
+        .unwrap_or(0);
+    if size > MAX_FILE_SIZE {
+        return Err(format!(
+            "File too large to open ({} MB)",
+            size / 1024 / 1024
+        ));
+    }
+
+    fs::read_to_string(&file_path)
+        .map_err(|err| format!("Failed to read {}: {}", file_path.display(), err))
+}
+
+fn ensure_git_diff_path_allow_missing_from_roots(
+    workspace_root: &Path,
+    worktrees_root: Option<&Path>,
+    requested_path: &str,
+) -> Result<PathBuf, String> {
+    let candidate = PathBuf::from(requested_path);
+    let normalized = if candidate.is_absolute() {
+        candidate
+    } else {
+        workspace_root.join(candidate)
+    };
+
+    if !normalized.exists()
+        && normalized
+            .components()
+            .any(|component| matches!(component, Component::ParentDir))
+    {
+        return Err(format!(
+            "Path is outside allowed git diff roots: {}",
+            normalized.display()
+        ));
+    }
+
+    let canonical_target = if normalized.exists() {
+        normalized
+            .canonicalize()
+            .map_err(|err| format!("Failed to resolve path {}: {}", normalized.display(), err))?
+    } else {
+        let mut ancestor = normalized.as_path();
+        while !ancestor.exists() {
+            ancestor = ancestor.parent().ok_or_else(|| {
+                format!(
+                    "Failed to resolve existing ancestor for path {}",
+                    normalized.display()
+                )
+            })?;
+        }
+        let canonical_ancestor = ancestor
+            .canonicalize()
+            .map_err(|err| format!("Failed to resolve path {}: {}", normalized.display(), err))?;
+        let missing_suffix = normalized.strip_prefix(ancestor).map_err(|err| {
+            format!(
+                "Failed to resolve missing path {} from ancestor {}: {}",
+                normalized.display(),
+                ancestor.display(),
+                err
+            )
+        })?;
+        canonical_ancestor.join(missing_suffix)
+    };
+
+    let mut allowed_roots = vec![workspace_root.canonicalize().map_err(|err| {
+        format!(
+            "Failed to resolve workspace root {}: {}",
+            workspace_root.display(),
+            err
+        )
+    })?];
+    if let Some(worktrees_root) = worktrees_root {
+        if let Ok(canonical_root) = worktrees_root.canonicalize() {
+            allowed_roots.push(canonical_root);
+        }
+    }
+
+    if !allowed_roots
+        .iter()
+        .any(|allowed_root| canonical_target.starts_with(allowed_root))
+    {
+        return Err(format!(
+            "Path is outside allowed git diff roots: {}",
+            normalized.display()
+        ));
+    }
+
+    Ok(canonical_target)
 }
 
 pub(crate) fn resolve_git_hub_url(path: String) -> Result<Option<String>, String> {
@@ -2264,6 +2403,160 @@ fn parse_git_status_line(
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    // -----------------------------------------------------------------------
+    // Sidebar diff content authorization
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn test_git_diff_reads_modified_new_and_deleted_app_support_files() {
+        let home = tempfile::tempdir().unwrap();
+        let workspace = home.path().join("workspace");
+        fs::create_dir_all(&workspace).unwrap();
+        let worktrees_root = home
+            .path()
+            .join("Library/Application Support/com.pivan.app/worktrees");
+        let repo = init_repo_with_src(
+            &worktrees_root.join("repohub-gui/task with spaces"),
+            "src/modified.txt",
+            "before\n",
+        );
+        let modified = repo.join("src/modified.txt");
+        fs::write(&modified, "after\n").unwrap();
+
+        assert_eq!(
+            read_git_head_file_from_roots(
+                &workspace,
+                Some(&worktrees_root),
+                modified.to_str().unwrap(),
+            )
+            .unwrap(),
+            Some("before\n".to_string())
+        );
+        assert_eq!(
+            read_git_working_tree_file_from_roots(
+                &workspace,
+                Some(&worktrees_root),
+                modified.to_str().unwrap(),
+            )
+            .unwrap(),
+            "after\n"
+        );
+
+        let new_file = repo.join("src/new.txt");
+        fs::write(&new_file, "new\n").unwrap();
+        assert_eq!(
+            read_git_head_file_from_roots(
+                &workspace,
+                Some(&worktrees_root),
+                new_file.to_str().unwrap(),
+            )
+            .unwrap(),
+            None
+        );
+        assert_eq!(
+            read_git_working_tree_file_from_roots(
+                &workspace,
+                Some(&worktrees_root),
+                new_file.to_str().unwrap(),
+            )
+            .unwrap(),
+            "new\n"
+        );
+
+        fs::remove_file(&modified).unwrap();
+        assert_eq!(
+            read_git_head_file_from_roots(
+                &workspace,
+                Some(&worktrees_root),
+                modified.to_str().unwrap(),
+            )
+            .unwrap(),
+            Some("before\n".to_string())
+        );
+        assert!(read_git_working_tree_file_from_roots(
+            &workspace,
+            Some(&worktrees_root),
+            modified.to_str().unwrap(),
+        )
+        .unwrap_err()
+        .contains("Not a file"));
+    }
+
+    #[test]
+    fn test_git_diff_reads_workspace_and_legacy_worktree_files() {
+        let workspace = init_workspace(true);
+        let legacy = init_feature_worktree_repo(workspace.path(), "repohub-gui", "legacy");
+        let workspace_file = workspace.path().join("README.md");
+        let legacy_file = legacy.join("src/App.tsx");
+
+        assert_eq!(
+            read_git_working_tree_file_from_roots(
+                workspace.path(),
+                None,
+                workspace_file.to_str().unwrap(),
+            )
+            .unwrap(),
+            "workspace\n"
+        );
+        assert_eq!(
+            read_git_working_tree_file_from_roots(
+                workspace.path(),
+                None,
+                legacy_file.to_str().unwrap(),
+            )
+            .unwrap(),
+            "export const clean = true;\n"
+        );
+    }
+
+    #[test]
+    fn test_git_diff_rejects_external_paths() {
+        let home = tempfile::tempdir().unwrap();
+        let workspace = home.path().join("workspace");
+        fs::create_dir_all(&workspace).unwrap();
+        let worktrees_root = home.path().join("worktrees");
+        fs::create_dir_all(&worktrees_root).unwrap();
+        let external = tempfile::tempdir().unwrap();
+        let repo = init_repo_with_src(external.path(), "src/private.txt", "secret\n");
+        let external_file = repo.join("src/private.txt");
+
+        let error = read_git_working_tree_file_from_roots(
+            &workspace,
+            Some(&worktrees_root),
+            external_file.to_str().unwrap(),
+        )
+        .unwrap_err();
+        assert!(error.contains("outside allowed git diff roots"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_git_diff_rejects_symlink_escapes_for_existing_and_missing_files() {
+        use std::os::unix::fs::symlink;
+
+        let home = tempfile::tempdir().unwrap();
+        let workspace = home.path().join("workspace");
+        fs::create_dir_all(&workspace).unwrap();
+        let worktrees_root = home
+            .path()
+            .join("Library/Application Support/com.pivan.app/worktrees");
+        fs::create_dir_all(&worktrees_root).unwrap();
+        let external = tempfile::tempdir().unwrap();
+        fs::write(external.path().join("private.txt"), "secret\n").unwrap();
+        let escape = worktrees_root.join("escape");
+        symlink(external.path(), &escape).unwrap();
+
+        for path in [escape.join("private.txt"), escape.join("missing.txt")] {
+            let error = ensure_git_diff_path_allow_missing_from_roots(
+                &workspace,
+                Some(&worktrees_root),
+                path.to_str().unwrap(),
+            )
+            .unwrap_err();
+            assert!(error.contains("outside allowed git diff roots"));
+        }
+    }
 
     // -----------------------------------------------------------------------
     // normalize_git_hub_remote
