@@ -428,6 +428,63 @@ describe("PiHarnessPanel — scroll policy", () => {
     expect(feed.scrollTop).toBe(900);
   });
 
+  it("follows idle questionnaire DOM growth after layout settles", async () => {
+    renderPanel({ sessionStatus: "idle", isRunning: false });
+    const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+    const content = document.querySelector(".pi-activity-feed-content") as HTMLDivElement;
+
+    setFeedMetrics(feed, 1000, 500);
+    const scrollTop = trackFeedScrollTop(feed, 500);
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+    scrollTop.setter.mockClear();
+
+    await act(async () => {
+      const questionnaire = document.createElement("div");
+      questionnaire.className = "pi-questionnaire-widget";
+      content.appendChild(questionnaire);
+      await Promise.resolve();
+    });
+    setFeedMetrics(feed, 1400, 500);
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+
+    expect(scrollTop.setter).toHaveBeenCalledTimes(1);
+    expect(scrollTop.getValue()).toBe(900);
+  });
+
+  it("preserves manual scrollback when idle questionnaire DOM grows", async () => {
+    renderPanel({ sessionStatus: "idle", isRunning: false });
+    const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;
+    const content = document.querySelector(".pi-activity-feed-content") as HTMLDivElement;
+
+    setFeedMetrics(feed, 1000, 500);
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+
+    feed.scrollTop = 500;
+    fireEvent.scroll(feed);
+    fireEvent.wheel(feed, { deltaY: -20 });
+    feed.scrollTop = 300;
+    fireEvent.scroll(feed);
+
+    await act(async () => {
+      const questionnaire = document.createElement("div");
+      questionnaire.className = "pi-questionnaire-widget";
+      content.appendChild(questionnaire);
+      await Promise.resolve();
+    });
+    setFeedMetrics(feed, 1400, 500);
+    await act(async () => {
+      await flushAnimationFrames();
+    });
+
+    expect(feed.scrollTop).toBe(300);
+  });
+
   it("preserves manual scrollback when streamed content grows", async () => {
     renderPanel({ sessionStatus: "running", isRunning: true });
     const feed = document.querySelector(".pi-activity-feed") as HTMLDivElement;

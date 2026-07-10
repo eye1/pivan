@@ -27,11 +27,9 @@ function documentAllowsAutoFollow() {
 
 export function useActivityAutoScroll({
   activityVersion,
-  isRunning,
   enabled = true,
 }: {
   activityVersion: unknown;
-  isRunning: boolean;
   enabled?: boolean;
 }) {
   const [autoScroll, setAutoScroll] = useState(true);
@@ -45,7 +43,6 @@ export function useActivityAutoScroll({
   const touchScrollActiveRef = useRef(false);
   const autoScrollRef = useRef(autoScroll);
   const enabledRef = useRef(enabled);
-  const isRunningRef = useRef(isRunning);
   const pendingAutoScrollFrameRef = useRef<number | null>(null);
   const pendingAutoScrollSettleFrameRef = useRef<number | null>(null);
   const clearProgrammaticScrollFrameRef = useRef<number | null>(null);
@@ -59,10 +56,6 @@ export function useActivityAutoScroll({
   useEffect(() => {
     enabledRef.current = enabled;
   }, [enabled]);
-
-  useEffect(() => {
-    isRunningRef.current = isRunning;
-  }, [isRunning]);
 
   const cancelPendingFollow = useCallback(() => {
     if (pendingAutoScrollFrameRef.current !== null) {
@@ -193,12 +186,11 @@ export function useActivityAutoScroll({
     const content = activityFeedContentRef.current;
     if (!content || typeof MutationObserver === "undefined") return;
     const observer = new MutationObserver(() => {
-      if (!isRunningRef.current) return;
-      scheduleActivityFeedFollowForGeometryChange();
+      scheduleActivityFeedFollow();
     });
     observer.observe(content, { childList: true, characterData: true, subtree: true });
     return () => observer.disconnect();
-  }, [scheduleActivityFeedFollowForGeometryChange]);
+  }, [scheduleActivityFeedFollow]);
 
   const setAutoScrollMode = useCallback(
     (nextAutoScroll: boolean) => {
