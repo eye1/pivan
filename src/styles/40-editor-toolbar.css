@@ -100,15 +100,16 @@ button.harness-divergence-indicator:hover {
   background: rgba(244, 174, 60, 0.12);
 }
 
-.workspace-ci-indicator--muted {
-  color: var(--text-soft);
-  opacity: 0.72;
+.workspace-ci-indicator--success {
+  border-color: rgba(74, 222, 128, 0.46);
+  color: var(--success-fg, #86d993);
+  background: rgba(74, 222, 128, 0.11);
 }
 
 .workspace-ci-indicator--pending {
-  border-color: rgba(244, 174, 60, 0.52);
-  color: var(--warning-fg, #f59e0b);
-  background: rgba(244, 174, 60, 0.12);
+  border-color: rgba(245, 210, 115, 0.52);
+  color: var(--warning-fg, #f5d273);
+  background: rgba(245, 210, 115, 0.12);
 }
 
 .workspace-ci-indicator--danger {
@@ -117,11 +118,16 @@ button.harness-divergence-indicator:hover {
   background: rgba(244, 94, 94, 0.14);
 }
 
-.workspace-ci-indicator--warning,
+.workspace-ci-indicator--warning {
+  border-color: rgba(249, 115, 22, 0.56);
+  color: var(--ci-unavailable-fg, #fb923c);
+  background: rgba(249, 115, 22, 0.14);
+}
+
 .workspace-ci-indicator--unknown {
-  border-color: rgba(148, 163, 184, 0.42);
-  color: var(--text-main);
-  background: rgba(148, 163, 184, 0.12);
+  border-color: rgba(148, 163, 184, 0.34);
+  color: var(--text-soft);
+  background: rgba(148, 163, 184, 0.08);
 }
 
 .memory-indicator-error {

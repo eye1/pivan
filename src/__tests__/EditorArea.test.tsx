@@ -639,6 +639,39 @@ describe("EditorArea component", () => {
     expect(statusGroup?.children[1]).toBe(memoryIndicator);
   });
 
+  it("renders a compact successful local harness check with CI identity and semantic styling", () => {
+    const state = makeTabStoreState([]);
+    state.ciMonitor = {
+      recordsByTaskPath: {},
+      workspaceHealth: {
+        source: "local-harness",
+        repository: null,
+        branch: "selected workspace",
+        state: "passed",
+        summary: "Local harness check passed: harness validation",
+        checkedAt: "2026-07-10T13:08:00Z",
+        runId: null,
+        runName: "Local harness checks",
+        runUrl: null,
+        headSha: null,
+        failingChecks: [],
+        pendingChecks: [],
+        error: null,
+      },
+      inFlight: false,
+      lastSweepAt: "2026-07-10T13:08:00Z",
+      lastError: null,
+    };
+    renderEditorArea(createTestStore(state));
+
+    const ciStatus = screen.getByRole("status", {
+      name: /Local harness check passed: Local harness check passed: harness validation\. No navigation target available/,
+    });
+    expect(ciStatus).toHaveTextContent("CI ✓");
+    expect(ciStatus).toHaveClass("workspace-ci-indicator--success");
+    expect(ciStatus.getAttribute("title")).toContain("Local harness check:");
+  });
+
   it("renders compact pending harness/control CI state next to Memory and opens the current run URL", () => {
     mockCiIndicatorOpenUrl.mockClear();
     const state = makeTabStoreState([]);
@@ -1029,11 +1062,13 @@ describe("EditorArea component", () => {
     const store = createTestStore(state);
     renderEditorArea(store);
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: /start local harness check repair session/i,
-      }),
-    );
+    const repairButton = screen.getByRole("button", {
+      name: /start local harness check repair session/i,
+    });
+    expect(repairButton).toHaveTextContent("CI !");
+    expect(repairButton).toHaveClass("workspace-ci-indicator--danger");
+    expect(repairButton.getAttribute("title")).toContain("Local harness check:");
+    fireEvent.click(repairButton);
 
     expect(
       await screen.findByRole("dialog", { name: "Start local harness Check repair Pi session" }),

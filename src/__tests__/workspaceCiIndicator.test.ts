@@ -25,8 +25,8 @@ describe("describeWorkspaceCiIndicator", () => {
   it("renders local harness check success without GitHub navigation", () => {
     const view = describeWorkspaceCiIndicator(record());
 
-    expect(view.label).toBe("Check ✓");
-    expect(view.tone).toBe("muted");
+    expect(view.label).toBe("CI ✓");
+    expect(view.tone).toBe("success");
     expect(view.clickable).toBe(false);
     expect(view.navigationTarget).toBeNull();
     expect(view.tooltip).toContain("Local harness check: Local harness check passed");
@@ -45,7 +45,7 @@ describe("describeWorkspaceCiIndicator", () => {
       }),
     );
 
-    expect(view.label).toBe("Check …");
+    expect(view.label).toBe("CI …");
     expect(view.tone).toBe("pending");
     expect(view.clickable).toBe(false);
     expect(view.navigationTarget).toBeNull();
@@ -69,7 +69,7 @@ describe("describeWorkspaceCiIndicator", () => {
       }),
     );
 
-    expect(view.label).toBe("Check !");
+    expect(view.label).toBe("CI !");
     expect(view.tone).toBe("danger");
     expect(view.ariaLabel).toContain("Local harness check failed");
     expect(view.clickable).toBe(true);
@@ -91,7 +91,7 @@ describe("describeWorkspaceCiIndicator", () => {
       }),
     );
 
-    expect(view.label).toBe("Check —");
+    expect(view.label).toBe("CI —");
     expect(view.tone).toBe("warning");
     expect(view.clickable).toBe(true);
     expect(view.navigationTarget).toBeNull();
@@ -124,7 +124,7 @@ describe("describeWorkspaceCiIndicator", () => {
   it("keeps missing local status inert", () => {
     const view = describeWorkspaceCiIndicator(null);
 
-    expect(view.label).toBe("Check ?");
+    expect(view.label).toBe("CI ?");
     expect(view.tone).toBe("unknown");
     expect(view.clickable).toBe(false);
     expect(view.navigationTarget).toBeNull();

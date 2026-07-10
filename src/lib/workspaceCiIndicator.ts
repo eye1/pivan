@@ -14,7 +14,7 @@ type WorkspaceCiIndicatorRepairTarget = {
 export type WorkspaceCiIndicatorView = {
   state: WorkspaceCiMonitorRecord["state"];
   label: string;
-  tone: "muted" | "pending" | "danger" | "warning" | "unknown";
+  tone: "success" | "pending" | "danger" | "warning" | "unknown";
   ariaLabel: string;
   tooltip: string;
   clickable: boolean;
@@ -87,16 +87,15 @@ export function describeWorkspaceCiIndicator(
   record: WorkspaceCiMonitorRecord | null,
 ): WorkspaceCiIndicatorView {
   const source = record ?? EMPTY_RECORD;
-  const labelPrefix = source.source === "local-harness" ? "Check" : "CI";
   const labelByState: Record<WorkspaceCiMonitorRecord["state"], string> = {
-    passed: `${labelPrefix} ✓`,
-    pending: `${labelPrefix} …`,
-    failed: `${labelPrefix} !`,
-    unavailable: `${labelPrefix} —`,
-    unknown: `${labelPrefix} ?`,
+    passed: "CI ✓",
+    pending: "CI …",
+    failed: "CI !",
+    unavailable: "CI —",
+    unknown: "CI ?",
   };
   const toneByState: Record<WorkspaceCiMonitorRecord["state"], WorkspaceCiIndicatorView["tone"]> = {
-    passed: "muted",
+    passed: "success",
     pending: "pending",
     failed: "danger",
     unavailable: "warning",

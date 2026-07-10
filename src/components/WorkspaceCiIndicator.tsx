@@ -3,7 +3,7 @@ import { describeWorkspaceCiIndicator } from "../lib/workspaceCiIndicator";
 import type { WorkspaceCiMonitorRecord } from "../types";
 
 const TONE_CLASS = {
-  muted: "workspace-ci-indicator--muted",
+  success: "workspace-ci-indicator--success",
   pending: "workspace-ci-indicator--pending",
   danger: "workspace-ci-indicator--danger",
   warning: "workspace-ci-indicator--warning",
