@@ -47,6 +47,17 @@ describe("questionnaire helpers", () => {
     expect(
       firstProtocolPayload(
         `Please answer:\n\n~~~json\n${JSON.stringify({
+          type: "pivan-questionnaire",
+          ...tracePayload,
+        })}\n~~~`,
+      ),
+    ).toEqual(parseQuestionnairePayload(tracePayload));
+  });
+
+  it("reads legacy questionnaire blocks without using the old type for new prompts", () => {
+    expect(
+      firstProtocolPayload(
+        `~~~json\n${JSON.stringify({
           type: "repohub-questionnaire",
           ...tracePayload,
         })}\n~~~`,
@@ -58,7 +69,7 @@ describe("questionnaire helpers", () => {
     expect(
       firstProtocolPayload(
         `~~~json\n${JSON.stringify({
-          type: "repohub-questionnaire",
+          type: "pivan-questionnaire",
           title: "Clarify shortcut task scope",
           ...tracePayload,
         })}\n~~~`,
@@ -77,7 +88,7 @@ describe("questionnaire helpers", () => {
     expect(
       firstProtocolPayload(
         `~~~json\n${JSON.stringify({
-          type: "repohub-questionnaire",
+          type: "pivan-questionnaire",
           style: "confirmation",
           title: "Confirm task ticket creation",
           confirmLabel: "Confirm",

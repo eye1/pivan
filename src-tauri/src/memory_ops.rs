@@ -606,7 +606,7 @@ mod tests {
 
     #[test]
     fn test_parse_ps_memory_snapshot_filters_stale_webcontent() {
-        let raw = "  10  1  1000  01:00 S target/debug/repohub-gui\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  30  1  3000  02:00 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n";
+        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  30  1  3000  02:00 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n";
         let snapshot = parse_ps_memory_snapshot(raw, 10);
 
         assert_eq!(snapshot.app_pid, 10);
@@ -619,7 +619,7 @@ mod tests {
 
     #[test]
     fn test_parse_ps_memory_snapshot_breaks_out_helpers_and_pi_children() {
-        let raw = "  10  1  1000  01:00 S target/debug/repohub-gui\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU\n  22  1  100  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking\n  40  10  700  00:10 S /Users/me/.nvm/versions/node/v22/bin/node /usr/local/bin/pi --mode rpc\n  41  10  0  00:10 Z (pi) <defunct>\n";
+        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU\n  22  1  100  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking\n  40  10  700  00:10 S /Users/me/.nvm/versions/node/v22/bin/node /usr/local/bin/pi --mode rpc\n  41  10  0  00:10 Z (pi) <defunct>\n";
         let snapshot = parse_ps_memory_snapshot(raw, 10);
 
         assert_eq!(snapshot.web_content.count, 1);
@@ -633,7 +633,7 @@ mod tests {
 
     #[test]
     fn test_parse_ps_memory_snapshot_counts_plain_defunct_direct_children() {
-        let raw = "  10  1  1000  01:00 S target/debug/repohub-gui\n  41  10  0  00:10 Z <defunct>\n  42  10  0  00:08 Zs <defunct>\n";
+        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  41  10  0  00:10 Z <defunct>\n  42  10  0  00:08 Zs <defunct>\n";
         let snapshot = parse_ps_memory_snapshot(raw, 10);
 
         assert_eq!(snapshot.defunct_direct_pi_children, 2);
@@ -643,7 +643,7 @@ mod tests {
 
     #[test]
     fn test_helper_footprint_pids_reuses_current_webkit_filter() {
-        let raw = "  10  1  1000  01:00 S target/debug/repohub-gui\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU\n  22  1  100  02:00 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking\n";
+        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU\n  22  1  100  02:00 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking\n";
         let rows = parse_ps_rows(raw);
 
         assert_eq!(helper_footprint_pids(&rows, 10), vec![10, 20, 21]);
@@ -651,7 +651,7 @@ mod tests {
 
     #[test]
     fn test_helper_footprint_pids_ignores_shell_commands_mentioning_webkit() {
-        let raw = "  10  1  1000  01:00 S target/debug/repohub-gui\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  30  10  100  00:01 S /bin/bash -c rg com.apple.WebKit.GPU src-tauri/src/memory_ops.rs\n";
+        let raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  30  10  100  00:01 S /bin/bash -c rg com.apple.WebKit.GPU src-tauri/src/memory_ops.rs\n";
         let rows = parse_ps_rows(raw);
         let snapshot = parse_ps_memory_snapshot(raw, 10);
 
@@ -662,9 +662,9 @@ mod tests {
 
     #[test]
     fn test_parse_footprint_output_attributes_processes_and_summary() {
-        let ps_raw = "  10  1  1000  01:00 S target/debug/repohub-gui\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU\n  22  1  100  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking\n";
+        let ps_raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n  21  1  300  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU\n  22  1  100  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking\n";
         let rows = parse_ps_rows(ps_raw);
-        let footprint_raw = "com.apple.WebKit.WebContent [20]: 64-bit    Footprint: 250 MB (16384 bytes per page)\nShared with com.apple.WebKit.GPU [21]:\n    phys_footprint: 250 MB\nrepohub-gui [10]: 64-bit    Footprint: 45 MB (16384 bytes per page)\nShared with com.apple.WebKit.WebContent [20], com.apple.WebKit.GPU [21]:\n    phys_footprint: 45 MB\ncom.apple.WebKit.GPU [21]: 64-bit    Footprint: 38 MB (16384 bytes per page)\nShared with repohub-gui [10]:\n    phys_footprint: 38 MB\ncom.apple.WebKit.Networking [22]: 64-bit    Footprint: 10 MB (16384 bytes per page)\n    phys_footprint: 10 MB\nSummary Footprint: 343 MB\n";
+        let footprint_raw = "com.apple.WebKit.WebContent [20]: 64-bit    Footprint: 250 MB (16384 bytes per page)\nShared with com.apple.WebKit.GPU [21]:\n    phys_footprint: 250 MB\nPivan [10]: 64-bit    Footprint: 45 MB (16384 bytes per page)\nShared with com.apple.WebKit.WebContent [20], com.apple.WebKit.GPU [21]:\n    phys_footprint: 45 MB\ncom.apple.WebKit.GPU [21]: 64-bit    Footprint: 38 MB (16384 bytes per page)\nShared with Pivan [10]:\n    phys_footprint: 38 MB\ncom.apple.WebKit.Networking [22]: 64-bit    Footprint: 10 MB (16384 bytes per page)\n    phys_footprint: 10 MB\nSummary Footprint: 343 MB\n";
 
         let footprint = parse_footprint_output(footprint_raw, &rows, 10, 123);
 
@@ -680,9 +680,9 @@ mod tests {
 
     #[test]
     fn test_parse_footprint_output_falls_back_to_sum_without_summary() {
-        let ps_raw = "  10  1  1000  01:00 S target/debug/repohub-gui\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n";
+        let ps_raw = "  10  1  1000  01:00 S target/debug/Pivan\n  20  1  2000  00:59 S /System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.WebContent.xpc/Contents/MacOS/com.apple.WebKit.WebContent\n";
         let rows = parse_ps_rows(ps_raw);
-        let footprint_raw = "repohub-gui [10]: 64-bit    Footprint: 1.5 GB (16384 bytes per page)\n    phys_footprint: 1536 MB\ncom.apple.WebKit.WebContent [20]: 64-bit    Footprint: 512 KB (16384 bytes per page)\n    phys_footprint: 512 KB\n";
+        let footprint_raw = "Pivan [10]: 64-bit    Footprint: 1.5 GB (16384 bytes per page)\n    phys_footprint: 1536 MB\ncom.apple.WebKit.WebContent [20]: 64-bit    Footprint: 512 KB (16384 bytes per page)\n    phys_footprint: 512 KB\n";
 
         let footprint = parse_footprint_output(footprint_raw, &rows, 10, 15);
 
@@ -692,7 +692,7 @@ mod tests {
 
     #[test]
     fn test_parse_footprint_output_reports_parse_failure_shape() {
-        let rows = parse_ps_rows("  10  1  1000  01:00 S target/debug/repohub-gui\n");
+        let rows = parse_ps_rows("  10  1  1000  01:00 S target/debug/Pivan\n");
 
         let footprint = parse_footprint_output("not footprint output", &rows, 10, 5);
 

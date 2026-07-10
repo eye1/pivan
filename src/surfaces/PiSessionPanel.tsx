@@ -567,7 +567,7 @@ export function PiSessionShellProvider({ children }: { children: ReactNode }) {
           return;
         }
         window.dispatchEvent(
-          new CustomEvent("repohub-dev-bridge-send-pi-input", {
+          new CustomEvent("pivan-dev-bridge-send-pi-input", {
             detail: { sessionId: targetSessionId, text: command.text },
           }),
         );

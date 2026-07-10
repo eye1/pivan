@@ -1,6 +1,6 @@
 #!/bin/bash
 # Tail the latest Pivan state log file.
-# Usage: ./scripts/repohub-state-tail.sh [N]   (default: last 200 lines)
+# Usage: ./scripts/pivan-state-tail.sh [N]   (default: last 200 lines)
 #
 # The log only exists in dev builds — empty or missing in production.
 # Workspace root is detected from cwd (must be a km-repo-tasks workspace).

@@ -57,7 +57,7 @@ while [ $# -gt 0 ]; do
 done
 
 INFO_PLIST="$APP_PATH/Contents/Info.plist"
-APP_BIN="$APP_PATH/Contents/MacOS/repohub-gui"
+APP_BIN="$APP_PATH/Contents/MacOS/Pivan"
 
 is_default_path=no
 if [ "$APP_PATH" = "$DEFAULT_APP" ]; then
@@ -77,6 +77,9 @@ else
   if [ -f "$INFO_PLIST" ]; then
     bundle_id=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$INFO_PLIST" 2>/dev/null || true)
     executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$INFO_PLIST" 2>/dev/null || true)
+    if [ -n "$executable" ]; then
+      APP_BIN="$APP_PATH/Contents/MacOS/$executable"
+    fi
     printf '%s\n' "bundle_identifier=${bundle_id:-unknown}"
     printf '%s\n' "bundle_executable=${executable:-unknown}"
   else
@@ -100,13 +103,13 @@ fi
 
 if [ "$SHOW_PROCESSES" -eq 1 ]; then
   printf '%s\n' "running_processes_start"
-  PROCESS_SNAPSHOT=$(mktemp "${TMPDIR:-/tmp}/repohub-prod-processes.XXXXXX")
-  CHILD_PIDS=$(mktemp "${TMPDIR:-/tmp}/repohub-prod-children.XXXXXX")
+  PROCESS_SNAPSHOT=$(mktemp "${TMPDIR:-/tmp}/pivan-prod-processes.XXXXXX")
+  CHILD_PIDS=$(mktemp "${TMPDIR:-/tmp}/pivan-prod-children.XXXXXX")
   trap 'rm -f "$PROCESS_SNAPSHOT" "$CHILD_PIDS"' EXIT
   ps -axo pid=,ppid=,command= > "$PROCESS_SNAPSHOT"
-  grep -E 'Pivan\.app/Contents/MacOS/repohub-gui|target/.*/repohub-gui|target/debug/repohub-gui|target/release/repohub-gui|[ /]pi( |$)|screencapture' "$PROCESS_SNAPSHOT" | grep -v grep || true
+  grep -E 'Pivan\.app/Contents/MacOS/(Pivan|repohub-gui)|target/.*/(Pivan|repohub-gui)|target/(debug|release)/(Pivan|repohub-gui)|[ /]pi( |$)|screencapture' "$PROCESS_SNAPSHOT" | grep -v grep || true
 
-  APP_PIDS=$(awk '/Pivan\.app\/Contents\/MacOS\/repohub-gui|target\/.*\/repohub-gui|target\/debug\/repohub-gui|target\/release\/repohub-gui/ { print $1 }' "$PROCESS_SNAPSHOT")
+  APP_PIDS=$(awk '/Pivan\.app\/Contents\/MacOS\/(Pivan|repohub-gui)|target\/.*\/(Pivan|repohub-gui)|target\/(debug|release)\/(Pivan|repohub-gui)/ { print $1 }' "$PROCESS_SNAPSHOT")
   if [ -n "$APP_PIDS" ]; then
     printf '%s\n' "running_process_trees_start"
     for app_pid in $APP_PIDS; do

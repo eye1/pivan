@@ -7,7 +7,7 @@ APP_NAME="Pivan.app"
 INSTALLED_APP="${PIVAN_PROD_APP_PATH:-$HOME/Applications/$APP_NAME}"
 TARGET_APP="src-tauri/target/release/bundle/macos/$APP_NAME"
 PORT="${PIVAN_SMOKE_BRIDGE_PORT:-17654}"
-LOG="${PIVAN_PROD_SMOKE_LOG:-/tmp/repohub-gui-prod-smoke.log}"
+LOG="${PIVAN_PROD_SMOKE_LOG:-/tmp/pivan-prod-smoke.log}"
 DRY_RUN="${PIVAN_DRY_RUN:-0}"
 
 find_harness_root() {
@@ -31,22 +31,36 @@ if [ -z "${KM_REPO_TASKS_ROOT:-}" ]; then
   fi
 fi
 
+app_binary_for() {
+  app_path="$1"
+  executable=""
+  if [ -f "$app_path/Contents/Info.plist" ]; then
+    executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app_path/Contents/Info.plist" 2>/dev/null || true)
+  fi
+  if [ -z "$executable" ]; then
+    executable="Pivan"
+  fi
+  printf '%s/Contents/MacOS/%s\n' "$app_path" "$executable"
+}
+
 APP_BIN=""
 APP_PATH=""
 APP_LABEL=""
-if [ -x "$INSTALLED_APP/Contents/MacOS/repohub-gui" ]; then
-  APP_BIN="$INSTALLED_APP/Contents/MacOS/repohub-gui"
+INSTALLED_BIN=$(app_binary_for "$INSTALLED_APP")
+TARGET_BIN=$(app_binary_for "$TARGET_APP")
+if [ -x "$INSTALLED_BIN" ]; then
+  APP_BIN="$INSTALLED_BIN"
   APP_PATH="$INSTALLED_APP"
   APP_LABEL="installed stable path"
-elif [ -x "$TARGET_APP/Contents/MacOS/repohub-gui" ]; then
-  APP_BIN="$TARGET_APP/Contents/MacOS/repohub-gui"
+elif [ -x "$TARGET_BIN" ]; then
+  APP_BIN="$TARGET_BIN"
   APP_PATH="$TARGET_APP"
   APP_LABEL="target bundle fallback"
 else
   echo "Production app binary not found." >&2
   echo "Checked:" >&2
-  echo "  $INSTALLED_APP/Contents/MacOS/repohub-gui" >&2
-  echo "  $TARGET_APP/Contents/MacOS/repohub-gui" >&2
+  echo "  $INSTALLED_BIN" >&2
+  echo "  $TARGET_BIN" >&2
   echo "Run ./install-prod.sh for the stable production bridge path, or ./build-prod.sh for target fallback." >&2
   exit 1
 fi

@@ -16,6 +16,7 @@ dist-ssr
 
 # Editor directories and files
 .pivan-state-log/
+# Legacy state-log directory remains ignored during transition cleanup; do not generate it.
 .repohub-gui-state-log/
 .vscode/*
 !.vscode/extensions.json

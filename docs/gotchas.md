@@ -55,7 +55,7 @@ PY
 VITE_PIVAN_STATE_LOG_DEFAULT=off KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
 ```
 
-Runtime overrides still work after restart: `localStorage.setItem("repohub-gui.state-log", "force-on")` or `"force-off"`.
+Runtime overrides still work after restart: `localStorage.setItem("pivan.state-log", "force-on")` or `"force-off"`.
 
 ## Pi activity feed fights manual scroll-away
 
@@ -96,16 +96,16 @@ Runtime overrides still work after restart: `localStorage.setItem("repohub-gui.s
 
 ## App restart — isolated dev process / stale port cleanup
 
-**One instance:** Only kill the specific `tauri dev` instance. Never `pkill -f repohub-gui` — it kills production builds too. `launch-dev.sh` prints the temp config path and ports for the instance.
+**One instance:** Only kill the specific `tauri dev` instance. Never use a broad product-name `pkill` — it can kill production builds too. `launch-dev.sh` prints the temp config path and ports for the instance.
 
 ```bash
-pkill -f "/tmp/repohub-gui-tauri-dev-<instance>.json" 2>/dev/null
+pkill -f "/tmp/pivan-tauri-dev-<instance>.json" 2>/dev/null
 lsof -ti:<vite-port> | xargs kill -9
 # Then start:
 KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-dev.sh
 ```
 
-**Accumulated stale smoke/dev servers:** Review the process audit before cleanup. The helper groups Pivan npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, current-task/locked/non-closed task groups, and refuses ambiguous groups. Cleanup requires an explicit execute flag and never uses broad `pkill -f repohub-gui` patterns.
+**Accumulated stale smoke/dev servers:** Review the process audit before cleanup. The helper groups Pivan npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, current-task/locked/non-closed task groups, and refuses ambiguous groups. Cleanup requires an explicit execute flag and never uses broad repository-name `pkill` patterns.
 
 ```bash
 node scripts/dev_process_audit.mjs inventory

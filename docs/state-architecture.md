@@ -246,9 +246,9 @@ The action log is a debug aid, not a runtime requirement.
 Manual overrides:
 
 ```js
-localStorage.setItem("repohub-gui.state-log", "force-on");
-localStorage.setItem("repohub-gui.state-log", "force-off");
-localStorage.setItem("repohub-gui.perf-trace", "on");
+localStorage.setItem("pivan.state-log", "force-on");
+localStorage.setItem("pivan.state-log", "force-off");
+localStorage.setItem("pivan.perf-trace", "on");
 ```
 
 Use `node scripts/perf-trace-graph.mjs .` to summarize perf traces when investigating freezes or watcher/action storms.

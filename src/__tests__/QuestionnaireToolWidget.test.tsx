@@ -30,7 +30,7 @@ const titledInput = {
 };
 
 const confirmationInput = {
-  type: "repohub-questionnaire",
+  type: "pivan-questionnaire",
   style: "confirmation",
   title: "Confirm task ticket creation",
   confirmLabel: "Confirm",

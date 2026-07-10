@@ -48,8 +48,8 @@ Most operators do **not** need this source repo. If you use Pivan to work on oth
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
 git clone git@github.com:OWNER/km-repo-tasks.git "$KM_REPO_TASKS_ROOT"
 cd "$KM_REPO_TASKS_ROOT"
-scripts/bootstrap-repohub-machine.sh
-nohup ~/Applications/Pivan\ GUI.app/Contents/MacOS/repohub-gui >/tmp/repohub-gui-prod.log 2>&1 &
+scripts/bootstrap/bootstrap-pivan-machine.sh
+nohup /Applications/Pivan.app/Contents/MacOS/Pivan >/tmp/pivan-prod.log 2>&1 &
 ```
 
 Unified installer assets use the canonical uploaded name `Install.Pivan_<version>_aarch64.pkg` for current Apple Silicon builds. Verify the downloaded file against the `sha256` value published in the release body before opening it:
@@ -67,7 +67,7 @@ Clone/build this repo only when contributing to Pivan itself:
 ```bash
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
 cd "$KM_REPO_TASKS_ROOT"
-scripts/bootstrap-repohub-machine.sh --gui-dev --clone-gui --install-gui-deps
+scripts/bootstrap/bootstrap-pivan-machine.sh --gui-dev --clone-gui --install-gui-deps
 cd repos/repohub-gui
 ```
 
@@ -105,11 +105,11 @@ if [ -n "$IDENTITY" ]; then
 else
   ./install-prod.sh --no-sign
 fi
-pkill -f "Pivan.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
+pkill -f "Pivan.app/Contents/MacOS/Pivan" 2>/dev/null || true
 ./launch-prod.sh
 
 # Stop one isolated dev instance using the config path printed by launch-dev.sh:
-pkill -f "/tmp/repohub-gui-tauri-dev-<instance>.json"
+pkill -f "/tmp/pivan-tauri-dev-<instance>.json"
 
 # Audit stale Pivan smoke/dev process groups before cleanup:
 node scripts/dev_process_audit.mjs inventory
@@ -195,8 +195,8 @@ Pivan task work should use the canonical helper from the harness root so relativ
 ```bash
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
 cd "$KM_REPO_TASKS_ROOT"
-repos/repohub-gui/scripts/task_worktree.sh --task T228-repohub-gui-worktree-pr-helpers
-cd "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t228-repohub-gui-worktree-pr-helpers"
+repos/repohub-gui/scripts/task_worktree.sh --task T123-pivan-worktree-pr-helpers
+cd "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t123-pivan-worktree-pr-helpers"
 scripts/prepare_worktree.sh
 ```
 
@@ -211,7 +211,7 @@ node scripts/dev_process_audit.mjs cleanup          # dry run; review stale grou
 node scripts/dev_process_audit.mjs cleanup --execute # explicit TERM for classified stale PIDs only
 ```
 
-The process helper groups Pivan npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, the current task, locked tasks, and non-closed task worktrees, and refuses ambiguous dev groups. It never uses broad `pkill -f repohub-gui` patterns.
+The process helper groups Pivan npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, the current task, locked tasks, and non-closed task worktrees, and refuses ambiguous dev groups. It never uses broad repository-name `pkill` patterns.
 
 After process cleanup, list any stale no-`.git` direct-child worktree leftovers before deleting them explicitly:
 
@@ -297,7 +297,7 @@ cargo llvm-cov --manifest-path src-tauri/Cargo.toml --summary-only
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | [SETUP.md](SETUP.md)                                                   | Canonical normal-operator install, GUI contributor setup, and release maintainer setup guide     |
 | [docs/product-overview.md](docs/product-overview.md)                   | Product positioning, the five-step product loop, features, data-trust boundary, operator UI flow |
-| [docs/repohub-gui-overview.md](docs/repohub-gui-overview.md)           | Compact required agent quickstart and read-on-demand router                                      |
+| [docs/pivan-overview.md](docs/pivan-overview.md)                     | Compact required agent quickstart and read-on-demand router                                      |
 | [docs/agent-codebase-guide.md](docs/agent-codebase-guide.md)           | Codebase map, ownership rules, app surfaces, and runtime model                                   |
 | [docs/agent-task-workflow.md](docs/agent-task-workflow.md)             | Worktree, validation, PR, release-note, and smoke evidence workflow                              |
 | [docs/state-architecture.md](docs/state-architecture.md)               | Redux slices, A10–A15 rules, selectors, testing, and the dev-only action/state log               |

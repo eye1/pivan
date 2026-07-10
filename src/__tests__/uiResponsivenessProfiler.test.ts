@@ -12,7 +12,7 @@ import {
 afterEach(() => {
   setUiResponsivenessProfilerEnabled(false);
   resetUiResponsivenessProfiler(0);
-  localStorage.removeItem("repohub-gui.ui-blocking-profiler");
+  localStorage.removeItem("pivan.ui-blocking-profiler");
 });
 
 describe("uiResponsivenessProfiler", () => {

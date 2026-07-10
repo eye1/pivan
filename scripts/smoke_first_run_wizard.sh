@@ -8,7 +8,7 @@ set -eu
 # wizard is visible, for example:
 #
 #   PIVAN_DEV_INSTANCE_ID=t270 PIVAN_DEV_PORT=15270 PIVAN_DEV_BRIDGE_PORT=18270 \
-#     KM_REPO_TASKS_ROOT=/tmp/repohub-missing-t270 ./launch-dev.sh
+#     KM_REPO_TASKS_ROOT=/tmp/pivan-missing-t270 ./launch-dev.sh
 #   PIVAN_DEV_BRIDGE_PORT=18270 scripts/smoke_first_run_wizard.sh
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

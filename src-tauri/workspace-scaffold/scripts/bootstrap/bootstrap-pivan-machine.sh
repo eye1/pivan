@@ -18,7 +18,7 @@ FAILED=0
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/bootstrap/bootstrap-repohub-machine.sh [options]
+Usage: scripts/bootstrap/bootstrap-pivan-machine.sh [options]
 
 Default: operator profile (lightweight)
   - checks the km-repo-tasks harness workspace

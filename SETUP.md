@@ -79,7 +79,7 @@ Run the lightweight harness check:
 
 ```bash
 cd ~/IdeaProjects/km-repo-tasks
-scripts/bootstrap/bootstrap-repohub-machine.sh
+scripts/bootstrap/bootstrap-pivan-machine.sh
 ```
 
 Launch Pivan:
@@ -112,7 +112,7 @@ sudo tail -n 200 /var/log/pivan-prerequisites.log
 
 # Harness readiness check
 cd ~/IdeaProjects/km-repo-tasks
-scripts/bootstrap/bootstrap-repohub-machine.sh
+scripts/bootstrap/bootstrap-pivan-machine.sh
 
 # Pi direct check from a new Terminal session in the harness workspace
 pi
@@ -144,7 +144,7 @@ Bootstrap the source checkout from the harness workspace:
 
 ```bash
 cd ~/IdeaProjects/km-repo-tasks
-scripts/bootstrap/bootstrap-repohub-machine.sh --gui-dev --clone-gui --install-gui-deps
+scripts/bootstrap/bootstrap-pivan-machine.sh --gui-dev --clone-gui --install-gui-deps
 cd repos/repohub-gui
 ```
 

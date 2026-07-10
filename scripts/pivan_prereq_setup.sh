@@ -17,7 +17,7 @@ PIVAN_PI_WRAPPER_MARKER="# Pivan-managed Pi CLI wrapper"
 
 usage() {
   cat <<'USAGE'
-Usage: scripts/repohub_prereq_setup.sh [--dry-run|--verify|--install] [--log PATH]
+Usage: scripts/pivan_prereq_setup.sh [--dry-run|--verify|--install] [--log PATH]
 
 Modes:
   --dry-run   Print detection and the exact safe setup action matrix; make no changes.
@@ -262,10 +262,10 @@ trigger_clt_install() {
     return 0
   fi
   log "Launching Apple Command Line Tools installer prompt for $reason..."
-  if /usr/bin/xcode-select --install >/tmp/repohub-xcode-select.log 2>&1; then
+  if /usr/bin/xcode-select --install >/tmp/pivan-xcode-select.log 2>&1; then
     log "Launched Apple Command Line Tools installer prompt. Complete it, then rerun Pivan checks."
   else
-    log "Apple Command Line Tools prompt was not launched or is already pending; output: $(cat /tmp/repohub-xcode-select.log 2>/dev/null || true)"
+    log "Apple Command Line Tools prompt was not launched or is already pending; output: $(cat /tmp/pivan-xcode-select.log 2>/dev/null || true)"
   fi
 }
 
@@ -370,8 +370,8 @@ run_pi_npm_install() {
   local npm_path="$1"
   local node_bin_dir stdout_path stderr_path status node_summary npm_summary
   node_bin_dir="$(dirname "$npm_path")"
-  stdout_path="${TMPDIR:-/tmp}/repohub-pi-npm-stdout.$$"
-  stderr_path="${TMPDIR:-/tmp}/repohub-pi-npm-stderr.$$"
+  stdout_path="${TMPDIR:-/tmp}/pivan-pi-npm-stdout.$$"
+  stderr_path="${TMPDIR:-/tmp}/pivan-pi-npm-stderr.$$"
   node_summary="$(PATH="$node_bin_dir:$PATH" node --version 2>/dev/null | head -n 1 || echo unavailable)"
   npm_summary="$(PATH="$node_bin_dir:$PATH" "$npm_path" --version 2>/dev/null | head -n 1 || echo unavailable)"
   log "INFO: Pi npm bootstrap will run with PATH preferring $node_bin_dir (node=${node_summary:-unavailable}, npm=${npm_summary:-unavailable})."

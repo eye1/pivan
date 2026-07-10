@@ -19,8 +19,8 @@ external Pi CLI / workspace write / git metadata
 New permanent-but-opt-in diagnostics write `perf/*` lines to `.pivan-state-log`:
 
 ```js
-localStorage.setItem("repohub-gui.perf-trace", "on");
-localStorage.setItem("repohub-gui.state-log", "force-on"); // optional full Redux chain in release
+localStorage.setItem("pivan.perf-trace", "on");
+localStorage.setItem("pivan.state-log", "force-on"); // optional full Redux chain in release
 ```
 
 Summarize latest chains:

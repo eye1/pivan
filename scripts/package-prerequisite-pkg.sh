@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 
 OUTPUT_DIR="src-tauri/target/release/bundle/pkg"
 VERSION_OVERRIDE=""
-IDENTIFIER="com.pivan.repohub-gui.prerequisites"
+IDENTIFIER="com.pivan.prerequisites"
 PKG_PATH=""
 SIGN_IDENTITY="${PIVAN_INSTALLER_SIGN_IDENTITY:-}"
 NO_SIGN=0
@@ -131,7 +131,7 @@ print_config() {
   echo "sign_identity=${SIGN_IDENTITY:-<none>}"
   echo "no_sign=$NO_SIGN"
   echo "arch_label=$ARCH_LABEL"
-  echo "setup_script=scripts/repohub_prereq_setup.sh"
+  echo "setup_script=scripts/pivan_prereq_setup.sh"
 }
 
 check_tools() {
@@ -157,7 +157,7 @@ check_tools
 if [ "$DRY_RUN" -eq 1 ]; then
   print_config
   echo ""
-  scripts/repohub_prereq_setup.sh --dry-run
+  scripts/pivan_prereq_setup.sh --dry-run
   echo ""
   echo "✅ dry-run checks passed; would create: $PKG_PATH"
   exit 0
@@ -170,14 +170,14 @@ POSTINSTALL="$SCRIPTS_DIR/postinstall"
 
 rm -rf "$TMP_ROOT"
 mkdir -p "$INSTALL_DIR" "$SCRIPTS_DIR" "$(dirname "$PKG_PATH")"
-cp scripts/repohub_prereq_setup.sh "$INSTALL_DIR/repohub_prereq_setup.sh"
-chmod 0755 "$INSTALL_DIR/repohub_prereq_setup.sh"
+cp scripts/pivan_prereq_setup.sh "$INSTALL_DIR/pivan_prereq_setup.sh"
+chmod 0755 "$INSTALL_DIR/pivan_prereq_setup.sh"
 
 cat >"$POSTINSTALL" <<'POSTINSTALL'
 #!/bin/bash
 set -e
 LOG_PATH="/var/log/pivan-prerequisites.log"
-SETUP_SCRIPT="/usr/local/share/pivan-prerequisites/repohub_prereq_setup.sh"
+SETUP_SCRIPT="/usr/local/share/pivan-prerequisites/pivan_prereq_setup.sh"
 if [ ! -x "$SETUP_SCRIPT" ]; then
   echo "Pivan prerequisite setup script missing: $SETUP_SCRIPT" >&2
   exit 1
@@ -220,7 +220,7 @@ Signature summary:
 $SIGNATURE_SUMMARY
 
 Setup helper:
-  /usr/local/share/pivan-prerequisites/repohub_prereq_setup.sh
+  /usr/local/share/pivan-prerequisites/pivan_prereq_setup.sh
   postinstall log: /var/log/pivan-prerequisites.log
 
 Caveat: this helper builds a local installer artifact only. It does not notarize,

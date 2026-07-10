@@ -2,9 +2,10 @@ import type { AppDispatch } from "./store";
 import { cleanupStaleDevProcesses } from "../services/devProcessCleanup";
 import { notificationPush } from "./slices/uiPrefsSlice";
 import { tracePerformance } from "../lib/performanceTrace";
+import { getPivanStorageItem } from "../lib/pivanStorage";
 
 const STALE_DEV_PROCESS_CLEANUP_COOLDOWN_MS = 10 * 60_000;
-const STALE_DEV_PROCESS_CLEANUP_OPT_OUT_KEY = "repohub-gui.disable-stale-dev-process-cleanup";
+const STALE_DEV_PROCESS_CLEANUP_OPT_OUT_KEY = "disable-stale-dev-process-cleanup";
 
 let lastCleanupAttemptAt = Number.NEGATIVE_INFINITY;
 let cleanupInFlight = false;
@@ -15,7 +16,7 @@ export interface StaleDevProcessCleanupOptions {
 }
 
 function isStaleDevProcessCleanupOptedOut(): boolean {
-  const localValue = safeLocalStorageGet(STALE_DEV_PROCESS_CLEANUP_OPT_OUT_KEY);
+  const localValue = getPivanStorageItem(STALE_DEV_PROCESS_CLEANUP_OPT_OUT_KEY);
   if (isTruthyFlag(localValue)) return true;
   const buildValue = import.meta.env.VITE_PIVAN_DISABLE_STALE_DEV_PROCESS_CLEANUP;
   return isTruthyFlag(buildValue);
@@ -97,14 +98,6 @@ export async function requestStaleDevProcessCleanup(
     );
   } finally {
     cleanupInFlight = false;
-  }
-}
-
-function safeLocalStorageGet(key: string): string | null {
-  try {
-    return globalThis.localStorage?.getItem(key) ?? null;
-  } catch {
-    return null;
   }
 }
 

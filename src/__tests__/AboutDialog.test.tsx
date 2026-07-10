@@ -29,7 +29,7 @@ const appCssSource = readAppCssWithImports();
 
 const ABOUT_INFO: AboutInfo = {
   appName: "Pivan",
-  packageName: "repohub-gui",
+  packageName: "pivan",
   version: "0.1.0",
   buildMode: "development",
   commitSha: null,
@@ -178,7 +178,7 @@ describe("AboutDialog", () => {
       "https://github.com/OWNER/repohub-gui/releases/latest",
     );
     expect(mockOpenWorkspacePath).toHaveBeenCalledWith(
-      "/ws/repos/repohub-gui/docs/repohub-gui-overview.md",
+      "/ws/repos/repohub-gui/docs/pivan-overview.md",
     );
     expect(mockOpenWorkspacePath).toHaveBeenCalledWith("/ws/repos/repohub-gui/RELEASE_NOTES.md");
     expect(mockOpenWorkspacePath).toHaveBeenCalledWith("/ws");

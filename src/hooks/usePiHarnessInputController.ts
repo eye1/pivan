@@ -137,8 +137,8 @@ export function usePiHarnessInputController({
       if (detail?.sessionId !== sessionId || !detail.text) return;
       handleSend(detail.text);
     };
-    window.addEventListener("repohub-dev-bridge-send-pi-input", listener);
-    return () => window.removeEventListener("repohub-dev-bridge-send-pi-input", listener);
+    window.addEventListener("pivan-dev-bridge-send-pi-input", listener);
+    return () => window.removeEventListener("pivan-dev-bridge-send-pi-input", listener);
   }, [handleSend, sessionId]);
 
   const handleKeyDown = useCallback(

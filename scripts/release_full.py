@@ -85,13 +85,13 @@ def update_version_files(root: pathlib.Path, version: str) -> None:
 
     cargo_lock = root / "src-tauri/Cargo.lock"
     lines = cargo_lock.read_text().splitlines()
-    in_repohub = False
+    in_pivan = False
     for index, line in enumerate(lines):
         if line == "[[package]]":
-            in_repohub = False
-        elif line == 'name = "repohub-gui"':
-            in_repohub = True
-        elif in_repohub and line.startswith('version = "'):
+            in_pivan = False
+        elif line == 'name = "pivan"':
+            in_pivan = True
+        elif in_pivan and line.startswith('version = "'):
             lines[index] = f'version = "{version}"'
             break
     cargo_lock.write_text("\n".join(lines) + "\n")

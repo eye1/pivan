@@ -60,7 +60,7 @@ export type DevBridgeCommand = RequestFields &
 export function onDevBridgeCommand(
   handler: (payload: DevBridgeCommand) => void,
 ): Promise<UnlistenFn> {
-  return listen<DevBridgeCommand>("repohub-dev-bridge", (event) => handler(event.payload));
+  return listen<DevBridgeCommand>("pivan-dev-bridge", (event) => handler(event.payload));
 }
 
 export function reportDevBridgeResult(requestId: string | undefined, result: DevBridgeResult) {

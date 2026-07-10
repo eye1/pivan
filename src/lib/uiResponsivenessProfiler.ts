@@ -1,4 +1,6 @@
-const STORAGE_KEY = "repohub-gui.ui-blocking-profiler";
+import { getPivanStorageItem, removePivanStorageItem, setPivanStorageItem } from "./pivanStorage";
+
+const STORAGE_KEY = "ui-blocking-profiler";
 const MAX_BUCKETS = 200;
 const MAX_SAMPLES_PER_BUCKET = 24;
 const RECENT_CONTEXT_TTL_MS = 1_000;
@@ -77,11 +79,7 @@ let stallMonitorTimer: ReturnType<typeof setInterval> | null = null;
 let nextExpectedStallTick = 0;
 
 function storageValue(): string | null {
-  try {
-    return globalThis.localStorage?.getItem(STORAGE_KEY) ?? null;
-  } catch {
-    return null;
-  }
+  return getPivanStorageItem(STORAGE_KEY);
 }
 
 function isUiResponsivenessProfilerEnabled(): boolean {
@@ -91,14 +89,10 @@ function isUiResponsivenessProfilerEnabled(): boolean {
 
 function persistEnabled(enabled: boolean) {
   enabledOverride = enabled;
-  try {
-    if (enabled) {
-      globalThis.localStorage?.setItem(STORAGE_KEY, "on");
-    } else {
-      globalThis.localStorage?.removeItem(STORAGE_KEY);
-    }
-  } catch {
-    // Diagnostics must never affect runtime behavior.
+  if (enabled) {
+    setPivanStorageItem(STORAGE_KEY, "on");
+  } else {
+    removePivanStorageItem(STORAGE_KEY);
   }
 }
 

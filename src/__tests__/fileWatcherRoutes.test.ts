@@ -102,7 +102,7 @@ describe("computeFileWatchRoutes", () => {
     it.each([
       ["node_modules", `${ROOT}/repohub-gui/node_modules/vite/dist/client.js`],
       [".git internals", `${ROOT}/.git/COMMIT_EDITMSG`],
-      ["Rust target", `${ROOT}/repohub-gui/src-tauri/target/debug/repohub-gui`],
+      ["Rust target", `${ROOT}/repohub-gui/src-tauri/target/debug/Pivan`],
       ["frontend dist", `${ROOT}/repohub-gui/dist/index.html`],
       ["coverage", `${ROOT}/repohub-gui/coverage/lcov.info`],
       ["state log", `${ROOT}/.pivan-state-log/2026-05-29.jsonl`],

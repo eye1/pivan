@@ -1,6 +1,7 @@
 import type { Middleware } from "@reduxjs/toolkit";
 import { setPerformanceTraceWorkspaceRoot, tracePerformance } from "../../lib/performanceTrace";
 import { appendStateLogLine } from "../../services/stateLog";
+import { getPivanStorageItem } from "../../lib/pivanStorage";
 import type { RootState } from "../store";
 
 // Action log middleware — DEV MODE ONLY.
@@ -420,7 +421,7 @@ function clearBufferedTimeout(timeoutId: ReturnType<typeof setTimeout> | null) {
 }
 
 function isActionLogForcedOn(): boolean {
-  return globalThis.localStorage?.getItem("repohub-gui.state-log") === "force-on";
+  return getPivanStorageItem("state-log") === "force-on";
 }
 
 async function flushLogLine(line: string) {

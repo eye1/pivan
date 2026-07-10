@@ -141,8 +141,8 @@ run_leftover_cleanup() {
   fi
 
   root_real=$(resolve_existing_dir "$WORKTREE_ROOT")
-  registered_file=$(mktemp "${TMPDIR:-/tmp}/repohub-registered-worktrees.XXXXXX")
-  eligible_file=$(mktemp "${TMPDIR:-/tmp}/repohub-leftover-worktrees.XXXXXX")
+  registered_file=$(mktemp "${TMPDIR:-/tmp}/pivan-registered-worktrees.XXXXXX")
+  eligible_file=$(mktemp "${TMPDIR:-/tmp}/pivan-leftover-worktrees.XXXXXX")
   trap 'rm -f "$registered_file" "$eligible_file"' EXIT
 
   git -C "$PRIMARY_REPO" worktree list --porcelain | awk '/^worktree / { print substr($0, 10) }' | while IFS= read -r registered_path; do

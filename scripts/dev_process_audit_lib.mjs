@@ -44,15 +44,20 @@ export function processKind(process) {
   if (text.includes("tailwindcss-language-server") || text.includes("intellij")) {
     return "preserve-tailwind-language-server";
   }
-  if (text.includes("pivan gui.app/contents/macos/repohub-gui".toLowerCase())) {
-    return "production-repohub-gui";
+  if (text.includes("pivan.app/contents/macos/pivan")) return "production-pivan";
+  if (
+    text.includes("pivan.app/contents/macos/repohub-gui") ||
+    text.includes("pivan gui.app/contents/macos/repohub-gui")
+  ) {
+    return "legacy-production-pivan";
   }
   if (text.includes("tauri dev") || text.includes("npm exec tauri")) return "tauri-dev-launcher";
   if (text.includes("/vite") || text.includes(" npm run dev") || text.endsWith("npm run dev")) {
     return "vite-dev";
   }
   if (text.includes("esbuild")) return "esbuild-service";
-  if (text.includes("target/debug/repohub-gui")) return "debug-repohub-gui";
+  if (text.includes("target/debug/pivan")) return "debug-pivan";
+  if (text.includes("target/debug/repohub-gui")) return "legacy-debug-pivan";
   if (text.includes("repohub-gui")) return "repo-related-other";
   return "other";
 }
@@ -97,7 +102,7 @@ export function isPivanGuiRelated(process, options = {}) {
   return (
     text.includes(repoRoot) ||
     worktreeRoots(options).some((worktreeRoot) => text.includes(worktreeRoot)) ||
-    /repohub-gui-tauri-dev-[^\s/]+\.json/.test(text)
+    /(pivan|repohub-gui)-tauri-dev-[^\s/]+\.json/.test(text)
   );
 }
 
@@ -181,16 +186,23 @@ export function classifyGroup(group, options = {}) {
   const taskStates = options.taskStates || new Map();
   const kinds = new Set(group.processes.map((process) => process.kind || processKind(process)));
   const commands = group.processes.map((process) => process.command || "");
-  const hasProduction = kinds.has("production-repohub-gui") || commands.some((cmd) => cmd.includes("Pivan.app"));
+  const hasProduction =
+    kinds.has("production-pivan") ||
+    kinds.has("legacy-production-pivan") ||
+    commands.some((cmd) => cmd.includes("Pivan.app"));
   const hasLanguageServer = kinds.has("preserve-tailwind-language-server");
   const hasRepoRelated = group.processes.some((process) => isPivanGuiRelated(process, options));
   const hasCurrentTask = group.taskIds.includes(currentTaskId) || group.worktrees.some((slug) => slug.includes(currentTaskId.toLowerCase()));
-  const hasDevKind = [...kinds].some((kind) => ["tauri-dev-launcher", "vite-dev", "esbuild-service", "debug-repohub-gui"].includes(kind));
+  const hasDevKind = [...kinds].some((kind) =>
+    ["tauri-dev-launcher", "vite-dev", "esbuild-service", "debug-pivan", "legacy-debug-pivan"].includes(kind),
+  );
   const hasOrphanDevWrapper = group.processes.some((process) => {
     const cmd = process.command || "";
     return process.ppid === 1 && /(npm run dev|npm exec tauri dev|npx tauri dev|tauri dev)/.test(cmd);
   });
-  const hasTauriConfig = commands.some((cmd) => /repohub-gui-tauri-dev-[^\s/]+\.json/.test(cmd));
+  const hasTauriConfig = commands.some((cmd) =>
+    /(pivan|repohub-gui)-tauri-dev-[^\s/]+\.json/.test(cmd),
+  );
 
   const reasons = [];
   if (hasProduction) return { classification: "preserve", reasons: ["production Pivan app process"] };

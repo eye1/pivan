@@ -114,7 +114,7 @@ export function AboutDialog({ onClose }: { onClose: () => void }) {
     void openWorkspacePathInDefaultApp(path);
   }
 
-  const docsPath = repoPath ? `${repoPath}/docs/repohub-gui-overview.md` : null;
+  const docsPath = repoPath ? `${repoPath}/docs/pivan-overview.md` : null;
   const releaseNotesPath = repoPath ? `${repoPath}/RELEASE_NOTES.md` : null;
 
   useModalEscapeClose(onClose);

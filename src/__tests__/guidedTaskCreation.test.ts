@@ -223,7 +223,7 @@ describe("guided task creation prompt", () => {
     expect(prompt).toContain("Do not call the native pi.dev questionnaire tool");
     expect(prompt).toContain("Pivan questionnaire protocol block");
     expect(prompt).toContain("brief requirement-summary title");
-    expect(prompt).toContain('"type":"repohub-questionnaire"');
+    expect(prompt).toContain('"type":"pivan-questionnaire"');
     expect(prompt).toContain('"title":"Clarify task scope for <brief user requirement>"');
     expect(prompt).toContain("Use RPC-supported input/select/confirm or plain questions");
     expect(prompt).toContain('wait for a "Questionnaire answers:" user message');

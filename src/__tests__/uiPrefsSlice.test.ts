@@ -87,7 +87,7 @@ describe("uiPrefsSlice — sidebarWidthChanged", () => {
   it("updates sidebar width and persists", () => {
     const state = reducer(undefined, actions.sidebarWidthChanged(400));
     expect(state.sidebarWidth).toBe(400);
-    expect(localStorage.setItem).toHaveBeenCalledWith("repohub-gui.sidebar-width", "400");
+    expect(localStorage.setItem).toHaveBeenCalledWith("pivan.sidebar-width", "400");
   });
 });
 
@@ -132,7 +132,7 @@ describe("uiPrefsSlice — sidebarHiddenSet", () => {
   it("hides sidebar and persists", () => {
     const state = reducer(undefined, actions.sidebarHiddenSet(true));
     expect(state.sidebarHidden).toBe(true);
-    expect(localStorage.setItem).toHaveBeenCalledWith("repohub-gui.sidebar-hidden", "true");
+    expect(localStorage.setItem).toHaveBeenCalledWith("pivan.sidebar-hidden", "true");
   });
 });
 
@@ -149,7 +149,7 @@ describe("uiPrefsSlice — default Pi model", () => {
 
     expect(state.defaultPiModel).toEqual({ provider: "openai", id: "gpt-5" });
     expect(localStorage.setItem).toHaveBeenCalledWith(
-      "repohub-gui.default-pi-model",
+      "pivan.default-pi-model",
       JSON.stringify({ provider: "openai", id: "gpt-5" }),
     );
   });
@@ -159,7 +159,7 @@ describe("uiPrefsSlice — default Pi model", () => {
     const state = reducer(prev, actions.defaultPiModelCleared());
 
     expect(state.defaultPiModel).toBeNull();
-    expect(localStorage.setItem).toHaveBeenCalledWith("repohub-gui.default-pi-model", "null");
+    expect(localStorage.setItem).toHaveBeenCalledWith("pivan.default-pi-model", "null");
   });
 });
 
@@ -178,7 +178,7 @@ describe("uiPrefsSlice — default Pi thinking level", () => {
 
     expect(state.defaultPiThinkingLevel).toBe("high");
     expect(localStorage.setItem).toHaveBeenCalledWith(
-      "repohub-gui.default-pi-thinking-level",
+      "pivan.default-pi-thinking-level",
       JSON.stringify("high"),
     );
   });
@@ -188,10 +188,7 @@ describe("uiPrefsSlice — default Pi thinking level", () => {
     const state = reducer(prev, actions.defaultPiThinkingLevelCleared());
 
     expect(state.defaultPiThinkingLevel).toBeNull();
-    expect(localStorage.setItem).toHaveBeenCalledWith(
-      "repohub-gui.default-pi-thinking-level",
-      "null",
-    );
+    expect(localStorage.setItem).toHaveBeenCalledWith("pivan.default-pi-thinking-level", "null");
   });
 });
 
@@ -205,7 +202,7 @@ describe("uiPrefsSlice — Pi Hypa runtime compression", () => {
 
     expect(state.piHypaRuntimeCompressionEnabled).toBe(true);
     expect(localStorage.setItem).toHaveBeenCalledWith(
-      "repohub-gui.pi-hypa-runtime-compression-enabled",
+      "pivan.pi-hypa-runtime-compression-enabled",
       "true",
     );
   });
@@ -216,7 +213,7 @@ describe("uiPrefsSlice — Pi Hypa runtime compression", () => {
 
     expect(state.piHypaRuntimeCompressionEnabled).toBe(false);
     expect(localStorage.setItem).toHaveBeenCalledWith(
-      "repohub-gui.pi-hypa-runtime-compression-enabled",
+      "pivan.pi-hypa-runtime-compression-enabled",
       "false",
     );
   });
@@ -342,10 +339,7 @@ describe("uiPrefsSlice — Kanban Start HITL gate defaults", () => {
     const state = reducer(undefined, actions.defaultKanbanQaSmokeGateSet(true));
     expect(state.defaultKanbanQaSmokeGate).toBe(true);
     expect(state.defaultKanbanReviewPrGate).toBe(false);
-    expect(localStorage.setItem).toHaveBeenCalledWith(
-      "repohub-gui.kanban-default-qa-smoke-gate",
-      "true",
-    );
+    expect(localStorage.setItem).toHaveBeenCalledWith("pivan.kanban-default-qa-smoke-gate", "true");
   });
 
   it("sets the Review/PR approval default and persists", () => {
@@ -353,7 +347,7 @@ describe("uiPrefsSlice — Kanban Start HITL gate defaults", () => {
     expect(state.defaultKanbanReviewPrGate).toBe(true);
     expect(state.defaultKanbanQaSmokeGate).toBe(false);
     expect(localStorage.setItem).toHaveBeenCalledWith(
-      "repohub-gui.kanban-default-review-pr-gate",
+      "pivan.kanban-default-review-pr-gate",
       "true",
     );
   });
@@ -364,7 +358,7 @@ describe("uiPrefsSlice — Kanban Start HITL gate defaults", () => {
     expect(state.defaultKanbanQaSmokeGate).toBe(false);
     expect(state.defaultKanbanReviewPrGate).toBe(false);
     expect(localStorage.setItem).toHaveBeenCalledWith(
-      "repohub-gui.kanban-default-deploy-release-gate",
+      "pivan.kanban-default-deploy-release-gate",
       "true",
     );
   });
@@ -381,7 +375,7 @@ describe("uiPrefsSlice — Kanban Start HITL gate defaults", () => {
     expect(state.defaultKanbanReviewPrGate).toBe(true);
     expect(state.defaultKanbanDeployReleaseGate).toBe(true);
     expect(localStorage.setItem).toHaveBeenCalledWith(
-      "repohub-gui.kanban-default-qa-smoke-gate",
+      "pivan.kanban-default-qa-smoke-gate",
       "false",
     );
   });

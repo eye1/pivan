@@ -87,7 +87,7 @@ if [ "$SCOPE_MODE" -eq 0 ] && [ -n "${CHANGED_DIRS:-}" ]; then
 fi
 
 if [ "$SCOPE_MODE" -eq 0 ] && [ "${GITHUB_ACTIONS:-}" = "true" ]; then
-  scope_file=$(mktemp "${TMPDIR:-/tmp}/repohub-changed-epics.XXXXXX")
+  scope_file=$(mktemp "${TMPDIR:-/tmp}/pivan-changed-epics.XXXXXX")
   if python3 - <<'PY' > "$scope_file"
 import json
 import os
@@ -246,7 +246,7 @@ if [ "$audit_status" -ne 0 ]; then
   if [ "$REPAIR_GENERATED_PROGRESS" -ne 1 ]; then
     exit "$audit_status"
   fi
-  pre_repair_diff=$(mktemp "${TMPDIR:-/tmp}/repohub-pre-repair-diff.XXXXXX")
+  pre_repair_diff=$(mktemp "${TMPDIR:-/tmp}/pivan-pre-repair-diff.XXXXXX")
   git diff --name-only > "$pre_repair_diff"
   echo "Repairing generated progress summaries before strict harness validation..."
   repair_index_audit

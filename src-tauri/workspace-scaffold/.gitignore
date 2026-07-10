@@ -6,7 +6,6 @@ repos/
 
 # Local-only Claude Code settings
 .claude/settings.local.json
-.repohub-gui-bridge.json
 .statusline-extra.*
 
 # Environment and credentials
@@ -21,6 +20,9 @@ credentials.json
 
 # OS files
 .DS_Store
+
+# Root Node dependencies and generated tool caches
+/node_modules/
 
 # NotebookLM downloaded sources (local scratch)
 epics/*/*/tmp/
@@ -44,9 +46,13 @@ tmp/
 !epics/**/.lock
 
 /repohub-gui/coverage/
-/.repohub-gui-state-log/
-.repohub-gui-bridge-dev.json
+/.pivan-state-log/
 .playwright-mcp/
 .claire/
 .claude/worktrees/
+
+# Legacy Pivan runtime artifacts remain ignored during transition cleanup; do not generate them.
+/.repohub-gui-state-log/
+.repohub-gui-bridge.json
+.repohub-gui-bridge-dev.json
 .repohub-gui-settings.json

@@ -226,7 +226,7 @@ fn handle_request<R: Runtime>(
             200,
             &serde_json::json!({
                 "ok": true,
-                "name": "repohub-dev-bridge",
+                "name": "pivan-dev-bridge",
                 "mode": bridge_mode_label(mode),
                 "endpoints": bridge_endpoints(mode),
                 "resultCommands": mode == BridgeMode::Full,
@@ -267,7 +267,7 @@ fn handle_request<R: Runtime>(
     }
 
     let pending = register_pending_command(&request_id);
-    app.emit("repohub-dev-bridge", payload.clone())
+    app.emit("pivan-dev-bridge", payload.clone())
         .map_err(|err| {
             remove_pending_command(&request_id);
             (500, format!("emit failed: {err}"))

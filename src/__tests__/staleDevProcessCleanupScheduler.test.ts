@@ -5,7 +5,7 @@ import {
 } from "../store/staleDevProcessCleanupScheduler";
 
 const STALE_DEV_PROCESS_CLEANUP_COOLDOWN_MS = 10 * 60_000;
-const STALE_DEV_PROCESS_CLEANUP_OPT_OUT_KEY = "repohub-gui.disable-stale-dev-process-cleanup";
+const STALE_DEV_PROCESS_CLEANUP_OPT_OUT_KEY = "pivan.disable-stale-dev-process-cleanup";
 
 const { mockCleanupStaleDevProcesses } = vi.hoisted(() => ({
   mockCleanupStaleDevProcesses: vi.fn(),

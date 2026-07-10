@@ -196,7 +196,7 @@ describe("AppSettingsModal", () => {
         id: "claude-sonnet",
       }),
     );
-    expect(localStorage.getItem("repohub-gui.default-pi-model")).toBe(
+    expect(localStorage.getItem("pivan.default-pi-model")).toBe(
       JSON.stringify({ provider: "anthropic", id: "claude-sonnet" }),
     );
     expect(screen.getAllByText("anthropic/claude-sonnet").length).toBeGreaterThan(0);
@@ -216,9 +216,7 @@ describe("AppSettingsModal", () => {
     fireEvent.click(within(picker).getByText("high"));
 
     await waitFor(() => expect(store.getState().uiPrefs.defaultPiThinkingLevel).toBe("high"));
-    expect(localStorage.getItem("repohub-gui.default-pi-thinking-level")).toBe(
-      JSON.stringify("high"),
-    );
+    expect(localStorage.getItem("pivan.default-pi-thinking-level")).toBe(JSON.stringify("high"));
 
     // Clear via the thinking row's Use Pi default button (second one).
     fireEvent.click(screen.getAllByRole("button", { name: "Use Pi default" })[1]);
@@ -245,7 +243,7 @@ describe("AppSettingsModal", () => {
     fireEvent.click(hideDone);
 
     expect(store.getState().uiPrefs.hideDone).toBe(true);
-    expect(localStorage.getItem("repohub-gui.hide-done")).toBe("true");
+    expect(localStorage.getItem("pivan.hide-done")).toBe("true");
   });
 
   it("toggles the experimental Pi Hypa safe tools mode setting", () => {
@@ -260,7 +258,7 @@ describe("AppSettingsModal", () => {
     fireEvent.click(hypaToggle);
 
     expect(store.getState().uiPrefs.piHypaRuntimeCompressionEnabled).toBe(true);
-    expect(localStorage.getItem("repohub-gui.pi-hypa-runtime-compression-enabled")).toBe("true");
+    expect(localStorage.getItem("pivan.pi-hypa-runtime-compression-enabled")).toBe("true");
   });
 
   it("closes from the Close button, backdrop, and Escape while focused in settings", () => {
@@ -296,15 +294,15 @@ describe("AppSettingsModal", () => {
 
     fireEvent.click(qaSmoke);
     expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(true);
-    expect(localStorage.getItem("repohub-gui.kanban-default-qa-smoke-gate")).toBe("true");
+    expect(localStorage.getItem("pivan.kanban-default-qa-smoke-gate")).toBe("true");
 
     fireEvent.click(reviewPr);
     expect(store.getState().uiPrefs.defaultKanbanReviewPrGate).toBe(true);
-    expect(localStorage.getItem("repohub-gui.kanban-default-review-pr-gate")).toBe("true");
+    expect(localStorage.getItem("pivan.kanban-default-review-pr-gate")).toBe("true");
 
     fireEvent.click(deployRelease);
     expect(store.getState().uiPrefs.defaultKanbanDeployReleaseGate).toBe(true);
-    expect(localStorage.getItem("repohub-gui.kanban-default-deploy-release-gate")).toBe("true");
+    expect(localStorage.getItem("pivan.kanban-default-deploy-release-gate")).toBe("true");
 
     fireEvent.click(qaSmoke);
     expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(false);

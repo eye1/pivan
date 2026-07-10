@@ -90,7 +90,7 @@ function commandOutput(command, args, timeout = 2500) {
 function collectProcesses() {
   const psOutput = commandOutput("ps", ["-axo", "pid=,ppid=,pgid=,rss=,etime=,stat=,command="], 5000);
   const processes = parsePsOutput(psOutput).filter((process) =>
-    /(node|npm|vite|esbuild|tauri|repohub-gui|tailwindcss-language-server)/i.test(process.command),
+    /(node|npm|vite|esbuild|tauri|pivan|repohub-gui|tailwindcss-language-server)/i.test(process.command),
   );
   for (const process of processes) {
     process.cwd = parseLsofCwd(commandOutput("lsof", ["-a", "-p", String(process.pid), "-d", "cwd", "-Fn"]));

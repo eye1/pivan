@@ -341,9 +341,7 @@ describe("KanbanBoardPane", () => {
     expect(screen.getByLabelText("Epic: E0007 — repohub-gui")).not.toBeChecked();
     expect(screen.getByLabelText("Epic: E0008 — other-epic")).not.toBeChecked();
     await waitFor(() => {
-      expect(localStorage.getItem("repohub-gui.kanban-filters")).toContain(
-        '"epicFilterTouched":true',
-      );
+      expect(localStorage.getItem("pivan.kanban-filters")).toContain('"epicFilterTouched":true');
     });
 
     fireEvent.click(within(epicGroup).getByRole("button", { name: "Select all" }));
@@ -394,7 +392,7 @@ describe("KanbanBoardPane", () => {
 
   it("ignores stale persisted status filters so done cards stay visible", async () => {
     localStorage.setItem(
-      "repohub-gui.kanban-filters",
+      "pivan.kanban-filters",
       JSON.stringify({
         selectedEpicIds: [],
         selectedLaneIds: ["done"],
@@ -420,7 +418,7 @@ describe("KanbanBoardPane", () => {
     expect(screen.queryByText("Status and overlays")).toBeNull();
     expect(screen.queryByLabelText("Status: Done")).toBeNull();
     await waitFor(() => {
-      expect(localStorage.getItem("repohub-gui.kanban-filters")).not.toContain("selectedStatuses");
+      expect(localStorage.getItem("pivan.kanban-filters")).not.toContain("selectedStatuses");
     });
   });
 

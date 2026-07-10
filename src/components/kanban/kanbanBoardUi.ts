@@ -11,8 +11,9 @@ import type {
   KanbanTransitionLane,
   KanbanTransitionRequest,
 } from "../../lib/kanbanTransition";
+import { getPivanStorageItem, setPivanStorageItem } from "../../lib/pivanStorage";
 
-const KANBAN_FILTER_PREF_KEY = "repohub-gui.kanban-filters";
+const KANBAN_FILTER_PREF_KEY = "kanban-filters";
 
 export interface KanbanFilterPrefs {
   selectedEpicIds: string[];
@@ -60,7 +61,7 @@ export function allEpicIds(workspace: WorkspaceSummary | null) {
 
 export function loadKanbanFilterPrefs(): Partial<KanbanFilterPrefs> {
   try {
-    const raw = localStorage.getItem(KANBAN_FILTER_PREF_KEY);
+    const raw = getPivanStorageItem(KANBAN_FILTER_PREF_KEY);
     if (!raw) return {};
     return JSON.parse(raw) as Partial<KanbanFilterPrefs>;
   } catch {
@@ -78,7 +79,7 @@ export function normalizePersistedLaneIds(value: unknown): KanbanLaneId[] | null
 
 export function persistKanbanFilterPrefs(prefs: KanbanFilterPrefs) {
   try {
-    localStorage.setItem(KANBAN_FILTER_PREF_KEY, JSON.stringify(prefs));
+    setPivanStorageItem(KANBAN_FILTER_PREF_KEY, JSON.stringify(prefs));
   } catch {
     // Ignore storage failures; filters still work for the current session.
   }

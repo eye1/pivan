@@ -14,6 +14,7 @@ import { ciMonitorSlice } from "./slices/ciMonitorSlice";
 import { networkAvailabilitySlice } from "./slices/networkAvailabilitySlice";
 import { actionLogMiddleware } from "./middleware/actionLog";
 import { uiProfilerMiddleware } from "./middleware/uiProfiler";
+import { getPivanStorageItem } from "../lib/pivanStorage";
 
 /**
  * Create the Redux store.
@@ -40,7 +41,7 @@ export const store = configureStore({
   },
   middleware: (getDefaultMiddleware) => {
     const chain = getDefaultMiddleware();
-    const override = globalThis.localStorage?.getItem("repohub-gui.state-log");
+    const override = getPivanStorageItem("state-log");
     const defaultOverride = import.meta.env.VITE_PIVAN_STATE_LOG_DEFAULT;
     const devDefaultEnabled = import.meta.env.DEV && defaultOverride !== "off";
     // Dev by default unless launch env disables it; release only when explicitly forced on.

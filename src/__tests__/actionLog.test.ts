@@ -462,7 +462,7 @@ describe("actionLog middleware", () => {
   });
 
   it("passes the workspace root and force-on flag to append_state_log_line", async () => {
-    globalThis.localStorage.setItem("repohub-gui.state-log", "force-on");
+    globalThis.localStorage.setItem("pivan.state-log", "force-on");
     const { store } = await createTestStore();
 
     store.dispatch({ type: "unknown/simple", payload: { ok: true } });
@@ -471,7 +471,7 @@ describe("actionLog middleware", () => {
       command: "append_state_log_line",
       args: { workspaceRoot: "/ws", force: true },
     });
-    globalThis.localStorage.removeItem("repohub-gui.state-log");
+    globalThis.localStorage.removeItem("pivan.state-log");
   });
 
   it("swallows append failures and middleware serialization failures", async () => {

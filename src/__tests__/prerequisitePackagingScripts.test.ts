@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-const setupScript = resolve(repoRoot, "scripts/repohub_prereq_setup.sh");
+const setupScript = resolve(repoRoot, "scripts/pivan_prereq_setup.sh");
 const packageScript = resolve(repoRoot, "scripts/package-prerequisite-pkg.sh");
 const unifiedInstallerScript = resolve(repoRoot, "scripts/package-unified-installer-pkg.sh");
 const dmgScript = resolve(repoRoot, "package-release-dmg.sh");
@@ -18,7 +18,7 @@ function writeExecutable(path: string, body: string) {
 }
 
 function fakeToolDir() {
-  const dir = mkdtempSync(resolve(tmpdir(), "repohub-prereq-tools-"));
+  const dir = mkdtempSync(resolve(tmpdir(), "pivan-prereq-tools-"));
   for (const tool of ["pkgbuild", "pkgutil"]) {
     writeExecutable(resolve(dir, tool), "#!/bin/sh\necho fake tool $0\n");
   }
@@ -26,7 +26,7 @@ function fakeToolDir() {
 }
 
 function fakePrereqInstallToolDir() {
-  const dir = mkdtempSync(resolve(tmpdir(), "repohub-prereq-install-tools-"));
+  const dir = mkdtempSync(resolve(tmpdir(), "pivan-prereq-install-tools-"));
   for (const tool of ["git", "gh", "python3"]) {
     writeExecutable(resolve(dir, tool), `#!/bin/sh\necho ${tool} fake-version\n`);
   }
@@ -64,7 +64,7 @@ describe("Pivan prerequisite packaging scripts", () => {
 
   it("defers Pi npm bootstrap failures during install mode with bounded diagnostics", () => {
     const tools = fakePrereqInstallToolDir();
-    const tempRoot = mkdtempSync(resolve(tmpdir(), "repohub-prereq-install-"));
+    const tempRoot = mkdtempSync(resolve(tmpdir(), "pivan-prereq-install-"));
     const logPath = resolve(tempRoot, "prerequisites.log");
     const result = spawnSync("bash", [setupScript, "--install", "--log", logPath], {
       encoding: "utf8",
@@ -91,14 +91,14 @@ describe("Pivan prerequisite packaging scripts", () => {
 
   it("dry-runs the prerequisite PKG builder and setup helper", () => {
     const tools = fakeToolDir();
-    const outputDir = mkdtempSync(resolve(tmpdir(), "repohub-prereq-pkg-"));
+    const outputDir = mkdtempSync(resolve(tmpdir(), "pivan-prereq-pkg-"));
     const result = spawnSync("bash", [packageScript, "--dry-run", "--output-dir", outputDir], {
       encoding: "utf8",
       env: { ...process.env, PATH: `${tools}:${process.env.PATH ?? ""}` },
     });
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("setup_script=scripts/repohub_prereq_setup.sh");
+    expect(result.stdout).toContain("setup_script=scripts/pivan_prereq_setup.sh");
     expect(result.stdout).toContain("Pivan prerequisite setup action matrix");
     expect(result.stdout).toContain("would create:");
     expect(result.stdout).toContain("Pivan.Prerequisites_");
@@ -106,7 +106,7 @@ describe("Pivan prerequisite packaging scripts", () => {
 
   it("dry-runs the unified one-step installer builder and reuses the setup helper", () => {
     const tools = fakeToolDir();
-    const outputDir = mkdtempSync(resolve(tmpdir(), "repohub-unified-installer-"));
+    const outputDir = mkdtempSync(resolve(tmpdir(), "pivan-unified-installer-"));
     const result = spawnSync(
       "bash",
       [unifiedInstallerScript, "--dry-run", "--no-sign", "--output-dir", outputDir],
@@ -118,7 +118,7 @@ describe("Pivan prerequisite packaging scripts", () => {
 
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("payload_app_path=/Applications/Pivan.app");
-    expect(result.stdout).toContain("setup_script=scripts/repohub_prereq_setup.sh");
+    expect(result.stdout).toContain("setup_script=scripts/pivan_prereq_setup.sh");
     expect(result.stdout).toContain("Pivan prerequisite setup action matrix");
     expect(result.stdout).toContain("would create:");
     expect(result.stdout).toContain("Install.Pivan_");
@@ -126,7 +126,7 @@ describe("Pivan prerequisite packaging scripts", () => {
   });
 
   it("documents both support and unified installer packaging helpers", () => {
-    mkdirSync(resolve(tmpdir(), "repohub-prereq-docs"), { recursive: true });
+    mkdirSync(resolve(tmpdir(), "pivan-prereq-docs"), { recursive: true });
     const dmgResult = spawnSync("bash", [dmgScript, "--help"], { encoding: "utf8" });
     const unifiedResult = spawnSync("bash", [unifiedInstallerScript, "--help"], {
       encoding: "utf8",

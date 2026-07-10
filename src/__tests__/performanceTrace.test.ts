@@ -42,7 +42,7 @@ describe("performanceTrace", () => {
     "traces enabled localStorage value %s to append_state_log_line",
     async (value) => {
       const { setPerformanceTraceWorkspaceRoot, tracePerformance } = await importTraceModule();
-      localStorage.setItem("repohub-gui.perf-trace", value);
+      localStorage.setItem("pivan.perf-trace", value);
 
       setPerformanceTraceWorkspaceRoot("/workspace");
       tracePerformance("render", { phase: "paint" });
@@ -61,7 +61,7 @@ describe("performanceTrace", () => {
 
   it("gates tracing on a configured workspace root and swallows invoke failures", async () => {
     const { setPerformanceTraceWorkspaceRoot, tracePerformance } = await importTraceModule();
-    localStorage.setItem("repohub-gui.perf-trace", "on");
+    localStorage.setItem("pivan.perf-trace", "on");
     invokeMock.mockRejectedValueOnce(new Error("state log unavailable"));
 
     setPerformanceTraceWorkspaceRoot(null);
@@ -86,7 +86,7 @@ describe("performanceTrace", () => {
   });
 
   it("ignores duplicate stall-monitor starts until cleanup", async () => {
-    localStorage.setItem("repohub-gui.perf-trace", "on");
+    localStorage.setItem("pivan.perf-trace", "on");
     const perfNow = vi.spyOn(performance, "now");
     let now = 0;
     perfNow.mockImplementation(() => now);
@@ -105,7 +105,7 @@ describe("performanceTrace", () => {
   });
 
   it("records rounded stall drift payloads and stops after cleanup", async () => {
-    localStorage.setItem("repohub-gui.perf-trace", "on");
+    localStorage.setItem("pivan.perf-trace", "on");
     const perfNow = vi.spyOn(performance, "now");
     let now = 0;
     perfNow.mockImplementation(() => now);

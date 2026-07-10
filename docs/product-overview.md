@@ -1,6 +1,6 @@
 # Pivan — Product Overview
 
-Pivan is **Kanban + Cockpit for Agentic Coding** — a local-first macOS app that turns AI coding work into an observable, governable loop. This doc is the public/operator-facing product overview. For the agent quickstart and implementation map, see [`repohub-gui-overview.md`](repohub-gui-overview.md).
+Pivan is **Kanban + Cockpit for Agentic Coding** — a local-first macOS app that turns AI coding work into an observable, governable loop. This doc is the public/operator-facing product overview. For the agent quickstart and implementation map, see [`pivan-overview.md`](pivan-overview.md).
 
 ## What Pivan is
 
@@ -53,5 +53,5 @@ Pivan is local-first:
 ## Where to go next
 
 - Install and contribute: [`README.md`](../README.md).
-- Agent quickstart and read-on-demand map: [`repohub-gui-overview.md`](repohub-gui-overview.md).
+- Agent quickstart and read-on-demand map: [`pivan-overview.md`](pivan-overview.md).
 - Release-note workflow: [`release-notes.md`](release-notes.md).

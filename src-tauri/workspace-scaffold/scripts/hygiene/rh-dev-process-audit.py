@@ -36,7 +36,11 @@ LEGACY_WORKTREES_ROOT = WORKSPACE / "repos" / "_worktrees"
 TASK_ID_RE = re.compile(r"\bT\d{3}\b", re.IGNORECASE)
 ACTIVE_STATUSES = ("🟡 In progress", "🟡 Not started", "🔵 Proposed", "🔴 Blocked")
 TERMINAL_STATUSES = ("✅ Done", "❌ Cancelled")
-CONFIG_NAMES = (".rh-dev-process-audit.json", ".repohub-dev-process-audit.json")
+CONFIG_NAMES = (
+    ".pivan-dev-process-audit.json",
+    ".rh-dev-process-audit.json",
+    ".repohub-dev-process-audit.json",
+)
 
 DEFAULT_DEV_COMMAND_PATTERNS = [
     r"\bnpm\s+(run|exec|start)\b.*\b(dev|dev:restart|vite|tauri|serve|preview)\b",

@@ -1371,7 +1371,7 @@ fn initialize_local_git(target: &Path) -> Result<(), String> {
             "-c",
             "user.name=Pivan Scaffold",
             "-c",
-            "user.email=repohub-scaffold@example.invalid",
+            "user.email=pivan-scaffold@example.invalid",
             "commit",
             "-m",
             WORKSPACE_SCAFFOLD_INITIAL_COMMIT_MESSAGE,
@@ -1881,7 +1881,7 @@ mod tests {
     fn test_current_workspace_root_treats_invalid_env_as_authoritative() {
         let _guard = crate::test_support::env_guard();
         let previous = env::var_os("KM_REPO_TASKS_ROOT");
-        env::set_var("KM_REPO_TASKS_ROOT", "/definitely/not/a/repohub/workspace");
+        env::set_var("KM_REPO_TASKS_ROOT", "/definitely/not/a/pivan/workspace");
 
         let result = current_workspace_root();
 

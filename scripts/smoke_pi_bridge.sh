@@ -3,8 +3,8 @@ set -eu
 
 ROOT_DIR=$(cd "$(dirname "$0")/.." && pwd)
 TIMESTAMP=$(date '+%Y%m%d-%H%M%S')
-OUT=${1:-tmp/screenshots/repohub-gui-smoke-$TIMESTAMP.png}
-PROMPT=${2:-"Smoke test: reply with exactly 'repohub smoke ok' and do not edit files."}
+OUT=${1:-tmp/screenshots/pivan-smoke-$TIMESTAMP.png}
+PROMPT=${2:-"Smoke test: reply with exactly 'pivan smoke ok' and do not edit files."}
 WINDOW_OWNER=${PIVAN_SMOKE_WINDOW_OWNER:-Pivan}
 
 cd "$ROOT_DIR"

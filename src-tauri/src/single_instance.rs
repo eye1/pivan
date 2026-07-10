@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 pub fn acquire_single_instance_lock_if_enabled() -> Option<SingleInstanceGuard> {
     if !single_instance_enabled_for_build(cfg!(debug_assertions)) {
-        eprintln!("repohub-gui dev build: single-instance lock disabled");
+        eprintln!("Pivan dev build: single-instance lock disabled");
         return None;
     }
 
@@ -28,7 +28,7 @@ pub fn acquire_single_instance_lock() -> SingleInstanceGuard {
             Err(_) => match read_pid_from_lock(&lock_path) {
                 Some(pid) if is_process_alive(pid) => {
                     eprintln!(
-                        "repohub-gui is already running (PID {}). Only one instance allowed.",
+                        "Pivan is already running (PID {}). Only one instance allowed.",
                         pid
                     );
                     std::process::exit(1);
@@ -60,12 +60,12 @@ fn single_instance_lock_path() -> PathBuf {
     {
         let uid = unsafe { libc::getuid() };
         let suffix = if cfg!(debug_assertions) { "-dev" } else { "" };
-        std::path::PathBuf::from(format!("/tmp/repohub-gui{}-{}.lock", suffix, uid))
+        std::path::PathBuf::from(format!("/tmp/pivan{}-{}.lock", suffix, uid))
     }
     #[cfg(not(unix))]
     {
         let suffix = if cfg!(debug_assertions) { "-dev" } else { "" };
-        std::env::temp_dir().join(format!("repohub-gui{}.lock", suffix))
+        std::env::temp_dir().join(format!("pivan{}.lock", suffix))
     }
 }
 
@@ -122,7 +122,7 @@ mod tests {
     #[test]
     fn test_single_instance_guard_drop_removes_lock_file() {
         let dir = tempfile::tempdir().unwrap();
-        let lock_path = dir.path().join("repohub-gui.lock");
+        let lock_path = dir.path().join("pivan.lock");
         std::fs::write(&lock_path, "123\n").unwrap();
 
         {

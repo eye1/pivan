@@ -12,7 +12,7 @@ DEFAULT_OUTPUT_DIR="src-tauri/target/release/bundle/pkg"
 OUTPUT_DIR="$DEFAULT_OUTPUT_DIR"
 VERSION_OVERRIDE=""
 PERSIST_VERSION=0
-IDENTIFIER="com.pivan.repohub-gui.installer"
+IDENTIFIER="com.pivan.installer"
 PKG_PATH=""
 APP_INSTALL_DIR="/Applications"
 APP_SIGN_IDENTITY="${PIVAN_CODESIGN_IDENTITY:-}"
@@ -179,7 +179,7 @@ print_config() {
   echo "installer_sign_identity=${INSTALLER_SIGN_IDENTITY:-<none>}"
   echo "no_sign=$NO_SIGN"
   echo "arch_label=$ARCH_LABEL"
-  echo "setup_script=scripts/repohub_prereq_setup.sh"
+  echo "setup_script=scripts/pivan_prereq_setup.sh"
 }
 
 check_tools() {
@@ -208,7 +208,7 @@ check_tools
 if [ "$DRY_RUN" -eq 1 ]; then
   print_config
   echo ""
-  scripts/repohub_prereq_setup.sh --dry-run
+  scripts/pivan_prereq_setup.sh --dry-run
   echo ""
   echo "✅ dry-run checks passed; would create: $PKG_PATH"
   echo "Operator-facing artifact: Install Pivan.pkg"
@@ -271,13 +271,13 @@ cargo_toml.write_text(text)
 
 cargo_lock = pathlib.Path("src-tauri/Cargo.lock")
 lines = cargo_lock.read_text().splitlines()
-in_repohub = False
+in_pivan = False
 for index, line in enumerate(lines):
     if line == "[[package]]":
-        in_repohub = False
-    elif line == 'name = "repohub-gui"':
-        in_repohub = True
-    elif in_repohub and line.startswith('version = "'):
+        in_pivan = False
+    elif line == 'name = "pivan"':
+        in_pivan = True
+    elif in_pivan and line.startswith('version = "'):
         lines[index] = f'version = "{version}"'
         break
 cargo_lock.write_text("\n".join(lines) + "\n")
@@ -332,14 +332,14 @@ if command -v ditto >/dev/null 2>&1; then
 else
   cp -R "$STAGED_APP" "$APP_PAYLOAD_DIR/$APP_NAME"
 fi
-cp scripts/repohub_prereq_setup.sh "$INSTALL_DIR/repohub_prereq_setup.sh"
-chmod 0755 "$INSTALL_DIR/repohub_prereq_setup.sh"
+cp scripts/pivan_prereq_setup.sh "$INSTALL_DIR/pivan_prereq_setup.sh"
+chmod 0755 "$INSTALL_DIR/pivan_prereq_setup.sh"
 
 cat >"$POSTINSTALL" <<'POSTINSTALL'
 #!/bin/bash
 set -e
 LOG_PATH="/var/log/pivan-prerequisites.log"
-SETUP_SCRIPT="/usr/local/share/pivan-prerequisites/repohub_prereq_setup.sh"
+SETUP_SCRIPT="/usr/local/share/pivan-prerequisites/pivan_prereq_setup.sh"
 if [ ! -x "$SETUP_SCRIPT" ]; then
   echo "Pivan prerequisite setup script missing: $SETUP_SCRIPT" >&2
   exit 1
@@ -384,7 +384,7 @@ operator_name: Install Pivan.pkg
 version:  $EFFECTIVE_VERSION
 sha256:   $SHA256
 app:      $PAYLOAD_APP_PATH
-setup_helper: /usr/local/share/pivan-prerequisites/repohub_prereq_setup.sh
+setup_helper: /usr/local/share/pivan-prerequisites/pivan_prereq_setup.sh
 setup_log: /var/log/pivan-prerequisites.log
 
 App signing summary:

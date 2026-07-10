@@ -71,7 +71,7 @@ function writeFixtureKanban(dir: string) {
 
 describe("kanban_session_transition.py", () => {
   it("updates parser-compatible one-session phase fields and transition history", () => {
-    const dir = mkdtempSync(join(tmpdir(), "repohub-kanban-transition-"));
+    const dir = mkdtempSync(join(tmpdir(), "pivan-kanban-transition-"));
     const kanbanPath = writeFixtureKanban(dir);
 
     execFileSync("python3", [
@@ -116,7 +116,7 @@ describe("kanban_session_transition.py", () => {
   });
 
   it("maps done to evidence-pending until the finalizer normalizes Complete", () => {
-    const root = mkdtempSync(join(tmpdir(), "repohub-kanban-transition-done-"));
+    const root = mkdtempSync(join(tmpdir(), "pivan-kanban-transition-done-"));
     const workspace = join(root, "workspace");
     const dir = join(workspace, "epics", "E9999-fixture", "T999-fixture", "v1");
     mkdirSync(dir, { recursive: true });
@@ -145,7 +145,7 @@ describe("kanban_session_transition.py", () => {
   });
 
   it("rejects explicit transitions with missing lane/substate/run-state fields", () => {
-    const dir = mkdtempSync(join(tmpdir(), "repohub-kanban-transition-invalid-"));
+    const dir = mkdtempSync(join(tmpdir(), "pivan-kanban-transition-invalid-"));
     writeFixtureKanban(dir);
 
     const result = spawnSync(

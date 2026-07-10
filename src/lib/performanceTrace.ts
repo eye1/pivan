@@ -1,7 +1,8 @@
 import { appendStateLogLine } from "../services/stateLog";
 import { recordUiMainThreadStall, recordUiProfilerTiming } from "./uiResponsivenessProfiler";
+import { getPivanStorageItem } from "./pivanStorage";
 
-const PERF_TRACE_STORAGE_KEY = "repohub-gui.perf-trace";
+const PERF_TRACE_STORAGE_KEY = "perf-trace";
 const MAIN_THREAD_STALL_INTERVAL_MS = 100;
 const MAIN_THREAD_STALL_THRESHOLD_MS = 80;
 
@@ -15,7 +16,7 @@ function isBrowserStorageAvailable(): boolean {
 
 function isPerformanceTraceEnabled(): boolean {
   if (!isBrowserStorageAvailable()) return false;
-  const value = globalThis.localStorage.getItem(PERF_TRACE_STORAGE_KEY);
+  const value = getPivanStorageItem(PERF_TRACE_STORAGE_KEY);
   return value === "on" || value === "force-on" || value === "1" || value === "true";
 }
 

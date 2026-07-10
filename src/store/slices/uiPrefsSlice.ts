@@ -2,6 +2,7 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { SidebarView } from "../../types";
 import type { DefaultPiModel } from "../../lib/defaultPiModel";
 import type { DefaultPiThinkingLevel } from "../../lib/defaultPiThinking";
+import { getPivanStorageItem, setPivanStorageItem } from "../../lib/pivanStorage";
 
 export type CockpitRailPanel =
   | "session"
@@ -62,7 +63,7 @@ export interface UiPrefsState {
 
 function loadPref<T>(key: string, fallback: T): T {
   try {
-    const raw = localStorage.getItem(key);
+    const raw = getPivanStorageItem(key);
     if (raw === null) return fallback;
     return JSON.parse(raw) as T;
   } catch {
@@ -71,35 +72,26 @@ function loadPref<T>(key: string, fallback: T): T {
 }
 
 function persistPref<T>(key: string, value: T) {
-  localStorage.setItem(key, JSON.stringify(value));
+  setPivanStorageItem(key, JSON.stringify(value));
 }
 
 const initialState: UiPrefsState = {
   sidebarView: "tasks" as SidebarView, // default to Tasks tab on restart
-  sidebarWidth: loadPref<number>("repohub-gui.sidebar-width", 310),
-  hideDone: loadPref<boolean>("repohub-gui.hide-done", false),
+  sidebarWidth: loadPref<number>("sidebar-width", 310),
+  hideDone: loadPref<boolean>("hide-done", false),
   activeCockpitRailPanel: "session",
-  sidebarHidden: loadPref<boolean>("repohub-gui.sidebar-hidden", false),
-  defaultPiModel: loadPref<DefaultPiModel | null>("repohub-gui.default-pi-model", null),
-  defaultPiThinkingLevel: loadPref<DefaultPiThinkingLevel>(
-    "repohub-gui.default-pi-thinking-level",
-    null,
-  ),
-  piHypaRuntimeCompressionEnabled: loadPref<boolean>(
-    "repohub-gui.pi-hypa-runtime-compression-enabled",
-    false,
-  ),
+  sidebarHidden: loadPref<boolean>("sidebar-hidden", false),
+  defaultPiModel: loadPref<DefaultPiModel | null>("default-pi-model", null),
+  defaultPiThinkingLevel: loadPref<DefaultPiThinkingLevel>("default-pi-thinking-level", null),
+  piHypaRuntimeCompressionEnabled: loadPref<boolean>("pi-hypa-runtime-compression-enabled", false),
   cockpitVisible: false, // not persisted — cockpit opens only through explicit user action
   recentsPickerVisible: false, // not persisted — ephemeral UI state
   cockpitAiActivityEnabledCategories: DEFAULT_COCKPIT_AI_ACTIVITY_CATEGORIES, // not persisted — reset on app restart
   notifications: [],
   workspaceError: null,
-  defaultKanbanQaSmokeGate: loadPref<boolean>("repohub-gui.kanban-default-qa-smoke-gate", false),
-  defaultKanbanReviewPrGate: loadPref<boolean>("repohub-gui.kanban-default-review-pr-gate", false),
-  defaultKanbanDeployReleaseGate: loadPref<boolean>(
-    "repohub-gui.kanban-default-deploy-release-gate",
-    false,
-  ),
+  defaultKanbanQaSmokeGate: loadPref<boolean>("kanban-default-qa-smoke-gate", false),
+  defaultKanbanReviewPrGate: loadPref<boolean>("kanban-default-review-pr-gate", false),
+  defaultKanbanDeployReleaseGate: loadPref<boolean>("kanban-default-deploy-release-gate", false),
 };
 
 export const uiPrefsSlice = createSlice({
@@ -111,41 +103,41 @@ export const uiPrefsSlice = createSlice({
     },
     sidebarWidthChanged(state, action: PayloadAction<number>) {
       state.sidebarWidth = action.payload;
-      persistPref("repohub-gui.sidebar-width", action.payload);
+      persistPref("sidebar-width", action.payload);
     },
     hideDoneToggled(state) {
       state.hideDone = !state.hideDone;
-      persistPref("repohub-gui.hide-done", state.hideDone);
+      persistPref("hide-done", state.hideDone);
     },
     cockpitRailPanelSet(state, action: PayloadAction<CockpitRailPanel>) {
       state.activeCockpitRailPanel = action.payload;
     },
     sidebarHiddenSet(state, action: PayloadAction<boolean>) {
       state.sidebarHidden = action.payload;
-      persistPref("repohub-gui.sidebar-hidden", action.payload);
+      persistPref("sidebar-hidden", action.payload);
     },
     defaultPiModelSet(state, action: PayloadAction<DefaultPiModel>) {
       state.defaultPiModel = action.payload;
-      persistPref("repohub-gui.default-pi-model", action.payload);
+      persistPref("default-pi-model", action.payload);
     },
     defaultPiModelCleared(state) {
       state.defaultPiModel = null;
-      persistPref("repohub-gui.default-pi-model", null);
+      persistPref("default-pi-model", null);
     },
     /** T340 — user chooses a GUI-local default thinking level */
     defaultPiThinkingLevelSet(state, action: PayloadAction<string>) {
       state.defaultPiThinkingLevel = action.payload;
-      persistPref("repohub-gui.default-pi-thinking-level", action.payload);
+      persistPref("default-pi-thinking-level", action.payload);
     },
     /** T340 — user clears the GUI-local default thinking level (Use Pi default) */
     defaultPiThinkingLevelCleared(state) {
       state.defaultPiThinkingLevel = null;
-      persistPref("repohub-gui.default-pi-thinking-level", null);
+      persistPref("default-pi-thinking-level", null);
     },
     /** T414 — user toggles experimental runtime-attached Pi Hypa compression for future sessions */
     piHypaRuntimeCompressionEnabledSet(state, action: PayloadAction<boolean>) {
       state.piHypaRuntimeCompressionEnabled = action.payload;
-      persistPref("repohub-gui.pi-hypa-runtime-compression-enabled", action.payload);
+      persistPref("pi-hypa-runtime-compression-enabled", action.payload);
     },
     /** T057 — user clicks cockpit button to open it (visibility only; content is session-derived) */
     cockpitShown(state) {
@@ -190,17 +182,17 @@ export const uiPrefsSlice = createSlice({
     /** T396 — user sets the default QA manual smoke gate for Kanban Start dialogs */
     defaultKanbanQaSmokeGateSet(state, action: PayloadAction<boolean>) {
       state.defaultKanbanQaSmokeGate = action.payload;
-      persistPref("repohub-gui.kanban-default-qa-smoke-gate", action.payload);
+      persistPref("kanban-default-qa-smoke-gate", action.payload);
     },
     /** T396 — user sets the default Review/PR approval gate for Kanban Start dialogs */
     defaultKanbanReviewPrGateSet(state, action: PayloadAction<boolean>) {
       state.defaultKanbanReviewPrGate = action.payload;
-      persistPref("repohub-gui.kanban-default-review-pr-gate", action.payload);
+      persistPref("kanban-default-review-pr-gate", action.payload);
     },
     /** T147 — user sets the default deploy/release approval gate for Kanban Start dialogs */
     defaultKanbanDeployReleaseGateSet(state, action: PayloadAction<boolean>) {
       state.defaultKanbanDeployReleaseGate = action.payload;
-      persistPref("repohub-gui.kanban-default-deploy-release-gate", action.payload);
+      persistPref("kanban-default-deploy-release-gate", action.payload);
     },
   },
   extraReducers: (builder) => {

@@ -7,6 +7,7 @@ import {
   parseLsofCwd,
   parseLsofListeningPorts,
   parsePsOutput,
+  processKind,
 } from "../../scripts/dev_process_audit_lib.mjs";
 
 const options = {
@@ -124,13 +125,28 @@ describe("dev process audit helper", () => {
     expect(cleanupPlan(classified)).toEqual([]);
   });
 
+  it("classifies current and legacy Pivan executables with bounded compatibility", () => {
+    expect(
+      processKind(proc({ command: "/Applications/Pivan.app/Contents/MacOS/Pivan", cwd: "" })),
+    ).toBe("production-pivan");
+    expect(
+      processKind(proc({ command: "/Applications/Pivan.app/Contents/MacOS/repohub-gui", cwd: "" })),
+    ).toBe("legacy-production-pivan");
+    expect(processKind(proc({ command: "/repo/src-tauri/target/debug/Pivan", cwd: "" }))).toBe(
+      "debug-pivan",
+    );
+    expect(
+      processKind(proc({ command: "/repo/src-tauri/target/debug/repohub-gui", cwd: "" })),
+    ).toBe("legacy-debug-pivan");
+  });
+
   it("preserves production app and Tailwind language server processes", () => {
     const groups = groupProcesses(
       [
         proc({
           pid: 501,
           pgid: 500,
-          command: "/Users/me/Applications/Pivan.app/Contents/MacOS/repohub-gui",
+          command: "/Users/me/Applications/Pivan.app/Contents/MacOS/Pivan",
           cwd: "/repo/repos/repohub-gui",
         }),
         proc({

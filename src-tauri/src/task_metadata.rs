@@ -303,6 +303,7 @@ fn looks_like_remote_published_stub(checklist_content: &str, plan_content: &str)
         || checklist.contains("created by `scripts/rh-create-task-stub.py`")
         || checklist.contains("created by scripts/rh-create-task-stub.py")
         || plan.contains("## stub notice")
+        || plan.contains("this is a remote-published pivan task stub")
         || plan.contains("this is a remote-published repohub task stub")
 }
 

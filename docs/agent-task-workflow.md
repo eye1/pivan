@@ -1,6 +1,6 @@
 # Pivan — Agent Task Workflow
 
-Use this after the compact [`repohub-gui-overview.md`](repohub-gui-overview.md) when a task changes Pivan source, docs, scripts, workflow config, or release artifacts. It is the repo-local checklist for safe worktree → validation → smoke → PR delivery; high-churn command details live in the linked scripts and CI workflow.
+Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task changes Pivan source, docs, scripts, workflow config, or release artifacts. It is the repo-local checklist for safe worktree → validation → smoke → PR delivery; high-churn command details live in the linked scripts and CI workflow.
 
 ## Mandatory task path
 
@@ -54,7 +54,7 @@ PIVAN_DEV_INSTANCE_ID=t123 PIVAN_DEV_PORT=15123 PIVAN_DEV_BRIDGE_PORT=18123 \
 PIVAN_DEV_BRIDGE_PORT=18123 scripts/dev_bridge.sh wait-health 60000
 ```
 
-Do not launch `src-tauri/target/debug/repohub-gui` directly; without Vite the webview can be blank. Use [`dev-bridge.md`](dev-bridge.md) and the scripts for exact current bridge/screenshot syntax.
+Do not launch `src-tauri/target/debug/Pivan` directly; without Vite the webview can be blank. Use [`dev-bridge.md`](dev-bridge.md) and the scripts for exact current bridge/screenshot syntax.
 
 ### Visual changes
 

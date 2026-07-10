@@ -70,8 +70,8 @@ if [ -z "${PIVAN_STATE_LOG_DIR:-}" ]; then
   export PIVAN_STATE_LOG_DIR
 fi
 
-CONFIG_FILE="${TMPDIR:-/tmp}/repohub-gui-tauri-dev-${PIVAN_DEV_INSTANCE_ID}.json"
-LOG_FILE="${TMPDIR:-/tmp}/repohub-gui-dev-${PIVAN_DEV_INSTANCE_ID}.log"
+CONFIG_FILE="${TMPDIR:-/tmp}/pivan-tauri-dev-${PIVAN_DEV_INSTANCE_ID}.json"
+LOG_FILE="${TMPDIR:-/tmp}/pivan-dev-${PIVAN_DEV_INSTANCE_ID}.log"
 APP_LABEL="Pivan Dev ${PIVAN_DEV_INSTANCE_ID}"
 APP_ID="com.pivan.app.dev.${PIVAN_DEV_INSTANCE_ID}"
 

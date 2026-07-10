@@ -44,7 +44,7 @@ The bridge is local and opt-in:
    - Visual change: save an app self-snapshot PNG under `tmp/screenshots/` using bridge capture.
    - Docs-only/non-visual change: record `Screenshot: not applicable — <reason>` plus alternate evidence such as link checks, grep output, rendered-doc inspection, bridge assertions, DOM snapshots, or command logs.
 
-Do not launch `src-tauri/target/debug/repohub-gui` directly for dev smoke; Vite will not be running and the webview can be blank.
+Do not launch `src-tauri/target/debug/Pivan` directly for dev smoke; Vite will not be running and the webview can be blank.
 
 ## Launch modes
 
@@ -71,7 +71,7 @@ if [ -n "$IDENTITY" ]; then
 else
   ./install-prod.sh --no-sign
 fi
-pkill -f "Pivan.app/Contents/MacOS/repohub-gui" 2>/dev/null || true
+pkill -f "Pivan.app/Contents/MacOS/Pivan" 2>/dev/null || true
 KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks ./launch-prod.sh
 ```
 
@@ -159,7 +159,7 @@ PIVAN_DEV_BRIDGE_PORT=18123 \
 PIVAN_CAPTURE_BRIDGE_PORT=17654 \
 PIVAN_SMOKE_WINDOW_OWNER="Pivan Dev t123" \
   scripts/smoke_pi_bridge.sh "$SCREENSHOT" \
-  "Smoke test: reply with exactly 'repohub gui smoke ok' and do not edit files."
+  "Smoke test: reply with exactly 'pivan smoke ok' and do not edit files."
 ```
 
 For deterministic UI-only smoke that avoids model/API dependency, use a local slash command:
@@ -180,7 +180,7 @@ To smoke first-run setup without mutating a real workspace or Pi global config, 
 
 ```bash
 PIVAN_DEV_INSTANCE_ID=t270 PIVAN_DEV_PORT=15270 PIVAN_DEV_BRIDGE_PORT=18270 \
-  KM_REPO_TASKS_ROOT=/tmp/repohub-missing-t270 ./launch-dev.sh
+  KM_REPO_TASKS_ROOT=/tmp/pivan-missing-t270 ./launch-dev.sh
 PIVAN_DEV_BRIDGE_PORT=18270 scripts/smoke_first_run_wizard.sh
 ```
 

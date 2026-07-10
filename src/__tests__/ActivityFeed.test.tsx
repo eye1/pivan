@@ -216,7 +216,7 @@ describe("ActivityFeed", () => {
       {
         type: "text",
         delta:
-          '~~~json\n{"type":"repohub-questionnaire","title":"Clarify scope for shortcut task","questions":[{"id":"scope","label":"Scope","prompt":"What should be included?","options":[{"value":"a","label":"Answer A"}],"allowOther":false}]}\n~~~',
+          '~~~json\n{"type":"pivan-questionnaire","title":"Clarify scope for shortcut task","questions":[{"id":"scope","label":"Scope","prompt":"What should be included?","options":[{"value":"a","label":"Answer A"}],"allowOther":false}]}\n~~~',
         ts: 1,
       },
     ];
@@ -225,7 +225,7 @@ describe("ActivityFeed", () => {
 
     expect(container.querySelector("summary")?.textContent).toContain("Questionnaire");
     expect(container.querySelector("summary")?.textContent).toContain("1 question");
-    expect(container.textContent).not.toContain("repohub-questionnaire");
+    expect(container.textContent).not.toContain("pivan-questionnaire");
     expect(container.textContent).not.toContain("Clarify scope for shortcut task");
     expect(container.textContent).toContain("What should be included?");
     expect(container.textContent).not.toContain("Open in dialog");
@@ -245,7 +245,7 @@ describe("ActivityFeed", () => {
       {
         type: "text",
         delta:
-          '~~~json\n{"type":"repohub-questionnaire","style":"confirmation","title":"Confirm task ticket creation","confirmLabel":"Confirm","confirmMessage":"Confirmation: create the task ticket as drafted.","questions":[{"id":"final_confirmation","label":"Create task?","prompt":"Create the task ticket as drafted?","options":[{"value":"confirm","label":"Confirm"}],"allowOther":true}]}\n~~~',
+          '~~~json\n{"type":"pivan-questionnaire","style":"confirmation","title":"Confirm task ticket creation","confirmLabel":"Confirm","confirmMessage":"Confirmation: create the task ticket as drafted.","questions":[{"id":"final_confirmation","label":"Create task?","prompt":"Create the task ticket as drafted?","options":[{"value":"confirm","label":"Confirm"}],"allowOther":true}]}\n~~~',
         ts: 1,
       },
     ];
@@ -255,7 +255,7 @@ describe("ActivityFeed", () => {
     expect(container.querySelector("summary")?.textContent).toContain("Confirmation");
     expect(container.querySelector("summary")?.textContent).toContain("confirm or comment");
     expect(container.textContent).toContain("Create the task ticket as drafted?");
-    expect(container.textContent).not.toContain("repohub-questionnaire");
+    expect(container.textContent).not.toContain("pivan-questionnaire");
 
     fireEvent.click(getByRole("button", { name: "Confirm" }));
 
@@ -275,7 +275,7 @@ describe("ActivityFeed", () => {
           "- **Title/slug:** Preserve Draft with Confirmation Questionnaire",
           "- **Goal:** Keep the readable draft visible before confirmation.",
           "",
-          '~~~json\n{"type":"repohub-questionnaire","style":"confirmation","title":"Hidden protocol title","confirmLabel":"Confirm","confirmMessage":"Confirmation: create the task ticket as drafted.","questions":[{"id":"final_confirmation","label":"Create task?","prompt":"Create the task ticket as drafted?","options":[{"value":"confirm","label":"Confirm","description":"Create the task ticket as drafted."}],"allowOther":true}]}\n~~~',
+          '~~~json\n{"type":"pivan-questionnaire","style":"confirmation","title":"Hidden protocol title","confirmLabel":"Confirm","confirmMessage":"Confirmation: create the task ticket as drafted.","questions":[{"id":"final_confirmation","label":"Create task?","prompt":"Create the task ticket as drafted?","options":[{"value":"confirm","label":"Confirm","description":"Create the task ticket as drafted."}],"allowOther":true}]}\n~~~',
           "",
           "After confirmation, create the canonical task files.",
         ].join("\n"),
@@ -291,7 +291,7 @@ describe("ActivityFeed", () => {
     expect(container.textContent).toContain("After confirmation, create the canonical task files.");
     expect(container.textContent).toContain("Create the task ticket as drafted?");
     expect(container.textContent).toContain("Comment does not confirm.");
-    expect(container.textContent).not.toContain("repohub-questionnaire");
+    expect(container.textContent).not.toContain("pivan-questionnaire");
     expect(container.textContent).not.toContain("Hidden protocol title");
 
     fireEvent.click(getByRole("button", { name: "Confirm" }));

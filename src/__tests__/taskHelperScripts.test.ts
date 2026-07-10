@@ -44,8 +44,8 @@ function worktreeCleanupFixture(prefix: string) {
 
 describe("Pivan task helper scripts", () => {
   it("dry-runs an absolute app-support worktree outside the primary source repo", () => {
-    const harnessRoot = tempHarness("repohub-task-worktree-");
-    const homeRoot = tempHarness("repohub-task-home With Spaces-");
+    const harnessRoot = tempHarness("pivan-task-worktree-");
+    const homeRoot = tempHarness("pivan-task-home With Spaces-");
     const appWorktreeRoot = resolve(
       homeRoot,
       "Library/Application Support/com.pivan.app/worktrees/repohub-gui",
@@ -56,7 +56,7 @@ describe("Pivan task helper scripts", () => {
         worktreeScript,
         "--dry-run",
         "--task",
-        "T228-repohub-gui-worktree-pr-helpers",
+        "T228-pivan-worktree-pr-helpers",
         "--harness-root",
         harnessRoot,
       ],
@@ -64,20 +64,18 @@ describe("Pivan task helper scripts", () => {
     );
 
     expect(result.status).toBe(0);
-    expect(result.stdout).toContain("Feature branch: e0007-t228-repohub-gui-worktree-pr-helpers");
-    expect(result.stdout).toContain(
-      `${appWorktreeRoot}/e0007-t228-repohub-gui-worktree-pr-helpers`,
-    );
+    expect(result.stdout).toContain("Feature branch: e0007-t228-pivan-worktree-pr-helpers");
+    expect(result.stdout).toContain(`${appWorktreeRoot}/e0007-t228-pivan-worktree-pr-helpers`);
     expect(result.stdout).toContain("Would ensure Spotlight marker:");
     expect(result.stdout).toContain(".metadata_never_index");
     expect(result.stdout).toContain("git -C");
-    expect(result.stdout).toContain("worktree add -b e0007-t228-repohub-gui-worktree-pr-helpers");
+    expect(result.stdout).toContain("worktree add -b e0007-t228-pivan-worktree-pr-helpers");
     expect(result.stdout).not.toContain("repos/repohub-gui/repos/_worktrees");
   });
 
   it("creates metadata_never_index markers when allocating a default app-support worktree", () => {
-    const harnessRoot = tempHarness("repohub-task-marker-harness-");
-    const homeRoot = tempHarness("repohub-task-marker-home With Spaces-");
+    const harnessRoot = tempHarness("pivan-task-marker-harness-");
+    const homeRoot = tempHarness("pivan-task-marker-home With Spaces-");
     const primaryRepo = resolve(harnessRoot, "repos/repohub-gui");
     initGitRepo(primaryRepo);
 
@@ -107,7 +105,7 @@ describe("Pivan task helper scripts", () => {
   });
 
   it("fails fast when the primary checkout is dirty", () => {
-    const harnessRoot = tempHarness("repohub-task-worktree-dirty-");
+    const harnessRoot = tempHarness("pivan-task-worktree-dirty-");
     const primaryRepo = resolve(harnessRoot, "repos/repohub-gui");
     mkdirSync(primaryRepo, { recursive: true });
     execFileSync("git", ["init", "-b", "main"], { cwd: primaryRepo });
@@ -130,7 +128,7 @@ describe("Pivan task helper scripts", () => {
 
   it("lists stale leftover worktree directories without deleting preserved worktrees", () => {
     const { harnessRoot, primaryRepo, worktreeRoot, registered, stale, preservedGit } =
-      worktreeCleanupFixture("repohub-leftover-list-");
+      worktreeCleanupFixture("pivan-leftover-list-");
 
     const result = spawnSync(
       "bash",
@@ -159,7 +157,7 @@ describe("Pivan task helper scripts", () => {
 
   it("deletes only eligible stale leftover worktree directories", () => {
     const { harnessRoot, primaryRepo, worktreeRoot, registered, stale, preservedGit } =
-      worktreeCleanupFixture("repohub-leftover-delete-");
+      worktreeCleanupFixture("pivan-leftover-delete-");
 
     const result = spawnSync(
       "bash",
@@ -186,7 +184,7 @@ describe("Pivan task helper scripts", () => {
 
   it("refuses leftover deletion when an ambiguous child is present", () => {
     const { harnessRoot, primaryRepo, worktreeRoot, stale } = worktreeCleanupFixture(
-      "repohub-leftover-ambiguous-",
+      "pivan-leftover-ambiguous-",
     );
     const outsideTarget = resolve(harnessRoot, "outside-target");
     mkdirSync(outsideTarget, { recursive: true });
@@ -216,7 +214,7 @@ describe("Pivan task helper scripts", () => {
   });
 
   it("copies smoke screenshots into deterministic PR assets and prints durable Markdown", () => {
-    const repoPath = tempHarness("repohub-smoke-assets-");
+    const repoPath = tempHarness("pivan-smoke-assets-");
     const screenshotDir = resolve(repoPath, "tmp/screenshots");
     mkdirSync(screenshotDir, { recursive: true });
     const screenshotPath = resolve(screenshotDir, "General Icon Smoke.PNG");
@@ -271,7 +269,7 @@ describe("Pivan task helper scripts", () => {
         prScript,
         "--dry-run",
         "--head",
-        "e0007-t228-repohub-gui-worktree-pr-helpers",
+        "e0007-t228-pivan-worktree-pr-helpers",
         "--title",
         "T228 — Pivan worktree and PR helpers",
         "--body",
@@ -285,7 +283,7 @@ describe("Pivan task helper scripts", () => {
     expect(createLine).toBeDefined();
     expect(createLine).not.toContain("--json");
     expect(result.stdout).toContain(
-      "gh pr view 'e0007-t228-repohub-gui-worktree-pr-helpers' --json number,url,state,mergeStateStatus,headRefName,baseRefName,isDraft",
+      "gh pr view 'e0007-t228-pivan-worktree-pr-helpers' --json number,url,state,mergeStateStatus,headRefName,baseRefName,isDraft",
     );
   });
 });

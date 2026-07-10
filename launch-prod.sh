@@ -5,9 +5,9 @@ cd "$(dirname "$0")"
 APP_NAME="Pivan.app"
 INSTALLED_APP="${PIVAN_PROD_APP_PATH:-$HOME/Applications/$APP_NAME}"
 TARGET_APP="$(pwd)/src-tauri/target/release/bundle/macos/$APP_NAME"
-BINARY="$(pwd)/src-tauri/target/release/repohub-gui"
+BINARY="$(pwd)/src-tauri/target/release/Pivan"
 DRY_RUN="${PIVAN_DRY_RUN:-0}"
-LOG_FILE="${PIVAN_PROD_LOG:-/tmp/repohub-gui-prod.log}"
+LOG_FILE="${PIVAN_PROD_LOG:-/tmp/pivan-prod.log}"
 
 find_harness_root() {
   current="$1"
@@ -37,7 +37,7 @@ app_binary_for() {
     executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app_path/Contents/Info.plist" 2>/dev/null || true)
   fi
   if [ -z "$executable" ]; then
-    executable="repohub-gui"
+    executable="Pivan"
   fi
   printf '%s/Contents/MacOS/%s\n' "$app_path" "$executable"
 }
@@ -69,7 +69,7 @@ launch_app() {
   echo "🧩 PID: $pid"
   echo "📁 Harness root: $KM_REPO_TASKS_ROOT"
   echo "📖 Logs: tail -f $LOG_FILE"
-  echo '⚠️  To stop: pkill -f "Pivan.app/Contents/MacOS/repohub-gui"'
+  echo '⚠️  To stop: pkill -f "Pivan.app/Contents/MacOS/Pivan"'
 }
 
 if [ -d "$INSTALLED_APP" ]; then
@@ -96,9 +96,9 @@ fi
 echo "⚠️  App bundle not found; launching raw release binary fallback..."
 echo "   Raw binary fallback is not the stable Screen Recording/TCC path; use ./install-prod.sh for production-owned screenshot smoke."
 if [ "$DRY_RUN" = "1" ]; then
-  echo "🧪 Dry run: nohup $BINARY > /tmp/repohub-gui-prod.log 2>&1 &"
+  echo "🧪 Dry run: nohup $BINARY > $LOG_FILE 2>&1 &"
   exit 0
 fi
-nohup "$BINARY" > /tmp/repohub-gui-prod.log 2>&1 &
-echo "📖 Logs: tail -f /tmp/repohub-gui-prod.log"
-echo "⚠️  To stop: pkill -f repohub-gui"
+nohup "$BINARY" > "$LOG_FILE" 2>&1 &
+echo "📖 Logs: tail -f $LOG_FILE"
+echo '⚠️  To stop: pkill -f "/src-tauri/target/release/Pivan"'

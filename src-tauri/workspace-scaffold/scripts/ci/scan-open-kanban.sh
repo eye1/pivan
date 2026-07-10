@@ -109,7 +109,7 @@ if [ "$SCOPE_MODE" -eq 0 ] && [ -n "${CHANGED_DIRS:-}" ]; then
 fi
 
 if [ "$SCOPE_MODE" -eq 0 ] && [ "${GITHUB_ACTIONS:-}" = "true" ]; then
-  scope_file=$(mktemp "${TMPDIR:-/tmp}/repohub-kanban-scope.XXXXXX")
+  scope_file=$(mktemp "${TMPDIR:-/tmp}/pivan-kanban-scope.XXXXXX")
   if python3 - <<'PY' > "$scope_file"
 import json
 import os
