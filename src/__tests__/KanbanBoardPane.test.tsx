@@ -679,7 +679,7 @@ describe("KanbanBoardPane", () => {
     await waitFor(() =>
       expect(onStartDispatcher).toHaveBeenCalledWith(
         dispatchableTask,
-        { qaManualSmoke: false, reviewPr: false },
+        { qaManualSmoke: false, reviewPr: false, deployRelease: false },
         { model: { provider: "openai", id: "gpt-5" }, thinkingLevel: "high" },
       ),
     );
@@ -732,6 +732,7 @@ describe("KanbanBoardPane", () => {
       expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, {
         qaManualSmoke: false,
         reviewPr: false,
+        deployRelease: false,
       }),
     );
   });
@@ -840,6 +841,7 @@ describe("KanbanBoardPane", () => {
       expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, {
         qaManualSmoke: false,
         reviewPr: false,
+        deployRelease: false,
       }),
     );
     await waitFor(() =>
@@ -894,6 +896,7 @@ describe("KanbanBoardPane", () => {
       expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, {
         qaManualSmoke: false,
         reviewPr: false,
+        deployRelease: false,
       }),
     );
     const detail = screen.getByLabelText("Kanban task detail");
@@ -1001,10 +1004,12 @@ describe("KanbanBoardPane", () => {
     const dialog = screen.getByLabelText("Kanban start task confirmation");
     fireEvent.click(within(dialog).getByLabelText(/QA manual smoke confirmation/));
     fireEvent.click(within(dialog).getByLabelText(/Review\/PR approval before merge/));
+    fireEvent.click(within(dialog).getByLabelText(/Deploy\/release approval/));
     fireEvent.click(within(dialog).getByRole("button", { name: "Start task" }));
     expect(onStartDispatcher).toHaveBeenCalledWith(dispatchableTask, {
       qaManualSmoke: true,
       reviewPr: true,
+      deployRelease: true,
     });
   });
 

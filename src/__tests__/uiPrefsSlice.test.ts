@@ -21,6 +21,7 @@ function makeUiPrefsState(overrides: Partial<UiPrefsState> = {}): UiPrefsState {
     workspaceError: null,
     defaultKanbanQaSmokeGate: false,
     defaultKanbanReviewPrGate: false,
+    defaultKanbanDeployReleaseGate: false,
     ...overrides,
   };
 }
@@ -63,6 +64,7 @@ describe("uiPrefsSlice — initial state", () => {
     expect(state.workspaceError).toBeNull();
     expect(state.defaultKanbanQaSmokeGate).toBe(false);
     expect(state.defaultKanbanReviewPrGate).toBe(false);
+    expect(state.defaultKanbanDeployReleaseGate).toBe(false);
   });
 });
 
@@ -325,14 +327,15 @@ describe("uiPrefsSlice — notifications", () => {
 });
 
 // ---------------------------------------------------------------------------
-// defaultKanbanQaSmokeGateSet / defaultKanbanReviewPrGateSet (T396)
+// defaultKanbanQaSmokeGateSet / defaultKanbanReviewPrGateSet / defaultKanbanDeployReleaseGateSet
 // ---------------------------------------------------------------------------
 
 describe("uiPrefsSlice — Kanban Start HITL gate defaults", () => {
-  it("initializes both gate defaults to false (autonomous by default)", () => {
+  it("initializes all gate defaults to false (autonomous by default)", () => {
     const state = reducer(undefined, { type: "@@INIT" });
     expect(state.defaultKanbanQaSmokeGate).toBe(false);
     expect(state.defaultKanbanReviewPrGate).toBe(false);
+    expect(state.defaultKanbanDeployReleaseGate).toBe(false);
   });
 
   it("sets the QA manual smoke default and persists", () => {
@@ -355,15 +358,28 @@ describe("uiPrefsSlice — Kanban Start HITL gate defaults", () => {
     );
   });
 
+  it("sets the deploy/release approval default and persists", () => {
+    const state = reducer(undefined, actions.defaultKanbanDeployReleaseGateSet(true));
+    expect(state.defaultKanbanDeployReleaseGate).toBe(true);
+    expect(state.defaultKanbanQaSmokeGate).toBe(false);
+    expect(state.defaultKanbanReviewPrGate).toBe(false);
+    expect(localStorage.setItem).toHaveBeenCalledWith(
+      "repohub-gui.kanban-default-deploy-release-gate",
+      "true",
+    );
+  });
+
   it("clears each gate independently", () => {
     const prev = makeUiPrefsState({
       defaultKanbanQaSmokeGate: true,
       defaultKanbanReviewPrGate: true,
+      defaultKanbanDeployReleaseGate: true,
     });
     const state = reducer(prev, actions.defaultKanbanQaSmokeGateSet(false));
 
     expect(state.defaultKanbanQaSmokeGate).toBe(false);
     expect(state.defaultKanbanReviewPrGate).toBe(true);
+    expect(state.defaultKanbanDeployReleaseGate).toBe(true);
     expect(localStorage.setItem).toHaveBeenCalledWith(
       "repohub-gui.kanban-default-qa-smoke-gate",
       "false",

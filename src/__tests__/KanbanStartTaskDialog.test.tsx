@@ -5,7 +5,11 @@ import { renderWithProviders } from "./test-utils";
 import { makeTaskSummary } from "./factories";
 import type { KanbanStartHitlGates } from "../lib/kanbanScheduler";
 
-function renderStartDialog(opts?: { defaultQaSmokeGate?: boolean; defaultReviewPrGate?: boolean }) {
+function renderStartDialog(opts?: {
+  defaultQaSmokeGate?: boolean;
+  defaultReviewPrGate?: boolean;
+  defaultDeployReleaseGate?: boolean;
+}) {
   const onCancel = vi.fn();
   const onStart = vi.fn();
   const task = makeTaskSummary({ id: "T001", slug: "test-task" });
@@ -18,6 +22,7 @@ function renderStartDialog(opts?: { defaultQaSmokeGate?: boolean; defaultReviewP
       onStart={onStart}
       defaultQaSmokeGate={opts?.defaultQaSmokeGate}
       defaultReviewPrGate={opts?.defaultReviewPrGate}
+      defaultDeployReleaseGate={opts?.defaultDeployReleaseGate}
     />,
   );
   return { onCancel, onStart, ...renderResult };
@@ -31,16 +36,21 @@ function getReviewPrCheckbox() {
   return screen.getByRole("checkbox", { name: /Review\/PR approval before merge/ });
 }
 
+function getDeployReleaseCheckbox() {
+  return screen.getByRole("checkbox", { name: /Deploy\/release approval/ });
+}
+
 beforeEach(() => {
   localStorage.clear();
 });
 
 describe("KanbanStartTaskDialog — default gate seeding", () => {
-  it("starts both checkboxes unchecked when no App Settings defaults are saved", () => {
+  it("starts all checkboxes unchecked when no App Settings defaults are saved", () => {
     renderStartDialog();
 
     expect(getQaSmokeCheckbox()).not.toBeChecked();
     expect(getReviewPrCheckbox()).not.toBeChecked();
+    expect(getDeployReleaseCheckbox()).not.toBeChecked();
   });
 
   it("preselects QA manual smoke when the App Settings default is set", () => {
@@ -57,11 +67,24 @@ describe("KanbanStartTaskDialog — default gate seeding", () => {
     expect(getQaSmokeCheckbox()).not.toBeChecked();
   });
 
-  it("preselects both when both App Settings defaults are set", () => {
-    renderStartDialog({ defaultQaSmokeGate: true, defaultReviewPrGate: true });
+  it("preselects deploy/release approval when the App Settings default is set", () => {
+    renderStartDialog({ defaultDeployReleaseGate: true });
+
+    expect(getDeployReleaseCheckbox()).toBeChecked();
+    expect(getQaSmokeCheckbox()).not.toBeChecked();
+    expect(getReviewPrCheckbox()).not.toBeChecked();
+  });
+
+  it("preselects all App Settings defaults independently", () => {
+    renderStartDialog({
+      defaultQaSmokeGate: true,
+      defaultReviewPrGate: true,
+      defaultDeployReleaseGate: true,
+    });
 
     expect(getQaSmokeCheckbox()).toBeChecked();
     expect(getReviewPrCheckbox()).toBeChecked();
+    expect(getDeployReleaseCheckbox()).toBeChecked();
   });
 });
 
@@ -101,12 +124,14 @@ describe("KanbanStartTaskDialog — submitted gate values", () => {
     const gates: KanbanStartHitlGates = onStart.mock.calls[0][0];
     expect(gates.qaManualSmoke).toBe(false);
     expect(gates.reviewPr).toBe(true);
+    expect(gates.deployRelease).toBe(false);
   });
 
   it("submits the defaults as-is when no overrides are applied", () => {
     const { onStart } = renderStartDialog({
       defaultQaSmokeGate: true,
       defaultReviewPrGate: true,
+      defaultDeployReleaseGate: true,
     });
 
     const form = screen.getByRole("form");
@@ -116,6 +141,7 @@ describe("KanbanStartTaskDialog — submitted gate values", () => {
     const gates: KanbanStartHitlGates = onStart.mock.calls[0][0];
     expect(gates.qaManualSmoke).toBe(true);
     expect(gates.reviewPr).toBe(true);
+    expect(gates.deployRelease).toBe(true);
   });
 
   it("submit button is disabled while saving", () => {

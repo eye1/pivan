@@ -20,16 +20,17 @@ export function normalizeKanbanStartHitlGates(
   return {
     qaManualSmoke: Boolean(gates?.qaManualSmoke),
     reviewPr: Boolean(gates?.reviewPr),
+    deployRelease: Boolean(gates?.deployRelease),
   };
 }
 
 function hasSelectedHitlGate(gates: KanbanStartHitlGates) {
-  return gates.qaManualSmoke || gates.reviewPr;
+  return gates.qaManualSmoke || gates.reviewPr || gates.deployRelease;
 }
 
 export function formatHitlGateSummary(gates: KanbanStartHitlGates) {
   if (!hasSelectedHitlGate(gates)) {
-    return "Selected HITL gates: none. Default autonomous end-to-end execution remains allowed when policy permits.";
+    return "Selected HITL gates: none. An ordinary checked PR merge and its configured push-triggered CI/CD may proceed when safe-auto-merge and task/repo policy permit; manual production operations and explicit prohibitions remain gated.";
   }
 
   const lines = ["Selected HITL gates for this run:"];
@@ -41,6 +42,11 @@ export function formatHitlGateSummary(gates: KanbanStartHitlGates) {
   if (gates.reviewPr) {
     lines.push(
       "- Review/PR gate: open or update the PR and wait for green CI, then terminalize as needs-operator before merge for operator review/merge approval. This explicit gate overrides safe auto-merge for this run.",
+    );
+  }
+  if (gates.deployRelease) {
+    lines.push(
+      "- Deploy/release gate: terminalize as needs-operator before a deployment-triggering merge or any deploy/release action. Record the checked PR/CI state, expected automatic workflow, and exact approval needed.",
     );
   }
   lines.push(

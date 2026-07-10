@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAppDispatch, useAppSelector } from "../store/hooks";
 import {
+  defaultKanbanDeployReleaseGateSet,
   defaultKanbanQaSmokeGateSet,
   defaultKanbanReviewPrGateSet,
   defaultPiModelCleared,
@@ -12,6 +13,7 @@ import {
   workspaceErrorSet,
 } from "../store/slices/uiPrefsSlice";
 import {
+  selectDefaultKanbanDeployReleaseGate,
   selectDefaultKanbanQaSmokeGate,
   selectDefaultKanbanReviewPrGate,
   selectDefaultPiModel,
@@ -54,6 +56,7 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
   const hideDone = useAppSelector((s) => s.uiPrefs.hideDone);
   const defaultKanbanQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
   const defaultKanbanReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);
+  const defaultKanbanDeployReleaseGate = useAppSelector(selectDefaultKanbanDeployReleaseGate);
   const defaultPiModel = useAppSelector(selectDefaultPiModel);
   const defaultPiModelLabel = useAppSelector(selectDefaultPiModelLabel);
   const defaultPiThinkingLevel = useAppSelector(selectDefaultPiThinkingLevel);
@@ -246,6 +249,21 @@ export function AppSettingsModal({ onClose }: { onClose: () => void }) {
                 type="checkbox"
                 checked={defaultKanbanReviewPrGate}
                 onChange={(e) => dispatch(defaultKanbanReviewPrGateSet(e.target.checked))}
+              />
+            </label>
+            <label className="app-setting-row">
+              <span className="app-setting-copy">
+                <span className="app-setting-label">Default deploy/release approval gate</span>
+                <span className="app-setting-description">
+                  Preselect the deploy/release HITL gate when a run must stop before a
+                  deployment-triggering merge or deploy/release action. You can still toggle it for
+                  each run.
+                </span>
+              </span>
+              <input
+                type="checkbox"
+                checked={defaultKanbanDeployReleaseGate}
+                onChange={(e) => dispatch(defaultKanbanDeployReleaseGateSet(e.target.checked))}
               />
             </label>
           </section>

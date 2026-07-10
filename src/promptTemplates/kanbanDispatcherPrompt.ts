@@ -57,7 +57,7 @@ ${policySummary}
 Run contract:
 - Launch style: Kanban dispatcher-managed one-session run. Execution semantics still come from this run contract plus task/epic/repo policy, not from a separate Kanban workflow.
 - Required fields: autonomy level, selected HITL gates, forbidden actions, evidence requirements, terminalization rules.
-- No selected HITL gates means execute end-to-end when policy allows and stop only for real blockers/gates.
+- No selected HITL gates means execute end-to-end when policy allows and stop only for real blockers/gates, including an ordinary checked PR merge and its configured push-triggered CI/CD when safe-auto-merge and task/repo conditions are satisfied.
 
 HITL gate selection:
 ${hitlGateSummary}
@@ -76,7 +76,8 @@ These canonical task files are the task truth. Kanban is only operational state 
 Run-contract execution notes:
 - Execute the next unfinished checklist/plan work directly; do not ask the operator unless a real blocker/gate occurs.
 - Treat planning and analysis as implicit prerequisites of ticket creation, not separate Kanban lanes; still read plan.md and understand the task scope before editing.
-- Preserve hard task/epic policy gates even when this run contract allows end-to-end execution; for example, E0006 proposed/unapproved harness-improvement tasks cannot execute until approved.
+- Selected HITL gates are authoritative: Review/PR approval stops before merge; deploy/release approval stops before a deployment-triggering merge or deploy/release action. With neither applicable gate selected, do not invent an operator approval stop for an ordinary checked merge and its configured push-triggered CI/CD.
+- Preserve hard task/epic policy gates even when this run contract allows end-to-end execution; for example, E0006 proposed/unapproved harness-improvement tasks cannot execute until approved. Explicit no-deploy policy, manual production operations, fleet rollout/reprovision, failed or pending checks, conflicts, unsafe branch state, missing credentials, direct push, and bypass requests still stop truthfully.
 - For source changes, follow the active task/epic branch, PR, validation, smoke, and release-note policy. For E0007 GUI source changes, prefer the canonical worktree helper before source edits: ${worktreeCommand}. It resolves absolute paths under the app-owned Application Support worktree root (legacy repos/_worktrees roots remain discoverable), creates the non-indexing marker for default roots, prints branch/base/worktree facts to record in task state, and keeps the primary checkout on main.
 - For workspace-repo (\`km-repo-tasks\`) source changes, create/use a task-scoped worktree under \`repos/_worktrees/km-repo-tasks/<branch>/\` before source edits; keep the primary workspace checkout on \`main\`; do not run \`git checkout -b\` or \`git switch -c\` in the primary workspace checkout; stop if the primary workspace checkout is already off \`main\`.
 - For Pivan PR creation, prefer the local helper from the task worktree after committing reviewed source changes: ${prHelperCommand}. It must create/update without gh pr create --json, then query metadata with gh pr view --json.
@@ -106,5 +107,5 @@ ${terminalVerifierCommand}
 - RESULT close-eligible: run the normal close ceremony when no explicit human gate remains; if a human gate remains, set needs-operator with the exact gate.
 - RESULT needs-operator, failed, or blocked: set kanban.json to the exact gate with evidence and next action.
 - RESULT safe-to-continue: continue the unfinished task work.
-- Never deploy, push directly to protected branches, bypass branch protection, or bypass failed checks/guardrails unless explicitly approved.`;
+- Never perform a manual deploy/release, fleet rollout/reprovision, or other production mutation outside explicit task scope. Never push directly to protected branches, bypass branch protection, or bypass failed checks/guardrails unless explicitly approved. An allowed ordinary checked PR merge and its repository-configured push-triggered CI/CD are not manual production operations or a protected-branch bypass.`;
 }

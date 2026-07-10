@@ -56,6 +56,8 @@ export interface UiPrefsState {
   defaultKanbanQaSmokeGate: boolean;
   /** T396 — GUI-local default Kanban Start Review/PR approval gate; persisted, default false */
   defaultKanbanReviewPrGate: boolean;
+  /** T147 — GUI-local default Kanban Start deploy/release approval gate; persisted, default false */
+  defaultKanbanDeployReleaseGate: boolean;
 }
 
 function loadPref<T>(key: string, fallback: T): T {
@@ -94,6 +96,10 @@ const initialState: UiPrefsState = {
   workspaceError: null,
   defaultKanbanQaSmokeGate: loadPref<boolean>("repohub-gui.kanban-default-qa-smoke-gate", false),
   defaultKanbanReviewPrGate: loadPref<boolean>("repohub-gui.kanban-default-review-pr-gate", false),
+  defaultKanbanDeployReleaseGate: loadPref<boolean>(
+    "repohub-gui.kanban-default-deploy-release-gate",
+    false,
+  ),
 };
 
 export const uiPrefsSlice = createSlice({
@@ -191,6 +197,11 @@ export const uiPrefsSlice = createSlice({
       state.defaultKanbanReviewPrGate = action.payload;
       persistPref("repohub-gui.kanban-default-review-pr-gate", action.payload);
     },
+    /** T147 — user sets the default deploy/release approval gate for Kanban Start dialogs */
+    defaultKanbanDeployReleaseGateSet(state, action: PayloadAction<boolean>) {
+      state.defaultKanbanDeployReleaseGate = action.payload;
+      persistPref("repohub-gui.kanban-default-deploy-release-gate", action.payload);
+    },
   },
   extraReducers: (builder) => {
     builder.addCase("selection/taskOpened", (state) => {
@@ -220,4 +231,5 @@ export const {
   workspaceErrorSet,
   defaultKanbanQaSmokeGateSet,
   defaultKanbanReviewPrGateSet,
+  defaultKanbanDeployReleaseGateSet,
 } = uiPrefsSlice.actions;

@@ -68,6 +68,11 @@ import type { AiActivityCategory } from "../lib/aiActivityBrowser";
 import { resolveMarkdownLinkTarget } from "../lib/markdownLinks";
 import { selectAllReposGitStatus } from "../store/selectors/gitSelectors";
 import { selectCiMonitorRecordsByTaskPath } from "../store/selectors/ciMonitorSelectors";
+import {
+  selectDefaultKanbanDeployReleaseGate,
+  selectDefaultKanbanQaSmokeGate,
+  selectDefaultKanbanReviewPrGate,
+} from "../store/selectors/uiPrefsSelectors";
 import { piRpcHydrateActivityEntry } from "../services/piRpc";
 import {
   compactHydrationFailed,
@@ -128,6 +133,9 @@ export function TaskCockpitPane() {
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
   const liveCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
   const ciMonitorRecordsByTaskPath = useAppSelector(selectCiMonitorRecordsByTaskPath);
+  const defaultQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
+  const defaultReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);
+  const defaultDeployReleaseGate = useAppSelector(selectDefaultKanbanDeployReleaseGate);
   const cockpitEntry = useMemo(
     () =>
       cockpitTaskPath && workspace ? (findTaskForPath(workspace, cockpitTaskPath) ?? null) : null,
@@ -801,6 +809,9 @@ export function TaskCockpitPane() {
           task={detailsStartDialogCard.task}
           saving={dispatcherSaving}
           error={dispatcherError}
+          defaultQaSmokeGate={defaultQaSmokeGate}
+          defaultReviewPrGate={defaultReviewPrGate}
+          defaultDeployReleaseGate={defaultDeployReleaseGate}
           onCancel={() => setStartDialogTaskPath(null)}
           onStart={(gates, sessionOverrides) =>
             void startDetailsDispatcher(detailsStartDialogCard.task, gates, sessionOverrides)

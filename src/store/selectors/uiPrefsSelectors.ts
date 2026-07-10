@@ -19,3 +19,5 @@ export const selectPiHypaRuntimeCompressionEnabled = (s: RootState) =>
 export const selectDefaultKanbanQaSmokeGate = (s: RootState) => s.uiPrefs.defaultKanbanQaSmokeGate;
 export const selectDefaultKanbanReviewPrGate = (s: RootState) =>
   s.uiPrefs.defaultKanbanReviewPrGate;
+export const selectDefaultKanbanDeployReleaseGate = (s: RootState) =>
+  s.uiPrefs.defaultKanbanDeployReleaseGate;

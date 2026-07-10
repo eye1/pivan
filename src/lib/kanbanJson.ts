@@ -73,7 +73,7 @@ const SCHEDULER_KEYS = [
   "lastOutcome",
 ];
 const HISTORICAL_KEYS = ["field", "value", "reason"];
-const HITL_KEYS = ["qaManualSmoke", "reviewPr"];
+const HITL_KEYS = ["qaManualSmoke", "reviewPr", "deployRelease"];
 
 const LANES = new Set<KanbanLane>([
   "Intake",
@@ -262,9 +262,16 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
     throw new Error("kanban.json historicalExecutionEvidence must be an array.");
 
   const hitl = item.hitlGates === null ? null : record(item.hitlGates, "kanban.json.hitlGates");
-  if (hitl) {
-    exactKeys(hitl, HITL_KEYS, "kanban.json.hitlGates");
-    if (typeof hitl.qaManualSmoke !== "boolean" || typeof hitl.reviewPr !== "boolean") {
+  const normalizedHitl: Record<string, unknown> | null = hitl
+    ? { deployRelease: false, ...hitl }
+    : null;
+  if (normalizedHitl) {
+    exactKeys(normalizedHitl, HITL_KEYS, "kanban.json.hitlGates");
+    if (
+      typeof normalizedHitl.qaManualSmoke !== "boolean" ||
+      typeof normalizedHitl.reviewPr !== "boolean" ||
+      typeof normalizedHitl.deployRelease !== "boolean"
+    ) {
       throw new Error("kanban.json hitlGates values must be boolean.");
     }
   }
@@ -327,8 +334,12 @@ function validateKanbanMetadata(value: unknown): KanbanMetadata {
     timeBudget: nullableString(item.timeBudget, "kanban.json.timeBudget"),
     stopConditions: strings(item.stopConditions, "kanban.json.stopConditions"),
     lanePersona: nullableString(item.lanePersona, "kanban.json.lanePersona"),
-    hitlGates: hitl
-      ? { qaManualSmoke: hitl.qaManualSmoke as boolean, reviewPr: hitl.reviewPr as boolean }
+    hitlGates: normalizedHitl
+      ? {
+          qaManualSmoke: normalizedHitl.qaManualSmoke as boolean,
+          reviewPr: normalizedHitl.reviewPr as boolean,
+          deployRelease: normalizedHitl.deployRelease as boolean,
+        }
       : null,
     currentLane: item.currentLane as KanbanLane,
     substate: item.substate,

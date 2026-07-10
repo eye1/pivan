@@ -19,7 +19,7 @@ export const KANBAN_SCHEDULER_RUN_STATES = [
 
 export type KanbanSchedulerRunState = (typeof KANBAN_SCHEDULER_RUN_STATES)[number];
 
-export type KanbanStartHitlGates = KanbanHitlGates;
+export type KanbanStartHitlGates = Required<KanbanHitlGates>;
 
 export type KanbanStartSessionOverrides = {
   model?: { provider: string; id: string } | null;
@@ -29,6 +29,7 @@ export type KanbanStartSessionOverrides = {
 export const DEFAULT_HITL_GATES: KanbanStartHitlGates = {
   qaManualSmoke: false,
   reviewPr: false,
+  deployRelease: false,
 };
 
 export type KanbanSchedulerUpdateRequest = {

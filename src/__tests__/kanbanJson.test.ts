@@ -45,6 +45,19 @@ describe("kanban JSON schema v1", () => {
     expect(parseKanbanJsonContent(rendered)).toEqual(metadata);
   });
 
+  it("normalizes old two-field HITL metadata to deploy/release false", () => {
+    const metadata = makeKanbanMetadata({
+      hitlGates: { qaManualSmoke: false, reviewPr: true },
+    });
+    const parsed = parseKanbanJsonContent(JSON.stringify(metadata));
+
+    expect(parsed?.hitlGates).toEqual({
+      qaManualSmoke: false,
+      reviewPr: true,
+      deployRelease: false,
+    });
+  });
+
   it("rejects legacy singular fields and unknown canonical fields", () => {
     expect(parseKanbanJsonContent(JSON.stringify({ currentLane: "Coding", repos: [] }))).toBeNull();
     const unknown = { ...makeKanbanMetadata(), unexpected: true };

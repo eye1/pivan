@@ -283,11 +283,16 @@ describe("AppSettingsModal", () => {
     const reviewPr = screen.getByRole("checkbox", {
       name: /Default Review\/PR approval before merge gate/i,
     });
+    const deployRelease = screen.getByRole("checkbox", {
+      name: /Default deploy\/release approval gate/i,
+    });
 
     expect(qaSmoke).toBeTruthy();
     expect(reviewPr).toBeTruthy();
+    expect(deployRelease).toBeTruthy();
     expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(false);
     expect(store.getState().uiPrefs.defaultKanbanReviewPrGate).toBe(false);
+    expect(store.getState().uiPrefs.defaultKanbanDeployReleaseGate).toBe(false);
 
     fireEvent.click(qaSmoke);
     expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(true);
@@ -297,8 +302,13 @@ describe("AppSettingsModal", () => {
     expect(store.getState().uiPrefs.defaultKanbanReviewPrGate).toBe(true);
     expect(localStorage.getItem("repohub-gui.kanban-default-review-pr-gate")).toBe("true");
 
+    fireEvent.click(deployRelease);
+    expect(store.getState().uiPrefs.defaultKanbanDeployReleaseGate).toBe(true);
+    expect(localStorage.getItem("repohub-gui.kanban-default-deploy-release-gate")).toBe("true");
+
     fireEvent.click(qaSmoke);
     expect(store.getState().uiPrefs.defaultKanbanQaSmokeGate).toBe(false);
     expect(store.getState().uiPrefs.defaultKanbanReviewPrGate).toBe(true);
+    expect(store.getState().uiPrefs.defaultKanbanDeployReleaseGate).toBe(true);
   });
 });

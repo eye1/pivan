@@ -231,7 +231,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     await (store.dispatch as AppDispatch)(
       startKanbanSchedulerDispatcher({
         task: task({ kanban: metadata({ scheduler: null, substate: "Ready" }) }),
-        hitlGates: { qaManualSmoke: true, reviewPr: true },
+        hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
       }),
     ).unwrap();
 
@@ -243,6 +243,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(JSON.parse(latestKanbanWrite?.[2] ?? "{}").hitlGates).toEqual({
       qaManualSmoke: true,
       reviewPr: true,
+      deployRelease: true,
     });
 
     expect(piRpcBuildKanbanSessionPath).toHaveBeenCalledWith(
@@ -262,6 +263,7 @@ describe("kanbanThunks — scheduler dispatchers", () => {
     expect(prompt).toContain("Selected HITL gates for this run");
     expect(prompt).toContain("QA manual smoke gate: run required validation");
     expect(prompt).toContain("Review/PR gate: open or update the PR and wait for green CI");
+    expect(prompt).toContain("Deploy/release gate: terminalize as needs-operator");
   });
 
   it("lands explicit Start task launch in Sidebar Pi Sessions and Cockpit Session over an existing Pi tab", async () => {

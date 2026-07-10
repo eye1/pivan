@@ -84,6 +84,8 @@ pub(crate) struct KanbanScheduler {
 pub(crate) struct KanbanHitlGates {
     qa_manual_smoke: bool,
     review_pr: bool,
+    #[serde(default)]
+    deploy_release: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Deserialize, Serialize)]
@@ -551,6 +553,7 @@ mod tests {
 
         let metadata: KanbanMetadata = serde_json::from_str(&content).unwrap();
         assert_eq!(metadata.schema_version, 1);
+        assert!(!metadata.hitl_gates.as_ref().unwrap().deploy_release);
         assert_eq!(metadata.repositories.len(), 2);
         assert_eq!(metadata.repositories[1].pull_requests.len(), 2);
         assert_eq!(metadata.repositories[1].pull_requests[0].number, Some(410));

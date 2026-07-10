@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createTestStore } from "./factories/store";
 import {
+  defaultKanbanDeployReleaseGateSet,
   defaultKanbanQaSmokeGateSet,
   defaultKanbanReviewPrGateSet,
   defaultPiModelSet,
   defaultPiThinkingLevelSet,
 } from "../store/slices/uiPrefsSlice";
 import {
+  selectDefaultKanbanDeployReleaseGate,
   selectDefaultKanbanQaSmokeGate,
   selectDefaultKanbanReviewPrGate,
   selectDefaultPiModel,
@@ -55,6 +57,7 @@ describe("uiPrefsSelectors — default Kanban Start HITL gates", () => {
 
     expect(selectDefaultKanbanQaSmokeGate(store.getState())).toBe(false);
     expect(selectDefaultKanbanReviewPrGate(store.getState())).toBe(false);
+    expect(selectDefaultKanbanDeployReleaseGate(store.getState())).toBe(false);
   });
 
   it("returns the persisted QA smoke gate default", () => {
@@ -73,12 +76,14 @@ describe("uiPrefsSelectors — default Kanban Start HITL gates", () => {
     expect(selectDefaultKanbanQaSmokeGate(store.getState())).toBe(false);
   });
 
-  it("returns both defaults when both are set", () => {
+  it("returns all defaults when all are set", () => {
     const store = createTestStore();
     store.dispatch(defaultKanbanQaSmokeGateSet(true));
     store.dispatch(defaultKanbanReviewPrGateSet(true));
+    store.dispatch(defaultKanbanDeployReleaseGateSet(true));
 
     expect(selectDefaultKanbanQaSmokeGate(store.getState())).toBe(true);
     expect(selectDefaultKanbanReviewPrGate(store.getState())).toBe(true);
+    expect(selectDefaultKanbanDeployReleaseGate(store.getState())).toBe(true);
   });
 });

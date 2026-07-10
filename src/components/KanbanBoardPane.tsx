@@ -23,6 +23,7 @@ import { KanbanTransitionModal } from "./kanban/KanbanTransitionModal";
 import { useAppSelector } from "../store/hooks";
 import { piRpcResolveSessionPath } from "../services/piRpc";
 import {
+  selectDefaultKanbanDeployReleaseGate,
   selectDefaultKanbanQaSmokeGate,
   selectDefaultKanbanReviewPrGate,
 } from "../store/selectors/uiPrefsSelectors";
@@ -83,6 +84,7 @@ export function KanbanBoardPane({
   const [myTasksOnly, setMyTasksOnly] = useState(() => persistedFilters.myTasksOnly ?? false);
   const defaultQaSmokeGate = useAppSelector(selectDefaultKanbanQaSmokeGate);
   const defaultReviewPrGate = useAppSelector(selectDefaultKanbanReviewPrGate);
+  const defaultDeployReleaseGate = useAppSelector(selectDefaultKanbanDeployReleaseGate);
   const [detailTaskPath, setDetailTaskPath] = useState<string | null>(null);
   const [transitionTaskPath, setTransitionTaskPath] = useState<string | null>(null);
   const [startDialogTaskPath, setStartDialogTaskPath] = useState<string | null>(null);
@@ -484,6 +486,7 @@ export function KanbanBoardPane({
             error={dispatcherError}
             defaultQaSmokeGate={defaultQaSmokeGate}
             defaultReviewPrGate={defaultReviewPrGate}
+            defaultDeployReleaseGate={defaultDeployReleaseGate}
             onCancel={() => setStartDialogTaskPath(null)}
             onStart={(gates, sessionOverrides) =>
               void startDispatcher(startDialogCard.task, gates, sessionOverrides)

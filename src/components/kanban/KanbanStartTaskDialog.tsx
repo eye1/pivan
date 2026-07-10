@@ -14,6 +14,7 @@ export function StartTaskConfirmationDialog({
   onStart,
   defaultQaSmokeGate = false,
   defaultReviewPrGate = false,
+  defaultDeployReleaseGate = false,
 }: {
   task: TaskSummary;
   saving: boolean;
@@ -24,9 +25,12 @@ export function StartTaskConfirmationDialog({
   defaultQaSmokeGate?: boolean;
   /** T396 — App Settings default for Review/PR approval gate (optional, defaults to false) */
   defaultReviewPrGate?: boolean;
+  /** T147 — App Settings default for deploy/release approval gate (optional, defaults to false) */
+  defaultDeployReleaseGate?: boolean;
 }) {
   const [qaManualSmoke, setQaManualSmoke] = useState(defaultQaSmokeGate);
   const [reviewPr, setReviewPr] = useState(defaultReviewPrGate);
+  const [deployRelease, setDeployRelease] = useState(defaultDeployReleaseGate);
   const overridesRef = useRef<PiSessionOverridesFieldsetHandle>(null);
 
   return (
@@ -37,7 +41,10 @@ export function StartTaskConfirmationDialog({
         onSubmit={(event) => {
           event.preventDefault();
           if (saving) return;
-          onStart({ qaManualSmoke, reviewPr }, overridesRef.current?.buildOverrides());
+          onStart(
+            { qaManualSmoke, reviewPr, deployRelease },
+            overridesRef.current?.buildOverrides(),
+          );
         }}
       >
         <header className="kanban-transition-header">
@@ -82,6 +89,15 @@ export function StartTaskConfirmationDialog({
             />
             <span>Review/PR approval before merge</span>
             <small>Open/update PR and wait for green CI, then stop before merge.</small>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={deployRelease}
+              onChange={(event) => setDeployRelease(event.target.checked)}
+            />
+            <span>Deploy/release approval</span>
+            <small>Stop before a deployment-triggering merge or deploy/release action.</small>
           </label>
         </fieldset>
 

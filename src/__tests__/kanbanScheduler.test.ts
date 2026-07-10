@@ -8,6 +8,7 @@ import {
   deriveKanbanSessionTraceability,
   deriveSingleCardDispatcherEligibility,
   formatSchedulerSessionCost,
+  normalizeKanbanStartHitlGates,
 } from "../lib/kanbanScheduler";
 import { updateKanbanSchedulerSessionCostContent } from "../lib/kanbanMetadataWriter";
 import { renderSingleCardDispatcherPrompt } from "../promptTemplates/kanbanDispatcherPrompt";
@@ -240,13 +241,16 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("Session model: one Pi RPC session for this task");
     expect(prompt).toContain("Version path: /ws/epics/E0001-test/T001-test/v1");
     expect(prompt).toContain("Policy summary:");
-    expect(prompt).toContain("Safety gates: no deploys, protected-branch bypasses/direct pushes");
+    expect(prompt).toContain(
+      "Safety gates: ordinary checked merge-triggered CI/CD follows selected HITL gates",
+    );
     expect(prompt).toContain("Run contract:");
     expect(prompt).toContain("Execution semantics still come from this run contract");
     expect(prompt).toContain("No selected HITL gates means execute end-to-end when policy allows");
     expect(prompt).toContain("HITL gate selection:");
     expect(prompt).toContain("Selected HITL gates: none");
-    expect(prompt).toContain("Default autonomous end-to-end execution remains allowed");
+    expect(prompt).toContain("ordinary checked PR merge and its configured push-triggered CI/CD");
+    expect(prompt).toContain("manual production operations and explicit prohibitions remain gated");
     expect(prompt).not.toContain("QA manual smoke gate: run required validation");
     expect(prompt).not.toContain("Review/PR gate: open or update the PR");
     expect(prompt).toContain(
@@ -340,7 +344,10 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain(
       "ordinary checked PR merge is not a protected-branch bypass/direct push",
     );
-    expect(prompt).toContain("Never deploy, push directly to protected branches");
+    expect(prompt).toContain("Never perform a manual deploy/release");
+    expect(prompt).toContain(
+      "allowed ordinary checked PR merge and its repository-configured push-triggered CI/CD",
+    );
     expect(prompt).not.toContain("do not stop at the old PR-open merge gate");
     expect(prompt).toContain("do not start another worker/session");
   });
@@ -351,7 +358,7 @@ describe("kanbanScheduler", () => {
       metadata: metadata(),
       runId: "workflow-20260605-101500",
       deadline: "2026-06-05 10:45",
-      hitlGates: { qaManualSmoke: true, reviewPr: true },
+      hitlGates: { qaManualSmoke: true, reviewPr: true, deployRelease: true },
     });
 
     expect(prompt).toContain("Selected HITL gates for this run:");
@@ -361,7 +368,17 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("terminalize as needs-operator before Review/PR");
     expect(prompt).toContain("Review/PR gate: open or update the PR and wait for green CI");
     expect(prompt).toContain("overrides safe auto-merge for this run");
+    expect(prompt).toContain("Deploy/release gate: terminalize as needs-operator");
+    expect(prompt).toContain("before a deployment-triggering merge or any deploy/release action");
     expect(prompt).toContain("do not mark the task Done or weaken false-Done prevention");
+  });
+
+  it("normalizes old two-field HITL metadata to deploy/release false", () => {
+    expect(normalizeKanbanStartHitlGates({ qaManualSmoke: true, reviewPr: false })).toEqual({
+      qaManualSmoke: true,
+      reviewPr: false,
+      deployRelease: false,
+    });
   });
 
   it("writes parser-compatible Scheduler, Handoff, HITL Gates, and trace checkpoints", () => {
@@ -383,7 +400,7 @@ describe("kanbanScheduler", () => {
         resumePrompt: "Resume run.",
         evidence: "cockpit 7",
         traceSummary: "Dispatcher started.",
-        hitlGates: { qaManualSmoke: true, reviewPr: false },
+        hitlGates: { qaManualSmoke: true, reviewPr: false, deployRelease: false },
       },
     });
 
@@ -398,7 +415,11 @@ describe("kanbanScheduler", () => {
       executionModel: "openai/gpt-5 (explicit Start override)",
     });
     expect(kanban.repositories).toEqual(metadata().repositories);
-    expect(kanban.hitlGates).toEqual({ qaManualSmoke: true, reviewPr: false });
+    expect(kanban.hitlGates).toEqual({
+      qaManualSmoke: true,
+      reviewPr: false,
+      deployRelease: false,
+    });
     expect(kanban.currentLane).toBe("Coding");
     expect(kanban.substate).toBe("Running");
     expect(kanban.handoffNextAction).toBe("Observe run.");

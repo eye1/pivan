@@ -185,6 +185,8 @@ type KanbanPushback = {
 export type KanbanHitlGates = {
   qaManualSmoke: boolean;
   reviewPr: boolean;
+  /** T147 — absent in older kanban.json files and normalized to false */
+  deployRelease?: boolean;
 };
 
 export type KanbanSchedulerRunState =

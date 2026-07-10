@@ -28,7 +28,10 @@ describe("kanbanAutonomy", () => {
     expect(policy.taskSpecificPolicy.allowedActions).toEqual(["Use focused tests"]);
     expect(policy.taskSpecificPolicy.forbiddenActions).toEqual(["Touch production deploy"]);
     expect(policy.taskSpecificPolicy.stopConditions).toEqual(["Ask if branch mismatch appears"]);
-    expect(policy.compactSafetySummary).toContain("no deploys");
+    expect(policy.compactSafetySummary).toContain(
+      "ordinary checked merge-triggered CI/CD follows selected HITL gates",
+    );
+    expect(policy.compactSafetySummary).toContain("no manual deploy/release/production mutation");
     expect(policy.canDispatchWhenSchedulerExists).toBe(true);
     expect(policy.controlState).toBe("placeholder");
     expect(policy.controlReason).toContain("bounded dispatcher workflow run");
@@ -84,8 +87,20 @@ describe("kanbanAutonomy", () => {
       expect.arrayContaining([
         "A0/manual tasks cannot be dispatched autonomously.",
         "Failed guardrail blocks autonomous dispatch.",
-        "Integrate lane contains merge/build/deploy gates and requires operator approval.",
+        "Integrate lane requires A3 end-to-end autonomy or guided operator control.",
       ]),
+    );
+  });
+
+  it("allows A3 integrate dispatch without inventing a merge/deploy approval gate", () => {
+    const policy = buildKanbanAutonomyPolicy({
+      metadata: metadata({ autonomyLevel: "A3", currentLane: "Integrate" }),
+      laneId: "integrate",
+    });
+
+    expect(policy.canDispatchWhenSchedulerExists).toBe(true);
+    expect(policy.gates).not.toContain(
+      "Integrate lane requires A3 end-to-end autonomy or guided operator control.",
     );
   });
 

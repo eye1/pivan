@@ -55,29 +55,37 @@ const LEVEL_INFO: Record<
     stops: ["PR action is needed", "Guardrail fails", "Scope or branch state is ambiguous"],
   },
   A3: {
-    name: "PR-prep autonomous",
+    name: "End-to-end autonomous",
     allowed: [
       "Edit code/docs in allowed scope",
       "Run local validation",
-      "Prepare branch/PR draft when repo policy permits",
+      "Create/update a task PR when repo policy permits",
+      "Merge a clean green PR and monitor configured push-triggered CI/CD when no applicable gate or prohibition exists",
       "Update task files and handoff",
     ],
     forbidden: [
-      "Merge/deploy/release actions",
-      "Protected branch bypass",
+      "Manual deploy/release or production mutation outside explicit task scope",
+      "Fleet rollout/reprovision outside explicit task scope",
+      "Protected branch bypass/direct push",
       "Bypass failed guardrails",
       "Resolve ambiguous failures without operator input",
     ],
-    stops: ["Merge/deploy/release is needed", "Guardrail fails", "Review or policy is ambiguous"],
+    stops: [
+      "A selected HITL gate or explicit task/repo prohibition applies",
+      "Manual production or fleet action is needed",
+      "Guardrail fails",
+      "Review or policy is ambiguous",
+    ],
   },
 };
 
 export const KANBAN_COMPACT_SAFETY_GATES =
-  "no deploys, protected-branch bypasses/direct pushes, failed-guardrail bypasses, or lifecycle Done without evidence; stop for unclear scope, unsafe branch state, missing credentials/network, validation/CI/smoke failures needing judgment, or explicit operator gates.";
+  "ordinary checked merge-triggered CI/CD follows selected HITL gates and task/repo policy; no manual deploy/release/production mutation or fleet rollout outside explicit task scope, protected-branch bypasses/direct pushes, failed-guardrail bypasses, or lifecycle Done without evidence; stop for unclear scope, unsafe branch state, missing credentials/network, validation/CI/smoke failures needing judgment, or explicit operator gates.";
 
 const ONE_CLICK_POLICY_BOILERPLATE_PREFIXES = [
   "read task files; lock/activate",
   "deploy; protected branch changes; bypass failed guardrails",
+  "merge/deploy/release actions",
   "unclear task scope; unsafe branch state",
 ];
 
@@ -89,7 +97,13 @@ function normalizedLevel(value: string | null | undefined): KnownAutonomyLevel {
   const upper = normalize(value).toUpperCase();
   if (upper === "A1" || upper.includes("RESEARCH")) return "A1";
   if (upper === "A2" || upper.includes("LOCAL")) return "A2";
-  if (upper === "A3" || upper.includes("PR-PREP") || upper.includes("PR PREP")) return "A3";
+  if (
+    upper === "A3" ||
+    upper.includes("PR-PREP") ||
+    upper.includes("PR PREP") ||
+    upper.includes("END-TO-END")
+  )
+    return "A3";
   return "A0";
 }
 
@@ -133,10 +147,10 @@ function hasGuardrailStatus(
 
 function laneGate(laneId: KanbanLaneId, level: KnownAutonomyLevel) {
   if (laneId === "done") return "Task is already done; autonomous dispatch is not applicable.";
-  if (laneId === "integrate")
-    return "Integrate lane contains merge/build/deploy gates and requires operator approval.";
+  if (laneId === "integrate" && level !== "A3")
+    return "Integrate lane requires A3 end-to-end autonomy or guided operator control.";
   if (laneId === "review-pr" && level !== "A3") {
-    return "Review/PR lane requires A3 PR-prep autonomy or guided operator control.";
+    return "Review/PR lane requires A3 end-to-end autonomy or guided operator control.";
   }
   if (laneId === "coding" && (level === "A0" || level === "A1")) {
     return "Coding lane requires A2/A3 local implementation authority.";
