@@ -1,5 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -73,6 +73,35 @@ describe("kanban_session_transition.py", () => {
     expect(content.transitions).toContainEqual({
       raw: "2026-06-08 19:12 — Coding → QA — Implementation complete; validation started.",
     });
+  });
+
+  it("maps done to evidence-pending until the finalizer normalizes Complete", () => {
+    const root = mkdtempSync(join(tmpdir(), "repohub-kanban-transition-done-"));
+    const workspace = join(root, "workspace");
+    const dir = join(workspace, "epics", "E9999-fixture", "T999-fixture", "v1");
+    mkdirSync(dir, { recursive: true });
+    mkdirSync(join(workspace, "scripts", "agent"), { recursive: true });
+    writeFileSync(
+      join(workspace, "scripts", "agent", "rh-sync-progress.py"),
+      "#!/usr/bin/env python3\n",
+    );
+    const kanbanPath = writeFixtureKanban(dir);
+
+    execFileSync("python3", [
+      scriptPath,
+      dir,
+      "--phase",
+      "done",
+      "--next-action",
+      "Run finalization.",
+      "--evidence",
+      "Merged PR evidence is recorded.",
+    ]);
+
+    const content = JSON.parse(readFileSync(kanbanPath, "utf8"));
+    expect(content.currentLane).toBe("Done");
+    expect(content.substate).toBe("Done evidence pending");
+    expect(content.scheduler.runState).toBe("succeeded");
   });
 
   it("rejects explicit transitions with missing lane/substate/run-state fields", () => {

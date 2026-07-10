@@ -26,7 +26,7 @@ PHASE_DEFAULTS = {
     "ci-failed": ("Review/PR", "CI failed", "failed"),
     "validation-failed": ("Review/PR", "Validation failed", "failed"),
     "blocked": ("Review/PR", "Blocked", "blocked"),
-    "done": ("Done", "Complete", "succeeded"),
+    "done": ("Done", "Done evidence pending", "succeeded"),
 }
 
 
