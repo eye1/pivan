@@ -226,6 +226,52 @@ def load_pr_metadata(path: Path | None) -> list[PrState]:
     return [parse_pr_item(item) for item in items]
 
 
+def load_kanban_pr_metadata(path: Path) -> list[PrState]:
+    raw = json.loads(path.read_text())
+    if not isinstance(raw, dict) or not isinstance(raw.get("repositories"), list):
+        return []
+    states: list[PrState] = []
+    for repository in raw["repositories"]:
+        if not isinstance(repository, dict) or not isinstance(repository.get("pullRequests"), list):
+            continue
+        for item in repository["pullRequests"]:
+            if not isinstance(item, dict):
+                continue
+            state_text = str(item.get("state") or "")
+            state_norm = state_text.lower()
+            if re.search(r"\bmerged\b", state_norm):
+                merged: bool | None = True
+                state = "CLOSED"
+            elif re.search(r"\bopen\b", state_norm):
+                merged = False
+                state = "OPEN"
+            elif re.search(r"\bclosed\b", state_norm):
+                merged = False
+                state = "CLOSED"
+            else:
+                merged = None
+                state = state_text or None
+            ci_text = str(item.get("ci") or "")
+            ci_norm = ci_text.strip().lower()
+            ci_failed = ci_norm in {"failed", "failing", "failure", "red"} or contains_ci_failure(ci_text)
+            ci_pending = ci_norm in {"pending", "queued", "running", "in progress", "waiting"} or contains_ci_pending(ci_text)
+            states.append(
+                PrState(
+                    number=str(item.get("number")) if item.get("number") is not None else None,
+                    state=state,
+                    merged=merged,
+                    review_decision=(
+                        "REVIEW_REQUIRED"
+                        if text_has(r"approval required|review required|changes requested", state_text)
+                        else None
+                    ),
+                    checks_failed=["recorded CI"] if ci_failed else [],
+                    checks_pending=["recorded CI"] if ci_pending else [],
+                )
+            )
+    return states
+
+
 def parse_pr_item(item: dict[str, Any]) -> PrState:
     pr = PrState(
         number=str(item.get("number")) if item.get("number") is not None else None,
@@ -277,6 +323,8 @@ def verify(kanban_path: Path, checklist_path: Path, pr_states: list[PrState] | N
     if not checklist_path.is_file():
         findings.append(Finding("failed", f"missing checklist.md at {checklist_path}"))
         return Result("failed", findings)
+    if not pr_states:
+        pr_states = load_kanban_pr_metadata(kanban_path)
 
     fields, kanban_text = parse_kanban_fields(kanban_path)
     checklist_text = checklist_path.read_text()
