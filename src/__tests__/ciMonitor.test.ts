@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { collectTrackedPrTasks } from "../lib/ciMonitor";
 import { ciMonitorSlice, ciMonitorSnapshotReceived } from "../store/slices/ciMonitorSlice";
 import type { CiMonitorRecord, CiMonitorSnapshot, WorkspaceSummary } from "../types";
+import { makeKanbanMetadata } from "./factories";
 
 const taskPath = "/ws/epics/E0007/T312-ci-failure-monitoring";
 
@@ -71,34 +72,26 @@ function workspace(): WorkspaceSummary {
             progressText: "70%",
             progressPercent: 70,
             lock: null,
-            kanban: {
-              modeType: "Dispatcher-managed",
-              autonomyLevel: "A3",
-              ownerSession: null,
-              lastUpdated: null,
+            kanban: makeKanbanMetadata({
               currentLane: "Review/PR",
-              substate: "Running",
-              returnCount: 0,
-              targetReturnLane: null,
-              repos: ["repohub-gui"],
-              baseBranch: "origin/main",
-              featureBranch: "feature",
-              pr: null,
-              prUrl: "https://github.com/acme/repo/pull/7",
-              prNumber: "#7",
-              prState: "open",
-              prCi: "pending",
-              prTaskLink: null,
-              deployTarget: "none",
-              guardrails: [],
-              handoffNextAction: null,
-              handoffResumePrompt: null,
-              handoffEvidence: null,
-              transitions: [],
-              pushback: null,
-              scheduler: null,
-              warnings: [],
-            },
+              repositories: [
+                {
+                  name: "repohub-gui",
+                  baseBranch: "origin/main",
+                  featureBranch: "feature",
+                  deployTarget: null,
+                  pullRequests: [
+                    {
+                      number: 7,
+                      url: "https://github.com/acme/repo/pull/7",
+                      state: "open",
+                      ci: "pending",
+                      taskLink: null,
+                    },
+                  ],
+                },
+              ],
+            }),
           },
           {
             id: "T001",

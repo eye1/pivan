@@ -14,13 +14,8 @@ function normalized(value: string | null | undefined) {
   return item;
 }
 
-function prRefForTask(task: TaskSummary) {
-  const metadata = task.kanban;
-  return normalized(metadata?.prUrl) || normalized(metadata?.pr) || normalized(metadata?.prNumber);
-}
-
-function repoPathForTask(workspace: WorkspaceSummary, task: TaskSummary) {
-  const repoName = normalized(task.kanban?.repos?.[0]);
+function repoPathForName(workspace: WorkspaceSummary, repoValue: string | null | undefined) {
+  const repoName = normalized(repoValue);
   if (!repoName) return null;
   const repo = workspace.repos.find(
     (candidate) => candidate.name === repoName && candidate.isGitRepo,
@@ -38,9 +33,14 @@ export function collectTrackedPrTasks(workspace: WorkspaceSummary | null): Track
   return workspace.epics.flatMap((epic) =>
     epic.tasks.flatMap((task) => {
       if (isTerminalDone(task)) return [];
-      const prRef = prRefForTask(task);
-      if (!prRef) return [];
-      return [{ taskPath: task.path, prRef, repoPath: repoPathForTask(workspace, task) }];
+      return (task.kanban?.repositories ?? []).flatMap((repo) =>
+        repo.pullRequests.flatMap((pr) => {
+          const prRef = normalized(pr.url) || (pr.number ? String(pr.number) : "");
+          return prRef
+            ? [{ taskPath: task.path, prRef, repoPath: repoPathForName(workspace, repo.name) }]
+            : [];
+        }),
+      );
     }),
   );
 }

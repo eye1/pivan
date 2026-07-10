@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { makeTaskSummary } from "./factories";
+import { makeKanbanMetadata, makeTaskSummary } from "./factories";
 import { deriveStartWorkflowEligibility } from "../lib/kanbanWorkflow";
 
 describe("kanbanWorkflow", () => {
@@ -49,32 +49,20 @@ describe("kanbanWorkflow", () => {
         makeTaskSummary({
           statusText: "🟡 In progress",
           latestVersion: "v1",
-          kanban: {
-            modeType: "Dispatcher-managed",
-            autonomyLevel: "A3",
-            ownerSession: null,
-            lastUpdated: null,
-            currentLane: "Coding",
-            substate: "Running",
-            returnCount: 0,
-            targetReturnLane: null,
-            repos: [],
-            baseBranch: null,
-            featureBranch: null,
-            pr: null,
-            deployTarget: null,
-            guardrails: [],
-            handoffNextAction: null,
-            handoffResumePrompt: null,
-            handoffEvidence: null,
-            transitions: [],
-            pushback: null,
+          kanban: makeKanbanMetadata({
             scheduler: {
               runState: "running",
               runId: "workflow-1",
               attempt: 1,
               controller: "gui-kanban-one-click",
+              taskPath: "/ws/task",
+              version: "v1",
               piSession: null,
+              piSessionName: null,
+              piSessionPath: null,
+              continuationOf: null,
+              executionModel: null,
+              sessionCostUsd: null,
               started: null,
               deadline: null,
               lastHeartbeat: null,
@@ -83,8 +71,7 @@ describe("kanbanWorkflow", () => {
               stopReason: null,
               lastOutcome: null,
             },
-            warnings: [],
-          },
+          }),
         }),
       ).reasons.join(" "),
     ).toContain("already initialized");

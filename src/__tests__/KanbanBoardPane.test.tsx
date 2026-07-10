@@ -71,10 +71,18 @@ function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata
     modeType: "Hybrid",
     autonomyLevel: "A2",
     ownerSession: "agent",
-    lastUpdated: "2026-06-03 19:50",
+    lastUpdated: "2026-06-03T19:50:00Z",
     currentLane: "Review/PR",
     substate: "Needs operator",
-    pr: "#1",
+    repositories: [
+      {
+        name: "repohub-gui",
+        baseBranch: "origin/main",
+        featureBranch: "e0007-test",
+        deployTarget: null,
+        pullRequests: [{ number: 1, url: null, state: "open", ci: null, taskLink: null }],
+      },
+    ],
     guardrails: [
       makeKanbanGuardrail({ label: "Tests passed" }),
       makeKanbanGuardrail({ label: "Smoke passed", checked: false }),
@@ -82,9 +90,43 @@ function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata
     handoffNextAction: "Review explicit metadata.",
     handoffResumePrompt: "Resume with the PR detail rail.",
     handoffEvidence: "Trace entry 19:50.",
-    transitions: [{ raw: "2026-06-03 — QA → Review/PR — Ready for review." }],
+    transitions: [
+      {
+        at: "2026-06-03T19:50:00Z",
+        fromLane: "QA",
+        toLane: "Review/PR",
+        reason: "Ready for review.",
+      },
+    ],
     ...overrides,
   });
+}
+
+function schedulerMetadata(
+  overrides: Partial<NonNullable<KanbanMetadata["scheduler"]>> = {},
+): NonNullable<KanbanMetadata["scheduler"]> {
+  return {
+    runState: "running",
+    runId: "workflow-1",
+    attempt: 1,
+    controller: "gui-kanban-one-click",
+    taskPath: "/ws/task",
+    version: "v1",
+    piSession: null,
+    piSessionName: null,
+    piSessionPath: null,
+    continuationOf: null,
+    executionModel: null,
+    sessionCostUsd: null,
+    started: null,
+    deadline: null,
+    lastHeartbeat: null,
+    pauseRequested: null,
+    stopRequested: null,
+    stopReason: null,
+    lastOutcome: null,
+    ...overrides,
+  };
 }
 
 function renderBoard(selectedTaskPath = "/ws/epics/E0007/T140-projection-board") {
@@ -398,21 +440,27 @@ describe("KanbanBoardPane", () => {
           timeBudget: "45 min / $2",
           stopConditions: ["Guardrail fails"],
           lanePersona: "Integrator",
-          scheduler: {
+          scheduler: schedulerMetadata({
             runState: "running",
             runId: "workflow-1",
             attempt: 1,
             controller: "gui-kanban-one-click",
+            taskPath: "/ws/epics/E0007/T141-metadata-parser",
+            version: "v1",
             piSession: "kanban-task-workflow-1 cockpit:7",
+            piSessionName: null,
+            piSessionPath: null,
+            continuationOf: null,
             executionModel: "openai/gpt-5 (explicit Start override)",
-            started: "2026-06-03 19:50",
-            deadline: "2026-06-03 20:20",
-            lastHeartbeat: "2026-06-03 19:50",
+            sessionCostUsd: null,
+            started: "2026-06-03T19:50:00Z",
+            deadline: "2026-06-03T20:20:00Z",
+            lastHeartbeat: "2026-06-03T19:50:00Z",
             pauseRequested: null,
             stopRequested: null,
             stopReason: null,
             lastOutcome: "Pi RPC session started",
-          },
+          }),
         }),
       }),
     ]);
@@ -470,10 +518,8 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).queryByText("Substate")).toBeNull();
     expect(within(detail).queryByText("Guardrails and blockers")).toBeNull();
     expect(within(detail).getByText("Review and branch context")).toBeDefined();
-    expect(within(detail).getByText("Repo")).toBeDefined();
-    expect(within(detail).getByText("Base branch")).toBeDefined();
-    expect(within(detail).getByText("Feature branch")).toBeDefined();
-    expect(within(detail).getByText("Task backlink in PR")).toBeDefined();
+    expect(within(detail).getByLabelText("Repository branch context")).toBeDefined();
+    expect(within(detail).getByText(/base origin\/main · feature e0007-test/)).toBeDefined();
     expect(within(detail).queryByText("Dirty state")).toBeNull();
     expect(within(detail).queryByText("Advanced branch diagnostics")).toBeNull();
     expect(within(detail).queryByText("Deploy target")).toBeNull();
@@ -493,10 +539,10 @@ describe("KanbanBoardPane", () => {
     expect(within(detail).getByText("Raw transitions and warnings")).toBeDefined();
     expect(within(detail).queryByText("Resume prompt")).toBeNull();
     expect(within(detail).getByText("Trace entry 19:50.")).toBeDefined();
-    expect(within(detail).getByText("e0007-test")).toBeDefined();
+    expect(within(detail).getByText(/feature e0007-test/)).toBeDefined();
     fireEvent.click(within(detail).getByText("Raw transitions and warnings"));
     expect(
-      within(detail).getByText("2026-06-03 — QA → Review/PR — Ready for review."),
+      within(detail).getByText("2026-06-03T19:50:00Z — QA → Review/PR — Ready for review."),
     ).toBeDefined();
   });
 
@@ -508,20 +554,27 @@ describe("KanbanBoardPane", () => {
         path: "/ws/epics/E0007/T142-legacy-model-metadata",
         statusText: "🟡 In progress",
         kanban: kanbanMetadata({
-          scheduler: {
+          scheduler: schedulerMetadata({
             runState: "running",
             runId: "workflow-legacy",
             attempt: 1,
             controller: "gui-kanban-one-click",
+            taskPath: "/ws/epics/E0007/T142-legacy-model-metadata",
+            version: "v1",
             piSession: "kanban-task-workflow-legacy cockpit:7",
-            started: "2026-06-03 19:50",
-            deadline: "2026-06-03 20:20",
-            lastHeartbeat: "2026-06-03 19:50",
+            piSessionName: null,
+            piSessionPath: null,
+            continuationOf: null,
+            executionModel: null,
+            sessionCostUsd: null,
+            started: "2026-06-03T19:50:00Z",
+            deadline: "2026-06-03T20:20:00Z",
+            lastHeartbeat: "2026-06-03T19:50:00Z",
             pauseRequested: null,
             stopRequested: null,
             stopReason: null,
             lastOutcome: "Pi RPC session started",
-          },
+          }),
         }),
       }),
     ]);
@@ -693,9 +746,8 @@ describe("KanbanBoardPane", () => {
       kanban: kanbanMetadata({
         modeType: "Dispatcher-managed",
         autonomyLevel: "A1",
-        currentLane: "Plan",
+        currentLane: "Intake",
         substate: "Ready",
-        pr: null,
         handoffNextAction:
           "Start T161 by reading checklist.md, plan.md, trace.md, and kanban.json.",
         forbiddenActions:
@@ -706,7 +758,7 @@ describe("KanbanBoardPane", () => {
           "unclear scope; unsafe branch state; failed validation needing judgment; operator approval required".split(
             "; ",
           ),
-        scheduler: {
+        scheduler: schedulerMetadata({
           runState: "idle",
           runId: null,
           attempt: 0,
@@ -715,11 +767,11 @@ describe("KanbanBoardPane", () => {
           started: null,
           deadline: null,
           lastHeartbeat: null,
-          pauseRequested: "no",
-          stopRequested: "no",
+          pauseRequested: false,
+          stopRequested: false,
           stopReason: "none",
           lastOutcome: "Start workflow initialized",
-        },
+        }),
         guardrails: [],
       }),
     });
@@ -737,9 +789,7 @@ describe("KanbanBoardPane", () => {
 
     const card = screen.getByText("ci-cargo-udeps-stabilization").closest("article")!;
     expect(within(card).queryByText("QA failed")).toBeNull();
-    expect(
-      within(card).getByTitle(/legacy kanban\.json current lane: Plan mapped to Intake/),
-    ).toBeDefined();
+    expect(within(card).getByTitle(/kanban\.json current lane: Intake/)).toBeDefined();
     expect(within(card).queryByRole("button", { name: "Start workflow" })).toBeNull();
     expect(within(card).queryByRole("button", { name: "Start dispatcher run" })).toBeNull();
     expect(within(card).getByRole("button", { name: "Start task" })).toBeEnabled();
@@ -869,7 +919,7 @@ describe("KanbanBoardPane", () => {
         modeType: "Dispatcher-managed",
         currentLane: "Coding",
         substate: "Running",
-        scheduler: {
+        scheduler: schedulerMetadata({
           runState: "running",
           runId: "workflow-1",
           attempt: 1,
@@ -878,12 +928,12 @@ describe("KanbanBoardPane", () => {
           started: "2026-06-05 10:15",
           deadline: "2026-06-05 10:45",
           lastHeartbeat: "2026-06-05 10:20",
-          pauseRequested: "no",
-          stopRequested: "no",
+          pauseRequested: false,
+          stopRequested: false,
           stopReason: "none",
           lastOutcome: "Pi RPC session started",
           piSessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
-        },
+        }),
       }),
     });
     const workspace = makePivanWorkspaceWithTasks([interruptedTask]);
@@ -969,7 +1019,7 @@ describe("KanbanBoardPane", () => {
         modeType: "Dispatcher-managed",
         currentLane: "Coding",
         substate: "Running",
-        scheduler: {
+        scheduler: schedulerMetadata({
           runState: "running",
           runId: "workflow-1",
           attempt: 1,
@@ -978,12 +1028,12 @@ describe("KanbanBoardPane", () => {
           started: "2026-06-05 10:15",
           deadline: "2026-06-05 10:45",
           lastHeartbeat: "2026-06-05 10:20",
-          pauseRequested: "no",
-          stopRequested: "no",
+          pauseRequested: false,
+          stopRequested: false,
           stopReason: "none",
           lastOutcome: "Pi RPC session started",
           piSessionPath: "/Users/test/.pi/agent/sessions/workflow-1.jsonl",
-        },
+        }),
       }),
     });
     const workspace = makePivanWorkspaceWithTasks([interruptedTask]);
@@ -1023,20 +1073,29 @@ describe("KanbanBoardPane", () => {
         modeType: "Dispatcher-managed",
         currentLane: "Review/PR",
         substate: "PR open",
-        repos: ["staffera-v2"],
-        baseBranch: "main",
-        featureBranch: "feature/T005-ceo-local-memory-session-architecture",
-        pr: "https://github.com/OWNER/staffera-v2/pull/353",
-        prNumber: "353",
-        prState: "open",
-        prCi: "green",
-        prTaskLink: "PR body links Pivan T005",
+        repositories: [
+          {
+            name: "staffera-v2",
+            baseBranch: "main",
+            featureBranch: "feature/T005-ceo-local-memory-session-architecture",
+            deployTarget: null,
+            pullRequests: [
+              {
+                number: 353,
+                url: "https://github.com/OWNER/staffera-v2/pull/353",
+                state: "open",
+                ci: "green",
+                taskLink: "PR body links Pivan T005",
+              },
+            ],
+          },
+        ],
         handoffNextAction: "PR #353 is green and open; wait for operator review/merge decision.",
         handoffResumePrompt:
           "Resume T005 by opening cockpit session 13 / Pi RPC session kanban-task-workflow-20260624-104134.",
         handoffEvidence:
           "terminal verifier RESULT: needs-operator only because PR is open/unmerged.",
-        scheduler: {
+        scheduler: schedulerMetadata({
           runState: "needs-operator",
           runId: "workflow-20260624-104134",
           attempt: 1,
@@ -1045,13 +1104,13 @@ describe("KanbanBoardPane", () => {
           started: "2026-06-24 10:41",
           deadline: "2026-06-24 11:11",
           lastHeartbeat: "2026-06-24 13:05",
-          pauseRequested: "no",
-          stopRequested: "no",
+          pauseRequested: false,
+          stopRequested: false,
           stopReason: "none",
           lastOutcome:
             "PR #353 head 448f166c; CI passed; terminal verifier RESULT: needs-operator only because PR is open/unmerged.",
           piSessionPath: "/Users/test/.pi/agent/sessions/workflow-20260624-104134.jsonl",
-        },
+        }),
       }),
     });
     const workspace = makePivanWorkspaceWithTasks([reviewTask]);
@@ -1088,7 +1147,7 @@ describe("KanbanBoardPane", () => {
         modeType: "Dispatcher-managed",
         currentLane: "Coding",
         substate: "Running",
-        scheduler: {
+        scheduler: schedulerMetadata({
           runState: "running",
           runId: "workflow-1",
           attempt: 1,
@@ -1098,11 +1157,11 @@ describe("KanbanBoardPane", () => {
           started: "2026-06-05 10:15",
           deadline: "2026-06-05 10:45",
           lastHeartbeat: "2026-06-05 10:20",
-          pauseRequested: "no",
-          stopRequested: "no",
+          pauseRequested: false,
+          stopRequested: false,
           stopReason: "none",
           lastOutcome: "Pi RPC session started",
-        },
+        }),
       }),
     });
     const workspace = makePivanWorkspaceWithTasks([interruptedTask]);
@@ -1138,7 +1197,7 @@ describe("KanbanBoardPane", () => {
         modeType: "Dispatcher-managed",
         currentLane: "Coding",
         substate: "Running",
-        scheduler: {
+        scheduler: schedulerMetadata({
           runState: "running",
           runId: "workflow-1",
           attempt: 1,
@@ -1148,11 +1207,11 @@ describe("KanbanBoardPane", () => {
           started: "2026-06-05 10:15",
           deadline: "2026-06-05 10:45",
           lastHeartbeat: "2026-06-05 10:20",
-          pauseRequested: "no",
-          stopRequested: "no",
+          pauseRequested: false,
+          stopRequested: false,
           stopReason: "none",
           lastOutcome: "Pi RPC session started",
-        },
+        }),
       }),
     });
     const workspace = makePivanWorkspaceWithTasks([interruptedTask]);
@@ -1187,7 +1246,7 @@ describe("KanbanBoardPane", () => {
         modeType: "Dispatcher-managed",
         currentLane: "Review/PR",
         substate: "PR open",
-        scheduler: {
+        scheduler: schedulerMetadata({
           runState: "needs-operator",
           runId: "workflow-20260624-104134",
           attempt: 1,
@@ -1196,11 +1255,11 @@ describe("KanbanBoardPane", () => {
           started: "2026-06-24 10:41",
           deadline: "2026-06-24 11:11",
           lastHeartbeat: "2026-06-24 13:05",
-          pauseRequested: "no",
-          stopRequested: "no",
+          pauseRequested: false,
+          stopRequested: false,
           stopReason: "none",
           lastOutcome: "PR open; needs operator review.",
-        },
+        }),
       }),
     });
     const workspace = makePivanWorkspaceWithTasks([reviewTask]);
@@ -1234,7 +1293,7 @@ describe("KanbanBoardPane", () => {
         modeType: "Dispatcher-managed",
         currentLane: "Coding",
         substate: "Ready",
-        scheduler: {
+        scheduler: schedulerMetadata({
           runState: "running",
           runId: "workflow-1",
           attempt: 1,
@@ -1243,11 +1302,11 @@ describe("KanbanBoardPane", () => {
           started: "2026-06-05 10:15",
           deadline: "2026-06-05 10:45",
           lastHeartbeat: "2026-06-05 10:20",
-          pauseRequested: "no",
-          stopRequested: "no",
+          pauseRequested: false,
+          stopRequested: false,
           stopReason: "none",
           lastOutcome: "Pi RPC session started",
-        },
+        }),
       }),
     });
     const workspace = makePivanWorkspaceWithTasks([dispatchableTask]);
@@ -1280,12 +1339,23 @@ describe("KanbanBoardPane", () => {
         statusText: "🟡 In progress",
         progressPercent: 85,
         kanban: kanbanMetadata({
-          featureBranch: "e0007-t145",
-          pr: "https://github.com/OWNER/repohub-gui/pull/5",
-          prNumber: "5",
-          prState: "clean",
-          prCi: "green",
-          prTaskLink: "epics/E0007/T145-branch-pr/v1/checklist.md",
+          repositories: [
+            {
+              name: "repohub-gui",
+              baseBranch: "main",
+              featureBranch: "e0007-t145",
+              deployTarget: null,
+              pullRequests: [
+                {
+                  number: 5,
+                  url: "https://github.com/OWNER/repohub-gui/pull/5",
+                  state: "clean",
+                  ci: "green",
+                  taskLink: "epics/E0007/T145-branch-pr/v1/checklist.md",
+                },
+              ],
+            },
+          ],
         }),
       }),
     ]);
@@ -1330,13 +1400,9 @@ describe("KanbanBoardPane", () => {
     expect(
       within(detail).getByText(/epics\/E0007\/T145-branch-pr\/v1\/checklist.md/),
     ).toBeDefined();
-    expect(within(detail).getByText("Repo")).toBeDefined();
-    expect(within(detail).getByText("repohub-gui")).toBeDefined();
-    expect(within(detail).getByText("Base branch")).toBeDefined();
-    expect(within(detail).getByText("origin/main")).toBeDefined();
-    expect(within(detail).getByText("Feature branch")).toBeDefined();
-    expect(within(detail).getByText("e0007-t145")).toBeDefined();
-    expect(within(detail).getByText("Task backlink in PR")).toBeDefined();
+    expect(within(detail).getByLabelText("Repository branch context")).toBeDefined();
+    expect(within(detail).getAllByText("repohub-gui").length).toBeGreaterThan(0);
+    expect(within(detail).getByText(/base main · feature e0007-t145/)).toBeDefined();
     expect(within(detail).queryByText("Dirty state")).toBeNull();
     expect(within(detail).queryByText("Advanced branch diagnostics")).toBeNull();
     expect(within(detail).queryByText("Matched root")).toBeNull();

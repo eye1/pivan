@@ -599,10 +599,6 @@
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 }
 
-.task-cockpit-details-scroll .kanban-detail-branch-grid {
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-}
-
 .task-cockpit-details-scroll .kanban-detail-field-medium {
   grid-column: span 2;
 }

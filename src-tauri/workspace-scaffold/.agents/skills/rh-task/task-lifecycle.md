@@ -80,7 +80,7 @@ Refuse to close if any fail:
 6. **Task-scoped source worktree cleaned or justified** — run `python3 scripts/hygiene/rh-worktree-audit.py --commands` and confirm the task worktree under `repos/_worktrees/` is removed via git worktree flow or has a recorded keep reason. Do not use `rm -rf`.
 7. **No foreign lock** — if `.lock` exists and owner differs from `git config user.name`, stop unless the operator explicitly force-claims/releases.
 
-For contracted Kanban autoclose, any failed precondition is not a close. Set `kanban.md` to the matching `needs-operator`, `failed`, or `blocked` state with exact evidence.
+For contracted Kanban autoclose, any failed precondition is not a close. Set `kanban.json` to the matching `needs-operator`, `failed`, or `blocked` state with exact evidence.
 
 ## Close ceremony
 
@@ -92,7 +92,7 @@ For contracted Kanban autoclose, any failed precondition is not a close. Set `ka
    python3 scripts/agent/rh-task-finalize.py <task-or-vN-path> --close-authorized [--pr-json <task>/tmp/pr-<number>.json]
    ```
 
-   Keep PR metadata JSON under task-local `tmp/` (or workspace `tmp/`) because it is scratch input for finalization, not durable `vN/` task state.
+   Keep PR metadata JSON under task-local `tmp/` (or workspace `tmp/`) because it is scratch input for finalization, not durable `vN/` task state. For Kanban tasks it lets the verifier distinguish a merged PR from stale `PR open` evidence. The terminal verifier is not used for non-Kanban tasks, even if optional PR JSON is retained as close evidence.
 
    The helper verifies the checklist, runs terminal verifier when applicable, marks final Done/Kanban state only on an authorized close-eligible path, syncs generated progress, and removes `.lock` only after successful sync.
 4. Route helper results:

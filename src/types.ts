@@ -135,8 +135,42 @@ export type KanbanGuardrail = {
   command: string | null;
 };
 
-type KanbanTransition = {
-  raw: string;
+export type KanbanLane =
+  | "Intake"
+  | "Coding"
+  | "QA"
+  | "Review/PR"
+  | "Integrate"
+  | "Done"
+  | "Cancelled";
+
+export type KanbanTransition = {
+  at: string | null;
+  fromLane: string | null;
+  toLane: string | null;
+  reason: string;
+};
+
+export type KanbanPullRequest = {
+  number: number | null;
+  url: string | null;
+  state: string | null;
+  ci: string | null;
+  taskLink: string | null;
+};
+
+export type KanbanRepository = {
+  name: string;
+  baseBranch: string | null;
+  featureBranch: string | null;
+  deployTarget: string | null;
+  pullRequests: KanbanPullRequest[];
+};
+
+type KanbanHistoricalExecutionEvidence = {
+  field: string;
+  value: unknown;
+  reason: string;
 };
 
 type KanbanPushback = {
@@ -153,24 +187,40 @@ export type KanbanHitlGates = {
   reviewPr: boolean;
 };
 
+export type KanbanSchedulerRunState =
+  | "idle"
+  | "queued"
+  | "preflight"
+  | "starting"
+  | "running"
+  | "pausing"
+  | "stopping"
+  | "handoff-writing"
+  | "succeeded"
+  | "needs-operator"
+  | "failed"
+  | "blocked"
+  | "timeout"
+  | "cancelled";
+
 type KanbanSchedulerMetadata = {
-  runState: string | null;
+  runState: KanbanSchedulerRunState | null;
   runId: string | null;
   attempt: number | null;
   controller: string | null;
-  taskPath?: string | null;
-  version?: string | null;
+  taskPath: string | null;
+  version: string | null;
   piSession: string | null;
-  piSessionName?: string | null;
-  piSessionPath?: string | null;
-  continuationOf?: string | null;
-  executionModel?: string | null;
-  sessionCostUsd?: number | null;
+  piSessionName: string | null;
+  piSessionPath: string | null;
+  continuationOf: string | null;
+  executionModel: string | null;
+  sessionCostUsd: number | null;
   started: string | null;
   deadline: string | null;
   lastHeartbeat: string | null;
-  pauseRequested: string | null;
-  stopRequested: string | null;
+  pauseRequested: boolean | null;
+  stopRequested: boolean | null;
   stopReason: string | null;
   lastOutcome: string | null;
 };
@@ -221,30 +271,22 @@ export type CiMonitorSnapshot = {
 };
 
 export type KanbanMetadata = {
+  schemaVersion: 1;
   modeType: string | null;
   autonomyLevel: string | null;
   ownerSession: string | null;
   lastUpdated: string | null;
-  allowedActions?: string[];
-  forbiddenActions?: string[];
-  timeBudget?: string | null;
-  stopConditions?: string[];
-  lanePersona?: string | null;
-  hitlGates?: KanbanHitlGates | null;
-  currentLane: string | null;
+  allowedActions: string[];
+  forbiddenActions: string[];
+  timeBudget: string | null;
+  stopConditions: string[];
+  lanePersona: string | null;
+  hitlGates: KanbanHitlGates | null;
+  currentLane: KanbanLane;
   substate: string | null;
   returnCount: number | null;
   targetReturnLane: string | null;
-  repos: string[];
-  baseBranch: string | null;
-  featureBranch: string | null;
-  pr: string | null;
-  prNumber?: string | null;
-  prUrl?: string | null;
-  prState?: string | null;
-  prCi?: string | null;
-  prTaskLink?: string | null;
-  deployTarget: string | null;
+  repositories: KanbanRepository[];
   guardrails: KanbanGuardrail[];
   handoffNextAction: string | null;
   handoffResumePrompt: string | null;
@@ -253,6 +295,7 @@ export type KanbanMetadata = {
   pushback: KanbanPushback | null;
   scheduler: KanbanSchedulerMetadata | null;
   warnings: string[];
+  historicalExecutionEvidence: KanbanHistoricalExecutionEvidence[];
 };
 
 type TaskCreationState = "creating" | "finalized";

@@ -290,8 +290,7 @@
   grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
 }
 
-.kanban-detail-metadata-grid,
-.kanban-detail-branch-grid {
+.kanban-detail-metadata-grid {
   grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
 }
 
@@ -345,11 +344,6 @@
 .kanban-detail-status-grid dd {
   color: var(--text-heading);
   font-weight: 650;
-}
-
-.kanban-detail-branch-grid dd {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-  font-size: 11px;
 }
 
 .kanban-branch-state {

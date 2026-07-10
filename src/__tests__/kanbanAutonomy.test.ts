@@ -1,37 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { buildKanbanAutonomyPolicy } from "../lib/kanbanAutonomy";
 import type { KanbanMetadata } from "../types";
+import { makeKanbanMetadata } from "./factories";
 
 function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
-  return {
+  return makeKanbanMetadata({
     modeType: "Kanban autonomous",
     autonomyLevel: "A2",
-    ownerSession: null,
-    lastUpdated: null,
-    allowedActions: [],
-    forbiddenActions: [],
-    timeBudget: null,
-    stopConditions: [],
-    lanePersona: null,
-    currentLane: "Coding",
-    substate: "Ready",
-    returnCount: 0,
-    targetReturnLane: null,
-    repos: ["repohub-gui"],
-    baseBranch: "origin/main",
-    featureBranch: "e0007-test",
-    pr: null,
-    deployTarget: "none",
-    guardrails: [],
-    handoffNextAction: null,
-    handoffResumePrompt: null,
-    handoffEvidence: null,
-    transitions: [],
-    pushback: null,
-    scheduler: null,
-    warnings: [],
     ...overrides,
-  };
+  });
 }
 
 describe("kanbanAutonomy", () => {
@@ -114,9 +91,10 @@ describe("kanbanAutonomy", () => {
 
   it("uses branch and PR readiness as read-only gates", () => {
     const policy = buildKanbanAutonomyPolicy({
-      metadata: metadata({ autonomyLevel: "A3", currentLane: "Review/PR", pr: null }),
+      metadata: metadata({ autonomyLevel: "A3", currentLane: "Review/PR" }),
       laneId: "review-pr",
       branchPr: {
+        repositoryRecords: [],
         repoLabel: "repohub-gui",
         baseBranch: "origin/main",
         featureBranch: "e0007-test",

@@ -19,19 +19,30 @@ export function makeKanbanGuardrail(overrides: Partial<KanbanGuardrail> = {}): K
  */
 export function makeKanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return {
+    schemaVersion: 1,
     modeType: "Dispatcher-managed",
     autonomyLevel: "A3",
     ownerSession: null,
-    lastUpdated: "2026-06-20 09:00",
+    lastUpdated: "2026-06-20T09:00:00Z",
+    allowedActions: [],
+    forbiddenActions: [],
+    timeBudget: null,
+    stopConditions: [],
+    lanePersona: null,
+    hitlGates: null,
     currentLane: "Coding",
     substate: "Running",
     returnCount: 0,
     targetReturnLane: null,
-    repos: ["repohub-gui"],
-    baseBranch: "origin/main",
-    featureBranch: "e0007-test",
-    pr: null,
-    deployTarget: "none",
+    repositories: [
+      {
+        name: "repohub-gui",
+        baseBranch: "origin/main",
+        featureBranch: "e0007-test",
+        deployTarget: null,
+        pullRequests: [],
+      },
+    ],
     guardrails: [],
     handoffNextAction: null,
     handoffResumePrompt: null,
@@ -40,6 +51,7 @@ export function makeKanbanMetadata(overrides: Partial<KanbanMetadata> = {}): Kan
     pushback: null,
     scheduler: null,
     warnings: [],
+    historicalExecutionEvidence: [],
     ...overrides,
   };
 }

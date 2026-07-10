@@ -1,33 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildKanbanBranchPrSnapshot } from "../lib/kanbanBranchPr";
-import type { GitRepoStatus, KanbanMetadata } from "../types";
-
-function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
-  return {
-    modeType: "Guided",
-    autonomyLevel: "Manual",
-    ownerSession: null,
-    lastUpdated: null,
-    currentLane: "Review/PR",
-    substate: "Running",
-    returnCount: 0,
-    targetReturnLane: null,
-    repos: ["repohub-gui"],
-    baseBranch: "main",
-    featureBranch: "e0007-t145",
-    pr: "#5",
-    deployTarget: "none",
-    guardrails: [],
-    handoffNextAction: null,
-    handoffResumePrompt: null,
-    handoffEvidence: null,
-    transitions: [],
-    pushback: null,
-    scheduler: null,
-    warnings: [],
-    ...overrides,
-  };
-}
+import type { GitRepoStatus } from "../types";
+import { makeKanbanMetadata } from "./factories";
 
 function gitStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
   return {
@@ -46,6 +20,22 @@ function gitStatus(overrides: Partial<GitRepoStatus> = {}): GitRepoStatus {
   };
 }
 
+const repository = {
+  name: "repohub-gui",
+  baseBranch: "main",
+  featureBranch: "e0007-t145",
+  deployTarget: null,
+  pullRequests: [
+    {
+      number: 5,
+      url: "https://github.com/spletnik/repohub-gui/pull/5",
+      state: "clean",
+      ci: "green",
+      taskLink: "epics/E0007/T145-branch-pr/v1/checklist.md",
+    },
+  ],
+};
+
 describe("kanban branch/PR snapshots", () => {
   it("prefers the matching feature worktree over the canonical clone", () => {
     const canonical = gitStatus({
@@ -59,21 +49,18 @@ describe("kanban branch/PR snapshots", () => {
     });
     const worktree = gitStatus();
 
-    const snapshot = buildKanbanBranchPrSnapshot(metadata(), [canonical, worktree]);
+    const snapshot = buildKanbanBranchPrSnapshot(
+      makeKanbanMetadata({ repositories: [repository] }),
+      [canonical, worktree],
+    );
 
     expect(snapshot.matchedRootLabel).toBe(worktree.displayName);
     expect(snapshot.branchLabel).toBe(worktree.branch);
   });
 
-  it("summarizes dirty state, PR metadata, tracking, and approval boundary", () => {
+  it("summarizes typed PR metadata and keeps a single PR link clickable", () => {
     const snapshot = buildKanbanBranchPrSnapshot(
-      metadata({
-        pr: "https://github.test/pr/5",
-        prNumber: "5",
-        prState: "clean",
-        prCi: "green",
-        prTaskLink: "epics/E0007/T145-branch-pr/v1/checklist.md",
-      }),
+      makeKanbanMetadata({ repositories: [repository] }),
       [
         gitStatus({
           aheadBy: 2,
@@ -87,26 +74,67 @@ describe("kanban branch/PR snapshots", () => {
     );
 
     expect(snapshot.repoLabel).toBe("repohub-gui");
-    expect(snapshot.prHref).toBe("https://github.test/pr/5");
+    expect(snapshot.prHref).toBe("https://github.com/spletnik/repohub-gui/pull/5");
     expect(snapshot.prNumberLabel).toBe("#5");
     expect(snapshot.prStateLabel).toBe("PR recorded · clean · CI green");
     expect(snapshot.prCiLabel).toBe("green");
     expect(snapshot.prTaskLinkLabel).toBe("epics/E0007/T145-branch-pr/v1/checklist.md");
     expect(snapshot.dirtyStateLabel).toBe("2 dirty files");
-    expect(snapshot.matchedRootKindLabel).toBe("Feature worktree");
-    expect(snapshot.aheadBehindLabel).toBe("ahead 2 · behind 1");
     expect(snapshot.targetConfidenceLabel).toContain("Matched recorded feature branch");
-    expect(snapshot.approvalBoundaryLabel).toContain("Read-only");
   });
 
-  it("degrades to manual metadata when no dirty git root matches", () => {
-    const snapshot = buildKanbanBranchPrSnapshot(metadata({ pr: "pending" }), []);
+  it("preserves repository-to-branch-to-PR relationships for multiple records", () => {
+    const snapshot = buildKanbanBranchPrSnapshot(
+      makeKanbanMetadata({
+        repositories: [
+          repository,
+          {
+            name: "km-repo-tasks",
+            baseBranch: "main",
+            featureBranch: "task/t145",
+            deployTarget: null,
+            pullRequests: [
+              {
+                number: 120,
+                url: "https://github.com/spletnik/km-repo-tasks/pull/120",
+                state: "open",
+                ci: "pending",
+                taskLink: "epics/E0007/T145/v1/checklist.md",
+              },
+              {
+                number: 121,
+                url: "https://github.com/spletnik/km-repo-tasks/pull/121",
+                state: "merged",
+                ci: "passed",
+                taskLink: null,
+              },
+            ],
+          },
+        ],
+      }),
+      [],
+    );
+
+    expect(snapshot.repositoryRecords).toHaveLength(2);
+    expect(snapshot.repositoryRecords[1].featureBranch).toBe("task/t145");
+    expect(snapshot.repositoryRecords[1].pullRequests.map((pr) => pr.numberLabel)).toEqual([
+      "#120",
+      "#121",
+    ]);
+    expect(snapshot.prLabel).toBe("3 PRs across 2 repos");
+    expect(snapshot.prHref).toBeNull();
+  });
+
+  it("degrades to manual metadata when no git root or PR matches", () => {
+    const snapshot = buildKanbanBranchPrSnapshot(
+      makeKanbanMetadata({ repositories: [{ ...repository, pullRequests: [] }] }),
+      [],
+    );
 
     expect(snapshot.dirtyTone).toBe("unknown");
-    expect(snapshot.dirtyStateLabel).toBe("No dirty root matched in current scan");
-    expect(snapshot.prStateLabel).toBe("PR pending");
+    expect(snapshot.dirtyStateLabel).toBe("No git root matched in current scan");
+    expect(snapshot.prStateLabel).toBe("No PR recorded");
     expect(snapshot.prNumberLabel).toBe("—");
-    expect(snapshot.prCiLabel).toBe("—");
     expect(snapshot.targetConfidenceLabel).toContain("manual or clean but unconfirmed");
   });
 });

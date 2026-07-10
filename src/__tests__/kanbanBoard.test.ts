@@ -111,8 +111,8 @@ describe("kanbanBoard derivation", () => {
     expect(card?.guardrailsTotal).toBe(1);
   });
 
-  it("maps legacy Plan and Analysis metadata into supported lanes", () => {
-    const [activePlan, activeAnalysis, todoPlan] = deriveKanbanCards([
+  it("maps canonical Intake metadata directly", () => {
+    const [card] = deriveKanbanCards([
       {
         id: "E0007",
         slug: "repohub-gui",
@@ -120,34 +120,17 @@ describe("kanbanBoard derivation", () => {
         statusText: "🟡 In progress",
         tasks: [
           makeTaskSummary({
-            id: "T150",
-            statusText: "🟡 In progress",
-            progressPercent: 10,
-            kanban: testKanbanMetadata({ currentLane: "Plan" }),
-          }),
-          makeTaskSummary({
-            id: "T151",
-            statusText: "🟡 In progress",
-            progressPercent: 30,
-            kanban: testKanbanMetadata({ currentLane: "Analysis" }),
-          }),
-          makeTaskSummary({
-            id: "T152",
             statusText: "🟡 Not started",
             progressPercent: 0,
-            kanban: testKanbanMetadata({ currentLane: "Plan" }),
+            kanban: testKanbanMetadata({ currentLane: "Intake" }),
           }),
         ],
       },
     ]);
 
-    expect(activePlan?.laneId).toBe("coding");
-    expect(activeAnalysis?.laneId).toBe("coding");
-    expect(todoPlan?.laneId).toBe("intake");
-    expect(activePlan?.laneReason).toContain(
-      "legacy kanban.json current lane: Plan mapped to Coding",
-    );
-    expect(activeAnalysis?.laneReason).toContain("plan/analysis are implicit");
+    expect(card?.laneId).toBe("intake");
+    expect(card?.laneSource).toBe("explicit");
+    expect(card?.laneReason).toContain("kanban.json current lane: Intake");
   });
 
   it("uses terminal checklist status to override stale non-Done kanban metadata", () => {
@@ -169,13 +152,20 @@ describe("kanbanBoard derivation", () => {
                 runId: "workflow-1",
                 attempt: 1,
                 controller: "gui-kanban-one-click",
+                taskPath: "/ws/epics/E0007/T001",
+                version: "v1",
                 piSession: "kanban-task-workflow-1 cockpit:7",
-                started: "2026-06-08 12:00",
-                deadline: "2026-06-08 12:30",
-                lastHeartbeat: "2026-06-08 12:20",
-                pauseRequested: "no",
-                stopRequested: "no",
-                stopReason: "none",
+                piSessionName: null,
+                piSessionPath: null,
+                continuationOf: null,
+                executionModel: null,
+                sessionCostUsd: null,
+                started: "2026-06-08T12:00:00Z",
+                deadline: "2026-06-08T12:30:00Z",
+                lastHeartbeat: "2026-06-08T12:20:00Z",
+                pauseRequested: false,
+                stopRequested: false,
+                stopReason: null,
                 lastOutcome: "Task finalized but stale lane remained.",
               },
             }),
@@ -187,27 +177,6 @@ describe("kanbanBoard derivation", () => {
     expect(card?.laneId).toBe("done");
     expect(card?.laneSource).toBe("derived");
     expect(card?.laneReason).toContain("overrides stale kanban.json current lane: Review/PR");
-  });
-
-  it("falls back to derived lane when kanban metadata has an unrecognized lane", () => {
-    const [card] = deriveKanbanCards([
-      {
-        id: "E0007",
-        slug: "repohub-gui",
-        path: "/ws/epics/E0007-repohub-gui",
-        statusText: "🟡 In progress",
-        tasks: [
-          makeTaskSummary({
-            progressPercent: 70,
-            kanban: testKanbanMetadata({ currentLane: "Invented lane" }),
-          }),
-        ],
-      },
-    ]);
-
-    expect(card?.laneId).toBe("qa");
-    expect(card?.laneSource).toBe("derived");
-    expect(card?.laneReason).toContain("unrecognized kanban.json lane");
   });
 
   it("derives cards with epic context and overlays", () => {
@@ -298,9 +267,22 @@ describe("kanbanBoard derivation", () => {
             progressPercent: 80,
             kanban: testKanbanMetadata({
               substate: "Failed guardrail — Needs operator",
-              deployTarget: "prod",
-              pr: "#1",
-              repos: ["repo-a", "repo-b"],
+              repositories: [
+                {
+                  name: "repo-a",
+                  baseBranch: "main",
+                  featureBranch: "feature-a",
+                  deployTarget: "prod",
+                  pullRequests: [{ number: 1, url: null, state: "open", ci: null, taskLink: null }],
+                },
+                {
+                  name: "repo-b",
+                  baseBranch: "main",
+                  featureBranch: "feature-b",
+                  deployTarget: null,
+                  pullRequests: [],
+                },
+              ],
             }),
           }),
         ],

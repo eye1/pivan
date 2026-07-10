@@ -1,6 +1,27 @@
-import type { GitRepoStatus, KanbanMetadata, MultiRepoGitStatus } from "../types";
+import type {
+  GitRepoStatus,
+  KanbanMetadata,
+  KanbanPullRequest,
+  KanbanRepository,
+  MultiRepoGitStatus,
+} from "../types";
+
+type KanbanBranchPrRecord = {
+  repoLabel: string;
+  baseBranch: string;
+  featureBranch: string;
+  pullRequests: Array<{
+    label: string;
+    href: string | null;
+    numberLabel: string;
+    stateLabel: string;
+    ciLabel: string;
+    taskLinkLabel: string;
+  }>;
+};
 
 export type KanbanBranchPrSnapshot = {
+  repositoryRecords: KanbanBranchPrRecord[];
   repoLabel: string;
   baseBranch: string;
   featureBranch: string;
@@ -26,92 +47,56 @@ function normalize(value: string | null | undefined) {
   return (value ?? "").trim();
 }
 
-function normalizeComparable(value: string | null | undefined) {
+function comparable(value: string | null | undefined) {
   return normalize(value).toLowerCase();
 }
 
-function normalizedRepoNames(metadata: KanbanMetadata | null) {
-  return (metadata?.repos ?? []).map(normalizeComparable).filter(Boolean);
+function pullRequestLabel(pr: KanbanPullRequest) {
+  return pr.url ?? (pr.number ? `#${pr.number}` : "PR recorded");
 }
 
-function metadataFeatureBranch(metadata: KanbanMetadata | null) {
-  const value = normalize(metadata?.featureBranch);
-  if (!value || value.toLowerCase() === "none" || value.toLowerCase() === "pending") return "";
-  return value;
-}
-
-function normalizedMetadataValue(value: string | null | undefined) {
-  const normalized = normalize(value);
-  if (!normalized || normalized.toLowerCase() === "none") return "";
-  return normalized;
-}
-
-function metadataPr(metadata: KanbanMetadata | null) {
-  return normalizedMetadataValue(metadata?.prUrl) || normalizedMetadataValue(metadata?.pr);
-}
-
-function metadataPrNumber(metadata: KanbanMetadata | null, prValue: string) {
-  const explicit = normalizedMetadataValue(metadata?.prNumber);
-  if (explicit) return explicit.startsWith("#") ? explicit : `#${explicit}`;
-  const match = /(?:pull\/|#)(\d+)\b/.exec(prValue);
-  return match ? `#${match[1]}` : "";
-}
-
-function metadataPrState(metadata: KanbanMetadata | null) {
-  return normalizedMetadataValue(metadata?.prState);
-}
-
-function metadataPrCi(metadata: KanbanMetadata | null) {
-  return normalizedMetadataValue(metadata?.prCi);
-}
-
-function metadataPrTaskLink(metadata: KanbanMetadata | null) {
-  return normalizedMetadataValue(metadata?.prTaskLink);
-}
-
-function firstRecordedRepo(metadata: KanbanMetadata | null) {
-  return normalize(metadata?.repos?.[0]) || "—";
-}
-
-function isPrUrl(value: string) {
-  return /^https?:\/\//i.test(value);
-}
-
-function prState(value: string, explicitState: string, explicitCi: string) {
-  if (!value) return { label: "No PR recorded", href: null };
-  if (value.toLowerCase() === "pending") return { label: "PR pending", href: null };
-  const stateParts = [explicitState, explicitCi ? `CI ${explicitCi}` : null].filter(
-    (part): part is string => Boolean(part),
+function pullRequestState(pr: KanbanPullRequest) {
+  const parts = [pr.state, pr.ci ? `CI ${pr.ci}` : null].filter((part): part is string =>
+    Boolean(part),
   );
-  const label = stateParts.length > 0 ? `PR recorded · ${stateParts.join(" · ")}` : "PR recorded";
-  if (isPrUrl(value)) return { label, href: value };
-  if (/^#\d+/.test(value)) return { label, href: null };
+  return parts.length ? `PR recorded · ${parts.join(" · ")}` : "PR recorded";
+}
+
+function repositoryRecord(repo: KanbanRepository): KanbanBranchPrRecord {
   return {
-    label:
-      stateParts.length > 0
-        ? `PR metadata recorded · ${stateParts.join(" · ")}`
-        : "PR metadata recorded",
-    href: null,
+    repoLabel: repo.name,
+    baseBranch: repo.baseBranch ?? "—",
+    featureBranch: repo.featureBranch ?? "—",
+    pullRequests: repo.pullRequests.map((pr) => ({
+      label: pullRequestLabel(pr),
+      href: pr.url,
+      numberLabel: pr.number ? `#${pr.number}` : "—",
+      stateLabel: pullRequestState(pr),
+      ciLabel: pr.ci ?? "—",
+      taskLinkLabel: pr.taskLink ?? "—",
+    })),
   };
 }
 
-function repoMatches(status: GitRepoStatus, repoNames: string[]) {
-  if (repoNames.length === 0) return false;
-  const candidates = [status.repoName, status.displayName].map(normalizeComparable);
-  return repoNames.some((repoName) => candidates.includes(repoName));
+function repoMatches(status: GitRepoStatus, repo: KanbanRepository) {
+  const repoName = comparable(repo.name).split("/").pop() ?? "";
+  return [status.repoName, status.displayName]
+    .map(comparable)
+    .some((candidate) => candidate === repoName || candidate === comparable(repo.name));
 }
 
-function scoreStatus(status: GitRepoStatus, repoNames: string[], featureBranch: string) {
-  if (!repoMatches(status, repoNames)) return -1;
+function scoreStatus(status: GitRepoStatus, repositories: KanbanRepository[]) {
+  const matches = repositories.filter((repo) => repoMatches(status, repo));
+  if (!matches.length) return -1;
   let score = 10;
   if (status.rootKind === "feature-worktree") score += 20;
   if (status.rootKind === "canonical-clone") score += 10;
   if (status.rootKind === "harness-control") score += 5;
-  const branch = normalizeComparable(status.branch);
-  const worktreeName = normalizeComparable(status.worktreeName);
-  const feature = normalizeComparable(featureBranch);
-  if (feature && (branch === feature || worktreeName === feature)) score += 50;
-  if (feature && branch && branch !== feature && worktreeName !== feature) score -= 15;
+  const branch = comparable(status.branch);
+  const worktreeName = comparable(status.worktreeName);
+  const features = matches.map((repo) => comparable(repo.featureBranch)).filter(Boolean);
+  if (features.some((feature) => branch === feature || worktreeName === feature)) score += 50;
+  else if (features.length && branch) score -= 15;
   return score;
 }
 
@@ -119,18 +104,14 @@ function findBestKanbanGitStatus(
   metadata: KanbanMetadata | null,
   allReposGitStatus: MultiRepoGitStatus | null | undefined,
 ) {
-  const statuses = allReposGitStatus ?? [];
-  const repoNames = normalizedRepoNames(metadata);
-  const featureBranch = metadataFeatureBranch(metadata);
+  const repositories = metadata?.repositories ?? [];
   let best: { status: GitRepoStatus; score: number } | null = null;
-
-  for (const status of statuses) {
-    const score = scoreStatus(status, repoNames, featureBranch);
+  for (const status of allReposGitStatus ?? []) {
+    const score = scoreStatus(status, repositories);
     if (score < 0) continue;
     if (!best || score > best.score) best = { status, score };
   }
-
-  return best ? best.status : null;
+  return best?.status ?? null;
 }
 
 function formatAheadBehind(status: GitRepoStatus | null) {
@@ -142,12 +123,14 @@ function formatAheadBehind(status: GitRepoStatus | null) {
 }
 
 function confidenceLabel(metadata: KanbanMetadata | null, status: GitRepoStatus | null) {
-  const repo = firstRecordedRepo(metadata);
-  const feature = metadataFeatureBranch(metadata);
+  const repositories = metadata?.repositories ?? [];
+  const repoLabel = repositories.map((repo) => repo.name).join("; ") || "—";
+  const matchingRepo = status ? repositories.find((repo) => repoMatches(status, repo)) : null;
+  const feature = matchingRepo?.featureBranch ?? null;
   if (!status) {
     return feature
-      ? `No dirty git root matched ${repo}/${feature}; branch state is manual or clean but unconfirmed.`
-      : `No dirty git root matched ${repo}; branch state is manual or clean but unconfirmed.`;
+      ? `No git root matched ${repoLabel}/${feature}; branch state is manual or clean but unconfirmed.`
+      : `No git root matched ${repoLabel}; branch state is manual or clean but unconfirmed.`;
   }
   if (feature && (status.branch === feature || status.worktreeName === feature)) {
     return `Matched recorded feature branch in ${status.rootKindLabel}.`;
@@ -158,33 +141,68 @@ function confidenceLabel(metadata: KanbanMetadata | null, status: GitRepoStatus 
   return `Matched repo ${status.displayName}; no feature branch recorded in kanban.json.`;
 }
 
+function labeledValues(
+  repositories: KanbanRepository[],
+  getValue: (repo: KanbanRepository) => string | null,
+) {
+  const values = repositories.flatMap((repo) => {
+    const value = getValue(repo);
+    return value ? [{ repo: repo.name, value }] : [];
+  });
+  if (values.length === 1) return values[0].value;
+  return values.map(({ repo, value }) => `${repo}: ${value}`).join("; ");
+}
+
 export function buildKanbanBranchPrSnapshot(
   metadata: KanbanMetadata | null,
   allReposGitStatus: MultiRepoGitStatus | null | undefined,
 ): KanbanBranchPrSnapshot {
+  const repositories = metadata?.repositories ?? [];
+  const repositoryRecords = repositories.map(repositoryRecord);
+  const pullRequests = repositories.flatMap((repo) =>
+    repo.pullRequests.map((pr) => ({ repo: repo.name, pr })),
+  );
   const status = findBestKanbanGitStatus(metadata, allReposGitStatus);
-  const pr = metadataPr(metadata);
-  const prNumber = metadataPrNumber(metadata, pr);
-  const prStateValue = metadataPrState(metadata);
-  const prCi = metadataPrCi(metadata);
-  const taskLink = metadataPrTaskLink(metadata);
-  const prInfo = prState(pr, prStateValue, prCi);
   const dirtyFileCount = status?.files.length ?? null;
-  const dirtyTone = status ? "dirty" : "unknown";
+  const dirtyTone = status ? (status.files.length ? "dirty" : "clean") : "unknown";
   const dirtyStateLabel = status
-    ? `${status.files.length} dirty ${status.files.length === 1 ? "file" : "files"}`
-    : "No dirty root matched in current scan";
+    ? status.files.length
+      ? `${status.files.length} dirty ${status.files.length === 1 ? "file" : "files"}`
+      : "Working tree clean"
+    : "No git root matched in current scan";
+  const singlePr = pullRequests.length === 1 ? pullRequests[0].pr : null;
 
   return {
-    repoLabel: firstRecordedRepo(metadata),
-    baseBranch: normalize(metadata?.baseBranch) || "—",
-    featureBranch: metadataFeatureBranch(metadata) || "—",
-    prLabel: pr || "—",
-    prHref: prInfo.href,
-    prNumberLabel: prNumber || "—",
-    prStateLabel: prInfo.label,
-    prCiLabel: prCi || "—",
-    prTaskLinkLabel: taskLink || "—",
+    repositoryRecords,
+    repoLabel: repositories.map((repo) => repo.name).join("; ") || "—",
+    baseBranch: labeledValues(repositories, (repo) => repo.baseBranch) || "—",
+    featureBranch: labeledValues(repositories, (repo) => repo.featureBranch) || "—",
+    prLabel: singlePr
+      ? pullRequestLabel(singlePr)
+      : pullRequests.length
+        ? `${pullRequests.length} PRs across ${new Set(pullRequests.map(({ repo }) => repo)).size} repos`
+        : "—",
+    prHref: singlePr?.url ?? null,
+    prNumberLabel:
+      labeledValues(repositories, (repo) => {
+        const values = repo.pullRequests.flatMap((pr) => (pr.number ? [`#${pr.number}`] : []));
+        return values.join(", ") || null;
+      }) || "—",
+    prStateLabel: singlePr
+      ? pullRequestState(singlePr)
+      : pullRequests.length
+        ? `${pullRequests.length} PRs recorded`
+        : "No PR recorded",
+    prCiLabel:
+      labeledValues(repositories, (repo) => {
+        const values = repo.pullRequests.flatMap((pr) => (pr.ci ? [pr.ci] : []));
+        return values.join(", ") || null;
+      }) || "—",
+    prTaskLinkLabel:
+      labeledValues(repositories, (repo) => {
+        const values = repo.pullRequests.flatMap((pr) => (pr.taskLink ? [pr.taskLink] : []));
+        return values.join(", ") || null;
+      }) || "—",
     dirtyStateLabel,
     dirtyTone,
     dirtyFileCount,

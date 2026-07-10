@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""JSON Kanban state transition helper for one-session Pivan runs.
-
-This helper edits canonical `kanban.json` metadata fields and appends one
-transition-history object. It does not decide whether a task may close; the
-read-only terminal verifier remains the lifecycle gate.
-"""
-
+"""Update schemaVersion 1 Pivan Kanban state and append a typed transition."""
 from __future__ import annotations
 
 import argparse
@@ -28,6 +22,8 @@ PHASE_DEFAULTS = {
     "blocked": ("Review/PR", "Blocked", "blocked"),
     "done": ("Done", "Done evidence pending", "succeeded"),
 }
+TIMESTAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:Z|[+-]\d{2}:\d{2})$")
+PR_URL_RE = re.compile(r"^https://github\.com/[^/]+/[^/]+/pull/(\d+)$")
 
 
 @dataclass(frozen=True)
@@ -42,11 +38,44 @@ def normalize_single_line(value: str | None) -> str:
 
 
 def timestamp() -> str:
-    return datetime.now().strftime("%Y-%m-%d %H:%M")
+    return datetime.now().astimezone().isoformat(timespec="seconds")
+
+
+def canonical_timestamp(value: str) -> str:
+    if TIMESTAMP_RE.fullmatch(value):
+        return value
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2} \d{2}:\d{2}", value):
+        return value.replace(" ", "T") + ":00Z"
+    raise SystemExit(f"timestamp must be ISO-8601 with timezone, got {value!r}")
+
+
+def empty_scheduler() -> dict[str, Any]:
+    return {
+        "runState": None,
+        "runId": None,
+        "attempt": None,
+        "controller": None,
+        "taskPath": None,
+        "version": None,
+        "piSession": None,
+        "piSessionName": None,
+        "piSessionPath": None,
+        "continuationOf": None,
+        "executionModel": None,
+        "sessionCostUsd": None,
+        "started": None,
+        "deadline": None,
+        "lastHeartbeat": None,
+        "pauseRequested": None,
+        "stopRequested": None,
+        "stopReason": None,
+        "lastOutcome": None,
+    }
 
 
 def empty_metadata() -> dict[str, Any]:
     return {
+        "schemaVersion": 1,
         "modeType": None,
         "autonomyLevel": None,
         "ownerSession": None,
@@ -57,20 +86,11 @@ def empty_metadata() -> dict[str, Any]:
         "stopConditions": [],
         "lanePersona": None,
         "hitlGates": None,
-        "currentLane": None,
-        "substate": None,
+        "currentLane": "Coding",
+        "substate": "Ready",
         "returnCount": None,
         "targetReturnLane": None,
-        "repos": [],
-        "baseBranch": None,
-        "featureBranch": None,
-        "pr": None,
-        "prNumber": None,
-        "prUrl": None,
-        "prState": None,
-        "prCi": None,
-        "prTaskLink": None,
-        "deployTarget": None,
+        "repositories": [],
         "guardrails": [],
         "handoffNextAction": None,
         "handoffResumePrompt": None,
@@ -79,19 +99,61 @@ def empty_metadata() -> dict[str, Any]:
         "pushback": None,
         "scheduler": None,
         "warnings": [],
+        "historicalExecutionEvidence": [],
+    }
+
+
+def normalize_pull_request(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise SystemExit("pull-request JSON must be an object")
+    expected = {"number", "url", "state", "ci", "taskLink"}
+    if set(raw) != expected:
+        raise SystemExit(f"pull-request JSON keys must be {sorted(expected)}")
+    number = raw["number"]
+    if number is not None and (not isinstance(number, int) or number < 1):
+        raise SystemExit("pull-request number must be a positive integer or null")
+    url = raw["url"]
+    if url is not None and (not isinstance(url, str) or not PR_URL_RE.fullmatch(url)):
+        raise SystemExit("pull-request URL must be a canonical GitHub PR URL or null")
+    return {key: raw[key] for key in ("number", "url", "state", "ci", "taskLink")}
+
+
+def normalize_repository(raw: Any) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        raise SystemExit("repository JSON must be an object")
+    expected = {"name", "baseBranch", "featureBranch", "deployTarget", "pullRequests"}
+    if set(raw) != expected:
+        raise SystemExit(f"repository JSON keys must be {sorted(expected)}")
+    if not isinstance(raw["name"], str) or not raw["name"].strip():
+        raise SystemExit("repository name must be non-empty")
+    if not isinstance(raw["pullRequests"], list):
+        raise SystemExit("repository pullRequests must be an array")
+    return {
+        "name": raw["name"],
+        "baseBranch": raw["baseBranch"],
+        "featureBranch": raw["featureBranch"],
+        "deployTarget": raw["deployTarget"],
+        "pullRequests": [normalize_pull_request(item) for item in raw["pullRequests"]],
     }
 
 
 def normalize_metadata(raw: Any) -> dict[str, Any]:
-    metadata = empty_metadata()
-    if isinstance(raw, dict):
-        metadata.update(raw)
-    metadata["repos"] = [str(value) for value in metadata.get("repos") or [] if str(value).strip()]
-    metadata["guardrails"] = list(metadata.get("guardrails") or [])
-    metadata["transitions"] = list(metadata.get("transitions") or [])
-    metadata["warnings"] = list(metadata.get("warnings") or [])
-    if not isinstance(metadata.get("scheduler"), dict):
-        metadata["scheduler"] = {}
+    if not isinstance(raw, dict) or raw.get("schemaVersion") != 1:
+        raise SystemExit("legacy or malformed kanban.json requires rh-kanban-json-migrate.py")
+    expected = set(empty_metadata())
+    if set(raw) != expected:
+        raise SystemExit(
+            f"kanban.json schema drift: missing={sorted(expected-set(raw))}, extra={sorted(set(raw)-expected)}"
+        )
+    metadata = dict(raw)
+    metadata["repositories"] = [normalize_repository(item) for item in raw["repositories"]]
+    for key in ("guardrails", "transitions", "warnings", "historicalExecutionEvidence"):
+        if not isinstance(metadata[key], list):
+            raise SystemExit(f"kanban.json {key} must be an array")
+    if metadata["scheduler"] is not None:
+        if not isinstance(metadata["scheduler"], dict) or set(metadata["scheduler"]) != set(empty_scheduler()):
+            raise SystemExit("kanban.json scheduler does not match schemaVersion 1")
+        metadata["scheduler"] = dict(metadata["scheduler"])
     return metadata
 
 
@@ -104,7 +166,7 @@ def resolve_kanban_path(path: Path) -> Path:
         return path / "kanban.json"
     versions = sorted(
         (candidate for candidate in path.glob("v*") if candidate.is_dir()),
-        key=lambda p: int(p.name[1:]) if p.name[1:].isdigit() else -1,
+        key=lambda candidate: int(candidate.name[1:]) if candidate.name[1:].isdigit() else -1,
     )
     if not versions:
         raise SystemExit(f"could not find kanban.json or vN directory under {path}")
@@ -112,8 +174,6 @@ def resolve_kanban_path(path: Path) -> Path:
 
 
 def read_metadata(path: Path) -> dict[str, Any]:
-    if not path.exists():
-        return normalize_metadata({})
     try:
         return normalize_metadata(json.loads(path.read_text()))
     except json.JSONDecodeError as error:
@@ -121,7 +181,8 @@ def read_metadata(path: Path) -> dict[str, Any]:
 
 
 def write_metadata(path: Path, metadata: dict[str, Any]) -> None:
-    path.write_text(json.dumps(normalize_metadata(metadata), indent=2, ensure_ascii=False) + "\n")
+    normalized = normalize_metadata(metadata)
+    path.write_text(json.dumps(normalized, indent=2, ensure_ascii=False) + "\n")
 
 
 def find_harness_workspace(path: Path) -> Path:
@@ -129,7 +190,7 @@ def find_harness_workspace(path: Path) -> Path:
     if current.is_file():
         current = current.parent
     for candidate in [current, *current.parents]:
-        if (candidate / "epics").is_dir() and (candidate / "scripts" / "agent" / "rh-sync-progress.py").is_file():
+        if (candidate / "epics").is_dir() and (candidate / "scripts/agent/rh-sync-progress.py").is_file():
             return candidate
     raise SystemExit(f"could not find Pivan harness workspace for {path}")
 
@@ -138,12 +199,9 @@ def task_identity_from_kanban(kanban_path: Path) -> tuple[Path, str, str]:
     version_dir = kanban_path.resolve().parent
     task_dir = version_dir.parent
     epic_dir = task_dir.parent
-    if not re.match(r"^T\d{3,4}-", task_dir.name):
-        raise SystemExit(f"could not derive task directory from {kanban_path}")
-    if not re.match(r"^E\d{4}-", epic_dir.name):
-        raise SystemExit(f"could not derive epic directory from {kanban_path}")
-    workspace = find_harness_workspace(epic_dir)
-    return workspace, epic_dir.name, task_dir.name.split("-", 1)[0]
+    if not re.match(r"^T\d{3,4}-", task_dir.name) or not re.match(r"^E\d{4}-", epic_dir.name):
+        raise SystemExit(f"could not derive task identity from {kanban_path}")
+    return find_harness_workspace(epic_dir), epic_dir.name, task_dir.name.split("-", 1)[0]
 
 
 def sync_index_row_on_done(kanban_path: Path) -> None:
@@ -175,28 +233,55 @@ def parse_transition(args: argparse.Namespace) -> Transition:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Update Pivan kanban.json lane/scheduler state safely.")
-    parser.add_argument("path", type=Path, help="task directory, vN directory, or kanban.json")
-    parser.add_argument("--phase", choices=sorted(PHASE_DEFAULTS), help="common one-session phase preset")
-    parser.add_argument("--lane", help="explicit Current lane override")
-    parser.add_argument("--substate", help="explicit Lane Substate override")
-    parser.add_argument("--run-state", help="explicit Scheduler Run state override")
-    parser.add_argument("--next-action", required=True, help="Handoff Next action")
-    parser.add_argument("--evidence", required=True, help="Handoff Evidence")
-    parser.add_argument("--last-outcome", help="Scheduler Last outcome; defaults to evidence")
-    parser.add_argument("--repo", dest="repos", action="append", help="Repo(s) value; repeat or comma-separate")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("path", type=Path)
+    parser.add_argument("--phase", choices=sorted(PHASE_DEFAULTS))
+    parser.add_argument("--lane")
+    parser.add_argument("--substate")
+    parser.add_argument("--run-state")
+    parser.add_argument("--next-action", required=True)
+    parser.add_argument("--evidence", required=True)
+    parser.add_argument("--last-outcome")
+    parser.add_argument("--repo", dest="repos", action="append", help="ensure one repository record; repeatable")
+    parser.add_argument("--repository-json", action="append", default=[], help="upsert one complete repository JSON object")
     parser.add_argument("--base-branch")
     parser.add_argument("--feature-branch")
-    parser.add_argument("--pr")
-    parser.add_argument("--pr-number")
+    parser.add_argument("--deploy-target")
+    parser.add_argument("--pr-number", type=int)
     parser.add_argument("--pr-url")
     parser.add_argument("--pr-state")
     parser.add_argument("--pr-ci")
     parser.add_argument("--pr-task-link")
+    parser.add_argument("--pull-request-json", action="append", default=[], help="upsert JSON with repository plus canonical PR fields")
     parser.add_argument("--resume-prompt")
-    parser.add_argument("--transition-note", help="transition history reason; defaults to last outcome/evidence")
+    parser.add_argument("--transition-note")
     parser.add_argument("--timestamp", default=timestamp())
     return parser
+
+
+def ensure_repository(metadata: dict[str, Any], name: str) -> dict[str, Any]:
+    for repository in metadata["repositories"]:
+        if repository["name"] == name:
+            return repository
+    repository = {
+        "name": name,
+        "baseBranch": None,
+        "featureBranch": None,
+        "deployTarget": None,
+        "pullRequests": [],
+    }
+    metadata["repositories"].append(repository)
+    return repository
+
+
+def upsert_pull_request(repository: dict[str, Any], pull_request: dict[str, Any]) -> None:
+    for index, existing in enumerate(repository["pullRequests"]):
+        if (pull_request["url"] and existing["url"] == pull_request["url"]) or (
+            pull_request["number"] and existing["number"] == pull_request["number"]
+        ):
+            repository["pullRequests"][index] = pull_request
+            return
+    repository["pullRequests"].append(pull_request)
 
 
 def main() -> int:
@@ -204,44 +289,72 @@ def main() -> int:
     transition = parse_transition(args)
     kanban_path = resolve_kanban_path(args.path)
     metadata = read_metadata(kanban_path)
-    previous_lane = metadata.get("currentLane") or "unknown"
+    previous_lane = metadata["currentLane"]
+    at = canonical_timestamp(args.timestamp)
     outcome = normalize_single_line(args.last_outcome or args.evidence)
 
-    metadata["lastUpdated"] = args.timestamp
+    metadata["lastUpdated"] = at
     metadata["currentLane"] = transition.lane
     metadata["substate"] = transition.substate
-    scheduler = metadata.setdefault("scheduler", {})
+    scheduler = metadata["scheduler"] if isinstance(metadata["scheduler"], dict) else empty_scheduler()
     scheduler["runState"] = transition.run_state
-    scheduler["lastHeartbeat"] = args.timestamp
+    scheduler["lastHeartbeat"] = at
     scheduler["lastOutcome"] = outcome
+    metadata["scheduler"] = scheduler
     metadata["handoffNextAction"] = args.next_action
     metadata["handoffEvidence"] = args.evidence
     if args.resume_prompt:
         metadata["handoffResumePrompt"] = args.resume_prompt
 
-    repo_values: list[str] = []
-    for value in args.repos or []:
-        repo_values.extend(part.strip() for part in value.split(",") if part.strip())
-    if repo_values:
-        metadata["repos"] = repo_values
-    for attr, key in [
-        ("base_branch", "baseBranch"),
-        ("feature_branch", "featureBranch"),
-        ("pr", "pr"),
-        ("pr_number", "prNumber"),
-        ("pr_url", "prUrl"),
-        ("pr_state", "prState"),
-        ("pr_ci", "prCi"),
-        ("pr_task_link", "prTaskLink"),
-    ]:
-        value = getattr(args, attr)
-        if value:
-            metadata[key] = value
+    for name in args.repos or []:
+        ensure_repository(metadata, name)
+    for raw in args.repository_json:
+        repository = normalize_repository(json.loads(raw))
+        current = ensure_repository(metadata, repository["name"])
+        current.update(repository)
+
+    scalar_repo_fields = any((args.base_branch, args.feature_branch, args.deploy_target))
+    scalar_pr_fields = any((args.pr_number, args.pr_url, args.pr_state, args.pr_ci, args.pr_task_link))
+    target_name = args.repos[0] if args.repos and len(args.repos) == 1 else None
+    if (scalar_repo_fields or scalar_pr_fields) and target_name is None and len(metadata["repositories"]) == 1:
+        target_name = metadata["repositories"][0]["name"]
+    if scalar_repo_fields or scalar_pr_fields:
+        if target_name is None:
+            raise SystemExit("scalar branch/PR flags require exactly one --repo target")
+        target = ensure_repository(metadata, target_name)
+        if args.base_branch:
+            target["baseBranch"] = args.base_branch
+        if args.feature_branch:
+            target["featureBranch"] = args.feature_branch
+        if args.deploy_target:
+            target["deployTarget"] = args.deploy_target
+        if scalar_pr_fields:
+            url_number = PR_URL_RE.fullmatch(args.pr_url or "")
+            number = args.pr_number or (int(url_number.group(1)) if url_number else None)
+            upsert_pull_request(target, normalize_pull_request({
+                "number": number,
+                "url": args.pr_url,
+                "state": args.pr_state,
+                "ci": args.pr_ci,
+                "taskLink": args.pr_task_link,
+            }))
+
+    for raw in args.pull_request_json:
+        value = json.loads(raw)
+        if not isinstance(value, dict) or "repository" not in value:
+            raise SystemExit("pull-request JSON requires a repository field")
+        repository_name = value.pop("repository")
+        if not isinstance(repository_name, str) or not repository_name:
+            raise SystemExit("pull-request repository must be non-empty")
+        upsert_pull_request(ensure_repository(metadata, repository_name), normalize_pull_request(value))
 
     note = normalize_single_line(args.transition_note or outcome)
-    metadata.setdefault("transitions", []).append(
-        {"raw": f"{args.timestamp} — {previous_lane} → {transition.lane} — {note}"}
-    )
+    metadata["transitions"].append({
+        "at": at,
+        "fromLane": previous_lane,
+        "toLane": transition.lane,
+        "reason": note,
+    })
     write_metadata(kanban_path, metadata)
     if transition.lane == "Done":
         sync_index_row_on_done(kanban_path)

@@ -204,11 +204,26 @@ function renderCockpitWithAiActivity(activityLog: unknown[]) {
 
 function kanbanMetadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
   return makeKanbanMetadata({
-    featureBranch: "e0007-t347-cockpit-details-tab-kanban-reuse",
+    repositories: [
+      {
+        name: "repohub-gui",
+        baseBranch: "main",
+        featureBranch: "e0007-t347-cockpit-details-tab-kanban-reuse",
+        deployTarget: null,
+        pullRequests: [],
+      },
+    ],
     handoffNextAction: "Keep implementing the Cockpit Details tab.",
     handoffResumePrompt: "Resume T347 from the live cockpit.",
     handoffEvidence: "Trace entry 09:00.",
-    transitions: [{ raw: "2026-06-20 — Coding → Coding — Running." }],
+    transitions: [
+      {
+        at: "2026-06-20T09:00:00Z",
+        fromLane: "Coding",
+        toLane: "Coding",
+        reason: "Running.",
+      },
+    ],
     ...overrides,
   });
 }
@@ -484,26 +499,13 @@ describe("TaskCockpitPane — with data", () => {
         ?.classList.contains("kanban-detail-field-wide"),
     ).toBe(true);
     expect(detail.textContent).toContain("Review and branch context");
-    expect(detail.textContent).toContain("Repo");
-    expect(detail.textContent).toContain("Base branch");
-    const featureBranchLabel = within(detail).getByText("Feature branch");
-    const taskBacklinkLabel = within(detail).getByText("Task backlink in PR");
-    expect(detail.textContent).toContain("Feature branch");
-    expect(detail.textContent).toContain("Task backlink in PR");
-    expect(
-      Boolean(
-        taskBacklinkLabel.compareDocumentPosition(featureBranchLabel) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      ),
-    ).toBe(true);
+    expect(within(detail).getByLabelText("Repository branch context")).toBeTruthy();
+    expect(detail.textContent).toContain("repohub-gui");
+    expect(detail.textContent).toContain(
+      "base main · feature e0007-t347-cockpit-details-tab-kanban-reuse",
+    );
     expect(detail.textContent).not.toContain("Dirty state");
     expect(detail.textContent).toContain("e0007-t347-cockpit-details-tab-kanban-reuse");
-    expect(
-      within(detail)
-        .getByText("Feature branch")
-        .closest(".kanban-detail-field")
-        ?.classList.contains("kanban-detail-field-noisy"),
-    ).toBe(true);
     expect(detail.textContent).not.toContain("Advanced branch diagnostics");
     expect(detail.textContent).not.toContain("Deploy target");
     expect(detail.textContent).not.toContain("Target confidence");

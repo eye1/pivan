@@ -37,11 +37,23 @@ function workspaceWithTrackedPr(): WorkspaceSummary {
         progressPercent: 70,
         kanban: {
           currentLane: "Review/PR",
-          featureBranch: "feature",
-          prUrl: "https://github.com/acme/repo/pull/7",
-          prNumber: "#7",
-          prState: "open",
-          prCi: "pending",
+          repositories: [
+            {
+              name: "repohub-gui",
+              baseBranch: "main",
+              featureBranch: "feature",
+              deployTarget: null,
+              pullRequests: [
+                {
+                  number: 7,
+                  url: "https://github.com/acme/repo/pull/7",
+                  state: "open",
+                  ci: "pending",
+                  taskLink: null,
+                },
+              ],
+            },
+          ],
         },
       }),
     ],

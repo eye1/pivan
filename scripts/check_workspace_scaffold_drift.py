@@ -13,7 +13,12 @@ import argparse
 import sys
 from pathlib import Path
 
-REQUIRED_ROOT_FILES = {"AGENTS.md", ".gitignore"}
+REQUIRED_ROOT_FILES = {
+    "AGENTS.md",
+    ".gitignore",
+    "docs/kanban.schema.json",
+    "docs/kanban-json-schema.md",
+}
 REQUIRED_PREFIXES = (
     ".agents/",
     ".githooks/",
@@ -29,6 +34,8 @@ INSPECTED_EXTRA_PREFIXES = (
     "scripts/bootstrap",
     "scripts/ci",
     "scripts/hygiene",
+    "docs/kanban.schema.json",
+    "docs/kanban-json-schema.md",
 )
 INTENTIONAL_TEMPLATE_VARIANCE = (
     "README.md",

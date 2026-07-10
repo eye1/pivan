@@ -4,24 +4,18 @@ import {
   validateKanbanTransitionRequest,
   type KanbanTransitionRequest,
 } from "../lib/kanbanTransition";
-import { makeTaskSummary } from "./factories";
 import type { KanbanMetadata } from "../types";
+import { makeKanbanMetadata, makeTaskSummary } from "./factories";
 
 function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
-  return {
+  return makeKanbanMetadata({
     modeType: "Hybrid",
     autonomyLevel: "A2",
     ownerSession: "pi",
-    lastUpdated: "2026-06-03 20:00",
+    lastUpdated: "2026-06-03T20:00:00Z",
     currentLane: "QA",
     substate: "Running",
     returnCount: 1,
-    targetReturnLane: null,
-    repos: ["repohub-gui"],
-    baseBranch: "origin/main",
-    featureBranch: "e0007-test",
-    pr: "#1",
-    deployTarget: "none",
     guardrails: [
       {
         label: "Tests passed",
@@ -36,12 +30,8 @@ function metadata(overrides: Partial<KanbanMetadata> = {}): KanbanMetadata {
     handoffNextAction: "Run tests.",
     handoffResumePrompt: "Resume QA.",
     handoffEvidence: "trace.md",
-    transitions: [],
-    pushback: null,
-    scheduler: null,
-    warnings: [],
     ...overrides,
-  };
+  });
 }
 
 const baseRequest: KanbanTransitionRequest = {
@@ -50,54 +40,32 @@ const baseRequest: KanbanTransitionRequest = {
 };
 
 describe("kanbanTransition", () => {
-  it("updates kanban lane, preserves handoff fields, derives substate, and traces transition", () => {
+  it("updates canonical JSON, preserves handoff fields, and appends a typed transition", () => {
     const task = makeTaskSummary({ id: "T143", slug: "transition-workflow" });
-    const existingKanban = `# Kanban Metadata — T143
-
-## Mode
-
-**Type:** Hybrid
-**Last updated:** 2026-06-03 20:00
-
-## Lane
-
-**Current lane:** QA
-**Substate:** Running
-**Return count:** 1
-**Target return lane:** none
-
-## Handoff
-
-**Next action:** Run tests.
-**Resume prompt:** Resume QA.
-**Evidence:** trace.md
-
-## Transitions
-`;
-
     const result = buildKanbanTransitionFiles({
       task,
       metadata: metadata(),
-      existingKanbanContent: existingKanban,
+      existingKanbanContent: JSON.stringify(metadata()),
       existingTraceContent: "# Trace\n",
       request: baseRequest,
       timestamp: "2026-06-04 12:00",
     });
+    const kanban = JSON.parse(result.kanbanContent) as KanbanMetadata;
 
-    expect(result.kanbanContent).toContain("**Current lane:** Review/PR");
-    expect(result.kanbanContent).toContain("**Substate:** Ready");
-    expect(result.kanbanContent).toContain("**Return count:** 1");
-    expect(result.kanbanContent).toContain("**Next action:** Run tests.");
-    expect(result.kanbanContent).toContain(
-      "- 2026-06-04 12:00 — QA → Review/PR — Guardrails passed.",
-    );
+    expect(kanban.currentLane).toBe("Review/PR");
+    expect(kanban.substate).toBe("Ready");
+    expect(kanban.returnCount).toBe(1);
+    expect(kanban.handoffNextAction).toBe("Run tests.");
+    expect(kanban.transitions[kanban.transitions.length - 1]).toEqual({
+      at: "2026-06-04T12:00:00Z",
+      fromLane: "QA",
+      toLane: "Review/PR",
+      reason: "Guardrails passed.",
+    });
     expect(result.traceContent).toContain("### 2026-06-04 12:00 — Kanban transition");
-    expect(result.traceContent).toContain("- Derived substate: Ready");
-    expect(result.traceContent).not.toContain("Handoff next action");
   });
 
   it("requires and writes structured pushback for return transitions", () => {
-    const task = makeTaskSummary({ id: "T143", slug: "transition-workflow" });
     const request: KanbanTransitionRequest = {
       ...baseRequest,
       targetLane: "Coding",
@@ -111,22 +79,21 @@ describe("kanbanTransition", () => {
         returnCriteria: "Close frees the rail space.",
       },
     };
-
     expect(validateKanbanTransitionRequest("QA", request)).toEqual([]);
     const result = buildKanbanTransitionFiles({
-      task,
+      task: makeTaskSummary({ id: "T143", slug: "transition-workflow" }),
       metadata: metadata({ currentLane: "QA", returnCount: 1 }),
       existingKanbanContent: null,
       existingTraceContent: "# Trace\n",
       request,
       timestamp: "2026-06-04 12:10",
     });
+    const kanban = JSON.parse(result.kanbanContent) as KanbanMetadata;
 
     expect(result.isReturnTransition).toBe(true);
-    expect(result.kanbanContent).toContain("**Return count:** 2");
-    expect(result.kanbanContent).toContain("**Target return lane:** Coding");
-    expect(result.kanbanContent).toContain("## Pushback");
-    expect(result.kanbanContent).toContain("**Failed check:** Dev smoke");
+    expect(kanban.returnCount).toBe(2);
+    expect(kanban.targetReturnLane).toBe("Coding");
+    expect(kanban.pushback?.failedCheck).toBe("Dev smoke");
     expect(result.traceContent).toContain("- Structured pushback: failed check `Dev smoke`");
   });
 
@@ -152,44 +119,32 @@ describe("kanbanTransition", () => {
       reason: "Review requested changes.",
       pushback: undefined,
     });
-
     expect(errors).toContain("Enter failed check.");
     expect(errors).toContain("Enter return criteria.");
   });
 
-  it("writes parser-compatible fallback handoff fields when older metadata is missing them", () => {
-    const task = makeTaskSummary({ id: "T143", slug: "transition-workflow" });
+  it("writes canonical fallback handoff fields when metadata is missing them", () => {
+    const existing = metadata({
+      currentLane: "Coding",
+      handoffNextAction: null,
+      handoffResumePrompt: null,
+      handoffEvidence: null,
+    });
     const result = buildKanbanTransitionFiles({
-      task,
-      metadata: metadata({
-        currentLane: "Coding",
-        handoffNextAction: null,
-        handoffResumePrompt: null,
-        handoffEvidence: null,
-      }),
-      existingKanbanContent: `# Kanban Metadata — T143
-
-## Lane
-
-**Current lane:** Coding
-**Substate:** Running
-
-## Transitions
-`,
+      task: makeTaskSummary({ id: "T143", slug: "transition-workflow" }),
+      metadata: existing,
+      existingKanbanContent: JSON.stringify(existing),
       existingTraceContent: "# Trace\n",
       request: { targetLane: "QA", reason: "Implementation ready for guardrails." },
       timestamp: "2026-06-04 12:20",
     });
+    const kanban = JSON.parse(result.kanbanContent) as KanbanMetadata;
 
-    expect(result.kanbanContent).toContain("**Substate:** Ready");
-    expect(result.kanbanContent).toContain(
-      "**Next action:** Continue QA after transition: Implementation ready for guardrails.",
+    expect(kanban.substate).toBe("Ready");
+    expect(kanban.handoffNextAction).toBe(
+      "Continue QA after transition: Implementation ready for guardrails.",
     );
-    expect(result.kanbanContent).toContain(
-      "**Resume prompt:** Open checklist.md, trace.md, and kanban.json, then continue from QA.",
-    );
-    expect(result.kanbanContent).toContain(
-      "**Evidence:** Kanban transition recorded at 2026-06-04 12:20: Implementation ready for guardrails.",
-    );
+    expect(kanban.handoffResumePrompt).toContain("continue from QA");
+    expect(kanban.handoffEvidence).toContain("Kanban transition recorded at 2026-06-04 12:20");
   });
 });
