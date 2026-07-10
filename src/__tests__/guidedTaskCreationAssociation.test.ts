@@ -1,0 +1,122 @@
+import { describe, expect, it } from "vitest";
+import {
+  findGuidedTaskCreationEvidenceInActivity,
+  validateGuidedTaskCreationEvidence,
+} from "../lib/guidedTaskCreationAssociation";
+import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+import { makePivanEpicWithTasks, makeTaskSummary, makeWorkspaceSummary } from "./factories";
+
+const TASK_PATH = "/ws/epics/E0007-repohub-gui/T553-guided-session-association";
+const task = makeTaskSummary({
+  id: "T553",
+  slug: "guided-session-association",
+  path: TASK_PATH,
+  taskCreationState: "creating",
+});
+const workspace = makeWorkspaceSummary({
+  root: "/ws",
+  epics: [makePivanEpicWithTasks([task], { id: "E0007", slug: "repohub-gui" })],
+});
+const command =
+  'python3 scripts/agent/rh-create-task-stub.py epics/E0007-repohub-gui guided-session-association --title "Guided session association" --json';
+const result = JSON.stringify({
+  task_id: "T553",
+  task_dir: TASK_PATH,
+  version: "v1",
+  version_dir: `${TASK_PATH}/v1`,
+  commit: "a".repeat(40),
+  push_status: "pushed",
+  base_sha: "b".repeat(40),
+});
+
+function validate(
+  overrides: Partial<Parameters<typeof validateGuidedTaskCreationEvidence>[0]> = {},
+) {
+  return validateGuidedTaskCreationEvidence({
+    workspace,
+    toolName: "bash",
+    toolInput: { command },
+    resultContent: result,
+    isError: false,
+    ...overrides,
+  });
+}
+
+describe("validateGuidedTaskCreationEvidence", () => {
+  it("accepts only a correlated successful canonical published stub result", () => {
+    expect(validate()).toMatchObject({
+      task,
+      taskPath: TASK_PATH,
+      taskId: "T553",
+      commit: "a".repeat(40),
+    });
+  });
+
+  it.each([
+    ["failed tool", { isError: true }],
+    ["arbitrary tool", { toolName: "read" }],
+    [
+      "non-canonical helper path",
+      { toolInput: { command: command.replace("scripts/agent/", "tmp/") } },
+    ],
+    ["chained shell command", { toolInput: { command: `${command} && echo ok` } }],
+    ["missing json flag", { toolInput: { command: command.replace(" --json", "") } }],
+    ["malformed result", { resultContent: "not json" }],
+    ["failed publication", { resultContent: result.replace('"pushed"', '"failed"') }],
+    ["mismatched task id", { resultContent: result.replace('"T553"', '"T554"') }],
+    [
+      "out-of-workspace path",
+      { resultContent: result.split(TASK_PATH).join(`/tmp/${task.id}-${task.slug}`) },
+    ],
+  ])("rejects %s", (_label, overrides) => {
+    expect(validate(overrides)).toBeNull();
+  });
+
+  it("rejects a task-shaped result that is not present exactly once in the refreshed workspace", () => {
+    expect(validate({ workspace: makeWorkspaceSummary({ root: "/ws", epics: [] }) })).toBeNull();
+    expect(
+      validate({
+        workspace: makeWorkspaceSummary({
+          root: "/ws",
+          epics: [
+            makePivanEpicWithTasks([task], { id: "E0007", slug: "repohub-gui" }),
+            makePivanEpicWithTasks([task], { id: "E0008", slug: "duplicate" }),
+          ],
+        }),
+      }),
+    ).toBeNull();
+  });
+});
+
+describe("findGuidedTaskCreationEvidenceInActivity", () => {
+  it("correlates persisted invocation and result entries by tool-use id", () => {
+    const entries: PiRpcActivityEntry[] = [
+      { type: "tool-use", id: "stub-1", name: "bash", input: { command }, ts: 1 },
+      {
+        type: "tool-result",
+        toolUseId: "stub-1",
+        toolName: "bash",
+        content: result,
+        isError: false,
+        ts: 2,
+      },
+    ];
+    expect(findGuidedTaskCreationEvidenceInActivity({ workspace, entries })?.taskPath).toBe(
+      TASK_PATH,
+    );
+  });
+
+  it("does not infer from unrelated task references or uncorrelated task-shaped output", () => {
+    const entries: PiRpcActivityEntry[] = [
+      { type: "text", delta: `See ${TASK_PATH}`, ts: 1 },
+      {
+        type: "tool-result",
+        toolUseId: "missing-call",
+        content: result,
+        isError: false,
+        ts: 2,
+      },
+    ];
+    expect(findGuidedTaskCreationEvidenceInActivity({ workspace, entries })).toBeNull();
+  });
+});

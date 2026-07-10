@@ -10,6 +10,7 @@ import { readWorkspaceAssetDataUrl, readWorkspaceFile } from "../../services/wor
 import { tabsRefreshedFromDisk } from "../slices/tabsSlice";
 import { refreshWorkspaceSummary } from "./workspaceThunks";
 import { isGuidedCreateTaskSessionReference } from "../../lib/piSessionTaskAssociation";
+import { validateGuidedTaskCreationEvidence } from "../../lib/guidedTaskCreationAssociation";
 
 export const processPiRpcFileEdited = createAsyncThunk<
   void,
@@ -71,6 +72,52 @@ function resolveTaskActivationTargetSessionId(
 
   return liveSessionId;
 }
+
+export const processGuidedTaskCreationEvidence = createAsyncThunk<
+  void,
+  {
+    sessionId: number;
+    rpcSessionId: string;
+    toolName: string;
+    toolInput: unknown;
+    resultContent: string;
+    isError: boolean;
+  }
+>("harness/processGuidedTaskCreationEvidence", async (payload, { dispatch, getState }) => {
+  const state = getState() as RootState;
+  if (!state.harness.piRpcSessionIds.includes(payload.sessionId)) return;
+  if (state.harness.piRpcSessionIdByCockpitId[payload.sessionId] !== payload.rpcSessionId) return;
+  if (
+    !isGuidedCreateTaskSessionReference({
+      rpcSessionId: payload.rpcSessionId,
+      label: state.harness.piRpcSessionLabelByCockpitId[payload.sessionId],
+    })
+  ) {
+    return;
+  }
+
+  const workspace = await dispatch(refreshWorkspaceSummary()).unwrap();
+  if (!workspace) return;
+
+  const currentState = getState() as RootState;
+  if (currentState.harness.piRpcSessionIdByCockpitId[payload.sessionId] !== payload.rpcSessionId) {
+    return;
+  }
+  const evidence = validateGuidedTaskCreationEvidence({
+    workspace,
+    toolName: payload.toolName,
+    toolInput: payload.toolInput,
+    resultContent: payload.resultContent,
+    isError: payload.isError,
+  });
+  if (!evidence) return;
+
+  dispatch(sessionCleared(payload.sessionId));
+  dispatch(taskRemembered({ sessionId: payload.sessionId, taskPath: evidence.taskPath }));
+  await dispatch(loadCockpitContent({ sessionId: payload.sessionId }))
+    .unwrap()
+    .catch(() => {});
+});
 
 export const processTaskActivatedForLivePiRpcSession = createAsyncThunk<
   void,

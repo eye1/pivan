@@ -276,6 +276,20 @@
   color: var(--text-heading);
 }
 
+.task-cockpit-planning-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid #4e668f;
+  border-radius: 999px;
+  padding: 1px 7px;
+  color: #b8d0ff;
+  background: rgba(54, 82, 128, 0.32);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 14px;
+}
+
 .task-cockpit-live-row {
   display: flex;
   align-items: center;

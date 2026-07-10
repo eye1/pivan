@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import { diffRecordUpserted } from "../store/slices/diffRecordsSlice";
 import {
+  processGuidedTaskCreationEvidence,
   processPiRpcFileEdited,
   processTaskActivatedForLivePiRpcSession,
   refreshLiveCockpitContentForTouchedFiles,
@@ -164,6 +165,78 @@ describe("harness thunks — Pi RPC-native cockpit activation", () => {
     expect(state.sessions.byId[1]?.cockpitFrictionPath).toBeNull();
     expect(state.sessions.byId[1]?.cockpitFrictionContent).toBeNull();
     expect(selectCockpitTaskPath(state)).toBeNull();
+    expect(mockReadFile).not.toHaveBeenCalled();
+  });
+
+  it("associates validated stub evidence only with its originating guided session", async () => {
+    const store = createHarnessStore();
+    setupLivePiRpcSession(store, 1);
+    store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
+    store.dispatch({
+      type: "harness/piRpcSessionRegistered",
+      payload: {
+        cockpitSessionId: 2,
+        rpcSessionId: "guided-create-task-20260710-150000Z",
+        label: "Create task · feature · E0001",
+      },
+    });
+    store.dispatch({ type: "uiPrefs/cockpitRailPanelSet", payload: "plan" });
+
+    await store.dispatch(
+      processGuidedTaskCreationEvidence({
+        sessionId: 2,
+        rpcSessionId: "guided-create-task-20260710-150000Z",
+        toolName: "bash",
+        toolInput: {
+          command:
+            'python3 scripts/agent/rh-create-task-stub.py epics/E0001-test-epic other-task --title "Other task" --json',
+        },
+        resultContent: JSON.stringify({
+          task_id: "T002",
+          task_dir: OTHER_TASK_PATH,
+          version: "v1",
+          version_dir: `${OTHER_TASK_PATH}/v1`,
+          commit: "a".repeat(40),
+          push_status: "pushed",
+        }),
+        isError: false,
+      }),
+    );
+
+    const state = store.getState() as RootState;
+    expect(state.sessions.byId[2]?.taskPath).toBe(OTHER_TASK_PATH);
+    expect(state.sessions.byId[2]?.cockpitChecklistPath).toBe(`${OTHER_TASK_PATH}/v1/checklist.md`);
+    expect(state.sessions.byId[1]?.taskPath).toBeNull();
+    expect(state.harness.liveCockpitSessionId).toBe(1);
+    expect(state.uiPrefs.activeCockpitRailPanel).toBe("plan");
+    expect(state.harness.sessionActivity[2]).toBeUndefined();
+  });
+
+  it("ignores failed or unrelated task-shaped evidence for a guided session", async () => {
+    const store = createHarnessStore();
+    store.dispatch({ type: "sessions/sessionCreated", payload: 2 });
+    store.dispatch({
+      type: "harness/piRpcSessionRegistered",
+      payload: {
+        cockpitSessionId: 2,
+        rpcSessionId: "guided-create-task-20260710-150000Z",
+        label: "Create task · feature · E0001",
+      },
+    });
+
+    await store.dispatch(
+      processGuidedTaskCreationEvidence({
+        sessionId: 2,
+        rpcSessionId: "guided-create-task-20260710-150000Z",
+        toolName: "bash",
+        toolInput: { command: "printf task-shaped-output" },
+        resultContent: JSON.stringify({ task_id: "T002", task_dir: OTHER_TASK_PATH }),
+        isError: false,
+      }),
+    );
+
+    const state = store.getState() as RootState;
+    expect(state.sessions.byId[2]?.taskPath).toBeNull();
     expect(mockReadFile).not.toHaveBeenCalled();
   });
 

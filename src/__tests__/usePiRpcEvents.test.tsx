@@ -29,20 +29,30 @@ import { usePiRpcEvents, type PiRpcEventSetters } from "../hooks/usePiRpcEvents"
 import { diffPayloadIdentity } from "../lib/diffRecords";
 import type { PiRpcDiffPayload } from "../types";
 
-const { handlers, unlisten, mockProcessPiRpcFileEdited, mockFlushPendingGitSync, mockSyncOnStart } =
-  vi.hoisted(() => ({
-    handlers: {} as Record<string, ((payload: any) => void) | undefined>,
-    unlisten: vi.fn(),
-    mockSyncOnStart: vi.fn(() => Promise.resolve("Workspace already up to date.")),
-    mockFlushPendingGitSync: vi.fn((payload) => ({
-      type: "git/flushPendingGitSync",
-      payload,
-    })),
-    mockProcessPiRpcFileEdited: vi.fn((payload) => ({
-      type: "harness/processPiRpcFileEdited",
-      payload,
-    })),
-  }));
+const {
+  handlers,
+  unlisten,
+  mockProcessGuidedTaskCreationEvidence,
+  mockProcessPiRpcFileEdited,
+  mockFlushPendingGitSync,
+  mockSyncOnStart,
+} = vi.hoisted(() => ({
+  handlers: {} as Record<string, ((payload: any) => void) | undefined>,
+  unlisten: vi.fn(),
+  mockSyncOnStart: vi.fn(() => Promise.resolve("Workspace already up to date.")),
+  mockFlushPendingGitSync: vi.fn((payload) => ({
+    type: "git/flushPendingGitSync",
+    payload,
+  })),
+  mockProcessGuidedTaskCreationEvidence: vi.fn((payload) => ({
+    type: "harness/processGuidedTaskCreationEvidence",
+    payload,
+  })),
+  mockProcessPiRpcFileEdited: vi.fn((payload) => ({
+    type: "harness/processPiRpcFileEdited",
+    payload,
+  })),
+}));
 
 vi.mock("../services/piRpcEvents", () => {
   const subscribe = (name: string) =>
@@ -80,6 +90,8 @@ vi.mock("../services/piRpcRefresh", () => ({
 }));
 
 vi.mock("../store/thunks/harnessThunks", () => ({
+  processGuidedTaskCreationEvidence: (payload: unknown) =>
+    mockProcessGuidedTaskCreationEvidence(payload),
   processPiRpcFileEdited: (payload: unknown) => mockProcessPiRpcFileEdited(payload),
 }));
 
@@ -266,6 +278,17 @@ describe("usePiRpcEvents", () => {
         diffPayload: undefined,
       }),
     );
+    expect(dispatch).toHaveBeenCalledWith({
+      type: "harness/processGuidedTaskCreationEvidence",
+      payload: {
+        sessionId: 3,
+        rpcSessionId: "sid-1",
+        toolName: "write",
+        toolInput: { path: "src/a.ts" },
+        resultContent: "ok",
+        isError: false,
+      },
+    });
     expect(dispatch).toHaveBeenCalledWith(fileEditing({ sessionId: 3, path: "src/a.ts" }));
     expect(dispatch).toHaveBeenCalledWith({
       type: "harness/processPiRpcFileEdited",

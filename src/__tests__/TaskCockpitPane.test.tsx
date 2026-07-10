@@ -246,6 +246,41 @@ describe("TaskCockpitPane — smoke", () => {
     expect(cockpit).toBeDefined();
   });
 
+  it("renders a header-only Planning indicator for an associated guided Create session", () => {
+    const plannedTask = makeTaskSummary({
+      id: "T553",
+      slug: "guided-session-association",
+      path: "/ws/epics/E0007-repohub-gui/T553-guided-session-association",
+      taskCreationState: "creating",
+    });
+    const { store } = renderCockpit({
+      workspace: { summary: makePivanWorkspaceWithTasks([plannedTask]) },
+      harness: {
+        liveCockpitSessionId: 1,
+        piRpcSessionIds: [1],
+        piRpcSessionIdByCockpitId: { 1: "guided-create-task-20260710-150000Z" },
+        piRpcSessionLabelByCockpitId: { 1: "Create task · feature · E0007" },
+      },
+      sessions: {
+        byId: {
+          1: {
+            taskPath: plannedTask.path,
+            cockpitDiffSelection: null,
+            cockpitFollowLatest: true,
+          },
+        },
+      },
+    });
+
+    expect(screen.getByText("Planning")).toBeTruthy();
+    expect(screen.getByText("T553 — guided-session-association")).toBeTruthy();
+    expect(screen.queryByText("Planning", { selector: ".task-cockpit-tab" })).toBeNull();
+    expect(
+      (store.getState() as { harness: { piRpcSessionLabelByCockpitId: Record<number, string> } })
+        .harness.piRpcSessionLabelByCockpitId[1],
+    ).toBe("Create task · feature · E0007");
+  });
+
   it("renders the cockpit task tabs", () => {
     renderCockpit();
 

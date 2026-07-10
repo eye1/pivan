@@ -9,6 +9,7 @@ import {
 import { cockpitDiffSelected, cockpitFollowLatestSet } from "../store/slices/sessionsSlice";
 import {
   deriveDesiredCockpitDiff,
+  selectCockpitIsPlanning,
   selectCockpitTaskPath,
   selectCockpitSessionFiles,
   selectCockpitSessionFilesIncludingHarness,
@@ -96,6 +97,38 @@ describe("selectCockpitTaskPath", () => {
     expect(selectCockpitTaskPath(store.getState() as RootState)).toBe(
       "/ws/epics/E0007-repohub-gui/T001-manual",
     );
+  });
+
+  it("derives Planning only for an associated guided Create task session", () => {
+    const store = createStore();
+    store.dispatch(
+      piRpcSessionRegistered({
+        cockpitSessionId: 1,
+        rpcSessionId: "guided-create-task-20260710-150000Z",
+        label: "Create task · feature · E0007",
+      }),
+    );
+    expect(selectCockpitIsPlanning(store.getState() as RootState)).toBe(false);
+
+    store.dispatch({
+      type: "sessions/taskRemembered",
+      payload: { sessionId: 1, taskPath: "/ws/epics/E0007-repohub-gui/T553-guided" },
+    });
+    expect(selectCockpitIsPlanning(store.getState() as RootState)).toBe(true);
+
+    store.dispatch(
+      piRpcSessionRegistered({
+        cockpitSessionId: 2,
+        rpcSessionId: "manual-session",
+        label: "T553 ordinary execution",
+      }),
+    );
+    store.dispatch({
+      type: "sessions/taskRemembered",
+      payload: { sessionId: 2, taskPath: "/ws/epics/E0007-repohub-gui/T553-guided" },
+    });
+    store.dispatch(userLiveSessionChanged(2));
+    expect(selectCockpitIsPlanning(store.getState() as RootState)).toBe(false);
   });
 
   it("uses the selected live session's own task when multiple sessions are registered", () => {

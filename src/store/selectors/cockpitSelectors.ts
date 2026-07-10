@@ -3,6 +3,7 @@ import type { RootState } from "../store";
 import type { CockpitDiffSelection } from "../../types";
 import { selectTurns } from "./harnessSelectors";
 import { getSessionFiles } from "../../lib/cockpit";
+import { isGuidedCreateTaskSessionReference } from "../../lib/piSessionTaskAssociation";
 
 const EMPTY_EXPLICIT_SESSION_CONTEXT_BY_ID = {};
 
@@ -17,6 +18,23 @@ export const selectCockpitTaskPath = createSelector(
     if (liveSid === null) return null;
     return explicitContextById[liveSid]?.taskPath ?? byId[liveSid]?.taskPath ?? null;
   },
+);
+
+export const selectCockpitIsPlanning = createSelector(
+  [
+    (s: RootState) => s.harness.liveCockpitSessionId,
+    selectCockpitTaskPath,
+    (s: RootState) => s.harness.piRpcSessionIdByCockpitId ?? EMPTY_EXPLICIT_SESSION_CONTEXT_BY_ID,
+    (s: RootState) =>
+      s.harness.piRpcSessionLabelByCockpitId ?? EMPTY_EXPLICIT_SESSION_CONTEXT_BY_ID,
+  ],
+  (liveSid, taskPath, rpcSessionIdByCockpitId, labelByCockpitId) =>
+    liveSid !== null &&
+    Boolean(taskPath) &&
+    isGuidedCreateTaskSessionReference({
+      rpcSessionId: rpcSessionIdByCockpitId[liveSid],
+      label: labelByCockpitId[liveSid],
+    }),
 );
 
 export const selectCockpitChecklist = createSelector(

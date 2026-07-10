@@ -144,6 +144,40 @@ describe("inferTaskForResumedPiSession", () => {
     ).toBeNull();
   });
 
+  it("restores a guided Create association from validated persisted stub evidence", () => {
+    const command =
+      'python3 scripts/agent/rh-create-task-stub.py epics/E0007-repohub-gui reduce-guided-task-plan-checklist-duplication --title "Reduce duplication" --json';
+    const result = inferTaskForResumedPiSession({
+      workspace: workspace([task356, task170, task375]),
+      session: {
+        id: "guided-create-task-20260622-140000Z",
+        label: "Create task · bug fix · E0007",
+      },
+      entries: [
+        { type: "tool-use", id: "stub-1", name: "bash", input: { command }, ts: 1 },
+        {
+          type: "tool-result",
+          toolUseId: "stub-1",
+          content: JSON.stringify({
+            task_id: task375.id,
+            task_dir: task375.path,
+            version: "v1",
+            version_dir: `${task375.path}/v1`,
+            commit: "a".repeat(40),
+            push_status: "pushed",
+          }),
+          isError: false,
+          ts: 2,
+        },
+      ],
+    });
+
+    expect(result).toMatchObject({
+      taskPath: task375.path,
+      source: "guided-task-creation",
+    });
+  });
+
   it("still honors an explicit taskPath in guided Create resumed activity", () => {
     const result = inferTaskForResumedPiSession({
       workspace: workspace([task356, task170, task375]),

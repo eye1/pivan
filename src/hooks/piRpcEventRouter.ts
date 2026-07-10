@@ -49,7 +49,10 @@ import {
 } from "../store/slices/harnessSlice";
 import { sessionRemoved as cockpitSessionRemoved } from "../store/slices/sessionsSlice";
 import { diffRecordsClearedForSession } from "../store/slices/diffRecordsSlice";
-import { processPiRpcFileEdited } from "../store/thunks/harnessThunks";
+import {
+  processGuidedTaskCreationEvidence,
+  processPiRpcFileEdited,
+} from "../store/thunks/harnessThunks";
 import { persistKanbanSchedulerSessionCost } from "../store/thunks/kanbanThunks";
 import type { PiRpcEventSetters } from "./usePiRpcEvents";
 import {
@@ -275,6 +278,18 @@ export function createPiRpcEventRouter(deps: PiRpcEventRouterDeps) {
           diffPayload: diffRecordId ? undefined : payload.diffPayload,
         }),
       );
+      if (resultCockpitSessionId !== null && toolInfo) {
+        void dispatch(
+          processGuidedTaskCreationEvidence({
+            sessionId: resultCockpitSessionId,
+            rpcSessionId: payload.sessionId,
+            toolName: toolInfo.name,
+            toolInput: toolInfo.input,
+            resultContent: payload.content,
+            isError: Boolean(payload.isError),
+          }),
+        );
+      }
       if (
         payload.diffPayload &&
         resultCockpitSessionId !== null &&

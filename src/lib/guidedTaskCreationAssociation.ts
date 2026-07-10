@@ -1,0 +1,241 @@
+import type { TaskSummary, WorkspaceSummary } from "../types";
+import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
+
+const MAX_COMMAND_CHARS = 20_000;
+const MAX_RESULT_CHARS = 200_000;
+const MAX_ACTIVITY_ENTRIES = 2_000;
+const TASK_ID_PATTERN = /^T\d{3,}$/;
+const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const EPIC_PATH_PATTERN = /^epics\/(E\d{4}-[a-z0-9][a-z0-9-]*)$/;
+const COMMIT_PATTERN = /^[0-9a-f]{40}$/i;
+
+interface CanonicalStubInvocation {
+  epicPath: string;
+  slug: string;
+}
+
+interface StubResult {
+  task_id: string;
+  task_dir: string;
+  version: string;
+  version_dir: string;
+  commit: string;
+  push_status: string;
+}
+
+export interface GuidedTaskCreationEvidence {
+  task: TaskSummary;
+  taskPath: string;
+  taskId: string;
+  commit: string;
+}
+
+interface GuidedTaskCreationEvidenceInput {
+  workspace: WorkspaceSummary | null;
+  toolName: string | null | undefined;
+  toolInput: unknown;
+  resultContent: string;
+  isError: boolean;
+}
+
+function normalizePath(value: string): string {
+  return value.replace(/\\/g, "/").replace(/\/+$/, "");
+}
+
+function tokenizeBoundedShellCommand(command: string): string[] | null {
+  if (!command.trim() || command.length > MAX_COMMAND_CHARS) return null;
+  if (
+    command.includes("\n") ||
+    command.includes("\r") ||
+    command.includes("`") ||
+    command.includes("$(")
+  ) {
+    return null;
+  }
+
+  const tokens: string[] = [];
+  let token = "";
+  let quote: "'" | '"' | null = null;
+  let escaped = false;
+
+  for (const char of command) {
+    if (escaped) {
+      token += char;
+      escaped = false;
+      continue;
+    }
+    if (char === "\\" && quote !== "'") {
+      escaped = true;
+      continue;
+    }
+    if (quote) {
+      if (char === quote) quote = null;
+      else token += char;
+      continue;
+    }
+    if (char === "'" || char === '"') {
+      quote = char;
+      continue;
+    }
+    if (";&|<>".includes(char)) return null;
+    if (/\s/.test(char)) {
+      if (token) {
+        tokens.push(token);
+        token = "";
+      }
+      continue;
+    }
+    token += char;
+  }
+
+  if (escaped || quote) return null;
+  if (token) tokens.push(token);
+  return tokens;
+}
+
+function canonicalStubInvocation(toolName: string | null | undefined, input: unknown) {
+  if (toolName !== "bash" || !input || typeof input !== "object" || Array.isArray(input)) {
+    return null;
+  }
+  const command = (input as Record<string, unknown>).command;
+  if (typeof command !== "string") return null;
+  const tokens = tokenizeBoundedShellCommand(command);
+  if (!tokens || tokens.length < 7) return null;
+  if (tokens[0] !== "python3" || tokens[1] !== "scripts/agent/rh-create-task-stub.py") return null;
+
+  const epicMatch = tokens[2].match(EPIC_PATH_PATTERN);
+  const slug = tokens[3];
+  if (!epicMatch || !SLUG_PATTERN.test(slug)) return null;
+
+  let titleCount = 0;
+  let jsonCount = 0;
+  for (let index = 4; index < tokens.length; index += 1) {
+    const token = tokens[index];
+    if (token === "--title") {
+      const title = tokens[index + 1];
+      if (!title || title.startsWith("--")) return null;
+      titleCount += 1;
+      index += 1;
+      continue;
+    }
+    if (token === "--json") {
+      jsonCount += 1;
+      continue;
+    }
+    if (token === "--max-retries") {
+      const retries = tokens[index + 1];
+      if (!retries || !/^\d+$/.test(retries) || Number(retries) < 1) return null;
+      index += 1;
+      continue;
+    }
+    return null;
+  }
+
+  if (titleCount !== 1 || jsonCount !== 1) return null;
+  return { epicPath: tokens[2], slug } satisfies CanonicalStubInvocation;
+}
+
+function parseStubResult(content: string): StubResult | null {
+  if (!content.trim() || content.length > MAX_RESULT_CHARS) return null;
+  let value: unknown;
+  try {
+    value = JSON.parse(content);
+  } catch {
+    return null;
+  }
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const result = value as Record<string, unknown>;
+  const required = [
+    "task_id",
+    "task_dir",
+    "version",
+    "version_dir",
+    "commit",
+    "push_status",
+  ] as const;
+  if (required.some((key) => typeof result[key] !== "string")) return null;
+  return result as unknown as StubResult;
+}
+
+function allTasks(workspace: WorkspaceSummary): TaskSummary[] {
+  return workspace.epics.flatMap((epic) => epic.tasks);
+}
+
+export function validateGuidedTaskCreationEvidence({
+  workspace,
+  toolName,
+  toolInput,
+  resultContent,
+  isError,
+}: GuidedTaskCreationEvidenceInput): GuidedTaskCreationEvidence | null {
+  if (!workspace || isError) return null;
+  const invocation = canonicalStubInvocation(toolName, toolInput);
+  const result = parseStubResult(resultContent);
+  if (!invocation || !result) return null;
+  if (
+    result.push_status !== "pushed" ||
+    !TASK_ID_PATTERN.test(result.task_id) ||
+    result.version !== "v1" ||
+    !COMMIT_PATTERN.test(result.commit)
+  ) {
+    return null;
+  }
+
+  const root = normalizePath(workspace.root);
+  if (!root) return null;
+  const expectedEpicPath = `${root}/${invocation.epicPath}`;
+  const expectedTaskPath = `${expectedEpicPath}/${result.task_id}-${invocation.slug}`;
+  const taskPath = normalizePath(result.task_dir);
+  if (taskPath !== expectedTaskPath || normalizePath(result.version_dir) !== `${taskPath}/v1`) {
+    return null;
+  }
+
+  const matches = allTasks(workspace).filter(
+    (task) =>
+      normalizePath(task.path) === taskPath &&
+      task.id === result.task_id &&
+      task.slug === invocation.slug,
+  );
+  if (matches.length !== 1) return null;
+
+  return {
+    task: matches[0],
+    taskPath,
+    taskId: result.task_id,
+    commit: result.commit,
+  };
+}
+
+export function findGuidedTaskCreationEvidenceInActivity({
+  workspace,
+  entries,
+}: {
+  workspace: WorkspaceSummary | null;
+  entries: PiRpcActivityEntry[];
+}): GuidedTaskCreationEvidence | null {
+  if (!workspace || entries.length > MAX_ACTIVITY_ENTRIES) return null;
+  const invocationById = new Map<string, Extract<PiRpcActivityEntry, { type: "tool-use" }>>();
+  const evidenceByTaskPath = new Map<string, GuidedTaskCreationEvidence>();
+
+  for (const entry of entries) {
+    if (entry.type === "tool-use") {
+      if (invocationById.has(entry.id)) return null;
+      invocationById.set(entry.id, entry);
+      continue;
+    }
+    if (entry.type !== "tool-result") continue;
+    const invocation = invocationById.get(entry.toolUseId);
+    if (!invocation) continue;
+    invocationById.delete(entry.toolUseId);
+    const evidence = validateGuidedTaskCreationEvidence({
+      workspace,
+      toolName: invocation.name,
+      toolInput: invocation.input,
+      resultContent: entry.content,
+      isError: entry.isError,
+    });
+    if (evidence) evidenceByTaskPath.set(evidence.taskPath, evidence);
+  }
+
+  return evidenceByTaskPath.size === 1 ? [...evidenceByTaskPath.values()][0] : null;
+}

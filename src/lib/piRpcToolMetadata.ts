@@ -2,6 +2,7 @@ import type { PiRpcToolUsePayload } from "../types/piRpc";
 
 export interface PiRpcToolInfo {
   name: string;
+  input: unknown;
   filePath?: string;
 }
 
@@ -34,6 +35,10 @@ export function rememberToolInfo(
   const resolvedFilePath = filePath ?? existing?.filePath;
   toolInfoById.set(payload.id, {
     name: payload.name || existing?.name || "tool",
+    input:
+      typeof payload.input === "string" && existing && typeof existing.input !== "string"
+        ? existing.input
+        : payload.input,
     ...(resolvedFilePath ? { filePath: resolvedFilePath } : {}),
   });
 }

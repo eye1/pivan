@@ -1,6 +1,7 @@
 import type { TaskSummary, WorkspaceSummary } from "../types";
 import type { PiRpcActivityEntry } from "../store/slices/piRpcSlice";
 import { isGuidedCreateTaskSessionReference } from "./piSessionTaskAssociation";
+import { findGuidedTaskCreationEvidenceInActivity } from "./guidedTaskCreationAssociation";
 
 interface ResumablePiSessionReference {
   id?: string | null;
@@ -17,7 +18,7 @@ interface ResumedPiSessionTaskInferenceInput {
 interface ResumedPiSessionTaskInferenceResult {
   task: TaskSummary;
   taskPath: string;
-  source: "explicit-task-path" | "session-metadata" | "activity";
+  source: "explicit-task-path" | "guided-task-creation" | "session-metadata" | "activity";
 }
 
 type InferenceSource = ResumedPiSessionTaskInferenceResult["source"];
@@ -209,7 +210,16 @@ export function inferTaskForResumedPiSession({
   const explicitMatch = resolveBucket(explicitBucket, workspace);
   if (explicitMatch) return explicitMatch;
   if (explicitBucket.taskPaths.size > 1) return null;
-  if (isGuidedCreateTaskSessionReference(session)) return null;
+  if (isGuidedCreateTaskSessionReference(session)) {
+    const evidence = findGuidedTaskCreationEvidenceInActivity({ workspace, entries });
+    return evidence
+      ? {
+          task: evidence.task,
+          taskPath: evidence.taskPath,
+          source: "guided-task-creation",
+        }
+      : null;
+  }
 
   const sessionMetadataBucket: CandidateBucket = {
     source: "session-metadata",

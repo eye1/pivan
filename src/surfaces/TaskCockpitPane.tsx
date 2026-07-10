@@ -6,6 +6,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import type { RootState } from "../store/store";
 import {
   selectCockpitTaskPath,
+  selectCockpitIsPlanning,
   selectCockpitChecklist,
   selectCockpitTrace,
   selectCockpitFriction,
@@ -129,6 +130,7 @@ export function TaskCockpitPane() {
   const dispatch = useAppDispatch();
 
   const cockpitTaskPath = useAppSelector(selectCockpitTaskPath);
+  const cockpitIsPlanning = useAppSelector(selectCockpitIsPlanning);
   const workspace = useAppSelector((s: RootState) => s.workspace.summary);
   const allReposGitStatus = useAppSelector(selectAllReposGitStatus);
   const liveCockpitSessionIds = useAppSelector((s: RootState) => s.harness.piRpcSessionIds);
@@ -720,6 +722,14 @@ export function TaskCockpitPane() {
             <div className="task-cockpit-title">
               {task ? `${task.id} — ${task.slug}` : "No live task"}
             </div>
+            {cockpitIsPlanning ? (
+              <span
+                className="task-cockpit-planning-chip"
+                aria-label="Guided task planning session"
+              >
+                Planning
+              </span>
+            ) : null}
             {task ? <TaskStatusCockpitMeta task={task} /> : null}
           </div>
           {editingNowPath ? (

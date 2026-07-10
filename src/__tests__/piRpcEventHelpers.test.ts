@@ -228,7 +228,7 @@ describe("Pi RPC event router", () => {
 
 describe("Pi RPC tool metadata helpers", () => {
   it("keeps interleaved tool metadata keyed by tool-use id", () => {
-    const toolInfoById = new Map<string, { name: string; filePath?: string }>();
+    const toolInfoById = new Map<string, { name: string; input: unknown; filePath?: string }>();
 
     rememberToolInfo(toolInfoById, {
       id: "tool-write",
@@ -243,9 +243,13 @@ describe("Pi RPC tool metadata helpers", () => {
 
     expect(takeToolInfo(toolInfoById, "tool-write")).toEqual({
       name: "write",
+      input: { file_path: "src/a.ts", content: "one" },
       filePath: "src/a.ts",
     });
-    expect(takeToolInfo(toolInfoById, "tool-bash")).toEqual({ name: "bash" });
+    expect(takeToolInfo(toolInfoById, "tool-bash")).toEqual({
+      name: "bash",
+      input: { command: "npm test" },
+    });
     expect(toolInfoById.size).toBe(0);
   });
 });
