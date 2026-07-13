@@ -1,6 +1,7 @@
-import { act } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PiHarnessPanel } from "../surfaces/PiHarnessPanel";
+import { piRpcLoadSessionActivity, piRpcSendInput, piRpcSendRaw } from "../services/piRpc";
 import { createTestStore } from "./factories";
 import { installResizeObserverMock, renderWithProviders } from "./test-utils";
 
@@ -111,13 +112,21 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
     vi.useRealTimers();
   });
 
-  it("keeps listeners subscribed and preserves exact streamed chunks across parent rerenders", async () => {
+  it("keeps listeners subscribed and preserves exact streamed chunks across changing parent callbacks", async () => {
     vi.useFakeTimers();
     const store = createStreamingStore();
-    const { rerender } = renderWithProviders(
-      <PiHarnessPanel sessionId="s1" draftText="" onDraftTextChange={() => undefined} />,
-      { store },
+    let activeRename = vi.fn();
+    let activeCommandRename = vi.fn(async () => undefined);
+    const renderPanel = () => (
+      <PiHarnessPanel
+        sessionId="s1"
+        draftText=""
+        onDraftTextChange={() => undefined}
+        onRename={activeRename}
+        onCommandRename={activeCommandRename}
+      />
     );
+    const { rerender } = renderWithProviders(renderPanel(), { store });
     await flushPiEventSetup();
 
     const initialSubscribeCount = subscribeCalls.length;
@@ -128,7 +137,7 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
       handlers.thinking?.({ sessionId: "s1", delta: "need " });
     });
 
-    rerender(<PiHarnessPanel sessionId="s1" draftText="" onDraftTextChange={() => undefined} />);
+    rerender(renderPanel());
     await flushPiEventSetup();
 
     expect(unlisten).not.toHaveBeenCalled();
@@ -141,13 +150,35 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
       handlers.text?.({ sessionId: "s1", delta: "This " });
     });
 
-    rerender(<PiHarnessPanel sessionId="s1" draftText="" onDraftTextChange={() => undefined} />);
+    const initialRename = activeRename;
+    activeRename = vi.fn();
+    activeCommandRename = vi.fn(async () => undefined);
+    rerender(renderPanel());
     await flushPiEventSetup();
 
     expect(unlisten).not.toHaveBeenCalled();
     expect(subscribeCalls).toHaveLength(initialSubscribeCount);
 
     act(() => {
+      handlers.response?.({
+        sessionId: "s1",
+        command: "get_state",
+        data: { sessionName: "Fresh parent callback" },
+      });
+      handlers.response?.({
+        sessionId: "s1",
+        command: "list_sessions",
+        data: {
+          sessions: [
+            {
+              id: "resume-1",
+              path: "/tmp/t554-resume.jsonl",
+              label: "T554 controlled resume",
+              timestamp: "2026-07-13T16:00:00Z",
+            },
+          ],
+        },
+      });
       handlers.text?.({ sessionId: "s1", delta: "repo " });
       handlers.text?.({ sessionId: "s1", delta: "is stable." });
       vi.advanceTimersByTime(20);
@@ -159,5 +190,79 @@ describe("PiHarnessPanel — Pi RPC streaming regression", () => {
 
     expect(thinking?.delta).toBe("I need to find the answer.");
     expect(text?.delta).toBe("This repo is stable.");
+    expect(initialRename).not.toHaveBeenCalled();
+    expect(activeRename).toHaveBeenCalledWith("Fresh parent callback");
+    expect(screen.getByText("T554 controlled resume")).toBeInTheDocument();
+
+    vi.mocked(piRpcLoadSessionActivity).mockResolvedValue({
+      sessionPath: "/tmp/t554-resume.jsonl",
+      entries: [],
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("option", { name: /T554 controlled resume/ }));
+    });
+    expect(piRpcSendRaw).toHaveBeenCalledWith(
+      "s1",
+      JSON.stringify({
+        type: "resume_session",
+        sessionPath: "/tmp/t554-resume.jsonl",
+      }),
+    );
+  });
+
+  it("renders and submits an exact questionnaire streamed across a parent rerender", async () => {
+    vi.useFakeTimers();
+    const store = createStreamingStore();
+    let onRename = vi.fn();
+    const renderPanel = () => (
+      <PiHarnessPanel
+        sessionId="s1"
+        draftText=""
+        onDraftTextChange={() => undefined}
+        onRename={onRename}
+        onCommandRename={async () => undefined}
+      />
+    );
+    const { rerender } = renderWithProviders(renderPanel(), { store });
+    await flushPiEventSetup();
+
+    const questionnaire = `~~~json\n${JSON.stringify({
+      type: "pivan-questionnaire",
+      style: "confirmation",
+      title: "T554 stream integrity",
+      confirmLabel: "Confirm stream integrity",
+      confirmMessage: "Questionnaire answers: stream integrity confirmed",
+      questions: [
+        {
+          id: "integrity",
+          label: "Stream integrity",
+          prompt: "Did the full questionnaire survive streaming?",
+          options: [{ value: "confirm", label: "Confirm stream integrity" }],
+          allowOther: true,
+        },
+      ],
+    })}\n~~~`;
+    const split = Math.floor(questionnaire.length / 2);
+
+    act(() => {
+      handlers.text?.({ sessionId: "s1", delta: questionnaire.slice(0, split) });
+    });
+    onRename = vi.fn();
+    rerender(renderPanel());
+    await flushPiEventSetup();
+
+    act(() => {
+      handlers.text?.({ sessionId: "s1", delta: questionnaire.slice(split) });
+      handlers.done?.({ sessionId: "s1" });
+    });
+
+    expect(unlisten).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Confirmation")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Confirm stream integrity" }));
+    expect(piRpcSendInput).toHaveBeenCalledWith(
+      "s1",
+      "Questionnaire answers: stream integrity confirmed",
+    );
   });
 });

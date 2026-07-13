@@ -9,7 +9,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
     mpsc, Arc, Mutex,
 };
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use tauri::{AppHandle, Emitter, Runtime};
 
 use crate::workspace_ops::current_workspace_root;
@@ -21,6 +21,7 @@ const PI_HYPA_RUNTIME_PACKAGE: &str = "npm:@hypabolic/pi-hypa@0.1.6";
 // Hypa-enabled sessions so Hypa-backed tools can resolve the runtime package's
 // node_modules/.bin shim without a global install.
 const PI_TEMPORARY_NPM_EXTENSION_HASH: &str = "f35b2129";
+const MAX_RESUME_SESSIONS: usize = 30;
 
 // ── Public types ──
 
@@ -1601,51 +1602,86 @@ fn truncate_session_label(text: &str) -> String {
     }
 }
 
-/// Recursively find all `.jsonl` files under `dir`, walking into subdirectories.
-/// Returns up to 30 sessions sorted by last activity (most recent first).
-fn collect_sessions(dir: &Path) -> Vec<JsonValue> {
-    let mut sessions: Vec<(String, JsonValue)> = Vec::new();
-    if let Ok(entries) = fs::read_dir(dir) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                sessions.extend(collect_sessions(&path).into_iter().map(|v| {
-                    // Re-parse sort key from the json value
-                    let sort_key = v
-                        .get("sortKey")
-                        .and_then(|s| s.as_str())
-                        .unwrap_or("")
-                        .to_string();
-                    (sort_key, v)
-                }));
-            } else if path.extension().and_then(|e| e.to_str()) == Some("jsonl") {
-                if let Some(name) = path.file_stem().and_then(|n| n.to_str()) {
-                    let (label, created_ts, last_ts) = read_session_meta(&path);
-                    // Use last_ts as sort key (ISO format sorts lexicographically)
-                    let sort_key = if !last_ts.is_empty() {
-                        last_ts.clone()
-                    } else {
-                        created_ts.clone()
-                    };
-                    sessions.push((
-                        sort_key.clone(),
-                        serde_json::json!({
-                            "id": name,
-                            "path": path.to_string_lossy(),
-                            "label": label,
-                            "timestamp": last_ts,
-                            "sortKey": sort_key,
-                        }),
-                    ));
-                }
-            }
+struct SessionFileCandidate {
+    path: PathBuf,
+    modified: SystemTime,
+}
+
+/// Recursively collect session file paths without opening their JSONL contents.
+/// Filesystem modification time tracks Pi's append-only session activity and lets
+/// the picker bound expensive metadata parsing before reading large transcripts.
+fn collect_session_file_candidates(dir: &Path, candidates: &mut Vec<SessionFileCandidate>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_session_file_candidates(&path, candidates);
+        } else if path.extension().and_then(|extension| extension.to_str()) == Some("jsonl") {
+            let modified = entry
+                .metadata()
+                .and_then(|metadata| metadata.modified())
+                .unwrap_or(SystemTime::UNIX_EPOCH);
+            candidates.push(SessionFileCandidate { path, modified });
         }
     }
-    // Sort descending (most recent first) by sortKey (ISO 8601 dates sort lexicographically)
-    sessions.sort_by(|a, b| b.0.cmp(&a.0));
-    // Take only the last 30 most recent
-    let top: Vec<JsonValue> = sessions.into_iter().take(30).map(|(_, v)| v).collect();
-    top
+}
+
+fn collect_sessions_with_meta_reader<F>(
+    dir: &Path,
+    limit: usize,
+    mut read_meta: F,
+) -> Vec<JsonValue>
+where
+    F: FnMut(&Path) -> (String, String, String),
+{
+    let mut candidates = Vec::new();
+    collect_session_file_candidates(dir, &mut candidates);
+    candidates.sort_by(|a, b| {
+        b.modified
+            .cmp(&a.modified)
+            .then_with(|| b.path.cmp(&a.path))
+    });
+
+    let mut sessions: Vec<(String, String, JsonValue)> = candidates
+        .into_iter()
+        .take(limit)
+        .filter_map(|candidate| {
+            let name = candidate.path.file_stem()?.to_str()?;
+            let (label, created_ts, last_ts) = read_meta(&candidate.path);
+            let sort_key = if !last_ts.is_empty() {
+                last_ts.clone()
+            } else {
+                created_ts
+            };
+            let path = candidate.path.to_string_lossy().to_string();
+            Some((
+                sort_key.clone(),
+                path.clone(),
+                serde_json::json!({
+                    "id": name,
+                    "path": path,
+                    "label": label,
+                    "timestamp": last_ts,
+                    "sortKey": sort_key,
+                }),
+            ))
+        })
+        .collect();
+
+    // Preserve authoritative JSON timestamp ordering inside the bounded candidate set.
+    sessions.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    sessions
+        .into_iter()
+        .map(|(_, _, session)| session)
+        .collect()
+}
+
+/// Recursively find recent `.jsonl` files under `dir` and parse metadata only
+/// for the bounded picker candidate set.
+fn collect_sessions(dir: &Path) -> Vec<JsonValue> {
+    collect_sessions_with_meta_reader(dir, MAX_RESUME_SESSIONS, read_session_meta)
 }
 
 pub(crate) fn list_sessions_json() -> Result<String, String> {
@@ -4354,9 +4390,14 @@ mod tests {
             .unwrap();
         }
 
-        let sessions = collect_sessions(dir.path());
+        let mut metadata_reads = 0;
+        let sessions = collect_sessions_with_meta_reader(dir.path(), MAX_RESUME_SESSIONS, |path| {
+            metadata_reads += 1;
+            read_session_meta(path)
+        });
 
-        assert_eq!(sessions.len(), 30);
+        assert_eq!(metadata_reads, MAX_RESUME_SESSIONS);
+        assert_eq!(sessions.len(), MAX_RESUME_SESSIONS);
         assert_eq!(sessions[0]["id"], "s31");
         assert_eq!(sessions[29]["id"], "s02");
     }

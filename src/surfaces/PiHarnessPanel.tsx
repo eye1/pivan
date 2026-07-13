@@ -100,9 +100,15 @@ export function PiHarnessPanel({
   const [localInputText, setLocalInputText] = useState("");
   const inputText = draftText ?? localInputText;
   const onDraftTextChangeRef = useRef(onDraftTextChange);
+  const onRenameRef = useRef(onRename);
+  const onCommandRenameRef = useRef(onCommandRename);
+  const generateDefaultSessionNameRef = useRef(generateDefaultSessionName);
   useEffect(() => {
     onDraftTextChangeRef.current = onDraftTextChange;
-  }, [onDraftTextChange]);
+    onRenameRef.current = onRename;
+    onCommandRenameRef.current = onCommandRename;
+    generateDefaultSessionNameRef.current = generateDefaultSessionName;
+  }, [generateDefaultSessionName, onCommandRename, onDraftTextChange, onRename]);
   const setInputText = useCallback((value: string) => {
     const updateDraft = onDraftTextChangeRef.current;
     if (updateDraft) updateDraft(value);
@@ -306,20 +312,21 @@ export function PiHarnessPanel({
   const prepareSessionNameChange = useCallback(() => {
     nameInitializationInFlightRef.current = false;
     sessionNameFallbackRef.current =
-      generateDefaultSessionName?.().trim() || sessionNameFallbackRef.current;
-  }, [generateDefaultSessionName]);
+      generateDefaultSessionNameRef.current?.().trim() || sessionNameFallbackRef.current;
+  }, []);
 
   const setConfirmedSessionName = useCallback(
     (name: string | null) => {
       if (name) {
         nameInitializationInFlightRef.current = false;
-        onRename?.(name);
+        onRenameRef.current?.(name);
         return;
       }
       const fallback = sessionNameFallbackRef.current;
-      if (!fallback || !onCommandRename || nameInitializationInFlightRef.current) return;
+      const commandRename = onCommandRenameRef.current;
+      if (!fallback || !commandRename || nameInitializationInFlightRef.current) return;
       nameInitializationInFlightRef.current = true;
-      void onCommandRename(fallback).catch((error: unknown) => {
+      void commandRename(fallback).catch((error: unknown) => {
         nameInitializationInFlightRef.current = false;
         dispatch(
           sessionError({
@@ -330,7 +337,7 @@ export function PiHarnessPanel({
         );
       });
     },
-    [dispatch, onCommandRename, onRename, sessionId],
+    [dispatch, sessionId],
   );
 
   // ── Tauri event listeners (hook delegates transport and detailed routing) ──
