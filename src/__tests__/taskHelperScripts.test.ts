@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const worktreeScript = resolve(repoRoot, "scripts/task_worktree.sh");
-const prScript = resolve(repoRoot, "scripts/task_pr.sh");
 const smokeAssetsScript = resolve(repoRoot, "scripts/pr_smoke_assets.sh");
 
 function tempHarness(prefix: string) {
@@ -249,41 +248,5 @@ describe("Pivan task helper scripts", () => {
       "Source-branch preview: [General icon smoke preview](https://github.com/OWNER/repohub-gui/blob/e0007-t256-cockpit-general-tab-icon-polish/.github/pr-assets/T256/01-general-icon-smoke.png)",
     );
     expect(result.stdout).not.toContain("raw.githubusercontent.com");
-  });
-
-  it("documents the smoke asset helper in PR helper usage", () => {
-    const result = spawnSync("bash", [prScript, "--help"], { encoding: "utf8" });
-
-    expect(result.status).toBe(0);
-    expect(result.stdout).toContain("scripts/pr_smoke_assets.sh --task <TNNN>");
-    expect(result.stdout).toContain("durable");
-    expect(result.stdout).toContain("github.com/.../blob/main/.github/pr-assets/...");
-    expect(result.stdout).toContain("public/raw inline image rendering is not required");
-    expect(result.stdout).toContain("Do not use generic local-only/no-upload-target fallback");
-  });
-
-  it("dry-runs PR creation without gh pr create --json and queries metadata after", () => {
-    const result = spawnSync(
-      "bash",
-      [
-        prScript,
-        "--dry-run",
-        "--head",
-        "e0007-t228-pivan-worktree-pr-helpers",
-        "--title",
-        "T228 — Pivan worktree and PR helpers",
-        "--body",
-        "Pivan task PR",
-      ],
-      { encoding: "utf8" },
-    );
-
-    expect(result.status).toBe(0);
-    const createLine = result.stdout.split("\n").find((line) => line.includes("gh pr create"));
-    expect(createLine).toBeDefined();
-    expect(createLine).not.toContain("--json");
-    expect(result.stdout).toContain(
-      "gh pr view 'e0007-t228-pivan-worktree-pr-helpers' --json number,url,state,mergeStateStatus,headRefName,baseRefName,isDraft",
-    );
   });
 });

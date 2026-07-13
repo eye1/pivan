@@ -198,7 +198,7 @@ describe("kanbanScheduler", () => {
     expect(prompt).toContain("single Pivan Kanban task-run session");
     expect(prompt).toContain("Run contract:");
     expect(prompt).toContain("HITL gate selection:");
-    expect(prompt).toContain("scripts/task_pr.sh --title");
+    expect(prompt).toContain("scripts/agent/rh-task-pr.sh --repo <source-worktree> --title");
     expect(prompt).toContain("## Pivan task\n\n- Task: T148 — pi-rpc-scheduler-poc");
     expect(
       buildKanbanRunningResumePrompt({
@@ -285,7 +285,7 @@ describe("kanbanScheduler", () => {
       "absolute paths under the app-owned Application Support worktree root",
     );
     expect(prompt).toContain("legacy repos/_worktrees roots remain discoverable");
-    expect(prompt).toContain("scripts/task_pr.sh --title");
+    expect(prompt).toContain("scripts/agent/rh-task-pr.sh --repo <source-worktree> --title");
     expect(prompt).toContain("without gh pr create --json");
     expect(prompt).toContain("gh pr view --json");
     expect(prompt).toContain("For E0007 GUI source changes");

@@ -222,13 +222,13 @@ repos/repohub-gui/scripts/task_worktree.sh --delete-leftovers
 
 Leftover cleanup preserves registered worktrees and any child containing `.git`; deletion is limited to direct children under the selected worktree root (the app-owned Application Support root by default, or a legacy `--worktree-root` override) that are not in `git worktree list`.
 
-After committing reviewed source/docs/script deliverables on the feature branch, open/query PRs with the local `gh`-compatible helper:
+After committing reviewed source/docs/script deliverables on the feature branch, open/query PRs from the harness checkout with the shared helper and explicit source worktree:
 
 ```bash
-scripts/task_pr.sh --title "T228 — Pivan worktree and PR helpers" --body-file /tmp/pr-body.md
+scripts/agent/rh-task-pr.sh --repo "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t228-pivan-worktree-pr-helpers" --title "T228 — Pivan worktree and PR helpers" --body-file /tmp/pr-body.md
 ```
 
-It intentionally creates PRs without `gh pr create --json`, then queries metadata with `gh pr view --json`. Use `scripts/task_pr.sh --view-only` to inspect an existing branch PR.
+It intentionally creates PRs without `gh pr create --json`, then queries metadata with `gh pr view --json`. Add `--view-only` to inspect an existing branch PR.
 
 ## Test / guardrails
 
@@ -297,7 +297,7 @@ cargo llvm-cov --manifest-path src-tauri/Cargo.toml --summary-only
 | ---------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------ |
 | [SETUP.md](SETUP.md)                                                   | Canonical normal-operator install, GUI contributor setup, and release maintainer setup guide     |
 | [docs/product-overview.md](docs/product-overview.md)                   | Product positioning, the five-step product loop, features, data-trust boundary, operator UI flow |
-| [docs/pivan-overview.md](docs/pivan-overview.md)                     | Compact required agent quickstart and read-on-demand router                                      |
+| [docs/pivan-overview.md](docs/pivan-overview.md)                       | Compact required agent quickstart and read-on-demand router                                      |
 | [docs/agent-codebase-guide.md](docs/agent-codebase-guide.md)           | Codebase map, ownership rules, app surfaces, and runtime model                                   |
 | [docs/agent-task-workflow.md](docs/agent-task-workflow.md)             | Worktree, validation, PR, release-note, and smoke evidence workflow                              |
 | [docs/state-architecture.md](docs/state-architecture.md)               | Redux slices, A10–A15 rules, selectors, testing, and the dev-only action/state log               |
