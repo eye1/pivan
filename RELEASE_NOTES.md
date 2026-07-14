@@ -2,7 +2,7 @@
 
 RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
-**Current app version:** 0.1.17
+**Current app version:** 0.1.18
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -20,6 +20,31 @@ Use this section for changes that have already been promoted into the published 
 ### Security
 
 ### Internal
+
+
+## 0.1.18 — 2026-07-14
+
+### Added
+
+- T566 — Added compact completion-percentage tags to Kanban cards so operators can scan canonical checklist progress without opening task details.
+  - Risk/Migration: none.
+
+### Changed
+
+- T568 — Cut Pivan `0.1.18` with synchronized app/package/Tauri/Cargo metadata, promoted release notes, and a streamlined release handoff.
+  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.
+  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body.
+
+
+- T567 — Pivan now keeps canonical primary repository clones under its app-owned Application Support repositories root instead of inside the selected task workspace.
+  - Technical: adds `PIVAN_REPOSITORIES_ROOT`, external repository discovery/watch/diff routing, and aligned bootstrap/task-worktree contributor tooling while retaining the separate app-owned worktrees root.
+  - Risk/Migration: existing nested clones are not moved or discovered automatically; verify dirty/untracked/unpushed state and linked worktrees before manually transitioning or recloning.
+
+### Removed
+
+- T564 — Replaced `pivan-harness kanban-json-migrate` with the read-only `pivan-harness kanban-json-validate` command now that every supported workspace file uses Kanban schema v1.
+  - Technical: Removes legacy conversion/write modes while preserving strict shape, lifecycle-profile, nested repository/PR, scheduler, guardrail, transition, and forward-compatible active HITL validation.
+  - Risk/Migration: The unreleased beta migration alias is removed immediately; update local automation to call `pivan-harness kanban-json-validate` without `--write` or `--check`.
 
 
 ## 0.1.17 — 2026-07-14
