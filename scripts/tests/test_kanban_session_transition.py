@@ -7,34 +7,6 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "kanban_session_transition.py"
 
-SYNC_PROGRESS = r'''
-import sys
-from pathlib import Path
-root = Path.cwd()
-epic_slug, task_id = sys.argv[1], sys.argv[2]
-epic = root / "epics" / epic_slug
-task_dir = next(epic.glob(f"{task_id}-*"))
-checklist = sorted(task_dir.glob("v*/checklist.md"))[-1]
-status = progress = ""
-for line in checklist.read_text().splitlines():
-    if line.startswith("## Status:"):
-        status = line[len("## Status:"):].strip()
-    if line.startswith("**Progress:**"):
-        progress = line[len("**Progress:**"):].strip()
-index = epic / "INDEX.md"
-lines = []
-for line in index.read_text().splitlines():
-    if line.startswith(f"| {task_id} |"):
-        parts = line.split("|")
-        parts[4] = f" {progress} "
-        parts[5] = f" {status} "
-        line = "|".join(parts)
-    lines.append(line)
-index.write_text("\n".join(lines) + "\n")
-print(f"SYNC {epic_slug}/{task_id}")
-'''
-
-
 def canonical_kanban():
     return {
         "schemaVersion": 1,
@@ -87,9 +59,8 @@ def canonical_kanban():
 
 class TestKanbanSessionTransition(unittest.TestCase):
     def make_workspace(self, root: Path) -> Path:
-        scripts = root / "scripts" / "agent"
-        scripts.mkdir(parents=True)
-        (scripts / "rh-sync-progress.py").write_text(SYNC_PROGRESS)
+        (root / "AGENTS.md").write_text("# Fixture policy\n")
+        (root / "README.md").write_text("# Fixture workspace\n")
         epic = root / "epics" / "E9999-fixture"
         task = epic / "T999-fixture"
         v1 = task / "v1"
@@ -197,9 +168,10 @@ class TestKanbanSessionTransition(unittest.TestCase):
             index = root / "epics" / "E9999-fixture" / "INDEX.md"
             first = self.run_transition(v1, "done")
             self.assertEqual(first.returncode, 0, first.stderr)
-            self.assertIn("SYNC E9999-fixture/T999", first.stdout)
+            self.assertIn("task: T999", first.stdout)
+            self.assertIn("INDEX.md ✅", first.stdout)
             first_index = index.read_text()
-            self.assertIn("██████████ 100% | ✅ Done", first_index)
+            self.assertIn("■■■■■■■■■■ 100% | ✅ Done", first_index)
             second = self.run_transition(v1, "done")
             self.assertEqual(second.returncode, 0, second.stderr)
             self.assertEqual(index.read_text(), first_index)
@@ -210,7 +182,7 @@ class TestKanbanSessionTransition(unittest.TestCase):
             (v1 / "kanban.json").write_text(json.dumps({"currentLane": "Coding"}))
             result = self.run_transition(v1, "coding")
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("rh-kanban-json-migrate.py", result.stderr)
+            self.assertIn("pivan-harness kanban-json-validate", result.stderr)
 
 
 if __name__ == "__main__":

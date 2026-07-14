@@ -139,7 +139,10 @@ def normalize_repository(raw: Any) -> dict[str, Any]:
 
 def normalize_metadata(raw: Any) -> dict[str, Any]:
     if not isinstance(raw, dict) or raw.get("schemaVersion") != 1:
-        raise SystemExit("legacy or malformed kanban.json requires rh-kanban-json-migrate.py")
+        raise SystemExit(
+            "kanban.json is malformed or not schemaVersion 1; "
+            "run pivan-harness kanban-json-validate for diagnostics"
+        )
     expected = set(empty_metadata())
     if set(raw) != expected:
         raise SystemExit(

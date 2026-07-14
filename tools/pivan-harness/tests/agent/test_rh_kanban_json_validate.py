@@ -1,0 +1,279 @@
+#!/usr/bin/env python3
+import copy
+import importlib.util
+import json
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[4]
+HARNESS_ROOT = ROOT / "tools" / "pivan-harness"
+VALIDATOR = HARNESS_ROOT / "runtime/agent/rh-kanban-json-validate.py"
+SPEC = importlib.util.spec_from_file_location("kanban_validate", VALIDATOR)
+mod = importlib.util.module_from_spec(SPEC)
+sys.modules[SPEC.name] = mod
+assert SPEC.loader
+SPEC.loader.exec_module(mod)
+
+
+def canonical(**overrides):
+    value = {
+        "schemaVersion": 1,
+        "modeType": "Dispatcher-managed",
+        "autonomyLevel": "A3",
+        "ownerSession": None,
+        "lastUpdated": "2026-07-10T09:00:00Z",
+        "allowedActions": [],
+        "forbiddenActions": [],
+        "timeBudget": None,
+        "stopConditions": [],
+        "lanePersona": None,
+        "hitlGates": {
+            "qaManualSmoke": False,
+            "reviewPr": False,
+            "deployRelease": False,
+        },
+        "currentLane": "Coding",
+        "substate": "Running",
+        "returnCount": 0,
+        "targetReturnLane": None,
+        "repositories": [
+            {
+                "name": "repohub-gui",
+                "baseBranch": "main",
+                "featureBranch": "feature",
+                "deployTarget": None,
+                "pullRequests": [
+                    {
+                        "number": 42,
+                        "url": "https://github.com/spletnik/repohub-gui/pull/42",
+                        "state": "open",
+                        "ci": "pending",
+                        "taskLink": "checklist.md",
+                    }
+                ],
+            }
+        ],
+        "guardrails": [
+            {
+                "label": "Tests",
+                "checked": True,
+                "status": "passed",
+                "group": "validation",
+                "evidence": "pytest passed",
+                "reason": None,
+                "command": "python3 -m pytest",
+            }
+        ],
+        "handoffNextAction": "continue",
+        "handoffResumePrompt": None,
+        "handoffEvidence": "baseline",
+        "transitions": [
+            {
+                "at": "2026-07-10T09:00:00+00:00",
+                "fromLane": "Intake",
+                "toLane": "Coding",
+                "reason": "Implementation started.",
+            }
+        ],
+        "pushback": None,
+        "scheduler": {
+            "runState": "running",
+            "runId": "run-1",
+            "attempt": 1,
+            "controller": "test",
+            "taskPath": "/workspace/task",
+            "version": "v1",
+            "piSession": None,
+            "piSessionName": None,
+            "piSessionPath": None,
+            "continuationOf": None,
+            "executionModel": None,
+            "sessionCostUsd": 0.1,
+            "started": "2026-07-10T09:00:00Z",
+            "deadline": None,
+            "lastHeartbeat": "2026-07-10T09:00:00Z",
+            "pauseRequested": False,
+            "stopRequested": None,
+            "stopReason": None,
+            "lastOutcome": "running",
+        },
+        "warnings": [],
+        "historicalExecutionEvidence": [
+            {"field": "pr", "value": "legacy text", "reason": "retained evidence"}
+        ],
+    }
+    value.update(overrides)
+    return value
+
+
+class ValidationTests(unittest.TestCase):
+    def test_canonical_schema_v1_is_valid(self):
+        mod.validate(canonical(), profile="active")
+
+    def test_run_is_read_only_and_reports_active_forward_compatibility(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            version = Path(tmp) / "v1"
+            version.mkdir()
+            path = version / "kanban.json"
+            value = canonical()
+            value["hitlGates"]["customApproval"] = True
+            path.write_text(json.dumps(value, indent=2) + "\n")
+            (version / "checklist.md").write_text("# Task\n\n## Status: 🟡 In progress\n")
+            before = path.read_bytes()
+
+            result = mod.run(path)
+
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(len(result.warnings), 1)
+            self.assertIn("customApproval", result.warnings[0])
+
+    def test_non_v1_and_top_level_unknown_fields_fail_closed(self):
+        non_v1 = canonical(schemaVersion=0)
+        with self.assertRaisesRegex(mod.ValidationError, "schemaVersion must be 1"):
+            mod.validate(non_v1)
+
+        unknown = canonical()
+        unknown["unexpected"] = True
+        with self.assertRaisesRegex(mod.ValidationError, "top-level schema drift"):
+            mod.validate(unknown)
+
+    def test_invalid_types_and_enums_fail_closed(self):
+        cases = []
+        value = canonical(returnCount=True)
+        cases.append(("return count", value, "returnCount"))
+        value = canonical(currentLane="Waiting")
+        cases.append(("lane", value, "unsupported currentLane"))
+        value = canonical(allowedActions=[1])
+        cases.append(("string array", value, "allowedActions"))
+        value = canonical(lastUpdated="2026-07-10")
+        cases.append(("timestamp", value, "ISO-8601"))
+        value = canonical(ownerSession=3)
+        cases.append(("nullable string", value, "ownerSession"))
+        for label, value, message in cases:
+            with self.subTest(label=label):
+                with self.assertRaisesRegex(mod.ValidationError, message):
+                    mod.validate(value)
+
+    def test_malformed_nested_repository_and_pull_request_fail_closed(self):
+        cases = []
+        value = canonical()
+        value["repositories"][0]["unexpected"] = True
+        cases.append(("unknown repository field", value, "repositories\\[0\\] schema drift"))
+        value = canonical()
+        value["repositories"][0]["name"] = ""
+        cases.append(("empty repository name", value, "name must be a non-empty string"))
+        value = canonical()
+        value["repositories"][0]["pullRequests"][0]["number"] = True
+        cases.append(("boolean PR number", value, "positive integer"))
+        value = canonical()
+        value["repositories"][0]["pullRequests"][0]["url"] = "not-a-pr"
+        cases.append(("invalid PR URL", value, "invalid pull-request URL"))
+        value = canonical()
+        del value["repositories"][0]["pullRequests"][0]["taskLink"]
+        cases.append(("missing PR field", value, "pullRequests\\[0\\] schema drift"))
+        for label, value, message in cases:
+            with self.subTest(label=label):
+                with self.assertRaisesRegex(mod.ValidationError, message):
+                    mod.validate(value)
+
+    def test_hitl_gate_evolution_is_lifecycle_aware(self):
+        value = canonical()
+        value["hitlGates"]["customApproval"] = True
+        diagnostics = []
+        mod.validate(value, profile="active", diagnostics=diagnostics)
+        self.assertTrue(any("customApproval" in item for item in diagnostics))
+        with self.assertRaises(mod.ValidationError):
+            mod.validate(value, profile="terminal")
+        with self.assertRaises(mod.ValidationError):
+            mod.validate(value, profile="not-started")
+
+        value["hitlGates"]["customApproval"] = "yes"
+        with self.assertRaisesRegex(mod.ValidationError, "values must be booleans"):
+            mod.validate(value, profile="active", diagnostics=[])
+
+    def test_checklist_lifecycle_profile_fails_safe(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            version = Path(tmp)
+            checklist = version / "checklist.md"
+            for status, expected in [
+                ("🟡 In progress", "active"),
+                ("🟡 Not started", "not-started"),
+                ("✅ Done", "terminal"),
+                ("❌ Cancelled", "terminal"),
+                ("🔴 Blocked", "strict"),
+            ]:
+                checklist.write_text(f"# Task\n\n## Status: {status}\n")
+                self.assertEqual(mod.lifecycle_profile(version / "kanban.json"), expected)
+            checklist.unlink()
+            self.assertEqual(mod.lifecycle_profile(version / "kanban.json"), "strict")
+
+    def test_guardrail_transition_scheduler_and_evidence_shapes_fail_closed(self):
+        cases = []
+        value = canonical()
+        value["guardrails"][0]["status"] = "green"
+        cases.append(("guardrail enum", value, "guardrails\\[0\\].status"))
+        value = canonical()
+        value["transitions"][0]["at"] = "yesterday"
+        cases.append(("transition timestamp", value, "transitions\\[0\\].at"))
+        value = canonical()
+        value["scheduler"]["runState"] = "working"
+        cases.append(("scheduler enum", value, "scheduler.runState"))
+        value = canonical()
+        value["scheduler"]["pauseRequested"] = "no"
+        cases.append(("scheduler boolean", value, "pauseRequested"))
+        value = canonical()
+        value["historicalExecutionEvidence"][0]["reason"] = None
+        cases.append(("evidence reason", value, "field and reason must be strings"))
+        for label, value, message in cases:
+            with self.subTest(label=label):
+                with self.assertRaisesRegex(mod.ValidationError, message):
+                    mod.validate(value)
+
+    def test_cli_accepts_individual_file_and_rejects_malformed_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "kanban.json"
+            path.write_text(json.dumps(canonical()) + "\n")
+            success = subprocess.run(
+                [sys.executable, str(VALIDATOR), str(path)],
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+            self.assertEqual(success.returncode, 0, success.stderr)
+            self.assertIn("files: 1", success.stdout)
+            self.assertIn("valid: 1", success.stdout)
+            before = path.read_bytes()
+
+            path.write_text("{not json}\n")
+            failure = subprocess.run(
+                [sys.executable, str(VALIDATOR), str(path)],
+                text=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+            self.assertNotEqual(failure.returncode, 0)
+            self.assertIn("valid: 0", failure.stdout)
+            self.assertIn("failures: 1", failure.stdout)
+            self.assertEqual(path.read_text(), "{not json}\n")
+            self.assertNotEqual(path.read_bytes(), before)
+
+    def test_paths_for_workspace_and_task_subtree_are_bounded(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first = root / "epics/E0001-fixture/T001-one/v1/kanban.json"
+            second = root / "epics/E0001-fixture/T002-two/v1/kanban.json"
+            ignored = root / "tmp/kanban.json"
+            for path in (first, second, ignored):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("{}\n")
+            self.assertEqual(mod.paths_for(root), [first, second])
+            self.assertEqual(mod.paths_for(first.parent.parent), [first])
+
+
+if __name__ == "__main__":
+    unittest.main()

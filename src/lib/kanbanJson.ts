@@ -469,7 +469,7 @@ export function kanbanMetadataFromTask(
     const parsed = parseKanbanJsonContent(existingContent);
     if (!parsed)
       throw new Error(
-        "kanban.json is not schemaVersion 1; run rh-kanban-json-migrate.py before updating it.",
+        "kanban.json is not valid schemaVersion 1; run pivan-harness kanban-json-validate before updating it.",
       );
     return parsed;
   }

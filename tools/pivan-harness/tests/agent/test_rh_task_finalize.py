@@ -16,12 +16,12 @@ mod = importlib.util.module_from_spec(spec)
 sys.modules[spec.name] = mod
 spec.loader.exec_module(mod)
 
-migrate_spec = importlib.util.spec_from_file_location(
-    "rh_kanban_json_migrate", HARNESS_ROOT / "runtime" / "agent" / "rh-kanban-json-migrate.py"
+validate_spec = importlib.util.spec_from_file_location(
+    "rh_kanban_json_validate", HARNESS_ROOT / "runtime" / "agent" / "rh-kanban-json-validate.py"
 )
-migrate_mod = importlib.util.module_from_spec(migrate_spec)
-sys.modules[migrate_spec.name] = migrate_mod
-migrate_spec.loader.exec_module(migrate_mod)
+validate_mod = importlib.util.module_from_spec(validate_spec)
+sys.modules[validate_spec.name] = validate_mod
+validate_spec.loader.exec_module(validate_mod)
 
 
 CHECKLIST = """# Task T999 — Fixture
@@ -174,7 +174,7 @@ class TestTaskFinalize(unittest.TestCase):
             self.assertEqual(kanban["currentLane"], "Done")
             self.assertEqual(kanban["scheduler"]["runState"], "succeeded")
             self.assertIn("PR #12 merged", kanban["handoffEvidence"])
-            migrate_mod.validate(kanban)
+            validate_mod.validate(kanban)
             self.assertEqual(
                 set(kanban["transitions"][-1]),
                 {"at", "fromLane", "toLane", "reason"},
@@ -204,7 +204,7 @@ class TestTaskFinalize(unittest.TestCase):
             self.assertEqual(second.outcome, "finalized")
             self.assertEqual(index_path.read_text(), first)
             self.assertEqual((v1 / "kanban.json").read_text(), first_kanban)
-            migrate_mod.validate(json.loads(first_kanban))
+            validate_mod.validate(json.loads(first_kanban))
         finally:
             tmp.cleanup()
 

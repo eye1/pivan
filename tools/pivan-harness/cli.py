@@ -18,7 +18,7 @@ COMMANDS = {
     "checklist": "agent/rh-checklist.py",
     "create-task-stub": "agent/rh-create-task-stub.py",
     "index-audit": "agent/rh-index-audit.py",
-    "kanban-json-migrate": "agent/rh-kanban-json-migrate.py",
+    "kanban-json-validate": "agent/rh-kanban-json-validate.py",
     "kanban-terminal-state": "agent/rh-kanban-terminal-state.py",
     "lock": "agent/rh-lock.py",
     "pi-session-friction-scan": "agent/rh-pi-session-friction-scan.py",

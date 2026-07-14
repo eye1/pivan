@@ -1,4 +1,4 @@
-# Pivan harness CLI and migration manifest
+# Pivan harness CLI and command manifest
 
 Pivan owns and distributes the operational harness implementation. Workspaces own task/epic state, `.agents/`, root policy, and repo catalogs; they do not carry a `scripts/` implementation tree.
 
@@ -32,29 +32,29 @@ The unified installer refuses to replace a non-Pivan launcher. Upgrade replaces 
 
 ## Operational file manifest (21 commands)
 
-| Previous workspace path | Pivan runtime path | Named command |
-| --- | --- | --- |
-| `scripts/agent/rh-calc-proposal-cost.py` | `runtime/agent/rh-calc-proposal-cost.py` | `calc-proposal-cost` |
-| `scripts/agent/rh-checklist.py` | `runtime/agent/rh-checklist.py` | `checklist` |
-| `scripts/agent/rh-create-task-stub.py` | `runtime/agent/rh-create-task-stub.py` | `create-task-stub` |
-| `scripts/agent/rh-index-audit.py` | `runtime/agent/rh-index-audit.py` | `index-audit` |
-| `scripts/agent/rh-kanban-json-migrate.py` | `runtime/agent/rh-kanban-json-migrate.py` | `kanban-json-migrate` |
-| `scripts/agent/rh-kanban-terminal-state.py` | `runtime/agent/rh-kanban-terminal-state.py` | `kanban-terminal-state` |
-| `scripts/agent/rh-lock.py` | `runtime/agent/rh-lock.py` | `lock` |
-| `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py` | `pi-session-friction-scan` |
-| `scripts/agent/rh-plan-checklist-lint.py` | `runtime/agent/rh-plan-checklist-lint.py` | `plan-checklist-lint` |
-| `scripts/agent/rh-reserve-task-id.py` | `runtime/agent/rh-reserve-task-id.py` | `reserve-task-id` |
-| `scripts/agent/rh-sync-progress.py` | `runtime/agent/rh-sync-progress.py` | `sync-progress` |
-| `scripts/agent/rh-task-finalize.py` | `runtime/agent/rh-task-finalize.py` | `task-finalize` |
-| `scripts/agent/rh-task-pr.sh` | `runtime/agent/rh-task-pr.sh` | `task-pr` |
-| Repo-specific/manual worktree creation | `runtime/agent/rh-task-worktree.sh` + `runtime/worktree_paths.py` | `task-worktree` |
-| `scripts/agent/rh-validate-harness.py` | `runtime/agent/rh-validate-harness.py` | `validate-harness-core` |
-| `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh` | `bootstrap` |
-| `scripts/ci/run-script-tests.sh` | `runtime/ci/run-script-tests.sh` | `script-tests` |
-| `scripts/ci/scan-open-kanban.sh` | `runtime/ci/scan-open-kanban.sh` | `scan-open-kanban` |
-| `scripts/ci/validate-harness.sh` | `runtime/ci/validate-harness.sh` | `validate-harness` |
-| `scripts/hygiene/rh-dev-process-audit.py` | `runtime/hygiene/rh-dev-process-audit.py` | `dev-process-audit` |
-| `scripts/hygiene/rh-worktree-audit.py` | `runtime/hygiene/rh-worktree-audit.py` | `worktree-audit` |
+| Previous workspace path                        | Pivan runtime path                                                | Named command              |
+| ---------------------------------------------- | ----------------------------------------------------------------- | -------------------------- |
+| `scripts/agent/rh-calc-proposal-cost.py`       | `runtime/agent/rh-calc-proposal-cost.py`                          | `calc-proposal-cost`       |
+| `scripts/agent/rh-checklist.py`                | `runtime/agent/rh-checklist.py`                                   | `checklist`                |
+| `scripts/agent/rh-create-task-stub.py`         | `runtime/agent/rh-create-task-stub.py`                            | `create-task-stub`         |
+| `scripts/agent/rh-index-audit.py`              | `runtime/agent/rh-index-audit.py`                                 | `index-audit`              |
+| Schema-v1 Kanban validation                    | `runtime/agent/rh-kanban-json-validate.py`                        | `kanban-json-validate`     |
+| `scripts/agent/rh-kanban-terminal-state.py`    | `runtime/agent/rh-kanban-terminal-state.py`                       | `kanban-terminal-state`    |
+| `scripts/agent/rh-lock.py`                     | `runtime/agent/rh-lock.py`                                        | `lock`                     |
+| `scripts/agent/rh-pi-session-friction-scan.py` | `runtime/agent/rh-pi-session-friction-scan.py`                    | `pi-session-friction-scan` |
+| `scripts/agent/rh-plan-checklist-lint.py`      | `runtime/agent/rh-plan-checklist-lint.py`                         | `plan-checklist-lint`      |
+| `scripts/agent/rh-reserve-task-id.py`          | `runtime/agent/rh-reserve-task-id.py`                             | `reserve-task-id`          |
+| `scripts/agent/rh-sync-progress.py`            | `runtime/agent/rh-sync-progress.py`                               | `sync-progress`            |
+| `scripts/agent/rh-task-finalize.py`            | `runtime/agent/rh-task-finalize.py`                               | `task-finalize`            |
+| `scripts/agent/rh-task-pr.sh`                  | `runtime/agent/rh-task-pr.sh`                                     | `task-pr`                  |
+| Repo-specific/manual worktree creation         | `runtime/agent/rh-task-worktree.sh` + `runtime/worktree_paths.py` | `task-worktree`            |
+| `scripts/agent/rh-validate-harness.py`         | `runtime/agent/rh-validate-harness.py`                            | `validate-harness-core`    |
+| `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh`                    | `bootstrap`                |
+| `scripts/ci/run-script-tests.sh`               | `runtime/ci/run-script-tests.sh`                                  | `script-tests`             |
+| `scripts/ci/scan-open-kanban.sh`               | `runtime/ci/scan-open-kanban.sh`                                  | `scan-open-kanban`         |
+| `scripts/ci/validate-harness.sh`               | `runtime/ci/validate-harness.sh`                                  | `validate-harness`         |
+| `scripts/hygiene/rh-dev-process-audit.py`      | `runtime/hygiene/rh-dev-process-audit.py`                         | `dev-process-audit`        |
+| `scripts/hygiene/rh-worktree-audit.py`         | `runtime/hygiene/rh-worktree-audit.py`                            | `worktree-audit`           |
 
 ## Test and fixture manifest (22 files)
 
@@ -66,7 +66,7 @@ The original 20 paths moved from `scripts/tests/` to `tools/pivan-harness/tests/
 4. `agent/test_rh_create_task_stub.py`
 5. `agent/test_rh_dev_process_audit.py`
 6. `agent/test_rh_index_audit.py`
-7. `agent/test_rh_kanban_json_migrate.py`
+7. `agent/test_rh_kanban_json_validate.py`
 8. `agent/test_rh_kanban_terminal_state.py`
 9. `agent/test_rh_lock.py`
 10. `agent/test_rh_pi_session_friction_scan.py`

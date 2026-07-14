@@ -72,7 +72,7 @@ def write_workspace(ws: Path) -> None:
         "rh-index-audit.py",
         "rh-validate-harness.py",
         "rh-checklist.py",
-        "rh-kanban-json-migrate.py",
+        "rh-kanban-json-validate.py",
     ]:
         shutil.copy2(HARNESS_ROOT / "runtime" / "agent" / name, ws / "scripts" / "agent" / name)
 

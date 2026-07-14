@@ -320,7 +320,7 @@ pub(crate) fn read_task_kanban_metadata(
             Err(error) => {
                 let mut invalid = KanbanMetadata::empty();
                 invalid.warnings.push(format!(
-                    "Invalid schemaVersion 1 kanban.json: {error}; run rh-kanban-json-migrate.py"
+                    "Invalid schemaVersion 1 kanban.json: {error}; run pivan-harness kanban-json-validate"
                 ));
                 invalid
             }

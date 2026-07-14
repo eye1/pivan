@@ -79,6 +79,40 @@ def test_copied_package_runs_without_source_checkout(tmp_path: Path):
     assert result.stdout.strip() == "pivan-harness 9.9.9"
 
 
+def test_copied_package_discovers_validation_only_kanban_command(tmp_path: Path):
+    copied = tmp_path / "installed" / "pivan-harness"
+    shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+    ws = workspace(tmp_path / "workspace")
+
+    validator = subprocess.run(
+        [
+            sys.executable,
+            str(copied / "cli.py"),
+            "--workspace",
+            str(ws),
+            "kanban-json-validate",
+            str(ws),
+        ],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+    help_result = subprocess.run(
+        [sys.executable, str(copied / "cli.py"), "--help"],
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+
+    assert validator.returncode == 0, validator.stderr
+    assert "files: 0" in validator.stdout
+    assert help_result.returncode == 0, help_result.stderr
+    assert "kanban-json-validate" in help_result.stdout
+    assert "-migrate" not in help_result.stdout
+
+
 def test_generic_task_worktree_dispatch_uses_app_owned_root(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
     home = tmp_path / "home with spaces"

@@ -2,46 +2,55 @@
 
 `docs/kanban.schema.json` is the authoritative structural contract. Every task-version `kanban.json` has `schemaVersion: 1`, rejects unknown fields, uses JSON-native null/boolean/number values, and nests branch/deploy/PR state under `repositories[]`.
 
-Validate the workspace or migrate the legacy singular shape:
+Validate a workspace, task subtree, or individual file with the stable read-only command:
 
 ```bash
-pivan-harness kanban-json-migrate .
-pivan-harness kanban-json-migrate . --write
-pivan-harness kanban-json-migrate . --check
+pivan-harness kanban-json-validate .
+pivan-harness kanban-json-validate epics/E0007-repohub-gui/T564-replace-kanban-migration-with-validation
+pivan-harness kanban-json-validate epics/E0007-repohub-gui/T564-replace-kanban-migration-with-validation/v1/kanban.json
 ```
 
-Dry-run is the default. Migration is deterministic and idempotent. Values whose repository or PR association cannot be derived uniquely are retained verbatim in `historicalExecutionEvidence`; they are evidence, not active typed state, and are never interpreted by lifecycle tooling.
+Validation never writes task state. It prints bounded file, valid, warning, and failure counts and exits nonzero when JSON is malformed, `schemaVersion` is not `1`, an object shape drifts, a value has the wrong type, or lifecycle state violates the active validation profile. Pre-v1 input is unsupported and fails closed.
 
 ## Field-use and cardinality matrix
 
-| Field | Producers | Consumers | Observed legacy usage | v1 decision |
-|---|---|---|---|---|
-| `schemaVersion` | migration, GUI serializer, transition helper | validators/readers | absent in 463 files | add required integer constant `1` |
-| `modeType`, `autonomyLevel` | scheduler/start | autonomy policy, detail UI | mostly dispatcher/A3; historical freeform values | retain nullable strings because historical modes are not a closed enum |
-| `ownerSession` | legacy/manual state | detail UI | 74 non-null | retain nullable string |
-| `lastUpdated` | all writers | detail/scheduler | minute timestamps | retain as ISO-8601 timestamp with timezone |
-| `allowedActions`, `forbiddenActions`, `stopConditions` | task policy/start | dispatcher prompt/policy | arrays in every file | retain string arrays |
-| `timeBudget`, `lanePersona` | legacy/manual policy | dispatcher/detail | sparse | retain nullable strings |
-| `hitlGates` | start dialog/scheduler | dispatcher/terminal policy | null or two booleans | retain strict nullable object |
-| `currentLane`, `substate` | transition/scheduler/finalizer | board, Rust summary, terminal verifier | lane set is stable; substate contains historical variants | enum lane; retain non-empty substate string |
-| `returnCount` | transition workflow | board/detail | integer/null | retain nullable non-negative integer |
-| `targetReturnLane` | transition workflow | board/detail | mostly `none` sentinel | nullable string; migrate sentinels to null |
-| legacy `repos` | transition/scheduler/manual | branch/PR matching | array, including 52 multi-entry and malformed prose splits | replace with `repositories[]` records |
-| legacy `baseBranch`, `featureBranch` | worktree/transition/manual | branch matching/detail | singular and delimiter-packed | relocate per repository as nullable strings |
-| legacy `deployTarget` | task run/final evidence | detail/operator | singular, often `none`, sometimes deployment prose | relocate per repository; ambiguous historical values remain evidence |
-| legacy `pr`, `prNumber`, `prUrl`, `prState`, `prCi`, `prTaskLink` | transition/PR delivery | CI monitor, terminal verifier, detail | singular aliases; at least 20 files contain multiple URLs | replace with `repositories[].pullRequests[]`; number is integer, URL is canonical GitHub URL, remaining evidence is nullable string |
-| `guardrails[]` | policy/check writers | detail/terminal policy | typed records | retain strict record and status enum |
-| handoff fields | scheduler/transition/finalizer | prompts, terminal verifier, detail | live lifecycle evidence | retain nullable strings |
-| `transitions[]` | transition helper | history/detail | `{raw}` prose | retype to `{at,fromLane,toLane,reason}`; unparseable historical entries retain `reason` with null structured facts |
-| `pushback` | failed scheduler/transition | prompts/detail | currently null in baseline | retain strict nullable object |
-| `scheduler` | GUI scheduler/transition | resume, board, terminal verifier | 456 objects; timestamps and yes/no strings | retain strict object; timestamps become ISO-8601, request flags become booleans |
-| `warnings[]` | migration/parsers | detail/diagnostics | arrays in every file | retain string array |
-| `historicalExecutionEvidence[]` | one-time migration | reviewers/audit only | needed for malformed or ambiguous legacy repo/PR prose | add typed evidence quarantine; no active consumer may infer execution state from it |
+| Field                                                  | Producers                                    | Consumers                                  | Schema-v1 rule                                                                                          |
+| ------------------------------------------------------ | -------------------------------------------- | ------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| `schemaVersion`                                        | GUI serializer, transition helper, finalizer | validators/readers                         | required integer constant `1`                                                                           |
+| `modeType`, `autonomyLevel`                            | scheduler/start                              | autonomy policy, detail UI                 | nullable strings; historical mode labels are not a closed enum                                          |
+| `ownerSession`                                         | scheduler/manual state                       | detail UI                                  | nullable string                                                                                         |
+| `lastUpdated`                                          | all writers                                  | detail/scheduler                           | nullable ISO-8601 timestamp with timezone                                                               |
+| `allowedActions`, `forbiddenActions`, `stopConditions` | task policy/start                            | dispatcher prompt/policy                   | arrays of strings                                                                                       |
+| `timeBudget`, `lanePersona`                            | task policy                                  | dispatcher/detail                          | nullable strings                                                                                        |
+| `hitlGates`                                            | start dialog/scheduler                       | dispatcher/terminal policy                 | nullable object with required boolean `qaManualSmoke` and `reviewPr` gates; `deployRelease` is optional |
+| `currentLane`, `substate`                              | transition/scheduler/finalizer               | board, Rust summary, terminal verifier     | lane enum plus non-empty substate string                                                                |
+| `returnCount`                                          | transition workflow                          | board/detail                               | nullable non-negative integer                                                                           |
+| `targetReturnLane`                                     | transition workflow                          | board/detail                               | nullable string                                                                                         |
+| `repositories[]`                                       | worktree/transition/PR workflow              | branch matching, detail, terminal verifier | exact records with repository-owned base/feature/deploy state and `pullRequests[]`                      |
+| `guardrails[]`                                         | policy/check writers                         | detail/terminal policy                     | exact records with boolean `checked` and a closed status enum                                           |
+| handoff fields                                         | scheduler/transition/finalizer               | prompts, terminal verifier, detail         | nullable strings                                                                                        |
+| `transitions[]`                                        | transition helper                            | history/detail                             | exact `{at,fromLane,toLane,reason}` records                                                             |
+| `pushback`                                             | failed scheduler/transition                  | prompts/detail                             | null or an exact diagnostic object                                                                      |
+| `scheduler`                                            | GUI scheduler/transition                     | resume, board, terminal verifier           | null or an exact object; timestamps include timezone and request flags are booleans/null                |
+| `warnings[]`                                           | validators/parsers                           | detail/diagnostics                         | array of strings                                                                                        |
+| `historicalExecutionEvidence[]`                        | retained schema-v1 history                   | reviewers/audit only                       | exact `{field,value,reason}` records; active lifecycle tooling must not infer current state from them   |
+
+## Lifecycle-aware validation
+
+The validator derives a profile from the sibling `checklist.md` and fails safe to strict validation when status cannot be resolved:
+
+- `🟡 In progress` uses the active profile. Unknown boolean HITL gates are accepted with bounded diagnostics so a running task is not stranded during gate evolution.
+- `🟡 Not started` and `🔵 Proposed` use the not-started profile.
+- `✅ Done` and `❌ Cancelled` use the terminal profile.
+- blocked, malformed, missing, or unrecognized checklist state uses strict validation.
+
+Unknown HITL gates fail outside the active profile. Required gate keys and all gate value types remain strict in every profile.
 
 ## Repository and PR identity rules
 
 - Repository names are stable checkout/repository labels, not paths or descriptions.
 - A repository owns its base branch, feature branch, deploy target, and zero or more PR records.
-- A PR URL determines its repository and number. Number-only legacy values are assigned only when exactly one repository exists.
-- Multi-value evidence is distributed only when labels or cardinality make association unique. Otherwise the original field/value is quarantined as historical evidence.
-- `pending`, `none`, `n/a`, empty strings, and similar sentinels migrate to JSON `null` or an empty collection.
+- Each PR record has an integer/null number, canonical GitHub PR URL/null, and nullable state, CI, and task-link evidence.
+- Multiple repositories and PRs are represented as separate typed records; delimiter-packed singular values are invalid.
+- Unknown fields, sentinel strings used in place of null, malformed URLs, and ambiguous prose fail validation rather than being interpreted.
+- `historicalExecutionEvidence` is retained read-only evidence and never substitutes for active repository, PR, scheduler, guardrail, or handoff state.

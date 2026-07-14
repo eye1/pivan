@@ -46,7 +46,7 @@ Rules that apply to any PR opened against an external repo (fleet repos today; a
 ```bash
 pivan-harness task-pr --repo <source-worktree> --title "<task title>" --body-file <pr-body.md>
 ```
-It detects an existing PR, creates without unsupported `gh pr create --json`, then queries structured metadata with `gh pr view --json`. If the shared helper is unavailable or fails before mutation, use the bounded direct sequence `gh pr create --body-file ...` followed by `gh pr view --json ...`; do not improvise create-time JSON flags.
+Relative `--body-file` paths resolve from the caller's invocation directory before repository entry, so task-local bodies need no absolute-path workaround. It detects an existing PR, creates without unsupported `gh pr create --json`, then queries structured metadata with `gh pr view --json`. If the shared helper is unavailable or fails before mutation, use the bounded direct sequence `gh pr create --body-file ...` followed by `gh pr view --json ...`; do not improvise create-time JSON flags.
 
 **PR metadata capture:** raw `gh` JSON for terminal verifier/finalizer input is scratch, not durable task evidence. Prefer:
 ```bash
