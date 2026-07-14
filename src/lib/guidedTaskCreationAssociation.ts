@@ -8,6 +8,12 @@ const TASK_ID_PATTERN = /^T\d{3,}$/;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const EPIC_PATH_PATTERN = /^epics\/(E\d{4}-[a-z0-9][a-z0-9-]*)$/;
 const COMMIT_PATTERN = /^[0-9a-f]{40}$/i;
+const GIT_STATUS_LINE_PATTERN = /^[ MADRCUT?!]{2} .+$/;
+const STUB_WARNING_HEADERS = new Set([
+  "warning: reconciling deterministic generated summary paths while publishing task stub:",
+  "warning: leaving unrelated tracked paths unstaged while publishing task stub:",
+  "warning: leaving unrelated untracked paths uncommitted while publishing task stub:",
+]);
 
 interface CanonicalStubInvocation {
   epicPath: string;
@@ -135,13 +141,39 @@ function canonicalStubInvocation(toolName: string | null | undefined, input: unk
   return { epicPath: tokens[2], slug } satisfies CanonicalStubInvocation;
 }
 
+function hasCanonicalWarningPrefix(lines: string[]): boolean {
+  let sawHeader = false;
+  let pathsAfterHeader = 0;
+
+  for (const line of lines) {
+    if (STUB_WARNING_HEADERS.has(line)) {
+      if (sawHeader && pathsAfterHeader === 0) return false;
+      sawHeader = true;
+      pathsAfterHeader = 0;
+      continue;
+    }
+    if (!sawHeader || !GIT_STATUS_LINE_PATTERN.test(line)) return false;
+    pathsAfterHeader += 1;
+  }
+
+  return sawHeader && pathsAfterHeader > 0;
+}
+
 function parseStubResult(content: string): StubResult | null {
   if (!content.trim() || content.length > MAX_RESULT_CHARS) return null;
   let value: unknown;
   try {
     value = JSON.parse(content);
   } catch {
-    return null;
+    const lines = content.replace(/\r\n/g, "\n").split("\n");
+    while (lines.length > 0 && !lines[lines.length - 1].trim()) lines.pop();
+    const terminalResult = lines.pop();
+    if (!terminalResult || !hasCanonicalWarningPrefix(lines)) return null;
+    try {
+      value = JSON.parse(terminalResult);
+    } catch {
+      return null;
+    }
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const result = value as Record<string, unknown>;

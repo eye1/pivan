@@ -28,6 +28,13 @@ const result = JSON.stringify({
   push_status: "pushed",
   base_sha: "b".repeat(40),
 });
+const mixedResult = [
+  "warning: leaving unrelated untracked paths uncommitted while publishing task stub:",
+  "?? epics/E0007-repohub-gui/T554-unrelated/tmp/",
+  "warning: leaving unrelated tracked paths unstaged while publishing task stub:",
+  " M epics/E0007-repohub-gui/T554-unrelated/v1/trace.md",
+  result,
+].join("\n");
 
 function validate(
   overrides: Partial<Parameters<typeof validateGuidedTaskCreationEvidence>[0]> = {},
@@ -43,13 +50,15 @@ function validate(
 }
 
 describe("validateGuidedTaskCreationEvidence", () => {
-  it("accepts only a correlated successful canonical published stub result", () => {
-    expect(validate()).toMatchObject({
-      task,
-      taskPath: TASK_PATH,
-      taskId: "T553",
-      commit: "a".repeat(40),
-    });
+  it("accepts pure JSON and canonical warning-prefixed terminal JSON", () => {
+    for (const resultContent of [result, mixedResult]) {
+      expect(validate({ resultContent })).toMatchObject({
+        task,
+        taskPath: TASK_PATH,
+        taskId: "T553",
+        commit: "a".repeat(40),
+      });
+    }
   });
 
   it.each([
@@ -62,6 +71,9 @@ describe("validateGuidedTaskCreationEvidence", () => {
     ["chained shell command", { toolInput: { command: `${command} && echo ok` } }],
     ["missing json flag", { toolInput: { command: command.replace(" --json", "") } }],
     ["malformed result", { resultContent: "not json" }],
+    ["arbitrary prefix", { resultContent: `helper succeeded\n${result}` }],
+    ["multiple result candidates", { resultContent: `${result}\n${result}` }],
+    ["non-empty trailing output", { resultContent: `${mixedResult}\ndone` }],
     ["failed publication", { resultContent: result.replace('"pushed"', '"failed"') }],
     ["mismatched task id", { resultContent: result.replace('"T553"', '"T554"') }],
     [
@@ -96,7 +108,7 @@ describe("findGuidedTaskCreationEvidenceInActivity", () => {
         type: "tool-result",
         toolUseId: "stub-1",
         toolName: "bash",
-        content: result,
+        content: mixedResult,
         isError: false,
         ts: 2,
       },

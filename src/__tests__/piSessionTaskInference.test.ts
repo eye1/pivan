@@ -158,14 +158,18 @@ describe("inferTaskForResumedPiSession", () => {
         {
           type: "tool-result",
           toolUseId: "stub-1",
-          content: JSON.stringify({
-            task_id: task375.id,
-            task_dir: task375.path,
-            version: "v1",
-            version_dir: `${task375.path}/v1`,
-            commit: "a".repeat(40),
-            push_status: "pushed",
-          }),
+          content: [
+            "warning: leaving unrelated untracked paths uncommitted while publishing task stub:",
+            "?? epics/E0007-repohub-gui/T554-unrelated/tmp/",
+            JSON.stringify({
+              task_id: task375.id,
+              task_dir: task375.path,
+              version: "v1",
+              version_dir: `${task375.path}/v1`,
+              commit: "a".repeat(40),
+              push_status: "pushed",
+            }),
+          ].join("\n"),
           isError: false,
           ts: 2,
         },
