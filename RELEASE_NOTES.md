@@ -2,7 +2,7 @@
 
 RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
-**Current app version:** 0.1.16
+**Current app version:** 0.1.17
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -20,6 +20,36 @@ Use this section for changes that have already been promoted into the published 
 ### Security
 
 ### Internal
+
+
+## 0.1.17 — 2026-07-14
+
+### Added
+
+- T563 — Pivan now retains 30 days of local harness Check errors and same-session recoveries for later failure-pattern analysis without changing the Editor toolbar indicator.
+  - Technical: writes production- and development-enabled schema-v1 JSONL under the selected workspace's ignored `.pivan-state-log/local-ci-history/` path, preserving repeated occurrences with bounded diagnostics and best-effort retention.
+  - Risk/Migration: history remains local-only; no existing settings or toolbar interactions change.
+
+### Changed
+
+- T560 — Cut Pivan `0.1.17` with synchronized app/package/Tauri/Cargo metadata, promoted release notes, and a streamlined release handoff.
+  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.
+  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body.
+
+
+- T560 — Pivan now creates task worktrees for GUI, workspace, and arbitrary cataloged repositories under one app-owned Application Support root, with Spotlight markers created before worktree content and migration-safe audit evidence for legacy roots.
+  - Technical: adds the installed `pivan-harness task-worktree` command, collision-safe repository/branch path resolution, explicit root overrides, generic GUI discovery coverage, and read-only legacy migration planning that rejects unregistered parent-Git false positives.
+  - Risk/Migration: active, dirty, unpushed, process-owned, locked, or unregistered legacy entries remain blocked for explicit resolution; cleanup never treats age or parent Git discovery as deletion proof.
+
+- T561 / PR #435 — Kanban and Cockpit task details now keep the default blocker list focused on operator-actionable gates while retaining compact branch diagnostics in the collapsed raw disclosure.
+  - Technical: duplicate-run protection and dispatcher eligibility safeguards remain unchanged.
+  - Risk/Migration: none.
+
+### Fixed
+
+- T152 — Fixed Pivan task PR creation so caller-relative task-local body files remain usable after the helper enters another source repository.
+  - Technical: resolves relative body-file paths against the invocation directory before changing repository context.
+  - Risk/Migration: none; absolute body-file paths remain supported.
 
 
 ## 0.1.16 — 2026-07-14
