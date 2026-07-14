@@ -113,6 +113,47 @@ def test_copied_package_discovers_validation_only_kanban_command(tmp_path: Path)
     assert "-migrate" not in help_result.stdout
 
 
+def test_trace_help_is_discoverable_from_source_dispatcher(tmp_path: Path):
+    ws = workspace(tmp_path / "workspace")
+
+    result = run("--workspace", str(ws), "trace", "--help")
+
+    assert result.returncode == 0, result.stderr
+    assert "append" in result.stdout
+    assert "pivan-harness trace" in result.stdout
+
+
+def test_copied_package_dispatches_trace_append_without_source_checkout(tmp_path: Path):
+    copied = tmp_path / "installed" / "pivan-harness"
+    shutil.copytree(PACKAGE, copied, ignore=shutil.ignore_patterns("__pycache__", ".pytest_cache"))
+    ws = workspace(tmp_path / "workspace")
+    trace = ws / "epics" / "E0001-test" / "T001-test" / "v1" / "trace.md"
+    trace.parent.mkdir(parents=True)
+    trace.write_text("# Trace\n", encoding="utf-8")
+
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(copied / "cli.py"),
+            "--workspace",
+            str(ws),
+            "trace",
+            "append",
+            str(trace),
+            "--bullet",
+            "installed-style append",
+        ],
+        cwd=tmp_path,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        check=False,
+    )
+
+    assert result.returncode == 0, result.stderr
+    assert "- installed-style append\n" in trace.read_text(encoding="utf-8")
+
+
 def test_generic_task_worktree_dispatch_uses_app_owned_root(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
     home = tmp_path / "home with spaces"

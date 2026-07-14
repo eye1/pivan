@@ -1,0 +1,159 @@
+#!/usr/bin/env python3
+"""Append canonical entries to an existing Pivan task trace."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from datetime import datetime
+from pathlib import Path
+from typing import Sequence
+
+
+class TraceError(ValueError):
+    """Raised when a requested trace append is invalid."""
+
+
+def _workspace_root() -> Path:
+    raw = os.environ.get("PIVAN_WORKSPACE_ROOT") or os.environ.get("KM_REPO_TASKS_ROOT")
+    if not raw:
+        raise TraceError("selected Pivan workspace is unavailable")
+    try:
+        workspace = Path(raw).expanduser().resolve(strict=True)
+    except OSError as exc:
+        raise TraceError(f"selected Pivan workspace is invalid: {raw}") from exc
+    if not workspace.is_dir():
+        raise TraceError(f"selected Pivan workspace is not a directory: {workspace}")
+    return workspace
+
+
+def _trace_path(raw_path: Path, workspace: Path) -> Path:
+    requested = raw_path.expanduser()
+    if requested.name != "trace.md":
+        raise TraceError("target must be an existing file named trace.md")
+    try:
+        resolved = requested.resolve(strict=True)
+    except OSError as exc:
+        raise TraceError(f"trace target does not exist: {requested}") from exc
+    if not resolved.is_file():
+        raise TraceError(f"trace target is not a file: {requested}")
+    try:
+        resolved.relative_to(workspace.resolve(strict=True))
+    except ValueError as exc:
+        raise TraceError(f"trace target is outside the selected workspace: {requested}") from exc
+    return resolved
+
+
+def _single_line(value: str, label: str) -> str:
+    if not value.strip():
+        raise TraceError(f"{label} must be nonempty")
+    if "\n" in value or "\r" in value:
+        raise TraceError(f"{label} must be a single line")
+    return value
+
+
+def _bullet_lines(bullets: Sequence[str] | None, body_file: Path | None) -> list[str]:
+    if bullets is not None and body_file is not None:
+        raise TraceError("--bullet and --body-file are mutually exclusive")
+    if bullets is not None:
+        if not bullets:
+            raise TraceError("at least one --bullet is required")
+        return [f"- {_single_line(value, 'bullet')}" for value in bullets]
+    if body_file is None:
+        raise TraceError("one or more --bullet values or --body-file is required")
+
+    try:
+        raw = body_file.expanduser().read_text(encoding="utf-8")
+    except (OSError, UnicodeError) as exc:
+        raise TraceError(f"cannot read UTF-8 body file: {body_file}") from exc
+
+    lines: list[str] = []
+    for line_number, line in enumerate(raw.splitlines(), start=1):
+        if not line.strip():
+            continue
+        if not line.startswith("- ") or not line[2:].strip():
+            raise TraceError(
+                f"body file line {line_number} must be a nonempty canonical '- ' bullet"
+            )
+        lines.append(line)
+    if not lines:
+        raise TraceError("body file must contain at least one nonempty canonical '- ' bullet")
+    return lines
+
+
+def append_trace(
+    trace_path: Path,
+    *,
+    workspace: Path,
+    note: str | None = None,
+    bullets: Sequence[str] | None = None,
+    body_file: Path | None = None,
+    now: datetime | None = None,
+) -> str:
+    """Validate and append one entry, returning the appended entry text."""
+
+    target = _trace_path(trace_path, workspace)
+    validated_note = _single_line(note, "note") if note is not None else None
+    lines = _bullet_lines(bullets, body_file)
+    timestamp = (now or datetime.now()).strftime("%Y-%m-%d %H:%M")
+    heading = f"### {timestamp}"
+    if validated_note is not None:
+        heading += f" — {validated_note}"
+    entry = f"{heading}\n\n" + "\n".join(lines) + "\n"
+    encoded_entry = entry.encode("utf-8")
+
+    existing = target.read_bytes()
+    if not existing or existing.endswith(b"\n\n"):
+        separator = b""
+    elif existing.endswith(b"\n"):
+        separator = b"\n"
+    else:
+        separator = b"\n\n"
+    payload = separator + encoded_entry
+
+    with target.open("ab") as handle:
+        handle.write(payload)
+    return entry
+
+
+def parser() -> argparse.ArgumentParser:
+    root = argparse.ArgumentParser(prog="pivan-harness trace", description=__doc__)
+    subcommands = root.add_subparsers(dest="operation", required=True)
+    append = subcommands.add_parser("append", help="append one canonical timestamped trace entry")
+    append.add_argument("trace_path", type=Path, help="existing workspace-contained trace.md")
+    append.add_argument("--note", help="optional nonempty single-line heading note")
+    body = append.add_mutually_exclusive_group(required=True)
+    body.add_argument("--bullet", action="append", help="single-line bullet text; repeat as needed")
+    body.add_argument(
+        "--body-file",
+        type=Path,
+        help="UTF-8 file whose nonblank lines are canonical nonempty '- ' bullets",
+    )
+    return root
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = parser().parse_args(argv)
+    try:
+        if args.operation == "append":
+            entry = append_trace(
+                args.trace_path,
+                workspace=_workspace_root(),
+                note=args.note,
+                bullets=args.bullet,
+                body_file=args.body_file,
+            )
+        else:  # pragma: no cover - argparse owns operation validation
+            raise TraceError(f"unsupported trace operation: {args.operation}")
+    except TraceError as exc:
+        print(f"pivan-harness trace: {exc}", file=sys.stderr)
+        return 1
+
+    heading = entry.splitlines()[0].removeprefix("### ")
+    print(f"appended trace entry: {args.trace_path} ({heading})")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
