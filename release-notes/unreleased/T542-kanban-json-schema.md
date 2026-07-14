@@ -1,9 +1,0 @@
----
-task: T542
-pr: 415
-category: Changed
-release_note_required: true
----
-- T542 — Kanban operational state now uses a versioned validated schema with independent repository, branch, deployment, and multiple-PR records.
-  - Technical: adds schema-v1 normalization, typed timestamps/flags/transitions through deterministic task close, canonical nested-PR terminal verification, multi-PR CI monitoring and detail rendering, strict workspace migration, and scaffold drift enforcement.
-  - Risk/Migration: existing workspaces must run `pivan-harness kanban-json-migrate . --write`; ambiguous historical prose is retained as audit evidence rather than treated as active execution state.

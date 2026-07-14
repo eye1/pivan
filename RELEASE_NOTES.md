@@ -2,7 +2,7 @@
 
 RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
-**Current app version:** 0.1.15
+**Current app version:** 0.1.16
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -20,6 +20,193 @@ Use this section for changes that have already been promoted into the published 
 ### Security
 
 ### Internal
+
+
+## 0.1.16 — 2026-07-14
+
+### Added
+
+- T526 — Added a New Pi Session mode chooser so the editor toolbar and `⌘⇧N` can start a plain session, open the existing resume picker, or launch an epic-focused assistant with optional per-session model/thinking overrides.
+  - Technical: resume mode reuses the existing Pi RPC `list_sessions` picker after overrides/defaults are applied, while epic assistant sessions get an epic label/name and a policy-preserving initial prompt.
+  - Risk/Migration: none.
+
+- T535 — Added a reusable session lifecycle memory profile that repeats Pi session open/run/close/settle cycles and reports conservative retained-memory trend classifications.
+  - Technical: The profiler records build identity, process memory buckets, DOM/session lifecycle counters, and redacted activity-log counts without storing raw prompts or session transcript content.
+  - Risk/Migration: none.
+
+### Changed
+
+- T555 — Cut Pivan `0.1.16` with synchronized app/package/Tauri/Cargo metadata, promoted release notes, and a streamlined release handoff.
+  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.
+  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body.
+
+
+- T147 — Added a deploy/release approval option to Kanban Start so ordinary checked PR merges and their configured push-triggered CI/CD can run autonomously when no applicable HITL gate or policy prohibition is selected.
+  - Technical: preserves explicit no-deploy rules and manual production, fleet rollout, failed-check, conflict, unsafe-branch, credential, direct-push, and bypass stops; older Kanban metadata defaults the new gate to off.
+  - Risk/Migration: none; operators can opt into a persisted deploy/release approval default in App Settings.
+
+- T150 — Pivan task runs now use one shared harness PR helper for every source worktree instead of relying on a RepoHub-only script.
+  - Technical: Dispatcher guidance passes the source worktree explicitly to `pivan-harness task-pr`; the RepoHub-local helper was removed.
+  - Risk/Migration: Update active automation to invoke the shared helper from the `km-repo-tasks` harness checkout.
+
+- T512 — Rebranded the active product, installer/setup guidance, and current operator-facing surfaces to Pivan while replacing hardcoded owner-specific clone/release examples with neutral placeholders.
+  - Technical: updates app metadata, setup/readiness copy, scripts, tests, workspace scaffold templates, and Pivan-prefixed environment/log/storage identifiers where safe.
+  - Risk/Migration: repository/package path literals such as `repohub-gui` remain intentionally unchanged until a separate repository rename; legacy historical release-note entries are unchanged.
+
+- T513 — Replaced task-version Kanban run state with canonical `kanban.json` files.
+  - Technical: GUI, workspace-scaffold, and harness helpers now read and write camelCase JSON metadata instead of markdown fields.
+  - Risk/Migration: existing `epics/**/v*/kanban.md` files are migrated to `kanban.json`; converter warnings are retained in JSON metadata for fields outside the typed model.
+
+- T520 — Reduced live Pi session stream pressure by sharing Pi RPC event listeners across sessions, coalescing high-frequency stream updates, and precomputing ActivityFeed pairing work for large transcripts.
+  - Technical: stream buffers flush on frame cadence and terminal events so final text, thinking, and tool-call content remains complete.
+  - Risk/Migration: none.
+
+- T524 — Pivan now proactively cleans only audit-classified safe stale task-scoped dev process groups after workspace startup/scheduled cleanup, with rate limiting, opt-out controls, and concise diagnostics when cleanup occurs or needs review.
+  - Technical: invokes the generic RepoHub workspace dev-process audit script in `--apply --safe-only --json` mode after workspace root resolution.
+  - Risk/Migration: automatic cleanup is conservative; set `PIVAN_DISABLE_STALE_DEV_PROCESS_CLEANUP=1` or localStorage `repohub-gui.disable-stale-dev-process-cleanup=true` to opt out.
+
+- T528 / PR #399 — Pi session tabs no longer expose sidebar double-click or F2 rename prompts; rename sessions with `/name <session-name>` in the Pi input instead.
+  - Technical: Preserves the existing Pi RPC `set_session_name` command path and label synchronization after successful `/name` responses.
+  - Risk/Migration: Operators who used tab double-click/F2 should switch to `/name <session-name>`.
+
+- T529 — Moved Pi session startup prompt builders into the dedicated prompt-template area and softened epic assistant sessions toward analysis, opinions, planning, and lightweight operational help by default.
+  - Technical: the epic assistant, harness sync repair, and local harness Check repair prompts now live under `src/promptTemplates/`, while durable code/docs/config work remains gated by normal Pivan task/worktree/PR/validation policy.
+  - Risk/Migration: none.
+
+- T531 — New Pivan task worktrees now default to the app-owned Application Support root with `.metadata_never_index` markers, while legacy workspace worktrees remain discoverable.
+  - Technical: Updates the task worktree helper, GUI git discovery, dev-process/worktree audits, Kanban prompt guidance, App Settings, and operator docs for the Spotlight-safe root.
+  - Risk/Migration: Existing `repos/_worktrees` worktrees are not moved or deleted automatically; operators can add the displayed Application Support worktree root to macOS Spotlight Privacy for stronger indexing exclusion.
+
+- T532 — Guided Create task sessions now treat audit, analysis, and research wording as creation-time scoping by default, so they create the actionable execution task unless an explicit audit/report deliverable or policy gate applies.
+  - Risk/Migration: none.
+
+- T534 — Moved mandatory task skill prereads out of the generic workspace scaffold guidance and into the guided task-creation and Kanban task-run prompts that need them.
+  - Technical: The shipped `AGENTS.md` scaffold now delegates required skill/helper reads to prompt-specific workflows and invoked subflows while prompt tests pin the creation/execution preread contracts.
+  - Risk/Migration: Existing live workspaces are unchanged; newly scaffolded workspaces rely on GUI workflow prompts for task-specific read tracking.
+
+- T536 / PR #405 — Cockpit Diff now badges total visible edits and adds an opt-in toggle for hidden harness/task-state edits.
+  - Technical: Default Diff filtering still hides root harness files while preserving `repos/**` paths.
+  - Risk/Migration: none.
+
+- T537 — Moved guided Create task intake into the ⌘⇧N New Pi Session dialog as a fourth mode and removed the separate ⌘⇧T Create task launcher.
+  - Risk/Migration: operators should use ⌘⇧N → Create task instead of the removed direct shortcut.
+
+- T538 — Changed the toolbar memory indicator to show macOS physical footprint first when available, with explicit RSS fallback labelling.
+  - Technical: The backend now parses bounded `footprint` output for the app and WebKit helpers while preserving RSS/process-tree diagnostics in the tooltip.
+  - Risk/Migration: none.
+
+- T539 — Removed the verbose Spotlight Privacy guidance from App Settings while keeping the task worktree root visible.
+  - Risk/Migration: none; worktree allocation and discovery behavior are unchanged.
+
+- T542 — Kanban operational state now uses a versioned validated schema with independent repository, branch, deployment, and multiple-PR records.
+  - Technical: adds schema-v1 normalization, typed timestamps/flags/transitions through deterministic task close, canonical nested-PR terminal verification, multi-PR CI monitoring and detail rendering, strict workspace migration, and scaffold drift enforcement.
+  - Risk/Migration: existing workspaces must run `pivan-harness kanban-json-migrate . --write`; ambiguous historical prose is retained as audit evidence rather than treated as active execution state.
+
+- T547 — Made the toolbar memory signal compact and trend-aware, with quiet normal styling, conservative sustained-growth attention states, and clearly identified RSS fallback diagnostics.
+  - Technical: Uses a bounded cache-aware physical-footprint history; repeated cached polls and RSS fallback values do not contribute trend evidence.
+  - Risk/Migration: none.
+
+- T548 — Made the Editor toolbar CI status immediately identifiable and gave passed, pending, failed, unavailable, and unknown states distinct semantic styling while preserving their existing details and actions.
+  - Risk/Migration: none.
+
+- T551 — Completed the Pivan technical identity migration so development and production executables, package metadata, runtime artifacts, persisted preferences, and current documentation consistently use Pivan naming.
+  - Technical: Adds one-way migration from legacy browser preference keys and bounded detection for legacy executable/process artifacts while retaining the unchanged `repohub-gui` repository identity.
+  - Risk/Migration: Existing preferences migrate automatically on first read; old and new Pivan builds should not be run concurrently during upgrade.
+
+- T552 / PR #424 — Split shared Kanban and Cockpit task details into separate PR, CI, and review-state fields so each status is easier to scan while retaining PR links and task backlinks.
+  - Technical: preserves canonical per-repository/per-PR ordering and metadata while keeping the existing no-PR autonomy signal and CI monitor behavior.
+  - Risk/Migration: none.
+
+- T553 — Guided Create task sessions now show their successfully reserved task in Cockpit with a compact Planning indicator while ticket expansion continues, without starting task execution or changing the current Cockpit view.
+  - Technical: validates correlated canonical task-stub publication evidence for live and resumed Pi RPC sessions and rejects unrelated task references or task-shaped output.
+  - Risk/Migration: none.
+
+- T555 — Pivan now owns, tests, and installs the complete workspace harness toolchain behind the versioned `pivan-harness` CLI, so fresh and upgraded workspaces no longer carry executable `scripts/` implementations.
+  - Technical: the unified PKG installs collision-checked `/usr/local/bin/pivan-harness` and versioned diagnostics backed by `/usr/local/share/pivan-harness`; portable tests run in Pivan CI on Linux with macOS Bash 3.2 coverage.
+  - Risk/Migration: publish and install-verify this compatible PKG before merging the paired `km-repo-tasks` script-removal PR; rollback requires a compatible previous PKG/workspace commit pair.
+
+- T556 — Startup setup can now clone an operator-supplied SSH or HTTPS Git repository into an editable destination, connect only compatible Pivan workspaces, and present Workspace, Prerequisites, and Pi readiness in one ordered flow.
+  - Technical: clone review validates host-agnostic remote forms, uses exact process arguments, and retains incompatible cloned content with marker-level feedback instead of selecting it.
+  - Risk/Migration: existing selected-workspace and local scaffold flows remain available; incompatible clones require operator review or a different destination before retrying.
+
+- T557 — New Pi Session now opens with Create task selected and listed first, while Plain session moves to the final option.
+  - Risk/Migration: Operators starting a plain session now select Plain session explicitly.
+
+- T559 — Pivan WebView helpers now use Pivan-identifiable development and production origins while preserving bundled assets, isolated development ports, HMR, IPC, plugins, and capability security.
+  - Technical: development uses `pivan.localhost`; production uses the supported `pivan://localhost` custom protocol and Tauri asset resolver.
+  - Risk/Migration: none.
+
+### Fixed
+
+- T145 — Normalized Kanban done transitions to retain `Done evidence pending` until deterministic finalization marks `Complete`.
+  - Technical: prevents stale close substates from requiring manual state repair while preserving terminal-verifier gates.
+  - Risk/Migration: existing task state remains compatible; finalization still owns the terminal `Complete` update.
+
+- T516 — Local harness Check status now recovers from transient failed or unavailable states when later monitor snapshots pass, and stale failures are marked unknown/unavailable when a sweep completes without a fresh snapshot.
+  - Technical: The CI monitor starts the backend scheduler only after the frontend snapshot listener is registered, reducing missed initial local-check snapshots.
+  - Risk/Migration: none.
+
+- T521 — Fixed Pi Session `/name` so it persists the actual Pi session display name and only updates the visible session label after Pi accepts the rename.
+  - Technical: Rename failures now surface an error instead of leaving the Pivan tab label out of sync with Pi session metadata.
+  - Risk/Migration: none.
+
+- T522 — Fixed Cockpit live task display so multi-session Pi RPC work no longer lets ambiguous `.lock` activity from another task overwrite the selected session's task header or task tabs.
+  - Technical: task activation now requires explicit session provenance when multiple Pi RPC sessions are registered, while Kanban start/resume and manual resume keep using their confident session IDs.
+  - Risk/Migration: none.
+
+- T523 — Reduced active Pi session render churn by bounding transcript auto-follow work and keeping more historical activity entries lazy/collapsed.
+  - Technical: Auto-follow now skips no-op scroll writes, coalesces burst updates, pauses while hidden, and limits eager completed markdown/backlog rendering.
+  - Risk/Migration: none.
+
+- T525 — Restored Pivan main-window size and position persistence across normal app relaunches.
+  - Technical: pins the main Tauri window label and limits the window-state plugin to native placement state.
+  - Risk/Migration: no RepoHub-era window-state migration; new Pivan launches remember placement going forward.
+
+- T527 — Restored Cockpit Session live Pi transcript follow-to-bottom behavior after late WebKit layout growth and hid malformed thinking redaction markers such as `<!-- —>` from visible thinking output.
+  - Technical: adds a one-frame pinned-feed settle recheck and normalizes dash-only HTML-comment artifacts in thinking entries.
+  - Risk/Migration: none.
+
+- T530 — Restored literal rendering for Pi thinking output, including HTML-comment-looking provider/model text, while collapsing older thinking entries after the latest three to reduce Cockpit Session transcript noise.
+  - Technical: removes thinking-text cleanup and applies a display-only collapse-depth policy for thinking entries.
+  - Risk/Migration: none.
+
+- T533 — Resolved the selected-workspace scaffold drift warning by aligning the bundled Pivan workspace scaffold with the current harness baseline while preserving real drift detection.
+  - Technical: The scaffold drift audit now scans only template-owned roots, avoiding broad workspace traversal when validating selected workspaces.
+  - Risk/Migration: none.
+
+- T540 — Closed Pi sessions now reliably release late-registering RPC event subscriptions, and lifecycle memory diagnostics distinguish a stable post-close plateau from cross-instance WebKit helper contamination.
+  - Technical: close evidence now includes session/activity/diff owners and footprint buckets; trend analysis compares the longest settle per cycle and rejects runs whose helper counts change.
+  - Risk/Migration: none.
+
+- T543 — Kept inline Pi questionnaires fully visible at the activity-feed bottom after their layout settles, while preserving intentional manual scrollback.
+  - Technical: Idle and running transcript DOM growth now share the bounded, coalesced follow-latest scheduler.
+  - Risk/Migration: none.
+
+- T544 / PR #416 — Local validation now runs reliably from task worktrees under the app-owned Application Support path, including version consistency and Rust repository-discovery tests.
+  - Technical: version checks decode Node file URLs canonically, and repository-discovery fixtures isolate `HOME` without changing production feature-worktree discovery.
+  - Risk/Migration: none.
+
+- T545 — Restored Sidebar diffs for changed files in Pivan-managed Application Support worktrees while keeping unrelated external filesystem paths inaccessible.
+  - Technical: HEAD and working-tree diff reads now share a canonical, diff-only authorization boundary for workspace and Pivan worktree roots.
+  - Risk/Migration: none.
+
+- T546 — Pi session tabs now keep Pi's persisted display name across launch, `/name`, state refresh, and resume instead of being overwritten by task or Kanban metadata.
+  - Technical: new sessions persist their human-friendly tab label, while legacy unnamed resumed sessions receive a persisted `Pi N` name.
+  - Risk/Migration: none; historical session files are named only when opened or resumed.
+
+- T549 — Cockpit Diff now preserves Pi `write`-created files as truthful write/new-file history in live and resumed sessions, including retained harness/task-state writes revealed by the existing opt-in toggle.
+  - Technical: keeps canonical live event deduplication and distinguishes durable resumed write-finalizer payloads from explicit input-preview fallback provenance.
+  - Risk/Migration: none.
+
+- T550 — Fixed Sidebar Pi session switches so followed transcripts immediately show their latest output without waiting for new activity, while preserving intentional manual scrollback.
+
+- T554 — Restored complete Pi session output, questionnaire rendering, and a responsive `/resume` picker when Pivan has a large session history.
+  - Technical: keeps naming callbacks fresh without rebuilding the active Pi RPC listener set and preselects 30 recent session files before parsing JSONL metadata, preserving shared-listener backpressure and close cleanup.
+  - Risk/Migration: none.
+
+- T558 / PR #431 — Restored guided Create-task Cockpit association and Planning artifacts when task creation succeeds with canonical helper warnings before its JSON result.
+  - Technical: Live and resumed sessions share a bounded terminal-result parser that keeps malformed, arbitrary, ambiguous, and trailing output fail-closed.
+  - Risk/Migration: none.
 
 
 ## 0.1.15 — 2026-07-08
