@@ -28,7 +28,7 @@ Options:
   --head <branch>       PR head branch (default: selected worktree branch)
   --title <title>       PR title for a new PR
   --body <text>         Inline PR body for a new PR
-  --body-file <path>    PR body file for a new PR
+  --body-file <path>    PR body file; relative paths use the caller directory
   --draft               Create a draft PR
   --view-only           Only query existing PR metadata
   --dry-run             Print the commands without executing GitHub mutations
@@ -119,8 +119,17 @@ if ! git -C "$REPO" rev-parse --verify "$HEAD^{commit}" >/dev/null 2>&1 && \
    ! git -C "$REPO" rev-parse --verify "origin/$HEAD^{commit}" >/dev/null 2>&1; then
   fail "head branch was not found in the selected repository: $HEAD"
 fi
-if [ -n "$BODY_FILE" ] && [ ! -f "$BODY_FILE" ]; then
-  fail "body file not found: $BODY_FILE"
+if [ -n "$BODY_FILE" ]; then
+  [ -f "$BODY_FILE" ] || fail "body file not found: $BODY_FILE"
+  case "$BODY_FILE" in
+    /*) ;;
+    *)
+      if ! CALLER_DIR=$(pwd -P 2>/dev/null); then
+        fail "could not resolve caller directory"
+      fi
+      BODY_FILE="$CALLER_DIR/$BODY_FILE"
+      ;;
+  esac
 fi
 
 PR_JSON_FIELDS="number,url,state,mergeStateStatus,headRefName,baseRefName,isDraft"

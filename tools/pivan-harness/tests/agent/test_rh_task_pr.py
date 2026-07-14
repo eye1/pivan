@@ -59,12 +59,13 @@ class TaskPrTest(unittest.TestCase):
     def git(self, *args):
         return subprocess.run(["git", *args], cwd=self.repo, check=True, capture_output=True, text=True)
 
-    def run_helper(self, *args, env=None):
+    def run_helper(self, *args, env=None, cwd=None):
         return subprocess.run(
             ["bash", str(SCRIPT), *args],
             text=True,
             capture_output=True,
             env=env or self.env,
+            cwd=cwd,
             check=False,
         )
 
@@ -101,6 +102,26 @@ class TaskPrTest(unittest.TestCase):
         self.assertNotIn("--json", create)
         self.assertEqual(calls[2]["args"][-2:], ["--json", FIELDS])
 
+    def test_create_resolves_caller_relative_body_before_repo_change(self):
+        caller = self.root / "task caller [review]"
+        caller.mkdir()
+        body = caller / "PR body (final)!.md"
+        body.write_text("caller-relative body\n")
+        result = self.run_helper(
+            "--repo", str(self.repo), "--title", "T152 caller-relative helper",
+            "--body-file", body.name,
+            env={**self.env, "GH_EXISTING": "0"},
+            cwd=caller,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        calls = self.calls()
+        self.assertEqual([call["args"][:2] for call in calls], [["pr", "view"], ["pr", "create"], ["pr", "view"]])
+        create = calls[1]["args"]
+        body_arg = create[create.index("--body-file") + 1]
+        self.assertEqual(body_arg, os.path.realpath(body))
+        self.assertTrue(Path(body_arg).is_file())
+        self.assertEqual(calls[1]["cwd"], os.path.realpath(self.repo))
+
     def test_existing_pr_is_reported_without_duplicate_creation(self):
         result = self.run_helper("--repo", str(self.repo), "--title", "ignored", env={**self.env, "GH_EXISTING": "1"})
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -132,6 +153,19 @@ class TaskPrTest(unittest.TestCase):
             "--body-file", str(self.root / "missing.md"),
         )
         self.assertIn("body file not found", body.stderr)
+        self.assertEqual(self.calls(), [])
+
+    def test_missing_relative_body_file_fails_before_gh(self):
+        caller = self.root / "task caller [missing]"
+        caller.mkdir()
+        result = self.run_helper(
+            "--repo", str(self.repo), "--title", "title",
+            "--body-file", "missing body (draft)!.md",
+            cwd=caller,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("body file not found: missing body (draft)!.md", result.stderr)
+        self.assertEqual(self.calls(), [])
 
 
 if __name__ == "__main__":
