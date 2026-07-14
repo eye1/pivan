@@ -5,7 +5,6 @@ import type {
   PrerequisiteCheckReport,
   PrerequisiteCheckResult,
   WorkspaceClonePlan,
-  WorkspaceCloneRemoteOption,
   WorkspaceScaffoldPlan,
   WorkspaceSetupState,
   WorkspaceSummary,
@@ -30,22 +29,6 @@ import { runPiReadinessCheck } from "../services/piReadiness";
 import { PiReadinessPanel } from "./PiReadinessPanel";
 
 type SetupStep = "select" | "clone" | "create";
-type CloneProtocol = "ssh" | "https" | string;
-
-const FALLBACK_CLONE_REMOTE_OPTIONS: WorkspaceCloneRemoteOption[] = [
-  {
-    id: "ssh",
-    label: "SSH (default)",
-    remote: "git@github.com:OWNER/km-repo-tasks.git",
-    isDefault: true,
-  },
-  {
-    id: "https",
-    label: "HTTPS",
-    remote: "https://github.com/OWNER/km-repo-tasks.git",
-    isDefault: false,
-  },
-];
 
 const UNIFIED_INSTALLER_DOCS_URL =
   "https://github.com/OWNER/repohub-gui#new-machine-install-with-km-repo-tasks";
@@ -68,6 +51,38 @@ function lastPathSegment(path: string | null | undefined) {
 
 function joinPath(parent: string, child: string) {
   return `${parent.replace(/[\\/]+$/, "")}/${child}`;
+}
+
+function repositoryNameFromRemote(remote: string) {
+  const value = remote.trim();
+  if (!value || /\s|[?#]/.test(value)) return null;
+  let path: string;
+  if (value.startsWith("https://") || value.startsWith("ssh://")) {
+    try {
+      const url = new URL(value);
+      if (!url.hostname || (url.protocol === "https:" && (url.username || url.password)))
+        return null;
+      path = url.pathname;
+    } catch {
+      return null;
+    }
+  } else {
+    const match = value.match(/^[^@:\s]+@[^:\s]+:(.+)$/);
+    if (!match) return null;
+    path = match[1];
+  }
+  const segment =
+    path
+      .replace(/\/+$/, "")
+      .split("/")
+      .pop()
+      ?.replace(/\.git$/, "") ?? "";
+  const safe = segment.replace(/[^A-Za-z0-9._-]+/g, "-").replace(/^[.-]+|[.-]+$/g, "");
+  return safe && safe !== ".." ? safe : null;
+}
+
+function parentPath(path: string) {
+  return path.replace(/[\\/]+$/, "").replace(/[\\/][^\\/]+$/, "");
 }
 
 function MarkerList({ validation }: { validation: WorkspaceValidationResult | null }) {
@@ -241,11 +256,13 @@ export function WorkspaceSetupWizard({
   const [setupState, setSetupState] = useState<WorkspaceSetupState | null>(null);
   const [step, setStep] = useState<SetupStep>("select");
   const [selectedPath, setSelectedPath] = useState("");
+  const [cloneRemote, setCloneRemote] = useState("");
   const [cloneTarget, setCloneTarget] = useState("");
-  const [cloneProtocol, setCloneProtocol] = useState<CloneProtocol>("ssh");
+  const [cloneTargetTouched, setCloneTargetTouched] = useState(false);
   const [createTarget, setCreateTarget] = useState("");
   const [validation, setValidation] = useState<WorkspaceValidationResult | null>(null);
   const [clonePlan, setClonePlan] = useState<WorkspaceClonePlan | null>(null);
+  const [cloneValidation, setCloneValidation] = useState<WorkspaceValidationResult | null>(null);
   const [scaffoldPlan, setScaffoldPlan] = useState<WorkspaceScaffoldPlan | null>(null);
   const [prerequisiteReport, setPrerequisiteReport] = useState<PrerequisiteCheckReport | null>(
     null,
@@ -256,15 +273,6 @@ export function WorkspaceSetupWizard({
   const [busy, setBusy] = useState(false);
   const [checksBusy, setChecksBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-
-  const cloneRemoteOptions = setupState?.cloneRemoteOptions?.length
-    ? setupState.cloneRemoteOptions
-    : FALLBACK_CLONE_REMOTE_OPTIONS;
-  const selectedCloneRemote =
-    cloneRemoteOptions.find((option) => option.id === cloneProtocol)?.remote ??
-    cloneRemoteOptions.find((option) => option.isDefault)?.remote ??
-    setupState?.cloneRemote ??
-    FALLBACK_CLONE_REMOTE_OPTIONS[0].remote;
 
   const refreshPrerequisites = async (workspacePath?: string | null) => {
     setChecksBusy(true);
@@ -296,9 +304,9 @@ export function WorkspaceSetupWizard({
       .then((state) => {
         if (cancelled) return;
         setSetupState(state);
+        setCloneRemote(state.cloneRemote);
         setCloneTarget(state.recommendedPath);
         setCreateTarget(state.recommendedPath);
-        setCloneProtocol(state.cloneRemoteOptions?.find((option) => option.isDefault)?.id ?? "ssh");
         setClonePlan({
           remote: state.cloneRemote,
           targetPath: state.recommendedPath,
@@ -325,7 +333,7 @@ export function WorkspaceSetupWizard({
   const displayedCommand = useMemo(() => {
     if (clonePlan) return formatCommand(clonePlan.command);
     if (setupState) return formatCommand(setupState.cloneCommand);
-    return "git clone git@github.com:OWNER/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks";
+    return "Enter a Git SSH or HTTPS remote and review the exact clone command";
   }, [clonePlan, setupState]);
 
   const activeWorkspaceForChecks = validation?.valid ? selectedPath : setupState?.workspaceRoot;
@@ -365,7 +373,7 @@ export function WorkspaceSetupWizard({
     setMessage(
       result.valid
         ? "Workspace markers look good. You can connect this folder."
-        : "This folder is not a valid km-repo-tasks workspace yet.",
+        : "This folder is not a compatible Pivan workspace yet.",
     );
     if (result.valid) {
       await refreshPrerequisites(path);
@@ -418,7 +426,7 @@ export function WorkspaceSetupWizard({
     }
   };
 
-  const prepareCloneTarget = async (targetPath: string, remote = selectedCloneRemote) => {
+  const prepareCloneTarget = async (targetPath: string, remote = cloneRemote) => {
     const plan = await prepareWorkspaceClone(targetPath, remote);
     setClonePlan(plan);
     setMessage(
@@ -432,15 +440,20 @@ export function WorkspaceSetupWizard({
     setBusy(true);
     setMessage(null);
     try {
-      const parentPath = await pickDirectory("Choose destination folder for km-repo-tasks clone");
-      if (!parentPath) {
+      const selectedParent = await pickDirectory("Choose destination folder for repository clone");
+      if (!selectedParent) {
         setMessage("Choose a destination folder before reviewing the clone command.");
         return;
       }
-      const targetPath = joinPath(parentPath, lastPathSegment(setupState?.recommendedPath));
+      const targetPath = joinPath(
+        selectedParent,
+        repositoryNameFromRemote(cloneRemote) ?? lastPathSegment(setupState?.recommendedPath),
+      );
       setCloneTarget(targetPath);
+      setCloneTargetTouched(false);
       setClonePlan(null);
-      await prepareCloneTarget(targetPath, selectedCloneRemote);
+      setCloneValidation(null);
+      await prepareCloneTarget(targetPath, cloneRemote);
     } catch (error) {
       setMessage(formatError(error, "choose clone destination"));
     } finally {
@@ -452,7 +465,7 @@ export function WorkspaceSetupWizard({
     setBusy(true);
     setMessage(null);
     try {
-      await prepareCloneTarget(cloneTarget, selectedCloneRemote);
+      await prepareCloneTarget(cloneTarget, cloneRemote);
     } catch (error) {
       setMessage(formatError(error, "prepare clone"));
     } finally {
@@ -460,21 +473,22 @@ export function WorkspaceSetupWizard({
     }
   };
 
-  const handleCloneProtocolChange = async (protocol: CloneProtocol) => {
-    const remote =
-      cloneRemoteOptions.find((option) => option.id === protocol)?.remote ?? selectedCloneRemote;
-    setCloneProtocol(protocol);
+  const handleCloneRemoteChange = (remote: string) => {
+    setCloneRemote(remote);
     setClonePlan(null);
-    if (!cloneTarget.trim()) return;
-    setBusy(true);
-    setMessage(null);
-    try {
-      await prepareCloneTarget(cloneTarget, remote);
-    } catch (error) {
-      setMessage(formatError(error, "prepare clone"));
-    } finally {
-      setBusy(false);
+    setCloneValidation(null);
+    if (!cloneTargetTouched) {
+      const name = repositoryNameFromRemote(remote);
+      const base = parentPath(cloneTarget || setupState?.recommendedPath || "");
+      if (name && base) setCloneTarget(joinPath(base, name));
     }
+  };
+
+  const handleCloneTargetChange = (targetPath: string) => {
+    setCloneTarget(targetPath);
+    setCloneTargetTouched(true);
+    setClonePlan(null);
+    setCloneValidation(null);
   };
 
   const handleClone = async () => {
@@ -482,9 +496,16 @@ export function WorkspaceSetupWizard({
     setBusy(true);
     setMessage(null);
     try {
-      const summary = await cloneWorkspace(clonePlan.targetPath, true, clonePlan.remote);
-      await refreshConnectedSetupState(summary);
-      onWorkspaceReady(summary);
+      const result = await cloneWorkspace(clonePlan.targetPath, true, clonePlan.remote);
+      if (!result.selected || !result.workspace) {
+        setCloneValidation(result.validation);
+        setMessage(
+          `Clone completed, but the repository is not a compatible Pivan workspace. The cloned files were retained at ${result.targetPath}.`,
+        );
+        return;
+      }
+      await refreshConnectedSetupState(result.workspace);
+      onWorkspaceReady(result.workspace);
     } catch (error) {
       setMessage(formatError(error, "clone workspace"));
     } finally {
@@ -560,7 +581,7 @@ export function WorkspaceSetupWizard({
             <div className="workspace-setup-eyebrow">First-run setup</div>
             <h1>Set up Pivan in a few safe steps</h1>
             <p>
-              Connect the <code>km-repo-tasks</code> workspace, review local prerequisites, and
+              Connect a compatible Pivan workspace repository, review local prerequisites, and
               confirm Pi is ready before starting an AI-backed Pivan session.
             </p>
           </div>
@@ -641,8 +662,8 @@ export function WorkspaceSetupWizard({
                   <div className="workspace-setup-eyebrow">Workspace</div>
                   <h2>Connect your Pivan workspace</h2>
                   <p>
-                    Pivan stores task state, commands, scripts, and harness rules in the versioned{" "}
-                    <code>km-repo-tasks</code> checkout.
+                    Pivan stores task state, commands, scripts, and harness rules in a compatible
+                    versioned workspace repository.
                   </p>
                 </div>
               </div>
@@ -680,8 +701,8 @@ export function WorkspaceSetupWizard({
                     <div>
                       <h3>Pick the existing workspace folder</h3>
                       <p>
-                        Use the native folder picker and select the <code>km-repo-tasks</code>
-                        checkout. Pivan validates the folder markers before enabling connect.
+                        Use the native folder picker and select a Pivan workspace checkout. Pivan
+                        validates the canonical folder markers before enabling connect.
                       </p>
                     </div>
                     <button
@@ -723,46 +744,50 @@ export function WorkspaceSetupWizard({
                 <div className="workspace-setup-panel">
                   <div className="workspace-picker-card">
                     <div>
-                      <h3>Pick where Pivan should clone</h3>
+                      <h3>Clone a compatible workspace repository</h3>
                       <p>
-                        Choose the destination parent folder. Pivan will create the{" "}
-                        <code>km-repo-tasks</code> folder there and show the exact git command
-                        before cloning.
+                        Enter an SSH or HTTPS Git remote from any host. Pivan derives a safe folder
+                        name, lets you edit the exact target, and validates workspace markers after
+                        cloning.
                       </p>
                     </div>
                     <button
                       type="button"
-                      className="primary-button"
+                      className="secondary-button"
                       onClick={handlePickCloneDestination}
                       disabled={busy}
                     >
-                      {busy ? "Opening…" : "Choose destination…"}
+                      {busy ? "Opening…" : "Choose parent folder…"}
                     </button>
                   </div>
-                  <div className="workspace-selected-folder" aria-label="Clone target folder">
-                    <span>Clone target folder</span>
-                    <code>{cloneTarget || "No destination selected yet"}</code>
+                  <div className="workspace-clone-fields">
+                    <label>
+                      <span>Git remote (SSH or HTTPS)</span>
+                      <input
+                        aria-label="Git clone remote"
+                        type="text"
+                        value={cloneRemote}
+                        onChange={(event) => handleCloneRemoteChange(event.currentTarget.value)}
+                        placeholder="git@code.example:team/pivan-workspace.git"
+                        autoComplete="off"
+                        spellCheck={false}
+                        disabled={busy}
+                      />
+                    </label>
+                    <label>
+                      <span>Exact clone target</span>
+                      <input
+                        aria-label="Clone target path"
+                        type="text"
+                        value={cloneTarget}
+                        onChange={(event) => handleCloneTargetChange(event.currentTarget.value)}
+                        placeholder="/Users/you/IdeaProjects/pivan-workspace"
+                        autoComplete="off"
+                        spellCheck={false}
+                        disabled={busy}
+                      />
+                    </label>
                   </div>
-                  <fieldset className="workspace-setup-protocol" aria-label="Clone protocol">
-                    <legend>Clone protocol</legend>
-                    <p>
-                      SSH stays the default. Use HTTPS when your GitHub CLI or Git credential helper
-                      already owns GitHub authentication.
-                    </p>
-                    {cloneRemoteOptions.map((option) => (
-                      <label key={option.id}>
-                        <input
-                          type="radio"
-                          name="workspace-clone-protocol"
-                          checked={cloneProtocol === option.id}
-                          onChange={() => void handleCloneProtocolChange(option.id)}
-                          disabled={busy}
-                        />
-                        <span>{option.label}</span>
-                        <code>{option.remote}</code>
-                      </label>
-                    ))}
-                  </fieldset>
                   <div className="workspace-setup-command" aria-label="Clone command preview">
                     <span>Command preview</span>
                     <code>{displayedCommand}</code>
@@ -779,7 +804,9 @@ export function WorkspaceSetupWizard({
                       type="button"
                       className="secondary-button"
                       onClick={handlePrepareClone}
-                      disabled={busy || cloneTarget.trim().length === 0}
+                      disabled={
+                        busy || cloneRemote.trim().length === 0 || cloneTarget.trim().length === 0
+                      }
                     >
                       Recheck clone command
                     </button>
@@ -792,9 +819,28 @@ export function WorkspaceSetupWizard({
                       Confirm and run git clone
                     </button>
                   </div>
+                  {cloneValidation ? (
+                    <div
+                      className="workspace-clone-compatibility"
+                      aria-label="Cloned workspace compatibility"
+                    >
+                      <strong>Cloned repository retained, but not connected</strong>
+                      <code>{cloneValidation.path}</code>
+                      <MarkerList validation={cloneValidation} />
+                      {cloneValidation.errors.length ? (
+                        <ul className="workspace-setup-errors">
+                          {cloneValidation.errors.map((error) => (
+                            <li key={error}>{error}</li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </div>
+                  ) : null}
                   <p className="workspace-setup-note">
-                    Clone is a mutating setup action, and it runs only after this confirmation page
-                    shows the remote, target path, and exact command.
+                    Clone is a mutating setup action and uses separate process arguments, never
+                    shell interpolation. It runs only after this view shows the remote, exact
+                    target, and command. Incompatible cloned files remain at the target for operator
+                    review.
                   </p>
                 </div>
               ) : null}
@@ -877,16 +923,16 @@ export function WorkspaceSetupWizard({
           </div>
 
           <div className="workspace-setup-secondary">
+            <PrerequisitePanel
+              report={prerequisiteReport}
+              busy={checksBusy}
+              onRetry={() => void refreshPrerequisites(activeWorkspaceForChecks)}
+            />
             <PiReadinessPanel
               report={piReport}
               busy={piBusy}
               error={piError}
               onRetry={() => void refreshPiReadiness()}
-            />
-            <PrerequisitePanel
-              report={prerequisiteReport}
-              busy={checksBusy}
-              onRetry={() => void refreshPrerequisites(activeWorkspaceForChecks)}
             />
           </div>
         </div>

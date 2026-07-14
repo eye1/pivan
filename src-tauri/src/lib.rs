@@ -328,14 +328,16 @@ async fn clone_workspace(
     target_path: String,
     remote: Option<String>,
     confirmed: bool,
-) -> Result<WorkspaceSummary, String> {
-    let summary = tauri::async_runtime::spawn_blocking(move || {
+) -> Result<workspace_ops::WorkspaceCloneResult, String> {
+    let result = tauri::async_runtime::spawn_blocking(move || {
         workspace_ops::clone_workspace(target_path, remote, confirmed)
     })
     .await
     .map_err(|err| format!("Workspace clone job failed to join: {err}"))??;
-    start_workspace_runtime(&app, std::path::Path::new(&summary.root))?;
-    Ok(summary)
+    if let Some(root) = result.selected_workspace_root() {
+        start_workspace_runtime(&app, std::path::Path::new(root))?;
+    }
+    Ok(result)
 }
 
 #[tauri::command]

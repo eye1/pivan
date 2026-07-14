@@ -27,13 +27,6 @@ export type WorkspaceValidationResult = {
   errors: string[];
 };
 
-export type WorkspaceCloneRemoteOption = {
-  id: string;
-  label: string;
-  remote: string;
-  isDefault: boolean;
-};
-
 export type WorkspaceSetupState = {
   hasWorkspace: boolean;
   workspaceRoot: string | null;
@@ -41,7 +34,6 @@ export type WorkspaceSetupState = {
   recommendedPath: string;
   cloneRemote: string;
   cloneCommand: string[];
-  cloneRemoteOptions?: WorkspaceCloneRemoteOption[];
 };
 
 export type PivanWorktreeRootInfo = {
@@ -56,6 +48,13 @@ export type WorkspaceClonePlan = {
   canClone: boolean;
   targetExists: boolean;
   errors: string[];
+};
+
+export type WorkspaceCloneResult = {
+  targetPath: string;
+  selected: boolean;
+  validation: WorkspaceValidationResult;
+  workspace: WorkspaceSummary | null;
 };
 
 export type WorkspaceScaffoldPlan = {

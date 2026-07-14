@@ -6,6 +6,7 @@ import type {
   PrerequisiteCheckReport,
   PivanWorktreeRootInfo,
   WorkspaceClonePlan,
+  WorkspaceCloneResult,
   WorkspaceScaffoldPlan,
   WorkspaceSetupState,
   WorkspaceSummary,
@@ -95,7 +96,7 @@ export function prepareWorkspaceClone(targetPath?: string, remote?: string) {
 }
 
 export function cloneWorkspace(targetPath: string, confirmed: boolean, remote?: string) {
-  return invoke<WorkspaceSummary>("clone_workspace", { targetPath, remote, confirmed });
+  return invoke<WorkspaceCloneResult>("clone_workspace", { targetPath, remote, confirmed });
 }
 
 export function prepareWorkspaceScaffold(targetPath?: string) {

@@ -51,25 +51,27 @@ The unified installer:
 
 If the release notes say the build is not notarized, macOS may require an explicit trust decision before first launch. Broad no-warning distribution requires Developer ID Application signing, Developer ID Installer signing, and Apple notarization/stapling.
 
-### 3. Clone the harness/control workspace
+### 3. Connect a compatible harness/control workspace
 
-Pivan reads tasks from a separate `km-repo-tasks` checkout. SSH remains the default clone path:
+Pivan reads tasks from a separate, versioned workspace repository. In startup setup, enter its SSH or HTTPS Git remote, review or edit the derived destination, and confirm the exact `git clone` command. Pivan connects the clone only when it contains the canonical workspace markers; incompatible cloned files remain at the selected destination for operator review.
 
-```bash
-mkdir -p ~/IdeaProjects
-git clone git@github.com:OWNER/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks
-cd ~/IdeaProjects/km-repo-tasks
-```
-
-If your machine uses HTTPS credentials or GitHub CLI-backed Git auth instead of SSH, clone with HTTPS:
+For example, an organization may clone its workspace over SSH:
 
 ```bash
 mkdir -p ~/IdeaProjects
-git clone https://github.com/OWNER/km-repo-tasks.git ~/IdeaProjects/km-repo-tasks
-cd ~/IdeaProjects/km-repo-tasks
+git clone git@code.example:platform/pivan-workspace.git ~/IdeaProjects/pivan-workspace
+cd ~/IdeaProjects/pivan-workspace
 ```
 
-Pivan does not create, read, or store GitHub credentials. Use normal operator-owned setup such as adding an SSH key to GitHub, configuring a Git credential helper, or running `gh auth login` before retrying readiness checks.
+Or over HTTPS with its normal Git credential setup:
+
+```bash
+mkdir -p ~/IdeaProjects
+git clone https://code.example/platform/pivan-workspace.git ~/IdeaProjects/pivan-workspace
+cd ~/IdeaProjects/pivan-workspace
+```
+
+Pivan does not create, read, or store Git credentials. Use normal operator-owned SSH keys, Git credential helpers, or host-specific authentication before retrying readiness checks.
 
 Keep the primary checkout on `main`. Reviewed source changes should use task-scoped worktrees; operational task-state sync happens separately.
 
@@ -91,9 +93,9 @@ KM_REPO_TASKS_ROOT=~/IdeaProjects/km-repo-tasks open -n /Applications/Pivan\ GUI
 Then use Pivan startup readiness and App Settings to recheck:
 
 - Git and GitHub access through either SSH or HTTPS/GitHub CLI-backed Git auth;
-- SSH diagnostics for the default clone path and GitHub CLI availability/`gh auth login` status for the HTTPS path;
+- SSH diagnostics and GitHub CLI availability/`gh auth login` status for repositories hosted on GitHub;
 - Pi CLI/RPC availability, `/login`, and provider/model setup;
-- selected `km-repo-tasks` workspace;
+- selected compatible Pivan workspace;
 - toolchains for the actual app repos you work on.
 
 Auth, model selection, SSH keys, provider config, API keys, and per-repo developer toolchains remain operator-owned steps. The installer can install safe software prerequisites, but it does not create or store credentials.

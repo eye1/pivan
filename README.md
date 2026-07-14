@@ -38,11 +38,11 @@ export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
 
 The app resolves the harness workspace through `KM_REPO_TASKS_ROOT` first, then source/current-directory ancestry, then a built-in local development fallback. Set `KM_REPO_TASKS_ROOT` explicitly for portable setup.
 
-## New-machine install with km-repo-tasks
+## New-machine install with a Pivan workspace
 
 See the canonical setup guide in [`SETUP.md`](SETUP.md) for the full normal-operator, contributor, and release-maintainer paths.
 
-Most operators do **not** need this source repo. If you use Pivan to work on other applications, download the latest `Install.Pivan_<version>_<arch>.pkg` installer from [GitHub Releases](https://github.com/OWNER/repohub-gui/releases/latest), verify its published `sha256`, then run the one-step `Install Pivan.pkg` flow. The unified installer installs `Pivan.app` to `/Applications/Pivan.app` and installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe; when Pi is missing after npm is ready, it installs Pi into a Pivan-owned prefix and writes `/usr/local/bin/pi` so a normal new Terminal can run `pi`. It never writes SSH keys, GitHub credentials, Pi auth files, provider config, or secrets. After it finishes, clone `km-repo-tasks` with the default SSH remote (or the HTTPS remote shown in `SETUP.md` when your GitHub auth is HTTPS/GitHub CLI-backed) and run the lightweight harness check:
+Most operators do **not** need this source repo. If you use Pivan to work on other applications, download the latest `Install.Pivan_<version>_<arch>.pkg` installer from [GitHub Releases](https://github.com/OWNER/repohub-gui/releases/latest), verify its published `sha256`, then run the one-step `Install Pivan.pkg` flow. The unified installer installs `Pivan.app` to `/Applications/Pivan.app` and installs or launches setup for Git, GitHub CLI, Node/npm, Python 3, and Pi where safe; when Pi is missing after npm is ready, it installs Pi into a Pivan-owned prefix and writes `/usr/local/bin/pi` so a normal new Terminal can run `pi`. It never writes SSH keys, GitHub credentials, Pi auth files, provider config, or secrets. After it finishes, use startup setup to clone any SSH/HTTPS Git repository that contains the canonical Pivan workspace markers, or clone one manually and run the lightweight harness check. This example uses `km-repo-tasks`; it is not a required repository name or host:
 
 ```bash
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks

@@ -105,6 +105,23 @@ pub(crate) struct WorkspaceClonePlan {
     errors: Vec<String>,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct WorkspaceCloneResult {
+    target_path: String,
+    selected: bool,
+    validation: WorkspaceValidationResult,
+    workspace: Option<WorkspaceSummary>,
+}
+
+impl WorkspaceCloneResult {
+    pub(crate) fn selected_workspace_root(&self) -> Option<&str> {
+        self.workspace
+            .as_ref()
+            .map(|workspace| workspace.root.as_str())
+    }
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct WorkspaceScaffoldPreviewEntry {
@@ -174,7 +191,7 @@ pub(crate) fn select_workspace_root(path: String) -> Result<WorkspaceSummary, St
     let validation = validate_workspace_candidate(&candidate);
     if !validation.valid {
         return Err(format!(
-            "Selected folder is not a valid km-repo-tasks workspace: {}",
+            "Selected folder is not a compatible Pivan workspace: {}",
             validation.errors.join("; ")
         ));
     }
@@ -240,7 +257,7 @@ pub(crate) fn clone_workspace(
     target_path: String,
     remote: Option<String>,
     confirmed: bool,
-) -> Result<WorkspaceSummary, String> {
+) -> Result<WorkspaceCloneResult, String> {
     if !confirmed {
         return Err("Clone requires explicit confirmation before running git clone".to_string());
     }
@@ -277,17 +294,7 @@ pub(crate) fn clone_workspace(
         });
     }
 
-    let validation = validate_workspace_candidate(&target);
-    if !validation.valid {
-        return Err(format!(
-            "Cloned folder did not validate as km-repo-tasks: {}",
-            validation.errors.join("; ")
-        ));
-    }
-
-    set_runtime_workspace_root(target.clone());
-    persist_workspace_selection(&target);
-    scan_workspace(target)
+    finalize_cloned_workspace(target)
 }
 
 pub(crate) fn read_workspace_directory(path: String) -> Result<Vec<FileTreeEntry>, String> {
@@ -1075,6 +1082,28 @@ fn validate_workspace_candidate(path: &Path) -> WorkspaceValidationResult {
     }
 }
 
+fn finalize_cloned_workspace(target: PathBuf) -> Result<WorkspaceCloneResult, String> {
+    let validation = validate_workspace_candidate(&target);
+    if !validation.valid {
+        return Ok(WorkspaceCloneResult {
+            target_path: target.display().to_string(),
+            selected: false,
+            validation,
+            workspace: None,
+        });
+    }
+
+    set_runtime_workspace_root(target.clone());
+    persist_workspace_selection(&target);
+    let workspace = scan_workspace(target.clone())?;
+    Ok(WorkspaceCloneResult {
+        target_path: target.display().to_string(),
+        selected: true,
+        validation,
+        workspace: Some(workspace),
+    })
+}
+
 fn default_clone_remote_options() -> Vec<WorkspaceCloneRemoteOption> {
     vec![
         WorkspaceCloneRemoteOption {
@@ -1101,11 +1130,79 @@ fn clone_command(remote: &str, target: &Path) -> Vec<String> {
     ]
 }
 
+fn repository_name_from_remote(remote: &str) -> Result<String, String> {
+    let remote = remote.trim();
+    if remote.is_empty() {
+        return Err("Clone remote is required".to_string());
+    }
+    if remote.chars().any(char::is_whitespace) {
+        return Err("Clone remote must not contain whitespace".to_string());
+    }
+    if remote.contains('?') || remote.contains('#') {
+        return Err("Clone remote must not contain a query string or fragment".to_string());
+    }
+
+    let repository_path = if let Some(rest) = remote.strip_prefix("https://") {
+        let (authority, path) = rest.split_once('/').ok_or_else(|| {
+            "HTTPS clone remote must include a host and repository path".to_string()
+        })?;
+        if authority.is_empty() || authority.contains('@') {
+            return Err(
+                "HTTPS clone remote must use a host without embedded credentials".to_string(),
+            );
+        }
+        path
+    } else if let Some(rest) = remote.strip_prefix("ssh://") {
+        let (authority, path) = rest.split_once('/').ok_or_else(|| {
+            "SSH clone remote must include a host and repository path".to_string()
+        })?;
+        let host = authority.rsplit('@').next().unwrap_or_default();
+        if host.is_empty() {
+            return Err("SSH clone remote must include a host".to_string());
+        }
+        path
+    } else if let Some((authority, path)) = remote.split_once(':') {
+        let (user, host) = authority.split_once('@').ok_or_else(|| {
+            "Clone remote must use HTTPS, ssh://, or user@host:path SSH syntax".to_string()
+        })?;
+        if user.is_empty() || host.is_empty() {
+            return Err("SSH clone remote must include a user and host".to_string());
+        }
+        path
+    } else {
+        return Err(
+            "Clone remote must use HTTPS, ssh://, or user@host:path SSH syntax".to_string(),
+        );
+    };
+
+    let repository_segment = repository_path
+        .trim_end_matches('/')
+        .rsplit('/')
+        .next()
+        .unwrap_or_default();
+    let raw_name = repository_segment
+        .strip_suffix(".git")
+        .unwrap_or(repository_segment);
+    let mut name = String::new();
+    for character in raw_name.chars() {
+        if character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.') {
+            name.push(character);
+        } else if !name.ends_with('-') {
+            name.push('-');
+        }
+    }
+    let name = name.trim_matches(['.', '-']).to_string();
+    if name.is_empty() || name == ".." {
+        return Err("Clone remote does not contain a usable repository name".to_string());
+    }
+    Ok(name)
+}
+
 fn build_clone_plan(target: PathBuf, remote: String) -> WorkspaceClonePlan {
     let mut errors = Vec::new();
     let target_exists = target.exists();
-    if remote.trim().is_empty() {
-        errors.push("Clone remote is required".to_string());
+    if let Err(error) = repository_name_from_remote(&remote) {
+        errors.push(error);
     }
     if target.as_os_str().is_empty() {
         errors.push("Target path is required".to_string());
@@ -1113,7 +1210,7 @@ fn build_clone_plan(target: PathBuf, remote: String) -> WorkspaceClonePlan {
     if target_exists {
         let validation = validate_workspace_candidate(&target);
         if validation.valid {
-            errors.push("Target path already contains a valid km-repo-tasks workspace; select it instead of cloning".to_string());
+            errors.push("Target path already contains a compatible Pivan workspace; select it instead of cloning".to_string());
         } else {
             errors.push(format!(
                 "Target path already exists and is not a valid workspace: {}",
@@ -2364,6 +2461,91 @@ mod tests {
             report.changed_required_files,
             vec![".agents/skills/rh-task/SKILL.md".to_string()]
         );
+    }
+
+    #[test]
+    fn test_repository_name_accepts_host_agnostic_ssh_and_https_remotes() {
+        assert_eq!(
+            repository_name_from_remote("git@gitlab.example:teams/pivan-space.git").unwrap(),
+            "pivan-space"
+        );
+        assert_eq!(
+            repository_name_from_remote("ssh://git@code.example.org/ops/workspace.git").unwrap(),
+            "workspace"
+        );
+        assert_eq!(
+            repository_name_from_remote("https://code.example.net/acme/operator.workspace.git")
+                .unwrap(),
+            "operator.workspace"
+        );
+    }
+
+    #[test]
+    fn test_repository_name_rejects_unsupported_or_credential_bearing_remotes() {
+        for remote in [
+            "",
+            "file:///tmp/workspace.git",
+            "/tmp/workspace",
+            "https://token@code.example/repo.git",
+            "https://code.example/repo.git?token=secret",
+            "git@example.com:",
+        ] {
+            assert!(repository_name_from_remote(remote).is_err(), "{remote}");
+        }
+    }
+
+    #[test]
+    fn test_clone_plan_uses_exact_remote_and_target_as_process_arguments() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("editable-target");
+        let remote = "git@git.example:team/custom-workspace.git".to_string();
+
+        let plan = build_clone_plan(target.clone(), remote.clone());
+
+        assert!(plan.can_clone);
+        assert_eq!(plan.remote, remote);
+        assert_eq!(
+            plan.command,
+            vec![
+                "git".to_string(),
+                "clone".to_string(),
+                "git@git.example:team/custom-workspace.git".to_string(),
+                target.display().to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn test_finalize_incompatible_clone_retains_path_without_selection() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = dir.path().join("incompatible");
+        fs::create_dir_all(&target).unwrap();
+        fs::write(target.join("README.md"), "not a Pivan workspace").unwrap();
+
+        let result = finalize_cloned_workspace(target.clone()).unwrap();
+
+        assert!(!result.selected);
+        assert!(result.workspace.is_none());
+        assert!(!result.validation.valid);
+        assert_eq!(result.target_path, target.display().to_string());
+        assert!(target.join("README.md").is_file());
+    }
+
+    #[test]
+    fn test_finalize_compatible_clone_selects_workspace() {
+        let _guard = crate::test_support::env_guard();
+        let home = tempfile::tempdir().unwrap();
+        let _home = crate::test_support::HomeGuard::set(home.path());
+        let target = home.path().join("compatible");
+        create_current_harness_root(&target);
+        clear_runtime_workspace_root();
+
+        let result = finalize_cloned_workspace(target.clone()).unwrap();
+
+        assert!(result.selected);
+        assert!(result.validation.valid);
+        assert_eq!(result.workspace.unwrap().root, target.display().to_string());
+        clear_runtime_workspace_root();
     }
 
     #[test]

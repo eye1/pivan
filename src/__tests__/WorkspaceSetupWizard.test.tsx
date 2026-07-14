@@ -349,12 +349,27 @@ describe("WorkspaceSetupWizard", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: "Choose folder…" }));
 
-    await screen.findByText("This folder is not a valid km-repo-tasks workspace yet.");
+    await screen.findByText("This folder is not a compatible Pivan workspace yet.");
     expect(screen.getByText("AGENTS.md")).toBeTruthy();
     expect(screen.getByText("scripts/agent/ or .agents/commands/")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Use this workspace" })).toBeDisabled();
     expect(mockSelectWorkspaceRoot).not.toHaveBeenCalled();
     expect(mockRunPrerequisiteChecks).toHaveBeenCalledTimes(1);
+  });
+
+  it("renders Workspace, Prerequisites, and Pi readiness in one DOM sequence", async () => {
+    render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
+
+    const workspace = await screen.findByRole("heading", { name: "Connect your Pivan workspace" });
+    const prerequisites = screen.getByLabelText("Prerequisite checks");
+    const piReadiness = screen.getByLabelText("Pi readiness status");
+
+    expect(
+      workspace.compareDocumentPosition(prerequisites) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      prerequisites.compareDocumentPosition(piReadiness) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it("renders required prerequisite failures separately from warnings", async () => {
@@ -499,9 +514,10 @@ describe("WorkspaceSetupWizard", () => {
       errors: [],
     });
     mockCloneWorkspace.mockResolvedValue({
-      root: setupState.recommendedPath,
-      epics: [],
-      repos: [],
+      targetPath: setupState.recommendedPath,
+      selected: true,
+      validation: { path: setupState.recommendedPath, valid: true, markers: [], errors: [] },
+      workspace: { root: setupState.recommendedPath, epics: [], repos: [] },
     });
 
     mockPickDirectory.mockResolvedValue("/Users/dev/IdeaProjects");
@@ -511,17 +527,17 @@ describe("WorkspaceSetupWizard", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Clone workspace" }));
     const cloneButton = screen.getByRole("button", { name: "Confirm and run git clone" });
     expect(cloneButton).toBeDisabled();
-    expect(screen.queryByLabelText("Clone target path")).toBeNull();
+    expect(screen.getByLabelText("Clone target path")).toHaveValue(setupState.recommendedPath);
     expect(screen.getByLabelText("Clone command preview")).toHaveTextContent(
       "git clone git@github.com:OWNER/km-repo-tasks.git /Users/dev/IdeaProjects/km-repo-tasks",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "Choose destination…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose parent folder…" }));
     await screen.findByText(
       "Review the command below, then confirm only if this target path is correct.",
     );
     expect(mockPickDirectory).toHaveBeenCalledWith(
-      "Choose destination folder for km-repo-tasks clone",
+      "Choose destination folder for repository clone",
     );
     expect(mockPrepareWorkspaceClone).toHaveBeenCalledWith(
       setupState.recommendedPath,
@@ -540,51 +556,81 @@ describe("WorkspaceSetupWizard", () => {
     expect(onWorkspaceReady).toHaveBeenCalledTimes(1);
   });
 
-  it("switches the clone command and confirmed clone remote to HTTPS", async () => {
-    const onWorkspaceReady = vi.fn();
-    mockPrepareWorkspaceClone.mockImplementation((targetPath: string, remote: string) =>
+  it("derives an editable target for an arbitrary remote and rebuilds review", async () => {
+    const remote = "https://gitlab.example/acme/operator-space.git";
+    const target = "/Users/dev/IdeaProjects/operator-space-custom";
+    mockPrepareWorkspaceClone.mockImplementation((targetPath: string, cloneRemote: string) =>
       Promise.resolve({
-        remote,
+        remote: cloneRemote,
         targetPath,
         parentPath: "/Users/dev/IdeaProjects",
-        command: ["git", "clone", remote, targetPath],
+        command: ["git", "clone", cloneRemote, targetPath],
         canClone: true,
         targetExists: false,
         errors: [],
       }),
     );
+
+    render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Clone workspace" }));
+
+    fireEvent.change(screen.getByLabelText("Git clone remote"), { target: { value: remote } });
+    expect(screen.getByLabelText("Clone target path")).toHaveValue(
+      "/Users/dev/IdeaProjects/operator-space",
+    );
+    fireEvent.change(screen.getByLabelText("Clone target path"), { target: { value: target } });
+    expect(screen.getByRole("button", { name: "Confirm and run git clone" })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Recheck clone command" }));
+    await waitFor(() => expect(mockPrepareWorkspaceClone).toHaveBeenCalledWith(target, remote));
+    expect(screen.getByLabelText("Clone command preview")).toHaveTextContent(
+      `git clone ${remote} ${target}`,
+    );
+    expect(screen.getByRole("button", { name: "Confirm and run git clone" })).not.toBeDisabled();
+  });
+
+  it("shows marker details and retained path for an incompatible cloned repository", async () => {
+    const retainedPath = "/Users/dev/IdeaProjects/incompatible";
+    mockPrepareWorkspaceClone.mockResolvedValue({
+      remote: setupState.cloneRemote,
+      targetPath: retainedPath,
+      parentPath: "/Users/dev/IdeaProjects",
+      command: ["git", "clone", setupState.cloneRemote, retainedPath],
+      canClone: true,
+      targetExists: false,
+      errors: [],
+    });
     mockCloneWorkspace.mockResolvedValue({
-      root: setupState.recommendedPath,
-      epics: [],
-      repos: [],
+      targetPath: retainedPath,
+      selected: false,
+      validation: {
+        path: retainedPath,
+        valid: false,
+        markers: [
+          { label: "AGENTS.md", path: `${retainedPath}/AGENTS.md`, kind: "file", exists: false },
+        ],
+        errors: ["Missing file AGENTS.md"],
+      },
+      workspace: null,
     });
 
-    render(<WorkspaceSetupWizard onWorkspaceReady={onWorkspaceReady} />);
-
+    render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
     fireEvent.click(await screen.findByRole("button", { name: "Clone workspace" }));
-    expect(screen.getByRole("radio", { name: /SSH \(default\)/ })).toBeChecked();
-
-    fireEvent.click(screen.getByRole("radio", { name: /HTTPS/ }));
-
+    fireEvent.change(screen.getByLabelText("Clone target path"), {
+      target: { value: retainedPath },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Recheck clone command" }));
     await waitFor(() =>
-      expect(mockPrepareWorkspaceClone).toHaveBeenCalledWith(
-        setupState.recommendedPath,
-        "https://github.com/OWNER/km-repo-tasks.git",
-      ),
+      expect(screen.getByRole("button", { name: "Confirm and run git clone" })).not.toBeDisabled(),
     );
-    expect(screen.getByLabelText("Clone command preview")).toHaveTextContent(
-      "git clone https://github.com/OWNER/km-repo-tasks.git /Users/dev/IdeaProjects/km-repo-tasks",
-    );
-
     fireEvent.click(screen.getByRole("button", { name: "Confirm and run git clone" }));
-    await waitFor(() =>
-      expect(mockCloneWorkspace).toHaveBeenCalledWith(
-        setupState.recommendedPath,
-        true,
-        "https://github.com/OWNER/km-repo-tasks.git",
-      ),
+
+    expect(await screen.findByLabelText("Cloned workspace compatibility")).toHaveTextContent(
+      retainedPath,
     );
-    expect(onWorkspaceReady).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText("Cloned workspace compatibility")).toHaveTextContent(
+      "Missing file AGENTS.md",
+    );
   });
 
   it("creates a new workspace only after scaffold review passes", async () => {
@@ -643,7 +689,7 @@ describe("WorkspaceSetupWizard", () => {
     render(<WorkspaceSetupWizard onWorkspaceReady={vi.fn()} />);
 
     fireEvent.click(await screen.findByRole("button", { name: "Clone workspace" }));
-    fireEvent.click(screen.getByRole("button", { name: "Choose destination…" }));
+    fireEvent.click(screen.getByRole("button", { name: "Choose parent folder…" }));
 
     await screen.findByText("Clone target needs attention before git clone can run.");
     expect(
