@@ -2,7 +2,7 @@
 
 RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
-**Current app version:** 0.1.18
+**Current app version:** 0.1.19
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -20,6 +20,25 @@ Use this section for changes that have already been promoted into the published 
 ### Security
 
 ### Internal
+
+
+## 0.1.19 — 2026-07-14
+
+### Fixed
+
+- T569 — Fixed unified installer `--version` package runs so temporary source version metadata is restored after both successful and failed packaging.
+  - Technical: keeps collision-safe backups outside destructive staging cleanup, preserves the original failure status, and removes temporary backups after restoration.
+  - Risk/Migration: none.
+
+- T570 — Pivan worktree creation now keeps repository-specific setup out of generic guidance, and worktree audits correctly recognize registered worktrees whose primary clones live under the canonical repositories root.
+  - Technical: unifies external primary-clone resolution, qualifies safe cleanup commands, and renames the Pivan repository's dependency bootstrap to `scripts/prepare_dev_checkout.sh`.
+  - Risk/Migration: Pivan contributors should use the renamed development-checkout preparation command; generic repositories need no matching setup script.
+
+### Changed
+
+- T570 — Cut Pivan `0.1.19` with synchronized app/package/Tauri/Cargo metadata, promoted release notes, and a streamlined release handoff.
+  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.
+  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body.
 
 
 ## 0.1.18 — 2026-07-14
