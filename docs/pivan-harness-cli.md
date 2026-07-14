@@ -11,6 +11,8 @@ Examples:
 ```bash
 pivan-harness --workspace /path/to/km-repo-tasks lock epics/E0007-task/T001-task/.lock
 pivan-harness checklist verify epics/E0007-task/T001-task/v1/checklist.md
+pivan-harness task-worktree --repo km-payment --branch task/T001-change
+pivan-harness worktree-audit --migration-plan
 pivan-harness validate-harness --scope E0007-task
 pivan-harness task-pr --repo /path/to/source-worktree --title "T001 — Change" --body-file /tmp/pr.md
 pivan-harness run agent/rh-checklist.py verify epics/E0007-task/T001-task/v1/checklist.md
@@ -21,14 +23,14 @@ The `run <runtime-relative-path>` compatibility surface exposes every migrated o
 ## Canonical package layout
 
 - `tools/pivan-harness/cli.py` — standard-library dispatcher and diagnostics.
-- `tools/pivan-harness/runtime/` — installed Python/Bash implementation.
+- `tools/pivan-harness/runtime/` — installed Python/Bash implementation, including canonical `worktree_paths.py` root/segment resolution.
 - `tools/pivan-harness/tests/` — portable pytest suite and fixtures.
 - `/usr/local/share/pivan-harness/` — installer-owned runtime copy.
 - `/usr/local/bin/pivan-harness` — collision-checked Pivan-managed launcher.
 
 The unified installer refuses to replace a non-Pivan launcher. Upgrade replaces only a launcher carrying the Pivan ownership marker. Rollback is performed by reinstalling a compatible earlier Pivan PKG; `doctor` exposes the installed app/runtime version pairing.
 
-## Operational file manifest (20/20)
+## Operational file manifest (21 commands)
 
 | Previous workspace path | Pivan runtime path | Named command |
 | --- | --- | --- |
@@ -45,6 +47,7 @@ The unified installer refuses to replace a non-Pivan launcher. Upgrade replaces 
 | `scripts/agent/rh-sync-progress.py` | `runtime/agent/rh-sync-progress.py` | `sync-progress` |
 | `scripts/agent/rh-task-finalize.py` | `runtime/agent/rh-task-finalize.py` | `task-finalize` |
 | `scripts/agent/rh-task-pr.sh` | `runtime/agent/rh-task-pr.sh` | `task-pr` |
+| Repo-specific/manual worktree creation | `runtime/agent/rh-task-worktree.sh` + `runtime/worktree_paths.py` | `task-worktree` |
 | `scripts/agent/rh-validate-harness.py` | `runtime/agent/rh-validate-harness.py` | `validate-harness-core` |
 | `scripts/bootstrap/bootstrap-pivan-machine.sh` | `runtime/bootstrap/bootstrap-pivan-machine.sh` | `bootstrap` |
 | `scripts/ci/run-script-tests.sh` | `runtime/ci/run-script-tests.sh` | `script-tests` |
@@ -53,9 +56,9 @@ The unified installer refuses to replace a non-Pivan launcher. Upgrade replaces 
 | `scripts/hygiene/rh-dev-process-audit.py` | `runtime/hygiene/rh-dev-process-audit.py` | `dev-process-audit` |
 | `scripts/hygiene/rh-worktree-audit.py` | `runtime/hygiene/rh-worktree-audit.py` | `worktree-audit` |
 
-## Test and fixture manifest (20/20)
+## Test and fixture manifest (22 files)
 
-All paths move from `scripts/tests/` to `tools/pivan-harness/tests/`:
+The original 20 paths moved from `scripts/tests/` to `tools/pivan-harness/tests/`:
 
 1. `agent/test_merge_triggered_deploy_policy.py`
 2. `agent/test_rh_calc_proposal_cost.py`
@@ -78,6 +81,11 @@ All paths move from `scripts/tests/` to `tools/pivan-harness/tests/`:
 19. `ci/test_validate_harness_generated_progress_repair.py`
 20. `fixtures/rh-calc-proposal-cost-example.json`
 
+T560 adds:
+
+21. `test_worktree_paths.py`
+22. `agent/test_rh_worktree_audit.py`
+
 Policy tests read the still-app-maintained workspace scaffold copies of workspace-owned rules. CLI/package tests add explicit/cwd workspace discovery, source-clone independence, dispatch/exit parity, resource discovery, launcher collision, and version diagnostics coverage.
 
 ## Caller and dependency cutover
@@ -85,6 +93,8 @@ Policy tests read the still-app-maintained workspace scaffold copies of workspac
 Current live callers are workspace `AGENTS.md`, `.agents/skills/**`, retained hygiene command docs, `.githooks/pre-push`, setup/schema/hygiene docs, Pivan startup readiness/local Check Rust callers, scaffold drift logic, and the workspace script-test workflow. They migrate to `pivan-harness`; historical task evidence remains untouched.
 
 Runtime helpers may read/write only the selected workspace. Sibling helper invocation resolves through `PIVAN_HARNESS_RUNTIME_ROOT`, never through `<workspace>/scripts`. Workspace validity is `AGENTS.md` + `README.md` + `epics/`; a scripts directory is not a marker.
+
+`task-worktree` is the sole creator contract for all repositories. It defaults to `~/Library/Application Support/com.pivan.app/worktrees/<normalized-repo>/<normalized-task-or-branch>`, honors `PIVAN_WORKTREE_ROOT`/`--root`, creates root and repository `.metadata_never_index` markers before descendant content, and accepts an explicit legacy direct-parent override only for migration compatibility. The worktree audit requires a local `.git` marker and canonical Git registration, reports ignored/upstream/ahead/size facts, and offers a read-only `--migration-plan`; it never treats parent-repository discovery as proof that an unregistered directory is a worktree.
 
 ## Validation ownership
 

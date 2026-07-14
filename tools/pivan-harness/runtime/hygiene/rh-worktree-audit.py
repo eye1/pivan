@@ -19,16 +19,15 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
+RUNTIME_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RUNTIME_ROOT))
+from worktree_paths import canonical_root, worktree_path  # noqa: E402
+
 SCRIPT_WORKSPACE = Path(__file__).resolve().parents[2]
 WORKSPACE = Path(os.environ.get("KM_REPO_TASKS_ROOT", str(SCRIPT_WORKSPACE))).resolve()
-APP_WORKTREES_ROOT = Path(
-    os.environ.get(
-        "PIVAN_WORKTREE_ROOT",
-        str(Path.home() / "Library/Application Support/com.pivan.app/worktrees"),
-    )
-).expanduser()
+APP_WORKTREES_ROOT = canonical_root()
 LEGACY_WORKTREES_ROOT = WORKSPACE / "repos" / "_worktrees"
-TASK_ID_RE = re.compile(r"\bT\d{3}\b")
+TASK_ID_RE = re.compile(r"\bT\d{3}\b", re.IGNORECASE)
 ACTIVE_STATUSES = ("🟡 In progress", "🟡 Not started", "🔵 Proposed", "🔴 Blocked")
 TERMINAL_STATUSES = ("✅ Done", "❌ Cancelled")
 
@@ -55,10 +54,17 @@ class WorktreeAudit:
     repo: str
     base_repo: str | None
     branch: str | None = None
+    head: str | None = None
+    registered: bool = False
     clean: bool = False
     tracked_dirty: list[str] = field(default_factory=list)
     untracked: list[str] = field(default_factory=list)
+    ignored: list[str] = field(default_factory=list)
     upstream: str | None = None
+    behind: int | None = None
+    ahead: int | None = None
+    size_kib: int | None = None
+    canonical_target: str | None = None
     remote_branch: str = "unknown"
     pr_state: str = "unknown"
     pr_url: str | None = None
@@ -104,9 +110,13 @@ def discover_worktrees(root: Path) -> list[tuple[str, Path]]:
     if not root.exists():
         return []
     found: list[tuple[str, Path]] = []
+    legacy_root = root.resolve() == LEGACY_WORKTREES_ROOT.resolve()
     for repo_dir in sorted(p for p in root.iterdir() if p.is_dir()):
-        for wt in sorted(p for p in repo_dir.iterdir() if p.is_dir()):
-            found.append((repo_dir.name, wt))
+        for candidate in sorted(repo_dir.iterdir()):
+            if candidate.is_dir():
+                found.append((repo_dir.name, candidate))
+            elif legacy_root and candidate.name != ".metadata_never_index":
+                found.append((repo_dir.name, candidate))
     return found
 
 
@@ -126,18 +136,24 @@ def git_branch(path: Path) -> str | None:
     return res.stdout or None
 
 
-def git_status(path: Path) -> tuple[bool, list[str], list[str]]:
-    res = run(["git", "status", "--porcelain=v1", "--untracked-files=all"], cwd=path)
+def git_status(path: Path) -> tuple[bool, list[str], list[str], list[str]]:
+    res = run(
+        ["git", "status", "--porcelain=v1", "--untracked-files=all", "--ignored=matching"],
+        cwd=path,
+    )
     if res.code != 0:
-        return False, [f"git status failed: {res.stderr or res.stdout}"], []
+        return False, [f"git status failed: {res.stderr or res.stdout}"], [], []
     tracked: list[str] = []
     untracked: list[str] = []
+    ignored: list[str] = []
     for line in res.stdout.splitlines():
         if line.startswith("??"):
             untracked.append(line[3:])
+        elif line.startswith("!!"):
+            ignored.append(line[3:])
         elif line:
             tracked.append(line)
-    return not tracked and not untracked, tracked, untracked
+    return not tracked and not untracked, tracked, untracked, ignored
 
 
 def git_upstream(path: Path) -> str | None:
@@ -145,6 +161,54 @@ def git_upstream(path: Path) -> str | None:
     if res.code != 0:
         return None
     return res.stdout or None
+
+
+def git_head(path: Path) -> str | None:
+    res = run(["git", "rev-parse", "HEAD"], cwd=path)
+    if res.code != 0:
+        return None
+    return res.stdout or None
+
+
+def git_ahead_behind(path: Path) -> tuple[int | None, int | None]:
+    res = run(["git", "rev-list", "--left-right", "--count", "@{u}...HEAD"], cwd=path)
+    if res.code != 0:
+        return None, None
+    try:
+        behind_raw, ahead_raw = res.stdout.split()
+        return int(behind_raw), int(ahead_raw)
+    except (TypeError, ValueError):
+        return None, None
+
+
+def registered_worktree(base_repo: Path | None, path: Path) -> bool:
+    if base_repo is None:
+        return False
+    res = run(["git", "worktree", "list", "--porcelain"], cwd=base_repo)
+    if res.code != 0:
+        return False
+    target = path.resolve()
+    for line in res.stdout.splitlines():
+        if not line.startswith("worktree "):
+            continue
+        candidate = Path(line[9:])
+        try:
+            candidate = candidate.resolve()
+        except OSError:
+            pass
+        if candidate == target:
+            return True
+    return False
+
+
+def directory_size_kib(path: Path) -> int | None:
+    res = run(["du", "-sk", str(path)], timeout=30)
+    if res.code != 0:
+        return None
+    try:
+        return int(res.stdout.split()[0])
+    except (IndexError, ValueError):
+        return None
 
 
 def local_remote_branch_state(path: Path, branch: str | None) -> str:
@@ -244,7 +308,7 @@ def task_references(path: Path, branch: str | None) -> list[TaskReference]:
     needles = {rel(path), str(path)}
     if branch:
         needles.add(branch)
-    ids = set(TASK_ID_RE.findall(" ".join(needles)))
+    ids = {task_id.upper() for task_id in TASK_ID_RE.findall(" ".join(needles))}
     refs: list[TaskReference] = []
     epic_root = WORKSPACE / "epics"
     if not epic_root.exists():
@@ -289,6 +353,11 @@ def classify(audit: WorktreeAudit, path: Path, process_scan_error: str | None) -
     if audit.base_repo is None:
         audit.bucket = "review-error"
         audit.reasons.append("primary repo not found")
+        return
+    if not audit.registered:
+        audit.bucket = "review-unregistered"
+        if not audit.reasons:
+            audit.reasons.append("directory is not registered to the canonical repository")
         return
     if not audit.branch:
         audit.bucket = "review-error"
@@ -352,14 +421,28 @@ def classify(audit: WorktreeAudit, path: Path, process_scan_error: str | None) -
 def audit_worktree(repo_name: str, path: Path, cwd_map: dict[str, list[str]], process_scan_error: str | None) -> WorktreeAudit:
     base_repo = primary_repo_for(repo_name)
     audit = WorktreeAudit(path=rel(path), repo=repo_name, base_repo=rel(base_repo) if base_repo else None)
-    inside = run(["git", "rev-parse", "--is-inside-work-tree"], cwd=path)
-    if inside.code != 0 or inside.stdout != "true":
-        audit.reasons.append("not a git worktree")
+    audit.size_kib = directory_size_kib(path)
+    if not (path / ".git").exists():
+        audit.reasons.append("unregistered directory has no local .git marker; Git parent discovery is forbidden")
+        classify(audit, path, process_scan_error)
+        return audit
+    top_level = run(["git", "rev-parse", "--show-toplevel"], cwd=path)
+    if top_level.code != 0 or Path(top_level.stdout).resolve() != path.resolve():
+        audit.reasons.append("local .git marker does not resolve to this directory")
+        classify(audit, path, process_scan_error)
+        return audit
+    audit.registered = registered_worktree(base_repo, path)
+    if not audit.registered:
+        audit.reasons.append("local .git marker is not present in canonical git worktree registrations")
         classify(audit, path, process_scan_error)
         return audit
     audit.branch = git_branch(path)
-    audit.clean, audit.tracked_dirty, audit.untracked = git_status(path)
+    audit.head = git_head(path)
+    audit.clean, audit.tracked_dirty, audit.untracked, audit.ignored = git_status(path)
     audit.upstream = git_upstream(path)
+    audit.behind, audit.ahead = git_ahead_behind(path)
+    if audit.branch and audit.branch != "HEAD":
+        audit.canonical_target = str(worktree_path(repo_name, audit.branch))
     audit.remote_branch = local_remote_branch_state(path, audit.branch)
     audit.pr_state, audit.pr_url = pr_state(path, audit.branch)
     audit.process_pids = pids_under(path, cwd_map) if not process_scan_error else []
@@ -377,6 +460,7 @@ def print_report(items: list[WorktreeAudit], show_commands: bool) -> None:
         "review-running-process",
         "review-stale-lock",
         "review-dirty",
+        "review-unregistered",
         "review-process-unknown",
         "review-unknown",
         "review-error",
@@ -388,6 +472,7 @@ def print_report(items: list[WorktreeAudit], show_commands: bool) -> None:
         "review-running-process": "⚠️ REVIEW — RUNNING PROCESS",
         "review-stale-lock": "⚠️ REVIEW — STALE LOCK",
         "review-dirty": "⚠️ REVIEW — DIRTY/UNTRACKED",
+        "review-unregistered": "⛔ REVIEW — UNREGISTERED RESIDUAL",
         "review-process-unknown": "⚠️ REVIEW — PROCESS SCAN UNKNOWN",
         "review-unknown": "❓ REVIEW — UNKNOWN/ORPHAN",
         "review-error": "❌ REVIEW — ERROR",
@@ -401,11 +486,20 @@ def print_report(items: list[WorktreeAudit], show_commands: bool) -> None:
             print(f"  {item.path}")
             print(f"    repo: {item.repo}")
             print(f"    branch: {item.branch or '(unknown)'}")
+            print(f"    head: {item.head or '(unknown)'}")
+            print(f"    registered: {'yes' if item.registered else 'no'}")
             print(f"    clean: {'yes' if item.clean else 'no'}")
             if item.tracked_dirty:
                 print(f"    tracked_dirty: {len(item.tracked_dirty)}")
             if item.untracked:
                 print(f"    untracked: {len(item.untracked)}")
+            if item.ignored:
+                print(f"    ignored: {len(item.ignored)}")
+            print(f"    upstream: {item.upstream or '(none)'}")
+            print(f"    behind/ahead: {item.behind if item.behind is not None else '?'} / {item.ahead if item.ahead is not None else '?'}")
+            print(f"    size_kib: {item.size_kib if item.size_kib is not None else '(unknown)'}")
+            if item.canonical_target:
+                print(f"    canonical_target: {item.canonical_target}")
             print(f"    remote_branch: {item.remote_branch}")
             print(f"    pr: {item.pr_state}{f' {item.pr_url}' if item.pr_url else ''}")
             if item.process_pids:
@@ -426,6 +520,31 @@ def print_report(items: list[WorktreeAudit], show_commands: bool) -> None:
                 for cmd in item.commands:
                     print(f"      {cmd}")
         print()
+
+
+def print_migration_plan(items: list[WorktreeAudit]) -> None:
+    print("Pivan legacy worktree migration dry run")
+    print(f"Legacy root: {LEGACY_WORKTREES_ROOT}")
+    for item in items:
+        if item.bucket == "safe-to-remove":
+            action = "REMOVE-GIT-AWARE"
+        elif item.bucket == "review-unregistered":
+            action = "BLOCK-UNREGISTERED"
+        elif item.bucket.startswith("keep"):
+            action = "BLOCK-ACTIVE"
+        elif item.bucket == "review-dirty":
+            action = "BLOCK-DIRTY"
+        else:
+            action = "REVIEW"
+        print(f"{action}: {item.path}")
+        if item.canonical_target:
+            print(f"  canonical target: {item.canonical_target}")
+        print(f"  registration: {'registered' if item.registered else 'unregistered'}")
+        print(f"  reason: {'; '.join(item.reasons) if item.reasons else '(none)'}")
+        for command in item.commands:
+            print(f"  planned command: {command}")
+    blockers = sum(1 for item in items if item.bucket != "safe-to-remove")
+    print(f"Summary: {len(items)} entries · {blockers} blockers/review · dry-run only")
 
 
 def apply_safe(items: list[WorktreeAudit]) -> int:
@@ -449,14 +568,19 @@ def main() -> int:
     parser.add_argument("--apply", action="store_true", help="execute cleanup commands; requires --safe-only")
     parser.add_argument("--safe-only", action="store_true", help="with --apply, only safe-to-remove worktrees are touched")
     parser.add_argument("--json", action="store_true", help="emit JSON instead of human-readable report")
+    parser.add_argument("--legacy-only", action="store_true", help="scan only the legacy workspace root")
+    parser.add_argument("--migration-plan", action="store_true", help="print a read-only legacy migration plan")
     args = parser.parse_args()
 
     if args.apply and not args.safe_only:
         print("--apply requires --safe-only", file=sys.stderr)
         return 2
+    if args.apply and args.migration_plan:
+        print("--migration-plan is read-only and cannot be combined with --apply", file=sys.stderr)
+        return 2
 
     cwd_map, process_scan_error = process_cwds()
-    roots = worktree_roots()
+    roots = [LEGACY_WORKTREES_ROOT] if args.legacy_only or args.migration_plan else worktree_roots()
     items = [
         audit_worktree(repo_name, path, cwd_map, process_scan_error)
         for root in roots
@@ -465,6 +589,8 @@ def main() -> int:
 
     if args.json:
         print(json.dumps([asdict(item) for item in items], indent=2))
+    elif args.migration_plan:
+        print_migration_plan(items)
     else:
         if not items:
             print("No worktrees found under " + ", ".join(rel(root) for root in roots))

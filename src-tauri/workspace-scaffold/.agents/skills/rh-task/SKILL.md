@@ -119,7 +119,7 @@ Execution defaults:
 
 Keep the primary workspace checkout on `main` for operational task-state sync. This is mandatory for every repo-changing task, including changes to `km-repo-tasks` itself. Do not perform feature-branch implementation or create feature branches in the primary checkout.
 
-For reviewed deliverable changes, create/use a task-scoped git worktree on the feature branch. Preferred local root: `repos/_worktrees/<repo-name>/<task-or-branch>/`. For this workspace repo, use `repos/_worktrees/km-repo-tasks/<branch>/`; never run `git checkout -b` or `git switch -c` from the primary workspace checkout. When invoking `git -C <primary-checkout> worktree add/remove`, pass absolute or pre-resolved worktree paths; relative `repos/_worktrees/...` arguments resolve under `<primary-checkout>` and create nested worktrees.
+For reviewed deliverable changes, create/use a task-scoped Git worktree under the app-owned root, defaulting on macOS to `~/Library/Application Support/com.pivan.app/worktrees/<repo>/<task-or-branch>`. Use `pivan-harness task-worktree --repo <repo-name> --branch <feature-branch>` so repository and branch segments are normalized collision-safely, markers are created before content, and absolute paths are passed to Git. `PIVAN_WORKTREE_ROOT` and `--root` are supported overrides. For this workspace repo, use `--repo km-repo-tasks`; never run `git checkout -b` or `git switch -c` from the primary workspace checkout. `--allow-dirty-primary` is limited to classified operational/task-state dirt; unexplained dirt remains a stop.
 
 If the primary checkout is accidentally on a feature branch or otherwise off `main`, stop before implementation. Avoid committing task-state files there and move feature-branch work to a separate worktree.
 

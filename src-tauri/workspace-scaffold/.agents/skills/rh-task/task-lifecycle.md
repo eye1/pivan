@@ -77,7 +77,7 @@ Refuse to close if any fail:
 3. **Release-note decision recorded for repo-changing tasks** — for each affected repo, check for `RELEASE_NOTES.md`, `CHANGELOG.md`, `.changeset/`, or repo-specific docs. Add/update the required entry or record why no note is required.
 4. **Task-scoped dev-server processes stopped or justified** — if localhost dev servers/smoke apps were launched, stop them before close or run `pivan-harness dev-process-audit --commands` and record cleanup/keep evidence. Never use broad `pkill -f node`, `pkill -f npm`, or repo-name patterns.
 5. **No open PRs unless merge is allowed and performed first** — do not use close to decide merge eligibility. Evaluate run contract, HITL gates, and repo safe-auto-merge policy first.
-6. **Task-scoped source worktree cleaned or justified** — run `pivan-harness worktree-audit --commands` and confirm the task worktree under `repos/_worktrees/` is removed via git worktree flow or has a recorded keep reason. Do not use `rm -rf`.
+6. **Task-scoped source worktree cleaned or justified** — run `pivan-harness worktree-audit --commands` and confirm the task worktree under the app-owned canonical root is removed through the Git worktree flow or has a recorded keep reason. Do not use `rm -rf`; legacy-root entries are migration-only compatibility and must be handled explicitly.
 7. **No foreign lock** — if `.lock` exists and owner differs from `git config user.name`, stop unless the operator explicitly force-claims/releases.
 
 For contracted Kanban autoclose, any failed precondition is not a close. Set `kanban.json` to the matching `needs-operator`, `failed`, or `blocked` state with exact evidence.

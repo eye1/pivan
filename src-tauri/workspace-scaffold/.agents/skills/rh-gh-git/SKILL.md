@@ -63,7 +63,7 @@ When merging a PR for work done in a task-scoped source worktree, avoid `gh pr m
 
 Use repo-qualified remote merge first, then cleanup explicitly.
 
-Worktree path rule: when using `git -C <primary-checkout> worktree add/remove`, pass an absolute worktree path under the workspace-level `$KM_REPO_TASKS_ROOT/repos/_worktrees/<repo-name>/<task-or-branch>`. Do **not** pass `repos/_worktrees/...` as a relative destination to `git -C <primary-repo>`; Git resolves it under `<primary-repo>` and creates nested paths like `repos/<repo>/repos/_worktrees/...`. Run cleanup against the source repo that owns the worktree.
+Worktree path rule: create task worktrees with `pivan-harness task-worktree --repo <repo-name> --branch <feature-branch>`, which resolves an absolute path under the app-owned canonical root (`~/Library/Application Support/com.pivan.app/worktrees` by default). When manually running `git -C <primary-checkout> worktree move/remove`, pass that absolute path. Never pass a relative destination to `git -C <primary-repo>`; Git resolves it under the primary repo and can create accidental nested worktrees. Run cleanup against the source repo that owns the worktree.
 
 ```bash
 # From any directory; --repo avoids relying on the current worktree checkout.

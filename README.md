@@ -191,17 +191,18 @@ Repo-changing tasks should add one task-prefixed fragment under [`release-notes/
 
 ## Task source worktrees and PRs
 
-Pivan task work should use the canonical helper from the harness root so relative `git -C` paths cannot create nested worktrees under the source clone:
+Pivan task work should use the installed all-repository helper so relative `git -C` paths cannot create nested worktrees under a source clone:
 
 ```bash
 export KM_REPO_TASKS_ROOT=/path/to/km-repo-tasks
 cd "$KM_REPO_TASKS_ROOT"
-repos/repohub-gui/scripts/task_worktree.sh --task T123-pivan-worktree-pr-helpers
+pivan-harness task-worktree --repo repohub-gui \
+  --branch e0007-t123-pivan-worktree-pr-helpers --base origin/main
 cd "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t123-pivan-worktree-pr-helpers"
 scripts/prepare_worktree.sh
 ```
 
-The helper creates or verifies `$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/<branch>` from `origin/main`, refuses dirty/non-main primary-checkout state, creates `.metadata_never_index` markers at the app-owned `worktrees` root and repo worktree parent, and prints the branch/base/worktree facts to copy into task state. Existing legacy `repos/_worktrees/repohub-gui/<branch>` worktrees remain discoverable and can still be passed with `--worktree-root` for compatibility.
+The helper supports any workspace repository, resolves `<root>/<normalized-repo>/<normalized-task-or-branch>`, refuses unsafe primary state, creates `.metadata_never_index` markers at the canonical root and repository parent before worktree content, and prints branch/base/worktree facts for task state. `PIVAN_WORKTREE_ROOT` or `--root` overrides the global root. `scripts/task_worktree.sh` remains a repo-local Pivan wrapper; `--worktree-root` is retained only for bounded legacy direct-parent migration/cleanup.
 
 Before deleting stale worktree directories, clean up stale dev process groups first so running processes do not keep old task worktrees alive:
 
@@ -214,14 +215,15 @@ node scripts/dev_process_audit.mjs cleanup --execute # explicit TERM for classif
 
 The process helper groups Pivan npm/Vite/esbuild/Tauri dev processes by process group, preserves production app processes, IDE/Tailwind language servers, the current task, locked tasks, and non-closed task worktrees, and refuses ambiguous dev groups. It never uses broad repository-name `pkill` patterns.
 
-After process cleanup, list any stale no-`.git` direct-child worktree leftovers before deleting them explicitly:
+After process cleanup, audit canonical worktrees and any migration-only legacy residue before explicit cleanup:
 
 ```bash
-repos/repohub-gui/scripts/task_worktree.sh --list-leftovers
-repos/repohub-gui/scripts/task_worktree.sh --delete-leftovers
+pivan-harness worktree-audit
+pivan-harness worktree-audit --migration-plan
+pivan-harness worktree-audit --commands
 ```
 
-Leftover cleanup preserves registered worktrees and any child containing `.git`; deletion is limited to direct children under the selected worktree root (the app-owned Application Support root by default, or a legacy `--worktree-root` override) that are not in `git worktree list`.
+The audit preserves registered active/dirty worktrees, reports ignored/upstream/registration evidence, and blocks unregistered directories instead of inheriting parent Git state. Repo-local leftover cleanup remains available for verified no-`.git` direct children.
 
 After committing reviewed source/docs/script deliverables on the feature branch, open/query PRs from the harness checkout with the shared helper and explicit source worktree:
 

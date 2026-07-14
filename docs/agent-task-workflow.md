@@ -4,10 +4,10 @@ Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task 
 
 ## Mandatory task path
 
-1. **Create the task worktree from the harness root** and record the printed facts before edits:
+1. **Create the task worktree with installed Pivan tooling** and record the printed facts before edits:
    ```bash
    cd /path/to/km-repo-tasks
-   repos/repohub-gui/scripts/task_worktree.sh --task T123-task-slug
+   pivan-harness task-worktree --repo repohub-gui --branch e0007-t123-task-slug
    cd "$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/e0007-t123-task-slug"
    scripts/prepare_worktree.sh
    ```
@@ -19,7 +19,7 @@ Use this after the compact [`pivan-overview.md`](pivan-overview.md) when a task 
 
 ## Worktree guardrails
 
-`task_worktree.sh` creates or verifies `$HOME/Library/Application Support/com.pivan.app/worktrees/repohub-gui/<branch>` from `origin/main`, refuses unsafe primary-checkout state, creates `.metadata_never_index` markers at the app-owned `worktrees` root and repo worktree parent, and prints branch/base/worktree facts for task state. Explicit `--worktree-root` overrides remain supported for compatibility, and existing legacy `repos/_worktrees/repohub-gui/<branch>` worktrees remain discoverable. `prepare_worktree.sh` installs worktree-local ignored dependencies when needed, checks Node/npm/Rust and smoke helpers, and prints isolated dev-smoke commands; `--check` is a non-mutating preflight.
+`pivan-harness task-worktree` creates or verifies `<canonical-root>/<repo>/<task-or-branch>` from `origin/main` for GUI, workspace, and arbitrary cataloged repositories. It refuses unsafe primary state, normalizes path segments collision-safely, creates `.metadata_never_index` at the canonical root and repository parent before content, supports `PIVAN_WORKTREE_ROOT`/`--root`, and prints branch/base/worktree facts. `scripts/task_worktree.sh` is the repo-local GUI compatibility wrapper. Existing legacy roots are scanned only for bounded migration/cleanup. `prepare_worktree.sh` installs worktree-local ignored dependencies when needed, checks Node/npm/Rust and smoke helpers, and prints isolated dev-smoke commands; `--check` is a non-mutating preflight.
 
 Commit only source/docs/script deliverables from the task branch. Do not manually commit Pivan task-state files from the harness repo into a feature PR.
 
@@ -126,12 +126,15 @@ node scripts/dev_process_audit.mjs inventory
 node scripts/dev_process_audit.mjs cleanup          # dry-run
 node scripts/dev_process_audit.mjs cleanup --execute # explicit TERM only
 
-# From the harness root; defaults to the app-owned Application Support worktree root:
-repos/repohub-gui/scripts/task_worktree.sh --list-leftovers
-repos/repohub-gui/scripts/task_worktree.sh --delete-leftovers
+# Canonical + residual-legacy audit:
+pivan-harness worktree-audit
+pivan-harness worktree-audit --commands
 
-# Legacy roots can still be audited/cleaned explicitly when needed:
-repos/repohub-gui/scripts/task_worktree.sh --list-leftovers --worktree-root "$KM_REPO_TASKS_ROOT/repos/_worktrees/repohub-gui"
+# Read-only migration plan for a residual legacy root:
+pivan-harness worktree-audit --migration-plan
+
+# Repo-local direct-child leftovers remain explicit:
+repos/repohub-gui/scripts/task_worktree.sh --list-leftovers
 ```
 
 Cleanup preserves registered git worktrees and any child containing `.git`.

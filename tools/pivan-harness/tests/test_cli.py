@@ -79,6 +79,31 @@ def test_copied_package_runs_without_source_checkout(tmp_path: Path):
     assert result.stdout.strip() == "pivan-harness 9.9.9"
 
 
+def test_generic_task_worktree_dispatch_uses_app_owned_root(tmp_path: Path):
+    ws = workspace(tmp_path / "workspace")
+    home = tmp_path / "home with spaces"
+    home.mkdir()
+    env = os.environ.copy()
+    env["HOME"] = str(home)
+    result = run(
+        "--workspace",
+        str(ws),
+        "task-worktree",
+        "--repo",
+        "km-payment",
+        "--task",
+        "T001-generic-create",
+        "--dry-run",
+        env=env,
+    )
+
+    assert result.returncode == 0, result.stderr
+    expected = home / "Library/Application Support/com.pivan.app/worktrees/km-payment/t001-generic-create"
+    assert str(expected) in result.stdout
+    assert "repos/_worktrees" not in result.stdout
+    assert "Would ensure Spotlight marker" in result.stdout
+
+
 def test_run_rejects_runtime_path_escape(tmp_path: Path):
     ws = workspace(tmp_path / "workspace")
     result = run("--workspace", str(ws), "run", "../cli.py")

@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
@@ -7,6 +15,10 @@ import { describe, expect, it } from "vitest";
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
 const worktreeScript = resolve(repoRoot, "scripts/task_worktree.sh");
+const genericWorktreeScript = resolve(
+  repoRoot,
+  "tools/pivan-harness/runtime/agent/rh-task-worktree.sh",
+);
 const smokeAssetsScript = resolve(repoRoot, "scripts/pr_smoke_assets.sh");
 
 function tempHarness(prefix: string) {
@@ -101,6 +113,83 @@ describe("Pivan task helper scripts", () => {
     expect(existsSync(resolve(appRoot, ".metadata_never_index"))).toBe(true);
     expect(existsSync(resolve(repoRoot, ".metadata_never_index"))).toBe(true);
     expect(result.stdout).toContain(`${repoRoot}/e0007-t531-spotlight-safe-app-support-worktrees`);
+  });
+
+  it("creates generic repository worktrees under a global override with marker-first ordering", () => {
+    const harnessRoot = tempHarness("pivan-generic-worktree-harness-");
+    const appRoot = resolve(tempHarness("pivan-generic-root With Spaces-"), "canonical root");
+    const primaryRepo = resolve(harnessRoot, "repos/km-payment");
+    mkdirSync(resolve(harnessRoot, "epics"), { recursive: true });
+    writeFileSync(resolve(harnessRoot, "AGENTS.md"), "# fixture\n");
+    writeFileSync(resolve(harnessRoot, "README.md"), "# fixture\n");
+    initGitRepo(primaryRepo);
+
+    const args = [
+      genericWorktreeScript,
+      "--repo",
+      "km-payment",
+      "--branch",
+      "task/T001-path",
+      "--harness-root",
+      harnessRoot,
+      "--root",
+      appRoot,
+      "--base",
+      "main",
+      "--no-fetch",
+    ];
+    const first = spawnSync("/bin/bash", args, { encoding: "utf8" });
+    expect(first.status).toBe(0);
+    const repoParent = resolve(appRoot, "km-payment");
+    const children = readdirSync(repoParent).filter((name) => name !== ".metadata_never_index");
+    expect(children).toHaveLength(1);
+    expect(children[0]).toMatch(/^task-t001-path-[a-f0-9]{8}$/);
+    const worktreePath = resolve(repoParent, children[0]);
+    expect(existsSync(resolve(appRoot, ".metadata_never_index"))).toBe(true);
+    expect(existsSync(resolve(repoParent, ".metadata_never_index"))).toBe(true);
+    expect(statSync(resolve(appRoot, ".metadata_never_index")).mtimeMs).toBeLessThanOrEqual(
+      statSync(resolve(worktreePath, "README.md")).mtimeMs,
+    );
+
+    const second = spawnSync("/bin/bash", args, { encoding: "utf8" });
+    expect(second.status).toBe(0);
+    expect(second.stdout).toContain("Reusing existing worktree");
+    expect(readdirSync(repoParent).filter((name) => name !== ".metadata_never_index")).toEqual(
+      children,
+    );
+  });
+
+  it("normalizes colliding branch spellings to distinct deterministic paths", () => {
+    const harnessRoot = tempHarness("pivan-collision-harness-");
+    const primaryRepo = resolve(harnessRoot, "repos/km-payment");
+    initGitRepo(primaryRepo);
+    const run = (branch: string) =>
+      spawnSync(
+        "/bin/bash",
+        [
+          genericWorktreeScript,
+          "--dry-run",
+          "--repo",
+          "km-payment",
+          "--repo-path",
+          primaryRepo,
+          "--branch",
+          branch,
+          "--harness-root",
+          harnessRoot,
+        ],
+        { encoding: "utf8" },
+      );
+    const slash = run("feature/a");
+    const dash = run("feature-a");
+    expect(slash.status).toBe(0);
+    expect(dash.status).toBe(0);
+    const slashPath = slash.stdout.match(/Worktree path: (.+)/)?.[1];
+    const dashPath = dash.stdout.match(/Worktree path: (.+)/)?.[1];
+    expect(slashPath).toMatch(/feature-a-[a-f0-9]{8}$/);
+    expect(dashPath).toMatch(/feature-a$/);
+    expect(slashPath).not.toBe(dashPath);
+    expect(slash.stdout).not.toContain("repos/_worktrees");
   });
 
   it("fails fast when the primary checkout is dirty", () => {

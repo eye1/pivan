@@ -876,6 +876,9 @@ fn pivan_app_support_dir() -> Option<PathBuf> {
 }
 
 pub(crate) fn pivan_worktrees_root() -> Option<PathBuf> {
+    if let Some(root) = env::var_os("PIVAN_WORKTREE_ROOT").filter(|value| !value.is_empty()) {
+        return Some(PathBuf::from(root));
+    }
     pivan_app_support_dir().map(|dir| dir.join(PIVAN_WORKTREES_DIR_NAME))
 }
 
@@ -2556,6 +2559,25 @@ mod tests {
                 .display()
                 .to_string()
         );
+    }
+
+    #[test]
+    fn test_pivan_worktree_root_info_honors_explicit_override() {
+        let _guard = crate::test_support::env_guard();
+        let previous = env::var_os("PIVAN_WORKTREE_ROOT");
+        let override_root = tempfile::tempdir()
+            .unwrap()
+            .path()
+            .join("custom root with spaces");
+        env::set_var("PIVAN_WORKTREE_ROOT", &override_root);
+
+        let info = pivan_worktree_root_info();
+
+        match previous {
+            Some(value) => env::set_var("PIVAN_WORKTREE_ROOT", value),
+            None => env::remove_var("PIVAN_WORKTREE_ROOT"),
+        }
+        assert_eq!(info.root, override_root.display().to_string());
     }
 
     #[test]

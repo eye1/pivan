@@ -27,6 +27,7 @@ COMMANDS = {
     "sync-progress": "agent/rh-sync-progress.py",
     "task-finalize": "agent/rh-task-finalize.py",
     "task-pr": "agent/rh-task-pr.sh",
+    "task-worktree": "agent/rh-task-worktree.sh",
     "validate-harness-core": "agent/rh-validate-harness.py",
     "bootstrap": "bootstrap/bootstrap-pivan-machine.sh",
     "script-tests": "ci/run-script-tests.sh",

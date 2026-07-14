@@ -3876,7 +3876,7 @@ print(f"synced {epic} {task}")
     }
 
     #[test]
-    fn test_list_all_git_changes_from_root_includes_app_support_worktree_roots() {
+    fn test_list_all_git_changes_from_root_includes_generic_app_support_worktree_roots() {
         let _env_guard = crate::test_support::env_guard();
         let home = tempfile::tempdir().unwrap();
         let _home = crate::test_support::HomeGuard::set(home.path());
@@ -3884,7 +3884,7 @@ print(f"synced {epic} {task}")
         let worktree_path = init_repo_with_src(
             &home
                 .path()
-                .join("Library/Application Support/com.pivan.app/worktrees/repohub-gui/t531"),
+                .join("Library/Application Support/com.pivan.app/worktrees/km-payment/t560"),
             "src/App.tsx",
             "export const clean = true;\n",
         );
@@ -3898,11 +3898,11 @@ print(f"synced {epic} {task}")
 
         assert_eq!(statuses.len(), 1);
         assert_eq!(statuses[0].repo_root, canonical_display(&worktree_path));
-        assert_eq!(statuses[0].display_name, "repohub-gui / t531");
+        assert_eq!(statuses[0].display_name, "km-payment / t560");
         assert_eq!(statuses[0].root_kind, "feature-worktree");
         assert_eq!(
             statuses[0].files[0].repo_relative_path,
-            "repohub-gui/t531/src/App.tsx"
+            "km-payment/t560/src/App.tsx"
         );
     }
 

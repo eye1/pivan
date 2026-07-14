@@ -219,11 +219,12 @@ describe("kanbanScheduler", () => {
     });
 
     expect(prompt).toContain("For workspace-repo (`km-repo-tasks`) source changes");
-    expect(prompt).toContain("repos/_worktrees/km-repo-tasks/<branch>/");
     expect(prompt).toContain(
-      "do not run `git checkout -b` or `git switch -c` in the primary workspace checkout",
+      "pivan-harness task-worktree --repo km-repo-tasks --branch <branch> --base origin/main",
     );
-    expect(prompt).toContain("stop if the primary workspace checkout is already off `main`");
+    expect(prompt).toContain("app-owned canonical worktree");
+    expect(prompt).toContain("`--allow-dirty-primary`");
+    expect(prompt).toContain("unexplained dirt or an off-main primary remains a stop");
   });
 
   it("builds a one-session task-run prompt from task metadata", () => {
