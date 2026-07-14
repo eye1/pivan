@@ -2,7 +2,7 @@
 
 RepoHub keeps operator-facing published release notes here. Feature branches add task-time entries as separate files under `release-notes/unreleased/`; release-cut work validates and promotes those fragments into this file so parallel tasks do not edit the same `Unreleased` block.
 
-**Current app version:** 0.1.19
+**Current app version:** 0.1.20
 **Version source of truth:** `package.json` `version`, mirrored into `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` and checked by `npm run version:check`.
 
 ## Unreleased
@@ -20,6 +20,27 @@ Use this section for changes that have already been promoted into the published 
 ### Security
 
 ### Internal
+
+
+## 0.1.20 — 2026-07-14
+
+### Added
+
+- T572 — Added `pivan-harness trace append` so agents can append validated, locally timestamped task-trace entries without manually composing headings.
+  - Technical: supports repeated single-line bullets or a shell-safe canonical-bullet body file while preserving historical trace bytes.
+  - Risk/Migration: workspace guidance must adopt the command only after this change ships in a normal installed Pivan release.
+
+### Fixed
+
+- T571 — Kept Files-tree interactions responsive during Pi and filesystem activity and made loaded Cockpit artifacts and clean tabs converge automatically to final local file content.
+  - Technical: bounds and keys watcher work, rejects stale reads and legacy workspace-contained clone events, and replaces watcher ownership when the selected workspace changes.
+  - Risk/Migration: no repository migration or release action; canonical Application Support repositories and worktrees remain observed.
+
+### Changed
+
+- T573 — Cut Pivan `0.1.20` with synchronized app/package/Tauri/Cargo metadata, promoted release notes, and a streamlined release handoff.
+  - Technical: promotes pending release-note fragments into the published changelog, clears consumed fragments, validates version consistency, and prepares the canonical release asset/checksum flow.
+  - Risk/Migration: release signing/notarization status must still be recorded in the GitHub release body.
 
 
 ## 0.1.19 — 2026-07-14
