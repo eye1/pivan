@@ -13,7 +13,7 @@ import {
 import { classifyGitSyncPath } from "../lib/gitSync";
 import { isNativePiGitSyncEnabled } from "../lib/nativeGitSync";
 import { wasRecentlySaved } from "./recentlySaved";
-import { requestCiMonitorRun } from "../services/ciMonitor";
+import { recordLocalCiHistoryError, requestCiMonitorRun } from "../services/ciMonitor";
 import { tracePerformance } from "../lib/performanceTrace";
 import { profileUiEventHandler, recordUiProfilerTiming } from "../lib/uiResponsivenessProfiler";
 import {
@@ -251,10 +251,18 @@ export async function startFileWatcherListener(
         coalescedDispatch(
           "requestLocalHarnessCheck",
           () => {
+            const workspaceRoot = getState().workspace.summary?.root;
             void requestCiMonitorRun().catch((error) => {
-              tracePerformance("localHarnessCheckRequestFailed", {
-                error: error instanceof Error ? error.message : String(error),
-              });
+              const message = error instanceof Error ? error.message : String(error);
+              if (workspaceRoot) {
+                void recordLocalCiHistoryError({
+                  workspaceRoot,
+                  monitorStage: "scheduler-request",
+                  summary: "Local harness check scheduler request failed",
+                  error: message,
+                }).catch(() => undefined);
+              }
+              tracePerformance("localHarnessCheckRequestFailed", { error: message });
             });
           },
           LOCAL_HARNESS_CHECK_DEBOUNCE_MS,

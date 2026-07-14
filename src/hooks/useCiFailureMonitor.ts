@@ -9,6 +9,7 @@ import {
 } from "../store/slices/ciMonitorSlice";
 import {
   onCiMonitorSnapshot,
+  recordLocalCiHistoryError,
   startCiMonitorScheduler,
   stopCiMonitorScheduler,
 } from "../services/ciMonitor";
@@ -31,9 +32,27 @@ export function useCiFailureMonitor() {
     let unlisten: (() => void) | null = null;
     const trackedPrTasks = collectTrackedPrTasks(workspace);
 
+    const recordOrchestrationError = (
+      monitorStage: "scheduler-start" | "snapshot-listener",
+      summary: string,
+      error: string,
+    ) => {
+      void recordLocalCiHistoryError({
+        workspaceRoot: workspace.root,
+        monitorStage,
+        summary,
+        error,
+      }).catch(() => undefined);
+    };
+
     const handleSchedulerStartError = (error: unknown) => {
       if (cancelled) return;
       const message = error instanceof Error ? error.message : String(error);
+      recordOrchestrationError(
+        "scheduler-start",
+        "Local harness check scheduler could not start",
+        message,
+      );
       const networkError = classifyNetworkFailure(error);
       if (networkError) {
         dispatch(
@@ -88,10 +107,16 @@ export function useCiFailureMonitor() {
       })
       .catch((error) => {
         if (!cancelled) {
+          const message = error instanceof Error ? error.message : String(error);
+          recordOrchestrationError(
+            "snapshot-listener",
+            "Local harness check snapshot listener could not start",
+            message,
+          );
           dispatch(
             ciMonitorSweepFinished({
               checkedAt: new Date().toISOString(),
-              error: error instanceof Error ? error.message : String(error),
+              error: message,
             }),
           );
         }

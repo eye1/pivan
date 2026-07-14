@@ -5,6 +5,7 @@ mod dictation;
 mod exec_env;
 mod file_watcher;
 mod git_ops;
+mod local_ci_history;
 mod memory_ops;
 mod pi_rpc_ops;
 mod prerequisite_ops;
@@ -16,16 +17,19 @@ mod task_metadata;
 mod webview_origin;
 mod workspace_ops;
 
+use local_ci_history::{init_local_ci_history, LocalCiHistory, LocalCiHistoryErrorRequest};
 use pi_rpc_ops::RpcGlobalState;
 use serde::{Deserialize, Serialize};
 use session_id_ops::SessionIdState;
 use state_log::{append_state_log_line, init_state_log};
+use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, Runtime, State};
 use tauri_plugin_window_state::{Builder as WindowStateBuilder, StateFlags};
 use workspace_ops::current_workspace_root;
 
 pub(crate) type DictationState = std::sync::Mutex<dictation::DictationManager>;
 pub(crate) type CiMonitorSchedulerState = ci_monitor_ops::CiMonitorSchedulerState;
+pub(crate) type LocalCiHistoryState = Arc<LocalCiHistory>;
 
 fn main_window_state_flags() -> StateFlags {
     StateFlags::SIZE | StateFlags::POSITION | StateFlags::MAXIMIZED
@@ -416,6 +420,7 @@ fn start_workspace_runtime(
     workspace_root: &std::path::Path,
 ) -> Result<(), String> {
     init_state_log(workspace_root.to_string_lossy().as_ref())?;
+    init_local_ci_history(workspace_root.to_string_lossy().as_ref());
     if app.try_state::<file_watcher::FileWatcher>().is_none() {
         let fw = file_watcher::FileWatcher::start(workspace_root.to_path_buf(), app.clone())?;
         app.manage(fw);
@@ -533,11 +538,35 @@ async fn query_pr_ci_status(
 
 #[tauri::command]
 async fn query_ci_monitor_snapshot(
+    app: AppHandle,
     request: ci_monitor_ops::CiMonitorStartRequest,
 ) -> Result<ci_monitor_ops::CiMonitorSnapshot, String> {
-    tauri::async_runtime::spawn_blocking(move || ci_monitor_ops::query_ci_monitor_snapshot(request))
-        .await
-        .map_err(|err| format!("CI monitor snapshot job failed to join: {err}"))
+    let workspace_root = request.workspace_root.clone();
+    let snapshot = tauri::async_runtime::spawn_blocking(move || {
+        ci_monitor_ops::query_ci_monitor_snapshot(request)
+    })
+    .await
+    .map_err(|err| format!("CI monitor snapshot job failed to join: {err}"))?;
+    if let Some(observation) =
+        ci_monitor_ops::local_history_observation(&workspace_root, &snapshot.workspace_health)
+    {
+        let history = app.state::<LocalCiHistoryState>();
+        let _ = history.record_observation(&observation);
+    }
+    Ok(snapshot)
+}
+
+#[tauri::command]
+async fn record_local_ci_history_error(
+    state: State<'_, LocalCiHistoryState>,
+    request: LocalCiHistoryErrorRequest,
+) -> Result<(), String> {
+    let history = state.inner().clone();
+    let _ = tauri::async_runtime::spawn_blocking(move || {
+        history.record_orchestration_error(request);
+    })
+    .await;
+    Ok(())
 }
 
 #[tauri::command]
@@ -558,7 +587,21 @@ fn start_ci_monitor_scheduler(
     tauri::async_runtime::spawn_blocking(move || {
         ci_monitor_ops::run_ci_monitor_scheduler(command_rx, interval, || {
             let snapshot = ci_monitor_ops::query_ci_monitor_snapshot(request.clone());
-            let _ = app.emit("ci-monitor:snapshot", snapshot);
+            let history = app.state::<LocalCiHistoryState>();
+            if let Some(observation) = ci_monitor_ops::local_history_observation(
+                &request.workspace_root,
+                &snapshot.workspace_health,
+            ) {
+                let _ = history.record_observation(&observation);
+            }
+            if let Err(error) = app.emit("ci-monitor:snapshot", snapshot) {
+                history.record_orchestration_error(LocalCiHistoryErrorRequest {
+                    workspace_root: request.workspace_root.clone(),
+                    monitor_stage: "snapshot-emit".to_string(),
+                    summary: "Local harness check snapshot could not be emitted".to_string(),
+                    error: error.to_string(),
+                });
+            }
         });
     });
     Ok(())
@@ -863,6 +906,7 @@ pub fn run() {
         .manage(SessionIdState::default())
         .manage(DictationState::default())
         .manage(CiMonitorSchedulerState::default())
+        .manage(Arc::new(LocalCiHistory::default()))
         .manage(RpcGlobalState::new())
         .setup(|app| setup_app_runtime(app))
         .plugin(tauri_plugin_opener::init())
@@ -911,6 +955,7 @@ pub fn run() {
             cleanup_stale_dev_processes,
             query_pr_ci_status,
             query_ci_monitor_snapshot,
+            record_local_ci_history_error,
             start_ci_monitor_scheduler,
             request_ci_monitor_run,
             stop_ci_monitor_scheduler,

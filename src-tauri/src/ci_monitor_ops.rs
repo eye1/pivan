@@ -1,4 +1,5 @@
 use crate::exec_env::ExecResolution;
+use crate::local_ci_history::{LocalCiHistoryCheck, LocalCiHistoryObservation};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -63,6 +64,8 @@ pub(crate) struct CiMonitorPrRecord {
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct HarnessCiStatus {
+    #[serde(skip)]
+    monitor_stage: &'static str,
     source: String,
     repository: Option<String>,
     branch: String,
@@ -83,7 +86,7 @@ pub(crate) struct HarnessCiStatus {
 pub(crate) struct CiMonitorSnapshot {
     checked_at: String,
     pr_records: Vec<CiMonitorPrRecord>,
-    workspace_health: HarnessCiStatus,
+    pub(crate) workspace_health: HarnessCiStatus,
 }
 
 #[derive(Debug)]
@@ -442,10 +445,12 @@ fn local_check_status(name: &str, success: bool) -> CiCheckStatus {
 
 fn unavailable_local_harness_status(
     checked_at: String,
+    monitor_stage: &'static str,
     summary: &str,
     error: String,
 ) -> HarnessCiStatus {
     HarnessCiStatus {
+        monitor_stage,
         source: LOCAL_CHECK_SOURCE.to_string(),
         repository: None,
         branch: LOCAL_CHECK_BRANCH.to_string(),
@@ -471,6 +476,16 @@ fn local_harness_cli(_workspace_path: &Path) -> Option<PathBuf> {
         }
     }
     crate::exec_env::resolved_path("pivan-harness").map(PathBuf::from)
+}
+
+fn local_check_error_stage(error: &str) -> &'static str {
+    if error.starts_with("Required installed command is missing") {
+        "command-prerequisite"
+    } else if error.starts_with("Failed to start") {
+        "runner-launch"
+    } else {
+        "runner-exit"
+    }
 }
 
 fn run_local_check_command(workspace_path: &Path, name: &str, args: &[&str]) -> Result<(), String> {
@@ -511,6 +526,7 @@ pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus
     if !workspace_path.is_dir() {
         return unavailable_local_harness_status(
             checked_at,
+            "workspace-prerequisite",
             "Local harness checks unavailable",
             format!(
                 "Workspace root does not exist or is not a directory: {}",
@@ -534,7 +550,12 @@ pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus
     }
 
     if !errors.is_empty() {
+        let monitor_stage = errors
+            .first()
+            .map(|error| local_check_error_stage(error))
+            .unwrap_or("local-validation");
         return HarnessCiStatus {
+            monitor_stage,
             source: LOCAL_CHECK_SOURCE.to_string(),
             repository: None,
             branch: LOCAL_CHECK_BRANCH.to_string(),
@@ -559,6 +580,7 @@ pub(crate) fn query_harness_ci_status(workspace_root: String) -> HarnessCiStatus
     }
 
     HarnessCiStatus {
+        monitor_stage: "local-validation",
         source: LOCAL_CHECK_SOURCE.to_string(),
         repository: None,
         branch: LOCAL_CHECK_BRANCH.to_string(),
@@ -587,6 +609,32 @@ pub(crate) fn query_ci_monitor_snapshot(request: CiMonitorStartRequest) -> CiMon
         pr_records,
         workspace_health,
     }
+}
+
+pub(crate) fn local_history_observation(
+    workspace_root: &str,
+    status: &HarnessCiStatus,
+) -> Option<LocalCiHistoryObservation> {
+    if status.source != LOCAL_CHECK_SOURCE {
+        return None;
+    }
+    Some(LocalCiHistoryObservation {
+        workspace_root: workspace_root.to_string(),
+        timestamp: status.checked_at.clone(),
+        monitor_stage: status.monitor_stage.to_string(),
+        state: status.state.clone(),
+        summary: status.summary.clone(),
+        failing_checks: status
+            .failing_checks
+            .iter()
+            .map(|check| LocalCiHistoryCheck {
+                name: check.name.clone(),
+                status: check.status.clone(),
+                conclusion: check.conclusion.clone(),
+            })
+            .collect(),
+        diagnostic: status.error.clone(),
+    })
 }
 
 pub(crate) fn scheduler_interval(request: &CiMonitorStartRequest) -> Duration {
@@ -862,6 +910,62 @@ exit 3
         assert_eq!(status.failing_checks.len(), 1);
         assert_eq!(status.failing_checks[0].name, "Harness validation");
         assert!(status.error.unwrap().contains("harness-validation-failure"));
+    }
+
+    #[test]
+    fn local_history_observation_preserves_stage_and_excludes_remote_ci() {
+        let workspace = tempfile::tempdir().unwrap();
+        write_local_check_scripts(
+            workspace.path(),
+            "#!/usr/bin/env bash\nprintf 'failed validation\\n' >&2\nexit 9\n",
+            "",
+        );
+        let local_status = query_harness_ci_status(workspace.path().display().to_string());
+        let local =
+            local_history_observation(workspace.path().to_str().unwrap(), &local_status).unwrap();
+        assert_eq!(local.monitor_stage, "runner-exit");
+        assert_eq!(local.state, "failed");
+        assert_eq!(local.failing_checks.len(), 1);
+
+        let remote_status = HarnessCiStatus {
+            monitor_stage: "remote-ci",
+            source: "harness-control".to_string(),
+            repository: Some("acme/workspace".to_string()),
+            branch: "main".to_string(),
+            state: "failed".to_string(),
+            summary: "Remote CI failed".to_string(),
+            checked_at: "2026-07-14T00:00:00Z".to_string(),
+            run_id: Some(7),
+            run_name: Some("CI".to_string()),
+            run_url: Some("https://example.test/run/7".to_string()),
+            head_sha: Some("abc".to_string()),
+            failing_checks: vec![],
+            pending_checks: vec![],
+            error: Some("remote failure".to_string()),
+        };
+        assert!(local_history_observation("/workspace", &remote_status).is_none());
+    }
+
+    #[test]
+    fn local_monitor_stage_classifies_prerequisite_launch_and_exit_failures() {
+        assert_eq!(
+            local_check_error_stage("Required installed command is missing: pivan-harness"),
+            "command-prerequisite"
+        );
+        assert_eq!(
+            local_check_error_stage("Failed to start Harness validation: denied"),
+            "runner-launch"
+        );
+        assert_eq!(
+            local_check_error_stage("Harness validation exited with 9: failed"),
+            "runner-exit"
+        );
+
+        let missing = query_harness_ci_status("/definitely/missing/workspace".to_string());
+        let observation =
+            local_history_observation("/definitely/missing/workspace", &missing).unwrap();
+        assert_eq!(observation.monitor_stage, "workspace-prerequisite");
+        assert_eq!(observation.state, "unavailable");
     }
 
     #[test]

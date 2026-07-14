@@ -14,6 +14,7 @@ const {
   mockStopScheduledHarnessGitRefresh,
   mockRequestStaleDevProcessCleanup,
   mockResetStaleDevProcessCleanupScheduler,
+  mockRecordLocalCiHistoryError,
   mockRequestCiMonitorRun,
 } = vi.hoisted(() => ({
   handlers: {} as Record<
@@ -39,6 +40,7 @@ const {
   mockStopScheduledHarnessGitRefresh: vi.fn(),
   mockRequestStaleDevProcessCleanup: vi.fn(() => Promise.resolve()),
   mockResetStaleDevProcessCleanupScheduler: vi.fn(),
+  mockRecordLocalCiHistoryError: vi.fn(() => Promise.resolve()),
   mockRequestCiMonitorRun: vi.fn(() => Promise.resolve()),
 }));
 
@@ -56,6 +58,8 @@ vi.mock("../store/recentlySaved", () => ({
 }));
 
 vi.mock("../services/ciMonitor", () => ({
+  recordLocalCiHistoryError: (...args: unknown[]) =>
+    (mockRecordLocalCiHistoryError as (...values: unknown[]) => unknown)(...args),
   requestCiMonitorRun: () => mockRequestCiMonitorRun(),
 }));
 
@@ -138,6 +142,25 @@ describe("fileWatcherListener pending git sync tracking", () => {
 
     await vi.advanceTimersByTimeAsync(600);
     expect(mockRequestCiMonitorRun).toHaveBeenCalledTimes(1);
+    stop();
+  });
+
+  it("records each coalesced local harness scheduler request failure", async () => {
+    mockRequestCiMonitorRun.mockRejectedValueOnce(new Error("scheduler is not running"));
+    const dispatch = vi.fn();
+    const stop = await startFileWatcherListener(dispatch as never, state);
+
+    handlers["file-changed"]?.({ payload: { path: "/ws/README.md", kind: "modified" } });
+    await vi.advanceTimersByTimeAsync(1600);
+
+    expect(mockRequestCiMonitorRun).toHaveBeenCalledTimes(1);
+    expect(mockRecordLocalCiHistoryError).toHaveBeenCalledTimes(1);
+    expect(mockRecordLocalCiHistoryError).toHaveBeenCalledWith({
+      workspaceRoot: "/ws",
+      monitorStage: "scheduler-request",
+      summary: "Local harness check scheduler request failed",
+      error: "scheduler is not running",
+    });
     stop();
   });
 

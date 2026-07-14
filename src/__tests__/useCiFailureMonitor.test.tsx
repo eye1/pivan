@@ -11,15 +11,21 @@ import { useCiFailureMonitor } from "../hooks/useCiFailureMonitor";
 import { workspaceLoaded } from "../store/slices/workspaceSlice";
 import type { CiMonitorSnapshot, WorkspaceSummary } from "../types";
 
-const { mockOnCiMonitorSnapshot, mockStartCiMonitorScheduler, mockStopCiMonitorScheduler } =
-  vi.hoisted(() => ({
-    mockOnCiMonitorSnapshot: vi.fn(),
-    mockStartCiMonitorScheduler: vi.fn(),
-    mockStopCiMonitorScheduler: vi.fn(),
-  }));
+const {
+  mockOnCiMonitorSnapshot,
+  mockRecordLocalCiHistoryError,
+  mockStartCiMonitorScheduler,
+  mockStopCiMonitorScheduler,
+} = vi.hoisted(() => ({
+  mockOnCiMonitorSnapshot: vi.fn(),
+  mockRecordLocalCiHistoryError: vi.fn(),
+  mockStartCiMonitorScheduler: vi.fn(),
+  mockStopCiMonitorScheduler: vi.fn(),
+}));
 
 vi.mock("../services/ciMonitor", () => ({
   onCiMonitorSnapshot: (...args: unknown[]) => mockOnCiMonitorSnapshot(...args),
+  recordLocalCiHistoryError: (...args: unknown[]) => mockRecordLocalCiHistoryError(...args),
   startCiMonitorScheduler: (...args: unknown[]) => mockStartCiMonitorScheduler(...args),
   stopCiMonitorScheduler: (...args: unknown[]) => mockStopCiMonitorScheduler(...args),
 }));
@@ -79,6 +85,7 @@ async function flush() {
 describe("useCiFailureMonitor", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    mockRecordLocalCiHistoryError.mockResolvedValue(undefined);
     mockStartCiMonitorScheduler.mockResolvedValue(undefined);
     mockStopCiMonitorScheduler.mockResolvedValue(undefined);
   });
@@ -180,6 +187,13 @@ describe("useCiFailureMonitor", () => {
     expect(ci.lastError).toBe("listen boom");
     expect(ci.lastSweepAt).not.toBeNull();
     expect(mockStartCiMonitorScheduler).not.toHaveBeenCalled();
+    expect(mockRecordLocalCiHistoryError).toHaveBeenCalledTimes(1);
+    expect(mockRecordLocalCiHistoryError).toHaveBeenCalledWith({
+      workspaceRoot: "/ws",
+      monitorStage: "snapshot-listener",
+      summary: "Local harness check snapshot listener could not start",
+      error: "listen boom",
+    });
   });
 
   it("records a scheduler start failure as a sweep error", async () => {
@@ -194,6 +208,13 @@ describe("useCiFailureMonitor", () => {
     const ci = store.getState().ciMonitor;
     expect(ci.inFlight).toBe(false);
     expect(ci.lastError).toBe("scheduler boom");
+    expect(mockRecordLocalCiHistoryError).toHaveBeenCalledTimes(1);
+    expect(mockRecordLocalCiHistoryError).toHaveBeenCalledWith({
+      workspaceRoot: "/ws",
+      monitorStage: "scheduler-start",
+      summary: "Local harness check scheduler could not start",
+      error: "scheduler boom",
+    });
   });
 
   it("unlistens and stops the scheduler on cleanup", async () => {

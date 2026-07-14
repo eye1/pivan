@@ -235,7 +235,7 @@ The current persistence helper lives in `uiPrefsSlice.ts` (`loadPref`/`persistPr
 
 ## Action log and perf trace
 
-The action log is a debug aid, not a runtime requirement.
+The action log is a debug aid, not a runtime requirement. It is separate from the production-enabled, bounded [`local-ci-history.md`](local-ci-history.md) stream for failed/unavailable local-harness Check occurrences and same-session recoveries.
 
 - `actionLogMiddleware` registers only when dev/default settings or explicit localStorage override enable it.
 - Backend log append is debug-build gated.

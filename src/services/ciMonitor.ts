@@ -9,12 +9,23 @@ export type StartCiMonitorSchedulerRequest = {
   intervalMs?: number;
 };
 
+export type LocalCiHistoryErrorRequest = {
+  workspaceRoot: string;
+  monitorStage: "scheduler-start" | "scheduler-request" | "snapshot-listener";
+  summary: string;
+  error: string;
+};
+
 export function startCiMonitorScheduler(request: StartCiMonitorSchedulerRequest) {
   return invoke<void>("start_ci_monitor_scheduler", { request });
 }
 
 export function requestCiMonitorRun() {
   return invoke<void>("request_ci_monitor_run");
+}
+
+export function recordLocalCiHistoryError(request: LocalCiHistoryErrorRequest) {
+  return invoke<void>("record_local_ci_history_error", { request });
 }
 
 export function stopCiMonitorScheduler() {

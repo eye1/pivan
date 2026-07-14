@@ -14,10 +14,11 @@ vi.mock("@tauri-apps/api/event", () => ({
 }));
 
 import {
+  onCiMonitorSnapshot,
+  recordLocalCiHistoryError,
   requestCiMonitorRun,
   startCiMonitorScheduler,
   stopCiMonitorScheduler,
-  onCiMonitorSnapshot,
 } from "../services/ciMonitor";
 import type { CiMonitorSnapshot } from "../types";
 
@@ -71,6 +72,20 @@ describe("ciMonitor service wrappers", () => {
     await requestCiMonitorRun();
 
     expect(mockInvoke).toHaveBeenCalledWith("request_ci_monitor_run");
+  });
+
+  it("records bounded local orchestration errors through the dedicated command", async () => {
+    mockInvoke.mockResolvedValueOnce(undefined);
+    const request = {
+      workspaceRoot: "/ws",
+      monitorStage: "scheduler-request" as const,
+      summary: "Local harness check scheduler request failed",
+      error: "scheduler is not running",
+    };
+
+    await recordLocalCiHistoryError(request);
+
+    expect(mockInvoke).toHaveBeenCalledWith("record_local_ci_history_error", { request });
   });
 
   it("stopCiMonitorScheduler invokes stop_ci_monitor_scheduler with no payload", async () => {
