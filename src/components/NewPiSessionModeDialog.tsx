@@ -45,7 +45,7 @@ export function NewPiSessionModeDialog({
       selectedEpicId && epics.some((epic) => epic.id === selectedEpicId) ? selectedEpicId : "",
     [epics, selectedEpicId],
   );
-  const [mode, setMode] = useState<NewPiSessionMode>("plain");
+  const [mode, setMode] = useState<NewPiSessionMode>("create-task");
   const [assistantEpicId, setAssistantEpicId] = useState(initialEpicId);
   const [createTaskIdea, setCreateTaskIdea] = useState("");
   const [createTaskCategory, setCreateTaskCategory] =
@@ -132,14 +132,17 @@ export function NewPiSessionModeDialog({
             <input
               type="radio"
               name="new-pi-session-mode"
-              value="plain"
-              checked={mode === "plain"}
-              onChange={() => chooseMode("plain")}
+              value="create-task"
+              checked={mode === "create-task"}
+              onChange={() => chooseMode("create-task")}
               disabled={starting}
             />
             <span>
-              <strong>{MODE_LABELS.plain}</strong>
-              <small>Start a normal manual Pi tab with no injected prompt.</small>
+              <strong>{MODE_LABELS["create-task"]}</strong>
+              <small>
+                Capture the current guided task intake, then start Pi clarification in the same
+                Create task session path.
+              </small>
             </span>
           </label>
           <label className="new-pi-session-mode-option">
@@ -176,17 +179,14 @@ export function NewPiSessionModeDialog({
             <input
               type="radio"
               name="new-pi-session-mode"
-              value="create-task"
-              checked={mode === "create-task"}
-              onChange={() => chooseMode("create-task")}
+              value="plain"
+              checked={mode === "plain"}
+              onChange={() => chooseMode("plain")}
               disabled={starting}
             />
             <span>
-              <strong>{MODE_LABELS["create-task"]}</strong>
-              <small>
-                Capture the current guided task intake, then start Pi clarification in the same
-                Create task session path.
-              </small>
+              <strong>{MODE_LABELS.plain}</strong>
+              <small>Start a normal manual Pi tab with no injected prompt.</small>
             </span>
           </label>
         </fieldset>

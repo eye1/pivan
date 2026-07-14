@@ -846,13 +846,22 @@ describe("EditorArea component", () => {
     await waitFor(() =>
       expect(screen.getByRole("dialog", { name: "New Pi Session" })).toBeTruthy(),
     );
-    expect(screen.getByLabelText(/Plain session/)).toBeChecked();
-    expect(screen.getByLabelText(/Resume existing session/)).toBeTruthy();
-    expect(screen.getByLabelText(/Epic assistant/)).toBeTruthy();
-    expect(screen.getByLabelText(/Create task/)).toBeTruthy();
+    const dialog = screen.getByRole("dialog", { name: "New Pi Session" });
+    const modeGroup = within(dialog).getByRole("group", { name: "Session mode" });
+    expect(
+      within(modeGroup)
+        .getAllByRole("radio")
+        .map((radio) => radio.getAttribute("value")),
+    ).toEqual(["create-task", "resume", "epic-assistant", "plain"]);
+    expect(within(modeGroup).getByLabelText(/Create task/)).toBeChecked();
+    expect(within(dialog).getByLabelText("Task type")).toBeInTheDocument();
+    expect(within(dialog).getByLabelText("Rough idea")).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: "Proceed" })).toBeDisabled();
     expect(mockOpenPiSession).not.toHaveBeenCalled();
 
-    // Cancel the dialog
+    // Select another mode, then cancel so a fresh mount can prove the default resets.
+    fireEvent.click(within(modeGroup).getByLabelText(/Plain session/));
+    expect(within(modeGroup).getByLabelText(/Plain session/)).toBeChecked();
     fireEvent.click(screen.getByText("Cancel"));
     await waitFor(() =>
       expect(screen.queryByRole("dialog", { name: "New Pi Session" })).toBeNull(),
@@ -860,12 +869,12 @@ describe("EditorArea component", () => {
 
     // ⌘⇧N opens the dialog too
     fireEvent.keyDown(window, { key: "n", metaKey: true, shiftKey: true });
-    await waitFor(() =>
-      expect(screen.getByRole("dialog", { name: "New Pi Session" })).toBeTruthy(),
-    );
+    const reopenedDialog = await screen.findByRole("dialog", { name: "New Pi Session" });
+    expect(within(reopenedDialog).getByLabelText(/Create task/)).toBeChecked();
 
     // Plain mode triggers the existing manual open contract: no name, label, prompt, or resume picker.
-    fireEvent.click(screen.getByText("Start plain session"));
+    fireEvent.click(within(reopenedDialog).getByLabelText(/Plain session/));
+    fireEvent.click(within(reopenedDialog).getByText("Start plain session"));
     await waitFor(() =>
       expect(mockOpenPiSession).toHaveBeenCalledWith({ showCockpit: true, overrides: undefined }),
     );
@@ -894,7 +903,7 @@ describe("EditorArea component", () => {
 
     fireEvent.click(screen.getByTitle("New Pi Session (⌘⇧N)"));
     const dialog = await screen.findByRole("dialog", { name: "New Pi Session" });
-    fireEvent.click(within(dialog).getByLabelText(/Create task/));
+    expect(within(dialog).getByLabelText(/Create task/)).toBeChecked();
 
     expect(screen.getByRole("button", { name: "Proceed" })).toBeDisabled();
     expect(screen.getByText(/standard guided task flow/)).toBeInTheDocument();
